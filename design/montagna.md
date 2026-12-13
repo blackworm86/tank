@@ -1,6 +1,6 @@
 # Montagna: la mappa e i sistemi che la rendono giocabile
 
-**Stato:** bozza del 2026-12-12; **M0-M3 approvati** dal direttore il 2026-12-12 («Approvo, non fermarti finché non c'è un prototipo che io possa testare»); M4-M10 e S1-S6 in prova nel prototipo. **Passi 1 e 2 costruiti** il 2026-12-12, **passo 3** il 2026-12-13 (vedi «Stato del prototipo» in fondo).
+**Stato:** bozza del 2026-12-12; **M0-M3 approvati** dal direttore il 2026-12-12 («Approvo, non fermarti finché non c'è un prototipo che io possa testare»); M4-M10 e S1-S6 in prova nel prototipo. **Passi 1 e 2 costruiti** il 2026-12-12, **passi 3 e 4** il 2026-12-13 (vedi «Stato del prototipo» in fondo).
 **Fonti:** il direttore il 2026-12-12 («le mappe di montagna mi sembrano molto "piatte"… ogni bioma dovrebbe proporre
 delle sfide tattiche diverse… la montagna colline e montagne, pendii, cercare di assumere una posizione sopraelevata,
 oppure trovare il modo di assaltare un nemico che si trova più in alto, o demolire una diga per travolgere il campo
@@ -242,6 +242,17 @@ Passo 1 costruito: `--moduli --biome montagna` (src/world/mountain.rs, `[mountai
   l'11 %; un colpo HE ben piazzato basta), la spinta del lago strappa il resto e la radio avvisa. Nell'acqua più
   profonda di 0,5 m con corrente oltre 0,5 m/s un uomo è trascinato e ferito; oltre 1,3 m annega. Vale per tutte e
   due le parti. Valori in `[flood_men]`.
-- **Non ancora**: l'impianto «Altopiano a gradoni», le frane (S6), edifici di montagna; la piena non danneggia ancora
+- **Passo 4, impianto «Altopiano a gradoni»** (`--layout gradoni`; ora il seme sceglie un quarto ciascuno), 2026-12-13:
+  tappa quadrata, 3-4 ripiani da 6-10 m, 20-30 m in tutto, il forte dei predoni sull'ultimo. Ogni parete è a gradoni
+  di roccia, salvo il pendio della strada, che la sale con una sola rampa al 9 % (le rampe su lati alterni: la strada
+  attraversa ogni ripiano sotto gli occhi di quello sopra), una spalla di ghiaione sull'altro lato (la via lunga della
+  fanteria) e un canalone in mezzo (la via coperta; i canaloni alternano anche loro). Sacchi a terra lungo ogni ciglio,
+  massi ai piedi delle pareti, sui ripiani e lungo la via coperta.
+- **Edifici di montagna** (M8), solo in questo impianto per ora: 2 malghe (casa e stalla di pietra, muro a secco) sui
+  ripiani di mezzo e un borgo a gradoni a cavallo di un ciglio, una fila di case sotto la parete e due sopra, il vicolo
+  di scalini in un canalone; le case alte guardano sopra i tetti di quelle basse (S2).
+- **Non ancora**: le frane (S6); edifici di montagna negli altri impianti; il crollo del muro di sostegno che fa
+  crollare la casa sopra; le misure M10 come controlli (oggi la tappa è rifatta per i controlli generali: il carro
+  all'uscita, gli obiettivi a piedi, 40 m al massimo allo scoperto); la piena non danneggia ancora
   i mezzi, non spegne i fuochi e non porta via tende e casse; la carica non si vede piazzata; in «Altura
   fortificata» lo sperone cade quasi sempre nella stessa colonna.

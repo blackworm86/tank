@@ -3301,6 +3301,41 @@ mod tests {
         assert_eq!(land.land.spec.biome.as_ref().map(|b| b.id.as_str()), Some("desert"));
     }
 
+    /// design/montagna.md M1, «Altopiano a gradoni»: 3-4 terraces, the top one 20-30 m over the start with the fort; each
+    /// face a cliff the hull does not climb but by its road's ramp (a step past its 1.5 m somewhere along it); stone
+    /// houses on the terraces (M8); the stage passes the gates (the hull reaches the exit, the goals are reached on foot).
+    #[test]
+    fn the_terraced_plateau_climbs_by_ramps_past_cliffs_to_the_fort() {
+        // Arrange
+        let (mut c, gc) = (cfg(), game());
+        c.force_look = Some("montagna".into());
+        c.mountain.as_mut().expect("the mountain").force_layout = Some(super::super::mountain::STEPS);
+        for seed in [2u32, 4, 5] {
+            // Act
+            let (map, land) = build(&gc, &c, seed, &mut |_| {}).expect("the stage builds");
+            let lay = plan(&looked(&c, u64::from(seed)), u64::from(seed));
+            let m = lay.mount.as_ref().expect("a mountain's plan");
+            let n = lay.side;
+            let h = |p: Vec2| land.land.hf[(p.x.max(0.0) as usize).min(n - 1) + n * (p.y.max(0.0) as usize).min(n - 1)];
+            // Assert: the terraces and their rise
+            assert!((3..=4).contains(&m.benches.len()), "seme {seed}: {} ripiani", m.benches.len());
+            let rise = m.benches.last().expect("a terrace").h1;
+            assert!((20.0..=30.0).contains(&rise), "seme {seed}: {rise:.1} m in tutto");
+            let fort = m.fort;
+            assert!(h(fort) - h(lay.start) >= 18.0, "seme {seed}: il forte {:.1} m sopra la partenza", h(fort) - h(lay.start));
+            // each face's cliff: a step past the hull's somewhere down it
+            for (j, bn) in m.benches.iter().enumerate() {
+                let x = (0..n).find(|&x| bn.sector[x] == super::super::mountain::CLIFF && x > 20 && x + 20 < n).expect("a cliff");
+                let (z1, z0) = ((bn.rim[x] + 1.0) as usize, (bn.rim[x] - bn.run[x] - 2.0).max(0.0) as usize);
+                let step = (z0..z1.min(n - 1)).map(|z| (land.land.hf[x + n * (z + 1)] - land.land.hf[x + n * z]).abs()).fold(0.0f32, f32::max);
+                assert!(step > gc.tank.step_max_m, "seme {seed}: la parete {j} sale a gradini di {step:.2} m");
+            }
+            // stone houses on the terraces
+            assert!(!m.homes.is_empty(), "seme {seed}: nessuna casa di pietra");
+            assert!(gate_failures(&gc, &c, seed, &map, &land).is_empty(), "seme {seed}: {:?}", gate_failures(&gc, &c, seed, &map, &land));
+        }
+    }
+
     /// design/montagna.md M7, «Gola e diga»: the gorge sunk under the valley with the camp on its floor, the lake on
     /// the massif held by a dam whose gate is steel in a slot from its foot to its crest, the ledge at its foot reached
     /// on foot; the lake let down (the generator's reckoning) stands 0.6 m or more over the camp and not at the start;
