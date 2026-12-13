@@ -135,3 +135,24 @@ campagna. Il deserto ha bisogno di una grammatica sua, come la montagna (design/
     due solchi su ogni terreno, con le costole dei cingoli di traverso, che svaniscono in 150 s. La neve fa un'ombra
     azzurra, l'erba si schiaccia e ingiallisce, sabbia, terra e ghiaia si scuriscono, l'asfalto e la roccia si
     segnano appena.
+- **Passo 4 (2026-12-13): «Oasi» e D5, i campi minati segnati.** Il seme sceglie tra i quattro impianti, circa uno su
+  quattro ciascuno; `--layout oasi` lo impone, e il menu «Sviluppo: mappe» lo segna NUOVO.
+  - Una tappa quadrata: in mezzo alla piana aperta un villaggio di mattoni crudi su quattro lotti attorno alla sua
+    piazza (il pozzo in un angolo), case di 1-2 piani a tetto piano, quasi tutte dietro il muro del loro cortile;
+    nessuna chiesa. Ogni casa tiene un metro libero dai vicoli e dalla pista (sporgenze dei tetti comprese).
+  - La pista entra dal vicolo sud, attraversa la piazza ed esce dal vicolo nord: il villaggio è il nodo da prendere,
+    oppure da aggirare sulla piana sotto il suo tiro.
+  - Attorno, il palmeto: un contorno a lobi (natura curva) a 50-60 m dalla piazza, palme alte 4-7 m un po'
+    inclinate, cespugli bassi a chiazze sotto di loro. 2-3 canali d'irrigazione dritti (opera dell'uomo), profondi
+    0,75 m, escono dal villaggio verso il bordo del palmeto; una pozza d'acqua di sorgente con le canne attorno; due
+    pozzi alla testa dei canali.
+  - L'accampamento predone sul fianco lontano del villaggio, fuori dal palmeto; davanti, verso la piana aperta, il
+    **campo minato segnato (D5)**: 30 × 10 m, 5 mine anticarro e 8 antiuomo nascoste, cartelli «MINE» sui lati verso
+    la partenza, la piana e il villaggio. Nessuna mina a meno di 15 m dalla pista.
+  - Sulla piana: una o due file di dune basse lontano dall'oasi, i relitti di una battaglia, ripari sparsi.
+  - **D5 (`src/systems/minefield.rs`, valori in `[minefield]` di `config/game.toml`):** il carro su qualsiasi mina,
+    o un nostro uomo su una mina antiuomo, la fa saltare (cratere, danno a uomini e mezzi, la radio). Un uomo del
+    genio vede una mina entro 10 m, se ha la linea di vista, e la segna con una croce rossa a terra. Se nessun
+    predone è in vista e lui è fermo, va da solo verso una mina segnata entro 25 m e la disinnesca in 3 s.
+    I predoni conoscono il loro campo e non fanno saltare nulla.
+  - Controlli: su 40 tappe 39 passano al primo colpo, una viene rifatta (81 m allo scoperto).

@@ -11,6 +11,7 @@ pub mod bushes;
 pub mod charges;
 pub mod combat;
 pub mod dam;
+pub mod minefield;
 pub mod slides;
 pub mod treads;
 pub mod debris;
@@ -172,6 +173,7 @@ impl Plugin for SystemsPlugin {
             .add_plugins(orders::OrdersPlugin)
             .add_plugins(charges::ChargesPlugin)
             .add_plugins(slides::SlidesPlugin)
+            .add_plugins(minefield::MinefieldPlugin)
             .add_plugins(treads::TreadsPlugin)
             .init_resource::<dam::DamWatch>()
             .add_systems(FixedUpdate, dam::watch_dam.in_set(PlaySet::Destruction).before(destruction_pre).run_if(crate::core::battle_runs))

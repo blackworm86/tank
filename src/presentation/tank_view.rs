@@ -16,7 +16,7 @@ use crate::{
         gunnery::{Gun, Shell},
         tank::Tank,
     },
-    world::{VoxelMap, damage::ray_hit},
+    world::{MapLand, VoxelMap, damage::ray_hit},
 };
 
 /// A fitted module of `[tank_model] modules`.
@@ -215,6 +215,31 @@ pub fn tread_demo(time: Res<Time>, map: Res<VoxelMap>, tanks: Query<&Tank>, mut 
     c.trigger = false;
     for mut rig in &mut rigs {
         rig.dist = 46.0;
+    }
+}
+
+/// The minefield's film (`RUSTLINE_MINE_DEMO=1`, design/deserto.md D5): once, the tank set 20 m short of the stage's
+/// minefield on its side toward the start, its nose to the field; then it drives straight in at a crawl, the gun ahead,
+/// the camera close over it, until a mine goes off under it.
+pub fn mine_demo(land: Option<Res<MapLand>>, map: Res<VoxelMap>, mut tanks: Query<(&mut Tank, &mut TankPrev)>, mut rigs: Query<&mut super::camera::RtsCamera>, mut c: ResMut<PlayerControls>, mut done: Local<bool>) {
+    if std::env::var_os("RUSTLINE_MINE_DEMO").is_none() {
+        return;
+    }
+    let Some(f) = land.as_ref().and_then(|l| l.minefields.first().cloned()) else { return };
+    let Ok((mut t, mut prev)) = tanks.single_mut() else { return };
+    if !*done {
+        *done = true;
+        t.pos = f.at - Vec2::Y * (f.half.y + 20.0);
+        t.heading = 0.0;
+        t.speed = 0.0;
+        prev.0 = t.clone();
+    }
+    c.drive = crate::systems::tank::DriveInput { fwd: 0.45, turn: 0.0, fast: false };
+    let p = t.pos + Vec2::new(t.heading.sin(), t.heading.cos()) * 30.0;
+    c.mouse = Some(Vec3::new(p.x, map.height_at(p.x, p.y), p.y));
+    c.trigger = false;
+    for mut rig in &mut rigs {
+        rig.dist = 40.0;
     }
 }
 

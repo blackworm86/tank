@@ -13,6 +13,10 @@
 //! everyone is seen, a dry bed 3-5 m deep down its length with its side branches, the covered ways; the hulls go in and
 //! out by its ramps, and its mouths toward the camp are watched from sandbag nests on its banks.
 //!
+//! The fourth, «Oasi» ([`plan_oasis`]), is a village of mud brick with flat roofs round its square in the middle of
+//! the open plain, its palm grove round it with irrigation ditches and a spring's pool, the track through its square;
+//! the raiders' camp on its far flank behind a marked minefield (D5, [`MineField`]).
+//!
 //! The dunes' sand is soft (D1, [`soft_mask`]): hulls and men cross it slowly; the track, the corridors and the wadi
 //! are firm. The plan is a [`Layout`] like the countryside's, so the rest of the stage's building is the same;
 //! [`ground`] lays the dunes and the wadi instead of the terraces.
@@ -131,6 +135,34 @@ pub struct DesertCfg {
     pub wadi_nests: u32,
     /// The wadis' floors, every impianto's: a shade of the soil, so the covered way reads from above (sRGB).
     pub bed_col: u32,
+    /// «Oasi»: the village's houses, their storeys ...
+    pub oasis_floors: [i32; 2],
+    /// ... the village's reach from its square's middle, metres (no palm inside it) ...
+    pub oasis_core_m: f32,
+    /// ... the palm grove's outer radius from the same middle, metres ...
+    pub grove_r_m: [f32; 2],
+    /// ... its outline swelling and drawing in (nature curved) ...
+    pub grove_lobes: f32,
+    /// ... the share of its cells a palm stands on ...
+    pub palm_density: f64,
+    /// ... the irrigation ditches out of the village through the grove (geometric: men dug them): how many ...
+    pub canals: [u32; 2],
+    /// ... their depth, metres ...
+    pub canal_depth_m: f32,
+    /// ... half their width, metres ...
+    pub canal_half_m: f32,
+    /// ... the spring's pool in the grove: its radius ...
+    pub pool_r_m: f32,
+    /// ... and its depth, metres.
+    pub pool_depth_m: f32,
+    /// D5, the minefield before the camp: its length and its depth, metres ...
+    pub minefield_m: [f32; 2],
+    /// ... how far out from the camp toward the open flank, metres ...
+    pub minefield_off_m: f32,
+    /// ... its anti-tank mines (a hull sets one off) ...
+    pub mines_at: u32,
+    /// ... and its anti-personnel mines (a man sets one off).
+    pub mines_ap: u32,
 }
 
 /// The impianti: «Mare di dune».
@@ -139,6 +171,74 @@ pub const DUNES: usize = 0;
 pub const MESAS: usize = 1;
 /// «Uadi».
 pub const WADI: usize = 2;
+
+/// «Oasi».
+pub const OASIS: usize = 3;
+
+/// A mine of a marked minefield (D5).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct MineMark {
+    /// Where it lies, metres.
+    pub at: Vec2,
+    /// An anti-tank mine (only a hull sets it off), else an anti-personnel one (a man sets it off too).
+    pub anti_tank: bool,
+}
+
+/// A marked minefield (D5): a rectangle along the axes, signs round it, its mines hidden in it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct MineField {
+    /// Its middle, metres.
+    pub at: Vec2,
+    /// Half its size along x and along z, metres.
+    pub half: Vec2,
+    /// Its mines.
+    pub mines: Vec<MineMark>,
+}
+
+impl MineField {
+    /// Whether `q` is in it, or within `pad` metres of it.
+    pub fn holds(&self, q: Vec2, pad: f32) -> bool {
+        let d = (q - self.at).abs();
+        d.x <= self.half.x + pad && d.y <= self.half.y + pad
+    }
+}
+
+/// «Oasi»: the village, its palm grove, its ditches and pool, and the minefield before the camp.
+#[derive(Clone, Debug)]
+pub struct Oasis {
+    /// The village's square's middle, metres.
+    pub at: Vec2,
+    /// The grove's mean outer radius, metres ...
+    pub grove_r: f32,
+    /// ... its outline's three lobes: their share of the radius and their phase.
+    pub lobes: [(f32, f32); 3],
+    /// The irrigation ditches: each from the village's edge out through the grove.
+    pub canals: Vec<(Vec2, Vec2)>,
+    /// The spring's pool's middle.
+    pub pool: Vec2,
+    /// The minefield before the camp.
+    pub field: MineField,
+}
+
+impl Oasis {
+    /// The grove's outer edge's radius toward `q`.
+    pub fn rim(&self, q: Vec2) -> f32 {
+        let d = q - self.at;
+        let a = d.y.atan2(d.x);
+        self.grove_r * (1.0 + self.lobes.iter().enumerate().map(|(i, &(k, ph))| k * (a * (i + 2) as f32 + ph).sin()).sum::<f32>())
+    }
+    /// The distance from `q` to the nearest ditch's middle line, metres.
+    pub fn canal_d(&self, q: Vec2) -> f32 {
+        self.canals
+            .iter()
+            .map(|&(a, b)| {
+                let u = (b - a).normalize_or(Vec2::X);
+                let v = q - a;
+                (v - u * v.dot(u).clamp(0.0, a.distance(b))).length()
+            })
+            .fold(f32::INFINITY, f32::min)
+    }
+}
 
 /// A side branch of «Uadi»'s bed: from its head on the plain to its mouth on the bed.
 #[derive(Clone, Debug)]
@@ -217,6 +317,8 @@ pub struct Sand {
     pub branches: Vec<Branch>,
     /// ... and the valley between its escarpments.
     pub valley: Option<Valley>,
+    /// «Oasi»: the village, its grove and the minefield.
+    pub oasis: Option<Oasis>,
 }
 
 fn lerp(a: [f32; 2], v: f32) -> f32 {
@@ -242,6 +344,7 @@ pub fn plan(c: &ModCfg, dc: &DesertCfg, seed: u64, look: usize) -> Layout {
     });
     match pick {
         MESAS => plan_mesas(c, dc, seed, look),
+        OASIS => plan_oasis(c, dc, seed, look),
         WADI => plan_wadi(c, dc, seed, look),
         _ => plan_dunes(c, dc, seed, look),
     }
@@ -355,7 +458,7 @@ fn plan_dunes(c: &ModCfg, dc: &DesertCfg, seed: u64, look: usize) -> Layout {
     }
     let mut lay = Layout::bare(g, t, look, lot, road_tile, vec![Way::bare(pts, roads::TRACK)], start, exit, Some(camp));
     lay.wreck = wreck;
-    lay.sand = Some(Sand { crest, height, wadi, wadi_half, wadi_depth, ramps, camp, start, exit, mesas: Vec::new(), branches: Vec::new(), valley: None });
+    lay.sand = Some(Sand { crest, height, wadi, wadi_half, wadi_depth, ramps, camp, start, exit, mesas: Vec::new(), branches: Vec::new(), valley: None, oasis: None });
     lay
 }
 
@@ -379,7 +482,8 @@ pub fn dune_at(dc: &DesertCfg, sd: &Sand, n: usize, x: usize, z: usize) -> f32 {
         }
     }
     let calm = smooth(14.0, 30.0, q.distance(sd.camp)).min(smooth(10.0, 24.0, q.distance(sd.start))).min(smooth(10.0, 24.0, q.distance(sd.exit)));
-    h * calm
+    let oasis = sd.oasis.as_ref().map_or(1.0, |o| smooth(o.grove_r * 1.3 + 4.0, o.grove_r * 1.3 + 30.0, q.distance(o.at)));
+    h * calm.min(oasis)
 }
 
 /// The corridors' level over the world's bed: the wadi sunk under them, its floor a metre over the bed.
@@ -399,6 +503,7 @@ pub fn ground(c: &ModCfg, lay: &Layout, sd: &Sand, b: &BuildCfg, base_m: f32, se
     let q = |h: f32| (h * 4.0).round() / 4.0;
     let s = seed as i32;
     let level = corridor_m(g0, sd);
+    let mut water = no_water;
     // the corridors a little rolling, the dunes on them
     let mut hf = vec![0.0f32; n * n];
     for z in 0..n {
@@ -473,6 +578,27 @@ pub fn ground(c: &ModCfg, lay: &Layout, sd: &Sand, b: &BuildCfg, base_m: f32, se
             }
         }
     }
+    // «Oasi»: the irrigation ditches (straight, sheer: men dug them) and the spring's pool, its water a little under
+    // the plain
+    if let Some(o) = &sd.oasis {
+        for z in 0..n {
+            for x in 0..n {
+                let p = Vec2::new(x as f32 + 0.5, z as f32 + 0.5);
+                let i = x + n * z;
+                if o.canal_d(p) <= dc.canal_half_m {
+                    hf[i] = hf[i].min(level - dc.canal_depth_m);
+                }
+                let d = p.distance(o.pool);
+                if d <= dc.pool_r_m + 1.5 {
+                    let bowl = 1.0 - smooth(dc.pool_r_m * 0.55, dc.pool_r_m + 1.5, d);
+                    hf[i] = hf[i].min(level - dc.pool_depth_m * bowl);
+                    if d <= dc.pool_r_m * 0.9 {
+                        water[i] = level - 0.35;
+                    }
+                }
+            }
+        }
+    }
     for h in &mut hf {
         *h = q(*h);
     }
@@ -509,7 +635,7 @@ pub fn ground(c: &ModCfg, lay: &Layout, sd: &Sand, b: &BuildCfg, base_m: f32, se
             hf[i] = if e <= 0.0 { h } else { hf[i].clamp(h - e, h + e) };
         }
     }
-    (hf, no_water, profiles)
+    (hf, water, profiles)
 }
 
 /// The cells of the wadi's floor and its branches' (painted in beaten earth: the covered way read from above), a metre
@@ -575,7 +701,8 @@ pub fn dress(p: &mut Plot, lay: &Layout, sd: &Sand, c: &ModCfg, seed: u64, wood:
     let on_mesa = |q: Vec2| sd.mesas.iter().any(|m| q.distance(m.at) < m.rim(q) + m.h / dc.mesa_grade + 2.0);
     let s = seed as i32;
     let on_scarp = |q: Vec2| scarp_at(dc, sd, q - Vec2::X * 3.0, s) > 0.0 || scarp_at(dc, sd, q + Vec2::X * 3.0, s) > 0.0;
-    let away = |q: Vec2| q.distance(sd.camp) > 20.0 && q.distance(sd.start) > 18.0 && q.distance(sd.exit) > 16.0 && !on_mesa(q) && !on_scarp(q);
+    let in_oasis = |q: Vec2| sd.oasis.as_ref().is_some_and(|o| q.distance(o.at) < o.rim(q) + 8.0 || o.field.holds(q, 4.0));
+    let away = |q: Vec2| q.distance(sd.camp) > 20.0 && q.distance(sd.start) > 18.0 && q.distance(sd.exit) > 16.0 && !on_mesa(q) && !on_scarp(q) && !in_oasis(q);
     // «Piana e mese»: boulders fallen at each mesa's foot (not across its gully), a sandbag nest on its rim toward the
     // start (the sniper's and the anti-tank gun's post)
     for m in &sd.mesas {
@@ -745,6 +872,66 @@ pub fn dress(p: &mut Plot, lay: &Layout, sd: &Sand, c: &ModCfg, seed: u64, wood:
         if p.in_map(xi, zi) && sd.ramps.iter().all(|rp| rp.distance(q) > 10.0) && modular::free(p, xi - 1, zi - 1, 3, 3, 0) {
             kit::rock_outcrop(p, xi, zi, 1.2, 1.1);
             p.cover.push([xi, zi]);
+        }
+    }
+    // «Oasi»: the palms between the village and the grove's edge (`wood` mask 5), off the ditches and the pool, low
+    // scrub under them in patches; reeds round the pool; two wells by the ditches' heads; the minefield's signs
+    if let Some(o) = sd.oasis.as_ref() {
+        for z in 0..n {
+            for x in 0..n {
+                let i = x + n * z;
+                if wood[i] != 0 || p.road[i] != 0 {
+                    continue;
+                }
+                let q = Vec2::new(x as f32 + 0.5, z as f32 + 0.5);
+                let d = q.distance(o.at);
+                let dp = q.distance(o.pool);
+                if dp > dc.pool_r_m + 0.5 && dp < dc.pool_r_m + 2.5 {
+                    if kit_hash(x, z) < 0.7 {
+                        wood[i] = 4;
+                    }
+                    continue;
+                }
+                if d > dc.oasis_core_m && d < o.rim(q) && o.canal_d(q) > dc.canal_half_m + 1.0 && dp > dc.pool_r_m + 2.5 && !o.field.holds(q, 3.0) {
+                    wood[i] = if fbm(x as f64 / 7.0, z as f64 / 7.0, s ^ 0x0a5e, 2) > 0.64 { 4 } else { 5 };
+                }
+            }
+        }
+        for &(a, b) in o.canals.iter().take(2) {
+            let u = (b - a).normalize_or(Vec2::X);
+            let q = a + u * 3.0 + u.perp() * 2.5;
+            let (xi, zi) = (q.x as i32, q.y as i32);
+            if p.in_map(xi, zi) && modular::free(p, xi - 1, zi - 1, 3, 3, 0) {
+                let g = p.ground(xi, zi);
+                kit::fine_cylinder(p, f64::from(xi), f64::from(zi), 1.2, f64::from(g), 1.0, fm::ADOBE, None, None, None);
+                let mut well = super::plot::Prop::new(super::plot::PropKind::Well, f64::from(xi) + 0.5, f64::from(g) + 1.0, f64::from(zi) + 0.5);
+                well.anchor[1] = g;
+                p.props.push(well);
+                p.cover.push([xi, zi]);
+            }
+        }
+        // the minefield's signs: a stake every 7-8 m round its edges, a metre and a half out, facing out
+        let f = &o.field;
+        let (hx, hz) = (f.half.x + 1.5, f.half.y + 1.5);
+        let mut signs: Vec<(Vec2, f64)> = Vec::new();
+        let across = (f.half.x * 2.0 / 7.5).ceil().max(1.0) as i32;
+        let along = (f.half.y * 2.0 / 7.5).ceil().max(1.0) as i32;
+        for k in 0..across {
+            let x = -f.half.x + f.half.x * 2.0 * (k as f32 + 0.5) / across as f32;
+            signs.push((f.at + Vec2::new(x, -hz), 0.0));
+            signs.push((f.at + Vec2::new(x, hz), 0.0));
+        }
+        for k in 0..along {
+            let z = -f.half.y + f.half.y * 2.0 * (k as f32 + 0.5) / along as f32;
+            signs.push((f.at + Vec2::new(-hx, z), std::f64::consts::FRAC_PI_2));
+            signs.push((f.at + Vec2::new(hx, z), std::f64::consts::FRAC_PI_2));
+        }
+        for (q, yaw) in signs {
+            let (xi, zi) = (q.x as i32, q.y as i32);
+            if p.in_map(xi, zi) && modular::free(p, xi, zi, 1, 1, 0) {
+                let g = p.ground(xi, zi);
+                kit::mine_sign(p, xi, zi, g, yaw);
+            }
         }
     }
     // dry scrub on the dunes, in patches
@@ -931,7 +1118,7 @@ fn plan_wadi(c: &ModCfg, dc: &DesertCfg, seed: u64, look: usize) -> Layout {
     lay.c1 = c0 + wide;
     lay.wreck = wreck;
     let valley = Valley { left, right, h: scarp_h };
-    lay.sand = Some(Sand { crest, height, wadi, wadi_half, wadi_depth, ramps, camp, start, exit, mesas: Vec::new(), branches, valley: Some(valley) });
+    lay.sand = Some(Sand { crest, height, wadi, wadi_half, wadi_depth, ramps, camp, start, exit, mesas: Vec::new(), branches, valley: Some(valley), oasis: None });
     lay
 }
 
@@ -1075,6 +1262,133 @@ fn plan_mesas(c: &ModCfg, dc: &DesertCfg, seed: u64, look: usize) -> Layout {
     }
     let mut lay = Layout::bare(g, t, look, lot, road_tile, vec![Way::bare(pts, roads::TRACK)], start, exit, Some(camp));
     lay.wreck = wreck;
-    lay.sand = Some(Sand { crest, height, wadi: Vec::new(), wadi_half: 0.0, wadi_depth: 2.5, ramps: Vec::new(), camp, start, exit, mesas, branches: Vec::new(), valley: None });
+    lay.sand = Some(Sand { crest, height, wadi: Vec::new(), wadi_half: 0.0, wadi_depth: 2.5, ramps: Vec::new(), camp, start, exit, mesas, branches: Vec::new(), valley: None, oasis: None });
     lay
+}
+
+/// «Oasi»: a village of mud brick round its square on four tiles in the middle band, its palm grove round it (a lobed
+/// outline: nature curved) crossed by straight irrigation ditches (men dug them) with a spring's pool in it; the track
+/// from the start through the square to the exit; the raiders' camp on the village's far flank and, before it toward
+/// the open, a marked minefield (D5); low dunes on the plain far off, a battle's wrecks on it.
+fn plan_oasis(c: &ModCfg, dc: &DesertCfg, seed: u64, look: usize) -> Layout {
+    use std::f32::consts::{FRAC_PI_2, FRAC_PI_4, PI};
+    let g = c.tiles.max(7);
+    let t = c.tile_m;
+    let n = g * t;
+    let (nf, tf) = (n as f32, t as f32);
+    let mut rng = LandRng::new((seed as u32) ^ 0x0a51_5a11);
+    let mut r = move || rng.next_f64() as f32;
+    let s = seed as i32;
+    // the village: four tiles round a shared corner, its square there; the camp's tile diagonal past it, a side of it
+    let c0 = 2 + ((r() * (g - 5) as f32) as usize).min(g - 6);
+    let r0 = (g / 2 - 1 + usize::from(r() < 0.5)).min(g - 5);
+    let at = Vec2::new((c0 + 1) as f32 * tf, (r0 + 1) as f32 * tf);
+    let side = if r() < 0.5 { 1.0f32 } else { -1.0 };
+    let camp_col = if side > 0.0 { c0 + 2 } else { c0 - 1 };
+    let mid = |i: usize| Vec2::new((i % g) as f32 * tf + tf / 2.0, (i / g) as f32 * tf + tf / 2.0);
+    let camp = mid(camp_col + g * (r0 + 2));
+    let start = Vec2::new((c0 + usize::from(r() < 0.5)) as f32 * tf + tf / 2.0, tf / 2.0);
+    let exit = Vec2::new((c0 + usize::from(r() < 0.5)) as f32 * tf + tf / 2.0, nf - tf / 2.0);
+    // the track: from the start up to the village's south alley, through its square along the alleys, on to the exit
+    let corners = vec![start, Vec2::new(start.x, start.y + 12.0), Vec2::new(at.x, at.y - 52.0), Vec2::new(at.x, at.y + 52.0), Vec2::new(exit.x, exit.y - 12.0), exit];
+    let pts = modular::resample(&modular::chaikin(&corners, 2), 2.0);
+    // the grove: its outline round the village
+    let grove_r = lerp(dc.grove_r_m, r());
+    let lobes = [(dc.grove_lobes * (0.5 + r()), r() * 6.28), (dc.grove_lobes * (0.3 + 0.7 * r()), r() * 6.28), (dc.grove_lobes * 0.6 * r(), r() * 6.28)];
+    // the ditches and the pool on the axes and diagonals off the track's (north and south) and off the camp's side
+    let camp_a = (camp - at).y.atan2((camp - at).x);
+    let mut dirs: Vec<f32> = [0.0, PI, FRAC_PI_4, 3.0 * FRAC_PI_4, -FRAC_PI_4, -3.0 * FRAC_PI_4]
+        .into_iter()
+        .filter(|&a| (a - FRAC_PI_2).abs() > 0.5 && (a + FRAC_PI_2).abs() > 0.5 && ang_gap(a, camp_a) > 0.5)
+        .collect();
+    for k in (1..dirs.len()).rev() {
+        let j = ((r() * (k + 1) as f32) as usize).min(k);
+        dirs.swap(k, j);
+    }
+    let want = (dc.canals[0] + ((r() * (dc.canals[1] - dc.canals[0] + 1) as f32) as u32).min(dc.canals[1] - dc.canals[0])) as usize;
+    let pool_a = dirs.pop().unwrap_or(-FRAC_PI_4);
+    let pool = at + Vec2::new(pool_a.cos(), pool_a.sin()) * (dc.oasis_core_m + dc.pool_r_m + 4.0);
+    let probe = Oasis { at, grove_r, lobes, canals: Vec::new(), pool, field: MineField { at, half: Vec2::ZERO, mines: Vec::new() } };
+    let canals: Vec<(Vec2, Vec2)> = dirs
+        .iter()
+        .take(want)
+        .map(|&a| {
+            let u = Vec2::new(a.cos(), a.sin());
+            (at + u * (dc.oasis_core_m + 1.0), at + u * (probe.rim(at + u * grove_r) + 4.0))
+        })
+        .collect();
+    // the minefield: on the camp's open flank, a little toward the start, its long side along z
+    let half = Vec2::new(dc.minefield_m[1] / 2.0, dc.minefield_m[0] / 2.0);
+    let fx = (camp.x + side * dc.minefield_off_m).clamp(half.x + 8.0, nf - half.x - 8.0);
+    let fat = Vec2::new(fx, camp.y - 10.0);
+    let mut mines: Vec<MineMark> = Vec::new();
+    let total = dc.mines_at + dc.mines_ap;
+    for k in 0..400 {
+        if mines.len() as u32 >= total {
+            break;
+        }
+        let q = fat + Vec2::new((r() * 2.0 - 1.0) * (half.x - 1.0), (r() * 2.0 - 1.0) * (half.y - 1.0));
+        if mines.iter().all(|m| m.at.distance(q) > 2.6) && k < 399 {
+            mines.push(MineMark { at: q, anti_tank: (mines.len() as u32) < dc.mines_at });
+        }
+    }
+    let field = MineField { at: fat, half, mines };
+    // the plain's low dunes, far off the oasis (flattened round it in [`dune_at`])
+    let k = (dc.hummocks[0] + ((r() * (dc.hummocks[1] - dc.hummocks[0] + 1) as f32) as u32).min(dc.hummocks[1] - dc.hummocks[0])) as usize;
+    let mut crest = Vec::with_capacity(k);
+    let mut height = Vec::with_capacity(k);
+    for j in 0..k {
+        let zm = if j % 2 == 0 { nf * (0.14 + 0.08 * r()) } else { nf * (0.8 + 0.08 * r()) };
+        let h = lerp(dc.hummock_h_m, r());
+        let jf = f64::from(j as u32) + 23.0;
+        crest.push((0..n).map(|x| zm + (fbm(x as f64 / 84.0, jf * 3.1, s ^ 0x7e59, 3) as f32 - 0.5) * 2.0 * dc.crest_wander_m).collect::<Vec<f32>>());
+        height.push(
+            (0..n)
+                .map(|x| {
+                    let roll = (0.6 + (fbm(f64::from(x as u32) / 30.0, jf * 5.7, s ^ 0x4e1b, 2) as f32 - 0.5) * dc.ridge_roll * 1.4).clamp(0.0, 1.2);
+                    h * roll
+                })
+                .collect::<Vec<f32>>(),
+        );
+    }
+    // the lots: the village's four tiles, the camp an outpost, a battle's wrecks on the open plain off the oasis
+    let tile_of = |p: Vec2| ((p.x.max(0.0) as usize) / t).min(g - 1) + g * ((p.y.max(0.0) as usize) / t).min(g - 1);
+    let mut road_tile = vec![false; g * g];
+    for p in &pts {
+        road_tile[tile_of(*p)] = true;
+    }
+    let mut lot = vec![Lot::Open; g * g];
+    for (dc_, dr) in [(0, 0), (1, 0), (0, 1), (1, 1)] {
+        lot[c0 + dc_ + g * (r0 + dr)] = Lot::Borgo;
+    }
+    lot[tile_of(camp)] = Lot::Outpost;
+    lot[tile_of(start)] = Lot::Start;
+    lot[tile_of(exit)] = Lot::Exit;
+    let mut cands: Vec<usize> = (1..g - 1)
+        .flat_map(|row| (1..g - 1).map(move |col| col + g * row))
+        .filter(|&i| lot[i] == Lot::Open && !road_tile[i] && mid(i).distance(at) > grove_r + 40.0 && !field.holds(mid(i), 20.0))
+        .collect();
+    let mut wreck = None;
+    if !cands.is_empty() {
+        let pick = cands.swap_remove(((r() * cands.len() as f32) as usize).min(cands.len() - 1));
+        lot[pick] = Lot::Wreck;
+        wreck = Some(mid(pick));
+    }
+    let mut lay = Layout::bare(g, t, look, lot, road_tile, vec![Way::bare(pts, roads::TRACK)], start, exit, Some(camp));
+    lay.wreck = wreck;
+    lay.borgo = Some(at);
+    let oasis = Oasis { at, grove_r, lobes, canals, pool, field };
+    lay.sand = Some(Sand { crest, height, wadi: Vec::new(), wadi_half: 0.0, wadi_depth: 2.5, ramps: Vec::new(), camp, start, exit, mesas: Vec::new(), branches: Vec::new(), valley: None, oasis: Some(oasis) });
+    lay
+}
+
+/// The angle between two bearings, radians (0..π).
+fn ang_gap(a: f32, b: f32) -> f32 {
+    let d = (a - b).rem_euclid(std::f32::consts::TAU);
+    d.min(std::f32::consts::TAU - d)
+}
+
+/// A cell's hash in 0..1 (the reeds round the pool).
+fn kit_hash(x: usize, z: usize) -> f64 {
+    super::noise::hash2(x as i32, z as i32, 0x0a5f)
 }

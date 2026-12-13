@@ -104,7 +104,7 @@ impl Plugin for PresentationPlugin {
             // The controls go in before the fixed steps that read them.
             .add_systems(
                 RunFixedMainLoop,
-                (tank_view::read_controls, tank_view::script_controls, tank_view::slope_shot, tank_view::tread_demo)
+                (tank_view::read_controls, tank_view::script_controls, tank_view::slope_shot, tank_view::tread_demo, tank_view::mine_demo)
                     .chain()
                     .in_set(RunFixedMainLoopSystems::BeforeFixedMainLoop)
                     .run_if(resource_exists::<VoxelMap>),

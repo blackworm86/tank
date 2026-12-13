@@ -27,6 +27,10 @@ use crate::{
 
 /// The trunks' colours (js/terrain.js `PAL.trunk`).
 const TRUNK: [u32; 3] = [0x4b3a2a, 0x56422f, 0x5e4a38];
+/// The date palms' trunks and fronds («Oasi», design/deserto.md).
+const PALM_TRUNK: [u32; 3] = [0x8a7258, 0x7d684f, 0x957c60];
+/// See [`PALM_TRUNK`].
+const PALM_FROND: [u32; 3] = [0x5d7a34, 0x6b8a3a, 0x52702e];
 /// The crowns' colours when the map has no biome (js `PAL`).
 const CONIFER: [u32; 5] = [0x3c4a2e, 0x46532f, 0x4f5935, 0x5d5a36, 0x64603a];
 /// See `CONIFER`.
@@ -157,6 +161,7 @@ pub fn spawn_trees(
             TreePart { cell },
         ));
     };
+    let palms: std::collections::HashSet<[i32; 2]> = land.palms.iter().copied().collect();
     for &[x, z] in &land.trees {
         let px = x as f32 + 0.3 + hash2(x, z, 820) as f32 * 0.4;
         let pz = z as f32 + 0.3 + hash2(z, x, 820) as f32 * 0.4;
@@ -168,6 +173,20 @@ pub fn spawn_trees(
         #[allow(clippy::approx_constant)] // the JS's own 6.28, not TAU: the same bearings as its drawing
         let yaw = hash2(x, z, 823) as f32 * 6.28;
         let cell = [x, z];
+        if palms.contains(&cell) {
+            // a date palm: a tall leaning trunk, a crown of drooping fronds
+            let lean = 0.06 + hash2(x, z, 827) as f32 * 0.16;
+            let h = 5.4 * s;
+            put(cell, &trunk, mat(pick(&PALM_TRUNK, kind), br), Vec3::new(px, y, pz), [lean, yaw, 0.0], Vec3::new(0.2 * s, h, 0.2 * s));
+            let top = Vec3::new(px, y, pz) + Quat::from_euler(EulerRot::YXZ, yaw, lean, 0.0) * Vec3::Y * h;
+            let fc = pick(&PALM_FROND, hash2(x, z, 828));
+            for k in 0..8 {
+                let kf = k as f32;
+                let droop = 1.75 + hash2(x + k, z, 829) as f32 * 0.45;
+                put(cell, &trunk, mat(fc, br * (0.94 + 0.03 * f64::from(k % 3))), top, [droop, yaw + kf * 0.785, 0.0], Vec3::new(0.34 * s, 2.5 * s, 0.07 * s));
+            }
+            continue;
+        }
         if kind < shares[0] {
             // a conifer
             put(cell, &trunk, mat(pick(&TRUNK, kind * 2.0), br), Vec3::new(px, y, pz), [0.0, yaw, 0.0], Vec3::new(0.22 * s, 1.8 * s, 0.22 * s));
