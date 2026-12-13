@@ -1174,6 +1174,7 @@ pub fn tick(inf: &mut Infantry, bl: &mut Buildings, map: &VoxelMap, fires: Optio
     if bl.list.is_empty() {
         return;
     }
+    house_ambushes(inf, bl, map, cfg, battle);
     flashes(inf, bl, &cfg.infantry.garrison, battle.t);
     squads_upkeep(inf, bl, map, cfg, battle, dt);
     bl.tick -= dt;
@@ -1183,6 +1184,32 @@ pub fn tick(inf: &mut Infantry, bl: &mut Buildings, map: &VoxelMap, fires: Optio
     bl.tick = cfg.infantry.garrison.tick_s;
     raiders(inf, bl, map, cfg, battle);
     buildings_tick(inf, bl, map, fires, cfg, battle);
+}
+
+/// U-S1 (design/citta.md): a raider band lying in wait at a post in a building (a palazzo on the avenue) goes in at
+/// once, before the fight, as many as the building takes; once per band.
+pub fn house_ambushes(inf: &mut Infantry, bl: &mut Buildings, map: &VoxelMap, cfg: &GameConfig, battle: &mut Battle) {
+    for k in 0..battle.bands.len() {
+        let band = &battle.bands[k];
+        if band.housed || band.post != Post::Ambush {
+            continue;
+        }
+        let (s, p) = (band.squad, band.wps.first().copied());
+        battle.bands[k].housed = true;
+        let Some(b) = p.and_then(|p| bl.near(p, 3.0)) else { continue };
+        if bl.list[b].ruined || inf.squads.get(s).is_none_or(|q| q.side != Side::Raider) {
+            continue;
+        }
+        for i in 0..inf.squads[s].soldiers.len() {
+            if bl.list[b].occ.len() >= bl.list[b].cap {
+                break;
+            }
+            let m = &inf.squads[s].soldiers[i];
+            if m.afoot() && m.held.is_none() {
+                enter(inf, bl, map, cfg, battle, b, (s, i));
+            }
+        }
+    }
 }
 
 /// The buildings held and stormed.
