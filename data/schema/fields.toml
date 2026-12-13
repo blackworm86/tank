@@ -333,6 +333,20 @@ max = 40
 step = 1
 desc = "TODO: describe"
 
+["rules.ai.ai_hear_dust"]
+type = "int"
+min = 0
+max = 200
+step = 5
+desc = "the tank's dust racing on dry ground (design/deserto.md D3), seen from afar"
+
+["rules.ai.ai_hear_dust_err"]
+type = "int"
+min = 0
+max = 60
+step = 1
+desc = "how far off the dust's point is guessed"
+
 ["rules.ai.ai_hear_gun"]
 type = "int"
 min = 0

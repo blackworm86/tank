@@ -103,6 +103,8 @@ pub const LINKS: &[(&str, Src)] = &[
     ("ai.hear_mg_err_m", Rule("ai.ai_hear_mg_err")),
     ("ai.hear_engine_m", Rule("ai.ai_hear_engine")),
     ("ai.hear_engine_err_m", Rule("ai.ai_hear_engine_err")),
+    ("ai.hear_dust_m", Rule("ai.ai_hear_dust")),
+    ("ai.hear_dust_err_m", Rule("ai.ai_hear_dust_err")),
     ("ai.lose_s", Rule("ai.ai_lose_s")),
     ("ai.search_s", Rule("ai.ai_search_s")),
     ("ai.suspect_s", Rule("ai.ai_sus_s")),

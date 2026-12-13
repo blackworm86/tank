@@ -207,6 +207,9 @@ pub struct VoxelParams {
     pub plumes: [Vec4; 192],
     /// How many plumes (x).
     pub plume_n: Vec4,
+    /// Tread marks ([`crate::systems::treads`]): now, seconds of the game's clock (x), how long a mark fades (y), the
+    /// marks' texel, metres (z, 0: none), how dark they go (w).
+    pub marks: Vec4,
 }
 
 /// The palette's tag (w) of a material (visual parity V5): `TAG_NATURAL` for natural ground; for what is built,
@@ -331,6 +334,9 @@ pub struct VoxelMaterial {
     /// The fog of war, a texel a fog cell ([`super::fog_view::FogView`]), read nearest.
     #[texture(5, sample_type = "float", filterable = false)]
     pub war: Handle<Image>,
+    /// The tread marks, a texel each `[treads] texel_m`: when marked, seconds (r), the way the hull drove (g).
+    #[texture(6, sample_type = "float", filterable = false)]
+    pub marks: Handle<Image>,
 }
 
 impl Material for VoxelMaterial {
@@ -490,6 +496,7 @@ pub fn voxel_params(map: &VoxelMap, cfg: &RenderCfg, ad: UVec3, lights: &Lights,
         war_tint: Vec4::new(1.0, 1.0, 1.0, 0.0),
         plumes: [Vec4::ZERO; 192],
         plume_n: Vec4::ZERO,
+        marks: Vec4::ZERO,
     }
 }
 
@@ -574,7 +581,18 @@ pub fn spawn_world_view(
     let war = war_view.image.clone();
     commands.insert_resource(war_view);
     commands.insert_resource(super::fog_view::HeldCells::default());
-    let material = materials.add(VoxelMaterial { grid, atlas, params, foot, scorch, war });
+    // the tread marks (design/deserto.md D3): unmarked ground, the hulls' treads written in by boxes
+    let mw = (map.side_m() / cfg.treads.texel_m).ceil().max(1.0) as u32;
+    let marks = images.add(Image::new(
+        Extent3d { width: mw, height: mw, depth_or_array_layers: 1 },
+        TextureDimension::D2,
+        vec![0u8; (mw * mw * 8) as usize],
+        TextureFormat::Rg32Float,
+        RenderAssetUsages::RENDER_WORLD,
+    ));
+    uploads.lock().marks = Some(marks.id());
+    params.marks = Vec4::new(0.0, cfg.treads.fade_s, cfg.treads.texel_m, cfg.treads.strength);
+    let material = materials.add(VoxelMaterial { grid, atlas, params, foot, scorch, war, marks });
     let size = Vec3::from_array(map.world.dims().map(|d| d as f32)) * map.voxel_m;
     commands.spawn((
         Mesh3d(meshes.add(Cuboid::from_size(size))),
@@ -720,6 +738,9 @@ pub struct Uploads {
     /// The scorch texture (A4), and its rows changed and not yet written: the first row and their bytes.
     pub scorch: Option<AssetId<Image>>,
     pub scorch_rows: VecDeque<(u32, Vec<u8>)>,
+    /// The tread marks' texture, and the boxes marked and not yet written: corner, size (texels), bytes.
+    pub marks: Option<AssetId<Image>>,
+    pub marks_boxes: VecDeque<(UVec2, UVec2, Vec<u8>)>,
     /// Most bricks written a frame (`[render] max_bricks_per_frame`).
     pub max_bricks_per_frame: usize,
     /// Bricks written in all, and the slowest frame's writes, ms (render thread).
@@ -861,6 +882,32 @@ pub fn scorch_blasts(mut blasts: MessageReader<crate::systems::Blast>, scorch: O
     }
 }
 
+/// Main world, every frame: the treads marked since the last frame go to the queue, and every half second the shader is
+/// told the game's clock, so the marks fade (design/deserto.md D3).
+pub fn feed_marks(
+    time: Res<Time<Virtual>>,
+    treads: Option<ResMut<crate::systems::treads::Treads>>,
+    uploads: Res<UploadQueue>,
+    boxes: Query<&MeshMaterial3d<VoxelMaterial>>,
+    mut materials: ResMut<Assets<VoxelMaterial>>,
+    mut told: Local<f32>,
+) {
+    if let Some(mut treads) = treads {
+        let marked = treads.take_boxes();
+        if !marked.is_empty() {
+            uploads.lock().marks_boxes.extend(marked);
+        }
+    }
+    let now = time.elapsed_secs();
+    if (now - *told).abs() < 0.5 {
+        return;
+    }
+    let Ok(handle) = boxes.single() else { return };
+    let Some(mut m) = materials.get_mut(&handle.0) else { return };
+    m.params.marks.x = now;
+    *told = now;
+}
+
 /// Render world (`RenderSystems::PrepareResources`): writes the queued cells into the two textures, each brick before
 /// its grid texel, so the grid never points at a brick the atlas does not hold yet.
 pub fn upload_voxels(uploads: Res<UploadQueue>, images: Res<RenderAssets<GpuImage>>, queue: Res<RenderQueue>) {
@@ -873,6 +920,20 @@ pub fn upload_voxels(uploads: Res<UploadQueue>, images: Res<RenderAssets<GpuImag
                 &bytes,
                 TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(w), rows_per_image: None },
                 Extent3d { width: w, height: bytes.len() as u32 / w, depth_or_array_layers: 1 },
+            );
+        }
+    }
+    if let Some(marks) = u.marks.and_then(|id| images.get(id)) {
+        let (w, h) = (marks.texture.width(), marks.texture.height());
+        while let Some((at, size, bytes)) = u.marks_boxes.pop_front() {
+            if at.x + size.x > w || at.y + size.y > h || bytes.len() != (size.x * size.y * 8) as usize {
+                continue;
+            }
+            queue.write_texture(
+                TexelCopyTextureInfo { texture: &marks.texture, mip_level: 0, origin: Origin3d { x: at.x, y: at.y, z: 0 }, aspect: TextureAspect::All },
+                &bytes,
+                TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(size.x * 8), rows_per_image: None },
+                Extent3d { width: size.x, height: size.y, depth_or_array_layers: 1 },
             );
         }
     }

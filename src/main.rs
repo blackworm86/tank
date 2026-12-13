@@ -176,6 +176,7 @@ fn main() -> ExitCode {
             let dk = match id.as_str() {
                 "dune" => Some(rustline::world::desert::DUNES),
                 "mese" => Some(rustline::world::desert::MESAS),
+                "uadi" => Some(rustline::world::desert::WADI),
                 _ => None,
             };
             if let Some(k) = dk {
@@ -190,7 +191,7 @@ fn main() -> ExitCode {
                 "passo" => rustline::world::mountain::PASS,
                 "diga" => rustline::world::mountain::DAM,
                 "gradoni" => rustline::world::mountain::STEPS,
-                _ => return fail(&format!("--layout {id}: impianti della montagna altura, passo, diga, gradoni; del deserto dune, mese"), interactive),
+                _ => return fail(&format!("--layout {id}: impianti della montagna altura, passo, diga, gradoni; del deserto dune, mese, uadi"), interactive),
             };
             match c.mountain.as_mut() {
                 _ if k == usize::MAX => {}

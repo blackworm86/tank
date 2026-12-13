@@ -53,6 +53,10 @@ pub struct AiCfg {
     pub hear_engine_m: f32,
     /// See `hear_engine_m`.
     pub hear_engine_err_m: f32,
+    /// The tank's dust on dry ground (design/deserto.md D3), likewise: farther than its engine.
+    pub hear_dust_m: f32,
+    /// See `hear_dust_m`.
+    pub hear_dust_err_m: f32,
     /// An engaged band that has seen nobody for `lose_s` searches for `search_s`, then goes back.
     pub lose_s: f32,
     /// See `lose_s`.
@@ -412,6 +416,8 @@ pub enum NoiseKind {
     Mg,
     /// The tank's engine, driving faster than the infantry's pace.
     Engine,
+    /// The dust the tank throws up racing on dry ground (design/deserto.md D3): seen from afar, like a noise.
+    Dust,
 }
 
 /// A noise, where it was made.
@@ -430,6 +436,7 @@ impl AiCfg {
             NoiseKind::Gun => (self.hear_gun_m, self.hear_gun_err_m),
             NoiseKind::Mg => (self.hear_mg_m, self.hear_mg_err_m),
             NoiseKind::Engine => (self.hear_engine_m, self.hear_engine_err_m),
+            NoiseKind::Dust => (self.hear_dust_m, self.hear_dust_err_m),
         }
     }
 }

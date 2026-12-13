@@ -9,6 +9,10 @@
 //! - a track from the start over the saddles to the exit (the hulls' fast way, firm ground);
 //! - the raiders' camp on the wadi's bank near the far end, the exit beyond it.
 //!
+//! The third, «Uadi» ([`plan_wadi`]), is an elongated valley between rock escarpments: a flat gravel plain where
+//! everyone is seen, a dry bed 3-5 m deep down its length with its side branches, the covered ways; the hulls go in and
+//! out by its ramps, and its mouths toward the camp are watched from sandbag nests on its banks.
+//!
 //! The dunes' sand is soft (D1, [`soft_mask`]): hulls and men cross it slowly; the track, the corridors and the wadi
 //! are firm. The plan is a [`Layout`] like the countryside's, so the rest of the stage's building is the same;
 //! [`ground`] lays the dunes and the wadi instead of the terraces.
@@ -104,12 +108,59 @@ pub struct DesertCfg {
     pub hummock_h_m: [f32; 2],
     /// Boulders at each mesa's foot.
     pub scree: u32,
+    /// «Uadi»: the bed's depth under the plain, metres ...
+    pub wadi_deep_m: [f32; 2],
+    /// ... half its floor's width, metres (room for a hull) ...
+    pub wadi_wide_half_m: [f32; 2],
+    /// ... its side branches, how many ...
+    pub branches: [u32; 2],
+    /// ... half a branch's floor, metres ...
+    pub branch_half_m: [f32; 2],
+    /// ... and its depth at its head on the plain, metres (at its mouth, the bed's) ...
+    pub branch_head_m: f32,
+    /// ... the escarpments walling the valley, metres tall ...
+    pub scarp_h_m: [f32; 2],
+    /// ... in rock benches this tall, metres (the voxels round a step over its metre: a lower bench met at a slant
+    /// rises under a man's step, seed 2) ...
+    pub scarp_bench_m: f32,
+    /// ... how far the valley's sides wander, metres ...
+    pub valley_wander_m: f32,
+    /// ... the plain's scattered cover, one in each cell of a grid this wide, metres (sparse: up there all are seen) ...
+    pub wadi_cover_grid_m: f32,
+    /// ... and the sandbag nests watching the bed's mouths toward the camp.
+    pub wadi_nests: u32,
+    /// The wadis' floors, every impianto's: a shade of the soil, so the covered way reads from above (sRGB).
+    pub bed_col: u32,
 }
 
 /// The impianti: «Mare di dune».
 pub const DUNES: usize = 0;
 /// «Piana e mese».
 pub const MESAS: usize = 1;
+/// «Uadi».
+pub const WADI: usize = 2;
+
+/// A side branch of «Uadi»'s bed: from its head on the plain to its mouth on the bed.
+#[derive(Clone, Debug)]
+pub struct Branch {
+    /// Its line, a point a metre, the head first.
+    pub line: Vec<Vec2>,
+    /// Half its floor's width, metres.
+    pub half: f32,
+    /// Its depth at the head, metres (it deepens to the bed's at its mouth).
+    pub head: f32,
+}
+
+/// «Uadi»'s valley: its sides, metres from the west edge, per row of metres, and the escarpments' height past them.
+#[derive(Clone, Debug)]
+pub struct Valley {
+    /// The west side, per row.
+    pub left: Vec<f32>,
+    /// The east side, per row.
+    pub right: Vec<f32>,
+    /// The escarpments' height over the plain, metres.
+    pub h: f32,
+}
 
 /// A mesa of «Piana e mese»: an island of rock with sheer benched walls and a flat top, and its gully.
 #[derive(Clone, Debug)]
@@ -162,6 +213,10 @@ pub struct Sand {
     pub exit: Vec2,
     /// «Piana e mese»: the mesas.
     pub mesas: Vec<Mesa>,
+    /// «Uadi»: the bed's side branches ...
+    pub branches: Vec<Branch>,
+    /// ... and the valley between its escarpments.
+    pub valley: Option<Valley>,
 }
 
 fn lerp(a: [f32; 2], v: f32) -> f32 {
@@ -187,6 +242,7 @@ pub fn plan(c: &ModCfg, dc: &DesertCfg, seed: u64, look: usize) -> Layout {
     });
     match pick {
         MESAS => plan_mesas(c, dc, seed, look),
+        WADI => plan_wadi(c, dc, seed, look),
         _ => plan_dunes(c, dc, seed, look),
     }
 }
@@ -299,7 +355,7 @@ fn plan_dunes(c: &ModCfg, dc: &DesertCfg, seed: u64, look: usize) -> Layout {
     }
     let mut lay = Layout::bare(g, t, look, lot, road_tile, vec![Way::bare(pts, roads::TRACK)], start, exit, Some(camp));
     lay.wreck = wreck;
-    lay.sand = Some(Sand { crest, height, wadi, wadi_half, wadi_depth, ramps, camp, start, exit, mesas: Vec::new() });
+    lay.sand = Some(Sand { crest, height, wadi, wadi_half, wadi_depth, ramps, camp, start, exit, mesas: Vec::new(), branches: Vec::new(), valley: None });
     lay
 }
 
@@ -349,7 +405,7 @@ pub fn ground(c: &ModCfg, lay: &Layout, sd: &Sand, b: &BuildCfg, base_m: f32, se
         for x in 0..n {
             let roll = (fbm(x as f64 / 36.0, z as f64 / 36.0, s ^ 0x9a7d, 3) as f32 - 0.5) * dc.corridor_roll_m;
             let q = Vec2::new(x as f32 + 0.5, z as f32 + 0.5);
-            hf[x + n * z] = level + roll + dune_at(dc, sd, n, x, z).max(mesa_at(dc, sd, q, s));
+            hf[x + n * z] = level + roll + dune_at(dc, sd, n, x, z).max(mesa_at(dc, sd, q, s)).max(scarp_at(dc, sd, q, s));
         }
     }
     // the mesas' gullies: a slot cut at their grade from the plain up into the top, its walls sheer
@@ -370,6 +426,18 @@ pub fn ground(c: &ModCfg, lay: &Layout, sd: &Sand, b: &BuildCfg, base_m: f32, se
                     let k = x + n * z;
                     hf[k] = hf[k].min(level + (along - foot).max(0.0) * dc.gully_grade);
                 }
+            }
+        }
+    }
+    // «Uadi»'s branches: from a shallow head on the plain deepening to the bed's floor at their mouth, banks a man climbs
+    for br in &sd.branches {
+        let reach = br.half + (sd.wadi_depth + 2.0) / dc.wadi_bank_grade;
+        let (d, k) = modular::near_line(n, &br.line, reach);
+        let last = br.line.len().saturating_sub(1).max(1) as f32;
+        for i in 0..n * n {
+            if d[i].is_finite() {
+                let depth = br.head + (sd.wadi_depth - br.head) * (k[i] as f32 / last);
+                hf[i] = hf[i].min(level - depth + (d[i] - br.half).max(0.0) * dc.wadi_bank_grade);
             }
         }
     }
@@ -444,6 +512,25 @@ pub fn ground(c: &ModCfg, lay: &Layout, sd: &Sand, b: &BuildCfg, base_m: f32, se
     (hf, no_water, profiles)
 }
 
+/// The cells of the wadi's floor and its branches' (painted in beaten earth: the covered way read from above), a metre
+/// a cell, `n` a side.
+pub fn bed_mask(n: usize, sd: &Sand) -> Vec<bool> {
+    let mut m = vec![false; n * n];
+    if sd.wadi.len() > 1 {
+        let (d, _) = modular::near_line(n, &sd.wadi, sd.wadi_half);
+        for (a, b) in m.iter_mut().zip(&d) {
+            *a |= b.is_finite();
+        }
+    }
+    for br in &sd.branches {
+        let (d, _) = modular::near_line(n, &br.line, br.half);
+        for (a, b) in m.iter_mut().zip(&d) {
+            *a |= b.is_finite();
+        }
+    }
+    m
+}
+
 /// D1: the cells of soft sand: the dunes standing over the corridors, off the track and out of the wadi.
 pub fn soft_mask(c: &ModCfg, lay: &Layout, sd: &Sand, hf: &[f32], b: &BuildCfg, base_m: f32) -> Vec<bool> {
     let n = lay.side;
@@ -477,10 +564,18 @@ pub fn dress(p: &mut Plot, lay: &Layout, sd: &Sand, c: &ModCfg, seed: u64, wood:
     let nf = n as f32;
     let mut rng = LandRng::new((seed as u32) ^ 0x0de5_d4e5);
     let mut r = move || rng.next_f64() as f32;
-    let (dw, _) = modular::near_line(n, &sd.wadi, sd.wadi_half + 6.0);
+    let (mut dw, _) = modular::near_line(n, &sd.wadi, sd.wadi_half + sd.wadi_depth / dc.wadi_bank_grade + 4.0);
+    for br in &sd.branches {
+        let (db, _) = modular::near_line(n, &br.line, br.half + sd.wadi_depth / dc.wadi_bank_grade + 3.0);
+        for (a, b) in dw.iter_mut().zip(db) {
+            *a = a.min(b);
+        }
+    }
     let near_wadi = |x: i32, z: i32| dw[(x.clamp(0, ni - 1) as usize) + n * (z.clamp(0, ni - 1) as usize)].is_finite();
     let on_mesa = |q: Vec2| sd.mesas.iter().any(|m| q.distance(m.at) < m.rim(q) + m.h / dc.mesa_grade + 2.0);
-    let away = |q: Vec2| q.distance(sd.camp) > 20.0 && q.distance(sd.start) > 18.0 && q.distance(sd.exit) > 16.0 && !on_mesa(q);
+    let s = seed as i32;
+    let on_scarp = |q: Vec2| scarp_at(dc, sd, q - Vec2::X * 3.0, s) > 0.0 || scarp_at(dc, sd, q + Vec2::X * 3.0, s) > 0.0;
+    let away = |q: Vec2| q.distance(sd.camp) > 20.0 && q.distance(sd.start) > 18.0 && q.distance(sd.exit) > 16.0 && !on_mesa(q) && !on_scarp(q);
     // «Piana e mese»: boulders fallen at each mesa's foot (not across its gully), a sandbag nest on its rim toward the
     // start (the sniper's and the anti-tank gun's post)
     for m in &sd.mesas {
@@ -526,8 +621,51 @@ pub fn dress(p: &mut Plot, lay: &Layout, sd: &Sand, c: &ModCfg, seed: u64, wood:
             }
         }
     }
+    // «Uadi»: the bed's mouths toward the camp watched from sandbag nests on its banks (its far ramps and where the
+    // branches come in past the middle), a nest facing the bed; boulders down each branch
+    if sd.valley.is_some() {
+        let len = sd.wadi.len();
+        let mut mouths: Vec<Vec2> = sd.ramps.iter().copied().filter(|rp| rp.y > nf * 0.4).collect();
+        mouths.extend(sd.branches.iter().filter_map(|b| b.line.last().copied()).filter(|m| m.y > nf * 0.4));
+        mouths.sort_by(|a, b| b.y.total_cmp(&a.y));
+        let mut nests = 0;
+        for m in mouths {
+            if nests >= dc.wadi_nests {
+                break;
+            }
+            let j = (0..len).min_by(|&a, &b| sd.wadi[a].distance(m).total_cmp(&sd.wadi[b].distance(m))).unwrap_or(0);
+            let along = (sd.wadi[(j + 3).min(len - 1)] - sd.wadi[j.saturating_sub(3)]).normalize_or(Vec2::Y);
+            // on the camp's bank, a little downstream of the mouth, back from the bank's lip
+            let toward = if (sd.camp - sd.wadi[j]).dot(along.perp()) > 0.0 { along.perp() } else { -along.perp() };
+            for shift in [6.0f32, 12.0, 0.0, 18.0] {
+                let q = sd.wadi[j] + along * shift + toward * (sd.wadi_half + sd.wadi_depth / dc.wadi_bank_grade + 5.0);
+                let (xi, zi) = (q.x as i32, q.y as i32);
+                let ax = toward.x.abs() < toward.y.abs();
+                let (x0, z0) = if ax { (xi - 2, zi) } else { (xi, zi - 2) };
+                if p.in_map(xi, zi) && modular::free(p, x0, z0, if ax { 4 } else { 1 }, if ax { 1 } else { 4 }, 0) {
+                    let g = p.ground(xi, zi);
+                    modular::sandbags(p, x0, z0, 4, ax, g);
+                    p.cover.push([xi, zi]);
+                    nests += 1;
+                    break;
+                }
+            }
+        }
+        for br in &sd.branches {
+            let bl = br.line.len();
+            for k in 0..3 {
+                let j = ((k as f32 + 0.3 + 0.4 * r()) / 3.0 * bl as f32) as usize;
+                let Some(&w) = br.line.get(j.min(bl.saturating_sub(1))) else { continue };
+                let (xi, zi) = (w.x as i32, w.y as i32);
+                if p.in_map(xi, zi) && w.distance(sd.start) > 14.0 && modular::free(p, xi - 1, zi - 1, 2, 2, 0) {
+                    kit::rock_outcrop(p, xi, zi, 0.9, 0.9);
+                    p.cover.push([xi, zi]);
+                }
+            }
+        }
+    }
     // the scattered cover: one in each grid cell, jittered, a rock or (one in three) a burnt wreck
-    let step = dc.cover_grid_m;
+    let step = if sd.valley.is_some() { dc.wadi_cover_grid_m } else { dc.cover_grid_m };
     let cells = (nf / step).ceil() as i32;
     for gz in 0..cells {
         for gx in 0..cells {
@@ -610,7 +748,6 @@ pub fn dress(p: &mut Plot, lay: &Layout, sd: &Sand, c: &ModCfg, seed: u64, wood:
         }
     }
     // dry scrub on the dunes, in patches
-    let s = seed as i32;
     for z in 0..n {
         for x in 0..n {
             let i = x + n * z;
@@ -650,6 +787,152 @@ pub fn mesa_at(dc: &DesertCfg, sd: &Sand, q: Vec2, seed: i32) -> f32 {
         h = h.max(here);
     }
     h
+}
+
+/// «Uadi»'s escarpments' height over the plain at `q`: nothing in the valley, rock benches rising past its sides to
+/// their top (no hull and no man climbs them), the benches' lines wandering a little.
+pub fn scarp_at(dc: &DesertCfg, sd: &Sand, q: Vec2, seed: i32) -> f32 {
+    let Some(v) = sd.valley.as_ref() else { return 0.0 };
+    let z = (q.y.max(0.0) as usize).min(v.left.len().saturating_sub(1));
+    let out = (v.left[z] - q.x).max(q.x - v.right[z]);
+    if out <= 0.0 {
+        return 0.0;
+    }
+    let run = v.h / dc.mesa_grade;
+    let nb = (v.h / dc.scarp_bench_m).ceil().max(1.0);
+    let wob = (fbm(f64::from(q.x) / 7.0, f64::from(q.y) / 7.0, seed ^ 0x5ca7, 2) as f32 - 0.5) * 0.12;
+    let u = ((out / run).min(1.0) + wob).clamp(0.0, 1.0) * nb;
+    if out >= run {
+        return v.h + (fbm(f64::from(q.x) / 14.0, f64::from(q.y) / 14.0, seed ^ 0x5ca8, 2) as f32 - 0.5) * 0.6;
+    }
+    v.h * ((u.floor() + if u.fract() > 0.72 { 1.0 } else { 0.0 }) / nb).min(1.0)
+}
+
+/// «Uadi»: an elongated valley 7-8 tiles wide between rock escarpments, a flat gravel plain where everyone is seen; a
+/// dry bed 3-5 m deep winding down its length from edge to edge, room for a hull on its floor; 2-3 side branches from
+/// heads on the plain deepening to its floor (the men's covered ways); ramps for the hulls near the start, at the
+/// middle and before the camp; a track on the plain from the start to the exit, dipping through the branches on its
+/// side; the raiders' camp on the bed's bank at the far end, its mouths watched from nests ([`dress`]).
+fn plan_wadi(c: &ModCfg, dc: &DesertCfg, seed: u64, look: usize) -> Layout {
+    let t = c.tile_m;
+    let mut rng = LandRng::new((seed as u32) ^ 0x0add_1e55);
+    let mut r = move || rng.next_f64() as f32;
+    let pick_in = |a: [usize; 2], v: f32| a[0] + ((a[1] - a[0] + 1) as f32 * v).floor().min((a[1] - a[0]) as f32) as usize;
+    let g = pick_in(c.long_tiles, r()).max(9);
+    let wide = pick_in(c.long_wide, r()).min(g - 2);
+    let n = g * t;
+    let (nf, tf) = (n as f32, t as f32);
+    let s = seed as i32;
+    let cx = nf / 2.0;
+    let half = wide as f32 * tf / 2.0;
+    // the valley's sides, wandering (nature curved)
+    let side = |z: usize, k: i32, sign: f32| {
+        let wander = (fbm(f64::from(z as u32) / 60.0, 2.1, s ^ k, 3) as f32 - 0.5) * 2.0 * dc.valley_wander_m;
+        cx + sign * (half - dc.valley_wander_m) + wander
+    };
+    let left: Vec<f32> = (0..n).map(|z| side(z, 0x1ef7, -1.0)).collect();
+    let right: Vec<f32> = (0..n).map(|z| side(z, 0x5167, 1.0)).collect();
+    let (lm, rm) = (left.iter().fold(f32::MIN, |a, &b| a.max(b)), right.iter().fold(f32::MAX, |a, &b| a.min(b)));
+    // the bed: down the valley, off its middle toward one side, wandering, from edge to edge
+    let flip = r() < 0.5;
+    let sign = if flip { 1.0 } else { -1.0 };
+    let bx = cx + sign * half * (0.12 + 0.14 * r());
+    let wadi_half = lerp(dc.wadi_wide_half_m, r());
+    let wadi_depth = lerp(dc.wadi_deep_m, r());
+    let scarp_h = lerp(dc.scarp_h_m, r());
+    // (every cut's banks kept off the escarpments' benches: where a bank's 1:1 met them, it carved a stair the men
+    // climbed onto the top, seed 2)
+    let scarp_run = scarp_h / dc.mesa_grade;
+    let keep = wadi_half + (wadi_depth + 6.0) / dc.wadi_bank_grade + scarp_run + 8.0;
+    let corners: Vec<Vec2> = (0..=10)
+        .map(|j| {
+            let z = -4.0 + (nf + 8.0) * j as f32 / 10.0;
+            let wob = (fbm(f64::from(z) / 64.0, 4.7, s ^ 0x3ad2, 3) as f32 - 0.5) * 2.0 * dc.wadi_wander_m;
+            Vec2::new((bx + wob).clamp(lm + keep, rm - keep), z)
+        })
+        .collect();
+    let wadi = modular::resample(&modular::chaikin(&corners, 3), 1.0);
+    let wadi_x = |z: f32| wadi.iter().min_by(|a, b| (a.y - z).abs().total_cmp(&(b.y - z).abs())).map_or(bx, |p| p.x);
+    // the track on the bed's wider side (the other side of the valley's middle from the bed)
+    let track_x = |z: f32| {
+        let (l, rr) = (left[(z.max(0.0) as usize).min(n - 1)], right[(z.max(0.0) as usize).min(n - 1)]);
+        let w = wadi_x(z);
+        if flip { (l + w) / 2.0 } else { (w + rr) / 2.0 }
+    };
+    let start = Vec2::new(track_x(tf / 2.0), tf / 2.0);
+    let exit = Vec2::new(track_x(nf - tf / 2.0), nf - tf / 2.0);
+    // the camp on the bed's bank on the track's side, in the last row but one
+    let cz = (g - 2) as f32 * tf + tf / 2.0;
+    let off = wadi_half + wadi_depth / dc.wadi_bank_grade + 14.0;
+    let camp = Vec2::new(wadi_x(cz) - sign * off, cz);
+    // the hulls' ramps: near the start, at the middle, before the camp
+    let ramps: Vec<Vec2> = [nf * 0.08, nf * (0.45 + 0.1 * r()), cz - 34.0].iter().map(|&z| Vec2::new(wadi_x(z), z)).collect();
+    // the branches: heads on the plain by the valley's sides, the two sides in turn, winding down to the bed
+    let k = (dc.branches[0] + ((r() * (dc.branches[1] - dc.branches[0] + 1) as f32) as u32).min(dc.branches[1] - dc.branches[0])) as usize;
+    let mut branches = Vec::with_capacity(k);
+    for j in 0..k {
+        let zh = nf * (0.18 + 0.62 * (j as f32 + 0.2 + 0.6 * r()) / k as f32);
+        let west = (j % 2 == 0) != flip;
+        let zi = (zh as usize).min(n - 1);
+        let bh = lerp(dc.branch_half_m, r());
+        let inset = bh + (wadi_depth + 2.0) / dc.wadi_bank_grade + scarp_run + 8.0 + 10.0 * r();
+        let hx = if west { left[zi] + inset } else { right[zi] - inset };
+        let zm = (zh + 40.0 + 40.0 * r()).min(nf - 30.0);
+        let mouth = Vec2::new(wadi_x(zm), zm);
+        let head = Vec2::new(hx, zh);
+        let mid = (head + mouth) / 2.0 + Vec2::new(0.0, (r() - 0.5) * 16.0) + (mouth - head).perp().normalize_or_zero() * (r() - 0.5) * 22.0;
+        let line = modular::resample(&modular::chaikin(&[head, mid, mouth], 3), 1.0);
+        branches.push(Branch { line, half: bh, head: dc.branch_head_m });
+    }
+    // the track: from the start down the plain to the exit, wandering a little
+    let mut tc = vec![start];
+    for j in 1..8 {
+        let z = nf * j as f32 / 8.0 + (r() - 0.5) * 12.0;
+        tc.push(Vec2::new(track_x(z) + (r() - 0.5) * 14.0, z));
+    }
+    tc.push(exit);
+    let pts = modular::resample(&modular::chaikin(&tc, 3), 2.0);
+    // the plain's few low dunes (soft sand): a line of them, broken into hummocks
+    let mut crest = Vec::new();
+    let mut height = Vec::new();
+    if r() < 0.6 {
+        let zm = nf * (0.3 + 0.4 * r());
+        let h = lerp(dc.hummock_h_m, r());
+        crest.push((0..n).map(|x| zm + (fbm(x as f64 / 84.0, 9.3, s ^ 0x7e59, 3) as f32 - 0.5) * 2.0 * dc.crest_wander_m).collect::<Vec<f32>>());
+        // (inside the valley: on the escarpments' tops it ran on as a band of scrub)
+        let inside = |x: usize| (x as f32) > lm + 8.0 && (x as f32) < rm - 8.0;
+        height.push((0..n).map(|x| if inside(x) { h * (0.6 + (fbm(f64::from(x as u32) / 30.0, 4.4, s ^ 0x4e1b, 2) as f32 - 0.5) * dc.ridge_roll * 1.4).clamp(0.0, 1.2) } else { 0.0 }).collect::<Vec<f32>>());
+    }
+    // the lots: open, the camp an outpost, a battle's wrecks in a middle row on the plain off the bed
+    let tile_of = |p: Vec2| ((p.x.max(0.0) as usize) / t).min(g - 1) + g * ((p.y.max(0.0) as usize) / t).min(g - 1);
+    let mid = |i: usize| Vec2::new((i % g) as f32 * tf + tf / 2.0, (i / g) as f32 * tf + tf / 2.0);
+    let mut road_tile = vec![false; g * g];
+    for p in &pts {
+        road_tile[tile_of(*p)] = true;
+    }
+    let c0 = (g - wide) / 2;
+    let mut lot = vec![Lot::Open; g * g];
+    lot[tile_of(camp)] = Lot::Outpost;
+    lot[tile_of(start)] = Lot::Start;
+    lot[tile_of(exit)] = Lot::Exit;
+    let wadi_d = |q: Vec2| wadi.iter().map(|w| w.distance(q)).fold(f32::INFINITY, f32::min);
+    let mut cands: Vec<usize> = (g / 2 - 1..=g / 2 + 1)
+        .flat_map(|row| (c0 + 1..c0 + wide - 1).map(move |col| col + g * row))
+        .filter(|&i| lot[i] == Lot::Open && !road_tile[i] && wadi_d(mid(i)) > 30.0)
+        .collect();
+    let mut wreck = None;
+    if !cands.is_empty() {
+        let pick = cands.swap_remove(((r() * cands.len() as f32) as usize).min(cands.len() - 1));
+        lot[pick] = Lot::Wreck;
+        wreck = Some(mid(pick));
+    }
+    let mut lay = Layout::bare(g, t, look, lot, road_tile, vec![Way::bare(pts, roads::TRACK)], start, exit, Some(camp));
+    lay.c0 = c0;
+    lay.c1 = c0 + wide;
+    lay.wreck = wreck;
+    let valley = Valley { left, right, h: scarp_h };
+    lay.sand = Some(Sand { crest, height, wadi, wadi_half, wadi_depth, ramps, camp, start, exit, mesas: Vec::new(), branches, valley: Some(valley) });
+    lay
 }
 
 /// «Piana e mese»: an open plain of gravel with 3-5 mesas standing on it (islands of cover, the snipers' and the
@@ -792,6 +1075,6 @@ fn plan_mesas(c: &ModCfg, dc: &DesertCfg, seed: u64, look: usize) -> Layout {
     }
     let mut lay = Layout::bare(g, t, look, lot, road_tile, vec![Way::bare(pts, roads::TRACK)], start, exit, Some(camp));
     lay.wreck = wreck;
-    lay.sand = Some(Sand { crest, height, wadi: Vec::new(), wadi_half: 0.0, wadi_depth: 2.5, ramps: Vec::new(), camp, start, exit, mesas });
+    lay.sand = Some(Sand { crest, height, wadi: Vec::new(), wadi_half: 0.0, wadi_depth: 2.5, ramps: Vec::new(), camp, start, exit, mesas, branches: Vec::new(), valley: None });
     lay
 }

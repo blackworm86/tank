@@ -57,6 +57,7 @@ struct VoxelParams {
     war_tint: vec4<f32>,    // memory tint (rgb), the edge line's lightening (w, 0: none)
     plumes: array<vec4<f32>, 192>, // presentation/plumes.rs: three rows a plume (see plume_at)
     plume_n: vec4<f32>,     // how many plumes (x)
+    marks: vec4<f32>,       // tread marks (treads.rs): now, s (x), fade, s (y), texel, m (z; 0 none), how dark (w)
 };
 @group(3) @binding(0) var grid: texture_3d<u32>;   // one encoded cell a texel: tag in the top 2 bits
 @group(3) @binding(1) var atlas: texture_3d<u32>;  // bricks: material (r), damage (g)
@@ -64,6 +65,7 @@ struct VoxelParams {
 @group(3) @binding(3) var foot: texture_2d<f32>;   // where the foot of what is built stands, metres (V5)
 @group(3) @binding(4) var scorch: texture_2d<f32>; // how burnt the ground is, 0..1 (A4, js/world.js world.scorch)
 @group(3) @binding(5) var war: texture_2d<f32>;    // the fog of war by 1 m cell: never 0, memory one half, seen 1
+@group(3) @binding(6) var marks: texture_2d<f32>;  // tread marks: when marked, s (r, 0 never), the way it drove (g)
 
 struct FragIn {
     @builtin(position) frag_coord: vec4<f32>,
@@ -422,6 +424,39 @@ fn open_sky(v: vec3<i32>) -> bool {
         || solid_at(v + vec3<i32>(0, 8 * m, 0)));
 }
 
+// Tread marks (design/deserto.md D3): a hull's treads on the ground's tops, cleats across the way it drove, fading
+// over p.marks.y. Each ground takes them its own way: snow shadowed blue, grass crushed browner, sand, dirt and
+// gravel grooved darker, asphalt and rock barely scuffed (the darker a ground, the less it shows).
+const CLEAT_M: f32 = 0.18;
+const MARK_SNOW: vec3<f32> = vec3<f32>(0.62, 0.70, 0.90);
+const MARK_GRASS: vec3<f32> = vec3<f32>(0.70, 0.60, 0.40);
+fn tread_ground(c: vec3<f32>, xz: vec2<f32>) -> vec3<f32> {
+    if (p.marks.z <= 0.0) {
+        return c;
+    }
+    let size = vec2<i32>(textureDimensions(marks));
+    let t = clamp(vec2<i32>(floor(xz / p.marks.z)), vec2<i32>(0), size - 1);
+    let m = textureLoad(marks, t, 0).rg;
+    if (m.x <= 0.0) {
+        return c;
+    }
+    let fresh = clamp(1.0 - (p.marks.x - m.x) / max(p.marks.y, 1.0), 0.0, 1.0);
+    if (fresh <= 0.0) {
+        return c;
+    }
+    let along = dot(xz, vec2<f32>(sin(m.y), cos(m.y)));
+    let cleat = 0.7 + 0.3 * step(0.5, fract(along / CLEAT_M));
+    let k = clamp(fresh * p.marks.w * cleat, 0.0, 1.0);
+    let lum = dot(c, vec3<f32>(0.2126, 0.7152, 0.0722));
+    if (lum > 0.45 && c.b >= c.r * 0.95) {
+        return mix(c, c * MARK_SNOW, k);
+    }
+    if (c.g > c.r * 1.05 && c.g > c.b * 1.15) {
+        return mix(c, c * MARK_GRASS, k);
+    }
+    return c * (1.0 - k * mix(0.10, 0.45, clamp(lum * 2.5, 0.0, 1.0)));
+}
+
 // How burnt the ground is under a point, 0..1 (the scorch texture, a texel each soot.y metres).
 fn scorch_at(xz: vec2<f32>) -> f32 {
     let size = vec2<i32>(textureDimensions(scorch));
@@ -573,6 +608,7 @@ fn shade(ro: vec3<f32>, rd: vec3<f32>, h: Hit, frag_xy: vec2<f32>) -> vec3<f32> 
     // Scorched ground (A4): its tops go towards a burnt black.
     if (abs(col.w - TAG_NATURAL) < 0.5 && n.y > 0.5) {
         c = mix(c, BURNT, min(BURNT_MAX, scorch_at(at_m.xz) * BURNT_K));
+        c = tread_ground(c, at_m.xz);
     }
     // What is built weathers (V5); the branch follows the material the ray met.
     if (col.w > TAG_BUILT - 0.5) {

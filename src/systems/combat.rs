@@ -392,7 +392,7 @@ pub struct Band {
     pub homes: Vec<Vec2>,
     /// When the band last heard each kind of noise (gun, coax, engine): at most once every half second (js bandai.js
     /// `bandNoise`, `heardT`).
-    heard_t: [f32; 3],
+    heard_t: [f32; 4],
     charge_said: bool,
     doctrine_t: f32,
     think: Vec<f32>,
@@ -760,7 +760,7 @@ impl Battle {
             task: "",
             fan: None,
             homes: Vec::new(),
-            heard_t: [f32::NEG_INFINITY; 3],
+            heard_t: [f32::NEG_INFINITY; 4],
             charge_said: false,
             doctrine_t: 0.0,
             think,
@@ -1174,6 +1174,7 @@ impl Battle {
                 NoiseKind::Gun => 0,
                 NoiseKind::Mg => 1,
                 NoiseKind::Engine => 2,
+                NoiseKind::Dust => 3,
             };
             for b in 0..self.bands.len() {
                 let band = &self.bands[b];

@@ -12,6 +12,7 @@ pub mod charges;
 pub mod combat;
 pub mod dam;
 pub mod slides;
+pub mod treads;
 pub mod debris;
 pub mod destruction;
 pub mod fire;
@@ -171,6 +172,7 @@ impl Plugin for SystemsPlugin {
             .add_plugins(orders::OrdersPlugin)
             .add_plugins(charges::ChargesPlugin)
             .add_plugins(slides::SlidesPlugin)
+            .add_plugins(treads::TreadsPlugin)
             .init_resource::<dam::DamWatch>()
             .add_systems(FixedUpdate, dam::watch_dam.in_set(PlaySet::Destruction).before(destruction_pre).run_if(crate::core::battle_runs))
             .add_systems(FixedUpdate, dam::flood_men.after(march).in_set(PlaySet::Infantry).run_if(resource_exists::<Infantry>).run_if(resource_exists::<Destruction>))
