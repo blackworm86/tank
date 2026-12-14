@@ -361,6 +361,298 @@ def strip(frames):
     return sheet
 
 
+def _boxes_by_columns(img):
+    """The drawing's parts split by fully clear columns: [(x0, x1)] in the image's pixels, x1 excluded."""
+    a = img.getchannel("A").load()
+    cols = [any(a[x, y] for y in range(img.height)) for x in range(img.width)]
+    out, start = [], None
+    for x, c in enumerate(cols + [False]):
+        if c and start is None:
+            start = x
+        elif not c and start is not None:
+            out.append((start, x))
+            start = None
+    return out
+
+
+def _ink_box(img, x0, x1, want=None):
+    """The box [x, y, w, h] of the pixels in columns x0..x1 (of colour `want`, if given), or None."""
+    px = img.load()
+    pts = [(x, y) for x in range(x0, x1) for y in range(img.height) if px[x, y][3] and (want is None or px[x, y] == want + (255,))]
+    if not pts:
+        return None
+    xs, ys = [p[0] for p in pts], [p[1] for p in pts]
+    return [min(xs), min(ys), max(xs) - min(xs) + 1, max(ys) - min(ys) + 1]
+
+
+def _text_runs(img, x0, x1):
+    """A line's words in columns x0..x1, split where 4 or more clear columns part them: [[x, y, w, h]]."""
+    a = img.getchannel("A").load()
+    cols = [x for x in range(max(0, x0), min(x1, img.width)) if any(a[x, y] for y in range(img.height))]
+    runs, cur = [], []
+    for x in cols:
+        if cur and x - cur[-1] > 4:
+            runs.append(cur)
+            cur = []
+        cur.append(x)
+    if cur:
+        runs.append(cur)
+    return [_ink_box(img, r[0], r[-1] + 1) for r in runs]
+
+
+def v01_slots(face, layout):
+    """The live parts of the drawing, measured on it, in canvas pixels: where the game draws what changes."""
+    green = (77, 255, 61)
+
+    def at(name, b):
+        x, y = layout[name][0], layout[name][1]
+        return [b[0] + x, b[1] + y, b[2], b[3]]
+
+    def crop(name):
+        x, y, w, h = layout[name]
+        return face[name].crop((x, y, x + w, y + h))
+
+    slots = {}
+    bar = crop("TANK_HEALT_BAR")
+    mid = bar.height // 2
+    px = bar.load()
+    segs, x = [], 0
+    while x < bar.width:
+        if px[x, mid][:3] == green and px[x, mid][3]:
+            x1 = x
+            while x1 < bar.width and px[x1, mid][:3] == green:
+                x1 += 1
+            segs.append(at("TANK_HEALT_BAR", _ink_box(bar, x, x1, green)))
+            x = x1
+        else:
+            x += 1
+    slots["health_segs"] = segs
+    load = crop("LOADING_AMMO")
+    slots["reload_fill"] = at("LOADING_AMMO", _ink_box(load, 0, load.width, green))
+    for state in ("AMMO", "AMMO_SELECTED"):
+        box, text = crop(state), crop(state + "_TEXT")
+        dx = layout[state + "_TEXT"][0] - layout[state][0]
+        parts = []
+        for x0, x1 in _boxes_by_columns(box):
+            # the box without its shadow (half-clear black): the opaque pixels only
+            solid = box.copy()
+            sp = solid.load()
+            for j in range(solid.height):
+                for i in range(solid.width):
+                    if sp[i, j][3] < 255:
+                        sp[i, j] = (0, 0, 0, 0)
+            frame = at(state, _ink_box(solid, x0, x1))
+            words = _text_runs(text, max(0, x0 - dx), max(0, x1 - dx))
+            words = [at(state + "_TEXT", w) for w in words]
+            part = {"box": frame, "tag": words[0], "num": words[-1]}
+            if state == "AMMO_SELECTED":
+                part["num_bg"] = at(state, _ink_box(box, x0 + (x1 - x0) // 2, x1, (0, 0, 0)))
+            parts.append(part)
+        slots[state.lower()] = parts
+    def panel_and_tab(name):
+        """A white-framed panel and the tab under its right end (its ▼ or ▲): the tab's opaque pixels below the
+        panel's last row."""
+        img = crop(name)
+        a = img.getchannel("A").load()
+        bottom = max(y for y in range(img.height) if a[img.width // 2, y] == 255)
+        pts = [(x, y) for y in range(bottom + 1, img.height) for x in range(img.width) if a[x, y] == 255]
+        xs, ys = [q[0] for q in pts], [q[1] for q in pts]
+        return at(name, [0, 0, img.width, bottom + 1]), at(name, [min(xs), min(ys), max(xs) - min(xs) + 1, max(ys) - min(ys) + 1])
+
+    def line_tops(name):
+        img = crop(name)
+        a = img.getchannel("A").load()
+        rows = [y for y in range(img.height) if any(a[x, y] for x in range(img.width))]
+        tops = [y for i, y in enumerate(rows) if i == 0 or y - rows[i - 1] > 1]
+        return [t + layout[name][1] for t in tops]
+
+    radio, radio_tab = panel_and_tab("RADIO")
+    radio_exp, radio_exp_tab = panel_and_tab("RADIO_EXP")
+    tops = line_tops("RADIO_EXP_TEXT")
+    slots["radio"] = {
+        "panel": radio,
+        "tab": radio_tab,
+        "panel_open": radio_exp,
+        "tab_open": radio_exp_tab,
+        "text_x": layout["TEXT_RADIO"][0],
+        "line_top": layout["TEXT_RADIO"][1],
+        "line_step": tops[1] - tops[0],
+    }
+    mini, mini_tab = panel_and_tab("MAP_MINI")
+    mm = crop("MAP_MINI").crop((0, 0, mini[2], mini[3]))
+    slots["minimap"] = {"panel": mini, "tab": mini_tab, "inner": at("MAP_MINI", _ink_box(mm, 0, mm.width, (0, 0, 0)))}
+    slots["cards"] = v01_cards(crop("SQUADS"), layout["SQUADS"])
+    slots["order_menu"] = v01_order_menu(crop("ORDER_MENU"), crop("ORDER_MENU_TEXT"), layout)
+    # the workshop's button (the scrap, its gear still to draw) and the game menu's wrench
+    shop, shop_text = crop("WORKSHOP_BUTTON"), crop("WORKSHOP_TEXT")
+    boxes = [at("WORKSHOP_BUTTON", _ink_box(shop, x0, x1)) for x0, x1 in _boxes_by_columns(shop)]
+    slots["workshop"] = {"scrap": boxes[0], "menu": boxes[1], "num": at("WORKSHOP_TEXT", _ink_box(shop_text, 0, shop_text.width))}
+    return slots
+
+
+SQUAD_BLUE = (46, 123, 255)
+YELLOW = (255, 242, 61)
+GREEN = (77, 255, 61)
+
+
+def v01_cards(sq, at_xy):
+    """The squads' row: 16 cards, each a health bar and a card; the first card cut into a template (its squad colour
+    white, for tinting; its rank pips, role symbol and portrait taken out) and its parts."""
+    ox, oy = at_xy[0], at_xy[1]
+    comps = _boxes_by_columns(sq)
+    bars, cards = comps[0::2], comps[1::2]
+    px = sq.load()
+    bx0, bx1 = bars[0]
+    cx0, cx1 = cards[0]
+    card = sq.crop((cx0, 0, cx1, sq.height))
+    cp = card.load()
+    # the parts, in the card's pixels
+    yel = _ink_box(card, 0, card.width, YELLOW)
+    pip_rows = sorted({y for y in range(card.height) for x in range(card.width) if cp[x, y][:3] == YELLOW and cp[x, y][3] == 255})
+    pip_tops = [y for i, y in enumerate(pip_rows) if i == 0 or y - pip_rows[i - 1] > 1]
+    pip_h = pip_rows[0] - 0
+    # a pip with its black ring: the yellow's box one pixel out every way
+    pw = yel[2] + 2
+    first_pip_h = max(y for y in pip_rows if y < (pip_tops[1] if len(pip_tops) > 1 else 999)) - pip_tops[0] + 1 + 2
+    pips = [[yel[0] - 1, t - 1] for t in pip_tops]
+    pip = card.crop((pips[0][0], pips[0][1], pips[0][0] + pw, pips[0][1] + first_pip_h))
+    pip.save(V01 / "PIP.png")
+    # the role's box: the black square at the card's top left, as Units_Big's cell inside its 4 px ring
+    icon = [0, 0, 32, 32]
+    # the portrait: the black box under the icon, from the first black row under the icon box to the card's foot
+    blacks = [(x, y) for y in range(32, card.height) for x in range(card.width) if cp[x, y][3] == 255 and cp[x, y][:3] != SQUAD_BLUE]
+    pxs, pys = [b[0] for b in blacks], [b[1] for b in blacks]
+    portrait = [min(pxs), min(pys), max(pxs) - min(pxs) + 1, max(pys) - min(pys) + 1]
+    card.crop((portrait[0], portrait[1], portrait[0] + portrait[2], portrait[1] + portrait[3])).save(V01 / "PORTRAIT_TEST.png")
+    # the template: squad colour to white, the pips to the card's white, the symbol to black, the portrait to black
+    tpl = card.copy()
+    tp = tpl.load()
+    for y in range(tpl.height):
+        for x in range(tpl.width):
+            c = tp[x, y]
+            if c[3] != 255:
+                continue
+            in_pips = yel[0] - 1 <= x < yel[0] + yel[2] + 1 and yel[1] - 1 <= y < yel[1] + yel[3] + 1
+            in_icon = 4 <= x < 28 and 4 <= y < 28
+            in_portrait = portrait[0] <= x < portrait[0] + portrait[2] and portrait[1] <= y < portrait[1] + portrait[3]
+            if c[:3] == SQUAD_BLUE or in_pips:
+                tp[x, y] = (255, 255, 255, 255)
+            elif in_icon or in_portrait:
+                tp[x, y] = (0, 0, 0, 255)
+    tpl.save(V01 / "CARD.png")
+    # the health bar: its black ring as drawn, the inside cleared; the game fills it
+    bar = sq.crop((bx0, 0, bx1, sq.height))
+    bp = bar.load()
+    inner = _ink_box(bar, 0, bar.width, GREEN)
+    for y in range(bar.height):
+        for x in range(bar.width):
+            if bp[x, y][:3] == GREEN:
+                bp[x, y] = (0, 0, 0, 0)
+    bar.save(V01 / "HEALTH_BAR.png")
+    # the symbols without their white ring, for the cards: the black inside and the white symbol
+    ub = Image.open(V01 / "Units_Big.png")
+    sym = ub.copy()
+    spx = sym.load()
+    for y in range(sym.height):
+        for x in range(sym.width):
+            lx, ly = x % 32, y % 32
+            inside = 4 <= lx < 28 and 4 <= ly < 28
+            # the ring's rounded corners reach inside the square: 3 pixels a corner, white, not the symbol's
+            corner = inside and min(lx - 4, 27 - lx) + min(ly - 4, 27 - ly) < 2
+            if not inside or corner:
+                spx[x, y] = (0, 0, 0, 0)
+    sym.save(V01 / "UNIT_SYMBOLS.png")
+    return {
+        "bars": [ox + b[0] for b in bars],
+        "cards": [ox + c[0] for c in cards],
+        "y": oy,
+        "card_w": cx1 - cx0,
+        "bar_w": bx1 - bx0,
+        "h": sq.height,
+        "bar_inner": [inner[0], inner[1], inner[2], inner[3]],
+        "icon": icon,
+        "pips": pips,
+        "portrait": portrait,
+    }
+
+
+def v01_order_menu(menu, text, layout):
+    """The order menu cut in three bands, so it grows with its rows: the top (frame, the squad's band, the gap to the
+    first row), one row, the foot (the rule, the fire rule, the pace, the frame's foot); the band apart, white, for
+    tinting. Its lines measured on the drawing, from the menu's corner. The second row is the measure: the first
+    row's words sit a pixel high in the drawing, the fire rule's value a pixel high too."""
+    mx, my = layout["ORDER_MENU"][0], layout["ORDER_MENU"][1]
+    tx, ty = layout["ORDER_MENU_TEXT"][0] - mx, layout["ORDER_MENU_TEXT"][1] - my
+    tp = text.load()
+    white = Image.new("RGBA", text.size)
+    wp = white.load()
+    hi = []
+    for y in range(text.height):
+        for x in range(text.width):
+            if tp[x, y] == (255, 255, 255, 255):
+                wp[x, y] = (255, 255, 255, 255)
+            elif tp[x, y][3] == 255:
+                hi.append((x, y))
+    # the highlight: the coloured box behind the second row
+    hx0, hx1 = min(q[0] for q in hi), max(q[0] for q in hi)
+    hy0, hy1 = min(q[1] for q in hi), max(q[1] for q in hi)
+    bar = [hx0 + tx, hy0 + ty, hx1 - hx0 + 1, hy1 - hy0 + 1]
+    # the lines: the white ink's rows, grouped
+    a = white.getchannel("A").load()
+    rows = [y for y in range(white.height) if any(a[x, y] for x in range(white.width))]
+    groups, cur = [], []
+    for y in rows:
+        if cur and y - cur[-1] > 1:
+            groups.append(cur)
+            cur = []
+        cur.append(y)
+    groups.append(cur)
+
+    def words(g):
+        band = white.crop((0, g[0], white.width, g[-1] + 1))
+        return [[w[0] + tx, w[1] + g[0] + ty, w[2], w[3]] for w in _text_runs(band, 0, band.width)]
+
+    head, r1, r2, r3, roe, pace = (words(g) for g in groups)
+    row_h = r3[0][1] - r2[0][1]
+    first_top = r2[0][1] - row_h
+    top_h = bar[1] - row_h
+    rows_n = 3
+    foot_y = top_h + rows_n * row_h
+    # the band: the coloured pixels of the menu's top, white; the top without them
+    mp = menu.load()
+    band = Image.new("RGBA", menu.size)
+    bp = band.load()
+    clean = menu.copy()
+    cp = clean.load()
+    for y in range(top_h):
+        for x in range(menu.width):
+            c = mp[x, y]
+            if c[3] == 255 and c[:3] not in ((255, 255, 255), (0, 0, 0)):
+                bp[x, y] = (255, 255, 255, 255)
+                cp[x, y] = (0, 0, 0, 0)
+    clean.crop((0, 0, menu.width, top_h)).save(V01 / "ORDER_TOP.png")
+    band.crop((0, 0, menu.width, top_h)).save(V01 / "ORDER_BAND.png")
+    menu.crop((0, top_h, menu.width, top_h + row_h)).save(V01 / "ORDER_ROW.png")
+    menu.crop((0, foot_y, menu.width, menu.height)).save(V01 / "ORDER_FOOT.png")
+    return {
+        "w": menu.width,
+        "top_h": top_h,
+        "row_h": row_h,
+        "foot_h": menu.height - foot_y,
+        "title": [head[0][0], head[0][1]],
+        "num_x": r2[0][0],
+        "label_x": r2[1][0],
+        "text_dy": r2[0][1] - bar[1],
+        "bar_x": bar[0],
+        "bar_w": bar[2],
+        "roe": [roe[0][0], roe[0][1] - foot_y],
+        "roe_value_x": roe[1][0],
+        "pace": [pace[0][0], pace[0][1] - foot_y],
+        "pace_value_x": pace[1][0],
+        "first_top": first_top,
+    }
+
+
 def import_v01(src):
     """The director's interface v01 (design/interfaccia-v01.md): Interface_2's layers cropped to their drawing, with
     their place on the 1280 x 720 canvas in layout.json; the cursors, the Horde's signs and the role symbols."""
@@ -375,7 +667,26 @@ def import_v01(src):
         x0, y0, x1, y1 = img.getbbox()
         img.crop((x0, y0, x1, y1)).save(V01 / f"{name}.png")
         layout[name] = [x0, y0, x1 - x0, y1 - y0]
-    (V01 / "layout.json").write_text(json.dumps(layout, indent=1, sort_keys=True), encoding="utf8")
+    for state in ("AMMO", "AMMO_SELECTED"):
+        x, y, w, h = layout[state]
+        full = face[state].crop((x, y, x + w, y + h))
+        for i, (x0, x1) in enumerate(_boxes_by_columns(full)):
+            # white where the drawing has the round's colour: the game tints it with the loaded round's
+            part = full.crop((x0, 0, x1, h))
+            pp = part.load()
+            for j in range(part.height):
+                for k in range(part.width):
+                    if pp[k, j][3] == 255 and pp[k, j][:3] != (0, 0, 0):
+                        pp[k, j] = (255, 255, 255, 255)
+            part.save(V01 / f"{state}_{i}.png")
+            layout[f"{state}_{i}"] = [x + x0, y, x1 - x0, h]
+    x, y, w, h = layout["WORKSHOP_BUTTON"]
+    full = face["WORKSHOP_BUTTON"].crop((x, y, x + w, y + h))
+    for i, (x0, x1) in enumerate(_boxes_by_columns(full)):
+        full.crop((x0, 0, x1, h)).save(V01 / f"WORKSHOP_BUTTON_{i}.png")
+        layout[f"WORKSHOP_BUTTON_{i}"] = [x + x0, y, x1 - x0, h]
+    out = {"pieces": layout, "slots": v01_slots(face, layout)}
+    (V01 / "layout.json").write_text(json.dumps(out, indent=1, sort_keys=True), encoding="utf8")
     cursors = read_frames(src / "Cursors.aseprite")[0]
     for name, img in cursors.items():
         img.save(V01 / f"{name}.png")

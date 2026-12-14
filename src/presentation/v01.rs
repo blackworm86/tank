@@ -1,0 +1,329 @@
+//! The director's pixel-art interface v01 (design/interfaccia-v01.md): the pieces `tools/ui-import/importa.py --v01`
+//! exports from the Aseprite files into assets/ui/v01, their places on the 1280 x 720 canvas and the live parts
+//! measured on the drawing (assets/ui/v01/layout.json). Every piece is drawn 1:1, never scaled; what changes (a bar's
+//! fill, a count) is drawn over it in the boxes measured on the drawing.
+
+use std::{collections::HashMap, sync::LazyLock};
+
+use bevy::{
+    image::{ImageLoaderSettings, ImageSampler},
+    prelude::*,
+};
+use serde::Deserialize;
+
+/// The layout the import writes, shipped inside the game.
+pub const LAYOUT_JSON: &str = include_str!("../../assets/ui/v01/layout.json");
+
+/// A box on the canvas: x, y, width, height, in pixels.
+pub type PxBox = [f32; 4];
+
+/// One ammunition box as drawn.
+#[derive(Deserialize, Clone, Debug, Default, PartialEq)]
+pub struct AmmoSlot {
+    /// The box without its shadow.
+    #[serde(rename = "box")]
+    pub frame: PxBox,
+    /// The round's letters' ink.
+    pub tag: PxBox,
+    /// The count's ink.
+    pub num: PxBox,
+    /// The black under the count (the loaded round's box only).
+    #[serde(default)]
+    pub num_bg: Option<PxBox>,
+}
+
+/// The live parts of the drawing.
+#[derive(Deserialize, Clone, Debug, Default, PartialEq)]
+pub struct Slots {
+    /// The tank's integrity: its 25 segments, left to right.
+    pub health_segs: Vec<PxBox>,
+    /// The reload bar's fill, full.
+    pub reload_fill: PxBox,
+    /// The four rounds' boxes, not loaded.
+    pub ammo: Vec<AmmoSlot>,
+    /// The same, loaded.
+    pub ammo_selected: Vec<AmmoSlot>,
+    /// The workshop's button and the game menu's.
+    pub workshop: Workshop,
+    /// The radio's panel, closed and open.
+    pub radio: Radio,
+    /// The minimap's panel.
+    pub minimap: Minimap,
+    /// The squads' row of cards.
+    pub cards: Cards,
+    /// The order menu.
+    pub order_menu: OrderMenuSlots,
+}
+
+/// The order menu as drawn, in three bands (ORDER_TOP with ORDER_BAND over it, ORDER_ROW a row, ORDER_FOOT), its
+/// lines from the menu's corner (a row's from the row's top, the foot's from the foot's).
+#[derive(Deserialize, Clone, Debug, Default, PartialEq)]
+pub struct OrderMenuSlots {
+    /// Its width, the shadow included.
+    pub w: f32,
+    /// The top band's height.
+    pub top_h: f32,
+    /// A row's.
+    pub row_h: f32,
+    /// The foot's.
+    pub foot_h: f32,
+    /// The title's ink corner.
+    pub title: [f32; 2],
+    /// A row's number's left end.
+    pub num_x: f32,
+    /// A row's order's left end.
+    pub label_x: f32,
+    /// From a row's top to its words' ink top.
+    pub text_dy: f32,
+    /// The chosen row's coloured box: its left end and width (as high as the row).
+    pub bar_x: f32,
+    /// Its width.
+    pub bar_w: f32,
+    /// "ROE:"'s ink corner, from the foot's corner.
+    pub roe: [f32; 2],
+    /// The fire rule's left end.
+    pub roe_value_x: f32,
+    /// "Andatura:"'s ink corner, from the foot's corner.
+    pub pace: [f32; 2],
+    /// The pace's left end.
+    pub pace_value_x: f32,
+    /// The first row's words' ink top as drawn (a pixel off the others; kept for the record).
+    pub first_top: f32,
+}
+
+/// The squads' row as drawn: four squads of four cards, each a health bar and a card; the parts in the card's pixels.
+#[derive(Deserialize, Clone, Debug, Default, PartialEq)]
+pub struct Cards {
+    /// The health bars' left edges, squad by squad, four a squad.
+    pub bars: Vec<f32>,
+    /// The cards' left edges, the same order.
+    pub cards: Vec<f32>,
+    /// The row's top.
+    pub y: f32,
+    /// A card's width (its shadow included).
+    pub card_w: f32,
+    /// A bar's width.
+    pub bar_w: f32,
+    /// The row's height (the shadow included).
+    pub h: f32,
+    /// The bar's inside, from the bar's corner: it empties from the top.
+    pub bar_inner: PxBox,
+    /// The role's box (Units_Big's cell) from the card's corner.
+    pub icon: PxBox,
+    /// The rank pips' corners from the card's corner, top to bottom.
+    pub pips: Vec<[f32; 2]>,
+    /// The portrait's box from the card's corner.
+    pub portrait: PxBox,
+}
+
+impl Cards {
+    /// The cards a squad has room for.
+    pub const PER_SQUAD: usize = 4;
+
+    /// Squad `s`'s card `j` (both from 0): its bar's and card's left edges, or None past the row.
+    ///
+    /// ```
+    /// let c = &rustline::presentation::v01::layout().slots.cards;
+    /// assert_eq!(c.slot(0, 0), Some((24.0, 32.0)));
+    /// assert_eq!(c.slot(3, 3), Some((1128.0, 1136.0)));
+    /// assert_eq!(c.slot(4, 0), None);
+    /// ```
+    pub fn slot(&self, s: usize, j: usize) -> Option<(f32, f32)> {
+        if j >= Self::PER_SQUAD {
+            return None;
+        }
+        let i = s * Self::PER_SQUAD + j;
+        Some((*self.bars.get(i)?, *self.cards.get(i)?))
+    }
+}
+
+/// A kind's cell in Units_Big and Units_Small (design/interfaccia-v01.md: — X \\ + m ⊥ ⁘ Λ), None for one without.
+///
+/// ```
+/// use rustline::presentation::v01::role_cell;
+/// assert_eq!((role_cell("rifle"), role_cell("r_sniper"), role_cell("eng"), role_cell("dog")), (Some(1), Some(6), Some(4), None));
+/// ```
+pub fn role_cell(kind: &str) -> Option<u32> {
+    let k = kind.strip_prefix("r_").unwrap_or(kind);
+    Some(match k {
+        "recruit" | "rabble" => 0,
+        "rifle" | "radio" | "bomber" | "flame" | "mortar" | "boss" => 1,
+        "scout" => 2,
+        "medic" => 3,
+        "eng" => 4,
+        "mg" => 5,
+        "sniper" => 6,
+        "at" | "rpg" => 7,
+        _ => return None,
+    })
+}
+
+/// The colour of a soldier's health bar (the director, design/interfaccia-v01.md): green, orange under 75%, red
+/// under 25%.
+///
+/// ```
+/// use rustline::presentation::v01::{health_band, HealthBand};
+/// assert_eq!((health_band(1.0), health_band(0.74), health_band(0.24)), (HealthBand::Good, HealthBand::Hurt, HealthBand::Bad));
+/// ```
+pub fn health_band(k: f32) -> HealthBand {
+    if k < 0.25 {
+        HealthBand::Bad
+    } else if k < 0.75 {
+        HealthBand::Hurt
+    } else {
+        HealthBand::Good
+    }
+}
+
+/// A health bar's colour band.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum HealthBand {
+    /// 75% and over: green.
+    Good,
+    /// Under 75%: orange.
+    Hurt,
+    /// Under 25%: red.
+    Bad,
+}
+
+/// The radio as drawn: closed it shows the last line, open the last lines that fit; the tab under its right end
+/// opens and closes it.
+#[derive(Deserialize, Clone, Debug, Default, PartialEq)]
+pub struct Radio {
+    /// The closed panel, its tab and shadow left out.
+    pub panel: PxBox,
+    /// The closed panel's tab (▼).
+    pub tab: PxBox,
+    /// The open panel.
+    pub panel_open: PxBox,
+    /// The open panel's tab (▲).
+    pub tab_open: PxBox,
+    /// The lines' left end.
+    pub text_x: f32,
+    /// The first line's ink top.
+    pub line_top: f32,
+    /// From a line to the next.
+    pub line_step: f32,
+}
+
+impl Radio {
+    /// How many lines the panel shows: one closed; open, the lines whose 14 px fit above the panel's foot with as much
+    /// room under the last as the first has over it.
+    ///
+    /// ```
+    /// let r = &rustline::presentation::v01::layout().slots.radio;
+    /// assert_eq!((r.lines(false), r.lines(true)), (1, 3), "as in RADIO_EXP_TEXT: three lines, 34 to 112");
+    /// ```
+    pub fn lines(&self, open: bool) -> usize {
+        if !open {
+            return 1;
+        }
+        let margin = self.line_top - self.panel_open[1];
+        let foot = self.panel_open[1] + self.panel_open[3] - margin;
+        (0..).take_while(|&i| self.line_top + i as f32 * self.line_step + 14.0 <= foot).count().max(1)
+    }
+}
+
+/// The minimap as drawn.
+#[derive(Deserialize, Clone, Debug, Default, PartialEq)]
+pub struct Minimap {
+    /// The panel, its tab and shadow left out.
+    pub panel: PxBox,
+    /// The tab (▼) that opens the big map.
+    pub tab: PxBox,
+    /// The black square the map is drawn in.
+    pub inner: PxBox,
+}
+
+/// The workshop's button (the scrap; its gear still to draw) and the game menu's wrench, as drawn.
+#[derive(Deserialize, Clone, Debug, Default, PartialEq)]
+pub struct Workshop {
+    /// The workshop's button, its shadow included.
+    pub scrap: PxBox,
+    /// The game menu's button, its shadow included.
+    pub menu: PxBox,
+    /// The scrap count's ink.
+    pub num: PxBox,
+}
+
+/// Where the workshop's and the menu's buttons go from their place on the drawing: the director drew them under the
+/// minimap as drafts not yet placed (design/interfaccia-v01.md), so they sit just below it until they are placed.
+pub const WORKSHOP_SHIFT: (f32, f32) = (0.0, 222.0);
+
+/// assets/ui/v01/layout.json.
+#[derive(Deserialize, Clone, Debug, Default, PartialEq)]
+pub struct V01Layout {
+    /// Every exported piece's box on the canvas, by its layer's name.
+    pub pieces: HashMap<String, PxBox>,
+    /// The live parts.
+    pub slots: Slots,
+}
+
+static LAYOUT: LazyLock<V01Layout> = LazyLock::new(|| serde_json::from_str(LAYOUT_JSON).expect("assets/ui/v01/layout.json"));
+
+/// The drawing's layout.
+///
+/// ```
+/// let l = rustline::presentation::v01::layout();
+/// assert_eq!(l.slots.health_segs.len(), 25);
+/// assert_eq!(l.slots.ammo.len(), 4);
+/// assert_eq!(l.pieces["TANK_HEALT_BAR"], [28.0, 12.0, 410.0, 43.0]);
+/// ```
+pub fn layout() -> &'static V01Layout {
+    &LAYOUT
+}
+
+/// The pictures besides the pieces: the cursors, the animated cursors and the Horde's signs (frame strips), the role
+/// symbols.
+pub const SPRITES: [&str; 23] = [
+    "ORDER_TOP",
+    "ORDER_BAND",
+    "ORDER_ROW",
+    "ORDER_FOOT",
+    "CARD",
+    "PIP",
+    "PORTRAIT_TEST",
+    "HEALTH_BAR",
+    "UNIT_SYMBOLS",
+    "Cursor_Idle",
+    "Cursor_Select",
+    "Cursor_Attack",
+    "Cursor_Multi_Idle",
+    "Cursor_Multi_Select",
+    "Cursor_Load",
+    "Cursor_Unload",
+    "Enemy_Alert",
+    "Enemy_Investigate",
+    "Enemy_Pinned",
+    "Enemy_Retreat",
+    "Enemy_Radio",
+    "Units_Big",
+    "Units_Small",
+];
+
+/// Loads every piece and sprite, sampled pixel by pixel (a pixel of the drawing stays one block at any scale).
+pub fn load_art(assets: &AssetServer) -> HashMap<String, Handle<Image>> {
+    layout()
+        .pieces
+        .keys()
+        .map(String::as_str)
+        .chain(SPRITES)
+        .map(|name| {
+            let h = assets
+                .load_builder()
+                .with_settings(|s: &mut ImageLoaderSettings| s.sampler = ImageSampler::nearest())
+                .load(format!("ui/v01/{name}.png"));
+            (name.to_string(), h)
+        })
+        .collect()
+}
+
+/// How many of `n` segments a fraction `k` lights: a segment a 1/n, any part of one lights it, none at 0.
+///
+/// ```
+/// use rustline::presentation::v01::lit_segments;
+/// assert_eq!((lit_segments(1.0, 25), lit_segments(0.5, 25), lit_segments(0.001, 25), lit_segments(0.0, 25)), (25, 13, 1, 0));
+/// ```
+pub fn lit_segments(k: f32, n: usize) -> usize {
+    ((k.clamp(0.0, 1.0) * n as f32).ceil() as usize).min(n)
+}

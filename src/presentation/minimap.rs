@@ -304,12 +304,18 @@ pub fn view_of(n: f32, span: f32, focus: Option<Vec2>) -> (Vec2, f32) {
     }
 }
 
-/// js/hud.js `drawMinimap`: the map at (x0, y0), S pixels a side, turned with the view.
+/// js/hud.js `drawMinimap`: the map at (x0, y0), S pixels a side, turned with the view, on its own panel.
 pub fn draw_minimap(p: &mut Paint, v: &MiniView, x0: f32, y0: f32, sz: f32) {
-    let n = v.map.side_m();
     p.panel(x0 - 6.0, y0 - 6.0, sz + 12.0, sz + 12.0);
+    draw_minimap_bare(p, v, x0, y0, sz, hex("#2a1e18"));
+}
+
+/// The map alone at (x0, y0), S pixels a side, on `ground` where it has none: the director's minimap draws it in
+/// its black square (interface v01).
+pub fn draw_minimap_bare(p: &mut Paint, v: &MiniView, x0: f32, y0: f32, sz: f32, ground: Color) {
+    let n = v.map.side_m();
     p.clip(x0, y0, sz, sz);
-    p.fill_rect(x0, y0, sz, sz, hex("#2a1e18"));
+    p.fill_rect(x0, y0, sz, sz, ground);
     let (r, f) = ground_axes(v.cam.1);
     let k = sz / v.span;
     let c = Vec2::new(x0 + sz / 2.0, y0 + sz / 2.0);
@@ -515,6 +521,7 @@ pub fn draw_minimap_hud(
     mut seen: Local<Vec<Vec<bool>>>,
     (play, radar, start, marks): (Option<Res<crate::campaign::sector::SectorPlay>>, Option<Res<crate::systems::active::Passives>>, Option<Res<crate::systems::StartPos>>, Option<Res<MiniMarks>>),
     mut blasts: MessageReader<crate::systems::Blast>,
+    mut ui: ResMut<super::interface::UiState>,
 ) -> Result<(), String> {
     let Some(map) = map else { return Ok(()) };
     let n = map.side_m().round() as u32;
@@ -536,17 +543,26 @@ pub fn draw_minimap_hud(
     if let Some(m) = marks.as_deref() {
         v.marks = &m.shown;
     }
-    // the director's drawing: a 184 px square 18 px from the right edge, 22 from the top
-    let msz = 180.0;
-    let w = paint.w;
-    paint.frame2(w - 202.0, 22.0, 184.0, 184.0, Color::WHITE, Color::BLACK);
-    paint.solid(w - 202.0, 22.0, 184.0, 184.0);
-    draw_minimap(&mut paint, &v, w - 200.0, 24.0, msz);
-    // The objective: the exit and how far.
+    // the director's panel (interface v01, design/interfaccia-v01.md): the map in its black square, the tab under its
+    // right end opens the big map (as G)
+    let mm = &super::v01::layout().slots.minimap;
+    paint.piece("MAP_MINI", Color::WHITE);
+    let [px, py, pw, ph] = mm.panel;
+    paint.solid(px, py, pw, ph);
+    let [ix, iy, isz, _] = mm.inner;
+    draw_minimap_bare(&mut paint, &v, ix, iy, isz, Color::BLACK);
+    let [tx, ty, tw, th] = mm.tab;
+    paint.solid(tx, ty, tw, th);
+    paint.command(tx, ty, tw, th, "Apri la mappa del settore (G)");
+    if paint.hover(tx, ty, tw, th) && paint.click {
+        paint.click = false;
+        ui.want_map = true;
+    }
+    // The objective: the exit and how far, under the workshop's buttons (they sit under the map till placed).
     if let (Some(m), Some(t)) = (mission.as_deref(), tank) {
         let last_stand = play.as_ref().is_some_and(|p| p.last.is_some());
         let line = objective_line(m.at_exit(t.pos), t.pos.distance(m.exit), last_stand);
-        paint.text(line, w - msz / 2.0 - 20.0, msz + 40.0, 12.0, hc::DIM, Align::Center);
+        paint.text(line, px + pw / 2.0, 290.0, 12.0, hc::DIM, Align::Center);
     }
     Ok(())
 }

@@ -79,6 +79,8 @@ pub struct PlayerControls {
     pub coax: bool,
     /// Enter presses not yet handled: leave by the exit (P5).
     pub leaves: u32,
+    /// A round's box clicked, not yet loaded: its kind (design/interfaccia-v01.md).
+    pub pick: Option<usize>,
 }
 
 /// Where the tank started on this map (js `state.startPos`): the minimap's start flag.
@@ -491,6 +493,9 @@ fn drive_tank(
     gun.sight_path(&cfg.gun, &map, &tank, controls.mouse, dt, path, Some(cfg.combat.coax_max_m), &mut sight);
     for _ in 0..std::mem::take(&mut controls.cycles) {
         gun.cycle(&cfg.gun);
+    }
+    if let Some(i) = controls.pick.take() {
+        gun.pick(&cfg.gun, i);
     }
     let jammed = controls.trigger && own.as_deref_mut().is_some_and(|o| o.gun_jam_say(battle.as_deref_mut()));
     let mut fired = false;

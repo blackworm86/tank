@@ -421,27 +421,11 @@ pub fn draw_notice(
             }
         }
     }
-    // the radios (P7): an antenna over each radio man seen, its waves filling while he sends; over a runner seen, two
-    // chevrons toward the radio he runs to
+    // the radios (P7): over a runner seen, two chevrons toward the radio he runs to
     for mk in radio_marks(&b, &inf, &seen, ai.perception.report_s) {
         match mk {
-            RadioMark::Antenna { at, progress } => {
-                let tip = at + Vec3::Y * 1.2;
-                for w in [-0.03f32, 0.03] {
-                    gizmos.line(at - Vec3::Y * 0.4 + right * w, tip + right * w, pal.noise);
-                }
-                if let Some(p) = progress {
-                    for k in 0..3 {
-                        let col = if (k as f32 + 0.5) / 3.0 <= p { pal.noise } else { pal.noise.with_alpha(0.25) };
-                        let r = 0.4 + k as f32 * 0.35;
-                        let arc: Vec<Vec3> = (0..=8).map(|j| {
-                            let a = std::f32::consts::FRAC_PI_3 * (j as f32 / 4.0 - 1.0);
-                            tip + right * a.sin() * r + up * a.cos() * r
-                        }).collect();
-                        gizmos.linestrip(arc, col);
-                    }
-                }
-            }
+            // the antenna is the director's sprite now, drawn with the bands' signs (ai_view.rs `draw_ai`)
+            RadioMark::Antenna { .. } => {}
             RadioMark::Runner { at, to } => {
                 let d = (to - at.xz()).normalize_or(Vec2::Y);
                 let (f, s) = (Vec3::new(d.x, 0.0, d.y) * 0.35, Vec3::new(-d.y, 0.0, d.x) * 0.3);

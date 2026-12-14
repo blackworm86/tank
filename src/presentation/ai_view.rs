@@ -136,36 +136,42 @@ pub fn toggle_ai_debug(keys: Res<ButtonInput<KeyCode>>, mut debug: ResMut<AiDebu
     }
 }
 
-/// The symbol of a band's state at `at`, in the plane facing the camera (`right`, `up`), `s` metres high.
-fn symbol(gizmos: &mut Gizmos, state: BandState, at: Vec3, right: Vec3, up: Vec3, s: f32) {
+/// A band's sign, the director's sprite (interface v01, design/interfaccia-v01.md), 32 px, its foot on the point
+/// over the leader's head: «?» yellow suspicious, the same red searching (and a shot heard), «!» engaged, the arrow
+/// retreating turned toward where he flees, the red arrow down when he is pinned; nothing calm.
+fn band_sprite(p: &mut crate::presentation::paint::Paint, camera: &Camera, cam: &GlobalTransform, state: BandState, lead: &crate::systems::infantry::Soldier, top: Vec3, pinned: f32) {
+    let Some(at) = crate::presentation::interface::to_screen(camera, cam, top, p.scale) else { return };
     let red = Color::srgb(1.0, 0.25, 0.2);
-    let p = |x: f32, y: f32| at + right * x * s + up * y * s;
-    let question = |g: &mut Gizmos, col: Color| {
-        let arc: Vec<Vec3> = (0..=8)
-            .map(|k| {
-                let a = std::f32::consts::PI * (1.0 - k as f32 / 8.0 * 1.3);
-                p(a.cos() * 0.3, 0.75 + a.sin() * 0.25)
-            })
-            .collect();
-        g.linestrip(arc, col);
-        g.line(p(0.0, 0.5), p(0.0, 0.3), col);
-        g.line(p(0.0, 0.12), p(0.0, 0.0), col);
+    let (name, tint, rot) = if state != BandState::Calm && lead.sup >= pinned {
+        ("Enemy_Pinned", Color::WHITE, 0.0)
+    } else {
+        match state {
+            BandState::Calm => return,
+            BandState::Suspicious => ("Enemy_Investigate", Color::WHITE, 0.0),
+            BandState::Searching => ("Enemy_Investigate", red, 0.0),
+            BandState::Engaged => ("Enemy_Alert", Color::WHITE, 0.0),
+            BandState::Retreating => {
+                // the drawn arrow points left; turned to the screen's way from him to the end of his path
+                let rot = lead
+                    .path
+                    .back()
+                    .filter(|to| to.distance(lead.pos) > 0.5)
+                    .and_then(|to| {
+                        let far = crate::presentation::interface::to_screen(camera, cam, Vec3::new(to.x, top.y, to.y), p.scale)?;
+                        let d = far - at;
+                        (d.length() > 1.0).then(|| d.y.atan2(d.x) - std::f32::consts::PI)
+                    })
+                    .unwrap_or(0.0);
+                ("Enemy_Retreat", Color::WHITE, rot)
+            }
+        }
     };
-    match state {
-        BandState::Calm => {}
-        BandState::Suspicious => question(gizmos, Color::srgb(1.0, 0.85, 0.15)),
-        BandState::Searching => question(gizmos, red),
-        BandState::Engaged => {
-            gizmos.line(p(0.0, 1.0), p(0.0, 0.3), red);
-            gizmos.line(p(0.06, 1.0), p(0.06, 0.3), red);
-            gizmos.line(p(0.0, 0.12), p(0.0, 0.0), red);
-        }
-        BandState::Retreating => {
-            let w = Color::WHITE;
-            gizmos.line(p(0.4, 0.5), p(-0.4, 0.5), w);
-            gizmos.line(p(-0.4, 0.5), p(-0.15, 0.75), w);
-            gizmos.line(p(-0.4, 0.5), p(-0.15, 0.25), w);
-        }
+    // the yellow «?» tinted red: its yellow to the red (the director: «può essere colorato di rosso»)
+    let tint = if name == "Enemy_Investigate" && tint != Color::WHITE { Color::srgb(1.0, 0.27, 0.27) } else { tint };
+    if rot == 0.0 {
+        p.v01_sprite(name, None, at.x - 16.0, at.y - 32.0, 32.0, 32.0, tint);
+    } else {
+        p.v01_sprite_turned(name, at.x - 16.0, at.y - 32.0, 32.0, 32.0, tint, rot);
     }
 }
 
@@ -180,11 +186,12 @@ pub fn draw_ai(
     inf: Option<Res<Infantry>>,
     map: Res<VoxelMap>,
     tanks: Query<&Tank>,
-    cams: Query<&GlobalTransform, With<Camera3d>>,
+    cams: Query<(&Camera, &GlobalTransform), With<Camera3d>>,
     mut gizmos: Gizmos,
+    (mut paint, real): (ResMut<crate::presentation::paint::Paint>, Res<Time<Real>>),
 ) {
     let (Some(b), Some(inf)) = (battle, inf) else { return };
-    let Ok(cam) = cams.single() else { return };
+    let Ok((camera, cam)) = cams.single() else { return };
     let (right, up) = (cam.right().as_vec3(), cam.up().as_vec3());
     // With F3 (the JS drew them only in its debug view): over every man under fire, ours and theirs (§9), his meter,
     // yellow suppressed, red pinned.
@@ -207,13 +214,24 @@ pub fn draw_ai(
     };
     let all = crate::presentation::interface::SeenMen::default();
     let seen = seen.as_deref().unwrap_or(&all);
+    // the radio men seen (P7): the director's sign beside the head, a dot while he only carries the radio, its waves
+    // going round (a frame each 100 ms, as drawn) while he sends
+    for mk in crate::presentation::notice_view::radio_marks(&b, &inf, seen, ai.perception.report_s) {
+        if let crate::presentation::notice_view::RadioMark::Antenna { at, progress } = mk
+            && let Some(pt) = crate::presentation::interface::to_screen(camera, cam, at + Vec3::Y * 0.4, paint.scale)
+        {
+            let frame = if progress.is_some() { (real.elapsed_secs() * 10.0) as u32 % 4 } else { 0 };
+            let src = Rect::new(frame as f32 * 32.0, 0.0, (frame + 1) as f32 * 32.0, 32.0);
+            paint.v01_sprite("Enemy_Radio", Some(src), pt.x + 4.0, pt.y - 32.0, 32.0, 32.0, Color::WHITE);
+        }
+    }
     for (k, band) in b.bands.iter().enumerate() {
         let Some(squad) = inf.squads.get(band.squad) else { continue };
         let Some(lead) = squad.soldiers.get(band.leader).filter(|m| m.alive()).or_else(|| squad.soldiers.iter().find(|m| m.alive())) else { continue };
         let shows = crate::presentation::notice_view::band_draw(crate::presentation::notice_view::band_seen(&b, &inf, seen, k), false, debug.0);
         let top = Vec3::new(lead.pos.x, lead.y + v.symbol_y_m, lead.pos.y);
         if shows.symbol {
-            symbol(&mut gizmos, band.state, top, right, up, v.symbol_m);
+            band_sprite(&mut paint, camera, cam, band.state, lead, top, ai.sup.pinned);
         }
         // A4 (§9): the manoeuvre's way to its flank point, a red dashed arrow, once our men have seen it move (always
         // with F3); the fire base's blind fire, an orange fan on the area it keeps down.
