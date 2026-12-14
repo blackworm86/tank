@@ -855,7 +855,7 @@ pub fn screen_keys(
                     run.dirty = true;
                 }
                 *screen = Screen::Play;
-            } else if keys.just_pressed(KeyCode::Escape) || keys.just_pressed(again) {
+            } else if keys.just_pressed(KeyCode::Escape) || keys.just_pressed(again) || (*screen == Screen::SectorMap && std::mem::take(&mut ui.want_map)) {
                 close(&mut screen, &mut ui, &mut vt, ended);
             } else if !vt.is_paused() {
                 vt.pause();

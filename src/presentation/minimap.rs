@@ -23,7 +23,7 @@ use bevy::{
 use super::{
     hud::sq_color,
     interface::{Screen, seen_men},
-    paint::{self, Align, Paint, hc, hex, rgba},
+    paint::{Align, Paint, hc, hex, rgba},
 };
 use crate::{
     config::GameConfig,
@@ -599,6 +599,7 @@ pub fn draw_sector_map(
     mut seen: Local<Vec<Vec<bool>>>,
     (scroll, mut zoom): (Res<bevy::input::mouse::AccumulatedMouseScroll>, Local<Option<f32>>),
     (campaign, start, marks): (Option<Res<crate::campaign::CampaignRun>>, Option<Res<crate::systems::StartPos>>, Option<Res<MiniMarks>>),
+    mut ui: ResMut<super::interface::UiState>,
 ) -> Result<(), String> {
     if *screen != Screen::SectorMap {
         *zoom = None;
@@ -606,13 +607,13 @@ pub fn draw_sector_map(
     }
     let Some(map) = map else { return Ok(()) };
     let Some(cam) = cams.iter().next() else { return Err(crate::hud_err!("nessuna camera per la mappa del settore")) };
-    let (w, h) = (paint.w, paint.h);
-    paint.fill_rect(0.0, 0.0, w, h, rgba(12, 9, 7, 0.88));
-    let sz = (h - 110.0).min(w - 80.0);
-    let (x0, y0) = ((w - sz) / 2.0, 74.0);
-    paint.text("MAPPA DEL SETTORE", w / 2.0, 28.0, 26.0, hex("#ffcf8a"), Align::Center);
-    let keys = if campaign.is_some() { "G: la regione   ·   Esc: torna al gioco   ·   il gioco è in pausa" } else { "Esc: torna al gioco   ·   il gioco è in pausa" };
-    paint.text(keys, w / 2.0, 54.0, 13.0, hc::DIM, Align::Center);
+    // the director's big map (MAP_EXPANDED, design/interfaccia-v01.md, answer R17): the frame over the paused game,
+    // the map in its black square, the tab (▲) on its corner closes it as G and Esc do
+    let bm = &super::v01::layout().slots.bigmap;
+    paint.piece("MAP_EXPANDED", Color::WHITE);
+    let [px, py, pw, ph] = bm.panel;
+    paint.solid(px, py, pw, ph);
+    let [x0, y0, sz, _] = bm.inner;
     // The wheel zooms on the tank, from the whole map down to `sector_zoom_min_m` across.
     let whole = map.side_m() * 1.05;
     let span = zoom.get_or_insert(whole);
@@ -622,11 +623,18 @@ pub fn draw_sector_map(
     if let Some(m) = marks.as_deref() {
         v.marks = &m.shown;
     }
-    draw_minimap(&mut paint, &v, x0, y0, sz);
-    if whole > cfg.hud.sector_zoom_min_m * 1.5 {
-        paint.text(format!("Rotella: zoom sul carro · {span:.0} m"), w / 2.0, y0 + sz + 18.0, 12.0, hc::DIM, Align::Center);
+    draw_minimap_bare(&mut paint, &v, x0, y0, sz, Color::BLACK);
+    // the tab over the map: its own pixels cut from the frame
+    let [tx, ty, tw, th] = bm.tab;
+    paint.v01_sprite("MAP_EXPANDED", Some(Rect::new(tx - px, ty - py, tx - px + tw, ty - py + th)), tx, ty, tw, th, Color::WHITE);
+    let zoom_hint = if whole > cfg.hud.sector_zoom_min_m * 1.5 { format!(" · rotella: zoom sul carro, {span:.0} m") } else { String::new() };
+    let keys = if campaign.is_some() { "Chiudi la mappa (G: la regione, Esc: il gioco)" } else { "Chiudi la mappa (G o Esc)" };
+    paint.command(px, py, pw, ph, format!("Il gioco è in pausa{zoom_hint}"));
+    paint.command(tx, ty, tw, th, keys);
+    if paint.hover(tx, ty, tw, th) && paint.click {
+        paint.click = false;
+        ui.want_map = true;
     }
-    let _ = paint::Align::Left;
     Ok(())
 }
 

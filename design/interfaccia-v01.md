@@ -142,6 +142,14 @@ Fatto, dai pezzi esportati e misurati sul disegno (`assets/ui/v01/layout.json`, 
 - **Menu degli ordini**: in tre fasce (testa, una fascia a riga, piede), alto quanto le sue righe; un clic su ROE o
   andatura la cambia e il menu resta aperto. Il titolo è il nome della squadra in maiuscolo, con "SQUADRA" davanti
   una volta sola.
+- **Cursori Load e Unload**: sulla mappa, quando il clic destro darebbe l'ordine di entrare in un edificio, nel vano
+  del carro o su un mezzo (Load) o di uscirne e scendere (Unload); animati sui tre fotogrammi da 100 ms.
+- **Scheda allargata** (`SQUAD_Soldier_Detail`): passando il mouse su una scheda, la sua scheda allargata si apre nello
+  stesso punto e copre verso destra quelle accanto; ritratto grande di prova, riquadro nero vuoto finché il direttore
+  non decide cosa contiene. Ricostruita dai pezzi `DETAIL` e `PORTRAIT_DETAIL_TEST`: 0 pixel di differenza.
+- **Mappa grande** (`MAP_EXPANDED`): G o il triangolino della minimappa la aprono nella cornice del disegno, sopra il
+  gioco in pausa, senza il fondo scuro e il titolo di prima; il triangolino ▲ nell'angolo la chiude (come G ed Esc),
+  i tasti sono nel suggerimento al passaggio del mouse. Cornice e triangolino: 0 pixel di differenza.
 - **Ordine di disegno**: i segni sul terreno (mirino del carro, segni dell'Orda, segni di comando) vanno sotto i
   pannelli del direttore, mai sopra.
 - **Cursori**: freccia, freccia vuota sopra un comando, rossa sopra un nemico, con ⊕ tenendo Maiusc.
@@ -162,10 +170,9 @@ sinistra sotto di loro; il pulsante dei coni accanto all'officina; la riga dell'
 **Munizioni**: le caselle hanno il colore del proiettile che contengono (HE arancione, AP azzurro), come i traccianti e
 il mirino, non quello del disegno (il direttore, 2026-12-14).
 
-**Da chiedere o da fare**: i cursori
-Load/Unload (non ancora collegati agli ordini di salita e di entrata); la scheda allargata al passaggio del mouse; la
-mappa grande nella cornice `MAP_EXPANDED`; le finestre non in 16:9 (a 1920 × 1200 la tela è larga 1152 e i pezzi di
-destra escono dallo schermo).
+**Da chiedere o da fare**: le finestre non in 16:9 (a 1920 × 1200 la tela è larga 1152 e i pezzi di
+destra escono dallo schermo); i nomi delle squadre A-D con il doppio clic per rinominarle (risposta R13: il gioco le
+chiama ancora "Squadra 1", e il disegno dei nomi deve ancora arrivare).
 
 **Scala**: l'interfaccia **riempie lo schermo** (il direttore, 2026-12-14): la tela di 1280 × 720 si ingrandisce con
 l'altezza della finestra, a 1920 × 1080 di 1,5 volte. Alcuni pixel del disegno escono larghi 1 e altri 2, scelta
