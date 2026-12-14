@@ -248,7 +248,7 @@ mod ways {
     use rustline::{
         config::GameConfig,
         systems::{
-            infantry::{Infantry, OrderKind, Side, Soldier, Squad},
+            infantry::{Infantry, OrderKind, Pace, Side, Soldier, Squad},
             pathing::NavGrid,
         },
         world::{generate_map_with, geography::MapPick},
@@ -263,7 +263,9 @@ mod ways {
     /// Our squad of three at `at` on `nav`.
     fn squad_on(nav: NavGrid, at: Vec2) -> Infantry {
         let man = |p: Vec2| Soldier::new(0, p, 1.0, 0.0, 100.0);
-        Infantry { squads: vec![Squad::new(Side::Player, vec![man(at), man(at + Vec2::X), man(at + Vec2::Y)])], nav, selected: None, links: Default::default() }
+        let mut q = Squad::new(Side::Player, vec![man(at), man(at + Vec2::X), man(at + Vec2::Y)]);
+        q.pace = Pace::Run; // the long walks of these tests were timed at the run, the pace Normale had until P2
+        Infantry { squads: vec![q], nav, selected: None, links: Default::default() }
     }
 
     fn walk(cfg: &GameConfig, inf: &mut Infantry, secs: f32) {

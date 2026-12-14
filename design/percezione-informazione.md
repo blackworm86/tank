@@ -709,3 +709,45 @@ di `Battle::aim` (`combat.rs:1745`) e di `Battle::land` (`combat.rs:2107`), cita
 - I percorsi che pesano l'esposizione (`design/enemy-ai.md` §6.2).
 - La notte e la luce del giorno: nel gioco non ci sono; `k_luce` è il punto dove entreranno.
 - Le fazioni: usano le stesse regole dell'Orda; i loro comandanti si decidono con le fazioni.
+
+## 15. Note emerse durante la costruzione
+
+Cose uscite fuori dall'elenco dei passi, annotate e non fatte (regola del §12).
+
+**P0 (2026-12-14)**
+
+- `ai_fov_deg`, `ai_notice_k`, `foe_ambush_seen` restano nei dati e nei `LINKS`: il codice di oggi le legge ancora, e P0
+  non cambia comportamento. Spariscono con P1 (coni), P3 (contatore) e P4 (veli).
+- `ai_report_s` cambia significato: era «un rapporto sulla lavagna vale 30 s» (inutilizzata), ora è il ritardo di un
+  rapporto (8 s); il vecchio significato è `ai_report_keep_s` (30 s).
+- Tre chiavi `[ai]` erano senza collegamento e non stanno nell'elenco delle dieci del §9: `sup_fire`, `sup_frag`,
+  `sup_rank_k` (guadagni dell'indicatore di soppressione che il porting non ha mai collegato). Il test
+  `every_ai_rule_in_the_data_is_linked_or_listed_as_unused` le elenca come inutilizzate insieme a `ai_band`; da
+  collegare o cancellare quando si tocca la soppressione.
+- `pace_k` e `ghost_s` stanno in `data/base/rules/ai.toml` (l'area `ai` dei dati) anche se il loro posto tipato è
+  `[infantry]` e `[ai_view]`.
+
+**P2 (2026-12-14)**
+
+- L'andatura predefinita di una squadra nuova è il **Passo** (0,6 della corsa), come dice il §4.1: tutte le squadre
+  vanno più piano di prima, quando la postura «Normale» correva. Gli scenari di `tests/mission.rs`,
+  `tests/order_robustness.rs`, `tests/tactics.rs` e la corsa automatica `--squad` erano tarati sulla corsa e mettono
+  la squadra a Corsa. Da riguardare giocando (P12): i tempi di raggiungimento delle squadre sulla mappa.
+- «Silenziosa» vale per ora **Lenta o Furtiva** (`Pace::quiet`), con le vecchie regole `ambush_reveal_m` e
+  `notice_k`: restano finché P3 e P4 non le sostituiscono. La Lenta non ha ancora «il primo colpo senza penalità del
+  movimento» (§4.1): non è nell'elenco di P2.
+- Toccati per forza, anche se non nell'elenco di P2: `src/presentation/aids.rs` (le ombre dell'ordine contavano la
+  postura Aggressiva), `src/presentation/interface.rs` (il test della radio), `tests/mission.rs`,
+  `tests/order_robustness.rs`, `tests/tactics.rs`.
+- Via la postura Aggressiva: il clic semplice a terra era un assalto per una squadra Aggressiva; ora va al riparo, e
+  l'assalto è solo l'ordine *Assalto*.
+- `Command::Ground { quiet }`, `Squad::quiet_leg`, `Task`/`Stop { quiet }` restano: nessuna riga del menu produce più
+  una tappa «senza sparare», ma il campo serve ancora a `recon.rs`, ai test e agli ordini del campo. Da togliere
+  quando si rifà il percorso degli ordini.
+- `InfantryCfg::stealth_k` (`sight.stealth_speed`) non è più letto da nessuno: la furtiva ora usa `pace_k`. Da
+  cancellare con la prossima pulizia dei dati.
+- Il tasto **N** è ora riservato (`order_table::RESERVED`). La scheda squadra mostra il tag della regola di fuoco e quello
+  dell'andatura; un clic sul tag cicla ancora la regola di fuoco, come X.
+- Rumori: un uomo in marcia emette `Steps(andatura)` quattro volte al secondo e ogni colpo di fucile emette `Rifle`.
+  Ogni banda li sente con la sua portata (`ai.perception.hear_steps_m`, `hear_rifle_m`) e diventa sospettosa: da
+  tarare giocando, perché ora una squadra che corre a 25 m dietro una banda la mette in allarme.

@@ -1169,7 +1169,7 @@ pub fn draw_cards_and_log(
             let next = inf.squads[si].posture.next();
             inf.squads[si].posture = next;
             if let Some(b) = battle.as_deref_mut() {
-                b.say(&inf.squads[si].name, &format!("Postura {}.", next.names().0.to_lowercase()));
+                b.say(&inf.squads[si].name, &format!("Regola di fuoco: {}.", next.names().0.to_lowercase()));
             }
         }
         // js `selectSquad`: nobody left answers, out of the radio's reach it does not hear
@@ -1532,7 +1532,7 @@ fn posture_tags(p: &mut Paint, sq: &crate::systems::infantry::Squad, ox: f32, oy
     let (px, py) = ((ox + t.x - pw).round(), oy + t.y);
     p.pframe(px, py, pw, t.h, 0.0, &[1.0], &[], pal.posture, pal.posture);
     p.text_px(short.to_uppercase(), (px + t.pad + 1.0).round(), (py + t.h / 2.0).round(), t.size, Color::BLACK, Align::Left);
-    let (gs, _) = sq.posture.gait().tag();
+    let (gs, _) = sq.pace.tag();
     p.text_px(gs.to_uppercase(), ox + c.gait.x, oy + c.gait.y, c.gait.size, pal.gait, Align::Right);
     Rect::new(px, py, px + pw, py + t.h)
 }

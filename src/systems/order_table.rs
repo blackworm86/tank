@@ -9,13 +9,11 @@ use serde::Deserialize;
 pub const IDS: &[&str] = &[
     "move_cover",
     "move_watch",
-    "move_quiet",
     "assault",
     "ambush",
     "supp_area",
     "escort",
     "stop_move",
-    "stop_quiet",
     "stop_cover",
     "stop_assault",
     "attack",
@@ -41,9 +39,9 @@ pub const IDS: &[&str] = &[
     "charge",
 ];
 
-/// The letters the game keeps for itself: driving and panning, the radio, the camera, the posture, the plan, the
+/// The letters the game keeps for itself: driving and panning, the radio, the camera, the fire rule and the pace (X, N), the plan, the
 /// tank's and the workshop's screens, the sound.
-pub const RESERVED: &[&str] = &["W", "A", "S", "D", "F", "Q", "X", "V", "K", "O", "M"];
+pub const RESERVED: &[&str] = &["W", "A", "S", "D", "F", "Q", "X", "V", "K", "O", "M", "N"];
 
 /// How an order is given.
 #[derive(Deserialize, Clone, Copy, Debug, PartialEq, Eq)]

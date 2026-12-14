@@ -14,6 +14,8 @@
 use bevy::math::Vec2;
 use serde::Deserialize;
 
+use super::infantry::Pace;
+
 /// How far a band follows a foe from its post, metres, by post (`[ai.leash_m]`; design §4.2, one table).
 #[derive(Deserialize, Clone, Debug, PartialEq)]
 #[serde(deny_unknown_fields)]
@@ -558,6 +560,27 @@ pub enum NoiseKind {
     Engine,
     /// The dust the tank throws up racing on dry ground (design/deserto.md D3): seen from afar, like a noise.
     Dust,
+    /// A squad of ours on the move, by its pace (design/percezione-informazione.md §2.4, §4.1).
+    Steps(Pace),
+    /// A rifle shot of ours (§2.4).
+    Rifle,
+}
+
+impl NoiseKind {
+    /// Its place among the kinds a band tells apart: the five of the tank, the rifle, the four steps by pace.
+    pub fn slot(self) -> usize {
+        match self {
+            NoiseKind::Gun => 0,
+            NoiseKind::Mg => 1,
+            NoiseKind::Engine => 2,
+            NoiseKind::Dust => 3,
+            NoiseKind::Rifle => 4,
+            NoiseKind::Steps(p) => 5 + p.index(),
+        }
+    }
+
+    /// How many kinds a band tells apart ([`NoiseKind::slot`]).
+    pub const SLOTS: usize = 9;
 }
 
 /// A noise, where it was made.
@@ -577,6 +600,8 @@ impl AiCfg {
             NoiseKind::Mg => (self.hear_mg_m, self.hear_mg_err_m),
             NoiseKind::Engine => (self.hear_engine_m, self.hear_engine_err_m),
             NoiseKind::Dust => (self.hear_dust_m, self.hear_dust_err_m),
+            NoiseKind::Rifle => (self.perception.hear_rifle_m, self.perception.hear_rifle_err_m),
+            NoiseKind::Steps(p) => (self.perception.hear_steps_m[p.index()], self.perception.hear_steps_err_m),
         }
     }
 }

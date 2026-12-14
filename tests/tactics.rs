@@ -8,7 +8,7 @@ use bevy::prelude::*;
 use rustline::{
     config::GameConfig,
     systems::{
-        infantry::{Infantry, Side, Soldier, Squad},
+        infantry::{Infantry, Pace, Side, Soldier, Squad},
         pathing::{HullCover, NavGrid, TOP_HARD},
         tactics::{Field, Opts, Threat, best_spot, role_opts, score_spot},
         tank::{DriveInput, Tank},
@@ -111,7 +111,8 @@ fn the_machine_gun_goes_to_a_side_and_the_anti_tank_man_round_a_hull() {
 /// Two squads of one rifleman each, ours and a raider, side by side, both walking 20 m up the grid.
 fn walkers(cfg: &GameConfig) -> Infantry {
     let hp = cfg.infantry.hp;
-    let ours = Squad::new(Side::Player, vec![Soldier::new(0, Vec2::new(10.5, 10.5), 1.0, 0.0, hp)]);
+    let mut ours = Squad::new(Side::Player, vec![Soldier::new(0, Vec2::new(10.5, 10.5), 1.0, 0.0, hp)]);
+    ours.pace = Pace::Run;
     let theirs = Squad::new(Side::Raider, vec![Soldier::new(0, Vec2::new(20.5, 10.5), 1.0, 0.0, hp)]);
     let mut inf = Infantry { squads: vec![ours, theirs], nav: NavGrid::flat(60, 1.0), selected: None, links: Default::default() };
     let Infantry { squads, nav, .. } = &mut inf;

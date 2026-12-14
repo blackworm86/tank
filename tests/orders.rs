@@ -105,7 +105,7 @@ fn an_attack_fires_on_its_raider_even_from_a_squad_told_not_to_fire() {
     let ours = BAND[0] + Vec2::new(0.0, 15.0);
     let (mut inf, mut b, tank) = setup(&cfg, &[ours], AWAY);
     inf.squads[1].soldiers[2].pos = BAND[0] + Vec2::new(-10.0, -1.0);
-    inf.squads[0].posture = Posture::Silent;
+    inf.squads[0].posture = Posture::Hold;
     // Act: 2 s, the raiders held where they stand.
     let said = give(&cfg, &mut inf, &tank, Command::Attack((1, 2)));
     let r = rules(&cfg);
@@ -136,7 +136,7 @@ fn suppression_keeps_firing_on_its_raider_behind_a_wall_where_an_attack_cannot()
         for x in 80..120 {
             inf.nav.top[x + 200 * 107] = 4.0;
         }
-        inf.squads[0].posture = Posture::Silent;
+        inf.squads[0].posture = Posture::Hold;
         give(&cfg, &mut inf, &tank, cmd);
         // Act: 2 s of the fight, nobody walking.
         let r = rules(&cfg);
