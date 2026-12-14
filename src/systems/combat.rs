@@ -31,8 +31,8 @@ use serde::Deserialize;
 
 use super::{
     armour,
-    ai::{AiCfg, BandState, Contact, FlankPoint, Noise, NoiseKind, Part, Phase, Post, SupLevel, band_morale, cores, flank_bearings, flank_score, gaze, in_view, lead_wait, leashed, look_of, noticed, timed, to_world, wedge_slot},
-    infantry::{Core, FireOnly, Infantry, InfantryCfg, Pace, RoleDef, Roe, Side, Squad, claim_spot},
+    ai::{AiCfg, BandState, Contact, TargetKind, FlankPoint, Noise, NoiseKind, Part, Phase, Post, SupLevel, band_morale, cores, flank_bearings, flank_score, gaze, in_view, lead_wait, leashed, look_of, notice_rate, notice_step, timed, to_world, wedge_slot},
+    infantry::{Core, FireOnly, Infantry, InfantryCfg, Pace, RoleDef, Roe, Side, claim_spot},
     orders::{self, Task},
     pathing::{NavGrid, PathCfg},
     tactics::{Field, Opts, Threat, best_spot, score_spot},
@@ -251,12 +251,13 @@ const THREATS: usize = 4;
 
 /// The foes a raider at `pos` minds (js tactics.js `threatsFor`): those of `foes` within [`THREAT_M`] and their own
 /// reach, nearest first, at most [`THREATS`]; the tank a hull.
-fn threats_of(r: &Rules, foes: &[(Vec3, bool, f32)], tank: &Tank, tank_alive: bool, pos: Vec2) -> Vec<Threat> {
+fn threats_of(r: &Rules, foes: &[Foe], tank: &Tank, tank_alive: bool, pos: Vec2) -> Vec<Threat> {
     let mut near: Vec<(f32, Threat)> = foes
         .iter()
-        .filter_map(|&(f, _, reach)| {
+        .filter_map(|foe| {
+            let (f, reach) = (foe.at, foe.reach);
             let d = f.xz().distance(pos);
-            let veh = tank_alive && f.xz() == tank.pos;
+            let veh = tank_alive && foe.target == TargetId::Tank;
             let y = if veh { tank.y } else { f.y - r.combat.eye_m };
             (d <= THREAT_M && d <= reach).then_some((d, Threat { at: f.xz(), y, veh, heading: if veh { tank.heading } else { 0.0 } }))
         })
@@ -339,6 +340,48 @@ impl Band {
     }
 }
 
+/// Whom a band's sighting counter is on (design/percezione-informazione.md §3.1): one of our squads (its index in
+/// [`Infantry::squads`]) or the tank.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TargetId {
+    /// A squad of ours.
+    Squad(usize),
+    /// The command tank.
+    Tank,
+}
+
+/// A band's sighting counter on one foe (design/percezione-informazione.md §3.1).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Notice {
+    /// Whom it is on.
+    pub target: TargetId,
+    /// The counter, 0 to 100: suspicious at `notice_sus`, seen at 100.
+    pub m: f32,
+    /// The fastest rate a man of the band last gave it, points a second, and when (it fills while fresh).
+    pub rate: f32,
+    /// See `rate`.
+    pub rate_t: f32,
+    /// The man who gave it (his index in the band's squad), or `None`: one of its vehicles' crews (for the arc of §7).
+    pub from: Option<usize>,
+    /// Where that man saw the foe: the most visible of the squad (design §10).
+    pub at: Vec2,
+}
+
+/// A foe a band's men look for (design/percezione-informazione.md §3.2): where, who, how he moves and hides.
+#[derive(Clone, Copy, Debug)]
+struct Foe {
+    at: Vec3,
+    target: TargetId,
+    kind: TargetKind,
+    pace: Pace,
+    moving: bool,
+    veiled: bool,
+    /// He fired within `fired_seen_s`: seen at once in a cone.
+    fired: bool,
+    /// Beyond this he is not noticed at all (a squad in ambush, `ambush_reveal_m`).
+    reach: f32,
+}
+
 /// A raider band's mind.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Band {
@@ -395,6 +438,8 @@ pub struct Band {
     pub homes: Vec<Vec2>,
     /// U-S1 (design/citta.md): a band in wait whose post lies in a building has gone in (or found it can't).
     pub housed: bool,
+    /// Its sighting counter on each foe it has looked at (design/percezione-informazione.md §3.1).
+    pub notice: Vec<Notice>,
     /// When the band last heard each kind of noise (gun, coax, engine): at most once every half second (js bandai.js
     /// `bandNoise`, `heardT`).
     heard_t: [f32; NoiseKind::SLOTS],
@@ -462,8 +507,11 @@ pub struct Battle {
     /// hits and die.
     pub raiders_still: bool,
     /// By squad: whether it moves quietly, a squad on recon (js/systems/squads.js `stealthy`), set by the campaign
-    /// (`campaign::recon`): a calm band notices its men only within `notice_k` of its sight.
+    /// (`campaign::recon`): the bands' counters take its pace as the slow advance at the most (design/percezione-
+    /// informazione.md §3.2, §15).
     pub quiet_squads: Vec<bool>,
+    /// Where and when the last gun or coax was heard: the tank, if it was there, fired (seen at once in a cone).
+    gun_t: Option<(Vec2, f32)>,
     /// The raiders a pinned squad called fire on, while marked (squad, man), set by the campaign: our men weigh them
     /// nearer (`callfire_k`).
     pub called: Vec<(usize, usize)>,
@@ -658,6 +706,18 @@ pub fn seg_dist(a: Vec2, b: Vec2, p: Vec2) -> f32 {
 /// apart, lower than the line where it crosses. The cells of a building either end stands in do not block it: a man
 /// inside sees and fires from its windows (js entities.js `canSee`, `lineClearPast`).
 pub fn sees(nav: &NavGrid, a: Vec3, b: Vec3) -> bool {
+    line_clear(nav, a, b, true)
+}
+
+/// Whether the line from `a` to `b` is clear as [`sees`], save that the bush `b` stands in does not hide him: a man
+/// inside a veil is seen, slowly (design/percezione-informazione.md §2.3, §3.2, the veil's `k_riparo`); the bushes
+/// between still hide him.
+pub fn sees_into(nav: &NavGrid, a: Vec3, b: Vec3) -> bool {
+    line_clear(nav, a, b, false)
+}
+
+/// [`sees`] and [`sees_into`]: `own_bush` whether the bush `b` stands in hides him.
+fn line_clear(nav: &NavGrid, a: Vec3, b: Vec3, own_bush: bool) -> bool {
     // nobody sees through a smoke screen (js entities.js `canSee`, `smokeBlocks`)
     if nav.smokes.iter().any(|&(c, r)| seg_dist(a.xz(), b.xz(), c) < r) {
         return false;
@@ -667,7 +727,7 @@ pub fn sees(nav: &NavGrid, a: Vec3, b: Vec3) -> bool {
     let len = (b - a).xz().length();
     // a bush hides the man in it, and what is behind it, from an eye beyond `veil_see_m` (the eye's own bush apart)
     let veiled = len > nav.veil_see_m;
-    if veiled && cb.is_some_and(|c| Some(c) != ca && nav.veil_at(c) > 0.0 && nav.top_at(c) + nav.veil_at(c) > b.y) {
+    if own_bush && veiled && cb.is_some_and(|c| Some(c) != ca && nav.veil_at(c) > 0.0 && nav.top_at(c) + nav.veil_at(c) > b.y) {
         return false;
     }
     let n = (len / (nav.cell_m * 0.5)).ceil() as i32;
@@ -700,6 +760,7 @@ impl Battle {
             bands: Vec::new(),
             raiders_still: false,
             quiet_squads: Vec::new(),
+            gun_t: None,
             called: Vec::new(),
             fired: HashMap::new(),
             attacked: HashMap::new(),
@@ -776,6 +837,7 @@ impl Battle {
             fan: None,
             homes: Vec::new(),
             housed: false,
+            notice: Vec::new(),
             heard_t: [f32::NEG_INFINITY; NoiseKind::SLOTS],
             charge_said: false,
             doctrine_t: 0.0,
@@ -796,7 +858,70 @@ impl Battle {
 
     /// A noise made at `at`: the bands that hear it learn of it at their next step.
     pub fn hear(&mut self, kind: NoiseKind, at: Vec2) {
+        if matches!(kind, NoiseKind::Gun | NoiseKind::Mg) {
+            self.gun_t = Some((at, self.t));
+        }
         self.noises.push(Noise { at, kind });
+    }
+
+    /// Band `b`'s sighting counter on `target`, 0 to 100 (0 when it has never looked at it).
+    pub fn notice_m(&self, b: usize, target: TargetId) -> f32 {
+        self.bands.get(b).and_then(|band| band.notice.iter().find(|n| n.target == target)).map_or(0.0, |n| n.m)
+    }
+
+    /// A look of band `b`'s man `from` (or of a crew, `None`) at `target` seen at `at`, filling at `rate` (infinite: at
+    /// once, design/percezione-informazione.md §3.2): the band keeps its fastest fresh eye. At 100 it is a contact seen.
+    pub(crate) fn look_at(&mut self, ai: &AiCfg, b: usize, from: Option<usize>, target: TargetId, rate: f32, at: Vec2) {
+        let t = self.t;
+        let p = &ai.perception;
+        let band = &mut self.bands[b];
+        let k = match band.notice.iter().position(|n| n.target == target) {
+            Some(k) => k,
+            None => {
+                band.notice.push(Notice { target, m: 0.0, rate: 0.0, rate_t: f32::NEG_INFINITY, from, at });
+                band.notice.len() - 1
+            }
+        };
+        let n = &mut band.notice[k];
+        if t - n.rate_t >= p.notice_fresh_s || n.from == from || rate >= n.rate {
+            (n.rate, n.rate_t, n.from, n.at) = (rate, t, from, at);
+        }
+        if rate.is_infinite() {
+            n.m = 100.0;
+        }
+        if n.m >= 100.0 {
+            let at = n.at;
+            self.sense(ai, b, Contact { at, err_m: 0.0, t, seen: true });
+        }
+    }
+
+    /// Every band's counters a step on (design/percezione-informazione.md §3.1): filled while a look is fresh, held,
+    /// then emptied. Crossing `notice_sus` the band is suspicious of a point off by `notice_sus_err_m`; reaching 100 it
+    /// has seen.
+    fn notice_tick(&mut self, ai: &AiCfg, dt: f32) {
+        let p = &ai.perception;
+        let t = self.t;
+        let mut events = Vec::new();
+        for (b, band) in self.bands.iter_mut().enumerate() {
+            for n in &mut band.notice {
+                let prev = n.m;
+                let since = t - n.rate_t;
+                n.m = notice_step(p, n.m, (since < p.notice_fresh_s).then_some(n.rate), since, dt);
+                if prev < 100.0 && n.m >= 100.0 {
+                    events.push((b, n.at, true));
+                } else if prev < p.notice_sus && n.m >= p.notice_sus {
+                    events.push((b, n.at, false));
+                }
+            }
+        }
+        for (b, at, seen) in events {
+            let c = if seen {
+                Contact { at, err_m: 0.0, t, seen }
+            } else {
+                Contact { at: at + self.scatter(p.notice_sus_err_m), err_m: p.notice_sus_err_m, t, seen }
+            };
+            self.sense(ai, b, c);
+        }
     }
 
     /// A point up to `err_m` from the true one, uniform on the disc (the dice).
@@ -1147,36 +1272,39 @@ impl Battle {
         }
     }
 
-    /// Whether our man `fi` of squad `q` (index `fs`) moves stealthily: afoot, of a squad on recon or of a stealthy
-    /// gait, and not firing within `fired_seen_s` (js squads.js `stealthy`).
-    fn stealthy(&self, r: &Rules, q: &Squad, fs: usize, fi: usize) -> bool {
-        let recon = self.quiet_squads.get(fs).copied().unwrap_or(false) || q.pace.quiet();
-        let firing = self.fired.get(&(fs, fi)).is_some_and(|&ft| self.t - ft < r.combat.fired_seen_s);
-        recon && !firing && q.soldiers.get(fi).is_some_and(|m| m.afoot())
-    }
-
     /// The raiders' minds, each man every `think_s`.
     fn think(&mut self, r: &Rules, inf: &mut Infantry, tank: &Tank, tank_alive: bool, dt: f32) {
         let e = r.enemy;
-        // The foes they can look for: the player's men and the tank, each with whether he is quiet (a man crouched
-        // and still, or of a squad on recon or stealthy, js squads.js `stealthy`; the tank at the infantry's pace). A man who
-        // fired within `fired_seen_s` is not quiet (js bandai.js bandQuietK).
-        // A man of an ambush set and not sprung is seen only within ambush_reveal (js bandai.js lurking).
-        let mut foes: Vec<(Vec3, bool, f32)> = Vec::new();
+        // The counters a step on (design/percezione-informazione.md §3.1).
+        self.notice_tick(r.ai, dt);
+        // The foes they can look for (§3.2): our men afoot, each with his squad's pace (a squad on recon at the slow
+        // advance at the most), his role, whether he is inside a bush and whether he fired within `fired_seen_s`; a
+        // squad in ambush set and not sprung only within ambush_reveal (js bandai.js lurking). The men aboard the tank
+        // or a transport have no counter of their own: the hull counts (§10). The tank at its pace: beyond the
+        // infantry's the run, else the walk, seen at once when its gun or coax spoke within `fired_seen_s`.
+        let mut foes: Vec<Foe> = Vec::new();
         for (si, s) in inf.squads.iter().enumerate().filter(|(_, s)| s.side == Side::Player) {
-            let recon = self.quiet_squads.get(si).copied().unwrap_or(false) || s.pace.quiet();
-            // the men in the tank's bay are not seen; a rider sits in the open, never quiet (phase 6, slice 4)
-            for (mi, m) in s.soldiers.iter().enumerate().filter(|(_, m)| m.on_field()) {
-                let firing = self.fired.get(&(si, mi)).is_some_and(|&ft| self.t - ft < r.combat.fired_seen_s);
-                let quiet = !firing && m.afoot() && (recon || (m.crouch && !m.moving()));
-                // a stealthy man (on recon or of a stealthy squad, not firing) is seen only within ambush_reveal too
-                // (js bandai.js bandLook, unitstep.js:466, squads.js `stealthy`)
-                let reach = if orders::lurking(s) || (recon && !firing && m.afoot()) { r.inf.ambush_reveal_m } else { f32::INFINITY };
-                foes.push((Vec3::new(m.pos.x, m.y + r.combat.eye_m, m.pos.y), quiet, reach));
+            let recon = self.quiet_squads.get(si).copied().unwrap_or(false);
+            let pace = if recon && s.pace.index() < Pace::Slow.index() { Pace::Slow } else { s.pace };
+            let reach = if orders::lurking(s) { r.inf.ambush_reveal_m } else { f32::INFINITY };
+            for (mi, m) in s.soldiers.iter().enumerate().filter(|(_, m)| m.afoot()) {
+                let fired = self.fired.get(&(si, mi)).is_some_and(|&ft| self.t - ft < r.combat.fired_seen_s);
+                let kind = match r.roles.get(m.role).map(|d| d.id.as_str()) {
+                    Some("scout") => TargetKind::Scout,
+                    Some("sniper") => TargetKind::Sniper,
+                    _ => TargetKind::Man,
+                };
+                let veiled = inf.nav.cell_at(m.pos).is_some_and(|c| inf.nav.veil_at(c) > 0.0);
+                let at = Vec3::new(m.pos.x, m.y + r.combat.eye_m, m.pos.y);
+                foes.push(Foe { at, target: TargetId::Squad(si), kind, pace, moving: m.moving(), veiled, fired, reach });
             }
         }
         if tank_alive {
-            foes.push((Vec3::new(tank.pos.x, tank.y + r.combat.tank_mid_m, tank.pos.y), tank.speed.abs() <= r.tank.march_m_s, f32::INFINITY));
+            let speed = tank.speed.abs();
+            let pace = if speed > r.tank.march_m_s { Pace::Run } else { Pace::Walk };
+            let fired = self.gun_t.is_some_and(|(at, t)| self.t - t < r.combat.fired_seen_s && at.distance(tank.pos) < r.tank.half_length_m.max(1.0) * 2.0);
+            let at = Vec3::new(tank.pos.x, tank.y + r.combat.tank_mid_m, tank.pos.y);
+            foes.push(Foe { at, target: TargetId::Tank, kind: TargetKind::Tank, pace, moving: speed > 0.5, veiled: false, fired, reach: f32::INFINITY });
         }
         // What was heard since the last step: a point off by the noise's error, for each band whose representative (its
         // leader, else its first living man) is in earshot, each kind at most every half second (js bandai.js
@@ -1393,31 +1521,46 @@ impl Battle {
 
     /// One raider's thought: what he sees, then where he goes.
     #[allow(clippy::too_many_arguments)]
-    fn think_one(&mut self, r: &Rules, inf: &mut Infantry, tank: &Tank, tank_alive: bool, foes: &[(Vec3, bool, f32)], b: usize, i: usize) {
+    fn think_one(&mut self, r: &Rules, inf: &mut Infantry, tank: &Tank, tank_alive: bool, foes: &[Foe], b: usize, i: usize) {
         let e = r.enemy;
         let s = self.bands[b].squad;
         let man = &inf.squads[s].soldiers[i];
         let (pos, moving, dest, heading) = (man.pos, man.moving(), man.dest, man.heading);
         let eye = Vec3::new(pos.x, man.y + r.combat.eye_m, pos.y);
         let range = r.roles.get(man.role).map_or(20.0, |d| d.range_m);
-        // The nearest foe in view (his sight, the cone of his band's state, design/percezione-informazione.md §2.1) and in
-        // line: noticed it engages, glimpsed it is a suspicion.
+        // Every foe in view (his sight, the cone of his band's state, design/percezione-informazione.md §2.1) and in
+        // line, the bush he is in apart: each fills the band's counter on him at the rate of §3.2 (the most visible man
+        // of a squad counting), at once when he fired or is within touch.
         let band = &self.bands[b];
-        let look = look_of(band.state, band.post, moving);
+        let (state, look) = (band.state, look_of(band.state, band.post, moving));
         let n = inf.squads[s].soldiers.len().max(1);
         let gaze = gaze(r.ai, look, heading, band.contact.map(|c| c.at - pos), self.t, i as f32 / n as f32);
-        let seen = foes
-            .iter()
-            .filter(|(f, _, reach)| {
-                // S2: from above he sees farther
-                let k = high_sight(r.combat, eye.y - f.y) * self.sight_k;
-                f.xz().distance(pos) <= *reach * k && in_view(r.ai, look, gaze, (f.xz() - pos) / k) && sees(&inf.nav, eye, *f)
-            })
-            .min_by(|a, b| a.0.xz().distance(pos).total_cmp(&b.0.xz().distance(pos)));
-        if let Some(&(f, quiet, _)) = seen {
-            let t = self.t;
-            let at = f.xz();
-            self.sense(r.ai, b, Contact { at, err_m: 0.0, t, seen: noticed(r.ai, at.distance(pos), quiet) });
+        let storm = self.sight_k < 1.0;
+        let mut best: Vec<(TargetId, f32, Vec2)> = Vec::new();
+        for f in foes {
+            // S2: from above he sees farther
+            let k = high_sight(r.combat, eye.y - f.at.y) * self.sight_k;
+            let (at, d) = (f.at.xz(), f.at.xz().distance(pos));
+            if d > f.reach || !in_view(r.ai, look, gaze, (at - pos) / k) || !sees_into(&inf.nav, eye, f.at) {
+                continue;
+            }
+            let rate = if f.fired || d <= r.ai.perception.touch_m {
+                f32::INFINITY
+            } else {
+                let cover = if f.kind == TargetKind::Tank { 0 } else { inf.nav.cell_at(at).map_or(0, |c| inf.nav.cover_at(c, Some((pos - at).normalize_or_zero()), r.pc)) };
+                notice_rate(&r.ai.perception, d, r.ai.sight_m * k, f.pace, f.moving, cover, f.veiled, f.kind, state, storm)
+            };
+            if rate <= 0.0 {
+                continue;
+            }
+            match best.iter_mut().find(|x| x.0 == f.target) {
+                Some(x) if rate > x.1 => (x.1, x.2) = (rate, at),
+                Some(_) => {}
+                None => best.push((f.target, rate, at)),
+            }
+        }
+        for (target, rate, at) in best {
+            self.look_at(r.ai, b, Some(i), target, rate, at);
         }
         // In a building, or on his way to its door, garrison.rs moves him (js tactics.js `raiderRole`).
         if inf.squads[s].soldiers[i].held.is_some() || inf.squads[s].soldiers[i].to_bld.is_some() {
@@ -1772,6 +1915,11 @@ impl Battle {
             // an ambush of the Horde not yet fighting holds its fire till a foe is ambush_kill close, then all fire
             // (js unitstep.js, iteration 151)
             let hold_m = if ours { f32::INFINITY } else { self.ambush_hold(r, s) };
+            // A raider of a band not yet fighting fires only on what his band's counter has seen (design/percezione-
+            // informazione.md §3, §15): the counter is what hides a quiet man, not a fixed reach.
+            let unseen = |b: &Self, target: TargetId| {
+                !ours && b.band_of(s).is_some_and(|k| b.bands[k].state != BandState::Engaged && b.notice_m(k, target) < 100.0)
+            };
             for i in 0..inf.squads[s].soldiers.len() {
                 let m = &mut inf.squads[s].soldiers[i];
                 // in the tank's bay he does not fire; on a transport's seat he does, worse while it drives
@@ -1804,9 +1952,9 @@ impl Battle {
                         let k = if side == Side::Player && self.called.contains(&(fs, fi)) { c.callfire_k } else { 1.0 };
                         // covering a sector (the sniper's special) he answers no one out of it, however close
                         let out = watching.is_some_and(|sec| !sec.holds(f.pos) && (d >= r.inf.sector_close_m || only == FireOnly::Sector));
-                        // a raider does not see our man of an ambush set, or a stealthy one, beyond ambush_reveal
-                        // (js unitstep.js:466)
-                        let hid = side == Side::Raider && d > r.inf.ambush_reveal_m && (orders::lurking(q) || self.stealthy(r, q, fs, fi));
+                        // a raider does not see our man of an ambush set beyond ambush_reveal (js unitstep.js:466), nor
+                        // one his band has not noticed
+                        let hid = side == Side::Raider && ((d > r.inf.ambush_reveal_m && orders::lurking(q)) || unseen(self, TargetId::Squad(fs)));
                         if d <= w.range_m.min(hold_m) && !hid && d * d * k < key && !out && sees(&inf.nav, eye, at) {
                             key = d * d * k;
                             // a rider sits in the open (js unitstep.js:706); a man behind a window is `bld_cover`
@@ -1815,7 +1963,7 @@ impl Battle {
                         }
                     }
                 }
-                if side == Side::Raider && tank_alive {
+                if side == Side::Raider && tank_alive && !unseen(self, TargetId::Tank) {
                     let at = Vec3::new(tank.pos.x, tank.y + c.tank_mid_m, tank.pos.y);
                     let d = tank.pos.distance(pos);
                     if d <= w.range_m.min(hold_m) && best.is_none_or(|b| d < b.0) && sees(&inf.nav, eye, at) {
@@ -2461,6 +2609,7 @@ impl Battle {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::systems::infantry::Squad;
 
     /// S2 (design/montagna.md): from above a shooter aims better (at most 30 %), fires over low cover from 4 m up and
     /// sees farther (at most half again); from below or level nothing changes. A man behind heavy cover 20 m off is

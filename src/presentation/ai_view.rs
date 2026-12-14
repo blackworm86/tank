@@ -13,8 +13,8 @@ use crate::{
     presentation::camera::RtsCamera,
     systems::{
         ai::{BandState, NoiseKind, fov, gaze, look_of},
-        combat::Battle,
-        infantry::{Infantry, OrderKind, OrderRequest, Side, SquadOrders},
+        combat::{Battle, TargetId},
+        infantry::{Infantry, OrderKind, OrderRequest, Pace, Side, SquadOrders},
         mission::Mission,
         tank::Tank,
     },
@@ -190,6 +190,34 @@ pub fn draw_ai(
         gizmos.line(a + up * 0.03, a + up * 0.03 + right * cfg.ai_view.bar_m * (m.sup / 100.0), col);
     }
     let (v, ai) = (&cfg.ai_view, &cfg.ai);
+    // With F3, over each squad of ours and over the tank the highest of the bands' sighting counters on it (design/
+    // percezione-informazione.md §3, §7; P5 makes it the eye): yellow to 100 with a tick at notice_sus, red at 100.
+    if debug.0 {
+        let most = |t: TargetId| (0..b.bands.len()).map(|k| b.notice_m(k, t)).fold(0.0f32, f32::max);
+        let mut over: Vec<(TargetId, Vec3)> = Vec::new();
+        for (si, q) in inf.squads.iter().enumerate().filter(|(_, q)| q.side == Side::Player) {
+            if let Some(m) = q.soldiers.iter().find(|m| m.afoot()) {
+                over.push((TargetId::Squad(si), Vec3::new(m.pos.x, m.y + v.symbol_y_m, m.pos.y)));
+            }
+        }
+        if let Ok(t) = tanks.single() {
+            over.push((TargetId::Tank, Vec3::new(t.pos.x, t.y + v.symbol_y_m + 1.0, t.pos.y)));
+        }
+        let len = v.symbol_m * 2.0;
+        let sus = ai.perception.notice_sus / 100.0;
+        for (t, at) in over {
+            let m = most(t) / 100.0;
+            let a = at - right * len * 0.5;
+            let col = if m >= 1.0 { Color::srgb(1.0, 0.2, 0.15) } else { Color::srgb(1.0, 0.85, 0.15) };
+            gizmos.line(a - up * 0.08, a + right * len - up * 0.08, Color::srgba(1.0, 1.0, 1.0, 0.4));
+            gizmos.line(a + up * 0.22, a + right * len + up * 0.22, Color::srgba(1.0, 1.0, 1.0, 0.4));
+            for k in 0..4 {
+                let y = up * (k as f32 * 0.06);
+                gizmos.line(a + y, a + y + right * len * m, col);
+            }
+            gizmos.line(a + right * len * sus - up * 0.2, a + right * len * sus + up * 0.34, Color::WHITE);
+        }
+    }
     let flat = Quat::from_rotation_x(std::f32::consts::FRAC_PI_2);
     let ground = |p: Vec2| crate::systems::infantry::ground_y(&map, p) + 0.12;
     let ring = |g: &mut Gizmos, c: Vec2, y: f32, r: f32, col: Color| {
@@ -244,7 +272,6 @@ pub fn draw_ai(
         }
         let y = lead.y + 0.12;
         ring(&mut gizmos, lead.pos, y, ai.sight_m, Color::srgba(1.0, 1.0, 1.0, 0.8));
-        ring(&mut gizmos, lead.pos, y, ai.notice_k * ai.sight_m, Color::srgba(1.0, 0.85, 0.2, 0.8));
         for (kind, col) in [
             (NoiseKind::Gun, Color::srgba(1.0, 0.5, 0.1, 0.6)),
             (NoiseKind::Mg, Color::srgba(1.0, 0.7, 0.4, 0.6)),
@@ -323,11 +350,20 @@ pub struct AiRun {
     cone_t: f32,
     /// The band's post, homes and target before it was halted for the rest photos, given back after.
     camp: Option<(crate::systems::ai::Post, Vec<Vec2>, Option<Vec2>)>,
+    /// P3's counter: 0 not begun, 1 our squad sent, 2 taken at notice_sus, 3 taken at 100 (the squad back), 4 the band
+    /// calm again.
+    count: u8,
+    /// When our squad was sent, and when the counter was last printed, game seconds.
+    count_t: f32,
+    /// See `count_t`.
+    count_print: f32,
 }
 
 /// `--ai <folder>`: first P1's cones with F3 on (design/percezione-informazione.md §12): the patrol band on the march,
 /// then halted where it stands and taken at rest twice a quarter scan apart, its men's cones turned; the fight's cone
-/// is taken with A1's engagement. Then the patrol band at ease (a screenshot with F3 on), then the gun fired `noise_m` from it (it is
+/// is taken with A1's engagement. Then P3's counter (§12): our squad sent at the walk toward the band, the band's counter
+/// on it printed every half second and taken with F3 at 0, at notice_sus and at 100, the squad taken back till the band
+/// is calm again. Then the patrol band at ease (a screenshot with F3 on), then the gun fired `noise_m` from it (it is
 /// suspicious), then the squad sent at it (engaged), then the squad taken away out of sight (it searches, then goes
 /// back); a screenshot of each state. Then A3: a shell beside the band (its men suppressed, their bars up), the band's
 /// morale set under `band_retreat` (it falls back to its rally point), and the regroup there (calm, holding it). It
@@ -496,6 +532,67 @@ pub fn drive_ai_run(
                     (bd.post, bd.homes, bd.target) = (post, homes, target);
                 }
                 st.cones = 3;
+            }
+            _ => {}
+        }
+        return;
+    }
+    if st.phase == 0 && st.cones >= 3 && st.count < 4 {
+        debug.0 = true;
+        for m in inf.squads.iter_mut().filter(|s| s.side == Side::Player).flat_map(|s| s.soldiers.iter_mut()) {
+            m.cool = 1e9;
+        }
+        let m = battle.notice_m(0, TargetId::Squad(0));
+        if (1..3).contains(&st.count) && g - st.count_print >= 0.5 {
+            println!("rustline ia: contatore {m:.0} a {:.1} s, la banda è {state:?}", g - st.count_t);
+            st.count_print = g;
+        }
+        if (1..3).contains(&st.count) {
+            // the camera between the band and our squad
+            let ours = inf.squads.first().and_then(|q| q.soldiers.iter().find(|m| m.alive())).map_or(focus, |m| m.pos);
+            for mut rig in &mut rigs {
+                rig.focus = focus.lerp(ours, 0.5);
+                rig.focus_y = crate::systems::infantry::ground_y(&map, rig.focus);
+            }
+        }
+        let take_back = |inf: &mut Infantry| {
+            let back = tank.pos + (tank.pos - focus).normalize_or(Vec2::Y) * 6.0;
+            stand_down(inf);
+            for m in inf.squads.iter_mut().filter(|s| s.side == Side::Player).flat_map(|s| s.soldiers.iter_mut()) {
+                (m.pos, m.prev, m.y, m.dest) = (back, back, crate::systems::infantry::ground_y(&map, back), None);
+                m.path.clear();
+            }
+        };
+        match st.count {
+            0 => {
+                shot(&mut commands, "p3-contatore-0.png");
+                println!("rustline ia: contatore {m:.0}, la squadra parte al passo verso la banda");
+                let toward = (tank.pos - focus).normalize_or(Vec2::Y);
+                if let Some(q) = inf.squads.get_mut(0) {
+                    q.pace = Pace::Walk;
+                }
+                orders.0.push(OrderRequest { squad: 0, kind: OrderKind::Cover, at: focus + toward * cfg.mission_run.order_short_m });
+                (st.count_t, st.count_print, st.count) = (g, g, 1);
+            }
+            1 if m >= cfg.ai.perception.notice_sus => {
+                shot(&mut commands, "p3-contatore-35.png");
+                println!("rustline ia: contatore {m:.0} dopo {:.1} s: la banda è {state:?}", g - st.count_t);
+                st.count = 2;
+            }
+            2 if m >= 100.0 => {
+                shot(&mut commands, "p3-contatore-100.png");
+                println!("rustline ia: contatore {m:.0} dopo {:.1} s: la banda è {state:?}", g - st.count_t);
+                take_back(&mut inf);
+                (st.count_t, st.count) = (g, 3);
+            }
+            1 | 2 if g - st.count_t > r.timeout_s => {
+                eprintln!("rustline ia: il contatore è fermo a {m:.0} dopo {:.0} s", r.timeout_s);
+                st.pass = false;
+                take_back(&mut inf);
+                (st.count_t, st.count) = (g, 3);
+            }
+            3 if state == BandState::Calm || g - st.count_t > r.timeout_s => {
+                (st.t0, st.count) = (g, 4);
             }
             _ => {}
         }

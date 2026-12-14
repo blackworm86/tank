@@ -468,12 +468,6 @@ impl Pace {
         cfg.pace_k[self.index()]
     }
 
-    /// Whether the squad moves quietly (slow or crawling): the pace the raiders glimpse only close (until P3 and P4
-    /// give the sighting counter and the veils their own rules).
-    pub fn quiet(self) -> bool {
-        matches!(self, Pace::Slow | Pace::Crawl)
-    }
-
     /// The card's tag and its colour.
     pub fn tag(self) -> (&'static str, &'static str) {
         match self {

@@ -771,3 +771,34 @@ Cose uscite fuori dall'elenco dei passi, annotate e non fatte (regola del §12).
   4,5 m).
 - Nel banco di prova di `tests/ai.rs` i predoni non camminano: un sentiero mai percorso li lascia «in marcia» per
   sempre. Il test del riposo svuota i loro sentieri a ogni passo.
+
+**P3 (2026-12-14)**
+
+- Nuova chiave `ai_notice_fresh_s` (0,6 s, `ai.perception.notice_fresh_s`): la «r fresca» del §3.1 non aveva una chiave
+  nel §9. Tolta `ai_notice_k` (dati, schema, `LINKS`, `AiCfg`) con `ai::noticed`; il commento di `ai_notice_cover_k`
+  diceva «per andatura», ma i valori sono scoperto, leggero, pesante, velo.
+- **Il cespuglio in cui sta l'uomo non lo nasconde più al contatore**: `combat::sees` lo nascondeva del tutto oltre
+  7 m (`[bushes] see_through_m`), e la tabella del §3.2 (furtiva in siepe vista in 23 s a 16 m) non si sarebbe mai
+  avverata. Il contatore usa `sees_into`: i cespugli in mezzo nascondono ancora, quello in cui sta conta 0,3. Il fuoco
+  dei predoni usa ancora `sees` (vecchia regola): da decidere con P4, che tocca i veli per i nostri occhi.
+- **Il fuoco dei predoni passa dal contatore**: tolto `Battle::stealthy`, un predone di una banda non ancora in
+  ingaggio spara solo a un bersaglio su cui la sua banda ha M = 100; una banda in ingaggio spara a chi vede, come
+  prima. Resta `ambush_reveal_m` per la sola *Imboscata*.
+- Una banda **in ripiegamento** ha `k_allerta` 1,5, come una sospettosa (il §3.2 non la nomina).
+- Una squadra **in ricognizione** (`Battle::quiet_squads`, `campaign::recon`) conta al contatore come Lenta al
+  massimo; l'uomo **accucciato** non conta più da sé (contano andatura e moto, §3.2).
+- Gli uomini **a bordo** del carro o di un trasporto non hanno contatore (§10): non sono più tra i nemici che i
+  predoni cercano, né tra le minacce di `threats_of`.
+- Il carro «ha sparato» quando cannone o coassiale sono stati sentiti entro il doppio della sua mezza lunghezza da
+  meno di `fired_seen_s` (`Battle::gun_t`).
+- I mezzi dell'Orda (F8): un mezzo di una banda riempie il contatore della banda sul carro; un mezzo senza banda ha
+  un contatore suo (`Veh::notice`). L'equipaggio guarda ancora a 360° e non ha l'avvistamento immediato per il colpo.
+- Sul pannello F3 una barra sopra ogni nostra squadra e sopra il carro mostra il M più alto (gialla, tacca a 35, rossa
+  a 100): è un aiuto di prova, l'occhio vero è del passo P5. Tolto l'anello `notice_k`.
+- `Pace::quiet` non aveva più chi la chiamasse (serviva solo a `stealthy`): tolta.
+- Toccati per forza, anche se non nell'elenco di P3: `src/systems/infantry.rs` (`Pace::quiet`), `tests/horde.rs`,
+  `tests/horde_brain.rs` (i campi nuovi di `Veh`; il mezzo di prova parte con il contatore pieno; nuovo test
+  `a_vehicle_on_its_own_makes_the_tank_out_through_its_counter_not_at_once`), `tests/perception.rs` (4 s invece di 1),
+  `tests/sandbox.rs` (il predone di prova ora guarda il carro: di spalle non lo vedeva). In `tests/ai.rs` gli scenari
+  di dottrina, soppressione e memoria partono con il contatore pieno (`seen_already`); i test della ricognizione e
+  della furtiva confrontano ora i tempi.

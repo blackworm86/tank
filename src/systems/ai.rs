@@ -3,8 +3,10 @@
 //! rules here are pure; `combat.rs` runs them for each band.
 //!
 //! - **Sight** (§4.2): `sight_m` whatever the rifle's range, each man in the cone of his band's state (design/
-//!   percezione-informazione.md §2.1: [`Look`], [`fov`], [`gaze`]), anyone within `touch_m` all round. A quiet foe (the tank at the infantry's pace, a man crouched and
-//!   still) is noticed only within `notice_k` of the sight: beyond it he makes the band suspicious, not engaged.
+//!   percezione-informazione.md §2.1: [`Look`], [`fov`], [`gaze`]), anyone within `touch_m` all round.
+//! - **The sighting counter** (design/percezione-informazione.md §3): what a man sees fills his band's counter on that
+//!   foe at [`notice_rate`] (by distance, pace, cover, what the foe is, the band's alert, the storm), the band keeping
+//!   its fastest eye; [`notice_step`] fills and empties it. At `notice_sus` the band is suspicious, at 100 it has seen.
 //! - **Hearing**: the gun, the coax and a fast engine carry `hear_*_m`; what is heard is a point off by up to
 //!   `hear_*_err_m` — a suspicion, never a contact.
 //! - **Memory**: an engaged band that has seen no foe for `lose_s` searches the last point it knew for `search_s`,
@@ -39,8 +41,6 @@ pub struct LeashCfg {
 pub struct AiCfg {
     /// How far a raider sees, metres, not cut by his weapon's range.
     pub sight_m: f32,
-    /// A quiet foe is noticed within this share of the sight; beyond it, only suspected.
-    pub notice_k: f32,
     /// The gun is heard this far, metres, at a point off by up to `hear_gun_err_m`.
     pub hear_gun_m: f32,
     /// See `hear_gun_m`.
@@ -152,6 +152,9 @@ pub struct PerceptionCfg {
     pub notice_decay: f32,
     /// ... after being held for this many seconds.
     pub notice_hold_s: f32,
+    /// A man's look keeps filling the counter this many seconds after he last looked (§3.1: his next look is due
+    /// within it).
+    pub notice_fresh_s: f32,
     /// At this counter value the band is suspicious ...
     pub notice_sus: f32,
     /// ... at a point off by up to this, metres.
@@ -160,7 +163,7 @@ pub struct PerceptionCfg {
     pub notice_pace_k: [f32; 4],
     /// × by how still he is, by pace.
     pub notice_still_k: [f32; 4],
-    /// × by his cover, by pace.
+    /// × by his cover: open, light, heavy, inside a veil (the lowest counts).
     pub notice_cover_k: [f32; 4],
     /// × by what he is (man, scout, sniper still, sniper moving, vehicle, tank).
     pub notice_target_k: [f32; 6],
@@ -694,10 +697,73 @@ pub fn in_view(cfg: &AiCfg, look: Look, gaze: f32, off: Vec2) -> bool {
     off.dot(ahead) / d >= (fov(cfg, look) * 0.5).cos() - 1e-6
 }
 
-/// Whether a foe in view `d` metres away is noticed (a contact) or only glimpsed (a suspicion): a quiet one only within
-/// `notice_k` of the sight.
-pub fn noticed(cfg: &AiCfg, d: f32, quiet: bool) -> bool {
-    !quiet || d <= cfg.notice_k * cfg.sight_m
+/// What a foe is, to the eye that notices him (design/percezione-informazione.md §3.2, `k_bersaglio`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TargetKind {
+    /// A man of ours.
+    Man,
+    /// A scout.
+    Scout,
+    /// A sniper: a quarter of a man still, three quarters on the move.
+    Sniper,
+    /// A vehicle of ours.
+    Vehicle,
+    /// The tank.
+    Tank,
+}
+
+/// How fast a raider's look fills his band's counter on a foe in view, points a second (design/percezione-
+/// informazione.md §3.2): `d` metres off within his sight `reach`; the foe's `pace` (a vehicle's: the run beyond the
+/// infantry's pace, the walk up to it), `moving` or still; his `cover` (0 open, 1 light, 2 heavy, as
+/// [`crate::systems::pathing::NavGrid::cover_at`]) or `veiled` inside a bush, the lower counting; what he is; the
+/// band's `alert` (a retreating band as a suspicious one); a sandstorm. Under `notice_min_rate`, 0: too little to make
+/// him out. Beyond `reach`, 0.
+///
+/// ```
+/// use rustline::systems::{ai::{BandState, TargetKind, notice_rate}, infantry::Pace};
+/// let path = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("config/game.toml");
+/// let p = rustline::config::GameConfig::load(&path).unwrap().ai.perception;
+/// // a man walking in the open at the edge of a 32 m sight fills it in notice_base_s (6 s)
+/// let r = notice_rate(&p, 32.0, 32.0, Pace::Walk, true, 0, false, TargetKind::Man, BandState::Calm, false);
+/// assert!((100.0 / r - p.notice_base_s).abs() < 1e-3);
+/// // crawling in a hedge there, never
+/// assert_eq!(notice_rate(&p, 32.0, 32.0, Pace::Crawl, true, 0, true, TargetKind::Man, BandState::Calm, false), 0.0);
+/// ```
+#[allow(clippy::too_many_arguments)]
+pub fn notice_rate(p: &PerceptionCfg, d: f32, reach: f32, pace: Pace, moving: bool, cover: u8, veiled: bool, target: TargetKind, alert: BandState, storm: bool) -> f32 {
+    if d > reach || reach <= 0.0 {
+        return 0.0;
+    }
+    let k_dist = 1.0 + (p.notice_near_k - 1.0) * (1.0 - d / reach).clamp(0.0, 1.0);
+    let k_pace = if moving { p.notice_pace_k[pace.index()] } else { p.notice_still_k[pace.index()] };
+    let k_cover = p.notice_cover_k[usize::from(cover.min(2))].min(if veiled { p.notice_cover_k[3] } else { 1.0 });
+    let k_target = p.notice_target_k[match target {
+        TargetKind::Man => 0,
+        TargetKind::Scout => 1,
+        TargetKind::Sniper if !moving => 2,
+        TargetKind::Sniper => 3,
+        TargetKind::Vehicle => 4,
+        TargetKind::Tank => 5,
+    }];
+    let k_alert = p.notice_alert_k[match alert {
+        BandState::Calm => 0,
+        BandState::Suspicious | BandState::Searching | BandState::Retreating => 1,
+        BandState::Engaged => 2,
+    }];
+    let k_light = if storm { p.notice_storm_k } else { 1.0 };
+    let r = 100.0 / p.notice_base_s.max(1e-3) * k_dist * k_pace * k_cover * k_target * k_alert * k_light;
+    if r < p.notice_min_rate { 0.0 } else { r }
+}
+
+/// The counter `m` after `dt` seconds (design/percezione-informazione.md §3.1): filled at `rate` while someone looks
+/// (a fresh rate), held for `notice_hold_s` after the last look (`unseen_s` ago), then emptied at `notice_decay`;
+/// within 0 and 100.
+pub fn notice_step(p: &PerceptionCfg, m: f32, rate: Option<f32>, unseen_s: f32, dt: f32) -> f32 {
+    match rate {
+        Some(r) => (m + r * dt).min(100.0),
+        None if unseen_s >= p.notice_hold_s => (m - p.notice_decay * dt).max(0.0),
+        None => m,
+    }
 }
 
 /// The state the clock moves a band to, if any: `since` when it entered its state, `seen_t` when it last saw a foe,
@@ -856,18 +922,29 @@ mod tests {
         let c = cfg();
         assert_eq!(c.sight_m, 32.0, "design §4.2");
         for look in [Look::March, Look::Rest, Look::Fight] {
-            assert!(in_view(&c, look, 0.0, Vec2::new(0.0, 32.0)) && noticed(&c, 32.0, false));
+            let r = notice_rate(&c.perception, 32.0, c.sight_m, Pace::Walk, true, 0, false, TargetKind::Man, BandState::Calm, false);
+            assert!(in_view(&c, look, 0.0, Vec2::new(0.0, 32.0)) && r > 0.0);
             assert!(!in_view(&c, look, 0.0, Vec2::new(0.0, 33.0)));
         }
     }
 
     #[test]
-    fn a_quiet_foe_is_noticed_only_near_beyond_it_he_is_suspected() {
-        let c = cfg();
-        let near = c.notice_k * c.sight_m;
-        assert!(noticed(&c, near - 0.1, true));
-        assert!(!noticed(&c, near + 0.1, true), "glimpsed: a suspicion");
-        assert!(noticed(&c, near + 0.1, false), "a loud one is noticed all the way");
+    fn the_counter_fills_while_looked_at_holds_then_empties() {
+        let p = cfg().perception;
+        assert_eq!(notice_step(&p, 90.0, Some(50.0), 0.0, 0.5), 100.0, "never over 100");
+        assert_eq!(notice_step(&p, 40.0, Some(10.0), 0.0, 0.5), 45.0);
+        assert_eq!(notice_step(&p, 40.0, None, p.notice_hold_s * 0.5, 0.5), 40.0, "held a while");
+        assert_eq!(notice_step(&p, 40.0, None, p.notice_hold_s, 0.5), 40.0 - p.notice_decay * 0.5);
+        assert_eq!(notice_step(&p, 1.0, None, p.notice_hold_s, 0.5), 0.0, "never under 0");
+    }
+
+    #[test]
+    fn the_lowest_of_cover_and_veil_counts_and_beyond_the_sight_nothing() {
+        let p = cfg().perception;
+        let r = |cover: u8, veiled: bool| notice_rate(&p, 10.0, 32.0, Pace::Walk, true, cover, veiled, TargetKind::Man, BandState::Calm, false);
+        assert!((r(2, false) / r(0, false) - p.notice_cover_k[2]).abs() < 1e-4);
+        assert!((r(1, true) / r(0, false) - p.notice_cover_k[3]).abs() < 1e-4, "inside a veil it is the veil's");
+        assert_eq!(notice_rate(&p, 33.0, 32.0, Pace::Run, true, 0, false, TargetKind::Tank, BandState::Engaged, false), 0.0);
     }
 
     #[test]

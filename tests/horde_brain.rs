@@ -69,8 +69,8 @@ fn map(cfg: &GameConfig) -> VoxelMap {
     VoxelMap { world, voxel_m: vm, materials, ids, props, zones: Vec::new(), missing: Vec::new(), seed: 0, gen_ms: 0.0 }
 }
 
-/// A world with one vehicle of `kind` (id 4) at `at`, on its own (it sees the tank itself), and the tank standing at
-/// `tank_at`; one man of ours far off.
+/// A world with one vehicle of `kind` (id 4) at `at`, on its own (it sees the tank itself, its crew's counter on it
+/// already full: design/percezione-informazione.md §3, F8), and the tank standing at `tank_at`; one man of ours far off.
 fn world(cfg: &GameConfig, c: &Content, kind: &str, at: Vec2, tank_at: Vec2) -> World {
     let m = map(cfg);
     let nav = NavGrid::from_map(&m, &cfg.pathing);
@@ -101,6 +101,9 @@ fn world(cfg: &GameConfig, c: &Content, kind: &str, at: Vec2, tank_at: Vec2) -> 
         title: None,
         last_foe: None,
         alert_t: 0.0,
+        notice: 100.0,
+        notice_rate: 0.0,
+        notice_t: 0.0,
     };
     let mut fleet = Fleet::default();
     (fleet.defs, fleet.vehs, fleet.rules) = (vec![def], vec![v], Some(drive_rules(c)));
@@ -126,6 +129,29 @@ fn thought(w: &mut World) -> Veh {
     w.resource_mut::<Time>().advance_by(std::time::Duration::from_secs_f32(DT));
     w.run_system_once(think).unwrap();
     w.resource::<Fleet>().vehs[0].clone()
+}
+
+#[test]
+fn a_vehicle_on_its_own_makes_the_tank_out_through_its_counter_not_at_once() {
+    // Arrange: a buggy 24 m from the tank standing still, its crew's counter empty (design/percezione-informazione.md
+    // §3, F8).
+    let (cfg, c) = shipped();
+    let (at, tank) = (Vec2::new(48.0, 8.0), Vec2::new(48.0, 32.0));
+    let mut w = world(&cfg, &c, "buggy", at, tank);
+    w.resource_mut::<Fleet>().vehs[0].notice = 0.0;
+    // Act: its first thought.
+    let v = thought(&mut w);
+    // Assert: it has not made the tank out yet.
+    assert!(v.dest.is_none() && v.alert.is_none(), "not at once: {:?} {:?}", v.dest, v.alert);
+    assert!(v.notice_rate > 0.0, "but its crew looks at it");
+    // Act: three seconds of thoughts.
+    let mut v = v;
+    for _ in 0..(3.0 / DT) as usize {
+        v = thought(&mut w);
+    }
+    // Assert: seen through the counter, it goes for the tank.
+    assert_eq!(v.notice, 100.0);
+    assert_eq!(v.alert, Some(tank), "seen: {:?}", v.alert);
 }
 
 #[test]

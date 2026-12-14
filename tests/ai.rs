@@ -15,7 +15,7 @@ use rustline::{
     config::GameConfig,
     systems::{
         ai::{BandState, Contact, NoiseKind, Part, Phase},
-        combat::{Battle, Rules},
+        combat::{Battle, Notice, Rules, TargetId},
         infantry::{Infantry, Pace, Posture, Side, Soldier, Squad},
         pathing::NavGrid,
         tank::{Ground, Tank},
@@ -65,6 +65,13 @@ fn setup(cfg: &GameConfig, ours: Vec2) -> (Infantry, Battle, Tank) {
     (inf, b, tank)
 }
 
+/// The band has already seen our squad `s`, its counter full (design/percezione-informazione.md §3): what the test is
+/// about comes after the sighting.
+fn seen_already(b: &mut Battle, s: usize) {
+    let t = b.t;
+    b.bands[0].notice.push(Notice { target: TargetId::Squad(s), m: 100.0, rate: 0.0, rate_t: t, from: None, at: Vec2::ZERO });
+}
+
 fn rules(cfg: &GameConfig) -> Rules<'_> {
     Rules { combat: &cfg.combat, enemy: &cfg.enemy, ai: &cfg.ai, inf: &cfg.infantry, roles: &cfg.role, pc: &cfg.pathing, tank: &cfg.tank }
 }
@@ -89,41 +96,38 @@ fn passes(line: (Vec2, Vec2), p: Vec2) -> f32 {
 
 #[test]
 fn the_band_notices_a_man_at_32_m_and_not_at_33() {
+    // a man standing still at the edge of the sight fills the counter in about notice_base_s / 0.6 (design/percezione-
+    // informazione.md §3.2): 20 s are enough
     let cfg = shipped_config();
     assert_eq!(cfg.ai.sight_m, 32.0, "design §4.2");
     let (mut inf, mut b, tank) = setup(&cfg, BAND[0] + Vec2::new(0.0, 32.0));
-    run(&cfg, &mut inf, &mut b, &tank, 1.0);
+    run(&cfg, &mut inf, &mut b, &tank, 20.0);
     assert_eq!(b.bands[0].state, BandState::Engaged, "a man standing at 32 m ahead");
     let c = b.bands[0].contact.expect("a contact");
     assert!(c.seen && c.at.distance(BAND[0] + Vec2::new(0.0, 32.0)) < 1e-3, "seen where he stands: {c:?}");
     assert_eq!(b.board.len(), 1, "on the Horde's board");
 
     let (mut inf, mut b, tank) = setup(&cfg, BAND[0] + Vec2::new(0.0, 33.0));
-    run(&cfg, &mut inf, &mut b, &tank, 1.0);
+    run(&cfg, &mut inf, &mut b, &tank, 20.0);
     assert_eq!(b.bands[0].state, BandState::Calm, "a man at 33 m is not seen, whatever the rifles reach");
 }
 
 #[test]
-fn at_rest_the_band_sees_behind_it_within_one_scan_and_a_quiet_man_far_is_only_suspected() {
+fn at_rest_the_band_sees_behind_it_within_one_scan() {
     // design/percezione-informazione.md §2.1: at rest each man's 120 degrees turn all round in scan_rest_s, the men at
-    // their own phases (the narrow cone ahead of the old rule is gone)
+    // their own phases (the narrow cone ahead of the old rule is gone); once the cone is on him, the counter's few
+    // seconds (§3.2; a quiet man far off, a suspicion first: tests/detection.rs)
     let cfg = shipped_config();
     // the harness never walks, so the men stand where they are: their paths cleared, they are at rest, not marching
     let (mut inf, mut b, tank) = setup(&cfg, BAND[0] - Vec2::new(0.0, 20.0));
     let r = rules(&cfg);
     let mut t = 0.0;
-    while t < cfg.ai.perception.scan_rest_s && b.bands[0].state != BandState::Engaged {
+    while t < cfg.ai.perception.scan_rest_s + 5.0 && b.bands[0].state != BandState::Engaged {
         inf.squads[1].soldiers.iter_mut().for_each(|m| m.path.clear());
         b.step(&r, &mut inf, &tank, None, DT);
         t += DT;
     }
     assert_eq!(b.bands[0].state, BandState::Engaged, "behind the band at rest: seen within a scan");
-
-    let far = cfg.ai.notice_k * cfg.ai.sight_m + 3.0;
-    let (mut inf, mut b, tank) = setup(&cfg, BAND[0] + Vec2::new(0.0, far));
-    inf.squads[0].soldiers[0].crouch = true;
-    run(&cfg, &mut inf, &mut b, &tank, 1.0);
-    assert_eq!(b.bands[0].state, BandState::Suspicious, "a man crouched and still at {far} m: a glimpse");
 }
 
 #[test]
@@ -140,24 +144,17 @@ fn an_ambush_watches_its_chokepoint_holds_its_fire_till_a_foe_is_close_and_shows
     assert_eq!(b.bands[0].state, BandState::Calm);
     assert_eq!(b.ambush_hold(&r, 1), cfg.ai.ambush_kill_m, "at ease it holds its fire beyond ambush_kill");
     assert_eq!(inf.squads[1].lurk_m, Some(cfg.ai.ambush_seen_m), "at ease it shows only within ambush_seen");
-    // behind it: its back is not watched
+    // behind it: its back is not watched (6 s: twice what the counter takes for him ahead)
     inf.squads[0].soldiers[0].pos = BAND[0] - Vec2::new(0.0, 20.0);
-    run(&cfg, &mut inf, &mut b, &tank, 1.0);
+    run(&cfg, &mut inf, &mut b, &tank, 6.0);
     assert_eq!(b.bands[0].state, BandState::Calm, "behind it, unseen");
     // before it, toward the chokepoint: seen
     inf.squads[0].soldiers[0].pos = BAND[0] + Vec2::new(0.0, 20.0);
-    run(&cfg, &mut inf, &mut b, &tank, 1.0);
+    run(&cfg, &mut inf, &mut b, &tank, 6.0);
     assert_eq!(b.bands[0].state, BandState::Engaged, "before it, seen");
     assert_eq!(b.ambush_hold(&r, 1), f32::INFINITY, "fighting, all fire at their reach");
     run(&cfg, &mut inf, &mut b, &tank, 0.2);
     assert_eq!(inf.squads[1].lurk_m, None, "fighting, it shows");
-    // a quiet man far off: a glimpse, as for any band (until the sighting counter of P3)
-    let far = cfg.ai.notice_k * cfg.ai.sight_m + 3.0;
-    let (mut inf, mut b, tank) = setup(&cfg, BAND[0] + Vec2::new(0.0, far));
-    b.bands[0].post = Post::Ambush;
-    inf.squads[0].soldiers[0].crouch = true;
-    run(&cfg, &mut inf, &mut b, &tank, 1.0);
-    assert_eq!(b.bands[0].state, BandState::Suspicious, "a man crouched and still at {far} m: a glimpse");
     // any other band fires at its reach
     let (_, b, _) = setup(&cfg, AWAY);
     assert_eq!(b.ambush_hold(&r, 1), f32::INFINITY);
@@ -201,6 +198,7 @@ fn a_foe_lost_is_searched_for_lose_s_then_the_whole_band_goes_back_after_search_
     let (lose, search) = (cfg.ai.lose_s, cfg.ai.search_s);
     let at = BAND[0] + Vec2::new(0.0, 20.0);
     let (mut inf, mut b, tank) = setup(&cfg, at);
+    seen_already(&mut b, 0);
     run(&cfg, &mut inf, &mut b, &tank, 0.6);
     assert_eq!(b.bands[0].state, BandState::Engaged);
     // He slips away.
@@ -320,6 +318,7 @@ fn no_two_men_take_the_same_spot() {
     let at = Vec2::new(100.0, 100.0);
     // Six men packed on one point, a foe standing 25 m ahead: each picks where to fight from.
     let (mut inf, mut b, tank) = band(&cfg, 6, at, vec![at], 2, at + Vec2::new(0.0, 25.0));
+    seen_already(&mut b, 0);
     walk(&cfg, &mut inf, &mut b, &tank, 0.1);
     run(&cfg, &mut inf, &mut b, &tank, 3.0);
     assert_eq!(b.bands[0].state, BandState::Engaged);
@@ -370,6 +369,7 @@ fn under_the_gun(cfg: &GameConfig) -> (Infantry, Battle, Tank) {
         })
         .collect();
     b.bands[0].leader = 0;
+    seen_already(&mut b, 0);
     (inf, b, tank)
 }
 
@@ -458,6 +458,7 @@ fn facing_a_band(cfg: &GameConfig, n: usize, quality: u8) -> (Infantry, Battle, 
         })
         .collect();
     b.bands[0].leader = 0;
+    seen_already(&mut b, 0);
     (inf, b, tank)
 }
 
@@ -557,30 +558,35 @@ fn the_rabble_pins_then_charges() {
     assert!(b.radio.iter().any(|l| l.text == "Caricano!"), "{:?}", b.radio);
 }
 
-#[test]
-fn a_squad_on_recon_is_unseen_beyond_ambush_reveal_and_seen_once_it_fires() {
-    // Arrange: our man standing ahead of the band, a metre beyond notice_k of its sight and within a rifle's reach,
-    // his squad on recon.
-    let cfg = shipped_config();
-    let far = cfg.ai.notice_k * cfg.ai.sight_m + 1.0;
-    let (mut inf, mut b, tank) = setup(&cfg, BAND[0] + Vec2::new(0.0, far));
-    b.quiet_squads = vec![true, false];
-    // Act
-    run(&cfg, &mut inf, &mut b, &tank, 1.0);
-    // Assert: standing, but on recon he moves quietly (js squads.js stealthy): beyond ambush_reveal the band does not
-    // see him at all, not even a glimpse (js bandai.js bandLook).
-    assert!(far > cfg.infantry.ambush_reveal_m, "beyond ambush_reveal");
-    assert_eq!(b.bands[0].state, BandState::Calm, "a man on recon at {far} m");
+/// Seconds until band 0 engages, stepping up to `secs`.
+fn engaged_after(cfg: &GameConfig, inf: &mut Infantry, b: &mut Battle, tank: &Tank, secs: f32) -> Option<f32> {
+    let r = rules(cfg);
+    (1..=(secs / DT) as usize).find_map(|k| {
+        b.step(&r, inf, tank, None, DT);
+        (b.bands[0].state == BandState::Engaged).then_some(k as f32 * DT)
+    })
+}
 
-    // Arrange: the same, but he fires on the band.
-    let (mut inf, mut b, tank) = setup(&cfg, BAND[0] + Vec2::new(0.0, far));
-    b.quiet_squads = vec![true, false];
-    inf.squads[0].soldiers[0].cool = 0.0;
-    assert!(cfg.role[0].range_m > far, "his rifle reaches the band");
+#[test]
+fn a_squad_on_recon_is_noticed_later_and_at_once_once_it_fires() {
+    // Arrange: our man standing 20 m ahead of the band, within a rifle's reach, his squad on recon or not.
+    let cfg = shipped_config();
+    let far = 20.0;
+    let noticed = |recon: bool, fires: bool| {
+        let (mut inf, mut b, tank) = setup(&cfg, BAND[0] + Vec2::new(0.0, far));
+        b.quiet_squads = vec![recon, false];
+        if fires {
+            inf.squads[0].soldiers[0].cool = 0.0;
+        }
+        engaged_after(&cfg, &mut inf, &mut b, &tank, 30.0).expect("noticed")
+    };
     // Act
-    run(&cfg, &mut inf, &mut b, &tank, 1.0);
-    // Assert: firing, he is seen (js bandai.js bandQuietK).
-    assert_eq!(b.bands[0].state, BandState::Engaged, "a man on recon who fires at {far} m");
+    let (plain, recon, firing) = (noticed(false, false), noticed(true, false), noticed(true, true));
+    // Assert: on recon he counts as the slow advance at the most (design/percezione-informazione.md §3.2, §15), half
+    // the walk's rate still; firing he is seen at once (js bandai.js bandQuietK, §3.2).
+    assert!(cfg.role[0].range_m > far, "his rifle reaches the band");
+    assert!(recon > plain * 1.5, "on recon {recon:.1} s, not {plain:.1} s");
+    assert!(firing < 2.0, "on recon but firing: {firing:.1} s");
 }
 
 #[test]
@@ -699,24 +705,17 @@ fn a_cautious_squad_answers_only_for_posture_memory_after_it_is_hit() {
 }
 
 #[test]
-fn a_squad_moving_stealthily_is_unseen_beyond_ambush_reveal_as_one_on_recon() {
-    // Arrange: our man standing a metre beyond notice_k of the band's sight, his squad crawling (Furtiva).
+fn a_crawling_squad_is_noticed_far_later_than_one_at_the_walk() {
+    // Arrange, act: our man standing 22 m ahead of the band, his squad crawling (Furtiva), then at the walk.
     let cfg = shipped_config();
-    let far = cfg.ai.notice_k * cfg.ai.sight_m + 1.0;
-    let (mut inf, mut b, tank) = setup(&cfg, BAND[0] + Vec2::new(0.0, far));
-    inf.squads[0].pace = Pace::Crawl;
-    // Act
-    run(&cfg, &mut inf, &mut b, &tank, 1.0);
-    // Assert: a stealthy man (js squads.js stealthy) beyond ambush_reveal is not seen (js bandai.js bandLook).
-    assert_eq!(b.bands[0].state, BandState::Calm, "a stealthy man at {far} m");
-
-    // Arrange: the same, at the walk.
-    let (mut inf, mut b, tank) = setup(&cfg, BAND[0] + Vec2::new(0.0, far));
-    inf.squads[0].pace = Pace::Walk;
-    // Act
-    run(&cfg, &mut inf, &mut b, &tank, 1.0);
-    // Assert: standing about at the walk, he is seen.
-    assert_eq!(b.bands[0].state, BandState::Engaged, "a man at the walk at {far} m");
+    let at = |pace: Pace| {
+        let (mut inf, mut b, tank) = setup(&cfg, BAND[0] + Vec2::new(0.0, 22.0));
+        inf.squads[0].pace = pace;
+        engaged_after(&cfg, &mut inf, &mut b, &tank, 60.0).expect("noticed")
+    };
+    let (crawl, walk) = (at(Pace::Crawl), at(Pace::Walk));
+    // Assert: still, the crawl's 0.12 against the walk's 0.6 (design/percezione-informazione.md §3.2).
+    assert!(crawl > walk * 3.0, "crawling {crawl:.1} s, at the walk {walk:.1} s");
 }
 
 #[test]
@@ -738,13 +737,13 @@ fn a_cautious_squad_answers_after_a_vehicles_blast_hurts_one_of_its_men() {
 }
 
 #[test]
-fn a_raider_does_not_fire_on_a_stealthy_man_beyond_ambush_reveal_until_he_fires() {
-    // Arrange: our man 15 m from the band (beyond ambush_reveal, within a rifle's reach), his squad on recon or not,
-    // his own weapon ready or kept cold; the raiders' weapons ready.
+fn a_raider_does_not_fire_on_a_man_his_band_has_not_noticed() {
+    // Arrange: our man 15 m from the band, within a rifle's reach, his squad on recon or not, his own weapon ready or
+    // kept cold; the raiders' weapons ready.
     let cfg = shipped_config();
     let d = 15.0;
-    assert!(d > cfg.infantry.ambush_reveal_m && d < cfg.role[0].range_m, "beyond ambush_reveal, in reach");
-    let raider_fires = |recon: bool, fires: bool| {
+    assert!(d < cfg.role[0].range_m, "in reach");
+    let raider_fires = |recon: bool, fires: bool, secs: f32| {
         let (mut inf, mut b, tank) = setup(&cfg, BAND[0] + Vec2::new(0.0, d));
         b.quiet_squads = vec![recon, false];
         let me = &mut inf.squads[0].soldiers[0];
@@ -753,16 +752,16 @@ fn a_raider_does_not_fire_on_a_stealthy_man_beyond_ambush_reveal_until_he_fires(
             m.cool = 0.0;
         }
         let r = rules(&cfg);
-        (0..(1.0 / DT) as usize).any(|_| {
+        (0..(secs / DT) as usize).any(|_| {
             b.step(&r, &mut inf, &tank, None, DT);
             b.tracers.iter().any(|t| t.side == Side::Raider)
         })
     };
-    // Act + Assert: on recon and silent, the raiders do not see him to fire (js unitstep.js:466).
-    assert!(!raider_fires(true, false), "a man on recon at {d} m is not fired on");
-    // Act + Assert: not on recon, he is fired on.
-    assert!(raider_fires(false, false), "a man not on recon at {d} m is fired on");
-    // Act + Assert: on recon but firing, he is seen and fired on (js squads.js stealthy: 3 s).
-    assert!(raider_fires(true, true), "a man on recon who fires is fired on");
+    // Act + Assert: on recon and silent, not yet noticed in a second: not fired on (design/percezione-informazione.md
+    // §3, §15).
+    assert!(!raider_fires(true, false, 1.0), "a man on recon at {d} m is not fired on before he is noticed");
+    // Act + Assert: noticed, he is fired on.
+    assert!(raider_fires(false, false, 6.0), "a man at {d} m is fired on once noticed");
+    // Act + Assert: on recon but firing, he is seen at once and fired on.
+    assert!(raider_fires(true, true, 1.5), "a man on recon who fires is fired on");
 }
-
