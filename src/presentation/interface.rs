@@ -471,6 +471,7 @@ pub fn apply_loadout(
         b.tank_max = st.live.hp;
         b.tank_hp = b.tank_hp.min(b.tank_max);
         (b.coax_bear, b.coax_cool_k) = (st.mg_heat, st.mg_cool);
+        b.radio_level = lo.lvl("radio");
     }
     for mut g in &mut guns {
         if lo.weapon != old_weapon {

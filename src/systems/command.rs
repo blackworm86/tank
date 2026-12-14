@@ -88,6 +88,23 @@ impl Task {
         }
     }
 
+    /// What the order says, as a verb, for an intercepted message (§8.6, P11).
+    pub fn verb(&self) -> &'static str {
+        match self {
+            Self::Hold(_) => "tenere la posizione",
+            Self::Ambush(_) => "tendere un'imboscata",
+            Self::Watch(_) => "vigilare",
+            Self::Patrol(..) => "pattugliare",
+            Self::Block(_) => "bloccare",
+            Self::Guard(_) => "proteggere",
+            Self::Reserve(_) => "restare in riserva",
+            Self::Reinforce(_) => "rinforzare",
+            Self::Hunt(_) => "dare la caccia",
+            Self::Flank(..) => "aggirare",
+            Self::FallBack(_) => "ripiegare",
+        }
+    }
+
     /// The place it is about, if any.
     pub fn place(&self) -> Option<usize> {
         match *self {
@@ -184,6 +201,26 @@ pub struct Command {
 
 /// The index of a level (1-5) in the five-value lists.
 pub fn lv(level: u8) -> usize {
+    level_index(level)
+}
+
+/// The eight winds, from +z (north) round by +x (east): the way `to` lies from `from`, in words (§8.6, P11).
+///
+/// ```
+/// use bevy::math::Vec2;
+/// use rustline::systems::command::wind;
+/// assert_eq!(wind(Vec2::ZERO, Vec2::new(0.0, 50.0)), "nord");
+/// assert_eq!(wind(Vec2::ZERO, Vec2::new(30.0, 30.0)), "nord-est");
+/// assert_eq!(wind(Vec2::ZERO, Vec2::new(-50.0, 0.0)), "ovest");
+/// ```
+pub fn wind(from: Vec2, to: Vec2) -> &'static str {
+    const NAMES: [&str; 8] = ["nord", "nord-est", "est", "sud-est", "sud", "sud-ovest", "ovest", "nord-ovest"];
+    let d = to - from;
+    let a = d.x.atan2(d.y).rem_euclid(std::f32::consts::TAU);
+    NAMES[((a / std::f32::consts::FRAC_PI_4).round() as usize) % 8]
+}
+
+fn level_index(level: u8) -> usize {
     level.clamp(1, 5) as usize - 1
 }
 

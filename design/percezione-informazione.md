@@ -1112,3 +1112,34 @@ Cose uscite fuori dall'elenco dei passi, annotate e non fatte (regola del §12).
   - `presentation/recon_run.rs` (nuovo, la prova);
   - i dati (`ai.toml`, `rules_map.rs`, `fields.toml`);
   - `tests/perception.rs`, `tests/knowledge.rs` e `tests/modes.rs`, per il nuovo campo e il nuovo `Why`.
+
+**P11 (2026-12-14)**
+
+- Le intercettazioni stanno in `Battle::intercept` (`systems/combat.rs`), non in `horde/command.rs` come diceva il §12:
+  gli ordini e i rapporti nascono lì (`send`, `open_report`, la consegna della staffetta), e il comandante vive nella
+  battaglia. Le funzioni pure sono in `systems/command.rs` (`wind`, `Task::verb`).
+- Chi ascolta (`Battle::ears`, rifatto a ogni passo): il carro, se vivo, entro `cmd_intercept_m` (120 m), e ogni nostro
+  esploratore a piedi entro `cmd_intercept_scout_m` (60 m). Una trasmissione si sente se un ascoltatore è entro la sua
+  portata dall'estremo che trasmette o da quello che riceve (l'ordine: posto radio e banda; il rapporto: banda e posto
+  radio).
+- Si intercetta quello che va per radio: l'ordine per radio al momento in cui parte, il rapporto del radiofonista al
+  momento in cui si apre e quello che la staffetta consegna alla radio. Un ordine a voce o a staffetta no. Con il posto
+  radio distrutto (`Command::cut`) non si sente niente.
+- La riga alla radio ha chi parla «Radio» (un nome senza squadra: il colore è un segnaposto, vedi sotto)
+  e dice: «Intercettato: banda a nord-est, ordine: bloccare», oppure «…, rapporto». I venti sono otto, con il nord a +z.
+- Radio potenziata: `Battle::radio_level` è il livello del sistema radio del carro (`Loadout::lvl("radio")`, messo
+  dall'interfaccia). Sopra 0 la riga dà anche la distanza («banda a nord, 45 m, rapporto») e nasce un `Intercept`: un
+  cerchio sul terreno e un anello sulla minimappa, di 10 m d'errore (`cmd_intercept_err`), che sbiadisce in
+  `report_keep_s` (30 s). Non uso `Intel::hints`: quelli sono voci di bande da incontrare, con il loro punto interrogativo.
+- La radiogoniometria non l'ho costruita: il §12 dice «solo se il direttore la approva qui».
+- **Da disegnare per il direttore (segnaposto):** il colore delle righe intercettate (ora il verde acqua `#16d9c5`
+  della palette, in `ai_view::relay_radio`, per distinguerle dagli avvisi salmone dell'Orda) e il cerchio dell'intercetta
+  (giallo di `pal.notice`, e un anello sulla minimappa).
+- Prova per modo: `tapped` in `tests/modes.rs`: un rapporto per radio nel terreno di ogni modo si sente con il carro a
+  50 m e non a 200 m. `tests/intercepts.rs`: sei test (i cinque del §12 più il rapporto, con e senza posto radio).
+- Prova `RUSTLINE_P11=<prefisso>` (con `RUSTLINE_NO_TITLE=1 RUSTLINE_FOG=0`), una tappa a moduli per bioma: la banda più
+  vicina con due uomini si mette a 45 m dal carro, i nostri a un passo; foto `p11-<bioma>-base` (la riga) e
+  `p11-<bioma>-potenziata` (la riga con la distanza e il cerchio).
+- Toccati fuori dall'elenco del §12: `systems/combat.rs`, `systems/command.rs`, `presentation/interface.rs`,
+  `presentation/ai_view.rs` (il colore), `presentation/notice_view.rs` (il cerchio), `presentation/intercept_run.rs`
+  (nuovo), `presentation/mod.rs`; `tests/modes.rs`.
