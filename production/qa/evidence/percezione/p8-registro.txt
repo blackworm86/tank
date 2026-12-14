@@ -1,0 +1,32 @@
+== campagna (verde/bocage, seme 3)
+rustline p8: la banda 7 (5 uomini, radio uomo Some(1)), i nostri esploratori a 14 m
+rustline p8: la scheda si apre dopo 3.0 s: BandCard { men: 5, arms: [("Predone", 2), ("Straccione", 3)], radio: true, task: "proteggi" }
+rustline p8: foto production/qa/evidence/percezione/p8-campagna-scheda.png
+rustline p8: il radiofonista marcato dopo 0.0 s
+rustline p8: foto production/qa/evidence/percezione/p8-campagna-radiofonista.png
+rustline p8: verdetto scheda true, radiofonista true
+uscita 0
+== deserto (deserto/dune, seme 3)
+rustline p8: la banda 1 (5 uomini, radio uomo Some(1)), i nostri esploratori a 14 m
+rustline p8: la scheda si apre dopo 3.0 s: BandCard { men: 5, arms: [("Predone", 2), ("Straccione", 3)], radio: true, task: "proteggi" }
+rustline p8: foto production/qa/evidence/percezione/p8-deserto-scheda.png
+rustline p8: il radiofonista marcato dopo 0.0 s
+rustline p8: foto production/qa/evidence/percezione/p8-deserto-radiofonista.png
+rustline p8: verdetto scheda true, radiofonista true
+uscita 0
+== montagna (montagna/diga, seme 3)
+rustline p8: la banda 2 (5 uomini, radio uomo Some(1)), i nostri esploratori a 14 m
+rustline p8: la scheda si apre dopo 3.0 s: BandCard { men: 5, arms: [("Predone", 1), ("Cane dell'Orda", 4)], radio: true, task: "vedetta" }
+rustline p8: foto production/qa/evidence/percezione/p8-montagna-scheda.png
+rustline p8: il radiofonista marcato dopo 0.0 s
+rustline p8: foto production/qa/evidence/percezione/p8-montagna-radiofonista.png
+rustline p8: verdetto scheda true, radiofonista true
+uscita 0
+== citta (citta/quartiere, seme 3)
+rustline p8: la banda 11 (6 uomini, radio uomo Some(1)), i nostri esploratori a 14 m
+rustline p8: la scheda si apre dopo 3.0 s: BandCard { men: 6, arms: [("Predone", 1), ("Cane dell'Orda", 5)], radio: true, task: "proteggi" }
+rustline p8: foto production/qa/evidence/percezione/p8-citta-scheda.png
+rustline p8: il radiofonista marcato dopo 0.0 s
+rustline p8: foto production/qa/evidence/percezione/p8-citta-radiofonista.png
+rustline p8: verdetto scheda true, radiofonista true
+uscita 0

@@ -828,6 +828,107 @@ fn box_corners(run: &mut CardsRun, inf: &Infantry, follow: &Following, paint: &P
     }
 }
 
+/// A band's card, open once a scout of ours has watched it (design/percezione-informazione.md §5, §7, P8): how many
+/// men it has left, their arms (the trade's name and how many bear it), whether its radio man lives, its task.
+#[derive(Clone, Debug, PartialEq)]
+pub struct BandCard {
+    /// Its living men.
+    pub men: usize,
+    /// Their arms: the trade's name, how many.
+    pub arms: Vec<(String, usize)>,
+    /// Its radio man lives.
+    pub radio: bool,
+    /// Its task: the commander's (P10), else what the band does in words (F3's), else its state.
+    pub task: String,
+}
+
+/// Band `k`'s card as it stands (see [`BandCard`]).
+pub fn band_card(roles: &[crate::systems::infantry::RoleDef], b: &Battle, inf: &Infantry, k: usize) -> BandCard {
+    use crate::systems::ai::BandState;
+    let Some(band) = b.bands.get(k) else { return BandCard { men: 0, arms: Vec::new(), radio: false, task: String::new() } };
+    let men: Vec<&crate::systems::infantry::Soldier> = inf.squads.get(band.squad).map(|q| q.soldiers.iter().filter(|m| m.alive()).collect()).unwrap_or_default();
+    let mut arms: Vec<(String, usize)> = Vec::new();
+    for m in &men {
+        let name = roles.get(m.role).map_or("?", |d| d.name.as_str());
+        match arms.iter_mut().find(|a| a.0 == name) {
+            Some(a) => a.1 += 1,
+            None => arms.push((name.to_owned(), 1)),
+        }
+    }
+    let radio = band.radio.and_then(|i| inf.squads.get(band.squad)?.soldiers.get(i)).is_some_and(|m| m.alive());
+    let task = match b.command.as_ref().and_then(|c| c.tasks.get(k).copied().flatten()) {
+        Some(t) => t.name().to_owned(),
+        None if !band.task.is_empty() => band.task.to_owned(),
+        None => match band.state {
+            BandState::Calm => "a riposo",
+            BandState::Suspicious => "sospettosa",
+            BandState::Engaged => "combatte",
+            BandState::Searching => "cerca",
+            BandState::Retreating => "ripiega",
+        }
+        .to_owned(),
+    };
+    BandCard { men: men.len(), arms, radio, task }
+}
+
+/// The colour of a sniper's mark: the yellow of the director's palette (design/interfaccia-v01.md §4, `#fff23d`),
+/// which stands out on the raiders' red.
+const MARK_COL: Color = Color::srgb(1.0, 0.949, 0.239);
+
+/// P8 on the screen (design/percezione-informazione.md §5, §7): over each band whose card is open and whose men our
+/// eyes see, its card; on each radio man or runner a sniper of ours marked, while our eyes see him, a red frame round
+/// him (and its ring on the minimap). Both are stand-ins till the director draws them (design/interfaccia-v01.md): the
+/// panels' half-black ground and the pixel letters, the palette's yellow.
+#[allow(clippy::too_many_arguments)]
+pub fn draw_band_cards(
+    cfg: Res<GameConfig>,
+    recon: Option<Res<crate::campaign::recon::Recon>>,
+    (battle, inf, seen): (Option<Res<Battle>>, Option<Res<Infantry>>, Option<Res<super::interface::SeenMen>>),
+    cams: Query<(&Camera, &GlobalTransform), With<Camera3d>>,
+    mut paint: ResMut<Paint>,
+    mut minimarks: Option<ResMut<super::minimap::MiniMarks>>,
+) {
+    let (Some(recon), Some(b), Some(inf)) = (recon, battle, inf) else { return };
+    let Ok((cam, gt)) = cams.single() else { return };
+    let all = super::interface::SeenMen::default();
+    let seen = seen.as_deref().unwrap_or(&all);
+    let scale = paint.scale;
+    // the marks: corners round the man, at his chest
+    for &(s, i) in &recon.marked {
+        let Some(m) = inf.squads.get(s).and_then(|q| q.soldiers.get(i)).filter(|m| m.alive() && seen.sees(s, i)) else { continue };
+        if let Some(mk) = minimarks.as_mut() {
+            mk.next.push(super::minimap::MiniMark::Ring { at: m.pos, r: 4.0, col: MARK_COL });
+        }
+        let Some(p) = super::interface::to_screen(cam, gt, Vec3::new(m.pos.x, m.y + 1.0, m.pos.y), scale) else { continue };
+        let (h, k) = (16.0, 7.0);
+        for (sx, sy) in [(-1.0f32, -1.0f32), (1.0, -1.0), (-1.0, 1.0), (1.0, 1.0)] {
+            let c = Vec2::new(p.x + sx * h, p.y + sy * h);
+            paint.line(c.x, c.y, c.x - sx * k, c.y, MARK_COL, 2.0);
+            paint.line(c.x, c.y, c.x, c.y - sy * k, MARK_COL, 2.0);
+        }
+    }
+    // the cards: by the band's leader, over its head
+    for k in 0..b.bands.len() {
+        if !recon.card_open(k) || !super::notice_view::band_seen(&b, &inf, seen, k) {
+            continue;
+        }
+        let Some(at) = b.rep(&inf, k) else { continue };
+        let y = inf.squads.get(b.bands[k].squad).and_then(|q| q.soldiers.iter().find(|m| m.alive())).map_or(0.0, |m| m.y);
+        let Some(p) = super::interface::to_screen(cam, gt, Vec3::new(at.x, y + 2.6, at.y), scale) else { continue };
+        let c = band_card(&cfg.role, &b, &inf, k);
+        let arms = c.arms.iter().map(|(n, k)| if *k > 1 { format!("{n} x{k}") } else { n.clone() }).collect::<Vec<_>>().join(", ");
+        let lines = [format!("BANDA · {} uomini", c.men), arms, format!("radio: {}", if c.radio { "sì" } else { "no" }), format!("compito: {}", c.task)];
+        let (size, lh, pad) = (14.0, 16.0, 6.0);
+        let w = lines.iter().map(|l| Paint::measure_px(l, size)).fold(0.0, f32::max) + pad * 2.0;
+        let hgt = lh * lines.len() as f32 + pad * 2.0;
+        let (x, top) = ((p.x + 18.0).min(paint.w - w - 2.0), (p.y - hgt).max(2.0));
+        paint.fill_rect(x, top, w, hgt, Color::srgba(0.0, 0.0, 0.0, 0.5));
+        for (j, l) in lines.iter().enumerate() {
+            paint.text_px(l.clone(), x + pad, top + pad + lh * j as f32 + lh * 0.5, size, Color::WHITE, Align::Left);
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -183,7 +183,7 @@ fn anyone_within_touch_is_seen_whatever_the_cone() {
     let mut f = Fog::new(100.0);
     f.set_heights(|_, _| 0.0);
     f.touch_m = touch;
-    let eye = Eye { pos: Vec2::new(50.0, 50.0), y: 1.5, r: 30.0, face: 0.0, arc: 120f32.to_radians(), hide_k: 1.0 };
+    let eye = Eye { pos: Vec2::new(50.0, 50.0), y: 1.5, r: 30.0, face: 0.0, arc: 120f32.to_radians(), hide_k: 1.0, by: None };
     assert!(f.sees(&[eye], Vec2::new(50.0, 50.0 - touch + 0.1), 1.8, false));
     assert!(!f.sees(&[eye], Vec2::new(50.0, 50.0 - touch - 0.5), 1.8, false));
 }
@@ -194,7 +194,7 @@ fn our_man_does_not_spot_a_raider_behind_him_and_the_tank_does() {
     let mut f = Fog::new(100.0);
     f.set_heights(|_, _| 0.0);
     f.touch_m = 4.0;
-    let man = Eye { pos: Vec2::new(50.0, 50.0), y: 1.5, r: 34.0, face: 0.0, arc: 120f32.to_radians(), hide_k: 1.0 };
+    let man = Eye { pos: Vec2::new(50.0, 50.0), y: 1.5, r: 34.0, face: 0.0, arc: 120f32.to_radians(), hide_k: 1.0, by: None };
     let tank = Eye::all_round(Vec2::new(53.0, 50.0), 2.4, 40.0);
     let raider = Vec2::new(51.0, 35.0);
     // Act, assert
@@ -228,7 +228,7 @@ fn hedge_world() -> (NavGrid, Fog) {
 
 /// One of our eyes at (50, `z`) facing +z, a soldier's or a scout's `hide_k`.
 fn our_eye(r: f32, z: f32, hide_k: f32) -> Eye {
-    Eye { pos: Vec2::new(50.0, z), y: 1.5, r, face: 0.0, arc: 180f32.to_radians(), hide_k }
+    Eye { pos: Vec2::new(50.0, z), y: 1.5, r, face: 0.0, arc: 180f32.to_radians(), hide_k, by: None }
 }
 
 #[test]

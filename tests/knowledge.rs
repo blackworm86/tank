@@ -207,6 +207,7 @@ fn check_origins(cfg: &GameConfig, seed: u64) -> usize {
                 Why::Seen => assert!(band.notice.iter().any(|n| n.m >= 100.0) || (!c.seen && c.err_m > 0.0), "seed {seed}: band {bi} sees with no counter at 100: {c:?}"),
                 Why::Heard => assert!(c.err_m > 0.0, "seed {seed}: a noise has its error: {c:?}"),
                 Why::Hit => assert!(!c.seen && (c.err_m - p.hit_err_m).abs() < 1e-4, "seed {seed}: a hit from the dark: {c:?}"),
+                Why::Bearing => assert!(!c.seen && c.err_m > 0.0, "a sniper's shot: a direction only: {c:?}"),
                 Why::Shout | Why::Order => {}
             }
         }

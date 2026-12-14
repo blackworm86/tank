@@ -41,6 +41,7 @@ pub mod vetrina;
 pub mod focus_run;
 pub mod command_view;
 pub mod command_run;
+pub mod recon_run;
 pub mod v01;
 
 use std::{fmt::Write as _, fs};
@@ -165,9 +166,13 @@ impl Plugin for PresentationPlugin {
             // P9's proof, the band's target (RUSTLINE_AI_P9=1 with --ai), in place of the run above
             .add_systems(Last, focus_run::drive_focus_run)
             .add_systems(Last, command_run::drive_command_run)
+            // P8's proof, the scouts (RUSTLINE_P8=<prefix> on any stage)
+            .add_systems(Last, recon_run::drive_recon_run)
             .init_resource::<command_run::P10Look>()
             .add_systems(Update, command_run::hold_camera.after(camera::follow_tank).before(camera::rts_apply))
             .add_systems(Update, command_view::draw_command.after(paint::begin_paint).before(aids::draw_order_fans).run_if(resource_exists::<crate::world::VoxelMap>))
+            // P8: the cards of the bands our scouts watched, our snipers' marks; under the director's panels
+            .add_systems(Update, cards::draw_band_cards.after(interface::hide_unseen_raiders).after(paint::begin_paint).before(aids::draw_order_fans).run_if(resource_exists::<crate::world::VoxelMap>))
             .add_systems(Update, vetrina::vetrina_mouse.after(paint::begin_paint).before(hud::draw_pointer))
             .add_systems(Update, update_overlay)
             .add_systems(Last, (drive_shot_run, report_shots, drive_collapse_run, drive_fx_run));

@@ -206,6 +206,7 @@ pub const LINKS: &[(&str, Src)] = &[
     ("ai.perception.hit_err_m", Rule("ai.ai_hit_err")),
     ("ai.perception.sniper_dir_err_deg", Rule("ai.ai_sniper_dir_err_deg")),
     ("ai.perception.sniper_quiet_m", Rule("ai.ai_sniper_quiet_m")),
+    ("ai.perception.scout_watch_s", Rule("ai.ai_scout_watch_s")),
     ("ai.perception.sniper_sight_m", Rule("ai.ai_sniper_sight")),
     ("ai.perception.veh_sight_m", Rule("ai.ai_veh_sight")),
     ("ai.perception.high_max_m", Rule("ai.ai_high_max")),

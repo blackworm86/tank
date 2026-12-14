@@ -190,8 +190,10 @@ pub struct PerceptionCfg {
     pub hit_err_m: f32,
     /// A sniper's shot gives a direction off by up to this, degrees.
     pub sniper_dir_err_deg: f32,
-    /// A sniper is quiet beyond this, metres.
+    /// A sniper is quiet beyond this, metres: his shot shows him no farther (§5).
     pub sniper_quiet_m: f32,
+    /// A band one of our scouts watches this many seconds without a break shows its card (§5, P8).
+    pub scout_watch_s: f32,
     /// A raider sniper sees this far, metres (§2.2; was `ai_sniper_sight`).
     pub sniper_sight_m: f32,
     /// A raider vehicle's crew sees this far, metres.
@@ -573,6 +575,9 @@ pub enum Why {
     Heard,
     /// One of its men was hit by a foe it never saw: the direction, give or take `hit_err_m`.
     Hit,
+    /// A sniper's shot hit one of its men or was heard (§5, P8): only a direction, off by up to `sniper_dir_err_deg`,
+    /// never where he is; the point is set `sniper_quiet_m` along it, its error as long.
+    Bearing,
     /// Another of the Horde told it: a crew that saw him, a comrade's cry.
     Shout,
     /// It was sent there: the Horde's orders, a staged scene of a proof run.
@@ -655,6 +660,8 @@ pub enum NoiseKind {
     Steps(Pace),
     /// A rifle shot of ours (§2.4).
     Rifle,
+    /// A shot of our sniper (§5, P8): heard as a rifle, but only its direction.
+    Sniper,
 }
 
 impl NoiseKind {
@@ -665,13 +672,29 @@ impl NoiseKind {
             NoiseKind::Mg => 1,
             NoiseKind::Engine => 2,
             NoiseKind::Dust => 3,
-            NoiseKind::Rifle => 4,
+            NoiseKind::Rifle | NoiseKind::Sniper => 4,
             NoiseKind::Steps(p) => 5 + p.index(),
         }
     }
 
     /// How many kinds a band tells apart ([`NoiseKind::slot`]).
     pub const SLOTS: usize = 9;
+}
+
+/// The point a man at `from` guesses for a shot he only has the direction of (a sniper's, design/percezione-
+/// informazione.md §5, P8): the way to `to` turned by `turn` radians, `guess_m` along it.
+///
+/// ```
+/// use bevy::math::Vec2;
+/// use rustline::systems::ai::bearing_point;
+/// let p = bearing_point(Vec2::ZERO, Vec2::new(0.0, 50.0), 0.0, 30.0);
+/// assert!((p - Vec2::new(0.0, 30.0)).length() < 1e-4, "straight along it, 30 m");
+/// let q = bearing_point(Vec2::ZERO, Vec2::new(0.0, 50.0), 20f32.to_radians(), 30.0);
+/// assert!((Vec2::Y.angle_to(q).abs().to_degrees() - 20.0).abs() < 1e-3, "turned by 20 degrees");
+/// ```
+pub fn bearing_point(from: Vec2, to: Vec2, turn: f32, guess_m: f32) -> Vec2 {
+    let d = (to - from).normalize_or(Vec2::Y);
+    from + Vec2::from_angle(turn).rotate(d) * guess_m
 }
 
 /// A noise, where it was made.
@@ -692,6 +715,7 @@ impl AiCfg {
             NoiseKind::Engine => (self.hear_engine_m, self.hear_engine_err_m),
             NoiseKind::Dust => (self.hear_dust_m, self.hear_dust_err_m),
             NoiseKind::Rifle => (self.perception.hear_rifle_m, self.perception.hear_rifle_err_m),
+            NoiseKind::Sniper => (self.perception.hear_rifle_m, self.perception.sniper_quiet_m),
             NoiseKind::Steps(p) => (self.perception.hear_steps_m[p.index()], self.perception.hear_steps_err_m),
         }
     }
