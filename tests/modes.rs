@@ -2,8 +2,9 @@
 //! 2026-12-14: «serve che tutte le modifiche si applichino al gioco, alla modalità sandbox e alla modalità test mappe».
 //! Each mode's world is made as that mode makes it: a sector of the game on the procedural maps, the sandbox on its
 //! own map with its range put down by its own system (F5 pressed), a stage of modules (`--moduli`). On each the same
-//! checks: a band sees in its cone and not behind it, its counter fills on what it sees (P1, P3), and a still raider in
-//! one of the map's bushes is hidden from an eye that sees him in the open (P4).
+//! checks: a band sees in its cone and not behind it, its counter fills on what it sees (P1, P3), a still raider in one
+//! of the map's bushes is hidden from an eye that sees him in the open (P4), and the eye over our squad shows that
+//! counter with its arc toward the watcher, while nothing of the unseen band is drawn (P5).
 
 use std::path::PathBuf;
 
@@ -12,7 +13,10 @@ use rustline::{
     config::GameConfig,
     content::data::{Content, load},
     horde::Fleet,
-    presentation::interface::UiState,
+    presentation::{
+        interface::{SeenMen, UiState},
+        notice_view::{band_draw, band_seen, mark},
+    },
     systems::{
         StartPos,
         bushes::Bushes,
@@ -167,7 +171,7 @@ fn stand_ours(inf: &mut Infantry, ours: usize, at: Vec2) {
     }
 }
 
-/// P1 and P3 in this mode: the probed band's men march (their cone ahead of them); our squad stands still behind them
+/// P1, P3 and P5 in this mode: the probed band's men march (their cone ahead of them); our squad stands still behind them
 /// for four seconds and the band's counter on it stays at 0; then ahead of them, and it fills.
 fn cones_and_counter(w: &mut World) {
     let r = rules(&w.cfg);
@@ -212,6 +216,17 @@ fn cones_and_counter(w: &mut World) {
     // Assert: the counter fills
     let m = w.b.notice_m(w.band, TargetId::Squad(ours));
     assert!(m > 0.0, "ahead, inside the cone: the counter fills, {m}");
+    // P5: the eye over our squad, its arc toward the watcher though no eye of ours sees him; nothing of his band drawn
+    let unseen = SeenMen(w.inf.squads.iter().map(|q| vec![q.side == Side::Player; q.soldiers.len()]).collect());
+    let at = w.inf.squads[ours].soldiers[0].pos;
+    let mk = mark(&w.b, &w.inf, &unseen, TargetId::Squad(ours), at).expect("the eye over our squad");
+    assert!(mk.m > 0.0 && !mk.line, "{mk:?}");
+    let (ws, wi) = mk.watcher.expect("the watcher");
+    assert_eq!(ws, s, "a man of the probed band");
+    let to = w.inf.squads[s].soldiers[wi].pos - at;
+    assert!((mk.arc.expect("the arc") - to.x.atan2(to.y)).abs() < 1e-3, "the arc toward him");
+    let d = band_draw(band_seen(&w.b, &w.inf, &unseen, w.band), true, false);
+    assert!(!d.symbol && !d.fan && !d.cones, "the band unseen: nothing drawn, {d:?}");
 }
 
 /// P4 in this mode: the map bears bushes; a raider of the probed band still in one of them is hidden, and an eye of
@@ -268,7 +283,7 @@ fn bushes_hide(w: &mut World) {
 }
 
 #[test]
-fn the_game_s_sectors_apply_the_cones_the_counter_and_the_bushes() {
+fn the_game_s_sectors_apply_the_cones_the_counter_the_bushes_and_the_eye() {
     let mut w = game();
     bushes_hide(&mut w);
     let mut w = game();
@@ -276,7 +291,7 @@ fn the_game_s_sectors_apply_the_cones_the_counter_and_the_bushes() {
 }
 
 #[test]
-fn the_sandbox_applies_the_cones_the_counter_and_the_bushes() {
+fn the_sandbox_applies_the_cones_the_counter_the_bushes_and_the_eye() {
     let mut w = sandbox();
     bushes_hide(&mut w);
     let mut w = sandbox();
@@ -284,7 +299,7 @@ fn the_sandbox_applies_the_cones_the_counter_and_the_bushes() {
 }
 
 #[test]
-fn the_module_stages_apply_the_cones_the_counter_and_the_bushes() {
+fn the_module_stages_apply_the_cones_the_counter_the_bushes_and_the_eye() {
     let mut w = modules();
     bushes_hide(&mut w);
     let mut w = modules();

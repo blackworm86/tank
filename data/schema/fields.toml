@@ -9610,3 +9610,27 @@ type = "float"
 min = 0
 max = 1000
 desc = "[ai_view] a contact no longer seen is drawn this long (7)"
+
+["rules.ai.heard_s"]
+type = "float"
+min = 0
+max = 120
+desc = "[ai_view] an unseen shot heard leaves its \"?\" this long (7)"
+
+["rules.ai.notice_arc_deg"]
+type = "float"
+min = 5
+max = 180
+desc = "[ai_view] the arc round one of ours toward whoever notices it (7)"
+
+["rules.ai.cone_full_k"]
+type = "float"
+min = 0
+max = 10
+desc = "[ai_view] a seen raider's cone is full within this many times his sight of the nearest of ours (7)"
+
+["rules.ai.cone_dim"]
+type = "float"
+min = 0
+max = 1
+desc = "[ai_view] ... and this strong farther out (7)"

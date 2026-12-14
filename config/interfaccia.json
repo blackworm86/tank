@@ -20,12 +20,18 @@
     "posture": "#c46410",
     "gait": "#1494c8",
     "suppressed": "#d07cdc",
-    "pinned": "#cc14d4"
+    "pinned": "#cc14d4",
+    "notice": "#ffd826",
+    "spotted": "#ff3324",
+    "cone": "#ffffff73",
+    "ghost": "#a0a0a0b3",
+    "noise": "#ffb347"
   },
   "tank": {
     "integrity": { "x": 10, "y": 22, "w": 304, "h": 28, "gap": 2, "n": 25 },
     "scrap": { "x": 322, "y": 22, "w": 64, "h": 28, "size": 14, "pad": 6 },
     "options": { "x": 394, "y": 22, "w": 28, "h": 28 },
+    "cones": { "x": 426, "y": 22, "w": 28, "h": 28 },
     "reload": { "x": 10, "y": 57, "w": 65, "h": 18 },
     "rounds": { "x": 82, "y": 58, "w": 52, "h": 16, "gap": 8, "size": 14, "pad": 4 },
     "speed": { "x": 10, "y": 80, "w": 148, "h": 20, "size": 14 },

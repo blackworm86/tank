@@ -846,3 +846,37 @@ Cose uscite fuori dall'elenco dei passi, annotate e non fatte (regola del §12).
   nelle tappe a moduli. Non corretto: è un lavoro sulle mappe.
 - Prova: `tests/modes.rs`, un test per modo, ciascuno con il mondo fatto come lo fa quel modo (la sandbox con il suo
   sistema `put_range` su un'app vera, F5 premuto).
+
+**P5 (2026-12-14)**
+
+- Nuovo `src/presentation/notice_view.rs`. L'occhio con la barra sopra ogni nostra squadra e sopra il carro, sempre
+  (non più solo con F3), con la tacca a `notice_sus` e il rosso a 100. A 100 suona una volta il nuovo
+  `SfxKind::Spotted`: due toni a una quinta, nessuno dei suoni delle armi. Poi l'arco di 30° verso chi guarda, visto o
+  no, e la linea quando è visto. Infine i coni dei predoni visti, con il tasto **L** e il pulsante accanto alle
+  opzioni (`tank.cones` in `config/interfaccia.json`). La barra di prova di P3 nel pannello F3 è tolta.
+- Chi vedono i nostri occhi è ora una risorsa, `interface::SeenMen`, riempita da `hide_unseen_raiders`: la leggono i
+  simboli, i ventagli, l'occhio, le sagome e i rumori. Il simbolo di stato e il ventaglio del fuoco alla cieca si
+  disegnano solo per le bande con un uomo visto (F6); con F3 per tutte. La freccia rossa della manovra resta com'era,
+  e si vede quando i nostri l'hanno vista muoversi.
+- Un equipaggio dell'Orda che nota (Notice senza `from`) non ha posizione propria nel contatore: l'arco punta al primo
+  uomo vivo della sua banda.
+- Le sagome (`Ghosts`) e i rumori (`Heard`) contano sull'orologio del combattimento. I rumori non usano `Intel::hints`,
+  che esiste ma lavora solo in campagna e toglie il «?» di una banda appena smette di essere calma. Il «?» va anche
+  sulla minimappa, la sagoma come un punto grigio.
+- Nuove chiavi in `ai.toml` sotto `[ai_view]`: `heard_s` (8 s, il §7 non dice quanto resta un rumore),
+  `notice_arc_deg` (30), `cone_full_k` (1,5) e `cone_dim` (0,3, il «attenuato» del §7). Colori nuovi: `notice`,
+  `spotted`, `cone`, `ghost`, `noise`.
+- La prova è nella corsa `--ai` con `RUSTLINE_AI_P5=1` (fase «leggibilità», dopo i veli; poi la corsa finisce, perché le
+  fasi A1-A4 sono tarate su un mondo che questa lascia cambiato: senza la variabile la corsa `--ai` resta quella di
+  prima). Un predone 15 m alle spalle della nostra prima squadra, a 85 m dal
+  carro, su terreno piano: la squadra cammina sul posto, perché un uomo fermo a 15 m resta sotto il ritmo minimo del
+  §3.2. Le foto: `p5-notato-da-non-visto`, `p5-notato-da-visto-coni-accesi`, `p5-coni-spenti`, `p5-sagoma`. Poi
+  20 s di avvicinamento lento da 35 m: 41 fotogrammi, uno ogni mezzo secondo, montati in `p5-avvicinamento.gif` (manca
+  ffmpeg, quindi niente mp4).
+- L'avvicinamento non va sempre allo stesso modo: il cono a riposo gira tutt'attorno, e se all'arrivo guarda altrove il
+  contatore sale e ricade. In una corsa è arrivato a 100 in 8 s (quella delle foto e della gif), in un'altra a 20 e poi
+  è sceso a 0. La corsa non lo giudica; lo giudicano i test.
+- La prima scelta del posto (un pendio a terrazze) lasciava il predone 2,4 m sotto la squadra, senza linea di vista:
+  il contatore restava a 0. Il posto ora vuole terreno piano e una linea libera verso ciascuno dei nostri.
+- Toccati per forza, anche se non nell'elenco di P5: `src/presentation/hud.rs` (il pulsante),
+  `src/presentation/sound.rs`, `tests/sound.rs` (il suono nuovo) e `tests/modes.rs` (la prova per modo).
