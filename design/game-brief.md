@@ -372,6 +372,8 @@ La specifica del 2026-11-28, nelle tue parole; vale sopra le regole più vecchie
 >
 > il giocatore può controllare al massimo 4 squadre di 6 soldati l'una.
 >
+> *[Nota 2026-12-14: il direttore ha fissato il massimo a **4 soldati** per squadra.]*
+>
 > ad ogni squadra può essere assegnata 1 Jeep (la Jeep porta fino a 4 soldati, che possono sparare dai finestrini con le proprie armi) oppure 1 Half Track (l'Half Track porta fino a 6 soldati, che possono sparare dai finestrini; l'Half Track è anche dotato di una mitragliatrice pesante.
 >
 > Jeep e Half Track non occupano "slot" per le squadre.
@@ -429,7 +431,7 @@ Formazioni (iteration 68), decise il 2026-11-28 ("Accetto e pusha, poi inizia il
 - Piccoli effetti, in config: Colonna più veloce in marcia; Riga più precisa in avanti e più esposta sui fianchi; Cuneo e scaglioni un po' più precisi. Con Libera e con "vai al riparo" la squadra cerca copertura all'arrivo come prima; con una formazione e un movimento semplice tiene la formazione.
 
 Squadre e comandi attuali (iterazione 144), approvati il 2026-11-30; sostituiscono i tasti dell'iterazione 69 qui sotto:
-- Squadre: massimo 4 squadre, 6 soldati per squadra. Jeep e half track non occupano posto in squadra; carro leggero e cacciacarri sono squadre a sé.
+- Squadre: massimo 4 squadre, **4 soldati per squadra** (il direttore, 2026-12-14: non più 6). Jeep e half track non occupano posto in squadra; carro leggero e cacciacarri sono squadre a sé.
 - Titolo: Invio gioca, T mappa di test, L prova livelli, V prova mezzi.
 - Guida, movimento: WASD guida, Bloc Maiusc alterna passo della fanteria e velocità massima.
 - Guida, armi: mouse punta, click cannone, destro coassiale, Maiusc tenuto + click segna i bersagli, Tab proiettile, Y arma (solo nella mappa di test).
@@ -483,7 +485,7 @@ Mappatura dei vecchi pezzi (61): Torretta ← anello, servo · Stabilizzatore �
 - regole della mappa procedurale · in the slice
 - edifici in cui entrare con la fanteria · in the slice
 - menu contestuale degli ordini col click destro · in the slice
-- max 4 squadre di 6 soldati, mezzi a sé · in the slice
+- max 4 squadre di 4 soldati (2026-12-14), mezzi a sé · in the slice
 - nebbia di guerra (visibile, terreno scuro dove non vedi) · in the slice
 - colore, nome e atteggiamento delle squadre · in the slice
 - unità nascoste in trasparenza (verde/rosso) · in the slice
