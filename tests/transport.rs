@@ -154,7 +154,7 @@ fn the_men_in_the_bay_are_not_seen_do_not_fire_and_get_out_behind_the_tank() {
     }
     // Assert: no round of ours, the raider unseen by them.
     assert!(inf.squads[1].soldiers.iter().all(|m| m.hp == 1e6), "nobody fires from the bay");
-    assert!(!seen_by_player(&r, &inf, &tank, false, BAND[0], 1.0), "nobody looks out of the bay");
+    assert!(!seen_by_player(&r, &inf, &tank, false, &[], BAND[0], 1.0, false), "nobody looks out of the bay");
     // Act: out.
     let lines = transport::unload_tank(&mut inf, 0, at(&cfg, &tank), &cfg.infantry, &cfg.pathing);
     // Assert: on their feet behind the tank's tail, facing away from it.
@@ -166,7 +166,7 @@ fn the_men_in_the_bay_are_not_seen_do_not_fire_and_get_out_behind_the_tank() {
         assert!((m.heading - std::f32::consts::PI).abs() < 1e-4);
     }
     let _ = tr;
-    assert!(seen_by_player(&r, &inf, &tank, false, BAND[0], 1.0), "out, they see him");
+    assert!(seen_by_player(&r, &inf, &tank, false, &[], BAND[0], 1.0, false), "out, they see him");
 }
 
 #[test]
@@ -186,7 +186,7 @@ fn the_men_in_the_bay_do_not_fire_even_at_a_raider_the_men_outside_see() {
         b.step(&r, &mut inf, &tank, None, DT);
     }
     // Assert
-    assert!(seen_by_player(&r, &inf, &tank, false, BAND[0], 1.0), "the man outside sees him");
+    assert!(seen_by_player(&r, &inf, &tank, false, &[], BAND[0], 1.0, false), "the man outside sees him");
     assert!(inf.squads[1].soldiers.iter().all(|m| m.hp == 1e6), "nobody fires from the bay: the raiders are untouched");
 }
 

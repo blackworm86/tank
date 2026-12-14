@@ -3,6 +3,10 @@
 //! suspects, fighting 180 degrees toward its contact, falling back 120 degrees, waiting in ambush 180 degrees toward
 //! its chokepoint; anyone within `touch_m` is seen whatever the cone. Our men look the same way; the tank and the
 //! vehicles all round. The shipped values; the bands on a flat grid with the men set by hand.
+//!
+//! Step P4 (§2.3): a raider inside a veil, still for `hide_still_s` and silent for `fired_seen_s`, shows to our eyes
+//! only within `hide_see_k` of their sight (a scout's `hide_see_scout_k`); moving or firing, as anyone. The fog and
+//! the radio (`combat::seen_by_player`) ask the same eyes the same question.
 
 use std::{f32::consts::TAU, path::PathBuf};
 
@@ -10,8 +14,8 @@ use bevy::prelude::*;
 use rustline::{
     config::GameConfig,
     systems::{
-        ai::{BandState, Contact, Look, Post, fov, gaze, in_view, look_of},
-        combat::{Battle, Rules},
+        ai::{BandState, Contact, Look, Post, fov, gaze, hidden, in_view, look_of},
+        combat::{Battle, Rules, seen_by_player},
         fog::{Eye, Fog},
         infantry::{Infantry, Side, Soldier, Squad},
         pathing::NavGrid,
@@ -179,9 +183,9 @@ fn anyone_within_touch_is_seen_whatever_the_cone() {
     let mut f = Fog::new(100.0);
     f.set_heights(|_, _| 0.0);
     f.touch_m = touch;
-    let eye = Eye { pos: Vec2::new(50.0, 50.0), y: 1.5, r: 30.0, face: 0.0, arc: 120f32.to_radians() };
-    assert!(f.sees(&[eye], Vec2::new(50.0, 50.0 - touch + 0.1), 1.8));
-    assert!(!f.sees(&[eye], Vec2::new(50.0, 50.0 - touch - 0.5), 1.8));
+    let eye = Eye { pos: Vec2::new(50.0, 50.0), y: 1.5, r: 30.0, face: 0.0, arc: 120f32.to_radians(), hide_k: 1.0 };
+    assert!(f.sees(&[eye], Vec2::new(50.0, 50.0 - touch + 0.1), 1.8, false));
+    assert!(!f.sees(&[eye], Vec2::new(50.0, 50.0 - touch - 0.5), 1.8, false));
 }
 
 #[test]
@@ -190,12 +194,127 @@ fn our_man_does_not_spot_a_raider_behind_him_and_the_tank_does() {
     let mut f = Fog::new(100.0);
     f.set_heights(|_, _| 0.0);
     f.touch_m = 4.0;
-    let man = Eye { pos: Vec2::new(50.0, 50.0), y: 1.5, r: 34.0, face: 0.0, arc: 120f32.to_radians() };
+    let man = Eye { pos: Vec2::new(50.0, 50.0), y: 1.5, r: 34.0, face: 0.0, arc: 120f32.to_radians(), hide_k: 1.0 };
     let tank = Eye::all_round(Vec2::new(53.0, 50.0), 2.4, 40.0);
     let raider = Vec2::new(51.0, 35.0);
     // Act, assert
-    assert!(!f.sees(&[man], raider, 1.8), "behind our man");
-    assert!(f.sees(&[man], Vec2::new(51.0, 65.0), 1.8), "ahead of him");
-    assert!(f.sees(&[tank], raider, 1.8), "the tank's crew looks all round");
+    assert!(!f.sees(&[man], raider, 1.8, false), "behind our man");
+    assert!(f.sees(&[man], Vec2::new(51.0, 65.0), 1.8, false), "ahead of him");
+    assert!(f.sees(&[tank], raider, 1.8, false), "the tank's crew looks all round");
     assert!((tank.arc - TAU).abs() < 1e-6);
+}
+
+/// Flat ground 100 m square with a hedge 3 m deep round (50, 70), as the fog and the grid both read it. A raider in its
+/// front row (z 69) looks out of it; one deeper in is hidden beyond `veil_see_m` by the bushes before him, as ever.
+fn hedge_world() -> (NavGrid, Fog) {
+    let mut nav = NavGrid::flat(100, 1.0);
+    nav.veil = vec![0.0; nav.n[0] * nav.n[1]];
+    for x in 48..53 {
+        for z in 69..72 {
+            let k = nav.idx_of(IVec2::new(x, z));
+            nav.veil[k] = 2.0;
+        }
+    }
+    nav.veil_see_m = 7.0;
+    let mut f = Fog::new(100.0);
+    let top = |x: f32, z: f32| nav.cell_at(Vec2::new(x, z)).map_or(0.0, |c| nav.top_at(c));
+    let veil = |x: f32, z: f32| nav.cell_at(Vec2::new(x, z)).map_or(0.0, |c| nav.veil_at(c));
+    f.set_heights(top);
+    f.set_veils(veil);
+    f.veil_see_m = nav.veil_see_m;
+    f.touch_m = 4.0;
+    (nav, f)
+}
+
+/// One of our eyes at (50, `z`) facing +z, a soldier's or a scout's `hide_k`.
+fn our_eye(r: f32, z: f32, hide_k: f32) -> Eye {
+    Eye { pos: Vec2::new(50.0, z), y: 1.5, r, face: 0.0, arc: 180f32.to_radians(), hide_k }
+}
+
+#[test]
+fn a_still_raider_in_a_hedge_shows_within_a_third_of_the_sight() {
+    // Arrange: a raider still in the hedge's front row; our soldier before him, his sight 34 m.
+    let cfg = shipped_config();
+    let p = &cfg.ai.perception;
+    let (_, f) = hedge_world();
+    let raider = Vec2::new(50.5, 69.5);
+    let near = p.hide_see_k * 34.0;
+    // Act, assert: hidden, he shows within hide_see_k of the sight and not a metre beyond (design §2.3, 11 m).
+    assert_eq!(p.hide_see_k, 0.33);
+    assert!(f.sees(&[our_eye(34.0, raider.y - near + 0.5, p.hide_see_k)], raider, 1.8, true), "within {near:.1} m");
+    assert!(!f.sees(&[our_eye(34.0, raider.y - near - 1.0, p.hide_see_k)], raider, 1.8, true), "past {near:.1} m");
+}
+
+#[test]
+fn a_scout_sees_him_from_two_thirds() {
+    // Arrange: the same raider; a scout's eye, its sight 34 m as in the design's table.
+    let cfg = shipped_config();
+    let p = &cfg.ai.perception;
+    let (_, f) = hedge_world();
+    let raider = Vec2::new(50.5, 69.5);
+    let near = p.hide_see_scout_k * 34.0;
+    // Act, assert: a scout makes him out within hide_see_scout_k (22 m), a soldier there does not.
+    assert_eq!(p.hide_see_scout_k, 0.66);
+    assert!(f.sees(&[our_eye(34.0, raider.y - near + 0.5, p.hide_see_scout_k)], raider, 1.8, true), "the scout within {near:.1} m");
+    assert!(!f.sees(&[our_eye(34.0, raider.y - near + 0.5, p.hide_see_k)], raider, 1.8, true), "a soldier there does not");
+    assert!(!f.sees(&[our_eye(34.0, raider.y - near - 1.0, p.hide_see_scout_k)], raider, 1.8, true), "past {near:.1} m");
+}
+
+#[test]
+fn once_he_moves_or_fires_he_shows_as_anyone() {
+    // Arrange: the rule for who is hidden (design §2.3): in a veil, still for hide_still_s, not fired for fired_seen_s.
+    let cfg = shipped_config();
+    let (p, quiet) = (&cfg.ai.perception, cfg.combat.fired_seen_s);
+    let still = p.hide_still_s + 0.5;
+    // Act, assert: the rule.
+    assert!(hidden(p, true, still, quiet + 1.0, quiet), "still and silent in a veil: hidden");
+    assert!(!hidden(p, false, still, quiet + 1.0, quiet), "in the open: never");
+    assert!(!hidden(p, true, p.hide_still_s - 0.5, quiet + 1.0, quiet), "on the move a moment ago");
+    assert!(!hidden(p, true, still, quiet - 1.0, quiet), "fired a moment ago");
+    // Not hidden, the hedge he stands in no longer hides him: seen at 20 m as anyone.
+    let (_, f) = hedge_world();
+    let raider = Vec2::new(50.5, 69.5);
+    assert!(f.sees(&[our_eye(34.0, raider.y - 20.0, p.hide_see_k)], raider, 1.8, false), "moving or firing: seen at 20 m");
+    assert!(!f.sees(&[our_eye(34.0, raider.y - 20.0, p.hide_see_k)], raider, 1.8, true), "still and silent: not at 20 m");
+}
+
+#[test]
+fn the_radio_and_the_fog_agree_on_who_is_seen() {
+    // Arrange: the hedge world, our soldier at (50, 50) facing +z (180 degrees), the tank's crew at (85, 50) all round;
+    // raiders about, hidden or not.
+    let cfg = shipped_config();
+    let p = &cfg.ai.perception;
+    let (nav, f) = hedge_world();
+    let r = rules(&cfg);
+    let ground = |_: f32, _: f32| Some((0.0, 0.0));
+    struct G<F: Fn(f32, f32) -> Option<(f32, f32)>>(F);
+    impl<F: Fn(f32, f32) -> Option<(f32, f32)>> Ground for G<F> {
+        fn sample(&self, x: f32, z: f32) -> Option<(f32, f32)> {
+            (self.0)(x, z)
+        }
+    }
+    let mut tank = Tank::spawn(&cfg.tank, &G(ground), 100.0).expect("the tank on flat ground");
+    (tank.pos, tank.y) = (Vec2::new(85.0, 50.0), 0.0);
+    let inf = Infantry { squads: vec![Squad::new(Side::Player, vec![Soldier::new(0, Vec2::new(50.0, 50.0), 0.0, 0.0, 1e6)])], nav, selected: None, links: Default::default() };
+    let eyes = [our_eye(34.0, 50.0, p.hide_see_k), Eye { hide_k: p.hide_see_k, ..Eye::all_round(tank.pos, 2.4, 50.0) }];
+    let spots = [
+        (Vec2::new(50.5, 69.5), false),
+        (Vec2::new(50.5, 69.5), true),
+        (Vec2::new(50.5, 70.5), false),
+        (Vec2::new(50.5, 58.0), true),
+        (Vec2::new(50.0, 30.0), false),
+        (Vec2::new(10.0, 50.0), false),
+        (Vec2::new(70.0, 80.0), false),
+        (Vec2::new(85.0, 95.0), false),
+        (Vec2::new(85.0, 70.0), true),
+    ];
+    // Act, assert: the same answer from both, and both answers among them.
+    let mut answers = Vec::new();
+    for (at, hid) in spots {
+        let fog = f.sees(&eyes, at, 1.8, hid);
+        let radio = seen_by_player(&r, &inf, &tank, true, &eyes, at, 0.0, hid);
+        assert_eq!(fog, radio, "at {at}, hidden {hid}: the fog {fog}, the radio {radio}");
+        answers.push(fog);
+    }
+    assert!(answers.contains(&true) && answers.contains(&false), "{answers:?}");
 }

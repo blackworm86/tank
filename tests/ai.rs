@@ -131,19 +131,19 @@ fn at_rest_the_band_sees_behind_it_within_one_scan() {
 }
 
 #[test]
-fn an_ambush_watches_its_chokepoint_holds_its_fire_till_a_foe_is_close_and_shows_only_close() {
+fn an_ambush_watches_its_chokepoint_and_holds_its_fire_till_a_foe_is_close() {
     // js unitstep.js and fog.js, iteration 151 (production/porting-gaps/mappe-avvio.md); its cone, 180 degrees toward
     // the chokepoint, design/percezione-informazione.md §2.1
     use rustline::systems::ai::Post;
     let cfg = shipped_config();
     let r = rules(&cfg);
-    // at ease, nobody about: it holds its fire beyond ambush_kill and shows only within ambush_seen
+    // at ease, nobody about: it holds its fire beyond ambush_kill (how close it shows is each man's: in a veil, still and
+    // silent, design/percezione-informazione.md §2.3, tests/perception.rs)
     let (mut inf, mut b, tank) = setup(&cfg, AWAY);
     b.bands[0].post = Post::Ambush;
     run(&cfg, &mut inf, &mut b, &tank, 0.5);
     assert_eq!(b.bands[0].state, BandState::Calm);
     assert_eq!(b.ambush_hold(&r, 1), cfg.ai.ambush_kill_m, "at ease it holds its fire beyond ambush_kill");
-    assert_eq!(inf.squads[1].lurk_m, Some(cfg.ai.ambush_seen_m), "at ease it shows only within ambush_seen");
     // behind it: its back is not watched (6 s: twice what the counter takes for him ahead)
     inf.squads[0].soldiers[0].pos = BAND[0] - Vec2::new(0.0, 20.0);
     run(&cfg, &mut inf, &mut b, &tank, 6.0);
@@ -153,8 +153,6 @@ fn an_ambush_watches_its_chokepoint_holds_its_fire_till_a_foe_is_close_and_shows
     run(&cfg, &mut inf, &mut b, &tank, 6.0);
     assert_eq!(b.bands[0].state, BandState::Engaged, "before it, seen");
     assert_eq!(b.ambush_hold(&r, 1), f32::INFINITY, "fighting, all fire at their reach");
-    run(&cfg, &mut inf, &mut b, &tank, 0.2);
-    assert_eq!(inf.squads[1].lurk_m, None, "fighting, it shows");
     // any other band fires at its reach
     let (_, b, _) = setup(&cfg, AWAY);
     assert_eq!(b.ambush_hold(&r, 1), f32::INFINITY);

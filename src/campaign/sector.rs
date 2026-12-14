@@ -1378,6 +1378,7 @@ pub fn auto_ambush(
     play: Res<SectorPlay>,
     map: Option<Res<VoxelMap>>,
     (inf, battle): (Option<Res<Infantry>>, Option<Res<Battle>>),
+    cfg: Res<crate::config::GameConfig>,
     mut tanks: Query<&mut Tank>,
     mut cams: Query<&mut crate::presentation::camera::RtsCamera>,
     mut st: Local<(u8, f32, u32, u32)>,
@@ -1434,11 +1435,17 @@ pub fn auto_ambush(
         println!("rustline campagna: prova imboscata, {lines} uomini vedono il carro, pv del carro {}", b.tank_hp);
     }
     println!(
-        "rustline campagna: prova imboscata, {:.1} s (battaglia {:.1} s): banda {:?}, si vede entro {:?} m, carro a {:.0} m, {fired} hanno sparato",
+        "rustline campagna: prova imboscata, {:.1} s (battaglia {:.1} s): banda {:?}, {} nascosti, carro a {:.0} m, {fired} hanno sparato",
         st.2 as f32 * 0.5,
         b.t,
         band.state,
-        q.lurk_m,
+        (0..q.soldiers.len())
+            .filter(|&i| {
+                let m = &q.soldiers[i];
+                let veiled = inf.nav.cell_at(m.pos).is_some_and(|c| inf.nav.veil_at(c) > 0.0);
+                m.alive() && crate::systems::ai::hidden(&cfg.ai.perception, veiled, m.still_s, b.fired_ago(band.squad, i), cfg.combat.fired_seen_s)
+            })
+            .count(),
         men.iter().map(|m| m.distance(t.pos)).fold(f32::INFINITY, f32::min)
     );
     // st.3: the half-second it sprang, once the tank came close

@@ -3664,13 +3664,6 @@ max = 60
 step = 1
 desc = "a hidden ambush holds its fire until a target is this close"
 
-["rules.tactics.foe_ambush_seen"]
-type = "int"
-min = 4
-max = 40
-step = 1
-desc = "until it opens fire an ambush shows only this close (a scout 1.6 times as far)"
-
 ["rules.tactics.foe_band"]
 type = "float"
 min = 0.3

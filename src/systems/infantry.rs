@@ -272,6 +272,9 @@ pub struct Soldier {
     pub prev: Vec2,
     /// See `pos`.
     pub y: f32,
+    /// Seconds he has stood still, his place unchanged from one step to the next (a raider in a veil still for
+    /// `hide_still_s` is hidden, design/percezione-informazione.md §2.3).
+    pub still_s: f32,
     /// Heading, radians (0 looks toward +z, as the tank).
     pub heading: f32,
     /// Integrity left (0 is dead) and at the start.
@@ -561,9 +564,6 @@ pub struct Squad {
     pub tick: f32,
     /// It follows the tank ("Seguimi", phase 6, slice 3), on a post of the tank's formation.
     pub follows: bool,
-    /// A band of the Horde lying in ambush, not yet fighting: our eyes see its men only this close, a scout's 1.6 times
-    /// as far (js fog.js, iteration 151; crate::systems::combat keeps it).
-    pub lurk_m: Option<f32>,
     /// The post it was given round the tank (dragged or ordered there), if any (js `sq.post`).
     pub post: Option<usize>,
     /// Its escort as last set (js `sq.esc`).
@@ -614,7 +614,6 @@ impl Squad {
             quiet_leg: false,
             tick: 0.0,
             follows: false,
-            lurk_m: None,
             post: None,
             esc: None,
             trail: VecDeque::new(),
@@ -923,6 +922,10 @@ impl Infantry {
     /// [`step`](Self::step) on the grid as it is, `ground` the height of the ground at a point: every living man walks,
     /// the men keep apart, each one at rest takes the cover where he stands.
     pub fn walk_all(&mut self, cfg: &InfantryCfg, roles: &[RoleDef], pc: &PathCfg, ground: impl Fn(Vec2) -> f32, dt: f32) {
+        // how long each has stood still: his place against where he stood at the start of the last step
+        for m in self.squads.iter_mut().flat_map(|q| q.soldiers.iter_mut()) {
+            m.still_s = if m.pos.distance_squared(m.prev) > 1e-6 { 0.0 } else { m.still_s + dt };
+        }
         let nav = &self.nav;
         for squad in &mut self.squads {
             // The pace (design/percezione-informazione.md §4.1): the run's speed (`run_k`) × the pace's share, for a squad of ours; the raiders have none.
@@ -1037,6 +1040,7 @@ impl Soldier {
             pos,
             prev: pos,
             y,
+            still_s: 0.0,
             heading,
             hp,
             max_hp: hp,

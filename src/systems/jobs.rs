@@ -651,7 +651,7 @@ fn jobs_step(
                             continue;
                         }
                         let eye = Eye::all_round(o.pos, o.y + jobs.trade.eye_h, jobs.trade.sight_of(kind));
-                        if fog.sees(&[eye], e.pos, e.y + 1.8) {
+                        if fog.sees(&[eye], e.pos, e.y + 1.8, false) {
                             let sharp = kind == "scout" || kind == "sniper";
                             if best.is_none_or(|(_, s)| sharp && !s) {
                                 best = Some(((fs, fi), sharp));
@@ -660,7 +660,7 @@ fn jobs_step(
                     }
                 }
                 // the tank's eyes earn nothing, but what it sees counts as sighted
-                let tank_sees = fog.sees(&[Eye::all_round(t.pos, t.y + 2.7, jobs.trade.sight)], e.pos, e.y + 1.8);
+                let tank_sees = fog.sees(&[Eye::all_round(t.pos, t.y + 2.7, jobs.trade.sight)], e.pos, e.y + 1.8, false);
                 if best.is_some() || tank_sees {
                     sp[si][mi] = true;
                 }

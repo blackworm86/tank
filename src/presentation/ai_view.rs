@@ -357,13 +357,26 @@ pub struct AiRun {
     count_t: f32,
     /// See `count_t`.
     count_print: f32,
+    /// P4's veils: 0 not begun, 1 the hedge planted, 2 taken from 20 m, 3 taken from 10 m (all set back).
+    veil: u8,
+    /// When the hedge was planted or the tank moved, game seconds.
+    veil_t: f32,
+    /// The hedge's middle, and the way from the tank to it.
+    veil_at: (Vec2, Vec2),
+    /// Where the raiders put in the hedge stood before, and our first squad's sector: set back after.
+    veil_saved: (Vec<(usize, usize, Vec2, f32)>, Option<crate::systems::orders::Sector>),
+    /// A step of the run failed (the A1 and A3 steps keep `pass` for themselves).
+    fail: bool,
 }
 
 /// `--ai <folder>`: first P1's cones with F3 on (design/percezione-informazione.md §12): the patrol band on the march,
 /// then halted where it stands and taken at rest twice a quarter scan apart, its men's cones turned; the fight's cone
 /// is taken with A1's engagement. Then P3's counter (§12): our squad sent at the walk toward the band, the band's counter
 /// on it printed every half second and taken with F3 at 0, at notice_sus and at 100, the squad taken back till the band
-/// is calm again. Then the patrol band at ease (a screenshot with F3 on), then the gun fired `noise_m` from it (it is
+/// is calm again. Then P4's veils (§12): a hedge planted 45 m from the tank (beyond a third of its crew's sight), three
+/// raiders of the band set in it, still and silent (the raiders held still); our first squad set 20 m before it,
+/// watching it (a sector), the others behind the tank; taken from 20 m (unseen), then from 10 m (seen); all set back.
+/// Then the patrol band at ease (a screenshot with F3 on), then the gun fired `noise_m` from it (it is
 /// suspicious), then the squad sent at it (engaged), then the squad taken away out of sight (it searches, then goes
 /// back); a screenshot of each state. Then A3: a shell beside the band (its men suppressed, their bars up), the band's
 /// morale set under `band_retreat` (it falls back to its rally point), and the regroup there (calm, holding it). It
@@ -377,6 +390,7 @@ pub fn drive_ai_run(
     (mut orders, mut follow): (ResMut<SquadOrders>, ResMut<crate::presentation::ordermenu::Following>),
     mut debug: ResMut<AiDebug>,
     tanks: Query<&Tank>,
+    (mut meshes, mut mats, mut bushes, fog): (ResMut<Assets<Mesh>>, ResMut<Assets<StandardMaterial>>, Option<ResMut<crate::systems::bushes::Bushes>>, Option<Res<crate::systems::fog::Fog>>),
     mut rigs: Query<&mut RtsCamera>,
     mut commands: Commands,
     mut exit: MessageWriter<AppExit>,
@@ -386,6 +400,7 @@ pub fn drive_ai_run(
     let RunMode::Ai { dir, exit_after } = &*mode else { return };
     let (Some(map), Some(mut inf), Some(mut battle), Some(mission)) = (map, inf, battle, mission) else { return };
     let Ok(tank) = tanks.single() else { return };
+    let tank = tank.clone();
     let r = &cfg.ai_run;
     let shot = |commands: &mut Commands, name: &str| {
         let _ = std::fs::create_dir_all(dir);
@@ -504,7 +519,7 @@ pub fn drive_ai_run(
             0 if marching || real.elapsed_secs() >= r.start_s + r.timeout_s => {
                 if !marching {
                     eprintln!("rustline ia: coni, la pattuglia non è in marcia");
-                    st.pass = false;
+                    st.fail = true;
                 }
                 shot(&mut commands, "p1-coni-marcia.png");
                 println!("rustline ia: coni in marcia [{}]", gazes(&inf, &battle));
@@ -587,12 +602,131 @@ pub fn drive_ai_run(
             }
             1 | 2 if g - st.count_t > r.timeout_s => {
                 eprintln!("rustline ia: il contatore è fermo a {m:.0} dopo {:.0} s", r.timeout_s);
-                st.pass = false;
+                st.fail = true;
                 take_back(&mut inf);
                 (st.count_t, st.count) = (g, 3);
             }
             3 if state == BandState::Calm || g - st.count_t > r.timeout_s => {
                 (st.t0, st.count) = (g, 4);
+            }
+            _ => {}
+        }
+        return;
+    }
+    if st.phase == 0 && st.count >= 4 && st.veil < 3 {
+        debug.0 = false;
+        let band0 = battle.bands[0].squad;
+        // the hedge's men: who of them is hidden, and who an eye of ours sees (the fog's own question)
+        let count = |inf: &Infantry, st: &AiRun| -> (usize, usize) {
+            let Some(f) = fog.as_deref() else { return (0, 0) };
+            let (mut hid, mut seen) = (0, 0);
+            for &(s, i, _, _) in &st.veil_saved.0 {
+                let m = &inf.squads[s].soldiers[i];
+                let h = f.hidden.get(s).and_then(|v| v.get(i)).copied().unwrap_or(false);
+                hid += usize::from(h);
+                seen += usize::from(f.sees(&battle.eyes, m.pos, m.y + crate::systems::combat::MAN_HEAD_M, h));
+            }
+            (hid, seen)
+        };
+        let (spot, dir) = st.veil_at;
+        // our first squad set `d` before the hedge at `spot` (the way to it `dir`), watching it
+        let watch = |inf: &mut Infantry, spot: Vec2, dir: Vec2, d: f32| {
+            let side = Vec2::new(-dir.y, dir.x);
+            let at = spot - dir * d;
+            let face = dir.x.atan2(dir.y);
+            if let Some(q) = inf.squads.get_mut(0) {
+                for (k, m) in q.soldiers.iter_mut().enumerate() {
+                    let p = at + side * (k as f32 * 1.2 - 1.2);
+                    (m.pos, m.prev, m.y, m.dest, m.cool, m.heading) = (p, p, crate::systems::infantry::ground_y(&map, p), None, 1e9, face);
+                    m.path.clear();
+                }
+                q.sector = Some(crate::systems::orders::Sector { at, face, arc: std::f32::consts::FRAC_PI_2, depth: d + 10.0 });
+            }
+        };
+        let ours = inf.squads.first().and_then(|q| q.soldiers.first()).map_or(tank.pos, |m| m.pos);
+        for mut rig in &mut rigs {
+            // wide enough for the squad and the hedge 20 m apart
+            rig.focus = ours.lerp(spot, 0.55);
+            rig.focus_y = crate::systems::infantry::ground_y(&map, rig.focus);
+            rig.dist = r.a4_cam_dist_m;
+        }
+        match st.veil {
+            0 => {
+                // a spot 45 m off on open ground, seen from 20 m and from 10 m before it
+                let eye = |p: Vec2| Vec3::new(p.x, crate::systems::infantry::ground_y(&map, p) + 1.8, p.y);
+                let ok = |p: Vec2| {
+                    inf.nav.cell_at(p).is_some_and(|c| inf.nav.bld_at(c) == 0) && map.ground_at(p.x, p.y).is_some_and(|gs| gs.water_m < 0.2)
+                };
+                let pick = (0..24).map(|k| k as f32 * std::f32::consts::TAU / 24.0).map(|a| Vec2::new(a.sin(), a.cos())).find(|&d| {
+                    let p = tank.pos + d * 45.0;
+                    [45.0, 25.0, 35.0].iter().all(|&k| ok(tank.pos + d * k))
+                        && [25.0, 35.0].iter().all(|&k| crate::systems::combat::sees(&inf.nav, eye(tank.pos + d * k), eye(p)))
+                });
+                let Some(dir) = pick else {
+                    eprintln!("rustline ia: veli, nessun posto per la siepe a 45 m dal carro");
+                    (st.fail, st.veil) = (true, 3);
+                    return;
+                };
+                let spot = tank.pos + dir * 45.0;
+                let side = Vec2::new(-dir.y, dir.x);
+                let cells: Vec<[i32; 2]> = (-4..=4).map(|k| crate::systems::bushes::Bushes::cell(spot + side * k as f32)).collect();
+                if let Some(b) = bushes.as_deref_mut() {
+                    b.standing.extend(cells.iter().copied());
+                    b.veil(&mut inf.nav, &cfg.bushes);
+                }
+                crate::presentation::bushes_view::draw_bushes(&mut commands, cells.iter().copied(), &map, &mut meshes, &mut mats);
+                // three raiders of the band in it, facing the tank; our men 8 m behind the tank, holding their fire
+                let men: Vec<usize> = inf.squads[band0].soldiers.iter().enumerate().filter(|(_, m)| m.alive()).map(|(i, _)| i).take(3).collect();
+                let mut saved = Vec::new();
+                for (j, &i) in men.iter().enumerate() {
+                    let c = cells[2 + 2 * j];
+                    let p = Vec2::new(c[0] as f32 + 0.5, c[1] as f32 + 0.5);
+                    let m = &mut inf.squads[band0].soldiers[i];
+                    saved.push((band0, i, m.pos, m.y));
+                    (m.pos, m.prev, m.y, m.dest, m.heading) = (p, p, crate::systems::infantry::ground_y(&map, p), None, (-dir.x).atan2(-dir.y));
+                    m.path.clear();
+                }
+                let back = tank.pos - dir * 8.0;
+                for (k, m) in inf.squads.iter_mut().skip(1).filter(|q| q.side == Side::Player).flat_map(|q| q.soldiers.iter_mut()).enumerate() {
+                    let p = back + side * (k as f32 % 5.0 - 2.0);
+                    (m.pos, m.prev, m.y, m.dest, m.cool) = (p, p, crate::systems::infantry::ground_y(&map, p), None, 1e9);
+                    m.path.clear();
+                }
+                let sector = inf.squads.first().and_then(|q| q.sector);
+                st.veil_at = (spot, dir);
+                watch(&mut inf, spot, dir, 20.0);
+                battle.raiders_still = true;
+                (st.veil_saved, st.veil_t, st.veil) = ((saved, sector), g, 1);
+                println!("rustline ia: veli, siepe di {} celle a 45 m dal carro, {} predoni dentro, la squadra a 20 m", cells.len(), men.len());
+            }
+            1 if g - st.veil_t >= cfg.ai.perception.hide_still_s + 1.5 => {
+                let (hid, seen) = count(&inf, &st);
+                shot(&mut commands, "p4-siepe-20m.png");
+                println!("rustline ia: veli, la squadra a 20 m: {hid} nascosti, {seen} visti");
+                st.fail |= seen > 0 || hid == 0;
+                watch(&mut inf, spot, dir, 10.0);
+                (st.veil_t, st.veil) = (g, 2);
+            }
+            2 if g - st.veil_t >= 1.0 => {
+                let (hid, seen) = count(&inf, &st);
+                shot(&mut commands, "p4-siepe-10m.png");
+                println!("rustline ia: veli, la squadra a 10 m: {hid} nascosti, {seen} visti");
+                st.fail |= seen == 0;
+                // all set back as it was
+                let (saved, sector) = std::mem::take(&mut st.veil_saved);
+                for (s, i, p, y) in saved {
+                    let m = &mut inf.squads[s].soldiers[i];
+                    (m.pos, m.prev, m.y) = (p, p, y);
+                }
+                if let Some(q) = inf.squads.get_mut(0) {
+                    q.sector = sector;
+                }
+                let back = tank.pos + (tank.pos - focus).normalize_or(Vec2::Y) * 6.0;
+                for m in inf.squads.iter_mut().filter(|q| q.side == Side::Player).flat_map(|q| q.soldiers.iter_mut()) {
+                    (m.pos, m.prev, m.y) = (back, back, crate::systems::infantry::ground_y(&map, back));
+                }
+                battle.raiders_still = false;
+                (st.t0, st.veil) = (g, 3);
             }
             _ => {}
         }
@@ -855,7 +989,7 @@ pub fn drive_ai_run(
             st.phase = 9;
         }
         9 if frames.0 >= st.exit_at => {
-            exit.write(if st.pass { AppExit::Success } else { AppExit::error() });
+            exit.write(if st.pass && !st.fail { AppExit::Success } else { AppExit::error() });
         }
         _ => {}
     }
