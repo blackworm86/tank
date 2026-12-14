@@ -756,7 +756,7 @@ pub fn draw_panels(
     screen: Res<Screen>,
     cfg: Res<GameConfig>,
     vt: Res<Time<Virtual>>,
-    (cat, lo, link, scrap): (Option<Res<Catalog>>, Option<Res<Loadout>>, Option<Res<super::interface::LoadoutLink>>, Option<Res<Scrap>>),
+    (cat, lo, link, scrap, cones): (Option<Res<Catalog>>, Option<Res<Loadout>>, Option<Res<super::interface::LoadoutLink>>, Option<Res<Scrap>>, Option<Res<super::notice_view::ShowCones>>),
     battle: Option<Res<Battle>>,
     mission: Option<Res<Mission>>,
     mut controls: ResMut<PlayerControls>,
@@ -804,6 +804,24 @@ pub fn draw_panels(
     if p.hover(op.x, op.y, op.w, op.h) && p.click {
         p.click = false;
         ui.want_pause = true;
+    }
+    // the raiders' cones (design/percezione-informazione.md §7, P5): a cone drawn in the white button, struck out when
+    // they are off
+    let cn = &t.cones;
+    let on = cones.as_deref().is_none_or(|c| c.0);
+    ftl::white_box(p, cn.x, cn.y, cn.w, cn.h, pal);
+    let (ax, ay) = (cn.x + 7.0, cn.y + cn.h / 2.0);
+    let (bx, top, bot) = (cn.x + cn.w - 7.0, cn.y + 7.0, cn.y + cn.h - 7.0);
+    p.line(ax, ay, bx, top, pal.bg, 2.0);
+    p.line(ax, ay, bx, bot, pal.bg, 2.0);
+    p.line(bx, top, bx, bot, pal.bg, 2.0);
+    if !on {
+        p.line(cn.x + 5.0, cn.y + cn.h - 5.0, cn.x + cn.w - 5.0, cn.y + 5.0, pal.bad, 2.0);
+    }
+    p.command(cn.x, cn.y, cn.w, cn.h, if on { "Nascondi i coni dei predoni visti (L)" } else { "Mostra i coni dei predoni visti (L)" });
+    if p.hover(cn.x, cn.y, cn.w, cn.h) && p.click {
+        p.click = false;
+        ui.want_cones = true;
     }
     // the reload: a bar filling in the white frame, the coax's heat a thin line at its foot
     let reload = cfg.gun.reload_s;

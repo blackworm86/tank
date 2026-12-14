@@ -228,6 +228,10 @@ pub const LINKS: &[(&str, Src)] = &[
     // [infantry], [ai_view]: the four paces' speeds, how long a lost contact is drawn (P0).
     ("infantry.pace_k", Rule("ai.pace_k")),
     ("ai_view.ghost_s", Rule("ai.ghost_s")),
+    ("ai_view.heard_s", Rule("ai.heard_s")),
+    ("ai_view.notice_arc_deg", Rule("ai.notice_arc_deg")),
+    ("ai_view.cone_full_k", Rule("ai.cone_full_k")),
+    ("ai_view.cone_dim", Rule("ai.cone_dim")),
     // [map]: the geographies, the map shapes and the hollows (porting phase 9, src/world/geography.rs).
     ("map.wall_height_m", Rule("world.wall_height")),
     ("map.valley_width", Rule("world.valley_width")),

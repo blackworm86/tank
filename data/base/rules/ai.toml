@@ -153,3 +153,7 @@ cmd_intercept_err = 10.0  # the intercepted place is off by up to this
 cmd_bearing_err_deg = 15.0  # a bearing is off by up to this
 pace_k = [1.0, 0.6, 0.35, 0.2]  # [infantry] the four paces' speed as shares of the run: run, walk, slow, crawl (4.1)
 ghost_s = 30.0  # [ai_view] a contact no longer seen is drawn this long (7)
+heard_s = 8.0  # [ai_view] an unseen shot heard leaves its "?" this long (7)
+notice_arc_deg = 30.0  # [ai_view] the arc round one of ours toward whoever notices it (7)
+cone_full_k = 1.5  # [ai_view] a seen raider's cone is full within this many times his sight of the nearest of ours (7)
+cone_dim = 0.3  # [ai_view] ... and this strong farther out (7)

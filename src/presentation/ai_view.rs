@@ -33,9 +33,17 @@ pub struct AiViewCfg {
     pub bar_y_m: f32,
     /// See `bar_y_m`.
     pub bar_m: f32,
-    /// A contact no longer seen stays drawn this many seconds (design/percezione-informazione.md §7; P0: read, not
-    /// yet used).
+    /// A raider lost from sight leaves a ghost this many seconds (design/percezione-informazione.md §7,
+    /// [`super::notice_view::Ghosts`]).
     pub ghost_s: f32,
+    /// An unseen shot heard leaves its "?" this many seconds ([`super::notice_view::Heard`]).
+    pub heard_s: f32,
+    /// The arc round one of ours toward whoever notices it, degrees.
+    pub notice_arc_deg: f32,
+    /// A seen raider's cone is drawn full within this many times his sight of the nearest of ours ...
+    pub cone_full_k: f32,
+    /// ... and this strong (0 to 1) farther out.
+    pub cone_dim: f32,
 }
 
 /// The automatic run of A1 (`--ai <folder>`), `[ai_run]` in config/game.toml.
@@ -161,11 +169,13 @@ fn symbol(gizmos: &mut Gizmos, state: BandState, at: Vec3, right: Vec3, up: Vec3
     }
 }
 
-/// Each band's symbol over its leader (its first living man), always; with F3, its spheres.
+/// Each band's symbol over its leader (its first living man) and the fan of its blind fire, while one of its men is
+/// seen (design/percezione-informazione.md §6.3 F6); with F3, of every band, and its spheres.
 #[allow(clippy::too_many_arguments)]
 pub fn draw_ai(
     cfg: Res<GameConfig>,
     debug: Res<AiDebug>,
+    seen: Option<Res<crate::presentation::interface::SeenMen>>,
     battle: Option<Res<Battle>>,
     inf: Option<Res<Infantry>>,
     map: Res<VoxelMap>,
@@ -190,44 +200,21 @@ pub fn draw_ai(
         gizmos.line(a + up * 0.03, a + up * 0.03 + right * cfg.ai_view.bar_m * (m.sup / 100.0), col);
     }
     let (v, ai) = (&cfg.ai_view, &cfg.ai);
-    // With F3, over each squad of ours and over the tank the highest of the bands' sighting counters on it (design/
-    // percezione-informazione.md §3, §7; P5 makes it the eye): yellow to 100 with a tick at notice_sus, red at 100.
-    if debug.0 {
-        let most = |t: TargetId| (0..b.bands.len()).map(|k| b.notice_m(k, t)).fold(0.0f32, f32::max);
-        let mut over: Vec<(TargetId, Vec3)> = Vec::new();
-        for (si, q) in inf.squads.iter().enumerate().filter(|(_, q)| q.side == Side::Player) {
-            if let Some(m) = q.soldiers.iter().find(|m| m.afoot()) {
-                over.push((TargetId::Squad(si), Vec3::new(m.pos.x, m.y + v.symbol_y_m, m.pos.y)));
-            }
-        }
-        if let Ok(t) = tanks.single() {
-            over.push((TargetId::Tank, Vec3::new(t.pos.x, t.y + v.symbol_y_m + 1.0, t.pos.y)));
-        }
-        let len = v.symbol_m * 2.0;
-        let sus = ai.perception.notice_sus / 100.0;
-        for (t, at) in over {
-            let m = most(t) / 100.0;
-            let a = at - right * len * 0.5;
-            let col = if m >= 1.0 { Color::srgb(1.0, 0.2, 0.15) } else { Color::srgb(1.0, 0.85, 0.15) };
-            gizmos.line(a - up * 0.08, a + right * len - up * 0.08, Color::srgba(1.0, 1.0, 1.0, 0.4));
-            gizmos.line(a + up * 0.22, a + right * len + up * 0.22, Color::srgba(1.0, 1.0, 1.0, 0.4));
-            for k in 0..4 {
-                let y = up * (k as f32 * 0.06);
-                gizmos.line(a + y, a + y + right * len * m, col);
-            }
-            gizmos.line(a + right * len * sus - up * 0.2, a + right * len * sus + up * 0.34, Color::WHITE);
-        }
-    }
     let flat = Quat::from_rotation_x(std::f32::consts::FRAC_PI_2);
     let ground = |p: Vec2| crate::systems::infantry::ground_y(&map, p) + 0.12;
     let ring = |g: &mut Gizmos, c: Vec2, y: f32, r: f32, col: Color| {
         g.circle(Isometry3d::new(Vec3::new(c.x, y, c.y), flat), r, col);
     };
-    for band in &b.bands {
+    let all = crate::presentation::interface::SeenMen::default();
+    let seen = seen.as_deref().unwrap_or(&all);
+    for (k, band) in b.bands.iter().enumerate() {
         let Some(squad) = inf.squads.get(band.squad) else { continue };
         let Some(lead) = squad.soldiers.get(band.leader).filter(|m| m.alive()).or_else(|| squad.soldiers.iter().find(|m| m.alive())) else { continue };
+        let shows = crate::presentation::notice_view::band_draw(crate::presentation::notice_view::band_seen(&b, &inf, seen, k), false, debug.0);
         let top = Vec3::new(lead.pos.x, lead.y + v.symbol_y_m, lead.pos.y);
-        symbol(&mut gizmos, band.state, top, right, up, v.symbol_m);
+        if shows.symbol {
+            symbol(&mut gizmos, band.state, top, right, up, v.symbol_m);
+        }
         // A4 (§9): the manoeuvre's way to its flank point, a red dashed arrow, once our men have seen it move (always
         // with F3); the fire base's blind fire, an orange fan on the area it keeps down.
         let centre = |ix: &[usize]| -> Option<Vec2> {
@@ -250,7 +237,7 @@ pub fn draw_ai(
             gizmos.line(z, z - dir * 1.5 + side * 0.8, red);
             gizmos.line(z, z - dir * 1.5 - side * 0.8, red);
         }
-        if let (Some((to, t)), Some(p)) = (band.fan, &band.plan)
+        if let (true, Some((to, t)), Some(p)) = (shows.fan, band.fan, &band.plan)
             && b.t - t <= 1.5
             && let Some(from) = centre(&p.base)
         {
@@ -367,6 +354,17 @@ pub struct AiRun {
     veil_saved: (Vec<(usize, usize, Vec2, f32)>, Option<crate::systems::orders::Sector>),
     /// A step of the run failed (the A1 and A3 steps keep `pass` for themselves).
     fail: bool,
+    /// P5's legibility: 0 not begun, 1 the raider behind our squad, 2 seen, 3 the cones off, 4 the ghost, 5 waiting for
+    /// calm, 6 the stealthy approach filmed, 7 waiting for calm again, 8 done.
+    legible: u8,
+    /// When the step began, game seconds; the next frame of the film.
+    leg_t: f32,
+    /// See `leg_t`.
+    leg_frame: u32,
+    /// Where our squad stands and the way from it to the raider behind it; the raider (squad, man) and where he stood.
+    leg_at: (Vec2, Vec2),
+    /// See `leg_at`.
+    leg_man: Option<(usize, usize, Vec2, f32)>,
 }
 
 /// `--ai <folder>`: first P1's cones with F3 on (design/percezione-informazione.md §12): the patrol band on the march,
@@ -378,7 +376,10 @@ pub struct AiRun {
 /// watching it (a sector), the others behind the tank; taken from 20 m (unseen), then from 10 m (seen); all set back.
 /// Then the patrol band at ease (a screenshot with F3 on), then the gun fired `noise_m` from it (it is
 /// suspicious), then the squad sent at it (engaged), then the squad taken away out of sight (it searches, then goes
-/// back); a screenshot of each state. Then A3: a shell beside the band (its men suppressed, their bars up), the band's
+/// back); a screenshot of each state. Before them, with `RUSTLINE_AI_P5` set (and then the run ends there), P5's legibility (§12): a raider of the band 15 m behind our first
+/// squad, far from the tank, watching it: noticed by him unseen (the arc, no line), then seen (the line, his cone
+/// coloured), the cones off (L), and the ghost where he was last seen once our squad looks away; then 20 s of our squad
+/// creeping up on the band at the slow pace, a frame every half second (`p5-avvicinamento-f*.png`). Then A3: a shell beside the band (its men suppressed, their bars up), the band's
 /// morale set under `band_retreat` (it falls back to its rally point), and the regroup there (calm, holding it). It
 /// exits with an error if a state does not come within `timeout_s`.
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
@@ -394,6 +395,7 @@ pub fn drive_ai_run(
     mut rigs: Query<&mut RtsCamera>,
     mut commands: Commands,
     mut exit: MessageWriter<AppExit>,
+    (mut show, seen): (ResMut<crate::presentation::notice_view::ShowCones>, Option<Res<crate::presentation::interface::SeenMen>>),
     mut st: Local<AiRun>,
 ) {
     use bevy::render::view::screenshot::{Screenshot, save_to_disk};
@@ -727,6 +729,210 @@ pub fn drive_ai_run(
                 }
                 battle.raiders_still = false;
                 (st.t0, st.veil) = (g, 3);
+            }
+            _ => {}
+        }
+        return;
+    }
+    if st.phase == 0 && st.veil >= 3 && st.legible < 8 {
+        // only with RUSTLINE_AI_P5 set: then the run ends after it (the steps after it were tuned on a world it leaves
+        // changed)
+        if st.legible == 0 && std::env::var_os("RUSTLINE_AI_P5").is_none() {
+            st.legible = 8;
+            return;
+        }
+        debug.0 = false;
+        let band0 = battle.bands[0].squad;
+        let (spot, dir) = st.leg_at;
+        // our first squad at `spot`, looking along `face`, holding its fire and its place, at the walk on the spot (a
+        // man standing still at 15 m is under the counter's least rate, §3.2)
+        let stand = |inf: &mut Infantry, spot: Vec2, face: Vec2| {
+            let side = Vec2::new(-face.y, face.x);
+            let f = face.x.atan2(face.y);
+            if let Some(q) = inf.squads.get_mut(0) {
+                q.pace = Pace::Walk;
+                for (k, m) in q.soldiers.iter_mut().enumerate() {
+                    let p = spot + side * (k as f32 * 1.2 - 1.2);
+                    (m.pos, m.prev, m.y, m.dest, m.cool, m.heading) = (p, p, crate::systems::infantry::ground_y(&map, p), None, 1e9, f);
+                    m.path = vec![p + side * 3.0].into();
+                }
+                q.sector = Some(crate::systems::orders::Sector { at: spot, face: f, arc: std::f32::consts::FRAC_PI_2, depth: 30.0 });
+            }
+        };
+        // the raider behind it stays where he is, facing our squad
+        if let Some((s, i, _, _)) = st.leg_man
+            && (1..=4).contains(&st.legible)
+        {
+            let at = spot + dir * 15.0;
+            let m = &mut inf.squads[s].soldiers[i];
+            (m.pos, m.prev, m.y, m.dest, m.heading) = (at, at, crate::systems::infantry::ground_y(&map, at), None, (-dir.x).atan2(-dir.y));
+            m.path.clear();
+        }
+        if (1..=4).contains(&st.legible) {
+            for mut rig in &mut rigs {
+                rig.focus = spot + dir * 7.5;
+                rig.focus_y = crate::systems::infantry::ground_y(&map, rig.focus);
+                rig.dist = r.a4_cam_dist_m;
+            }
+        }
+        let m = battle.notice_m(0, TargetId::Squad(0));
+        let ours_at = inf.squads.first().and_then(|q| q.soldiers.first()).map_or(spot, |m| m.pos);
+        let all = crate::presentation::interface::SeenMen::default();
+        let seen_now = seen.as_deref().unwrap_or(&all);
+        let mk = crate::presentation::notice_view::mark(&battle, &inf, seen_now, TargetId::Squad(0), ours_at);
+        let take_back = |inf: &mut Infantry, st: &mut AiRun| {
+            if let Some((s, i, p, y)) = st.leg_man.take() {
+                let m = &mut inf.squads[s].soldiers[i];
+                (m.pos, m.prev, m.y) = (p, p, y);
+            }
+            let back = tank.pos + (tank.pos - focus).normalize_or(Vec2::Y) * 6.0;
+            stand_down(inf);
+            for m in inf.squads.iter_mut().filter(|s| s.side == Side::Player).flat_map(|s| s.soldiers.iter_mut()) {
+                (m.pos, m.prev, m.y, m.dest) = (back, back, crate::systems::infantry::ground_y(&map, back), None);
+                m.path.clear();
+            }
+            if let Some(q) = inf.squads.get_mut(0) {
+                q.sector = None;
+            }
+        };
+        match st.legible {
+            0 => {
+                // a spot far from the tank (beyond its crew's sight), on open dry ground, with a clear line 15 m on
+                let eye = |p: Vec2| Vec3::new(p.x, crate::systems::infantry::ground_y(&map, p) + 1.8, p.y);
+                let ok = |p: Vec2| inf.nav.cell_at(p).is_some_and(|c| inf.nav.bld_at(c) == 0 && inf.nav.veil_at(c) == 0.0) && map.ground_at(p.x, p.y).is_some_and(|gs| gs.water_m < 0.2);
+                let found = [85.0f32, 75.0, 95.0].iter().find_map(|&k| {
+                    (0..24).map(|j| j as f32 * std::f32::consts::TAU / 24.0).map(|a| Vec2::new(a.sin(), a.cos())).find_map(|d| {
+                        let at = tank.pos + d * k;
+                        let behind = at + d * 15.0;
+                        // level ground (a terrace's step hides a man), and a clear line to each of our three men
+                        let side = Vec2::new(d.y, -d.x);
+                        let men = [at - side * 1.2, at, at + side * 1.2];
+                        let gy = |p: Vec2| crate::systems::infantry::ground_y(&map, p);
+                        let level = men.iter().chain([behind, at + d * 7.5].iter()).all(|&p| (gy(p) - gy(at)).abs() < 0.5);
+                        (level && ok(at) && ok(behind) && ok(at + d * 7.5) && men.iter().all(|&p| ok(p) && crate::systems::combat::sees_into(&inf.nav, eye(behind), eye(p)))).then_some((at, d))
+                    })
+                });
+                let Some((at, d)) = found else {
+                    eprintln!("rustline ia: leggibilità, nessun posto lontano dal carro");
+                    (st.fail, st.legible) = (true, 8);
+                    return;
+                };
+                let Some(i) = inf.squads[band0].soldiers.iter().position(|m| m.alive()) else {
+                    (st.fail, st.legible) = (true, 8);
+                    return;
+                };
+                let man = &inf.squads[band0].soldiers[i];
+                st.leg_man = Some((band0, i, man.pos, man.y));
+                st.leg_at = (at, d);
+                // our squad looks away from him, toward the tank
+                stand(&mut inf, at, -d);
+                show.0 = true;
+                (st.leg_t, st.legible) = (g, 1);
+                println!("rustline ia: leggibilità, la squadra a {:.0} m dal carro, un predone 15 m alle sue spalle", at.distance(tank.pos));
+            }
+            1 => {
+                stand(&mut inf, spot, -dir);
+                if m >= cfg.ai.perception.notice_sus * 0.5 && mk.is_some_and(|k| !k.line) {
+                    shot(&mut commands, "p5-notato-da-non-visto.png");
+                    println!("rustline ia: leggibilità, notati a {m:.0} da un predone non visto: {mk:?}");
+                    stand(&mut inf, spot, dir);
+                    (st.leg_t, st.legible) = (g, 2);
+                } else if g - st.leg_t > r.timeout_s {
+                    eprintln!("rustline ia: leggibilità, il contatore è a {m:.0} dopo {:.0} s ({mk:?})", r.timeout_s);
+                    st.fail = true;
+                    stand(&mut inf, spot, dir);
+                    (st.leg_t, st.legible) = (g, 2);
+                }
+            }
+            2 => {
+                stand(&mut inf, spot, dir);
+                if g - st.leg_t >= 1.0 {
+                    shot(&mut commands, "p5-notato-da-visto-coni-accesi.png");
+                    println!("rustline ia: leggibilità, il predone visto: {mk:?}");
+                    st.fail |= !mk.is_some_and(|k| k.line);
+                    show.0 = false;
+                    (st.leg_t, st.legible) = (g, 3);
+                }
+            }
+            3 => {
+                stand(&mut inf, spot, dir);
+                if g - st.leg_t >= 0.3 {
+                    shot(&mut commands, "p5-coni-spenti.png");
+                    show.0 = true;
+                    stand(&mut inf, spot, -dir);
+                    (st.leg_t, st.legible) = (g, 4);
+                }
+            }
+            4 => {
+                stand(&mut inf, spot, -dir);
+                if g - st.leg_t >= 2.0 {
+                    shot(&mut commands, "p5-sagoma.png");
+                    println!("rustline ia: leggibilità, la squadra guarda altrove: il predone non visto, la sua sagoma resta");
+                    take_back(&mut inf, &mut st);
+                    (st.leg_t, st.legible) = (g, 5);
+                }
+            }
+            5 if state == BandState::Calm || g - st.leg_t > r.timeout_s * 2.0 => {
+                // the approach: our first squad set 35 m from the band on the tank's side, then at the slow pace toward it
+                // the start: 35 m from the band's leader, toward the tank if the leader sees it, else the first bearing he does
+                let eye = |p: Vec2| Vec3::new(p.x, crate::systems::infantry::ground_y(&map, p) + 1.6, p.y);
+                let first = (tank.pos - focus).normalize_or(Vec2::Y);
+                let toward = (0..24)
+                    .map(|j| Vec2::from_angle(j as f32 * std::f32::consts::TAU / 24.0).rotate(first))
+                    .find(|d| {
+                        let p = focus + *d * 35.0;
+                        (1..=7).all(|k| {
+                            let q = focus + *d * (k as f32 * 5.0);
+                            inf.nav.cell_at(q).is_some_and(|c| inf.nav.bld_at(c) == 0 && inf.nav.veil_at(c) == 0.0)
+                        }) && crate::systems::combat::sees_into(&inf.nav, eye(focus), eye(p))
+                    })
+                    .unwrap_or(first);
+                let from = focus + toward * 35.0;
+                if let Some(q) = inf.squads.get_mut(0) {
+                    q.pace = Pace::Slow;
+                    for (k, m) in q.soldiers.iter_mut().enumerate() {
+                        let p = from + Vec2::new(-toward.y, toward.x) * (k as f32 * 1.2 - 1.2);
+                        (m.pos, m.prev, m.y, m.dest) = (p, p, crate::systems::infantry::ground_y(&map, p), None);
+                        m.path.clear();
+                    }
+                }
+                orders.0.push(OrderRequest { squad: 0, kind: OrderKind::Cover, at: focus + toward * cfg.mission_run.order_short_m });
+                (st.leg_t, st.leg_frame, st.legible) = (g, 0, 6);
+            }
+            6 => {
+                for m in inf.squads.iter_mut().filter(|s| s.side == Side::Player).flat_map(|s| s.soldiers.iter_mut()) {
+                    m.cool = 1e9;
+                }
+                let ours = inf.squads.first().and_then(|q| q.soldiers.iter().find(|m| m.alive())).map_or(focus, |m| m.pos);
+                for mut rig in &mut rigs {
+                    rig.focus = focus.lerp(ours, 0.5);
+                    rig.focus_y = crate::systems::infantry::ground_y(&map, rig.focus);
+                    rig.dist = r.a4_cam_dist_m;
+                }
+                if g - st.leg_t >= st.leg_frame as f32 * 0.5 {
+                    shot(&mut commands, &format!("p5-avvicinamento-f{:03}.png", st.leg_frame));
+                    if st.leg_frame % 4 == 0 {
+                        println!("rustline ia: avvicinamento {:.1} s, contatore {m:.0}, la banda è {state:?}", g - st.leg_t);
+                    }
+                    st.leg_frame += 1;
+                }
+                if st.leg_frame > 40 {
+                    take_back(&mut inf, &mut st);
+                    if let Some(q) = inf.squads.get_mut(0) {
+                        q.pace = Pace::Walk;
+                    }
+                    (st.leg_t, st.legible) = (g, 7);
+                }
+            }
+            7 => {
+                // the band put back at ease, knowing nothing, for A1 after (it would hunt our squad by the tank)
+                let bt = battle.t;
+                let bd = &mut battle.bands[0];
+                (bd.state, bd.since, bd.contact, bd.target) = (BandState::Calm, bt, None, None);
+                bd.notice.clear();
+                (st.t0, st.legible) = (g, 8);
+                // the run ends here, its verdict P1-P5's
+                (st.pass, st.phase, st.exit_at) = (!st.fail, 9, now_frame + exit_after);
             }
             _ => {}
         }

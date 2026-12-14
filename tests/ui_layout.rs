@@ -40,3 +40,27 @@ fn a_saved_change_is_taken_and_a_broken_one_is_not() {
     assert_eq!(lay.l.tank.options.x, 300.0);
     fs::remove_file(&path).ok();
 }
+
+/// The raiders' cones' button (design/percezione-informazione.md §7, P5): in the file, on the tank's top row beside the
+/// options, overlapping none of that row's boxes, and its colours parsed (none magenta).
+#[test]
+fn the_cones_button_sits_beside_the_options_and_its_colours_read() {
+    // Arrange
+    let l = Layout::parse(DEFAULT_JSON).unwrap();
+    let t = &l.tank;
+    // Act
+    let (c, o) = (t.cones, t.options);
+    // Assert
+    assert!(c.w > 0.0 && c.h > 0.0, "in the file: {c:?}");
+    assert_eq!(c.y, o.y, "on the options' row");
+    assert!(c.x >= o.x + o.w, "right of the options");
+    let apart = |a: rustline::presentation::ui_layout::Bx, b: rustline::presentation::ui_layout::Bx| a.x + a.w <= b.x || b.x + b.w <= a.x || a.y + a.h <= b.y || b.y + b.h <= a.y;
+    for b in [t.integrity, t.scrap, t.options, t.reload, t.rounds, t.speed, t.formation] {
+        assert!(apart(c, b), "{c:?} over {b:?}");
+    }
+    let pal = l.pal();
+    let magenta = bevy::color::Color::srgb(1.0, 0.0, 1.0);
+    for col in [pal.notice, pal.spotted, pal.cone, pal.ghost, pal.noise] {
+        assert_ne!(bevy::color::Alpha::with_alpha(&col, 1.0), magenta, "a colour missing");
+    }
+}

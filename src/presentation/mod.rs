@@ -5,6 +5,7 @@ pub mod aids;
 pub mod bushes_view;
 pub mod cards;
 pub mod ai_view;
+pub mod notice_view;
 pub mod camera;
 pub mod debris_view;
 pub mod fx_view;
@@ -144,7 +145,13 @@ impl Plugin for PresentationPlugin {
             .add_plugins(loading_view::LoadingViewPlugin)
             .init_resource::<ai_view::AiDebug>()
             .init_resource::<ai_view::ElemDebug>()
-            .add_systems(Update, (ai_view::toggle_ai_debug, ai_view::draw_ai, ai_view::relay_radio, ai_view::toggle_elem_debug, ai_view::draw_elements))
+            .add_systems(Update, (ai_view::toggle_ai_debug, ai_view::draw_ai.after(interface::hide_unseen_raiders), ai_view::relay_radio, ai_view::toggle_elem_debug, ai_view::draw_elements))
+            // being seen, made readable (design/percezione-informazione.md §7, P5): in every mode where the fight is
+            .init_resource::<notice_view::ShowCones>()
+            .init_resource::<notice_view::Ghosts>()
+            .init_resource::<notice_view::Heard>()
+            .add_systems(Update, notice_view::toggle_cones.run_if(crate::core::field_keys))
+            .add_systems(Update, (notice_view::track_sight, notice_view::draw_notice).chain().after(interface::hide_unseen_raiders).run_if(resource_exists::<crate::systems::infantry::Infantry>))
             .add_systems(Last, ai_view::drive_ai_run)
             .add_systems(Update, update_overlay)
             .add_systems(Last, (drive_shot_run, report_shots, drive_collapse_run, drive_fx_run));

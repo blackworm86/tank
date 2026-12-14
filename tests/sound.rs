@@ -68,6 +68,8 @@ fn each_sound_lasts_its_longest_voice_starts_loud_and_fades_to_nothing() {
         (SfxKind::Coin, 0.14),
         (SfxKind::Lock, 0.06),
         (SfxKind::Ready, 0.09),
+        // not the JS's: one of ours seen (design/percezione-informazione.md §7)
+        (SfxKind::Spotted, 0.3),
     ];
     assert_eq!(lasts.len(), SfxKind::ALL.len());
     for (kind, secs) in lasts {

@@ -67,6 +67,21 @@ pub struct UiState {
     pub want_tank: bool,
     /// The options button was clicked: the pause opens as with Esc.
     pub want_pause: bool,
+    /// The cones' button was clicked: the raiders' cones go on or off as with L (design/percezione-informazione.md
+    /// §7, P5).
+    pub want_cones: bool,
+}
+
+/// The raiders our eyes see this frame, by squad and man (our men always true; all true with the fog off): what
+/// [`seen_men`] found for [`hide_unseen_raiders`], kept for the views that draw only what is seen (P5).
+#[derive(Resource, Clone, Debug, Default, PartialEq)]
+pub struct SeenMen(pub Vec<Vec<bool>>);
+
+impl SeenMen {
+    /// Whether man `i` of squad `s` is seen (false for one not yet looked at).
+    pub fn sees(&self, s: usize, i: usize) -> bool {
+        self.0.get(s).and_then(|q| q.get(i)).copied().unwrap_or(false)
+    }
 }
 
 /// Leaving the sector in a campaign goes through the field workshop first (js/campaign.js `leaveSector`): `gate` is up
@@ -325,6 +340,7 @@ impl Plugin for InterfacePlugin {
             .add_systems(Update, (setup_loadout, apply_loadout).chain())
             .add_systems(Update, (update_fog, hide_unseen_raiders.after(squad_view::draw_soldiers), hide_unseen_vehicles.after(update_fog).after(crate::horde::view::sync)).run_if(resource_exists::<Infantry>))
             .init_resource::<SeenVehs>()
+            .init_resource::<SeenMen>()
             .init_state::<GameState>()
             .add_systems(PreUpdate, (sync_game_state, minimap::clear_marks))
             .init_resource::<minimap::MiniMarks>()
@@ -658,11 +674,11 @@ pub fn hide_unseen_raiders(
     fog: Option<Res<Fog>>,
     tanks: Query<&Tank>,
     mut models: Query<(&super::squad_view::SoldierModel, &mut Visibility)>,
-    mut seen: Local<Vec<Vec<bool>>>,
+    mut seen: ResMut<SeenMen>,
 ) {
-    seen_men(&cfg, content.as_deref(), cat.as_deref(), lo.as_deref(), &inf, fog.as_deref(), tanks.single().ok(), &mut seen);
+    seen_men(&cfg, content.as_deref(), cat.as_deref(), lo.as_deref(), &inf, fog.as_deref(), tanks.single().ok(), &mut seen.0);
     for (key, mut v) in &mut models {
-        let shown = seen.get(key.0).and_then(|s| s.get(key.1)).copied().unwrap_or(true);
+        let shown = seen.0.get(key.0).and_then(|s| s.get(key.1)).copied().unwrap_or(true);
         if !shown && *v != Visibility::Hidden {
             *v = Visibility::Hidden;
         }

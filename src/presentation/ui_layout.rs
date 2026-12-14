@@ -97,6 +97,16 @@ pub struct Palette {
     pub suppressed: String,
     /// A man pinned.
     pub pinned: String,
+    /// Being noticed: the eye, its bar and its arc, below 100 (design/percezione-informazione.md §7) ...
+    pub notice: String,
+    /// ... and at 100, seen.
+    pub spotted: String,
+    /// A seen raider's cone.
+    pub cone: String,
+    /// A raider's last known place, his grey ghost.
+    pub ghost: String,
+    /// A shot heard and not seen: its "?" and its error circle.
+    pub noise: String,
 }
 
 /// The tank's rows (the director's drawing, assets in config/interfaccia.json).
@@ -109,6 +119,8 @@ pub struct TankBlock {
     pub scrap: Bx,
     /// The options button (the wrench).
     pub options: Bx,
+    /// The raiders' cones on and off (L; design/percezione-informazione.md §7).
+    pub cones: Bx,
     /// The reload.
     pub reload: Bx,
     /// The first round's cell; the next ones `gap` apart.
@@ -254,6 +266,16 @@ pub struct Pal {
     pub suppressed: Color,
     /// See [`Palette`].
     pub pinned: Color,
+    /// See [`Palette`].
+    pub notice: Color,
+    /// See [`Palette`].
+    pub spotted: Color,
+    /// See [`Palette`].
+    pub cone: Color,
+    /// See [`Palette`].
+    pub ghost: Color,
+    /// See [`Palette`].
+    pub noise: Color,
 }
 
 impl Pal {
@@ -318,6 +340,11 @@ impl Layout {
             gait: hex(&c.gait),
             suppressed: hex(&c.suppressed),
             pinned: hex(&c.pinned),
+            notice: hex(&c.notice),
+            spotted: hex(&c.spotted),
+            cone: hex(&c.cone),
+            ghost: hex(&c.ghost),
+            noise: hex(&c.noise),
         }
     }
 

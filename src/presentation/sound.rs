@@ -84,11 +84,13 @@ pub enum SfxKind {
     Lock,
     /// The gun's round is loaded.
     Ready,
+    /// One of ours is seen: a band's counter on it reached 100 (design/percezione-informazione.md §7).
+    Spotted,
 }
 
 impl SfxKind {
     /// Every kind.
-    pub const ALL: [SfxKind; 13] = [
+    pub const ALL: [SfxKind; 14] = [
         SfxKind::Cannon,
         SfxKind::Boom,
         SfxKind::BoomS,
@@ -102,6 +104,7 @@ impl SfxKind {
         SfxKind::Coin,
         SfxKind::Lock,
         SfxKind::Ready,
+        SfxKind::Spotted,
     ];
 }
 
@@ -280,6 +283,21 @@ fn recipe(kind: SfxKind) -> &'static [Part] {
                 dur: 0.09,
                 wave: Triangle,
                 vol: 0.06,
+            },
+        ],
+        // a short, sharp warning, apart from every weapon: a square and a triangle a fifth apart
+        SfxKind::Spotted => &[
+            Tone {
+                freq: 880.0,
+                dur: 0.22,
+                wave: Square,
+                vol: 0.05,
+            },
+            Tone {
+                freq: 1320.0,
+                dur: 0.3,
+                wave: Triangle,
+                vol: 0.08,
             },
         ],
     }
