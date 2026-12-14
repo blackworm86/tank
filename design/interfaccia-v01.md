@@ -8,6 +8,14 @@ delle squadre, l'occhio, gli scudi e le schede dei mezzi.
 **Regola d'implementazione: fedele al pixel.** Tela logica 1280 × 720, ogni sprite disegnato 1:1 alle coordinate del
 file, senza scalare, sfumare o ridisegnare a mano. Gli sprite si esportano dai file Aseprite, non si rifanno.
 
+**Sorgenti e importazione.** I file del direttore stanno in `design/interfaccia-v01/aseprite/`.
+`python tools/ui-import/importa.py --v01` li porta in `assets/ui/v01/`: ogni livello di `Interface_2` ritagliato sul
+suo disegno, con il suo posto sulla tela in `layout.json`; i cursori, i segni dell'Orda e i simboli dei ruoli, le
+animazioni come strisce di fotogrammi da sinistra a destra.
+
+**Testo.** Il testo del mockup è il carattere di Aseprite a 2× (14 px). Il nome di chi parla e il messaggio sono due
+scritte separate: il messaggio comincia 6 px dopo i due punti, non dopo uno spazio.
+
 ## 1. Lo schermo (`Interface_2.aseprite`, 1280 × 720)
 
 Riquadri dei livelli in pixel (x0, y0, x1, y1), come nel file.

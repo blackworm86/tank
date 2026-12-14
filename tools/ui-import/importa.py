@@ -302,7 +302,92 @@ def import_font():
     print(f"carattere: {len(gl)} lettere da {png}")
 
 
+# ------------------------------------------------------------------------------------------------- interface v01
+V01_SRC = ROOT / "design" / "interfaccia-v01" / "aseprite"
+V01 = UI / "v01"
+# Interface_2's layers that are only references for the director (game photos, the cursor test)
+V01_SKIP = {"LAYER 1", "LAYER 2", "CURSOR_TEST"}
+
+
+def read_frames(path):
+    """Every frame of a file: a list of {layer name: full-canvas RGBA image or None}, linked cels resolved."""
+    b = path.read_bytes()
+    _, _, frames, w, h, depth = _rd("IHHHHH", b, 0)
+    if depth != 32:
+        raise SystemExit(f"{path.name}: serve un file RGBA (Sprite → Color Mode → RGBA), è a {depth} bit")
+    o, layers, out = 128, [], []
+    for fi in range(frames):
+        fsize, _, oldn, _ = _rd("IHHH", b, o)
+        (newn,) = _rd("I", b, o + 12)
+        p, pics = o + 16, {}
+        for _ in range(newn or oldn):
+            csz, ct = _rd("IH", b, p)
+            d = b[p + 6 : p + csz]
+            if ct == 0x2004:
+                (ltype,) = _rd("H", d, 2)
+                name, _ = _str(d, 16)
+                layers.append((name, ltype))
+            elif ct == 0x2005:
+                li, x, y, _, ctype = _rd("HhhBH", d, 0)
+                if ctype in (0, 2):
+                    cw, ch = _rd("HH", d, 16)
+                    raw = zlib.decompress(d[20:]) if ctype == 2 else d[20 : 20 + cw * ch * 4]
+                    full = Image.new("RGBA", (w, h))
+                    full.paste(Image.frombytes("RGBA", (cw, ch), raw), (x, y))
+                    pics[li] = full
+                elif ctype == 1:
+                    (src_frame,) = _rd("H", d, 16)
+                    pics[li] = out[src_frame][layers[li][0]]
+            p += csz
+        out.append({name: pics.get(i) for i, (name, ltype) in enumerate(layers) if ltype != 1})
+        o += fsize
+    return out
+
+
+def flat_frame(frame):
+    pics = [v for v in frame.values() if v is not None]
+    img = pics[0].copy()
+    for v in pics[1:]:
+        img.alpha_composite(v)
+    return img
+
+
+def strip(frames):
+    """Frames side by side, left to right: an animation's sheet."""
+    w, h = frames[0].size
+    sheet = Image.new("RGBA", (w * len(frames), h))
+    for i, f in enumerate(frames):
+        sheet.paste(f, (i * w, 0))
+    return sheet
+
+
+def import_v01(src):
+    """The director's interface v01 (design/interfaccia-v01.md): Interface_2's layers cropped to their drawing, with
+    their place on the 1280 x 720 canvas in layout.json; the cursors, the Horde's signs and the role symbols."""
+    import json
+
+    V01.mkdir(parents=True, exist_ok=True)
+    face = read_frames(src / "Interface_2.aseprite")[0]
+    layout = {}
+    for name, img in face.items():
+        if img is None or name.strip().upper() in V01_SKIP or img.getbbox() is None:
+            continue
+        x0, y0, x1, y1 = img.getbbox()
+        img.crop((x0, y0, x1, y1)).save(V01 / f"{name}.png")
+        layout[name] = [x0, y0, x1 - x0, y1 - y0]
+    (V01 / "layout.json").write_text(json.dumps(layout, indent=1, sort_keys=True), encoding="utf8")
+    cursors = read_frames(src / "Cursors.aseprite")[0]
+    for name, img in cursors.items():
+        img.save(V01 / f"{name}.png")
+    for name in ("Cursor_Load", "Cursor_Unload", "Enemy_Radio", "Enemy_Alert", "Enemy_Investigate", "Enemy_Pinned", "Enemy_Retreat", "Units_Big", "Units_Small"):
+        strip([flat_frame(f) for f in read_frames(src / f"{name}.aseprite")]).save(V01 / f"{name}.png")
+    print(f"interfaccia v01: {len(layout)} pezzi, {len(cursors)} cursori, in {V01}")
+
+
 if __name__ == "__main__":
+    if len(sys.argv) > 1 and sys.argv[1] == "--v01":
+        import_v01(Path(sys.argv[2]) if len(sys.argv) > 2 else V01_SRC)
+        sys.exit(0)
     src = Path(sys.argv[1]) if len(sys.argv) > 1 else Path.home() / "Desktop"
     import_pictures(src)
     import_font()
