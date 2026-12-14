@@ -162,8 +162,8 @@ Le transizioni:
 | Sfera | Valore proposto | Note |
 |---|---|---|
 | Vista piena (`sight_m`) | 32 m fanteria; cecchino 55; mezzi 38 | **non** tagliata dalla gittata. +2 m per grado; +fino a 12 m dall'alto; fumo e chiome la bloccano |
-| Vista con cono (`fov_deg`) | 140° davanti, 360° in ingaggio | da decidere (D2): rende possibili gli agguati alle spalle |
-| Notare (`notice_k`) | 0,65 della vista per carro lento, esploratore fermo, uomo strisciante | come `quiet_k` del JS; oltre, la banda è solo *sospettosa* |
+| Vista con cono (`fov_deg`) | ~~140° davanti, 360° in ingaggio~~ | **sostituita** (2026-12-14): coni per stato, 180° in combattimento; vedi `design/percezione-informazione.md` §2.1 |
+| Notare (`notice_k`) | ~~0,65 della vista per carro lento, esploratore fermo, uomo strisciante~~ | **sostituita** (2026-12-14): contatore d'avvistamento; vedi `design/percezione-informazione.md` §3 |
 | Udito: cannone (`hear_gun_m`) | 90 m | dà un punto sbagliato di ±12 m: sospetto, non contatto |
 | Udito: mitragliatrice (`hear_mg_m`) | 55 m | ±8 m |
 | Udito: motore del carro veloce (`hear_engine_m`) | 35 m | ±6 m |
@@ -502,7 +502,8 @@ lato. In alternativa A1-A3 subito, perché oggi la fetta ha già combattimento e
 - **D1, onniscienza della caccia:** proposta: no. Le ondate cercano dall'ultimo contatto o rumore, e le moto
   esploratrici "trovano" il carro con un annuncio.
 - **D2, cono di vista:** proposta: 140° in tranquillità, 360° in ingaggio. Rende possibili gli agguati alle spalle;
-  costa poco.
+  costa poco. **Sostituita il 2026-12-14** da `design/percezione-informazione.md` §2.1: coni per stato, 180° in
+  combattimento, 120° in marcia.
 - **D3, frecce di intenzione:** proposta: visibili solo quando la banda che manovra è vista dal giocatore. In
   alternativa sempre (più leggibile, meno realistico) o mai.
 - **D4, soppressione uguale per i due lati:** proposta: sì. Cambia anche il nostro lato: le nostre squadre si
