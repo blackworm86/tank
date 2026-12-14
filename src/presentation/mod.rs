@@ -39,6 +39,8 @@ pub mod fog_view;
 pub mod sound;
 pub mod vetrina;
 pub mod focus_run;
+pub mod command_view;
+pub mod command_run;
 
 use std::{fmt::Write as _, fs};
 
@@ -161,6 +163,10 @@ impl Plugin for PresentationPlugin {
             .add_systems(PostUpdate, vetrina::vetrina_hide)
             // P9's proof, the band's target (RUSTLINE_AI_P9=1 with --ai), in place of the run above
             .add_systems(Last, focus_run::drive_focus_run)
+            .add_systems(Last, command_run::drive_command_run)
+            .init_resource::<command_run::P10Look>()
+            .add_systems(Update, command_run::hold_camera.after(camera::follow_tank).before(camera::rts_apply))
+            .add_systems(Update, command_view::draw_command.after(paint::begin_paint).before(paint::flush_paint).run_if(resource_exists::<crate::world::VoxelMap>))
             .add_systems(Update, vetrina::vetrina_mouse.after(paint::begin_paint).before(hud::draw_pointer))
             .add_systems(Update, update_overlay)
             .add_systems(Last, (drive_shot_run, report_shots, drive_collapse_run, drive_fx_run));

@@ -20,6 +20,7 @@
 //! armoured truck lets its men down near the fight, the scrap tank and the self-propelled gun keep their standoff
 //! and take a hull-down spot behind a crest ([`crate::systems::hulldown`]).
 
+pub mod command;
 pub mod drive;
 pub mod fire;
 pub mod fortress;
@@ -1047,6 +1048,9 @@ impl Plugin for HordePlugin {
             app.add_plugins(HittablePlugin);
         }
         app.init_resource::<Fleet>()
+            // the Horde's commander (design/percezione-informazione.md §8, P10): it deploys once the bands stand, and
+            // its radio post's fall cuts it off
+            .add_systems(Update, (command::deploy_commander, command::cut_commander).chain().run_if(crate::core::battle_runs))
             .init_resource::<fire::Volley>()
             .init_resource::<TankCrest>()
             .init_resource::<trades::Trades>()

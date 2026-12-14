@@ -640,6 +640,13 @@ pub fn step(
             let kinds = wave_kinds(q, &run.doc, n, play.wave_n, tier, flavour, &mut || d.next() as f32);
             let band = horde_band(&cfg, &cat, &map, &mut inf, &mut b, at, &kinds, q, tier, wps.clone()).map(|x| x.0);
             play.hunters.extend(band);
+            // the hunters' task from the commander (P10): the hunt, toward the report or up the road
+            if let (Some(bi), Some(c)) = (band, b.command.as_mut()) {
+                if c.tasks.len() <= bi {
+                    c.tasks.resize(bi + 1, None);
+                }
+                c.tasks[bi] = Some(crate::systems::command::Task::Hunt(wps.last().copied().unwrap_or(at)));
+            }
             for kind in crate::horde::wave_vehicles(play.wave_n, tier, flavour) {
                 fleet.ask(crate::horde::Spawn { kind: kind.into(), at, spread: 12.0, tier, band, wps: wps.clone(), alert: None, hp_k: 1.0, title: None });
             }
@@ -648,8 +655,9 @@ pub fn step(
             println!("rustline campagna: ondata {} di {n} cacciatori, qualità {q}, entra dal bordo a {at:.0} ({:.0} m dal carro), {} punti di passaggio, senza contatto", play.wave_n, at.distance(t.pos), wps.len());
         }
     }
-    // the hunters have found us only once one of their bands has seen us (it used to be said as they came down)
-    if !play.found && play.hunters.iter().any(|&bi| b.bands.get(bi).is_some_and(|band| band.state == BandState::Engaged && band.contact.is_some_and(|c| c.seen))) {
+    // the Horde has found us only once a report on the tank has reached its board (§8.4, P10; it used to be said as
+    // soon as a hunter band saw us)
+    if !play.found && !b.hull_board.is_empty() {
         play.found = true;
         b.say("Radio", "L'Orda ci ha trovati! Muoviti verso l'uscita.");
     }

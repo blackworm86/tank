@@ -6,7 +6,8 @@
 //! of the map's bushes is hidden from an eye that sees him in the open (P4), and the eye over our squad shows that
 //! counter with its arc toward the watcher, while nothing of the unseen band is drawn (P5); and in a fight of its own no
 //! band knows what it never learnt: every contact has its origin (P6); and what a band sees reaches the Horde's board
-//! only by a report, `report_s` later (P7); a band picks the target it can beat (P9).
+//! only by a report, `report_s` later (P7); a band picks the target it can beat (P9); the Horde's commander deploys
+//! its bands on the places the mode's map marks and sends a reserve where a report says a held place is reached (P10).
 
 use std::path::PathBuf;
 
@@ -14,7 +15,7 @@ use bevy::prelude::*;
 use rustline::{
     config::GameConfig,
     content::data::{Content, load},
-    horde::Fleet,
+    horde::{Fleet, command::{places, take_command}},
     presentation::{
         interface::{SeenMen, UiState},
         notice_view::{band_draw, band_seen, mark},
@@ -22,7 +23,8 @@ use rustline::{
     systems::{
         StartPos,
         bushes::Bushes,
-        ai::Why,
+        ai::{Contact, Why},
+        command::Task,
         combat::{Battle, Rules, TargetId, seen_by_player, sees_into},
         fog::Eye,
         hull::HullPick,
@@ -65,6 +67,8 @@ struct World {
     inf: Infantry,
     b: Battle,
     band: usize,
+    map: VoxelMap,
+    exit: Vec2,
 }
 
 /// The tank at the map's start, our squads behind it, the mission's raiders (as `start_mission` makes them), the
@@ -86,8 +90,8 @@ fn game() -> World {
     let (cfg, _) = shipped();
     let pick = MapPick::from_ids(Some("forest"), Some("villages"), Some("river"), Some("open"), None).expect("the sector's pick");
     let (map, land) = generate_map_with(&cfg, SEED, &pick).expect("the sector's map generates");
-    let (tank, inf, b, _) = on_map(&cfg, &map, &land);
-    World { cfg, land, tank, inf, b, band: 0 }
+    let (tank, inf, b, m) = on_map(&cfg, &map, &land);
+    World { cfg, land, tank, inf, b, band: 0, map, exit: m.exit }
 }
 
 /// The sandbox (`--sandbox`): its own map, the mission as the game starts it, then the range put down by the sandbox's
@@ -119,10 +123,12 @@ fn sandbox() -> World {
     let mut b = w.remove_resource::<Battle>().expect("the fight");
     let inf = w.remove_resource::<Infantry>().expect("the squads");
     let land = w.remove_resource::<MapLand>().expect("the land");
+    let map = w.remove_resource::<VoxelMap>().expect("the map");
+    let exit = w.resource::<mission::Mission>().exit;
     assert!(b.bands.len() > before, "the range put down: {} bands, {before} before", b.bands.len());
     // F5: the enemies act
     b.raiders_still = false;
-    World { cfg, land, tank, inf, b, band: before }
+    World { cfg, land, tank, inf, b, band: before, map, exit }
 }
 
 /// The stages of modules (`--moduli`, the title's «Sviluppo: mappe»).
@@ -131,8 +137,8 @@ fn modules() -> World {
     let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
     let mc: ModCfg = toml::from_str(&std::fs::read_to_string(root.join("config/modules.toml")).expect("modules.toml")).expect("modules.toml parses");
     let (map, land) = modular::build(&cfg, &mc, SEED, &mut |_| {}).expect("the stage generates");
-    let (tank, inf, b, _) = on_map(&cfg, &map, &land);
-    World { cfg, land, tank, inf, b, band: 0 }
+    let (tank, inf, b, m) = on_map(&cfg, &map, &land);
+    World { cfg, land, tank, inf, b, band: 0, map, exit: m.exit }
 }
 
 /// A spot on open ground where a raider sees `PROBE_M` ahead and behind him: the spot and the way he faces.
@@ -411,36 +417,85 @@ fn focus(w: &mut World) {
     }
 }
 
-#[test]
-fn the_game_s_sectors_apply_the_cones_the_counter_the_bushes_the_eye_what_the_bands_know_their_reports_and_targets() {
-    let mut w = game();
-    bushes_hide(&mut w);
-    let mut w = game();
-    cones_and_counter(&mut w);
-    let mut w = game();
-    origins(&mut w);
-    let mut w = game();
-    reports(&mut w);
-    let mut w = game();
-    focus(&mut w);
+/// P10 in this mode: a level 5 commander takes the mode's bands on the places its map marks (each band a task, its radio
+/// post on one of them); a report within `break_m` of a place held sends a reserve to it, by radio, voice or runner.
+fn commander(w: &mut World) {
+    let r = rules(&w.cfg);
+    let start = w.tank.pos;
+    let marked = places(&w.cfg, &w.land, &w.map, &w.inf.nav, start, w.exit);
+    let kinds: std::collections::BTreeSet<String> = marked.iter().map(|p| format!("{:?}", p.kind)).collect();
+    println!("luoghi: {} {kinds:?}", marked.len());
+    assert!(marked.len() >= 3, "the map's places: {}", marked.len());
+    for q in w.inf.squads.iter_mut().filter(|q| q.side == Side::Player) {
+        q.posture = Posture::Hold;
+    }
+    // a sector's Horde has more bands than its mission's (its camps and outposts, `sector::setup`): four at least,
+    // the others down on the marked places
+    for p in marked.iter().map(|p| p.at).cycle().take(4usize.saturating_sub(w.b.bands.len())) {
+        let s = w.inf.spawn_band(&w.map, &w.cfg.infantry, &w.cfg.role, &w.cfg.pathing, p, &w.cfg.enemy.role, 4, w.cfg.enemy.hp, Side::Raider).expect("a band down");
+        w.b.add_band(&w.cfg.ai, s, 4, 3, vec![p]);
+    }
+    w.b.set_level(&w.cfg.ai, &w.inf, 5);
+    // Act: the deployment
+    let post = take_command(&w.cfg, &mut w.b, &mut w.inf, marked, start, w.exit);
+    // Assert
+    assert!(post.is_some(), "the radio post on a place");
+    let c = w.b.command.as_ref().expect("the commander");
+    let alive = |b: usize| w.inf.squads[w.b.bands[b].squad].soldiers.iter().any(|m| m.alive());
+    for b in (0..w.b.bands.len()).filter(|&b| alive(b)) {
+        assert!(c.tasks[b].is_some(), "band {b} deployed with no task");
+    }
+    let held = c.tasks.iter().flatten().find(|t| t.holds()).and_then(|t| t.place()).expect("a place held");
+    assert!(c.tasks.iter().flatten().any(|t| matches!(t, Task::Reserve(_))), "a reserve kept: {:?}", c.tasks);
+    let at = c.places[held].at;
+    // Act: a report beside the held place
+    w.b.step(&r, &mut w.inf, &w.tank, None, DT);
+    let t = w.b.t;
+    w.b.board.push(Contact { at: at + Vec2::new(5.0, 0.0), err_m: 0.0, t, seen: true, why: Why::Seen });
+    let mut sent = false;
+    for _ in 0..60 * 10 {
+        w.b.step(&r, &mut w.inf, &w.tank, None, DT);
+        let c = w.b.command.as_ref().expect("the commander");
+        sent |= c.orders.iter().any(|o| o.task == Task::Reinforce(held)) || c.tasks.contains(&Some(Task::Reinforce(held)));
+    }
+    // Assert
+    assert!(sent, "a reserve sent to the place held: {:?}", w.b.command.as_ref().map(|c| &c.tasks));
 }
 
 #[test]
-fn the_sandbox_applies_the_cones_the_counter_the_bushes_the_eye_what_the_bands_know_their_reports_and_targets() {
-    let mut w = sandbox();
+fn the_game_s_sectors_apply_the_cones_the_counter_the_bushes_the_eye_what_the_bands_know_their_reports_targets_and_commander() {
+    let mut w = game();
     bushes_hide(&mut w);
-    let mut w = sandbox();
+    let mut w = game();
     cones_and_counter(&mut w);
-    let mut w = sandbox();
+    let mut w = game();
     origins(&mut w);
-    let mut w = sandbox();
+    let mut w = game();
     reports(&mut w);
-    let mut w = sandbox();
+    let mut w = game();
     focus(&mut w);
+    let mut w = game();
+    commander(&mut w);
 }
 
 #[test]
-fn the_module_stages_apply_the_cones_the_counter_the_bushes_the_eye_what_the_bands_know_their_reports_and_targets() {
+fn the_sandbox_applies_the_cones_the_counter_the_bushes_the_eye_what_the_bands_know_their_reports_targets_and_commander() {
+    let mut w = sandbox();
+    bushes_hide(&mut w);
+    let mut w = sandbox();
+    cones_and_counter(&mut w);
+    let mut w = sandbox();
+    origins(&mut w);
+    let mut w = sandbox();
+    reports(&mut w);
+    let mut w = sandbox();
+    focus(&mut w);
+    let mut w = sandbox();
+    commander(&mut w);
+}
+
+#[test]
+fn the_module_stages_apply_the_cones_the_counter_the_bushes_the_eye_what_the_bands_know_their_reports_targets_and_commander() {
     let mut w = modules();
     bushes_hide(&mut w);
     let mut w = modules();
@@ -451,4 +506,6 @@ fn the_module_stages_apply_the_cones_the_counter_the_bushes_the_eye_what_the_ban
     reports(&mut w);
     let mut w = modules();
     focus(&mut w);
+    let mut w = modules();
+    commander(&mut w);
 }
