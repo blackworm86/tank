@@ -1066,3 +1066,49 @@ Cose uscite fuori dall'elenco dei passi, annotate e non fatte (regola del §12).
   - `campaign/sector.rs`, `systems/ai.rs` (`Report::hull`, `Errand::hull`, i nuovi valori del comandante);
   - `presentation/vetrina.rs` e `tests/legibility.rs`, per i nuovi campi;
   - `tests/modes.rs`.
+
+**P8 (2026-12-14)**
+
+- `k_bersaglio` per mestiere c'era già dal P3: `think` riconosce `scout` e `sniper` dal ruolo del soldato. Il P8 lo
+  prova: `tests/recon_roles.rs` misura la velocità vera del contatore, a metà per l'esploratore e a un quarto per il
+  cecchino fermo (tre quarti in movimento).
+- Anche il `hide_k` dell'esploratore c'era già dal P4. Il visore termico, invece, nel codice esiste solo come modulo
+  del carro (`mod_thermal`). L'equipaggiamento del soldato di `design/soldati.md` (binocolo, visore termico) non è
+  ancora costruito. Perciò il P8 lo collega al carro: con il termico, l'equipaggio vede un predone nascosto in un velo
+  fin dove vede (`hide_k` 1, `FogCfg::thermal`). Quando ci sarà l'equipaggiamento del soldato, andrà sull'occhio
+  dell'esploratore.
+- `Eye::by` dice di chi è l'occhio (squadra, uomo). La ricognizione lo usa per distinguere l'esploratore e il cecchino.
+  `combat::field_eyes` sono gli occhi di ripiego quando la nebbia non ne ha dati, ora con il proprietario.
+- La scheda della banda: `Recon::watched` conta i secondi in cui un esploratore vede almeno un uomo vivo della banda;
+  appena nessun esploratore lo vede, il conto riparte. A `ai_scout_watch_s` (3 s, chiave nuova) la scheda si apre e
+  resta aperta per quella battaglia. Il sistema `recon::watch_step` gira in ogni modo dove c'è una battaglia, non solo
+  in campagna.
+- La scheda (`cards::band_card`) dice uomini vivi, armi (il nome del mestiere e quanti), se il radiofonista è vivo e
+  il compito: quello del comandante, se c'è; altrimenti quello del pannello F3, altrimenti lo stato. Si disegna sopra
+  il capo banda quando un uomo della banda è visto. **Segnaposto, da disegnare per il direttore:** il fondo nero a
+  metà trasparenza dei pannelli e le lettere pixel bianche.
+- Il cecchino marca il radiofonista e la staffetta che vede (`Recon::marked`); il marchio resta finché l'uomo vive e
+  si disegna quando l'uomo è visto. **Segnaposto, da disegnare per il direttore:** quattro angoli gialli `#fff23d`
+  attorno all'uomo e un anello giallo sulla minimappa.
+- Il colpo del cecchino: chi è colpito da un cecchino che la banda non ha visto riceve un contatto nuovo,
+  `Why::Bearing`. È solo la direzione, girata a caso fino a `sniper_dir_err_deg`, con il punto a `sniper_quiet_m`
+  lungo di essa e l'errore altrettanto lungo: mai la posizione. Lo stesso per chi sente lo sparo: il cecchino fa un
+  rumore suo, `NoiseKind::Sniper`, udito come il fucile.
+- Oltre `sniper_quiet_m` lo sparo del cecchino non lo rivela: in piano la vista dei predoni (32 m) arriva appena oltre i
+  30 m, ma dall'alto arriva fino a 48 m. Il test lo prova con la banda 10 m più in alto: a 25 m lo sparo lo mostra, a
+  38 m no. Il test fallisce se si toglie la regola.
+- Prova per modo: `scouts` in `tests/modes.rs`. Sul terreno del gioco, della sandbox e delle tappe a moduli: gli
+  esploratori aprono la scheda in 3 s, i cecchini marcano il radiofonista, e un cecchino a 40 m colpisce o è sentito e
+  la banda ha solo la direzione, entro i 20°.
+- Prova `RUSTLINE_P8=<prefisso>` (con `RUSTLINE_NO_TITLE=1`), su una tappa a moduli per bioma. La banda più vicina
+  con due uomini resta ferma, con il secondo uomo radiofonista; la nostra prima squadra, fatta di esploratori, si
+  mette a 14 m con una linea libera. Le foto:
+  - `p8-<bioma>-scheda`: la scheda della banda;
+  - `p8-<bioma>-radiofonista`: gli stessi uomini fatti cecchini, con il radiofonista marcato.
+- Toccati fuori dall'elenco del §12:
+  - `systems/fog.rs` (`Eye::by`, `FogCfg::thermal`) e `presentation/interface.rs`;
+  - `systems/ai.rs` (`Why::Bearing`, `NoiseKind::Sniper`, `bearing_point`, `scout_watch_s`);
+  - `campaign/mod.rs` e `presentation/mod.rs`, per registrare i sistemi;
+  - `presentation/recon_run.rs` (nuovo, la prova);
+  - i dati (`ai.toml`, `rules_map.rs`, `fields.toml`);
+  - `tests/perception.rs`, `tests/knowledge.rs` e `tests/modes.rs`, per il nuovo campo e il nuovo `Why`.

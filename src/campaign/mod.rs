@@ -428,6 +428,8 @@ impl Plugin for CampaignPlugin {
         app.add_systems(Update, sector::auto_keys.after(sector::step).before(crate::presentation::squad_view::squad_input).run_if(resource_exists::<CampaignRun>));
         app.add_systems(Update, sector::auto_escort.after(sector::step).run_if(resource_exists::<CampaignRun>));
         app.add_systems(Update, play_sounds.after(watch_mission).run_if(resource_exists::<CampaignRun>));
+        // P8 (design/percezione-informazione.md): our scouts' watches and our snipers' marks, in every mode's fight
+        app.add_systems(Update, recon::watch_step.run_if(crate::core::battle_runs));
         app.add_systems(PreUpdate, title::state_shot.after(bevy::input::InputSystems).run_if(resource_exists::<CampaignRun>));
         app.add_systems(Update, title::play_shot.run_if(resource_exists::<CampaignRun>));
         app.add_systems(Update, title::scrap_shot.run_if(resource_exists::<CampaignRun>));

@@ -18,7 +18,8 @@ use crate::{
     config::GameConfig,
     systems::{
         ai::SupLevel,
-        combat::{Battle, sees},
+        combat::{Battle, Rules, eye_sees, field_eyes, sees},
+        fog::Eye,
         infantry::{Infantry, OrderKind, Side, ground_y},
         mission::{Mission, Outcome},
         tank::Tank,
@@ -67,13 +68,78 @@ pub struct Recon {
     pub asked: Vec<usize>,
     /// The automatic run's recon test is over (the run waits for it before it ends).
     pub auto_done: bool,
+    /// By band of the fight: how long a scout of ours has watched it without a break, seconds (design/percezione-
+    /// informazione.md §5, P8).
+    pub watch_s: Vec<f32>,
+    /// By band: its card is open, a scout having watched it `scout_watch_s` (men, arms, radio, task).
+    pub cards: Vec<bool>,
+    /// The radio men and runners a sniper of ours has seen, squad and man: marked till they fall (§5, P8).
+    pub marked: Vec<(usize, usize)>,
+    /// The fight the watches and marks belong to ([`Battle::serial`]): a new one starts them again.
+    serial: Option<u64>,
     tick: f32,
+}
+
+/// Each frame of any fight, the game's, the sandbox's, a stage of modules' (design/percezione-informazione.md P8): what
+/// our scouts and snipers learn ([`Recon::watched`]), on the fog's eyes.
+pub fn watch_step(time: Res<Time>, cfg: Res<GameConfig>, mut recon: ResMut<Recon>, battle: Option<Res<Battle>>, inf: Option<Res<Infantry>>, tanks: Query<&Tank>) {
+    let (Some(b), Some(inf), Ok(t)) = (battle, inf, tanks.single()) else { return };
+    if recon.serial != Some(b.serial) {
+        (recon.watch_s, recon.cards, recon.marked, recon.serial) = (Vec::new(), Vec::new(), Vec::new(), Some(b.serial));
+    }
+    let r = Rules { combat: &cfg.combat, enemy: &cfg.enemy, ai: &cfg.ai, inf: &cfg.infantry, roles: &cfg.role, pc: &cfg.pathing, tank: &cfg.tank };
+    recon.watched(&r, &b, &inf, t, b.tank_hp > 0.0, time.delta_secs());
 }
 
 impl Recon {
     /// "Avanti in ricognizione" for squad `s` (`orderRecon`): taken at the next step.
     pub fn start(&mut self, s: usize) {
         self.asked.push(s);
+    }
+
+    /// Whether band `b`'s card is open (P8).
+    pub fn card_open(&self, b: usize) -> bool {
+        self.cards.get(b).copied().unwrap_or(false)
+    }
+
+    /// What our scouts and snipers learn in `dt` seconds (design/percezione-informazione.md §5, P8). A band a scout of
+    /// ours sees (one living man of it, in the scout's eye: [`Battle::eyes`], else [`field_eyes`]) keeps its watch
+    /// going; unseen by any scout, its watch starts again; watched `scout_watch_s`, its card opens and stays open. A
+    /// band's radio man or runner a sniper of ours sees is marked; a mark goes when its man falls.
+    pub fn watched(&mut self, r: &Rules, b: &Battle, inf: &Infantry, tank: &Tank, tank_alive: bool, dt: f32) {
+        let n = b.bands.len();
+        self.watch_s.resize(n, 0.0);
+        self.cards.resize(n, false);
+        let own;
+        let eyes = if b.eyes.is_empty() {
+            own = field_eyes(r, inf, tank, tank_alive);
+            &own[..]
+        } else {
+            &b.eyes[..]
+        };
+        let trade = |e: &Eye| e.by.and_then(|(s, i)| inf.squads.get(s)?.soldiers.get(i)).filter(|m| m.alive()).and_then(|m| r.roles.get(m.role)).map(|d| d.id.as_str());
+        let scouts: Vec<&Eye> = eyes.iter().filter(|e| trade(e) == Some("scout")).collect();
+        let snipers: Vec<&Eye> = eyes.iter().filter(|e| trade(e) == Some("sniper")).collect();
+        let man = |s: usize, i: usize| inf.squads.get(s).and_then(|q| q.soldiers.get(i)).filter(|m| m.alive());
+        let seen_by = |list: &[&Eye], s: usize, i: usize| man(s, i).is_some_and(|m| list.iter().any(|e| eye_sees(r, inf, e, m.pos, m.y, b.hidden(r, inf, s, i))));
+        for (k, band) in b.bands.iter().enumerate() {
+            let s = band.squad;
+            let men = inf.squads.get(s).map_or(0, |q| q.soldiers.len());
+            if (0..men).any(|i| seen_by(&scouts, s, i)) {
+                self.watch_s[k] += dt;
+                if self.watch_s[k] >= r.ai.perception.scout_watch_s - 1e-4 {
+                    self.cards[k] = true;
+                }
+            } else {
+                self.watch_s[k] = 0.0;
+            }
+            for i in band.radio.into_iter().chain(band.runner.as_ref().map(|e| e.man)) {
+                if !self.marked.contains(&(s, i)) && seen_by(&snipers, s, i) {
+                    self.marked.push((s, i));
+                }
+            }
+        }
+        self.marked.retain(|&(s, i)| man(s, i).is_some());
     }
 }
 

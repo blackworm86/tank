@@ -9562,6 +9562,12 @@ min = 0
 max = 1000
 desc = "a sniper is quiet beyond this"
 
+["rules.ai.ai_scout_watch_s"]
+type = "float"
+min = 0
+max = 60
+desc = "a band a scout of ours watches this long without a break shows its card (5, P8)"
+
 ["rules.ai.cmd_radio_share"]
 type = "list"
 desc = "the Horde's commander (8.5), by level 1-5: bands with a radio"

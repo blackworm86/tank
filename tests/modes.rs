@@ -7,16 +7,19 @@
 //! counter with its arc toward the watcher, while nothing of the unseen band is drawn (P5); and in a fight of its own no
 //! band knows what it never learnt: every contact has its origin (P6); and what a band sees reaches the Horde's board
 //! only by a report, `report_s` later (P7); a band picks the target it can beat (P9); the Horde's commander deploys
-//! its bands on the places the mode's map marks and sends a reserve where a report says a held place is reached (P10).
+//! its bands on the places the mode's map marks and sends a reserve where a report says a held place is reached (P10);
+//! a scout watching a band opens its card, a sniper marks its radio man and his shot gives only a direction (P8).
 
 use std::path::PathBuf;
 
 use bevy::prelude::*;
 use rustline::{
+    campaign::recon::Recon,
     config::GameConfig,
     content::data::{Content, load},
     horde::{Fleet, command::{places, take_command}},
     presentation::{
+        cards::band_card,
         interface::{SeenMen, UiState},
         notice_view::{band_draw, band_seen, mark},
     },
@@ -143,6 +146,11 @@ fn modules() -> World {
 
 /// A spot on open ground where a raider sees `PROBE_M` ahead and behind him: the spot and the way he faces.
 fn open_spot(w: &World) -> (Vec2, Vec2) {
+    open_spot_at(w, PROBE_M)
+}
+
+/// A spot on open ground where a raider sees `probe_m` ahead and behind him: the spot and the way he faces.
+fn open_spot_at(w: &World, probe_m: f32) -> (Vec2, Vec2) {
     let nav = &w.inf.nav;
     let eye_m = w.cfg.combat.eye_m;
     let at = |p: Vec2| nav.cell_at(p).filter(|&c| nav.standable(c, &w.cfg.pathing) && nav.veil_at(c) == 0.0);
@@ -155,7 +163,7 @@ fn open_spot(w: &World) -> (Vec2, Vec2) {
             for k in 0..8 {
                 let a = k as f32 * std::f32::consts::FRAC_PI_4;
                 let dir = Vec2::new(a.sin(), a.cos());
-                let (f, bk) = (p + dir * PROBE_M, p - dir * PROBE_M);
+                let (f, bk) = (p + dir * probe_m, p - dir * probe_m);
                 let (Some(cf), Some(cb)) = (at(f), at(bk)) else { continue };
                 if sees_into(nav, head(p, c), head(f, cf)) && sees_into(nav, head(p, c), head(bk, cb)) {
                     return (p, dir);
@@ -315,6 +323,7 @@ fn origins(w: &mut World) {
                 Why::Seen => assert!(band.notice.iter().any(|n| n.m >= 100.0) || (!c.seen && c.err_m > 0.0), "band {bi} sees with no counter at 100: {c:?}"),
                 Why::Heard => assert!(c.err_m > 0.0, "band {bi}: a noise has its error: {c:?}"),
                 Why::Hit => assert!(!c.seen && (c.err_m - p.hit_err_m).abs() < 1e-4, "band {bi}: a hit from the dark: {c:?}"),
+                Why::Bearing => assert!(!c.seen && c.err_m > 0.0, "a sniper's shot: a direction only: {c:?}"),
                 Why::Shout | Why::Order => {}
             }
         }
@@ -462,40 +471,132 @@ fn commander(w: &mut World) {
     assert!(sent, "a reserve sent to the place held: {:?}", w.b.command.as_ref().map(|c| &c.tasks));
 }
 
-#[test]
-fn the_game_s_sectors_apply_the_cones_the_counter_the_bushes_the_eye_what_the_bands_know_their_reports_targets_and_commander() {
-    let mut w = game();
-    bushes_hide(&mut w);
-    let mut w = game();
-    cones_and_counter(&mut w);
-    let mut w = game();
-    origins(&mut w);
-    let mut w = game();
-    reports(&mut w);
-    let mut w = game();
-    focus(&mut w);
-    let mut w = game();
-    commander(&mut w);
+/// P8 in this mode, on its own ground: our squad, all scouts, watching the probed band from `PROBE_M` behind for
+/// `scout_watch_s` opens its card; made snipers, they mark its radio man; then one sniper `SNIPE_M` behind it hits
+/// or is heard, and the band has only his direction, off by up to `sniper_dir_err_deg`, and has not seen him.
+fn scouts(w: &mut World) {
+    const SNIPE_M: f32 = 40.0;
+    let r = rules(&w.cfg);
+    let p = &w.cfg.ai.perception;
+    let s = w.b.bands[w.band].squad;
+    let ours = w.inf.squads.iter().position(|q| q.side == Side::Player).expect("a squad of ours");
+    let role = |id: &str| w.cfg.role.iter().position(|d| d.id == id).expect("the role");
+    let (scout, sniper) = (role("scout"), role("sniper"));
+    // the probe alone: the other raiders and our other squads out of it, the tank too
+    for (k, q) in w.inf.squads.iter_mut().enumerate() {
+        if k != s && k != ours {
+            q.soldiers.iter_mut().for_each(|m| m.hp = 0.0);
+        }
+    }
+    w.b.tank_hp = 0.0;
+    assert!(w.inf.squads[s].soldiers.len() >= 2, "a band of two at least");
+    w.b.bands[w.band].radio = Some(1);
+    let (at, dir) = open_spot_at(w, SNIPE_M);
+    let top = w.inf.nav.cell_at(at).map_or(0.0, |c| w.inf.nav.top_at(c));
+    let heading = dir.x.atan2(dir.y);
+    for (i, m) in w.inf.squads[s].soldiers.iter_mut().enumerate() {
+        (m.pos, m.y, m.heading, m.hp, m.cool) = (at + Vec2::new(dir.y, -dir.x) * (i as f32 * 0.4), top, heading, 1e6, 1e9);
+        m.path.clear();
+    }
+    let men = w.inf.squads[s].soldiers.len();
+    w.inf.squads[ours].posture = Posture::Hold;
+    stand_ours(&mut w.inf, ours, at - dir * PROBE_M);
+    for m in &mut w.inf.squads[ours].soldiers {
+        (m.role, m.hp, m.cool) = (scout, 1e6, 1e9);
+    }
+    // Act: the scouts watch
+    let mut recon = Recon::default();
+    for _ in 0..((p.scout_watch_s + 0.3) / DT) as usize {
+        w.b.step(&r, &mut w.inf, &w.tank, None, DT);
+        recon.watched(&r, &w.b, &w.inf, &w.tank, false, DT);
+    }
+    // Assert: its card
+    assert!(recon.card_open(w.band), "the card after {} s of watching", p.scout_watch_s);
+    let card = band_card(&w.cfg.role, &w.b, &w.inf, w.band);
+    assert_eq!(card.men, men, "{card:?}");
+    assert!(card.radio, "{card:?}");
+    // Act: snipers now, they mark its radio man
+    for m in &mut w.inf.squads[ours].soldiers {
+        m.role = sniper;
+    }
+    let mut recon = Recon::default();
+    for _ in 0..10 {
+        w.b.step(&r, &mut w.inf, &w.tank, None, DT);
+        recon.watched(&r, &w.b, &w.inf, &w.tank, false, DT);
+    }
+    assert!(recon.marked.contains(&(s, 1)), "the radio man marked: {:?}", recon.marked);
+    // Act: one sniper far behind it fires till he hits; the others out of it
+    for (i, m) in w.inf.squads[ours].soldiers.iter_mut().enumerate() {
+        if i > 0 {
+            m.hp = 0.0;
+        }
+    }
+    let far = at - dir * SNIPE_M;
+    let far_y = w.inf.nav.cell_at(far).map_or(0.0, |c| w.inf.nav.top_at(c));
+    {
+        let m = &mut w.inf.squads[ours].soldiers[0];
+        (m.pos, m.y, m.cool) = (far, far_y, 0.0);
+        m.path.clear();
+    }
+    w.inf.squads[ours].posture = Posture::Free;
+    w.b.bands[w.band].contact = None;
+    let mut hit = false;
+    for _ in 0..60 * 20 {
+        w.b.step(&r, &mut w.inf, &w.tank, None, DT);
+        if w.inf.squads[s].soldiers.iter().any(|m| m.hp < 1e6) {
+            hit = true;
+            break;
+        }
+    }
+    // Assert
+    assert!(hit, "the sniper hit one of them");
+    let c = w.b.bands[w.band].contact.expect("a contact from the shot");
+    assert_eq!(c.why, Why::Bearing, "{c:?}");
+    assert!(!c.seen, "{c:?}");
+    let off = w.inf.squads[s].soldiers.iter().map(|m| (far - m.pos).angle_to(c.at - m.pos).abs().to_degrees()).fold(f32::INFINITY, f32::min);
+    assert!(off <= p.sniper_dir_err_deg + 0.01, "the direction off by {off:.1} degrees");
+    assert!(w.b.notice_m(w.band, TargetId::Squad(ours)) < 100.0, "the band has not seen him");
+    println!("cecchino: direzione sbagliata di {off:.1} gradi, scheda {card:?}");
 }
 
 #[test]
-fn the_sandbox_applies_the_cones_the_counter_the_bushes_the_eye_what_the_bands_know_their_reports_targets_and_commander() {
-    let mut w = sandbox();
+fn the_game_s_sectors_apply_the_cones_the_counter_the_bushes_the_eye_what_the_bands_know_their_reports_targets_commander_and_scouts() {
+    let mut w = game();
     bushes_hide(&mut w);
-    let mut w = sandbox();
+    let mut w = game();
     cones_and_counter(&mut w);
-    let mut w = sandbox();
+    let mut w = game();
     origins(&mut w);
-    let mut w = sandbox();
+    let mut w = game();
     reports(&mut w);
-    let mut w = sandbox();
+    let mut w = game();
     focus(&mut w);
-    let mut w = sandbox();
+    let mut w = game();
     commander(&mut w);
+    let mut w = game();
+    scouts(&mut w);
 }
 
 #[test]
-fn the_module_stages_apply_the_cones_the_counter_the_bushes_the_eye_what_the_bands_know_their_reports_targets_and_commander() {
+fn the_sandbox_applies_the_cones_the_counter_the_bushes_the_eye_what_the_bands_know_their_reports_targets_commander_and_scouts() {
+    let mut w = sandbox();
+    bushes_hide(&mut w);
+    let mut w = sandbox();
+    cones_and_counter(&mut w);
+    let mut w = sandbox();
+    origins(&mut w);
+    let mut w = sandbox();
+    reports(&mut w);
+    let mut w = sandbox();
+    focus(&mut w);
+    let mut w = sandbox();
+    commander(&mut w);
+    let mut w = sandbox();
+    scouts(&mut w);
+}
+
+#[test]
+fn the_module_stages_apply_the_cones_the_counter_the_bushes_the_eye_what_the_bands_know_their_reports_targets_commander_and_scouts() {
     let mut w = modules();
     bushes_hide(&mut w);
     let mut w = modules();
@@ -508,4 +609,6 @@ fn the_module_stages_apply_the_cones_the_counter_the_bushes_the_eye_what_the_ban
     focus(&mut w);
     let mut w = modules();
     commander(&mut w);
+    let mut w = modules();
+    scouts(&mut w);
 }

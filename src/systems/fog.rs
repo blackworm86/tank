@@ -32,6 +32,9 @@ pub struct FogCfg {
     pub tank_eye_h: f32,
     /// Seconds between two looks (js/systems/unitstep.js: 0.2).
     pub every_s: f32,
+    /// The tank bears the thermal sight (`mod_thermal`): its crew sees a raider hidden in a veil as far as any
+    /// (design/percezione-informazione.md §2.3, P8).
+    pub thermal: bool,
 }
 
 /// One pair of eyes: where, how high, how far, and the cone it looks in (design/percezione-informazione.md §2.1): the
@@ -51,12 +54,15 @@ pub struct Eye {
     /// A raider hidden in a veil (still and silent, [`crate::systems::ai::hidden`]) shows to it only within this share
     /// of its reach (design/percezione-informazione.md §2.3: `hide_see_k`, a scout's `hide_see_scout_k`; 1 none).
     pub hide_k: f32,
+    /// Whose eye it is, squad and man: one of our men's (a scout's watch, a sniper's marks: design/percezione-
+    /// informazione.md §5, P8); `None` the tank's or a vehicle's.
+    pub by: Option<(usize, usize)>,
 }
 
 impl Eye {
     /// An eye that looks all round: the tank's crew, a vehicle's; a hidden man's reach not cut (`hide_k` 1: set it).
     pub fn all_round(pos: Vec2, y: f32, r: f32) -> Self {
-        Self { pos, y, r, face: 0.0, arc: std::f32::consts::TAU, hide_k: 1.0 }
+        Self { pos, y, r, face: 0.0, arc: std::f32::consts::TAU, hide_k: 1.0, by: None }
     }
 
     /// Whether a man at `p` with his head at `y`, `hidden` or not, is within its reach and its cone (design/

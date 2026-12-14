@@ -500,6 +500,7 @@ pub fn fog_cfg(content: &Content, cat: Option<&Catalog>, lo: Option<&Loadout>) -
         eye_h: n("tactics", "eye_h", 1.5),
         tank_eye_h: 2.4,
         every_s: 0.2,
+        thermal: lo.is_some_and(|l| l.mod_on("thermal")),
     }
 }
 
@@ -543,12 +544,14 @@ pub fn our_cones(cfg: &GameConfig, inf: &Infantry, battle: Option<&crate::system
 /// The eyes: the tank's, and those of our men the tank hears (`heardAt`: scouts and snipers always, the others inside
 /// the radio ring), each as far as it sees (`sightOf`), our men each in his cone of `cones` ([`our_cones`]), the tank
 /// all round; each sees a raider hidden in a veil only within its `hide_k` of its reach (design/percezione-
-/// informazione.md §2.3: a scout's `hide_see_scout_k`, everyone else's `hide_see_k`).
+/// informazione.md §2.3: a scout's `hide_see_scout_k`, everyone else's `hide_see_k`; the tank's crew with the thermal
+/// sight, `fc.thermal`, as far as it sees, P8). Each of our men's eyes knows whose it is (`Eye::by`).
 pub fn fog_eyes(cfg: &GameConfig, fc: &FogCfg, inf: &Infantry, tank: Option<&Tank>, cones: &[Vec<(f32, f32)>]) -> Vec<Eye> {
     let p = &cfg.ai.perception;
     let mut eyes = Vec::new();
     if let Some(t) = tank {
-        eyes.push(Eye { hide_k: p.hide_see_k, ..Eye::all_round(t.pos, t.y + fc.tank_eye_h, fc.tank_sight) });
+        let hide_k = if fc.thermal { 1.0 } else { p.hide_see_k };
+        eyes.push(Eye { hide_k, ..Eye::all_round(t.pos, t.y + fc.tank_eye_h, fc.tank_sight) });
     }
     // the radio operators linked to the tank stretch its ring (js `relays`, `heardAt`)
     let links = tank.map(|t| crate::systems::jobs::relays(&crate::systems::jobs::radio_ops(cfg, inf), t.pos, cfg.infantry.radio_range_m, fc.radio_op_range)).unwrap_or_default();
@@ -563,7 +566,7 @@ pub fn fog_eyes(cfg: &GameConfig, fc: &FogCfg, inf: &Infantry, tank: Option<&Tan
                     _ => (fc.sight, p.hide_see_k),
                 };
                 let (face, arc) = cones.get(si).and_then(|c| c.get(mi)).copied().unwrap_or((0.0, std::f32::consts::TAU));
-                eyes.push(Eye { pos: m.pos, y: m.y + fc.eye_h, r, face, arc, hide_k });
+                eyes.push(Eye { pos: m.pos, y: m.y + fc.eye_h, r, face, arc, hide_k, by: Some((si, mi)) });
             }
         }
     }

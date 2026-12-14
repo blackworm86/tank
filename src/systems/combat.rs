@@ -717,24 +717,39 @@ pub struct Battle {
 /// at a raider's sight.
 #[allow(clippy::too_many_arguments)]
 pub fn seen_by_player(r: &Rules, inf: &Infantry, tank: &Tank, tank_alive: bool, eyes: &[Eye], pos: Vec2, y: f32, hidden: bool) -> bool {
-    let head = y + MAN_HEAD_M;
-    let p = &r.ai.perception;
     let all_round;
     let eyes = if eyes.is_empty() {
-        let mut v: Vec<Eye> = Vec::new();
-        for m in inf.squads.iter().filter(|q| q.side == Side::Player).flat_map(|q| q.soldiers.iter()).filter(|m| m.on_field()) {
-            let scout = r.roles.get(m.role).is_some_and(|d| d.id == "scout");
-            v.push(Eye { hide_k: if scout { p.hide_see_scout_k } else { p.hide_see_k }, ..Eye::all_round(m.pos, m.y + r.combat.eye_m, r.ai.sight_m) });
-        }
-        if tank_alive {
-            v.push(Eye { hide_k: p.hide_see_k, ..Eye::all_round(tank.pos, tank.y + r.combat.tank_mid_m, r.ai.sight_m) });
-        }
-        all_round = v;
+        all_round = field_eyes(r, inf, tank, tank_alive);
         &all_round[..]
     } else {
         eyes
     };
-    eyes.iter().any(|e| e.reaches(pos, head, hidden, p.touch_m, r.combat.high_sight_per_m, r.combat.high_sight_max) && sees_into(&inf.nav, Vec3::new(e.pos.x, e.y, e.pos.y), Vec3::new(pos.x, head, pos.y)))
+    eyes.iter().any(|e| eye_sees(r, inf, e, pos, y, hidden))
+}
+
+/// Our eyes when the fog has given none (before its first look, or a fight without one): our men on the field and the
+/// tank, each all round at a raider's sight, a scout's seeing a hidden man farther (`hide_see_scout_k`); each of our
+/// men's knows whose it is (`Eye::by`).
+pub fn field_eyes(r: &Rules, inf: &Infantry, tank: &Tank, tank_alive: bool) -> Vec<Eye> {
+    let p = &r.ai.perception;
+    let mut v: Vec<Eye> = Vec::new();
+    for (s, q) in inf.squads.iter().enumerate().filter(|(_, q)| q.side == Side::Player) {
+        for (i, m) in q.soldiers.iter().enumerate().filter(|(_, m)| m.on_field()) {
+            let scout = r.roles.get(m.role).is_some_and(|d| d.id == "scout");
+            v.push(Eye { hide_k: if scout { p.hide_see_scout_k } else { p.hide_see_k }, by: Some((s, i)), ..Eye::all_round(m.pos, m.y + r.combat.eye_m, r.ai.sight_m) });
+        }
+    }
+    if tank_alive {
+        v.push(Eye { hide_k: p.hide_see_k, ..Eye::all_round(tank.pos, tank.y + r.combat.tank_mid_m, r.ai.sight_m) });
+    }
+    v
+}
+
+/// Whether eye `e` sees a raider at `pos` standing on `y`, `hidden` in a veil or not: its reach and cone
+/// ([`Eye::reaches`]) and a clear line to his head, the bush he stands in apart.
+pub fn eye_sees(r: &Rules, inf: &Infantry, e: &Eye, pos: Vec2, y: f32, hidden: bool) -> bool {
+    let head = y + MAN_HEAD_M;
+    e.reaches(pos, head, hidden, r.ai.perception.touch_m, r.combat.high_sight_per_m, r.combat.high_sight_max) && sees_into(&inf.nav, Vec3::new(e.pos.x, e.y, e.pos.y), Vec3::new(pos.x, head, pos.y))
 }
 
 /// A man's head over his feet, metres: where an eye looks to see him (the fog's `seen_men` and [`seen_by_player`]).
@@ -1086,6 +1101,15 @@ impl Battle {
     fn scatter(&mut self, err_m: f32) -> Vec2 {
         let (a, k) = (self.roll() * std::f32::consts::TAU, self.roll().sqrt());
         Vec2::new(a.sin(), a.cos()) * err_m * k
+    }
+
+    /// What a man at `from` learns of a sniper's shot fired at `to` (design/percezione-informazione.md §5, P8): the
+    /// direction, turned by up to `sniper_dir_err_deg` either way, and nothing of how far; the guess is set
+    /// `sniper_quiet_m` along it (he is quiet beyond), off by as much. Not seen.
+    fn bearing(&mut self, p: &crate::systems::ai::PerceptionCfg, from: Vec2, to: Vec2) -> Contact {
+        let turn = (self.roll() * 2.0 - 1.0) * p.sniper_dir_err_deg.to_radians();
+        let at = crate::systems::ai::bearing_point(from, to, turn, p.sniper_quiet_m);
+        Contact { at, err_m: p.sniper_quiet_m, t: self.t, seen: false, why: Why::Bearing }
     }
 
     /// Band `b` learns of a foe: a contact seen engages it; a noise or a glimpse makes a band at ease suspicious (and
@@ -1836,9 +1860,14 @@ impl Battle {
                 let near = rep.is_some_and(|m| m.pos.distance(noise.at) <= reach) && self.t - band.heard_t[k] >= HEAR_EVERY_S;
                 if near {
                     self.bands[b].heard_t[k] = self.t;
-                    let at = noise.at + self.scatter(err);
-                    let t = self.t;
-                    self.sense(r.ai, b, Contact { at, err_m: err, t, seen: false, why: Why::Heard });
+                    let c = if noise.kind == NoiseKind::Sniper {
+                        // a sniper's shot: its direction only (§5, P8)
+                        let from = rep.map_or(noise.at, |m| m.pos);
+                        self.bearing(&r.ai.perception, from, noise.at)
+                    } else {
+                        Contact { at: noise.at + self.scatter(err), err_m: err, t: self.t, seen: false, why: Why::Heard }
+                    };
+                    self.sense(r.ai, b, c);
                 }
             }
         }
@@ -2050,7 +2079,9 @@ impl Battle {
             if d > f.reach || !in_view(r.ai, look, gaze, (at - pos) / k) || !sees_into(&inf.nav, eye, f.at) {
                 continue;
             }
-            let rate = if f.fired || d <= r.ai.perception.touch_m {
+            // a sniper's shot shows him only within sniper_quiet_m (§5, P8)
+            let shows = f.fired && (f.kind != TargetKind::Sniper || d <= r.ai.perception.sniper_quiet_m);
+            let rate = if shows || d <= r.ai.perception.touch_m {
                 f32::INFINITY
             } else {
                 let cover = if f.kind == TargetKind::Tank { 0 } else { inf.nav.cell_at(at).map_or(0, |c| inf.nav.cover_at(c, Some((pos - at).normalize_or_zero()), r.pc)) };
@@ -2726,9 +2757,9 @@ impl Battle {
                 // §3.2)
                 self.fired.insert((s, i), self.t);
                 if side == Side::Player {
-                    // the shot is heard (design/percezione-informazione.md §2.4)
+                    // the shot is heard (design/percezione-informazione.md §2.4); a sniper's only as a direction (§5)
                     let at = inf.squads[s].soldiers[i].pos;
-                    self.hear(NoiseKind::Rifle, at);
+                    self.hear(if w.id == "sniper" { NoiseKind::Sniper } else { NoiseKind::Rifle }, at);
                 }
             }
         }
@@ -2915,8 +2946,15 @@ impl Battle {
                             } else {
                                 inf.squads.get(round.by.0).filter(|q| q.side == Side::Player).map(|_| TargetId::Squad(round.by.0))
                             };
+                            // a sniper of ours (§5, P8): only the direction he fired from, off by up to
+                            // sniper_dir_err_deg, never where he is
+                            let sniper = round.by != COAX_BY
+                                && inf.squads.get(round.by.0).filter(|q| q.side == Side::Player).and_then(|q| q.soldiers.get(round.by.1)).and_then(|m| r.roles.get(m.role)).is_some_and(|d| d.id == "sniper");
+                            let me = inf.squads[s].soldiers.get(i).map_or(end.xz(), |m| m.pos);
                             let c = if shooter.is_some_and(|w| self.notice_m(b, w) >= 100.0) {
                                 Contact { at: round.from.xz(), err_m: 0.0, t, seen: true, why: Why::Seen }
+                            } else if sniper {
+                                self.bearing(&r.ai.perception, me, round.from.xz())
                             } else {
                                 let e = r.ai.perception.hit_err_m;
                                 Contact { at: round.from.xz() + self.scatter(e), err_m: e, t, seen: false, why: Why::Hit }
