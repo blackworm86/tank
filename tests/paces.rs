@@ -116,10 +116,12 @@ fn a_running_squad_is_heard_at_25_m_and_a_crawling_one_at_2() {
     // Arrange: the shipped ranges, one by pace.
     let cfg = shipped_config();
     assert_eq!(cfg.ai.perception.hear_steps_m, [25.0, 12.0, 6.0, 2.0]);
-    // Act, assert: at the edge of its range a band stirs, a metre past it does not.
+    // Act, assert: at the edge of its range a band stirs, a metre past it does not; never nearer than just outside
+    // touch_m, where a man is seen whatever the cone (design/percezione-informazione.md §2.1: the Crawl's 3 m would be).
     for (pace, reach) in [(Pace::Run, 25.0), (Pace::Walk, 12.0), (Pace::Slow, 6.0), (Pace::Crawl, 2.0)] {
         assert_ne!(state_when_heard(pace, reach - 0.5), BandState::Calm, "{pace:?} heard within {reach} m");
-        assert_eq!(state_when_heard(pace, reach + 1.0), BandState::Calm, "{pace:?} not heard past {reach} m");
+        let past = (reach + 1.0).max(cfg.ai.perception.touch_m + 0.5);
+        assert_eq!(state_when_heard(pace, past), BandState::Calm, "{pace:?} not heard at {past} m");
     }
 }
 

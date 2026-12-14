@@ -2,8 +2,8 @@
 //! contacts it knows and how sure it is of them, how long it remembers a foe it lost, how far it follows one. The
 //! rules here are pure; `combat.rs` runs them for each band.
 //!
-//! - **Sight** (§4.2): `sight_m` whatever the rifle's range; a band at ease looks in a cone of `fov_deg` ahead of each
-//!   man, a band fighting or searching all round (D2). A quiet foe (the tank at the infantry's pace, a man crouched and
+//! - **Sight** (§4.2): `sight_m` whatever the rifle's range, each man in the cone of his band's state (design/
+//!   percezione-informazione.md §2.1: [`Look`], [`fov`], [`gaze`]), anyone within `touch_m` all round. A quiet foe (the tank at the infantry's pace, a man crouched and
 //!   still) is noticed only within `notice_k` of the sight: beyond it he makes the band suspicious, not engaged.
 //! - **Hearing**: the gun, the coax and a fast engine carry `hear_*_m`; what is heard is a point off by up to
 //!   `hear_*_err_m` — a suspicion, never a contact.
@@ -39,8 +39,6 @@ pub struct LeashCfg {
 pub struct AiCfg {
     /// How far a raider sees, metres, not cut by his weapon's range.
     pub sight_m: f32,
-    /// The cone a band at ease looks in, degrees (all round once it fights or searches).
-    pub fov_deg: f32,
     /// A quiet foe is noticed within this share of the sight; beyond it, only suspected.
     pub notice_k: f32,
     /// The gun is heard this far, metres, at a point off by up to `hear_gun_err_m`.
@@ -132,6 +130,8 @@ pub struct PerceptionCfg {
     pub hide_see_scout_k: f32,
     /// A veil hides only from this many seconds of keeping still.
     pub hide_still_s: f32,
+    /// One of our men is at rest when his squad has not fired nor been hit for this many seconds; else he fights (§2.1).
+    pub fight_s: f32,
     /// A rifle shot is heard this far, at a point off by up to `hear_rifle_err_m`, metres (§2.4).
     pub hear_rifle_m: f32,
     /// See `hear_rifle_m`.
@@ -501,13 +501,6 @@ pub enum BandState {
     Retreating,
 }
 
-impl BandState {
-    /// Whether its men look all round (fighting or searching) rather than in the cone ahead.
-    pub fn all_round(self) -> bool {
-        matches!(self, Self::Engaged | Self::Searching | Self::Retreating)
-    }
-}
-
 /// Where a band belongs, which sets its leash.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Post {
@@ -606,29 +599,99 @@ impl AiCfg {
     }
 }
 
-/// Whether a man facing `heading` (radians, 0 is +z, as `Soldier::heading`) has a foe `off` metres away within his
-/// sight: within `sight_m`, and inside his cone unless his band looks all round. The line of sight is the caller's.
+/// How a man looks about (design/percezione-informazione.md §2.1): the state of his band, or of himself for our men,
+/// sets the width of his cone and where it points ([`fov`], [`gaze`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Look {
+    /// On the move with no contact: 120 degrees along his way.
+    March,
+    /// Still, at rest or at his post, no contact: 120 degrees that turn all round in `scan_rest_s`.
+    Rest,
+    /// Suspicious or searching: 180 degrees, the head swinging ±`scan_search_deg` toward the point suspected.
+    Search,
+    /// Fighting: 180 degrees toward the band's contact, or his target.
+    Fight,
+    /// Falling back: 120 degrees along his way.
+    Retreat,
+    /// Waiting in ambush: 180 degrees toward the chokepoint it watches (his heading, set to `AmbushPost::face`).
+    Ambush,
+}
+
+/// The look of a raider of a band in `state` at `post`, `moving` or not (§2.1).
+///
+/// ```
+/// use rustline::systems::ai::{BandState, Look, Post, look_of};
+/// assert_eq!(look_of(BandState::Calm, Post::Patrol, true), Look::March);
+/// assert_eq!(look_of(BandState::Calm, Post::Camp, false), Look::Rest);
+/// assert_eq!(look_of(BandState::Calm, Post::Ambush, false), Look::Ambush);
+/// assert_eq!(look_of(BandState::Engaged, Post::Ambush, false), Look::Fight);
+/// ```
+pub fn look_of(state: BandState, post: Post, moving: bool) -> Look {
+    match state {
+        BandState::Calm if post == Post::Ambush => Look::Ambush,
+        BandState::Calm if moving => Look::March,
+        BandState::Calm => Look::Rest,
+        BandState::Suspicious | BandState::Searching => Look::Search,
+        BandState::Engaged => Look::Fight,
+        BandState::Retreating => Look::Retreat,
+    }
+}
+
+/// The width of a man's cone for `look`, radians (`[ai.perception] fov_*`).
+pub fn fov(cfg: &AiCfg, look: Look) -> f32 {
+    let p = &cfg.perception;
+    match look {
+        Look::March => p.fov_march,
+        Look::Rest => p.fov_rest,
+        Look::Search => p.fov_search,
+        Look::Fight => p.fov_fight,
+        Look::Retreat => p.fov_retreat,
+        Look::Ambush => p.fov_ambush,
+    }
+    .to_radians()
+}
+
+/// Where a man's cone points, radians (0 is +z, as `Soldier::heading`): along `heading` marching, falling back and in
+/// ambush; toward `toward` (an offset from him) fighting, or `heading` with nothing to look at; searching, swinging
+/// ±`scan_search_deg` about `toward` every `scan_search_s`; at rest a full turn every `scan_rest_s`. `t` is the
+/// fight's clock and `phase` the man's share of a turn (his index over his squad's men), so two men at rest never look
+/// the same way.
+pub fn gaze(cfg: &AiCfg, look: Look, heading: f32, toward: Option<Vec2>, t: f32, phase: f32) -> f32 {
+    let p = &cfg.perception;
+    let at = toward.filter(|v| v.length_squared() > 1e-6).map_or(heading, |v| v.x.atan2(v.y));
+    let tau = std::f32::consts::TAU;
+    match look {
+        Look::March | Look::Retreat | Look::Ambush => heading,
+        Look::Fight => at,
+        Look::Search => at + p.scan_search_deg.to_radians() * (tau * (t / p.scan_search_s.max(1e-3) + phase)).sin(),
+        Look::Rest => heading + tau * (t / p.scan_rest_s.max(1e-3) + phase).fract(),
+    }
+}
+
+/// Whether a man whose cone is `look`'s and points at `gaze` (radians, 0 is +z) has a foe `off` metres away within his
+/// sight: within `sight_m`, and inside his cone or within `touch_m` (§2.1). The line of sight is the caller's.
 ///
 /// ```
 /// use bevy::math::Vec2;
-/// use rustline::systems::ai::{BandState, in_view};
+/// use rustline::systems::ai::{Look, in_view};
 /// let path = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("config/game.toml");
-/// let cfg = rustline::config::GameConfig::load(&path).unwrap().ai; // sight 32 m, a cone of 140 degrees
-/// assert!(in_view(&cfg, BandState::Calm, 0.0, Vec2::new(0.0, 32.0)));
-/// assert!(!in_view(&cfg, BandState::Calm, 0.0, Vec2::new(0.0, 33.0)), "beyond the sight");
-/// assert!(!in_view(&cfg, BandState::Calm, 0.0, Vec2::new(0.0, -10.0)), "behind him, at ease");
-/// assert!(in_view(&cfg, BandState::Engaged, 0.0, Vec2::new(0.0, -10.0)), "fighting he looks all round");
+/// let cfg = rustline::config::GameConfig::load(&path).unwrap().ai; // sight 32 m, touch 4 m
+/// assert!(in_view(&cfg, Look::March, 0.0, Vec2::new(0.0, 32.0)));
+/// assert!(!in_view(&cfg, Look::March, 0.0, Vec2::new(0.0, 33.0)), "beyond the sight");
+/// assert!(!in_view(&cfg, Look::March, 0.0, Vec2::new(0.0, -10.0)), "behind him");
+/// assert!(in_view(&cfg, Look::March, 0.0, Vec2::new(0.0, -3.0)), "within touch");
+/// assert!(in_view(&cfg, Look::Fight, std::f32::consts::PI, Vec2::new(0.0, -10.0)), "fighting toward his back");
 /// ```
-pub fn in_view(cfg: &AiCfg, state: BandState, heading: f32, off: Vec2) -> bool {
+pub fn in_view(cfg: &AiCfg, look: Look, gaze: f32, off: Vec2) -> bool {
     let d = off.length();
     if d > cfg.sight_m {
         return false;
     }
-    if state.all_round() || d < 1e-3 {
+    if d <= cfg.perception.touch_m || d < 1e-3 {
         return true;
     }
-    let ahead = Vec2::new(heading.sin(), heading.cos());
-    off.dot(ahead) / d >= (cfg.fov_deg.to_radians() * 0.5).cos()
+    let ahead = Vec2::new(gaze.sin(), gaze.cos());
+    off.dot(ahead) / d >= (fov(cfg, look) * 0.5).cos() - 1e-6
 }
 
 /// Whether a foe in view `d` metres away is noticed (a contact) or only glimpsed (a suspicion): a quiet one only within
@@ -792,9 +855,9 @@ mod tests {
     fn a_band_notices_at_its_sight_and_not_a_metre_beyond_whatever_its_rifles_reach() {
         let c = cfg();
         assert_eq!(c.sight_m, 32.0, "design §4.2");
-        for state in [BandState::Calm, BandState::Engaged] {
-            assert!(in_view(&c, state, 0.0, Vec2::new(0.0, 32.0)) && noticed(&c, 32.0, false));
-            assert!(!in_view(&c, state, 0.0, Vec2::new(0.0, 33.0)));
+        for look in [Look::March, Look::Rest, Look::Fight] {
+            assert!(in_view(&c, look, 0.0, Vec2::new(0.0, 32.0)) && noticed(&c, 32.0, false));
+            assert!(!in_view(&c, look, 0.0, Vec2::new(0.0, 33.0)));
         }
     }
 
@@ -808,14 +871,14 @@ mod tests {
     }
 
     #[test]
-    fn the_cone_at_ease_is_fov_wide() {
+    fn each_cone_is_its_fov_wide() {
         let c = cfg();
-        let half = (c.fov_deg * 0.5).to_radians();
         let at = |a: f32| Vec2::new(a.sin(), a.cos()) * 10.0;
-        assert!(in_view(&c, BandState::Calm, 0.0, at(half - 0.02)));
-        assert!(!in_view(&c, BandState::Calm, 0.0, at(half + 0.02)));
-        assert!(!in_view(&c, BandState::Suspicious, 0.0, at(half + 0.02)));
-        assert!(in_view(&c, BandState::Searching, 0.0, at(half + 0.02)));
+        for look in [Look::March, Look::Rest, Look::Search, Look::Fight, Look::Retreat, Look::Ambush] {
+            let half = fov(&c, look) * 0.5;
+            assert!(in_view(&c, look, 0.0, at(half - 0.02)), "{look:?}");
+            assert!(!in_view(&c, look, 0.0, at(half + 0.02)), "{look:?}");
+        }
     }
 
     #[test]

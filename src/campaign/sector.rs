@@ -1442,7 +1442,7 @@ pub fn auto_ambush(
         men.iter().map(|m| m.distance(t.pos)).fold(f32::INFINITY, f32::min)
     );
     // st.3: the half-second it sprang, once the tank came close
-    if st.3 == 0 && st.2 > 6 && band.state.all_round() {
+    if st.3 == 0 && st.2 > 6 && matches!(band.state, crate::systems::ai::BandState::Engaged | crate::systems::ai::BandState::Searching | crate::systems::ai::BandState::Retreating) {
         st.3 = st.2;
         println!("rustline campagna: prova imboscata, scattata dopo {:.1} s col carro vicino", (st.2 - 6) as f32 * 0.5);
     }

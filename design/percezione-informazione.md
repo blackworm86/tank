@@ -751,3 +751,23 @@ Cose uscite fuori dall'elenco dei passi, annotate e non fatte (regola del §12).
 - Rumori: un uomo in marcia emette `Steps(andatura)` quattro volte al secondo e ogni colpo di fucile emette `Rifle`.
   Ogni banda li sente con la sua portata (`ai.perception.hear_steps_m`, `hear_rifle_m`) e diventa sospettosa: da
   tarare giocando, perché ora una squadra che corre a 25 m dietro una banda la mette in allarme.
+
+**P1 (2026-12-14)**
+
+- Nuova chiave `ai_fight_s` (5 s, `ai.perception.fight_s`): il §2.1 dice che un nostro uomo fermo passa al riposo
+  «senza fuoco né colpi da 5 s», ma il §9 non aveva la chiave. `ai_fov_deg` e `AiCfg::fov_deg` sono tolti (dati,
+  schema, `LINKS`); `ai_notice_k` e `foe_ambush_seen` restano fino a P3 e P4.
+- Lo sguardo dell'imboscata è l'intestazione dei suoi uomini, che `campaign/sector.rs` volta già verso la strettoia
+  (`p.face`): nessun campo nuovo nella banda.
+- Via la riga `lookout`: un'imboscata non vede più a 360° un nostro uomo silenzioso. Guarda la strettoia; alle
+  spalle vede solo entro `touch_m` (4 m) o lo sente.
+- Una banda **a riposo** ora vede alle spalle entro una scansione (20 s): il test di `tests/ai.rs:107` è riscritto così.
+  Una banda di pattuglia **in marcia** guarda solo i 120° davanti a sé.
+- I nostri coni sono calcolati in `update_fog` (che ha la `Battle`) e tenuti in `Fog::cones`, così `seen_men` e i
+  suoi chiamanti nel HUD e nella minimappa non cambiano firma. Il carro, i mezzi e l'osservatore di `jobs.rs`
+  guardano a 360° (`Eye::all_round`).
+- Toccati per forza, anche se non nell'elenco di P1: `src/systems/jobs.rs` (due `Eye` a 360°), `tests/ai.rs`,
+  `tests/paces.rs` (la Furtiva a 3 m alle spalle ora è dentro `touch_m` e si vede: il controllo «non sentita» passa a
+  4,5 m).
+- Nel banco di prova di `tests/ai.rs` i predoni non camminano: un sentiero mai percorso li lascia «in marcia» per
+  sempre. Il test del riposo svuota i loro sentieri a ogni passo.
