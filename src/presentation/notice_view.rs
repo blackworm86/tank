@@ -472,4 +472,14 @@ pub fn draw_notice(
             mk.next.push(MiniMark::Tag { at: h.at, text: "?", col: pal.noise });
         }
     }
+    // the places the tank's radio intercepted (P11): an error circle, its own colour, fading with the report's keep
+    let tap = pal.notice;
+    for i in &b.intercepts {
+        let a = (1.0 - (b.t - i.t) / cfg.ai.perception.report_keep_s.max(1e-3)).clamp(0.0, 1.0);
+        let col = tap.with_alpha(tap.alpha() * a);
+        gizmos.circle(Isometry3d::new(Vec3::new(i.at.x, ground(i.at), i.at.y), flat), i.err_m, col);
+        if let Some(mk) = marks.as_mut() {
+            mk.next.push(MiniMark::Ring { at: i.at, r: i.err_m, col });
+        }
+    }
 }

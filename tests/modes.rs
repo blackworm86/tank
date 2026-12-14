@@ -8,7 +8,8 @@
 //! band knows what it never learnt: every contact has its origin (P6); and what a band sees reaches the Horde's board
 //! only by a report, `report_s` later (P7); a band picks the target it can beat (P9); the Horde's commander deploys
 //! its bands on the places the mode's map marks and sends a reserve where a report says a held place is reached (P10);
-//! a scout watching a band opens its card, a sniper marks its radio man and his shot gives only a direction (P8).
+//! a scout watching a band opens its card, a sniper marks its radio man and his shot gives only a direction (P8); a report the Horde sends by radio is heard on
+//! ours when the tank is within reach of it (P11).
 
 use std::path::PathBuf;
 
@@ -559,44 +560,89 @@ fn scouts(w: &mut World) {
     println!("cecchino: direzione sbagliata di {off:.1} gradi, scheda {card:?}");
 }
 
-#[test]
-fn the_game_s_sectors_apply_the_cones_the_counter_the_bushes_the_eye_what_the_bands_know_their_reports_targets_commander_and_scouts() {
-    let mut w = game();
-    bushes_hide(&mut w);
-    let mut w = game();
-    cones_and_counter(&mut w);
-    let mut w = game();
-    origins(&mut w);
-    let mut w = game();
-    reports(&mut w);
-    let mut w = game();
-    focus(&mut w);
-    let mut w = game();
-    commander(&mut w);
-    let mut w = game();
-    scouts(&mut w);
+/// P11 in this mode, on its own ground: the probed band, with a radio, sees our squad within touch and opens a report; the
+/// tank 50 m off hears it on our radio with its wind, and with the tank 200 m off the same report is not heard.
+fn tapped(w: &mut World) {
+    let r = rules(&w.cfg);
+    let reach = w.cfg.ai.command.intercept_m;
+    let s = w.b.bands[w.band].squad;
+    let ours = w.inf.squads.iter().position(|q| q.side == Side::Player).expect("a squad of ours");
+    for (k, q) in w.inf.squads.iter_mut().enumerate() {
+        if k != s && k != ours {
+            q.soldiers.iter_mut().for_each(|m| m.hp = 0.0);
+        }
+    }
+    w.inf.squads[ours].posture = Posture::Hold;
+    w.b.board.clear();
+    w.b.bands[w.band].radio = Some(1);
+    let (at, dir) = open_spot(w);
+    let top = w.inf.nav.cell_at(at).map_or(0.0, |c| w.inf.nav.top_at(c));
+    for (i, m) in w.inf.squads[s].soldiers.iter_mut().enumerate() {
+        (m.pos, m.y) = (at + Vec2::new(i as f32 * 0.4, 0.0), top);
+        m.path.clear();
+    }
+    stand_ours(&mut w.inf, ours, at + dir * 2.0);
+    // no scout among them: a scout's own ear would hear it at once
+    let rifle = w.cfg.role.iter().position(|d| d.id == "rifle").expect("the role");
+    w.inf.squads[ours].soldiers.iter_mut().for_each(|m| m.role = rifle);
+    for (far, hears) in [(200.0, false), (50.0, true)] {
+        w.b.radio.clear();
+        w.b.reports.clear();
+        w.b.bands[w.band].contact = None;
+        w.b.bands[w.band].notice.clear();
+        w.tank.pos = at + Vec2::new(far, 0.0);
+        w.b.tank_hp = w.b.tank_max.max(1.0);
+        for _ in 0..60 * 3 {
+            w.b.step(&r, &mut w.inf, &w.tank, None, DT);
+        }
+        let heard: Vec<&str> = w.b.radio.iter().filter(|l| l.text.starts_with("Intercettato")).map(|l| l.text.as_str()).collect();
+        assert_eq!(heard.iter().any(|l| l.contains("rapporto")), hears, "tank {far} m off (reach {reach}): {heard:?}");
+        println!("intercettato a {far} m: {heard:?}");
+    }
 }
 
 #[test]
-fn the_sandbox_applies_the_cones_the_counter_the_bushes_the_eye_what_the_bands_know_their_reports_targets_commander_and_scouts() {
-    let mut w = sandbox();
+fn the_game_s_sectors_apply_the_cones_the_counter_the_bushes_the_eye_what_the_bands_know_their_reports_targets_commander_scouts_and_intercepts() {
+    let mut w = game();
     bushes_hide(&mut w);
-    let mut w = sandbox();
+    let mut w = game();
     cones_and_counter(&mut w);
-    let mut w = sandbox();
+    let mut w = game();
     origins(&mut w);
-    let mut w = sandbox();
+    let mut w = game();
     reports(&mut w);
-    let mut w = sandbox();
+    let mut w = game();
     focus(&mut w);
-    let mut w = sandbox();
+    let mut w = game();
     commander(&mut w);
-    let mut w = sandbox();
+    let mut w = game();
     scouts(&mut w);
+    let mut w = game();
+    tapped(&mut w);
 }
 
 #[test]
-fn the_module_stages_apply_the_cones_the_counter_the_bushes_the_eye_what_the_bands_know_their_reports_targets_commander_and_scouts() {
+fn the_sandbox_applies_the_cones_the_counter_the_bushes_the_eye_what_the_bands_know_their_reports_targets_commander_scouts_and_intercepts() {
+    let mut w = sandbox();
+    bushes_hide(&mut w);
+    let mut w = sandbox();
+    cones_and_counter(&mut w);
+    let mut w = sandbox();
+    origins(&mut w);
+    let mut w = sandbox();
+    reports(&mut w);
+    let mut w = sandbox();
+    focus(&mut w);
+    let mut w = sandbox();
+    commander(&mut w);
+    let mut w = sandbox();
+    scouts(&mut w);
+    let mut w = sandbox();
+    tapped(&mut w);
+}
+
+#[test]
+fn the_module_stages_apply_the_cones_the_counter_the_bushes_the_eye_what_the_bands_know_their_reports_targets_commander_scouts_and_intercepts() {
     let mut w = modules();
     bushes_hide(&mut w);
     let mut w = modules();
@@ -611,4 +657,6 @@ fn the_module_stages_apply_the_cones_the_counter_the_bushes_the_eye_what_the_ban
     commander(&mut w);
     let mut w = modules();
     scouts(&mut w);
+    let mut w = modules();
+    tapped(&mut w);
 }

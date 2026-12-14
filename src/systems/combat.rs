@@ -571,6 +571,18 @@ pub struct Plan {
     pub said: bool,
 }
 
+/// A place an intercepted message gave (design/percezione-informazione.md §8.6, P11): where it is thought to be, off by
+/// up to `err_m`, and when.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Intercept {
+    /// Where, metres.
+    pub at: Vec2,
+    /// How far off, metres.
+    pub err_m: f32,
+    /// The fight's seconds.
+    pub t: f32,
+}
+
 /// A line on the radio (§9): who speaks, what, when.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Radio {
@@ -605,6 +617,13 @@ pub struct Battle {
     /// The sandbox's still enemies (src/systems/sandbox.rs): the raiders neither think nor fire, and they still take
     /// hits and die.
     pub raiders_still: bool,
+    /// The level of the tank's radio system (`Loadout::lvl("radio")`), set by the interface: above 0 an intercepted
+    /// message gives its place too (design/percezione-informazione.md §8.6, P11).
+    pub radio_level: u32,
+    /// The places intercepted messages gave, newest last: drawn as a circle on the map for `keep_s` seconds.
+    pub intercepts: Vec<Intercept>,
+    /// Who listens to the Horde's radio this step: where, how far (the tank, our scouts), set in [`Self::step`].
+    ears: Vec<(Vec2, f32)>,
     /// By squad: whether it moves quietly, a squad on recon (js/systems/squads.js `stealthy`), set by the campaign
     /// (`campaign::recon`): the bands' counters take its pace as the slow advance at the most (design/percezione-
     /// informazione.md §3.2, §15).
@@ -906,6 +925,9 @@ impl Battle {
             tank_max: c.tank_hp,
             bands: Vec::new(),
             raiders_still: false,
+            radio_level: 0,
+            intercepts: Vec::new(),
+            ears: Vec::new(),
             quiet_squads: Vec::new(),
             gun_t: None,
             eyes: Vec::new(),
@@ -1206,6 +1228,8 @@ impl Battle {
             e.to = to;
             if pos.distance(rp) <= p.touch_m {
                 self.reports.push(Report { band: to, from: b, contact: e.contact, due_t: t + p.report_s, via: Via::Runner, err_m: p.runner_err_m, hull: e.hull });
+                let post = self.command.as_ref().and_then(|cm| cm.radio_post.and_then(|p| cm.places.get(p))).map(|p| p.at);
+                self.intercept(r, rp, post, rp, "rapporto");
                 self.bands[b].runner = None;
                 continue;
             }
@@ -1247,6 +1271,29 @@ impl Battle {
         self.hull_board.retain(|c| t - c.t <= p.report_keep_s);
     }
 
+    /// A message goes over the Horde's radio between `tx` and `rx` (the second, when there is one), about the band at
+    /// `about` (design/percezione-informazione.md §8.6, P11): if the tank, or a scout of ours, is within its reach of
+    /// either end, a line goes to our radio, `what`, with the wind the band lies in from the tank (else from the scout);
+    /// with the radio upgraded (`radio_level` above 0) the place too, a circle off by `intercept_err_m`. With the radio
+    /// post destroyed nothing is heard.
+    fn intercept(&mut self, r: &Rules, tx: Vec2, rx: Option<Vec2>, about: Vec2, what: &str) {
+        if self.command.as_ref().is_some_and(|c| c.cut) {
+            return;
+        }
+        let k = &r.ai.command;
+        let Some(&(ear, _)) = self.ears.iter().find(|(p, reach)| p.distance(tx) <= *reach || rx.is_some_and(|x| p.distance(x) <= *reach)) else { return };
+        let wind = cmdr::wind(ear, about);
+        if self.radio_level == 0 {
+            self.say("Radio", &format!("Intercettato: banda a {wind}, {what}"));
+            return;
+        }
+        let at = about + self.scatter(k.intercept_err_m);
+        let t = self.t;
+        self.intercepts.push(Intercept { at, err_m: k.intercept_err_m, t });
+        let m = ((ear.distance(at) / 5.0).round() * 5.0) as i32;
+        self.say("Radio", &format!("Intercettato: banda a {wind}, {m} m, {what}"));
+    }
+
     /// Band `b` tells what it learnt, `c` (§6.2): the report it is sending, or its runner's, takes the news; else its
     /// radio man starts one; else, with three men or more and a radio somewhere, its last man (never the leader, nor a
     /// man of a trade that moves him, nor one in a building) runs with it, once an alarm.
@@ -1265,6 +1312,10 @@ impl Battle {
         }
         if self.radio_man(inf, b).is_some() {
             self.reports.push(Report { band: b, from: b, contact: c, due_t: self.t + p.report_s, via: Via::Radio, err_m: p.report_err_m, hull });
+            if let Some((_, me)) = self.radio_man(inf, b) {
+                let post = self.command.as_ref().and_then(|cm| cm.radio_post.and_then(|p| cm.places.get(p))).map(|p| p.at);
+                self.intercept(r, me, post, me, "rapporto");
+            }
             return;
         }
         let band = &self.bands[b];
@@ -1417,6 +1468,10 @@ impl Battle {
             })
         };
         if let Some((via, due_t)) = via {
+            if via == OrderVia::Radio {
+                let post = cmd.radio_post.and_then(|p| cmd.places.get(p)).map_or(me, |p| p.at);
+                self.intercept(r, post, Some(me), me, &format!("ordine: {}", task.verb()));
+            }
             cmd.orders.push(Order { band: b, task, due_t, via });
         }
     }
@@ -1718,6 +1773,16 @@ impl Battle {
         if !self.raiders_still {
             self.think(r, inf, tank, tank_alive, dt);
         }
+        self.ears.clear();
+        if tank_alive {
+            self.ears.push((tank.pos, r.ai.command.intercept_m));
+        }
+        for q in inf.squads.iter().filter(|q| q.side == Side::Player) {
+            for m in q.soldiers.iter().filter(|m| m.afoot() && r.roles.get(m.role).is_some_and(|d| d.id == "scout")) {
+                self.ears.push((m.pos, r.ai.command.intercept_scout_m));
+            }
+        }
+        self.intercepts.retain(|i| self.t - i.t <= r.ai.perception.report_keep_s);
         self.reports_step(r, inf, dt);
         self.command_step(r, inf, dt);
         let mut rounds = self.aim(r, inf, tank, tank_alive, dt);

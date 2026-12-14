@@ -1491,7 +1491,14 @@ fn set_ours(inf: &mut Infantry, map: &VoxelMap, battle: &Battle, b: usize, tank:
 pub fn relay_radio(battle: Option<Res<Battle>>, real: Res<Time<Real>>, mut log: ResMut<crate::presentation::interface::RadioLog>, mut heard: Local<(u64, u64)>) {
     let Some(b) = battle else { return };
     for l in unheard(&b, &mut heard) {
-        let col = if l.text.starts_with("Siamo") { Color::srgb_u8(0xe0, 0xa0, 0x70) } else { Color::srgb_u8(0xff, 0x9a, 0x7a) };
+        // an intercepted message (P11) in the director's teal (`#16d9c5`, a stand-in: no colour of its own yet)
+        let col = if l.text.starts_with("Intercettato") {
+            Color::srgb_u8(0x16, 0xd9, 0xc5)
+        } else if l.text.starts_with("Siamo") {
+            Color::srgb_u8(0xe0, 0xa0, 0x70)
+        } else {
+            Color::srgb_u8(0xff, 0x9a, 0x7a)
+        };
         log.say(&l.who, &l.text, col, real.elapsed_secs());
     }
 }

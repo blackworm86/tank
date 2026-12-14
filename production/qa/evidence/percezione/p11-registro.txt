@@ -1,0 +1,32 @@
+== campagna (verde/bocage, seme 3)
+rustline p11: la banda 0 a 45 m dal carro, i nostri a un passo, radio di base
+rustline p11: base, alla radio: ["Intercettato: banda a nord, rapporto"]
+rustline p11: foto production/qa/evidence/percezione/p11-campagna-base.png
+rustline p11: potenziata, alla radio: Some("Intercettato: banda a nord, 45 m, rapporto"), cerchi [Intercept { at: Vec2(239.48743, 64.46526), err_m: 10.0, t: 1.3833327 }]
+rustline p11: foto production/qa/evidence/percezione/p11-campagna-potenziata.png
+rustline p11: verdetto base true, potenziata true
+uscita 0
+== deserto (deserto/dune, seme 3)
+rustline p11: la banda 0 a 45 m dal carro, i nostri a un passo, radio di base
+rustline p11: base, alla radio: ["Intercettato: banda a nord, rapporto"]
+rustline p11: foto production/qa/evidence/percezione/p11-deserto-base.png
+rustline p11: potenziata, alla radio: Some("Intercettato: banda a nord, 55 m, rapporto"), cerchi [Intercept { at: Vec2(75.97531, 74.60639), err_m: 10.0, t: 1.2499995 }]
+rustline p11: foto production/qa/evidence/percezione/p11-deserto-potenziata.png
+rustline p11: verdetto base true, potenziata true
+uscita 0
+== montagna (montagna/diga, seme 3)
+rustline p11: la banda 0 a 45 m dal carro, i nostri a un passo, radio di base
+rustline p11: base, alla radio: ["Intercettato: banda a nord, rapporto"]
+rustline p11: foto production/qa/evidence/percezione/p11-montagna-base.png
+rustline p11: potenziata, alla radio: Some("Intercettato: banda a nord, 55 m, rapporto"), cerchi [Intercept { at: Vec2(170.02429, 76.62066), err_m: 10.0, t: 1.3833327 }]
+rustline p11: foto production/qa/evidence/percezione/p11-montagna-potenziata.png
+rustline p11: verdetto base true, potenziata true
+uscita 0
+== citta (citta/quartiere, seme 3)
+rustline p11: la banda 0 a 45 m dal carro, i nostri a un passo, radio di base
+rustline p11: base, alla radio: ["Intercettato: banda a nord, rapporto"]
+rustline p11: foto production/qa/evidence/percezione/p11-citta-base.png
+rustline p11: potenziata, alla radio: Some("Intercettato: banda a nord, 45 m, rapporto"), cerchi [Intercept { at: Vec2(140.81519, 63.88876), err_m: 10.0, t: 1.133333 }]
+rustline p11: foto production/qa/evidence/percezione/p11-citta-potenziata.png
+rustline p11: verdetto base true, potenziata true
+uscita 0
