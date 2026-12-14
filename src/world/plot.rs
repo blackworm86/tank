@@ -283,6 +283,15 @@ pub struct BuildCfg {
     pub tree_wall_m: f64,
     /// ... nor within this many of its door.
     pub tree_door_m: f64,
+    /// P4 (design/percezione-informazione.md): bushes a cell round a trunk, within `bush_ring_m` metres: the woods'
+    /// undergrowth a man hides in ...
+    pub bush_ring: f64,
+    /// ... and how far round the trunk it grows.
+    pub bush_ring_m: f64,
+    /// P4: the share of the open ground under patches of scrub ...
+    pub bush_patches: f64,
+    /// ... and the bushes a cell inside a patch.
+    pub bush_patch_density: f64,
     /// T9 (phase 10): the share of the ruined houses burnt out ...
     pub ruin_fire_p: f64,
     /// ... fallen in ...

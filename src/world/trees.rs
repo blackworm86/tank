@@ -140,6 +140,56 @@ pub fn plant(p: &Plot, forest: f64, ns: i32) -> Vec<[i32; 2]> {
     out
 }
 
+/// P4 (design/percezione-informazione.md §2.3): the bushes of a planned map, where a still man hides: the woods'
+/// undergrowth round the `trees` (`bush_ring` a cell within `bush_ring_m` of a trunk) and patches of scrub in the
+/// open (`bush_patches` of the ground, `bush_patch_density` a cell in them). Never on a road, in water, on a trunk,
+/// inside anything built or kept, before a door or beside a wall, nor near a site, as the trees.
+pub fn undergrowth(p: &Plot, trees: &[[i32; 2]], ns: i32) -> Vec<[i32; 2]> {
+    let n = p.n;
+    let nu = n as usize;
+    let c = &p.cfg;
+    // the cells within the ring's reach of a trunk, and the trunks
+    let ring = c.bush_ring_m.round().max(0.0) as i32;
+    let mut near = vec![false; nu * nu];
+    let mut trunk = vec![false; nu * nu];
+    for t in trees {
+        trunk[p.idx(t[0], t[1])] = true;
+        for dz in -ring..=ring {
+            for dx in -ring..=ring {
+                let (x, z) = (t[0] + dx, t[1] + dz);
+                if (0..n).contains(&x) && (0..n).contains(&z) {
+                    near[p.idx(x, z)] = true;
+                }
+            }
+        }
+    }
+    let clear = kept_clear(p);
+    // the scrub noise rarely tops 0.7: a patch where it tops 0.7 less `bush_patches`
+    let lo = 0.7 - c.bush_patches;
+    let mut out = Vec::new();
+    for z in 2..n - 2 {
+        for x in 2..n - 2 {
+            let i = p.idx(x, z);
+            let h = p.ground(x, z);
+            if trunk[i] || p.road[i] != 0 || p.wet(i, h, 1.0) || p.bld[i] || p.keep[i] || p.stand[i] || p.sown[i] != 0 || clear[i] {
+                continue;
+            }
+            if p.sites.iter().any(|s| {
+                let r = if s.kind == SiteKind::Fortress { 24 } else { 16 };
+                (s.x - x).pow(2) + (s.z - z).pow(2) < r * r
+            }) {
+                continue;
+            }
+            let patch = c.bush_patches > 0.0 && fbm(f64::from(x) / 17.0, f64::from(z) / 17.0, ns + 41, 3) > lo;
+            let pr = (if near[i] { c.bush_ring } else { 0.0 }).max(if patch { c.bush_patch_density } else { 0.0 });
+            if pr > 0.0 && hash2(x, z, ns + 43) < pr {
+                out.push([x, z]);
+            }
+        }
+    }
+    out
+}
+
 /// T9 (phase 10): how far the forest noise's frame is turned off the lattice (radians, an angle far from 0 and 45°).
 const TURN: f64 = 0.6435;
 
