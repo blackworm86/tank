@@ -312,13 +312,6 @@ max = 5
 step = 0.1
 desc = "the walk (per 20 m),"
 
-["rules.ai.ai_fov_deg"]
-type = "int"
-min = 60
-max = 360
-step = 10
-desc = "the cone a calm or suspicious band watches (all round once it fights)"
-
 ["rules.ai.ai_hear_engine"]
 type = "int"
 min = 0
@@ -9370,6 +9363,12 @@ type = "float"
 min = 0
 max = 1000
 desc = "by a scout"
+
+["rules.ai.ai_fight_s"]
+type = "float"
+min = 0
+max = 60
+desc = "P1: our man is at rest when his squad has neither fired nor been hit for this long; else he fights (2.1)"
 
 ["rules.ai.ai_hide_still_s"]
 type = "float"

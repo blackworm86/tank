@@ -95,7 +95,6 @@ pub const LINKS: &[(&str, Src)] = &[
     ("enemy.retreat_m", Rule("enemy.retreat_m")),
     // [ai]: what the Horde sees and hears, its bands (design/enemy-ai.md A1-A2).
     ("ai.sight_m", Rule("ai.ai_sight")),
-    ("ai.fov_deg", Rule("ai.ai_fov_deg")),
     ("ai.notice_k", Rule("ai.ai_notice_k")),
     ("ai.hear_gun_m", Rule("ai.ai_hear_gun")),
     ("ai.hear_gun_err_m", Rule("ai.ai_hear_gun_err")),
@@ -177,6 +176,7 @@ pub const LINKS: &[(&str, Src)] = &[
     ("ai.perception.hide_see_k", Rule("ai.ai_hide_see_k")),
     ("ai.perception.hide_see_scout_k", Rule("ai.ai_hide_see_scout_k")),
     ("ai.perception.hide_still_s", Rule("ai.ai_hide_still_s")),
+    ("ai.perception.fight_s", Rule("ai.ai_fight_s")),
     ("ai.perception.hear_rifle_m", Rule("ai.ai_hear_rifle")),
     ("ai.perception.hear_rifle_err_m", Rule("ai.ai_hear_rifle_err")),
     ("ai.perception.hear_steps_m", Rule("ai.ai_hear_steps")),

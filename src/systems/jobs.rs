@@ -650,7 +650,7 @@ fn jobs_step(
                         if !heard_at(kind, o.pos, t.pos, cfg.infantry.radio_range_m, &links, jobs.trade.radio_op_range) {
                             continue;
                         }
-                        let eye = Eye { pos: o.pos, y: o.y + jobs.trade.eye_h, r: jobs.trade.sight_of(kind) };
+                        let eye = Eye::all_round(o.pos, o.y + jobs.trade.eye_h, jobs.trade.sight_of(kind));
                         if fog.sees(&[eye], e.pos, e.y + 1.8) {
                             let sharp = kind == "scout" || kind == "sniper";
                             if best.is_none_or(|(_, s)| sharp && !s) {
@@ -660,7 +660,7 @@ fn jobs_step(
                     }
                 }
                 // the tank's eyes earn nothing, but what it sees counts as sighted
-                let tank_sees = fog.sees(&[Eye { pos: t.pos, y: t.y + 2.7, r: jobs.trade.sight }], e.pos, e.y + 1.8);
+                let tank_sees = fog.sees(&[Eye::all_round(t.pos, t.y + 2.7, jobs.trade.sight)], e.pos, e.y + 1.8);
                 if best.is_some() || tank_sees {
                     sp[si][mi] = true;
                 }

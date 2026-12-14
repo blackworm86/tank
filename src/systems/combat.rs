@@ -31,7 +31,7 @@ use serde::Deserialize;
 
 use super::{
     armour,
-    ai::{AiCfg, BandState, Contact, FlankPoint, Noise, NoiseKind, Part, Phase, Post, SupLevel, band_morale, flank_bearings, flank_score, cores, in_view, lead_wait, leashed, noticed, timed, to_world, wedge_slot},
+    ai::{AiCfg, BandState, Contact, FlankPoint, Noise, NoiseKind, Part, Phase, Post, SupLevel, band_morale, cores, flank_bearings, flank_score, gaze, in_view, lead_wait, leashed, look_of, noticed, timed, to_world, wedge_slot},
     infantry::{Core, FireOnly, Infantry, InfantryCfg, Pace, RoleDef, Roe, Side, Squad, claim_spot},
     orders::{self, Task},
     pathing::{NavGrid, PathCfg},
@@ -1360,7 +1360,7 @@ impl Battle {
             self.keep_compact(r, inf, b);
             // an ambush not yet fighting shows only close (js fog.js, iteration 151)
             let band = &self.bands[b];
-            inf.squads[s].lurk_m = (band.post == Post::Ambush && !band.state.all_round()).then_some(r.ai.ambush_seen_m);
+            inf.squads[s].lurk_m = (band.post == Post::Ambush && matches!(band.state, BandState::Calm | BandState::Suspicious)).then_some(r.ai.ambush_seen_m);
             // The fight (A4): fix and flank for the trained, pin and charge for the rabble, every `think_s`.
             if self.bands[b].state == BandState::Engaged && self.bands[b].contact.is_some() {
                 self.bands[b].doctrine_t -= dt;
@@ -1400,25 +1400,24 @@ impl Battle {
         let (pos, moving, dest, heading) = (man.pos, man.moving(), man.dest, man.heading);
         let eye = Vec3::new(pos.x, man.y + r.combat.eye_m, pos.y);
         let range = r.roles.get(man.role).map_or(20.0, |d| d.range_m);
-        // The nearest foe in view (his sight, his cone at ease) and in line: noticed it engages, glimpsed it is a
-        // suspicion.
-        let state = self.bands[b].state;
-        // an ambush watches every way, and a foe creeping by is no quieter to it (js bandai.js bandInView, unitstep.js
-        // iteration 151)
-        let lookout = self.bands[b].post == Post::Ambush;
-        let look = if lookout { BandState::Engaged } else { state };
+        // The nearest foe in view (his sight, the cone of his band's state, design/percezione-informazione.md §2.1) and in
+        // line: noticed it engages, glimpsed it is a suspicion.
+        let band = &self.bands[b];
+        let look = look_of(band.state, band.post, moving);
+        let n = inf.squads[s].soldiers.len().max(1);
+        let gaze = gaze(r.ai, look, heading, band.contact.map(|c| c.at - pos), self.t, i as f32 / n as f32);
         let seen = foes
             .iter()
             .filter(|(f, _, reach)| {
                 // S2: from above he sees farther
                 let k = high_sight(r.combat, eye.y - f.y) * self.sight_k;
-                f.xz().distance(pos) <= *reach * k && in_view(r.ai, look, heading, (f.xz() - pos) / k) && sees(&inf.nav, eye, *f)
+                f.xz().distance(pos) <= *reach * k && in_view(r.ai, look, gaze, (f.xz() - pos) / k) && sees(&inf.nav, eye, *f)
             })
             .min_by(|a, b| a.0.xz().distance(pos).total_cmp(&b.0.xz().distance(pos)));
         if let Some(&(f, quiet, _)) = seen {
             let t = self.t;
             let at = f.xz();
-            self.sense(r.ai, b, Contact { at, err_m: 0.0, t, seen: noticed(r.ai, at.distance(pos), quiet && !lookout) });
+            self.sense(r.ai, b, Contact { at, err_m: 0.0, t, seen: noticed(r.ai, at.distance(pos), quiet) });
         }
         // In a building, or on his way to its door, garrison.rs moves him (js tactics.js `raiderRole`).
         if inf.squads[s].soldiers[i].held.is_some() || inf.squads[s].soldiers[i].to_bld.is_some() {
@@ -1743,7 +1742,7 @@ impl Battle {
     /// unitstep.js, iteration 151); any other, as far as its weapons reach.
     pub fn ambush_hold(&self, r: &Rules, s: usize) -> f32 {
         match self.bands.iter().find(|b| b.squad == s) {
-            Some(b) if b.post == Post::Ambush && !b.state.all_round() => r.ai.ambush_kill_m,
+            Some(b) if b.post == Post::Ambush && matches!(b.state, BandState::Calm | BandState::Suspicious) => r.ai.ambush_kill_m,
             _ => f32::INFINITY,
         }
     }

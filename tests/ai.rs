@@ -104,11 +104,20 @@ fn the_band_notices_a_man_at_32_m_and_not_at_33() {
 }
 
 #[test]
-fn at_ease_the_band_does_not_see_behind_it_and_a_quiet_man_far_is_only_suspected() {
+fn at_rest_the_band_sees_behind_it_within_one_scan_and_a_quiet_man_far_is_only_suspected() {
+    // design/percezione-informazione.md §2.1: at rest each man's 120 degrees turn all round in scan_rest_s, the men at
+    // their own phases (the narrow cone ahead of the old rule is gone)
     let cfg = shipped_config();
+    // the harness never walks, so the men stand where they are: their paths cleared, they are at rest, not marching
     let (mut inf, mut b, tank) = setup(&cfg, BAND[0] - Vec2::new(0.0, 20.0));
-    run(&cfg, &mut inf, &mut b, &tank, 1.0);
-    assert_eq!(b.bands[0].state, BandState::Calm, "behind the band's cone");
+    let r = rules(&cfg);
+    let mut t = 0.0;
+    while t < cfg.ai.perception.scan_rest_s && b.bands[0].state != BandState::Engaged {
+        inf.squads[1].soldiers.iter_mut().for_each(|m| m.path.clear());
+        b.step(&r, &mut inf, &tank, None, DT);
+        t += DT;
+    }
+    assert_eq!(b.bands[0].state, BandState::Engaged, "behind the band at rest: seen within a scan");
 
     let far = cfg.ai.notice_k * cfg.ai.sight_m + 3.0;
     let (mut inf, mut b, tank) = setup(&cfg, BAND[0] + Vec2::new(0.0, far));
@@ -118,8 +127,9 @@ fn at_ease_the_band_does_not_see_behind_it_and_a_quiet_man_far_is_only_suspected
 }
 
 #[test]
-fn an_ambush_watches_every_way_holds_its_fire_till_a_foe_is_close_and_shows_only_close() {
-    // js bandai.js bandInView, unitstep.js and fog.js, iteration 151 (production/porting-gaps/mappe-avvio.md)
+fn an_ambush_watches_its_chokepoint_holds_its_fire_till_a_foe_is_close_and_shows_only_close() {
+    // js unitstep.js and fog.js, iteration 151 (production/porting-gaps/mappe-avvio.md); its cone, 180 degrees toward
+    // the chokepoint, design/percezione-informazione.md §2.1
     use rustline::systems::ai::Post;
     let cfg = shipped_config();
     let r = rules(&cfg);
@@ -130,20 +140,24 @@ fn an_ambush_watches_every_way_holds_its_fire_till_a_foe_is_close_and_shows_only
     assert_eq!(b.bands[0].state, BandState::Calm);
     assert_eq!(b.ambush_hold(&r, 1), cfg.ai.ambush_kill_m, "at ease it holds its fire beyond ambush_kill");
     assert_eq!(inf.squads[1].lurk_m, Some(cfg.ai.ambush_seen_m), "at ease it shows only within ambush_seen");
-    // behind it: an ambush sees him all the same
+    // behind it: its back is not watched
     inf.squads[0].soldiers[0].pos = BAND[0] - Vec2::new(0.0, 20.0);
     run(&cfg, &mut inf, &mut b, &tank, 1.0);
-    assert_eq!(b.bands[0].state, BandState::Engaged, "behind it, seen all the same");
+    assert_eq!(b.bands[0].state, BandState::Calm, "behind it, unseen");
+    // before it, toward the chokepoint: seen
+    inf.squads[0].soldiers[0].pos = BAND[0] + Vec2::new(0.0, 20.0);
+    run(&cfg, &mut inf, &mut b, &tank, 1.0);
+    assert_eq!(b.bands[0].state, BandState::Engaged, "before it, seen");
     assert_eq!(b.ambush_hold(&r, 1), f32::INFINITY, "fighting, all fire at their reach");
     run(&cfg, &mut inf, &mut b, &tank, 0.2);
     assert_eq!(inf.squads[1].lurk_m, None, "fighting, it shows");
-    // a quiet man far off: no glimpse, it notices him
+    // a quiet man far off: a glimpse, as for any band (until the sighting counter of P3)
     let far = cfg.ai.notice_k * cfg.ai.sight_m + 3.0;
     let (mut inf, mut b, tank) = setup(&cfg, BAND[0] + Vec2::new(0.0, far));
     b.bands[0].post = Post::Ambush;
     inf.squads[0].soldiers[0].crouch = true;
     run(&cfg, &mut inf, &mut b, &tank, 1.0);
-    assert_eq!(b.bands[0].state, BandState::Engaged, "a man crouched and still at {far} m: an ambush is watching");
+    assert_eq!(b.bands[0].state, BandState::Suspicious, "a man crouched and still at {far} m: a glimpse");
     // any other band fires at its reach
     let (_, b, _) = setup(&cfg, AWAY);
     assert_eq!(b.ambush_hold(&r, 1), f32::INFINITY);
@@ -751,3 +765,4 @@ fn a_raider_does_not_fire_on_a_stealthy_man_beyond_ambush_reveal_until_he_fires(
     // Act + Assert: on recon but firing, he is seen and fired on (js squads.js stealthy: 3 s).
     assert!(raider_fires(true, true), "a man on recon who fires is fired on");
 }
+

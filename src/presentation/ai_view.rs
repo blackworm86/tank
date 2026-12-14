@@ -12,7 +12,7 @@ use crate::{
     core::RunMode,
     presentation::camera::RtsCamera,
     systems::{
-        ai::{BandState, NoiseKind},
+        ai::{BandState, NoiseKind, fov, gaze, look_of},
         combat::Battle,
         infantry::{Infantry, OrderKind, OrderRequest, Side, SquadOrders},
         mission::Mission,
@@ -253,15 +253,25 @@ pub fn draw_ai(
         ] {
             ring(&mut gizmos, lead.pos, y, ai.hearing(kind).0, col);
         }
-        // Each man's cone at ease.
-        if !band.state.all_round() {
-            for m in squad.soldiers.iter().filter(|m| m.alive()) {
-                let eye = Vec3::new(m.pos.x, m.y + 0.3, m.pos.y);
-                for side in [-0.5f32, 0.5] {
-                    let a = m.heading + ai.fov_deg.to_radians() * side;
-                    gizmos.line(eye, eye + Vec3::new(a.sin(), 0.0, a.cos()) * ai.sight_m, Color::srgba(1.0, 1.0, 1.0, 0.35));
-                }
+        // Each man's cone as his band's state makes it (design/percezione-informazione.md §2.1): its two edges and the
+        // arc at the end of his sight; the touch ring round him.
+        let n = squad.soldiers.len().max(1);
+        for (i, m) in squad.soldiers.iter().enumerate().filter(|(_, m)| m.alive()) {
+            let look = look_of(band.state, band.post, m.moving());
+            let g = gaze(ai, look, m.heading, band.contact.map(|c| c.at - m.pos), b.t, i as f32 / n as f32);
+            let w = fov(ai, look);
+            let eye = Vec3::new(m.pos.x, m.y + 0.3, m.pos.y);
+            let col = Color::srgba(1.0, 1.0, 1.0, 0.45);
+            let dir = |a: f32| Vec3::new(a.sin(), 0.0, a.cos()) * ai.sight_m;
+            for side in [-0.5f32, 0.5] {
+                gizmos.line(eye, eye + dir(g + w * side), col);
             }
+            let k = 12;
+            for j in 0..k {
+                let (a0, a1) = (g - w * 0.5 + w * j as f32 / k as f32, g - w * 0.5 + w * (j + 1) as f32 / k as f32);
+                gizmos.line(eye + dir(a0), eye + dir(a1), col);
+            }
+            ring(&mut gizmos, m.pos, m.y + 0.12, ai.perception.touch_m, Color::srgba(1.0, 1.0, 1.0, 0.25));
         }
         // The route and its leash.
         if let Some(l) = band.post.leash(ai) {
@@ -307,9 +317,17 @@ pub struct AiRun {
     wedge_done: bool,
     shells: u32,
     fix_t: Option<f32>,
+    /// P1's cones: 0 not begun, 1 the march taken, 2 the first rest taken, 3 done.
+    cones: u8,
+    /// When the last cone photo was taken, game seconds.
+    cone_t: f32,
+    /// The band's post, homes and target before it was halted for the rest photos, given back after.
+    camp: Option<(crate::systems::ai::Post, Vec<Vec2>, Option<Vec2>)>,
 }
 
-/// `--ai <folder>`: the patrol band at ease (a screenshot with F3 on), then the gun fired `noise_m` from it (it is
+/// `--ai <folder>`: first P1's cones with F3 on (design/percezione-informazione.md §12): the patrol band on the march,
+/// then halted where it stands and taken at rest twice a quarter scan apart, its men's cones turned; the fight's cone
+/// is taken with A1's engagement. Then the patrol band at ease (a screenshot with F3 on), then the gun fired `noise_m` from it (it is
 /// suspicious), then the squad sent at it (engaged), then the squad taken away out of sight (it searches, then goes
 /// back); a screenshot of each state. Then A3: a shell beside the band (its men suppressed, their bars up), the band's
 /// morale set under `band_retreat` (it falls back to its rally point), and the regroup there (calm, holding it). It
@@ -422,6 +440,67 @@ pub fn drive_ai_run(
             m.cool = 1e9;
         }
     }
+    if st.phase == 0 && st.cones < 3 {
+        // F3 on before the first photo: its lines are drawn the frame after it is turned on
+        debug.0 = true;
+    }
+    if st.phase == 0 && real.elapsed_secs() >= r.start_s && st.cones < 3 {
+        let sq = band.squad;
+        let marching = inf.squads[sq].soldiers.iter().any(|m| m.alive() && m.moving());
+        let gazes = |inf: &Infantry, battle: &Battle| -> String {
+            let b0 = &battle.bands[0];
+            let q = &inf.squads[sq];
+            let n = q.soldiers.len().max(1);
+            let v: Vec<String> = q
+                .soldiers
+                .iter()
+                .enumerate()
+                .filter(|(_, m)| m.alive())
+                .map(|(i, m)| {
+                    let look = look_of(b0.state, b0.post, m.moving());
+                    let g = gaze(&cfg.ai, look, m.heading, b0.contact.map(|c| c.at - m.pos), battle.t, i as f32 / n as f32);
+                    format!("{look:?} {:.0}°/{:.0}°", g.to_degrees().rem_euclid(360.0), fov(&cfg.ai, look).to_degrees())
+                })
+                .collect();
+            v.join(", ")
+        };
+        match st.cones {
+            0 if marching || real.elapsed_secs() >= r.start_s + r.timeout_s => {
+                if !marching {
+                    eprintln!("rustline ia: coni, la pattuglia non è in marcia");
+                    st.pass = false;
+                }
+                shot(&mut commands, "p1-coni-marcia.png");
+                println!("rustline ia: coni in marcia [{}]", gazes(&inf, &battle));
+                // halted where it stands: a camp at ease, each man's post his own spot
+                let homes: Vec<Vec2> = inf.squads[sq].soldiers.iter().map(|m| m.pos).collect();
+                let bd = &mut battle.bands[0];
+                st.camp = Some((bd.post, std::mem::replace(&mut bd.homes, homes), bd.target.take()));
+                bd.post = crate::systems::ai::Post::Camp;
+                for m in &mut inf.squads[sq].soldiers {
+                    m.path.clear();
+                    m.dest = None;
+                }
+                (st.cone_t, st.cones) = (g, 1);
+            }
+            1 if g - st.cone_t >= r.shot_s => {
+                shot(&mut commands, "p1-coni-riposo-a.png");
+                println!("rustline ia: coni a riposo, primo istante [{}]", gazes(&inf, &battle));
+                (st.cone_t, st.cones) = (g, 2);
+            }
+            2 if g - st.cone_t >= cfg.ai.perception.scan_rest_s * 0.25 => {
+                shot(&mut commands, "p1-coni-riposo-b.png");
+                println!("rustline ia: coni a riposo, {:.0} s dopo [{}]", g - st.cone_t, gazes(&inf, &battle));
+                if let Some((post, homes, target)) = st.camp.take() {
+                    let bd = &mut battle.bands[0];
+                    (bd.post, bd.homes, bd.target) = (post, homes, target);
+                }
+                st.cones = 3;
+            }
+            _ => {}
+        }
+        return;
+    }
     match st.phase {
         0 if real.elapsed_secs() >= r.start_s => {
             debug.0 = true;
@@ -440,6 +519,11 @@ pub fn drive_ai_run(
             }
         }
         2 => {
+            // P1: the fight's cone, 180 degrees toward the contact, halfway to A1's own shot (one screenshot a frame)
+            if st.shot && st.cones == 3 && g - st.t0 >= shot_s * 0.5 {
+                shot(&mut commands, "p1-coni-combattimento.png");
+                st.cones = 4;
+            }
             if reach(&mut st, &mut commands, BandState::Engaged, "porting-a1-engaged.png") {
                 // The squad taken away, behind the tank and out of every raider's sight.
                 let back = tank.pos + (tank.pos - focus).normalize_or(Vec2::Y) * 6.0;

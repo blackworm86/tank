@@ -34,7 +34,8 @@ pub struct FogCfg {
     pub every_s: f32,
 }
 
-/// One pair of eyes: where, how high, how far.
+/// One pair of eyes: where, how high, how far, and the cone it looks in (design/percezione-informazione.md §2.1): the
+/// cone decides who is spotted ([`Fog::sees`]), not the ground ([`Fog::look`] stays all round).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Eye {
     /// Where it stands, metres.
@@ -43,6 +44,27 @@ pub struct Eye {
     pub y: f32,
     /// How far it sees, metres.
     pub r: f32,
+    /// Where its cone points, radians (0 toward +z, as `Soldier::heading`).
+    pub face: f32,
+    /// Its cone's width, radians: TAU all round (the tank, the vehicles).
+    pub arc: f32,
+}
+
+impl Eye {
+    /// An eye that looks all round: the tank's crew, a vehicle's.
+    pub fn all_round(pos: Vec2, y: f32, r: f32) -> Self {
+        Self { pos, y, r, face: 0.0, arc: std::f32::consts::TAU }
+    }
+
+    /// Whether `p` lies in its cone (always, all round).
+    pub fn faces(&self, p: Vec2) -> bool {
+        if self.arc >= std::f32::consts::TAU - 1e-4 {
+            return true;
+        }
+        let off = p - self.pos;
+        let d = off.length();
+        d < 1e-3 || off.dot(Vec2::new(self.face.sin(), self.face.cos())) / d >= (self.arc * 0.5).cos() - 1e-6
+    }
 }
 
 /// The fog on a square map.
@@ -52,7 +74,7 @@ pub struct Eye {
 /// use rustline::systems::fog::{Eye, Fog};
 /// let mut f = Fog::new(64.0);
 /// f.set_heights(|_, _| 0.0);
-/// f.look(&[Eye { pos: Vec2::new(32.0, 32.0), y: 2.0, r: 10.0 }], true);
+/// f.look(&[Eye::all_round(Vec2::new(32.0, 32.0), 2.0, 10.0)], true);
 /// assert!(f.seen_at(Vec2::new(36.0, 32.0)));
 /// assert!(!f.seen_at(Vec2::new(50.0, 32.0)));
 /// ```
@@ -99,6 +121,11 @@ pub struct Fog {
     pub high_per_m: f32,
     /// ... up to this factor of its reach (1: no gain).
     pub high_max: f32,
+    /// A man this close to an eye is seen whatever its cone, metres (`[ai.perception] touch_m`, §2.1).
+    pub touch_m: f32,
+    /// Our men's cones at the last look, by squad and man: where each points and how wide, radians (§2.1; set by the
+    /// interface, which knows who fights). A man not in it looks all round.
+    pub cones: Vec<Vec<(f32, f32)>>,
 }
 
 /// The fog's cell, metres: one column of the world's 1 m grid, so the edge of what is seen steps as the voxels do
@@ -133,6 +160,8 @@ impl Fog {
             veil_see_m: 0.0,
             high_per_m: 0.0,
             high_max: 1.0,
+            touch_m: 0.0,
+            cones: Vec::new(),
         }
     }
 
@@ -261,8 +290,8 @@ impl Fog {
         self.exp_t[self.cell(p)] == 1
     }
 
-    /// Whether an eye sees a man standing at `p` whose head is at `y` (`updateFog`: within its reach and with the
-    /// line to his head over the ground; js `canSee`). The line is measured as the raiders' sight measures it
+    /// Whether an eye sees a man standing at `p` whose head is at `y` (`updateFog`: within its reach, in its cone or
+    /// within `touch_m`, and with the line to his head over the ground; js `canSee`). The line is measured as the raiders' sight measures it
     /// ([`crate::systems::combat::sees`]): every half metre, the two ends' own cells and the buildings they stand in
     /// apart, so a man is seen by us exactly when we would be seen by him.
     pub fn sees(&self, eyes: &[Eye], p: Vec2, y: f32) -> bool {
@@ -272,7 +301,7 @@ impl Fog {
         eyes.iter().any(|f| {
             let d = f.pos.distance(p);
             let reach = f.r * (1.0 + self.high_per_m * (f.y - y).max(0.0)).min(self.high_max.max(1.0));
-            if d > reach || self.smokes.iter().any(|&(c, r)| seg_dist(f.pos, p, c) < r) {
+            if d > reach || (d > self.touch_m && !f.faces(p)) || self.smokes.iter().any(|&(c, r)| seg_dist(f.pos, p, c) < r) {
                 return false;
             }
             let cell = |v: Vec2| (v.x.floor() as i32, v.y.floor() as i32);
@@ -322,7 +351,7 @@ mod tests {
     #[test]
     fn an_eye_sees_its_circle_on_flat_ground_and_no_farther() {
         let mut f = flat(100.0);
-        let e = Eye { pos: Vec2::new(50.0, 50.0), y: 1.5, r: 20.0 };
+        let e = Eye::all_round(Vec2::new(50.0, 50.0), 1.5, 20.0);
         f.look(&[e], true);
         assert!(f.seen_at(Vec2::new(69.0, 50.0)) && f.seen_at(Vec2::new(50.0, 31.5)));
         assert!(!f.seen_at(Vec2::new(73.0, 50.0)) && !f.seen_at(Vec2::new(50.0, 90.0)));
@@ -335,7 +364,7 @@ mod tests {
         // Arrange
         let mut f = flat(100.0);
         (f.high_per_m, f.high_max) = (0.03, 1.5);
-        let (low, high) = (Eye { pos: Vec2::new(50.0, 50.0), y: 1.5, r: 20.0 }, Eye { pos: Vec2::new(50.0, 50.0), y: 21.5, r: 20.0 });
+        let (low, high) = (Eye::all_round(Vec2::new(50.0, 50.0), 1.5, 20.0), Eye::all_round(Vec2::new(50.0, 50.0), 21.5, 20.0));
         // Act
         let (low_far, high_far, high_beyond) = (f.sees(&[low], Vec2::new(78.0, 50.0), 1.8), f.sees(&[high], Vec2::new(78.0, 50.0), 1.8), f.sees(&[high], Vec2::new(82.0, 50.0), 1.8));
         // Assert
@@ -347,7 +376,7 @@ mod tests {
     #[test]
     fn a_smoke_screen_hides_a_man_behind_it_but_not_one_beside_it() {
         let mut f = flat(100.0);
-        let e = Eye { pos: Vec2::new(50.0, 50.0), y: 1.5, r: 40.0 };
+        let e = Eye::all_round(Vec2::new(50.0, 50.0), 1.5, 40.0);
         f.smokes = vec![(Vec2::new(60.0, 50.0), 4.0)];
         assert!(!f.sees(&[e], Vec2::new(70.0, 50.0), 1.8), "behind the cloud");
         assert!(f.sees(&[e], Vec2::new(50.0, 70.0), 1.8), "off to the side");
@@ -360,14 +389,14 @@ mod tests {
         let mut f = Fog::new(100.0);
         // A 6 m wall across x = 60.
         f.set_heights(|x, _| if (60.0..61.0).contains(&x) { 6.0 } else { 0.0 });
-        let e = Eye { pos: Vec2::new(50.0, 50.0), y: 1.5, r: 30.0 };
+        let e = Eye::all_round(Vec2::new(50.0, 50.0), 1.5, 30.0);
         f.look(&[e], true);
         assert!(f.seen_at(Vec2::new(58.0, 50.0)));
         assert!(!f.seen_at(Vec2::new(70.0, 50.0)), "behind the wall");
         assert!(f.sees(&[e], Vec2::new(55.0, 50.0), 1.8));
         assert!(!f.sees(&[e], Vec2::new(70.0, 50.0), 1.8), "the man behind the wall");
         // The eye walks away: the cells stay explored but are no longer seen.
-        f.look(&[Eye { pos: Vec2::new(10.0, 10.0), y: 1.5, r: 5.0 }], true);
+        f.look(&[Eye::all_round(Vec2::new(10.0, 10.0), 1.5, 5.0)], true);
         assert!(!f.seen_at(Vec2::new(58.0, 50.0)) && f.explored(Vec2::new(58.0, 50.0)));
     }
 
@@ -394,7 +423,7 @@ mod tests {
     #[test]
     fn vis_eases_toward_what_is_seen() {
         let mut f = flat(40.0);
-        let e = Eye { pos: Vec2::new(20.0, 20.0), y: 1.5, r: 8.0 };
+        let e = Eye::all_round(Vec2::new(20.0, 20.0), 1.5, 8.0);
         f.look(&[e], true);
         let c = f.cell(Vec2::new(20.0, 20.0));
         assert!((f.vis[c] - 0.6).abs() < 1e-6);
