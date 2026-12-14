@@ -159,8 +159,10 @@ sinistra sotto di loro; il pulsante dei coni accanto all'officina; la riga dell'
 
 **Squadre**: al massimo **quattro** soldati (il direttore, 2026-12-14), come le quattro schede del disegno; il limite è `economy.squad_max_size` nei dati.
 
-**Da chiedere o da fare**: nel
-disegno AP è arancione e HE azzurro, nel gioco i colori seguono il proiettile (HE arancione, AP azzurro); i cursori
+**Munizioni**: le caselle hanno il colore del proiettile che contengono (HE arancione, AP azzurro), come i traccianti e
+il mirino, non quello del disegno (il direttore, 2026-12-14).
+
+**Da chiedere o da fare**: i cursori
 Load/Unload (non ancora collegati agli ordini di salita e di entrata); la scheda allargata al passaggio del mouse; la
 mappa grande nella cornice `MAP_EXPANDED`; la scala a finestre diverse da 1280 × 720 (a 1920 × 1080 il fattore 1,5
 non è intero).
