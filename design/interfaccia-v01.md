@@ -1,0 +1,119 @@
+# Interfaccia pixel art v01 (14 dicembre 2026)
+
+Il prototipo del direttore, ricevuto come `RUSTLINE_interface_v01.zip` (11 file Aseprite), e le sue risposte alle
+domande. Sostituisce l'interfaccia FTL di [interfaccia.md](interfaccia.md); i segni sulla mappa sono elencati in
+[icone-mappa.md](icone-mappa.md). La bozza non è finita: mancano ordini, formazioni, regole d'ingaggio, posture, i nomi
+delle squadre, l'occhio, gli scudi e le schede dei mezzi.
+
+**Regola d'implementazione: fedele al pixel.** Tela logica 1280 × 720, ogni sprite disegnato 1:1 alle coordinate del
+file, senza scalare, sfumare o ridisegnare a mano. Gli sprite si esportano dai file Aseprite, non si rifanno.
+
+## 1. Lo schermo (`Interface_2.aseprite`, 1280 × 720)
+
+Riquadri dei livelli in pixel (x0, y0, x1, y1), come nel file.
+
+| Livello | Riquadro | Cosa è | Stato |
+|---|---|---|---|
+| `TANK_HEALT_BAR` | 28, 12, 438, 55 | Salute del carro, 25 tacche | visibile |
+| `LOADING_AMMO` | 28, 60, 182, 86 | Caricamento del colpo | visibile |
+| `AMMO` / `AMMO_TEXT` | 190, 62, 436, 84 | Caselle AP, HE, FR, IN con il conteggio, non scelte (solo bordo) | visibile |
+| `AMMO_SELECTED` / `_TEXT` | 188, 60, 438, 86 | Le stesse, scelte (sfondo pieno) | visibile, è lo stato alternativo |
+| `RADIO` / `TEXT_RADIO` | 444, 12, 1014, 86 | Radio chiusa: l'ultima riga, triangolino ▼ | visibile |
+| `RADIO_EXP` / `_TEXT` | 444, 12, 1014, 182 | Radio aperta: lo storico, triangolino ▲ | nascosto |
+| `WORKSHOP_BUTTON` / `_TEXT` | 1102, 14, 1218, 50 | Bozza: officina con i rottami (399) e chiave inglese | visibile, da ripiazzare |
+| `MAP_MINI` | 1020, 12, 1222, 230 | Minimappa, triangolino ▼ | visibile |
+| `MAP_EXPANDED` | 316, 12, 1012, 708 | Mappa grande | nascosto |
+| `SQUADS` | 24, 624, 1186, 706 | Quattro squadre da quattro schede | visibile |
+| `SQUAD_Soldier_Detail` | 336, 624, 450, 706 | Scheda allargata di un soldato | nascosto |
+| `ORDER_MENU` / `_TEXT` | 492, 412, 726, 566 | Menu degli ordini | visibile |
+| `CURSOR_TEST` | 480, 384, 554, 499 | Prova dei cursori | visibile, solo prova |
+| `Layer 1`, `Layer 2` | tutto | Due foto del gioco usate come sfondo | nascosti |
+
+### Il carro (in alto a sinistra)
+
+- La barra grande è la salute del carro. La barra sottile sotto è il **caricamento del colpo**.
+- Le munizioni AP, HE, FR, IN: la scelta ha lo sfondo pieno. Si scelgono **cliccando la casella** o facendole
+  **ciclare con TAB**, come oggi.
+
+### La radio (in alto al centro)
+
+- Chiusa mostra l'ultima riga; il triangolino la apre nello storico.
+- Il nome di chi parla ha il colore della sua squadra; una riga senza nome è un avviso del gioco.
+
+### Minimappa, officina, menu (in alto a destra)
+
+- Il triangolino apre la **mappa grande**; aperta, il gioco **va in pausa**.
+- Il pulsantone con il numero è l'**officina**: mostra i **rottami** e gli manca ancora il simbolo dell'ingranaggio.
+- La **chiave inglese** è il **menu del gioco**: uscire, salvare, impostazioni. Tutte e due sono bozze, da ripiazzare.
+
+### Le squadre (in basso)
+
+- Quattro squadre, chiamate **A, B, C, D**, nei colori `#2e7bff`, `#ff3fd0`, `#16d9c5`, `#a35cff`. Il giocatore le
+  **rinomina con un doppio clic sul nome**; i nomi sopra le squadre li aggiunge il direttore.
+- Ogni scheda: simbolo del ruolo, grado, ritratto, barra della salute.
+  - **Grado**: pallini gialli, da nessuno (livello 0) a tre (livello 3).
+  - **Salute**: barra verticale a sinistra, si svuota dall'alto in basso; **arancione sotto il 75%**, **rossa sotto il
+    25%**.
+  - **Quadrato nero** al posto del simbolo: **posto vuoto**.
+  - **Caduto**: avrà un simbolo suo e un'animazione del ritratto, poi la scheda sparisce dopo qualche secondo (da
+    disegnare).
+- **Ritratti**: uno per soldato, generato proceduralmente e animato. Per ora è un ritratto unico di prova.
+- **Clic** su una scheda: seleziona **tutta la squadra**.
+- **Mouse sopra** una scheda: apre la **scheda allargata** (ritratto grande e un riquadro). Nel riquadro andranno
+  probabilmente il nome del soldato o della soldatessa e le abilità speciali, forse attivabili con un tasto: da
+  decidere.
+- Il **carro e i mezzi di supporto** avranno una scheda nella fila, da disegnare.
+
+### Il menu degli ordini
+
+- Una fascia nel colore della squadra con il nome, poi le azioni numerate (1 Vai qui, 2 Lancia fumogeno, 3 Lancia
+  Satchel), la voce sotto il cursore evidenziata nel colore della squadra.
+- In fondo **ROE** e **andatura**. Si cambiano in tre modi: tasti rapidi; pulsanti sopra ogni squadra o accanto a
+  tutte le squadre (da disegnare); **clic sulla riga del menu**, che fa ciclare il valore e **non chiude il menu**.
+
+## 2. Gli sprite
+
+| File | Misura | Contenuto |
+|---|---|---|
+| `Cursors.aseprite` | 32 × 48 | Un livello per cursore: `Cursor_Idle` (freccia), `Cursor_Select` (freccia vuota: sopra qualcosa da cliccare), `Cursor_Attack` (rosso con mirino), `Cursor_Multi_Idle`, `Cursor_Multi_Select` (con ⊕) |
+| `Cursor_Load.aseprite` | 32 × 48, 3 fotogrammi da 100 ms | Freccia che entra nel riquadro: **entrare in un edificio o salire su un mezzo** |
+| `Cursor_Unload.aseprite` | 32 × 48, 3 fotogrammi da 100 ms | Freccia che esce: **uscire da un edificio o scendere da un mezzo** |
+| `Enemy_Alert.aseprite` | 32 × 32 | «!» rosso: banda in allarme |
+| `Enemy_Investigate.aseprite` | 32 × 32 | «?» giallo: banda che cerca. **Tinto di rosso** è lo **sparo sentito**, con il cerchio dell'errore a terra |
+| `Enemy_Pinned.aseprite` | 32 × 32 | Freccia rossa in giù: banda inchiodata |
+| `Enemy_Retreat.aseprite` | 32 × 32 | Freccia bianca: banda in ritirata. **Gira verso dove scappa la banda** |
+| `Enemy_Radio.aseprite` | 32 × 32, 4 fotogrammi da 100 ms | Il radiofonista che trasmette: un punto, poi da una a tre onde |
+| `Units_Big.aseprite` | 256 × 32, celle 32 × 32 | Simboli dei ruoli per le schede |
+| `Units_Small.aseprite` | 128 × 16, celle 16 × 16 | Simboli dei ruoli **sopra i soldati sulla mappa** |
+
+**Shift vuol dire sempre «aggiungi»**: con i cursori Multi aggiunge squadre alla selezione, oppure accoda ordini in un
+percorso sulla mappa.
+
+**Simboli dei ruoli**, nell'ordine dei fogli (il foglio di oggi, `assets/ui/units.png`, ha un altro ordine e il
+mirino al posto del ⁘):
+
+| Cella | 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 |
+|---|---|---|---|---|---|---|---|---|
+| Simbolo | — | X | \ | + | m | ⊥ | ⁘ | Λ |
+| Ruolo | recluta | fuciliere | esploratore | medico | geniere | mitragliere | cecchino | anticarro |
+
+Sopra i soldati l'icona piccola **non deve coprire il soldato**, e **diventa trasparente** dove si sovrappone ad altri
+soldati o icone.
+
+## 3. Segni sulla mappa
+
+- **Occhio dell'avvistamento**: da disegnare. Si apre da chiuso ad aperto **in 4 scatti, 25% a scatto**, **senza
+  barra**.
+- **Scudi del riparo**: da disegnare.
+- **Sagoma del predone perso**: la forma 3D del predone in **rosso trasparente**, nel suo ultimo punto noto.
+- **Cerchio radio e tutte le linee sulla mappa**: linee e cerchi **in pixel**, nello stile dell'interfaccia 2D.
+- Le **frecce della staffetta** restano da ridisegnare.
+
+## 4. Carattere e palette
+
+- **Carattere**: quello di Aseprite, fogli `aseprite_font.png` e `aseprite_mini.png` (cartella `data/fonts`
+  dell'installazione). Licenza **Creative Commons Attribution 4.0**, © David Capello: si può usare nel gioco citandolo
+  nei crediti.
+- **Colori piatti del file**: nero `#000000`, bianco `#ffffff`, fondo dei pannelli `#000000` a metà trasparenza,
+  verde salute `#4dff3d`, giallo `#fff23d`, squadre `#2e7bff` `#ff3fd0` `#16d9c5` `#a35cff`, munizioni AP
+  `#f8bc88`, HE `#80a8fc`, FR `#a4fcb8`, IN `#cc6080`. Il ritratto di prova ha una sua palette.
