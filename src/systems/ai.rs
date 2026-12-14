@@ -174,6 +174,10 @@ pub struct PerceptionCfg {
     pub report_err_m: f32,
     /// A report on the board is good this long, seconds (the old `ai_report_s`).
     pub report_keep_s: f32,
+    /// A road's end within this of the map's edge is where a wave of hunters comes in, metres (§6.3 F1).
+    pub wave_edge_m: f32,
+    /// A bomber homes on a hull he does not see only within his band's contact error plus this, metres (§6.3 F5).
+    pub bomber_told_m: f32,
     /// A runner's report is off by up to this, metres ...
     pub runner_err_m: f32,
     /// ... and a runner stopped by fire waits this many seconds.
@@ -529,7 +533,24 @@ impl Post {
     }
 }
 
-/// Something a band knows about a foe: where (give or take `err_m`), since when, whether it was seen.
+/// How a band came to know of a foe (design/percezione-informazione.md §6.3, P6): nothing a band knows comes from
+/// nowhere.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Why {
+    /// One of its men saw him: its counter reached 100 (or 35, a glimpse with its error).
+    Seen,
+    /// It heard him: a gun, a shot, an engine, steps, with the noise's error.
+    Heard,
+    /// One of its men was hit by a foe it never saw: the direction, give or take `hit_err_m`.
+    Hit,
+    /// Another of the Horde told it: a crew that saw him, a comrade's cry.
+    Shout,
+    /// It was sent there: the Horde's orders, a staged scene of a proof run.
+    Order,
+}
+
+/// Something a band knows about a foe: where (give or take `err_m`), since when, whether it was seen, and how it came to
+/// know.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Contact {
     /// Where, metres.
@@ -540,6 +561,8 @@ pub struct Contact {
     pub t: f32,
     /// Seen, not only heard or glimpsed.
     pub seen: bool,
+    /// How the band came to know it.
+    pub why: Why,
 }
 
 /// What made a noise.

@@ -31,7 +31,7 @@ use serde::Deserialize;
 
 use super::{
     armour,
-    ai::{AiCfg, BandState, Contact, TargetKind, FlankPoint, Noise, NoiseKind, Part, Phase, Post, SupLevel, band_morale, cores, flank_bearings, flank_score, gaze, in_view, lead_wait, leashed, look_of, notice_rate, notice_step, timed, to_world, wedge_slot},
+    ai::{AiCfg, BandState, Contact, TargetKind, Why, FlankPoint, Noise, NoiseKind, Part, Phase, Post, SupLevel, band_morale, cores, flank_bearings, flank_score, gaze, in_view, lead_wait, leashed, look_of, notice_rate, notice_step, timed, to_world, wedge_slot},
     infantry::{Core, FireOnly, Infantry, InfantryCfg, Pace, RoleDef, Roe, Side, claim_spot},
     orders::{self, Task},
     fog::Eye,
@@ -250,11 +250,32 @@ const THREAT_M: f32 = 50.0;
 /// See [`THREAT_M`].
 const THREATS: usize = 4;
 
+/// The squad of ours a band aims its doctrine at (design/percezione-informazione.md §6.3 F9): of those its counter has
+/// seen (at 100), the nearest `at` (the band's target), and its suppression, its living men's mean; none while it has
+/// seen none.
+pub fn target_squad(inf: &Infantry, band: &Band, at: Vec2) -> Option<(usize, f32)> {
+    let seen = |s: usize| band.notice.iter().any(|n| n.target == TargetId::Squad(s) && n.m >= 100.0);
+    inf.squads
+        .iter()
+        .enumerate()
+        .filter(|(s, q)| q.side == Side::Player && seen(*s))
+        .filter_map(|(s, q)| {
+            let alive: Vec<_> = q.soldiers.iter().filter(|m| m.alive()).collect();
+            let d = alive.iter().map(|m| m.pos.distance(at)).fold(f32::INFINITY, f32::min);
+            (!alive.is_empty()).then(|| (d, s, alive.iter().map(|m| m.sup).sum::<f32>() / alive.len() as f32))
+        })
+        .min_by(|a, b| a.0.total_cmp(&b.0))
+        .map(|(_, s, sup)| (s, sup))
+}
+
 /// The foes a raider at `pos` minds (js tactics.js `threatsFor`): those of `foes` within [`THREAT_M`] and their own
-/// reach, nearest first, at most [`THREATS`]; the tank a hull.
-fn threats_of(r: &Rules, foes: &[Foe], tank: &Tank, tank_alive: bool, pos: Vec2) -> Vec<Threat> {
+/// reach that he sees himself from `eye` (design/percezione-informazione.md §6.3 F4), nearest first, at most
+/// [`THREATS`]; the tank a hull. With none seen, his band's contact `known`, if any, is the one he minds.
+#[allow(clippy::too_many_arguments)]
+fn threats_of(r: &Rules, nav: &NavGrid, eye: Vec3, foes: &[Foe], tank: &Tank, tank_alive: bool, pos: Vec2, known: Option<Contact>) -> Vec<Threat> {
     let mut near: Vec<(f32, Threat)> = foes
         .iter()
+        .filter(|foe| sees_into(nav, eye, foe.at))
         .filter_map(|foe| {
             let (f, reach) = (foe.at, foe.reach);
             let d = f.xz().distance(pos);
@@ -264,6 +285,12 @@ fn threats_of(r: &Rules, foes: &[Foe], tank: &Tank, tank_alive: bool, pos: Vec2)
         })
         .collect();
     near.sort_by(|a, b| a.0.total_cmp(&b.0));
+    if near.is_empty()
+        && let Some(c) = known.filter(|c| c.at.distance(pos) <= THREAT_M)
+    {
+        let y = nav.cell_at(c.at).map_or(0.0, |k| nav.top_at(k));
+        near.push((c.at.distance(pos), Threat { at: c.at, y, veh: false, heading: 0.0 }));
+    }
     near.into_iter().take(THREATS).map(|x| x.1).collect()
 }
 
@@ -915,7 +942,7 @@ impl Battle {
         }
         if n.m >= 100.0 {
             let at = n.at;
-            self.sense(ai, b, Contact { at, err_m: 0.0, t, seen: true });
+            self.sense(ai, b, Contact { at, err_m: 0.0, t, seen: true, why: Why::Seen });
         }
     }
 
@@ -940,9 +967,9 @@ impl Battle {
         }
         for (b, at, seen) in events {
             let c = if seen {
-                Contact { at, err_m: 0.0, t, seen }
+                Contact { at, err_m: 0.0, t, seen, why: Why::Seen }
             } else {
-                Contact { at: at + self.scatter(p.notice_sus_err_m), err_m: p.notice_sus_err_m, t, seen }
+                Contact { at: at + self.scatter(p.notice_sus_err_m), err_m: p.notice_sus_err_m, t, seen, why: Why::Seen }
             };
             self.sense(ai, b, c);
         }
@@ -1255,7 +1282,7 @@ impl Battle {
         {
             let at = tank_pos + self.scatter(ai.hear_gun_err_m);
             let t = self.t;
-            self.sense(ai, b, Contact { at, err_m: ai.hear_gun_err_m, t, seen: true });
+            self.sense(ai, b, Contact { at, err_m: ai.hear_gun_err_m, t, seen: true, why: Why::Heard });
         }
     }
 
@@ -1291,7 +1318,7 @@ impl Battle {
             if hurt && let Some(b) = self.band_of(s) {
                 let at = tank_pos + self.scatter(ai.hear_gun_err_m);
                 let t = self.t;
-                self.sense(ai, b, Contact { at, err_m: ai.hear_gun_err_m, t, seen: true });
+                self.sense(ai, b, Contact { at, err_m: ai.hear_gun_err_m, t, seen: true, why: Why::Heard });
             }
         }
     }
@@ -1356,7 +1383,7 @@ impl Battle {
                     self.bands[b].heard_t[k] = self.t;
                     let at = noise.at + self.scatter(err);
                     let t = self.t;
-                    self.sense(r.ai, b, Contact { at, err_m: err, t, seen: false });
+                    self.sense(r.ai, b, Contact { at, err_m: err, t, seen: false, why: Why::Heard });
                 }
             }
         }
@@ -1401,14 +1428,19 @@ impl Battle {
                 band.since = self.t;
                 band.routed = bm < mc.band_rout;
                 band.target = None;
-                let threat = band.contact.map_or(tank.pos, |c| c.at);
                 let centre = squad.soldiers.iter().filter(|m| m.alive()).map(|m| m.pos).sum::<Vec2>() / alive as f32;
-                band.rally = band
-                    .wps
-                    .iter()
-                    .copied()
-                    .max_by(|x, y| x.distance(threat).total_cmp(&y.distance(threat)))
-                    .or(Some(centre + (centre - threat).normalize_or(Vec2::X) * e.retreat_m));
+                band.rally = match band.contact {
+                    // away from what it knows: the waypoint farthest from the contact, or straight away from it
+                    Some(c) => band.wps.iter().copied().max_by(|x, y| x.distance(c.at).total_cmp(&y.distance(c.at))).or(Some(centre + (centre - c.at).normalize_or(Vec2::X) * e.retreat_m)),
+                    // F7 (design/percezione-informazione.md §6.3): knowing nothing, never from the tank's true spot: to
+                    // its waypoint nearest the map's edge, or `retreat_m` toward the nearest edge
+                    None => {
+                        let side = inf.nav.n[0] as f32 * inf.nav.cell_m;
+                        let edge = |p: Vec2| p.x.min(p.y).min(side - p.x).min(side - p.y);
+                        let toward = [(centre.x, Vec2::NEG_X), (side - centre.x, Vec2::X), (centre.y, Vec2::NEG_Y), (side - centre.y, Vec2::Y)].into_iter().min_by(|a, b| a.0.total_cmp(&b.0)).map_or(Vec2::X, |x| x.1);
+                        band.wps.iter().copied().min_by(|x, y| edge(*x).total_cmp(&edge(*y))).filter(|w| edge(*w) < edge(centre)).or(Some(centre + toward * e.retreat_m))
+                    }
+                };
             }
             band.routed &= band.state == BandState::Retreating;
             if fell_back && self.band_seen(r, inf, tank, tank_alive, b) {
@@ -1671,7 +1703,7 @@ impl Battle {
                 self.bands[b].rethink[i] = e.rethink_s;
                 let mut mates: Vec<Vec2> = taken.clone();
                 mates.extend(inf.squads[s].soldiers.iter().enumerate().filter(|&(k, m)| k != i && m.alive()).map(|(_, m)| m.dest.unwrap_or(m.pos)));
-                let threats = threats_of(r, foes, tank, tank_alive, pos);
+                let threats = threats_of(r, &inf.nav, eye, foes, tank, tank_alive, pos, self.bands[b].contact);
                 let band = &self.bands[b];
                 let home = band.homes.get(i).copied().or(band.wps.first().copied()).unwrap_or(pos);
                 let centre = band.wps.first().copied().unwrap_or(pos);
@@ -1732,21 +1764,6 @@ impl Battle {
         crate::systems::ai::hidden(&r.ai.perception, veiled, m.still_s, self.fired_ago(s, i), r.combat.fired_seen_s)
     }
 
-    /// The player's squad nearest `at` (the band's target) and its suppression, its living men's mean.
-    fn target_squad(inf: &Infantry, at: Vec2) -> Option<(usize, f32)> {
-        inf.squads
-            .iter()
-            .enumerate()
-            .filter(|(_, q)| q.side == Side::Player)
-            .filter_map(|(s, q)| {
-                let alive: Vec<_> = q.soldiers.iter().filter(|m| m.alive()).collect();
-                let d = alive.iter().map(|m| m.pos.distance(at)).fold(f32::INFINITY, f32::min);
-                (!alive.is_empty()).then(|| (d, s, alive.iter().map(|m| m.sup).sum::<f32>() / alive.len() as f32))
-            })
-            .min_by(|a, b| a.0.total_cmp(&b.0))
-            .map(|(_, s, sup)| (s, sup))
-    }
-
     /// The leader's flank point (§6.3, bandai.js bandFlankPoint): `flank_tries` bearings a side on `flank_arc_deg`
     /// off the line from the target `tp` to the fire base, at the manoeuvre's fighting distance, each on a cell a man
     /// stands in and within the leash; the best score, if it reaches `flank_min`.
@@ -1801,7 +1818,7 @@ impl Battle {
         let tp = leashed(&band.wps, band.leash(r.ai), c.at);
         let s = band.squad;
         let alive: Vec<usize> = inf.squads[s].soldiers.iter().enumerate().filter(|(_, m)| m.alive()).map(|(i, _)| i).collect();
-        let target = Self::target_squad(inf, c.at);
+        let target = target_squad(inf, &self.bands[b], c.at);
         let tgt_sup = target.map_or(0.0, |t| t.1);
         let now = self.t;
         if band.quality <= 2 {
@@ -1911,7 +1928,7 @@ impl Battle {
             && !m.moving()
             && r.ai.sup.level(m.sup) < SupLevel::Pinned
             && m.pos.distance(c.at) <= range
-            && Self::target_squad(inf, c.at).is_none_or(|t| t.1 < r.ai.sup.pinned);
+            && target_squad(inf, band, c.at).is_none_or(|t| t.1 < r.ai.sup.pinned);
         ok.then_some(c.at)
     }
 
@@ -2377,9 +2394,23 @@ impl Battle {
                         if dead {
                             self.kills += 1;
                         }
+                        // F3 (design/percezione-informazione.md §6.3): the band knows where the shot came from only when it
+                        // has seen the one who fired (its counter on him at 100); else it guesses the direction, off by
+                        // up to `hit_err_m`, not seen
                         if let Some(b) = self.band_of(s) {
                             let t = self.t;
-                            self.sense(r.ai, b, Contact { at: round.from.xz(), err_m: 0.0, t, seen: true });
+                            let shooter = if round.by == COAX_BY {
+                                Some(TargetId::Tank)
+                            } else {
+                                inf.squads.get(round.by.0).filter(|q| q.side == Side::Player).map(|_| TargetId::Squad(round.by.0))
+                            };
+                            let c = if shooter.is_some_and(|w| self.notice_m(b, w) >= 100.0) {
+                                Contact { at: round.from.xz(), err_m: 0.0, t, seen: true, why: Why::Seen }
+                            } else {
+                                let e = r.ai.perception.hit_err_m;
+                                Contact { at: round.from.xz() + self.scatter(e), err_m: e, t, seen: false, why: Why::Hit }
+                            };
+                            self.sense(r.ai, b, c);
                         }
                     }
                     Side::Player => {

@@ -4,7 +4,8 @@
 //! own map with its range put down by its own system (F5 pressed), a stage of modules (`--moduli`). On each the same
 //! checks: a band sees in its cone and not behind it, its counter fills on what it sees (P1, P3), a still raider in one
 //! of the map's bushes is hidden from an eye that sees him in the open (P4), and the eye over our squad shows that
-//! counter with its arc toward the watcher, while nothing of the unseen band is drawn (P5).
+//! counter with its arc toward the watcher, while nothing of the unseen band is drawn (P5); and in a fight of its own no
+//! band knows what it never learnt: every contact has its origin (P6).
 
 use std::path::PathBuf;
 
@@ -20,6 +21,7 @@ use rustline::{
     systems::{
         StartPos,
         bushes::Bushes,
+        ai::Why,
         combat::{Battle, Rules, TargetId, seen_by_player, sees_into},
         fog::Eye,
         hull::HullPick,
@@ -282,26 +284,63 @@ fn bushes_hide(w: &mut World) {
     assert!(!w.b.hidden(&r, &w.inf, s, 0), "moving: not hidden");
 }
 
+/// P6 in this mode: fifteen seconds of the mode's own fight, our squads holding their fire, the tank where it starts;
+/// every contact a band makes has its origin (`Contact::why`): seen with a counter at 100, a noise with its error, a hit
+/// from the dark off by `hit_err_m`.
+fn origins(w: &mut World) {
+    let r = rules(&w.cfg);
+    let p = &w.cfg.ai.perception;
+    for q in w.inf.squads.iter_mut().filter(|q| q.side == Side::Player) {
+        q.posture = Posture::Hold;
+    }
+    let mut last: Vec<Option<(f32, Vec2)>> = vec![None; w.b.bands.len()];
+    let mut made = 0;
+    for _ in 0..60 * 15 {
+        w.b.step(&r, &mut w.inf, &w.tank, None, DT);
+        for (bi, band) in w.b.bands.iter().enumerate() {
+            let Some(c) = band.contact else { continue };
+            if last[bi] == Some((c.t, c.at)) {
+                continue;
+            }
+            last[bi] = Some((c.t, c.at));
+            made += 1;
+            match c.why {
+                Why::Seen => assert!(band.notice.iter().any(|n| n.m >= 100.0) || (!c.seen && c.err_m > 0.0), "band {bi} sees with no counter at 100: {c:?}"),
+                Why::Heard => assert!(c.err_m > 0.0, "band {bi}: a noise has its error: {c:?}"),
+                Why::Hit => assert!(!c.seen && (c.err_m - p.hit_err_m).abs() < 1e-4, "band {bi}: a hit from the dark: {c:?}"),
+                Why::Shout | Why::Order => {}
+            }
+        }
+    }
+    println!("contatti controllati: {made}");
+}
+
 #[test]
-fn the_game_s_sectors_apply_the_cones_the_counter_the_bushes_and_the_eye() {
+fn the_game_s_sectors_apply_the_cones_the_counter_the_bushes_the_eye_and_what_the_bands_know() {
     let mut w = game();
     bushes_hide(&mut w);
     let mut w = game();
     cones_and_counter(&mut w);
+    let mut w = game();
+    origins(&mut w);
 }
 
 #[test]
-fn the_sandbox_applies_the_cones_the_counter_the_bushes_and_the_eye() {
+fn the_sandbox_applies_the_cones_the_counter_the_bushes_the_eye_and_what_the_bands_know() {
     let mut w = sandbox();
     bushes_hide(&mut w);
     let mut w = sandbox();
     cones_and_counter(&mut w);
+    let mut w = sandbox();
+    origins(&mut w);
 }
 
 #[test]
-fn the_module_stages_apply_the_cones_the_counter_the_bushes_and_the_eye() {
+fn the_module_stages_apply_the_cones_the_counter_the_bushes_the_eye_and_what_the_bands_know() {
     let mut w = modules();
     bushes_hide(&mut w);
     let mut w = modules();
     cones_and_counter(&mut w);
+    let mut w = modules();
+    origins(&mut w);
 }

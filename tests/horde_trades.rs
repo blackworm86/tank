@@ -104,7 +104,7 @@ impl Fight {
         b.add_band(&cfg.ai, 1, kinds.len(), 3, vec![theirs[0].0]);
         let at = ours.first().copied().unwrap_or(tank_at);
         b.bands[0].state = BandState::Engaged;
-        b.bands[0].contact = Some(Contact { at, err_m: 0.0, t: 0.0, seen: true });
+        b.bands[0].contact = Some(Contact { at, err_m: 0.0, t: 0.0, seen: true, why: rustline::systems::ai::Why::Order });
         let mut tank = Tank::spawn(&cfg.tank, &m, m.side_m()).expect("the tank on the map");
         (tank.pos, tank.y, tank.speed, tank.heading) = (tank_at, GROUND, 0.0, 0.0);
         let tr = Trades::new(&c, &cfg.role);
@@ -383,4 +383,27 @@ fn a_rocket_man_inside_a_wall_he_sees_through_holds_the_rocket_that_would_strike
     // Assert: no rocket into his own wall
     assert!(f.volley.rounds.iter().all(|r| r.kind != WKind::Rocket), "a rocket held: {:?}", f.volley.rounds.first().map(|r| r.pos));
     assert_eq!(f.tr.fired[1], 0);
+}
+
+/// F5 (design/percezione-informazione.md §6.3): a kamikaze whose band knows only of our man far off does not home on our
+/// tank behind a wall he cannot see through; with no wall he sees it and runs at it.
+#[test]
+fn a_bomber_does_not_home_on_a_hull_it_never_saw() {
+    // Arrange: the bomber at (48, 30), our tank at (48, 52), our man (the band's contact) far off at (10, 85)
+    let ours = Vec2::new(10.0, 85.0);
+    let tank_at = Vec2::new(48.0, 52.0);
+    let way = |f: &Fight| {
+        let m = f.raider(0);
+        m.path.back().copied().or(m.dest).unwrap_or(m.pos)
+    };
+    // Act
+    let mut walled = Fight::walled(&[ours], &[(Vec2::new(48.0, 30.0), "r_bomber")], tank_at, Some(41.0));
+    walled.run(2);
+    let mut open = Fight::new(&[ours], &[(Vec2::new(48.0, 30.0), "r_bomber")], tank_at);
+    open.run(2);
+    // Assert
+    let (w, o) = (way(&walled), way(&open));
+    // the wall runs the map's width: he heads west, the contact's way, as near to it as the wall lets him
+    assert!(w.x < 30.0, "behind the wall: the contact's way, not the hull he never saw: {w}");
+    assert!(o.distance(tank_at) < 10.0, "in the open: at the hull he sees: {o}");
 }

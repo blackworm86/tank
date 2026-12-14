@@ -644,7 +644,7 @@ pub fn camp_shot(
         band.state = crate::systems::ai::BandState::Engaged;
         band.since = now_b;
         band.seen_t = now_b;
-        band.contact = Some(crate::systems::ai::Contact { at: t.pos, err_m: 0.0, t: now_b, seen: true });
+        band.contact = Some(crate::systems::ai::Contact { at: t.pos, err_m: 0.0, t: now_b, seen: true, why: crate::systems::ai::Why::Order });
     }
     if st.0 >= 2 {
         // the camera over the camp, the keys' panel shut

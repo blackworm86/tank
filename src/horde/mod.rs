@@ -264,6 +264,9 @@ pub struct Unload {
     pub quality: u8,
     /// The truck's place, for the radio.
     pub truck: Vec2,
+    /// Its crew had seen our tank (its counter, or its band's, at 100): its men know where it is (design/
+    /// percezione-informazione.md §6.3 F1); else they are only sent where the truck went.
+    pub seen: bool,
 }
 
 /// The Horde's vehicles in the fight.
@@ -744,7 +747,9 @@ pub fn think(
                     v.unloaded = true;
                     v.d.path.clear();
                     let q = v.band.and_then(|bi| b.bands.get(bi)).map_or(v.tier.clamp(1, 5), |bd| bd.quality);
-                    unload.push(Unload { at: pos - Vec2::new(v.d.heading.sin(), v.d.heading.cos()) * 3.5, foe: tgt, tier: v.tier, quality: q, truck: pos });
+                    let band_saw = v.band.and_then(|bi| b.bands.get(bi)).is_some_and(|bd| bd.notice.iter().any(|n| n.target == crate::systems::combat::TargetId::Tank && n.m >= 100.0));
+                    let seen = v.notice >= 100.0 || band_saw;
+                    unload.push(Unload { at: pos - Vec2::new(v.d.heading.sin(), v.d.heading.cos()) * 3.5, foe: tgt, tier: v.tier, quality: q, truck: pos, seen });
                 } else if repath(v, 2.0) {
                     send(v, &inf.nav, &w, tgt, now);
                 }
@@ -867,9 +872,10 @@ pub fn unload_trucks(cfg: Res<GameConfig>, mut fleet: ResMut<Fleet>, map: Option
         trades::assign(&cfg.role, &mut inf, s, &kinds);
         b.add_band(&cfg.ai, s, men, u.quality, vec![u.at, u.foe]);
         let now = b.t;
-        if let Some(band) = b.bands.last_mut() {
+        // told by their crew, if it had seen our tank; else calm, walking where the truck went
+        if let Some(band) = b.bands.last_mut().filter(|_| u.seen) {
             band.state = BandState::Engaged;
-            band.contact = Some(crate::systems::ai::Contact { at: u.foe, err_m: 0.0, t: now, seen: true });
+            band.contact = Some(crate::systems::ai::Contact { at: u.foe, err_m: 0.0, t: now, seen: true, why: crate::systems::ai::Why::Shout });
         }
         println!("rustline orda: un camion (tier {}) scarica {men} uomini a {:.0} {:.0}", u.tier, u.at.x, u.at.y);
         if tank.is_some_and(|t| t.distance(u.truck) < 80.0) {

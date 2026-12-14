@@ -1,0 +1,9 @@
+# P6, corsa --campaign (seconda corsa, il settore ripreso con l'Orda in arrivo a 8 s)
+## senza rapporti (p6-ondata-entra, p6-ondata-strada)
+rustline campagna: ondata 1 di 5 cacciatori, qualità 1, entra dal bordo a [6, 190] (126 m dal carro), 10 punti di passaggio, senza contatto
+rustline campagna: P6 p6-ondata-entra.png: la banda 8 a [7, 190], Calm, contatto None, punti [Vec2(5.5, 189.5), Vec2(9.5, 169.5), Vec2(9.5, 149.5), Vec2(20.5, 132.5), Vec2(37.5, 120.5), Vec2(53.5, 106.5), Vec2(51.5, 86.5), Vec2(49.5, 66.5), Vec2(45.5, 46.5), Vec2(60.5, 36.5)]
+rustline campagna: P6 p6-ondata-strada.png: la banda 8 a [8, 177], Calm, contatto None, punti [Vec2(5.5, 189.5), Vec2(9.5, 169.5), Vec2(9.5, 149.5), Vec2(20.5, 132.5), Vec2(37.5, 120.5), Vec2(53.5, 106.5), Vec2(51.5, 86.5), Vec2(49.5, 66.5), Vec2(45.5, 46.5), Vec2(60.5, 36.5)]
+## con un rapporto sulla lavagna (p6-ondata-con-rapporto-*)
+rustline campagna: ondata 1 di 5 cacciatori, qualità 2, entra dal bordo a [6, 110] (32 m dal carro), 2 punti di passaggio, senza contatto
+rustline campagna: P6 p6-ondata-entra.png: la banda 8 a [9, 110], Engaged, contatto Some(Contact { at: Vec2(38.5, 110.5), err_m: 0.0, t: 8.783371, seen: true, why: Seen }), punti [Vec2(6.0, 110.5), Vec2(38.5, 110.5)]
+rustline campagna: P6 p6-ondata-strada.png: la banda 8 a [24, 110], Engaged, contatto Some(Contact { at: Vec2(38.5, 110.5), err_m: 0.0, t: 16.099926, seen: true, why: Seen }), punti [Vec2(6.0, 110.5), Vec2(38.5, 110.5)]

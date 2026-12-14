@@ -458,6 +458,7 @@ pub fn step(tr: &mut Trades, r: &Ctx, b: &mut Battle, inf: &mut Infantry, tank: 
         let band = b.bands.iter().find(|bd| bd.squad == s);
         let fights = band.is_some_and(|bd| matches!(bd.state, BandState::Engaged | BandState::Searching));
         let known = band.and_then(|bd| bd.contact).map(|c| c.at);
+        let known_err = band.and_then(|bd| bd.contact).map_or(0.0, |c| c.err_m);
         for i in 0..inf.squads[s].soldiers.len() {
             let role = inf.squads[s].soldiers[i].role;
             let Some(trade) = tr.by_role.get(role).cloned().flatten() else { continue };
@@ -492,7 +493,10 @@ pub fn step(tr: &mut Trades, r: &Ctx, b: &mut Battle, inf: &mut Infantry, tank: 
                     let mut t = goal;
                     let mut keep_off = None;
                     if trade.arm == Arm::Bomb {
-                        if let Some(h) = foes.iter().find(|f| f.hull && f.at.distance(pos) < BOMBER_HULL_M) {
+                        // F5 (design/percezione-informazione.md §6.3): a hull he sees, or the one his band's contact
+                        // points at (within its error and the hull's length), never one nobody told him of
+                        let told = |f: &Foe| known.is_some_and(|k| k.distance(f.at) <= known_err + r.ai.perception.bomber_told_m);
+                        if let Some(h) = foes.iter().find(|f| f.hull && f.at.distance(pos) < BOMBER_HULL_M && (seen(f) || told(f))) {
                             t = Some(h.at);
                         }
                     } else if trade.beast {
@@ -775,7 +779,7 @@ pub fn auto_trades(
         let tt = b.t;
         if let Some(band) = b.bands.last_mut() {
             band.state = BandState::Engaged;
-            band.contact = Some(crate::systems::ai::Contact { at: t.pos, err_m: 0.0, t: tt, seen: true });
+            band.contact = Some(crate::systems::ai::Contact { at: t.pos, err_m: 0.0, t: tt, seen: true, why: crate::systems::ai::Why::Order });
         }
         for mut c in &mut cams {
             c.dist = 60.0;
