@@ -151,8 +151,8 @@ fn an_ambush_watches_its_chokepoint_not_its_back() {
     assert_eq!(look_of(BandState::Calm, Post::Ambush, false), Look::Ambush);
     let (mut inf, mut b, tank) = setup(&cfg, &[BAND[0] - Vec2::new(0.0, 15.0)]);
     b.bands[0].post = Post::Ambush;
-    // Act
-    run(&cfg, &mut inf, &mut b, &tank, 2.0);
+    // Act: 4 s, more than the counter takes for him ahead (design/percezione-informazione.md §3.2)
+    run(&cfg, &mut inf, &mut b, &tank, 4.0);
     // Assert: unseen behind it.
     assert_eq!(b.bands[0].state, BandState::Calm, "its back is not watched");
 
@@ -160,7 +160,7 @@ fn an_ambush_watches_its_chokepoint_not_its_back() {
     let (mut inf, mut b, tank) = setup(&cfg, &[BAND[0] + Vec2::new(0.0, 15.0)]);
     b.bands[0].post = Post::Ambush;
     // Act
-    run(&cfg, &mut inf, &mut b, &tank, 1.0);
+    run(&cfg, &mut inf, &mut b, &tank, 4.0);
     // Assert
     assert_eq!(b.bands[0].state, BandState::Engaged, "the chokepoint is watched");
 }

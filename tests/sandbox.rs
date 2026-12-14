@@ -114,12 +114,13 @@ impl Ground for Flat {
     }
 }
 
-/// Four seconds of a raider rifleman 15 m from our tank, held still or not: the shots fired.
+/// Four seconds of a raider rifleman 15 m from our tank, facing it (he fires only on what his band's counter has seen,
+/// design/percezione-informazione.md §3), held still or not: the shots fired.
 fn raider_shots(still: bool) -> u32 {
     let (cfg, _) = shipped();
     let role = cfg.role.iter().position(|r| r.id == "r_rifle").expect("r_rifle");
     let mut inf = Infantry {
-        squads: vec![Squad::new(Side::Player, Vec::new()), Squad::new(Side::Raider, vec![Soldier::new(role, Vec2::new(100.0, 115.0), 1.0, 0.0, cfg.enemy.hp)])],
+        squads: vec![Squad::new(Side::Player, Vec::new()), Squad::new(Side::Raider, vec![Soldier::new(role, Vec2::new(100.0, 115.0), 1.0, std::f32::consts::PI, cfg.enemy.hp)])],
         nav: NavGrid::flat(200, 1.0),
         selected: None,
         links: Default::default(),

@@ -458,13 +458,6 @@ max = 100
 step = 1
 desc = "band morale (the living, the leader counting twice) under this: no flanking"
 
-["rules.ai.ai_notice_k"]
-type = "float"
-min = 0.3
-max = 1
-step = 0.05
-desc = "a quiet foe (slow tank, still scout, crawling man) is noticed within this share of the sight; beyond, only a suspicion"
-
 ["rules.ai.ai_regroup_s"]
 type = "int"
 min = 3
@@ -9465,6 +9458,12 @@ desc = "by what he is: man, scout, sniper still, sniper moving, vehicle, tank"
 ["rules.ai.ai_notice_alert_k"]
 type = "list"
 desc = "by the band's alert: calm, suspicious, engaged"
+
+["rules.ai.ai_notice_fresh_s"]
+type = "float"
+min = 0
+max = 10
+desc = "a man's look keeps filling the counter this long after he last looked (3.1)"
 
 ["rules.ai.ai_notice_storm_k"]
 type = "float"

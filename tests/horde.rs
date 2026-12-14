@@ -122,6 +122,9 @@ fn world_with(cfg: &GameConfig, c: &Content, kind: &str) -> World {
         title: None,
         last_foe: None,
         alert_t: 0.0,
+        notice: 0.0,
+        notice_rate: 0.0,
+        notice_t: f32::NEG_INFINITY,
     };
     let mut w = World::new();
     let mut fleet = Fleet::default();

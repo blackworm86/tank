@@ -34,8 +34,9 @@ use crate::{
     config::GameConfig,
     content::data::Content,
     systems::{
-        ai::BandState,
-        combat::{Battle, sees},
+        ai::{BandState, TargetKind, notice_rate, notice_step},
+        combat::{Battle, TargetId, sees},
+        infantry::Pace,
         infantry::Infantry,
         mission::{Mission, Outcome},
         pathing::NavGrid,
@@ -222,6 +223,13 @@ pub struct Veh {
     /// When it last learned of that foe, seen or heard (fight seconds): with nothing new for `lose_s` + `search_s`
     /// it forgets it and goes back to its patrol (C3).
     pub alert_t: f32,
+    /// A vehicle without a band: its own sighting counter on the tank, 0 to 100 (design/percezione-informazione.md
+    /// §3, F8), the rate its crew last gave it and when (a band's vehicle fills its band's counter instead).
+    pub notice: f32,
+    /// See `notice`.
+    pub notice_rate: f32,
+    /// See `notice`.
+    pub notice_t: f32,
     /// Where it was sent.
     pub dest: Option<Vec2>,
     /// When it was sent (fight seconds).
@@ -288,9 +296,9 @@ pub struct Fleet {
     /// Each vehicle's pose at the fixed step before the last (id: position, heading, drawn height), for the drawing to
     /// ease between the two ([`view::sync`]).
     pub prev: std::collections::HashMap<u32, (Vec2, f32, f32)>,
-    /// What the crews of the bands' vehicles saw at their last thought: the band and the tank's place, told to the band
-    /// at the next step ([`crews_report`]).
-    pub spotted: Vec<(usize, Vec2)>,
+    /// What the crews of the bands' vehicles saw at their last thought: the band, the tank's place and the rate their
+    /// look fills the band's counter at, told to the band at the next step ([`crews_report`]).
+    pub spotted: Vec<(usize, Vec2, f32)>,
     rng: u32,
 }
 
@@ -514,6 +522,9 @@ pub fn spawn_asked(content: Option<Res<Content>>, map: Option<Res<VoxelMap>>, mu
             title: s.title.clone(),
             last_foe: None,
             alert_t: 0.0,
+            notice: 0.0,
+            notice_rate: 0.0,
+            notice_t: f32::NEG_INFINITY,
         });
     }
 }
@@ -652,6 +663,11 @@ pub fn think(
             v.crest_at = Some(v.d.pos);
             v.hit.crest = Crest::at(&inf.nav, v.d.pos, v.y, &hd);
         }
+        // its own counter on the tank, when it has no band (design/percezione-informazione.md §3.1, F8)
+        if v.band.is_none() {
+            let since = now - v.notice_t;
+            v.notice = notice_step(&cfg.ai.perception, v.notice, (since < cfg.ai.perception.notice_fresh_s).then_some(v.notice_rate), since, dt);
+        }
         v.think -= dt;
         if v.think > 0.0 {
             continue;
@@ -659,11 +675,36 @@ pub fn think(
         v.think = 0.35 + rolls[i * 2] * 0.15;
         let def = &defs[v.kind];
         let pos3 = Vec3::new(v.d.pos.x, v.y + eye, v.d.pos.y);
-        let seen_tank = tank.filter(|t| t.pos.distance(v.d.pos) < sight && sees(&inf.nav, pos3, Vec3::new(t.pos.x, t.y + 1.5, t.pos.y)));
+        let in_sight = tank.filter(|t| t.pos.distance(v.d.pos) < sight && sees(&inf.nav, pos3, Vec3::new(t.pos.x, t.y + 1.5, t.pos.y)));
+        // what its look fills a counter at (design/percezione-informazione.md §3.2, F8): the tank at its pace, at once
+        // within touch; the alert its band's, or its own
+        let alert = match v.band.and_then(|bi| b.bands.get(bi)) {
+            Some(band) => band.state,
+            None if v.alert.is_some() => BandState::Engaged,
+            None => BandState::Calm,
+        };
+        let rate = in_sight.map(|t| {
+            let d = t.pos.distance(v.d.pos);
+            if d <= cfg.ai.perception.touch_m {
+                return f32::INFINITY;
+            }
+            let pace = if t.speed.abs() > cfg.tank.march_m_s { Pace::Run } else { Pace::Walk };
+            notice_rate(&cfg.ai.perception, d, sight, pace, t.speed.abs() > 0.5, 0, false, TargetKind::Tank, alert, b.sight_k < 1.0)
+        });
         // a band's crew looks too, and tells its band (js bandai.js bandLook: every member, a crew at its sight)
-        if let (Some(bi), Some(t)) = (v.band, seen_tank) {
-            fleet_spotted.push((bi, t.pos));
+        if let (Some(bi), Some(t), Some(r)) = (v.band, in_sight, rate.filter(|r| *r > 0.0)) {
+            fleet_spotted.push((bi, t.pos, r));
         }
+        // one on its own fills its own counter, and has seen the tank at 100
+        if v.band.is_none()
+            && let Some(r) = rate.filter(|r| *r > 0.0)
+        {
+            (v.notice_rate, v.notice_t) = (r, now);
+            if r.is_infinite() {
+                v.notice = 100.0;
+            }
+        }
+        let seen_tank = in_sight.filter(|_| v.band.is_some() || v.notice >= 100.0);
         // what its band knows; a vehicle on its own looks for itself (enemySpot)
         let known = match v.band.and_then(|bi| b.bands.get(bi)) {
             Some(band) if band.state != BandState::Calm => band.contact.map(|c| c.at),
@@ -773,16 +814,15 @@ pub fn think(
 }
 
 /// The bands learn what their vehicles' crews saw at their last thought (js bandai.js bandLook, a crew one of the
-/// band's eyes): a contact seen, which engages a band at ease.
+/// band's eyes): their look fills the band's counter on the tank (design/percezione-informazione.md §3, F8).
 pub fn crews_report(cfg: Res<GameConfig>, mut fleet: ResMut<Fleet>, battle: Option<ResMut<Battle>>) {
     if fleet.spotted.is_empty() {
         return;
     }
     let Some(mut b) = battle else { return };
-    let t = b.t;
-    for (bi, at) in std::mem::take(&mut fleet.spotted) {
+    for (bi, at, rate) in std::mem::take(&mut fleet.spotted) {
         if bi < b.bands.len() {
-            b.sense(&cfg.ai, bi, crate::systems::ai::Contact { at, err_m: 0.0, t, seen: true });
+            b.look_at(&cfg.ai, bi, None, TargetId::Tank, rate, at);
         }
     }
 }
@@ -1046,7 +1086,7 @@ mod tests {
         hit.hp = hp;
         Veh {
             kind: 0, d: Drive { id, ..Default::default() }, y: 0.0, vy: 0.0, pitch: 0.0, roll: 0.0, turret_yaw: 0.0, hit, cool: 0.0, foe: None, tier: 3, band,
-            wps: Vec::new(), wp_i: 0, alert: None, dest: None, path_t: 0.0, think: 0.0, unloaded: false, hd_t: 0.0, hd_go: false, crest_at: None, title: title.map(str::to_owned), last_foe: None, alert_t: 0.0,
+            wps: Vec::new(), wp_i: 0, alert: None, dest: None, path_t: 0.0, think: 0.0, unloaded: false, hd_t: 0.0, hd_go: false, crest_at: None, title: title.map(str::to_owned), last_foe: None, alert_t: 0.0, notice: 0.0, notice_rate: 0.0, notice_t: f32::NEG_INFINITY,
         }
     }
 
