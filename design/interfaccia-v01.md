@@ -164,5 +164,10 @@ il mirino, non quello del disegno (il direttore, 2026-12-14).
 
 **Da chiedere o da fare**: i cursori
 Load/Unload (non ancora collegati agli ordini di salita e di entrata); la scheda allargata al passaggio del mouse; la
-mappa grande nella cornice `MAP_EXPANDED`; la scala a finestre diverse da 1280 × 720 (a 1920 × 1080 il fattore 1,5
-non è intero).
+mappa grande nella cornice `MAP_EXPANDED`; le finestre non in 16:9 (a 1920 × 1200 la tela è larga 1152 e i pezzi di
+destra escono dallo schermo).
+
+**Scala**: l'interfaccia **riempie lo schermo** (il direttore, 2026-12-14): la tela di 1280 × 720 si ingrandisce con
+l'altezza della finestra, a 1920 × 1080 di 1,5 volte. Alcuni pixel del disegno escono larghi 1 e altri 2, scelta
+accettata; i pezzi affiancati non lasciano righe vuote e il testo resta netto (il carattere di Aseprite è su una griglia
+di 7 px: 21 px sono 3 × 7). Prova: `production/qa/evidence/interfaccia-v01/menu-ordini-1920x1080.png`.
