@@ -890,7 +890,8 @@ Cose uscite fuori dall'elenco dei passi, annotate e non fatte (regola del §12).
 - F1, F2: la funzione del §12, `entry_point`, è diventata due: `sector::wave_start` (dove entra un'ondata) e
   `sector::hunt_wps` (che strada prende). Si entra dal capo della strada più lontano dall'uscita. Se la strada si ferma
   prima del bordo (succede: sul seme del test finiva a 41 m), si entra dal punto del bordo più vicino a quel capo, a metà
-  di `ai_wave_edge` (12 m, chiave nuova). Senza rapporti l'ondata risale la strada un punto ogni 20 m; con un rapporto
+  di `ai_wave_edge` (12 m, chiave nuova). Senza rapporti l'ondata risale la strada un punto ogni `ai_hunt_step`
+  (20 m, chiave nuova); con un rapporto
   fresco sulla lavagna va dritta lì. `horde_band` ha perso `alert`: ogni banda dell'Orda nasce tranquilla, anche quelle
   degli incontri (`encounters.rs`: l'attacco cammina verso il punto d'incontro) e dei sentieri. «L'Orda ci ha
   trovati!» si dice quando una banda di cacciatori passa a *Ingaggio* con un contatto visto; all'ingresso si dice

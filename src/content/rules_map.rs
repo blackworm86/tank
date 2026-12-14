@@ -198,6 +198,7 @@ pub const LINKS: &[(&str, Src)] = &[
     ("ai.perception.report_err_m", Rule("ai.ai_report_err")),
     ("ai.perception.report_keep_s", Rule("ai.ai_report_keep_s")),
     ("ai.perception.wave_edge_m", Rule("ai.ai_wave_edge")),
+    ("ai.perception.hunt_step_m", Rule("ai.ai_hunt_step")),
     ("ai.perception.bomber_told_m", Rule("ai.ai_bomber_told")),
     ("ai.perception.runner_err_m", Rule("ai.ai_runner_err")),
     ("ai.perception.runner_pin_s", Rule("ai.ai_runner_pin_s")),

@@ -277,17 +277,20 @@ pub fn horde_band(cfg: &GameConfig, cat: &super::catalog::Catalog, map: &VoxelMa
 
 /// Where the Horde's hunters come into a sector and the way they take (design/percezione-informazione.md §6.3 F1, F2):
 /// from the map's edge on the road (`road`, its points), at the end farthest from the `exit` (behind the player, the way
-/// he came), or from the edge nearest that end when the road stops short of it; then [`hunt_wps`]. A map `side_m` metres a side, a road's end within `edge_m` of its edge on it; `board`, the Horde's reports, `now` and `keep_s` their age.
+/// he came), or from the edge nearest that end when the road stops short of it; then [`hunt_wps`]. A map `side_m` metres a side, a road's end within `p.wave_edge_m` of
+/// its edge on it; `board`, the Horde's reports at `now`.
 ///
 /// ```
 /// use bevy::math::Vec2;
 /// use rustline::campaign::sector::wave_start;
 /// let road: Vec<Vec2> = (0..200).map(|k| Vec2::new(100.0, 1.0 + k as f32)).collect();
-/// let (at, wps) = wave_start(200.0, 12.0, &road, Vec2::new(100.0, 199.0), &[], 0.0, 30.0);
+/// let cfg = rustline::config::GameConfig::load(std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/config/game.toml"))).unwrap();
+/// let (at, wps) = wave_start(200.0, &road, Vec2::new(100.0, 199.0), &[], 0.0, &cfg.ai.perception);
 /// assert_eq!(at, Vec2::new(100.0, 1.0), "the road's end on the edge, away from the exit");
 /// assert!(wps.last().unwrap().y > 180.0, "up the road");
 /// ```
-pub fn wave_start(side_m: f32, edge_m: f32, road: &[Vec2], exit: Vec2, board: &[Contact], now: f32, keep_s: f32) -> (Vec2, Vec<Vec2>) {
+pub fn wave_start(side_m: f32, road: &[Vec2], exit: Vec2, board: &[Contact], now: f32, p: &crate::systems::ai::PerceptionCfg) -> (Vec2, Vec<Vec2>) {
+    let edge_m = p.wave_edge_m;
     let edge = |p: &Vec2| p.x.min(p.y).min(side_m - p.x).min(side_m - p.y);
     let on_edge: Vec<Vec2> = road.iter().copied().filter(|p| edge(p) <= edge_m).collect();
     let ends = if on_edge.is_empty() { road.first().into_iter().chain(road.last()).copied().collect() } else { on_edge };
@@ -299,23 +302,24 @@ pub fn wave_start(side_m: f32, edge_m: f32, road: &[Vec2], exit: Vec2, board: &[
         let h = edge_m * 0.5;
         [Vec2::new(h, end.y), Vec2::new(side_m - h, end.y), Vec2::new(end.x, h), Vec2::new(end.x, side_m - h)].into_iter().min_by(|a, b| a.distance(end).total_cmp(&b.distance(end))).unwrap_or(end)
     };
-    (entry, hunt_wps(entry, road, board, now, keep_s))
+    (entry, hunt_wps(entry, road, board, now, p))
 }
 
 /// The way of a band of hunters setting off from `from` (§6.3 F1): to the freshest report on the `board` (younger than
-/// `keep_s` at `now`), if any; else up the `road` from its point nearest `from` to its farther end, a point every 20 m.
-pub fn hunt_wps(from: Vec2, road: &[Vec2], board: &[Contact], now: f32, keep_s: f32) -> Vec<Vec2> {
-    if let Some(r) = board.iter().filter(|c| now - c.t <= keep_s).max_by(|a, b| a.t.total_cmp(&b.t)) {
+/// `p.report_keep_s` at `now`), if any; else up the `road` from its point nearest `from` to its farther end, a point
+/// every `p.hunt_step_m`.
+pub fn hunt_wps(from: Vec2, road: &[Vec2], board: &[Contact], now: f32, p: &crate::systems::ai::PerceptionCfg) -> Vec<Vec2> {
+    if let Some(r) = board.iter().filter(|c| now - c.t <= p.report_keep_s).max_by(|a, b| a.t.total_cmp(&b.t)) {
         return vec![from, r.at];
     }
     let Some(k) = (0..road.len()).min_by(|&a, &b| road[a].distance(from).total_cmp(&road[b].distance(from))) else { return vec![from] };
     let way: Vec<Vec2> = if k < road.len() / 2 { road[k..].to_vec() } else { road[..=k].iter().rev().copied().collect() };
     let mut wps = vec![from];
     let mut last = from;
-    for p in way {
-        if p.distance(last) >= 20.0 {
-            wps.push(p);
-            last = p;
+    for q in way {
+        if q.distance(last) >= p.hunt_step_m {
+            wps.push(q);
+            last = q;
         }
     }
     if let Some(&end) = road.get(if k < road.len() / 2 { road.len() - 1 } else { 0 })
@@ -625,7 +629,7 @@ pub fn step(
             let tier = wave_tier(node.col, play.wave_n);
             // F1, F2 (design/percezione-informazione.md §6.3): from the map's edge on the road behind the player, calm,
             // up the road or to the freshest report on the Horde's board
-            let (at, wps) = wave_start(map.side_m(), cfg.ai.perception.wave_edge_m, &road, m.exit, &b.board, b.t, cfg.ai.perception.report_keep_s);
+            let (at, wps) = wave_start(map.side_m(), &road, m.exit, &b.board, b.t, &cfg.ai.perception);
             let q = foe_quality(&cat, tier, &run.doc, node.col, d.next());
             // its men and its vehicles (`waveKinds`): a squad of its quality, and by the wave's flavour dogs, bikes,
             // rabble, a truck, a buggy or a scrap tank with a flamer
@@ -771,7 +775,7 @@ pub fn step(
                             let tier = sector_tier(node.col);
                             // F1, F2: from the map's edge on the road, sent at the point (an order: a place, not the
                             // tank), calm till they see
-                            let (at, _) = wave_start(map.side_m(), cfg.ai.perception.wave_edge_m, &road, m.exit, &[], b.t, 0.0);
+                            let (at, _) = wave_start(map.side_m(), &road, m.exit, &[], b.t, &cfg.ai.perception);
                             let q = foe_quality(&cat, tier, &run.doc, node.col, d.next());
                             let kinds = squad_kinds(q, &run.doc, n, &mut || d.next() as f32);
                             horde_band(&cfg, &cat, &map, &mut inf, &mut b, at, &kinds, q, tier, vec![at, p]);

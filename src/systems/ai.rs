@@ -176,6 +176,8 @@ pub struct PerceptionCfg {
     pub report_keep_s: f32,
     /// A road's end within this of the map's edge is where a wave of hunters comes in, metres (§6.3 F1).
     pub wave_edge_m: f32,
+    /// A wave with no report walks up the road by points this far apart, metres (§6.3 F1).
+    pub hunt_step_m: f32,
     /// A bomber homes on a hull he does not see only within his band's contact error plus this, metres (§6.3 F5).
     pub bomber_told_m: f32,
     /// A runner's report is off by up to this, metres ...
