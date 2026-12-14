@@ -551,6 +551,46 @@ pub enum Why {
     Order,
 }
 
+/// How a report reaches the Horde's board (design/percezione-informazione.md §6.2, P7).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Via {
+    /// The band's own radio man: `report_s` of speaking, off by `report_err_m`.
+    Radio,
+    /// A runner of a band without one, handed to a radio: `report_s` more, off by `runner_err_m`.
+    Runner,
+}
+
+/// A report on its way to the board (§6.2): what it tells, which band's radio sends it, when it arrives.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Report {
+    /// The band whose radio man speaks it.
+    pub band: usize,
+    /// The band that saw or heard: itself, or the one whose runner brought it.
+    pub from: usize,
+    /// What it tells, as the band knew it.
+    pub contact: Contact,
+    /// Fight seconds when it is through; pushed on while the radio man cannot speak.
+    pub due_t: f32,
+    /// See [`Via`].
+    pub via: Via,
+    /// How far off it reaches the board, metres.
+    pub err_m: f32,
+}
+
+/// A runner's errand (§6.2): one man of a band without a radio, out of its doctrine till he hands his report to a
+/// radio.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Errand {
+    /// The man, his index in his band's squad (its last, never its leader).
+    pub man: usize,
+    /// The band whose radio man he runs to.
+    pub to: usize,
+    /// What he tells, as his band knew it last.
+    pub contact: Contact,
+    /// How long he has been pinned on his way, seconds: past `runner_pin_s` the report is lost.
+    pub pinned_s: f32,
+}
+
 /// Something a band knows about a foe: where (give or take `err_m`), since when, whether it was seen, and how it came to
 /// know.
 #[derive(Clone, Copy, Debug, PartialEq)]

@@ -1,11 +1,12 @@
-//! The perception's rules (design/percezione-informazione.md P1-P6) in each of the game's three modes, the director
+//! The perception's rules (design/percezione-informazione.md P1-P7) in each of the game's three modes, the director
 //! 2026-12-14: «serve che tutte le modifiche si applichino al gioco, alla modalità sandbox e alla modalità test mappe».
 //! Each mode's world is made as that mode makes it: a sector of the game on the procedural maps, the sandbox on its
 //! own map with its range put down by its own system (F5 pressed), a stage of modules (`--moduli`). On each the same
 //! checks: a band sees in its cone and not behind it, its counter fills on what it sees (P1, P3), a still raider in one
 //! of the map's bushes is hidden from an eye that sees him in the open (P4), and the eye over our squad shows that
 //! counter with its arc toward the watcher, while nothing of the unseen band is drawn (P5); and in a fight of its own no
-//! band knows what it never learnt: every contact has its origin (P6).
+//! band knows what it never learnt: every contact has its origin (P6); and what a band sees reaches the Horde's board
+//! only by a report, `report_s` later (P7).
 
 use std::path::PathBuf;
 
@@ -315,32 +316,87 @@ fn origins(w: &mut World) {
     println!("contatti controllati: {made}");
 }
 
-#[test]
-fn the_game_s_sectors_apply_the_cones_the_counter_the_bushes_the_eye_and_what_the_bands_know() {
-    let mut w = game();
-    bushes_hide(&mut w);
-    let mut w = game();
-    cones_and_counter(&mut w);
-    let mut w = game();
-    origins(&mut w);
+/// P7 in this mode: the probed band, with a radio, sees our squad within touch on the mode's own ground; the Horde's
+/// board stays empty while its radio man speaks and has the report after `report_s`, off by `report_err_m`; a band of
+/// the mode at ease within `hear_voice_m` of it hears its shout.
+fn reports(w: &mut World) {
+    let r = rules(&w.cfg);
+    let p = &w.cfg.ai.perception;
+    let s = w.b.bands[w.band].squad;
+    let ours = w.inf.squads.iter().position(|q| q.side == Side::Player).expect("a squad of ours");
+    for (k, q) in w.inf.squads.iter_mut().enumerate() {
+        if k != s && k != ours {
+            for m in &mut q.soldiers {
+                m.hp = 0.0;
+            }
+        }
+    }
+    w.inf.squads[ours].posture = Posture::Hold;
+    w.b.tank_hp = 0.0;
+    w.b.board.clear();
+    assert!(w.inf.squads[s].soldiers.len() >= 2, "a band of two at least");
+    w.b.bands[w.band].radio = Some(1);
+    let (at, dir) = open_spot(w);
+    let top = w.inf.nav.cell_at(at).map_or(0.0, |c| w.inf.nav.top_at(c));
+    for (i, m) in w.inf.squads[s].soldiers.iter_mut().enumerate() {
+        (m.pos, m.y) = (at + Vec2::new(i as f32 * 0.4, 0.0), top);
+        m.path.clear();
+    }
+    stand_ours(&mut w.inf, ours, at + dir * 2.0);
+    let target = w.inf.squads[ours].soldiers[0].pos;
+    // Act: it sees
+    let mut seen = None;
+    let mut got = None;
+    for _ in 0..60 * 12 {
+        w.b.step(&r, &mut w.inf, &w.tank, None, DT);
+        if seen.is_none() && w.b.bands[w.band].contact.is_some_and(|c| c.seen) {
+            seen = Some(w.b.t);
+        }
+        if got.is_none() && !w.b.board.is_empty() {
+            got = Some(w.b.t);
+        }
+    }
+    // Assert
+    let seen = seen.expect("our squad within touch: seen");
+    let got = got.expect("the report on the board");
+    assert!((got - seen - p.report_s).abs() < 0.25, "on the board {:.2} s after the sighting, not {}", got - seen, p.report_s);
+    let c = w.b.board[0];
+    assert!(c.at.distance(target) <= p.report_err_m + 3.0, "off by the report's error: {c:?} from {target}");
+    println!("rapporto: visto a {seen:.2} s, sulla lavagna a {got:.2} s, a {:.1} m", c.at.distance(target));
 }
 
 #[test]
-fn the_sandbox_applies_the_cones_the_counter_the_bushes_the_eye_and_what_the_bands_know() {
-    let mut w = sandbox();
+fn the_game_s_sectors_apply_the_cones_the_counter_the_bushes_the_eye_what_the_bands_know_and_their_reports() {
+    let mut w = game();
     bushes_hide(&mut w);
-    let mut w = sandbox();
+    let mut w = game();
     cones_and_counter(&mut w);
-    let mut w = sandbox();
+    let mut w = game();
     origins(&mut w);
+    let mut w = game();
+    reports(&mut w);
 }
 
 #[test]
-fn the_module_stages_apply_the_cones_the_counter_the_bushes_the_eye_and_what_the_bands_know() {
+fn the_sandbox_applies_the_cones_the_counter_the_bushes_the_eye_what_the_bands_know_and_their_reports() {
+    let mut w = sandbox();
+    bushes_hide(&mut w);
+    let mut w = sandbox();
+    cones_and_counter(&mut w);
+    let mut w = sandbox();
+    origins(&mut w);
+    let mut w = sandbox();
+    reports(&mut w);
+}
+
+#[test]
+fn the_module_stages_apply_the_cones_the_counter_the_bushes_the_eye_what_the_bands_know_and_their_reports() {
     let mut w = modules();
     bushes_hide(&mut w);
     let mut w = modules();
     cones_and_counter(&mut w);
     let mut w = modules();
     origins(&mut w);
+    let mut w = modules();
+    reports(&mut w);
 }

@@ -1,7 +1,8 @@
 //! Being seen, made readable (design/percezione-informazione.md §7, step P5): the pure parts of
 //! src/presentation/notice_view.rs. The eye shows the highest counter, its arc points at the watcher seen or not,
 //! nothing of an unseen band is drawn, a raider lost from sight leaves a ghost for `ghost_s`, L hides the cones and
-//! keeps the symbols, an unseen shot within hearing leaves a "?".
+//! keeps the symbols, an unseen shot within hearing leaves a "?". Step P7: a radio man seen shows his antenna, and the
+//! wave of the report he sends filling with its time; a runner seen, his mark toward the radio he runs to.
 
 use std::path::PathBuf;
 
@@ -10,10 +11,10 @@ use rustline::{
     config::GameConfig,
     presentation::{
         interface::{SeenMen, UiState},
-        notice_view::{Ghosts, Heard, ShowCones, band_draw, band_seen, mark, noticed, toggle_cones},
+        notice_view::{Ghosts, Heard, RadioMark, ShowCones, band_draw, band_seen, mark, noticed, radio_marks, toggle_cones},
     },
     systems::{
-        ai::NoiseKind,
+        ai::{Contact, Errand, NoiseKind, Report, Via, Why},
         combat::{Battle, Notice, Rules, TargetId},
         infantry::{Infantry, Posture, Side, Soldier, Squad},
         pathing::NavGrid,
@@ -212,4 +213,30 @@ fn an_unseen_raiders_shot_within_hearing_leaves_a_question_mark_and_a_seen_ones_
     assert_eq!(unseen.list.len(), 1, "unseen: one \"?\" for him, {:?}", unseen.list);
     assert!(unseen.list[0].at.distance(Vec2::new(100.0, 115.0)) <= err_m * 0.5 * 1.5 + 1e-3, "within its error: {:?}", unseen.list[0]);
     assert!(shown.list.is_empty(), "seen: no \"?\"");
+}
+
+#[test]
+fn a_seen_radio_man_shows_his_antenna_and_his_reports_wave_and_a_seen_runner_his_mark() {
+    // Arrange: band 0's second man has the radio, band 1's second man runs to him
+    let cfg = shipped_config();
+    let report_s = cfg.ai.perception.report_s;
+    let (inf, mut b) = world(&cfg);
+    b.bands[0].radio = Some(1);
+    b.bands[1].radio = None;
+    let c = Contact { at: Vec2::new(100.0, 100.0), err_m: 0.0, t: 0.0, seen: true, why: Why::Seen };
+    // Act and assert: unseen, nothing; seen, his antenna and no wave
+    assert!(radio_marks(&b, &inf, &seen(false), report_s).is_empty(), "nothing of an unseen band");
+    let got = radio_marks(&b, &inf, &seen(true), report_s);
+    assert_eq!(got.len(), 1, "{got:?}");
+    let RadioMark::Antenna { at, progress } = got[0] else { panic!("an antenna: {got:?}") };
+    assert!(at.xz().distance(Vec2::new(102.0, 120.0)) < 1e-3 && progress.is_none(), "over the radio man, silent: {got:?}");
+    // a report a quarter through, a runner on his way
+    b.reports.push(Report { band: 0, from: 0, contact: c, due_t: b.t + report_s * 0.75, via: Via::Radio, err_m: 10.0 });
+    b.bands[1].runner = Some(Errand { man: 1, to: 0, contact: c, pinned_s: 0.0 });
+    let got = radio_marks(&b, &inf, &seen(true), report_s);
+    let wave = got.iter().find_map(|m| if let RadioMark::Antenna { progress, .. } = m { *progress } else { None });
+    assert!(wave.is_some_and(|w| (w - 0.25).abs() < 1e-3), "the wave a quarter full: {got:?}");
+    let run = got.iter().find_map(|m| if let RadioMark::Runner { at, to } = m { Some((*at, *to)) } else { None });
+    let (at, to) = run.expect("the runner's mark");
+    assert!(at.xz().distance(Vec2::new(130.0, 102.0)) < 1e-3 && to.distance(Vec2::new(102.0, 120.0)) < 1e-3, "over him, toward the radio: {got:?}");
 }

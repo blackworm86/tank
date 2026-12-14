@@ -437,6 +437,9 @@ pub fn setup(
     let mut d = Dice::new(run.save.sector_seed() as u32 ^ 0x5ec7_0c1e);
     let side_m = map.side_m();
     let tier = sector_tier(node.col);
+    // the Horde's commander's level (design/percezione-informazione.md §8.5): the sector's tier, 5 for the last battle;
+    // the share of its bands with a radio (P7)
+    b.set_level(&cfg.ai, &inf, if node.fin { 5 } else { tier });
     // the camps: on the map's camp sites, each round its bunker (js run.js, world.js wgSites), the nearest the start
     // first; with none, along the way to the exit, off to alternate sides
     let n = if node.fin { 0 } else { spec.camps as usize };

@@ -927,3 +927,49 @@ Cose uscite fuori dall'elenco dei passi, annotate e non fatte (regola del §12).
   cratere.
 - La cartella `target/foto` condivisa con un worktree ha lasciato a cargo un binario vecchio creduto nuovo («Finished in
   1 s»). Per le foto, dopo un worktree, toccare `src/lib.rs` prima della build.
+
+**P7 (2026-12-14)**
+
+- La lavagna riceve solo i rapporti arrivati. `Battle::sense` non ci scrive più: annota ciò che la banda ha saputo
+  da sé (non un grido, non un ordine), e il passo dei rapporti (`reports_step`) lo manda per la radio della banda o
+  con una staffetta. In `ai.rs` ci sono i tipi nuovi `Report`, `Via` (radio, staffetta) ed `Errand`. Sulla lavagna il
+  rapporto arriva con il punto spostato fino al suo errore (`report_err_m` 10 m, `runner_err_m` 15 m), con l'errore
+  sommato a quello del contatto e con l'ora d'arrivo. Vale `report_keep_s` (30 s): prima la lavagna si svuotava
+  dopo `lose_s` + `search_s`.
+- Il radiofonista è il secondo uomo della banda (`Band::radio`), non un mestiere `r_radio` come diceva il §12. I
+  modelli dei soldati sono glTF per mestiere, e un mestiere nuovo avrebbe voluto un modello suo. L'antenna è un segno
+  disegnato sopra di lui quando i nostri lo vedono (`notice_view::radio_marks`), con tre onde che si accendono man mano
+  che il rapporto parte. Sopra la staffetta vista ci sono due frecce verso la radio a cui corre.
+- Quante radio: una banda la riceve con la quota `cmd_radio_share` del livello del comandante. I dadi sono suoi (un
+  hash del numero della banda), così quelli del combattimento restano com'erano e le scene dei test non si spostano.
+  Il campo ce l'ha sempre. Il livello lo dà la campagna (`Battle::set_level`, chiamato all'avvio del settore): il
+  livello della tappa, 5 per la battaglia finale. La sandbox e le tappe a moduli restano al livello 1 (25 %) finché
+  P10 non porta il comandante.
+- La radio tace mentre il radiofonista è inchiodato. La pausa «se corre» del §6.2 non c'è: un radiofonista che si
+  sposta da un riparo all'altro continua a parlare, altrimenti in combattimento i rapporti non arriverebbero quasi
+  mai. Se il radiofonista muore, il rapporto è perso. Al contatto dopo, una banda di almeno tre uomini manda la
+  staffetta, se c'è una radio (§10).
+- La staffetta è l'ultimo uomo vivo della banda: mai il capo, né un mestiere che si muove da sé, né un uomo in un
+  edificio. Ne parte una per allarme, finché la banda non torna tranquilla. Parte al suo turno di pensare: la prima
+  versione la faceva partire subito, e `tests/ai_load.rs` ha trovato 9 ricerche di percorso in un passo con dieci
+  bande allarmate insieme. Consegna a `touch_m` (4 m) dal radiofonista, che poi parla per `report_s`. Se la sua radio
+  muore corre alla più vicina; senza radio, o inchiodata più di `runner_pin_s`, il rapporto è perso. Il posto radio
+  arriva con P10.
+- Il grido: una banda tranquilla al suo primo contatto grida, e lo sentono le bande tranquille entro `hear_voice_m`
+  (25 m, da capo a capo). Diventano sospettose, con un contatto `Shout` non visto sul punto di chi grida. Le bande
+  già in allarme non lo ascoltano, perché sanno già. Non serve un `NoiseKind::Voice`: il grido va da banda a banda.
+- La nota del P6 sui contatti presi dal rumore: per la lavagna è risolta, perché ciò che una banda sente arriva solo
+  con un rapporto, con l'errore dell'udito e `why: Heard`. Resta com'è lo stato della banda: chi è colpito da una
+  granata passa a *Ingaggio* verso il punto sentito (`seen: true`). È una scelta di sensazione, da decidere giocando
+  (P12) o con il direttore.
+- Prova per modo: `reports` in `tests/modes.rs`. Nel gioco, nella sandbox e nelle tappe a moduli il rapporto arriva
+  sulla lavagna 8 s dopo l'avvistamento, entro l'errore.
+- Prova `--ai` con `RUSTLINE_AI_P7=1` (e `RUSTLINE_FOG=0`: lontana dai nostri occhi la staffetta sarebbe nella
+  nebbia). Una pattuglia di tre senza radio vede la nostra squadra da 8 m e manda la staffetta a una banda con la radio
+  55 m più in là: `p7-staffetta`. Il suo rapporto arriva in circa 20 s, a 11-14 m (errore 15-19: 15 della staffetta più quello del contatto). Poi la pattuglia, con
+  la sua radio, ci rivede, e il radiofonista è ucciso al sesto secondo: 30 s filmati, la lavagna (F3) vuota dall'inizio
+  alla fine (`p7-radio.gif`, il registro in `p7-registro.txt`). L'antenna e le onde si leggono poco in questa scena,
+  perché la pattuglia è addosso alla nostra squadra: da rivedere giocando. Il posto per la scena vuole terreno piano e libero, e la camera guarda da dove nessun
+  edificio copre la strada. La pattuglia, di qualità 1, nel frattempo carica la squadra.
+- Toccati fuori dall'elenco del §12: `campaign/sector.rs` (il livello), `tests/ai.rs` (il test della lavagna dà la
+  radio alla banda), `tests/legibility.rs` (i segni della radio), `tests/modes.rs`.
