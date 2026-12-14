@@ -280,18 +280,18 @@ impl Command {
     /// Its row in the orders' table (config/orders.toml, [`crate::systems::order_table::IDS`]).
     pub fn id(&self) -> &'static str {
         match *self {
-            Command::Ground { append: true, kind, quiet, .. } => match (kind, quiet) {
-                (OrderKind::Assault, _) => "stop_assault",
-                (OrderKind::Cover, _) => "stop_cover",
-                (OrderKind::Move, true) => "stop_quiet",
-                (OrderKind::Move, false) => "stop_move",
+            // no row of its own for a leg that holds its fire: it was "Vai senza sparare", now the furtiva pace and
+            // "Non sparare" (design/percezione-informazione.md §4.2)
+            Command::Ground { append: true, kind, .. } => match kind {
+                OrderKind::Assault => "stop_assault",
+                OrderKind::Cover => "stop_cover",
+                OrderKind::Move => "stop_move",
             },
-            Command::Ground { kind, face, quiet, .. } => match (kind, face, quiet) {
-                (OrderKind::Assault, ..) => "assault",
-                (_, _, true) => "move_quiet",
-                (_, Some(_), _) => "move_watch",
-                (OrderKind::Move, None, _) => "stop_move",
-                (OrderKind::Cover, None, _) => "move_cover",
+            Command::Ground { kind, face, .. } => match (kind, face) {
+                (OrderKind::Assault, _) => "assault",
+                (_, Some(_)) => "move_watch",
+                (OrderKind::Move, None) => "stop_move",
+                (OrderKind::Cover, None) => "move_cover",
             },
             Command::Attack(_) => "attack",
             Command::Suppress(_) => "suppress",

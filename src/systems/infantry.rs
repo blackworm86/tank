@@ -429,74 +429,110 @@ pub enum Roe {
     Hold,
 }
 
-/// How a squad's men move (js squads.js `GAITS`, iteration 114: run or stealth).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Gait {
-    /// Faster by `run_k`, a worse aim on the move (`run_acc`).
+/// How a squad of ours moves (design/percezione-informazione.md §4.1): four paces in place of the old run or stealth.
+/// The squad's own, kept until it is changed; a plain right click does not change it, the order menu does (**N**).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Pace {
+    /// "Corsa": the run (`run_k`), a worse aim on the move (`run_acc`), heard from afar.
     Run,
-    /// Slower by `stealth_k`; the raiders only glimpse them beyond `notice_k` of their sight until they fire.
-    Stealth,
+    /// "Passo": the normal pace.
+    #[default]
+    Walk,
+    /// "Avanzata lenta": crouched, cover to cover.
+    Slow,
+    /// "Furtiva": crawling, almost unheard.
+    Crawl,
 }
 
-impl Gait {
-    /// The card's tag and its colour (js `GAITS` short, col).
+impl Pace {
+    /// The paces in the order N turns them.
+    pub const ALL: [Pace; 4] = [Pace::Run, Pace::Walk, Pace::Slow, Pace::Crawl];
+
+    /// Its place among [`Pace::ALL`]: the index into `pace_k` and the lists of `[ai.perception]`.
+    pub fn index(self) -> usize {
+        match self {
+            Pace::Run => 0,
+            Pace::Walk => 1,
+            Pace::Slow => 2,
+            Pace::Crawl => 3,
+        }
+    }
+
+    /// The next pace, round again after the crawl.
+    pub fn next(self) -> Self {
+        Self::ALL[(self.index() + 1) % Self::ALL.len()]
+    }
+
+    /// Its speed as a share of the run (`[infantry] pace_k`).
+    pub fn share(self, cfg: &InfantryCfg) -> f32 {
+        cfg.pace_k[self.index()]
+    }
+
+    /// Whether the squad moves quietly (slow or crawling): the pace the raiders glimpse only close (until P3 and P4
+    /// give the sighting counter and the veils their own rules).
+    pub fn quiet(self) -> bool {
+        matches!(self, Pace::Slow | Pace::Crawl)
+    }
+
+    /// The card's tag and its colour.
     pub fn tag(self) -> (&'static str, &'static str) {
         match self {
-            Gait::Run => ("CORSA", "#9fe3a0"),
-            Gait::Stealth => ("FURTIVA", "#9fd8ff"),
+            Pace::Run => ("CORSA", "#ff8a6a"),
+            Pace::Walk => ("PASSO", "#9fe3a0"),
+            Pace::Slow => ("LENTA", "#9fd8ff"),
+            Pace::Crawl => ("FURTIVA", "#7fa8d8"),
+        }
+    }
+
+    /// Its name in the order menu's row.
+    pub fn name(self) -> &'static str {
+        match self {
+            Pace::Run => "Corsa",
+            Pace::Walk => "Passo",
+            Pace::Slow => "Avanzata lenta",
+            Pace::Crawl => "Furtiva",
         }
     }
 }
 
-/// A squad's posture (js squads.js `POSTURES`, iterations 115 and 120): one setting in place of the rules of
-/// engagement and the gait.
+/// A squad's fire rule (design/percezione-informazione.md §4.2; js squads.js `ROES`), apart from its [`Pace`]: X turns
+/// it. There is no "Aggressiva": an order on the ground that is an assault is the order *Assalto*.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Posture {
-    /// "Prudente": stealthy, fires only when fired on.
-    Cautious,
-    /// "Normale": runs, fires at will.
+    /// "Fuoco libero": at every foe in reach.
     #[default]
-    Normal,
-    /// "Aggressiva": runs, fires at will (an order on the ground is an assault, with the full order menu).
-    Aggressive,
-    /// "Non sparare": stealthy, fires only at a target it is ordered to attack.
-    Silent,
+    Free,
+    /// "Rispondi al fuoco": only within `posture_memory_s` of a hit taken.
+    Return,
+    /// "Non sparare": never on its own, only at a target it is ordered to attack.
+    Hold,
 }
 
 impl Posture {
-    /// The postures in the order X and the card cycle them.
-    pub const ALL: [Posture; 4] = [Posture::Cautious, Posture::Normal, Posture::Aggressive, Posture::Silent];
+    /// The rules in the order X cycles them.
+    pub const ALL: [Posture; 3] = [Posture::Free, Posture::Return, Posture::Hold];
 
-    /// The next posture (js `nextOf(POSTURES, ...)`).
+    /// The next rule (js `nextOf(POSTURES, ...)`).
     pub fn next(self) -> Self {
-        let i = Self::ALL.iter().position(|&p| p == self).unwrap_or(1);
+        let i = Self::ALL.iter().position(|&p| p == self).unwrap_or(0);
         Self::ALL[(i + 1) % Self::ALL.len()]
     }
 
     /// Its rules of engagement.
     pub fn roe(self) -> Roe {
         match self {
-            Posture::Cautious => Roe::Return,
-            Posture::Normal | Posture::Aggressive => Roe::Free,
-            Posture::Silent => Roe::Hold,
+            Posture::Free => Roe::Free,
+            Posture::Return => Roe::Return,
+            Posture::Hold => Roe::Hold,
         }
     }
 
-    /// Its gait.
-    pub fn gait(self) -> Gait {
-        match self {
-            Posture::Cautious | Posture::Silent => Gait::Stealth,
-            Posture::Normal | Posture::Aggressive => Gait::Run,
-        }
-    }
-
-    /// Its name, the card's tag and the colour of both (js `POSTURES` name, short, col).
+    /// Its name, the card's tag and the colour of both.
     pub fn names(self) -> (&'static str, &'static str, &'static str) {
         match self {
-            Posture::Cautious => ("Prudente", "PRUDENTE", "#9fd8ff"),
-            Posture::Normal => ("Normale", "NORMALE", "#9fe3a0"),
-            Posture::Aggressive => ("Aggressiva", "AGGRESSIVA", "#ff8a6a"),
-            Posture::Silent => ("Non sparare", "NON SPARA", "#b0a8a0"),
+            Posture::Free => ("Fuoco libero", "FUOCO LIBERO", "#9fe3a0"),
+            Posture::Return => ("Rispondi al fuoco", "RISPONDE", "#9fd8ff"),
+            Posture::Hold => ("Non sparare", "NON SPARA", "#b0a8a0"),
         }
     }
 }
@@ -512,8 +548,10 @@ pub struct Squad {
     pub order: Option<(OrderKind, Vec2)>,
     /// Its name on the card and on the radio.
     pub name: String,
-    /// Its posture (ours; the raiders' is never read).
+    /// Its fire rule (ours; the raiders' is never read).
     pub posture: Posture,
+    /// Its pace (ours; the raiders have none: they march at the walk and run from cover to cover).
+    pub pace: Pace,
     /// Picked by the player, with the others picked with Shift (js `sq.selected`); [`Infantry::selected`] is the
     /// first of them.
     pub picked: bool,
@@ -574,6 +612,7 @@ impl Squad {
             order: None,
             name: "Squadra".into(),
             posture: Posture::default(),
+            pace: Pace::default(),
             picked: false,
             task: Task::Free,
             stops: VecDeque::new(),
@@ -892,10 +931,9 @@ impl Infantry {
     pub fn walk_all(&mut self, cfg: &InfantryCfg, roles: &[RoleDef], pc: &PathCfg, ground: impl Fn(Vec2) -> f32, dt: f32) {
         let nav = &self.nav;
         for squad in &mut self.squads {
-            // The gait (js entities.js:69): run_k, or stealth_k for a stealthy squad of ours; the raiders have none.
-            let gait_k = match (squad.side, squad.posture.gait()) {
-                (Side::Player, Gait::Stealth) => cfg.stealth_k,
-                (Side::Player, Gait::Run) => cfg.run_k,
+            // The pace (design/percezione-informazione.md §4.1): the run's speed (`run_k`) × the pace's share, for a squad of ours; the raiders have none.
+            let gait_k = match squad.side {
+                Side::Player => cfg.run_k * squad.pace.share(cfg),
                 _ => 1.0,
             };
             // Falling back on the tank they run faster still (js `retreat_speed`).
@@ -1581,26 +1619,25 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn x_cycles_the_four_postures_and_each_sets_its_fire_rule_and_gait() {
-        // Arrange, act: from Prudente round the four (js squads.js POSTURES, nextOf).
-        let mut p = Posture::Cautious;
+    fn x_cycles_the_three_fire_rules_and_n_the_four_paces_apart() {
+        // Arrange, act: from Fuoco libero round the three (js squads.js POSTURES, nextOf), and from the run round the four.
+        let mut p = Posture::Free;
         let mut seen = Vec::new();
-        for _ in 0..4 {
-            seen.push((p, p.roe(), p.gait()));
+        for _ in 0..3 {
+            seen.push((p, p.roe()));
             p = p.next();
         }
+        let mut q = Pace::Run;
+        let mut paces = Vec::new();
+        for _ in 0..4 {
+            paces.push(q);
+            q = q.next();
+        }
         // Assert
-        assert_eq!(p, Posture::Cautious, "round again");
-        assert_eq!(
-            seen,
-            vec![
-                (Posture::Cautious, Roe::Return, Gait::Stealth),
-                (Posture::Normal, Roe::Free, Gait::Run),
-                (Posture::Aggressive, Roe::Free, Gait::Run),
-                (Posture::Silent, Roe::Hold, Gait::Stealth),
-            ]
-        );
-        assert_eq!(Posture::default(), Posture::Normal, "a new squad is Normale");
+        assert_eq!(p, Posture::Free, "round again");
+        assert_eq!(seen, vec![(Posture::Free, Roe::Free), (Posture::Return, Roe::Return), (Posture::Hold, Roe::Hold)]);
+        assert_eq!((q, paces), (Pace::Run, vec![Pace::Run, Pace::Walk, Pace::Slow, Pace::Crawl]), "round again");
+        assert_eq!((Posture::default(), Pace::default()), (Posture::Free, Pace::Walk), "a new squad walks and fires freely");
     }
 
     #[test]
@@ -1636,7 +1673,7 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn a_stealthy_squad_walks_at_stealth_k_where_a_running_one_walks_at_run_k() {
+    fn a_slow_squad_walks_at_its_pace_k_of_the_run_where_a_running_one_walks_at_the_run() {
         // Arrange: two men side by side, each in his own squad, sent 20 m along x.
         let (pc, cfg) = (pc(), cfg());
         let roles = [RoleDef { id: "rifle".into(), name: "Fuciliere".into(), speed_k: 1.0, range_m: 22.0, damage: 10.0, rate_s: 1.0, acc: 0.5, color: 0, special: false, own_moves: false, hp_k: 1.0, core: Core::Either, climb: false }];
@@ -1649,7 +1686,8 @@ pub(crate) mod tests {
             selected: None,
             links: Default::default(),
         };
-        inf.squads[1].posture = Posture::Cautious;
+        inf.squads[0].pace = Pace::Run;
+        inf.squads[1].pace = Pace::Slow;
         for (s, z) in [(0, 2.5), (1, 12.5)] {
             let Infantry { squads, nav, .. } = &mut inf;
             squads[s].soldiers[0].go_to(nav, &pc, Vec2::new(25.5, z));
@@ -1658,9 +1696,9 @@ pub(crate) mod tests {
         for _ in 0..60 {
             inf.walk_all(&cfg, &roles, &pc, |_| 1.0, 1.0 / 60.0);
         }
-        // Assert: each went his gait's share of the walking speed (js entities.js:69).
+        // Assert: each went his pace's share of the run (design/percezione-informazione.md §4.1).
         let went = |s: usize| inf.squads[s].soldiers[0].pos.x - 2.5;
         assert!((went(0) - cfg.speed * cfg.run_k).abs() < 0.2, "running: {} m", went(0));
-        assert!((went(1) - cfg.speed * cfg.stealth_k).abs() < 0.2, "stealthy: {} m", went(1));
+        assert!((went(1) - cfg.speed * cfg.run_k * cfg.pace_k[2]).abs() < 0.2, "slow: {} m", went(1));
     }
 }

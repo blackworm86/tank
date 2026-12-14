@@ -1450,9 +1450,8 @@ pub fn draw_order_aids(
             }
         }
     }
-    // the ghosts: where each man will stand on the cover order (not an assault: an aggressive squad's plain order)
-    let aggr = picked.iter().any(|&s| inf.squads[s].posture == crate::systems::infantry::Posture::Aggressive);
-    if face.is_some() || !aggr {
+    // the ghosts: where each man will stand on the cover order
+    {
         let col = picked.first().and_then(|&s| inf.ours().iter().position(|&o| o == s)).map_or(hex("#8fe36a"), super::hud::sq_color);
         let spots = crate::systems::infantry::order_spots(nav, crate::systems::infantry::OrderKind::Cover, at, order_threat, men, &cfg.infantry, pc);
         for (spot, q) in spots {

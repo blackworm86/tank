@@ -32,7 +32,7 @@ use serde::Deserialize;
 use super::{
     armour,
     ai::{AiCfg, BandState, Contact, FlankPoint, Noise, NoiseKind, Part, Phase, Post, SupLevel, band_morale, flank_bearings, flank_score, cores, in_view, lead_wait, leashed, noticed, timed, to_world, wedge_slot},
-    infantry::{Core, FireOnly, Gait, Infantry, InfantryCfg, RoleDef, Roe, Side, Squad, claim_spot},
+    infantry::{Core, FireOnly, Infantry, InfantryCfg, Pace, RoleDef, Roe, Side, Squad, claim_spot},
     orders::{self, Task},
     pathing::{NavGrid, PathCfg},
     tactics::{Field, Opts, Threat, best_spot, score_spot},
@@ -241,6 +241,9 @@ const MAX_AIM: f32 = 0.97;
 /// A band hears each kind of noise at most this often, seconds (js bandai.js `bandNoise`).
 const HEAR_EVERY_S: f32 = 0.5;
 
+/// Our men on the move make a noise this often, seconds.
+const STEP_NOISE_S: f32 = 0.25;
+
 /// How far a raider minds foes, metres, and how many of them, the nearest (js tactics.js `threatsFor(e, 50)`).
 const THREAT_M: f32 = 50.0;
 /// See [`THREAT_M`].
@@ -394,7 +397,7 @@ pub struct Band {
     pub housed: bool,
     /// When the band last heard each kind of noise (gun, coax, engine): at most once every half second (js bandai.js
     /// `bandNoise`, `heardT`).
-    heard_t: [f32; 4],
+    heard_t: [f32; NoiseKind::SLOTS],
     charge_said: bool,
     doctrine_t: f32,
     think: Vec<f32>,
@@ -773,7 +776,7 @@ impl Battle {
             fan: None,
             homes: Vec::new(),
             housed: false,
-            heard_t: [f32::NEG_INFINITY; 4],
+            heard_t: [f32::NEG_INFINITY; NoiseKind::SLOTS],
             charge_said: false,
             doctrine_t: 0.0,
             think,
@@ -1147,7 +1150,7 @@ impl Battle {
     /// Whether our man `fi` of squad `q` (index `fs`) moves stealthily: afoot, of a squad on recon or of a stealthy
     /// gait, and not firing within `fired_seen_s` (js squads.js `stealthy`).
     fn stealthy(&self, r: &Rules, q: &Squad, fs: usize, fi: usize) -> bool {
-        let recon = self.quiet_squads.get(fs).copied().unwrap_or(false) || q.posture.gait() == Gait::Stealth;
+        let recon = self.quiet_squads.get(fs).copied().unwrap_or(false) || q.pace.quiet();
         let firing = self.fired.get(&(fs, fi)).is_some_and(|&ft| self.t - ft < r.combat.fired_seen_s);
         recon && !firing && q.soldiers.get(fi).is_some_and(|m| m.afoot())
     }
@@ -1161,7 +1164,7 @@ impl Battle {
         // A man of an ambush set and not sprung is seen only within ambush_reveal (js bandai.js lurking).
         let mut foes: Vec<(Vec3, bool, f32)> = Vec::new();
         for (si, s) in inf.squads.iter().enumerate().filter(|(_, s)| s.side == Side::Player) {
-            let recon = self.quiet_squads.get(si).copied().unwrap_or(false) || s.posture.gait() == Gait::Stealth;
+            let recon = self.quiet_squads.get(si).copied().unwrap_or(false) || s.pace.quiet();
             // the men in the tank's bay are not seen; a rider sits in the open, never quiet (phase 6, slice 4)
             for (mi, m) in s.soldiers.iter().enumerate().filter(|(_, m)| m.on_field()) {
                 let firing = self.fired.get(&(si, mi)).is_some_and(|&ft| self.t - ft < r.combat.fired_seen_s);
@@ -1178,17 +1181,21 @@ impl Battle {
         // What was heard since the last step: a point off by the noise's error, for each band whose representative (its
         // leader, else its first living man) is in earshot, each kind at most every half second (js bandai.js
         // `bandNoise`, `bandRep`).
+        // Our squads on the move are heard by pace, four times a second, each man where he is (design/percezione-
+        // informazione.md §2.4, §4.1).
+        if (self.t / STEP_NOISE_S).floor() != ((self.t - dt) / STEP_NOISE_S).floor() {
+            for q in inf.squads.iter().filter(|q| q.side == Side::Player) {
+                for m in q.soldiers.iter().filter(|m| m.afoot() && m.moving()) {
+                    self.noises.push(Noise { at: m.pos, kind: NoiseKind::Steps(q.pace) });
+                }
+            }
+        }
         let now_t = self.t;
         self.heard.retain(|h| now_t - h.1 < 2.0);
         for noise in std::mem::take(&mut self.noises) {
             self.heard.push((noise, now_t));
             let (reach, err) = r.ai.hearing(noise.kind);
-            let k = match noise.kind {
-                NoiseKind::Gun => 0,
-                NoiseKind::Mg => 1,
-                NoiseKind::Engine => 2,
-                NoiseKind::Dust => 3,
-            };
+            let k = noise.kind.slot();
             for b in 0..self.bands.len() {
                 let band = &self.bands[b];
                 let rep = inf.squads.get(band.squad).and_then(|q| q.soldiers.get(band.leader).filter(|m| m.alive()).or_else(|| q.soldiers.iter().find(|m| m.alive())));
@@ -1963,7 +1970,7 @@ impl Battle {
                 {
                     p *= r.inf.garrison.cover;
                 }
-                if side == Side::Player && moving && posture.gait() == Gait::Run {
+                if side == Side::Player && moving && inf.squads[s].pace == Pace::Run {
                     p *= r.inf.run_acc; // running, a worse aim (js unitstep.js:704)
                 }
                 if watching.is_some() {
@@ -2008,6 +2015,9 @@ impl Battle {
                 rounds.push(Round { side, by: (s, i), from: eye, target, to, hit, damage: w.damage, sup, exact: true });
                 if side == Side::Player {
                     self.fired.insert((s, i), self.t);
+                    // the shot is heard (design/percezione-informazione.md §2.4)
+                    let at = inf.squads[s].soldiers[i].pos;
+                    self.hear(NoiseKind::Rifle, at);
                 }
             }
         }

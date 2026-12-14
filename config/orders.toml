@@ -79,22 +79,6 @@ mark = "sector"
 icon = "fan"
 
 [[order]]
-id = "move_quiet"
-name = "Vai senza sparare"
-short = "Senza sparare"
-desc = "Ci vanno senza sparare un colpo, qualunque siano le regole d'ingaggio: per passare senza farsi notare. Arrivati, tornano alle regole d'ingaggio."
-color = "#b8b0a0"
-gesture = "hold"
-targets = ["ground", "mate"]
-roles = ["all"]
-vehicles = false
-key = ""
-arc_deg = 0.0
-depth_m = 0.0
-mark = "point"
-icon = "arrow"
-
-[[order]]
 id = "assault"
 name = "Assalto fin qui"
 short = "Assalto"
@@ -166,22 +150,6 @@ name = "Tappa {x}: vai"
 short = "Tappa"
 desc = "Ci vanno per la via più rapida, senza cercare riparo; in marcia sparano secondo le regole d'ingaggio."
 color = "#e8dcc4"
-gesture = "queue"
-targets = ["ground"]
-roles = ["all"]
-vehicles = false
-key = ""
-arc_deg = 0.0
-depth_m = 0.0
-mark = "none"
-icon = "arrow"
-
-[[order]]
-id = "stop_quiet"
-name = "Tappa {x}: vai senza sparare"
-short = "Tappa senza sparare"
-desc = "Ci vanno senza sparare un colpo, qualunque siano le regole d'ingaggio: per passare senza farsi notare. Arrivati, tornano alle regole d'ingaggio."
-color = "#b8b0a0"
 gesture = "queue"
 targets = ["ground"]
 roles = ["all"]

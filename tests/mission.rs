@@ -9,7 +9,7 @@ use rustline::{
     systems::{
         ai::BandState,
         combat::{Battle, Rules},
-        infantry::{Infantry, OrderKind, Side},
+        infantry::{Infantry, OrderKind, Pace, Side},
         mission::{Mission, Setup, start},
         tank::Tank,
     },
@@ -28,6 +28,10 @@ fn setup(cfg: &GameConfig) -> (VoxelMap, Tank, Infantry, Mission, Battle) {
     let map = generate_map(cfg, SEED).expect("the map generates");
     let tank = Tank::spawn(&cfg.tank, &map, map.side_m()).expect("the tank spawns");
     let mut inf = Infantry::spawn(&map, &cfg.infantry, &cfg.role, &cfg.pathing, tank.pos, tank.heading).expect("the squad");
+    // these scenarios were tuned with our squad at the run, the pace Normale had until P2 (design/percezione-informazione.md §4.1)
+    for q in &mut inf.squads {
+        q.pace = Pace::Run;
+    }
     let s = Setup { mission: &cfg.mission, enemy: &cfg.enemy, combat: &cfg.combat, inf: &cfg.infantry, roles: &cfg.role, pc: &cfg.pathing, ai: &cfg.ai };
     let (m, b) = start(&map, &mut inf, tank.pos, &s, 77, &Default::default()).expect("the mission starts");
     (map, tank, inf, m, b)

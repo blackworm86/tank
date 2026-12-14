@@ -16,7 +16,7 @@ use rustline::{
     systems::{
         ai::{BandState, Contact, NoiseKind, Part, Phase},
         combat::{Battle, Rules},
-        infantry::{Infantry, Posture, Side, Soldier, Squad},
+        infantry::{Infantry, Pace, Posture, Side, Soldier, Squad},
         pathing::NavGrid,
         tank::{Ground, Tank},
     },
@@ -626,7 +626,7 @@ fn a_squad_told_not_to_fire_never_fires_and_a_normal_one_does() {
     let cfg = shipped_config();
     let ours = BAND[0] + Vec2::new(0.0, 15.0);
     assert!(cfg.role[0].range_m > 15.0, "his rifle reaches the band");
-    for (posture, fires) in [(Posture::Silent, false), (Posture::Normal, true), (Posture::Aggressive, true)] {
+    for (posture, fires) in [(Posture::Hold, false), (Posture::Free, true)] {
         let (mut inf, mut b, tank) = setup(&cfg, ours);
         inf.squads[0].posture = posture;
         inf.squads[0].soldiers[0].cool = 0.0;
@@ -639,12 +639,11 @@ fn a_squad_told_not_to_fire_never_fires_and_a_normal_one_does() {
 
 #[test]
 fn a_cautious_squad_answers_only_for_posture_memory_after_it_is_hit() {
-    // Arrange: our man within ambush_reveal of the band (Prudente moves stealthily: farther the raiders would not
-    // see him), his weapon ready, tough enough to live through a few hits.
+    // Arrange: our man within ambush_reveal of the band, his weapon ready, tough enough to live through a few hits.
     let cfg = shipped_config();
     let ours = BAND[0] + Vec2::new(0.0, cfg.infantry.ambush_reveal_m - 1.0);
     let (mut inf, mut b, tank) = setup(&cfg, ours);
-    inf.squads[0].posture = Posture::Cautious;
+    inf.squads[0].posture = Posture::Return;
     let me = &mut inf.squads[0].soldiers[0];
     (me.cool, me.hp, me.max_hp) = (0.0, 1e6, 1e6);
     // Act: 3 s with nobody firing at him.
@@ -687,32 +686,32 @@ fn a_cautious_squad_answers_only_for_posture_memory_after_it_is_hit() {
 
 #[test]
 fn a_squad_moving_stealthily_is_unseen_beyond_ambush_reveal_as_one_on_recon() {
-    // Arrange: our man standing a metre beyond notice_k of the band's sight, his squad Prudente (Furtiva).
+    // Arrange: our man standing a metre beyond notice_k of the band's sight, his squad crawling (Furtiva).
     let cfg = shipped_config();
     let far = cfg.ai.notice_k * cfg.ai.sight_m + 1.0;
     let (mut inf, mut b, tank) = setup(&cfg, BAND[0] + Vec2::new(0.0, far));
-    inf.squads[0].posture = Posture::Cautious;
+    inf.squads[0].pace = Pace::Crawl;
     // Act
     run(&cfg, &mut inf, &mut b, &tank, 1.0);
     // Assert: a stealthy man (js squads.js stealthy) beyond ambush_reveal is not seen (js bandai.js bandLook).
     assert_eq!(b.bands[0].state, BandState::Calm, "a stealthy man at {far} m");
 
-    // Arrange: the same, Normale (Di corsa).
+    // Arrange: the same, at the walk.
     let (mut inf, mut b, tank) = setup(&cfg, BAND[0] + Vec2::new(0.0, far));
-    inf.squads[0].posture = Posture::Normal;
+    inf.squads[0].pace = Pace::Walk;
     // Act
     run(&cfg, &mut inf, &mut b, &tank, 1.0);
-    // Assert: standing and running about, he is seen.
-    assert_eq!(b.bands[0].state, BandState::Engaged, "a running man at {far} m");
+    // Assert: standing about at the walk, he is seen.
+    assert_eq!(b.bands[0].state, BandState::Engaged, "a man at the walk at {far} m");
 }
 
 #[test]
 fn a_cautious_squad_answers_after_a_vehicles_blast_hurts_one_of_its_men() {
-    // Arrange: our man 15 m from the band, Prudente, his weapon ready; nobody has hurt him.
+    // Arrange: our man 15 m from the band, told to return fire, his weapon ready; nobody has hurt him.
     let cfg = shipped_config();
     let ours = BAND[0] + Vec2::new(0.0, 15.0);
     let (mut inf, mut b, tank) = setup(&cfg, ours);
-    inf.squads[0].posture = Posture::Cautious;
+    inf.squads[0].posture = Posture::Return;
     let me = &mut inf.squads[0].soldiers[0];
     (me.cool, me.hp, me.max_hp) = (0.0, 1e6, 1e6);
     // Act: a shell of the Horde's bursts beside him (P15 (c), Battle::blast_side).

@@ -39,7 +39,7 @@ use crate::{
         combat::Battle,
         formation::{self, Formation, TankAt, TankFormation},
         garrison::{self, Buildings},
-        infantry::{Infantry, OrderKind, OrderRequest, Posture, Side, SquadOrders},
+        infantry::{Infantry, OrderKind, OrderRequest, Pace, Posture, Side, SquadOrders},
         order_table::{Gesture, OrderRow, OrderTable, Target},
         orders::{Command, SquadTasks, TaskRequest},
         tank::Tank,
@@ -127,6 +127,16 @@ const RIDE_DRIVE_M: f32 = 35.0;
 const RIDE_DRIVE_S: f32 = 4.0;
 /// See [`RIDE_BOARD_S`].
 const RIDE_OFF_S: f32 = 1.5;
+/// P2's pace run: four squads set this far behind the tank, side by side this far apart, each sent this far on away from
+/// it, the play running this long before the shots (metres, metres, metres, game seconds).
+const PACE_AHEAD_M: f32 = 14.0;
+const PACE_LANE_M: f32 = 5.0;
+const PACE_GO_M: f32 = 40.0;
+const PACE_RUN_S: f32 = 4.0;
+/// The camera's distance for the pace shots, as a share of the run's.
+const PACE_SHOT_ZOOM: f32 = 0.7;
+/// The pace shots' file names, by pace (Corsa, Passo, Avanzata lenta, Furtiva).
+const PACE_SHOTS: [&str; 4] = ["p2-andatura-corsa.png", "p2-andatura-passo.png", "p2-andatura-lenta.png", "p2-andatura-furtiva.png"];
 /// The camera's distance for the transports' shots, of the run's.
 const RIDE_SHOT_ZOOM: f32 = 0.45;
 /// The ring of a post round the tank, metres (js drawEscortPosts 1.3).
@@ -227,10 +237,16 @@ pub fn key_command(id: &str, inf: &Infantry, s: usize, tr: &Transports) -> Optio
     })
 }
 
-/// The radio's line for X (js `quickPosture`): "Tutte le squadre: prudente." or "Squadra 1: prudente.".
+/// The radio's line for X (js `quickPosture`): "Tutte le squadre: non sparare." or "Squadra 1: non sparare.".
 pub fn posture_line(first: &str, n: usize, p: Posture) -> String {
     let who = if n > 1 { "Tutte le squadre".to_string() } else { first.to_string() };
     format!("{who}: {}.", p.names().0.to_lowercase())
+}
+
+/// The radio's line for N: "Tutte le squadre: andatura furtiva." or "Squadra 1: andatura furtiva.".
+pub fn pace_line(first: &str, n: usize, p: Pace) -> String {
+    let who = if n > 1 { "Tutte le squadre".to_string() } else { first.to_string() };
+    format!("{who}: andatura {}.", p.name().to_lowercase())
 }
 
 /// What lies under the point of an order gesture.
@@ -378,16 +394,14 @@ pub fn command(id: &str, inf: &Infantry, what: Under, at: Vec2, face: Option<f32
 }
 
 /// The table's orders that only go somewhere, `id` at `at` with `face` the dragged bearing: into cover, the sector
-/// (none with no bearing), without firing, the assault, and a path's stops.
+/// (none with no bearing), the assault, and a path's stops.
 pub fn ground_order(id: &str, at: Vec2, face: Option<f32>) -> Option<Command> {
     let ground = |kind, face, quiet, append| Command::Ground { kind, at, face, quiet, append };
     Some(match id {
         "move_cover" => ground(OrderKind::Cover, None, false, false),
         "move_watch" => ground(OrderKind::Cover, Some(face?), false, false),
-        "move_quiet" => ground(OrderKind::Move, None, true, false),
         "assault" => ground(OrderKind::Assault, None, false, false),
         "stop_move" => ground(OrderKind::Move, face, false, true),
-        "stop_quiet" => ground(OrderKind::Move, face, true, true),
         "stop_cover" => ground(OrderKind::Cover, face, false, true),
         "stop_assault" => ground(OrderKind::Assault, face, false, true),
         _ => return None,
@@ -396,16 +410,11 @@ pub fn ground_order(id: &str, at: Vec2, face: Option<f32>) -> Option<Command> {
 
 /// The obvious order for what is under the gesture (js `primaryOrder`), from the orders' table `t`: the first row
 /// given with that gesture (a drag, else a click) on what is there that fits it, the click's when no drag fits. A
-/// plain click on the ground when a picked squad is Aggressiva is an assault (js primaryOrder `aggr`).
+/// plain click does not change a squad's pace: the order menu does (design/percezione-informazione.md §4.1).
 pub fn primary(t: &OrderTable, inf: &Infantry, what: Under, at: Vec2, face: Option<f32>, picked: &[usize]) -> Option<Command> {
     let tg = target(what);
     let fit = |g| t.rows_on(tg, g).find_map(|r| command(&r.id, inf, what, at, face, picked));
-    let cmd = face.and_then(|_| fit(Gesture::Drag)).or_else(|| fit(Gesture::Click))?;
-    let aggr = picked.iter().any(|&s| inf.squads[s].posture == Posture::Aggressive);
-    Some(match cmd {
-        Command::Ground { kind: OrderKind::Cover, face: None, append: false, .. } if aggr => Command::Ground { kind: OrderKind::Assault, at, face: None, quiet: false, append: false },
-        c => c,
-    })
+    face.and_then(|_| fit(Gesture::Drag)).or_else(|| fit(Gesture::Click))
 }
 
 /// The order a right click on `what` at `at` gives our vehicles picked, `face` the dragged bearing (design/orders.md
@@ -808,6 +817,25 @@ pub fn squad_input(
                         inf.squads[s].posture = next;
                     }
                     let line = posture_line(&inf.squads[first].name, ts.len(), next);
+                    if let Some(b) = battle.as_mut() {
+                        b.say("Radio", &line);
+                    }
+                    view.status = Some((line, 0.0));
+                }
+            }
+        }
+    }
+    // N turns the pace of the same squads (design/percezione-informazione.md §4.1), X their fire rule.
+    if tank_alive && keys.just_pressed(KeyCode::KeyN) {
+        match quick_squads(&inf, paused, |s| heard(&inf, s)) {
+            None => view.status = Some(("Nessuna squadra in portata radio".into(), 0.0)),
+            Some(ts) => {
+                if let Some(&first) = ts.first() {
+                    let next = inf.squads[first].pace.next();
+                    for &s in &ts {
+                        inf.squads[s].pace = next;
+                    }
+                    let line = pace_line(&inf.squads[first].name, ts.len(), next);
                     if let Some(b) = battle.as_mut() {
                         b.say("Radio", &line);
                     }
@@ -1392,6 +1420,10 @@ pub struct SquadRun {
     pass: bool,
     /// The camera's point from phase 6, slice 3 (the tank, then the marching squad).
     focus: Option<Vec2>,
+    /// P2: the four squads of the pace run, each with where it started, and the one being shot.
+    paces: Vec<(usize, Vec2)>,
+    shot_of: usize,
+    n_before: usize,
 }
 
 /// `--squad`: pause, pick the squad, order it to cover by the house, screenshot the orders, let time run, screenshot
@@ -1441,7 +1473,7 @@ pub fn drive_squad_run(
         rig.focus = st.focus.unwrap_or(mid);
         rig.focus_y = z.base as f32 * vm;
         // The orders' shot (phase 6, slice 2) from higher up, so the sector and the stops read on the ground.
-        rig.dist = r.cam_dist_m * if st.phase >= 21 { RIDE_SHOT_ZOOM } else if st.phase >= 9 { ORDERS_SHOT_ZOOM } else { 1.0 };
+        rig.dist = r.cam_dist_m * if (30..40).contains(&st.phase) { PACE_SHOT_ZOOM } else if st.phase >= 21 { RIDE_SHOT_ZOOM } else if st.phase >= 9 { ORDERS_SHOT_ZOOM } else { 1.0 };
         rig.yaw = r.cam_yaw_deg.to_radians();
         rig.yaw_target = rig.yaw;
     }
@@ -1455,6 +1487,8 @@ pub fn drive_squad_run(
             vt.pause();
             st.at = Vec2::new(mid.x, z.lo[2] as f32 * vm - r.off_wall_m);
             inf.selected = Some(0);
+            // the run's times were set with the squad at the run, the pace Normale had until P2
+            inf.squads[0].pace = Pace::Run;
             orders.0.push(OrderRequest { squad: 0, kind: OrderKind::Cover, at: st.at });
             let y = crate::systems::infantry::ground_y(&map, st.at);
             view.marker = Some((Vec3::new(st.at.x, y, st.at.y), OrderKind::Cover, 0.0));
@@ -1491,16 +1525,16 @@ pub fn drive_squad_run(
                 println!("rustline squadra: arrivati in {g:.1} s, {crouched} al coperto");
                 println!("{}", crate::core::summary_line("squad", &stats.summary(), cfg.measure.budget_ms));
                 st.pass = crouched >= 2;
-                st.phase = 5;
+                st.phase = 30;
             }
         }
         5 => {
-            // Phase 6 of the port: more squads, each with its posture, two of them picked.
+            // Phase 6 of the port: more squads, each with its pace and fire rule, two of them picked.
             let near = inf.squads[0].soldiers.iter().find(|m| m.alive()).map_or(st.at, |m| m.pos);
-            for (k, (role, n, posture)) in [("rifle", 3, Posture::Cautious), ("mg", 2, Posture::Silent)].into_iter().enumerate() {
+            for (k, (role, n, posture)) in [("rifle", 3, (Pace::Crawl, Posture::Return)), ("mg", 2, (Pace::Slow, Posture::Hold))].into_iter().enumerate() {
                 let at = near + Vec2::new(-4.0 - 4.0 * k as f32, 0.0);
                 match inf.spawn_band(&map, &cfg.infantry, &cfg.role, &cfg.pathing, at, role, n, cfg.infantry.hp, crate::systems::infantry::Side::Player) {
-                    Ok(s) => inf.squads[s].posture = posture,
+                    Ok(s) => (inf.squads[s].pace, inf.squads[s].posture) = posture,
                     Err(e) => eprintln!("rustline squadra: {e}"),
                 }
             }
@@ -1515,7 +1549,7 @@ pub fn drive_squad_run(
             shot(&mut commands, "porting-fase6-squadre.png");
             for s in inf.ours() {
                 let q = &inf.squads[s];
-                println!("rustline squadra: {} · {} · {}{}", q.name, q.posture.names().0, q.posture.gait().tag().0, if q.picked { " · scelta" } else { "" });
+                println!("rustline squadra: {} · {} · {}{}", q.name, q.posture.names().0, q.pace.tag().0, if q.picked { " · scelta" } else { "" });
             }
             st.t0 = t;
             st.phase = 7;
@@ -1652,6 +1686,7 @@ pub fn drive_squad_run(
             for &s in &ours {
                 follow.set(s, false);
                 crate::systems::formation::set_follow(&mut inf, s, false);
+                inf.squads[s].pace = Pace::Run; // boarding is timed at the run
             }
             st.phase = 21;
         }
@@ -1741,6 +1776,71 @@ pub fn drive_squad_run(
             st.exit_at = frames.0 + exit_after;
             st.phase = 4;
         }
+        // P2 (design/percezione-informazione.md §4.1), after the first order while the scene is quiet: four squads, one for
+        // each pace, sent the same way; the play runs a few seconds, then a shot of each where it stands, and where each
+        // got to is printed; then the four are taken away.
+        30 => {
+            st.n_before = inf.squads.len();
+            if let Ok(tk) = tanks.single() {
+                // behind the tank, away from where the raiders are
+                let ahead = -Vec2::new(tk.heading.sin(), tk.heading.cos());
+                let across = Vec2::new(ahead.y, -ahead.x);
+                for (k, pace) in Pace::ALL.into_iter().enumerate() {
+                    let at = tk.pos + ahead * PACE_AHEAD_M + across * (k as f32 - 1.5) * PACE_LANE_M;
+                    match inf.spawn_band(&map, &cfg.infantry, &cfg.role, &cfg.pathing, at, "rifle", 2, cfg.infantry.hp, crate::systems::infantry::Side::Player) {
+                        Ok(s) => {
+                            inf.squads[s].pace = pace;
+                            tasks.0.push(TaskRequest { squad: s, cmd: Command::Ground { kind: OrderKind::Move, at: at + ahead * PACE_GO_M, face: None, quiet: false, append: false } });
+                            st.paces.push((s, at));
+                        }
+                        Err(e) => eprintln!("rustline squadra: {e}"),
+                    }
+                }
+                vt.unpause();
+                st.g0 = vt.elapsed_secs();
+                st.phase = 31;
+            }
+        }
+        31 if vt.elapsed_secs() - st.g0 >= PACE_RUN_S => {
+            vt.pause();
+            st.shot_of = 0;
+            st.phase = 32;
+        }
+        32 => {
+            if let Some(&(s, _)) = st.paces.get(st.shot_of) {
+                let men: Vec<Vec2> = inf.squads[s].soldiers.iter().filter(|m| m.alive()).map(|m| m.pos).collect();
+                if !men.is_empty() {
+                    st.focus = Some(men.iter().copied().sum::<Vec2>() / men.len() as f32);
+                }
+            }
+            st.t0 = t;
+            st.phase = 33;
+        }
+        33 if t >= st.t0 + 1.2 => {
+            if let Some(name) = PACE_SHOTS.get(st.shot_of) {
+                shot(&mut commands, name);
+            }
+            st.shot_of += 1;
+            st.phase = if st.shot_of < st.paces.len() { 32 } else { 34 };
+        }
+        34 => {
+            let mut went = Vec::new();
+            for &(s, from) in &st.paces {
+                let q = &inf.squads[s];
+                let d = q.soldiers.iter().filter(|m| m.alive()).map(|m| m.pos.distance(from)).sum::<f32>() / q.soldiers.iter().filter(|m| m.alive()).count().max(1) as f32;
+                println!("rustline squadra: andatura {} · {d:.1} m in {PACE_RUN_S:.0} s", q.pace.name());
+                went.push(d);
+            }
+            // each pace slower than the one before, the run first
+            st.pass &= went.len() == Pace::ALL.len() && went.windows(2).all(|w| w[0] > w[1]);
+            // the four squads go: the run goes on with the squads it had
+            inf.squads.truncate(st.n_before);
+            inf.pick(None, false);
+            st.paces.clear();
+            st.focus = None;
+            vt.pause();
+            st.phase = 5;
+        }
         4 if frames.0 >= st.exit_at => {
             exit.write(if st.pass { AppExit::Success } else { AppExit::error() });
         }
@@ -1791,8 +1891,9 @@ mod tests {
 
     #[test]
     fn x_says_the_new_posture_for_one_squad_or_for_all() {
-        assert_eq!(posture_line("Fucilieri", 1, Posture::Silent), "Fucilieri: non sparare.");
-        assert_eq!(posture_line("Fucilieri", 3, Posture::Cautious), "Tutte le squadre: prudente.");
+        assert_eq!(posture_line("Fucilieri", 1, Posture::Hold), "Fucilieri: non sparare.");
+        assert_eq!(posture_line("Fucilieri", 3, Posture::Return), "Tutte le squadre: rispondi al fuoco.");
+        assert_eq!(pace_line("Fucilieri", 1, Pace::Crawl), "Fucilieri: andatura furtiva.");
     }
 
     fn cmd_cfg() -> CommandCfg {
@@ -1831,21 +1932,23 @@ mod tests {
     }
 
     #[test]
-    fn on_the_ground_an_aggressive_squad_assaults_a_dragged_bearing_holds_a_sector_and_a_friend_can_be_escorted() {
+    fn on_the_ground_a_plain_click_goes_into_cover_a_dragged_bearing_holds_a_sector_and_a_friend_can_be_escorted() {
         let t = OrderTable::builtin();
-        // Arrange: squad 0 picked, Aggressiva; squad 3's man at (5.5, 2.5) is not picked.
+        // Arrange: squad 0 picked, whatever its pace; squad 3's man at (5.5, 2.5) is not picked.
         let mut inf = three();
         inf.pick(Some(0), false);
-        inf.squads[0].posture = Posture::Aggressive;
+        inf.squads[0].pace = crate::systems::infantry::Pace::Run;
         let picked = inf.picked();
         let c = cmd_cfg();
-        // Act, assert: open ground, an assault (js primaryOrder for 'aggr').
+        // Act, assert: open ground, a plain click goes into cover and the squad keeps its pace.
         let ground = Vec2::new(4.0, 9.0);
         let what = under(&inf, ground, Some(Vec2::new(11.0, 11.0)), &c, 2.0, &picked, (&[], Formation::Free));
         assert_eq!(what, Under::Ground);
+        assert_eq!(primary(&t, &inf, what, ground, None, &picked), Some(Command::Ground { kind: OrderKind::Cover, at: ground, face: None, quiet: false, append: false }));
+        assert_eq!(inf.squads[0].pace, crate::systems::infantry::Pace::Run);
         let rows = menu_rows(&t, &inf, what, ground, None, &picked, |_| String::new());
         let labels: Vec<&str> = rows.iter().map(|r| r.label.as_str()).collect();
-        assert_eq!(labels, ["Assalto fin qui", "Vai senza sparare", "Imboscata qui", "Ripiega sul carro"], "the table's rows held open on the ground");
+        assert_eq!(labels, ["Vai qui, al riparo", "Assalto fin qui", "Imboscata qui", "Ripiega sul carro"], "the table's rows held open on the ground");
         // A bearing dragged: the sector there, into cover.
         let face = Some(1.0);
         assert_eq!(primary(&t, &inf, what, ground, face, &picked), Some(Command::Ground { kind: OrderKind::Cover, at: ground, face, quiet: false, append: false }));
@@ -1961,12 +2064,11 @@ mod tests {
     }
 
     #[test]
-    fn a_stop_menu_offers_the_four_ways_to_get_there_each_appended() {
+    fn a_stop_menu_offers_the_three_ways_to_get_there_each_appended() {
         let t = OrderTable::builtin();
         let rows = stop_rows(&t, 3, Vec2::new(1.0, 2.0), None);
         let labels: Vec<&str> = rows.iter().map(|r| r.label.as_str()).collect();
-        assert_eq!(labels, ["Tappa 3: vai", "Tappa 3: vai senza sparare", "Tappa 3: vai al riparo", "Tappa 3: assalto"]);
-        let quiet: Vec<bool> = rows.iter().map(|r| matches!(r.act, OrderAct::Task(Command::Ground { quiet: true, append: true, .. }))).collect();
-        assert_eq!(quiet, [false, true, false, false], "only the second without firing, all appended");
+        assert_eq!(labels, ["Tappa 3: vai", "Tappa 3: vai al riparo", "Tappa 3: assalto"]);
+        assert!(rows.iter().all(|r| matches!(r.act, OrderAct::Task(Command::Ground { append: true, .. }))), "all appended");
     }
 }

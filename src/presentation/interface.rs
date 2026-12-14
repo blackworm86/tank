@@ -1023,16 +1023,16 @@ mod tests {
 
     #[test]
     fn the_radio_clicks_on_a_pick_an_order_follow_or_posture_and_not_on_a_new_sector() {
-        use crate::systems::infantry::Posture::{Aggressive, Normal};
-        let was = vec![(false, false, Normal), (true, false, Normal)];
+        use crate::systems::infantry::Posture::{Free, Hold};
+        let was = vec![(false, false, Free), (true, false, Free)];
         assert!(!radio_heard(&was, &was, 0, 0), "nothing changed");
-        assert!(radio_heard(&was, &[(true, false, Normal), (true, false, Normal)], 0, 0), "a squad picked");
-        assert!(!radio_heard(&was, &[(false, false, Normal), (false, false, Normal)], 0, 0), "a pick dropped is silent");
+        assert!(radio_heard(&was, &[(true, false, Free), (true, false, Free)], 0, 0), "a squad picked");
+        assert!(!radio_heard(&was, &[(false, false, Free), (false, false, Free)], 0, 0), "a pick dropped is silent");
         assert!(radio_heard(&was, &was, 0, 1), "an order sent");
         assert!(!radio_heard(&was, &was, 2, 0), "the orders given out of the queue are silent");
-        assert!(radio_heard(&was, &[(false, true, Normal), (true, false, Normal)], 0, 0), "follow the tank");
-        assert!(radio_heard(&was, &[(false, false, Aggressive), (true, false, Normal)], 0, 0), "a posture");
-        assert!(!radio_heard(&was, &[(true, true, Aggressive)], 0, 0), "another sector's squads");
+        assert!(radio_heard(&was, &[(false, true, Free), (true, false, Free)], 0, 0), "follow the tank");
+        assert!(radio_heard(&was, &[(false, false, Hold), (true, false, Free)], 0, 0), "a posture");
+        assert!(!radio_heard(&was, &[(true, true, Hold)], 0, 0), "another sector's squads");
     }
 
     #[test]

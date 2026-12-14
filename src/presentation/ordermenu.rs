@@ -17,13 +17,21 @@ use super::{
 use crate::{
     campaign::{CampaignRun, recon::Recon},
     config::GameConfig,
-    systems::{infantry::Infantry, order_table::OrderTable, orders::Command},
+    systems::{
+        infantry::{Infantry, Pace, Side},
+        order_table::OrderTable,
+        orders::Command,
+    },
 };
 
 /// The menu's layout, logical pixels (js `MENU`).
 const W: f32 = 300.0;
 const ROW: f32 = 26.0;
 const HEAD: f32 = 26.0;
+/// The row of the four paces under the title (design/percezione-informazione.md §4.1).
+const PACE_ROW: f32 = 30.0;
+/// Where the orders' rows start, from the menu's top.
+const TOP: f32 = HEAD + PACE_ROW;
 const PAD: f32 = 6.0;
 const FOOT: f32 = 36.0;
 const DESC_SIZE: f32 = 11.0;
@@ -124,6 +132,21 @@ impl Following {
     }
 }
 
+/// Sets the pace of squad `squad` and of the other squads of ours picked with it: the order menu's pace row (design/
+/// percezione-informazione.md §4.1). A plain right click never changes a squad's pace.
+pub fn set_pace(inf: &mut Infantry, squad: usize, pace: Pace) {
+    for (s, q) in inf.squads.iter_mut().enumerate() {
+        if q.side == Side::Player && (s == squad || q.picked) {
+            q.pace = pace;
+        }
+    }
+}
+
+/// Which of the four paces a point at `x` metres across the pace row's strip (of `width`) is on.
+pub fn pace_at(x: f32, width: f32) -> Option<Pace> {
+    (0.0..width).contains(&x).then(|| Pace::ALL[((x / width * Pace::ALL.len() as f32) as usize).min(Pace::ALL.len() - 1)])
+}
+
 /// The rows for a right click held on the tank (js `quickMenuItems` with `onTank`): follow, recon (with `recon_ahead`
 /// metres, when the campaign's recon is there), hold; "Seguimi" and "Fermi qui" from the orders' table `t`. Numbered
 /// 1, 2, 3.
@@ -170,7 +193,7 @@ pub fn step_row(n: usize, k: Option<usize>, dir: i32) -> Option<usize> {
 
 /// The menu's height for its rows and the foot's lines.
 fn height(rows: usize, lines: usize) -> f32 {
-    HEAD + rows as f32 * ROW + PAD + FOOT + lines.saturating_sub(2) as f32 * 13.0
+    TOP + rows as f32 * ROW + PAD + FOOT + lines.saturating_sub(2) as f32 * 13.0
 }
 
 /// The foot's lines: as many as the longest description needs, at least two.
@@ -189,7 +212,7 @@ pub fn draw_order_menu(
     mut menu: ResMut<OrderMenu>,
     mut follow: ResMut<Following>,
     (run, mut recon): (Option<Res<CampaignRun>>, Option<ResMut<Recon>>),
-    inf: Option<ResMut<Infantry>>,
+    mut inf: Option<ResMut<Infantry>>,
 ) -> Result<(), String> {
     if *screen != Screen::Play || !super::aids::orders_on(&vt) {
         menu.open = None;
@@ -215,9 +238,11 @@ pub fn draw_order_menu(
     let lines = foot_lines(&m.items);
     let h = height(m.items.len(), lines);
     // The input.
-    let hover = (p.mouse.x >= m.x && p.mouse.x <= m.x + W && p.mouse.y >= m.y + HEAD)
-        .then(|| ((p.mouse.y - m.y - HEAD) / ROW).floor() as usize)
+    let hover = (p.mouse.x >= m.x && p.mouse.x <= m.x + W && p.mouse.y >= m.y + TOP)
+        .then(|| ((p.mouse.y - m.y - TOP) / ROW).floor() as usize)
         .filter(|&k| k < m.items.len());
+    // the pace row: a click on one of the four sets the squad's pace and the menu stays open
+    let chip = (p.mouse.y >= m.y + HEAD && p.mouse.y < m.y + TOP).then(|| pace_at(p.mouse.x - m.x - 8.0, W - 16.0)).flatten();
     if p.mouse != m.mouse {
         m.mouse = p.mouse;
         if hover.is_some() {
@@ -246,9 +271,15 @@ pub fn draw_order_menu(
     if pick.is_none() && p.click {
         p.click = false;
         menu.swallow = true;
-        match hover {
-            Some(k) => pick = Some(k),
-            None => close |= !(p.mouse.x >= m.x && p.mouse.x <= m.x + W && p.mouse.y >= m.y && p.mouse.y <= m.y + h),
+        if let Some(pace) = chip {
+            if let Some(i) = inf.as_deref_mut() {
+                set_pace(i, m.squad, pace);
+            }
+        } else {
+            match hover {
+                Some(k) => pick = Some(k),
+                None => close |= !(p.mouse.x >= m.x && p.mouse.x <= m.x + W && p.mouse.y >= m.y && p.mouse.y <= m.y + h),
+            }
         }
     }
     if let Some(k) = pick {
@@ -277,6 +308,17 @@ pub fn draw_order_menu(
     p.text(title, m.x + 12.0, m.y + 14.0, 13.0, hc::GOLD, Align::Left);
     p.text("Tab · Invio · Esc", m.x + W - 10.0, m.y + 14.0, 11.0, hc::DIM, Align::Right);
     p.fill_rect(m.x, m.y + 4.0, 3.0, HEAD - 8.0, mc);
+    // the four paces, the squad's lit (Corsa, Passo, Avanzata lenta, Furtiva)
+    let now = inf.as_ref().and_then(|i| i.squads.get(m.squad)).map(|q| q.pace);
+    let cw = (W - 16.0) / Pace::ALL.len() as f32;
+    for (k, pace) in Pace::ALL.into_iter().enumerate() {
+        let x = m.x + 8.0 + k as f32 * cw;
+        let lit = now == Some(pace);
+        let over = chip == Some(pace);
+        let fill = if lit { rgba(79, 227, 224, 0.28) } else if over { rgba(79, 227, 224, 0.12) } else { rgba(60, 44, 30, 0.95) };
+        p.rrect(x + 1.0, m.y + HEAD + 2.0, cw - 2.0, PACE_ROW - 6.0, 4.0, Some(fill), Some(if lit { hex(pace.tag().1) } else { hc::EDGE }));
+        p.text(pace.tag().0, x + cw / 2.0, m.y + HEAD + PACE_ROW / 2.0 - 1.0, 11.0, if lit { hex(pace.tag().1) } else { hex("#e8dcc4") }, Align::Center);
+    }
     let fy = m.y + h - (FOOT + lines.saturating_sub(2) as f32 * 13.0);
     p.fill_rect(m.x + 8.0, fy, W - 16.0, 1.0, rgba(142, 75, 39, 0.45));
     let sd = m.sel.and_then(|k| m.items.get(k));
@@ -285,7 +327,7 @@ pub fn draw_order_menu(
         p.text(l, m.x + 12.0, fy + 11.0 + i as f32 * 13.0, DESC_SIZE, fcol, Align::Left);
     }
     for (k, it) in m.items.iter().enumerate() {
-        let y = m.y + HEAD + k as f32 * ROW;
+        let y = m.y + TOP + k as f32 * ROW;
         if m.sel == Some(k) {
             p.rrect(m.x + 4.0, y + 1.0, W - 8.0, ROW - 2.0, 4.0, Some(rgba(79, 227, 224, 0.18)), None);
         }
