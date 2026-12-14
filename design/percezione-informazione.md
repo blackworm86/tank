@@ -830,3 +830,19 @@ Cose uscite fuori dall'elenco dei passi, annotate e non fatte (regola del §12).
 - Toccati per forza, anche se non nell'elenco di P4: `src/systems/ai.rs` (`hidden`), `src/systems/jobs.rs`,
   `src/campaign/sector.rs`, `src/presentation/bushes_view.rs`, `tests/transport.rs` (la nuova firma di
   `seen_by_player`).
+
+**I tre modi (2026-12-14, prima di P5)**
+
+- Il direttore: «serve che tutte le modifiche si applichino al gioco, alla modalità sandbox e alla modalità test
+  mappe». Codice dei coni, del contatore e dei veli: uno solo per i tre modi (`mission::start`, il sistema `fight`,
+  `update_fog`, i cespugli). La sandbox aggiunge le sue bande con `add_band` e le tiene ferme fino a F5
+  (`raiders_still`): ferme non pensano, quindi il contatore parte con F5.
+- **Le mappe del gioco e della sandbox non avevano cespugli**: il generatore procedurale (`layout.rs`) lasciava
+  `bushes` vuoto, così P4 non vi scattava mai. Ora `trees::undergrowth` pianta il sottobosco attorno ai tronchi e
+  macchie di sterpi allo scoperto, con quattro chiavi nuove in `data/base/rules/world.toml` (`bush_ring` 0,15,
+  `bush_ring_m` 2, `bush_patches` 0,02, `bush_patch_density` 0,5). Sul seme 1955: 2681 cespugli nel settore di
+  bosco, 2255 nella sandbox; la tappa a moduli ne ha 731.
+- Le mappe procedurali non hanno posti d'imboscata (`MapLand::ambushes` vuoto): le bande in *Imboscata* nascono solo
+  nelle tappe a moduli. Non corretto: è un lavoro sulle mappe.
+- Prova: `tests/modes.rs`, un test per modo, ciascuno con il mondo fatto come lo fa quel modo (la sandbox con il suo
+  sistema `put_range` su un'app vera, F5 premuto).

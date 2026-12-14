@@ -1,0 +1,292 @@
+//! The perception's rules (design/percezione-informazione.md P1-P6) in each of the game's three modes, the director
+//! 2026-12-14: «serve che tutte le modifiche si applichino al gioco, alla modalità sandbox e alla modalità test mappe».
+//! Each mode's world is made as that mode makes it: a sector of the game on the procedural maps, the sandbox on its
+//! own map with its range put down by its own system (F5 pressed), a stage of modules (`--moduli`). On each the same
+//! checks: a band sees in its cone and not behind it, its counter fills on what it sees (P1, P3), and a still raider in
+//! one of the map's bushes is hidden from an eye that sees him in the open (P4).
+
+use std::path::PathBuf;
+
+use bevy::prelude::*;
+use rustline::{
+    config::GameConfig,
+    content::data::{Content, load},
+    horde::Fleet,
+    presentation::interface::UiState,
+    systems::{
+        StartPos,
+        bushes::Bushes,
+        combat::{Battle, Rules, TargetId, seen_by_player, sees_into},
+        fog::Eye,
+        hull::HullPick,
+        infantry::{Infantry, Posture, Side},
+        mission::{self, Places, Setup},
+        sandbox::{Sandbox, SandboxPlugin},
+        start_pose,
+        tank::Tank,
+    },
+    world::{
+        MapLand, VoxelMap, generate_map_with,
+        geography::MapPick,
+        map_seed,
+        modular::{self, ModCfg},
+    },
+};
+
+const DT: f32 = 1.0 / 60.0;
+/// The seed of the game's sector and of the stage of modules.
+const SEED: u32 = 1955;
+/// How far from the raider our men stand, ahead or behind: past touch, well inside a march's sight.
+const PROBE_M: f32 = 12.0;
+/// The fewest bushes a map of each mode bears: enough for a hedge or a patch of scrub to hide in.
+const MIN_BUSHES: usize = 300;
+
+fn shipped() -> (GameConfig, Content) {
+    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+    (GameConfig::load(&root.join("config/game.toml")).expect("config/game.toml loads"), load(&root.join("data")).expect("data/ loads").0)
+}
+
+fn rules(cfg: &GameConfig) -> Rules<'_> {
+    Rules { combat: &cfg.combat, enemy: &cfg.enemy, ai: &cfg.ai, inf: &cfg.infantry, roles: &cfg.role, pc: &cfg.pathing, tank: &cfg.tank }
+}
+
+/// One mode's world as the mode makes it: the map and its land, the tank, the squads, the fight, the band to probe.
+struct World {
+    cfg: GameConfig,
+    land: MapLand,
+    tank: Tank,
+    inf: Infantry,
+    b: Battle,
+    band: usize,
+}
+
+/// The tank at the map's start, our squads behind it, the mission's raiders (as `start_mission` makes them), the
+/// map's bushes on the soldiers' grid (as `bushes_step` lays them).
+fn on_map(cfg: &GameConfig, map: &VoxelMap, land: &MapLand) -> (Tank, Infantry, Battle, mission::Mission) {
+    let (at, heading) = start_pose(&cfg.tank, Some(land), map.side_m());
+    let tank = Tank::spawn_near(&cfg.tank, map, at, heading).expect("the tank at its start");
+    let mut inf = Infantry::spawn(map, &cfg.infantry, &cfg.role, &cfg.pathing, tank.pos, tank.heading).expect("our squads");
+    let s = Setup { mission: &cfg.mission, enemy: &cfg.enemy, combat: &cfg.combat, inf: &cfg.infantry, roles: &cfg.role, pc: &cfg.pathing, ai: &cfg.ai };
+    let places = Places { ambush: land.ambushes.clone(), ..Default::default() };
+    let (m, b) = mission::start(map, &mut inf, tank.pos, &s, 77, &places).expect("the mission starts");
+    let bushes = Bushes { standing: land.bushes.iter().copied().collect(), planted: true, ..Default::default() };
+    bushes.veil(&mut inf.nav, &cfg.bushes);
+    (tank, inf, b, m)
+}
+
+/// The game: a sector of the campaign's procedural maps (woods, villages, a river).
+fn game() -> World {
+    let (cfg, _) = shipped();
+    let pick = MapPick::from_ids(Some("forest"), Some("villages"), Some("river"), Some("open"), None).expect("the sector's pick");
+    let (map, land) = generate_map_with(&cfg, SEED, &pick).expect("the sector's map generates");
+    let (tank, inf, b, _) = on_map(&cfg, &map, &land);
+    World { cfg, land, tank, inf, b, band: 0 }
+}
+
+/// The sandbox (`--sandbox`): its own map, the mission as the game starts it, then the range put down by the sandbox's
+/// own system on a real app, and F5 pressed (the enemies act). The band probed is the range's first.
+fn sandbox() -> World {
+    let (cfg, content) = shipped();
+    let (map, land) = generate_map_with(&cfg, map_seed(cfg.sandbox.seed), &cfg.sandbox.pick()).expect("the sandbox's map generates");
+    let (tank, inf, b, m) = on_map(&cfg, &map, &land);
+    let before = b.bands.len();
+    let mut app = App::new();
+    app.add_plugins(MinimalPlugins)
+        .add_plugins(SandboxPlugin)
+        .init_resource::<ButtonInput<KeyCode>>()
+        .init_resource::<UiState>()
+        .insert_resource(Sandbox::new(cfg.clone()))
+        .insert_resource(HullPick("light".into()))
+        .insert_resource(StartPos(tank.pos))
+        .insert_resource(m)
+        .insert_resource(inf)
+        .insert_resource(b)
+        .insert_resource(Fleet::default())
+        .insert_resource(map)
+        .insert_resource(land)
+        .insert_resource(content)
+        .insert_resource(cfg.clone());
+    app.world_mut().spawn(tank.clone());
+    app.update();
+    let w = app.world_mut();
+    let mut b = w.remove_resource::<Battle>().expect("the fight");
+    let inf = w.remove_resource::<Infantry>().expect("the squads");
+    let land = w.remove_resource::<MapLand>().expect("the land");
+    assert!(b.bands.len() > before, "the range put down: {} bands, {before} before", b.bands.len());
+    // F5: the enemies act
+    b.raiders_still = false;
+    World { cfg, land, tank, inf, b, band: before }
+}
+
+/// The stages of modules (`--moduli`, the title's «Sviluppo: mappe»).
+fn modules() -> World {
+    let (cfg, _) = shipped();
+    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+    let mc: ModCfg = toml::from_str(&std::fs::read_to_string(root.join("config/modules.toml")).expect("modules.toml")).expect("modules.toml parses");
+    let (map, land) = modular::build(&cfg, &mc, SEED, &mut |_| {}).expect("the stage generates");
+    let (tank, inf, b, _) = on_map(&cfg, &map, &land);
+    World { cfg, land, tank, inf, b, band: 0 }
+}
+
+/// A spot on open ground where a raider sees `PROBE_M` ahead and behind him: the spot and the way he faces.
+fn open_spot(w: &World) -> (Vec2, Vec2) {
+    let nav = &w.inf.nav;
+    let eye_m = w.cfg.combat.eye_m;
+    let at = |p: Vec2| nav.cell_at(p).filter(|&c| nav.standable(c, &w.cfg.pathing) && nav.veil_at(c) == 0.0);
+    let head = |p: Vec2, c: IVec2| Vec3::new(p.x, nav.top_at(c) + eye_m, p.y);
+    let n = nav.n[0] as i32;
+    for z in (20..n - 20).step_by(7) {
+        for x in (20..n - 20).step_by(7) {
+            let p = nav.centre(IVec2::new(x, z));
+            let Some(c) = at(p) else { continue };
+            for k in 0..8 {
+                let a = k as f32 * std::f32::consts::FRAC_PI_4;
+                let dir = Vec2::new(a.sin(), a.cos());
+                let (f, bk) = (p + dir * PROBE_M, p - dir * PROBE_M);
+                let (Some(cf), Some(cb)) = (at(f), at(bk)) else { continue };
+                if sees_into(nav, head(p, c), head(f, cf)) && sees_into(nav, head(p, c), head(bk, cb)) {
+                    return (p, dir);
+                }
+            }
+        }
+    }
+    panic!("no open spot on the map");
+}
+
+/// Our squad `ours` stood still round `at`, its men holding their fire.
+fn stand_ours(inf: &mut Infantry, ours: usize, at: Vec2) {
+    let nav_top = |inf: &Infantry, p: Vec2| inf.nav.cell_at(p).map_or(0.0, |c| inf.nav.top_at(c));
+    let n = inf.squads[ours].soldiers.len();
+    for i in 0..n {
+        let p = at + Vec2::new((i as f32 - n as f32 / 2.0) * 0.5, 0.0);
+        let y = nav_top(inf, p);
+        let m = &mut inf.squads[ours].soldiers[i];
+        m.pos = p;
+        m.y = y;
+        m.path.clear();
+    }
+}
+
+/// P1 and P3 in this mode: the probed band's men march (their cone ahead of them); our squad stands still behind them
+/// for four seconds and the band's counter on it stays at 0; then ahead of them, and it fills.
+fn cones_and_counter(w: &mut World) {
+    let r = rules(&w.cfg);
+    let s = w.b.bands[w.band].squad;
+    let ours = w.inf.squads.iter().position(|q| q.side == Side::Player).expect("a squad of ours");
+    // the probe alone: the other raiders and our other squads out of the fight, the tank too
+    for (k, q) in w.inf.squads.iter_mut().enumerate() {
+        if k != s && k != ours {
+            for m in &mut q.soldiers {
+                m.hp = 0.0;
+            }
+        }
+    }
+    w.inf.squads[ours].posture = Posture::Hold;
+    w.b.tank_hp = 0.0;
+    let (p, dir) = open_spot(w);
+    let top = w.inf.nav.cell_at(p).map_or(0.0, |c| w.inf.nav.top_at(c));
+    let heading = dir.x.atan2(dir.y);
+    let side = Vec2::new(dir.y, -dir.x);
+    let march = |inf: &mut Infantry| {
+        for (i, m) in inf.squads[s].soldiers.iter_mut().enumerate() {
+            m.pos = p + side * (i as f32 * 0.4 - 0.6);
+            m.y = top;
+            m.heading = heading;
+            m.path = vec![p + dir * 40.0].into();
+        }
+    };
+    // Act: behind them
+    stand_ours(&mut w.inf, ours, p - dir * PROBE_M);
+    for _ in 0..240 {
+        march(&mut w.inf);
+        w.b.step(&r, &mut w.inf, &w.tank, None, DT);
+    }
+    // Assert: not seen
+    assert_eq!(w.b.notice_m(w.band, TargetId::Squad(ours)), 0.0, "behind the march's cone: not seen");
+    // Act: ahead of them
+    stand_ours(&mut w.inf, ours, p + dir * PROBE_M);
+    for _ in 0..240 {
+        march(&mut w.inf);
+        w.b.step(&r, &mut w.inf, &w.tank, None, DT);
+    }
+    // Assert: the counter fills
+    let m = w.b.notice_m(w.band, TargetId::Squad(ours));
+    assert!(m > 0.0, "ahead, inside the cone: the counter fills, {m}");
+}
+
+/// P4 in this mode: the map bears bushes; a raider of the probed band still in one of them is hidden, and an eye of
+/// ours that sees him from 30 m when he is not hidden sees him no more, while from 10 m it still does.
+fn bushes_hide(w: &mut World) {
+    println!("cespugli: {}", w.land.bushes.len());
+    assert!(w.land.bushes.len() >= MIN_BUSHES, "the map's bushes: {}", w.land.bushes.len());
+    let r = rules(&w.cfg);
+    let pc = &w.cfg.ai.perception;
+    let s = w.b.bands[w.band].squad;
+    let eye_r = 40.0;
+    let (far, near) = (eye_r * 0.75, eye_r * 0.25);
+    let eye_m = w.cfg.combat.eye_m;
+    let nav = &w.inf.nav;
+    let stand = |p: Vec2| nav.cell_at(p).filter(|&c| nav.standable(c, &w.cfg.pathing));
+    let eye = |p: Vec2| {
+        let c = stand(p)?;
+        Some(Eye { hide_k: pc.hide_see_k, ..Eye::all_round(p, nav.top_at(c) + eye_m, eye_r) })
+    };
+    let mut found = None;
+    'bush: for b in &w.land.bushes {
+        let p = Vec2::new(b[0] as f32 + 0.5, b[1] as f32 + 0.5);
+        let Some(c) = stand(p) else { continue };
+        if nav.veil_at(c) == 0.0 {
+            continue;
+        }
+        let y = nav.top_at(c);
+        for k in 0..16 {
+            let a = k as f32 * std::f32::consts::TAU / 16.0;
+            let dir = Vec2::new(a.sin(), a.cos());
+            let (Some(ef), Some(en)) = (eye(p + dir * far), eye(p + dir * near)) else { continue };
+            let sees = |e: &Eye, hidden: bool| seen_by_player(&r, &w.inf, &w.tank, false, std::slice::from_ref(e), p, y, hidden);
+            if sees(&ef, false) && sees(&en, false) {
+                found = Some((p, y, ef, en));
+                break 'bush;
+            }
+        }
+    }
+    let (p, y, ef, en) = found.expect("a bush an eye sees into from 30 m and from 10 m");
+    // the raider still in it, never having fired
+    let m = &mut w.inf.squads[s].soldiers[0];
+    m.pos = p;
+    m.y = y;
+    m.path.clear();
+    m.still_s = pc.hide_still_s + 1.0;
+    let hidden = w.b.hidden(&r, &w.inf, s, 0);
+    assert!(hidden, "still in a bush: hidden");
+    let sees = |e: &Eye, hidden: bool| seen_by_player(&r, &w.inf, &w.tank, false, std::slice::from_ref(e), p, y, hidden);
+    assert!(!sees(&ef, hidden), "hidden: unseen from {far} m");
+    assert!(sees(&en, hidden), "hidden: seen from {near} m, within a third of the eye's sight");
+    // moving, he shows again
+    w.inf.squads[s].soldiers[0].still_s = 0.0;
+    assert!(!w.b.hidden(&r, &w.inf, s, 0), "moving: not hidden");
+}
+
+#[test]
+fn the_game_s_sectors_apply_the_cones_the_counter_and_the_bushes() {
+    let mut w = game();
+    bushes_hide(&mut w);
+    let mut w = game();
+    cones_and_counter(&mut w);
+}
+
+#[test]
+fn the_sandbox_applies_the_cones_the_counter_and_the_bushes() {
+    let mut w = sandbox();
+    bushes_hide(&mut w);
+    let mut w = sandbox();
+    cones_and_counter(&mut w);
+}
+
+#[test]
+fn the_module_stages_apply_the_cones_the_counter_and_the_bushes() {
+    let mut w = modules();
+    bushes_hide(&mut w);
+    let mut w = modules();
+    cones_and_counter(&mut w);
+}

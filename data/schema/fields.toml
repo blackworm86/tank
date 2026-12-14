@@ -6098,6 +6098,33 @@ min = 0
 max = 15
 desc = "T9: nor within this many metres of its door"
 
+["rules.world.bush_ring"]
+type = "float"
+min = 0
+max = 1
+step = 0.05
+desc = "P4: bushes a cell round a trunk, the woods' undergrowth a man hides in"
+
+["rules.world.bush_ring_m"]
+type = "float"
+min = 0
+max = 5
+desc = "P4: how far round a trunk the undergrowth grows, metres"
+
+["rules.world.bush_patches"]
+type = "float"
+min = 0
+max = 0.5
+step = 0.01
+desc = "P4: share of the open ground under patches of scrub"
+
+["rules.world.bush_patch_density"]
+type = "float"
+min = 0
+max = 1
+step = 0.05
+desc = "P4: bushes a cell inside a patch of scrub"
+
 ["rules.world.ruin_fire_p"]
 type = "float"
 min = 0
