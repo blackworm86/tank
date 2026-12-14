@@ -15,4 +15,4 @@ scrap_camp = 15  # bonus per camp cleared (x tier)
 scrap_wreck = 6  # per wreck picked up
 repair_cost = 0.5  # scrap per integrity point
 cost_recruit = 20  # every new soldier is a Recruit (iteration 62)
-squad_max_size = 6  # iteration 146 (the brief: "6 soldati per squadra"): most soldiers in one squad, recruited, rescued or moved with Alt+N (squad_size 8 is gone)
+squad_max_size = 4  # the director (design/interfaccia-v01.md, 2026-12-14): at most FOUR soldiers in a squad, recruited, rescued or moved with Alt+N; the JS brief's 6 (iteration 146) is gone

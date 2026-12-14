@@ -157,7 +157,9 @@ suggerimento al passaggio del mouse.
 ridisporli»): andatura e formazione del carro e la barra dei sistemi sotto le munizioni; il pannello delle squadre a
 sinistra sotto di loro; il pulsante dei coni accanto all'officina; la riga dell'uscita sotto l'officina.
 
-**Da chiedere o da fare**: le squadre fino a 6 soldati (il disegno ne ha posto per 4: oggi si vedono i primi 4); nel
+**Squadre**: al massimo **quattro** soldati (il direttore, 2026-12-14), come le quattro schede del disegno; il limite è `economy.squad_max_size` nei dati.
+
+**Da chiedere o da fare**: nel
 disegno AP è arancione e HE azzurro, nel gioco i colori seguono il proiettile (HE arancione, AP azzurro); i cursori
 Load/Unload (non ancora collegati agli ordini di salita e di entrata); la scheda allargata al passaggio del mouse; la
 mappa grande nella cornice `MAP_EXPANDED`; la scala a finestre diverse da 1280 × 720 (a 1920 × 1080 il fattore 1,5

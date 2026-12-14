@@ -58,8 +58,8 @@ const NAME_MAX_PX: f32 = 120.0;
 const NAME_MAX_CHARS: usize = 18;
 /// The "+ nuova squadra" slot's height under the last card.
 const NEW_CARD_H: f32 = 34.0;
-/// The most men a squad without a catalogue (js `squad_max_size` 6).
-const DEFAULT_SQUAD_MAX: usize = 6;
+/// The most men a squad without a catalogue: four, the director's rule (`economy.squad_max_size`).
+const DEFAULT_SQUAD_MAX: usize = 4;
 /// The lit post's rings: their radius (js 1.3 m) and lift over the ground.
 const HOT_RING_M: f32 = 1.3;
 /// See [`HOT_RING_M`].

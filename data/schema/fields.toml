@@ -1641,9 +1641,9 @@ desc = "per wreck picked up"
 ["rules.economy.squad_max_size"]
 type = "int"
 min = 1
-max = 8
+max = 4
 step = 1
-desc = "iteration 146 (the brief: \"6 soldati per squadra\"): most soldiers in one squad, recruited, rescued or moved with Alt+N (squad_size 8 is gone)"
+desc = "the director (design/interfaccia-v01.md, 2026-12-14): at most FOUR soldiers in a squad, recruited, rescued or moved with Alt+N; the JS brief's 6 (iteration 146) is gone"
 
 ["rules.economy.start_scrap"]
 type = "int"

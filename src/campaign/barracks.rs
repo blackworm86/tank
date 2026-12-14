@@ -196,7 +196,7 @@ mod tests {
             c.vehicles.insert(v.into());
         }
         c.rules.insert("campaign.max_squads".into(), 4.0);
-        c.rules.insert("economy.squad_max_size".into(), 6.0);
+        c.rules.insert("economy.squad_max_size".into(), 4.0);
         c.rules.insert("economy.repair_cost".into(), 0.5);
         c
     }
@@ -231,8 +231,8 @@ mod tests {
         let cat = cat();
         let mut c = Carry { scrap: 1000, ..Carry::default() };
         assert_eq!(recruit(&cat, &mut c, 9, false), "Reclute arruolata.");
-        assert_eq!(c.squads[0].mem.len(), 6, "at most squad_max_size");
-        assert_eq!(c.scrap, 1000 - 6 * 20);
+        assert_eq!(c.squads[0].mem.len(), 4, "at most squad_max_size");
+        assert_eq!(c.scrap, 1000 - 4 * 20);
         for _ in 0..3 {
             recruit(&cat, &mut c, 2, false);
         }
