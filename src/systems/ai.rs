@@ -92,6 +92,146 @@ pub struct AiCfg {
     pub morale: MoraleCfg,
     /// The doctrine: fix, flank, finish; the rabble pins and charges (A4, §6).
     pub doctrine: DoctrineCfg,
+    /// What is seen, heard, noticed and reported (design/percezione-informazione.md §2, §3, §6, §9; P0: read, not yet used).
+    pub perception: PerceptionCfg,
+    /// The Horde's commander (design/percezione-informazione.md §8, §9; P0: read, not yet used).
+    pub command: CommandCfg,
+}
+
+/// The cones, hearing, the sighting counter and the reports, `[ai.perception]` (design/percezione-informazione.md §9).
+/// Lists run in the order the design's tables give: the four paces (run, walk, slow, crawl), the six targets (man,
+/// scout, sniper still, sniper moving, vehicle, tank), the three alerts (calm, suspicious, engaged).
+#[derive(Deserialize, Clone, Debug, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct PerceptionCfg {
+    /// The cone of a band marching, at rest, suspicious or searching, fighting, retreating, in ambush, degrees (§2.1).
+    pub fov_march: f32,
+    /// See `fov_march`.
+    pub fov_rest: f32,
+    /// See `fov_march`.
+    pub fov_search: f32,
+    /// See `fov_march`.
+    pub fov_fight: f32,
+    /// See `fov_march`.
+    pub fov_retreat: f32,
+    /// See `fov_march`.
+    pub fov_ambush: f32,
+    /// A band at rest turns its cone all round in this many seconds.
+    pub scan_rest_s: f32,
+    /// A searching band's head swings this many seconds ...
+    pub scan_search_s: f32,
+    /// ... by this many degrees each side.
+    pub scan_search_deg: f32,
+    /// Anyone this close is seen whatever the cone, metres.
+    pub touch_m: f32,
+    /// A raider still in a veil is seen only within this share of the range (soldier, tank, vehicle) ... (§2.3)
+    pub hide_see_k: f32,
+    /// ... and by a scout within this share.
+    pub hide_see_scout_k: f32,
+    /// A veil hides only from this many seconds of keeping still.
+    pub hide_still_s: f32,
+    /// A rifle shot is heard this far, at a point off by up to `hear_rifle_err_m`, metres (§2.4).
+    pub hear_rifle_m: f32,
+    /// See `hear_rifle_m`.
+    pub hear_rifle_err_m: f32,
+    /// A squad's steps are heard this far by pace, metres.
+    pub hear_steps_m: [f32; 4],
+    /// See `hear_steps_m`: the point is off by up to this.
+    pub hear_steps_err_m: f32,
+    /// A voice, metres.
+    pub hear_voice_m: f32,
+    /// The sighting counter (§3.2): seconds to fill at the base rate ...
+    pub notice_base_s: f32,
+    /// ... the rate rises this much (×) as the foe comes close ...
+    pub notice_near_k: f32,
+    /// ... never under this rate (per second) ...
+    pub notice_min_rate: f32,
+    /// ... emptying at this rate when unseen ...
+    pub notice_decay: f32,
+    /// ... after being held for this many seconds.
+    pub notice_hold_s: f32,
+    /// At this counter value the band is suspicious ...
+    pub notice_sus: f32,
+    /// ... at a point off by up to this, metres.
+    pub notice_sus_err_m: f32,
+    /// The counter's rate × by the foe's pace (run, walk, slow, crawl).
+    pub notice_pace_k: [f32; 4],
+    /// × by how still he is, by pace.
+    pub notice_still_k: [f32; 4],
+    /// × by his cover, by pace.
+    pub notice_cover_k: [f32; 4],
+    /// × by what he is (man, scout, sniper still, sniper moving, vehicle, tank).
+    pub notice_target_k: [f32; 6],
+    /// × by the band's alert (calm, suspicious, engaged).
+    pub notice_alert_k: [f32; 3],
+    /// × in a sandstorm.
+    pub notice_storm_k: f32,
+    /// A report reaches the commander after this many seconds, off by up to `report_err_m` metres (§6).
+    pub report_s: f32,
+    /// See `report_s`.
+    pub report_err_m: f32,
+    /// A report on the board is good this long, seconds (the old `ai_report_s`).
+    pub report_keep_s: f32,
+    /// A runner's report is off by up to this, metres ...
+    pub runner_err_m: f32,
+    /// ... and a runner stopped by fire waits this many seconds.
+    pub runner_pin_s: f32,
+    /// An order takes this many seconds to arrive.
+    pub order_s: f32,
+    /// A man hit by a foe nobody in the band sees: they guess where from by this much, metres (§6.3).
+    pub hit_err_m: f32,
+    /// A sniper's shot gives a direction off by up to this, degrees.
+    pub sniper_dir_err_deg: f32,
+    /// A sniper is quiet beyond this, metres.
+    pub sniper_quiet_m: f32,
+    /// A raider sniper sees this far, metres (§2.2; was `ai_sniper_sight`).
+    pub sniper_sight_m: f32,
+    /// A raider vehicle's crew sees this far, metres.
+    pub veh_sight_m: f32,
+    /// At most this many metres more from above.
+    pub high_max_m: f32,
+}
+
+/// The Horde's commander, `[ai.command]` (design/percezione-informazione.md §8, §9). The five-value lists are by level.
+#[derive(Deserialize, Clone, Debug, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct CommandCfg {
+    /// The share of bands with a radio (§8.5), by level 1 to 5.
+    pub radio_share: [f32; 5],
+    /// The commander thinks every this many seconds.
+    pub think_s: [f32; 5],
+    /// How many orders it gives together.
+    pub orders: [u32; 5],
+    /// The share kept in reserve.
+    pub reserve: [f32; 5],
+    /// A radio roll call every this many seconds; 0 for none.
+    pub checkin_s: [f32; 5],
+    /// A band falls back after losing this share (§8.4).
+    pub fallback_loss: f32,
+    /// A band breaks contact at this distance, metres.
+    pub break_m: f32,
+    /// A band is calm after this many seconds.
+    pub calm_s: f32,
+    /// The flank is tried after this many seconds.
+    pub flank_after_s: f32,
+    /// The tank intercepts a radio message within this, metres, a scout's squad within `intercept_scout_m` (§8.6).
+    pub intercept_m: f32,
+    /// See `intercept_m`.
+    pub intercept_scout_m: f32,
+    /// An intercepted place is off by up to this, metres.
+    pub intercept_err_m: f32,
+    /// A bearing is off by up to this, degrees.
+    pub bearing_err_deg: f32,
+    /// A band opens fire within this share of its weapon's range (was `ai_engage_k`).
+    pub engage_k: f32,
+    /// A hunt with no report gets a rumour of the tank every this many seconds (was `ai_hunt_rumor_s`).
+    pub hunt_rumor_s: f32,
+    /// See `hunt_rumor_s`: off by up to this, metres.
+    pub hunt_err_m: f32,
+    /// A band's rifle picks a hull it cannot hurt this × later (was `ai_tgt_hull_k`).
+    pub tgt_hull_k: f32,
+    /// And a man moving in the open this × sooner.
+    pub tgt_open_k: f32,
 }
 
 /// The doctrine, `[ai.doctrine]` (design/enemy-ai.md §6 and §7.2, A4; js/systems/bandai.js and js/tactics.js @d96207a).

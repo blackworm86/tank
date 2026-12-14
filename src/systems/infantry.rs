@@ -117,6 +117,9 @@ pub struct InfantryCfg {
     pub run_k: f32,
     /// The share of the walking speed a stealthy squad moves at (js `stealth_speed`).
     pub stealth_k: f32,
+    /// The four paces' speed as shares of the run: run, walk, slow, crawl (design/percezione-informazione.md §4.1;
+    /// P0: read, not yet used).
+    pub pace_k: [f32; 4],
     /// A running man's aim on the move, × (js `run_acc`).
     pub run_acc: f32,
     /// Seconds a squad Prudente answers the fire after one of its men was hit (js `posture_memory`).
@@ -1343,6 +1346,7 @@ pub(crate) mod tests {
             speed: 4.2,
             run_k: 1.25,
             stealth_k: 0.7,
+            pace_k: [1.0, 0.6, 0.35, 0.2],
             run_acc: 0.7,
             posture_memory_s: 8.0,
             retreat_k: 1.25,

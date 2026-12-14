@@ -33,6 +33,9 @@ pub struct AiViewCfg {
     pub bar_y_m: f32,
     /// See `bar_y_m`.
     pub bar_m: f32,
+    /// A contact no longer seen stays drawn this many seconds (design/percezione-informazione.md §7; P0: read, not
+    /// yet used).
+    pub ghost_s: f32,
 }
 
 /// The automatic run of A1 (`--ai <folder>`), `[ai_run]` in config/game.toml.

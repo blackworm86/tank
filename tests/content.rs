@@ -94,3 +94,65 @@ fn a_rule_in_both_places_or_missing_from_data_is_an_error_that_names_it() {
     let e = rustline::config::GameConfig::from_toml_str(&text, "game.toml", &c).unwrap_err().to_string();
     assert!(e.contains("manca rules.ai.sup_near in data/ (serve a ai.sup.near_m)"), "{e}");
 }
+
+/// The `[ai]` rules nothing reads yet, kept in data/ for the record: the switch of the band AI, and three of the
+/// suppression meter's gains (a fire's, a blast's, the rank's) that the port never wired.
+const UNUSED_AI_RULES: &[&str] = &["ai_band", "sup_fire", "sup_frag", "sup_rank_k"];
+
+#[test]
+fn every_ai_rule_in_the_data_is_linked_or_listed_as_unused() {
+    use rustline::content::rules_map::{LINKS, Src};
+    let (c, _) = load(&data_dir()).expect("data/ loads");
+    let mut linked: Vec<String> = Vec::new();
+    for (_, src) in LINKS {
+        match src {
+            Src::Rule(p) => linked.push((*p).to_owned()),
+            Src::Rules(ps) => linked.extend(ps.iter().map(|p| (*p).to_owned())),
+            Src::Entry(_) => {}
+        }
+    }
+    // the hulls' turn rates are read by name (`hull_turn_<id>`, src/systems/transport.rs, src/horde)
+    let read_by_name = |k: &str| k.starts_with("hull_turn_");
+    let orphans: Vec<&String> = c.rules["ai"]
+        .keys()
+        .filter(|k| !linked.contains(&format!("ai.{k}")) && !UNUSED_AI_RULES.contains(&k.as_str()) && !read_by_name(k))
+        .collect();
+    assert!(orphans.is_empty(), "rules.ai keys that nothing links: {orphans:?}");
+    for k in UNUSED_AI_RULES {
+        assert!(c.rule("ai", k).is_some(), "{k} is listed as unused but is not in data/");
+    }
+}
+
+#[test]
+fn the_shipped_config_carries_the_perception_and_command_sections_of_the_design() {
+    // Arrange: design/percezione-informazione.md §9, as the director approved it.
+    let (text, c) = shipped();
+    // Act
+    let cfg = rustline::config::GameConfig::from_toml_str(&text, "game.toml", &c).expect("the config with data/");
+    let (p, k) = (&cfg.ai.perception, &cfg.ai.command);
+    // Assert
+    assert_eq!([p.fov_march, p.fov_rest, p.fov_search, p.fov_fight, p.fov_retreat, p.fov_ambush], [120.0, 120.0, 180.0, 180.0, 120.0, 180.0]);
+    assert_eq!((p.scan_rest_s, p.scan_search_s, p.scan_search_deg, p.touch_m), (20.0, 8.0, 60.0, 4.0));
+    assert_eq!((p.hide_see_k, p.hide_see_scout_k, p.hide_still_s), (0.33, 0.66, 2.0));
+    assert_eq!((p.hear_rifle_m, p.hear_rifle_err_m, p.hear_steps_err_m, p.hear_voice_m), (40.0, 8.0, 4.0, 25.0));
+    assert_eq!(p.hear_steps_m, [25.0, 12.0, 6.0, 2.0]);
+    assert_eq!((p.notice_base_s, p.notice_near_k, p.notice_min_rate, p.notice_decay, p.notice_hold_s), (6.0, 6.0, 2.0, 10.0, 1.0));
+    assert_eq!((p.notice_sus, p.notice_sus_err_m, p.notice_storm_k), (35.0, 6.0, 0.5));
+    assert_eq!(p.notice_pace_k, [2.0, 1.0, 0.5, 0.25]);
+    assert_eq!(p.notice_still_k, [0.6, 0.6, 0.3, 0.12]);
+    assert_eq!(p.notice_cover_k, [1.0, 0.7, 0.5, 0.3]);
+    assert_eq!(p.notice_target_k, [1.0, 0.5, 0.25, 0.75, 3.0, 4.0]);
+    assert_eq!(p.notice_alert_k, [1.0, 1.5, 2.0]);
+    assert_eq!((p.report_s, p.report_err_m, p.report_keep_s, p.runner_err_m, p.runner_pin_s, p.order_s), (8.0, 10.0, 30.0, 15.0, 10.0, 3.0));
+    assert_eq!((p.hit_err_m, p.sniper_dir_err_deg, p.sniper_quiet_m), (12.0, 20.0, 30.0));
+    assert_eq!((p.sniper_sight_m, p.veh_sight_m, p.high_max_m), (55.0, 38.0, 12.0));
+    assert_eq!(k.radio_share, [0.25, 0.40, 0.55, 0.70, 0.85]);
+    assert_eq!(k.think_s, [12.0, 9.0, 6.0, 4.0, 3.0]);
+    assert_eq!(k.orders, [1, 2, 3, 4, 5]);
+    assert_eq!(k.reserve, [0.0, 0.15, 0.20, 0.25, 0.30]);
+    assert_eq!(k.checkin_s, [0.0, 0.0, 60.0, 45.0, 30.0]);
+    assert_eq!((k.fallback_loss, k.break_m, k.calm_s, k.flank_after_s), (0.5, 30.0, 60.0, 20.0));
+    assert_eq!((k.intercept_m, k.intercept_scout_m, k.intercept_err_m, k.bearing_err_deg), (120.0, 60.0, 10.0, 15.0));
+    assert_eq!(cfg.infantry.pace_k, [1.0, 0.6, 0.35, 0.2]);
+    assert_eq!(cfg.ai_view.ghost_s, 30.0);
+}

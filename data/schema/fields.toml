@@ -480,11 +480,11 @@ step = 1
 desc = "at the rally point this long without a hit: it regroups and defends there"
 
 ["rules.ai.ai_report_s"]
-type = "int"
-min = 5
-max = 120
-step = 5
-desc = "a report on the Horde's board is good this long"
+type = "float"
+min = 0
+max = 60
+step = 1
+desc = "P0: a report reaches the commander after this long"
 
 ["rules.ai.ai_search_s"]
 type = "int"
@@ -9297,3 +9297,298 @@ type = "float"
 min = 0
 max = 600
 desc = "metres along the river's course between two bends; 0 keeps the old generator's long bends"
+
+# Perception, information and command (design/percezione-informazione.md section 9, step P0)
+["rules.ai.ai_fov_march"]
+type = "float"
+min = 0
+max = 360
+desc = "the cone of a band marching, degrees (2.1)"
+
+["rules.ai.ai_fov_rest"]
+type = "float"
+min = 0
+max = 360
+desc = "at rest or at its post (it turns all round)"
+
+["rules.ai.ai_fov_search"]
+type = "float"
+min = 0
+max = 360
+desc = "suspicious or searching"
+
+["rules.ai.ai_fov_fight"]
+type = "float"
+min = 0
+max = 360
+desc = "fighting"
+
+["rules.ai.ai_fov_retreat"]
+type = "float"
+min = 0
+max = 360
+desc = "falling back"
+
+["rules.ai.ai_fov_ambush"]
+type = "float"
+min = 0
+max = 360
+desc = "waiting in ambush"
+
+["rules.ai.ai_scan_rest_s"]
+type = "float"
+min = 0
+max = 1000
+desc = "a band at rest turns its cone all round in this many seconds"
+
+["rules.ai.ai_scan_search_s"]
+type = "float"
+min = 0
+max = 1000
+desc = "a searching band's head swings this long ..."
+
+["rules.ai.ai_scan_search_deg"]
+type = "float"
+min = 0
+max = 360
+desc = "... this many degrees each side"
+
+["rules.ai.ai_touch_m"]
+type = "float"
+min = 0
+max = 1000
+desc = "anyone this close is seen whatever the cone"
+
+["rules.ai.ai_hide_see_k"]
+type = "float"
+min = 0
+max = 1000
+desc = "a raider still in a veil is seen only within this share of the range (2.3)"
+
+["rules.ai.ai_hide_see_scout_k"]
+type = "float"
+min = 0
+max = 1000
+desc = "by a scout"
+
+["rules.ai.ai_hide_still_s"]
+type = "float"
+min = 0
+max = 1000
+desc = "a veil hides after this many seconds of keeping still"
+
+["rules.ai.ai_hear_rifle"]
+type = "float"
+min = 0
+max = 1000
+desc = "a rifle shot is heard this far (2.4)"
+
+["rules.ai.ai_hear_rifle_err"]
+type = "float"
+min = 0
+max = 1000
+desc = "at a point off by up to this"
+
+["rules.ai.ai_hear_steps"]
+type = "list"
+desc = "a squad's steps by pace: run, walk, slow, crawl"
+
+["rules.ai.ai_hear_steps_err"]
+type = "float"
+min = 0
+max = 1000
+desc = "off by up to this"
+
+["rules.ai.ai_hear_voice"]
+type = "float"
+min = 0
+max = 1000
+desc = "a voice"
+
+["rules.ai.ai_notice_base_s"]
+type = "float"
+min = 0
+max = 1000
+desc = "the sighting counter (3): seconds to fill at the base rate"
+
+["rules.ai.ai_notice_near_k"]
+type = "float"
+min = 0
+max = 1000
+desc = "the rate rises this many times as the foe comes close"
+
+["rules.ai.ai_notice_min_rate"]
+type = "float"
+min = 0
+max = 1000
+desc = "never under this a second"
+
+["rules.ai.ai_notice_decay"]
+type = "float"
+min = 0
+max = 1000
+desc = "empties at this a second when unseen ..."
+
+["rules.ai.ai_notice_hold_s"]
+type = "float"
+min = 0
+max = 1000
+desc = "... after this long"
+
+["rules.ai.ai_notice_sus"]
+type = "float"
+min = 0
+max = 1000
+desc = "the band is suspicious at this value ..."
+
+["rules.ai.ai_notice_sus_err"]
+type = "float"
+min = 0
+max = 1000
+desc = "... at a point off by up to this"
+
+["rules.ai.ai_notice_pace_k"]
+type = "list"
+desc = "rate by the foe's pace: run, walk, slow, crawl"
+
+["rules.ai.ai_notice_still_k"]
+type = "list"
+desc = "by how still he is, by pace"
+
+["rules.ai.ai_notice_cover_k"]
+type = "list"
+desc = "by his cover, by pace"
+
+["rules.ai.ai_notice_target_k"]
+type = "list"
+desc = "by what he is: man, scout, sniper still, sniper moving, vehicle, tank"
+
+["rules.ai.ai_notice_alert_k"]
+type = "list"
+desc = "by the band's alert: calm, suspicious, engaged"
+
+["rules.ai.ai_notice_storm_k"]
+type = "float"
+min = 0
+max = 1000
+desc = "in a sandstorm"
+
+["rules.ai.ai_report_err"]
+type = "float"
+min = 0
+max = 1000
+desc = "a report is off by up to this (6)"
+
+["rules.ai.ai_report_keep_s"]
+type = "float"
+min = 0
+max = 1000
+desc = "a report on the board is good this long (the old ai_report_s)"
+
+["rules.ai.ai_runner_err"]
+type = "float"
+min = 0
+max = 1000
+desc = "a runner's report is off by up to this"
+
+["rules.ai.ai_runner_pin_s"]
+type = "float"
+min = 0
+max = 1000
+desc = "a runner stopped by fire waits this long"
+
+["rules.ai.ai_order_s"]
+type = "float"
+min = 0
+max = 1000
+desc = "an order takes this long to arrive"
+
+["rules.ai.ai_sniper_dir_err_deg"]
+type = "float"
+min = 0
+max = 360
+desc = "a sniper's shot gives a direction off by up to this (5, 6.3)"
+
+["rules.ai.ai_sniper_quiet_m"]
+type = "float"
+min = 0
+max = 1000
+desc = "a sniper is quiet beyond this"
+
+["rules.ai.cmd_radio_share"]
+type = "list"
+desc = "the Horde's commander (8.5), by level 1-5: bands with a radio"
+
+["rules.ai.cmd_think_s"]
+type = "list"
+desc = "it thinks every this many seconds"
+
+["rules.ai.cmd_orders"]
+type = "list"
+desc = "orders given together"
+
+["rules.ai.cmd_reserve"]
+type = "list"
+desc = "the share kept in reserve"
+
+["rules.ai.cmd_checkin_s"]
+type = "list"
+desc = "a radio roll call every this long; 0 is none"
+
+["rules.ai.cmd_fallback_loss"]
+type = "float"
+min = 0
+max = 1000
+desc = "a band falls back after losing this share (8.4)"
+
+["rules.ai.cmd_break_m"]
+type = "float"
+min = 0
+max = 1000
+desc = "breaks contact at this distance"
+
+["rules.ai.cmd_calm_s"]
+type = "float"
+min = 0
+max = 1000
+desc = "calm after this long"
+
+["rules.ai.cmd_flank_after_s"]
+type = "float"
+min = 0
+max = 1000
+desc = "the flank is tried after this long"
+
+["rules.ai.cmd_intercept_m"]
+type = "float"
+min = 0
+max = 1000
+desc = "the tank intercepts a radio message within this (8.6)"
+
+["rules.ai.cmd_intercept_scout_m"]
+type = "float"
+min = 0
+max = 1000
+desc = "a squad with a scout, within this"
+
+["rules.ai.cmd_intercept_err"]
+type = "float"
+min = 0
+max = 1000
+desc = "the intercepted place is off by up to this"
+
+["rules.ai.cmd_bearing_err_deg"]
+type = "float"
+min = 0
+max = 360
+desc = "a bearing is off by up to this"
+
+["rules.ai.pace_k"]
+type = "list"
+desc = "[infantry] the four paces' speed as shares of the run: run, walk, slow, crawl (4.1)"
+
+["rules.ai.ghost_s"]
+type = "float"
+min = 0
+max = 1000
+desc = "[ai_view] a contact no longer seen is drawn this long (7)"
