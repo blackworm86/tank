@@ -228,6 +228,8 @@ pub const LINKS: &[(&str, Src)] = &[
     ("ai.command.hunt_err_m", Rule("ai.ai_hunt_err")),
     ("ai.command.tgt_hull_k", Rule("ai.ai_tgt_hull_k")),
     ("ai.command.tgt_open_k", Rule("ai.ai_tgt_open_k")),
+    ("ai.command.tgt_alone_k", Rule("ai.ai_tgt_alone_k")),
+    ("ai.command.tgt_hull_roles", Rule("ai.ai_tgt_hull_roles")),
     // [infantry], [ai_view]: the four paces' speeds, how long a lost contact is drawn (P0).
     ("infantry.pace_k", Rule("ai.pace_k")),
     ("ai_view.ghost_s", Rule("ai.ghost_s")),

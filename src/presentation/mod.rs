@@ -38,6 +38,7 @@ pub mod transport_view;
 pub mod fog_view;
 pub mod sound;
 pub mod vetrina;
+pub mod focus_run;
 
 use std::{fmt::Write as _, fs};
 
@@ -158,6 +159,8 @@ impl Plugin for PresentationPlugin {
             .init_resource::<vetrina::VetrinaMouse>()
             .add_systems(Last, vetrina::drive_vetrina)
             .add_systems(PostUpdate, vetrina::vetrina_hide)
+            // P9's proof, the band's target (RUSTLINE_AI_P9=1 with --ai), in place of the run above
+            .add_systems(Last, focus_run::drive_focus_run)
             .add_systems(Update, vetrina::vetrina_mouse.after(paint::begin_paint).before(hud::draw_pointer))
             .add_systems(Update, update_overlay)
             .add_systems(Last, (drive_shot_run, report_shots, drive_collapse_run, drive_fx_run));

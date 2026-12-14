@@ -413,8 +413,8 @@ pub fn drive_ai_run(
     mut st: Local<AiRun>,
 ) {
     use bevy::render::view::screenshot::{Screenshot, save_to_disk};
-    // the showcase of the signs takes this run's place
-    if super::vetrina::on() {
+    // the showcase of the signs and P9's proof take this run's place
+    if super::vetrina::on() || super::focus_run::on() {
         return;
     }
     let RunMode::Ai { dir, exit_after } = &*mode else { return };

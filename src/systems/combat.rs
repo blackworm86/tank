@@ -268,6 +268,48 @@ pub fn target_squad(inf: &Infantry, band: &Band, at: Vec2) -> Option<(usize, f32
         .map(|(_, s, sup)| (s, sup))
 }
 
+/// The target band `band` fights for (design/enemy-ai.md §4.3, design/percezione-informazione.md P9), of the foes its
+/// counter has seen (at 100): the one with the lowest score, its distance from the band's task (a camp's or an
+/// ambush's post, else where the band stands) times `tgt_open_k` for a squad mostly moving in the open, times
+/// `tgt_alone_k` for one wholly out of the tank's radio range, and the tank's times `tgt_hull_k` for a band with none
+/// of `tgt_hull_roles`. None while it has seen nobody.
+pub fn band_focus(r: &Rules, inf: &Infantry, tank: &Tank, tank_alive: bool, band: &Band) -> Option<TargetId> {
+    let k = &r.ai.command;
+    let q = inf.squads.get(band.squad)?;
+    let alive: Vec<&crate::systems::infantry::Soldier> = q.soldiers.iter().filter(|m| m.alive()).collect();
+    if alive.is_empty() {
+        return None;
+    }
+    let from = match band.post {
+        Post::Camp | Post::Ambush => band.wps.first().copied(),
+        _ => None,
+    }
+    .unwrap_or(alive.iter().map(|m| m.pos).sum::<Vec2>() / alive.len() as f32);
+    let seen = |t: TargetId| band.notice.iter().any(|n| n.target == t && n.m >= 100.0);
+    let mut best: Option<(f32, TargetId)> = None;
+    for (s, sq) in inf.squads.iter().enumerate().filter(|(s, sq)| sq.side == Side::Player && seen(TargetId::Squad(*s))) {
+        let men: Vec<&crate::systems::infantry::Soldier> = sq.soldiers.iter().filter(|m| m.alive() && m.afoot()).collect();
+        if men.is_empty() {
+            continue;
+        }
+        let d = men.iter().map(|m| m.pos.distance(from)).fold(f32::INFINITY, f32::min);
+        let open = men.iter().filter(|m| m.cover == 0 && m.moving()).count() * 2 > men.len();
+        let alone = tank_alive && men.iter().all(|m| m.pos.distance(tank.pos) > r.inf.radio_range_m);
+        let score = d * if open { k.tgt_open_k } else { 1.0 } * if alone { k.tgt_alone_k } else { 1.0 };
+        if best.is_none_or(|b| score < b.0) {
+            best = Some((score, TargetId::Squad(s)));
+        }
+    }
+    if tank_alive && seen(TargetId::Tank) {
+        let can = alive.iter().any(|m| r.roles.get(m.role).is_some_and(|d| k.tgt_hull_roles.iter().any(|h| *h == d.id)));
+        let score = tank.pos.distance(from) * if can { 1.0 } else { k.tgt_hull_k };
+        if best.is_none_or(|b| score < b.0) {
+            best = Some((score, TargetId::Tank));
+        }
+    }
+    best.map(|b| b.1)
+}
+
 /// The foes a raider at `pos` minds (js tactics.js `threatsFor`): those of `foes` within [`THREAT_M`] and their own
 /// reach that he sees himself from `eye` (design/percezione-informazione.md §6.3 F4), nearest first, at most
 /// [`THREATS`]; the tank a hull. With none seen, his band's contact `known`, if any, is the one he minds.
@@ -486,6 +528,9 @@ pub struct Band {
     pub radio: Option<usize>,
     /// Its runner on his way to a radio, when it has none (§6.2).
     pub runner: Option<Errand>,
+    /// The band's target (design/enemy-ai.md §4.3, design/percezione-informazione.md P9): picked by its leader at each
+    /// of the doctrine's thoughts ([`band_focus`]); its men fire on it when they see it.
+    pub focus: Option<TargetId>,
     /// It sent a runner since it was last at ease: one an alarm.
     sent: bool,
     /// When the band last heard each kind of noise (gun, coax, engine): at most once every half second (js bandai.js
@@ -921,6 +966,7 @@ impl Battle {
             notice: Vec::new(),
             radio: None,
             runner: None,
+            focus: None,
             sent: false,
             heard_t: [f32::NEG_INFINITY; NoiseKind::SLOTS],
             charge_said: false,
@@ -1728,8 +1774,9 @@ impl Battle {
                     self.bands[b].doctrine_t = r.ai.doctrine.think_s;
                     self.doctrine(r, inf, tank, tank_alive, b);
                 }
-            } else if self.bands[b].plan.is_some() || self.bands[b].parts.iter().any(|p| *p != Part::Pin) {
+            } else if self.bands[b].plan.is_some() || self.bands[b].parts.iter().any(|p| *p != Part::Pin) || self.bands[b].focus.is_some() {
                 let band = &mut self.bands[b];
+                band.focus = None;
                 band.plan = None;
                 band.parts.iter_mut().for_each(|p| *p = Part::Pin);
                 band.task = "";
@@ -2004,12 +2051,22 @@ impl Battle {
     fn doctrine(&mut self, r: &Rules, inf: &Infantry, tank: &Tank, tank_alive: bool, b: usize) {
         let d = &r.ai.doctrine;
         let sc = &r.ai.sup;
+        // P9: the band's target, the leader's pick at each thought (design/enemy-ai.md §4.3)
+        let focus = band_focus(r, inf, tank, tank_alive, &self.bands[b]);
+        self.bands[b].focus = focus;
         let band = &self.bands[b];
         let Some(c) = band.contact else { return };
         let tp = leashed(&band.wps, band.leash(r.ai), c.at);
         let s = band.squad;
         let alive: Vec<usize> = inf.squads[s].soldiers.iter().enumerate().filter(|(_, m)| m.alive()).map(|(i, _)| i).collect();
-        let target = target_squad(inf, &self.bands[b], c.at);
+        // the squad its doctrine fixes and flanks: its target when that is a squad, else the nearest seen
+        let target = match focus {
+            Some(TargetId::Squad(q)) => inf.squads.get(q).map(|sq| {
+                let men: Vec<f32> = sq.soldiers.iter().filter(|m| m.alive()).map(|m| m.sup).collect();
+                (q, men.iter().sum::<f32>() / men.len().max(1) as f32)
+            }),
+            _ => target_squad(inf, &self.bands[b], c.at),
+        };
         let tgt_sup = target.map_or(0.0, |t| t.1);
         let now = self.t;
         if band.quality <= 2 {
@@ -2228,6 +2285,29 @@ impl Battle {
                         .min_by(|a, b| a.0.total_cmp(&b.0))
                 {
                     best = Some((d, Target::Hull(h.id), h.at, h.moving, 0, true));
+                }
+                // P9 (design/enemy-ai.md §4.3): a raider fires on his band's target when he sees it, the nearest of its
+                // men in reach; else on what he sees
+                if side == Side::Raider
+                    && let Some(focus) = self.band_of(s).and_then(|k| self.bands[k].focus)
+                {
+                    let reach = w.range_m.min(hold_m);
+                    match focus {
+                        TargetId::Squad(fs) => {
+                            let on = inf.squads.get(fs).into_iter().flat_map(|q| q.soldiers.iter().enumerate()).filter(|(_, f)| f.on_field() && f.pos.distance(pos) <= reach).map(|(fi, f)| (fi, f, Vec3::new(f.pos.x, f.y + c.eye_m, f.pos.y))).filter(|x| sees(&inf.nav, eye, x.2)).min_by(|a, b| a.1.pos.distance(pos).total_cmp(&b.1.pos.distance(pos)));
+                            if let Some((fi, f, at)) = on {
+                                let cover = if f.afoot() && f.held.is_none() { inf.nav.cell_at(f.pos).map_or(0, |cell| inf.nav.cover_at(cell, Some((pos - f.pos).normalize_or_zero()), r.pc)) } else { 0 };
+                                best = Some((f.pos.distance(pos), Target::Man(fs, fi), at, f.moving() || f.rolling, cover, false));
+                            }
+                        }
+                        TargetId::Tank => {
+                            let at = Vec3::new(tank.pos.x, tank.y + c.tank_mid_m, tank.pos.y);
+                            let d = tank.pos.distance(pos);
+                            if tank_alive && d <= reach && sees(&inf.nav, eye, at) {
+                                best = Some((d, Target::Tank, at, tank.speed.abs() > 0.5, 0, true));
+                            }
+                        }
+                    }
                 }
                 // The raider ordered: him first, in reach and seen, whatever the posture says (js `orderAttack`,
                 // `orderSuppress`); suppressed and out of sight, a blind round on where he is.

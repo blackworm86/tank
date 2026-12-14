@@ -240,6 +240,10 @@ pub struct CommandCfg {
     pub tgt_hull_k: f32,
     /// And a man moving in the open this × sooner.
     pub tgt_open_k: f32,
+    /// And a squad out of the tank's radio range this × sooner (design/enemy-ai.md §4.3, the target alone; P9).
+    pub tgt_alone_k: f32,
+    /// The trades that can beat a hull: a band with none of them takes the tank `tgt_hull_k` later (P9).
+    pub tgt_hull_roles: Vec<String>,
 }
 
 /// The doctrine, `[ai.doctrine]` (design/enemy-ai.md §6 and §7.2, A4; js/systems/bandai.js and js/tactics.js @d96207a).
