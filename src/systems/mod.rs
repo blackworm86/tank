@@ -10,6 +10,7 @@ pub mod armour;
 pub mod bushes;
 pub mod charges;
 pub mod combat;
+pub mod command;
 pub mod dam;
 pub mod minefield;
 pub mod storm;

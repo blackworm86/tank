@@ -1,0 +1,62 @@
+== campagna (--moduli --biome, --layout, --seed 3; RUSTLINE_NO_TITLE=1 RUSTLINE_FOG=0 RUSTLINE_P10)
+rustline moduli: campagna a moduli seme 3, aspetto campagna verde
+rustline comandante: livello 1, 5 luoghi, 12 bande schierate, posto radio Some(Vec2(112.5, 240.5))
+rustline p10: schierate 12 bande su 5 luoghi: riserva, agguato, agguato, proteggi, pattuglia, riserva, pattuglia, proteggi, riserva, pattuglia, pattuglia, pattuglia
+rustline p10: foto C:/Users/ricca/AppData/Local/Temp/claude/s/135823982192/scratchpad/p10r/p10-campagna-schieramento.png
+rustline p10: rapporto accanto a 4 (108 m dalla riserva)
+rustline p10: la riserva ha l'ordine dopo 4.0 s: riserva, agguato, agguato, proteggi, pattuglia, riserva, pattuglia, proteggi, rinforza, pattuglia, pattuglia, pattuglia
+rustline p10: foto C:/Users/ricca/AppData/Local/Temp/claude/s/135823982192/scratchpad/p10r/p10-campagna-riserva.png
+rustline p10: uccisi 36 predoni
+rustline p10: ripiegano dopo 6.1 s: riserva, agguato, agguato, proteggi, ripiega, riserva, pattuglia, ripiega, ripiega, pattuglia, pattuglia, ripiega
+rustline p10: foto C:/Users/ricca/AppData/Local/Temp/claude/s/135823982192/scratchpad/p10r/p10-campagna-seconda-linea.png
+rustline p10: posto radio colpito a Some(Vec2(111.588264, 246.02528))
+rustline comandante: posto radio distrutto
+rustline p10: foto C:/Users/ricca/AppData/Local/Temp/claude/s/135823982192/scratchpad/p10r/p10-campagna-posto-radio.png
+rustline p10: verdetto schieramento true, riserva true, seconda linea true, posto radio true (tagliato true, ordini 0); fotogrammi 65
+== deserto (--moduli --biome, --layout, --seed 3; RUSTLINE_NO_TITLE=1 RUSTLINE_FOG=0 RUSTLINE_P10)
+rustline moduli: campagna a moduli seme 3, aspetto deserto
+rustline moduli: tappa 3, tentativo 1 (seme 3) scartato: 101 m allo scoperto sul cammino
+rustline moduli: tappa 3 costruita al tentativo 2 (seme 3668380491)
+rustline comandante: livello 1, 5 luoghi, 9 bande schierate, posto radio Some(Vec2(176.5, 240.5))
+rustline p10: schierate 9 bande su 5 luoghi: pattuglia, proteggi, proteggi, riserva, vedetta, vedetta, vedetta, riserva, pattuglia
+rustline p10: foto C:/Users/ricca/AppData/Local/Temp/claude/s/135823982192/scratchpad/p10r/p10-deserto-schieramento.png
+rustline p10: rapporto accanto a 2 (147 m dalla riserva)
+rustline p10: la riserva ha l'ordine dopo 4.0 s: pattuglia, proteggi, proteggi, rinforza, vedetta, vedetta, vedetta, riserva, pattuglia
+rustline p10: foto C:/Users/ricca/AppData/Local/Temp/claude/s/135823982192/scratchpad/p10r/p10-deserto-riserva.png
+rustline p10: uccisi 27 predoni
+rustline p10: ripiegano dopo 6.1 s: pattuglia, proteggi, proteggi, rinforza, ripiega, vedetta, vedetta, riserva, pattuglia
+rustline p10: foto C:/Users/ricca/AppData/Local/Temp/claude/s/135823982192/scratchpad/p10r/p10-deserto-seconda-linea.png
+rustline p10: posto radio colpito a Some(Vec2(175.58826, 246.02528))
+rustline comandante: posto radio distrutto
+rustline p10: foto C:/Users/ricca/AppData/Local/Temp/claude/s/135823982192/scratchpad/p10r/p10-deserto-posto-radio.png
+rustline p10: verdetto schieramento true, riserva true, seconda linea true, posto radio true (tagliato true, ordini 0); fotogrammi 69
+== montagna (--moduli --biome, --layout, --seed 3; RUSTLINE_NO_TITLE=1 RUSTLINE_FOG=0 RUSTLINE_P10)
+rustline moduli: campagna a moduli seme 3, aspetto montagna innevata
+rustline comandante: livello 1, 11 luoghi, 9 bande schierate, posto radio Some(Vec2(208.5, 208.5))
+rustline p10: schierate 9 bande su 11 luoghi: proteggi, vedetta, vedetta, vedetta, riserva, vedetta, vedetta, vedetta, riserva
+rustline p10: foto C:/Users/ricca/AppData/Local/Temp/claude/s/135823982192/scratchpad/p10r/p10-montagna-schieramento.png
+rustline p10: rapporto accanto a 0 (33 m dalla riserva)
+rustline p10: la riserva ha l'ordine dopo 4.0 s: proteggi, vedetta, vedetta, vedetta, riserva, vedetta, vedetta, vedetta, rinforza
+rustline p10: foto C:/Users/ricca/AppData/Local/Temp/claude/s/135823982192/scratchpad/p10r/p10-montagna-riserva.png
+rustline p10: uccisi 32 predoni
+rustline p10: ripiegano dopo 6.1 s: proteggi, vedetta, vedetta, vedetta, riserva, vedetta, vedetta, ripiega, ripiega
+rustline p10: foto C:/Users/ricca/AppData/Local/Temp/claude/s/135823982192/scratchpad/p10r/p10-montagna-seconda-linea.png
+rustline p10: posto radio colpito a Some(Vec2(207.58826, 214.02528))
+rustline comandante: posto radio distrutto
+rustline p10: foto C:/Users/ricca/AppData/Local/Temp/claude/s/135823982192/scratchpad/p10r/p10-montagna-posto-radio.png
+rustline p10: verdetto schieramento true, riserva true, seconda linea true, posto radio true (tagliato true, ordini 0); fotogrammi 69
+== citta (--moduli --biome, --layout, --seed 3; RUSTLINE_NO_TITLE=1 RUSTLINE_FOG=0 RUSTLINE_P10)
+rustline moduli: campagna a moduli seme 3, aspetto città in rovina
+rustline comandante: livello 1, 48 luoghi, 12 bande schierate, posto radio Some(Vec2(110.5, 254.5))
+rustline p10: schierate 12 bande su 48 luoghi: proteggi, agguato, agguato, riserva, proteggi, proteggi, proteggi, proteggi, riserva, riserva, proteggi, proteggi
+rustline p10: foto C:/Users/ricca/AppData/Local/Temp/claude/s/135823982192/scratchpad/p10r/p10-citta-schieramento.png
+rustline p10: rapporto accanto a 31 (26 m dalla riserva)
+rustline p10: la riserva ha l'ordine dopo 4.0 s: proteggi, agguato, agguato, riserva, proteggi, proteggi, proteggi, proteggi, rinforza, riserva, proteggi, proteggi
+rustline p10: foto C:/Users/ricca/AppData/Local/Temp/claude/s/135823982192/scratchpad/p10r/p10-citta-riserva.png
+rustline p10: uccisi 41 predoni
+rustline p10: ripiegano dopo 6.1 s: proteggi, agguato, agguato, ripiega, proteggi, proteggi, proteggi, proteggi, ripiega, riserva, proteggi, ripiega
+rustline p10: foto C:/Users/ricca/AppData/Local/Temp/claude/s/135823982192/scratchpad/p10r/p10-citta-seconda-linea.png
+rustline p10: posto radio colpito a Some(Vec2(109.588264, 260.02527))
+rustline comandante: posto radio distrutto
+rustline p10: foto C:/Users/ricca/AppData/Local/Temp/claude/s/135823982192/scratchpad/p10r/p10-citta-posto-radio.png
+rustline p10: verdetto schieramento true, riserva true, seconda linea true, posto radio true (tagliato true, ordini 0); fotogrammi 69

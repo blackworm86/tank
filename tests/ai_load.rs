@@ -1,7 +1,8 @@
 //! Step A7 of design/enemy-ai.md (§10, §12): the load run. Sixty raiders in ten bands close on the tank and three of
 //! our squads on a generated map, every one of them alerted by the gun; for 30 s of battle the raiders' minds and
 //! fire (`Battle::step`) are timed each fixed step. The budget is 2 ms a step (§10); the infantry's march, paths
-//! included, is timed beside it.
+//! included, is timed beside it. The same with the Horde's commander (design/percezione-informazione.md P10): its
+//! bands deployed on twelve places, a report on its board every 2 s, its thought in the same budget.
 //!
 //! A timing, so it is not run with the suite (it shares the cores with the other tests): run it on its own with
 //! `cargo test --profile fast --test ai_load -- --ignored --nocapture --test-threads=1`.
@@ -12,8 +13,9 @@ use bevy::prelude::*;
 use rustline::{
     config::GameConfig,
     systems::{
-        ai::{BandState, NoiseKind},
+        ai::{BandState, Contact, NoiseKind, Why},
         combat::{Battle, Rules},
+        command::{Command, Place, PlaceKind},
         infantry::{Infantry, Side},
         tank::Tank,
     },
@@ -103,21 +105,51 @@ fn ten_bands_alerted_at_once_search_their_ways_in_turn_not_all_in_one_step() {
 #[ignore = "a timing: run alone, see the module's doc"]
 fn sixty_raiders_in_ten_bands_think_and_fire_within_2_ms_a_step() {
     let cfg = shipped_config();
+    let (map, tank, inf, b) = setup(&cfg);
+    timed(&cfg, &map, &tank, inf, b, false);
+}
+
+#[test]
+#[ignore = "a timing: run alone, see the module's doc"]
+fn with_a_level_5_commander_the_sixty_raiders_think_and_fire_within_2_ms_a_step() {
+    let cfg = shipped_config();
     let (map, tank, mut inf, mut b) = setup(&cfg);
+    let mid = tank.pos;
+    let kinds = [PlaceKind::Camp, PlaceKind::Choke, PlaceKind::Rise, PlaceKind::Ambush];
+    let places: Vec<Place> = (0..12)
+        .map(|k| {
+            let a = k as f32 / 12.0 * std::f32::consts::TAU;
+            Place { kind: kinds[k % 4], at: mid + Vec2::new(a.cos(), a.sin()) * RING_M * 0.8, face: a, value: 1.0 - k as f32 / 12.0 }
+        })
+        .collect();
+    b.set_level(&cfg.ai, &inf, 5);
+    let r = rules(&cfg);
+    b.deploy_command(&r, &mut inf, Command { level: 5, places, start: mid - Vec2::Y * RING_M, exit: mid + Vec2::Y * RING_M, ..Default::default() });
+    timed(&cfg, &map, &tank, inf, b, true);
+}
+
+/// `SECS` of the battle, timed; with `reports`, a report on the Horde's board every 2 s round the tank.
+fn timed(cfg: &GameConfig, map: &VoxelMap, tank: &Tank, mut inf: Infantry, mut b: Battle, reports: bool) {
     let raiders: usize = inf.squads.iter().filter(|q| q.side == Side::Raider).map(|q| q.soldiers.len()).sum();
     assert_eq!(raiders, BANDS * MEN);
-    let r = rules(&cfg);
+    let r = rules(cfg);
     let (mut ai, mut walk) = (Vec::new(), Vec::new());
     let mut ai_at: Vec<(usize, f64)> = Vec::new();
     let mut engaged_ever = 0;
     // Act
     let mut t = 0.0;
+    let mut next_report = 0.0;
     while t < SECS {
+        if reports && t >= next_report {
+            next_report += 2.0;
+            let a = t * 0.7;
+            b.board.push(Contact { at: tank.pos + Vec2::new(a.cos(), a.sin()) * 20.0, err_m: 5.0, t: b.t, seen: true, why: Why::Seen });
+        }
         let t0 = Instant::now();
-        inf.step(&map, &cfg.infantry, &cfg.role, &cfg.pathing, DT);
+        inf.step(map, &cfg.infantry, &cfg.role, &cfg.pathing, DT);
         walk.push(t0.elapsed().as_secs_f64() * 1000.0);
         let t1 = Instant::now();
-        b.step(&r, &mut inf, &tank, None, DT);
+        b.step(&r, &mut inf, tank, None, DT);
         ai.push(t1.elapsed().as_secs_f64() * 1000.0);
         ai_at.push((ai_at.len(), ai[ai.len() - 1]));
         engaged_ever = engaged_ever.max(b.bands.iter().filter(|band| band.state == BandState::Engaged).count());
@@ -137,6 +169,9 @@ fn sixty_raiders_in_ten_bands_think_and_fire_within_2_ms_a_step() {
     );
     let over: Vec<(usize, f64)> = ai_at.iter().copied().filter(|&(_, ms)| ms > BUDGET_MS).collect();
     println!("rustline A7: passi sopra {BUDGET_MS} ms: {over:?}");
+    if let Some(c) = &b.command {
+        println!("rustline A7: comandante, compiti {:?}, ordini in viaggio {}", c.tasks.iter().map(|t| t.map(|t| t.name())).collect::<Vec<_>>(), c.orders.len());
+    }
     assert!(engaged_ever >= BANDS / 2, "the bands engaged: {engaged_ever}");
     assert!(ai_mean <= BUDGET_MS, "the AI's mean step {ai_mean:.3} ms over {BUDGET_MS} ms");
     assert!(at_share(&ai, 0.99) <= BUDGET_MS, "the AI's p99 step {:.3} ms over {BUDGET_MS} ms", at_share(&ai, 0.99));

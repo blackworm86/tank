@@ -1000,3 +1000,69 @@ Cose uscite fuori dall'elenco dei passi, annotate e non fatte (regola del §12).
   scelta e non la vista.
 - Toccati fuori dall'elenco del §12: `presentation/focus_run.rs` (nuovo, la corsa di prova), `presentation/vetrina.rs`
   (la ricerca del posto aperto, ora comune), `presentation/mod.rs`, `presentation/ai_view.rs`, `tests/modes.rs`.
+
+**P10 (2026-12-14)**
+
+- I luoghi (`horde/command.rs::places`) vengono dalla `MapLand`, che ogni modo ha: campi e avamposti, posti d'agguato
+  (le tappe a moduli; le mappe procedurali non ne hanno), il mezzo di ogni ponte e di ogni guado della strada maestra
+  (celle sotto più di `cmd_ford_m` d'acqua) come strettoie, il vecchio muro dei predoni come posto di blocco, la diga, i
+  borghi (`cmd_town_min` edifici entro `cmd_town_r_m`), le alture (terreno aperto `cmd_rise_m` sopra l'anello a
+  `cmd_rise_ring_m`, le `cmd_rises_max` più alte). Non usa la `TacMap` né il `Layout`: nella campagna mancano quindi
+  le strettoie e i punti di vista dello schema tattico. Il valore di un luogo è `exp(-d / cmd_value_m)`, `d` la sua
+  distanza dalla via fra l'ingresso e l'uscita; il fronte guarda l'ingresso.
+- Lo schieramento (`systems/command.rs::deploy`) va in quest'ordine: il posto radio (*proteggi*), i campi (*tieni*),
+  gli agguati (`cmd_ambushes` per livello), le alture (*vedetta*), le strettoie e i posti di blocco di valore almeno
+  `cmd_road_worth` (*sbarra*), depositi, dighe e borghi (*proteggi*), poi pattuglie fra i luoghi migliori; la quota
+  `cmd_reserve` resta in riserva al campo migliore. Ogni luogo va alla banda libera più vicina. Il posto radio è il
+  campo più lontano dall'ingresso, se no il luogo migliore vicino all'uscita; è un mezzo dell'Orda di tipo `depot` con
+  il titolo «POSTO RADIO».
+- Le sei regole (`decide`) seguono il §8.4. «Libera» vuol dire viva, non in ingaggio, non in ripiegamento, senza un
+  ordine in viaggio, e con compito nessuno, riserva o pattuglia. Le regole 4 (aggiramento) e 5 (seconda linea) valgono
+  dal livello 3. La seconda linea sono i luoghi più vicini all'uscita, la quota `cmd_second_line_share`; ripiegano solo
+  le bande più lontane dall'uscita della linea, e una volta sola.
+- Gli ordini viaggiano (`Battle::send`): per la radio della banda in `order_s`, a voce se una banda con radio è entro
+  `hear_voice_m`, altrimenti con una staffetta della banda con radio più vicina. Un ordine radio si perde con il
+  radiofonista, uno a staffetta con la staffetta. Una staffetta d'ordine non segue la sua banda e torna dopo la
+  consegna.
+- La lavagna del carro (`Battle::hull_board`) è nuova: un rapporto è «carro» se la banda aveva il carro a 100 vicino al
+  punto. La regola 2 la legge, e anche «L'Orda ci ha trovati!» della campagna, al posto della lavagna generale.
+- Le ondate del P6 prendono il compito *Caccia* verso il loro ultimo punto.
+- Il comandante non comanda nel laboratorio `--ai`, che muove le sue bande a mano: lì la corsa A1 voleva la banda
+  ripiegata riorganizzata al suo punto di raccolta, e il comandante l'aveva messa a guardia del posto radio.
+- Al livello 1 la riserva è 0 (`cmd_reserve`). Le tappe a moduli e la sandbox partono al livello 1: lì il comandante
+  schiera, ma non ha riserve finché la campagna non alza il livello.
+- Da rivedere: in città i borghi sono molti (48 luoghi nella tappa «quartiere») e il loro centro cade spesso su un
+  tetto; nel bocage i luoghi sono pochi (5), perché le alture non superano `cmd_rise_m` e la strada non ha guadi.
+  Quando il posto radio cade, il gioco dice anche «Il deposito di carburante salta in aria!», perché il posto riusa il
+  deposito. Se il posto radio non scende sulla mappa, `Fleet::fallen` lo dà per caduto e il comandante si taglia da
+  solo.
+- Prova per modo: `commander` in `tests/modes.rs`. Nel gioco, nella sandbox e nelle tappe a moduli un comandante di
+  livello 5 schiera ogni banda sui luoghi della mappa, con il posto radio. Un rapporto accanto a un luogo tenuto manda
+  una riserva. Il settore di gioco del test ha una sola banda di missione: il test ne aggiunge fino a quattro sui
+  luoghi, come fa `sector::setup` con campi e avamposti.
+- Il carico: `tests/ai_load.rs`, con un comandante di livello 5 su 12 luoghi e un rapporto ogni 2 s. IA media 0,06 ms,
+  p99 1,35 ms, nessun passo oltre i 2 ms.
+- Prova `RUSTLINE_P10=<prefisso>` (con `RUSTLINE_NO_TITLE=1 RUSTLINE_FOG=0`), una tappa a moduli per bioma
+  (`--moduli --biome verde|deserto|montagna|citta --layout bocage|dune|diga|quartiere --seed 3`). Il comandante si
+  rischiera al livello 4 sugli stessi luoghi e sullo stesso posto radio. Le foto:
+  - `p10-<bioma>-schieramento`: lo schieramento dall'alto;
+  - `-riserva`: un rapporto accanto al luogo tenuto più vicino a una riserva, e la riserva parte dopo 4 s;
+  - `-seconda-linea`: uccisi tre uomini su cinque per banda, le bande ripiegano dopo 6 s;
+  - `-posto-radio`: distrutto il posto radio e messo un rapporto, nessun ordine parte.
+
+  Tutti e quattro i passi riescono in tutti e quattro i biomi. Il registro è in `p10-registro.txt`, il film della
+  campagna in `p10-campagna.gif`: tutta la prova, circa 34 s, un fotogramma ogni mezzo secondo. I segni sono F3 (in
+  prova anche senza F3):
+  - i luoghi, un rombo per tipo con nome e valore, e un'antenna sul posto radio;
+  - il compito di ogni banda, una linea al suo luogo e il nome;
+  - la lavagna del carro, due anelli arancioni;
+  - gli ordini in viaggio, un tratteggio giallo con il compito e il mezzo;
+  - la riga del comandante sopra il registro radio.
+
+  Per il giocatore non c'è un segno nuovo: il posto radio si vede come mezzo dell'Orda con il titolo «POSTO RADIO» e la
+  sua barra.
+- Toccati fuori dall'elenco del §12:
+  - `presentation/command_view.rs` e `presentation/command_run.rs` (nuovi), e `presentation/mod.rs`;
+  - `campaign/sector.rs`, `systems/ai.rs` (`Report::hull`, `Errand::hull`, i nuovi valori del comandante);
+  - `presentation/vetrina.rs` e `tests/legibility.rs`, per i nuovi campi;
+  - `tests/modes.rs`.

@@ -1,0 +1,153 @@
+//! The Horde's commander under F3 (design/percezione-informazione.md P10, «Prova»): the places marked on the stage, a
+//! diamond on the ground by kind with its name and worth; each band's task, a line from the band to its place and the
+//! task's name over it; the board of the tank's reports, orange rings; the orders on their way, a dashed line from the
+//! radio post (or the runner) to the band, with the task and how it travels; over the radio's log, the commander's line: its
+//! level, its places, its orders, its board, and whether its radio post has fallen. Nothing of it without F3 (but in
+//! P10's proof, [`super::command_run`]).
+
+use bevy::prelude::*;
+
+use crate::{
+    presentation::{
+        ai_view::AiDebug,
+        interface::to_screen,
+        paint::{Align, Paint, hex},
+    },
+    systems::{
+        combat::Battle,
+        command::{OrderVia, PlaceKind, Task},
+        infantry::{Infantry, ground_y},
+    },
+    world::VoxelMap,
+};
+
+/// The colour of a place's kind.
+fn kind_color(k: PlaceKind) -> Color {
+    match k {
+        PlaceKind::Ambush => hex("#ff5a3a"),
+        PlaceKind::Choke | PlaceKind::Checkpoint => hex("#ffb02e"),
+        PlaceKind::Rise => hex("#8fd0ff"),
+        PlaceKind::Camp => hex("#c58bff"),
+        PlaceKind::Depot | PlaceKind::Town | PlaceKind::Dam => hex("#d8d8d8"),
+    }
+}
+
+/// The Italian name of a place's kind, for the F3 labels.
+pub fn kind_name(k: PlaceKind) -> &'static str {
+    match k {
+        PlaceKind::Ambush => "agguato",
+        PlaceKind::Choke => "strettoia",
+        PlaceKind::Rise => "altura",
+        PlaceKind::Camp => "campo",
+        PlaceKind::Checkpoint => "posto di blocco",
+        PlaceKind::Depot => "deposito",
+        PlaceKind::Town => "borgo",
+        PlaceKind::Dam => "diga",
+    }
+}
+
+/// The colour of a task: holding grey-blue, lying in wait red, moving (reserve sent, hunt, flank) yellow, falling back
+/// white.
+fn task_color(t: Task) -> Color {
+    match t {
+        Task::Ambush(_) => hex("#ff5a3a"),
+        Task::Reinforce(_) | Task::Hunt(_) | Task::Flank(..) => hex("#ffe14a"),
+        Task::FallBack(_) => hex("#ffffff"),
+        Task::Patrol(..) => hex("#7ee0a0"),
+        _ => hex("#9fb4d8"),
+    }
+}
+
+/// The commander's signs with F3 (see the module's doc).
+#[allow(clippy::too_many_arguments)]
+pub fn draw_command(
+    debug: Res<AiDebug>,
+    battle: Option<Res<Battle>>,
+    inf: Option<Res<Infantry>>,
+    map: Res<VoxelMap>,
+    cams: Query<(&Camera, &GlobalTransform), With<Camera3d>>,
+    mut paint: ResMut<Paint>,
+    mut gizmos: Gizmos,
+) {
+    if !debug.0 && super::command_run::prefix().is_none() {
+        return;
+    }
+    let (Some(b), Some(inf)) = (battle, inf) else { return };
+    let Some(c) = b.command.as_ref() else { return };
+    let Ok((cam, gt)) = cams.single() else { return };
+    let s = paint.scale;
+    let ground = |p: Vec2| ground_y(&map, p) + 0.25;
+    let at3 = |p: Vec2| Vec3::new(p.x, ground(p), p.y);
+    // the places
+    for (i, p) in c.places.iter().enumerate() {
+        let col = kind_color(p.kind);
+        let o = at3(p.at);
+        let r = 1.6;
+        let pts = [o + Vec3::X * r, o + Vec3::Z * r, o - Vec3::X * r, o - Vec3::Z * r];
+        for k in 0..4 {
+            gizmos.line(pts[k], pts[(k + 1) % 4], col);
+        }
+        gizmos.line(o, o + Vec3::new(p.face.sin(), 0.0, p.face.cos()) * 3.0, col.with_alpha(0.6));
+        if c.radio_post == Some(i) {
+            gizmos.line(o, o + Vec3::Y * 5.0, hex("#ff8a6a"));
+        }
+        if let Some(q) = to_screen(cam, gt, o + Vec3::Y * 1.2, s) {
+            let post = if c.radio_post == Some(i) { " · radio" } else { "" };
+            paint.text(format!("{} {:.2}{post}", kind_name(p.kind), p.value), q.x, q.y, 11.0, col, Align::Center);
+        }
+    }
+    // each band's task
+    for (bi, t) in c.tasks.iter().enumerate() {
+        let (Some(t), Some(from)) = (*t, b.rep(&inf, bi)) else { continue };
+        let col = task_color(t);
+        let to = match t {
+            Task::Hunt(p) | Task::Flank(p, _) => Some(p),
+            _ => t.place().and_then(|p| c.places.get(p)).map(|p| p.at),
+        };
+        if let Some(to) = to {
+            gizmos.line(at3(from) + Vec3::Y * 0.4, at3(to) + Vec3::Y * 0.4, col.with_alpha(0.7));
+        }
+        if let Some(q) = to_screen(cam, gt, at3(from) + Vec3::Y * 3.0, s) {
+            paint.text(t.name(), q.x, q.y, 12.0, col, Align::Center);
+        }
+    }
+    // the tank's reports
+    let flat = Quat::from_rotation_x(std::f32::consts::FRAC_PI_2);
+    for h in &b.hull_board {
+        gizmos.circle(Isometry3d::new(at3(h.at), flat), 2.0, hex("#ff8a2a"));
+        gizmos.circle(Isometry3d::new(at3(h.at), flat), 2.6, hex("#ff8a2a"));
+    }
+    // the orders on their way
+    let post = c.radio_post.and_then(|p| c.places.get(p)).map(|p| p.at);
+    for o in &c.orders {
+        let Some(to) = b.rep(&inf, o.band) else { continue };
+        let (from, how) = match o.via {
+            OrderVia::Radio => (post, format!("radio {:.0} s", (o.due_t - b.t).max(0.0))),
+            OrderVia::Voice => (post, format!("voce {:.0} s", (o.due_t - b.t).max(0.0))),
+            OrderVia::Runner(rb, m) => (b.bands.get(rb).and_then(|band| inf.squads.get(band.squad)).and_then(|q| q.soldiers.get(m)).map(|m| m.pos), "staffetta".to_string()),
+        };
+        let col = hex("#ffe14a");
+        if let Some(from) = from {
+            let (a, z) = (at3(from) + Vec3::Y * 1.0, at3(to) + Vec3::Y * 1.0);
+            let n = ((a.distance(z) / 2.0) as usize).max(1);
+            for k in (0..n).step_by(2) {
+                gizmos.line(a.lerp(z, k as f32 / n as f32), a.lerp(z, ((k + 1) as f32 / n as f32).min(1.0)), col);
+            }
+        }
+        if let Some(q) = to_screen(cam, gt, at3(to) + Vec3::Y * 4.0, s) {
+            paint.text(format!("ordine: {} ({how})", o.task.name()), q.x, q.y, 12.0, col, Align::Center);
+        }
+    }
+    // the commander's line
+    let line = format!(
+        "COMANDANTE ORDA · livello {} · {} luoghi · {} ordini in viaggio · lavagna {} + carro {}{}",
+        c.level,
+        c.places.len(),
+        c.orders.len(),
+        b.board.len(),
+        b.hull_board.len(),
+        if c.cut { " · POSTO RADIO DISTRUTTO" } else { "" }
+    );
+    let (w, h) = (paint.w, paint.h);
+    paint.text_b(line, w * 0.5, h - 102.0, 13.0, if c.cut { hex("#ff5a3a") } else { hex("#ffe14a") }, Align::Center);
+}

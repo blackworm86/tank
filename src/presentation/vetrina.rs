@@ -385,6 +385,7 @@ pub fn drive_vetrina(
             contact: c,
             due_t: t + cfg.ai.perception.report_s * 0.5,
             via: Via::Radio,
+            hull: false,
             err_m: cfg.ai.perception.report_err_m,
         });
         b.bands[run].runner = Some(Errand {
@@ -392,6 +393,7 @@ pub fn drive_vetrina(
             to: radio,
             contact: c,
             pinned_s: 0.0,
+            hull: false,
         });
     }
     // a mine seen, before our squads

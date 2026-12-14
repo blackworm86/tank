@@ -222,6 +222,30 @@ pub struct CommandCfg {
     pub calm_s: f32,
     /// The flank is tried after this many seconds.
     pub flank_after_s: f32,
+    /// The ambushes laid at the deployment, by level (P10).
+    pub ambushes: [u32; 5],
+    /// A narrow or a checkpoint is barred at the deployment from this worth up (it lies on the road).
+    pub road_worth: f32,
+    /// A place's worth falls off this fast away from the road from the start to the exit, metres.
+    pub value_m: f32,
+    /// Two reports this far apart give the player's way (rule 3), metres.
+    pub trail_m: f32,
+    /// A flank goes this far to the side of the contact, metres.
+    pub flank_m: f32,
+    /// The share of the places nearest the exit that make the second line.
+    pub second_line_share: f32,
+    /// A cell of the main road under this much water or more is a ford, metres.
+    pub ford_m: f32,
+    /// Buildings this near one another make a village, metres, `town_min` of them.
+    pub town_r_m: f32,
+    /// See `town_r_m`.
+    pub town_min: u32,
+    /// A height stands `rise_m` over the ring `rise_ring_m` round it, metres; `rises_max` of them, the highest first.
+    pub rise_m: f32,
+    /// See `rise_m`.
+    pub rise_ring_m: f32,
+    /// See `rise_m`.
+    pub rises_max: u32,
     /// The tank intercepts a radio message within this, metres, a scout's squad within `intercept_scout_m` (§8.6).
     pub intercept_m: f32,
     /// See `intercept_m`.
@@ -579,6 +603,9 @@ pub struct Report {
     pub via: Via,
     /// How far off it reaches the board, metres.
     pub err_m: f32,
+    /// It is about the tank (the band's counter on the tank full where it saw it): the board's `hulls` get it too
+    /// (P10, the commander's rule 2).
+    pub hull: bool,
 }
 
 /// A runner's errand (§6.2): one man of a band without a radio, out of its doctrine till he hands his report to a
@@ -593,6 +620,8 @@ pub struct Errand {
     pub contact: Contact,
     /// How long he has been pinned on his way, seconds: past `runner_pin_s` the report is lost.
     pub pinned_s: f32,
+    /// What he tells is about the tank (see [`Report::hull`]).
+    pub hull: bool,
 }
 
 /// Something a band knows about a foe: where (give or take `err_m`), since when, whether it was seen, and how it came to

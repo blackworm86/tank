@@ -1,0 +1,225 @@
+//! P10's proof (`RUSTLINE_P10=<prefix>`, any run that plays a stage, design/percezione-informazione.md §12 «P10 · Il
+//! comandante dell'Orda»): the commander filmed on the stage, F3 on. Once it has deployed, it deploys again at level 4
+//! on the same places and radio post (a reserve needs 2, rules 4 and 5 need 3), and from above: `<prefix>-schieramento.png`, the bands on the places of the stage; a report on the
+//! board beside the place held nearest a reserve, and once that reserve has its order and walks, `-riserva.png`; three
+//! men in five of every band killed, and once a band falls back, `-seconda-linea.png`; the radio post destroyed and a
+//! report more on the board, and if no order leaves, `-posto-radio.png`. A frame every half second goes to
+//! `<prefix>-fotogrammi/` (the minute's film). The verdict in the log, the exit code 1 if a step failed. Our men and
+//! the tank are kept alive and our squads hold their fire.
+
+use bevy::{
+    prelude::*,
+    render::view::screenshot::{Screenshot, save_to_disk},
+};
+
+use crate::{
+    config::GameConfig,
+    horde::{Fleet, command::RADIO_TITLE},
+    presentation::{ai_view::AiDebug, camera::RtsCamera},
+    systems::{
+        ai::{Contact, Why},
+        combat::Battle,
+        command::Task,
+        infantry::{Infantry, Posture, Side, ground_y},
+    },
+    world::VoxelMap,
+};
+
+/// The proof's prefix (`RUSTLINE_P10`), if it runs.
+pub fn prefix() -> Option<String> {
+    std::env::var("RUSTLINE_P10").ok().filter(|s| !s.is_empty())
+}
+
+/// Where P10's proof holds the camera: its focus and its distance (the tank's follow undone each frame).
+#[derive(Resource, Default)]
+pub struct P10Look(pub Option<(Vec2, f32)>);
+
+/// P10's proof holds the camera where [`drive_command_run`] put it, after the tank's follow and before the rig is
+/// applied.
+pub fn hold_camera(look: Res<P10Look>, map: Option<Res<VoxelMap>>, mut rigs: Query<&mut RtsCamera>) {
+    let (Some((at, dist)), Some(map)) = (look.0, map) else { return };
+    for mut rig in &mut rigs {
+        (rig.focus, rig.dist, rig.focus_y) = (at, dist, ground_y(&map, at));
+    }
+}
+
+/// Where P10's proof is.
+#[derive(Default)]
+pub struct CommandRun {
+    step: u8,
+    /// Real seconds when the step began, when the awaited thing was first seen, and of the last frame of the film.
+    t: f32,
+    seen: Option<f32>,
+    frame_t: f32,
+    frames: u32,
+    /// The verdict of each step: deployed, the reserve sent, the fallback, the post cut and silent.
+    ok: [bool; 4],
+}
+
+/// P10's proof, in Last (see the module).
+#[allow(clippy::too_many_arguments, clippy::type_complexity)]
+pub fn drive_command_run(
+    (cfg, real): (Res<GameConfig>, Res<Time<Real>>),
+    (map, inf, battle, fleet): (Option<Res<VoxelMap>>, Option<ResMut<Infantry>>, Option<ResMut<Battle>>, Option<ResMut<Fleet>>),
+    mut debug: ResMut<AiDebug>,
+    mut held: ResMut<P10Look>,
+    mut commands: Commands,
+    mut exit: MessageWriter<AppExit>,
+    mut st: Local<CommandRun>,
+) {
+    let Some(prefix) = prefix() else { return };
+    if st.step == 9 {
+        return;
+    }
+    let (Some(map), Some(mut inf), Some(mut b)) = (map, inf, battle) else { return };
+    if b.command.is_none() {
+        return;
+    }
+    let now = real.elapsed_secs();
+    let side = map.side_m();
+    // the commander's signs only (command_view draws them in the proof without F3), not every band's cones
+    debug.0 = false;
+    let path = std::path::PathBuf::from(&prefix);
+    let shot = |commands: &mut Commands, name: String| {
+        if let Some(d) = name.rsplit_once(['/', '\\']).map(|x| x.0) {
+            let _ = std::fs::create_dir_all(d);
+        }
+        commands.spawn(Screenshot::primary_window()).observe(save_to_disk(name.clone()));
+        println!("rustline p10: foto {name}");
+    };
+    // our side kept alive and silent
+    for q in inf.squads.iter_mut().filter(|q| q.side == Side::Player) {
+        q.posture = Posture::Hold;
+        q.soldiers.iter_mut().filter(|m| m.alive()).for_each(|m| m.hp = m.max_hp);
+    }
+    b.tank_hp = b.tank_hp.max(1.0);
+    // the film
+    if now - st.frame_t >= 0.5 && st.step >= 1 {
+        st.frame_t = now;
+        st.frames += 1;
+        let dir = format!("{}-fotogrammi", path.display());
+        let _ = std::fs::create_dir_all(&dir);
+        commands.spawn(Screenshot::primary_window()).observe(save_to_disk(format!("{dir}/{:04}.png", st.frames)));
+    }
+    let look = |held: &mut P10Look, at: Vec2, dist: f32| held.0 = Some((at, dist));
+    let tasks = |b: &Battle| b.command.as_ref().map(|c| c.tasks.clone()).unwrap_or_default();
+    let names = |b: &Battle| tasks(b).iter().map(|t| t.map_or("-", |t| t.name())).collect::<Vec<_>>().join(", ");
+    match st.step {
+        // the deployment, from above
+        0 => {
+            // the same places and radio post, deployed again at level 4
+            b.set_level(&cfg.ai, &inf, 4);
+            let old = b.command.take().expect("the commander");
+            let r = crate::systems::combat::Rules { combat: &cfg.combat, enemy: &cfg.enemy, ai: &cfg.ai, inf: &cfg.infantry, roles: &cfg.role, pc: &cfg.pathing, tank: &cfg.tank };
+            let again = crate::systems::command::Command { level: 4, places: old.places, radio_post: old.radio_post, start: old.start, exit: old.exit, ..Default::default() };
+            b.deploy_command(&r, &mut inf, again);
+            let alive = |bi: usize| b.bands.get(bi).and_then(|band| inf.squads.get(band.squad)).is_some_and(|q| q.soldiers.iter().any(|m| m.alive()));
+            let c = b.command.as_ref().expect("the commander");
+            st.ok[0] = c.radio_post.is_some() && (0..b.bands.len()).filter(|&bi| alive(bi)).all(|bi| c.tasks.get(bi).copied().flatten().is_some());
+            let centre = c.places.iter().map(|p| p.at).sum::<Vec2>() / c.places.len().max(1) as f32;
+            println!("rustline p10: schierate {} bande su {} luoghi: {}", b.bands.len(), c.places.len(), names(&b));
+            look(&mut held, centre, side * 0.85);
+            (st.step, st.t) = (1, now);
+        }
+        1 if now - st.t > 3.0 => {
+            shot(&mut commands, format!("{}-schieramento.png", path.display()));
+            // the place held nearest a reserve, a report beside it
+            let c = b.command.as_ref().expect("the commander");
+            let reps: Vec<Option<Vec2>> = (0..b.bands.len()).map(|bi| b.rep(&inf, bi)).collect();
+            let pick = c
+                .tasks
+                .iter()
+                .enumerate()
+                .filter(|(_, t)| matches!(t, Some(Task::Reserve(_))))
+                .filter_map(|(bi, _)| reps[bi])
+                .flat_map(|r| c.tasks.iter().flatten().filter(|t| t.holds()).filter_map(|t| t.place()).map(move |p| (r, p)))
+                .filter(|&(r, p)| c.places[p].at.distance(r) > 15.0)
+                .min_by(|x, y| c.places[x.1].at.distance(x.0).total_cmp(&c.places[y.1].at.distance(y.0)));
+            match pick {
+                Some((r, p)) => {
+                    let at = c.places[p].at;
+                    println!("rustline p10: rapporto accanto a {} ({:.0} m dalla riserva)", p, at.distance(r));
+                    let t = b.t;
+                    b.board.push(Contact { at: at + Vec2::new(5.0, 0.0), err_m: 0.0, t, seen: true, why: Why::Seen });
+                    look(&mut held, (at + r) * 0.5, (at.distance(r) * 1.3).max(60.0));
+                }
+                None => println!("rustline p10: nessuna riserva lontana da un luogo tenuto"),
+            }
+            (st.step, st.t, st.seen) = (2, now, None);
+        }
+        // the reserve on its way
+        2 => {
+            let sent = tasks(&b).iter().position(|t| matches!(t, Some(Task::Reinforce(_))));
+            if sent.is_some() && st.seen.is_none() {
+                st.seen = Some(now);
+                println!("rustline p10: la riserva ha l'ordine dopo {:.1} s: {}", now - st.t, names(&b));
+            }
+            if st.seen.is_some_and(|s| now - s > 6.0) || now - st.t > 30.0 {
+                st.ok[1] = st.seen.is_some();
+                shot(&mut commands, format!("{}-riserva.png", path.display()));
+                // the losses: three men in five of every band
+                let mut killed = 0;
+                for band in &b.bands {
+                    let Some(q) = inf.squads.get_mut(band.squad) else { continue };
+                    let n = q.soldiers.len();
+                    for m in q.soldiers.iter_mut().skip(n - (n * 3).div_ceil(5)) {
+                        if m.alive() {
+                            m.hp = 0.0;
+                            killed += 1;
+                        }
+                    }
+                }
+                println!("rustline p10: uccisi {killed} predoni");
+                let c = b.command.as_ref().expect("the commander");
+                look(&mut held, (c.start + c.exit) * 0.5, side * 0.85);
+                (st.step, st.t, st.seen) = (3, now, None);
+            }
+        }
+        // the fallback to the second line
+        3 => {
+            if st.seen.is_none() && tasks(&b).iter().any(|t| matches!(t, Some(Task::FallBack(_)))) {
+                st.seen = Some(now);
+                println!("rustline p10: ripiegano dopo {:.1} s: {}", now - st.t, names(&b));
+            }
+            if st.seen.is_some_and(|s| now - s > 6.0) || now - st.t > 30.0 {
+                st.ok[2] = st.seen.is_some();
+                shot(&mut commands, format!("{}-seconda-linea.png", path.display()));
+                // the radio post destroyed
+                let mut at = None;
+                if let Some(mut f) = fleet {
+                    for v in f.vehs.iter_mut().filter(|v| v.title.as_deref() == Some(RADIO_TITLE)) {
+                        v.hit.hp = 0.0;
+                        at = Some(v.d.pos);
+                    }
+                }
+                println!("rustline p10: posto radio colpito a {at:?}");
+                if let Some(at) = at {
+                    look(&mut held, at, 45.0);
+                }
+                (st.step, st.t, st.seen) = (4, now, None);
+            }
+        }
+        // cut off: a report, no order
+        4 if now - st.t > 2.0 && st.seen.is_none() => {
+            let t = b.t;
+            let at = b.command.as_ref().map_or(Vec2::ZERO, |c| c.start);
+            b.board.push(Contact { at, err_m: 0.0, t, seen: true, why: Why::Seen });
+            st.seen = Some(now);
+        }
+        4 if st.seen.is_some_and(|s| now - s > 8.0) => {
+            let c = b.command.as_ref().expect("the commander");
+            st.ok[3] = c.cut && c.orders.is_empty();
+            shot(&mut commands, format!("{}-posto-radio.png", path.display()));
+            println!(
+                "rustline p10: verdetto schieramento {}, riserva {}, seconda linea {}, posto radio {} (tagliato {}, ordini {}); fotogrammi {}",
+                st.ok[0], st.ok[1], st.ok[2], st.ok[3], c.cut, c.orders.len(), st.frames
+            );
+            (st.step, st.t) = (5, now);
+        }
+        5 if now - st.t > 1.5 => {
+            st.step = 9;
+            exit.write(if st.ok.iter().all(|&k| k) { AppExit::Success } else { AppExit::from_code(1) });
+        }
+        _ => {}
+    }
+}

@@ -231,8 +231,8 @@ fn a_seen_radio_man_shows_his_antenna_and_his_reports_wave_and_a_seen_runner_his
     let RadioMark::Antenna { at, progress } = got[0] else { panic!("an antenna: {got:?}") };
     assert!(at.xz().distance(Vec2::new(102.0, 120.0)) < 1e-3 && progress.is_none(), "over the radio man, silent: {got:?}");
     // a report a quarter through, a runner on his way
-    b.reports.push(Report { band: 0, from: 0, contact: c, due_t: b.t + report_s * 0.75, via: Via::Radio, err_m: 10.0 });
-    b.bands[1].runner = Some(Errand { man: 1, to: 0, contact: c, pinned_s: 0.0 });
+    b.reports.push(Report { band: 0, from: 0, contact: c, due_t: b.t + report_s * 0.75, via: Via::Radio, err_m: 10.0, hull: false });
+    b.bands[1].runner = Some(Errand { man: 1, to: 0, contact: c, pinned_s: 0.0, hull: false });
     let got = radio_marks(&b, &inf, &seen(true), report_s);
     let wave = got.iter().find_map(|m| if let RadioMark::Antenna { progress, .. } = m { *progress } else { None });
     assert!(wave.is_some_and(|w| (w - 0.25).abs() < 1e-3), "the wave a quarter full: {got:?}");
