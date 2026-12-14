@@ -136,7 +136,6 @@ guard_r = 6  # how far round his post a guard looks for cover
 ambush_groups = 2  # most ambush groups at the chokepoints in a sector (none in the first sector)
 ambush_leash = 16  # how far an ambush group follows from its post
 foe_ambush_kill = 26  # a hidden ambush holds its fire until a target is this close
-foe_ambush_seen = 14  # until it opens fire an ambush shows only this close (a scout 1.6 times as far)
 # iteration 153 (approved: "ricognizione alleata, carro e fanteria che si proteggono a vicenda, vie di fuga"): js/systems/recon.js
 recon_ahead = 30  # metres ahead of the tank a squad on recon goes
 recon_step = 8  # the tank moves this far before the recon squad moves on to a new point

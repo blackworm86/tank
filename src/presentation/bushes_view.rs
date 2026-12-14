@@ -55,6 +55,12 @@ pub fn spawn_bushes(
     if land.bushes.is_empty() {
         return;
     }
+    draw_bushes(&mut commands, land.bushes.iter().copied(), &map, &mut meshes, &mut materials);
+}
+
+/// One entity a blob of every bush of `cells` (1 m cells): the map's at its start, or a hedge an automatic run plants
+/// ([`crate::presentation::ai_view::drive_ai_run`]).
+pub fn draw_bushes(commands: &mut Commands, cells: impl IntoIterator<Item = [i32; 2]>, map: &VoxelMap, meshes: &mut Assets<Mesh>, materials: &mut Assets<StandardMaterial>) {
     let blob = meshes.add(blob_mesh());
     let mut cache: HashMap<(u32, i32), Handle<StandardMaterial>> = HashMap::new();
     let mut mat = |hex: u32, k: f64| {
@@ -67,7 +73,7 @@ pub fn spawn_bushes(
             })
             .clone()
     };
-    for &[x, z] in &land.bushes {
+    for [x, z] in cells {
         let px = x as f32 + 0.5 + (hash2(x, z, 930) as f32 - 0.5) * 0.4;
         let pz = z as f32 + 0.5 + (hash2(z, x, 930) as f32 - 0.5) * 0.4;
         let Some(gs) = map.ground_at(px, pz) else { continue };

@@ -83,9 +83,6 @@ pub struct AiCfg {
     /// An ambush band not yet fighting holds its fire until a foe is this close, then all fire (js unitstep.js,
     /// iteration 151, `foe_ambush_kill`), metres.
     pub ambush_kill_m: f32,
-    /// Until it fights an ambush shows through the fog only this close, a scout seeing it 1.6 times as far (js fog.js,
-    /// `foe_ambush_seen`), metres.
-    pub ambush_seen_m: f32,
     /// The suppression meter (A3, §7).
     pub sup: SupCfg,
     /// Morale, a man's and a band's (A3, §8).
@@ -764,6 +761,13 @@ pub fn notice_step(p: &PerceptionCfg, m: f32, rate: Option<f32>, unseen_s: f32, 
         None if unseen_s >= p.notice_hold_s => (m - p.notice_decay * dt).max(0.0),
         None => m,
     }
+}
+
+/// Whether a raider is hidden to our eyes (design/percezione-informazione.md §2.3, decision P10): inside a veil
+/// (`veiled`), still for `hide_still_s` at least and silent for `fired_seen_s` (his last round `fired_ago` seconds
+/// ago). Hidden, an eye sees him only within its `hide_k` of its reach ([`crate::systems::fog::Eye::reaches`]).
+pub fn hidden(p: &PerceptionCfg, veiled: bool, still_s: f32, fired_ago: f32, fired_seen_s: f32) -> bool {
+    veiled && still_s >= p.hide_still_s && fired_ago >= fired_seen_s
 }
 
 /// The state the clock moves a band to, if any: `since` when it entered its state, `seen_t` when it last saw a foe,

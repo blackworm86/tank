@@ -802,3 +802,31 @@ Cose uscite fuori dall'elenco dei passi, annotate e non fatte (regola del §12).
   `tests/sandbox.rs` (il predone di prova ora guarda il carro: di spalle non lo vedeva). In `tests/ai.rs` gli scenari
   di dottrina, soppressione e memoria partono con il contatore pieno (`seen_already`); i test della ricognizione e
   della furtiva confrontano ora i tempi.
+
+**P4 (2026-12-14)**
+
+- La regola del velo è una funzione sola, `Eye::reaches` (`src/systems/fog.rs`): portata, alture, cono, `touch_m` e
+  `hide_k`. La chiamano la nebbia (`Fog::sees`) e la radio (`combat::seen_by_player`); ciascuna poi traccia la linea di
+  vista sulla propria griglia. Gli occhi della radio sono quelli della nebbia all'ultimo sguardo (`Battle::eyes`,
+  scritti da `update_fog`); senza nebbia (prove, avvio) i nostri uomini e il carro a 360° alla portata dei predoni.
+- «Nascosto» (`ai::hidden`): dentro un velo, fermo da `hide_still_s` (`Soldier::still_s`, nuovo, tenuto da
+  `walk_all`) e senza aver sparato da `fired_seen_s` (3 s). `Battle::fired` ora segna anche i colpi dei predoni (prima
+  solo i nostri: la prova automatica dell'imboscata in `campaign/sector.rs` contava sempre 0 predoni che hanno sparato).
+  La nebbia tiene i nascosti in `Fog::hidden`, come i coni in `Fog::cones`.
+- **Il cespuglio in cui sta non nasconde più il predone da sé**, né alla nebbia né alla radio: lo nasconde la regola
+  del terzo. I cespugli **tra** lui e l'occhio nascondono ancora oltre `veil_see_m` (7 m): un predone in mezzo a una
+  macchia fitta è nascosto come prima; la regola del terzo vale per chi sta nella prima fila e guarda fuori.
+- La portata nascosta è `hide_k` × la portata **dell'occhio**: per un soldato 0,33 × 34 = 11 m, come la tabella del
+  §2.3; per il carro, con il visore termico della dotazione (portata intorno a 60 m), circa 20 m, e per un esploratore
+  (54 m) 36 m. La tabella era scritta con 34 m per tutti: da guardare giocando (P12). Il visore termico
+  dell'esploratore (1,0) non c'è nel gioco: nessuna riga.
+- Tolti `Squad::lurk_m`, `ai.ambush_seen_m`, la chiave `foe_ambush_seen` (dati, schema, `LINKS`) e `eyes_within`: un'imboscata
+  dell'Orda allo scoperto ora si vede a tutta portata; nascosta in un velo, a un terzo.
+- L'osservatore di `jobs.rs` e i mezzi dell'Orda (`SeenVehs`) chiedono `Fog::sees` con `hidden = false`.
+- La prova è nella corsa `--ai` (fase «veli», con la nebbia accesa): una siepe piantata a 45 m dal carro con tre predoni
+  fermi dentro, la nostra prima squadra a 20 m e poi a 10 m con un settore verso la siepe. Le foto restano di
+  `percezione/p4-*`; la corsa fallisce se a 20 m se ne vede uno o a 10 m nessuno. Per piantarla, il disegno dei
+  cespugli è ora una funzione pubblica (`bushes_view::draw_bushes`).
+- Toccati per forza, anche se non nell'elenco di P4: `src/systems/ai.rs` (`hidden`), `src/systems/jobs.rs`,
+  `src/campaign/sector.rs`, `src/presentation/bushes_view.rs`, `tests/transport.rs` (la nuova firma di
+  `seen_by_player`).

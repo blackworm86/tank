@@ -34,6 +34,7 @@ use super::{
     ai::{AiCfg, BandState, Contact, TargetKind, FlankPoint, Noise, NoiseKind, Part, Phase, Post, SupLevel, band_morale, cores, flank_bearings, flank_score, gaze, in_view, lead_wait, leashed, look_of, notice_rate, notice_step, timed, to_world, wedge_slot},
     infantry::{Core, FireOnly, Infantry, InfantryCfg, Pace, RoleDef, Roe, Side, claim_spot},
     orders::{self, Task},
+    fog::Eye,
     pathing::{NavGrid, PathCfg},
     tactics::{Field, Opts, Threat, best_spot, score_spot},
     tank::{Tank, TankCfg, ang_diff},
@@ -512,6 +513,9 @@ pub struct Battle {
     pub quiet_squads: Vec<bool>,
     /// Where and when the last gun or coax was heard: the tank, if it was there, fired (seen at once in a cone).
     gun_t: Option<(Vec2, f32)>,
+    /// Our eyes at the fog's last look (design/percezione-informazione.md §2.3, set by the interface): what the radio
+    /// and the arrows say is seen is what the fog shows ([`seen_by_player`]).
+    pub eyes: Vec<Eye>,
     /// The raiders a pinned squad called fire on, while marked (squad, man), set by the campaign: our men weigh them
     /// nearer (`callfire_k`).
     pub called: Vec<(usize, usize)>,
@@ -597,16 +601,35 @@ pub struct Battle {
     rng: u64,
 }
 
-/// Whether the player sees a raider at `pos` standing on `y`: one of the player's men or the tank within a raider's
-/// sight (`[ai] sight_m`) with a clear line to him.
-pub fn seen_by_player(r: &Rules, inf: &Infantry, tank: &Tank, tank_alive: bool, pos: Vec2, y: f32) -> bool {
-    let at = Vec3::new(pos.x, y + r.combat.eye_m, pos.y);
-    let near = |p: Vec2| p.distance(pos) <= r.ai.sight_m;
-    let by_men = inf.squads.iter().filter(|q| q.side == Side::Player).flat_map(|q| q.soldiers.iter()).filter(|m| m.on_field() && near(m.pos)).any(|m| {
-        sees(&inf.nav, Vec3::new(m.pos.x, m.y + r.combat.eye_m, m.pos.y), at)
-    });
-    by_men || (tank_alive && near(tank.pos) && sees(&inf.nav, Vec3::new(tank.pos.x, tank.y + r.combat.tank_mid_m, tank.pos.y), at))
+/// Whether the player sees a raider at `pos` standing on `y`, `hidden` in a veil or not (design/percezione-
+/// informazione.md §2.3): one of our `eyes` (the fog's, [`Battle::eyes`]) reaches him ([`Eye::reaches`], the fog's own
+/// rule) with a clear line to his head, the bush he stands in apart (as [`crate::systems::fog::Fog::sees`]). With no
+/// eyes yet (before the fog's first look, or a fight without one), our men on the field and the tank, each all round
+/// at a raider's sight.
+#[allow(clippy::too_many_arguments)]
+pub fn seen_by_player(r: &Rules, inf: &Infantry, tank: &Tank, tank_alive: bool, eyes: &[Eye], pos: Vec2, y: f32, hidden: bool) -> bool {
+    let head = y + MAN_HEAD_M;
+    let p = &r.ai.perception;
+    let all_round;
+    let eyes = if eyes.is_empty() {
+        let mut v: Vec<Eye> = Vec::new();
+        for m in inf.squads.iter().filter(|q| q.side == Side::Player).flat_map(|q| q.soldiers.iter()).filter(|m| m.on_field()) {
+            let scout = r.roles.get(m.role).is_some_and(|d| d.id == "scout");
+            v.push(Eye { hide_k: if scout { p.hide_see_scout_k } else { p.hide_see_k }, ..Eye::all_round(m.pos, m.y + r.combat.eye_m, r.ai.sight_m) });
+        }
+        if tank_alive {
+            v.push(Eye { hide_k: p.hide_see_k, ..Eye::all_round(tank.pos, tank.y + r.combat.tank_mid_m, r.ai.sight_m) });
+        }
+        all_round = v;
+        &all_round[..]
+    } else {
+        eyes
+    };
+    eyes.iter().any(|e| e.reaches(pos, head, hidden, p.touch_m, r.combat.high_sight_per_m, r.combat.high_sight_max) && sees_into(&inf.nav, Vec3::new(e.pos.x, e.y, e.pos.y), Vec3::new(pos.x, head, pos.y)))
 }
+
+/// A man's head over his feet, metres: where an eye looks to see him (the fog's `seen_men` and [`seen_by_player`]).
+pub const MAN_HEAD_M: f32 = 1.8;
 
 /// One round a step decided: who fired, at whom, the damage if it hit.
 struct Round {
@@ -761,6 +784,7 @@ impl Battle {
             raiders_still: false,
             quiet_squads: Vec::new(),
             gun_t: None,
+            eyes: Vec::new(),
             called: Vec::new(),
             fired: HashMap::new(),
             attacked: HashMap::new(),
@@ -1486,9 +1510,6 @@ impl Battle {
                 self.move_band(r, inf, b, g);
             }
             self.keep_compact(r, inf, b);
-            // an ambush not yet fighting shows only close (js fog.js, iteration 151)
-            let band = &self.bands[b];
-            inf.squads[s].lurk_m = (band.post == Post::Ambush && matches!(band.state, BandState::Calm | BandState::Suspicious)).then_some(r.ai.ambush_seen_m);
             // The fight (A4): fix and flank for the trained, pin and charge for the rabble, every `think_s`.
             if self.bands[b].state == BandState::Engaged && self.bands[b].contact.is_some() {
                 self.bands[b].doctrine_t -= dt;
@@ -1694,8 +1715,21 @@ impl Battle {
     /// Whether the player sees a man of band `b`: one of his men or the tank within a raider's sight with a clear
     /// line (the radio and the arrows speak only of what is seen, D3).
     fn band_seen(&self, r: &Rules, inf: &Infantry, tank: &Tank, tank_alive: bool, b: usize) -> bool {
-        let Some(q) = inf.squads.get(self.bands[b].squad) else { return false };
-        q.soldiers.iter().filter(|m| m.alive()).any(|m| seen_by_player(r, inf, tank, tank_alive, m.pos, m.y))
+        let s = self.bands[b].squad;
+        let Some(q) = inf.squads.get(s) else { return false };
+        q.soldiers.iter().enumerate().filter(|(_, m)| m.alive()).any(|(i, m)| seen_by_player(r, inf, tank, tank_alive, &self.eyes, m.pos, m.y, self.hidden(r, inf, s, i)))
+    }
+
+    /// Seconds since man `i` of squad `s` last fired, ours or a raider (infinite: never).
+    pub fn fired_ago(&self, s: usize, i: usize) -> f32 {
+        self.fired.get(&(s, i)).map_or(f32::INFINITY, |&t| self.t - t)
+    }
+
+    /// Whether man `i` of squad `s` is hidden to our eyes ([`crate::systems::ai::hidden`]): in a veil, still and silent.
+    pub fn hidden(&self, r: &Rules, inf: &Infantry, s: usize, i: usize) -> bool {
+        let Some(m) = inf.squads.get(s).and_then(|q| q.soldiers.get(i)) else { return false };
+        let veiled = inf.nav.cell_at(m.pos).is_some_and(|c| inf.nav.veil_at(c) > 0.0);
+        crate::systems::ai::hidden(&r.ai.perception, veiled, m.still_s, self.fired_ago(s, i), r.combat.fired_seen_s)
     }
 
     /// The player's squad nearest `at` (the band's target) and its suppression, its living men's mean.
@@ -1819,7 +1853,7 @@ impl Battle {
         }
         let seen_man = {
             let p = self.bands[b].plan.as_ref().expect("a plan");
-            p.man.iter().any(|&i| inf.squads[s].soldiers.get(i).is_some_and(|m| m.alive() && seen_by_player(r, inf, tank, tank_alive, m.pos, m.y)))
+            p.man.iter().any(|&i| inf.squads[s].soldiers.get(i).is_some_and(|m| m.alive() && seen_by_player(r, inf, tank, tank_alive, &self.eyes, m.pos, m.y, self.hidden(r, inf, s, i))))
         };
         let band = &mut self.bands[b];
         let p = band.plan.as_mut().expect("a plan");
@@ -2160,8 +2194,10 @@ impl Battle {
                     CoaxHit::Wall(q) | CoaxHit::Nothing(q) => (target, q, false),
                 };
                 rounds.push(Round { side, by: (s, i), from: eye, target, to, hit, damage: w.damage, sup, exact: true });
+                // who fired, ours or a raider: seen at once by the other side (design/percezione-informazione.md §2.3,
+                // §3.2)
+                self.fired.insert((s, i), self.t);
                 if side == Side::Player {
-                    self.fired.insert((s, i), self.t);
                     // the shot is heard (design/percezione-informazione.md §2.4)
                     let at = inf.squads[s].soldiers[i].pos;
                     self.hear(NoiseKind::Rifle, at);

@@ -521,17 +521,13 @@ pub fn our_cones(cfg: &GameConfig, inf: &Infantry, battle: Option<&crate::system
 
 /// The eyes: the tank's, and those of our men the tank hears (`heardAt`: scouts and snipers always, the others inside
 /// the radio ring), each as far as it sees (`sightOf`), our men each in his cone of `cones` ([`our_cones`]), the tank
-/// all round.
+/// all round; each sees a raider hidden in a veil only within its `hide_k` of its reach (design/percezione-
+/// informazione.md §2.3: a scout's `hide_see_scout_k`, everyone else's `hide_see_k`).
 pub fn fog_eyes(cfg: &GameConfig, fc: &FogCfg, inf: &Infantry, tank: Option<&Tank>, cones: &[Vec<(f32, f32)>]) -> Vec<Eye> {
-    eyes_within(cfg, fc, inf, tank, f32::INFINITY, cones)
-}
-
-/// [`fog_eyes`], each seeing at most `cap` metres, a scout 1.6 times as far: the eyes on an ambush of the Horde not yet
-/// fighting ([`crate::systems::infantry::Squad::lurk_m`], js fog.js).
-pub fn eyes_within(cfg: &GameConfig, fc: &FogCfg, inf: &Infantry, tank: Option<&Tank>, cap: f32, cones: &[Vec<(f32, f32)>]) -> Vec<Eye> {
+    let p = &cfg.ai.perception;
     let mut eyes = Vec::new();
     if let Some(t) = tank {
-        eyes.push(Eye::all_round(t.pos, t.y + fc.tank_eye_h, fc.tank_sight.min(cap)));
+        eyes.push(Eye { hide_k: p.hide_see_k, ..Eye::all_round(t.pos, t.y + fc.tank_eye_h, fc.tank_sight) });
     }
     // the radio operators linked to the tank stretch its ring (js `relays`, `heardAt`)
     let links = tank.map(|t| crate::systems::jobs::relays(&crate::systems::jobs::radio_ops(cfg, inf), t.pos, cfg.infantry.radio_range_m, fc.radio_op_range)).unwrap_or_default();
@@ -540,13 +536,13 @@ pub fn eyes_within(cfg: &GameConfig, fc: &FogCfg, inf: &Infantry, tank: Option<&
             let role = cfg.role.get(m.role).map_or("", |r| r.id.as_str());
             let heard = tank.is_none_or(|t| crate::systems::jobs::heard_at(role, m.pos, t.pos, cfg.infantry.radio_range_m, &links, fc.radio_op_range));
             if heard {
-                let r = match role {
-                    "scout" => fc.scout_sight.min(cap * 1.6),
-                    "sniper" => fc.sniper_sight.min(cap),
-                    _ => fc.sight.min(cap),
+                let (r, hide_k) = match role {
+                    "scout" => (fc.scout_sight, p.hide_see_scout_k),
+                    "sniper" => (fc.sniper_sight, p.hide_see_k),
+                    _ => (fc.sight, p.hide_see_k),
                 };
                 let (face, arc) = cones.get(si).and_then(|c| c.get(mi)).copied().unwrap_or((0.0, std::f32::consts::TAU));
-                eyes.push(Eye { pos: m.pos, y: m.y + fc.eye_h, r, face, arc });
+                eyes.push(Eye { pos: m.pos, y: m.y + fc.eye_h, r, face, arc, hide_k });
             }
         }
     }
@@ -567,7 +563,7 @@ pub fn update_fog(
     fog: Option<ResMut<Fog>>,
     tanks: Query<&Tank>,
     time: Res<Time>,
-    battle: Option<Res<crate::systems::combat::Battle>>,
+    battle: Option<ResMut<crate::systems::combat::Battle>>,
 ) {
     let (Some(map), Some(content)) = (map, content) else { return };
     // The ground the fog sees over is the raiders' own: the walkable tops of the infantry's grid, and its buildings
@@ -603,11 +599,32 @@ pub fn update_fog(
     fog.wait_s = fc.every_s;
     // our men's cones (§2.1): kept on the fog, so whoever asks who is seen until the next look asks the same eyes
     fog.cones = our_cones(&cfg, &inf, battle.as_deref());
+    // the raiders hidden in a veil, still and silent (§2.3): kept on the fog too
+    let hidden: Vec<Vec<bool>> = inf
+        .squads
+        .iter()
+        .enumerate()
+        .map(|(s, q)| {
+            (0..q.soldiers.len())
+                .map(|i| {
+                    let m = &q.soldiers[i];
+                    let veiled = nav.cell_at(m.pos).is_some_and(|c| nav.veil_at(c) > 0.0);
+                    let ago = battle.as_deref().map_or(f32::INFINITY, |b| b.fired_ago(s, i));
+                    q.side != Side::Player && crate::systems::ai::hidden(&cfg.ai.perception, veiled, m.still_s, ago, cfg.combat.fired_seen_s)
+                })
+                .collect()
+        })
+        .collect();
+    fog.hidden = hidden;
     let mut eyes = fog_eyes(&cfg, &fc, &inf, tanks.single().ok(), &fog.cones);
     // D4: a sandstorm shortens our eyes as it does the raiders'
-    let k = battle.map_or(1.0, |b| b.sight_k);
+    let k = battle.as_deref().map_or(1.0, |b| b.sight_k);
     eyes.iter_mut().for_each(|e| e.r *= k);
     fog.look(&eyes, fc.on);
+    // the fight asks the same eyes who is seen (the radio, the arrows: combat::seen_by_player)
+    if let Some(mut b) = battle {
+        b.eyes = eyes;
+    }
 }
 
 /// The raiders an eye sees now, by squad and man (our men always true). With the fog off, all true.
@@ -622,14 +639,10 @@ pub fn seen_men(cfg: &GameConfig, content: Option<&Content>, cat: Option<&Catalo
     out.resize(inf.squads.len(), Vec::new());
     for (si, s) in inf.squads.iter().enumerate() {
         out[si].clear();
-        // an ambush not yet fighting: only close (js fog.js)
-        let near = match (fc, s.lurk_m, on) {
-            (Some(fc), Some(cap), true) => Some(eyes_within(cfg, &fc, inf, tank, cap, fog.map_or(&[][..], |f| &f.cones))),
-            _ => None,
-        };
-        let eyes = near.as_deref().unwrap_or(&eyes);
-        for m in &s.soldiers {
-            out[si].push(!on || s.side == Side::Player || fog.is_some_and(|f| f.sees(eyes, m.pos, m.y + 1.8)));
+        for (mi, m) in s.soldiers.iter().enumerate() {
+            // a raider hidden in a veil, still and silent, only close (design/percezione-informazione.md §2.3)
+            let hid = fog.and_then(|f| f.hidden.get(si)).and_then(|h| h.get(mi)).copied().unwrap_or(false);
+            out[si].push(!on || s.side == Side::Player || fog.is_some_and(|f| f.sees(&eyes, m.pos, m.y + crate::systems::combat::MAN_HEAD_M, hid)));
         }
     }
 }
@@ -697,7 +710,7 @@ pub fn hide_unseen_vehicles(
     let (Some(fc), Some(fog)) = (fc, fog.as_deref()) else { return };
     let eyes = fog_eyes(&cfg, &fc, &inf, tanks.single().ok(), &fog.cones);
     for v in &fleet.vehs {
-        let shown = if v.hit.alive() { fog.sees(&eyes, v.d.pos, v.y + 2.0) } else { fog.explored(v.d.pos) };
+        let shown = if v.hit.alive() { fog.sees(&eyes, v.d.pos, v.y + 2.0, false) } else { fog.explored(v.d.pos) };
         if shown {
             seen.ids.insert(v.d.id);
         }

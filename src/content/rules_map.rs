@@ -119,7 +119,6 @@ pub const LINKS: &[(&str, Src)] = &[
     ("ai.leash_m.patrol", Rule("ai.ai_leash_patrol")),
     ("ai.leash_m.hunt_k", Rule("ai.ai_leash_hunt_k")),
     ("ai.ambush_kill_m", Rule("tactics.foe_ambush_kill")),
-    ("ai.ambush_seen_m", Rule("tactics.foe_ambush_seen")),
     // [ai.sup]: suppression (A3).
     ("ai.sup.near_m", Rule("ai.sup_near")),
     ("ai.sup.rifle", Rule("ai.sup_rifle")),
