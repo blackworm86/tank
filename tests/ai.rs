@@ -411,12 +411,33 @@ fn heavy_cover_halves_what_the_gun_adds() {
 }
 
 #[test]
+fn a_band_that_loses_heart_knowing_nothing_falls_back_toward_the_map_edge_not_from_the_tank() {
+    // F7 (design/percezione-informazione.md §6.3): no contact, so the tank's true spot must not steer the retreat.
+    let cfg = shipped_config();
+    let (here, inner) = (Vec2::new(130.0, 100.0), Vec2::new(100.0, 100.0));
+    let (mut inf, mut b, mut tank) = band(&cfg, 4, here, vec![here, inner], 2, AWAY);
+    tank.pos = Vec2::new(165.0, 100.0);
+    walk(&cfg, &mut inf, &mut b, &tank, 0.2);
+    b.bands[0].contact = None;
+    for m in &mut inf.squads[1].soldiers {
+        m.morale = cfg.ai.morale.band_retreat - 5.0;
+    }
+    walk(&cfg, &mut inf, &mut b, &tank, 0.5);
+    assert_eq!(b.bands[0].state, BandState::Retreating);
+    let side = inf.nav.n[0] as f32 * inf.nav.cell_m;
+    let edge = |p: Vec2| p.x.min(p.y).min(side - p.x).min(side - p.y);
+    let rally = b.bands[0].rally.expect("a rally point");
+    assert!(edge(rally) < edge(here), "toward the edge: rally {rally} ({:.0} m from it), the band at {here} ({:.0} m)", edge(rally), edge(here));
+}
+
+#[test]
 fn a_band_that_loses_heart_falls_back_to_its_rally_point_and_regroups_there() {
     let cfg = shipped_config();
     let (here, rally) = (Vec2::new(130.0, 100.0), Vec2::new(100.0, 100.0));
     let (mut inf, mut b, mut tank) = band(&cfg, 4, here, vec![here, rally], 2, AWAY);
-    // The tank close on the far side: the rally point is the waypoint away from it.
+    // The tank close on the far side, and the band has seen it: the rally point is the waypoint away from it.
     tank.pos = Vec2::new(165.0, 100.0);
+    b.bands[0].contact = Some(Contact { at: tank.pos, err_m: 0.0, t: 0.0, seen: true, why: rustline::systems::ai::Why::Seen });
     walk(&cfg, &mut inf, &mut b, &tank, 0.2);
     for m in &mut inf.squads[1].soldiers {
         m.morale = cfg.ai.morale.band_retreat - 5.0;
@@ -516,7 +537,7 @@ fn the_fire_base_fires_blind_on_the_point_it_knows_and_keeps_heads_down_there() 
         }
     }
     b.bands[0].state = BandState::Engaged;
-    b.bands[0].contact = Some(Contact { at: foe, err_m: 0.0, t: 0.0, seen: true });
+    b.bands[0].contact = Some(Contact { at: foe, err_m: 0.0, t: 0.0, seen: true, why: rustline::systems::ai::Why::Order });
     let hp = inf.squads[0].soldiers[0].hp;
     let mut sup = 0.0f32;
     let mut t = 0.0;

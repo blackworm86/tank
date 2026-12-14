@@ -9503,6 +9503,18 @@ min = 0
 max = 1000
 desc = "a report on the board is good this long (the old ai_report_s)"
 
+["rules.ai.ai_wave_edge"]
+type = "float"
+min = 0
+max = 60
+desc = "P6 F1: a road's end this close to the map's edge is where a wave of hunters comes in"
+
+["rules.ai.ai_bomber_told"]
+type = "float"
+min = 0
+max = 40
+desc = "P6 F5: a bomber homes on a hull he does not see only within his band's contact error and this"
+
 ["rules.ai.ai_runner_err"]
 type = "float"
 min = 0

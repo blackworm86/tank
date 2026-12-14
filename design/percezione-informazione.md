@@ -880,3 +880,49 @@ Cose uscite fuori dall'elenco dei passi, annotate e non fatte (regola del §12).
   il contatore restava a 0. Il posto ora vuole terreno piano e una linea libera verso ciascuno dei nostri.
 - Toccati per forza, anche se non nell'elenco di P5: `src/presentation/hud.rs` (il pulsante),
   `src/presentation/sound.rs`, `tests/sound.rs` (il suono nuovo) e `tests/modes.rs` (la prova per modo).
+
+**P6 (2026-12-14)**
+
+- Ogni contatto dice da dove viene: `Contact::why` (`Seen`, `Heard`, `Hit`, `Shout`, `Order`). Il test
+  `no_band_acts_on_what_it_never_learnt` (100 semi) e `tests/modes.rs` (gioco, sandbox, tappe a moduli: la funzione
+  `origins`) chiedono che ogni contatto e ogni bersaglio ne abbiano uno. I contatti dati a mano nelle prove e nei test
+  (il campo del titolo, le prove dei mestieri, i test) sono `Order`.
+- F1, F2: la funzione del §12, `entry_point`, è diventata due: `sector::wave_start` (dove entra un'ondata) e
+  `sector::hunt_wps` (che strada prende). Si entra dal capo della strada più lontano dall'uscita. Se la strada si ferma
+  prima del bordo (succede: sul seme del test finiva a 41 m), si entra dal punto del bordo più vicino a quel capo, a metà
+  di `ai_wave_edge` (12 m, chiave nuova). Senza rapporti l'ondata risale la strada un punto ogni 20 m; con un rapporto
+  fresco sulla lavagna va dritta lì. `horde_band` ha perso `alert`: ogni banda dell'Orda nasce tranquilla, anche quelle
+  degli incontri (`encounters.rs`: l'attacco cammina verso il punto d'incontro) e dei sentieri. «L'Orda ci ha
+  trovati!» si dice quando una banda di cacciatori passa a *Ingaggio* con un contatto visto; all'ingresso si dice
+  «L'Orda è entrata nella mappa». Le ondate della difesa arrivano dal bordo verso il punto da difendere; l'ultima
+  resistenza nasce tranquilla.
+- `horde/mod.rs`: l'equipaggio che scende da un mezzo grida il contatto (`Shout`) solo se il mezzo, o la sua banda,
+  aveva visto il carro (M = 100); altrimenti scende tranquillo.
+- F3: un uomo colpito da chi la sua banda non vede ha un contatto `Hit` sulla direzione del colpo, a `hit_err_m`, non
+  visto. Se lo vede già (M = 100), il contatto è esatto. Per sapere chi spara si guardano il carro (coassiale) e le
+  nostre squadre; gli altri colpi restano come prima.
+- I contatti presi dal rumore di un'arma (`hear gun`, esplosioni) restano `seen: true` come prima, con `why: Heard`: il
+  §6.3 non li elenca tra le falle. Da rivedere con P7 (i rapporti), se si vuole che il rumore dia solo una direzione.
+- F4: `threats_of` riceve solo i nemici che l'uomo vede, più il contatto della banda entro `THREAT_M`.
+- F5: il kamikaze punta un mezzo che vede, o quello entro l'errore del contatto della banda più `ai_bomber_told`
+  (8 m, chiave nuova). Test: `a_bomber_does_not_home_on_a_hull_it_never_saw` in `tests/horde_trades.rs`.
+- F7: senza contatto la ritirata va al punto di passaggio più vicino al bordo, se è più vicino al bordo della banda;
+  altrimenti `retreat_m` verso il bordo più vicino. Il vecchio test `a_band_that_loses_heart_falls_back…` in `tests/ai.rs`
+  dava per scontato che la banda sapesse dov'era il carro: ora le si dà il contatto visto. Accanto c'è un test nuovo, la
+  ritirata senza contatto verso il bordo.
+- F9: `target_squad` è una funzione libera e sceglie solo tra le squadre con M = 100 per la banda.
+- `tests/horde.rs`, `tests/horde_brain.rs` e `tests/mission.rs` non hanno richiesto modifiche.
+- I tre modi: le ondate di cacciatori esistono solo nel gioco (settori della campagna). La sandbox e le tappe a moduli
+  non ne hanno: le bande vi nascono già sulla mappa. F3, F4, F5, F7 e F9 sono codice comune a tutti e tre (`Battle::step`
+  e i mestieri). La prova per modo è `origins` in `tests/modes.rs`.
+- Prova: la seconda corsa `--campaign` riprende il settore con l'Orda in arrivo a 8 s e scatta `p6-ondata-entra` (1 s
+  dopo l'arrivo) e `p6-ondata-strada` (12 s dopo), con F3, sulla prima banda di cacciatori; il registro stampa stato,
+  contatto e punti di passaggio (`percezione/p6-registro.txt`). In una corsa l'ondata entra a 126 m dal carro, tranquilla
+  e senza contatto, con 10 punti su per la strada: in 12 s ne fa 13, e la nebbia la copre perché nessuno dei nostri la
+  vede. In un'altra entra a 32 m dal carro con 2 punti, l'ultimo sul carro: il punto è quello di un rapporto della
+  lavagna. Vede il carro subito (`Seen`) e passa a *Ingaggio* (`p6-ondata-con-rapporto-*`).
+- Le due foto di P6 spostano più in là la foto `d1-settore` della corsa, che cadeva così nello stesso fotogramma di
+  quella del cratere della ricognizione e si perdeva («Duplicate render target»). Ora aspetta mezzo secondo dopo il
+  cratere.
+- La cartella `target/foto` condivisa con un worktree ha lasciato a cargo un binario vecchio creduto nuovo («Finished in
+  1 s»). Per le foto, dopo un worktree, toccare `src/lib.rs` prima della build.

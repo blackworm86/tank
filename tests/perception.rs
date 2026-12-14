@@ -92,7 +92,7 @@ fn a_fighting_band_does_not_see_a_man_behind_it() {
     let (ahead, behind) = (BAND[0] + Vec2::new(0.0, 20.0), BAND[0] - Vec2::new(0.0, 10.0));
     let (mut inf, mut b, tank) = setup(&cfg, &[ahead, behind]);
     b.bands[0].state = BandState::Engaged;
-    b.bands[0].contact = Some(Contact { at: ahead, err_m: 0.0, t: 0.0, seen: true });
+    b.bands[0].contact = Some(Contact { at: ahead, err_m: 0.0, t: 0.0, seen: true, why: rustline::systems::ai::Why::Order });
     // Act
     run(&cfg, &mut inf, &mut b, &tank, 1.0);
     // Assert: its contact is still the man ahead; the nearer one behind it was not seen.

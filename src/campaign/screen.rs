@@ -733,6 +733,10 @@ pub fn sector_line(
 pub struct AutoRun {
     phase: u8,
     t0: f32,
+    /// P6's two shots of the first hunters taken.
+    p6: u8,
+    /// When the recon proof ended (its crater shot): the sector shot waits half a second after it, or the two clash.
+    recon_t: f32,
 }
 
 /// `--campaign <dir>`: the region on screen (a screenshot); the barracks opened, men and a vehicle bought, the tank
@@ -752,6 +756,7 @@ pub fn auto_run(
     welcome: Res<super::Welcome>,
     play: Res<super::sector::SectorPlay>,
     recon: Res<super::recon::Recon>,
+    (battle, mut rigs, mut debug): (Option<Res<crate::systems::combat::Battle>>, Query<&mut crate::presentation::camera::RtsCamera>, ResMut<crate::presentation::ai_view::AiDebug>),
 ) {
     use bevy::render::view::screenshot::{Screenshot, save_to_disk};
     let Some(dir) = run.auto.clone() else { return };
@@ -768,8 +773,35 @@ pub fn auto_run(
         if waves > 0 && st.t0 == 0.0 {
             st.t0 = now; // the first hunters are down: the fight in a few seconds
         }
-        let ready = if waves > 0 { now - st.t0 > 7.0 } else { now > 40.0 };
-        if now > 5.0 && link.placed && ready && (recon.auto_done || now > 60.0) {
+        // P6 (design/percezione-informazione.md §12): the first hunters with F3 on, as they come in by the map's edge
+        // and 12 s later walking up the road, knowing nothing of the tank; what they know on the log
+        if play.wave_n > 0
+            && let (Some(&bi), Some(b), Some(inf)) = (play.hunters.first(), battle.as_deref(), inf.as_deref())
+            && let Some(band) = b.bands.get(bi)
+        {
+            let lead = inf.squads.get(band.squad).and_then(|q| q.soldiers.iter().find(|m| m.alive())).map(|m| m.pos);
+            if let Some(at) = lead
+                && st.p6 < 2
+            {
+                debug.0 = true;
+                for mut rig in &mut rigs {
+                    rig.focus = at;
+                    rig.dist = 70.0;
+                }
+                let due = if st.p6 == 0 { 1.0 } else { 12.0 };
+                if now - st.t0 > due {
+                    let name = if st.p6 == 0 { "p6-ondata-entra.png" } else { "p6-ondata-strada.png" };
+                    println!("rustline campagna: P6 {name}: la banda {bi} a {at:.0}, {:?}, contatto {:?}, punti {:?}", band.state, band.contact, band.wps);
+                    shot(&mut commands, name);
+                    st.p6 += 1;
+                }
+            }
+        }
+        let ready = if waves > 0 { now - st.t0 > 13.0 && st.p6 >= 2 || now - st.t0 > 30.0 } else { now > 40.0 };
+        if recon.auto_done && st.recon_t == 0.0 {
+            st.recon_t = now;
+        }
+        if now > 5.0 && link.placed && ready && (recon.auto_done && now - st.recon_t > 0.5 || now > 60.0) {
             let inf = inf.as_deref();
             let player: Vec<usize> = inf.map(|i| i.squads.iter().filter(|q| q.side == crate::systems::infantry::Side::Player).map(|q| q.soldiers.len()).collect()).unwrap_or_default();
             println!("rustline campagna: settore {} ripreso dal salvataggio, squadre a terra {:?}, {} rottami", run.save.node, player, scrap.0);

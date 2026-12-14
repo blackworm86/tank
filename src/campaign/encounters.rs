@@ -36,7 +36,6 @@ use super::{
 use crate::{
     config::GameConfig,
     systems::{
-        ai::{BandState, Contact},
         combat::Battle,
         gunnery::Gun,
         infantry::{Infantry, Side},
@@ -122,12 +121,9 @@ pub fn faction_attack(cfg: &GameConfig, run: &CampaignRun, inf: &mut Infantry, m
             (x.morale, x.morale_max) = (cap, cap);
         }
     }
+    // F1 (design/percezione-informazione.md §6.3): calm, sent to where the meeting was; it fights once it sees
     b.add_band(&cfg.ai, s, men, q, vec![from, tank]);
     let bi = b.bands.len() - 1;
-    let now = b.t;
-    let band = &mut b.bands[bi];
-    band.state = BandState::Engaged;
-    band.contact = Some(Contact { at: tank, err_m: 0.0, t: now, seen: true });
     b.say(&cat.t(&format!("faction.{f}.short")), "Aprite il fuoco!");
     println!("rustline campagna: {} all'attacco, {men} uomini, qualita' {q} ({fdoc})", cat.t(&format!("faction.{f}.short")));
     Some((bi, q, fdoc))
@@ -364,7 +360,7 @@ pub fn step(
                     let from = (site + Vec2::new(a.sin(), a.cos()) * 40.0).clamp(Vec2::splat(8.0), Vec2::splat(map.side_m() - 8.0));
                     let q = foe_quality(&cat, tier, &run.doc, col, dice.next());
                     let kinds = squad_kinds(q, &run.doc, men, &mut || dice.next() as f32);
-                    enc.jobs[j].band = horde_band(&cfg, &cat, &map, &mut inf, &mut b, from, &kinds, q, tier, vec![from, site], Some(site)).map(|x| x.0);
+                    enc.jobs[j].band = horde_band(&cfg, &cat, &map, &mut inf, &mut b, from, &kinds, q, tier, vec![from, site]).map(|x| x.0);
                     b.say(&job.giver, "Arrivano! I predoni sono qui!");
                 }
                 enc.jobs[j].band.is_some_and(|bi| b.bands.get(bi).and_then(|band| inf.squads.get(band.squad)).is_some_and(|q| q.soldiers.iter().all(|x| !x.alive())))
@@ -579,7 +575,7 @@ pub fn choose(enc: &mut Encounters, c: &mut ChooseCtx, npc: usize, i: usize) -> 
                 let kinds = squad_kinds(q, &run.doc, n, &mut || dice.next() as f32);
                 enc.dice = Some(dice);
                 let from = (tank_pos + Vec2::new(14.0, 10.0)).clamp(Vec2::splat(8.0), Vec2::splat(map.side_m() - 8.0));
-                horde_band(&c.cfg, &cat, map, inf, b, from, &kinds, q, tier, vec![from, tank_pos], Some(tank_pos));
+                horde_band(&c.cfg, &cat, map, inf, b, from, &kinds, q, tier, vec![from, tank_pos]);
             }
             Order::CampsKnown => enc.camps_known = true,
             Order::Job(j) => {

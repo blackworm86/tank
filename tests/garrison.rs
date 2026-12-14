@@ -192,7 +192,7 @@ fn a_trained_raider_pinning_takes_a_free_house_near_him_and_leaves_it_when_his_t
     battle.add_band(&cfg.ai, s, 1, 3, vec![door + away * 10.0]);
     let foe = door + away.perp() * 15.0;
     battle.bands[0].state = rustline::systems::ai::BandState::Engaged;
-    battle.bands[0].contact = Some(rustline::systems::ai::Contact { at: foe, err_m: 0.0, t: 0.0, seen: true });
+    battle.bands[0].contact = Some(rustline::systems::ai::Contact { at: foe, err_m: 0.0, t: 0.0, seen: true, why: rustline::systems::ai::Why::Order });
     // Act: up to 20 s
     run(&cfg, &map, &mut inf, &mut bl, &mut battle, 20.0, |inf| inf.squads[s].soldiers[0].held.is_some());
     // Assert: he went in at its door
@@ -201,7 +201,7 @@ fn a_trained_raider_pinning_takes_a_free_house_near_him_and_leaves_it_when_his_t
     assert_eq!(bl.list[b].occ, vec![(s, 0)]);
     // Act: the target far off (past 1.4 x his reach), then a check
     let range = cfg.role.iter().find(|r| r.id == "rifle").expect("rifle").range_m;
-    battle.bands[0].contact = Some(rustline::systems::ai::Contact { at: door + away * (range * 1.4 + 20.0), err_m: 0.0, t: battle.t, seen: true });
+    battle.bands[0].contact = Some(rustline::systems::ai::Contact { at: door + away * (range * 1.4 + 20.0), err_m: 0.0, t: battle.t, seen: true, why: rustline::systems::ai::Why::Order });
     run(&cfg, &map, &mut inf, &mut bl, &mut battle, 1.5, |_| false);
     // Assert: he came out
     assert!(inf.squads[s].soldiers[0].held.is_none() && bl.list[b].occ.is_empty(), "out of the house");
