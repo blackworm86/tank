@@ -9509,6 +9509,12 @@ min = 0
 max = 60
 desc = "P6 F1: a road's end this close to the map's edge is where a wave of hunters comes in"
 
+["rules.ai.ai_hunt_step"]
+type = "float"
+min = 1
+max = 100
+desc = "P6 F1: a wave with no report walks up the road by points this far apart"
+
 ["rules.ai.ai_bomber_told"]
 type = "float"
 min = 0

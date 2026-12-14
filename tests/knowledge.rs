@@ -52,7 +52,7 @@ fn a_wave_enters_calm_from_the_map_edge_on_the_road() {
     let content = load(&PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("data")).expect("data/ loads").0;
     let cat = Catalog::from_content(&content);
     // Act
-    let (at, wps) = wave_start(side, cfg.ai.perception.wave_edge_m, &road, exit, &[], 0.0, cfg.ai.perception.report_keep_s);
+    let (at, wps) = wave_start(side, &road, exit, &[], 0.0, &cfg.ai.perception);
     let mut inf = Infantry::spawn(&map, &cfg.infantry, &cfg.role, &cfg.pathing, tank_at, 0.0).expect("our squads");
     let mut b = Battle::new(&cfg.combat, 7);
     let (bi, _) = horde_band(&cfg, &cat, &map, &mut inf, &mut b, at, &["r_rifle", "r_rifle"], 2, 1, wps).expect("the band comes down");
@@ -77,9 +77,9 @@ fn a_wave_with_no_report_walks_the_road_and_one_with_a_report_goes_to_it() {
     let keep = cfg.ai.perception.report_keep_s;
     let report = Contact { at: Vec2::new(90.0, 140.0), err_m: 6.0, t: 100.0, seen: true, why: Why::Seen };
     // Act
-    let (at, blind) = wave_start(side, cfg.ai.perception.wave_edge_m, &road, exit, &[], 110.0, keep);
-    let (_, told) = wave_start(side, cfg.ai.perception.wave_edge_m, &road, exit, &[report], 110.0, keep);
-    let (_, stale) = wave_start(side, cfg.ai.perception.wave_edge_m, &road, exit, &[report], 100.0 + keep + 1.0, keep);
+    let (at, blind) = wave_start(side, &road, exit, &[], 110.0, &cfg.ai.perception);
+    let (_, told) = wave_start(side, &road, exit, &[report], 110.0, &cfg.ai.perception);
+    let (_, stale) = wave_start(side, &road, exit, &[report], 100.0 + keep + 1.0, &cfg.ai.perception);
     // Assert: no report, the road from where it entered on; a fresh one, to it; a stale one, the road again
     assert!(blind.len() >= 3, "the road's points: {blind:?}");
     for w in &blind[1..] {

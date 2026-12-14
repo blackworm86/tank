@@ -134,6 +134,7 @@ ai_notice_storm_k = 0.5  # in a sandstorm
 ai_report_err = 10.0  # a report is off by up to this (6)
 ai_report_keep_s = 30.0  # a report on the board is good this long (the old ai_report_s)
 ai_wave_edge = 12.0  # P6 F1: a road's end this close to the map's edge is where a wave of hunters comes in
+ai_hunt_step = 20.0  # P6 F1: a wave with no report walks up the road by points this far apart
 ai_bomber_told = 8.0  # P6 F5: a bomber homes on a hull he does not see only within his band's contact error and this
 ai_runner_err = 15.0  # a runner's report is off by up to this
 ai_runner_pin_s = 10.0  # a runner stopped by fire waits this long
