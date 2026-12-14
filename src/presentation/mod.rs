@@ -37,6 +37,7 @@ pub mod quality;
 pub mod transport_view;
 pub mod fog_view;
 pub mod sound;
+pub mod vetrina;
 
 use std::{fmt::Write as _, fs};
 
@@ -153,6 +154,11 @@ impl Plugin for PresentationPlugin {
             .add_systems(Update, notice_view::toggle_cones.run_if(crate::core::field_keys))
             .add_systems(Update, (notice_view::track_sight, notice_view::draw_notice).chain().after(interface::hide_unseen_raiders).run_if(resource_exists::<crate::systems::infantry::Infantry>))
             .add_systems(Last, ai_view::drive_ai_run)
+            // the showcase of the signs for the director (RUSTLINE_AI_VETRINA=1 with --ai), in place of the run above
+            .init_resource::<vetrina::VetrinaMouse>()
+            .add_systems(Last, vetrina::drive_vetrina)
+            .add_systems(PostUpdate, vetrina::vetrina_hide)
+            .add_systems(Update, vetrina::vetrina_mouse.after(paint::begin_paint).before(hud::draw_pointer))
             .add_systems(Update, update_overlay)
             .add_systems(Last, (drive_shot_run, report_shots, drive_collapse_run, drive_fx_run));
         app.add_plugins(vehicle_model::VehicleModelPlugin);
