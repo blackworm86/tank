@@ -101,11 +101,13 @@ fn the_band_notices_a_man_at_32_m_and_not_at_33() {
     let cfg = shipped_config();
     assert_eq!(cfg.ai.sight_m, 32.0, "design §4.2");
     let (mut inf, mut b, tank) = setup(&cfg, BAND[0] + Vec2::new(0.0, 32.0));
+    b.bands[0].radio = Some(1);
     run(&cfg, &mut inf, &mut b, &tank, 20.0);
     assert_eq!(b.bands[0].state, BandState::Engaged, "a man standing at 32 m ahead");
     let c = b.bands[0].contact.expect("a contact");
     assert!(c.seen && c.at.distance(BAND[0] + Vec2::new(0.0, 32.0)) < 1e-3, "seen where he stands: {c:?}");
-    assert_eq!(b.board.len(), 1, "on the Horde's board");
+    // its radio man tells the Horde's board (design/percezione-informazione.md P7: tests/reports.rs)
+    assert!(!b.board.is_empty() || b.reports.iter().any(|x| x.from == 0), "on the Horde's board, or on its way");
 
     let (mut inf, mut b, tank) = setup(&cfg, BAND[0] + Vec2::new(0.0, 33.0));
     run(&cfg, &mut inf, &mut b, &tank, 20.0);

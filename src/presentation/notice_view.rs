@@ -106,6 +106,41 @@ pub fn band_seen(b: &Battle, inf: &Infantry, seen: &SeenMen, k: usize) -> bool {
     inf.squads.get(s).is_some_and(|q| q.soldiers.iter().enumerate().any(|(i, m)| m.alive() && seen.sees(s, i)))
 }
 
+/// A radio's mark over a raider our eyes see (design/percezione-informazione.md §6.2, step P7).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum RadioMark {
+    /// A radio man: his antenna's foot, over his back; `progress`, how far through the report he is sending (0-1), if
+    /// he is sending one.
+    Antenna { at: Vec3, progress: Option<f32> },
+    /// A runner: over his head, and the radio man he runs to.
+    Runner { at: Vec3, to: Vec2 },
+}
+
+/// The radios' marks over the raiders our eyes see (§6.2, P7): each living radio man's antenna, the wave of the report
+/// he sends filled by its time (`report_s` a report); each runner's mark toward his radio.
+pub fn radio_marks(b: &Battle, inf: &Infantry, seen: &SeenMen, report_s: f32) -> Vec<RadioMark> {
+    let man = |k: usize, i: usize| b.bands.get(k).and_then(|band| inf.squads.get(band.squad)).and_then(|q| q.soldiers.get(i)).filter(|m| m.alive());
+    let head = |m: &crate::systems::infantry::Soldier| Vec3::new(m.pos.x, m.y + 1.8, m.pos.y);
+    let mut out = Vec::new();
+    for (k, band) in b.bands.iter().enumerate() {
+        if let Some(i) = band.radio
+            && let Some(m) = man(k, i)
+            && seen.sees(band.squad, i)
+        {
+            let progress = b.reports.iter().find(|r| r.band == k).map(|r| (1.0 - (r.due_t - b.t) / report_s.max(1e-3)).clamp(0.0, 1.0));
+            out.push(RadioMark::Antenna { at: head(m), progress });
+        }
+        if let Some(e) = &band.runner
+            && let Some(m) = man(k, e.man)
+            && seen.sees(band.squad, e.man)
+            && let Some(to) = b.bands.get(e.to).and_then(|o| o.radio).and_then(|r| man(e.to, r))
+        {
+            out.push(RadioMark::Runner { at: head(m), to: to.pos });
+        }
+    }
+    out
+}
+
 /// What of a band is drawn: its state's symbol and its blind fire's fan only when one of its men is seen (or with F3),
 /// a man's cone when he is seen and the cones are on (F3 draws its own).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -383,6 +418,38 @@ pub fn draw_notice(
             for j in 0..steps {
                 let (a0, a1) = (g - w * 0.5 + w * j as f32 / steps as f32, g - w * 0.5 + w * (j + 1) as f32 / steps as f32);
                 gizmos.line(eye + dir(a0), eye + dir(a1), col);
+            }
+        }
+    }
+    // the radios (P7): an antenna over each radio man seen, its waves filling while he sends; over a runner seen, two
+    // chevrons toward the radio he runs to
+    for mk in radio_marks(&b, &inf, &seen, ai.perception.report_s) {
+        match mk {
+            RadioMark::Antenna { at, progress } => {
+                let tip = at + Vec3::Y * 1.2;
+                for w in [-0.03f32, 0.03] {
+                    gizmos.line(at - Vec3::Y * 0.4 + right * w, tip + right * w, pal.noise);
+                }
+                if let Some(p) = progress {
+                    for k in 0..3 {
+                        let col = if (k as f32 + 0.5) / 3.0 <= p { pal.noise } else { pal.noise.with_alpha(0.25) };
+                        let r = 0.4 + k as f32 * 0.35;
+                        let arc: Vec<Vec3> = (0..=8).map(|j| {
+                            let a = std::f32::consts::FRAC_PI_3 * (j as f32 / 4.0 - 1.0);
+                            tip + right * a.sin() * r + up * a.cos() * r
+                        }).collect();
+                        gizmos.linestrip(arc, col);
+                    }
+                }
+            }
+            RadioMark::Runner { at, to } => {
+                let d = (to - at.xz()).normalize_or(Vec2::Y);
+                let (f, s) = (Vec3::new(d.x, 0.0, d.y) * 0.35, Vec3::new(-d.y, 0.0, d.x) * 0.3);
+                for k in 0..2 {
+                    let c = at + Vec3::Y * 0.3 + f * k as f32;
+                    gizmos.line(c - f * 0.5 + s, c + f * 0.5, pal.notice);
+                    gizmos.line(c - f * 0.5 - s, c + f * 0.5, pal.notice);
+                }
             }
         }
     }

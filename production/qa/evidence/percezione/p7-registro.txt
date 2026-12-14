@@ -1,0 +1,25 @@
+# P7, corsa --ai con RUSTLINE_AI_P7=1 RUSTLINE_FOG=0 (build release, target/foto)
+rustline ia: rapporti, la pattuglia di 3 senza radio, una radio a 55 m
+rustline ia: rapporti, la staffetta (uomo 2) corre alla radio, a 10 m dalla sua banda, a [68.9, 150.8] 11.5; lavagna 0
+rustline ia: rapporti, il rapporto della staffetta sulla lavagna dopo 20.3 s, a 11.8 m (errore 19)
+rustline ia: rapporti, la pattuglia con la radio (uomo Some(1)) ci vede
+rustline ia: rapporti 0.0 s, lavagna 0, rapporti in viaggio 1
+rustline ia: rapporti 2.0 s, lavagna 0, rapporti in viaggio 1
+rustline ia: rapporti 4.0 s, lavagna 0, rapporti in viaggio 1
+rustline ia: rapporti, il radiofonista ucciso a 6.0 s (8 s di rapporto)
+rustline ia: rapporti 6.0 s, lavagna 0, rapporti in viaggio 1
+rustline ia: rapporti 8.0 s, lavagna 0, rapporti in viaggio 0
+rustline ia: rapporti 10.0 s, lavagna 0, rapporti in viaggio 0
+rustline ia: rapporti 12.0 s, lavagna 0, rapporti in viaggio 0
+rustline ia: rapporti 14.0 s, lavagna 0, rapporti in viaggio 0
+rustline ia: rapporti 16.0 s, lavagna 0, rapporti in viaggio 0
+rustline ia: rapporti 18.0 s, lavagna 0, rapporti in viaggio 0
+rustline ia: rapporti 20.0 s, lavagna 0, rapporti in viaggio 0
+rustline ia: rapporti 22.0 s, lavagna 0, rapporti in viaggio 0
+rustline ia: rapporti 24.0 s, lavagna 0, rapporti in viaggio 0
+rustline ia: rapporti 26.0 s, lavagna 0, rapporti in viaggio 0
+rustline ia: rapporti 28.0 s, lavagna 0, rapporti in viaggio 0
+rustline ia: rapporti 30.0 s, lavagna 0, rapporti in viaggio 0
+rustline ia: rapporti, dopo 30 s la lavagna è vuota
+# la corsa --ai senza la variabile: uscita 0
+rustline ai: 32254 frame misurati, media 4.573 ms (219 fps), p99 11.05 ms, peggiore 13.92 ms, sopra 16.6 ms: 0

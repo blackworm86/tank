@@ -365,6 +365,17 @@ pub struct AiRun {
     leg_at: (Vec2, Vec2),
     /// See `leg_at`.
     leg_man: Option<(usize, usize, Vec2, f32)>,
+    /// P7's reports (with `RUSTLINE_AI_P7`): 0 not begun, 1 the runner on his way, 2 his report on the board, 3 the
+    /// patrol with its radio watching, 4 its 30 s filmed, 9 done.
+    p7: u8,
+    /// See `p7`: when its step began (fight seconds), the frame filmed, the radio band put down for the runner.
+    p7_t: f32,
+    /// See `p7_t`.
+    p7_frame: u32,
+    /// See `p7_t`.
+    p7_radio: Option<usize>,
+    /// See `p7_t`: where the patrol was set down and the way to our squad.
+    p7_at: (Vec2, Vec2),
 }
 
 /// `--ai <folder>`: first P1's cones with F3 on (design/percezione-informazione.md §12): the patrol band on the march,
@@ -376,7 +387,10 @@ pub struct AiRun {
 /// watching it (a sector), the others behind the tank; taken from 20 m (unseen), then from 10 m (seen); all set back.
 /// Then the patrol band at ease (a screenshot with F3 on), then the gun fired `noise_m` from it (it is
 /// suspicious), then the squad sent at it (engaged), then the squad taken away out of sight (it searches, then goes
-/// back); a screenshot of each state. Before them, with `RUSTLINE_AI_P5` set (and then the run ends there), P5's legibility (§12): a raider of the band 15 m behind our first
+/// back); a screenshot of each state. Before them, with `RUSTLINE_AI_P7` set (and then the run ends there), P7's
+/// reports (§12): the patrol without a radio sends its runner to a band with one 55 m off (a shot of him on his way,
+/// his report's arrival on the log), then with its radio again it sees our squad and its radio man is killed at the
+/// sixth second: 30 s filmed, the board (F3) empty. With `RUSTLINE_AI_P5` set (and then the run ends there), P5's legibility (§12): a raider of the band 15 m behind our first
 /// squad, far from the tank, watching it: noticed by him unseen (the arc, no line), then seen (the line, his cone
 /// coloured), the cones off (L), and the ghost where he was last seen once our squad looks away; then 20 s of our squad
 /// creeping up on the band at the slow pace, a frame every half second (`p5-avvicinamento-f*.png`). Then A3: a shell beside the band (its men suppressed, their bars up), the band's
@@ -729,6 +743,203 @@ pub fn drive_ai_run(
                 }
                 battle.raiders_still = false;
                 (st.t0, st.veil) = (g, 3);
+            }
+            _ => {}
+        }
+        return;
+    }
+    if st.phase == 0 && st.veil >= 3 && st.p7 < 9 {
+        // P7's reports (design/percezione-informazione.md §12), only with RUSTLINE_AI_P7 set: then the run ends after it
+        if st.p7 == 0 && std::env::var_os("RUSTLINE_AI_P7").is_none() {
+            st.p7 = 9;
+            return;
+        }
+        let band0 = battle.bands[0].squad;
+        let (lead, d) = st.p7_at;
+        // the scene across the camera (it looks along -z at yaw 0), close
+        for mut rig in &mut rigs {
+            (rig.dist, rig.yaw, rig.yaw_target) = (22.0, 0.0, 0.0);
+        }
+        // our first squad 8 m before the patrol, walking on the spot, holding its fire
+        let stand = |inf: &mut Infantry| {
+            let spot = lead + d * 8.0;
+            let side = Vec2::new(-d.y, d.x);
+            if let Some(q) = inf.squads.get_mut(0) {
+                q.pace = Pace::Walk;
+                for (k, m) in q.soldiers.iter_mut().enumerate() {
+                    let p = spot + side * (k as f32 * 1.2 - 1.2);
+                    (m.pos, m.prev, m.y, m.dest, m.cool) = (p, p, crate::systems::infantry::ground_y(&map, p), None, 1e9);
+                    m.path = vec![p + side * 3.0].into();
+                }
+            }
+        };
+        debug.0 = true;
+        let bt = battle.t;
+        let rp = &cfg.ai.perception;
+        let calm = |b: &mut Battle| {
+            let bd = &mut b.bands[0];
+            (bd.state, bd.since, bd.contact, bd.target, bd.runner) = (BandState::Calm, bt, None, None, None);
+            bd.notice.clear();
+            b.board.clear();
+            b.reports.clear();
+        };
+        match st.p7 {
+            0 => {
+                // the other raiders out of it; a band of two with a radio 55 m behind the patrol, beyond its voice and
+                // our squad's sight; the patrol without one (it has three men: it sends a runner)
+                for (k, q) in inf.squads.iter_mut().enumerate() {
+                    if q.side == Side::Raider && k != band0 {
+                        q.soldiers.iter_mut().for_each(|m| m.hp = 0.0);
+                    }
+                }
+                // a spot on open level dry ground, beyond the tank crew's sight, the way to our squad across the screen
+                let eye = |p: Vec2| Vec3::new(p.x, crate::systems::infantry::ground_y(&map, p) + 1.6, p.y);
+                let gy = |p: Vec2| crate::systems::infantry::ground_y(&map, p);
+                let ok = |p: Vec2| inf.nav.cell_at(p).is_some_and(|c| inf.nav.standable(c, &cfg.pathing) && inf.nav.bld_at(c) == 0 && inf.nav.veil_at(c) == 0.0) && map.ground_at(p.x, p.y).is_some_and(|gs| gs.water_m < 0.2);
+                let dirs = [Vec2::X, Vec2::NEG_X].into_iter().chain((0..24).map(|j| Vec2::from_angle(j as f32 * std::f32::consts::TAU / 24.0)));
+                let found = dirs.flat_map(|dd| [60.0f32, 75.0, 90.0, 45.0].map(move |k| (dd, k))).find_map(|(dd, k)| {
+                    (0..24).map(|j| tank.pos + Vec2::from_angle(j as f32 * std::f32::consts::TAU / 24.0) * k).find(|&at| {
+                        let side = Vec2::new(-dd.y, dd.x);
+                        let ours = at + dd * 8.0;
+                        let near = [at - side * 1.2, at, at + side * 1.2, ours - side * 1.2, ours, ours + side * 1.2, at + dd * 4.0];
+                        near.iter().all(|&p| ok(p) && (gy(p) - gy(at)).abs() < 0.5) && (1..=11).all(|j| ok(at - dd * (j as f32 * 5.0))) && (0..=11).all(|j| {
+                            // toward the camera (+z), neither a building nor a rise to hide the way
+                            let q = at - dd * (j as f32 * 5.0);
+                            // nothing over the way either (a roof, an arch): the map's top is the ground the men walk
+                            inf.nav.cell_at(q).is_some_and(|k| (inf.nav.top_at(k) - gy(q)).abs() < 0.6) && (1..=4).all(|z| {
+                                let c = q + Vec2::Y * (z as f32 * 5.0);
+                                inf.nav.cell_at(c).is_some_and(|k| inf.nav.bld_at(k) == 0) && gy(c) - gy(q) < 2.0
+                            })
+                        }) && crate::systems::combat::sees_into(&inf.nav, eye(at), eye(ours))
+                    }).map(|at| (at, dd))
+                });
+                let Some((at0, dd)) = found else {
+                    eprintln!("rustline ia: rapporti, nessun posto piano e libero");
+                    (st.fail, st.p7) = (true, 9);
+                    (st.pass, st.phase, st.exit_at) = (false, 9, now_frame + exit_after);
+                    return;
+                };
+                // the patrol set down there, its round on the spot
+                let side = Vec2::new(-dd.y, dd.x);
+                for (k, m) in inf.squads[band0].soldiers.iter_mut().enumerate() {
+                    let p = at0 + side * (k as f32 * 1.2 - 1.2);
+                    (m.pos, m.prev, m.y, m.dest, m.heading) = (p, p, gy(p), None, dd.x.atan2(dd.y));
+                    m.path.clear();
+                }
+                (battle.bands[0].wps, battle.bands[0].wp) = (vec![at0], 0);
+                battle.bands[0].homes.clear();
+                st.p7_at = (at0, dd);
+                let (lead, d) = (at0, dd);
+                let at = lead - d * 55.0;
+                let Ok(s) = inf.spawn_band(&map, &cfg.infantry, &cfg.role, &cfg.pathing, at, &cfg.enemy.role, 2, cfg.enemy.hp, Side::Raider) else {
+                    eprintln!("rustline ia: rapporti, nessun posto per la banda con la radio");
+                    (st.fail, st.p7) = (true, 9);
+                    return;
+                };
+                battle.add_band(&cfg.ai, s, 2, 1, vec![at]);
+                let k = battle.bands.len() - 1;
+                battle.bands[k].radio = Some(1);
+                battle.bands[0].radio = None;
+                calm(&mut battle);
+                st.p7_radio = Some(k);
+                let spot = lead + d * 8.0;
+                let sd = Vec2::new(-d.y, d.x);
+                if let Some(q) = inf.squads.get_mut(0) {
+                    for (j, m) in q.soldiers.iter_mut().enumerate() {
+                        let p = spot + sd * (j as f32 * 1.2 - 1.2);
+                        (m.pos, m.prev, m.y, m.dest, m.cool) = (p, p, gy(p), None, 1e9);
+                        m.path.clear();
+                    }
+                }
+                (st.p7_t, st.p7) = (bt, 1);
+                println!("rustline ia: rapporti, la pattuglia di {} senza radio, una radio a {:.0} m", inf.squads[band0].soldiers.iter().filter(|m| m.alive()).count(), at.distance(lead));
+            }
+            1 => {
+                stand(&mut inf);
+                if let Some(e) = battle.bands[0].runner.clone() {
+                    let m = &inf.squads[band0].soldiers[e.man];
+                    // on him, from the other side (the buildings of that side hide him)
+                    for mut rig in &mut rigs {
+                        (rig.focus, rig.dist, rig.yaw, rig.yaw_target) = (m.pos, 24.0, std::f32::consts::PI, std::f32::consts::PI);
+                        rig.focus_y = crate::systems::infantry::ground_y(&map, m.pos);
+                    }
+                    if m.pos.distance(lead) > 10.0 {
+                        shot(&mut commands, "p7-staffetta.png");
+                        println!("rustline ia: rapporti, la staffetta (uomo {}) corre alla radio, a {:.0} m dalla sua banda, a {:.1} {:.1}; lavagna {}", e.man, m.pos.distance(lead), m.pos, m.y, battle.board.len());
+                        st.fail |= !battle.board.is_empty();
+                        (st.p7_t, st.p7) = (bt, 2);
+                    }
+                } else if bt - st.p7_t > r.timeout_s {
+                    eprintln!("rustline ia: rapporti, nessuna staffetta in {:.0} s (la banda è {:?})", r.timeout_s, battle.bands[0].state);
+                    (st.fail, st.p7_t, st.p7) = (true, bt, 2);
+                }
+            }
+            2 => {
+                stand(&mut inf);
+                if !battle.board.is_empty() || bt - st.p7_t > 60.0 {
+                    let ours = inf.squads[0].soldiers[0].pos;
+                    match battle.board.first() {
+                        Some(c) => println!("rustline ia: rapporti, il rapporto della staffetta sulla lavagna dopo {:.1} s, a {:.1} m (errore {:.0})", bt - st.p7_t, c.at.distance(ours), c.err_m),
+                        None => {
+                            eprintln!("rustline ia: rapporti, il rapporto della staffetta non è arrivato");
+                            st.fail = true;
+                        }
+                    }
+                    // the patrol with its own radio again, at ease; the other band gone
+                    if let Some(k) = st.p7_radio
+                        && let Some(q) = inf.squads.get_mut(battle.bands[k].squad)
+                    {
+                        q.soldiers.iter_mut().for_each(|m| m.hp = 0.0);
+                    }
+                    battle.bands[0].radio = inf.squads[band0].soldiers.iter().enumerate().skip(1).find(|(_, m)| m.alive()).map(|(i, _)| i);
+                    calm(&mut battle);
+                    (st.p7_t, st.p7) = (bt, 3);
+                }
+            }
+            3 => {
+                stand(&mut inf);
+                if battle.bands[0].contact.is_some_and(|c| c.seen) {
+                    println!("rustline ia: rapporti, la pattuglia con la radio (uomo {:?}) ci vede", battle.bands[0].radio);
+                    (st.p7_t, st.p7_frame, st.p7) = (bt, 0, 4);
+                } else if bt - st.p7_t > r.timeout_s {
+                    eprintln!("rustline ia: rapporti, la pattuglia non ci vede in {:.0} s", r.timeout_s);
+                    (st.fail, st.p7) = (true, 9);
+                    (st.pass, st.phase, st.exit_at) = (false, 9, now_frame + exit_after);
+                }
+            }
+            4 => {
+                stand(&mut inf);
+                // on the radio man while he lives, then on the band
+                let on = battle.bands[0].radio.and_then(|i| inf.squads[band0].soldiers.get(i)).filter(|m| m.alive()).or_else(|| inf.squads[band0].soldiers.iter().find(|m| m.alive())).map_or(lead, |m| m.pos);
+                for mut rig in &mut rigs {
+                    (rig.focus, rig.dist) = (on, 16.0);
+                    rig.focus_y = crate::systems::infantry::ground_y(&map, on);
+                }
+                let since = bt - st.p7_t;
+                // the radio man killed at the sixth second, before his report is through (`report_s`)
+                if since >= 6.0
+                    && let Some(i) = battle.bands[0].radio
+                    && inf.squads[band0].soldiers[i].alive()
+                {
+                    inf.squads[band0].soldiers[i].hp = 0.0;
+                    println!("rustline ia: rapporti, il radiofonista ucciso a {since:.1} s ({:.0} s di rapporto)", rp.report_s);
+                }
+                if since >= st.p7_frame as f32 * 0.5 {
+                    shot(&mut commands, &format!("p7-radio-f{:03}.png", st.p7_frame));
+                    if st.p7_frame % 4 == 0 {
+                        let all = crate::presentation::interface::SeenMen::default();
+                        let marks = crate::presentation::notice_view::radio_marks(&battle, &inf, seen.as_deref().unwrap_or(&all), rp.report_s);
+                        println!("rustline ia: rapporti {since:.1} s, lavagna {}, rapporti in viaggio {}, segni {marks:?}", battle.board.len(), battle.reports.len());
+                    }
+                    st.p7_frame += 1;
+                }
+                if st.p7_frame > 60 {
+                    let empty = battle.board.is_empty() && battle.reports.is_empty();
+                    println!("rustline ia: rapporti, dopo 30 s la lavagna è {}", if empty { "vuota" } else { "piena" });
+                    st.fail |= !empty;
+                    st.p7 = 9;
+                    (st.pass, st.phase, st.exit_at) = (!st.fail, 9, now_frame + exit_after);
+                }
             }
             _ => {}
         }

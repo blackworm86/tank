@@ -31,7 +31,7 @@ use serde::Deserialize;
 
 use super::{
     armour,
-    ai::{AiCfg, BandState, Contact, TargetKind, Why, FlankPoint, Noise, NoiseKind, Part, Phase, Post, SupLevel, band_morale, cores, flank_bearings, flank_score, gaze, in_view, lead_wait, leashed, look_of, notice_rate, notice_step, timed, to_world, wedge_slot},
+    ai::{AiCfg, BandState, Contact, Errand, Report, TargetKind, Via, Why, FlankPoint, Noise, NoiseKind, Part, Phase, Post, SupLevel, band_morale, cores, flank_bearings, flank_score, gaze, in_view, lead_wait, leashed, look_of, notice_rate, notice_step, timed, to_world, wedge_slot},
     infantry::{Core, FireOnly, Infantry, InfantryCfg, Pace, RoleDef, Roe, Side, claim_spot},
     orders::{self, Task},
     fog::Eye,
@@ -410,6 +410,19 @@ struct Foe {
     reach: f32,
 }
 
+/// Whether the `k`-th band, of squad `squad` and `men` men, has a radio under a commander of `level` (§8.5, P7): its
+/// own dice (the fight's are left as they were), at the level's share; the radio man its second man, its leader
+/// alone.
+fn radio_of(ai: &AiCfg, level: u8, k: usize, squad: usize, men: usize) -> Option<usize> {
+    let mut x = ((k as u64) << 32 | squad as u64).wrapping_add(0x9e37_79b9_7f4a_7c15);
+    x = (x ^ (x >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
+    x = (x ^ (x >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
+    x ^= x >> 31;
+    let roll = (x >> 40) as f32 / (1u64 << 24) as f32;
+    let share = ai.command.radio_share[usize::from(level.clamp(1, 5)) - 1];
+    (men > 0 && roll < share).then_some(usize::from(men >= 2))
+}
+
 /// A raider band's mind.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Band {
@@ -468,6 +481,13 @@ pub struct Band {
     pub housed: bool,
     /// Its sighting counter on each foe it has looked at (design/percezione-informazione.md §3.1).
     pub notice: Vec<Notice>,
+    /// Its radio man, a man's index in its squad (design/percezione-informazione.md §6.2, P7): a share of the bands by
+    /// the commander's level ([`Battle::set_level`]), every camp. Dead, the band has none.
+    pub radio: Option<usize>,
+    /// Its runner on his way to a radio, when it has none (§6.2).
+    pub runner: Option<Errand>,
+    /// It sent a runner since it was last at ease: one an alarm.
+    sent: bool,
     /// When the band last heard each kind of noise (gun, coax, engine): at most once every half second (js bandai.js
     /// `bandNoise`, `heardT`).
     heard_t: [f32; NoiseKind::SLOTS],
@@ -577,6 +597,13 @@ pub struct Battle {
     pub board: Vec<Contact>,
     /// The radio's lines, newest last (§9).
     pub radio: Vec<Radio>,
+    /// The reports on their way to the board (design/percezione-informazione.md §6.2, P7).
+    pub reports: Vec<Report>,
+    /// The Horde's commander's level, 1 to 5 (§8.5): the share of its bands with a radio. Set by the campaign from
+    /// the sector's tier; 1 elsewhere.
+    pub cmd_level: u8,
+    /// What the bands learnt this step, for the reports and the shouts: the band, the contact, whether it was at ease.
+    learnt: Vec<(usize, Contact, bool)>,
     /// Blind rounds the fire bases fired on an area (§7.2).
     pub blind_shots: u32,
     /// Rounds a manoeuvre hit the player's men with from its flank point, and when the first did (A4).
@@ -827,6 +854,9 @@ impl Battle {
             hits: 0,
             board: Vec::new(),
             radio: Vec::new(),
+            reports: Vec::new(),
+            cmd_level: 1,
+            learnt: Vec::new(),
             blind_shots: 0,
             flank_hits: 0,
             flank_hit_t: None,
@@ -889,12 +919,31 @@ impl Battle {
             homes: Vec::new(),
             housed: false,
             notice: Vec::new(),
+            radio: None,
+            runner: None,
+            sent: false,
             heard_t: [f32::NEG_INFINITY; NoiseKind::SLOTS],
             charge_said: false,
             doctrine_t: 0.0,
             think,
             rethink: vec![0.0; men],
         });
+        let k = self.bands.len() - 1;
+        self.bands[k].radio = radio_of(ai, self.cmd_level, k, squad, men);
+    }
+
+    /// The Horde's commander at `level` (1-5, §8.5): the bands already down roll their radio again by its share; the
+    /// camps keep theirs.
+    pub fn set_level(&mut self, ai: &AiCfg, inf: &Infantry, level: u8) {
+        self.cmd_level = level.clamp(1, 5);
+        for k in 0..self.bands.len() {
+            let band = &self.bands[k];
+            if band.post == Post::Camp {
+                continue;
+            }
+            let men = inf.squads.get(band.squad).map_or(0, |q| q.soldiers.len());
+            self.bands[k].radio = radio_of(ai, self.cmd_level, k, band.squad, men);
+        }
     }
 
     /// A number in [0, 1) from the fight's dice (xorshift64*).
@@ -982,10 +1031,14 @@ impl Battle {
     }
 
     /// Band `b` learns of a foe: a contact seen engages it; a noise or a glimpse makes a band at ease suspicious (and
-    /// moves a search). A retreating band does not turn back. Every contact goes on the board.
-    pub(crate) fn sense(&mut self, ai: &AiCfg, b: usize, c: Contact) {
+    /// moves a search). A retreating band does not turn back. What it learnt itself (not a shout, not an order) goes
+    /// toward the board as a report, and a band at ease shouts it (design/percezione-informazione.md §6.2, P7).
+    pub(crate) fn sense(&mut self, _ai: &AiCfg, b: usize, c: Contact) {
         let t = self.t;
         let band = &mut self.bands[b];
+        if !matches!(c.why, Why::Shout | Why::Order) {
+            self.learnt.push((b, c, band.state == BandState::Calm));
+        }
         match (band.state, c.seen) {
             (BandState::Retreating, _) | (BandState::Engaged, false) => {}
             (state, true) => {
@@ -1005,10 +1058,136 @@ impl Battle {
                 band.contact = Some(c);
             }
         }
-        match self.board.iter_mut().find(|o| o.at.distance(c.at) <= o.err_m + c.err_m + ai.board_merge_m) {
-            Some(o) => *o = c,
-            None => self.board.push(c),
+    }
+
+    /// Where band `b` is heard from and hears: its leader, else its first living man.
+    fn rep(&self, inf: &Infantry, b: usize) -> Option<Vec2> {
+        let band = &self.bands[b];
+        let q = inf.squads.get(band.squad)?;
+        q.soldiers.get(band.leader).filter(|m| m.alive()).or_else(|| q.soldiers.iter().find(|m| m.alive())).map(|m| m.pos)
+    }
+
+    /// Band `b`'s radio man, alive: his index and where he is.
+    fn radio_man(&self, inf: &Infantry, b: usize) -> Option<(usize, Vec2)> {
+        let band = self.bands.get(b)?;
+        let i = band.radio?;
+        inf.squads.get(band.squad)?.soldiers.get(i).filter(|m| m.alive()).map(|m| (i, m.pos))
+    }
+
+    /// The band with a living radio man nearest `pos`, `b` apart.
+    fn nearest_radio(&self, inf: &Infantry, b: usize, pos: Vec2) -> Option<usize> {
+        (0..self.bands.len()).filter(|&o| o != b).filter_map(|o| self.radio_man(inf, o).map(|(_, p)| (o, p.distance(pos)))).min_by(|x, y| x.1.total_cmp(&y.1)).map(|x| x.0)
+    }
+
+    /// The reports a step on (design/percezione-informazione.md §6.2, P7): what the bands learnt is shouted to the bands
+    /// within `hear_voice_m` (a band at ease, at its first contact) and goes on its way: by the band's radio, or by a
+    /// runner to the nearest one; the runners run; a radio man speaks for `report_s` (not while pinned), then the board
+    /// has it, off by the report's error. A dead radio man or runner loses it.
+    fn reports_step(&mut self, r: &Rules, inf: &mut Infantry, dt: f32) {
+        let p = &r.ai.perception;
+        let t = self.t;
+        for band in &mut self.bands {
+            if band.post == Post::Camp && band.radio.is_none() {
+                let men = inf.squads.get(band.squad).map_or(0, |q| q.soldiers.len());
+                band.radio = Some(usize::from(men >= 2));
+            }
+            if band.state == BandState::Calm {
+                band.sent = false;
+            }
         }
+        for (b, c, at_ease) in std::mem::take(&mut self.learnt) {
+            if at_ease && let Some(me) = self.rep(inf, b) {
+                // heard by the bands at ease within the voice's reach: the others know already
+                for o in 0..self.bands.len() {
+                    if o != b && self.bands[o].state == BandState::Calm && self.rep(inf, o).is_some_and(|q| q.distance(me) <= p.hear_voice_m) {
+                        self.sense(r.ai, o, Contact { seen: false, why: Why::Shout, ..c });
+                    }
+                }
+            }
+            self.open_report(r, inf, b, c);
+        }
+        // the runners
+        for b in 0..self.bands.len() {
+            let Some(mut e) = self.bands[b].runner.clone() else { continue };
+            let s = self.bands[b].squad;
+            let Some(m) = inf.squads.get(s).and_then(|q| q.soldiers.get(e.man)).filter(|m| m.alive()) else {
+                self.bands[b].runner = None;
+                continue;
+            };
+            let (pos, pinned) = (m.pos, m.sup >= r.ai.sup.pinned);
+            e.pinned_s = if pinned { e.pinned_s + dt } else { 0.0 };
+            let to = if self.radio_man(inf, e.to).is_some() { Some(e.to) } else { self.nearest_radio(inf, b, pos) };
+            let Some((to, (_, rp))) = to.and_then(|o| self.radio_man(inf, o).map(|x| (o, x))).filter(|_| e.pinned_s <= p.runner_pin_s) else {
+                self.bands[b].runner = None;
+                continue;
+            };
+            e.to = to;
+            if pos.distance(rp) <= p.touch_m {
+                self.reports.push(Report { band: to, from: b, contact: e.contact, due_t: t + p.report_s, via: Via::Runner, err_m: p.runner_err_m });
+                self.bands[b].runner = None;
+                continue;
+            }
+            // he runs on his turns to think (`think_one`), so many runners sent at once search their ways in turn (A7)
+            inf.squads[s].soldiers[e.man].hold = false;
+            self.bands[b].runner = Some(e);
+        }
+        // the radios
+        let mut k = 0;
+        while k < self.reports.len() {
+            let rp = self.reports[k];
+            let Some((i, _)) = self.radio_man(inf, rp.band) else {
+                self.reports.remove(k);
+                continue;
+            };
+            if inf.squads[self.bands[rp.band].squad].soldiers[i].sup >= r.ai.sup.pinned {
+                self.reports[k].due_t += dt;
+            }
+            if t < self.reports[k].due_t {
+                k += 1;
+                continue;
+            }
+            self.reports.remove(k);
+            let c = rp.contact;
+            let at = c.at + self.scatter(rp.err_m);
+            let c = Contact { at, err_m: c.err_m + rp.err_m, t, ..c };
+            match self.board.iter_mut().find(|o| o.at.distance(c.at) <= o.err_m + c.err_m + r.ai.board_merge_m) {
+                Some(o) => *o = c,
+                None => self.board.push(c),
+            }
+        }
+        self.board.retain(|c| t - c.t <= p.report_keep_s);
+    }
+
+    /// Band `b` tells what it learnt, `c` (§6.2): the report it is sending, or its runner's, takes the news; else its
+    /// radio man starts one; else, with three men or more and a radio somewhere, its last man (never the leader, nor a
+    /// man of a trade that moves him, nor one in a building) runs with it, once an alarm.
+    fn open_report(&mut self, r: &Rules, inf: &mut Infantry, b: usize, c: Contact) {
+        let p = &r.ai.perception;
+        if let Some(rp) = self.reports.iter_mut().find(|x| x.from == b) {
+            rp.contact = c;
+            return;
+        }
+        if let Some(e) = self.bands[b].runner.as_mut() {
+            e.contact = c;
+            return;
+        }
+        if self.radio_man(inf, b).is_some() {
+            self.reports.push(Report { band: b, from: b, contact: c, due_t: self.t + p.report_s, via: Via::Radio, err_m: p.report_err_m });
+            return;
+        }
+        let band = &self.bands[b];
+        let Some(q) = inf.squads.get(band.squad) else { return };
+        if band.sent || q.soldiers.iter().filter(|m| m.alive()).count() < 3 {
+            return;
+        }
+        let free = |i: usize, m: &crate::systems::infantry::Soldier| {
+            m.alive() && i != band.leader && m.held.is_none() && m.to_bld.is_none() && !r.roles.get(m.role).is_some_and(|d| d.own_moves)
+        };
+        let Some(man) = (0..q.soldiers.len()).rev().find(|&i| free(i, &q.soldiers[i])) else { return };
+        let Some(to) = self.nearest_radio(inf, b, q.soldiers[man].pos) else { return };
+        let band = &mut self.bands[b];
+        band.runner = Some(Errand { man, to, contact: c, pinned_s: 0.0 });
+        band.sent = true;
     }
 
     /// What a round, a shell or a fire adds to the meters of `side`'s men within `r_m` of `at`: `base`, times how near
@@ -1155,7 +1334,8 @@ impl Battle {
     fn move_band(&mut self, r: &Rules, inf: &mut Infantry, b: usize, target: Vec2) {
         let s = self.bands[b].squad;
         let leader = self.bands[b].leader;
-        let alive = |inf: &Infantry, i: usize| inf.squads[s].soldiers.get(i).is_some_and(|m| m.alive());
+        let runner = self.bands[b].runner.as_ref().map(|e| e.man);
+        let alive = |inf: &Infantry, i: usize| Some(i) != runner && inf.squads[s].soldiers.get(i).is_some_and(|m| m.alive());
         let Some(first) = (0..inf.squads[s].soldiers.len()).find(|&i| alive(inf, i)) else { return };
         let from = inf.squads[s].soldiers[if alive(inf, leader) { leader } else { first }].pos;
         let dir = (target - from).normalize_or(Vec2::Y);
@@ -1209,7 +1389,8 @@ impl Battle {
         let s = band.squad;
         let travel = matches!(band.state, BandState::Calm | BandState::Searching) && band.leaderless.is_none();
         for core in &band.cores {
-            let men: Vec<usize> = core.iter().copied().filter(|&i| inf.squads[s].soldiers[i].alive()).collect();
+            let runner = band.runner.as_ref().map(|e| e.man);
+            let men: Vec<usize> = core.iter().copied().filter(|&i| Some(i) != runner && inf.squads[s].soldiers[i].alive()).collect();
             let Some(&head) = men.iter().find(|&&i| i == band.leader).or(men.first()) else { continue };
             let hp = inf.squads[s].soldiers[head].pos;
             let behind = men.iter().filter(|&&i| i != head).map(|&i| {
@@ -1241,6 +1422,7 @@ impl Battle {
         if !self.raiders_still {
             self.think(r, inf, tank, tank_alive, dt);
         }
+        self.reports_step(r, inf, dt);
         let mut rounds = self.aim(r, inf, tank, tank_alive, dt);
         if tank_alive {
             self.coax(r, inf, tank, coax_at, dt, &mut rounds);
@@ -1387,9 +1569,6 @@ impl Battle {
                 }
             }
         }
-        let keep = r.ai.lose_s + r.ai.search_s;
-        let now = self.t;
-        self.board.retain(|c| now - c.t <= keep);
         // A7 (§10): at most `thinks` men think in one step; one whose turn came waits for the next (the men of every
         // band would otherwise think in the same steps, their first turns being 0.1 s apart within each band).
         // A7 (§10): `thinks` raiders think in a step, the ones longest overdue whichever their band, so the bands set
@@ -1614,6 +1793,18 @@ impl Battle {
         }
         for (target, rate, at) in best {
             self.look_at(r.ai, b, Some(i), target, rate, at);
+        }
+        // A runner (design/percezione-informazione.md §6.2): out of the doctrine, on his turn he sets off toward his
+        // radio man, or keeps to him (`reports_step` takes his report there).
+        if let Some(to) = self.bands[b].runner.as_ref().filter(|e| e.man == i).map(|e| e.to) {
+            if let Some((_, rp)) = self.radio_man(inf, to)
+                && inf.squads[s].soldiers[i].dest.is_none_or(|d| d.distance(rp) > 2.0)
+            {
+                let Infantry { squads, nav, .. } = &mut *inf;
+                squads[s].soldiers[i].hold = false;
+                squads[s].soldiers[i].go_to(nav, r.pc, rp);
+            }
+            return;
         }
         // In a building, or on his way to its door, garrison.rs moves him (js tactics.js `raiderRole`).
         if inf.squads[s].soldiers[i].held.is_some() || inf.squads[s].soldiers[i].to_bld.is_some() {
