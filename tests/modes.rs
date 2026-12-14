@@ -1,4 +1,4 @@
-//! The perception's rules (design/percezione-informazione.md P1-P7) in each of the game's three modes, the director
+//! The perception's rules (design/percezione-informazione.md P1-P9) in each of the game's three modes, the director
 //! 2026-12-14: «serve che tutte le modifiche si applichino al gioco, alla modalità sandbox e alla modalità test mappe».
 //! Each mode's world is made as that mode makes it: a sector of the game on the procedural maps, the sandbox on its
 //! own map with its range put down by its own system (F5 pressed), a stage of modules (`--moduli`). On each the same
@@ -6,7 +6,7 @@
 //! of the map's bushes is hidden from an eye that sees him in the open (P4), and the eye over our squad shows that
 //! counter with its arc toward the watcher, while nothing of the unseen band is drawn (P5); and in a fight of its own no
 //! band knows what it never learnt: every contact has its origin (P6); and what a band sees reaches the Horde's board
-//! only by a report, `report_s` later (P7).
+//! only by a report, `report_s` later (P7); a band picks the target it can beat (P9).
 
 use std::path::PathBuf;
 
@@ -365,32 +365,82 @@ fn reports(w: &mut World) {
     println!("rapporto: visto a {seen:.2} s, sulla lavagna a {got:.2} s, a {:.1} m", c.at.distance(target));
 }
 
-#[test]
-fn the_game_s_sectors_apply_the_cones_the_counter_the_bushes_the_eye_what_the_bands_know_and_their_reports() {
-    let mut w = game();
-    bushes_hide(&mut w);
-    let mut w = game();
-    cones_and_counter(&mut w);
-    let mut w = game();
-    origins(&mut w);
-    let mut w = game();
-    reports(&mut w);
+/// P9 in this mode: the probed band, all rifles, fighting on the mode's own ground, has seen our squad 12 m off and the
+/// tank 8 m off: its target is the squad (it cannot beat the hull); with a rocket among them, the tank.
+fn focus(w: &mut World) {
+    let r = rules(&w.cfg);
+    let s = w.b.bands[w.band].squad;
+    let ours = w.inf.squads.iter().position(|q| q.side == Side::Player).expect("a squad of ours");
+    let (at, dir) = open_spot(w);
+    let top = w.inf.nav.cell_at(at).map_or(0.0, |c| w.inf.nav.top_at(c));
+    let role = |id: &str| w.cfg.role.iter().position(|d| d.id == id).expect("the role");
+    let (rifle, rpg) = (role("r_rifle"), role("r_rpg"));
+    // the probe alone: the other raiders out, our squads holding their fire
+    for (k, q) in w.inf.squads.iter_mut().enumerate() {
+        if q.side == Side::Raider && k != s {
+            q.soldiers.iter_mut().for_each(|m| m.hp = 0.0);
+        }
+        if q.side == Side::Player {
+            q.posture = Posture::Hold;
+        }
+    }
+    for (want, rocket) in [(TargetId::Squad(ours), false), (TargetId::Tank, true)] {
+        for (i, m) in w.inf.squads[s].soldiers.iter_mut().enumerate() {
+            (m.pos, m.y, m.role, m.cool) = (at + Vec2::new(i as f32 * 0.4, 0.0), top, if rocket && i == 1 { rpg } else { rifle }, 1e9);
+            m.path.clear();
+        }
+        stand_ours(&mut w.inf, ours, at + dir * 12.0);
+        w.tank.pos = at - dir * 8.0;
+        let t = w.b.t;
+        let band = &mut w.b.bands[w.band];
+        band.notice.retain(|n| !matches!(n.target, TargetId::Tank | TargetId::Squad(_)));
+        for target in [TargetId::Squad(ours), TargetId::Tank] {
+            band.notice.push(rustline::systems::combat::Notice { target, m: 100.0, rate: 0.0, rate_t: t, from: None, at });
+        }
+        (band.state, band.since) = (rustline::systems::ai::BandState::Engaged, t);
+        band.contact = Some(rustline::systems::ai::Contact { at: at + dir * 12.0, err_m: 0.0, t, seen: true, why: Why::Seen });
+        for _ in 0..60 {
+            let t = w.b.t;
+            for n in &mut w.b.bands[w.band].notice {
+                (n.m, n.rate_t) = (100.0, t);
+            }
+            w.b.step(&r, &mut w.inf, &w.tank, None, DT);
+        }
+        let band = &w.b.bands[w.band];
+        assert_eq!(band.focus, Some(want), "rocket {rocket}: the band's target ({:?}, {:?})", band.state, band.contact);
+    }
 }
 
 #[test]
-fn the_sandbox_applies_the_cones_the_counter_the_bushes_the_eye_what_the_bands_know_and_their_reports() {
-    let mut w = sandbox();
+fn the_game_s_sectors_apply_the_cones_the_counter_the_bushes_the_eye_what_the_bands_know_their_reports_and_targets() {
+    let mut w = game();
     bushes_hide(&mut w);
-    let mut w = sandbox();
+    let mut w = game();
     cones_and_counter(&mut w);
-    let mut w = sandbox();
+    let mut w = game();
     origins(&mut w);
-    let mut w = sandbox();
+    let mut w = game();
     reports(&mut w);
+    let mut w = game();
+    focus(&mut w);
 }
 
 #[test]
-fn the_module_stages_apply_the_cones_the_counter_the_bushes_the_eye_what_the_bands_know_and_their_reports() {
+fn the_sandbox_applies_the_cones_the_counter_the_bushes_the_eye_what_the_bands_know_their_reports_and_targets() {
+    let mut w = sandbox();
+    bushes_hide(&mut w);
+    let mut w = sandbox();
+    cones_and_counter(&mut w);
+    let mut w = sandbox();
+    origins(&mut w);
+    let mut w = sandbox();
+    reports(&mut w);
+    let mut w = sandbox();
+    focus(&mut w);
+}
+
+#[test]
+fn the_module_stages_apply_the_cones_the_counter_the_bushes_the_eye_what_the_bands_know_their_reports_and_targets() {
     let mut w = modules();
     bushes_hide(&mut w);
     let mut w = modules();
@@ -399,4 +449,6 @@ fn the_module_stages_apply_the_cones_the_counter_the_bushes_the_eye_what_the_ban
     origins(&mut w);
     let mut w = modules();
     reports(&mut w);
+    let mut w = modules();
+    focus(&mut w);
 }

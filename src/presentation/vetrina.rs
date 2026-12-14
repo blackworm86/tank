@@ -85,9 +85,67 @@ pub fn vetrina_mouse(
     }
 }
 
-/// The development text hidden, after `interface::screen_keys` shows it in every proof run.
+/// The most open level ground of the map for a staged scene, and the way it faces: the most of 63 points round it
+/// open, dry, level and on the ground (not a roof), with the fewest buildings or rises in the strip toward the camera,
+/// which looks along that way. `None` when no spot has 34 such points.
+pub fn open_spot(
+    map: &VoxelMap,
+    inf: &Infantry,
+    pathing: &crate::systems::pathing::PathCfg,
+) -> Option<(Vec2, Vec2)> {
+    // open, dry, no building, no bush
+    let ok = |p: Vec2| {
+        inf.nav.cell_at(p).is_some_and(|c| {
+            inf.nav.standable(c, pathing) && inf.nav.bld_at(c) == 0 && inf.nav.veil_at(c) == 0.0
+        }) && map.ground_at(p.x, p.y).is_some_and(|g| g.water_m < 0.2)
+    };
+    // the top of a cell and whether it is the ground (not a roof, a wall, a heap)
+    let top = |p: Vec2| inf.nav.cell_at(p).map_or(99.0, |c| inf.nav.top_at(c));
+    let earth = |p: Vec2| {
+        inf.nav.cell_at(p).is_some_and(|c| {
+            inf.nav.made[inf.nav.idx_of(c)] == crate::systems::pathing::TOP_GROUND
+                && inf.nav.bld_at(c) == 0
+        })
+    };
+    let score = |at: Vec2, d: Vec2| {
+        let side = Vec2::new(-d.y, d.x);
+        let h = top(at);
+        let bad = (-4..=4)
+            .flat_map(|x| {
+                (-8..=1).map(move |z| at + side * (x as f32 * 4.0) + d * (z as f32 * 4.0))
+            })
+            .filter(|&p| !earth(p) || top(p) > h + 2.5)
+            .count() as i32;
+        let good = (-3..=3)
+            .flat_map(|x| {
+                (-3..=5).map(move |z| at + side * (x as f32 * 6.0) + d * (z as f32 * 5.0))
+            })
+            .filter(|&p| ok(p) && earth(p) && (top(p) - h).abs() < 1.2)
+            .count() as i32;
+        (good * 2 - bad * 6, good)
+    };
+    let side_m = map.side_m();
+    (0..(side_m / 8.0) as i32)
+        .flat_map(|i| {
+            (0..(side_m / 8.0) as i32)
+                .map(move |j| Vec2::new(i as f32 * 8.0 + 4.0, j as f32 * 8.0 + 4.0))
+        })
+        .flat_map(|at| {
+            (0..8).map(move |k| (at, Vec2::from_angle(k as f32 * std::f32::consts::FRAC_PI_4)))
+        })
+        .map(|(at, d)| (score(at, d), at, d))
+        .max_by_key(|x| x.0.0)
+        .filter(|x| x.0.1 >= 34)
+        .map(|((n, g), at, d)| {
+            println!("rustline: il posto aperto con {g} punti buoni su 63, punteggio {n}");
+            (at, d)
+        })
+}
+
+/// The development text hidden, after `interface::screen_keys` shows it in every proof run: in the showcase and in
+/// P9's proof ([`super::focus_run`]).
 pub fn vetrina_hide(mut overlay: Query<&mut Visibility, With<crate::presentation::OverlayText>>) {
-    if on() {
+    if on() || super::focus_run::on() {
         for mut v in &mut overlay {
             *v = Visibility::Hidden;
         }
@@ -158,58 +216,7 @@ pub fn drive_vetrina(
         if now < cfg.ai_run.start_s {
             return;
         }
-        // open level dry ground before the tank: our squads there, the bands 16 m on
-        let ok = |p: Vec2| {
-            inf.nav.cell_at(p).is_some_and(|c| {
-                inf.nav.standable(c, &cfg.pathing)
-                    && inf.nav.bld_at(c) == 0
-                    && inf.nav.veil_at(c) == 0.0
-            }) && map.ground_at(p.x, p.y).is_some_and(|g| g.water_m < 0.2)
-        };
-        // the best spot of the map: the most of its 42 points open and level, with the fewest buildings or rises
-        // between the camera, behind the tank, and the bands
-        // the top of a cell and whether it is the ground (not a roof, a wall, a heap)
-        let top = |p: Vec2| inf.nav.cell_at(p).map_or(99.0, |c| inf.nav.top_at(c));
-        let earth = |p: Vec2| {
-            inf.nav.cell_at(p).is_some_and(|c| {
-                inf.nav.made[inf.nav.idx_of(c)] == crate::systems::pathing::TOP_GROUND
-                    && inf.nav.bld_at(c) == 0
-            })
-        };
-        let score = |at: Vec2, d: Vec2| {
-            let side = Vec2::new(-d.y, d.x);
-            let h = top(at);
-            let bad = (-4..=4)
-                .flat_map(|x| {
-                    (-8..=1).map(move |z| at + side * (x as f32 * 4.0) + d * (z as f32 * 4.0))
-                })
-                .filter(|&p| !earth(p) || top(p) > h + 2.5)
-                .count() as i32;
-            let good = (-3..=3)
-                .flat_map(|x| {
-                    (-3..=5).map(move |z| at + side * (x as f32 * 6.0) + d * (z as f32 * 5.0))
-                })
-                .filter(|&p| ok(p) && earth(p) && (top(p) - h).abs() < 1.2)
-                .count() as i32;
-            (good * 2 - bad * 6, good)
-        };
-        let side_m = map.side_m();
-        let found = (0..(side_m / 8.0) as i32)
-            .flat_map(|i| {
-                (0..(side_m / 8.0) as i32)
-                    .map(move |j| Vec2::new(i as f32 * 8.0 + 4.0, j as f32 * 8.0 + 4.0))
-            })
-            .flat_map(|at| {
-                (0..8).map(move |k| (at, Vec2::from_angle(k as f32 * std::f32::consts::FRAC_PI_4)))
-            })
-            .map(|(at, d)| (score(at, d), at, d))
-            .max_by_key(|x| x.0.0)
-            .inspect(|x| println!("rustline vetrina: il posto migliore {:?} a {:?}", x.0, x.1))
-            .filter(|x| x.0.1 >= 34)
-            .map(|((n, g), at, d)| {
-                println!("rustline vetrina: posto con {g} punti buoni su 63, punteggio {n}");
-                (at, d)
-            });
+        let found = open_spot(&map, &inf, &cfg.pathing);
         let Some((at, fwd)) = found else {
             eprintln!("rustline vetrina: nessun posto piano e libero");
             exit.write(AppExit::from_code(1));

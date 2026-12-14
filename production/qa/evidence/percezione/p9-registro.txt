@@ -1,0 +1,6 @@
+rustline: il posto aperto con 41 punti buoni su 63, punteggio 82
+rustline ia: bersaglio, la banda a 12 m da A e a 13-15 m da C, il carro a 64 m
+rustline ia: bersaglio, la banda sceglie C dopo 0.0 s
+rustline ia: bersaglio, A (copertura, in moto, distanza) [(0, false, 12.1), (0, false, 13.4), (0, false, 12.9)], C [(0, true, 13.8), (0, true, 13.3), (2, true, 14.6)]
+rustline ia: bersaglio, p9.png
+rustline ia: bersaglio, 3 s di fuoco: bersaglio sempre C true, soppressione massima A 0, C 22: giusto

@@ -973,3 +973,30 @@ Cose uscite fuori dall'elenco dei passi, annotate e non fatte (regola del §12).
   edificio copre la strada. La pattuglia, di qualità 1, nel frattempo carica la squadra.
 - Toccati fuori dall'elenco del §12: `campaign/sector.rs` (il livello), `tests/ai.rs` (il test della lavagna dà la
   radio alla banda), `tests/legibility.rs` (i segni della radio), `tests/modes.rs`.
+
+**P9 (2026-12-14)**
+
+- Il punteggio (`band_focus`, `combat.rs`): per ogni nostra squadra vista (M = 100) la distanza del suo uomo più vicino,
+  per `ai_tgt_open_k` (0,7) se più di metà degli uomini è allo scoperto e in movimento, per `ai_tgt_alone_k` (0,8,
+  nuovo) se tutti sono fuori dalla portata radio del carro; il carro, se visto, alla sua distanza per `ai_tgt_hull_k`
+  (4) se la banda non ha un ruolo di `ai_tgt_hull_roles` (nuovo: `r_rpg`, `r_bomber`). Vince il punteggio più basso.
+- «Vicino al suo compito»: per un campo o un'imboscata la distanza si misura dal posto, per le altre bande dal loro
+  centro. Il compito vero arriva con il comandante (P10), che potrà dare il suo punto.
+- Il bersaglio si sceglie a ogni pensiero della dottrina e si cancella quando la banda esce da *Ingaggio*, insieme al
+  piano. La dottrina fissa e aggira la squadra bersaglio; senza un bersaglio squadra resta la regola di prima.
+- `aim`: un predone spara all'uomo più vicino della squadra bersaglio, o al carro, se è a tiro e lo vede; altrimenti a
+  ciò che vede. Nella prima prova un predone dietro lo spigolo di un edificio non vedeva C e ha sparato su A: è la
+  terza regola.
+- Da giudicare giocando (P12): una squadra che si ferma sotto il fuoco perde lo «scoperto e in movimento» al pensiero
+  dopo, e la banda può passare all'altra squadra, se è più vicina. Così anche quando non la vede più: il contatore resta
+  a 100 per `ai_notice_hold_s` e poi cala.
+- Prova per modo: `focus` in `tests/modes.rs`. Nel gioco, nella sandbox e nelle tappe a moduli una banda di fucili
+  sceglie la nostra squadra e non il carro, e con un lanciarazzi sceglie il carro.
+- Prova `--ai` con `RUSTLINE_AI_P9=1` (e `RUSTLINE_FOG=0`, perché la banda si veda nella foto): una banda di quattro
+  fucili ferma, la squadra A ferma a 12-13 m, la squadra C che cammina allo scoperto a 13-15 m dall'altra parte. La
+  banda sceglie C al primo pensiero e lo tiene per i 3 s filmati; soppressione massima A 0, C 22: `p9.png`, il registro
+  in `p9-registro.txt`. Nella foto le traccianti arancioni cadono attorno a C, nessuna su A; due dei quattro predoni
+  restano dietro l'edificio. Nella scena gli sguardi della banda su A e C sono tenuti freschi, perché la prova riguarda la
+  scelta e non la vista.
+- Toccati fuori dall'elenco del §12: `presentation/focus_run.rs` (nuovo, la corsa di prova), `presentation/vetrina.rs`
+  (la ricerca del posto aperto, ora comune), `presentation/mod.rs`, `presentation/ai_view.rs`, `tests/modes.rs`.

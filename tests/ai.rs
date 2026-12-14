@@ -786,3 +786,127 @@ fn a_raider_does_not_fire_on_a_man_his_band_has_not_noticed() {
     // Act + Assert: on recon but firing, he is seen at once and fired on.
     assert!(raider_fires(true, true, 1.5), "a man on recon who fires is fired on");
 }
+
+// ---- Step P9 of design/percezione-informazione.md (§12; design/enemy-ai.md §4.3): the band's target ----
+
+/// Our squads at `ours` (three men each, standing, holding their fire), the raider band of three of `roles` at
+/// [`BAND`], the tank at `tank_at`; the band has seen each of ours and the tank (its counters at 100) and fights.
+fn focus_world(cfg: &GameConfig, ours: &[Vec2], roles: [&str; 3], tank_at: Vec2) -> (Infantry, Battle, Tank) {
+    let hp = cfg.infantry.hp;
+    let man = |p: Vec2, role: usize| {
+        let mut m = Soldier::new(role, p, 1.0, 0.0, hp);
+        m.cool = 1e9;
+        m
+    };
+    let role = |id: &str| cfg.role.iter().position(|r| r.id == id).expect("the role");
+    let mut squads: Vec<Squad> = ours.iter().map(|&c| Squad::new(Side::Player, (0..3).map(|k| man(c + Vec2::new(k as f32 - 1.0, 0.0), 0)).collect())).collect();
+    squads.push(Squad::new(Side::Raider, BAND.iter().zip(roles).map(|(&p, id)| man(p, role(id))).collect()));
+    let band_squad = squads.len() - 1;
+    let inf = Infantry { squads, nav: NavGrid::flat(200, 1.0), selected: None, links: Default::default() };
+    let mut b = Battle::new(&cfg.combat, 7);
+    b.add_band(&cfg.ai, band_squad, 3, 3, vec![BAND[0]]);
+    let mut tank = Tank::spawn(&cfg.tank, &Flat, 200.0).expect("the tank on flat ground");
+    tank.pos = tank_at;
+    let band = &mut b.bands[0];
+    for s in 0..ours.len() {
+        band.notice.push(Notice { target: TargetId::Squad(s), m: 100.0, rate: 0.0, rate_t: 0.0, from: None, at: ours[s] });
+    }
+    band.notice.push(Notice { target: TargetId::Tank, m: 100.0, rate: 0.0, rate_t: 0.0, from: None, at: tank_at });
+    band.state = BandState::Engaged;
+    band.contact = Some(Contact { at: ours[0], err_m: 0.0, t: 0.0, seen: true, why: rustline::systems::ai::Why::Seen });
+    (inf, b, tank)
+}
+
+/// The counters kept full while the test runs (they hold `notice_hold_s`, then empty, design §3).
+fn keep_seen(b: &mut Battle) {
+    let t = b.t;
+    for n in &mut b.bands[0].notice {
+        (n.m, n.rate_t) = (100.0, t);
+    }
+}
+
+#[test]
+fn a_band_without_rockets_does_not_pick_the_tank() {
+    // Arrange: the tank 15 m before the band, our squad 25 m
+    let cfg = shipped_config();
+    let r = rules(&cfg);
+    let (squad_at, tank_at) = (BAND[0] + Vec2::new(0.0, 25.0), BAND[0] + Vec2::new(8.0, 13.0));
+    for (roles, want) in [(["r_rifle", "r_rifle", "r_mg"], TargetId::Squad(0)), (["r_rifle", "r_rpg", "r_rifle"], TargetId::Tank)] {
+        let (mut inf, mut b, tank) = focus_world(&cfg, &[squad_at], roles, tank_at);
+        // Act: a few of the doctrine's thoughts
+        for _ in 0..60 {
+            keep_seen(&mut b);
+            b.step(&r, &mut inf, &tank, None, DT);
+        }
+        // Assert
+        assert_eq!(b.bands[0].focus, Some(want), "the band of {roles:?}: what it can beat");
+    }
+}
+
+#[test]
+fn the_band_fires_on_the_squad_in_the_open_before_the_nearer_one_in_cover() {
+    // Arrange: squad 0 still in heavy cover 12 m north of the band, squad 1 on the move in the open 16 m south (within
+    // the rifles' reach)
+    let cfg = shipped_config();
+    let r = rules(&cfg);
+    let (a, c) = (BAND[0] + Vec2::new(0.0, 12.0), BAND[0] - Vec2::new(0.0, 16.0));
+    let (mut inf, mut b, tank) = focus_world(&cfg, &[a, c], ["r_rifle", "r_rifle", "r_rifle"], AWAY);
+    b.bands[0].notice.retain(|n| n.target != TargetId::Tank);
+    for m in &mut inf.squads[2].soldiers {
+        m.cool = 0.0;
+    }
+    // Act: 3 s of the fight, squad 0 in its cover, squad 1 walking on the spot in the open
+    for _ in 0..180 {
+        keep_seen(&mut b);
+        for m in &mut inf.squads[0].soldiers {
+            m.cover = 2;
+        }
+        for m in &mut inf.squads[1].soldiers {
+            m.cover = 0;
+            m.path = vec![m.pos + Vec2::new(3.0, 0.0)].into();
+        }
+        b.step(&r, &mut inf, &tank, None, DT);
+    }
+    // Assert: the band's target the squad in the open; its rounds went there, none toward the nearer one
+    assert_eq!(b.bands[0].focus, Some(TargetId::Squad(1)), "exposed and moving beats nearer in cover");
+    let sup = |s: usize| inf.squads[s].soldiers.iter().map(|m| m.sup).sum::<f32>();
+    assert!(sup(1) > 0.0, "squad 1 under fire");
+    assert_eq!(sup(0), 0.0, "squad 0 untouched");
+}
+
+#[test]
+fn a_man_who_cannot_see_the_focus_fires_on_what_he_sees() {
+    // Arrange: as above, and a wall between the band's first man and squad 1 (the focus)
+    let cfg = shipped_config();
+    let r = rules(&cfg);
+    let (a, c) = (BAND[0] + Vec2::new(0.0, 12.0), BAND[0] - Vec2::new(0.0, 16.0));
+    let (mut inf, mut b, tank) = focus_world(&cfg, &[a, c], ["r_rifle", "r_rifle", "r_rifle"], AWAY);
+    b.bands[0].notice.retain(|n| n.target != TargetId::Tank);
+    // the band's men 2 m apart, the first one a wall of 4 m south of him
+    for (k, m) in inf.squads[2].soldiers.iter_mut().enumerate() {
+        m.pos = BAND[0] + Vec2::new(k as f32 * 4.0 - 4.0, 0.0);
+        m.cool = 0.0;
+    }
+    let first = inf.squads[2].soldiers[0].pos;
+    inf.nav.stamp(first - Vec2::new(0.0, 2.5), Vec2::new(3.0, 1.0), 0.0, 4.0, 2);
+    // Act
+    let mut by_first = Vec::new();
+    for _ in 0..180 {
+        keep_seen(&mut b);
+        for m in &mut inf.squads[0].soldiers {
+            m.cover = 2;
+        }
+        for m in &mut inf.squads[1].soldiers {
+            m.cover = 0;
+            m.path = vec![m.pos + Vec2::new(3.0, 0.0)].into();
+        }
+        b.step(&r, &mut inf, &tank, None, DT);
+        by_first.extend(b.tracers.iter().filter(|t| t.by == (2, 0) && t.age == 0.0).map(|t| (t.from.xz(), t.to.xz())));
+    }
+    // Assert: the focus squad 1; the first man, blind to it, fired on squad 0, which he sees
+    assert_eq!(b.bands[0].focus, Some(TargetId::Squad(1)));
+    assert!(!by_first.is_empty(), "the first man fired");
+    assert!(by_first.iter().all(|&(f, t)| passes((f, t), a) < 3.0), "at squad 0, the one he sees: {by_first:?}");
+    let sup = |s: usize| inf.squads[s].soldiers.iter().map(|m| m.sup).sum::<f32>();
+    assert!(sup(1) > 0.0, "the others fired on the focus");
+}

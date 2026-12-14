@@ -521,6 +521,17 @@ max = 1
 step = 0.05
 desc = "and a man moving in the open this x sooner"
 
+["rules.ai.ai_tgt_alone_k"]
+type = "float"
+min = 0.3
+max = 1
+step = 0.05
+desc = "P9: and a squad out of the tank's radio range this x sooner (section 4.3, the target alone)"
+
+["rules.ai.ai_tgt_hull_roles"]
+type = "list"
+desc = "P9: the trades that can beat a hull: a band with none of them does not pick the tank"
+
 ["rules.ai.ai_veh_sight"]
 type = "int"
 min = 10
