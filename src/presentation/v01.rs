@@ -49,6 +49,10 @@ pub struct Slots {
     pub radio: Radio,
     /// The minimap's panel.
     pub minimap: Minimap,
+    /// The big map's panel (MAP_EXPANDED): its tab (▲) on its bottom-right corner closes it.
+    pub bigmap: Minimap,
+    /// The soldier's detail card, opened by the mouse over his card.
+    pub detail: Detail,
     /// The squads' row of cards.
     pub cards: Cards,
     /// The order menu.
@@ -235,6 +239,22 @@ pub struct Minimap {
     pub inner: PxBox,
 }
 
+/// The soldier's detail card as drawn (SQUAD_Soldier_Detail): the template `DETAIL` in the squad's colour and the
+/// portrait over it, from the card's corner; the black box on its right is still the director's to fill (their
+/// answer R4: probably the name and the special abilities).
+#[derive(Deserialize, Clone, Debug, Default, PartialEq)]
+pub struct Detail {
+    /// Width.
+    pub w: f32,
+    /// Height.
+    pub h: f32,
+    /// The portrait's box.
+    pub portrait: PxBox,
+    /// The black box.
+    #[serde(rename = "box")]
+    pub frame: PxBox,
+}
+
 /// The workshop's button (the scrap; its gear still to draw) and the game menu's wrench, as drawn.
 #[derive(Deserialize, Clone, Debug, Default, PartialEq)]
 pub struct Workshop {
@@ -275,7 +295,7 @@ pub fn layout() -> &'static V01Layout {
 
 /// The pictures besides the pieces: the cursors, the animated cursors and the Horde's signs (frame strips), the role
 /// symbols.
-pub const SPRITES: [&str; 23] = [
+pub const SPRITES: [&str; 25] = [
     "ORDER_TOP",
     "ORDER_BAND",
     "ORDER_ROW",
@@ -283,6 +303,8 @@ pub const SPRITES: [&str; 23] = [
     "CARD",
     "PIP",
     "PORTRAIT_TEST",
+    "DETAIL",
+    "PORTRAIT_DETAIL_TEST",
     "HEALTH_BAR",
     "UNIT_SYMBOLS",
     "Cursor_Idle",

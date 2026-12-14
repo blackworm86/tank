@@ -1,4 +1,4 @@
-//! The showcase (`--ai` with `RUSTLINE_AI_VETRINA=1`): three frames at 1280x720 with as many of the game's real signs
+//! The showcase (`--ai` with `RUSTLINE_AI_VETRINA=1`): six frames at 1280x720 with as many of the game's real signs
 //! on the map as fit together, for the director's redrawing of the interface in pixel art (design/icone-mappa.md, its
 //! sections A-F). No development sign (F3, the dev text): only what a player sees.
 //!
@@ -6,6 +6,9 @@
 //!   and the radio's marks;
 //! - `vetrina-3.png`, the same pause with the order menu open on our squad, its second row chosen (the director's
 //!   interface v01, design/interfaccia-v01.md);
+//! - `vetrina-4.png`, the pointer over our squad's second card, its detail card open;
+//! - `vetrina-5.png`, the pointer on the map where a right click would send the squad into a building: the Load cursor;
+//! - `vetrina-6.png`, the big map in the director's frame, the game paused;
 //! - `vetrina-1.png`, the tactical pause: the squad picked (its rings, diamonds, paths, queued stops, its order's mark
 //!   and the sector it watches), the arrow being dragged, the click's pulse, the radio's circle, the cover shields, the
 //!   roles' icons, the health bars, a shaken man's «!», the eye with its bar on one of ours and the arc to who notices
@@ -55,9 +58,10 @@ pub fn on() -> bool {
     std::env::var_os("RUSTLINE_AI_VETRINA").is_some()
 }
 
-/// Where the showcase puts the game's own pointer, a point of the world (the screen's mouse is not ours to move).
+/// Where the showcase puts the game's own pointer (the screen's mouse is not ours to move): a point of the world, or a
+/// point of the 1280 x 720 canvas, which wins (over the cards of the interface v01).
 #[derive(Resource, Default)]
-pub struct VetrinaMouse(pub Option<Vec3>);
+pub struct VetrinaMouse(pub Option<Vec3>, pub Option<Vec2>);
 
 /// Where the showcase is.
 #[derive(Default)]
@@ -79,6 +83,10 @@ pub fn vetrina_mouse(
     mut paint: ResMut<Paint>,
     cams: Query<(&Camera, &GlobalTransform), With<Camera3d>>,
 ) {
+    if let Some(s) = want.1 {
+        paint.mouse = s;
+        return;
+    }
     let (Some(p), Ok((cam, gt))) = (want.0, cams.single()) else {
         return;
     };
@@ -189,7 +197,7 @@ pub fn drive_vetrina(
     mut commands: Commands,
     mut exit: MessageWriter<AppExit>,
     mut st: Local<VetrinaRun>,
-    mut menu: ResMut<crate::presentation::ordermenu::OrderMenu>,
+    (mut menu, mut screen): (ResMut<crate::presentation::ordermenu::OrderMenu>, ResMut<crate::presentation::interface::Screen>),
 ) {
     if !on() || st.step == 9 {
         return;
@@ -552,7 +560,44 @@ pub fn drive_vetrina(
                 (st.t, st.step) = (now, 4);
             }
         }
-        4 if now - st.t > 1.0 => {
+        // the fourth: the menu shut, the pointer over our squad's second card, its detail card open (answer R20)
+        4 => {
+            menu.open = None;
+            menu.want = None;
+            let cv = &crate::presentation::v01::layout().slots.cards;
+            let k = inf.number(ours0);
+            if let Some((_, cx)) = cv.slot(k - 1, 1) {
+                mouse.1 = Some(Vec2::new(cx + cv.card_w / 2.0, cv.y + cv.h / 2.0));
+            }
+            if now - st.t > 1.0 {
+                shot(&mut commands, "vetrina-4.png");
+                (st.t, st.step) = (now, 5);
+            }
+        }
+        // the fifth: the pointer back on the map, a right click there would send the squad into a building: the
+        // director's Load cursor
+        5 => {
+            mouse.1 = None;
+            let cur = at + fwd * 9.0 + side * 9.0;
+            controls.mouse = Some(Vec3::new(cur.x, gy(cur), cur.y));
+            mouse.0 = controls.mouse;
+            view.aim = Some(crate::systems::orders::Command::Garrison(0, None));
+            if now - st.t > 1.0 {
+                shot(&mut commands, "vetrina-5.png");
+                (st.t, st.step) = (now, 6);
+            }
+        }
+        // the sixth: the big map in the director's frame (MAP_EXPANDED), the game paused
+        6 => {
+            view.aim = None;
+            *screen = crate::presentation::interface::Screen::SectorMap;
+            if now - st.t > 1.0 {
+                shot(&mut commands, "vetrina-6.png");
+                (st.t, st.step) = (now, 7);
+            }
+        }
+        7 if now - st.t > 1.0 => {
+            *screen = crate::presentation::interface::Screen::Play;
             println!(
                 "rustline vetrina: fatta, l'uscita a {:.0} m dalla scena",
                 mission.exit.distance(at)

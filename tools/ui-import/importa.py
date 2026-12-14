@@ -459,6 +459,26 @@ def v01_slots(face, layout):
         xs, ys = [q[0] for q in pts], [q[1] for q in pts]
         return at(name, [0, 0, img.width, bottom + 1]), at(name, [min(xs), min(ys), max(xs) - min(xs) + 1, max(ys) - min(ys) + 1])
 
+    def panel_and_corner_tab(name):
+        """A white-framed panel whose tab sits on its bottom-right corner, inside it (the big map's ▲): the panel the
+        whole piece; the tab from the highest row of the corner with a white run of 16 or more that does not reach the
+        right edge, down to the corner, from the leftmost white of its rows above the frame's foot."""
+        img = crop(name)
+        px = img.load()
+        w, h = img.size
+        white = lambda x, y: px[x, y][3] == 255 and px[x, y][:3] == (255, 255, 255)
+        top = None
+        for y in range(h - 40, h):
+            run = best = 0
+            for x in range(w - 40, w - 1):
+                run = run + 1 if white(x, y) else 0
+                best = max(best, run)
+            if best >= 16 and not white(w - 1, y):
+                top = y
+                break
+        left = min(next(x for x in range(w - 40, w) if white(x, y)) for y in range(top, h - 4))
+        return at(name, [0, 0, w, h]), at(name, [left, top, w - left, h - top])
+
     def line_tops(name):
         img = crop(name)
         a = img.getchannel("A").load()
@@ -481,7 +501,11 @@ def v01_slots(face, layout):
     mini, mini_tab = panel_and_tab("MAP_MINI")
     mm = crop("MAP_MINI").crop((0, 0, mini[2], mini[3]))
     slots["minimap"] = {"panel": mini, "tab": mini_tab, "inner": at("MAP_MINI", _ink_box(mm, 0, mm.width, (0, 0, 0)))}
+    big, big_tab = panel_and_corner_tab("MAP_EXPANDED")
+    bm = crop("MAP_EXPANDED").crop((0, 0, big[2], big[3]))
+    slots["bigmap"] = {"panel": big, "tab": big_tab, "inner": at("MAP_EXPANDED", _ink_box(bm, 0, bm.width, (0, 0, 0)))}
     slots["cards"] = v01_cards(crop("SQUADS"), layout["SQUADS"])
+    slots["detail"] = v01_detail(crop("SQUAD_Soldier_Detail"))
     slots["order_menu"] = v01_order_menu(crop("ORDER_MENU"), crop("ORDER_MENU_TEXT"), layout)
     # the workshop's button (the scrap, its gear still to draw) and the game menu's wrench
     shop, shop_text = crop("WORKSHOP_BUTTON"), crop("WORKSHOP_TEXT")
@@ -491,8 +515,44 @@ def v01_slots(face, layout):
 
 
 SQUAD_BLUE = (46, 123, 255)
+SQUAD_PINK = (255, 63, 208)
 YELLOW = (255, 242, 61)
 GREEN = (77, 255, 61)
+
+
+def v01_detail(card):
+    """The soldier's detail card (the director's SQUAD_Soldier_Detail, drawn in squad D's pink): cut into a template
+    (the squad colour white, for tinting; under the portrait black) and the test portrait without the pink round it;
+    returns its size, the portrait's box and the black box's, in the card's pixels."""
+    cp = card.load()
+    w, h = card.size
+    # the portrait: the opaque pixels of the left half that are neither the squad's colour nor the black box's black
+    pts = [(x, y) for y in range(h) for x in range(w // 2) if cp[x, y][3] == 255 and cp[x, y][:3] not in (SQUAD_PINK, (0, 0, 0))]
+    xs, ys = [q[0] for q in pts], [q[1] for q in pts]
+    portrait = [min(xs), min(ys), max(xs) - min(xs) + 1, max(ys) - min(ys) + 1]
+    pic = card.crop((portrait[0], portrait[1], portrait[0] + portrait[2], portrait[1] + portrait[3]))
+    pp = pic.load()
+    for y in range(pic.height):
+        for x in range(pic.width):
+            if pp[x, y][:3] == SQUAD_PINK:
+                pp[x, y] = (0, 0, 0, 0)
+    pic.save(V01 / "PORTRAIT_DETAIL_TEST.png")
+    # the black box: the pure black of the right half
+    box = _ink_box(card.crop((w // 2, 0, w, h)), 0, w - w // 2, (0, 0, 0))
+    box = [box[0] + w // 2, box[1], box[2], box[3]]
+    tpl = card.copy()
+    tp = tpl.load()
+    for y in range(h):
+        for x in range(w):
+            c = tp[x, y]
+            if c[3] != 255:
+                continue
+            if c[:3] == SQUAD_PINK:
+                tp[x, y] = (255, 255, 255, 255)
+            elif portrait[0] <= x < portrait[0] + portrait[2] and portrait[1] <= y < portrait[1] + portrait[3]:
+                tp[x, y] = (0, 0, 0, 255)
+    tpl.save(V01 / "DETAIL.png")
+    return {"w": w, "h": h, "portrait": portrait, "box": box}
 
 
 def v01_cards(sq, at_xy):

@@ -426,8 +426,20 @@ pub fn auto_menu(
 /// assert_eq!(menu_title("Lupi"), "SQUADRA LUPI");
 /// ```
 pub fn menu_title(name: &str) -> String {
-    let up = name.trim().to_uppercase();
-    if up.starts_with("SQUADRA") { up } else { format!("SQUADRA {up}") }
+    squad_label(name).to_uppercase()
+}
+
+/// A squad's name as said in a line: "Squadra" before it once, never twice when the name already begins with it
+/// ("Squadra 1" stays "Squadra 1", "Lupi" gives "Squadra Lupi").
+///
+/// ```
+/// use rustline::presentation::ordermenu::squad_label;
+/// assert_eq!(squad_label("Squadra 1"), "Squadra 1");
+/// assert_eq!(squad_label("Lupi"), "Squadra Lupi");
+/// ```
+pub fn squad_label(name: &str) -> String {
+    let n = name.trim();
+    if n.to_lowercase().starts_with("squadra") { n.to_owned() } else { format!("Squadra {n}") }
 }
 
 #[cfg(test)]

@@ -1136,6 +1136,8 @@ pub fn draw_cards_and_log(
         // each the role, the rank's pips, the portrait (a test one till they are made) and the health bar emptying
         // from the top (orange under 75%, red under 25%); an empty place the card alone. A click selects the squad.
         let cv = &super::v01::layout().slots.cards;
+        // the card under the mouse: its corner, its squad's tint and whether its soldier lives
+        let mut over: Option<(f32, f32, Color, bool)> = None;
         for (si, sq) in inf.squads.iter().enumerate() {
             if sq.side != Side::Player || sq.ward || sq.soldiers.is_empty() {
                 continue;
@@ -1176,15 +1178,27 @@ pub fn draw_cards_and_log(
                 }
                 let [qx, qy, qw, qh] = cv.portrait;
                 p.v01_sprite("PORTRAIT_TEST", None, cx + qx, y + qy, qw, qh, if m.alive() { Color::WHITE } else { pal.dim });
+                if Rect::new(cx, y, cx + cv.card_w, y + cv.h).contains(p.mouse) {
+                    over = Some((cx, y, tint, m.alive()));
+                }
             }
             if let Some(r) = row {
                 p.solid(r.min.x, r.min.y, r.width(), r.height());
-                p.command(r.min.x, r.min.y, r.width(), r.height(), format!("Squadra {}: un clic la sceglie", sq.name));
+                p.command(r.min.x, r.min.y, r.width(), r.height(), format!("{}: un clic la sceglie", super::ordermenu::squad_label(&sq.name)));
                 if p.click && r.contains(p.mouse) {
                     p.click = false;
                     choose = Some((si, heard, alive > 0));
                 }
             }
+        }
+        // the detail card (SQUAD_Soldier_Detail, the director's answer R20): over the card under the mouse, from its
+        // corner rightwards over the cards beside it, the big portrait (a test one till they are made) and the black
+        // box the director will fill
+        if let Some((cx, y, tint, alive)) = over {
+            let d = &super::v01::layout().slots.detail;
+            p.v01_sprite("DETAIL", None, cx, y, d.w, d.h, tint);
+            let [qx, qy, qw, qh] = d.portrait;
+            p.v01_sprite("PORTRAIT_DETAIL_TEST", None, cx + qx, y + qy, qw, qh, if alive { Color::WHITE } else { pal.dim });
         }
         // the soldier under the mouse: his card, level with him, right of the card's buttons
         if let Some((si, j, mid)) = hot.filter(|_| pick.as_deref().is_none_or(|k| k.0.is_none()))
@@ -1631,6 +1645,7 @@ pub fn draw_pointer(
     lay: Res<super::ui_layout::UiLayout>,
     (controls, inf, fleet): (Res<PlayerControls>, Option<Res<Infantry>>, Option<Res<crate::horde::Fleet>>),
     keys: Res<ButtonInput<KeyCode>>,
+    (view, real): (Option<Res<super::squad_view::CommandView>>, Res<Time<Real>>),
 ) {
     let p = &mut *paint;
     if let Some((text, at)) = p.tip.clone() {
@@ -1651,18 +1666,53 @@ pub fn draw_pointer(
     // the director's cursors (interface v01, design/interfaccia-v01.md): the arrow, hollow over something to click,
     // red with the sight over an enemy; with Shift held (add to the selection, queue the orders) the ⊕ beside it
     let add = keys.any_pressed([KeyCode::ShiftLeft, KeyCode::ShiftRight]);
-    let name = match (enemy, p.hot_ui(), add) {
-        (true, _, _) => "Cursor_Attack",
-        (false, true, false) => "Cursor_Select",
-        (false, true, true) => "Cursor_Multi_Select",
-        (false, false, true) => "Cursor_Multi_Idle",
-        (false, false, false) => "Cursor_Idle",
-    };
+    // the order a right click would give, on the map only: going in (a building, the bay, a vehicle) or out
+    let aim = if p.over_ui() { None } else { view.as_deref().and_then(|v| v.aim.as_ref()) };
+    let name = cursor_name(enemy, p.hot_ui(), add, aim);
     let (x, y) = (p.mouse.x.round(), p.mouse.y.round());
     if p.art.as_ref().is_some_and(|a| a.v01.contains_key(name)) {
-        p.v01_sprite(name, None, x, y, 32.0, 48.0, Color::WHITE);
+        // Load and Unload are strips of three 32 x 48 frames, 100 ms each (Cursor_Load.aseprite)
+        let src = matches!(name, "Cursor_Load" | "Cursor_Unload").then(|| {
+            let f = (real.elapsed_secs() * 10.0) as u32 % 3;
+            Rect::new(f as f32 * 32.0, 0.0, (f + 1) as f32 * 32.0, 48.0)
+        });
+        p.v01_sprite(name, src, x, y, 32.0, 48.0, Color::WHITE);
     } else {
         super::reticle::arrow(p, Vec2::new(x, y));
+    }
+}
+
+/// The director's cursor (interface v01, design/interfaccia-v01.md) for the pointer: red with the sight over an enemy;
+/// over the map, the arrow going in when a right click would send the squad into a building, the tank's bay or a
+/// vehicle (`Cursor_Load`) and coming out when it would get them out (`Cursor_Unload`); hollow over something to
+/// click; with Shift held (add to the selection, queue the orders) the ⊕ beside it.
+///
+/// ```
+/// use rustline::presentation::hud::cursor_name;
+/// use rustline::systems::orders::Command;
+/// assert_eq!(cursor_name(false, false, false, Some(&Command::Garrison(3, None))), "Cursor_Load");
+/// assert_eq!(cursor_name(false, false, false, Some(&Command::Ride(7))), "Cursor_Load");
+/// assert_eq!(cursor_name(false, false, false, Some(&Command::Board)), "Cursor_Load");
+/// assert_eq!(cursor_name(false, false, false, Some(&Command::Unload)), "Cursor_Unload");
+/// assert_eq!(cursor_name(true, false, false, Some(&Command::Unload)), "Cursor_Attack", "an enemy first");
+/// assert_eq!(cursor_name(false, false, true, Some(&Command::Hold)), "Cursor_Multi_Idle");
+/// assert_eq!(cursor_name(false, true, false, None), "Cursor_Select");
+/// ```
+pub fn cursor_name(enemy: bool, hot: bool, add: bool, aim: Option<&crate::systems::orders::Command>) -> &'static str {
+    use crate::systems::orders::Command;
+    if enemy {
+        return "Cursor_Attack";
+    }
+    match aim {
+        Some(Command::Garrison(..) | Command::Board | Command::Ride(_)) => return "Cursor_Load",
+        Some(Command::Unload) => return "Cursor_Unload",
+        _ => {}
+    }
+    match (hot, add) {
+        (true, false) => "Cursor_Select",
+        (true, true) => "Cursor_Multi_Select",
+        (false, true) => "Cursor_Multi_Idle",
+        (false, false) => "Cursor_Idle",
     }
 }
 
