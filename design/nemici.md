@@ -21,11 +21,13 @@ In una tappa ci sono due tipi di presenza.
 - **Reagisce a quello che vede**: sposta le riserve dove il carro sfonda, ripiega su una seconda linea se perde troppi uomini.
 - **Il giocatore legge le sue intenzioni** dalle intercettazioni radio e dai movimenti.
 - **Cresce con le tappe**: goffo all'inizio, astuto più avanti. Il Capo dell'Orda, nella battaglia finale, è il comandante migliore di tutti.
+- **Parla da un posto radio** (2026-12-14): il comandante resta una mente, ma i suoi ordini partono da un posto radio sulla mappa. Chi lo distrugge toglie il coordinamento alle bande per quella tappa. Sa solo ciò che gli viene riferito. Vedi `design/percezione-informazione.md` §6 e §8.
 
 ### 3. Stesse regole dei nostri (2026-12-09)
 
 - I soldati nemici sono squadre di uomini con un mestiere, e usano la stessa balistica, la stessa soppressione e lo stesso morale dei nostri.
 - Le differenze vengono dalla qualità, cioè da reclute o veterani, e da alcune unità speciali che ha solo l'Orda (kamikaze, il Capo).
+- **Eccezione, l'informazione** (2026-12-14): il giocatore è in svantaggio numerico e la sua forza è l'asimmetria d'informazione. I nostri vedono subito ciò che hanno nel cono, e il giocatore vede tutto ciò che vedono il carro, i soldati e i mezzi. Solo i predoni notano per gradi (contatore d'avvistamento) e devono riferire al comandante per radio, a voce o con una staffetta. Vedi `design/percezione-informazione.md` §3 e §6.
 
 ### 4. Nebbia di guerra (2026-12-09)
 
