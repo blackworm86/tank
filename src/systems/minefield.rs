@@ -66,6 +66,13 @@ pub struct Mine {
     go_t: f32,
 }
 
+impl Mine {
+    /// A mine already seen and marked at `at`, for the staged scenes of the proof runs (src/presentation/vetrina.rs).
+    pub fn seen_at(at: Vec2, anti_tank: bool) -> Self {
+        Self { at, anti_tank, seen: true, dead: false, clear_t: 0.0, go_t: -9.0 }
+    }
+}
+
 /// The stage's mines in play, read from [`MapLand::minefields`] once the map is there.
 #[derive(Resource, Clone, Debug, Default)]
 pub struct Mines {

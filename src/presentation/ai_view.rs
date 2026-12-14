@@ -413,6 +413,10 @@ pub fn drive_ai_run(
     mut st: Local<AiRun>,
 ) {
     use bevy::render::view::screenshot::{Screenshot, save_to_disk};
+    // the showcase of the signs takes this run's place
+    if super::vetrina::on() {
+        return;
+    }
     let RunMode::Ai { dir, exit_after } = &*mode else { return };
     let (Some(map), Some(mut inf), Some(mut battle), Some(mission)) = (map, inf, battle, mission) else { return };
     let Ok(tank) = tanks.single() else { return };
