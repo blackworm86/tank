@@ -581,18 +581,36 @@ pub fn draw_world_marks(
                 }
                 continue;
             }
-            // its colour by its number (Infantry::number), the same on the card, the badge and the minimap
-            let col = sq_color(inf.number(si) - 1);
-            for (j, m) in sq.soldiers.iter().enumerate().filter(|(_, m)| m.alive()) {
-                let Some(p) = to_screen(cam, gt, Vec3::new(m.pos.x, m.y + 0.7 + 1.8, m.pos.y), s) else { continue };
+            // the director's 16 px symbol (Units_Small, interface v01) over his head, its foot above it so it never
+            // covers him, see-through where it lies over another man or another symbol
+            let heads: Vec<Vec2> = inf
+                .squads
+                .iter()
+                .flat_map(|q| q.soldiers.iter())
+                .filter(|m| m.alive())
+                .filter_map(|m| to_screen(cam, gt, Vec3::new(m.pos.x, m.y + 1.0, m.pos.y), s))
+                .collect();
+            let icons: Vec<(usize, Rect)> = sq
+                .soldiers
+                .iter()
+                .enumerate()
+                .filter(|(_, m)| m.alive())
+                .filter_map(|(j, m)| to_screen(cam, gt, Vec3::new(m.pos.x, m.y + 0.7 + 1.8, m.pos.y), s).map(|p| (j, Rect::new(p.x.round() - 8.0, p.y.round() - 16.0, p.x.round() + 8.0, p.y.round()))))
+                .collect();
+            for (k, &(j, r)) in icons.iter().enumerate() {
+                let m = &sq.soldiers[j];
                 let role = cfg.role.get(m.role).map_or("rifle", |r| r.id.as_str());
-                unit_icon(&mut paint, role, p.x, p.y, 13.0, alpha(hex("#a8d870"), 0.9), alpha(col, 0.9), false);
-                rank_pips(&mut paint, p.x, p.y - 8.5, soldier_rank(run.as_deref(), link.as_deref(), si, j), 0.85);
+                let over = icons.iter().enumerate().any(|(o, (_, q))| o != k && !r.intersect(*q).is_empty()) || heads.iter().any(|hp| r.contains(*hp));
+                let tint = Color::WHITE.with_alpha(if over { 0.35 } else { 1.0 });
+                match super::v01::role_cell(role) {
+                    Some(cell) => paint.v01_sprite("Units_Small", Some(Rect::new(cell as f32 * 16.0, 0.0, cell as f32 * 16.0 + 16.0, 16.0)), r.min.x, r.min.y, 16.0, 16.0, tint),
+                    None => unit_icon(&mut paint, role, r.center().x, r.center().y, 13.0, alpha(hex("#a8d870"), 0.9), alpha(sq_color(inf.number(si) - 1), 0.9), false),
+                }
+                rank_pips(&mut paint, r.center().x, r.min.y - 3.0, soldier_rank(run.as_deref(), link.as_deref(), si, j), 0.85);
                 if m.morale < cfg.ai.morale.shaken {
-                    paint.text("!", p.x + 10.0, p.y - 2.0, 11.0, hex("#f0a040"), Align::Center);
+                    paint.text("!", r.max.x + 3.0, r.center().y, 11.0, hex("#f0a040"), Align::Center);
                 }
             }
-            let _ = si;
         }
         // Bars over units: hurt or selected; a raider only while seen.
         for (si, sq) in inf.squads.iter().enumerate() {
@@ -781,27 +799,43 @@ pub fn draw_panels(
     let (t, pal) = (&lay.l.tank, &lay.pal);
     let (hp, max) = battle.as_ref().map_or((st.live.hp, st.live.hp), |b| (b.tank_hp, b.tank_max));
     let k = hp / max.max(1.0);
-    let ig = &t.integrity;
-    ftl::seg_bar(p, ig.x, ig.y, ig.w, ig.h, ig.n as usize, ig.gap, k, if k > cfg.hud.low_k { pal.ok } else { pal.bad }, pal);
-    p.command(ig.x, ig.y, ig.w, ig.h, format!("Integrità del carro: {:.0} su {:.0}", hp.max(0.0), max));
-    let sc = &t.scrap;
-    ftl::white_box(p, sc.x, sc.y, sc.w, sc.h, pal);
-    if let Some(art) = p.art.clone() {
-        p.image(&art.gear, sc.x + 3.0, sc.y + 3.0, 20.0, 22.0, Color::WHITE, 0.0);
+    // the integrity: the director's bar (interface v01), its segments lit left to right, red when low
+    let v = super::v01::layout();
+    p.piece("TANK_HEALT_BAR", Color::WHITE);
+    let segs = &v.slots.health_segs;
+    let lit = super::v01::lit_segments(k, segs.len());
+    let low = k <= cfg.hud.low_k;
+    for (i, s) in segs.iter().enumerate() {
+        if i >= lit {
+            p.fill_rect(s[0], s[1], s[2], s[3], pal.empty);
+        } else if low {
+            p.fill_rect(s[0], s[1], s[2], s[3], pal.bad);
+        }
     }
-    p.text_px(scrap.map_or(0, |s| s.0).to_string(), sc.x + sc.w - sc.pad, (sc.y + sc.h / 2.0).round(), sc.size, Color::BLACK, Align::Right);
-    p.command(sc.x, sc.y, sc.w, sc.h, "Apri il pannello di modifica del carro (K)");
-    if p.hover(sc.x, sc.y, sc.w, sc.h) && p.click {
+    let [ix0, iy0, iw0, ih0] = v.pieces["TANK_HEALT_BAR"];
+    p.command(ix0, iy0, iw0, ih0, format!("Integrità del carro: {:.0} su {:.0}", hp.max(0.0), max));
+    // the workshop's button with the scrap (its gear still the old one) and the game menu's wrench (interface v01)
+    let (sx, sy) = super::v01::WORKSHOP_SHIFT;
+    let ws = &v.slots.workshop;
+    for (i, name) in ["WORKSHOP_BUTTON_0", "WORKSHOP_BUTTON_1"].into_iter().enumerate() {
+        let [x, y, _, _] = v.pieces[name];
+        p.piece_at(name, x + sx, y + sy, Color::WHITE);
+        if i == 0
+            && let Some(art) = p.art.clone()
+        {
+            p.image(&art.gear, x + sx + 8.0, y + sy + 6.0, 20.0, 22.0, Color::WHITE, 0.0);
+        }
+    }
+    p.ink_text(scrap.map_or(0, |s| s.0).to_string(), ws.num[0] + ws.num[2] - 1.0 + sx, ws.num[1] + sy, Color::BLACK, Align::Right);
+    let [bx, by, bw, bh] = ws.scrap;
+    p.command(bx + sx, by + sy, bw, bh, "Apri l'officina del carro (K)");
+    if p.hover(bx + sx, by + sy, bw, bh) && p.click {
         p.click = false;
         ui.want_tank = true;
     }
-    let op = &t.options;
-    ftl::white_box(p, op.x, op.y, op.w, op.h, pal);
-    if let Some(art) = p.art.clone() {
-        p.image(&art.wrench, op.x + 3.0, op.y + 3.0, 22.0, 22.0, Color::WHITE, 0.0);
-    }
-    p.command(op.x, op.y, op.w, op.h, "Apri il menù delle opzioni (Esc)");
-    if p.hover(op.x, op.y, op.w, op.h) && p.click {
+    let [bx, by, bw, bh] = ws.menu;
+    p.command(bx + sx, by + sy, bw, bh, "Apri il menù del gioco (Esc)");
+    if p.hover(bx + sx, by + sy, bw, bh) && p.click {
         p.click = false;
         ui.want_pause = true;
     }
@@ -827,45 +861,54 @@ pub fn draw_panels(
     let reload = cfg.gun.reload_s;
     let rk = if gun.reload > 0.0 { 1.0 - gun.reload / reload } else { 1.0 };
     let (ht, jam) = battle.as_deref().map_or((0.0, false), |b| (b.coax_heat, b.coax_jam));
-    let r = &t.reload;
-    p.frame2(r.x, r.y, r.w, r.h, pal.text, pal.bg);
-    let (ix, iy, iw, ih) = (r.x + 3.0, r.y + 3.0, r.w - 6.0, r.h - 6.0);
-    p.fill_rect(ix, iy, (iw * rk).round(), ih, if gun.reload > 0.0 { pal.dim } else { pal.ok });
+    // the director's loading bar (interface v01): full and green when loaded, grey filling while reloading
+    p.piece("LOADING_AMMO", Color::WHITE);
+    let [ix, iy, iw, ih] = v.slots.reload_fill;
+    if gun.reload > 0.0 {
+        p.fill_rect(ix, iy, iw, ih, pal.bg);
+        p.fill_rect(ix, iy, (iw * rk).round(), ih, pal.dim);
+    }
     if ht > 0.0 {
         p.fill_rect(ix, iy + ih - 2.0, (iw * ht).round(), 2.0, if jam { pal.bad } else { pal.level });
     }
-    ftl::corners(p, ix, iy, iw, ih, pal.bg);
-    p.command(r.x, r.y, r.w, r.h, if gun.reload > 0.0 { "Cannone in ricarica" } else { "Cannone carico" });
+    let [rx, ry, rw, rh] = v.pieces["LOADING_AMMO"];
+    p.command(rx, ry, rw, rh, if gun.reload > 0.0 { "Cannone in ricarica" } else { "Cannone carico" });
     // A heavy weapon: its charge, heat, battery or rockets (js/systems/heavyweapons.js `heavyHudLine`) in place of the
     // rounds; else the rounds, up to four kinds: the loaded one filled with its colour (Tab changes it).
-    let rd = &t.rounds;
     let heavy_line = heavy.as_deref().zip(hcfg.as_deref()).filter(|(h, _)| h.kind.is_some()).and_then(|(h, c)| crate::systems::heavy::hud_line(h, c, gun.reload));
     if let Some((s, col, f, bc)) = heavy_line {
-        p.text(s, rd.x + 4.0, rd.y + rd.h / 2.0, 12.0, hex(col), Align::Left);
+        let [ax, ay, aw, ah] = v.pieces["AMMO"];
+        p.text(s, ax + 4.0, ay + ah / 2.0, 12.0, hex(col), Align::Left);
         if let Some(f) = f {
-            p.bar(rd.x + 4.0 * (rd.w + rd.gap) - rd.gap - 60.0, rd.y + rd.h / 2.0 - 4.0, 60.0, 9.0, f.clamp(0.0, 1.0), hex(bc), None);
+            p.bar(ax + aw - 60.0, ay + ah / 2.0 - 4.0, 60.0, 9.0, f.clamp(0.0, 1.0), hex(bc), None);
         }
     } else {
         let kinds: Vec<usize> = (0..cfg.shell.len()).filter(|&i| gun.ammo.get(i).copied().unwrap_or(0) > 0 || gun.loaded == i || cfg.shell[i].id != "inc").take(ftl::ROUNDS).collect();
+        // the director's four boxes (interface v01), each in its round's colour: loaded, filled with it, the letters
+        // black and the count on black; else framed in it, the letters in it; grey when spent
         for (j, &i) in kinds.iter().enumerate() {
+            let (Some(off), Some(on)) = (v.slots.ammo.get(j), v.slots.ammo_selected.get(j)) else { break };
             let sh = &cfg.shell[i];
             let n = gun.ammo.get(i).copied().unwrap_or(0);
             let col = if n > 0 { pal.shell(&sh.id) } else { pal.dim };
-            let (cx, cy) = (rd.x + j as f32 * (rd.w + rd.gap), rd.y);
             let tag = round_tag(&cfg.shell, i);
-            let mid = (cy + rd.h / 2.0).round();
-            if gun.loaded == i {
-                // loaded: a pixel bigger all round, filled with its colour, the count on black
-                p.pframe(cx - 1.0, cy - 1.0, rd.w + 2.0, rd.h + 2.0, 0.0, &[3.0, 2.0, 1.0], &[], col, col);
-                let nw = Paint::measure_px("00", rd.size) + 2.0 * rd.pad;
-                p.pframe(cx + rd.w - nw - 2.0, cy + 1.0, nw, rd.h - 2.0, 0.0, &[1.0], &[], pal.bg, pal.bg);
-                p.text_px(tag, cx + rd.pad, mid, rd.size, Color::BLACK, Align::Left);
+            let num_col = if n > 0 { pal.text } else { pal.dim };
+            let slot = if gun.loaded == i {
+                p.piece(&format!("AMMO_SELECTED_{j}"), col);
+                p.ink_text(tag, on.tag[0], on.tag[1], Color::BLACK, Align::Left);
+                on
             } else {
-                p.pframe(cx, cy, rd.w, rd.h, 1.0, &[2.0, 1.0], &[1.0], col, pal.bg);
-                p.text_px(tag, cx + rd.pad, mid, rd.size, col, Align::Left);
+                p.piece(&format!("AMMO_{j}"), col);
+                p.ink_text(tag, off.tag[0], off.tag[1], col, Align::Left);
+                off
+            };
+            p.ink_text(n.to_string(), slot.num[0] + slot.num[2] - 1.0, slot.num[1], num_col, Align::Right);
+            let [cx, cy, cw, ch] = slot.frame;
+            p.command(cx, cy, cw, ch, format!("{}: {} colpi (clic o Tab)", sh.name, n));
+            if p.hover(cx, cy, cw, ch) && p.click {
+                p.click = false;
+                controls.pick = Some(i);
             }
-            p.text_px(format!("{n:02}"), cx + rd.w - rd.pad - 2.0, mid, rd.size, if n > 0 { pal.text } else { pal.dim }, Align::Right);
-            p.command(cx, cy, rd.w, rd.h, format!("{}: {} colpi (Tab cambia)", sh.name, n));
         }
     }
     // the pace: walking with the infantry or full speed (Caps Lock), a click switches it
@@ -902,14 +945,18 @@ pub fn draw_panels(
     if cmd && super::aids::radio_on(&vt) {
         // the radio's own banner (aids.rs draw_radio_aids)
     } else if cmd {
-        p.rrect(w / 2.0 - 170.0, 10.0, 340.0, 26.0, 6.0, Some(rgba(70, 52, 16, 0.94)), Some(hex("#ffd27a")));
-        p.text("PAUSA TATTICA · ordini · WASD vista · Spazio riprende", w / 2.0, 23.0, 13.0, hex("#ffd27a"), Align::Center);
+        // over the squads' row, the radio having the top (interface v01; the banner is not drawn yet)
+        p.rrect(w / 2.0 - 170.0, BANNER_Y, 340.0, 26.0, 6.0, Some(rgba(70, 52, 16, 0.94)), Some(hex("#ffd27a")));
+        p.text("PAUSA TATTICA · ordini · WASD vista · Spazio riprende", w / 2.0, BANNER_Y + 13.0, 13.0, hex("#ffd27a"), Align::Center);
     } else {
-        p.rrect(w / 2.0 - 140.0, 10.0, 280.0, 26.0, 6.0, Some(if cmd { rgba(18, 56, 58, 0.88) } else { rgba(60, 40, 22, 0.88) }), Some(hex("#d9a35a")));
-        p.text("CARRO · F tenuto: radio · Spazio: pausa", w / 2.0, 23.0, 13.0, hex("#ffd9a0"), Align::Center);
+        p.rrect(w / 2.0 - 140.0, BANNER_Y, 280.0, 26.0, 6.0, Some(if cmd { rgba(18, 56, 58, 0.88) } else { rgba(60, 40, 22, 0.88) }), Some(hex("#d9a35a")));
+        p.text("CARRO · F tenuto: radio · Spazio: pausa", w / 2.0, BANNER_Y + 13.0, 13.0, hex("#ffd9a0"), Align::Center);
     }
     Ok(())
 }
+
+/// The mode's banner's top: over the squads' row of cards (interface v01), the radio having the top of the screen.
+pub const BANNER_Y: f32 = 590.0;
 
 /// The orders the squads' card buttons give, read by [`super::squad_view::card_orders`]: (squad, the order's id in
 /// the orders' table: `board` gets on or off, `follow` follows the tank).
@@ -935,7 +982,7 @@ pub fn draw_cards_and_log(
     cfg: Res<GameConfig>,
     vt: Res<Time<Virtual>>,
     real: Res<Time<Real>>,
-    ui: Res<UiState>,
+    mut ui: ResMut<UiState>,
     lo: Option<Res<Loadout>>,
     (mut inf, mission, mut battle, scrap): CardsFight,
     log: Res<RadioLog>,
@@ -1084,6 +1131,60 @@ pub fn draw_cards_and_log(
             }
             cards.push(card);
             y += c.panel.h + c.panel.gap;
+        }
+        // The squads' row (interface v01, design/interfaccia-v01.md): at the foot, four cards a squad in its colour,
+        // each the role, the rank's pips, the portrait (a test one till they are made) and the health bar emptying
+        // from the top (orange under 75%, red under 25%); an empty place the card alone. A click selects the squad.
+        let cv = &super::v01::layout().slots.cards;
+        for (si, sq) in inf.squads.iter().enumerate() {
+            if sq.side != Side::Player || sq.ward || sq.soldiers.is_empty() {
+                continue;
+            }
+            let k = inf.number(si);
+            let heard = tank.is_none_or(|t| inf.in_radio(si, t.pos, &cfg.infantry));
+            let alive = sq.soldiers.iter().filter(|m| m.alive()).count();
+            let tint = if heard && alive > 0 { pal.squad(k - 1) } else { pal.dim };
+            let mut row: Option<Rect> = None;
+            for j in 0..super::v01::Cards::PER_SQUAD {
+                let Some((bx, cx)) = cv.slot(k - 1, j) else { break };
+                let y = cv.y;
+                p.v01_sprite("HEALTH_BAR", None, bx, y, cv.bar_w, cv.h, Color::WHITE);
+                p.v01_sprite("CARD", None, cx, y, cv.card_w, cv.h, tint);
+                let r = Rect::new(bx, y, cx + cv.card_w, y + cv.h);
+                row = Some(row.map_or(r, |o| o.union(r)));
+                let Some(m) = sq.soldiers.get(j) else { continue };
+                let role = cfg.role.get(m.role).map_or("rifle", |r| r.id.as_str());
+                let f = if m.alive() { (m.hp / m.max_hp).clamp(0.0, 1.0) } else { 0.0 };
+                let [ix, iy, iw, ih] = cv.bar_inner;
+                let lit = (ih * f).round();
+                let band = match super::v01::health_band(f) {
+                    super::v01::HealthBand::Good => pal.ok,
+                    super::v01::HealthBand::Hurt => pal.level,
+                    super::v01::HealthBand::Bad => pal.bad,
+                };
+                p.fill_rect(bx + ix, y + iy + ih - lit, iw, lit, band);
+                if m.alive()
+                    && let Some(cell) = super::v01::role_cell(role)
+                {
+                    let [sx, sy, sw, sh] = cv.icon;
+                    let src = Rect::new(cell as f32 * sw, 0.0, (cell + 1) as f32 * sw, sh);
+                    p.v01_sprite("UNIT_SYMBOLS", Some(src), cx + sx, y + sy, sw, sh, Color::WHITE);
+                }
+                let level = m.job.rank.max(soldier_rank(run.as_deref(), link.as_deref(), si, j)).min(3) * u32::from(role != "recruit");
+                for [px, py] in cv.pips.iter().take(level as usize) {
+                    p.v01_sprite("PIP", None, cx + px, y + py, 8.0, 8.0, Color::WHITE);
+                }
+                let [qx, qy, qw, qh] = cv.portrait;
+                p.v01_sprite("PORTRAIT_TEST", None, cx + qx, y + qy, qw, qh, if m.alive() { Color::WHITE } else { pal.dim });
+            }
+            if let Some(r) = row {
+                p.solid(r.min.x, r.min.y, r.width(), r.height());
+                p.command(r.min.x, r.min.y, r.width(), r.height(), format!("Squadra {}: un clic la sceglie", sq.name));
+                if p.click && r.contains(p.mouse) {
+                    p.click = false;
+                    choose = Some((si, heard, alive > 0));
+                }
+            }
         }
         // the soldier under the mouse: his card, level with him, right of the card's buttons
         if let Some((si, j, mid)) = hot.filter(|_| pick.as_deref().is_none_or(|k| k.0.is_none()))
@@ -1238,29 +1339,41 @@ pub fn draw_cards_and_log(
             }
         }
     }
-    // The radio (the director's drawing): a box at the foot of the screen, the last lines that fit, the caller in his
-    // colour; a line older than 8 s fades.
-    let rb = &lay.l.radio;
-    let (rx, ry) = (((w - rb.w) / 2.0).round(), rb.y.min(h - rb.h - 8.0));
-    p.frame2(rx, ry, rb.w, rb.h, lay.pal.text, lay.pal.card_bg);
-    p.solid(rx, ry, rb.w, rb.h);
+    // The radio (interface v01): at the top, closed the last line, open the last lines that fit; the tab under its
+    // right end opens and closes it. The caller in their squad's colour, the message 6 px after the colon, as drawn;
+    // a line older than 8 s fades.
+    let rv = &super::v01::layout().slots.radio;
+    let open = ui.radio_open;
+    p.piece(if open { "RADIO_EXP" } else { "RADIO" }, Color::WHITE);
+    let [px0, py0, pw0, ph0] = if open { rv.panel_open } else { rv.panel };
+    p.solid(px0, py0, pw0, ph0);
+    let [tx, ty, tw, th] = if open { rv.tab_open } else { rv.tab };
+    p.solid(tx, ty, tw, th);
+    p.command(tx, ty, tw, th, if open { "Chiudi la radio" } else { "Apri la radio: le ultime righe" });
+    if p.hover(tx, ty, tw, th) && p.click {
+        p.click = false;
+        ui.radio_open = !open;
+    }
     let now = real.elapsed_secs();
-    let fit = (((rb.h - 2.0 * rb.pad) / rb.step).floor() as usize + 1).max(1);
+    let fit = rv.lines(open);
+    let right = px0 + pw0 - (rv.text_x - px0);
     let msgs: Vec<_> = log.0.iter().collect();
     let msgs = &msgs[msgs.len().saturating_sub(fit)..];
     for (i, m) in msgs.iter().enumerate() {
         let a = if now - m.t < 8.0 { 1.0 } else { 0.55 };
-        let yy = (ry + rb.pad + i as f32 * rb.step).round();
-        let who = format!("{}:", m.who);
-        p.text_px(who.clone(), rx + rb.pad, yy, rb.size, alpha(m.col, a), Align::Left);
-        let ww = Paint::measure_px(&format!("{who} "), rb.size);
-        let room = rb.w - 2.0 * rb.pad - ww;
+        let top = rv.line_top + i as f32 * rv.line_step;
+        let mut x = rv.text_x;
+        if !m.who.is_empty() {
+            let who = format!("{}:", m.who);
+            x += Paint::measure_px(&who, 14.0) + 4.0;
+            p.ink_text(who, rv.text_x, top, alpha(m.col, a), Align::Left);
+        }
         let mut line = m.text.clone();
-        while Paint::measure_px(&line, rb.size) > room && line.pop().is_some() {}
+        while x + Paint::measure_px(&line, 14.0) > right && line.pop().is_some() {}
         if line.len() < m.text.len() {
             line.push_str("...");
         }
-        p.text_px(line, rx + rb.pad + ww, yy, rb.size, alpha(lay.pal.text, a), Align::Left);
+        p.ink_text(line, x, top, alpha(lay.pal.text, a), Align::Left);
     }
     // The keys (F1).
     let keys_lines = super::squad_view::keys_help(&cfg.infantry.orders);
@@ -1517,6 +1630,7 @@ pub fn draw_pointer(
     (menu, state, mission): (Option<Res<super::ordermenu::OrderMenu>>, Option<Res<State<crate::core::GameState>>>, Option<Res<Mission>>),
     lay: Res<super::ui_layout::UiLayout>,
     (controls, inf, fleet): (Res<PlayerControls>, Option<Res<Infantry>>, Option<Res<crate::horde::Fleet>>),
+    keys: Res<ButtonInput<KeyCode>>,
 ) {
     let p = &mut *paint;
     if let Some((text, at)) = p.tip.clone() {
@@ -1534,11 +1648,21 @@ pub fn draw_pointer(
             inf.as_deref().is_some_and(|i| i.squads.iter().filter(|q| q.side == Side::Raider).any(|q| q.soldiers.iter().any(|m| m.alive() && m.pos.distance(at) < 1.5)))
                 || fleet.as_deref().is_some_and(|f| f.vehs.iter().any(|v| v.hit.alive() && v.d.pos.distance(at) < v.d.rad + 0.5))
         });
-    let cell = if enemy { 2.0 } else if p.hot_ui() { 1.0 } else { 0.0 };
+    // the director's cursors (interface v01, design/interfaccia-v01.md): the arrow, hollow over something to click,
+    // red with the sight over an enemy; with Shift held (add to the selection, queue the orders) the ⊕ beside it
+    let add = keys.any_pressed([KeyCode::ShiftLeft, KeyCode::ShiftRight]);
+    let name = match (enemy, p.hot_ui(), add) {
+        (true, _, _) => "Cursor_Attack",
+        (false, true, false) => "Cursor_Select",
+        (false, true, true) => "Cursor_Multi_Select",
+        (false, false, true) => "Cursor_Multi_Idle",
+        (false, false, false) => "Cursor_Idle",
+    };
     let (x, y) = (p.mouse.x.round(), p.mouse.y.round());
-    match p.art.clone() {
-        Some(art) => p.sprite(&art.cursors, Rect::new(cell * 24.0, 0.0, cell * 24.0 + 17.0, 24.0), x, y, 17.0, 24.0, Color::WHITE),
-        None => super::reticle::arrow(p, Vec2::new(x, y)),
+    if p.art.as_ref().is_some_and(|a| a.v01.contains_key(name)) {
+        p.v01_sprite(name, None, x, y, 32.0, 48.0, Color::WHITE);
+    } else {
+        super::reticle::arrow(p, Vec2::new(x, y));
     }
 }
 

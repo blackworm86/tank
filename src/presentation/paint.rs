@@ -57,6 +57,8 @@ pub struct UiArt {
     pub gear: Handle<Image>,
     /// The options' wrench.
     pub wrench: Handle<Image>,
+    /// The director's interface v01 (design/interfaccia-v01.md), by piece or sprite name.
+    pub v01: std::collections::HashMap<String, Handle<Image>>,
 }
 
 /// Where a kind's icon sits: (vehicle sheet, cell). The soldiers by their role, the raiders by theirs, the armoured
@@ -88,6 +90,7 @@ pub fn load_fonts(mut commands: Commands, assets: Res<AssetServer>, mut paint: R
         cursors: assets.load("ui/cursors.png"),
         gear: assets.load("ui/gear.png"),
         wrench: assets.load("ui/wrench.png"),
+        v01: super::v01::load_art(&assets),
     });
     commands.insert_resource(HudFonts {
         regular: assets.load("fonts/FiraSans-Regular.ttf"),
@@ -352,6 +355,43 @@ impl Paint {
     pub fn measure_px(s: &str, size: f32) -> f32 {
         let w: u32 = s.chars().map(|c| PIXEL_WIDTHS.get((c as usize).wrapping_sub(32)).copied().unwrap_or(5)).sum();
         w as f32 * size / 7.0
+    }
+
+    /// A piece of the interface v01 (design/interfaccia-v01.md) 1:1 with its corner at (x, y), its white tinted
+    /// `tint` (white: as drawn). Nothing if the piece is unknown.
+    pub fn piece_at(&mut self, name: &str, x: f32, y: f32, tint: Color) {
+        let Some(&[_, _, w, h]) = super::v01::layout().pieces.get(name) else { return };
+        let Some(img) = self.art.as_ref().and_then(|a| a.v01.get(name)).cloned() else { return };
+        self.push(Shape::Image { x: x.round(), y: y.round(), w, h, img, tint, rot: 0.0, src: None });
+    }
+
+    /// A picture of the interface v01 by name (a card's part, a sheet), `w` x `h` with its corner at (x, y), from the
+    /// part `src` of it if given, its white tinted `tint`.
+    #[allow(clippy::too_many_arguments)]
+    pub fn v01_sprite(&mut self, name: &str, src: Option<Rect>, x: f32, y: f32, w: f32, h: f32, tint: Color) {
+        let Some(img) = self.art.as_ref().and_then(|a| a.v01.get(name)).cloned() else { return };
+        self.push(Shape::Image { x: x.round(), y: y.round(), w, h, img, tint, rot: 0.0, src });
+    }
+
+    /// A picture of the interface v01 by name, whole, turned by `rot` radians clockwise round its centre (the
+    /// retreat's arrow toward where the band flees).
+    #[allow(clippy::too_many_arguments)]
+    pub fn v01_sprite_turned(&mut self, name: &str, x: f32, y: f32, w: f32, h: f32, tint: Color, rot: f32) {
+        let Some(img) = self.art.as_ref().and_then(|a| a.v01.get(name)).cloned() else { return };
+        self.push(Shape::Image { x: x.round(), y: y.round(), w, h, img, tint, rot, src: None });
+    }
+
+    /// A piece of the interface v01 in its place on the drawing.
+    pub fn piece(&mut self, name: &str, tint: Color) {
+        let Some(&[x, y, _, _]) = super::v01::layout().pieces.get(name) else { return };
+        self.piece_at(name, x, y, tint);
+    }
+
+    /// A line of pixel letters (14 px: two screen pixels a pixel of the font) with its ink's top at `top` and its ink's
+    /// left (Left) or right (Right) end at `x`, as measured on the director's drawing.
+    pub fn ink_text(&mut self, s: impl Into<String>, x: f32, top: f32, col: Color, align: Align) {
+        let x = if align == Align::Right { x + 2.0 } else { x };
+        self.text_px(s, x, top + 6.0, 14.0, col, align);
     }
 
     /// An image over a box, turned by `rot` radians clockwise round its centre.

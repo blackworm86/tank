@@ -486,6 +486,15 @@ impl Gun {
         }
     }
 
+    /// Loads the kind `i` (a click on its box, design/interfaccia-v01.md): as a cycle, but straight to it; nothing when
+    /// it is the one loaded, unknown or spent.
+    pub fn pick(&mut self, cfg: &GunCfg, i: usize) {
+        if i != self.loaded && self.ammo.get(i).is_some_and(|&n| n > 0) {
+            self.loaded = i;
+            self.reload = self.reload.max(cfg.cycle_reload_s);
+        }
+    }
+
     /// The trigger: a round toward the aim point, scattered within the spread, when the gun is loaded. An empty kind
     /// makes the crew load another; with every rack dry nothing goes.
     pub fn try_fire(&mut self, cfg: &GunCfg, map: &VoxelMap, tank: &Tank, aim: &AimPoint) -> Option<Shell> {
@@ -737,6 +746,23 @@ mod tests {
         assert!((c.surface.c - c.p).length() < 1e-4, "a clear line: the ring at the point");
         gun.sight_path(&cfg.gun, &m, &t, Some(Vec3::new(32.0, 4.0, 26.0)), 1.0 / 60.0, Path::Shell, Some(10.0), &mut s);
         assert!(!s.coax.unwrap().short);
+    }
+
+    #[test]
+    fn a_click_on_a_rounds_box_loads_that_kind_and_never_a_spent_one() {
+        let (cfg, _, _) = setup();
+        let mut gun = Gun::new(&cfg.gun, &cfg.shell, 7);
+        gun.reload = 0.0;
+        let other = (0..gun.ammo.len()).find(|&i| i != gun.loaded && gun.ammo[i] > 0).unwrap();
+        gun.pick(&cfg.gun, other);
+        assert_eq!(gun.loaded, other);
+        assert!(gun.reload >= cfg.gun.cycle_reload_s);
+        let first = gun.loaded;
+        gun.ammo[0] = 0;
+        gun.pick(&cfg.gun, 0);
+        assert_eq!(gun.loaded, if first == 0 { 0 } else { first });
+        gun.pick(&cfg.gun, 99);
+        assert_eq!(gun.loaded, first);
     }
 
     #[test]

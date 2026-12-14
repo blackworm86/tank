@@ -1,9 +1,11 @@
-//! The showcase (`--ai` with `RUSTLINE_AI_VETRINA=1`): two frames at 1280x720 with as many of the game's real signs
+//! The showcase (`--ai` with `RUSTLINE_AI_VETRINA=1`): three frames at 1280x720 with as many of the game's real signs
 //! on the map as fit together, for the director's redrawing of the interface in pixel art (design/icone-mappa.md, its
 //! sections A-F). No development sign (F3, the dev text): only what a player sees.
 //!
 //! - `vetrina-2.png`, at the wheel: the gun's sight on a vehicle of the Horde, the coax on a raider, the bands' symbols
 //!   and the radio's marks;
+//! - `vetrina-3.png`, the same pause with the order menu open on our squad, its second row chosen (the director's
+//!   interface v01, design/interfaccia-v01.md);
 //! - `vetrina-1.png`, the tactical pause: the squad picked (its rings, diamonds, paths, queued stops, its order's mark
 //!   and the sector it watches), the arrow being dragged, the click's pulse, the radio's circle, the cover shields, the
 //!   roles' icons, the health bars, a shaken man's «!», the eye with its bar on one of ours and the arc to who notices
@@ -187,6 +189,7 @@ pub fn drive_vetrina(
     mut commands: Commands,
     mut exit: MessageWriter<AppExit>,
     mut st: Local<VetrinaRun>,
+    mut menu: ResMut<crate::presentation::ordermenu::OrderMenu>,
 ) {
     if !on() || st.step == 9 {
         return;
@@ -536,7 +539,20 @@ pub fn drive_vetrina(
                 (st.t, st.step) = (now, 3);
             }
         }
+        // the third frame (interface v01, design/interfaccia-v01.md): the order menu open on our squad, its second row
+        // chosen, as in the director's drawing
         3 if now - st.t > 1.0 => {
+            if menu.open.is_none() {
+                menu.want = Some(ours0);
+            } else if let Some(m) = menu.open.as_mut() {
+                m.sel = Some(1);
+            }
+            if menu.open.is_some() && now - st.t > 1.6 {
+                shot(&mut commands, "vetrina-3.png");
+                (st.t, st.step) = (now, 4);
+            }
+        }
+        4 if now - st.t > 1.0 => {
             println!(
                 "rustline vetrina: fatta, l'uscita a {:.0} m dalla scena",
                 mission.exit.distance(at)

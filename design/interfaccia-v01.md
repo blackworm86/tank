@@ -125,3 +125,40 @@ soldati o icone.
 - **Colori piatti del file**: nero `#000000`, bianco `#ffffff`, fondo dei pannelli `#000000` a metà trasparenza,
   verde salute `#4dff3d`, giallo `#fff23d`, squadre `#2e7bff` `#ff3fd0` `#16d9c5` `#a35cff`, munizioni AP
   `#f8bc88`, HE `#80a8fc`, FR `#a4fcb8`, IN `#cc6080`. Il ritratto di prova ha una sua palette.
+
+## 5. Nel gioco (stato dell'implementazione)
+
+Fatto, dai pezzi esportati e misurati sul disegno (`assets/ui/v01/layout.json`, sezione `slots`):
+
+- **Carro**: barra a 25 tacche (le tacche spente in grigio scuro, tutte rosse sotto la soglia bassa), caricamento
+  (grigio mentre ricarica), quattro caselle munizioni nel colore del proiettile che contengono, grigie a colpi
+  finiti; un clic sulla casella carica quel proiettile, TAB come prima.
+- **Officina e menu del gioco**: sotto la minimappa finché il direttore non li piazza; nell'officina l'ingranaggio
+  è ancora quello vecchio.
+- **Radio**: in alto; chiusa l'ultima riga, il triangolino la apre sulle ultime tre, come nel disegno.
+- **Minimappa**: nella cornice del disegno; il triangolino apre la mappa del settore (come G).
+- **Schede delle squadre**: in basso, quattro per squadra; ricostruite dai pezzi danno 0 pixel di differenza dal
+  disegno. Un clic sceglie la squadra.
+- **Menu degli ordini**: in tre fasce (testa, una fascia a riga, piede), alto quanto le sue righe; un clic su ROE o
+  andatura la cambia e il menu resta aperto. Il titolo è il nome della squadra in maiuscolo, con "SQUADRA" davanti
+  una volta sola.
+- **Ordine di disegno**: i segni sul terreno (mirino del carro, segni dell'Orda, segni di comando) vanno sotto i
+  pannelli del direttore, mai sopra.
+- **Cursori**: freccia, freccia vuota sopra un comando, rossa sopra un nemico, con ⊕ tenendo Maiusc.
+- **Segni dell'Orda**: gli sprite del direttore sopra il capo banda; la radio animata accanto al radiofonista.
+- **Icone sopra i soldati**: `Units_Small`, trasparenti dove si sovrappongono.
+
+**Scarti dal disegno, voluti.** La prima riga del menu ("Vai qui") e il valore della ROE nel disegno sono 1 px più
+in alto delle altre righe: nel gioco le righe stanno tutte sulla griglia di 16 px. Nel menu le righe sono bianche come
+nel disegno (prima avevano il colore dell'ordine) e la descrizione dell'ordine sotto il menu non c'è più: resta nel
+suggerimento al passaggio del mouse.
+
+**Pezzi vecchi spostati, in attesa di disegno** (il direttore: «Spostali, così posso successivamente disegnarli e
+ridisporli»): andatura e formazione del carro e la barra dei sistemi sotto le munizioni; il pannello delle squadre a
+sinistra sotto di loro; il pulsante dei coni accanto all'officina; la riga dell'uscita sotto l'officina.
+
+**Da chiedere o da fare**: le squadre fino a 6 soldati (il disegno ne ha posto per 4: oggi si vedono i primi 4); nel
+disegno AP è arancione e HE azzurro, nel gioco i colori seguono il proiettile (HE arancione, AP azzurro); i cursori
+Load/Unload (non ancora collegati agli ordini di salita e di entrata); la scheda allargata al passaggio del mouse; la
+mappa grande nella cornice `MAP_EXPANDED`; la scala a finestre diverse da 1280 × 720 (a 1920 × 1080 il fattore 1,5
+non è intero).

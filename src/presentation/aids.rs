@@ -899,8 +899,9 @@ pub fn draw_radio_aids(cfg: Res<GameConfig>, vt: Res<Time<Virtual>>, radio: Res<
         let hold = cfg.infantry.orders.row("hold");
         let line = format!("RADIO · tempo {}% · F+1-9 squadra · V tenuto: al mio via · {}: {}", (cfg.aids.radio_slow * 100.0).round(), hold.key, hold.short.to_lowercase());
         let bw = Paint::measure(&line, BANNER_FONT, false) + 24.0;
-        p.rrect(w / 2.0 - bw / 2.0, 10.0, bw, 26.0, 6.0, Some(rgba(18, 56, 58, 0.92)), Some(hex("#4fe3e0")));
-        p.text(line, w / 2.0, 23.0, BANNER_FONT, hex("#bff6f4"), Align::Center);
+        let by = super::hud::BANNER_Y;
+        p.rrect(w / 2.0 - bw / 2.0, by, bw, 26.0, 6.0, Some(rgba(18, 56, 58, 0.92)), Some(hex("#4fe3e0")));
+        p.text(line, w / 2.0, by + 13.0, BANNER_FONT, hex("#bff6f4"), Align::Center);
     }
     if radio.go.is_some() && orders_on(&vt) {
         let (x, y) = (p.mouse.x, p.mouse.y);
@@ -1025,7 +1026,8 @@ pub fn draw_fig_button(cfg: Res<GameConfig>, screen: Res<Screen>, mut fig: ResMu
     let far = fig.0.unwrap_or(cfg.aids.fig_far);
     let on = far > 1.001;
     let lab = if on { format!("Figure con lo zoom: fino a {}x ›", it_num(fs * far, 2)) } else { format!("Figure con lo zoom: fisse {}x ›", it_num(fs, 1)) };
-    let (x, y) = (p.w - msz - 20.0, msz + 52.0);
+    // under the exit's line, the workshop's buttons sitting under the director's minimap (interface v01)
+    let (x, y) = (p.w - msz - 20.0, 302.0);
     let green = hex("#b6d77a");
     p.rrect(x, y, msz, 20.0, 4.0, Some(rgba(24, 18, 14, 0.8)), Some(if on { green } else { rgba(142, 75, 39, 0.55) }));
     p.text(lab, x + msz / 2.0, y + 10.0, 11.0, if on { green } else { hex("#e8dcc0") }, Align::Center);

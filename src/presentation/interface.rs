@@ -70,6 +70,10 @@ pub struct UiState {
     /// The cones' button was clicked: the raiders' cones go on or off as with L (design/percezione-informazione.md
     /// §7, P5).
     pub want_cones: bool,
+    /// The radio's panel is open: the last lines that fit, not only the last (design/interfaccia-v01.md).
+    pub radio_open: bool,
+    /// The minimap's tab was clicked: the big map opens as with G.
+    pub want_map: bool,
 }
 
 /// The raiders our eyes see this frame, by squad and man (our men always true; all true with the fog off): what
@@ -360,13 +364,14 @@ impl Plugin for InterfacePlugin {
                     hud::draw_world_marks.pipe(report).run_if(crate::core::field_keys),
                     super::aids::draw_site_markers.run_if(crate::core::field_keys),
                     super::aids::draw_order_fans.run_if(crate::core::field_keys),
+                    // The sight is a sign on the ground: it goes under the director's panels, never over them.
+                    super::reticle::draw_reticle.pipe(report),
                     hud::draw_panels.pipe(report),
                     minimap::draw_minimap_hud.pipe(report),
                     hud::draw_cards_and_log.pipe(report),
                     super::cards::draw_cards_extra,
                     super::aids::draw_fig_button,
                     super::ordermenu::draw_order_menu.pipe(report),
-                    super::reticle::draw_reticle.pipe(report),
                     minimap::draw_sector_map.pipe(report),
                     tankscreen::draw_tank_screen.pipe(report),
                     workshop::draw_workshop.pipe(report),
@@ -820,7 +825,7 @@ pub fn screen_keys(
                 } else {
                     open(Screen::Tank, &mut screen, &mut ui, &mut vt);
                 }
-            } else if keys.just_pressed(KeyCode::KeyG) && !ended && !ordering && campaign.as_deref().is_none_or(|r| r.screen == ScreenMode::Shut) {
+            } else if (keys.just_pressed(KeyCode::KeyG) || std::mem::take(&mut ui.want_map)) && !ended && !ordering && campaign.as_deref().is_none_or(|r| r.screen == ScreenMode::Shut) {
                 open(Screen::SectorMap, &mut screen, &mut ui, &mut vt);
             } else if !ended && (keys.just_pressed(KeyCode::KeyP) || (keys.just_pressed(KeyCode::Escape) && esc_free) || std::mem::take(&mut ui.want_pause)) {
                 open(Screen::Pause, &mut screen, &mut ui, &mut vt);

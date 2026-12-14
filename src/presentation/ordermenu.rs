@@ -12,7 +12,7 @@ use bevy::prelude::*;
 use super::{
     hud::sq_color,
     interface::Screen,
-    paint::{Align, Paint, hc, hex, rgba},
+    paint::{Align, Paint, hex},
 };
 use crate::{
     campaign::{CampaignRun, recon::Recon},
@@ -24,17 +24,13 @@ use crate::{
     },
 };
 
-/// The menu's layout, logical pixels (js `MENU`).
-const W: f32 = 300.0;
-const ROW: f32 = 26.0;
-const HEAD: f32 = 26.0;
-/// The row of the four paces under the title (design/percezione-informazione.md §4.1).
-const PACE_ROW: f32 = 30.0;
-/// Where the orders' rows start, from the menu's top.
-const TOP: f32 = HEAD + PACE_ROW;
-const PAD: f32 = 6.0;
-const FOOT: f32 = 36.0;
-const DESC_SIZE: f32 = 11.0;
+/// The menu's width, the director's drawing (interface v01, design/interfaccia-v01.md): its shadow included.
+const W: f32 = 234.0;
+
+/// The drawing's measures (assets/ui/v01/layout.json, `order_menu`).
+fn om() -> &'static super::v01::OrderMenuSlots {
+    &super::v01::layout().slots.order_menu
+}
 
 /// What a row does. The full menu adds its orders here.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -191,14 +187,10 @@ pub fn step_row(n: usize, k: Option<usize>, dir: i32) -> Option<usize> {
     Some((from + dir).rem_euclid(n) as usize)
 }
 
-/// The menu's height for its rows and the foot's lines.
-fn height(rows: usize, lines: usize) -> f32 {
-    TOP + rows as f32 * ROW + PAD + FOOT + lines.saturating_sub(2) as f32 * 13.0
-}
-
-/// The foot's lines: as many as the longest description needs, at least two.
-fn foot_lines(items: &[OrderItem]) -> usize {
-    items.iter().map(|it| Paint::wrap(&it.desc, W - 34.0, DESC_SIZE).len()).max().unwrap_or(1).max(2)
+/// The menu's height for its rows: the drawing's top, a row each, its foot.
+fn height(rows: usize) -> f32 {
+    let o = om();
+    o.top_h + rows as f32 * o.row_h + o.foot_h
 }
 
 /// Opens, draws and drives the menu (js `openMenu`, `menuInput`, `drawMenu`).
@@ -225,7 +217,7 @@ pub fn draw_order_menu(
     if let Some(s) = menu.want.take() {
         let ahead = recon.is_some().then(|| run.as_ref().map(|r| r.cat.r("tactics.recon_ahead") as f32)).flatten();
         let items = menu.want_items.take().unwrap_or_else(|| tank_items(&cfg.infantry.orders, ahead));
-        let h = height(items.len(), foot_lines(&items));
+        let h = height(items.len());
         // At the mouse; with no mouse on the window (the automatic run), in the middle.
         let on = paint.mouse.x >= 0.0 && paint.mouse.y >= 0.0 && paint.mouse.x <= paint.w && paint.mouse.y <= paint.h;
         let at = if on { paint.mouse } else { Vec2::new(paint.w / 2.0, paint.h / 2.0) };
@@ -235,14 +227,16 @@ pub fn draw_order_menu(
     }
     let Some(mut m) = menu.open.take() else { return Ok(()) };
     let p = &mut *paint;
-    let lines = foot_lines(&m.items);
-    let h = height(m.items.len(), lines);
+    let o = om();
+    let h = height(m.items.len());
     // The input.
-    let hover = (p.mouse.x >= m.x && p.mouse.x <= m.x + W && p.mouse.y >= m.y + TOP)
-        .then(|| ((p.mouse.y - m.y - TOP) / ROW).floor() as usize)
+    let hover = (p.mouse.x >= m.x && p.mouse.x <= m.x + W && p.mouse.y >= m.y + o.top_h)
+        .then(|| ((p.mouse.y - m.y - o.top_h) / o.row_h).floor() as usize)
         .filter(|&k| k < m.items.len());
-    // the pace row: a click on one of the four sets the squad's pace and the menu stays open
-    let chip = (p.mouse.y >= m.y + HEAD && p.mouse.y < m.y + TOP).then(|| pace_at(p.mouse.x - m.x - 8.0, W - 16.0)).flatten();
+    // the foot's lines: a click on the fire rule's or the pace's cycles it and the menu stays open (the director)
+    let foot = m.y + o.top_h + m.items.len() as f32 * o.row_h;
+    let on_line = |dy: f32| p.mouse.x >= m.x && p.mouse.x <= m.x + W && p.mouse.y >= foot + dy - o.text_dy && p.mouse.y < foot + dy - o.text_dy + o.row_h;
+    let (roe_hit, pace_hit) = (on_line(o.roe[1]), on_line(o.pace[1]));
     if p.mouse != m.mouse {
         m.mouse = p.mouse;
         if hover.is_some() {
@@ -271,9 +265,17 @@ pub fn draw_order_menu(
     if pick.is_none() && p.click {
         p.click = false;
         menu.swallow = true;
-        if let Some(pace) = chip {
-            if let Some(i) = inf.as_deref_mut() {
-                set_pace(i, m.squad, pace);
+        if roe_hit || pace_hit {
+            if let Some(i) = inf.as_deref_mut()
+                && let Some(q) = i.squads.get(m.squad)
+            {
+                if roe_hit {
+                    let next = q.posture.next();
+                    i.squads[m.squad].posture = next;
+                } else {
+                    let next = q.pace.next();
+                    set_pace(i, m.squad, next);
+                }
             }
         } else {
             match hover {
@@ -300,40 +302,39 @@ pub fn draw_order_menu(
     if close {
         return Ok(());
     }
-    // The drawing (js `drawMenu`).
+    // The drawing: the director's menu (interface v01) in three bands, the top with the squad's band in its colour and
+    // name, a band a row (the one chosen on its colour), the foot with the fire rule and the pace, both a click away.
     let mc = sq_color(inf.as_ref().map_or(m.squad + 1, |i| i.number(m.squad)) - 1);
-    p.rrect(m.x, m.y, W, h, 7.0, Some(rgba(18, 14, 11, 0.94)), Some(hc::EDGE));
-    // its number (Infantry::number, the card's) and its name
-    let title = inf.as_ref().and_then(|i| i.squads.get(m.squad).map(|q| format!("{} · {}", i.number(m.squad), q.name))).unwrap_or_else(|| format!("Squadra {}", m.squad + 1));
-    p.text(title, m.x + 12.0, m.y + 14.0, 13.0, hc::GOLD, Align::Left);
-    p.text("Tab · Invio · Esc", m.x + W - 10.0, m.y + 14.0, 11.0, hc::DIM, Align::Right);
-    p.fill_rect(m.x, m.y + 4.0, 3.0, HEAD - 8.0, mc);
-    // the four paces, the squad's lit (Corsa, Passo, Avanzata lenta, Furtiva)
-    let now = inf.as_ref().and_then(|i| i.squads.get(m.squad)).map(|q| q.pace);
-    let cw = (W - 16.0) / Pace::ALL.len() as f32;
-    for (k, pace) in Pace::ALL.into_iter().enumerate() {
-        let x = m.x + 8.0 + k as f32 * cw;
-        let lit = now == Some(pace);
-        let over = chip == Some(pace);
-        let fill = if lit { rgba(79, 227, 224, 0.28) } else if over { rgba(79, 227, 224, 0.12) } else { rgba(60, 44, 30, 0.95) };
-        p.rrect(x + 1.0, m.y + HEAD + 2.0, cw - 2.0, PACE_ROW - 6.0, 4.0, Some(fill), Some(if lit { hex(pace.tag().1) } else { hc::EDGE }));
-        p.text(pace.tag().0, x + cw / 2.0, m.y + HEAD + PACE_ROW / 2.0 - 1.0, 11.0, if lit { hex(pace.tag().1) } else { hex("#e8dcc4") }, Align::Center);
-    }
-    let fy = m.y + h - (FOOT + lines.saturating_sub(2) as f32 * 13.0);
-    p.fill_rect(m.x + 8.0, fy, W - 16.0, 1.0, rgba(142, 75, 39, 0.45));
-    let sd = m.sel.and_then(|k| m.items.get(k));
-    let (foot, fcol) = sd.map_or(("Mouse, Tab o frecce: scegli · Invio o click: ordina".to_string(), hc::DIM), |it| (it.desc.clone(), hex("#e8dcc4")));
-    for (i, l) in Paint::wrap(&foot, W - 34.0, DESC_SIZE).into_iter().take(lines).enumerate() {
-        p.text(l, m.x + 12.0, fy + 11.0 + i as f32 * 13.0, DESC_SIZE, fcol, Align::Left);
-    }
+    p.v01_sprite("ORDER_TOP", None, m.x, m.y, W, o.top_h, Color::WHITE);
+    p.v01_sprite("ORDER_BAND", None, m.x, m.y, W, o.top_h, mc);
+    p.solid(m.x, m.y, W, h);
+    let sq = inf.as_ref().and_then(|i| i.squads.get(m.squad));
+    let title = sq.map_or_else(|| format!("SQUADRA {}", m.squad + 1), |q| menu_title(&q.name));
+    p.ink_text(title, m.x + o.title[0], m.y + o.title[1], Color::WHITE, Align::Left);
+    let right = m.x + o.bar_x + o.bar_w - (o.num_x - o.bar_x);
     for (k, it) in m.items.iter().enumerate() {
-        let y = m.y + TOP + k as f32 * ROW;
+        let y = m.y + o.top_h + k as f32 * o.row_h;
+        p.v01_sprite("ORDER_ROW", None, m.x, y, W, o.row_h, Color::WHITE);
         if m.sel == Some(k) {
-            p.rrect(m.x + 4.0, y + 1.0, W - 8.0, ROW - 2.0, 4.0, Some(rgba(79, 227, 224, 0.18)), None);
+            p.fill_rect(m.x + o.bar_x, y, o.bar_w, o.row_h, mc);
         }
-        p.rrect(m.x + 10.0, y + 4.0, 20.0, 18.0, 3.0, Some(rgba(60, 44, 30, 0.95)), Some(hc::EDGE));
-        p.text(it.key.clone(), m.x + 20.0, y + 13.0, 12.0, hc::GOLD, Align::Center);
-        p.text(it.label.clone(), m.x + 40.0, y + 13.0, 13.0, it.col, Align::Left);
+        p.ink_text((k + 1).to_string(), m.x + o.num_x, y + o.text_dy, Color::WHITE, Align::Left);
+        let mut label = it.label.clone();
+        while m.x + o.label_x + Paint::measure_px(&label, 14.0) > right && label.pop().is_some() {}
+        if label.len() < it.label.len() {
+            label.push_str("...");
+        }
+        p.ink_text(label, m.x + o.label_x, y + o.text_dy, Color::WHITE, Align::Left);
+        p.command(m.x, y, W, o.row_h, it.desc.clone());
+    }
+    p.v01_sprite("ORDER_FOOT", None, m.x, foot, W, o.foot_h, Color::WHITE);
+    if let Some(q) = sq {
+        p.ink_text("ROE:", m.x + o.roe[0], foot + o.roe[1], Color::WHITE, Align::Left);
+        p.ink_text(q.posture.names().0, m.x + o.roe_value_x, foot + o.roe[1], Color::WHITE, Align::Left);
+        p.command(m.x, foot + o.roe[1] - o.text_dy, W, o.row_h, "Regola di fuoco: un clic la cambia (X)");
+        p.ink_text("Andatura:", m.x + o.pace[0], foot + o.pace[1], Color::WHITE, Align::Left);
+        p.ink_text(q.pace.name(), m.x + o.pace_value_x, foot + o.pace[1], Color::WHITE, Align::Left);
+        p.command(m.x, foot + o.pace[1] - o.text_dy, W, o.row_h, "Andatura: un clic la cambia (N)");
     }
     menu.open = Some(m);
     Ok(())
@@ -414,6 +415,19 @@ pub fn auto_menu(
         }
         _ => {}
     }
+}
+
+/// The menu's title from a squad's name, in capitals: "SQUADRA" goes before it once, never twice when the name
+/// already begins with it ("Squadra 1" gives "SQUADRA 1", "Lupi" gives "SQUADRA LUPI").
+///
+/// ```
+/// use rustline::presentation::ordermenu::menu_title;
+/// assert_eq!(menu_title("Squadra 1"), "SQUADRA 1");
+/// assert_eq!(menu_title("Lupi"), "SQUADRA LUPI");
+/// ```
+pub fn menu_title(name: &str) -> String {
+    let up = name.trim().to_uppercase();
+    if up.starts_with("SQUADRA") { up } else { format!("SQUADRA {up}") }
 }
 
 #[cfg(test)]
