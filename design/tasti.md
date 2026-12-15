@@ -36,6 +36,7 @@ Valgono sia guidando sia comandando; Shift aggiunge sempre (squadre alla scelta,
 | X | regole d'ingaggio (fuoco libero, rispondi, non sparare) |
 | C | seguitemi / fermi |
 | V | sali o scendi (edificio, carro, mezzo) |
+| Alt (tenuto) | mostra il tasto di ogni pulsante sul suo angolo; con 1-9 sposta i soldati scelti nella squadra N |
 | F9 | statistiche di sviluppo |
 | F10 | sfere dell'IA (sviluppo) |
 

@@ -156,6 +156,16 @@ pub struct Paint {
     pub click: bool,
     /// The squads' cards on screen, as the HUD last drew them: a click there is the card's, not the map's.
     pub cards: Vec<Rect>,
+    /// Our men's role symbols this frame: a mark lying over another is drawn see-through (the director's rule R21); the
+    /// cover shields check them.
+    pub marks: Vec<Rect>,
+    /// [`Paint::marks`] of the frame before, for marks drawn before the symbols in the frame.
+    pub marks_was: Vec<Rect>,
+    /// The cover shields drawn so far this frame: a shield over another is see-through too.
+    pub shields: Vec<Rect>,
+    /// The commands drawn this frame that name their key in their tooltip ("Officina … (K)"): with Alt held each
+    /// shows its key on its corner.
+    pub keyed: Vec<(Rect, String)>,
     /// A modal question is open: only the buttons drawn after [`Paint::modal`] answer.
     modal: bool,
     solid: Vec<Rect>,
@@ -186,6 +196,9 @@ impl Paint {
         self.click = click;
         self.modal = false;
         self.solid_was = std::mem::take(&mut self.solid);
+        self.marks_was = std::mem::take(&mut self.marks);
+        self.shields.clear();
+        self.keyed.clear();
         self.hot_was = std::mem::take(&mut self.hot);
         self.tip = None;
         // a rest nobody asked about last frame is over: the mouse left it
@@ -503,16 +516,46 @@ impl Paint {
     /// Marks the mouse over a command this frame, with its tooltip (words and hotkey).
     pub fn command(&mut self, x: f32, y: f32, w: f32, h: f32, tip: impl Into<String>) {
         self.solid(x, y, w, h);
+        let t = tip.into();
+        if let Some(k) = Self::key_of(&t) {
+            self.keyed.push((Rect::new(x, y, x + w, y + h), k));
+        }
         if self.hover(x, y, w, h) {
             self.hot = true;
-            let t = tip.into();
             if !t.is_empty() {
                 self.tip = Some((t, Rect::new(x, y, x + w, y + h)));
             }
         }
     }
 
-    /// js/hud.js `panel`: the dark box with the rust edge and its thin top stripe.
+    /// The key a tooltip names in brackets, the last such: "(K)", "(F1)", "(Bloc Maiusc)", "(M o Esc)"; words that are not
+/// keys ("(da qualche lato)") are not.
+///
+/// ```
+/// use rustline::presentation::paint::Paint;
+/// let key_of = Paint::key_of;
+/// assert_eq!(key_of("Officina: rottami, riparazioni e modifiche del carro (K)").as_deref(), Some("K"));
+/// assert_eq!(key_of("Squadra 1: clic per sceglierla (F1). Doppio clic per rinominarla").as_deref(), Some("F1"));
+/// assert_eq!(key_of("Al passo della fanteria (Bloc Maiusc)").as_deref(), Some("Bloc Maiusc"));
+/// assert_eq!(key_of("Chiudi la mappa (M o Esc)").as_deref(), Some("M o Esc"));
+/// assert_eq!(key_of("Allo scoperto (da qualche lato)"), None);
+/// assert_eq!(key_of("Cannone carico"), None);
+/// ```
+pub fn key_of(tip: &str) -> Option<String> {
+    const WORDS: [&str; 9] = ["Esc", "Spazio", "Bloc", "Maiusc", "Tab", "Ctrl", "Invio", "Alt", "o"];
+    let is_key = |w: &str| {
+        WORDS.contains(&w)
+            || (w.chars().count() == 1 && w.chars().all(|c| c.is_ascii_uppercase() || c.is_ascii_digit()))
+            || (w.len() <= 5 && w.starts_with('F') && w[1..].chars().all(|c| c.is_ascii_digit() || c == '-') && w.len() > 1)
+    };
+    tip.match_indices('(')
+        .filter_map(|(i, _)| tip[i + 1..].find(')').map(|j| &tip[i + 1..i + 1 + j]))
+        .filter(|inner| !inner.is_empty() && inner.split(' ').all(is_key) && inner.split(' ').any(|w| w != "o"))
+        .last()
+        .map(str::to_owned)
+}
+
+/// js/hud.js `panel`: the dark box with the rust edge and its thin top stripe.
     pub fn panel(&mut self, x: f32, y: f32, w: f32, h: f32) {
         self.rrect(x, y, w, h, 6.0, Some(hc::PANEL), Some(hc::EDGE));
         self.fill_rect(x + 6.0, y + 3.0, w - 12.0, 2.0, Color::srgba(142.0 / 255.0, 75.0 / 255.0, 39.0 / 255.0, 0.55));

@@ -304,6 +304,29 @@ pub fn view_of(n: f32, span: f32, focus: Option<Vec2>) -> (Vec2, f32) {
     }
 }
 
+/// The view that frames what is known: the explored box and the tank, a tenth more and 16 m round it, at least `min`
+/// and at most the whole map (legibility test of 2026-12-15: the maps showed the whole sector, two thirds of it black
+/// fog). None before the first look.
+///
+/// ```
+/// use bevy::math::Vec2;
+/// use rustline::presentation::minimap::explored_fit;
+/// let (c, span) = explored_fit(300.0, Some(Vec2::new(100.0, 100.0)), Some([60.0, 80.0, 140.0, 120.0]), 60.0).unwrap();
+/// assert_eq!((c, span), (Vec2::new(100.0, 100.0), 80.0 * 1.1 + 16.0), "the box and the tank, with the margin");
+/// assert_eq!(explored_fit(300.0, None, Some([0.0, 0.0, 10.0, 10.0]), 60.0).unwrap().1, 60.0, "never closer than min");
+/// assert_eq!(explored_fit(300.0, None, Some([0.0, 0.0, 300.0, 300.0]), 60.0).unwrap().1, 315.0, "the whole at most");
+/// assert!(explored_fit(300.0, None, None, 60.0).is_none());
+/// ```
+pub fn explored_fit(side: f32, focus: Option<Vec2>, explored: Option<[f32; 4]>, min: f32) -> Option<(Vec2, f32)> {
+    let [x0, z0, x1, z1] = explored?;
+    let whole = side * 1.05;
+    let (mut lo, mut hi) = (Vec2::new(x0, z0), Vec2::new(x1, z1));
+    if let Some(f) = focus {
+        (lo, hi) = (lo.min(f), hi.max(f));
+    }
+    Some(((lo + hi) / 2.0, ((hi - lo).max_element() * 1.1 + 16.0).clamp(min.min(whole), whole)))
+}
+
 /// js/hud.js `drawMinimap`: the map at (x0, y0), S pixels a side, turned with the view, on its own panel.
 pub fn draw_minimap(p: &mut Paint, v: &MiniView, x0: f32, y0: f32, sz: f32) {
     p.panel(x0 - 6.0, y0 - 6.0, sz + 12.0, sz + 12.0);
@@ -479,12 +502,19 @@ fn gather<'a>(
     seen: &'a mut Vec<Vec<bool>>,
     span: f32,
     start: Option<Vec2>,
+    tight: bool,
 ) -> MiniView<'a> {
     if let Some(inf) = inf {
         seen_men(cfg, content, cat, lo, inf, fog, tank, seen);
     }
     let side = map.side_m();
-    let (centre, span) = view_of(side, span, tank.map(|t| t.pos));
+    // what is known, framed, when it fits in `span`: `tight` (the minimap) just round it, else (the big map, `span`
+    // its zoom) at `span` round its middle; closer than the known part, or before the first look, as before
+    let focus = tank.map(|t| t.pos);
+    let (centre, span) = match explored_fit(side, focus, fog.and_then(|f| f.explored), cfg.hud.sector_zoom_min_m) {
+        Some((c, fit)) if fit <= span + 0.5 => (c, if tight { fit } else { span }),
+        _ => view_of(side, span, focus),
+    };
     MiniView {
         map,
         mi,
@@ -536,7 +566,7 @@ pub fn draw_minimap_hud(
     }
     let Some(cam) = cams.iter().next() else { return Ok(()) };
     let tank = tanks.single().ok();
-    let mut v = gather(&cfg, content.as_deref(), cat.as_deref(), lo.as_deref(), &map, &mi, fog.as_deref(), inf.as_deref(), tank, mission.as_deref(), cam, &mut seen, cfg.hud.minimap_span_m, start.map(|s| s.0));
+    let mut v = gather(&cfg, content.as_deref(), cat.as_deref(), lo.as_deref(), &map, &mi, fog.as_deref(), inf.as_deref(), tank, mission.as_deref(), cam, &mut seen, cfg.hud.minimap_span_m, start.map(|s| s.0), true);
     if let Some(r) = radar.as_deref() {
         (v.blips, v.blip_age, v.radar) = (r.blips.clone(), r.age, r.radar);
     }
@@ -608,12 +638,13 @@ pub fn draw_sector_map(
     let [px, py, pw, ph] = bm.panel;
     paint.solid(px, py, pw, ph);
     let [x0, y0, sz, _] = bm.inner;
-    // The wheel zooms on the tank, from the whole map down to `sector_zoom_min_m` across.
+    // The wheel zooms on the tank, from the whole map down to `sector_zoom_min_m` across; it opens on what is known.
     let whole = map.side_m() * 1.05;
-    let span = zoom.get_or_insert(whole);
+    let fit = explored_fit(map.side_m(), tanks.single().ok().map(|t| t.pos), fog.as_deref().and_then(|f| f.explored), cfg.hud.sector_zoom_min_m).map_or(whole, |(_, f)| f);
+    let span = zoom.get_or_insert(fit);
     *span = sector_zoom(*span, scroll.delta.y, cfg.hud.sector_zoom_min_m, whole);
     let span = *span;
-    let mut v = gather(&cfg, content.as_deref(), cat.as_deref(), lo.as_deref(), &map, &mi, fog.as_deref(), inf.as_deref(), tanks.single().ok(), mission.as_deref(), cam, &mut seen, span, start.map(|s| s.0));
+    let mut v = gather(&cfg, content.as_deref(), cat.as_deref(), lo.as_deref(), &map, &mi, fog.as_deref(), inf.as_deref(), tanks.single().ok(), mission.as_deref(), cam, &mut seen, span, start.map(|s| s.0), false);
     if let Some(m) = marks.as_deref() {
         v.marks = &m.shown;
     }
