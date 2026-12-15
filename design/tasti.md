@@ -41,6 +41,11 @@ Valgono sia guidando sia comandando; Shift aggiunge sempre (squadre alla scelta,
 
 Al riparo, imboscata, fermi qui e gli speciali dei ruoli: solo dal menu degli ordini (click destro tenuto).
 
+Con il mouse sulle schede: trascinare la scheda di un soldato lo sposta in un'altra squadra (sul suo spazio «+» o su
+una sua scheda), lo scambia con un soldato di una squadra piena (sulla scheda di quel soldato) o fa una squadra nuova
+(sullo spazio «+» di un blocco vuoto, che compare durante il trascinamento). Doppio clic sul nome della squadra: lo
+si riscrive, Invio lo tiene, Esc lo lascia.
+
 I pulsanti a schermo: un tasto li fa ciclare; un clic passa allo stato dopo; con il mouse sopra compaiono gli altri
 stati, che si possono cliccare (andature, regole d'ingaggio, formazioni).
 

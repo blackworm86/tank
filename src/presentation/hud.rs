@@ -940,6 +940,16 @@ pub const BANNER_Y: f32 = 590.0;
 /// The squads' blocks drawn (interface v03): four, one a squad numbered 1 to 4.
 pub const BLOCKS: usize = 4;
 
+/// Two clicks on a squad's name this close, seconds: a double click, the name to write (R13).
+const NAME_DOUBLE_S: f32 = 0.4;
+
+/// The director's empty place (`EMPTY_SLOT`, half clear) at card corner (`x`, `y`) in `tint`: where it is drawn.
+fn empty_slot(p: &mut Paint, x: f32, y: f32, tint: Color) -> Option<Rect> {
+    let [_, _, w, h] = super::v03::box_of("EMPTY_SLOT")?;
+    p.v01_sprite("EMPTY_SLOT", None, x, y, w, h, tint);
+    Some(Rect::new(x, y, x + w, y + h))
+}
+
 /// The formations in the order the director's buttons show them (design/interfaccia-v01.md section 6): the diagonal
 /// "/" (back to the left), "\" (back to the right), the wedge, the line, the column, the four of the free one.
 pub const FORM_ORDER: [Formation; 6] = [Formation::EchL, Formation::EchR, Formation::Wedge, Formation::Line, Formation::Column, Formation::Free];
@@ -1077,7 +1087,13 @@ pub fn draw_cards_and_log(
     tanks: Query<&Tank>,
     mut form: Option<ResMut<TankFormation>>,
     mut pick: Option<ResMut<crate::systems::jobs::JobPick>>,
-    (following, mut ask, keys): (Option<Res<super::ordermenu::Following>>, Option<ResMut<CardAsk>>, Res<ButtonInput<KeyCode>>),
+    (following, mut ask, keys, buttons, mut cards): (
+        Option<Res<super::ordermenu::Following>>,
+        Option<ResMut<CardAsk>>,
+        Res<ButtonInput<KeyCode>>,
+        Res<ButtonInput<MouseButton>>,
+        Option<ResMut<super::cards::Cards>>,
+    ),
     lay: Res<super::ui_layout::UiLayout>,
 ) -> Result<(), String> {
     if *screen != Screen::Play {
@@ -1094,6 +1110,17 @@ pub fn draw_cards_and_log(
     let mut acts: Vec<CardAct> = Vec::new();
     let shift = keys.any_pressed([KeyCode::ShiftLeft, KeyCode::ShiftRight]);
     let cv = &super::v01::layout().slots.cards;
+    let now = real.elapsed_secs();
+    // a soldier's card held (design/interfaccia-v01.md section 6): past a few pixels it is dragged, the empty blocks
+    // and the "+" places of the squads with room show, and where it is let go it goes
+    if let Some(h) = cards.as_deref_mut().and_then(|c| c.hold.as_mut())
+        && p.mouse.distance(h.from) > super::cards::DRAG_MAN_PX
+    {
+        h.moved = true;
+    }
+    let dragged = cards.as_deref().and_then(|c| c.hold).filter(|h| h.moved);
+    let mut target: Option<super::cards::DropOn> = None;
+    let renaming = cards.as_deref().and_then(|c| c.rename.clone());
     if let Some(inf) = inf.as_deref() {
         let pal = &lay.pal;
         if let Some(f) = form.as_mut() {
@@ -1146,14 +1173,39 @@ pub fn draw_cards_and_log(
             let name_sprite = if sel { "SQ_NAME_SEL" } else { "SQ_NAME" };
             if let Some(r) = super::v03::sprite_at(p, name_sprite, "SQ_NAME", dx + ox, oy, tint) {
                 let [tx, ty] = if sel { bl.name_text_sel } else { bl.name_text };
-                let mut name = sq.name.clone();
-                while Paint::measure_px(&name, 14.0) > r.width() - 2.0 * tx && name.pop().is_some() {}
+                let room = r.width() - 2.0 * tx;
+                // the name being written (a double click on it, R13): its end, with the cursor blinking
+                let writing = renaming.as_ref().filter(|(rs, _)| *rs == si).map(|(_, t)| t.clone());
+                let name = match &writing {
+                    Some(t) => {
+                        let mut t = format!("{t}{}", if now.fract() < 0.5 { "_" } else { " " });
+                        while Paint::measure_px(&t, 14.0) > room && !t.is_empty() {
+                            t.remove(0);
+                        }
+                        t
+                    }
+                    None => {
+                        let mut n = sq.name.clone();
+                        while Paint::measure_px(&n, 14.0) > room && n.pop().is_some() {}
+                        n
+                    }
+                };
                 p.ink_text(name, r.min.x + tx, r.min.y + ty, Color::WHITE, Align::Left);
                 p.solid(r.min.x, r.min.y, r.width(), r.height());
-                p.command(r.min.x, r.min.y, r.width(), r.height(), format!("{label}: un clic la sceglie, Maiusc la aggiunge (F{k})"));
-                if p.hover(r.min.x, r.min.y, r.width(), r.height()) && p.click {
+                let tip = if writing.is_some() { "Scrivi il nome: Invio lo tiene, Esc lo lascia".to_owned() } else { format!("{label}: un clic la sceglie, Maiusc la aggiunge (F{k}); doppio clic per rinominarla") };
+                p.command(r.min.x, r.min.y, r.width(), r.height(), tip);
+                if p.hover(r.min.x, r.min.y, r.width(), r.height()) && p.click && writing.is_none() {
                     p.click = false;
                     acts.push(CardAct::Pick(si, heard, alive > 0, shift));
+                    if let Some(c) = cards.as_deref_mut() {
+                        match c.name_click {
+                            Some((cs, t)) if cs == si && now - t <= NAME_DOUBLE_S => {
+                                c.rename = Some((si, sq.name.clone()));
+                                c.name_click = None;
+                            }
+                            _ => c.name_click = Some((si, now)),
+                        }
+                    }
                 }
             }
             // its four buttons
@@ -1207,8 +1259,28 @@ pub fn draw_cards_and_log(
                 let [qx, qy, qw, qh] = cv.portrait;
                 p.v01_sprite("PORTRAIT_TEST", None, cx + qx, y + qy, qw, qh, if m.alive() { Color::WHITE } else { pal.dim });
                 let card = Rect::new(cx, y, cx + cv.card_w, y + cv.h);
-                if card.contains(p.mouse) {
+                if card.contains(p.mouse) && dragged.is_none() {
                     over = Some((cx, y, tint, m.alive()));
+                }
+                // taken: it may become a drag (a soldier on his feet)
+                if p.click
+                    && card.contains(p.mouse)
+                    && m.alive()
+                    && m.afoot()
+                    && let Some(c) = cards.as_deref_mut()
+                {
+                    c.hold = Some(super::cards::Hold { s: si, j, from: p.mouse, off: p.mouse - Vec2::new(cx, y), moved: false });
+                }
+                // dragged over another squad's soldier: into his squad, or the two change places when it is full
+                if let Some(h) = dragged
+                    && h.s != si
+                    && m.alive()
+                    && m.afoot()
+                    && Rect::new(bx, y, cx + cv.card_w, y + cv.h).contains(p.mouse)
+                {
+                    let full = sq.soldiers.len() >= super::v01::Cards::PER_SQUAD;
+                    target = Some(if full { super::cards::DropOn::Swap(si, j) } else { super::cards::DropOn::Into(si) });
+                    p.stroke_rect(cx - 1.0, y - 1.0, cv.card_w + 2.0, cv.h + 2.0, Color::WHITE, 2.0);
                 }
                 // the experience toward the next level under the mouse; a new Job waiting, a click opens the choice
                 let prog = (m.alive() && !m.inside()).then(|| jobs.as_deref().and_then(|jb| jb.rules.progress(role, cfg.role.get(m.role).map_or("", |r| r.name.as_str()), &m.job))).flatten();
@@ -1224,12 +1296,73 @@ pub fn draw_cards_and_log(
                     }
                 }
             }
+            // the "+" place of a squad with room, while a soldier of another squad is dragged
+            if let Some(h) = dragged
+                && h.s != si
+                && let Some((_, cx)) = cv.slot(s, sq.soldiers.len())
+                && let Some(r) = empty_slot(p, cx, cv.y, tint)
+            {
+                row = Some(row.map_or(r, |o| o.union(r)));
+                if r.contains(p.mouse) {
+                    target = Some(super::cards::DropOn::Into(si));
+                    p.stroke_rect(r.min.x - 1.0, r.min.y - 1.0, r.width() + 2.0, r.height() + 2.0, Color::WHITE, 2.0);
+                }
+            }
             if let Some(r) = row {
                 p.solid(r.min.x, r.min.y, r.width(), r.height());
                 if p.click && r.contains(p.mouse) {
                     p.click = false;
                     acts.push(CardAct::Pick(si, heard, alive > 0, shift));
                 }
+            }
+        }
+        // while a soldier is dragged, the blocks with no squad show, their name dim and a "+" place: a new squad there
+        if let Some(h) = dragged {
+            for k in 1..=BLOCKS {
+                if inf.by_number(k).is_some() {
+                    continue;
+                }
+                let s = k - 1;
+                let dx = super::v03::block_dx(s);
+                if let Some(r) = super::v03::sprite_at(p, "SQ_NAME", "SQ_NAME", dx, 0.0, pal.dim) {
+                    let [tx, ty] = bl.name_text;
+                    p.ink_text(format!("Squadra {k}"), r.min.x + tx, r.min.y + ty, pal.dim, Align::Left);
+                    p.solid(r.min.x, r.min.y, r.width(), r.height());
+                }
+                if let Some((_, cx)) = cv.slot(s, 0)
+                    && let Some(r) = empty_slot(p, cx, cv.y, pal.squad(s))
+                {
+                    p.solid(r.min.x, r.min.y, r.width(), r.height());
+                    p.command(r.min.x, r.min.y, r.width(), r.height(), format!("Una squadra nuova: la {k}"));
+                    if r.contains(p.mouse) {
+                        target = Some(super::cards::DropOn::New(k as u32));
+                        p.stroke_rect(r.min.x - 1.0, r.min.y - 1.0, r.width() + 2.0, r.height() + 2.0, Color::WHITE, 2.0);
+                    }
+                }
+            }
+            // the card itself under the mouse, where it was taken
+            if let Some(m) = inf.squads.get(h.s).and_then(|q| q.soldiers.get(h.j)) {
+                let tint = pal.squad(inf.number(h.s).saturating_sub(1).min(BLOCKS - 1));
+                let (cx, y) = (p.mouse.x - h.off.x, p.mouse.y - h.off.y);
+                p.v01_sprite("CARD", None, cx, y, cv.card_w, cv.h, tint);
+                if let Some(cell) = super::v01::role_cell(cfg.role.get(m.role).map_or("rifle", |r| r.id.as_str())) {
+                    let [sx, sy, sw, sh] = cv.icon;
+                    let src = Rect::new(cell as f32 * sw, 0.0, (cell + 1) as f32 * sw, sh);
+                    p.v01_sprite("UNIT_SYMBOLS", Some(src), cx + sx, y + sy, sw, sh, Color::WHITE);
+                }
+                let [qx, qy, qw, qh] = cv.portrait;
+                p.v01_sprite("PORTRAIT_TEST", None, cx + qx, y + qy, qw, qh, Color::WHITE);
+            }
+        }
+        // let go: where it can go, it goes (cards.rs does it next frame); the button up, nothing held
+        if let Some(c) = cards.as_deref_mut() {
+            if buttons.just_released(MouseButton::Left)
+                && let (Some(h), Some(on)) = (dragged, target)
+            {
+                c.drop = Some((h.s, h.j, on));
+            }
+            if !buttons.pressed(MouseButton::Left) && !buttons.just_pressed(MouseButton::Left) {
+                c.hold = None;
             }
         }
         // the detail card (SQUAD_Soldier_Detail, the director's answer R20): over the card under the mouse, from its
