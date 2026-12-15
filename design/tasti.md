@@ -73,15 +73,19 @@ stati, che si possono cliccare (andature, regole d'ingaggio, formazioni).
 
 ## Conflitti
 
-1. **E:** ruota la telecamera, e negli ordini dà lo speciale del ruolo.
-2. **G:** apre la mappa, e negli ordini vuol dire «segui il carro».
-3. **1-6 / 1-9:** in partita sono i sistemi attivi; in pausa scelgono le squadre; nel menu scelgono la voce.
-4. **Shift:** mette in coda gli ordini, tiene ferma la mira multipla e arma i sistemi attivi.
-5. **Invio:** esce dal settore, sceglie nel menu degli ordini e ricomincia a fine partita.
-6. **Spazio:** dà la pausa tattica, e nel menu sceglie la voce.
-7. **Esc:** apre la pausa, annulla lo speciale e chiude il menu.
-8. **R:** imboscata, e a fine partita ricomincia.
-9. **C:** al riparo, e sul titolo continua la run.
-10. **Tab:** cambia colpo, e nel menu scorre le voci.
-11. **Q:** ruota la telecamera, e nella pausa salva ed esce.
-12. **Click destro:** guidando spara la coassiale; negli ordini dà l'ordine.
+Gli stessi tasti con due significati, secondo dove si è (riscritto il 15 dicembre 2026, dopo l'interfaccia v03).
+
+1. **1-4 / 1-9:** in partita i sistemi attivi del carro; nel menu degli ordini scelgono la voce; con Alt spostano i
+   soldati scelti nella squadra N.
+2. **Shift:** aggiunge squadre alla scelta, mette in coda gli ordini, tiene ferma la mira multipla e arma i sistemi
+   attivi.
+3. **Invio:** esce dal settore, sceglie nel menu degli ordini, tiene il nome scritto e ricomincia a fine partita.
+4. **Spazio:** dà la pausa tattica, e nel menu sceglie la voce.
+5. **Esc:** apre la pausa, annulla lo speciale, chiude il menu e la mappa grande, lascia il nome che si scriveva.
+6. **R:** apre e chiude la radio, e a fine partita ricomincia.
+7. **C:** seguitemi / fermi; sul titolo e nel viaggio continua la run.
+8. **Tab:** cambia colpo, e nel menu scorre le voci.
+9. **Q:** ruota la vista, e nella pausa della campagna salva ed esce al menu.
+10. **M:** apre la mappa del settore; in campagna, dalla mappa del settore, passa alla regione.
+11. **Alt:** tenuto mostra i tasti dei pulsanti; con una cifra sposta i soldati.
+12. **Click destro:** guidando, tenuto, spara la coassiale; con squadre scelte dà l'ordine; tenuto, apre il menu.

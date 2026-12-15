@@ -970,7 +970,9 @@ pub fn draw_pause(mut p: ResMut<Paint>, screen: Res<Screen>, keys: Res<ButtonInp
         return;
     }
     let (w, h) = (p.w, p.h);
-    p.fill_rect(0.0, 0.0, w, h, rgba(14, 10, 8, 0.55));
+    // the field well dimmed: the camera keeps the tank in the middle, under the words (legibility test of 2026-12-15;
+    // blended in linear light, 0.75 still left the field half as bright, 0.85 as the tank's screen)
+    p.fill_rect(0.0, 0.0, w, h, rgba(14, 10, 8, 0.85));
     p.text("Pausa", w / 2.0, h / 2.0 - 40.0, 52.0, hex("#fff2d8"), Align::Center);
     p.text("P o Esc per riprendere", w / 2.0, h / 2.0 + 10.0, 20.0, hex("#e8dcc8"), Align::Center);
     if let Some(run) = campaign.filter(|r| r.auto.is_none()) {

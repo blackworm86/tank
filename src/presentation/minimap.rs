@@ -581,7 +581,7 @@ pub fn draw_minimap_hud(
     paint.solid(px, py, pw, ph);
     let [ix, iy, isz, _] = mm.inner;
     draw_minimap_bare(&mut paint, &v, ix, iy, isz, Color::BLACK);
-    let [tx, ty, tw, th] = mm.tab;
+    let [tx, ty, tw, th] = Paint::tab_zone(mm.tab, super::hud::TAB_PAD);
     paint.solid(tx, ty, tw, th);
     paint.command(tx, ty, tw, th, "Mappa del settore (M)");
     if paint.hover(tx, ty, tw, th) && paint.click {
@@ -655,6 +655,7 @@ pub fn draw_sector_map(
     let zoom_hint = if whole > cfg.hud.sector_zoom_min_m * 1.5 { format!(". Rotella: zoom sul carro, {span:.0} m") } else { String::new() };
     let keys = if campaign.is_some() { "Chiudi la mappa (M: la regione, Esc: il gioco)" } else { "Chiudi la mappa (M o Esc)" };
     paint.command(px, py, pw, ph, format!("Gioco in pausa{zoom_hint}"));
+    let [tx, ty, tw, th] = Paint::tab_zone([tx, ty, tw, th], super::hud::TAB_PAD);
     paint.command(tx, ty, tw, th, keys);
     if paint.hover(tx, ty, tw, th) && paint.click {
         paint.click = false;

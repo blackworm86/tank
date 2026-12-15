@@ -91,6 +91,9 @@ pub struct MissionRunCfg {
 /// player blind to red or green (legibility test of 2026-12-15, ΔE 7; the lilac stays at least 17 from every squad).
 pub const SQ_COLORS: [&str; 4] = ["#2e7bff", "#ff3fd0", "#16d9c5", "#c9a0ff"];
 
+/// How much larger than drawn the ▼ tabs (radio, minimap, big map) take a click, logical pixels.
+pub const TAB_PAD: f32 = 6.0;
+
 /// The letters on a squad's colour (the chosen squad's name): white as drawn, black on the light colours (squad 3's
 /// cyan, squad 4's lilac) where white would fall under 2.5:1 against them.
 ///
@@ -1604,6 +1607,7 @@ pub fn draw_cards_and_log(
     {
         p.v01_sprite(name, Some(Rect::new(tx - x0, ty - y0, tx - x0 + tw, ty - y0 + th)), tx, ty, tw, th, Color::srgba(1.0, 1.0, 1.0, 1.0 - shown));
     }
+    let [tx, ty, tw, th] = Paint::tab_zone([tx, ty, tw, th], TAB_PAD);
     p.solid(tx, ty, tw, th);
     p.command(tx, ty, tw, th, if open { "Chiudi la radio (R)" } else { "Radio: le ultime comunicazioni (R)" });
     if p.hover(tx, ty, tw, th) && p.click {
