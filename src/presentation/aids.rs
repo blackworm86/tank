@@ -1605,6 +1605,11 @@ fn cover_shield(p: &mut Paint, view: (&Camera, &GlobalTransform, f32), xy: (f32,
         p.line(from.x, from.y, to.x, to.y, super::paint::alpha(hex("#0a0e08"), 0.85 * a), 4.5 * k);
         p.line(from.x, from.y, to.x, to.y, super::paint::alpha(cover_col(q), a), 2.2 * k);
     }
+    // see-through over another mark (a man's symbol, another shield): the director's rule R21
+    let rect = Rect::new(x - 8.0 * k, y - 9.0 * k, x + 8.0 * k, y + 10.5 * k);
+    let over = p.marks.iter().chain(&p.marks_was).chain(&p.shields).any(|m| !m.intersect(rect).is_empty());
+    p.shields.push(rect);
+    let a = if over { a.min(0.35) } else { a };
     shield(p, x, y, q, k, a);
     if blink {
         p.circle(x, y, 14.0 + 4.0 * ((now * 3.0) % 1.0), None, Some((hex("#ff5a4a"), 2.5)));

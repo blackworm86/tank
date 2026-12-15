@@ -41,24 +41,33 @@ non provati a mano.
 5. **I segni sopra i soldati si sovrappongono.** Con tre soldati vicini, icone del ruolo, barre e scudi del riparo si
    coprono e restano opachi. La regola che hai dato (diventano trasparenti se si sovrappongono) vale solo tra icone
    del ruolo, non tra icona e scudo.
+   *Corretto:* le icone diventano trasparenti sopra quelle di qualunque squadra, gli scudi sopra un'icona o un altro
+   scudo.
 6. **La barra del caricamento sembra una seconda barra della salute.** È verde come la salute e sta subito sotto.
-   *Proposta:* un altro colore (giallo o bianco) o che si svuoti e riempia a vista.
+   *Corretto:* carica, la barra è piena del colore del colpo caricato (AP azzurro, HE arancio, FR verde chiaro, IN
+   rosa); in ricarica resta grigia come prima.
 7. **I pulsanti non mostrano il loro tasto.** Il tasto si scopre solo dal suggerimento, che ora arriva dopo un secondo.
    Il livello KEY BINDINGS del tuo disegno c'è, ma nel gioco non è disegnato.
-   *Proposta:* una lettera piccola nell'angolo del pulsante, oppure mostrare tutti i tasti finché si tiene premuto un
-   tasto (per esempio Alt).
+   *Corretto:* tenendo premuto Alt ogni pulsante mostra il suo tasto sull'angolo in alto a sinistra (il tasto è
+   letto dal suggerimento); il suggerimento del menu del gioco lo dice.
 8. **I comandi «per tutti» non si distinguono da quelli di una squadra.** In basso a sinistra ci sono quattro pulsanti
    con le stesse icone di quelli della squadra, senza scritta. Chi gioca per la prima volta non sa che valgono per
    tutte le squadre.
-   *Proposta:* una scritta «TUTTI» come «PAUSA TATTICA», o un bordo diverso.
+   *Corretto:* «TUTTI» scritto in verticale, una lettera per riga, nella striscia libera alla loro sinistra, bianco
+   con bordo nero.
 9. **Nella scheda del carro (K) le scritte si accavallano.** Le descrizioni dei colpi («foro: terra 0.6 m, mattoni 0.3,
    cemento 0.3») passano sotto le caselle di Torretta, Arma principale e Coassiale. In più il pannello è trasparente:
    dietro si vedono gli edifici.
+   *Corretto:* la riga si tronca con «…» dentro la sua casella (intera nei Dettagli); il fondo sotto il pannello è più
+   scuro (85% invece di 62%).
 10. **I nomi dei colpi cambiano da schermo a schermo.** In partita AP, HE, FR, IN; nella scheda del carro e in officina
     AP, HEAT, FRAG, INC. HE e HEAT sono due cose diverse per chi conosce i carri.
+    *Corretto:* la scheda del carro e l'officina usano le stesse due lettere della partita (AP, HE, FR, IN) seguite dal
+    nome intero. Resta che «HE» indica un colpo a carica cava: le lettere sono quelle del tuo disegno.
 11. **La minimappa e la mappa grande usano poco spazio.** La zona esplorata occupa circa un terzo del riquadro, il resto
     è nero. Il carro e le squadre restano piccoli.
-    *Proposta:* inquadrare la zona esplorata, oppure partire più vicini.
+    *Corretto:* la minimappa inquadra la zona esplorata e il carro, con un margine (non meno di
+    `sector_zoom_min_m`); la mappa grande si apre così e la rotella allarga o stringe da lì.
 
 ## Bassa
 

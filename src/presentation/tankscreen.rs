@@ -181,7 +181,8 @@ fn draw_weapon_col(p: &mut Paint, c: &mut PanelCtx, hot: &mut Option<String>, l:
         let loaded = c.loaded == k;
         let h2 = zone(p, hot, lx, yy, lw, rh - 4.0, &format!("s:{k}"));
         p.rrect(lx, yy, lw, rh - 4.0, 4.0, Some(if loaded { rgba(255, 224, 138, 0.12) } else if h2 { rgba(120, 70, 40, 0.4) } else { rgba(0, 0, 0, 0.3) }), Some(if loaded { hex("#ffe08a") } else { hex("#5a4030") }));
-        p.text(format!("{}  {}", sh.short, sh.name), lx + 10.0, yy + 12.0, 14.0, hc::TEXT, Align::Left);
+        // the same two letters as the round's box in the game (round_tag: AP, HE, FR, IN), then its name
+        p.text(format!("{}  {}", super::hud::round_tag(c.shells, k), sh.name), lx + 10.0, yy + 12.0, 14.0, hc::TEXT, Align::Left);
         p.text(c.ammo.get(k).copied().unwrap_or(0).to_string(), lx + lw - 10.0, yy + 12.0, 15.0, hex("#ffe08a"), Align::Right);
         if c.live {
             let off = (room == 0 || *c.scrap < cost) && !c.ui.sandbox;
@@ -193,7 +194,16 @@ fn draw_weapon_col(p: &mut Paint, c: &mut PanelCtx, hot: &mut Option<String>, l:
                 }
             }
         } else {
-            p.text(colpo_line(c, &sh), lx + 10.0, yy + 30.0, 13.0, hc::DIM, Align::Left);
+            // cut to the box (it ran under the next column), the whole line in Dettagli under the mouse
+            let mut line = colpo_line(c, &sh);
+            let room = lw - 20.0;
+            if Paint::measure(&line, 13.0, false) > room {
+                while !line.is_empty() && Paint::measure(&format!("{line}…"), 13.0, false) > room {
+                    line.pop();
+                }
+                line = format!("{}…", line.trim_end_matches([' ', ',', '·']));
+            }
+            p.text(line, lx + 10.0, yy + 30.0, 13.0, hc::DIM, Align::Left);
         }
     }
 }
@@ -641,7 +651,8 @@ pub fn draw_tank_screen(
     let Ok(mut gun) = guns.single_mut() else { return Ok(()) };
     let (w, h) = (paint.w, paint.h);
     let p = &mut *paint;
-    p.fill_rect(0.0, 0.0, w, h, rgba(14, 10, 8, 0.62));
+    // the field dark under it: at 0.62 the buildings showed through the panel's text (legibility test of 2026-12-15)
+    p.fill_rect(0.0, 0.0, w, h, rgba(14, 10, 8, 0.85));
     let (x0, y0, pw, ph) = (40.0, 40.0, w - 80.0, h - 80.0);
     p.panel(x0, y0, pw, ph);
     let hull = res.0.as_ref().map_or(String::new(), |c| c.hull_name.clone());

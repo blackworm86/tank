@@ -617,6 +617,10 @@ pub fn draw_world_marks(
     if let Some(inf) = &inf {
         seen_men(&cfg, content.as_deref(), cat.as_deref(), lo.as_deref(), inf, fog.as_deref(), tank, &mut seen);
         // Every soldier of ours wears his icon over his head, framed in the squad's colour (iteration 114).
+        let icon_box = |m: &crate::systems::infantry::Soldier| to_screen(cam, gt, Vec3::new(m.pos.x, m.y + 0.7 + 1.8, m.pos.y), s).map(|p| Rect::new(p.x.round() - 8.0, p.y.round() - 16.0, p.x.round() + 8.0, p.y.round()));
+        // all our symbols, every squad's: one over another's is see-through whatever squad they are in
+        let all_icons: Vec<Rect> = inf.squads.iter().filter(|q| q.side == Side::Player && !q.ward).flat_map(|q| q.soldiers.iter()).filter(|m| m.alive()).filter_map(icon_box).collect();
+        paint.marks.extend(all_icons.iter().copied());
         for (si, sq) in inf.squads.iter().enumerate() {
             if sq.side != Side::Player {
                 continue;
@@ -639,17 +643,11 @@ pub fn draw_world_marks(
                 .filter(|m| m.alive())
                 .filter_map(|m| to_screen(cam, gt, Vec3::new(m.pos.x, m.y + 1.0, m.pos.y), s))
                 .collect();
-            let icons: Vec<(usize, Rect)> = sq
-                .soldiers
-                .iter()
-                .enumerate()
-                .filter(|(_, m)| m.alive())
-                .filter_map(|(j, m)| to_screen(cam, gt, Vec3::new(m.pos.x, m.y + 0.7 + 1.8, m.pos.y), s).map(|p| (j, Rect::new(p.x.round() - 8.0, p.y.round() - 16.0, p.x.round() + 8.0, p.y.round()))))
-                .collect();
-            for (k, &(j, r)) in icons.iter().enumerate() {
+            let icons: Vec<(usize, Rect)> = sq.soldiers.iter().enumerate().filter(|(_, m)| m.alive()).filter_map(|(j, m)| icon_box(m).map(|r| (j, r))).collect();
+            for &(j, r) in &icons {
                 let m = &sq.soldiers[j];
                 let role = cfg.role.get(m.role).map_or("rifle", |r| r.id.as_str());
-                let over = icons.iter().enumerate().any(|(o, (_, q))| o != k && !r.intersect(*q).is_empty()) || heads.iter().any(|hp| r.contains(*hp));
+                let over = all_icons.iter().filter(|q| **q != r).any(|q| !r.intersect(*q).is_empty()) || heads.iter().any(|hp| r.contains(*hp));
                 let tint = Color::WHITE.with_alpha(if over { 0.35 } else { 1.0 });
                 match super::v01::role_cell(role) {
                     Some(cell) => paint.v01_sprite("Units_Small", Some(Rect::new(cell as f32 * 16.0, 0.0, cell as f32 * 16.0 + 16.0, 16.0)), r.min.x, r.min.y, 16.0, 16.0, tint),
@@ -878,7 +876,7 @@ pub fn draw_panels(
     p.piece("SETTINGS_BUTTON", Color::WHITE);
     let [bx, by, bw, bh] = ws.menu;
     p.solid(bx, by, bw, bh);
-    p.command(bx, by, bw, bh, "Menu del gioco: impostazioni, salva ed esci (Esc)");
+    p.command(bx, by, bw, bh, "Menu del gioco: impostazioni, salva ed esci (Esc). Tieni premuto Alt per vedere i tasti");
     if p.hover(bx, by, bw, bh) && p.click {
         p.click = false;
         ui.want_pause = true;
@@ -898,12 +896,15 @@ pub fn draw_panels(
     let reload = cfg.gun.reload_s;
     let rk = if gun.reload > 0.0 { 1.0 - gun.reload / reload } else { 1.0 };
     let (ht, jam) = battle.as_deref().map_or((0.0, false), |b| (b.coax_heat, b.coax_jam));
-    // the director's loading bar (interface v01): full and green when loaded, grey filling while reloading
+    // the director's loading bar (interface v01): grey filling while reloading; loaded, full in the loaded round's
+    // colour, not the drawing's green, that read as a second health bar (legibility test of 2026-12-15)
     p.piece("LOADING_AMMO", Color::WHITE);
     let [ix, iy, iw, ih] = v.slots.reload_fill;
     if gun.reload > 0.0 {
         p.fill_rect(ix, iy, iw, ih, pal.bg);
         p.fill_rect(ix, iy, (iw * rk).round(), ih, pal.dim);
+    } else if let Some(sh) = cfg.shell.get(gun.loaded) {
+        p.fill_rect(ix, iy, iw, ih, pal.shell(&sh.id));
     }
     if ht > 0.0 {
         p.fill_rect(ix, iy + ih - 2.0, (iw * ht).round(), 2.0, if jam { pal.bad } else { pal.level });
@@ -1238,6 +1239,19 @@ pub fn draw_cards_and_log(
         ] {
             if super::v03::button(p, name, 0.0, 0.0, Color::WHITE, tip) {
                 acts.push(act);
+            }
+        }
+        // "TUTTI" down the strip left of those four, a letter a line: they act on every squad, not on one (legibility
+        // test of 2026-12-15: the same icons as a squad's, nothing said whose)
+        if let (Some([x0, y0, _, _]), Some([_, y1, _, h1])) = (super::v03::box_of("ALL_SELECT"), super::v03::box_of("ALL_GAIT")) {
+            let step = (y1 + h1 - y0) / 5.0;
+            for (i, c) in "TUTTI".chars().enumerate() {
+                let (x, y) = (x0 / 2.0, y0 + step * (i as f32 + 0.5));
+                // white with a black edge of one font pixel: readable over any ground
+                for (ox, oy) in [(-2.0, 0.0), (2.0, 0.0), (0.0, -2.0), (0.0, 2.0)] {
+                    p.text_px(c.to_string(), x + ox, y + oy, 14.0, Color::BLACK, Align::Center);
+                }
+                p.text_px(c.to_string(), x, y, 14.0, Color::WHITE, Align::Center);
             }
         }
         let bl = &super::v01::layout().blocks;
@@ -1842,6 +1856,17 @@ pub fn draw_pointer(
         && p.rested(Paint::key(("tip", at.min.x.to_bits(), at.min.y.to_bits())), at, at)
     {
         ftl::tooltip(p, &text, at, &lay.l.tooltip, &lay.pal);
+    }
+    // Alt held: every command shows its key on its top left corner (legibility test of 2026-12-15: the keys were
+    // only in the tooltips, a second away)
+    if keys.any_pressed([KeyCode::AltLeft, KeyCode::AltRight]) {
+        for (r, k) in std::mem::take(&mut p.keyed) {
+            let w = Paint::measure_px(&k, 14.0) + 8.0;
+            let (x, y) = ((r.min.x - 3.0).max(0.0), (r.min.y - 6.0).max(0.0));
+            p.fill_rect(x, y, w, 20.0, Color::WHITE);
+            p.fill_rect(x + 1.0, y + 1.0, w - 2.0, 18.0, Color::BLACK);
+            p.text_px(k, x + 4.0, y + 10.0, 14.0, Color::WHITE, Align::Left);
+        }
     }
     let field = *screen == Screen::Play && super::reticle::on_field(state.as_deref()) && mission.as_deref().is_none_or(|m| m.outcome == Outcome::Playing);
     let command = super::reticle::command_cursor(&vt, menu.as_deref());

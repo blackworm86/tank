@@ -122,6 +122,8 @@ pub struct Fog {
     pub exp_t: Vec<u8>,
     /// Looks taken: the minimap redraws its fog when it changes.
     pub looks: u32,
+    /// The box round every explored cell, metres (x0, z0, x1, z1), from the last look: the maps frame it.
+    pub explored: Option<[f32; 4]>,
     /// The ground's height on a 1 m grid, metres.
     heights: Vec<f32>,
     /// The building standing on each metre (0 none): a man inside sees and is seen through its walls' windows, as
@@ -179,6 +181,7 @@ impl Fog {
             exp: vec![0.0; g * g],
             exp_t: vec![0; g * g],
             looks: 0,
+            explored: None,
             heights: vec![0.0; n * n],
             blds: vec![0; n * n],
             n,
@@ -305,10 +308,17 @@ impl Fog {
                 }
             }
         }
+        let (mut lo, mut hi) = ((usize::MAX, usize::MAX), (0, 0));
         for i in 0..g * g {
             self.exp[i] += (f32::from(self.exp_t[i]) - self.exp[i]) * 0.5;
             self.vis[i] += (f32::from(self.vis_t[i]) - self.vis[i]) * 0.6;
+            if self.exp_t[i] == 1 {
+                let (x, z) = (i % g, i / g);
+                lo = (lo.0.min(x), lo.1.min(z));
+                hi = (hi.0.max(x), hi.1.max(z));
+            }
         }
+        self.explored = (lo.0 <= hi.0).then(|| [lo.0 as f32 * CELL_M, lo.1 as f32 * CELL_M, (hi.0 + 1) as f32 * CELL_M, (hi.1 + 1) as f32 * CELL_M]);
         self.looks = self.looks.wrapping_add(1);
     }
 
