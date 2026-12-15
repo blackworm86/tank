@@ -71,6 +71,21 @@ pub struct SquadLink {
 }
 
 impl SquadLink {
+    /// Man `j` of the map's squad `s` changed places with a man of another squad ([`crate::systems::solo::swap_men`]):
+    /// the carried man he was is marked gone (he goes out with his new squad); the men after him keep their places.
+    pub fn swapped(&mut self, s: usize, j: usize) {
+        let mut gone = Vec::new();
+        for (_, cs, idx) in self.links.iter_mut().filter(|l| l.0 == s) {
+            for (k, e) in idx.iter_mut().enumerate() {
+                if *e == Some(j) {
+                    gone.push((*cs, k));
+                    *e = None;
+                }
+            }
+        }
+        self.gone.extend(gone);
+    }
+
     /// Man `j` of the map's squad `s` left it ([`crate::systems::solo`]): the carried man he was is marked gone, and
     /// the men after him in the map's squad are one place lower.
     pub fn left(&mut self, s: usize, j: usize) {

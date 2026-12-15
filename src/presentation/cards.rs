@@ -40,7 +40,7 @@ use crate::{
 };
 
 /// A press moves this far, logical pixels, before it is a drag: a soldier or the box (js 6), a card (js 8).
-const DRAG_MAN_PX: f32 = 6.0;
+pub const DRAG_MAN_PX: f32 = 6.0;
 /// See [`DRAG_MAN_PX`].
 const DRAG_CARD_PX: f32 = 8.0;
 /// The cards' layout, as hud.rs draws them (js hud.js): the soldiers' icons from x 32, 25 apart, 36 under the card's
@@ -76,6 +76,38 @@ pub struct Cards {
     pub rename: Option<(usize, String)>,
     /// The left button down on the map: where (logical pixels), and Shift held.
     pub boxsel: Option<(Vec2, bool)>,
+    /// A soldier's card held (interface v03): it becomes a drag past [`DRAG_MAN_PX`].
+    pub hold: Option<Hold>,
+    /// A soldier dropped where he can go, for [`card_input`] to do: squad and man, where.
+    pub drop: Option<(usize, usize, DropOn)>,
+    /// The last click on a squad's name: the squad and when (real seconds), for the double click that renames it.
+    pub name_click: Option<(usize, f32)>,
+}
+
+/// A soldier's card held with the left button (interface v03, design/interfaccia-v01.md section 6).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Hold {
+    /// His squad.
+    pub s: usize,
+    /// His place in it.
+    pub j: usize,
+    /// Where the button went down, logical pixels.
+    pub from: Vec2,
+    /// From the card's corner to where it was taken.
+    pub off: Vec2,
+    /// Moved past [`DRAG_MAN_PX`]: a drag.
+    pub moved: bool,
+}
+
+/// Where a dragged soldier goes (design/interfaccia-v01.md section 6).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DropOn {
+    /// Into a squad with room: its "+" place or one of its cards.
+    Into(usize),
+    /// A new squad, in the empty block with this number.
+    New(u32),
+    /// A full squad's man: the two change places.
+    Swap(usize, usize),
 }
 
 /// What a press on a card took hold of.
@@ -181,12 +213,14 @@ fn regroup(
     cx: &RegroupCtx,
     (men, to): (&[(usize, usize)], Option<usize>),
     cards: &mut Cards,
-) {
+) -> Option<usize> {
     let max_size = cx.cat.map_or(DEFAULT_SQUAD_MAX, |c| c.r("economy.squad_max_size").round().max(1.0) as usize);
     let lim = crate::systems::solo::Regroup { max_squads: cx.jobs.trade.max_squads, max_size, trade: &cx.jobs.trade };
     let name = |slots: &[String]| cx.cat.map(|c| crate::campaign::barracks::squad_name(c, slots));
+    let mut made = None;
     let line = match crate::systems::solo::move_men(inf, bl, cx.cfg, men, to, &lim, name) {
         Ok(s) => {
+            made = Some(s);
             // the carry: each man moved is no longer carried in the squad he left (the last first, as move_men)
             if let Some(l) = link {
                 let mut gone: Vec<_> = men.iter().copied().filter(|&(f, _)| f != s).collect();
@@ -202,6 +236,38 @@ fn regroup(
             let n = inf.squads[s].soldiers.len();
             let k = inf.number(s);
             (inf.squads[s].name.clone(), format!("Squadra {k}: {n} {}.", if n == 1 { "soldato" } else { "soldati" }))
+        }
+        Err(why) => ("Radio".to_owned(), why),
+    };
+    if let Some(b) = battle {
+        b.say(&line.0, &line.1);
+    }
+    made
+}
+
+/// Man `a` and man `b` of two squads change places ([`crate::systems::solo::swap_men`]): the campaign's carry kept
+/// right, the radio saying it, `a`'s new squad picked; or the radio saying why not.
+fn swap(
+    inf: &mut Infantry,
+    bl: Option<&mut crate::systems::garrison::Buildings>,
+    link: Option<&mut crate::campaign::squads::SquadLink>,
+    battle: Option<&mut Battle>,
+    cx: &RegroupCtx,
+    (a, b): ((usize, usize), (usize, usize)),
+    cards: &mut Cards,
+) {
+    let max_size = cx.cat.map_or(DEFAULT_SQUAD_MAX, |c| c.r("economy.squad_max_size").round().max(1.0) as usize);
+    let lim = crate::systems::solo::Regroup { max_squads: cx.jobs.trade.max_squads, max_size, trade: &cx.jobs.trade };
+    let name = |slots: &[String]| cx.cat.map(|c| crate::campaign::barracks::squad_name(c, slots));
+    let line = match crate::systems::solo::swap_men(inf, bl, cx.cfg, a, b, &lim, name) {
+        Ok(()) => {
+            if let Some(l) = link {
+                l.swapped(a.0, a.1);
+                l.swapped(b.0, b.1);
+            }
+            inf.pick(Some(b.0), false);
+            cards.men.clear();
+            (inf.squads[b.0].name.clone(), format!("Squadre {} e {}: due soldati scambiati.", inf.number(a.0), inf.number(b.0)))
         }
         Err(why) => ("Radio".to_owned(), why),
     };
@@ -236,6 +302,23 @@ pub fn card_input(
     let Some(mut inf) = inf else { return };
     if !matches!(*mode, RunMode::Play | RunMode::Aids { .. }) {
         return;
+    }
+    // a soldier dropped on a squad's block (interface v03): driving or ordering alike
+    if let Some((s, j, on)) = cards.drop.take()
+        && let Some(jobs) = jobs.as_deref()
+    {
+        let cx = RegroupCtx { cfg: &cfg, jobs, cat: cat.as_deref().map(|r| &r.cat) };
+        match on {
+            DropOn::Into(t) => {
+                regroup(&mut inf, bl.as_deref_mut(), link.as_deref_mut(), battle.as_deref_mut(), &cx, (&[(s, j)], Some(t)), &mut cards);
+            }
+            DropOn::New(k) => {
+                if let Some(t) = regroup(&mut inf, bl.as_deref_mut(), link.as_deref_mut(), battle.as_deref_mut(), &cx, (&[(s, j)], None), &mut cards) {
+                    crate::systems::solo::take_number(&mut inf, t, k);
+                }
+            }
+            DropOn::Swap(t, k) => swap(&mut inf, bl.as_deref_mut(), link.as_deref_mut(), battle.as_deref_mut(), &cx, ((s, j), (t, k)), &mut cards),
+        }
     }
     // the soldiers picked who are gone (fallen, moved) drop out
     cards.men.retain(|&(s, j)| inf.squads.get(s).and_then(|q| q.soldiers.get(j)).is_some_and(|m| m.alive()));
@@ -275,7 +358,7 @@ pub fn card_input(
                     cards.drag = Some((Grab::Squad(s), at, false, shift));
                 }
             }
-            None if !form.button.is_some_and(|b| b.contains(at)) => cards.boxsel = Some((at, shift)),
+            None if !form.button.is_some_and(|b| b.contains(at)) && !paint.over_ui() => cards.boxsel = Some((at, shift)),
             None => {}
         }
     }
@@ -633,32 +716,46 @@ pub fn drive_cards_run(
     run.t0 = t;
     match run.step {
         0 => {
+            // interface v03 (design/interfaccia-v01.md section 6): a soldier's card dragged into the first empty block
             run.pass = true;
             run.squads = ours.len();
-            let Some((s, r)) = ours.iter().find(|&&s| inf.squads[s].soldiers.iter().filter(|m| m.alive() && m.afoot()).count() >= 2).and_then(|&s| card_of(s).map(|r| (s, r))) else {
+            let cv = &super::v01::layout().slots.cards;
+            let card = |s: usize, j: usize| cv.slot(inf.number(s).saturating_sub(1), j).map(|(_, x)| Vec2::new(x + cv.card_w / 2.0, cv.y + cv.h / 2.0));
+            let two = ours.iter().copied().find(|&s| inf.number(s) <= super::hud::BLOCKS && inf.squads[s].soldiers.iter().filter(|m| m.alive() && m.afoot()).count() >= 2);
+            let Some(at) = two.and_then(|s| card(s, inf.squads[s].soldiers.iter().position(|m| m.alive() && m.afoot()).unwrap_or(0))) else {
                 println!("rustline schede: nessuna squadra di due uomini con la scheda");
                 run.pass = false;
                 run.step = 20;
                 return;
             };
-            let j = inf.squads[s].soldiers.iter().position(|m| m.alive() && m.afoot()).unwrap_or(0);
-            cursor(Vec2::new(ICON_X0 + j as f32 * ICON_DX, r.min.y + ICON_DY));
+            cursor(at);
         }
-        1 | 6 | 12 | 16 => click(ButtonState::Pressed),
+        1 | 12 | 16 => click(ButtonState::Pressed),
+        // a double click on the new squad's name: the name to write
+        6 | 7 => {
+            click(ButtonState::Pressed);
+            click(ButtonState::Released);
+        }
         2 => {
-            if let Some(r) = new_card_rect(&paint.cards) {
-                cursor(r.center());
+            let cv = &super::v01::layout().slots.cards;
+            match (1..=super::hud::BLOCKS).find(|&k| inf.by_number(k).is_none()).and_then(|k| cv.slot(k - 1, 0)) {
+                Some((_, x)) => cursor(Vec2::new(x + cv.card_w / 2.0, cv.y + cv.h / 2.0)),
+                None => {
+                    println!("rustline schede: nessun blocco libero");
+                    run.pass = false;
+                }
             }
         }
         3 => shot(&mut commands, "porting-gap-trascina-soldato.png"),
-        4 | 7 | 19 => click(ButtonState::Released),
+        4 | 19 => click(ButtonState::Released),
         5 => {
             run.new = (ours.len() == run.squads + 1).then(|| ours.last().copied()).flatten();
             println!("rustline schede: {} squadre, prima {}", ours.len(), run.squads);
             run.pass &= run.new.is_some();
             shot(&mut commands, "porting-gap-nuova-squadra.png");
-            match run.new.and_then(|s| card_of(s).map(|r| pencil_rect(r, &inf.squads[s].name))) {
-                Some(pr) => cursor(pr.center()),
+            let name = run.new.and_then(|s| super::v03::box_of("SQ_NAME").map(|[x, y, w, h]| Vec2::new(x + super::v03::block_dx(inf.number(s) - 1) + w / 2.0, y + h / 2.0)));
+            match name {
+                Some(at) => cursor(at),
                 None => run.step = 9,
             }
         }
@@ -690,6 +787,8 @@ pub fn drive_cards_run(
             // the tank from the other side: in the aids' scene the house stands between the camera and it
             run.focus = tanks.single().ok().map(|t| t.pos);
             run.yaw_off = std::f32::consts::PI;
+            // the card dragged onto a post round the tank was the old panel's (interface v01): on to the box
+            run.step = 14;
         }
         11 => {
             // the first card, by its order line, out of the icons and the pencil

@@ -233,3 +233,8 @@ guidando e comandando.**
 - Si lascia la scheda su uno spazio «+»: il soldato passa a quella squadra.
 - Se la si lascia su un soldato di una squadra piena, i due si scambiano di posto.
 - Una squadra ha al massimo 4 soldati; le squadre sono al massimo 4.
+- Nel gioco (15 dicembre 2026): la scheda diventa un trascinamento dopo 6 pixel e segue il mouse; lasciata su una
+  scheda di una squadra con posto, il soldato entra in quella squadra; nello spazio «+» di un blocco vuoto nasce la
+  squadra con il numero di quel blocco. Le regole della composizione (un cecchino, specialisti, mitraglieri) valgono
+  per la squadra come sarà dopo lo scambio; se una non regge, la radio dice perché. Vale guidando e comandando.
+- Doppio clic sul nome della squadra (R13): si riscrive; Invio lo tiene, Esc lo lascia, un clic altrove lo tiene.

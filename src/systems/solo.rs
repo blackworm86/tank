@@ -147,6 +147,70 @@ pub fn move_men(inf: &mut Infantry, mut bl: Option<&mut Buildings>, cfg: &GameCo
     Ok(to)
 }
 
+/// Man `a` (squad, man) of ours and man `b` of another squad of ours change places (interface v03, a soldier dragged
+/// onto a card of a full squad, design/interfaccia-v01.md section 6): each takes the other's place in the list, out
+/// of the building he held, his way dropped; each squad holds where it is and is named again unless the player named
+/// it. Both squads' make-ups are checked as they will be. Why not, when not.
+pub fn swap_men(inf: &mut Infantry, mut bl: Option<&mut Buildings>, cfg: &GameConfig, a: (usize, usize), b: (usize, usize), lim: &Regroup, name: impl Fn(&[String]) -> Option<String>) -> Result<(), String> {
+    let ok = |inf: &Infantry, (s, j): (usize, usize)| inf.squads.get(s).is_some_and(|q| q.side == Side::Player && !q.ward && q.soldiers.get(j).is_some_and(|m| m.alive() && m.aboard == Aboard::Foot));
+    if a.0 == b.0 || !ok(inf, a) || !ok(inf, b) {
+        return Err("Si scambiano due soldati a terra di due nostre squadre.".into());
+    }
+    let kind = |m: &crate::systems::infantry::Soldier| cfg.role.get(m.role).map_or(String::new(), |r| r.id.clone());
+    let role_name = |k: &str| cfg.role.iter().find(|r| r.id == k).map_or(k.to_owned(), |r| r.name.clone());
+    // each squad as it will be: its men on their feet but the one going, and the one coming
+    for (out, inn) in [(a, b), (b, a)] {
+        let mut kinds: Vec<String> = inf.squads[out.0].soldiers.iter().enumerate().filter(|&(j, m)| j != out.1 && m.alive() && m.aboard == Aboard::Foot).map(|(_, m)| kind(m)).collect();
+        kinds.push(kind(&inf.squads[inn.0].soldiers[inn.1]));
+        if let Some(why) = super::jobs::compo_block(lim.trade, &kinds, role_name) {
+            return Err(why);
+        }
+    }
+    for (s, j) in [a, b] {
+        match bl.as_deref_mut() {
+            Some(bd) => {
+                if inf.squads[s].soldiers[j].held.is_some() {
+                    garrison::exit(inf, bd, &cfg.pathing, &cfg.infantry, (s, j), 0);
+                }
+                bd.forget(s, j);
+            }
+            None => inf.squads[s].soldiers[j].held = None,
+        }
+    }
+    let (lo, hi) = if a.0 < b.0 { (a, b) } else { (b, a) };
+    let (left, right) = inf.squads.split_at_mut(hi.0);
+    std::mem::swap(&mut left[lo.0].soldiers[lo.1], &mut right[0].soldiers[hi.1]);
+    for (s, j) in [a, b] {
+        let m = &mut inf.squads[s].soldiers[j];
+        m.drop_way();
+        m.to_bld = None;
+        let q = &mut inf.squads[s];
+        // its men's places changed: what it remembered of them goes (crate::systems::tactics)
+        q.orders_n = q.orders_n.wrapping_add(1);
+        if !q.named {
+            let slots: Vec<String> = q.soldiers.iter().filter_map(|m| cfg.role.get(m.role)).map(|r| r.id.clone()).collect();
+            if let Some(n) = name(&slots) {
+                q.name = n;
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Squad `s` takes number `k` (its card's block, interface v03: a soldier dragged into an empty block makes the squad
+/// of that block) when no living squad of ours holds it; a plain "Squadra N" name follows the number.
+pub fn take_number(inf: &mut Infantry, s: usize, k: u32) {
+    let held = inf.squads.iter().enumerate().any(|(i, q)| i != s && q.side == Side::Player && !q.ward && q.num == k && q.soldiers.iter().any(|m| m.alive()));
+    let Some(q) = inf.squads.get_mut(s) else { return };
+    if held || k == 0 {
+        return;
+    }
+    q.num = k;
+    if !q.named && q.name.strip_prefix("Squadra ").is_some_and(|t| t.parse::<u32>().is_ok()) {
+        q.name = format!("Squadra {k}");
+    }
+}
+
 /// Sends off the men asked for ([`GoSolo`]): each into a squad of his own, the radio saying so (js `say`, `sfx('radio')`),
 /// the campaign's carry kept right.
 #[allow(clippy::too_many_arguments)]
@@ -284,5 +348,43 @@ mod tests {
         // the last man out: the squad stays in the list, empty, and leaves the cards
         move_men(&mut inf, None, &cfg, &[(2, 0)], Some(0), &lim, |_| None).expect("the last");
         assert!(inf.squads[2].soldiers.is_empty() && !inf.ours().contains(&2));
+    }
+
+    #[test]
+    fn two_men_of_two_full_squads_change_places_and_the_make_up_is_checked_as_it_will_be() {
+        // Arrange: two full squads; squad 0's man 1 is a medic, squad 1's man 2 too
+        let (cfg, trade) = (cfg(), TradeRules { sniper_team: 2, spec_max: 1, mg_max: 9, ..Default::default() });
+        let lim = Regroup { max_squads: 4, max_size: 4, trade: &trade };
+        let medic = cfg.role.iter().position(|r| r.id == "medic").expect("a medic role");
+        let mut inf = squads(&[4, 4]);
+        inf.squads[0].soldiers[1].role = medic;
+        inf.squads[1].soldiers[2].role = medic;
+        inf.squads[1].soldiers[2].pos = Vec2::new(9.0, 9.0);
+        // Act: a rifleman for the other squad's medic, so squad 0 would have two medics
+        let two = swap_men(&mut inf, None, &cfg, (0, 0), (1, 2), &lim, |_| None);
+        // the medic for the medic: each keeps one
+        let even = swap_men(&mut inf, None, &cfg, (0, 1), (1, 2), &lim, |_| Some("Scambiata".into()));
+        // Assert
+        assert!(two.is_err(), "two medics in squad 0");
+        assert_eq!(even, Ok(()));
+        assert_eq!(inf.squads[0].soldiers[1].pos, Vec2::new(9.0, 9.0), "squad 1's medic in squad 0's place");
+        assert_eq!((inf.squads[0].soldiers.len(), inf.squads[1].soldiers.len()), (4, 4));
+        assert_eq!(inf.squads[1].name, "Scambiata");
+        assert!(swap_men(&mut inf, None, &cfg, (0, 0), (0, 1), &lim, |_| None).is_err(), "one squad");
+    }
+
+    #[test]
+    fn a_new_squad_takes_the_number_of_the_block_it_was_dropped_in_when_free() {
+        // Arrange: squads 1 and 2 of ours, a man moved into a new one (number 3 by default)
+        let (cfg, trade) = (cfg(), TradeRules { sniper_team: 2, spec_max: 9, mg_max: 9, ..Default::default() });
+        let lim = Regroup { max_squads: 4, max_size: 4, trade: &trade };
+        let mut inf = squads(&[4, 3]);
+        inf.number_squads();
+        let to = move_men(&mut inf, None, &cfg, &[(0, 3)], None, &lim, |_| None).expect("a new squad");
+        // Act: dropped in block 4; then asked for number 1, held by squad 0
+        take_number(&mut inf, to, 4);
+        take_number(&mut inf, to, 1);
+        // Assert
+        assert_eq!((inf.number(to), inf.squads[to].name.as_str()), (4, "Squadra 4"));
     }
 }

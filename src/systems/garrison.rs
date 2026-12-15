@@ -374,6 +374,15 @@ impl Buildings {
         bl
     }
 
+    /// Man `j` of squad `s` changed places with a man of another squad ([`crate::systems::solo::swap_men`]): what the
+    /// buildings held of that place goes; the men after him keep theirs.
+    pub fn forget(&mut self, s: usize, j: usize) {
+        for b in &mut self.list {
+            b.occ.retain(|&o| o != (s, j));
+        }
+        self.refused.remove(&(s, j));
+    }
+
     /// Man `j` of squad `s` left it ([`crate::systems::solo`]): the men after him in it are one place lower.
     pub fn shift_out(&mut self, s: usize, j: usize) {
         for b in &mut self.list {

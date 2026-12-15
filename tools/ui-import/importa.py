@@ -840,10 +840,18 @@ def v03_buttons(face):
         take(f"FORM_{k + 1}", "FORMATION, SPEED, VIEW - STATES", runs[0], band)
         if len(runs) > 1:
             take(f"SPEED_{k + 1}", "FORMATION, SPEED, VIEW - STATES", runs[1], band)
-    # the empty place a dragged soldier can go to (half-clear: every pixel counts)
+    # the empty place a dragged soldier can go to (half-clear: every pixel counts); drawn in the squad's colour by
+    # the game, so its coloured pixels are saved white with their alpha, the black ones as they are
     es = face["SQUADS_EmptySlot"]
     bx = es.getbbox()
-    es.crop(bx).save(V01 / "EMPTY_SLOT.png")
+    slot = es.crop(bx).convert("RGBA")
+    px = slot.load()
+    for y in range(slot.size[1]):
+        for x in range(slot.size[0]):
+            r, g, b, a = px[x, y]
+            if a and (r, g, b) != (0, 0, 0):
+                px[x, y] = (255, 255, 255, a)
+    slot.save(V01 / "EMPTY_SLOT.png")
     out["EMPTY_SLOT"] = [bx[0], bx[1], bx[2] - bx[0], bx[3] - bx[1]]
     blocks = {
         "pitch": squad_pitch(face),
