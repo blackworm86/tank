@@ -74,12 +74,18 @@ non provati a mano.
 12. **A 1920×1080 i pixel non sono tutti uguali.** La scala è 1,5, quindi un pixel del disegno diventa a volte 1 e a
     volte 2 pixel dello schermo: si vede nelle lettere (la «N» di IN, la «E» di HE). È il prezzo della scelta «riempi
     lo schermo»; a 1280×720 e a 2560×1440 non succede.
+    *Non cambiato:* a 1080 l'unica scala intera che entra è 1, con l'interfaccia piccola in un angolo; resta la tua
+    scelta del 14 dicembre.
 13. **Pausa, officina e scheda del carro hanno ancora il vecchio stile.** Carattere liscio, pannelli marroni
     trasparenti, pulsanti diversi da quelli pixel. Nella pausa «P o Esc per riprendere» cade sopra il carro e il fondo
     è poco scurito.
-14. **Le linguette ▼ della radio e della minimappa sono piccolissime** (circa 10×10 px a 720): difficili da colpire.
+    *Corretto in parte:* la pausa scurisce la scena all'85% invece del 55% (luminosità media da 66 a 29). Il passaggio allo stile pixel di pausa,
+    officina e scheda del carro aspetta i tuoi disegni di quelle schermate.
+14. **Le linguette ▼ della radio e della minimappa sono piccolissime** (24×16 px a 720): difficili da colpire.
+    *Corretto:* radio, minimappa e mappa grande prendono il clic 6 px oltre il disegno su ogni lato.
 15. **`design/tasti.md`, sezione «Conflitti», è vecchia.** Parla di G per la mappa, E per lo speciale, R per
     l'imboscata e C per il riparo, che non valgono più.
+    *Corretto:* riscritta sui tasti di oggi (dodici casi, con Alt e M).
 
 ## Cosa funziona
 

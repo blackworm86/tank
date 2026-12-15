@@ -555,6 +555,16 @@ pub fn key_of(tip: &str) -> Option<String> {
         .map(str::to_owned)
 }
 
+/// A small tab's click zone: its drawn box `pad` larger on every side (legibility test of 2026-12-15: the ▼ tabs are
+/// 24 x 16, hard to hit).
+///
+/// ```
+/// assert_eq!(rustline::presentation::paint::Paint::tab_zone([100.0, 50.0, 24.0, 16.0], 6.0), [94.0, 44.0, 36.0, 28.0]);
+/// ```
+pub fn tab_zone(b: [f32; 4], pad: f32) -> [f32; 4] {
+    [b[0] - pad, b[1] - pad, b[2] + 2.0 * pad, b[3] + 2.0 * pad]
+}
+
 /// js/hud.js `panel`: the dark box with the rust edge and its thin top stripe.
     pub fn panel(&mut self, x: f32, y: f32, w: f32, h: f32) {
         self.rrect(x, y, w, h, 6.0, Some(hc::PANEL), Some(hc::EDGE));
