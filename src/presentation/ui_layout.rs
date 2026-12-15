@@ -119,8 +119,6 @@ pub struct TankBlock {
     pub scrap: Bx,
     /// The options button (the wrench).
     pub options: Bx,
-    /// The raiders' cones on and off (L; design/percezione-informazione.md §7).
-    pub cones: Bx,
     /// The reload.
     pub reload: Bx,
     /// The first round's cell; the next ones `gap` apart.

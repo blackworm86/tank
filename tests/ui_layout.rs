@@ -41,32 +41,27 @@ fn a_saved_change_is_taken_and_a_broken_one_is_not() {
     fs::remove_file(&path).ok();
 }
 
-/// The raiders' cones' button (design/percezione-informazione.md §7, P5): in the file, moved out of the director's
-/// drawing (design/interfaccia-v01.md §5) beside the workshop's row, overlapping none of the tank's boxes nor the
-/// director's pieces, and its colours parsed (none magenta).
+/// The cones' button (interface v03, design/interfaccia-v01.md section 6): the director's CONES button, as the import
+/// measured it, overlapping neither the minimap, the radio, the workshop, the game menu nor the view's turning buttons,
+/// and the cones' colours parsed (none magenta).
 #[test]
 fn the_cones_button_sits_clear_of_the_drawing_and_its_colours_read() {
     // Arrange
     let l = Layout::parse(DEFAULT_JSON).unwrap();
-    let t = &l.tank;
+    let v = rustline::presentation::v01::layout();
+    let bx = |r: [f32; 4]| rustline::presentation::ui_layout::Bx { x: r[0], y: r[1], w: r[2], h: r[3], ..Default::default() };
+    let apart = |a: rustline::presentation::ui_layout::Bx, b: rustline::presentation::ui_layout::Bx| a.x + a.w <= b.x || b.x + b.w <= a.x || a.y + a.h <= b.y || b.y + b.h <= a.y;
     // Act
-    let (c, o) = (t.cones, t.options);
+    let c = bx(v.buttons["CONES_0"]);
     // Assert
     assert!(c.w > 0.0 && c.h > 0.0, "in the file: {c:?}");
-    let apart = |a: rustline::presentation::ui_layout::Bx, b: rustline::presentation::ui_layout::Bx| a.x + a.w <= b.x || b.x + b.w <= a.x || a.y + a.h <= b.y || b.y + b.h <= a.y;
-    for b in [t.integrity, t.scrap, o, t.reload, t.rounds, t.speed, t.formation] {
-        assert!(apart(c, b), "{c:?} over {b:?}");
-    }
-    // The director's pieces, as the import measured them, with the workshop's row where the game draws it.
-    let v = rustline::presentation::v01::layout();
-    let (dx, dy) = rustline::presentation::v01::WORKSHOP_SHIFT;
-    let bx = |r: [f32; 4], dx: f32, dy: f32| rustline::presentation::ui_layout::Bx { x: r[0] + dx, y: r[1] + dy, w: r[2], h: r[3], ..Default::default() };
     for (name, b) in [
-        ("minimap", bx(v.slots.minimap.panel, 0.0, 0.0)),
-        ("minimap tab", bx(v.slots.minimap.tab, 0.0, 0.0)),
-        ("radio", bx(v.slots.radio.panel, 0.0, 0.0)),
-        ("workshop", bx(v.slots.workshop.scrap, dx, dy)),
-        ("game menu", bx(v.slots.workshop.menu, dx, dy)),
+        ("minimap", bx(v.slots.minimap.panel)),
+        ("radio", bx(v.slots.radio.panel)),
+        ("workshop", bx(v.slots.workshop.scrap)),
+        ("game menu", bx(v.slots.workshop.menu)),
+        ("turn right", bx(v.buttons["ROT_CW"])),
+        ("turn left", bx(v.buttons["ROT_CCW"])),
     ] {
         assert!(apart(c, b), "{c:?} over the {name} {b:?}");
     }

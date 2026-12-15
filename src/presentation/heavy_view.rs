@@ -211,10 +211,11 @@ pub fn active_input(
         return;
     }
     if let (Some(cat), Some(lo)) = (cat.as_deref(), lo.as_deref()) {
-        const KEYS: [KeyCode; 6] = [KeyCode::Digit1, KeyCode::Digit2, KeyCode::Digit3, KeyCode::Digit4, KeyCode::Digit5, KeyCode::Digit6];
+        // interface v03: four systems' boxes, keys 1 to 4
+        const KEYS: [KeyCode; 4] = [KeyCode::Digit1, KeyCode::Digit2, KeyCode::Digit3, KeyCode::Digit4];
         for id in &lo.systems {
             if let Some(k) = lo.sys_key(cat, id)
-                && keys.just_pressed(KEYS[k as usize - 1])
+                && KEYS.get(k as usize - 1).is_some_and(|key| keys.just_pressed(*key))
             {
                 a.press.push(id.clone());
             }

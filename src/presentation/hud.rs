@@ -26,9 +26,9 @@ use crate::{
         PlayerControls, TankPrev,
         combat::Battle,
         fog::Fog,
-        formation::TankFormation,
+        formation::{Formation, TankFormation},
         gunnery::{Gun, Sight},
-        infantry::{Infantry, OrderKind, OrderRequest, Side, SquadOrders},
+        infantry::{Infantry, OrderKind, OrderRequest, Pace, Posture, Side, SquadOrders},
         jobs::{JobFloats, Jobs},
         loadout::{Base, Catalog, Loadout, Scrap},
         mission::{Mission, Outcome},
@@ -765,7 +765,7 @@ pub fn draw_armor(p: &mut Paint, x: f32, y: f32, tank: &Tank, mm: Option<(f32, f
 }
 
 /// The heavy weapon, its rules and our tank's components, for the panels.
-type TankParts<'w> = (Option<Res<'w, crate::systems::heavy::Heavy>>, Option<Res<'w, crate::systems::heavy::HeavyCfg>>, Option<Res<'w, crate::systems::own_damage::OwnDamage>>, Option<Res<'w, crate::systems::active::Actives>>);
+type TankParts<'w> = (Option<Res<'w, crate::systems::heavy::Heavy>>, Option<Res<'w, crate::systems::heavy::HeavyCfg>>, Option<Res<'w, crate::systems::own_damage::OwnDamage>>, Option<ResMut<'w, crate::systems::active::Actives>>);
 
 /// The tank's panel, the STATO CARRO panel and the mode tag (js/hud.js `drawHUD`, the panels).
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
@@ -781,7 +781,7 @@ pub fn draw_panels(
     mut ui: ResMut<UiState>,
     tanks: Query<(&Tank, &Gun, Option<&Sight>)>,
     enc: Option<Res<crate::campaign::encounters::Encounters>>,
-    (heavy, hcfg, _, actives): TankParts,
+    (heavy, hcfg, _, mut actives): TankParts,
     lay: Res<super::ui_layout::UiLayout>,
 ) -> Result<(), String> {
     if *screen != Screen::Play {
@@ -814,48 +814,36 @@ pub fn draw_panels(
     }
     let [ix0, iy0, iw0, ih0] = v.pieces["TANK_HEALT_BAR"];
     p.command(ix0, iy0, iw0, ih0, format!("Integrità del carro: {:.0} su {:.0}", hp.max(0.0), max));
-    // the workshop's button with the scrap (its gear still the old one) and the game menu's wrench (interface v01)
-    let (sx, sy) = super::v01::WORKSHOP_SHIFT;
+    // interface v03 (design/interfaccia-v01.md section 6): the workshop's button, gear and scrap (K), and the
+    // settings' wrench (Esc), where the director drew them
     let ws = &v.slots.workshop;
-    for (i, name) in ["WORKSHOP_BUTTON_0", "WORKSHOP_BUTTON_1"].into_iter().enumerate() {
-        let [x, y, _, _] = v.pieces[name];
-        p.piece_at(name, x + sx, y + sy, Color::WHITE);
-        if i == 0
-            && let Some(art) = p.art.clone()
-        {
-            p.image(&art.gear, x + sx + 8.0, y + sy + 6.0, 20.0, 22.0, Color::WHITE, 0.0);
-        }
-    }
-    p.ink_text(scrap.map_or(0, |s| s.0).to_string(), ws.num[0] + ws.num[2] - 1.0 + sx, ws.num[1] + sy, Color::BLACK, Align::Right);
+    p.piece("WORKSHOP_BUTTON", Color::WHITE);
+    p.ink_text(scrap.map_or(0, |s| s.0).to_string(), ws.num[0] + ws.num[2] - 1.0, ws.num[1], Color::BLACK, Align::Right);
     let [bx, by, bw, bh] = ws.scrap;
-    p.command(bx + sx, by + sy, bw, bh, "Apri l'officina del carro (K)");
-    if p.hover(bx + sx, by + sy, bw, bh) && p.click {
+    p.solid(bx, by, bw, bh);
+    p.command(bx, by, bw, bh, "Apri l'officina del carro (K)");
+    if p.hover(bx, by, bw, bh) && p.click {
         p.click = false;
         ui.want_tank = true;
     }
+    p.piece("SETTINGS_BUTTON", Color::WHITE);
     let [bx, by, bw, bh] = ws.menu;
-    p.command(bx + sx, by + sy, bw, bh, "Apri il menù del gioco (Esc)");
-    if p.hover(bx + sx, by + sy, bw, bh) && p.click {
+    p.solid(bx, by, bw, bh);
+    p.command(bx, by, bw, bh, "Impostazioni (Esc)");
+    if p.hover(bx, by, bw, bh) && p.click {
         p.click = false;
         ui.want_pause = true;
     }
-    // the raiders' cones (design/percezione-informazione.md §7, P5): a cone drawn in the white button, struck out when
-    // they are off
-    let cn = &t.cones;
+    // the raiders' cones (T), the second state struck out; the view turned a quarter (Q counter-clockwise, E
+    // clockwise: the director swapped the icons, the keys kept)
     let on = cones.as_deref().is_none_or(|c| c.0);
-    ftl::white_box(p, cn.x, cn.y, cn.w, cn.h, pal);
-    let (ax, ay) = (cn.x + 7.0, cn.y + cn.h / 2.0);
-    let (bx, top, bot) = (cn.x + cn.w - 7.0, cn.y + 7.0, cn.y + cn.h - 7.0);
-    p.line(ax, ay, bx, top, pal.bg, 2.0);
-    p.line(ax, ay, bx, bot, pal.bg, 2.0);
-    p.line(bx, top, bx, bot, pal.bg, 2.0);
-    if !on {
-        p.line(cn.x + 5.0, cn.y + cn.h - 5.0, cn.x + cn.w - 5.0, cn.y + 5.0, pal.bad, 2.0);
-    }
-    p.command(cn.x, cn.y, cn.w, cn.h, if on { "Nascondi i coni dei predoni visti (L)" } else { "Mostra i coni dei predoni visti (L)" });
-    if p.hover(cn.x, cn.y, cn.w, cn.h) && p.click {
-        p.click = false;
+    if super::v03::state_button(p, "CONES", 2, usize::from(!on), 0.0, 0.0, Color::WHITE, if on { "Nascondi i coni visivi (T)" } else { "Mostra i coni visivi (T)" }).is_some() {
         ui.want_cones = true;
+    }
+    for (sprite, at, turn, tip) in [("ROT_CCW", "ROT_CW", -1, "Ruota la vista in senso antiorario (Q)"), ("ROT_CW", "ROT_CCW", 1, "Ruota la vista in senso orario (E)")] {
+        if super::v03::button_at(p, sprite, at, tip) {
+            ui.turn += turn;
+        }
     }
     // the reload: a bar filling in the white frame, the coax's heat a thin line at its foot
     let reload = cfg.gun.reload_s;
@@ -911,52 +899,152 @@ pub fn draw_panels(
             }
         }
     }
-    // the pace: walking with the infantry or full speed (Caps Lock), a click switches it
+    // the tank's speed (Caps Lock): with the infantry or full, a click switches it
     let fast = controls.drive.fast;
-    let sp = &t.speed;
-    if ftl::button(p, sp.x, sp.y, sp.w, sp.h, if fast { "MASSIMA" } else { "PASSO" }, sp.size, pal.level, false, true, pal, "Velocità del carro: passo della fanteria o massima (Bloc Maiusc)") {
+    if super::v03::state_button(p, "SPEED", 2, usize::from(fast), 0.0, 0.0, Color::WHITE, if fast { "Velocità massima (Bloc Maiusc)" } else { "Al passo della fanteria (Bloc Maiusc)" }).is_some() {
         controls.drive.fast = !fast;
     }
-    // The advanced systems: key, name, recharge (an active one fills as it gets ready again, js `sysWait`).
-    let sy = &t.systems;
-    for (i, id) in lo.systems.iter().enumerate() {
+    // the active systems on keys 1 to 4, a box each, shown only when the tank carries them: the name's first letters,
+    // the box darkening while it gets ready again; a click works it as its key does
+    let sys0 = super::v03::box_of("SYSTEM");
+    for id in &lo.systems {
         let Some(sd) = cat.system(id) else { continue };
-        let bw = ((sy.w - sy.gap * 5.0) / 6.0).floor();
-        let (bx, by) = (sy.x + i as f32 * (bw + sy.gap), sy.y);
-        let wait = if sd.active { actives.as_deref().map_or(0.0, |a| a.wait(id)) } else { 0.0 };
+        let Some(k) = lo.sys_key(&cat, id).filter(|_| sd.active) else { continue };
+        let (Some(&[x, y]), Some([x0, y0, bw, bh])) = (v.blocks.systems.get(k as usize - 1), sys0) else { continue };
+        super::v03::sprite(p, "SYSTEM", x - x0, y - y0, Color::WHITE);
+        let wait = actives.as_deref().map_or(0.0, |a| a.wait(id));
         let armed = actives.as_deref().is_some_and(|a| a.armed.as_ref().is_some_and(|x| &x.0 == id));
-        let edge = if armed { pal.xp } else if sd.active { pal.text } else { pal.dim };
-        p.frame1(bx, by, bw, sy.h, edge, pal.bg);
         if wait > 0.0 && sd.cd > 0.0 {
-            p.fill_rect(bx + 1.0, by + 1.0, ((bw - 2.0) * (1.0 - wait / sd.cd)).round(), sy.h - 2.0, pal.empty);
+            let hh = ((bh - 8.0) * (wait / sd.cd).clamp(0.0, 1.0)).round();
+            p.fill_rect(x + 2.0, y + 2.0, bw - 8.0, hh, rgba(0, 0, 0, 0.5));
         }
-        let key = if sd.active { lo.sys_key(&cat, id) } else { None };
-        let short: String = sd.short.chars().take(if key.is_some() { 3 } else { 4 }).collect::<String>().to_uppercase();
-        let label = key.map_or(short.clone(), |k| format!("{k}{short}"));
-        p.text_px(label, (bx + bw / 2.0).round(), (by + sy.h / 2.0).round(), sy.size, edge, Align::Center);
-        p.command(bx, by, bw, sy.h, match key {
-            Some(k) => format!("{} ({k})", sd.name),
-            None => sd.name.clone(),
-        });
+        let short: String = sd.short.chars().take(3).collect::<String>().to_uppercase();
+        p.ink_text(short, x + (bw - 2.0) / 2.0, y + 11.0, if armed { pal.xp } else { Color::WHITE }, Align::Center);
+        p.solid(x, y, bw, bh);
+        p.command(x, y, bw, bh, format!("{} ({k})", sd.name));
+        if p.hover(x, y, bw, bh)
+            && p.click
+            && let Some(a) = actives.as_deref_mut()
+        {
+            p.click = false;
+            a.press.push(id.clone());
+        }
     }
-    // The mode tag: none while an encounter's window is open (the game is paused but Space does not resume).
-    let w = p.w;
-    let Some(cmd) = mode_tag(cmd, enc.is_some_and(|e| e.open.is_some())) else { return Ok(()) };
-    if cmd && super::aids::radio_on(&vt) {
-        // the radio's own banner (aids.rs draw_radio_aids)
-    } else if cmd {
-        // over the squads' row, the radio having the top (interface v01; the banner is not drawn yet)
-        p.rrect(w / 2.0 - 170.0, BANNER_Y, 340.0, 26.0, 6.0, Some(rgba(70, 52, 16, 0.94)), Some(hex("#ffd27a")));
-        p.text("PAUSA TATTICA · ordini · WASD vista · Spazio riprende", w / 2.0, BANNER_Y + 13.0, 13.0, hex("#ffd27a"), Align::Center);
-    } else {
-        p.rrect(w / 2.0 - 140.0, BANNER_Y, 280.0, 26.0, 6.0, Some(if cmd { rgba(18, 56, 58, 0.88) } else { rgba(60, 40, 22, 0.88) }), Some(hex("#d9a35a")));
-        p.text("CARRO · F tenuto: radio · Spazio: pausa", w / 2.0, BANNER_Y + 13.0, 13.0, hex("#ffd9a0"), Align::Center);
-    }
+    let _ = (cmd, &enc, &t);
     Ok(())
 }
 
 /// The mode's banner's top: over the squads' row of cards (interface v01), the radio having the top of the screen.
 pub const BANNER_Y: f32 = 590.0;
+
+/// The squads' blocks drawn (interface v03): four, one a squad numbered 1 to 4.
+pub const BLOCKS: usize = 4;
+
+/// The formations in the order the director's buttons show them (design/interfaccia-v01.md section 6): the diagonal
+/// "/" (back to the left), "\" (back to the right), the wedge, the line, the column, the four of the free one.
+pub const FORM_ORDER: [Formation; 6] = [Formation::EchL, Formation::EchR, Formation::Wedge, Formation::Line, Formation::Column, Formation::Free];
+
+/// What a click on the squads' blocks asks (interface v03), done once the drawing is over.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum CardAct {
+    /// Pick squad `s` (heard, any alive, Shift adds it).
+    Pick(usize, bool, bool, bool),
+    /// Pick every squad in radio reach (H).
+    All,
+    /// A squad's pace (heard).
+    Pace(usize, Pace, bool),
+    /// A squad's fire rule (heard).
+    Roe(usize, Posture, bool),
+    /// An order from a squad's button (`follow`, `hold`, `board`), heard.
+    Ask(usize, &'static str, bool),
+    /// Every squad in reach: follow, or stop if they all follow (C).
+    FollowAll,
+    /// Every squad in reach: the next pace after the first's (Z).
+    PaceAll,
+    /// Every squad in reach: the next fire rule after the first's (X).
+    RoeAll,
+}
+
+/// Does the clicks on the squads' blocks: picks, paces, fire rules, the buttons' orders (through [`CardAsk`]); a squad
+/// out of the radio's reach does not hear, one with nobody alive does not answer (js `selectSquad`).
+pub fn apply_card_acts(
+    inf: &mut Infantry,
+    acts: Vec<CardAct>,
+    mut battle: Option<&mut Battle>,
+    mut ask: Option<&mut CardAsk>,
+    following: Option<&super::ordermenu::Following>,
+    tank: Option<Vec2>,
+    cfg: &crate::systems::infantry::InfantryCfg,
+) {
+    let heard = |inf: &Infantry, s: usize| tank.is_none_or(|p| inf.in_radio(s, p, cfg));
+    let mut say = |who: &str, line: &str| {
+        if let Some(b) = battle.as_deref_mut() {
+            b.say(who, line);
+        }
+    };
+    let reach: Vec<usize> = inf.ours().into_iter().filter(|&s| heard(inf, s) && inf.squads[s].soldiers.iter().any(|m| m.alive())).collect();
+    for a in acts {
+        match a {
+            CardAct::Pick(si, heard, alive, add) => {
+                let name = inf.squads[si].name.clone();
+                if !alive {
+                    say("Radio", &format!("{name}: nessuno risponde."));
+                } else if !heard {
+                    say(&name, "Fuori portata radio.");
+                } else {
+                    inf.pick(Some(si), add);
+                }
+            }
+            CardAct::All => {
+                inf.pick(None, false);
+                for &s in &reach {
+                    inf.pick(Some(s), true);
+                }
+            }
+            CardAct::Pace(si, pace, true) => {
+                inf.squads[si].pace = pace;
+                say("Radio", &super::squad_view::pace_line(&inf.squads[si].name, 1, pace));
+            }
+            CardAct::Roe(si, roe, true) => {
+                inf.squads[si].posture = roe;
+                say("Radio", &super::squad_view::posture_line(&inf.squads[si].name, 1, roe));
+            }
+            CardAct::Ask(si, id, true) => {
+                if let Some(a) = ask.as_deref_mut() {
+                    a.0.push((si, id));
+                }
+            }
+            CardAct::Pace(si, ..) | CardAct::Roe(si, ..) | CardAct::Ask(si, ..) => {
+                let name = inf.squads[si].name.clone();
+                say(&name, "Fuori portata radio.");
+            }
+            CardAct::FollowAll => {
+                let all = !reach.is_empty() && reach.iter().all(|&s| following.is_some_and(|f| f.on(s)));
+                if let Some(a) = ask.as_deref_mut() {
+                    a.0.extend(reach.iter().map(|&s| (s, if all { "hold" } else { "follow" })));
+                }
+            }
+            CardAct::PaceAll => {
+                if let Some(&first) = reach.first() {
+                    let next = inf.squads[first].pace.next();
+                    for &s in &reach {
+                        inf.squads[s].pace = next;
+                    }
+                    say("Radio", &super::squad_view::pace_line(&inf.squads[first].name, reach.len(), next));
+                }
+            }
+            CardAct::RoeAll => {
+                if let Some(&first) = reach.first() {
+                    let next = inf.squads[first].posture.next();
+                    for &s in &reach {
+                        inf.squads[s].posture = next;
+                    }
+                    say("Radio", &super::squad_view::posture_line(&inf.squads[first].name, reach.len(), next));
+                }
+            }
+        }
+    }
+}
 
 /// The orders the squads' card buttons give, read by [`super::squad_view::card_orders`]: (squad, the order's id in
 /// the orders' table: `board` gets on or off, `follow` follows the tank).
@@ -980,10 +1068,8 @@ pub fn draw_cards_and_log(
     mut paint: ResMut<Paint>,
     screen: Res<Screen>,
     cfg: Res<GameConfig>,
-    vt: Res<Time<Virtual>>,
     real: Res<Time<Real>>,
     mut ui: ResMut<UiState>,
-    lo: Option<Res<Loadout>>,
     (mut inf, mission, mut battle, scrap): CardsFight,
     log: Res<RadioLog>,
     (run, link): RankSrc,
@@ -991,7 +1077,7 @@ pub fn draw_cards_and_log(
     tanks: Query<&Tank>,
     mut form: Option<ResMut<TankFormation>>,
     mut pick: Option<ResMut<crate::systems::jobs::JobPick>>,
-    (recon, following, mut ask): (Option<Res<crate::campaign::recon::Recon>>, Option<Res<super::ordermenu::Following>>, Option<ResMut<CardAsk>>),
+    (following, mut ask, keys): (Option<Res<super::ordermenu::Following>>, Option<ResMut<CardAsk>>, Res<ButtonInput<KeyCode>>),
     lay: Res<super::ui_layout::UiLayout>,
 ) -> Result<(), String> {
     if *screen != Screen::Play {
@@ -999,162 +1085,104 @@ pub fn draw_cards_and_log(
     }
     let p = &mut *paint;
     let (w, h) = (p.w, p.h);
-    let cmd = command_mode(&vt, *screen, mission.as_deref());
     let tank = tanks.single().ok();
     // a soldier's line under the mouse (js `drawXpTip`) and a Job taken on the choice (js `jobPickInput`)
-    let mut tip: Option<(String, bool, f32)> = None;
     let mut take: Option<(usize, usize, String)> = None;
-    // a click on a card: its posture tag cycles the posture, the rest selects the squad (js squads.js:1060)
-    let (mut cycle, mut choose): (Option<usize>, Option<(usize, bool, bool)>) = (None, None);
-    let mut cards: Vec<Rect> = Vec::new();
-    // The squads' cards of the FTL-like panel (design/interfaccia.md, the director's prototype of 2026-12-07), under
-    // the tank's block: the formation's button beside the pace's, then a card a squad with its buttons on the right.
-    let mut hot: Option<(usize, usize, f32)> = None;
+    // Interface v03 (design/interfaccia-v01.md section 6): the formation's button in the tank's rows (G); at the foot a
+    // block a squad (its name, F1-F4; its pace Z, fire rule X, follow C, get on or off V; its four cards); on the left
+    // the block for everyone (the tactical pause, Space; all the squads, H; C, Z and X for all).
+    let mut acts: Vec<CardAct> = Vec::new();
+    let shift = keys.any_pressed([KeyCode::ShiftLeft, KeyCode::ShiftRight]);
+    let cv = &super::v01::layout().slots.cards;
     if let Some(inf) = inf.as_deref() {
-        // The squads' cards (the director's drawing; the numbers in config/interfaccia.json), the card's pieces from
-        // its corner; the formation's button sits in the tank's rows.
-        let (lt, c, pal) = (&lay.l.tank, &lay.l.card, &lay.pal);
-        let nsys = lo.as_ref().map_or(0, |l| l.systems.len());
-        let mut y = lay.l.cards_y(nsys > 0);
-        let key = |id: &str| cfg.infantry.orders.rows.iter().find(|r| r.id == id).map(|r| r.key.clone()).filter(|k| !k.is_empty());
-        let hint = |text: &str, k: Option<String>| k.map_or(text.to_owned(), |k| format!("{text} ({k})"));
-        // Phase 6, slice 3 (js hud.js:417-420): the formation of the squads following the tank; a click, the next.
+        let pal = &lay.pal;
         if let Some(f) = form.as_mut() {
             f.button = None;
         }
         if let Some(f) = form.as_mut().filter(|_| !inf.ours().is_empty()) {
-            let lab = f.name(cfg.infantry.form.posts > 0).to_uppercase();
-            let b = &lt.formation;
-            let fi = crate::systems::formation::Formation::ALL.iter().position(|x| *x == f.form).unwrap_or(0);
-            if ftl::button(p, b.x, b.y, b.w, b.h, &lab, b.size, pal.form(fi), false, true, pal, "Formazione delle squadre che seguono il carro: un clic la cambia") {
-                f.cycle();
+            let cur = FORM_ORDER.iter().position(|x| *x == f.form).unwrap_or(0);
+            let tip = format!("Formazione delle squadre che seguono il carro: {} (G)", f.name(cfg.infantry.form.posts > 0));
+            if let Some(k) = super::v03::state_button(p, "FORM", FORM_ORDER.len(), cur, 0.0, 0.0, Color::WHITE, &tip) {
+                f.form = FORM_ORDER[k];
+                f.changed = true;
             }
-            f.button = Some(Rect::new(b.x, b.y, b.x + b.w, b.y + b.h));
+            f.button = super::v03::box_of("FORM_0").map(|[x, y, w, h]| Rect::new(x, y, x + w, y + h));
         }
-        let orders = super::aids::orders_on(&vt);
-        for (si, sq) in inf.squads.iter().enumerate() {
-            // a squad emptied by a regroup keeps its place in the list and shows no card
-            if sq.side != Side::Player || sq.ward || sq.soldiers.is_empty() {
-                continue;
-            }
-            // its own number (Infantry::number): another squad gone does not change it
-            let k = inf.number(si);
-            let col = pal.squad(k - 1);
-            let heard = tank.is_none_or(|t| inf.in_radio(si, t.pos, &cfg.infantry));
-            let alive = sq.soldiers.iter().filter(|m| m.alive()).count();
-            let sel = sq.picked || inf.selected == Some(si);
-            let (ox, oy) = (c.panel.x, y);
-            let ink = if heard && alive > 0 { col } else { pal.dim };
-            p.frame2(ox, oy, c.panel.w, c.panel.h, ink, pal.card_bg);
-            if sel {
-                p.pframe(ox + c.strip.x, oy + c.strip.y, c.strip.w, c.strip.h, 0.0, &[1.0], &[], col, col);
-            }
-            p.text_px(format!("{k} {}", sq.name.to_uppercase()), ox + c.name.x, oy + c.name.y, c.name.size, ink, Align::Left);
-            let tag = posture_tags(p, sq, ox, oy, c, pal);
-            p.command(tag.min.x, tag.min.y, tag.width(), tag.height(), "Postura della squadra: un clic la cambia (X)");
-            if p.click && tag.contains(p.mouse) {
-                p.click = false;
-                cycle = Some(si);
-            }
-            let mm = &c.men;
-            for (j, m) in sq.soldiers.iter().enumerate() {
-                let (ix, iy) = (ox + mm.x + j as f32 * mm.step, oy + mm.y);
-                let role = cfg.role.get(m.role).map_or("rifle", |r| r.id.as_str());
-                let level = m.job.rank.max(soldier_rank(run.as_deref(), link.as_deref(), si, j)).min(3) * u32::from(role != "recruit");
-                // experience toward the next level, gold when a new Job waits; a click on him opens the choice
-                let prog = (m.alive() && !m.inside()).then(|| jobs.as_deref().and_then(|jb| jb.rules.progress(role, cfg.role.get(m.role).map_or("", |r| r.name.as_str()), &m.job))).flatten();
-                let ready = prog.as_ref().is_some_and(|g| g.1);
-                let st = if !m.alive() {
-                    ftl::ManState::Dead
-                } else if m.sup >= cfg.ai.sup.pinned {
-                    ftl::ManState::Pinned
-                } else if m.sup >= cfg.ai.sup.suppressed {
-                    ftl::ManState::Suppressed
-                } else if ready {
-                    ftl::ManState::Ready
-                } else {
-                    ftl::ManState::Well
-                };
-                let f = (m.hp / m.max_hp).max(0.0);
-                ftl::soldier(p, mm, role, ix, iy, st, level, m.morale / 100.0, m.morale < cfg.ai.morale.shaken, f, prog.as_ref().map(|g| g.0), pal);
-                if !m.alive() {
-                    continue;
-                }
-                let mid = iy + mm.size / 2.0;
-                if p.hover(ix, iy, mm.size, mm.size) {
-                    hot = Some((si, j, mid));
-                    if let Some((_, ready, line)) = prog {
-                        tip = Some((line, ready, mid));
-                        if ready
-                            && p.click
-                            && let Some(pk) = pick.as_deref_mut()
-                        {
-                            p.click = false;
-                            pk.0 = Some((si, j, mid));
-                        }
-                    }
-                }
-            }
-            let moving = sq.soldiers.iter().any(|m| m.alive() && !m.path.is_empty());
-            // the order line in the JS's words (js hud.js:467-468, porting-gaps/ui-comandi.md row 11)
-            let on_recon = recon.as_deref().and_then(|r| r.on.get(si)).and_then(|o| o.as_ref()).map(|o| o.halt);
-            let follows = following.as_deref().is_some_and(|f| f.on(si));
-            let ord = super::cards::order_label(sq, follows, on_recon, moving);
-            p.text_px(if heard { ord.to_uppercase() } else { "FUORI PORTATA".to_owned() }, ox + c.status.x, oy + c.status.y, c.status.size, if heard { pal.dim } else { pal.bad }, Align::Right);
-            // its buttons (the director's drawing): ▲ get on, ▼ get off with anyone aboard; ▶ follow the tank. They
-            // give the orders as their keys do, in the pause or with the radio (F), to a squad in reach.
-            let live = orders && heard && alive > 0;
-            let aboard = sq.soldiers.iter().any(|m| m.alive() && !m.afoot());
-            let sd = &c.side;
-            let buttons = [
-                (if aboard { 1 } else { 0 }, "board", false, hint(if aboard { "Scendi dal mezzo" } else { "Sali sul mezzo" }, key("board"))),
-                (2, "follow", follows, hint("Segui il carro", key("follow"))),
-            ];
-            for (b, (dir, id, on, why)) in buttons.into_iter().enumerate() {
-                let (bx, by) = (ox + sd.x, oy + sd.y + b as f32 * (sd.h + sd.gap));
-                let why = if live { why } else if !heard { "Fuori portata radio".to_owned() } else { format!("{why}: in pausa tattica o tenendo F") };
-                if ftl::button(p, bx, by, sd.w, sd.h, "", 0.0, col, on, live, pal, &why) {
-                    if let Some(a) = ask.as_deref_mut() {
-                        a.0.push((si, id));
-                    }
-                }
-                if !live {
-                    p.command(bx, by, sd.w, sd.h, why);
-                }
-                ftl::arrow(p, bx + sd.w / 2.0, by + sd.h / 2.0, sd.size, dir, if on { Color::BLACK } else if live { col } else { pal.dim });
-            }
-            let card = Rect::new(ox, oy, ox + c.panel.w, oy + c.panel.h);
-            p.solid(ox, oy, c.panel.w, c.panel.h);
-            if p.click && card.contains(p.mouse) {
-                p.click = false;
-                choose = Some((si, heard, alive > 0));
-            }
-            cards.push(card);
-            y += c.panel.h + c.panel.gap;
+        // the block for everyone
+        if super::v03::button(p, "PAUSE_BTN", 0.0, 0.0, Color::WHITE, "Pausa tattica (Spazio)") {
+            ui.want_tactical = true;
         }
-        // The squads' row (interface v01, design/interfaccia-v01.md): at the foot, four cards a squad in its colour,
-        // each the role, the rank's pips, the portrait (a test one till they are made) and the health bar emptying
-        // from the top (orange under 75%, red under 25%); an empty place the card alone. A click selects the squad.
-        let cv = &super::v01::layout().slots.cards;
+        for (name, act, tip) in [
+            ("ALL_SELECT", CardAct::All, "Seleziona tutte le squadre (H)"),
+            ("ALL_FOLLOW", CardAct::FollowAll, "Tutte le squadre: seguitemi, o fermatevi se già seguono (C)"),
+            ("ALL_GAIT", CardAct::PaceAll, "Tutte le squadre: l'andatura successiva (Z)"),
+            ("ALL_ROE", CardAct::RoeAll, "Tutte le squadre: la regola d'ingaggio successiva (X)"),
+        ] {
+            if super::v03::button(p, name, 0.0, 0.0, Color::WHITE, tip) {
+                acts.push(act);
+            }
+        }
+        let bl = &super::v01::layout().blocks;
         // the card under the mouse: its corner, its squad's tint and whether its soldier lives
         let mut over: Option<(f32, f32, Color, bool)> = None;
         for (si, sq) in inf.squads.iter().enumerate() {
             if sq.side != Side::Player || sq.ward || sq.soldiers.is_empty() {
                 continue;
             }
+            // its own number (Infantry::number), the card's: four blocks, four squads
             let k = inf.number(si);
+            if !(1..=BLOCKS).contains(&k) {
+                continue;
+            }
+            let s = k - 1;
+            let dx = super::v03::block_dx(s);
             let heard = tank.is_none_or(|t| inf.in_radio(si, t.pos, &cfg.infantry));
             let alive = sq.soldiers.iter().filter(|m| m.alive()).count();
-            let tint = if heard && alive > 0 { pal.squad(k - 1) } else { pal.dim };
+            let tint = if heard && alive > 0 { pal.squad(s) } else { pal.dim };
+            let sel = sq.picked || inf.selected == Some(si);
+            let label = super::ordermenu::squad_label(&sq.name);
+            // the name: the chosen squad's button filled with its colour; a click picks it, Shift adds it (F1-F4)
+            let (ox, oy) = if sel { super::v03::selected_offset() } else { (0.0, 0.0) };
+            let name_sprite = if sel { "SQ_NAME_SEL" } else { "SQ_NAME" };
+            if let Some(r) = super::v03::sprite_at(p, name_sprite, "SQ_NAME", dx + ox, oy, tint) {
+                let [tx, ty] = if sel { bl.name_text_sel } else { bl.name_text };
+                let mut name = sq.name.clone();
+                while Paint::measure_px(&name, 14.0) > r.width() - 2.0 * tx && name.pop().is_some() {}
+                p.ink_text(name, r.min.x + tx, r.min.y + ty, Color::WHITE, Align::Left);
+                p.solid(r.min.x, r.min.y, r.width(), r.height());
+                p.command(r.min.x, r.min.y, r.width(), r.height(), format!("{label}: un clic la sceglie, Maiusc la aggiunge (F{k})"));
+                if p.hover(r.min.x, r.min.y, r.width(), r.height()) && p.click {
+                    p.click = false;
+                    acts.push(CardAct::Pick(si, heard, alive > 0, shift));
+                }
+            }
+            // its four buttons
+            let follows = following.as_deref().is_some_and(|f| f.on(si));
+            let aboard = sq.soldiers.iter().any(|m| m.alive() && !m.afoot());
+            if let Some(n) = super::v03::state_button(p, "SQ_GAIT", Pace::ALL.len(), sq.pace.index(), dx, 0.0, tint, &format!("Andatura: {} (Z)", sq.pace.name())) {
+                acts.push(CardAct::Pace(si, Pace::ALL[n], heard));
+            }
+            let roe = Posture::ALL.iter().position(|x| *x == sq.posture).unwrap_or(0);
+            if let Some(n) = super::v03::state_button(p, "SQ_ROE", Posture::ALL.len(), roe, dx, 0.0, tint, &format!("Regola d'ingaggio: {} (X)", sq.posture.names().0)) {
+                acts.push(CardAct::Roe(si, Posture::ALL[n], heard));
+            }
+            if super::v03::state_button(p, "SQ_FOLLOW", 2, usize::from(follows), dx, 0.0, tint, if follows { "Fermatevi (C)" } else { "Seguitemi (C)" }).is_some() {
+                acts.push(CardAct::Ask(si, if follows { "hold" } else { "follow" }, heard));
+            }
+            if super::v03::state_button(p, "SQ_MOUNT", 2, usize::from(aboard), dx, 0.0, tint, if aboard { "Scendete dal mezzo (V)" } else { "Salite sul mezzo (V)" }).is_some() {
+                acts.push(CardAct::Ask(si, "board", heard));
+            }
+            // its cards: the role, the rank's pips, the portrait (a test one till they are made) and the health bar
+            // emptying from the top (orange under 75%, red under 25%); an empty place, the card alone
             let mut row: Option<Rect> = None;
             for j in 0..super::v01::Cards::PER_SQUAD {
-                let Some((bx, cx)) = cv.slot(k - 1, j) else { break };
+                let Some((bx, cx)) = cv.slot(s, j) else { break };
                 let y = cv.y;
+                let Some(m) = sq.soldiers.get(j) else { continue };
                 p.v01_sprite("HEALTH_BAR", None, bx, y, cv.bar_w, cv.h, Color::WHITE);
                 p.v01_sprite("CARD", None, cx, y, cv.card_w, cv.h, tint);
                 let r = Rect::new(bx, y, cx + cv.card_w, y + cv.h);
                 row = Some(row.map_or(r, |o| o.union(r)));
-                let Some(m) = sq.soldiers.get(j) else { continue };
                 let role = cfg.role.get(m.role).map_or("rifle", |r| r.id.as_str());
                 let f = if m.alive() { (m.hp / m.max_hp).clamp(0.0, 1.0) } else { 0.0 };
                 let [ix, iy, iw, ih] = cv.bar_inner;
@@ -1178,16 +1206,29 @@ pub fn draw_cards_and_log(
                 }
                 let [qx, qy, qw, qh] = cv.portrait;
                 p.v01_sprite("PORTRAIT_TEST", None, cx + qx, y + qy, qw, qh, if m.alive() { Color::WHITE } else { pal.dim });
-                if Rect::new(cx, y, cx + cv.card_w, y + cv.h).contains(p.mouse) {
+                let card = Rect::new(cx, y, cx + cv.card_w, y + cv.h);
+                if card.contains(p.mouse) {
                     over = Some((cx, y, tint, m.alive()));
+                }
+                // the experience toward the next level under the mouse; a new Job waiting, a click opens the choice
+                let prog = (m.alive() && !m.inside()).then(|| jobs.as_deref().and_then(|jb| jb.rules.progress(role, cfg.role.get(m.role).map_or("", |r| r.name.as_str()), &m.job))).flatten();
+                if let Some((_, ready, line)) = prog {
+                    p.command(card.min.x, card.min.y, card.width(), card.height(), line);
+                    if ready
+                        && p.click
+                        && card.contains(p.mouse)
+                        && let Some(pk) = pick.as_deref_mut()
+                    {
+                        p.click = false;
+                        pk.0 = Some((si, j, y));
+                    }
                 }
             }
             if let Some(r) = row {
                 p.solid(r.min.x, r.min.y, r.width(), r.height());
-                p.command(r.min.x, r.min.y, r.width(), r.height(), format!("{}: un clic la sceglie", super::ordermenu::squad_label(&sq.name)));
                 if p.click && r.contains(p.mouse) {
                     p.click = false;
-                    choose = Some((si, heard, alive > 0));
+                    acts.push(CardAct::Pick(si, heard, alive > 0, shift));
                 }
             }
         }
@@ -1200,37 +1241,10 @@ pub fn draw_cards_and_log(
             let [qx, qy, qw, qh] = d.portrait;
             p.v01_sprite("PORTRAIT_DETAIL_TEST", None, cx + qx, y + qy, qw, qh, if alive { Color::WHITE } else { pal.dim });
         }
-        // the soldier under the mouse: his card, level with him, right of the card's buttons
-        if let Some((si, j, mid)) = hot.filter(|_| pick.as_deref().is_none_or(|k| k.0.is_none()))
-            && let Some(m) = inf.squads.get(si).and_then(|q| q.soldiers.get(j))
-        {
-            let sc = &lay.l.soldier;
-            let col = pal.squad(inf.number(si) - 1);
-            let role = cfg.role.get(m.role);
-            let kind = role.map_or("rifle", |r| r.id.as_str());
-            let (cx, cy) = (c.panel.x + c.side.x + c.side.w + sc.panel.x, (mid - sc.panel.h / 2.0).round());
-            p.frame2(cx, cy, sc.panel.w, sc.panel.h, col, pal.bg);
-            p.icon(kind, cx + sc.icon.x, cy + sc.icon.y, 24.0, pal.text, false);
-            p.text_px(role.map_or(String::new(), |r| r.name.to_uppercase()), cx + sc.name.x, cy + sc.name.y, sc.name.size, pal.text, Align::Left);
-            let line = |p: &mut Paint, b: &super::ui_layout::Bx, label: &str, k: f32, c: Color| {
-                if sc.labels.size > 0.0 {
-                    p.text_px(label, cx + sc.labels.x, (cy + b.y + b.h / 2.0).round(), sc.labels.size, pal.dim, Align::Left);
-                }
-                let lit = (b.w * k.clamp(0.0, 1.0)).round();
-                p.fill_rect(cx + b.x, cy + b.y, lit, b.h, c);
-                p.fill_rect(cx + b.x + lit, cy + b.y, b.w - lit, b.h, pal.empty);
-            };
-            let hk = (m.hp / m.max_hp).max(0.0);
-            line(p, &sc.health, "SALUTE", hk, if hk > 0.3 { pal.ok } else { pal.bad });
-            line(p, &sc.morale, "MORALE", m.morale / 100.0, if m.morale < cfg.ai.morale.shaken { pal.bad } else { pal.morale });
-            if let Some((f, ..)) = jobs.as_deref().and_then(|jb| jb.rules.progress(kind, role.map_or("", |r| r.name.as_str()), &m.job)) {
-                line(p, &sc.xp, "ESPERIENZA", f, pal.xp);
-            }
-        }
     }
     if let Some(inf) = inf.as_deref() {
         // the open choice: a row per Job it offers, with what it does or why not (js `drawJobPick`)
-        if let Some((si, j, py)) = pick.as_deref().and_then(|k| k.0)
+        if let Some((si, j, _)) = pick.as_deref().and_then(|k| k.0)
             && let Some(jb) = jobs.as_deref()
         {
             let m = inf.squads.get(si).and_then(|q| q.soldiers.get(j));
@@ -1244,7 +1258,9 @@ pub fn draw_cards_and_log(
                 let name_of = |k: &str| cfg.role.iter().find(|r| r.id == k).map_or(k.to_owned(), |r| r.name.clone());
                 let (pw, rh) = (330.0, 40.0);
                 let ph = 30.0 + opts.len() as f32 * rh;
-                let (px, py) = (lay.l.card.panel.x + lay.l.card.side.x + lay.l.card.side.w + lay.l.soldier.panel.x, (py - 20.0).min(h - ph - 8.0).max(8.0));
+                // over the soldier's card, inside the screen
+                let cx = cv.slot(inf.number(si).saturating_sub(1), j).map_or(8.0, |c| c.1);
+                let (px, py) = (cx.min(w - pw - 8.0).max(8.0), (cv.y - ph - 8.0).max(8.0));
                 p.rrect(px, py, pw, ph, 6.0, Some(rgba(24, 18, 14, 0.96)), Some(hex("#ffd36a")));
                 p.text(format!("{} {}: scegli il nuovo incarico", name_of(kind), crate::systems::jobs::JOB_LEVELS[m.job.rank.min(3) as usize]), px + 12.0, py + 15.0, 12.0, hex("#ffd9a0"), Align::Left);
                 let kinds: Vec<String> = inf.squads[si].soldiers.iter().enumerate().filter(|(i, o)| *i != j && o.alive()).map(|(_, o)| cfg.role.get(o.role).map_or(String::new(), |r| r.id.clone())).collect();
@@ -1288,38 +1304,12 @@ pub fn draw_cards_and_log(
                     }
                 }
             }
-        } else if let Some((line, ready, iy)) = tip {
-            let tw = Paint::measure(&line, 12.0, false) + 20.0;
-            let tx = lay.l.card.panel.x + lay.l.card.side.x + lay.l.card.side.w + lay.l.soldier.panel.x;
-            p.fill_rect(tx, iy + 30.0, tw, 22.0, lay.pal.bg);
-            p.stroke_rect(tx + 1.0, iy + 31.0, tw - 2.0, 20.0, if ready { lay.pal.xp } else { lay.pal.dim }, 2.0);
-            p.text(line, tx + 10.0, iy + 41.0, 12.0, lay.pal.text, Align::Left);
         }
     }
-    p.cards = cards;
+    // the old panel's cards are gone: nothing for its drags (cards.rs) to hold
+    p.cards = Vec::new();
     if let Some(inf) = inf.as_deref_mut() {
-        if let Some(si) = cycle {
-            let next = inf.squads[si].posture.next();
-            inf.squads[si].posture = next;
-            if let Some(b) = battle.as_deref_mut() {
-                b.say(&inf.squads[si].name, &format!("Regola di fuoco: {}.", next.names().0.to_lowercase()));
-            }
-        }
-        // js `selectSquad`: nobody left answers, out of the radio's reach it does not hear
-        if let Some((si, heard, alive)) = choose {
-            let name = inf.squads[si].name.clone();
-            if !alive {
-                if let Some(b) = battle.as_deref_mut() {
-                    b.say("Radio", &format!("{name}: nessuno risponde."));
-                }
-            } else if !heard {
-                if let Some(b) = battle.as_deref_mut() {
-                    b.say(&name, "Fuori portata radio.");
-                }
-            } else {
-                inf.pick(Some(si), false);
-            }
-        }
+        apply_card_acts(inf, acts, battle.as_deref_mut(), ask.as_deref_mut(), following.as_deref(), tank.map(|t| t.pos), &cfg.infantry);
     }
     // the Job taken (js `setJob`): the new Job's weapon and look at level 0, the share of health he had
     if let (Some((si, j, k)), Some(inf), Some(jb)) = (take, inf.as_deref_mut(), jobs.as_deref())
@@ -1388,44 +1378,6 @@ pub fn draw_cards_and_log(
             line.push_str("...");
         }
         p.ink_text(line, x, top, alpha(lay.pal.text, a), Align::Left);
-    }
-    // The keys (F1).
-    let keys_lines = super::squad_view::keys_help(&cfg.infantry.orders);
-    let cmd_lines: Vec<&str> = ["WASD vista   Q/E ruota   Rotella zoom   Spazio riprende", "Tasto centrale tenuto: ruota la vista libera", "1-9 squadra   Click sinistro: scegli   Click destro: ordina", "Destro tenuto: menu   Maiusc + destro: tappa"]
-        .into_iter()
-        .chain(keys_lines.iter().map(String::as_str))
-        .chain(["X postura   V tenuto: ordini al mio via (V: via!)"])
-        .collect();
-    let lines: &[&str] = if cmd {
-        &cmd_lines
-    } else {
-        // js/hud.js drawHUD's lines (the workshop opens at the sector's exit, F3 is a development key: neither here)
-        &[
-            "WASD: guida   Bloc Maiusc: passo fanteria / massima",
-            "Mouse: punta   Click: cannone   Destro: coassiale",
-            "Maiusc tenuto + click: segna bersagli (destro toglie)",
-            "Tab: proiettile   1-6: sistemi attivi",
-            "X: cambia postura (tutte le squadre)",
-            "F tenuto: radio, ordini senza fermarsi (F + 1-9 squadra)",
-            "V tenuto + ordine: al mio via, V da solo: via",
-            "Spazio: modo comando (pausa, ordini)",
-            "Q/E: ruota camera   Rotella: zoom   K: carro",
-            "Tasto centrale tenuto: ruota la vista libera",
-            "G: mappa del settore, poi della regione   P o Esc: pausa",
-        ]
-    };
-    if !ui.help {
-        // the way to the keys, where the eye finds it (production/stato-gioco-2026-12-06.md problem 6)
-        p.rrect(w - 214.0, h - 38.0, 200.0, 26.0, 5.0, Some(rgba(24, 18, 14, 0.82)), Some(hc::EDGE));
-        p.text("F1: comandi   P: pausa", w - 114.0, h - 25.0, 14.0, hc::TEXT, Align::Center);
-    } else {
-        // the measure runs a little short of the drawn line: a tenth more, so the longest line stays in the panel
-        let pw = lines.iter().map(|l| Paint::measure(l, 13.0, false) * 1.1 + 20.0).fold(286.0, f32::max);
-        let ph = lines.len() as f32 * 18.0 + 14.0;
-        p.panel(w - pw - 14.0, h - ph - 14.0, pw, ph);
-        for (i, l) in lines.iter().enumerate() {
-            p.text(l.to_string(), w - pw - 4.0, h - ph + 3.0 + i as f32 * 18.0, 13.0, hc::DIM, Align::Left);
-        }
     }
     // The end screen (drawEnd): the fight's numbers, R or Enter starts again.
     if let (Some(m), Some(b)) = (&mission, &battle) {
@@ -1714,19 +1666,6 @@ pub fn cursor_name(enemy: bool, hot: bool, add: bool, aim: Option<&crate::system
         (false, true) => "Cursor_Multi_Idle",
         (false, false) => "Cursor_Idle",
     }
-}
-
-fn posture_tags(p: &mut Paint, sq: &crate::systems::infantry::Squad, ox: f32, oy: f32, c: &super::ui_layout::Card, pal: &super::ui_layout::Pal) -> Rect {
-    // the director's drawing: the posture a filled tag, black letters; the gait under it
-    let (_, short, _) = sq.posture.names();
-    let t = &c.posture;
-    let pw = Paint::measure_px(short, t.size) + 2.0 * t.pad + 1.0;
-    let (px, py) = ((ox + t.x - pw).round(), oy + t.y);
-    p.pframe(px, py, pw, t.h, 0.0, &[1.0], &[], pal.posture, pal.posture);
-    p.text_px(short.to_uppercase(), (px + t.pad + 1.0).round(), (py + t.h / 2.0).round(), t.size, Color::BLACK, Align::Left);
-    let (gs, _) = sq.pace.tag();
-    p.text_px(gs.to_uppercase(), ox + c.gait.x, oy + c.gait.y, c.gait.size, pal.gait, Align::Right);
-    Rect::new(px, py, px + pw, py + t.h)
 }
 
 /// A round's two letters on the rack: the first two of its short name, or its first and last when another round's

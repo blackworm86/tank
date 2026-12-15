@@ -39,9 +39,10 @@ pub const IDS: &[&str] = &[
     "charge",
 ];
 
-/// The letters the game keeps for itself: driving and panning, the radio, the camera, the fire rule and the pace (X, N), the plan, the
-/// tank's and the workshop's screens, the sound.
-pub const RESERVED: &[&str] = &["W", "A", "S", "D", "F", "Q", "X", "V", "K", "O", "M", "N"];
+/// The letters the game keeps for itself (interface v03, design/interfaccia-v01.md section 6): driving and panning, the radio held
+/// (F) and opened (R), the view turned (Q, E), the fire rule (X) and the pace (Z), the workshop (K), the tank's screen (O), the map
+/// (M), the cones (T), the formation (G), all the squads (H). C and V are rows of the table (follow, board).
+pub const RESERVED: &[&str] = &["W", "A", "S", "D", "F", "R", "Q", "E", "X", "Z", "K", "O", "M", "T", "G", "H"];
 
 /// How an order is given.
 #[derive(Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
@@ -342,7 +343,8 @@ mod tests {
         assert_eq!(t.rows.len(), IDS.len());
         assert_eq!(t.first(Target::Enemy, Gesture::Click).map(|r| r.id.as_str()), Some("attack"));
         let keys: Vec<(&str, &str)> = t.rows.iter().filter(|r| !r.key.is_empty()).map(|r| (r.key.as_str(), r.id.as_str())).collect();
-        assert_eq!(keys, [("C", "move_cover"), ("R", "ambush"), ("G", "follow"), ("B", "board"), ("Z", "hold")], "design/orders.md section 5");
+        // interface v03 (design/interfaccia-v01.md section 6): cover, ambush and hold only from the menu
+        assert_eq!(keys, [("C", "follow"), ("V", "board")], "design/interfaccia-v01.md section 6");
         // the roles' specials, one row for each of the six roles (table 3), keyless: the order menu gives them (the
         // director, 2026-12-12)
         let e: Vec<&str> = t.rows.iter().filter(|r| r.is_special()).map(|r| r.id.as_str()).collect();
@@ -376,12 +378,12 @@ mod tests {
     fn a_bad_colour_key_or_sector_is_refused() {
         let colour = SHIPPED.replacen("color = \"#b9f59a\"", "color = \"green\"", 1);
         assert!(OrderTable::parse(&colour, &[]).unwrap_err().contains("colour"));
-        let key = SHIPPED.replacen("key = \"R\"", "key = \"C\"", 1);
+        let key = SHIPPED.replacen("key = \"V\"", "key = \"C\"", 1);
         assert!(OrderTable::parse(&key, &[]).unwrap_err().contains("taken"));
         // the sectors by role come first in the file: the first 45 degrees is the machine gunner's
         let narrow = SHIPPED.replacen("arc_deg = 45.0", "arc_deg = 0.0", 1);
         assert!(OrderTable::parse(&narrow, &[]).unwrap_err().contains("sector mg"));
-        let own = SHIPPED.replacen("key = \"R\"", "key = \"F\"", 1);
+        let own = SHIPPED.replacen("key = \"V\"", "key = \"F\"", 1);
         assert!(OrderTable::parse(&own, &[]).unwrap_err().contains("game's own"), "F stays the radio");
         let sector = SHIPPED.replacen("arc_deg = 90.0", "arc_deg = 400.0", 1);
         assert!(OrderTable::parse(&sector, &[]).unwrap_err().contains("sector"));

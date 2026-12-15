@@ -1,6 +1,6 @@
 //! Being seen, made readable (design/percezione-informazione.md §7, step P5): the pure parts of
 //! src/presentation/notice_view.rs. The eye shows the highest counter, its arc points at the watcher seen or not,
-//! nothing of an unseen band is drawn, a raider lost from sight leaves a ghost for `ghost_s`, L hides the cones and
+//! nothing of an unseen band is drawn, a raider lost from sight leaves a ghost for `ghost_s`, T hides the cones and
 //! keeps the symbols, an unseen shot within hearing leaves a "?". Step P7: a radio man seen shows his antenna, and the
 //! wave of the report he sends filling with its time; a runner seen, his mark toward the radio he runs to.
 
@@ -144,18 +144,18 @@ fn the_cones_key_hides_the_cones_and_keeps_the_symbols() {
     app.add_plugins(MinimalPlugins).init_resource::<ButtonInput<KeyCode>>().init_resource::<UiState>().init_resource::<ShowCones>().add_systems(Update, toggle_cones);
     app.update();
     assert!(app.world().resource::<ShowCones>().0, "on at the start");
-    // Act: L
-    app.world_mut().resource_mut::<ButtonInput<KeyCode>>().press(KeyCode::KeyL);
+    // Act: T (interface v03)
+    app.world_mut().resource_mut::<ButtonInput<KeyCode>>().press(KeyCode::KeyT);
     app.update();
     // Assert: the cones off, the symbols of a seen band still drawn
     let show = app.world().resource::<ShowCones>().0;
-    assert!(!show, "L: off");
+    assert!(!show, "T: off");
     let d = band_draw(true, show, false);
     assert!(d.symbol && d.fan && !d.cones, "{d:?}");
     // the button: on again
     {
         let mut keys = app.world_mut().resource_mut::<ButtonInput<KeyCode>>();
-        keys.release(KeyCode::KeyL);
+        keys.release(KeyCode::KeyT);
         keys.clear();
     }
     app.world_mut().resource_mut::<UiState>().want_cones = true;

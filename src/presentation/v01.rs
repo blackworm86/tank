@@ -128,8 +128,8 @@ impl Cards {
     ///
     /// ```
     /// let c = &rustline::presentation::v01::layout().slots.cards;
-    /// assert_eq!(c.slot(0, 0), Some((24.0, 32.0)));
-    /// assert_eq!(c.slot(3, 3), Some((1128.0, 1136.0)));
+    /// assert_eq!(c.slot(0, 0), Some((152.0, 160.0)));
+    /// assert_eq!(c.slot(3, 3), Some((1160.0, 1168.0)));
     /// assert_eq!(c.slot(4, 0), None);
     /// ```
     pub fn slot(&self, s: usize, j: usize) -> Option<(f32, f32)> {
@@ -255,7 +255,7 @@ pub struct Detail {
     pub frame: PxBox,
 }
 
-/// The workshop's button (the scrap; its gear still to draw) and the game menu's wrench, as drawn.
+/// The workshop's button (the gear and the scrap) and the settings' wrench, as drawn (interface v03).
 #[derive(Deserialize, Clone, Debug, Default, PartialEq)]
 pub struct Workshop {
     /// The workshop's button, its shadow included.
@@ -266,9 +266,19 @@ pub struct Workshop {
     pub num: PxBox,
 }
 
-/// Where the workshop's and the menu's buttons go from their place on the drawing: the director drew them under the
-/// minimap as drafts not yet placed (design/interfaccia-v01.md), so they sit just below it until they are placed.
-pub const WORKSHOP_SHIFT: (f32, f32) = (0.0, 222.0);
+/// The squads' blocks and the tank's systems as drawn in interface v03 (design/interfaccia-v01.md section 6).
+#[derive(Deserialize, Clone, Debug, Default, PartialEq)]
+pub struct Blocks {
+    /// From a squad's block to the next, in pixels: squad `s`'s name button and buttons sit `s * pitch` right of
+    /// squad 1's.
+    pub pitch: f32,
+    /// The name's ink corner from the name button's corner.
+    pub name_text: [f32; 2],
+    /// The same on the chosen squad's button.
+    pub name_text_sel: [f32; 2],
+    /// The four systems' boxes' corners, keys 1 to 4.
+    pub systems: Vec<[f32; 2]>,
+}
 
 /// assets/ui/v01/layout.json.
 #[derive(Deserialize, Clone, Debug, Default, PartialEq)]
@@ -277,6 +287,13 @@ pub struct V01Layout {
     pub pieces: HashMap<String, PxBox>,
     /// The live parts.
     pub slots: Slots,
+    /// Interface v03's buttons, each state's box as drawn (squad 1's for a squad's), by name: `SQ_GAIT_2` is the
+    /// third pace's button. A name starting `SQ_` has a frame apart (`_FRAME`) tinted with the squad's colour.
+    #[serde(default)]
+    pub buttons: HashMap<String, PxBox>,
+    /// Interface v03's blocks.
+    #[serde(default)]
+    pub blocks: Blocks,
 }
 
 static LAYOUT: LazyLock<V01Layout> = LazyLock::new(|| serde_json::from_str(LAYOUT_JSON).expect("assets/ui/v01/layout.json"));
@@ -285,9 +302,9 @@ static LAYOUT: LazyLock<V01Layout> = LazyLock::new(|| serde_json::from_str(LAYOU
 ///
 /// ```
 /// let l = rustline::presentation::v01::layout();
-/// assert_eq!(l.slots.health_segs.len(), 25);
+/// assert_eq!(l.slots.health_segs.len(), 20);
 /// assert_eq!(l.slots.ammo.len(), 4);
-/// assert_eq!(l.pieces["TANK_HEALT_BAR"], [28.0, 12.0, 410.0, 43.0]);
+/// assert_eq!(l.pieces["TANK_HEALT_BAR"], [28.0, 12.0, 330.0, 42.0]);
 /// ```
 pub fn layout() -> &'static V01Layout {
     &LAYOUT
@@ -330,12 +347,17 @@ pub fn load_art(assets: &AssetServer) -> HashMap<String, Handle<Image>> {
         .keys()
         .map(String::as_str)
         .chain(SPRITES)
+        .map(str::to_owned)
+        .chain(layout().buttons.keys().flat_map(|k| {
+            let frame = k.starts_with("SQ_").then(|| format!("{k}_FRAME"));
+            std::iter::once(k.clone()).chain(frame)
+        }))
         .map(|name| {
             let h = assets
                 .load_builder()
                 .with_settings(|s: &mut ImageLoaderSettings| s.sampler = ImageSampler::nearest())
                 .load(format!("ui/v01/{name}.png"));
-            (name.to_string(), h)
+            (name, h)
         })
         .collect()
 }

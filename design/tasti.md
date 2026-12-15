@@ -1,57 +1,48 @@
-# Tasti e mouse: inventario (7 dicembre 2026)
+# Tasti e mouse: inventario (7 dicembre 2026, tasti in partita rifatti il 15 dicembre 2026)
 
 Questi sono tutti i tasti che il gioco legge, presi dal codice (`src/`) e dalla tabella degli ordini
 (`config/orders.toml`). Le righe segnate ⚠ sono conflitti: lo stesso tasto fa due cose. Va riorganizzato con il
 direttore.
 
-## In partita, guidando il carro
+## In partita (interfaccia v03, 15 dicembre 2026)
+
+I tasti del disegno del direttore (`Interface_3.aseprite`, livello KEY BINDINGS; `design/interfaccia-v01.md` §6).
+Valgono sia guidando sia comandando; Shift aggiunge sempre (squadre alla scelta, ordini in coda).
 
 | Tasto | Cosa fa |
 |---|---|
-| W/S o ↑/↓ | avanti, indietro |
+| W/S o ↑/↓ | avanti, indietro (in pausa sposta la telecamera) |
 | A/D o ←/→ | gira il carro |
-| Bloc Maiusc | passo o veloce |
+| Bloc Maiusc | velocità del carro: passo della fanteria o massima |
 | Mouse | mira la torretta |
-| Click sinistro | spara il cannone |
-| Click destro (tenuto) | mitragliatrice coassiale ⚠ |
-| Tab | cambia colpo (HE, AP, INC) ⚠ |
-| Shift (tenuto) | mira multipla: cannone e coassiale fermi; arma un sistema attivo ⚠ |
-| 1-6 | sistemi attivi del carro ⚠ |
+| Click sinistro | spara il cannone; su una scheda o sul nome sceglie la squadra |
+| Click destro | guidando, tenuto: mitragliatrice coassiale; con squadre scelte, ordine sul bersaglio; tenuto, il menu degli ordini |
+| Tab | cambia colpo (AP, HE, FR, IN); anche un clic sulla casella |
+| 1-4 | sistemi attivi del carro (le caselle appaiono solo se il carro ne ha) |
 | Rotella | zoom |
-| Q / E | ruota la telecamera ⚠ |
-| Invio | esce dal settore, all'uscita ⚠ |
-| K | schermata del carro |
-| G | mappa del settore, poi della regione ⚠ |
-| P o Esc | pausa ⚠ (Esc) |
-| M | audio sì/no |
-| F1 | pannello dei tasti |
-| F2 | statistiche di sviluppo |
-| F3 | sfere dell'IA (sviluppo) |
-
-## Ordini: in pausa tattica (Spazio) o tenendo F (radio)
-
-| Tasto | Cosa fa |
-|---|---|
-| Spazio | pausa tattica sì/no ⚠ |
+| Q / E | ruota la vista (Q antiorario, E orario); clic centrale trascinato, rotazione continua |
+| K | officina |
+| M | mappa del settore, poi della regione |
+| R | apre o chiude la radio |
+| T | coni visivi dei predoni sì/no |
+| G | formazione delle squadre che seguono il carro |
+| Spazio | pausa tattica sì/no |
+| Esc | pausa, con le impostazioni (audio, figure con lo zoom) |
 | F (tenuto) | radio: ordini senza pausa |
-| Click sinistro, riquadro | sceglie le squadre |
-| 1-9 | sceglie la squadra; con Shift la aggiunge ⚠ |
-| ` (tasto a sinistra di 1) | sceglie tutte le squadre |
-| Alt + 1-9 | riforma: gli uomini scelti nella squadra N |
-| Click destro | ordine sul bersaglio ⚠ |
-| Click destro + trascina | ordine con settore |
-| Click destro tenuto | menu delle alternative |
-| Shift + ordine | in coda ⚠ |
-| G | segui il carro ⚠ (fuori dagli ordini è la mappa) |
-| Z | fermi qui |
-| R | imboscata ⚠ |
-| C | al riparo ⚠ |
-| B | sali o scendi dal carro o dal mezzo |
-| E | speciale del ruolo ⚠ (fuori dagli ordini ruota la telecamera) |
-| X | postura: prudente, normale, aggressiva |
-| V (tenuto, poi lasciato) | piano: gli ordini aspettano e partono insieme |
-| Esc | annulla lo speciale armato o chiude il menu ⚠ |
-| W/A/S/D (in pausa) | sposta la telecamera |
+| Ctrl (tenuto, poi lasciato) | piano: gli ordini aspettano e partono insieme |
+| F1-F4 | sceglie la squadra 1-4; con Shift la aggiunge |
+| H | sceglie tutte le squadre |
+| Z | andatura delle squadre scelte (corsa, passo, lenta, furtiva) |
+| X | regole d'ingaggio (fuoco libero, rispondi, non sparare) |
+| C | seguitemi / fermi |
+| V | sali o scendi (edificio, carro, mezzo) |
+| F9 | statistiche di sviluppo |
+| F10 | sfere dell'IA (sviluppo) |
+
+Al riparo, imboscata, fermi qui e gli speciali dei ruoli: solo dal menu degli ordini (click destro tenuto).
+
+I pulsanti a schermo: un tasto li fa ciclare; un clic passa allo stato dopo; con il mouse sopra compaiono gli altri
+stati, che si possono cliccare (andature, regole d'ingaggio, formazioni).
 
 ## Menu degli ordini (aperto)
 

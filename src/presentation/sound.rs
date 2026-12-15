@@ -502,9 +502,9 @@ fn render_bank(mut clips: ResMut<Assets<SfxClip>>, mut bank: ResMut<SfxBank>) {
         .collect();
 }
 
-/// M mutes and unmutes.
-fn toggle_mute(keys: Res<ButtonInput<KeyCode>>, mut bank: ResMut<SfxBank>) {
-    if keys.just_pressed(KeyCode::KeyM) {
+/// The settings mute and unmute (interface v03: M is the big map).
+fn toggle_mute(ui: Option<ResMut<super::interface::UiState>>, mut bank: ResMut<SfxBank>) {
+    if ui.is_some_and(|mut u| std::mem::take(&mut u.want_mute)) {
         bank.muted = !bank.muted;
     }
 }

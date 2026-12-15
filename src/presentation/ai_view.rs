@@ -129,9 +129,9 @@ pub fn draw_elements(debug: Res<ElemDebug>, d: Option<Res<crate::systems::destru
     }
 }
 
-/// F3 turns the spheres on and off.
+/// F10 turns the spheres on and off (F1-F4 are the squads', interface v03).
 pub fn toggle_ai_debug(keys: Res<ButtonInput<KeyCode>>, mut debug: ResMut<AiDebug>) {
-    if keys.just_pressed(KeyCode::F3) {
+    if keys.just_pressed(KeyCode::F10) {
         debug.0 = !debug.0;
     }
 }
