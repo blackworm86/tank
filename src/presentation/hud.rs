@@ -217,17 +217,49 @@ pub mod ftl {
         }
     }
 
-    /// The tooltip (the director's: black, a thin white frame, small pixel letters) to the right of the command's box,
-    /// or to its left when it would leave the screen.
+    /// The tooltip (the director's: black, a thin white frame, pixel letters) to the right of the command's box, or to
+    /// its left when it would leave the screen; a text wider than `t.w` goes on in lines under it.
     pub fn tooltip(p: &mut Paint, text: &str, at: bevy::math::Rect, t: &crate::presentation::ui_layout::Bx, pal: &Pal) {
-        let w = Paint::measure_px(text, t.size) + 2.0 * t.pad + 2.0;
+        let lines = wrap_px(text, t.size, (t.w - 2.0 * t.pad - 2.0).max(40.0));
+        let step = t.size + 4.0;
+        let inner = lines.iter().map(|l| Paint::measure_px(l, t.size)).fold(0.0, f32::max);
+        let w = inner + 2.0 * t.pad + 2.0;
+        let h = t.h + step * (lines.len().max(1) - 1) as f32;
         let mut x = at.max.x + t.gap;
         if x + w > p.w - 4.0 {
             x = at.min.x - t.gap - w;
         }
-        let y = (at.center().y - t.h / 2.0).round().clamp(2.0, p.h - t.h - 2.0);
-        p.frame1(x.round(), y, w.round(), t.h, pal.text, pal.bg);
-        p.text_px(text, (x + t.pad + 1.0).round(), (y + t.h / 2.0).round(), t.size, pal.text, Align::Left);
+        let x = x.clamp(2.0, (p.w - w - 2.0).max(2.0));
+        let y = (at.center().y - h / 2.0).round().clamp(2.0, (p.h - h - 2.0).max(2.0));
+        p.frame1(x.round(), y, w.round(), h, pal.text, pal.bg);
+        for (i, l) in lines.iter().enumerate() {
+            p.text_px(l.clone(), (x + t.pad + 1.0).round(), (y + t.h / 2.0 + step * i as f32).round(), t.size, pal.text, Align::Left);
+        }
+    }
+
+    /// `text` broken at spaces into lines no wider than `max` in the pixel letters of `size` (a word wider alone
+    /// stays whole on its line).
+    ///
+    /// ```
+    /// use rustline::presentation::hud::ftl::wrap_px;
+    /// assert_eq!(wrap_px("Pausa tattica: ordini a gioco fermo (Spazio)", 14.0, 1000.0).len(), 1);
+    /// assert!(wrap_px("una frase lunga da spezzare in più righe", 14.0, 120.0).len() > 2);
+    /// ```
+    pub fn wrap_px(text: &str, size: f32, max: f32) -> Vec<String> {
+        let mut out: Vec<String> = Vec::new();
+        let mut cur = String::new();
+        for word in text.split(' ').filter(|w| !w.is_empty()) {
+            let next = if cur.is_empty() { word.to_owned() } else { format!("{cur} {word}") };
+            if !cur.is_empty() && Paint::measure_px(&next, size) > max {
+                out.push(std::mem::replace(&mut cur, word.to_owned()));
+            } else {
+                cur = next;
+            }
+        }
+        if !cur.is_empty() || out.is_empty() {
+            out.push(cur);
+        }
+        out
     }
 }
 
@@ -813,7 +845,7 @@ pub fn draw_panels(
         }
     }
     let [ix0, iy0, iw0, ih0] = v.pieces["TANK_HEALT_BAR"];
-    p.command(ix0, iy0, iw0, ih0, format!("Integrità del carro: {:.0} su {:.0}", hp.max(0.0), max));
+    p.command(ix0, iy0, iw0, ih0, format!("Salute del carro: {:.0} su {:.0}", hp.max(0.0), max));
     // interface v03 (design/interfaccia-v01.md section 6): the workshop's button, gear and scrap (K), and the
     // settings' wrench (Esc), where the director drew them
     let ws = &v.slots.workshop;
@@ -821,7 +853,7 @@ pub fn draw_panels(
     p.ink_text(scrap.map_or(0, |s| s.0).to_string(), ws.num[0] + ws.num[2] - 1.0, ws.num[1], Color::BLACK, Align::Right);
     let [bx, by, bw, bh] = ws.scrap;
     p.solid(bx, by, bw, bh);
-    p.command(bx, by, bw, bh, "Apri l'officina del carro (K)");
+    p.command(bx, by, bw, bh, "Officina: rottami, riparazioni e modifiche del carro (K)");
     if p.hover(bx, by, bw, bh) && p.click {
         p.click = false;
         ui.want_tank = true;
@@ -829,7 +861,7 @@ pub fn draw_panels(
     p.piece("SETTINGS_BUTTON", Color::WHITE);
     let [bx, by, bw, bh] = ws.menu;
     p.solid(bx, by, bw, bh);
-    p.command(bx, by, bw, bh, "Impostazioni (Esc)");
+    p.command(bx, by, bw, bh, "Menu del gioco: impostazioni, salva ed esci (Esc)");
     if p.hover(bx, by, bw, bh) && p.click {
         p.click = false;
         ui.want_pause = true;
@@ -892,7 +924,7 @@ pub fn draw_panels(
             };
             p.ink_text(n.to_string(), slot.num[0] + slot.num[2] - 1.0, slot.num[1], num_col, Align::Right);
             let [cx, cy, cw, ch] = slot.frame;
-            p.command(cx, cy, cw, ch, format!("{}: {} colpi (clic o Tab)", sh.name, n));
+            p.command(cx, cy, cw, ch, format!("{}: {} colpi. Clic per caricarlo, Tab per il successivo", sh.name, n));
             if p.hover(cx, cy, cw, ch) && p.click {
                 p.click = false;
                 controls.pick = Some(i);
@@ -1178,14 +1210,14 @@ pub fn draw_cards_and_log(
             f.button = super::v03::box_of("FORM_0").map(|[x, y, w, h]| Rect::new(x, y, x + w, y + h));
         }
         // the block for everyone
-        if super::v03::button(p, "PAUSE_BTN", 0.0, 0.0, Color::WHITE, "Pausa tattica (Spazio)") {
+        if super::v03::button(p, "PAUSE_BTN", 0.0, 0.0, Color::WHITE, "Pausa tattica: ordini a gioco fermo (Spazio)") {
             ui.want_tactical = true;
         }
         for (name, act, tip) in [
             ("ALL_SELECT", CardAct::All, "Seleziona tutte le squadre (H)"),
-            ("ALL_FOLLOW", CardAct::FollowAll, "Tutte le squadre: seguitemi, o fermatevi se già seguono (C)"),
-            ("ALL_GAIT", CardAct::PaceAll, "Tutte le squadre: l'andatura successiva (Z)"),
-            ("ALL_ROE", CardAct::RoeAll, "Tutte le squadre: la regola d'ingaggio successiva (X)"),
+            ("ALL_FOLLOW", CardAct::FollowAll, "Tutte le squadre: seguitemi, o fermatevi se seguono già (C)"),
+            ("ALL_GAIT", CardAct::PaceAll, "Tutte le squadre: andatura successiva (Z)"),
+            ("ALL_ROE", CardAct::RoeAll, "Tutte le squadre: regola d'ingaggio successiva (X)"),
         ] {
             if super::v03::button(p, name, 0.0, 0.0, Color::WHITE, tip) {
                 acts.push(act);
@@ -1234,7 +1266,7 @@ pub fn draw_cards_and_log(
                 };
                 p.ink_text(name, r.min.x + tx, r.min.y + ty, Color::WHITE, Align::Left);
                 p.solid(r.min.x, r.min.y, r.width(), r.height());
-                let tip = if writing.is_some() { "Scrivi il nome: Invio lo tiene, Esc lo lascia".to_owned() } else { format!("{label}: un clic la sceglie, Maiusc la aggiunge (F{k}); doppio clic per rinominarla") };
+                let tip = if writing.is_some() { "Scrivi il nome: Invio lo tiene, Esc lo lascia".to_owned() } else { format!("{label}: clic per sceglierla, Maiusc+clic per aggiungerla (F{k}). Doppio clic per rinominarla") };
                 p.command(r.min.x, r.min.y, r.width(), r.height(), tip);
                 if p.hover(r.min.x, r.min.y, r.width(), r.height()) && p.click && writing.is_none() {
                     p.click = false;
@@ -1355,7 +1387,7 @@ pub fn draw_cards_and_log(
                     && let Some(r) = empty_slot(p, cx, cv.y, pal.squad(s))
                 {
                     p.solid(r.min.x, r.min.y, r.width(), r.height());
-                    p.command(r.min.x, r.min.y, r.width(), r.height(), format!("Una squadra nuova: la {k}"));
+                    p.command(r.min.x, r.min.y, r.width(), r.height(), format!("Lascialo qui: nasce la squadra {k}"));
                     if r.contains(p.mouse) {
                         target = Some(super::cards::DropOn::New(k as u32));
                         p.stroke_rect(r.min.x - 1.0, r.min.y - 1.0, r.width() + 2.0, r.height() + 2.0, Color::WHITE, 2.0);
@@ -1529,7 +1561,7 @@ pub fn draw_cards_and_log(
     p.solid(px0, py0, pw0, ph0);
     let [tx, ty, tw, th] = if open { rv.tab_open } else { rv.tab };
     p.solid(tx, ty, tw, th);
-    p.command(tx, ty, tw, th, if open { "Chiudi la radio" } else { "Apri la radio: le ultime righe" });
+    p.command(tx, ty, tw, th, if open { "Chiudi la radio (R)" } else { "Radio: le ultime comunicazioni (R)" });
     if p.hover(tx, ty, tw, th) && p.click {
         p.click = false;
         ui.radio_open = !open;

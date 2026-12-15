@@ -157,7 +157,7 @@ pub fn tank_items(t: &OrderTable, recon_ahead: Option<f32>) -> Vec<OrderItem> {
             key: String::new(),
             label: "Avanti in ricognizione".into(),
             col: hex("#9fd8ff"),
-            desc: format!("Vanno {ahead:.0} m davanti al carro, in silenzio e di riparo in riparo; al primo contatto si fermano al coperto e dicono cosa vedono e dove."),
+            desc: format!("Vanno {ahead:.0} m davanti al carro, di riparo in riparo; al primo contatto si fermano e dicono cosa vedono."),
             act: OrderAct::Recon,
         });
     }
@@ -331,7 +331,7 @@ pub fn draw_order_menu(
     if let Some(q) = sq {
         p.ink_text("ROE:", m.x + o.roe[0], foot + o.roe[1], Color::WHITE, Align::Left);
         p.ink_text(q.posture.names().0, m.x + o.roe_value_x, foot + o.roe[1], Color::WHITE, Align::Left);
-        p.command(m.x, foot + o.roe[1] - o.text_dy, W, o.row_h, "Regola di fuoco: un clic la cambia (X)");
+        p.command(m.x, foot + o.roe[1] - o.text_dy, W, o.row_h, "Regola d'ingaggio: un clic la cambia (X)");
         p.ink_text("Andatura:", m.x + o.pace[0], foot + o.pace[1], Color::WHITE, Align::Left);
         p.ink_text(q.pace.name(), m.x + o.pace_value_x, foot + o.pace[1], Color::WHITE, Align::Left);
         p.command(m.x, foot + o.pace[1] - o.text_dy, W, o.row_h, "Andatura: un clic la cambia (Z)");
