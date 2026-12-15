@@ -220,6 +220,9 @@ pub struct Layout {
     /// Seconds the mouse rests on a thing before its tooltip, the other states of its button or a soldier's detail
     /// card open (the director, 2026-12-15: "almeno un secondo").
     pub hover_delay_s: f32,
+    /// Seconds the closed radio stays after its last message, then it fades in a second to its tab alone, so that the
+    /// empty box does not hide the field (legibility test of 2026-12-15); open (R or the tab) it always shows.
+    pub radio_hide_s: f32,
 }
 
 /// The colours, parsed.

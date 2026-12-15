@@ -11,7 +11,7 @@
     "bad": "#ff2424",
     "morale": "#bcdcfc",
     "gold": "#b8a048",
-    "squads": ["#2e7bff", "#ff3fd0", "#16d9c5", "#a35cff"],
+    "squads": ["#2e7bff", "#ff3fd0", "#16d9c5", "#c9a0ff"],
     "he": "#f8bc88",
     "ap": "#80a8fc",
     "inc": "#cc6080",
@@ -57,6 +57,7 @@
     "labels": { "x": 38, "size": 7 }
   },
   "hover_delay_s": 1.0,
+  "radio_hide_s": 12.0,
   "tooltip": { "pad": 5, "size": 14, "h": 22, "gap": 8, "w": 380 },
   "radio": { "x": 286, "y": 634, "w": 712, "h": 76, "size": 7, "pad": 12, "step": 12 }
 }
