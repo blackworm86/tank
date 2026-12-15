@@ -160,6 +160,7 @@ impl Plugin for SystemsPlugin {
             .add_systems(FixedUpdate, destruction_pre.in_set(PlaySet::Destruction).run_if(resource_exists::<Destruction>))
             .add_systems(FixedUpdate, destruction_post.run_if(crate::core::battle_runs).after(WorldSet::Commit).run_if(resource_exists::<Destruction>))
             .add_systems(FixedUpdate, drive_tank.in_set(PlaySet::Tank).run_if(resource_exists::<VoxelMap>))
+            .add_systems(Update, choose_round)
             .add_systems(FixedUpdate, fly_shells.in_set(PlaySet::Shells).run_if(resource_exists::<VoxelMap>))
             .add_systems(FixedUpdate, fly_debris.after(fly_shells).in_set(PlaySet::Shells).run_if(resource_exists::<VoxelMap>))
             .add_systems(FixedUpdate, burn.after(fly_shells).in_set(PlaySet::Shells).run_if(resource_exists::<VoxelMap>))
@@ -447,14 +448,26 @@ pub fn weapon_path(h: Option<&heavy::Heavy>, hc: Option<&heavy::HeavyCfg>, dist:
     }
 }
 
-/// One fixed step of the tank: drive, turret, gun (aim, line of fire, Tab, trigger).
+/// The round chosen with Tab or a click on its box goes into the gun at once, the game paused too (the tactical pause
+/// stops the fixed step: the choice waited for the drive before, the director 2026-12-15).
+fn choose_round(cfg: Res<GameConfig>, mut controls: ResMut<PlayerControls>, mut q: Query<&mut Gun>) {
+    let Ok(mut gun) = q.single_mut() else { return };
+    for _ in 0..std::mem::take(&mut controls.cycles) {
+        gun.cycle(&cfg.gun);
+    }
+    if let Some(i) = controls.pick.take() {
+        gun.pick(&cfg.gun, i);
+    }
+}
+
+/// One fixed step of the tank: drive, turret, gun (aim, line of fire, trigger).
 #[allow(clippy::too_many_arguments)]
 fn drive_tank(
     mut commands: Commands,
     cfg: Res<GameConfig>,
     map: Res<VoxelMap>,
     time: Res<Time>,
-    mut controls: ResMut<PlayerControls>,
+    controls: Res<PlayerControls>,
     mission: Option<Res<Mission>>,
     blockers: Option<Res<obstacles::Blockers>>,
     mut q: Query<(&mut Tank, &mut TankPrev, &mut Gun, &mut Sight)>,
@@ -491,12 +504,6 @@ fn drive_tank(
     let dist = controls.mouse.map_or(0.0, |m| (m.xz() - tank.pos).length().clamp(cfg.gun.min_range_m, cfg.gun.range_m));
     let path = weapon_path(heavy.as_deref(), hcfg.as_deref(), dist);
     gun.sight_path(&cfg.gun, &map, &tank, controls.mouse, dt, path, Some(cfg.combat.coax_max_m), &mut sight);
-    for _ in 0..std::mem::take(&mut controls.cycles) {
-        gun.cycle(&cfg.gun);
-    }
-    if let Some(i) = controls.pick.take() {
-        gun.pick(&cfg.gun, i);
-    }
     let jammed = controls.trigger && own.as_deref_mut().is_some_and(|o| o.gun_jam_say(battle.as_deref_mut()));
     let mut fired = false;
     // a burst goes on by itself once begun (B6)

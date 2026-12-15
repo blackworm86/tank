@@ -334,7 +334,7 @@ pub fn draw_order_menu(
         p.command(m.x, foot + o.roe[1] - o.text_dy, W, o.row_h, "Regola di fuoco: un clic la cambia (X)");
         p.ink_text("Andatura:", m.x + o.pace[0], foot + o.pace[1], Color::WHITE, Align::Left);
         p.ink_text(q.pace.name(), m.x + o.pace_value_x, foot + o.pace[1], Color::WHITE, Align::Left);
-        p.command(m.x, foot + o.pace[1] - o.text_dy, W, o.row_h, "Andatura: un clic la cambia (N)");
+        p.command(m.x, foot + o.pace[1] - o.text_dy, W, o.row_h, "Andatura: un clic la cambia (Z)");
     }
     menu.open = Some(m);
     Ok(())

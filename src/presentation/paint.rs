@@ -166,6 +166,13 @@ pub struct Paint {
     pub tip: Option<(String, Rect)>,
     /// The director's pictures, once loaded.
     pub art: Option<UiArt>,
+    /// Real seconds since the game began, at this frame (for [`Paint::rested`]).
+    pub now: f32,
+    /// How long the mouse rests on a thing before what it shows opens (tooltips, the other states of a button, the
+    /// soldier's detail card): `hover_delay_s` in config/interfaccia.json.
+    pub linger_s: f32,
+    rests: Vec<(u64, f32)>,
+    rests_seen: Vec<u64>,
 }
 
 impl Paint {
@@ -181,6 +188,9 @@ impl Paint {
         self.solid_was = std::mem::take(&mut self.solid);
         self.hot_was = std::mem::take(&mut self.hot);
         self.tip = None;
+        // a rest nobody asked about last frame is over: the mouse left it
+        let seen = std::mem::take(&mut self.rests_seen);
+        self.rests.retain(|(k, _)| seen.contains(k));
         for l in &mut self.layers {
             l.shapes.clear();
             l.clip = None;
@@ -516,6 +526,49 @@ impl Paint {
         self.stroke_rect(x + 0.5, y + 0.5, w - 1.0, h - 1.0, Color::srgba(1.0, 1.0, 1.0, 0.25), 1.0);
     }
 
+    /// A key for [`Paint::rested`] from anything hashable (a name and the box's place, say).
+    pub fn key(parts: impl std::hash::Hash) -> u64 {
+        use std::hash::Hasher;
+        let mut h = std::collections::hash_map::DefaultHasher::new();
+        parts.hash(&mut h);
+        h.finish()
+    }
+
+    /// True once the mouse has rested [`Paint::linger_s`] seconds: it came into `start` and has not left `keep` since
+    /// (`keep` holds `start` and what opens from it, so the mouse can go there). Ask every frame; a frame not asked,
+    /// or the mouse out of `keep`, starts it again.
+    ///
+    /// ```
+    /// use bevy::math::{Rect, Vec2};
+    /// use rustline::presentation::paint::Paint;
+    /// let mut p = Paint::default();
+    /// p.linger_s = 1.0;
+    /// let b = Rect::new(0.0, 0.0, 10.0, 10.0);
+    /// p.begin(1280.0, 720.0, Some(Vec2::new(5.0, 5.0)), false);
+    /// assert!(!p.rested(7, b, b));
+    /// p.now = 0.9;
+    /// p.begin(1280.0, 720.0, Some(Vec2::new(5.0, 5.0)), false);
+    /// assert!(!p.rested(7, b, b));
+    /// p.now = 1.0;
+    /// p.begin(1280.0, 720.0, Some(Vec2::new(5.0, 5.0)), false);
+    /// assert!(p.rested(7, b, b));
+    /// ```
+    pub fn rested(&mut self, key: u64, start: Rect, keep: Rect) -> bool {
+        if !keep.contains(self.mouse) {
+            return false;
+        }
+        if let Some(&(_, t)) = self.rests.iter().find(|(k, _)| *k == key) {
+            self.rests_seen.push(key);
+            return self.now - t >= self.linger_s;
+        }
+        if start.contains(self.mouse) {
+            self.rests.push((key, self.now));
+            self.rests_seen.push(key);
+            return self.linger_s <= 0.0;
+        }
+        false
+    }
+
     /// True while the mouse is over the box.
     pub fn hover(&self, x: f32, y: f32, w: f32, h: f32) -> bool {
         self.mouse.x >= x && self.mouse.x <= x + w && self.mouse.y >= y && self.mouse.y <= y + h
@@ -719,8 +772,16 @@ pub fn spawn_paint_root(mut commands: Commands, mut pool: ResMut<PaintPool>) {
 }
 
 /// Starts the frame's paint: the window's size, the mouse and the click.
-pub fn begin_paint(windows: Query<&Window, With<bevy::window::PrimaryWindow>>, buttons: Res<ButtonInput<MouseButton>>, mut paint: ResMut<Paint>) {
+pub fn begin_paint(
+    windows: Query<&Window, With<bevy::window::PrimaryWindow>>,
+    buttons: Res<ButtonInput<MouseButton>>,
+    mut paint: ResMut<Paint>,
+    real: Res<Time<Real>>,
+    lay: Option<Res<super::ui_layout::UiLayout>>,
+) {
     let Ok(win) = windows.single() else { return };
+    paint.now = real.elapsed_secs();
+    paint.linger_s = lay.map_or(1.0, |l| l.l.hover_delay_s);
     paint.begin(win.width(), win.height(), win.cursor_position(), buttons.just_pressed(MouseButton::Left));
 }
 

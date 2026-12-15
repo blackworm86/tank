@@ -34,8 +34,9 @@ pub fn sprite_at(p: &mut Paint, name: &str, at: &str, dx: f32, dy: f32, frame: C
 
 /// A button of `n` states named `{base}_0` to `{base}_{n-1}`, drawn at `{base}_0`'s place moved by `(dx, dy)` and
 /// showing state `cur`. Returns the state a click picked: the next one on the button, or the one clicked among the
-/// others, which show while the mouse is over the button or them (only with more than two states, in the places
-/// the drawing gives `{base}_1` onwards, in their order without the one in force). `tip` shows under the mouse.
+/// others, which open once the mouse has rested on the button and stay while it is over the button or them (only
+/// with more than two states, in the places the drawing gives `{base}_1` onwards, in their order without the one in
+/// force). `tip` shows under the mouse.
 #[allow(clippy::too_many_arguments)]
 pub fn state_button(p: &mut Paint, base: &str, n: usize, cur: usize, dx: f32, dy: f32, frame: Color, tip: &str) -> Option<usize> {
     let home = format!("{base}_0");
@@ -50,7 +51,8 @@ pub fn state_button(p: &mut Paint, base: &str, n: usize, cur: usize, dx: f32, dy
         let rects: Vec<Rect> = slots.iter().filter_map(|s| box_of(s)).map(|[x, y, w, h]| Rect::new(x + dx, y + dy, x + dx + w, y + dy + h)).collect();
         // the gap between the button and its first other state counts as over them, so the mouse can climb to them
         let area = rects.iter().fold(r, |a, s| a.union(*s));
-        if area.contains(p.mouse) {
+        // they open once the mouse has rested on the button (hover_delay_s), and stay while it is over them
+        if p.rested(Paint::key(("states", base, dx.to_bits(), dy.to_bits())), r, area) {
             for ((&k, slot), s) in others.iter().zip(&slots).zip(&rects) {
                 sprite_at(p, &format!("{base}_{k}"), slot, dx, dy, frame);
                 p.solid(s.min.x, s.min.y, s.width(), s.height());
