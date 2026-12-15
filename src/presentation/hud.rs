@@ -943,6 +943,48 @@ pub const BLOCKS: usize = 4;
 /// Two clicks on a squad's name this close, seconds: a double click, the name to write (R13).
 const NAME_DOUBLE_S: f32 = 0.4;
 
+/// How clear a dragged soldier's card shows where he was taken and where he would go (the director, 2026-12-15: the
+/// card moving full, those two places greyed).
+const GHOST_ALPHA: f32 = 0.35;
+
+/// `c` with its alpha times `k`.
+fn fade(c: Color, k: f32) -> Color {
+    c.with_alpha(c.alpha() * k)
+}
+
+/// A soldier's card as the squads' blocks draw it, everything at `alpha`: his health bar at `bx` (none: the card
+/// alone, as under the mouse), the card at `cx`, the role, `level` rank pips, the portrait (a test one till they are
+/// made) and the health emptying from the top (orange under 75%, red under 25%).
+#[allow(clippy::too_many_arguments)]
+fn soldier_card(p: &mut Paint, pal: &super::ui_layout::Pal, role: &str, m: &crate::systems::infantry::Soldier, level: u32, tint: Color, bx: Option<f32>, cx: f32, y: f32, alpha: f32) {
+    let cv = &super::v01::layout().slots.cards;
+    if let Some(bx) = bx {
+        p.v01_sprite("HEALTH_BAR", None, bx, y, cv.bar_w, cv.h, fade(Color::WHITE, alpha));
+        let f = if m.alive() { (m.hp / m.max_hp).clamp(0.0, 1.0) } else { 0.0 };
+        let [ix, iy, iw, ih] = cv.bar_inner;
+        let lit = (ih * f).round();
+        let band = match super::v01::health_band(f) {
+            super::v01::HealthBand::Good => pal.ok,
+            super::v01::HealthBand::Hurt => pal.level,
+            super::v01::HealthBand::Bad => pal.bad,
+        };
+        p.fill_rect(bx + ix, y + iy + ih - lit, iw, lit, fade(band, alpha));
+    }
+    p.v01_sprite("CARD", None, cx, y, cv.card_w, cv.h, fade(tint, alpha));
+    if m.alive()
+        && let Some(cell) = super::v01::role_cell(role)
+    {
+        let [sx, sy, sw, sh] = cv.icon;
+        let src = Rect::new(cell as f32 * sw, 0.0, (cell + 1) as f32 * sw, sh);
+        p.v01_sprite("UNIT_SYMBOLS", Some(src), cx + sx, y + sy, sw, sh, fade(Color::WHITE, alpha));
+    }
+    for [px, py] in cv.pips.iter().take(level as usize) {
+        p.v01_sprite("PIP", None, cx + px, y + py, 8.0, 8.0, fade(Color::WHITE, alpha));
+    }
+    let [qx, qy, qw, qh] = cv.portrait;
+    p.v01_sprite("PORTRAIT_TEST", None, cx + qx, y + qy, qw, qh, fade(if m.alive() { Color::WHITE } else { pal.dim }, alpha));
+}
+
 /// The director's empty place (`EMPTY_SLOT`, half clear) at card corner (`x`, `y`) in `tint`: where it is drawn.
 fn empty_slot(p: &mut Paint, x: f32, y: f32, tint: Color) -> Option<Rect> {
     let [_, _, w, h] = super::v03::box_of("EMPTY_SLOT")?;
@@ -1231,33 +1273,13 @@ pub fn draw_cards_and_log(
                 let Some((bx, cx)) = cv.slot(s, j) else { break };
                 let y = cv.y;
                 let Some(m) = sq.soldiers.get(j) else { continue };
-                p.v01_sprite("HEALTH_BAR", None, bx, y, cv.bar_w, cv.h, Color::WHITE);
-                p.v01_sprite("CARD", None, cx, y, cv.card_w, cv.h, tint);
                 let r = Rect::new(bx, y, cx + cv.card_w, y + cv.h);
                 row = Some(row.map_or(r, |o| o.union(r)));
                 let role = cfg.role.get(m.role).map_or("rifle", |r| r.id.as_str());
-                let f = if m.alive() { (m.hp / m.max_hp).clamp(0.0, 1.0) } else { 0.0 };
-                let [ix, iy, iw, ih] = cv.bar_inner;
-                let lit = (ih * f).round();
-                let band = match super::v01::health_band(f) {
-                    super::v01::HealthBand::Good => pal.ok,
-                    super::v01::HealthBand::Hurt => pal.level,
-                    super::v01::HealthBand::Bad => pal.bad,
-                };
-                p.fill_rect(bx + ix, y + iy + ih - lit, iw, lit, band);
-                if m.alive()
-                    && let Some(cell) = super::v01::role_cell(role)
-                {
-                    let [sx, sy, sw, sh] = cv.icon;
-                    let src = Rect::new(cell as f32 * sw, 0.0, (cell + 1) as f32 * sw, sh);
-                    p.v01_sprite("UNIT_SYMBOLS", Some(src), cx + sx, y + sy, sw, sh, Color::WHITE);
-                }
                 let level = m.job.rank.max(soldier_rank(run.as_deref(), link.as_deref(), si, j)).min(3) * u32::from(role != "recruit");
-                for [px, py] in cv.pips.iter().take(level as usize) {
-                    p.v01_sprite("PIP", None, cx + px, y + py, 8.0, 8.0, Color::WHITE);
-                }
-                let [qx, qy, qw, qh] = cv.portrait;
-                p.v01_sprite("PORTRAIT_TEST", None, cx + qx, y + qy, qw, qh, if m.alive() { Color::WHITE } else { pal.dim });
+                // the soldier being dragged: greyed where he was taken
+                let alpha = if dragged.is_some_and(|h| h.s == si && h.j == j) { GHOST_ALPHA } else { 1.0 };
+                soldier_card(p, pal, role, m, level, tint, Some(bx), cx, y, alpha);
                 let card = Rect::new(cx, y, cx + cv.card_w, y + cv.h);
                 if card.contains(p.mouse) && dragged.is_none() {
                     over = Some((cx, y, tint, m.alive()));
@@ -1340,18 +1362,37 @@ pub fn draw_cards_and_log(
                     }
                 }
             }
-            // the card itself under the mouse, where it was taken
-            if let Some(m) = inf.squads.get(h.s).and_then(|q| q.soldiers.get(h.j)) {
-                let tint = pal.squad(inf.number(h.s).saturating_sub(1).min(BLOCKS - 1));
-                let (cx, y) = (p.mouse.x - h.off.x, p.mouse.y - h.off.y);
-                p.v01_sprite("CARD", None, cx, y, cv.card_w, cv.h, tint);
-                if let Some(cell) = super::v01::role_cell(cfg.role.get(m.role).map_or("rifle", |r| r.id.as_str())) {
-                    let [sx, sy, sw, sh] = cv.icon;
-                    let src = Rect::new(cell as f32 * sw, 0.0, (cell + 1) as f32 * sw, sh);
-                    p.v01_sprite("UNIT_SYMBOLS", Some(src), cx + sx, y + sy, sw, sh, Color::WHITE);
+            // where he would go, greyed: the free place of the squad he goes into, the new squad's first place, or,
+            // two men changing places, each greyed in the other's place
+            let slot_of = |s: usize, j: usize| cv.slot(s, j);
+            let block = |si: usize| inf.number(si).saturating_sub(1).min(BLOCKS - 1);
+            let ghost = |p: &mut Paint, si: usize, j: usize, at: Option<(f32, f32)>, cover: bool| {
+                let (Some(m), Some((bx, cx))) = (inf.squads.get(si).and_then(|q| q.soldiers.get(j)), at) else { return };
+                if cover {
+                    p.fill_rect(bx, cv.y, cx + cv.card_w - bx, cv.h, pal.bg);
                 }
-                let [qx, qy, qw, qh] = cv.portrait;
-                p.v01_sprite("PORTRAIT_TEST", None, cx + qx, y + qy, qw, qh, Color::WHITE);
+                let role = cfg.role.get(m.role).map_or("rifle", |r| r.id.as_str());
+                let level = m.job.rank.max(soldier_rank(run.as_deref(), link.as_deref(), si, j)).min(3) * u32::from(role != "recruit");
+                soldier_card(p, pal, role, m, level, pal.squad(block(si)), Some(bx), cx, cv.y, GHOST_ALPHA);
+            };
+            match target {
+                Some(super::cards::DropOn::Into(ts)) => {
+                    let n = inf.squads.get(ts).map_or(0, |q| q.soldiers.len());
+                    ghost(p, h.s, h.j, slot_of(block(ts), n), false);
+                }
+                Some(super::cards::DropOn::New(k)) => ghost(p, h.s, h.j, slot_of((k as usize).saturating_sub(1), 0), false),
+                Some(super::cards::DropOn::Swap(ts, tj)) => {
+                    ghost(p, h.s, h.j, slot_of(block(ts), tj), true);
+                    ghost(p, ts, tj, slot_of(block(h.s), h.j), true);
+                }
+                None => {}
+            }
+            // the card itself under the mouse, full, where it was taken
+            if let Some(m) = inf.squads.get(h.s).and_then(|q| q.soldiers.get(h.j)) {
+                let (cx, y) = (p.mouse.x - h.off.x, p.mouse.y - h.off.y);
+                let role = cfg.role.get(m.role).map_or("rifle", |r| r.id.as_str());
+                let level = m.job.rank.max(soldier_rank(run.as_deref(), link.as_deref(), h.s, h.j)).min(3) * u32::from(role != "recruit");
+                soldier_card(p, pal, role, m, level, pal.squad(block(h.s)), None, cx, y, 1.0);
             }
         }
         // let go: where it can go, it goes (cards.rs does it next frame); the button up, nothing held
@@ -1368,7 +1409,9 @@ pub fn draw_cards_and_log(
         // the detail card (SQUAD_Soldier_Detail, the director's answer R20): over the card under the mouse, from its
         // corner rightwards over the cards beside it, the big portrait (a test one till they are made) and the black
         // box the director will fill
-        if let Some((cx, y, tint, alive)) = over {
+        if let Some((cx, y, tint, alive)) = over
+            && p.rested(Paint::key(("detail", cx.to_bits(), y.to_bits())), Rect::new(cx, y, cx + cv.card_w, y + cv.h), Rect::new(cx, y, cx + cv.card_w, y + cv.h))
+        {
             let d = &super::v01::layout().slots.detail;
             p.v01_sprite("DETAIL", None, cx, y, d.w, d.h, tint);
             let [qx, qy, qw, qh] = d.portrait;
@@ -1733,7 +1776,10 @@ pub fn draw_pointer(
     (view, real): (Option<Res<super::squad_view::CommandView>>, Res<Time<Real>>),
 ) {
     let p = &mut *paint;
-    if let Some((text, at)) = p.tip.clone() {
+    // the tooltip once the mouse has rested on the command (hover_delay_s)
+    if let Some((text, at)) = p.tip.clone()
+        && p.rested(Paint::key(("tip", at.min.x.to_bits(), at.min.y.to_bits())), at, at)
+    {
         ftl::tooltip(p, &text, at, &lay.l.tooltip, &lay.pal);
     }
     let field = *screen == Screen::Play && super::reticle::on_field(state.as_deref()) && mission.as_deref().is_none_or(|m| m.outcome == Outcome::Playing);

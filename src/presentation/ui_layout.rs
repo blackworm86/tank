@@ -217,6 +217,9 @@ pub struct Layout {
     pub tooltip: Bx,
     /// The radio's box: lines `step` apart, `pad` from its edge.
     pub radio: Bx,
+    /// Seconds the mouse rests on a thing before its tooltip, the other states of its button or a soldier's detail
+    /// card open (the director, 2026-12-15: "almeno un secondo").
+    pub hover_delay_s: f32,
 }
 
 /// The colours, parsed.

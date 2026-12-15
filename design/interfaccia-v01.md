@@ -238,3 +238,10 @@ guidando e comandando.**
   squadra con il numero di quel blocco. Le regole della composizione (un cecchino, specialisti, mitraglieri) valgono
   per la squadra come sarà dopo lo scambio; se una non regge, la radio dice perché. Vale guidando e comandando.
 - Doppio clic sul nome della squadra (R13): si riscrive; Invio lo tiene, Esc lo lascia, un clic altrove lo tiene.
+
+### Passaggio del mouse, suggerimenti, colpi (15 dicembre 2026)
+
+- Suggerimenti, altri stati dei pulsanti e scheda di dettaglio del soldato si aprono dopo `hover_delay_s` (1 s, `config/interfaccia.json`) col mouse fermo; gli altri stati restano aperti finché il mouse è sul pulsante o su di loro.
+- Suggerimenti in lettere da 14 px. Elenco completo: [suggerimenti.md](interfaccia-v01/suggerimenti.md).
+- Trascinando un soldato la sua scheda è piena sotto il mouse e sbiadita dove era e dove andrà; in uno scambio ciascuno dei due appare sbiadito al posto dell altro.
+- Il clic su un colpo (o Tab) lo carica subito anche in pausa tattica.
