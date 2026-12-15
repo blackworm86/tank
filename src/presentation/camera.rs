@@ -285,10 +285,13 @@ pub fn rts_control(
     motion: Res<bevy::input::mouse::AccumulatedMouseMotion>,
     scroll: Res<AccumulatedMouseScroll>,
     mut q: Query<&mut RtsCamera>,
+    ui: Option<ResMut<super::interface::UiState>>,
 ) {
     let c = &cfg.camera;
     let step = c.turn_step_deg.to_radians();
-    let turn = f32::from(u8::from(keys.just_pressed(KeyCode::KeyE))) - f32::from(u8::from(keys.just_pressed(KeyCode::KeyQ)));
+    // E clockwise, Q counter-clockwise, and the view's buttons (interface v03)
+    let clicked = ui.map_or(0, |mut u| std::mem::take(&mut u.turn));
+    let turn = f32::from(u8::from(keys.just_pressed(KeyCode::KeyE))) - f32::from(u8::from(keys.just_pressed(KeyCode::KeyQ))) + clicked as f32;
     let drag = if buttons.pressed(MouseButton::Middle) { motion.delta.x } else { 0.0 };
     for mut rig in &mut q {
         rig.zoom(scroll.delta.y, c);

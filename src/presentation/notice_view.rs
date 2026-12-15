@@ -268,10 +268,10 @@ impl Heard {
     }
 }
 
-/// Key L and the button by the options turn the raiders' cones on and off.
+/// Key T and the cones' button turn the raiders' cones on and off (interface v03).
 pub fn toggle_cones(keys: Res<ButtonInput<KeyCode>>, ui: Option<ResMut<UiState>>, mut show: ResMut<ShowCones>) {
     let clicked = ui.is_some_and(|mut ui| std::mem::take(&mut ui.want_cones));
-    if keys.just_pressed(KeyCode::KeyL) || clicked {
+    if keys.just_pressed(KeyCode::KeyT) || clicked {
         show.0 = !show.0;
     }
 }

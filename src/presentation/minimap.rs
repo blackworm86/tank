@@ -519,7 +519,7 @@ pub fn draw_minimap_hud(
     tanks: Query<&Tank>,
     cams: Query<(&Camera, &GlobalTransform), With<Camera3d>>,
     mut seen: Local<Vec<Vec<bool>>>,
-    (play, radar, start, marks): (Option<Res<crate::campaign::sector::SectorPlay>>, Option<Res<crate::systems::active::Passives>>, Option<Res<crate::systems::StartPos>>, Option<Res<MiniMarks>>),
+    (_play, radar, start, marks): (Option<Res<crate::campaign::sector::SectorPlay>>, Option<Res<crate::systems::active::Passives>>, Option<Res<crate::systems::StartPos>>, Option<Res<MiniMarks>>),
     mut blasts: MessageReader<crate::systems::Blast>,
     mut ui: ResMut<super::interface::UiState>,
 ) -> Result<(), String> {
@@ -553,16 +553,10 @@ pub fn draw_minimap_hud(
     draw_minimap_bare(&mut paint, &v, ix, iy, isz, Color::BLACK);
     let [tx, ty, tw, th] = mm.tab;
     paint.solid(tx, ty, tw, th);
-    paint.command(tx, ty, tw, th, "Apri la mappa del settore (G)");
+    paint.command(tx, ty, tw, th, "Apri la mappa del settore (M)");
     if paint.hover(tx, ty, tw, th) && paint.click {
         paint.click = false;
         ui.want_map = true;
-    }
-    // The objective: the exit and how far, under the workshop's buttons (they sit under the map till placed).
-    if let (Some(m), Some(t)) = (mission.as_deref(), tank) {
-        let last_stand = play.as_ref().is_some_and(|p| p.last.is_some());
-        let line = objective_line(m.at_exit(t.pos), t.pos.distance(m.exit), last_stand);
-        paint.text(line, px + pw / 2.0, 290.0, 12.0, hc::DIM, Align::Center);
     }
     Ok(())
 }
@@ -664,27 +658,27 @@ pub fn auto_bigmap(
         0 => *st = (1, now),
         1 | 3 | 5 if wait(&st, if st.0 == 1 { 2.0 } else { 1.0 }) => {
             if st.0 == 1 {
-                eprintln!("rustline mappe: prima di G, tempo fermo {}", vt.is_paused());
+                eprintln!("rustline mappe: prima di M, tempo fermo {}", vt.is_paused());
             }
-            keys.press(KeyCode::KeyG);
+            keys.press(KeyCode::KeyM);
             *st = (st.0 + 1, now);
         }
         2 | 4 if wait(&st, 0.8) => {
             let name = if st.0 == 2 { "porting-interfaccia-g-settore.png" } else { "porting-interfaccia-g-regione.png" };
             let path = std::path::Path::new(&dir).join(name);
-            eprintln!("rustline mappe: G -> schermo {:?}, regione {region:?}, tempo fermo {}, screenshot {}", *screen, vt.is_paused(), path.display());
+            eprintln!("rustline mappe: M -> schermo {:?}, regione {region:?}, tempo fermo {}, screenshot {}", *screen, vt.is_paused(), path.display());
             commands.spawn(Screenshot::primary_window()).observe(save_to_disk(path));
             *st = (st.0 + 1, now);
         }
         6 if wait(&st, 0.5) => {
-            eprintln!("rustline mappe: G -> schermo {:?}, regione {region:?}, tempo fermo {}", *screen, vt.is_paused());
+            eprintln!("rustline mappe: M -> schermo {:?}, regione {region:?}, tempo fermo {}", *screen, vt.is_paused());
             *st = (7, now);
         }
         _ => {}
     }
-    if st.0.is_multiple_of(2) && keys.just_pressed(KeyCode::KeyG) {
+    if st.0.is_multiple_of(2) && keys.just_pressed(KeyCode::KeyM) {
         // a press lasts one frame: let it go so the next one is a fresh press
-        keys.release(KeyCode::KeyG);
+        keys.release(KeyCode::KeyM);
     }
 }
 

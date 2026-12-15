@@ -847,7 +847,9 @@ pub fn go_key(
         return;
     }
     radio.wait.retain(|w| inf.squads.get(w.0).is_some_and(|q| q.soldiers.iter().any(|m| m.alive())));
-    if keys.just_pressed(KeyCode::KeyV) {
+    // Ctrl held: the orders wait for the go (interface v03: V gets on and off)
+    let ctrl = [KeyCode::ControlLeft, KeyCode::ControlRight];
+    if keys.any_just_pressed(ctrl) {
         radio.go = Some(0);
         *laid = 0;
     }
@@ -857,14 +859,14 @@ pub fn go_key(
     {
         let mut who: Vec<usize> = radio.wait.iter().map(|w| w.0).collect();
         who.dedup();
-        let line = if who.len() > 1 { format!("{} squadre pronte: partono al via (V).", who.len()) } else { "Pronti, aspettiamo il via (V).".to_owned() };
+        let line = if who.len() > 1 { format!("{} squadre pronte: partono al via (Ctrl).", who.len()) } else { "Pronti, aspettiamo il via (Ctrl).".to_owned() };
         let name = if who.len() > 1 { "Radio".to_owned() } else { who.first().and_then(|&s| inf.squads.get(s)).map_or_else(|| "Radio".to_owned(), |q| q.name.clone()) };
         if let Some(b) = battle.as_mut() {
             b.say(&name, &line);
         }
         *laid = n;
     }
-    if radio.go.is_some() && !keys.pressed(KeyCode::KeyV) {
+    if radio.go.is_some() && !keys.any_pressed(ctrl) {
         let n = radio.go.take().unwrap_or(0);
         if n == 0 {
             let sent = release(&mut radio, &mut tasks);
@@ -884,29 +886,17 @@ pub fn go_key(
     }
 }
 
-/// The radio banner's type size (js 13 px; the port's font runs wider, so a little smaller to clear the panels).
-const BANNER_FONT: f32 = 12.0;
-
-/// The radio's banner (js hud.js:396) and the planning pointer's tag "PIANIFICA · V" (js drawCursor, iteration
-/// 184).
-pub fn draw_radio_aids(cfg: Res<GameConfig>, vt: Res<Time<Virtual>>, radio: Res<RadioHold>, screen: Option<Res<Screen>>, mut paint: ResMut<Paint>) {
+/// The planning pointer's tag "PIANIFICA · Ctrl" (js drawCursor, iteration 184); the radio's old banner is gone with
+/// interface v03.
+pub fn draw_radio_aids(vt: Res<Time<Virtual>>, radio: Res<RadioHold>, screen: Option<Res<Screen>>, mut paint: ResMut<Paint>) {
     if screen.is_some_and(|s| *s != Screen::Play) {
         return;
     }
     let p = &mut *paint;
-    if radio_on(&vt) {
-        let w = p.w;
-        let hold = cfg.infantry.orders.row("hold");
-        let line = format!("RADIO · tempo {}% · F+1-9 squadra · V tenuto: al mio via · {}: {}", (cfg.aids.radio_slow * 100.0).round(), hold.key, hold.short.to_lowercase());
-        let bw = Paint::measure(&line, BANNER_FONT, false) + 24.0;
-        let by = super::hud::BANNER_Y;
-        p.rrect(w / 2.0 - bw / 2.0, by, bw, 26.0, 6.0, Some(rgba(18, 56, 58, 0.92)), Some(hex("#4fe3e0")));
-        p.text(line, w / 2.0, by + 13.0, BANNER_FONT, hex("#bff6f4"), Align::Center);
-    }
     if radio.go.is_some() && orders_on(&vt) {
         let (x, y) = (p.mouse.x, p.mouse.y);
         p.rrect(x + 14.0, y + 12.0, 96.0, 20.0, 4.0, Some(rgba(46, 44, 40, 0.94)), Some(hex("#c8c2b4")));
-        p.text("PIANIFICA · V", x + 62.0, y + 22.0, 11.0, hex("#e0dace"), Align::Center);
+        p.text("PIANIFICA · Ctrl", x + 62.0, y + 22.0, 11.0, hex("#e0dace"), Align::Center);
     }
 }
 
@@ -1015,35 +1005,57 @@ pub fn grow_figures(cfg: Res<GameConfig>, mut fig: ResMut<FigGrowth>, rigs: Quer
     }
 }
 
-/// Under the minimap, the figures' growth with the zoom and a click to step it (js hud.js iteration 188, "Figure con
-/// lo zoom"), said on the radio line.
-pub fn draw_fig_button(cfg: Res<GameConfig>, screen: Res<Screen>, mut fig: ResMut<FigGrowth>, mut paint: ResMut<Paint>, mut battle: Option<ResMut<Battle>>) {
-    if *screen != Screen::Play {
+/// The settings on the pause screen (Esc; interface v03, design/interfaccia-v01.md section 6): the sound on or off and
+/// the figures' growth with the zoom (js hud.js iteration 188, "Figure con lo zoom"), each a click to change it, said on
+/// the radio line. Both left the field's panels for here, as the director chose.
+pub fn draw_settings(
+    cfg: Res<GameConfig>,
+    screen: Res<Screen>,
+    mut fig: ResMut<FigGrowth>,
+    mut paint: ResMut<Paint>,
+    mut ui: ResMut<super::interface::UiState>,
+    bank: Option<Res<super::sound::SfxBank>>,
+    mut battle: Option<ResMut<Battle>>,
+) {
+    if *screen != Screen::Pause {
         return;
     }
     let p = &mut *paint;
-    let (msz, fs) = (FIG_MINIMAP_PX, cfg.soldier_model.fig_scale);
+    let fs = cfg.soldier_model.fig_scale;
     let far = fig.0.unwrap_or(cfg.aids.fig_far);
     let on = far > 1.001;
-    let lab = if on { format!("Figure con lo zoom: fino a {}x ›", it_num(fs * far, 2)) } else { format!("Figure con lo zoom: fisse {}x ›", it_num(fs, 1)) };
-    // under the exit's line, the workshop's buttons sitting under the director's minimap (interface v01)
-    let (x, y) = (p.w - msz - 20.0, 302.0);
+    let muted = bank.is_some_and(|b| b.muted) != ui.want_mute;
+    let (w, bw, bh) = (SETTINGS_W, SETTINGS_W, 28.0);
+    let x = p.w / 2.0 - w / 2.0;
+    let mut y = p.h / 2.0 + 130.0;
     let green = hex("#b6d77a");
-    p.rrect(x, y, msz, 20.0, 4.0, Some(rgba(24, 18, 14, 0.8)), Some(if on { green } else { rgba(142, 75, 39, 0.55) }));
-    p.text(lab, x + msz / 2.0, y + 10.0, 11.0, if on { green } else { hex("#e8dcc0") }, Align::Center);
-    if p.click && p.hover(x, y, msz, 20.0) {
-        p.click = false;
+    let line = |p: &mut Paint, y: f32, lab: String, lit: bool| -> bool {
+        p.rrect(x, y, bw, bh, 4.0, Some(rgba(24, 18, 14, 0.85)), Some(if lit { green } else { rgba(142, 75, 39, 0.55) }));
+        p.text(lab, x + bw / 2.0, y + bh / 2.0, 13.0, if lit { green } else { hex("#e8dcc0") }, Align::Center);
+        let hit = p.click && p.hover(x, y, bw, bh);
+        if hit {
+            p.click = false;
+        }
+        hit
+    };
+    let sound = if muted { "Audio: spento ›" } else { "Audio: acceso ›" };
+    if line(p, y, sound.to_string(), !muted) {
+        ui.want_mute = !ui.want_mute;
+    }
+    y += bh + 8.0;
+    let lab = if on { format!("Figure con lo zoom: fino a {}x ›", it_num(fs * far, 2)) } else { format!("Figure con lo zoom: fisse {}x ›", it_num(fs, 1)) };
+    if line(p, y, lab, on) {
         let v = next_fig_step(&fig_steps(cfg.aids.fig_far_max, cfg.aids.fig_far_steps), far);
         fig.0 = Some(v);
-        let line = if v > 1.001 { format!("Le figure crescono allontanando la camera, fino a {}x.", it_num(fs * v, 2)) } else { format!("Figure fisse a {}x a ogni zoom.", it_num(fs, 1)) };
+        let said = if v > 1.001 { format!("Le figure crescono allontanando la camera, fino a {}x.", it_num(fs * v, 2)) } else { format!("Figure fisse a {}x a ogni zoom.", it_num(fs, 1)) };
         if let Some(b) = battle.as_deref_mut() {
-            b.say("Grafica", &line);
+            b.say("Grafica", &said);
         }
     }
 }
 
-/// The minimap's side, logical pixels (minimap.rs draws it 180 wide at the top right).
-const FIG_MINIMAP_PX: f32 = 180.0;
+/// The settings' lines' width, logical pixels.
+const SETTINGS_W: f32 = 340.0;
 
 /// The radio's rings on the ground (js view.js `R3.radio`, `R3.opRings`): the tank's, dashed cyan round it, and each
 /// linked radio operator's own; brighter while orders are given. Each dash lies on the ground under it.

@@ -178,3 +178,58 @@ chiama ancora "Squadra 1", e il disegno dei nomi deve ancora arrivare).
 l'altezza della finestra, a 1920 × 1080 di 1,5 volte. Alcuni pixel del disegno escono larghi 1 e altri 2, scelta
 accettata; i pezzi affiancati non lasciano righe vuote e il testo resta netto (il carattere di Aseprite è su una griglia
 di 7 px: 21 px sono 3 × 7). Prova: `production/qa/evidence/interfaccia-v01/menu-ordini-1920x1080.png`.
+
+## 6. Interfaccia v03 (`Interface_3.aseprite`, 15 dicembre 2026)
+
+Il direttore ha aggiornato lo schermo con molti pulsanti nuovi; il livello `KEY BINDINGS` dà il tasto di ciascuno.
+Sostituisce i tasti di [tasti.md](tasti.md) dove sono in conflitto. **I pezzi vecchi dell'interfaccia si tolgono.**
+
+### Tasti
+
+| Pulsante | Tasto | Note |
+|---|---|---|
+| Officina (ingranaggio e rottami) | K | |
+| Colpi AP, HE, FR, IN | Tab | Tab li fa ciclare, il clic sceglie |
+| Radio: allarga i messaggi | R | |
+| Coni visivi sì/no | T | |
+| Ruota la vista | Q antioraria, E oraria | come oggi nel gioco; nel disegno le icone sono scambiate, si scambiano le icone (I2) |
+| Impostazioni (chiave inglese) | Esc | dentro: audio sì/no e scala dei soldati (I5) |
+| Minimappa: allarga la mappa | M | il riquadro della scala sotto la minimappa si toglie (I5) |
+| Sistemi attivi del carro | 1-4 | visibili e usabili solo se il carro ne monta (I1) |
+| Formazione delle squadre che seguono il carro | G | 6 stati, vedi sotto |
+| Velocità del carro: al passo della fanteria, massima | Bloc Maiusc | |
+| Pausa tattica | Spazio | |
+| Squadra 1-4 (nome) | F1-F4 | doppio clic sul nome la rinomina (R13); le squadre sono numerate, non più A-D |
+| Andatura | Z | per la squadra scelta, e «per tutti» in basso a sinistra |
+| Regole d'ingaggio | X | idem |
+| Seguitemi / fermati | C | idem |
+| Sali / scendi dal mezzo | V | per la squadra |
+| Seleziona tutte le squadre | H | nel disegno F; F tenuto resta la radio (I3) |
+| Piano: gli ordini aspettano e partono insieme | Ctrl tenuto | prima V tenuto (I4) |
+| Imboscata, al riparo, fermi qui | — | solo nel menu contestuale (I4) |
+
+**Shift** aggiunge sempre: altre squadre alla scelta, altri ordini in coda sul percorso. **I comandi funzionano sempre,
+guidando e comandando.**
+
+### Pulsanti a stati
+
+- Un tasto da tastiera fa ciclare gli stati del suo pulsante.
+- Con due stati, il clic passa all'altro.
+- Con più stati, il clic passa al successivo. Tenendo il mouse sopra compaiono gli altri stati, che si possono
+  cliccare. Il livello `SQUAD_BUTTONS_STATES` ne è l'esempio: andature, regole d'ingaggio e formazioni.
+
+**Formazioni (G):** le icone vanno, in ordine, alle 6 del gioco (`Formation::ALL`):
+- diagonale «/» = Scaglione sx;
+- diagonale «\\» = Scaglione dx;
+- cuneo = Cuneo;
+- fila orizzontale = Riga;
+- fila verticale = Colonna;
+- quadrato di 4 = Libera/Protezione.
+
+### Spostare i soldati tra le squadre
+
+- Si clicca e si tiene premuta la scheda di un soldato. Compaiono gli spazi «+» di tutte le squadre con posti liberi,
+  e le squadre vuote (altrimenti nascoste), così se ne può creare una nuova.
+- Si lascia la scheda su uno spazio «+»: il soldato passa a quella squadra.
+- Se la si lascia su un soldato di una squadra piena, i due si scambiano di posto.
+- Una squadra ha al massimo 4 soldati; le squadre sono al massimo 4.

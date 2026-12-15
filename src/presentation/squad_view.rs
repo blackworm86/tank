@@ -142,7 +142,10 @@ const RIDE_SHOT_ZOOM: f32 = 0.45;
 /// The ring of a post round the tank, metres (js drawEscortPosts 1.3).
 const POST_RING_M: f32 = 1.3;
 
-/// The number keys that pick the squads, card by card.
+/// The squads' keys (interface v03): F1-F4, one a block.
+pub(crate) const SQUAD_KEYS: [KeyCode; 4] = [KeyCode::F1, KeyCode::F2, KeyCode::F3, KeyCode::F4];
+
+/// The number keys: Alt with one regroups the men picked into that squad (cards.rs), the order menu's rows.
 pub(crate) const DIGITS: [KeyCode; 9] = [
     KeyCode::Digit1,
     KeyCode::Digit2,
@@ -155,10 +158,11 @@ pub(crate) const DIGITS: [KeyCode; 9] = [
     KeyCode::Digit9,
 ];
 
-/// Who a quick order (Z, X) goes to (js squads.js `quickSquads`): in the pause the squads picked, else every squad of
-/// ours with men alive; of those, the ones `heard` on the radio. `None` when there were some and none hears.
-pub fn quick_squads(inf: &Infantry, paused: bool, heard: impl Fn(usize) -> bool) -> Option<Vec<usize>> {
-    let mut ts = if paused { inf.picked() } else { Vec::new() };
+/// Who a quick order (Z, X) goes to (js squads.js `quickSquads`): with `picked` the squads picked, if any, else every
+/// squad of ours with men alive; of those, the ones `heard` on the radio. `None` when there were some and none hears.
+/// Interface v03 passes `picked` in both modes.
+pub fn quick_squads(inf: &Infantry, picked: bool, heard: impl Fn(usize) -> bool) -> Option<Vec<usize>> {
+    let mut ts = if picked { inf.picked() } else { Vec::new() };
     if ts.is_empty() {
         ts = inf.ours().into_iter().filter(|&s| inf.squads[s].soldiers.iter().any(|m| m.alive())).collect();
     }
@@ -175,16 +179,6 @@ pub fn orders_keys(orders_on: bool, inf: &Infantry) -> bool {
 /// [`orders_keys`], or our vehicles picked (`view`): the letters give orders (design/orders.md section 6).
 pub fn letters_order(orders_on: bool, inf: Option<&Infantry>, view: Option<&CommandView>) -> bool {
     inf.is_some_and(|i| orders_keys(orders_on, i)) || (orders_on && view.is_some_and(|v| !v.vehicles.is_empty()))
-}
-
-/// The keys' lines of the help (F1) from the orders' table: each order's key and short name in the order of
-/// design/orders.md section 5 (G, Z, R, C, B), three to a line (the roles' specials have no key: the order menu gives them).
-pub fn keys_help(t: &OrderTable) -> Vec<String> {
-    const ORDER: &str = "GZRCB";
-    let mut rows: Vec<&OrderRow> = t.rows.iter().filter(|r| !r.key.is_empty() && !r.is_special()).collect();
-    rows.sort_by_key(|r| ORDER.find(r.key.as_str()).unwrap_or(ORDER.len()));
-    let parts: Vec<String> = rows.iter().map(|r| format!("{} {}", r.key, r.short.to_lowercase())).collect();
-    parts.chunks(3).map(|c| c.join("   ")).collect()
 }
 
 /// The key a letter of the orders' table names.
@@ -592,8 +586,11 @@ pub fn toggle_pause(
     inf: Option<Res<Infantry>>,
     mission: Option<Res<crate::systems::mission::Mission>>,
     menu: Res<super::ordermenu::OrderMenu>,
+    ui: Option<ResMut<super::interface::UiState>>,
 ) {
-    if !matches!(*mode, RunMode::Play) || !keys.just_pressed(KeyCode::Space) {
+    // Space, or the tactical pause's button (interface v03)
+    let clicked = ui.is_some_and(|mut u| std::mem::take(&mut u.want_tactical));
+    if !matches!(*mode, RunMode::Play) || !(keys.just_pressed(KeyCode::Space) || clicked) {
         return;
     }
     // An open order menu takes Space (it sends the highlighted row).
@@ -756,19 +753,19 @@ pub fn squad_input(
             view.status = Some((format!("{name} fuori portata radio"), 0.0));
         }
     };
-    // In the pause, 1-9 pick the squad of that card (Shift adds), the key left of 1 picks them all (js play.js:89-90).
-    // (with Alt the digits regroup the men picked, cards.rs)
-    if paused && !keys.any_pressed([KeyCode::AltLeft, KeyCode::AltRight]) {
+    // F1-F4 pick the squad of that block (Shift adds), H picks them all: in both modes (interface v03,
+    // design/interfaccia-v01.md section 6)
+    {
         let ours = inf.ours();
-        // the key of the squad's own number (Infantry::number), the one on its card
-        for (k, key) in DIGITS.iter().enumerate() {
+        // the key of the squad's own number (Infantry::number), the one on its block
+        for (k, key) in SQUAD_KEYS.iter().enumerate() {
             if keys.just_pressed(*key)
                 && let Some(s) = inf.by_number(k + 1)
             {
                 pick(&mut inf, &mut view, s, shift);
             }
         }
-        if keys.any_just_pressed([KeyCode::Backquote, KeyCode::IntlBackslash]) {
+        if keys.just_pressed(KeyCode::KeyH) {
             inf.pick(None, false);
             for &s in &ours {
                 if heard(&inf, s) && inf.squads[s].soldiers.iter().any(|m| m.alive()) {
@@ -780,12 +777,16 @@ pub fn squad_input(
     // X in both modes, to the picked squads in the pause and to every squad else, those in radio reach (js squads.js
     // `quickSquads`, `quickPosture`, iteration 120).
     let tank_alive = tank_pos.is_some() && battle.as_ref().is_none_or(|b| b.tank_hp > 0.0);
-    // The orders' keys (config/orders.toml, design/orders.md section 5: G, Z, R, C, B; E the role's special): in the
-    // pause or with F held, to the squads picked in radio reach, through `orders::give` like every order (with V held
-    // they wait for the go).
-    if tank_alive && orders_keys(paused, &inf) {
+    // The orders' keys (config/orders.toml; interface v03: C follow, or stop when they all follow; V get on or off):
+    // in both modes, to the squads picked in radio reach, through `orders::give` like every order (with Ctrl held they
+    // wait for the go).
+    if tank_alive && orders_keys(true, &inf) {
         let roles = inf.selected.map(|s| squad_roles(&cfg, &inf, s)).unwrap_or_default();
-        let row = keyed(&cfg.infantry.orders, |k| keys.just_pressed(k), &roles);
+        let mut row = keyed(&cfg.infantry.orders, |k| keys.just_pressed(k), &roles);
+        let to: Vec<usize> = inf.picked().into_iter().filter(|&q| heard(&inf, q)).collect();
+        if row.is_some_and(|r| r.id == "follow") && !to.is_empty() && to.iter().all(|&q| follow.on(q)) {
+            row = cfg.infantry.orders.rows.iter().find(|r| r.id == "hold");
+        }
         if let Some(row) = row.filter(|r| matches!(r.gesture, Gesture::Click | Gesture::Drag)) {
             // a role's special: armed, the next right click or drag gives it (the cursor shows it)
             let how = if row.gesture == Gesture::Drag { "trascina il settore" } else { "clicca dove" };
@@ -808,7 +809,7 @@ pub fn squad_input(
     }
     let x = keys.just_pressed(KeyCode::KeyX);
     if tank_alive && x {
-        match quick_squads(&inf, paused, |s| heard(&inf, s)) {
+        match quick_squads(&inf, true, |s| heard(&inf, s)) {
             None => view.status = Some(("Nessuna squadra in portata radio".into(), 0.0)),
             Some(ts) => {
                 if let Some(&first) = ts.first() {
@@ -825,9 +826,9 @@ pub fn squad_input(
             }
         }
     }
-    // N turns the pace of the same squads (design/percezione-informazione.md §4.1), X their fire rule.
-    if tank_alive && keys.just_pressed(KeyCode::KeyN) {
-        match quick_squads(&inf, paused, |s| heard(&inf, s)) {
+    // Z turns the pace of the same squads (design/percezione-informazione.md §4.1; interface v03), X their fire rule.
+    if tank_alive && keys.just_pressed(KeyCode::KeyZ) {
+        match quick_squads(&inf, true, |s| heard(&inf, s)) {
             None => view.status = Some(("Nessuna squadra in portata radio".into(), 0.0)),
             Some(ts) => {
                 if let Some(&first) = ts.first() {
@@ -1386,7 +1387,7 @@ pub fn show_pause_frame(
         t.push_str(s);
         t.push('\n');
     }
-    t.push_str("Spazio pausa tattica, F tenuto radio; in pausa 1 o clic sinistro sceglie la squadra, clic destro al riparo, Maiusc+clic destro vai, V tenuto al mio via; fuori pausa clic destro coassiale, Invio all'uscita");
+    t.push_str("Spazio pausa tattica, F tenuto radio; F1-F4 o clic sinistro sceglie la squadra, H tutte, clic destro ordina, Maiusc aggiunge, Ctrl tenuto al mio via; Z andatura, X regola, C seguitemi, V sali o scendi; fuori pausa clic destro coassiale, Invio all'uscita");
 }
 
 /// The automatic squad run, `[squad_run]` in config/game.toml (`--squad <folder>`).
@@ -2022,20 +2023,18 @@ mod tests {
     }
 
     #[test]
-    fn the_keys_give_the_tables_orders_and_u_and_backspace_are_free() {
+    fn the_keys_give_the_tables_orders_c_and_v_only() {
         // Arrange: the shipped table (design/orders.md section 5)
         let t = OrderTable::builtin();
         let on = |k: KeyCode| keyed(&t, |p| p == k, &["rifle"]).map(|r| r.id.as_str());
         // Act / Assert
-        assert_eq!(on(KeyCode::KeyG), Some("follow"));
-        assert_eq!(on(KeyCode::KeyZ), Some("hold"));
-        assert_eq!(on(KeyCode::KeyR), Some("ambush"));
-        assert_eq!(on(KeyCode::KeyC), Some("move_cover"));
-        assert_eq!(on(KeyCode::KeyB), Some("board"));
-        for free in [KeyCode::KeyU, KeyCode::Backspace, KeyCode::KeyF, KeyCode::KeyX, KeyCode::KeyV] {
+        // interface v03 (design/interfaccia-v01.md section 6): C follows, V gets on or off; cover, ambush and hold
+        // only in the menu
+        assert_eq!(on(KeyCode::KeyC), Some("follow"));
+        assert_eq!(on(KeyCode::KeyV), Some("board"));
+        for free in [KeyCode::KeyG, KeyCode::KeyZ, KeyCode::KeyR, KeyCode::KeyB, KeyCode::KeyU, KeyCode::Backspace, KeyCode::KeyF, KeyCode::KeyX] {
             assert_eq!(on(free), None, "{free:?} gives no order of the table");
         }
-        assert_eq!(keys_help(&t), ["G seguimi   Z fermi   R imboscata", "C al riparo   B sali o scendi"]);
     }
 
     #[test]

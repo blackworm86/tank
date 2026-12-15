@@ -72,8 +72,14 @@ pub struct UiState {
     pub want_cones: bool,
     /// The radio's panel is open: the last lines that fit, not only the last (design/interfaccia-v01.md).
     pub radio_open: bool,
-    /// The minimap's tab was clicked: the big map opens as with G.
+    /// The minimap's tab was clicked: the big map opens as with M.
     pub want_map: bool,
+    /// The view's buttons were clicked: quarters to turn it, clockwise positive (as E; interface v03).
+    pub turn: i32,
+    /// The tactical pause's button was clicked: the pause goes on or off as with Space (interface v03).
+    pub want_tactical: bool,
+    /// The settings' sound line was clicked: the sound goes off or on (interface v03: M is the big map).
+    pub want_mute: bool,
 }
 
 /// The raiders our eyes see this frame, by squad and man (our men always true; all true with the fog off): what
@@ -370,12 +376,12 @@ impl Plugin for InterfacePlugin {
                     minimap::draw_minimap_hud.pipe(report),
                     hud::draw_cards_and_log.pipe(report),
                     super::cards::draw_cards_extra,
-                    super::aids::draw_fig_button,
                     super::ordermenu::draw_order_menu.pipe(report),
                     minimap::draw_sector_map.pipe(report),
                     tankscreen::draw_tank_screen.pipe(report),
                     workshop::draw_workshop.pipe(report),
                     draw_pause,
+                    super::aids::draw_settings,
                     draw_error_line,
                     hud::draw_pointer,
                     paint::flush_paint,
@@ -747,8 +753,9 @@ pub fn hide_unseen_vehicles(
     }
 }
 
-/// The screens' keys (index.html scenes): K the tank screen (the free workshop in the sandbox), G the sector map, O the field workshop, Esc back, 1-2
-/// the workshop's tabs, F1 the keys' panel, F2 the development overlay. A screen stops the game's time and gives it
+/// The screens' keys (index.html scenes; interface v03, design/interfaccia-v01.md section 6): K the tank screen (the
+/// free workshop in the sandbox), M the sector map, Esc the settings and back, 1-3 the workshop's tabs, F9 the
+/// development overlay. A screen stops the game's time and gives it
 /// back on closing.
 #[allow(clippy::too_many_arguments)]
 pub fn screen_keys(
@@ -768,11 +775,10 @@ pub fn screen_keys(
     // Esc is the pause's only when nothing else on the field takes it (index.html: not with the order menu open): the
     // order menu, a special armed, the window of the people met
     let esc_free = menu.as_ref().is_none_or(|m| m.open.is_none()) && view.as_ref().is_none_or(|v| v.armed.is_none()) && enc.as_ref().is_none_or(|e| e.open.is_none());
-    // G is "Seguimi" while the letters give orders (squad_view.rs `orders_keys`), the maps otherwise
-    let ordering = super::squad_view::letters_order(super::aids::orders_on(&vt), inf.as_deref(), view.as_deref());
-    // The development overlay sits on the right under the minimap and its exit line, clear of the squads' cards and
-    // of the radio log at the bottom; F2 shows or hides it in play.
-    if keys.just_pressed(KeyCode::F2) {
+    let _ = &inf;
+    // The development overlay sits on the right under the minimap, clear of the squads' cards; F9 shows or hides it
+    // in play (F1-F4 are the squads').
+    if keys.just_pressed(KeyCode::F9) {
         ui.dev = !ui.dev;
     }
     for (mut n, mut v) in &mut overlay {
@@ -785,9 +791,6 @@ pub fn screen_keys(
         if *v != want {
             *v = want;
         }
-    }
-    if keys.just_pressed(KeyCode::F1) {
-        ui.help = !ui.help;
     }
     if !matches!(*mode, RunMode::Play) {
         return;
@@ -804,11 +807,11 @@ pub fn screen_keys(
         ui.tab = 0;
         return;
     }
-    // The region opened from a sector (index.html `bigmap`, iteration 161): G or Esc back to play.
+    // The region opened from a sector (index.html `bigmap`, iteration 161): M or Esc back to play.
     if let Some(run) = campaign.as_deref_mut()
         && run.screen == ScreenMode::View
     {
-        if keys.any_just_pressed([KeyCode::KeyG, KeyCode::Escape]) {
+        if keys.any_just_pressed([KeyCode::KeyM, KeyCode::Escape]) {
             run.screen = ScreenMode::Shut;
             run.dirty = true;
             close(&mut screen, &mut ui, &mut vt, ended);
@@ -817,7 +820,7 @@ pub fn screen_keys(
         }
         return;
     }
-    // G cycles the big maps: the sector, then in a campaign the region, then play.
+    // M cycles the big maps: the sector, then in a campaign the region, then play.
     let region = campaign.as_deref().is_some_and(|r| r.screen == ScreenMode::Shut && !r.camp().nodes.is_empty());
     match *screen {
         Screen::Play if !ended || won => {
@@ -829,7 +832,7 @@ pub fn screen_keys(
                 } else {
                     open(Screen::Tank, &mut screen, &mut ui, &mut vt);
                 }
-            } else if (keys.just_pressed(KeyCode::KeyG) || std::mem::take(&mut ui.want_map)) && !ended && !ordering && campaign.as_deref().is_none_or(|r| r.screen == ScreenMode::Shut) {
+            } else if (keys.just_pressed(KeyCode::KeyM) || std::mem::take(&mut ui.want_map)) && !ended && campaign.as_deref().is_none_or(|r| r.screen == ScreenMode::Shut) {
                 open(Screen::SectorMap, &mut screen, &mut ui, &mut vt);
             } else if !ended && (keys.just_pressed(KeyCode::KeyP) || (keys.just_pressed(KeyCode::Escape) && esc_free) || std::mem::take(&mut ui.want_pause)) {
                 open(Screen::Pause, &mut screen, &mut ui, &mut vt);
@@ -846,9 +849,9 @@ pub fn screen_keys(
         Screen::Tank | Screen::SectorMap => {
             let again = match *screen {
                 Screen::Tank => KeyCode::KeyK,
-                _ => KeyCode::KeyG,
+                _ => KeyCode::KeyM,
             };
-            if *screen == Screen::SectorMap && keys.just_pressed(KeyCode::KeyG) && region {
+            if *screen == Screen::SectorMap && keys.just_pressed(KeyCode::KeyM) && region {
                 // The time stays stopped: the region's screen gives it back when it shuts.
                 if let Some(run) = campaign.as_deref_mut() {
                     run.screen = ScreenMode::View;
@@ -1011,8 +1014,8 @@ pub struct HudRun {
     exit_at: u32,
 }
 
-/// `--hud`: the squad sent toward the patrol, then a screenshot of the HUD, the sector map (G), the tank screen (K),
-/// the workshop's Mezzo tab with the store open and its Riparazioni tab with the tank hurt; prints the frame times and
+/// `--hud`: the squad sent toward the patrol, then a screenshot of the HUD, the sector map (M), the tank screen (K),
+/// the workshop's Mezzo tab with the store open and its Riparazioni tab with the tank hurt, the pause's settings; prints the frame times and
 /// exits. The waits are `[mission_run]`'s (`start_after_s` before the order, `end_shot_s` per screen).
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
 pub fn drive_hud_run(
@@ -1084,6 +1087,14 @@ pub fn drive_hud_run(
         }
         8 if t - st.t0 >= wait => {
             shot(&mut commands, "porting-interfaccia-d-caserma.png");
+            // the settings on the pause screen (interface v03): the sound and the figures' scale
+            close(&mut screen, &mut ui, &mut vt, false);
+            open(Screen::Pause, &mut screen, &mut ui, &mut vt);
+            st.t0 = t;
+            st.phase = 9;
+        }
+        9 if t - st.t0 >= wait => {
+            shot(&mut commands, "porting-interfaccia-e-impostazioni.png");
             println!("{}", crate::core::summary_line("hud", &stats.summary(), cfg.measure.budget_ms));
             st.exit_at = frames.0 + exit_after;
             st.phase = 7;

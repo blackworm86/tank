@@ -306,7 +306,7 @@ def import_font():
 V01_SRC = ROOT / "design" / "interfaccia-v01" / "aseprite"
 V01 = UI / "v01"
 # Interface_2's layers that are only references for the director (game photos, the cursor test)
-V01_SKIP = {"LAYER 1", "LAYER 2", "CURSOR_TEST"}
+V01_SKIP = {"LAYER 1", "LAYER 2", "CURSOR_TEST", "KEY BINDINGS", "BACK", "EXP_RADIO"}
 
 
 def read_frames(path):
@@ -365,6 +365,34 @@ def _boxes_by_columns(img):
     """The drawing's parts split by fully clear columns: [(x0, x1)] in the image's pixels, x1 excluded."""
     a = img.getchannel("A").load()
     cols = [any(a[x, y] for y in range(img.height)) for x in range(img.width)]
+    out, start = [], None
+    for x, c in enumerate(cols + [False]):
+        if c and start is None:
+            start = x
+        elif not c and start is not None:
+            out.append((start, x))
+            start = None
+    return out
+
+
+def _bands(img):
+    """The drawing's rows split by fully clear rows (opaque pixels only): [(y0, y1)], y1 excluded."""
+    a = img.getchannel("A").load()
+    rows = [any(a[x, y] == 255 for x in range(img.width)) for y in range(img.height)]
+    out, start = [], None
+    for y, c in enumerate(rows + [False]):
+        if c and start is None:
+            start = y
+        elif not c and start is not None:
+            out.append((start, y))
+            start = None
+    return out
+
+
+def _opaque_runs(img, y0, y1):
+    """The opaque parts of rows y0..y1 split by columns with no opaque pixel: [(x0, x1)], x1 excluded."""
+    a = img.getchannel("A").load()
+    cols = [any(a[x, y] == 255 for y in range(y0, y1)) for x in range(img.width)]
     out, start = [], None
     for x, c in enumerate(cols + [False]):
         if c and start is None:
@@ -504,13 +532,17 @@ def v01_slots(face, layout):
     big, big_tab = panel_and_corner_tab("MAP_EXPANDED")
     bm = crop("MAP_EXPANDED").crop((0, 0, big[2], big[3]))
     slots["bigmap"] = {"panel": big, "tab": big_tab, "inner": at("MAP_EXPANDED", _ink_box(bm, 0, bm.width, (0, 0, 0)))}
-    slots["cards"] = v01_cards(crop("SQUADS"), layout["SQUADS"])
+    slots["cards"] = v01_cards(crop("SQUADS"), layout["SQUADS"], squad_pitch(face))
     slots["detail"] = v01_detail(crop("SQUAD_Soldier_Detail"))
     slots["order_menu"] = v01_order_menu(crop("ORDER_MENU"), crop("ORDER_MENU_TEXT"), layout)
     # the workshop's button (the scrap, its gear still to draw) and the game menu's wrench
     shop, shop_text = crop("WORKSHOP_BUTTON"), crop("WORKSHOP_TEXT")
-    boxes = [at("WORKSHOP_BUTTON", _ink_box(shop, x0, x1)) for x0, x1 in _boxes_by_columns(shop)]
-    slots["workshop"] = {"scrap": boxes[0], "menu": boxes[1], "num": at("WORKSHOP_TEXT", _ink_box(shop_text, 0, shop_text.width))}
+    menu = crop("SETTINGS_BUTTON")
+    slots["workshop"] = {
+        "scrap": at("WORKSHOP_BUTTON", _ink_box(shop, 0, shop.width)),
+        "menu": at("SETTINGS_BUTTON", _ink_box(menu, 0, menu.width)),
+        "num": at("WORKSHOP_TEXT", _ink_box(shop_text, 0, shop_text.width)),
+    }
     return slots
 
 
@@ -555,12 +587,21 @@ def v01_detail(card):
     return {"w": w, "h": h, "portrait": portrait, "box": box}
 
 
-def v01_cards(sq, at_xy):
-    """The squads' row: 16 cards, each a health bar and a card; the first card cut into a template (its squad colour
-    white, for tinting; its rank pips, role symbol and portrait taken out) and its parts."""
+def squad_pitch(face):
+    """From a squad's block to the next (interface v03): the first and third squads' name buttons, both unselected,
+    are two blocks apart."""
+    img = face["SQUAD_BARS"]
+    names = [r for r in _opaque_runs(img, *_bands(img)[0]) if r[1] - r[0] >= 90]
+    return (names[2][0] - names[0][0]) // 2
+
+
+def v01_cards(sq, at_xy, pitch):
+    """The squads' row: four cards a squad, each a health bar and a card, measured on the first squad's four and
+    repeated a block `pitch` apart; the first card cut into a template (its squad colour white, for tinting; its rank
+    pips, role symbol and portrait taken out) and its parts."""
     ox, oy = at_xy[0], at_xy[1]
     comps = _boxes_by_columns(sq)
-    bars, cards = comps[0::2], comps[1::2]
+    bars, cards = comps[0:8:2], comps[1:8:2]
     px = sq.load()
     bx0, bx1 = bars[0]
     cx0, cx1 = cards[0]
@@ -623,8 +664,8 @@ def v01_cards(sq, at_xy):
                 spx[x, y] = (0, 0, 0, 0)
     sym.save(V01 / "UNIT_SYMBOLS.png")
     return {
-        "bars": [ox + b[0] for b in bars],
-        "cards": [ox + c[0] for c in cards],
+        "bars": [ox + b[0] + s * pitch for s in range(4) for b in bars],
+        "cards": [ox + c[0] + s * pitch for s in range(4) for c in cards],
         "y": oy,
         "card_w": cx1 - cx0,
         "bar_w": bx1 - bx0,
@@ -713,13 +754,113 @@ def v01_order_menu(menu, text, layout):
     }
 
 
+def v03_buttons(face):
+    """Interface v03's buttons (design/interfaccia-v01.md section 6), found by their rows in the layers, each saved as
+    drawn with its shadow; one with a squad's colour also as a body (that colour cleared) and a frame (that colour
+    white, for tinting). Returns their places on the canvas and the squads' block measures."""
+    def element(layer, run, band):
+        img = face[layer]
+        x0, x1 = run
+        y0, y1 = band
+        reg = img.crop((x0, y0, x1 + 3, y1 + 3))
+        bx = reg.getbbox()
+        return img.crop((x0 + bx[0], y0 + bx[1], x0 + bx[2], y0 + bx[3])), [x0 + bx[0], y0 + bx[1], bx[2] - bx[0], bx[3] - bx[1]]
+
+    def save(name, pic):
+        pp = pic.load()
+        squad = [(x, y) for y in range(pic.height) for x in range(pic.width) if pp[x, y][3] and pp[x, y][:3] in (SQUAD_BLUE, SQUAD_PINK)]
+        if squad:
+            body, frame = pic.copy(), Image.new("RGBA", pic.size)
+            bp, fp = body.load(), frame.load()
+            for x, y in squad:
+                bp[x, y] = (0, 0, 0, 0)
+                fp[x, y] = (255, 255, 255, pp[x, y][3])
+            if name.startswith("SQ_NAME"):
+                # the name is the game's: its white ink measured, then cleared to what is under it (the dark fill;
+                # on the chosen squad's button, the squad's colour)
+                ink = _ink_box(pic, 0, pic.width, (255, 255, 255))
+                texts[name] = [ink[0], ink[1]]
+                fill = next(pp[x, y] for y in range(pic.height) for x in range(pic.width) if pp[x, y][3] and pp[x, y][:3] not in (SQUAD_BLUE, SQUAD_PINK, (255, 255, 255)))  if name == "SQ_NAME" else None
+                for y in range(pic.height):
+                    for x in range(pic.width):
+                        if pp[x, y] == (255, 255, 255, 255):
+                            if fill is None:
+                                bp[x, y] = (0, 0, 0, 0)
+                                fp[x, y] = (255, 255, 255, 255)
+                            else:
+                                bp[x, y] = fill
+            body.save(V01 / f"{name}.png")
+            frame.save(V01 / f"{name}_FRAME.png")
+        else:
+            pic.save(V01 / f"{name}.png")
+
+    out, texts = {}, {}
+
+    def take(name, layer, run, band):
+        pic, box = element(layer, run, band)
+        save(name, pic)
+        out[name] = box
+
+    bars = face["SQUAD_BARS"]
+    b0, b1, b2 = _bands(bars)
+    row = _opaque_runs(bars, *b0)
+    pause, block = row[0], row[1:]
+    take("PAUSE_BTN", "SQUAD_BARS", pause, b0)
+    # squad 1: its name and four buttons (state 0); squad 2's name is the chosen squad's
+    take("SQ_NAME", "SQUAD_BARS", block[0], b0)
+    for i, kind in enumerate(("SQ_GAIT", "SQ_ROE", "SQ_FOLLOW", "SQ_MOUNT")):
+        take(f"{kind}_0", "SQUAD_BARS", block[1 + i], b0)
+    take("SQ_NAME_SEL", "SQUAD_BARS", block[5], b0)
+    for band, names in ((b1, ("ALL_SELECT", "ALL_FOLLOW")), (b2, ("ALL_GAIT", "ALL_ROE"))):
+        for run, name in zip(_opaque_runs(bars, *band), names):
+            take(name, "SQUAD_BARS", run, band)
+    # the other states over squad 1's buttons, bottom up
+    st = face["SQUAD_BUTTONS_STATES"]
+    sb = _bands(st)
+    for k, band in enumerate(reversed(sb)):
+        for run in _opaque_runs(st, *band):
+            i = [r[0] for r in block[1:5]].index(run[0])
+            kind = ("SQ_GAIT", "SQ_ROE", "SQ_FOLLOW", "SQ_MOUNT")[i]
+            take(f"{kind}_{k + 1}", "SQUAD_BUTTONS_STATES", run, band)
+    # the tank's and the view's buttons, and their other states
+    fsv = face["FORMATION, SPEED, VIEW"]
+    f0, f1, f2 = _bands(fsv)
+    for run, name in zip(_opaque_runs(fsv, *f0), ("CONES_0", "ROT_CW", "ROT_CCW")):
+        take(name, "FORMATION, SPEED, VIEW", run, f0)
+    systems = _opaque_runs(fsv, *f1)
+    take("SYSTEM", "FORMATION, SPEED, VIEW", systems[0], f1)
+    form, speed = _opaque_runs(fsv, *f2)
+    take("FORM_0", "FORMATION, SPEED, VIEW", form, f2)
+    take("SPEED_0", "FORMATION, SPEED, VIEW", speed, f2)
+    sv = face["FORMATION, SPEED, VIEW - STATES"]
+    s_bands = _bands(sv)
+    take("CONES_1", "FORMATION, SPEED, VIEW - STATES", _opaque_runs(sv, *s_bands[0])[0], s_bands[0])
+    for k, band in enumerate(s_bands[1:]):
+        runs = _opaque_runs(sv, *band)
+        take(f"FORM_{k + 1}", "FORMATION, SPEED, VIEW - STATES", runs[0], band)
+        if len(runs) > 1:
+            take(f"SPEED_{k + 1}", "FORMATION, SPEED, VIEW - STATES", runs[1], band)
+    # the empty place a dragged soldier can go to (half-clear: every pixel counts)
+    es = face["SQUADS_EmptySlot"]
+    bx = es.getbbox()
+    es.crop(bx).save(V01 / "EMPTY_SLOT.png")
+    out["EMPTY_SLOT"] = [bx[0], bx[1], bx[2] - bx[0], bx[3] - bx[1]]
+    blocks = {
+        "pitch": squad_pitch(face),
+        "name_text": texts["SQ_NAME"],
+        "name_text_sel": texts["SQ_NAME_SEL"],
+        "systems": [[r[0], f1[0]] for r in systems],
+    }
+    return out, blocks
+
+
 def import_v01(src):
     """The director's interface v01 (design/interfaccia-v01.md): Interface_2's layers cropped to their drawing, with
     their place on the 1280 x 720 canvas in layout.json; the cursors, the Horde's signs and the role symbols."""
     import json
 
     V01.mkdir(parents=True, exist_ok=True)
-    face = read_frames(src / "Interface_2.aseprite")[0]
+    face = read_frames(src / "Interface_3.aseprite")[0]
     layout = {}
     for name, img in face.items():
         if img is None or name.strip().upper() in V01_SKIP or img.getbbox() is None:
@@ -740,12 +881,18 @@ def import_v01(src):
                         pp[k, j] = (255, 255, 255, 255)
             part.save(V01 / f"{state}_{i}.png")
             layout[f"{state}_{i}"] = [x + x0, y, x1 - x0, h]
+    # the workshop's count is the game's: the drawn one cleared to the button's white
     x, y, w, h = layout["WORKSHOP_BUTTON"]
-    full = face["WORKSHOP_BUTTON"].crop((x, y, x + w, y + h))
-    for i, (x0, x1) in enumerate(_boxes_by_columns(full)):
-        full.crop((x0, 0, x1, h)).save(V01 / f"WORKSHOP_BUTTON_{i}.png")
-        layout[f"WORKSHOP_BUTTON_{i}"] = [x + x0, y, x1 - x0, h]
-    out = {"pieces": layout, "slots": v01_slots(face, layout)}
+    tx, ty, tw, th = layout["WORKSHOP_TEXT"]
+    shop = Image.open(V01 / "WORKSHOP_BUTTON.png")
+    sp = shop.load()
+    for j in range(ty - y, ty - y + th):
+        for i in range(tx - x, tx - x + tw):
+            if sp[i, j][3] == 255:
+                sp[i, j] = (255, 255, 255, 255)
+    shop.save(V01 / "WORKSHOP_BUTTON.png")
+    buttons, blocks = v03_buttons(face)
+    out = {"pieces": layout, "slots": v01_slots(face, layout), "buttons": buttons, "blocks": blocks}
     (V01 / "layout.json").write_text(json.dumps(out, indent=1, sort_keys=True), encoding="utf8")
     cursors = read_frames(src / "Cursors.aseprite")[0]
     for name, img in cursors.items():
