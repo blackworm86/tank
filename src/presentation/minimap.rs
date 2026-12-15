@@ -553,7 +553,7 @@ pub fn draw_minimap_hud(
     draw_minimap_bare(&mut paint, &v, ix, iy, isz, Color::BLACK);
     let [tx, ty, tw, th] = mm.tab;
     paint.solid(tx, ty, tw, th);
-    paint.command(tx, ty, tw, th, "Apri la mappa del settore (M)");
+    paint.command(tx, ty, tw, th, "Mappa del settore (M)");
     if paint.hover(tx, ty, tw, th) && paint.click {
         paint.click = false;
         ui.want_map = true;
@@ -621,9 +621,9 @@ pub fn draw_sector_map(
     // the tab over the map: its own pixels cut from the frame
     let [tx, ty, tw, th] = bm.tab;
     paint.v01_sprite("MAP_EXPANDED", Some(Rect::new(tx - px, ty - py, tx - px + tw, ty - py + th)), tx, ty, tw, th, Color::WHITE);
-    let zoom_hint = if whole > cfg.hud.sector_zoom_min_m * 1.5 { format!(" · rotella: zoom sul carro, {span:.0} m") } else { String::new() };
-    let keys = if campaign.is_some() { "Chiudi la mappa (G: la regione, Esc: il gioco)" } else { "Chiudi la mappa (G o Esc)" };
-    paint.command(px, py, pw, ph, format!("Il gioco è in pausa{zoom_hint}"));
+    let zoom_hint = if whole > cfg.hud.sector_zoom_min_m * 1.5 { format!(". Rotella: zoom sul carro, {span:.0} m") } else { String::new() };
+    let keys = if campaign.is_some() { "Chiudi la mappa (M: la regione, Esc: il gioco)" } else { "Chiudi la mappa (M o Esc)" };
+    paint.command(px, py, pw, ph, format!("Gioco in pausa{zoom_hint}"));
     paint.command(tx, ty, tw, th, keys);
     if paint.hover(tx, ty, tw, th) && paint.click {
         paint.click = false;
