@@ -87,7 +87,24 @@ pub struct MissionRunCfg {
 
 /// The squads' colours, by squad index (design/interfaccia.md, the palette of 2026-12-07): blues, magentas and
 /// violets only, so no squad shares a colour with a state (health green, experience yellow, level orange, harm red).
-pub const SQ_COLORS: [&str; 4] = ["#2e7bff", "#ff3fd0", "#16d9c5", "#a35cff"];
+/// The fourth is a light lilac, not the first violet `#a35cff`: that one and squad 1's blue were one colour to a
+/// player blind to red or green (legibility test of 2026-12-15, ΔE 7; the lilac stays at least 17 from every squad).
+pub const SQ_COLORS: [&str; 4] = ["#2e7bff", "#ff3fd0", "#16d9c5", "#c9a0ff"];
+
+/// The letters on a squad's colour (the chosen squad's name): white as drawn, black on the light colours (squad 3's
+/// cyan, squad 4's lilac) where white would fall under 2.5:1 against them.
+///
+/// ```
+/// use rustline::presentation::hud::{ink_on, SQ_COLORS};
+/// use rustline::presentation::paint::hex;
+/// let inks: Vec<_> = SQ_COLORS.iter().map(|c| ink_on(hex(c)) == bevy::color::Color::WHITE).collect();
+/// assert_eq!(inks, [true, true, false, false], "white on blue and magenta, black on cyan and lilac");
+/// ```
+pub fn ink_on(fill: Color) -> Color {
+    let c = fill.to_linear();
+    let l = 0.2126 * c.red + 0.7152 * c.green + 0.0722 * c.blue;
+    if 1.05 / (l + 0.05) < 2.5 { Color::BLACK } else { Color::WHITE }
+}
 
 /// The FTL-like panel (design/interfaccia.md, the director's prototype of 2026-12-07): its palette, its sizes and
 /// the few pieces it is drawn with. Three families of colour that never cross: the interface (black, white, grey),
@@ -1264,7 +1281,7 @@ pub fn draw_cards_and_log(
                         n
                     }
                 };
-                p.ink_text(name, r.min.x + tx, r.min.y + ty, Color::WHITE, Align::Left);
+                p.ink_text(name, r.min.x + tx, r.min.y + ty, if sel { ink_on(tint) } else { Color::WHITE }, Align::Left);
                 p.solid(r.min.x, r.min.y, r.width(), r.height());
                 let tip = if writing.is_some() { "Scrivi il nome: Invio lo tiene, Esc lo lascia".to_owned() } else { format!("{label}: clic per sceglierla, Maiusc+clic per aggiungerla (F{k}). Doppio clic per rinominarla") };
                 p.command(r.min.x, r.min.y, r.width(), r.height(), tip);
@@ -1554,25 +1571,37 @@ pub fn draw_cards_and_log(
     // The radio (interface v01): at the top, closed the last line, open the last lines that fit; the tab under its
     // right end opens and closes it. The caller in their squad's colour, the message 6 px after the colon, as drawn;
     // a line older than 8 s fades.
+    // Closed, it fades to its tab alone radio_hide_s after the last message (so the empty box does not hide the
+    // field); under the drawing's half-black inside a second half-black, the lines readable over any ground.
     let rv = &super::v01::layout().slots.radio;
     let open = ui.radio_open;
-    p.piece(if open { "RADIO_EXP" } else { "RADIO" }, Color::WHITE);
+    let now = real.elapsed_secs();
+    let shown = if open { 1.0 } else { log.0.last().map_or(0.0, |m| (lay.l.radio_hide_s + 1.0 - (now - m.t)).clamp(0.0, 1.0)) };
+    let name = if open { "RADIO_EXP" } else { "RADIO" };
     let [px0, py0, pw0, ph0] = if open { rv.panel_open } else { rv.panel };
-    p.solid(px0, py0, pw0, ph0);
     let [tx, ty, tw, th] = if open { rv.tab_open } else { rv.tab };
+    if shown > 0.0 {
+        p.fill_rect(px0 + 4.0, py0 + 4.0, pw0 - 8.0, ph0 - 8.0, Color::srgba(0.0, 0.0, 0.0, 0.5 * shown));
+        p.piece(name, Color::srgba(1.0, 1.0, 1.0, shown));
+        p.solid(px0, py0, pw0, ph0);
+    }
+    if shown < 1.0
+        && let Some(&[x0, y0, _, _]) = super::v01::layout().pieces.get(name)
+    {
+        p.v01_sprite(name, Some(Rect::new(tx - x0, ty - y0, tx - x0 + tw, ty - y0 + th)), tx, ty, tw, th, Color::srgba(1.0, 1.0, 1.0, 1.0 - shown));
+    }
     p.solid(tx, ty, tw, th);
     p.command(tx, ty, tw, th, if open { "Chiudi la radio (R)" } else { "Radio: le ultime comunicazioni (R)" });
     if p.hover(tx, ty, tw, th) && p.click {
         p.click = false;
         ui.radio_open = !open;
     }
-    let now = real.elapsed_secs();
     let fit = rv.lines(open);
     let right = px0 + pw0 - (rv.text_x - px0);
     let msgs: Vec<_> = log.0.iter().collect();
     let msgs = &msgs[msgs.len().saturating_sub(fit)..];
     for (i, m) in msgs.iter().enumerate() {
-        let a = if now - m.t < 8.0 { 1.0 } else { 0.55 };
+        let a = if now - m.t < 8.0 { 1.0 } else { 0.55 } * shown;
         let top = rv.line_top + i as f32 * rv.line_step;
         let mut x = rv.text_x;
         if !m.who.is_empty() {

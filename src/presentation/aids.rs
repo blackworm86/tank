@@ -895,8 +895,10 @@ pub fn draw_radio_aids(vt: Res<Time<Virtual>>, radio: Res<RadioHold>, screen: Op
     let p = &mut *paint;
     if radio.go.is_some() && orders_on(&vt) {
         let (x, y) = (p.mouse.x, p.mouse.y);
-        p.rrect(x + 14.0, y + 12.0, 96.0, 20.0, 4.0, Some(rgba(46, 44, 40, 0.94)), Some(hex("#c8c2b4")));
-        p.text("PIANIFICA · Ctrl", x + 62.0, y + 22.0, 11.0, hex("#e0dace"), Align::Center);
+        let lab = "PIANIFICA · Ctrl";
+        let w = Paint::measure_px(lab, LABEL_PX) + 16.0;
+        p.rrect(x + 14.0, y + 12.0, w, 26.0, 4.0, Some(rgba(46, 44, 40, 0.94)), Some(hex("#c8c2b4")));
+        p.text_px(lab, x + 22.0, y + 25.0, LABEL_PX, hex("#e0dace"), Align::Left);
     }
 }
 
@@ -1426,10 +1428,10 @@ pub fn draw_order_aids(
             {
                 shield(p, d.x, d.y, 2, 1.0, 0.95);
             }
-            let w = Paint::measure(&lab, 12.0, true) + 16.0;
+            let w = Paint::measure_px(&lab, LABEL_PX) + 16.0;
             let col = if b.ruined { hex("#e05a4a") } else { hex("#7fe35a") };
-            p.rrect(mx + 16.0, my - 30.0, w, 20.0, 4.0, Some(rgba(10, 14, 12, 0.85)), Some(col));
-            p.text_b(lab, mx + 24.0, my - 20.0, 12.0, if b.ruined { hex("#f0a090") } else { hex("#b9f59a") }, Align::Left);
+            p.rrect(mx + 16.0, my - 34.0, w, 26.0, 4.0, Some(rgba(10, 14, 12, 0.92)), Some(col));
+            p.text_px(lab, mx + 24.0, my - 21.0, LABEL_PX, if b.ruined { hex("#f0a090") } else { hex("#b9f59a") }, Align::Left);
         }
         return;
     }
@@ -1492,17 +1494,21 @@ pub fn draw_order_aids(
             _ => "Allo scoperto",
         };
         let lab = if threat.is_some() { base.to_owned() } else { format!("{base} (da qualche lato)") };
-        let w = Paint::measure(&lab, 12.0, true) + 36.0;
-        p.rrect(mx + 16.0, my - 32.0, w, 24.0, 4.0, Some(rgba(10, 14, 12, 0.88)), Some(cover_col(q)));
-        shield(p, mx + 29.0, my - 20.0, q, 1.0, 1.0);
+        let w = Paint::measure_px(&lab, LABEL_PX) + 36.0;
+        p.rrect(mx + 16.0, my - 34.0, w, 26.0, 4.0, Some(rgba(10, 14, 12, 0.92)), Some(cover_col(q)));
+        shield(p, mx + 29.0, my - 21.0, q, 1.0, 1.0);
         let ink = match q {
             2 => hex("#b9f59a"),
             1 => hex("#f7e39a"),
             _ => hex("#ffb0a0"),
         };
-        p.text_b(lab, mx + 42.0, my - 20.0, 12.0, ink, Align::Left);
+        p.text_px(lab, mx + 42.0, my - 21.0, LABEL_PX, ink, Align::Left);
     }
 }
+
+/// The labels by the mouse pointer (the cover under it, a house to go into, the plan): the interface's pixel letters,
+/// as large as the tooltips' (the legibility test of 2026-12-15 found the old 11-12 px smooth letters too small).
+const LABEL_PX: f32 = 14.0;
 
 /// A cover pip stands this far over the ground, metres (js coverPip `hAt + 0.3`).
 const PIP_UP_M: f32 = 0.3;

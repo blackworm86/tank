@@ -56,7 +56,7 @@ Riquadri dei livelli in pixel (x0, y0, x1, y1), come nel file.
 
 ### Le squadre (in basso)
 
-- Quattro squadre, chiamate **A, B, C, D**, nei colori `#2e7bff`, `#ff3fd0`, `#16d9c5`, `#a35cff`. Il giocatore le
+- Quattro squadre, chiamate **A, B, C, D**, nei colori `#2e7bff`, `#ff3fd0`, `#16d9c5`, `#a35cff` (dal 15 dicembre la quarta è il lilla `#c9a0ff`: il viola, per chi non distingue rosso e verde, era uguale al blu della prima). Il giocatore le
   **rinomina con un doppio clic sul nome**; i nomi sopra le squadre li aggiunge il direttore.
 - Ogni scheda: simbolo del ruolo, grado, ritratto, barra della salute.
   - **Grado**: pallini gialli, da nessuno (livello 0) a tre (livello 3).
