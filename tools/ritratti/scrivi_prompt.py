@@ -2,7 +2,7 @@
 
     python tools/ritratti/scrivi_prompt.py
 
-Writes design/ritratti/prompt-procedura.md, the reading copy of the director's 45-step procedure (`procedure_steps()`,
+Writes design/ritratti/prompt-procedura.md, the reading copy of the director's 51-step procedure (`procedure_steps()`,
 the Studio's ritpassi/rNN). tools/asset-pipeline/studio/seed.py imports `studio_docs()` and `studio_templates()` from
 here to put the same templates and cards in the Studio's group "Ritratti", so a change made here reaches both.
 """
@@ -17,8 +17,9 @@ WOMAN = ("She must read clearly as a woman even with a shaved head and later und
 MAN = "He must read clearly as a man: a heavier brow, a stronger jaw and chin, thicker eyebrows, a visible Adam's apple."
 
 # beards and moustaches are part of a head (the director, 2026-12-16): about half of the men are born with one, so it
-# follows the expression; the old group C of beards is gone
-BEARD = {
+# the beards Gemini drew on the first heads (approved procedure of 2026-12-16), to be shaved off by the redo of phase A;
+# since the director's «Barbe separate» every head is bald and clean-shaven and beards are BEARDS
+V1_BEARD = {
     'M03': 'a full grey beard, short and thick, with a moustache',
     'M06': 'long thick sideburns joined to a short black beard along the jaw',
     'M07': 'a long full beard and moustache, black streaked with grey, reaching the collar',
@@ -26,6 +27,18 @@ BEARD = {
     'M09': 'an unkempt stubble of a few days on the jaw, the chin and above the lip',
     'M10': 'a neat black goatee: a moustache joined to a small beard on the chin',
 }
+
+# the beards (phase E, «Barbe separate», 2026-12-16): (code, Italian name, what to draw). Each on a face sheet of the
+# eight expressions on the medium mannequin, medium brown; the game recolours it like the hair and shows the cell of
+# the current expression
+BEARDS = [
+ ("C1", "barba piena", "a full beard, short and thick, with a moustache, covering the jaw, the chin and the cheeks up to the cheekbones"),
+ ("C2", "basette con barba corta", "long thick sideburns joined to a short beard along the jaw and the chin, with no moustache"),
+ ("C3", "barba lunga", "a long full beard and moustache, hanging below the chin down to the collar"),
+ ("C4", "baffi", "a thick moustache above the upper lip, its ends reaching the corners of the mouth, and no beard"),
+ ("C5", "barba incolta", "an unkempt stubble of a few days on the jaw, the chin and above the upper lip, drawn as scattered darker pixels on the skin"),
+ ("C6", "pizzetto", "a neat goatee: a moustache joined to a small beard on the chin, the cheeks shaved"),
+]
 
 # (code, sex it, age it, build it, origin it, physiognomy it, english description)
 H = [
@@ -148,7 +161,7 @@ Image 2 is the FRAMING guide: a grey mannequin on magenta, 40 x 71 pixels drawn 
 
 The person: {SUBJECT}
 
-Same for every portrait: front view, looking straight at the viewer, neutral expression, mouth closed, eyes open. Hair buzzed very short (2-3 mm), so the shape of the skull is visible. Men are clean-shaven unless the description gives them a beard or a moustache, drawn in its natural colour. No glasses, no hat, no helmet, no jewellery, no scars, no tattoos, no make-up. Plain olive-drab military shirt with an open collar, like image 1. Light from the upper left. Strong contrast like image 1: a dark brown outline around the head, the ears, the jaw and the neck, deep shadows under the eyebrows, under the nose, under the lower lip and under the chin, dark well-defined eyebrows and eyes.
+Same for every portrait: front view, looking straight at the viewer, neutral expression, mouth closed, eyes open. The head is shaved completely bald: smooth bare skin over the whole skull, the temples and the nape, lit and shaded like the forehead, with no hair and no shadow of stubble, so the shape of the skull is visible; hair is added later. The eyebrows stay. Every face is clean-shaven: no beard, no moustache, no stubble; beards are added later. No glasses, no hat, no helmet, no jewellery, no scars, no tattoos, no make-up. Plain olive-drab military shirt with an open collar, like image 1. Light from the upper left. Strong contrast like image 1: a dark brown outline around the head, the ears, the jaw and the neck, deep shadows under the eyebrows, under the nose, under the lower lip and under the chin, dark well-defined eyebrows and eyes.
 
 Style rules: true pixel art on a 40 x 71 grid, every pixel a perfectly square block aligned to the grid, the same pixel density as image 1, hard edges, no anti-aliasing, no blur, no smooth gradients, no noise, at most 32 colours. Background: one flat magenta #FF00FF everywhere outside the figure, with no shadow, no vignette, no border, no text and no watermark. Vertical 9:16 image."""
 
@@ -189,7 +202,7 @@ Image 2 is the sheet to fill: 4 cells in 2 rows of 2, each framed in black on a 
 The people, all clearly different individuals:
 {SUBJECT}
 
-Same for all: front view, looking straight at the viewer, neutral expression, mouth closed, eyes open. Hair buzzed very short (2-3 mm), so the shape of the skull is visible. Men are clean-shaven unless their description gives them a beard or a moustache, drawn in its natural colour. No glasses, no hat, no helmet, no jewellery, no scars, no tattoos, no make-up. Plain olive-drab military shirt with an open collar, like image 1. Light from the upper left. Strong contrast like image 1: a dark brown outline around the head, the ears, the jaw and the neck, deep shadows under the eyebrows, under the nose, under the lower lip and under the chin, dark well-defined eyebrows and eyes.
+Same for all: front view, looking straight at the viewer, neutral expression, mouth closed, eyes open. Every head is shaved completely bald: smooth bare skin over the whole skull, the temples and the nape, lit and shaded like the forehead, with no hair and no shadow of stubble, so the shape of the skull is visible; hair is added later. The eyebrows stay. Every face is clean-shaven: no beard, no moustache, no stubble; beards are added later. No glasses, no hat, no helmet, no jewellery, no scars, no tattoos, no make-up. Plain olive-drab military shirt with an open collar, like image 1. Light from the upper left. Strong contrast like image 1: a dark brown outline around the head, the ears, the jaw and the neck, deep shadows under the eyebrows, under the nose, under the lower lip and under the chin, dark well-defined eyebrows and eyes.
 
 Keep the sheet itself unchanged: the same 4 cells in the same places and sizes, the black frames, the light grey background, and one flat magenta #FF00FF everywhere inside the cells outside the figures. No numbers, labels, text or watermark.
 
@@ -217,24 +230,47 @@ Leave every other pixel of image 2 exactly as it is: the grey faces, their dark 
 
 Style rules: true pixel art on the same grid, every pixel a perfectly square 8 x 8 block aligned to the grid, hard edges, no anti-aliasing, no blur, no smooth gradients, no noise, a dark outline like image 1, at most 16 colours for each thing. Landscape 16:9 image, the same size as image 2."""
 
+# the redo of phase A («Barbe separate», 2026-12-16): the director's first heads, shaved and with their beards removed
+TPL_SHAVE_SHEET = """Edit the attached image. It is a sheet of 4 pixel-art portraits of soldiers in 2 rows of 2, each framed in black on a light grey background, numbered left to right: top row 1, 2; bottom row 3, 4. Each portrait is 40 x 71 pixels drawn as 8 x 8 blocks, on flat magenta.
+
+Shave every head completely bald: remove all the hair from the top of the skull, the temples, the sides and the nape, and paint the whole skull in bare skin of the same colour as the forehead, with the same light from the upper left, the same shading and the same dark outline. The outline of the skull keeps exactly its present shape and size: do not make the head smaller, taller or narrower. No shadow of stubble on the skull. Keep the eyebrows.
+
+Every face must be clean-shaven: no beard, no moustache, no stubble. Cell by cell:
+{SUBJECT}
+
+Keep everything else exactly as it is: the same people and identities, the eyes, the eyebrows, the nose, the mouth, the ears, the wrinkles, the skin colours, the neck, the shirt, the lighting, the position and the size of every portrait. Keep the sheet itself unchanged: the same 4 cells in the same places and sizes, the black frames, the light grey background and the flat magenta #FF00FF inside the cells. No numbers, labels, text or watermark.
+
+Style rules: true pixel art on the same grid, every pixel a perfectly square 8 x 8 block aligned to the grid, hard edges, no anti-aliasing, no blur, no smooth gradients, no noise, the same palette as the attached image. Vertical 9:16 image, the same size as the attached one."""
+
+# the beards (phase E): one beard on the eight expressions of the medium mannequin face
+TPL_SHEET_BEARDS = """Edit image 2, and use image 1 only as the style reference: its pixel-art style, its shading, its dark outlines and its palette.
+
+Image 2 is a sheet of 8 cells in 2 rows of 4, each framed in black on a light grey background, numbered left to right: top row 1, 2, 3, 4; bottom row 5, 6, 7, 8. Every cell holds the same grey mannequin face on magenta, 32 x 42 pixels drawn as 8 x 8 blocks, with dark marks for the eyes, the nose and the mouth. The mouth mark is different in each cell, because each cell is one facial expression: cells 1 to 4 the mouth closed (neutral, looking left, looking right, eyes closed), cell 5 a grimace of pain with clenched teeth, cell 6 a shout with the mouth wide open, cell 7 a grin raised on one side, cell 8 fear with the mouth slightly open.
+
+Draw the same beard on all 8 faces: {SUBJECT}
+
+The beard follows the mouth of its own cell: it frames the dark mouth mark and never covers it, it opens around an open mouth, and in cell 6 the lower beard drops 1-2 pixels with the open jaw. The beard is the same in every cell otherwise: the same shape, length, thickness and colour. It is medium brown, because the game recolours it, with darker strands and a dark outline like image 1.
+
+Leave every other pixel of image 2 exactly as it is: the grey faces, their dark marks for the eyes, the nose and the mouth, the magenta inside the cells, the black frames and the light grey background must not change at all, not even their colour. Do not add skin, hair on the head, shadows on the faces, numbers, labels or text.
+
+Style rules: true pixel art on the same grid, every pixel a perfectly square 8 x 8 block aligned to the grid, hard edges, no anti-aliasing, no blur, no smooth gradients, no noise, a dark outline like image 1, at most 16 colours. Landscape 16:9 image, the same size as image 2."""
+
 TEMPLATES = {
- 'rtesta': {'name': 'Ritratto: testa base', 'v': 1, 'attach': "Due immagini, in quest'ordine: il ritratto di prova (stile) e il manichino del cranio di questa testa, tutte e due qui sotto (tieni premuto per salvarle). Chat nuova per ogni testa. Carica il PNG scaricato da Gemini, non uno screenshot.", 'text': TPL_HEAD},
+ 'rtesta': {'name': 'Ritratto: testa base', 'v': 2, 'attach': "Due immagini, in quest'ordine: il ritratto di prova (stile) e il manichino del cranio di questa testa, tutte e due qui sotto (tieni premuto per salvarle). Chat nuova per ogni testa. Carica il PNG scaricato da Gemini, non uno screenshot.", 'text': TPL_HEAD},
  'rpezzo': {'name': 'Ritratto: pezzo sul manichino', 'v': 1, 'attach': "Due immagini, in quest'ordine: il ritratto di prova (stile) e il manichino. Per i pezzi a tre crani lo stesso prompt tre volte, cambiando solo il manichino, e ogni immagine si carica nel riquadro del suo cranio.", 'text': TPL_PIECE},
  'rfoglio-espr': {'name': 'Ritratto: foglio delle espressioni', 'v': 1, 'attach': "Una sola immagine: il foglio con il viso di questa testa ripetuto 8 volte.", 'text': TPL_SHEET_FACES},
- 'rteste4': {'name': 'Ritratto: foglio di quattro teste', 'v': 1, 'attach': "Due immagini, in quest'ordine: il ritratto di prova (stile) e il foglio delle quattro teste.", 'text': TPL_SHEET_HEADS},
+ 'rteste4': {'name': 'Ritratto: foglio di quattro teste', 'v': 2, 'attach': "Due immagini, in quest'ordine: il ritratto di prova (stile) e il foglio delle quattro teste.", 'text': TPL_SHEET_HEADS},
  'rpezzi4': {'name': 'Ritratto: foglio di quattro pezzi sulla testa', 'v': 1, 'attach': "Due immagini, in quest'ordine: il ritratto di prova (stile) e il foglio dei quattro manichini.", 'text': TPL_SHEET_PIECES},
+ 'rrasa4': {'name': 'Ritratto: quattro teste da rasare', 'v': 1, 'attach': "Una sola immagine: la prima versione di questo foglio, quella che hai già fatto.", 'text': TPL_SHAVE_SHEET},
+ 'rbarba8': {'name': 'Ritratto: foglio di una barba sulle otto espressioni', 'v': 1, 'attach': "Due immagini, in quest'ordine: il ritratto di prova (stile) e il foglio degli otto visi.", 'text': TPL_SHEET_BEARDS},
  'rfoglio-segni': {'name': 'Ritratto: foglio di occhiali, segni e ferite', 'v': 1, 'attach': "Due immagini, in quest'ordine: il ritratto di prova (stile) e il foglio dei visi.", 'text': TPL_SHEET_MARKS},
  'respr': {'name': 'Ritratto: espressione', 'v': 1, 'attach': "Una sola immagine: la testa scelta di questa scheda (riquadro Neutra), scaricata dalla scheda stessa. Ogni espressione si carica nel suo riquadro.", 'text': TPL_FACE},
 }
 
 
 def head_subject(h):
-    """A head's SUBJECT: its description, its beard (BEARD) or a clean-shaven face for a man, and the line that makes
-    its sex read."""
-    if h[0][0] == 'F':
-        return h[6] + '. ' + WOMAN
-    beard = BEARD.get(h[0])
-    return h[6] + ('. He has ' + beard + '. ' if beard else '. Clean-shaven. ') + MAN
+    """A head's SUBJECT: its description and the line that makes its sex read (every head is bald and clean-shaven)."""
+    return h[6] + '. ' + (WOMAN if h[0][0] == 'F' else MAN)
 
 
 def piece_subject(piece, fit):
@@ -260,9 +296,10 @@ def write_markdown():
            "Copia di consultazione: i prompt si usano dallo **Studio asset**, vista «Ritratti · procedura», un passo alla ",
            "volta. Fonte: `tools/ritratti/scrivi_prompt.py`; fogli da allegare in `riferimento/foglio-*.png` ",
            "(`tools/ritratti/fogli.py`). Progetto: [../ritratti.md](../ritratti.md).\n\n",
-           "| Codice | Sesso | Età | Corporatura e cranio | Origine | Fisionomia | Barba |\n|---|---|---|---|---|---|---|\n"]
+           "Le teste sono tutte rasate e senza barba: capelli (fase D) e barbe (fase E) si aggiungono sopra.\n\n",
+           "| Codice | Sesso | Età | Corporatura e cranio | Origine | Fisionomia |\n|---|---|---|---|---|---|\n"]
     for c, sx, a, b, o, f, _ in H:
-        out.append(f"| {c} | {sx} | {a} | {b}, {SKULL[b]} | {o} | {f} | {'sì' if c in BEARD else ''} |\n")
+        out.append(f"| {c} | {sx} | {a} | {b}, {SKULL[b]} | {o} | {f} |\n")
     tpls = studio_templates('')
     for n, st in enumerate(procedure_steps().values(), 1):
         t = tpls[st['tpl']]
@@ -331,24 +368,29 @@ def studio_templates(today):
 
 
 # ------------------------------------------------------------------------------------------------ the procedure
-# The director's view of the work (approved 2026-12-16): 45 Gemini pictures in a fixed order, shown one at a time by
+# The director's view of the work (approved 2026-12-16, beards made separate the same day): 51 Gemini pictures in a fixed order, shown one at a time by
 # the Studio's «Ritratti · procedura» (documents ritpassi/rNN). Two kinds of sheet (tools/ritratti/fogli.py):
 # «ritratto intero», four 40 x 71 portraits 2 x 2, for the heads and everything on the head; «solo viso», eight faces,
 # for what changes only on the face, pasted by the game on the whole head.
 SKULLS = ['stretto', 'medio', 'largo']
-PHASES = {'A': 'Teste', 'B': 'Espressioni', 'C': 'Copricapi', 'D': 'Capelli', 'E': 'Viso'}
+PHASES = {'A': 'Teste', 'B': 'Espressioni', 'C': 'Copricapi', 'D': 'Capelli', 'E': 'Barbe', 'F': 'Viso'}
 # the face sheets of group D, E and G, cell by cell
 MARKS = {"segni1": ["D1", "D2", "D3", "D4", "D5", "E1", "E2", "E3"],
          "segni2": ["E4", "E5", "E6", "E7", "G1", "G2", "G3", "G4"]}
 # heads already drawn and kept: F01, whose expressions are made (design/ritratti/gemini/foglio-F01-prova1.png)
 KEPT = {'F01'}
 F01_SHEET = '20bfe16f2384f9ec6c6079b2b29b8f77'  # the director's F01 expression sheet in the Studio
+# the director's first version of each head sheet (2026-12-16), with hair and some beards: phase A is redone by
+# shaving these (template rrasa4), so the people stay the same; design/ritratti/gemini/foglio-<name>-v1.png
+A_FIRST = {'teste-stretto-1': '4c1f82291f05f3ac56ff861b359adc2a', 'teste-stretto-2': '2a58de89bc17c81f905606303a034635',
+           'teste-medio-1': '89fe15246c649fabfe57229670d42eb6', 'teste-medio-2': '33f810f31531f7c6c34541f07d4815c5',
+           'teste-largo-1': '1c95eb3d1531b336268148b57a1065d0', 'teste-largo-2': '6e04591baa1f959debc7996859e64312'}
 
 
 def sheet_plan():
-    """The 45 sheets in order: {'name', 'phase', 'kind' ('ritratti' or 'facce'), 'cells'}. A cell is ('testa', code,
-    skull), ('pezzo', code, skull), ('espr', head, expression or None for the neutral face), ('segno', code), or None
-    for a cell left as it is."""
+    """The 51 sheets in order: {'name', 'phase', 'kind' ('ritratti' or 'facce'), 'cells'}. A cell is ('testa', code,
+    skull), ('pezzo', code, skull), ('espr', head, expression or None for the neutral face), ('barba', code, expression
+    or None), ('segno', code), or None for a cell left as it is."""
     plan = []
     for sk in SKULLS:  # A: two sheets a skull, two women and two men each
         f = [h[0] for h in H if SKULL[h[3]] == sk and h[0][0] == 'F']
@@ -366,8 +408,11 @@ def sheet_plan():
             chunk = cells[n:n + 4]
             plan.append({'name': f'{PHASES[phase].lower()}-{n // 4 + 1}', 'phase': phase, 'kind': 'ritratti',
                          'cells': chunk + [None] * (4 - len(chunk))})
-    for name, codes in MARKS.items():  # E: the face pieces, eight a sheet on the medium face
-        plan.append({'name': name, 'phase': 'E', 'kind': 'facce', 'cells': [('segno', c) for c in codes]})
+    for b in BEARDS:  # E: one beard a sheet, on the eight expressions of the medium face
+        plan.append({'name': 'barba-' + b[0], 'phase': 'E', 'kind': 'facce',
+                     'cells': [('barba', b[0], None)] + [('barba', b[0], e[0]) for e in EXPRESSIONS]})
+    for name, codes in MARKS.items():  # F: the face pieces, eight a sheet on the medium face
+        plan.append({'name': name, 'phase': 'F', 'kind': 'facce', 'cells': [('segno', c) for c in codes]})
     return plan
 
 
@@ -398,7 +443,15 @@ def procedure_steps(assets=None):
         seen[ph] += 1
         sheet = {'asset': a.get('foglio-' + sh['name']), 'label': 'foglio da modificare', 'file': f"foglio-{sh['name']}.png"}
         d = {'phase': ph, 'phaseName': PHASES[ph], 'key': sh['name'], 'ready': True, 'done': False, 'result': None}
-        if ph == 'A':
+        if ph == 'A' and sh['name'] in A_FIRST:
+            lines = []
+            for i, (_, c, _) in enumerate(cells, 1):
+                beard = V1_BEARD.get(c)
+                lines.append(f"Cell {i}: shave the head bald" + (f"; remove all his facial hair (now {beard}) and draw the upper lip, the mouth, the chin, the cheeks and the jaw in clean skin, keeping the same person" if beard else '; the face is already clean-shaven') + '.')
+            d.update(title=f"Teste rasate ({seen[ph]} di {count[ph]}): " + '; '.join(plain(heads[c]) for _, c, _ in cells),
+                     tpl='rrasa4', subject='\n'.join(lines),
+                     attach=[{'asset': A_FIRST[sh['name']], 'label': 'foglio da modificare (la tua prima versione)', 'file': f"foglio-{sh['name']}-v1.png"}])
+        elif ph == 'A':
             lines = [f"Cell {i}: this person is already drawn: leave the cell exactly as it is." if c in KEPT
                      else f"Cell {i}: {head_subject(heads[c])}" for i, (_, c, _) in enumerate(cells, 1)]
             d.update(title=f"Teste ({seen[ph]} di {count[ph]}): " + '; '.join(plain(heads[c]) + (' (già fatta)' if c in KEPT else '') for _, c, _ in cells),
@@ -424,6 +477,10 @@ def procedure_steps(assets=None):
                 lines.append("All the hair is medium brown: the game recolours it.")
             d.update(title=f"{PHASES[ph]} ({seen[ph]} di {count[ph]}): " + ', '.join(names), tpl='rpezzi4',
                      subject='\n'.join(lines), attach=[stile, sheet])
+        elif ph == 'E':
+            b = next(x for x in BEARDS if x[0] == cells[0][1])
+            d.update(title=f"Barbe ({seen[ph]} di {count[ph]}): {b[1]}", tpl='rbarba8', subject=b[2] + '.',
+                     attach=[stile, dict(sheet, label='foglio degli otto visi')])
         else:
             codes = [c[1] for c in cells]
             d.update(title=f"Viso ({seen[ph]} di {count[ph]}): " + ', '.join(allp[c][0] for c in codes), tpl='rfoglio-segni',

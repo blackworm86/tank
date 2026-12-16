@@ -1,17 +1,18 @@
-"""Sprite sheets for the Gemini portraits (design/ritratti.md § 9): the 45 sheets of the director's procedure.
+"""Sprite sheets for the Gemini portraits (design/ritratti.md § 9): the 51 sheets of the director's procedure.
 
     python tools/ritratti/fogli.py modelli [sheet names]
     python tools/ritratti/fogli.py taglia <sheet name> <picture from Gemini>
 
 The sheets and their cells are `scrivi_prompt.sheet_plan()`; each has a name (teste-stretto-1, espr-F02, copricapi-1,
-capelli-3, segni1, ...). Two layouts, each cell framed by a 4 px black line on light grey:
+capelli-3, barba-C1, segni1, ...). Two layouts, each cell framed by a 4 px black line on light grey:
 
 - `ritratti` («ritratto intero»): four portraits of 40 x 71, 2 x 2, in Gemini's vertical 9:16 (756 x 1344), 8 px a
   portrait pixel: the heads (each cell the mannequin of its skull, or a head already drawn) and the pieces on the
   head (each cell the mannequin of the piece's skull);
 - `facce` («solo viso»): eight faces of 32 x 42 (the portrait's columns 4-35, rows 16-57), 4 x 2, in 16:9
   (1344 x 756), 8 px a pixel: a head's expressions (its neutral face eight times; cell 1 stays neutral) and the face
-  pieces (the medium mannequin's face eight times). The game pastes a face on the whole head.
+  pieces (the medium mannequin's face eight times) and the beards (the medium mannequin's face with the mouth of
+  each of the eight expressions marked, MOUTHS). The game pastes a face on the whole head.
 
 `modelli` writes the sheets to attach, design/ritratti/riferimento/foglio-<name>.png (an expression sheet only once
 its head is cleaned, design/ritratti/puliti/<head>.png). `taglia` reads the picture Gemini returned: finds each cell
@@ -19,6 +20,7 @@ where the grey gutter stops (Gemini drifts and rescales a little), reads its blo
 - heads: design/ritratti/puliti/<code>.png (40 x 71) and <code>-card.png (rows 12-55, the squad card's 40 x 44);
 - pieces: design/ritratti/pezzi/<code>-<skull>.png, what differs from the mannequin;
 - expressions: design/ritratti/espressioni/<head>-<expression>.png, what differs from the head;
+- beards: design/ritratti/pezzi/<code>-<expression>.png (neutra for cell 1), what differs from its cell's face;
 - face pieces: design/ritratti/pezzi/<code>.png, what differs from the medium mannequin;
 and a check picture beside the picture (<picture>-celle.png) with the found cells outlined.
 
@@ -70,6 +72,31 @@ def mannequin(skull):
     return Image.open(REF / f"manichino-{skull}.png").convert("RGB")
 
 
+# the mouth of each expression on the mannequin's face, as (row, first column, last column) runs of the dark mark in
+# the 40 x 71 portrait grid; the mannequin's own mark is the neutral mouth, row 45, columns 16-23
+MARK = (36, 36, 36)
+MOUTHS = {
+    None: [(45, 16, 23)],
+    "sx": [(45, 16, 23)], "dx": [(45, 16, 23)], "chiusi": [(45, 16, 23)],
+    "dolore": [(44, 15, 24), (45, 15, 24), (46, 15, 23), (47, 15, 15)],  # clenched and bared, the left corner down
+    "urlo": [(44, 17, 22), (45, 15, 24), (46, 15, 24), (47, 15, 24), (48, 15, 24), (49, 16, 23), (50, 17, 22)],
+    "ghigno": [(44, 24, 25), (45, 15, 24), (46, 17, 23)],  # wide, the right corner raised
+    "paura": [(45, 17, 22), (46, 17, 22), (47, 18, 21)],  # slightly open
+}
+
+
+def mouth_face(expr):
+    """The medium mannequin's face (FACE crop) with the mouth of expression `expr` (None for the neutral one)."""
+    man = mannequin("medio")
+    skin = man.getpixel((20, 44))
+    for x in range(16, 24):
+        man.putpixel((x, 45), skin)
+    for y, a, b in MOUTHS[expr]:
+        for x in range(a, b + 1):
+            man.putpixel((x, y), MARK)
+    return man.crop(FACE)
+
+
 def template(kind, pictures):
     """A sheet: each grid-size picture in its cell, scaled up, framed."""
     cells, _, _, s = layout(kind)
@@ -98,6 +125,8 @@ def pictures(sh):
             out.append(on_magenta(Image.open(RIT / "puliti" / f"{c[1]}.png")) if c[1] in sp.KEPT else mannequin(c[2]))
         elif c[0] == "pezzo":
             out.append(mannequin(c[2]))
+        elif c[0] == "barba":
+            out.append(mouth_face(c[2]))
         elif c[0] == "espr":
             head = RIT / "puliti" / f"{c[1]}.png"
             if not head.exists():
@@ -197,7 +226,7 @@ def taglia(name, path, threshold=48.0, colors=24):
     for c, pic in zip(sh["cells"], cells):
         if c is None:
             continue
-        if c[0] == "testa" and c[1] not in sp.KEPT:
+        if c[0] == "testa":
             d = pulisci.quantize(pic, colors)
             d.save(RIT / "puliti" / f"{c[1]}.png")
             d.crop((0, pulisci.CARD_TOP, pulisci.CARD_W, pulisci.CARD_TOP + pulisci.CARD_H)).save(RIT / "puliti" / f"{c[1]}-card.png")
@@ -211,6 +240,11 @@ def taglia(name, path, threshold=48.0, colors=24):
             head = Image.open(RIT / "puliti" / f"{c[1]}.png").convert("RGBA")
             pulisci.quantize(diff(full(pic), head, threshold), colors).save(RIT / "espressioni" / f"{c[1]}-{c[2]}.png")
             wrote.append(f"{c[1]}-{c[2]}")
+        elif c[0] == "barba":
+            (RIT / "pezzi").mkdir(exist_ok=True)
+            base = full(mouth_face(c[2]).convert("RGBA"))
+            pulisci.quantize(diff(full(pic), base, threshold), 16).save(RIT / "pezzi" / f"{c[1]}-{c[2] or 'neutra'}.png")
+            wrote.append(f"{c[1]}-{c[2] or 'neutra'}")
         elif c[0] == "segno":
             (RIT / "pezzi").mkdir(exist_ok=True)
             man = full(mannequin("medio").convert("RGBA").crop(FACE))
