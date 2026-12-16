@@ -304,7 +304,14 @@ impl Paint {
         self.rot_rect((x0 + x1) / 2.0, (y0 + y1) / 2.0, len, lw, d.y.atan2(d.x), col);
     }
 
-    /// A dashed line (`setLineDash([on, off])`).
+    /// The canvas with `margin` logical pixels round it: what lies outside is never drawn, so a line or a dash
+    /// pattern is cut to it first ([`clip_segment`]).
+    pub fn canvas(&self, margin: f32) -> Rect {
+        Rect::new(-margin, -margin, self.w + margin, self.h + margin)
+    }
+
+    /// A dashed line (`setLineDash([on, off])`), its dashes only where it crosses the canvas: a point projected far
+    /// off the screen would otherwise make one dash every few pixels of its whole length.
     #[allow(clippy::too_many_arguments)]
     pub fn dashed(&mut self, x0: f32, y0: f32, x1: f32, y1: f32, col: Color, lw: f32, on: f32, off: f32) {
         let a = Vec2::new(x0, y0);
@@ -313,8 +320,11 @@ impl Paint {
         if len < 0.01 {
             return;
         }
-        let u = d / len;
-        let mut t = 0.0;
+        let Some((t0, t1)) = clip_segment(a, Vec2::new(x1, y1), self.canvas(CANVAS_MARGIN)) else { return };
+        let (len, period) = (t1 * len, (on + off).max(0.1));
+        let u = d / d.length();
+        // from the first whole period at or before where the line enters the canvas, so the pattern stays put
+        let mut t = ((t0 * d.length()) / period).floor() * period;
         while t < len {
             let e = (t + on).min(len);
             self.line(a.x + u.x * t, a.y + u.y * t, a.x + u.x * e, a.y + u.y * e, col, lw);
@@ -759,6 +769,43 @@ pub mod hc {
     pub const GOLD: Color = Color::srgb(1.0, 211.0 / 255.0, 106.0 / 255.0);
 }
 
+/// Logical pixels round the canvas that cut lines still reach, so a thick line's end stays off screen.
+pub const CANVAS_MARGIN: f32 = 64.0;
+
+/// The part of the segment `a`-`b` inside `bounds`, as its share along the segment (0 at `a`, 1 at `b`), or `None`
+/// when it misses (Liang-Barsky). A point projected far off the screen keeps only the stretch that can show.
+///
+/// ```
+/// use bevy::math::{Rect, Vec2};
+/// use rustline::presentation::paint::clip_segment;
+/// let r = Rect::new(0.0, 0.0, 100.0, 100.0);
+/// assert_eq!(clip_segment(Vec2::new(10.0, 10.0), Vec2::new(90.0, 90.0), r), Some((0.0, 1.0)));
+/// assert_eq!(clip_segment(Vec2::new(-100.0, 50.0), Vec2::new(100.0, 50.0), r), Some((0.5, 1.0)));
+/// assert_eq!(clip_segment(Vec2::new(-10.0, -10.0), Vec2::new(-5.0, 200.0), r), None);
+/// ```
+pub fn clip_segment(a: Vec2, b: Vec2, bounds: Rect) -> Option<(f32, f32)> {
+    let d = b - a;
+    let (mut t0, mut t1) = (0.0f32, 1.0f32);
+    for (p, q) in [(-d.x, a.x - bounds.min.x), (d.x, bounds.max.x - a.x), (-d.y, a.y - bounds.min.y), (d.y, bounds.max.y - a.y)] {
+        if p == 0.0 {
+            if q < 0.0 {
+                return None;
+            }
+            continue;
+        }
+        let r = q / p;
+        if p < 0.0 {
+            t0 = t0.max(r);
+        } else {
+            t1 = t1.min(r);
+        }
+        if t0 > t1 {
+            return None;
+        }
+    }
+    Some((t0, t1))
+}
+
 /// A colour from a CSS hex (`#rgb`, `#rrggbb`); anything else is magenta, so a typo shows.
 ///
 /// ```
@@ -810,6 +857,26 @@ struct LayerPool {
     rects: Vec<Entity>,
     texts: Vec<Entity>,
     images: Vec<Entity>,
+    /// Frames in a row with far more nodes kept than drawn ([`pool_keep`]).
+    excess: u32,
+}
+
+/// Frames a layer may keep far more nodes than it draws before the extra ones go: a few seconds, so a panel that
+/// opens and closes (the big map) keeps its nodes, while one frame that drew thousands of shapes does not slow every
+/// frame after it (Bevy lays out hidden nodes too).
+const POOL_SHRINK_FRAMES: u32 = 300;
+
+/// How many pooled nodes of a kind a layer keeps when it has `len` and drew `used` this frame: `None` while the pool
+/// is not far over what is drawn, else the size to cut it to.
+///
+/// ```
+/// use rustline::presentation::paint::pool_keep;
+/// assert_eq!(pool_keep(300, 200), None);
+/// assert_eq!(pool_keep(213_169, 200), Some(656));
+/// ```
+pub fn pool_keep(len: usize, used: usize) -> Option<usize> {
+    let keep = used * 2 + 256;
+    (len > used * 4 + 1024).then_some(keep)
 }
 
 /// Spawns the paint's root: absolute over the window, under the end screen (its `GlobalZIndex` 10).
@@ -872,7 +939,7 @@ pub fn flush_paint(
     while pool.layers.len() < paint.layers.len() {
         let i = pool.layers.len();
         let node = commands.spawn((Node { position_type: PositionType::Absolute, ..default() }, ZIndex(i as i32), PaintLayer(i), ChildOf(root))).id();
-        pool.layers.push(LayerPool { node, rects: Vec::new(), texts: Vec::new(), images: Vec::new() });
+        pool.layers.push(LayerPool { node, rects: Vec::new(), texts: Vec::new(), images: Vec::new(), excess: 0 });
     }
     for (li, lp) in pool.layers.iter_mut().enumerate() {
         let layer = paint.layers.get(li);
@@ -1018,6 +1085,19 @@ pub fn flush_paint(
                 if let Ok((mut n, _, _)) = nodes.get_mut(e) {
                     if n.display != Display::None {
                         n.display = Display::None;
+                    }
+                }
+            }
+        }
+        // Let go of the nodes a burst left behind, once the layer has drawn far fewer for a while.
+        let over = [(lp.rects.len(), nr), (lp.texts.len(), nt), (lp.images.len(), ni)].iter().any(|&(len, used)| pool_keep(len, used).is_some());
+        lp.excess = if over { lp.excess + 1 } else { 0 };
+        if lp.excess >= POOL_SHRINK_FRAMES {
+            lp.excess = 0;
+            for (v, used) in [(&mut lp.rects, nr), (&mut lp.texts, nt), (&mut lp.images, ni)] {
+                if let Some(keep) = pool_keep(v.len(), used) {
+                    for e in v.drain(keep..) {
+                        commands.entity(e).despawn();
                     }
                 }
             }

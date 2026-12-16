@@ -23,7 +23,7 @@ use bevy::{
 use super::{
     interface::{Screen, to_screen},
     ordermenu::OrderMenu,
-    paint::{Align, Paint, alpha, hc, hex, rgba},
+    paint::{Align, CANVAS_MARGIN, Paint, alpha, clip_segment, hc, hex, rgba},
 };
 use crate::core::GameState;
 use crate::{
@@ -71,10 +71,18 @@ mod ret {
 /// A dash pattern: on and off, pixels.
 type Dash = Option<[f32; 2]>;
 
-/// The pieces of a polyline, cut into dashes when `dash` is set (the canvas' `setLineDash`).
-pub fn dash_pieces(pts: &[Vec2], dash: Dash) -> Vec<(Vec2, Vec2)> {
+/// The pieces of a polyline, cut into dashes when `dash` is set (the canvas' `setLineDash`), and only within `clip`
+/// when given: a point of the sight projected far off the screen (a far aim on open ground) would otherwise make one
+/// dash every few pixels of the whole line, hundreds of thousands of shapes in one frame.
+pub fn dash_pieces(pts: &[Vec2], dash: Dash, clip: Option<Rect>) -> Vec<(Vec2, Vec2)> {
     let segs = pts.windows(2).map(|w| (w[0], w[1]));
-    let Some([on, off]) = dash else { return segs.collect() };
+    let cut = |a: Vec2, b: Vec2| match clip {
+        Some(r) => clip_segment(a, b, r),
+        None => Some((0.0, 1.0)),
+    };
+    let Some([on, off]) = dash else {
+        return segs.filter_map(|(a, b)| cut(a, b).map(|(t0, t1)| (a.lerp(b, t0), a.lerp(b, t1)))).collect();
+    };
     let period = (on + off).max(0.1);
     let mut out = Vec::new();
     let mut walked = 0.0;
@@ -83,12 +91,17 @@ pub fn dash_pieces(pts: &[Vec2], dash: Dash) -> Vec<(Vec2, Vec2)> {
         if len < 1e-4 {
             continue;
         }
+        let Some((t0, t1)) = cut(a, b) else {
+            walked += len;
+            continue;
+        };
         let u = (b - a) / len;
-        let mut t = 0.0;
-        while t < len {
+        let mut t = t0 * len;
+        let len_in = t1 * len;
+        while t < len_in {
             let phase = (walked + t) % period;
             if phase < on {
-                let e = (t + on - phase).min(len);
+                let e = (t + on - phase).min(len_in);
                 out.push((a + u * t, a + u * e));
                 t = e;
             } else {
@@ -109,7 +122,7 @@ pub fn stroke(p: &mut Paint, pts: &[Vec2], col: Color, w: f32, dash: Dash, close
     if close {
         all.push(pts[0]);
     }
-    let pieces = dash_pieces(&all, dash);
+    let pieces = dash_pieces(&all, dash, Some(p.canvas(CANVAS_MARGIN)));
     let halo = alpha(ret::dark(), col.alpha());
     for &(a, b) in &pieces {
         p.line(a.x, a.y, b.x, b.y, halo, w + 3.0);
@@ -702,12 +715,25 @@ mod tests {
         // Arrange: an L of 10 + 10 px, dashes of 4 on and 4 off.
         let pts = [Vec2::ZERO, Vec2::new(10.0, 0.0), Vec2::new(10.0, 10.0)];
         // Act
-        let d = dash_pieces(&pts, Some([4.0, 4.0]));
+        let d = dash_pieces(&pts, Some([4.0, 4.0]), None);
         let on: f32 = d.iter().map(|(a, b)| a.distance(*b)).sum();
         // Assert: 0-4, 8-12 and 16-20 are drawn, the dash over the corner (8-12) in two pieces.
         assert!((on - 12.0).abs() < 1e-3, "drawn {on}");
         assert_eq!(d.len(), 4);
-        assert_eq!(dash_pieces(&pts, None).len(), 2);
+        assert_eq!(dash_pieces(&pts, None, None).len(), 2);
+    }
+
+    #[test]
+    fn a_point_far_off_the_screen_gives_dashes_only_where_the_line_crosses_it() {
+        // Arrange: the desert's case, a ring point projected some 570 000 px away and one near the middle.
+        let pts = [Vec2::new(-361_382.0, 444_166.0), Vec2::new(640.0, 360.0)];
+        let screen = Rect::new(-64.0, -64.0, 1344.0, 784.0);
+        // Act
+        let d = dash_pieces(&pts, Some([5.0, 5.0]), Some(screen));
+        // Assert: a screen's worth of dashes, all on it, instead of some 57 000
+        assert!(!d.is_empty() && d.len() < 200, "{} dashes", d.len());
+        assert!(d.iter().all(|(a, b)| screen.contains(*a) && screen.contains(*b)));
+        assert!(dash_pieces(&[Vec2::new(-9e5, -9e5), Vec2::new(-8e5, 9e5)], None, Some(screen)).is_empty());
     }
 
     #[test]
