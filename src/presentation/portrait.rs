@@ -111,6 +111,19 @@ pub enum Layer {
     Headgear,
 }
 
+impl Layer {
+    /// Whether its pieces are drawn on each skull and fit only heads of that skull (headgear and hair, which sit on
+    /// the skull's outline); the others are drawn once on the face (design/ritratti.md §3).
+    ///
+    /// ```
+    /// use rustline::presentation::portrait::Layer;
+    /// assert!(Layer::Hair.fits_skull() && !Layer::Beard.fits_skull());
+    /// ```
+    pub fn fits_skull(self) -> bool {
+        matches!(self, Layer::Hair | Layer::Headgear)
+    }
+}
+
 /// How a piece is put on.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -141,7 +154,8 @@ pub struct KitItem {
     /// A head's build: thin, average, heavy.
     #[serde(default)]
     pub build: Option<String>,
-    /// An expression's name (sx, dx, chiusi, dolore, urlo, ghigno, paura).
+    /// An expression's name (sx, dx, chiusi, dolore, urlo, ghigno, paura); also a beard's drawing for that face
+    /// (the neutral beard has none).
     #[serde(default)]
     pub expr: Option<String>,
     /// Drawn medium brown, recoloured on a hair colour's ramp.
@@ -203,9 +217,17 @@ impl Kit {
         [self.pixels[o], self.pixels[o + 1], self.pixels[o + 2], self.pixels[o + 3]]
     }
 
-    /// The index of the piece with code `code` on skull `skull`.
+    /// The index of the piece with code `code` on skull `skull` (a beard's neutral drawing).
     pub fn find(&self, code: &str, skull: &str) -> Option<usize> {
-        self.items.iter().position(|i| i.code == code && i.skull == skull && i.layer != Layer::Expression)
+        self.items.iter().position(|i| i.code == code && i.skull == skull && i.layer != Layer::Expression && i.expr.is_none())
+    }
+
+    /// The drawing of beard `beard` (its neutral one) for the face of expression `expr`: the beard follows the
+    /// mouth; the neutral one when that face has none.
+    pub fn beard_for(&self, beard: usize, expr: Option<&str>) -> usize {
+        let code = &self.items[beard].code;
+        expr.and_then(|e| self.items.iter().position(|i| i.layer == Layer::Beard && &i.code == code && i.expr.as_deref() == Some(e)))
+            .unwrap_or(beard)
     }
 
     /// Head `head`'s expression patch `expr`, if drawn.
@@ -518,7 +540,8 @@ impl Recipe {
 }
 
 /// The recipe of the face seed `seed` (design/ritratti.md §6): a head by sex, age and build, then a headgear, hair,
-/// a beard (men), glasses, a mark, each on the head's skull, by its weight, never with one it is excluded with.
+/// a beard (men), glasses, a mark, by its weight, never with one it is excluded with. Headgear and hair are those of
+/// the head's skull ([`Layer::fits_skull`]); beards, glasses and marks are drawn once, on the face, for every head.
 ///
 /// ```
 /// use rustline::presentation::portrait::{Kit, PortraitCfg, choose};
@@ -553,7 +576,10 @@ pub fn choose(seed: u64, kit: &Kit, cfg: &PortraitCfg) -> Recipe {
         let cands: Vec<usize> = (0..kit.items.len())
             .filter(|&i| {
                 let it = &kit.items[i];
-                it.layer == layer && it.skull == h.skull && !chosen.iter().any(|&c| cfg.excluded(&kit.items[c].code, &it.code))
+                it.layer == layer
+                    && it.expr.is_none()
+                    && (!layer.fits_skull() || it.skull == h.skull)
+                    && !chosen.iter().any(|&c| cfg.excluded(&kit.items[c].code, &it.code))
             })
             .collect();
         if roll >= chance || cands.is_empty() {
@@ -776,7 +802,7 @@ pub fn compose(r: &Recipe, wound: u8, kit: &Kit, cfg: &PortraitCfg) -> Composed 
             },
         }
         if let Some(b) = r.beard {
-            put(&mut pic, b, Some(&near), None, None);
+            put(&mut pic, kit.beard_for(b, f.expr()), Some(&near), None, None);
         }
         match patch {
             Some(p) if matches!(f, Frame::Scream | Frame::Talk | Frame::Pain | Frame::Grin | Frame::Fear) => put(&mut pic, p, None, None, Some(mouth)),
@@ -1126,6 +1152,22 @@ mod tests {
         PortraitCfg::builtin()
     }
 
+    /// The shipped kit without its drawn expressions, for the game's own faces.
+    fn bare_kit() -> Kit {
+        let k = kit();
+        let keep: Vec<usize> = (0..k.items.len()).filter(|&i| k.items[i].layer != Layer::Expression).collect();
+        let pixels = keep.iter().flat_map(|&i| k.pixels[i * W * H * 4..(i + 1) * W * H * 4].iter().copied()).collect();
+        Kit { items: keep.iter().map(|&i| k.items[i].clone()).collect(), pixels }
+    }
+
+    /// An item as kit.json writes it.
+    fn item_json(i: &KitItem) -> serde_json::Value {
+        let layer = format!("{:?}", i.layer).to_lowercase();
+        let mode = format!("{:?}", i.mode).to_lowercase();
+        serde_json::json!({"code": i.code, "layer": layer, "mode": mode, "skull": i.skull, "sex": i.sex, "age": i.age,
+            "build": i.build, "expr": i.expr, "recolor": i.recolor, "brim": i.brim, "provisional": i.provisional})
+    }
+
     fn portrait(seed: u64, wound: u8) -> Composed {
         compose(&choose(seed, kit(), cfg()), wound, kit(), cfg())
     }
@@ -1170,7 +1212,9 @@ mod tests {
                 }
             }
             for i in r.pieces() {
-                assert_eq!(kit().items[i].skull, head.skull, "seed {s}: a piece of another skull");
+                let it = &kit().items[i];
+                assert!(!it.layer.fits_skull() || it.skull == head.skull, "seed {s}: a piece of another skull");
+                assert!(it.expr.is_none(), "seed {s}: a recipe holds a beard's neutral drawing");
             }
             if head.sex.as_deref() == Some("F") {
                 assert!(r.beard.is_none(), "seed {s}: a woman with a beard");
@@ -1210,11 +1254,13 @@ mod tests {
     }
 
     #[test]
-    fn the_faces_differ_only_where_they_should() {
-        // no glasses (sunglasses hide the eyes, rightly) and no headgear
-        let mut r = choose(3, kit(), cfg());
-        (r.face, r.headgear) = (None, None);
-        let c = compose(&r, 0, kit(), cfg());
+    fn the_games_own_faces_differ_only_where_they_should() {
+        // the game's own faces, on a kit without the drawn expressions; no glasses (sunglasses hide the eyes,
+        // rightly), no headgear and no beard (each face has its own beard)
+        let kit = bare_kit();
+        let mut r = choose(3, &kit, cfg());
+        (r.face, r.headgear, r.beard) = (None, None, None);
+        let c = compose(&r, 0, &kit, cfg());
         let a = &cfg().anchors;
         let still = c.detail(Frame::Still);
         let rows = |p: &[u8], y0: usize, y1: usize| p[y0 * W * 4..(y1 + 1) * W * 4].to_vec();
@@ -1230,13 +1276,22 @@ mod tests {
     }
 
     #[test]
-    fn the_open_mouth_wins_over_the_beard() {
+    fn the_open_mouth_wins_over_the_beard_and_the_beard_follows_the_face() {
         let kit = kit();
-        let s = (0..4000u64).find(|&s| choose(s, kit, cfg()).beard.is_some_and(|b| kit.items[b].mode == Mode::Paint)).expect("a painted beard");
+        let (s, r) = (0..4000u64).map(|s| (s, choose(s, kit, cfg()))).find(|(_, r)| r.beard.is_some()).expect("a bearded recipe");
+        let b = r.beard.unwrap();
+        assert_ne!(kit.beard_for(b, Frame::Scream.expr()), b, "the shout has its own beard");
+        assert_eq!(kit.beard_for(b, None), b);
+        let head = &kit.items[r.head];
+        let p = kit.expression(&head.code, "urlo").expect("every head has its shout");
         let c = portrait(s, 0);
         let a = &cfg().anchors;
-        let x = (a.mouth_x[0] + a.mouth_x[1]) / 2;
-        assert_eq!(c.px(Frame::Scream, x, a.mouth_rows[0]), [52, 18, 16, 255]);
+        let rows = a.mouth_rows[0].saturating_sub(3)..=a.mouth_rows[1] + 3;
+        let (x, y) = rows
+            .flat_map(|y| (0..W).map(move |x| (x, y)))
+            .find(|&(x, y)| kit.px(p, x, y)[3] == 255 && r.hair.is_none_or(|h| kit.px(h, x, y)[3] == 0) && r.face.is_none_or(|f| kit.px(f, x, y)[3] == 0))
+            .expect("the shout changes the mouth");
+        assert_eq!(c.px(Frame::Scream, x, y), kit.px(p, x, y));
     }
 
     #[test]
@@ -1255,13 +1310,13 @@ mod tests {
     #[test]
     fn an_expression_patch_replaces_the_games_own_face() {
         // a kit with one patch: head 0's "dolore", a red square on the mouth
-        let mut json: serde_json::Value = serde_json::from_str(SHIPPED_KIT.0).unwrap();
-        let k = kit();
+        let k = &bare_kit();
+        let mut json = serde_json::json!({"w": W, "h": H, "items": serde_json::to_value(k.items.iter().map(item_json).collect::<Vec<_>>()).unwrap()});
         let head = k.items.iter().position(|i| i.layer == Layer::Head).unwrap();
         let code = k.items[head].code.clone();
         let item = serde_json::json!({"code": code, "layer": "expression", "mode": "paint", "skull": k.items[head].skull, "expr": "dolore"});
         json["items"].as_array_mut().unwrap().push(item);
-        let mut bytes = SHIPPED_KIT.1.to_vec();
+        let mut bytes = k.pixels.clone();
         let mut patch = vec![0u8; W * H * 4];
         for y in 44..47 {
             for x in 17..23 {
