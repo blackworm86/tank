@@ -3,7 +3,7 @@
     python tools/ritratti/fogli.py modelli [sheet names]
     python tools/ritratti/fogli.py taglia <sheet name> <picture from Gemini>
 
-The sheets and their cells are `scrivi_prompt.sheet_plan()`; each has a name (teste-stretto-1, espr-F02, copricapi-1,
+The sheets and their cells are `scrivi_prompt.sheet_plan()`; each has a name (teste-medio-1, espr-F02, copricapi-1,
 capelli-3, barba-C1, segni1, ...). Two layouts, each cell framed by a 4 px black line on light grey:
 
 - `ritratti` («ritratto intero»): four portraits of 40 x 71, 2 x 2, in Gemini's vertical 9:16 (756 x 1344), 8 px a
@@ -97,49 +97,6 @@ def mouth_face(expr):
     return man.crop(FACE)
 
 
-# the narrow heads redone (the director, 16 December: «Rifalle strette»): each cell is the head already drawn, cut to
-# the narrow mannequin's outline above GUIDE_BOTTOM, with a cyan band GUIDE_BAND pixels wide just outside it where the
-# head must not be; Gemini finishes the head inside the cut and turns the band to magenta
-CYAN = (0, 255, 255)
-GUIDE_BOTTOM, GUIDE_BAND = 47, 4
-
-
-def narrow_cut(code):
-    """Head `code` cut to the narrow mannequin above GUIDE_BOTTOM (RGBA), with the head's own outline colour drawn
-    along the cut: already a narrow head, with square ears for Gemini to finish."""
-    man = np.asarray(mannequin("stretto")).astype(int)
-    inside = ~((man[..., 0] == MAG[0]) & (man[..., 1] == MAG[1]) & (man[..., 2] == MAG[2]))
-    a = np.asarray(Image.open(RIT / "puliti" / f"{code}.png").convert("RGBA")).copy()
-    h, w = inside.shape
-    edge = [tuple(a[y, x, :3]) for y in range(GUIDE_BOTTOM) for x in range(w)
-            if a[y, x, 3] and any(not 0 <= x + dx < w or a[y, x + dx, 3] == 0 for dx in (-1, 1))]
-    outline = max(set(edge), key=edge.count)
-    a[:GUIDE_BOTTOM][~inside[:GUIDE_BOTTOM]] = 0
-    cut = a.copy()
-    for y in range(GUIDE_BOTTOM):
-        for x in range(w):
-            if a[y, x, 3] and any(not (0 <= x + dx < w and 0 <= y + dy < h) or a[y + dy, x + dx, 3] == 0
-                                  for dx, dy in ((1, 0), (-1, 0), (0, -1))):
-                cut[y, x, :3] = outline
-    return Image.fromarray(cut)
-
-
-def narrow_guide(code):
-    """The guide cell of head `code` for the narrow skull: the head cut to the narrow mannequin (narrow_cut), the
-    cyan band outside the cut, magenta beyond."""
-    man = np.asarray(mannequin("stretto")).astype(int)
-    inside = ~((man[..., 0] == MAG[0]) & (man[..., 1] == MAG[1]) & (man[..., 2] == MAG[2]))
-    out = np.asarray(on_magenta(narrow_cut(code))).copy()
-    h, w = inside.shape
-    for y in range(GUIDE_BOTTOM):
-        for x in range(w):
-            if inside[y, x]:
-                continue
-            near = inside[max(0, y - GUIDE_BAND):y + GUIDE_BAND + 1, max(0, x - GUIDE_BAND):x + GUIDE_BAND + 1].any()
-            out[y, x] = CYAN if near else MAG
-    return Image.fromarray(out.astype(np.uint8))
-
-
 def template(kind, pictures):
     """A sheet: each grid-size picture in its cell, scaled up, framed."""
     cells, _, _, s = layout(kind)
@@ -170,8 +127,6 @@ def pictures(sh):
             out.append(mannequin(c[2]))
         elif c[0] == "barba":
             out.append(mouth_face(c[2]))
-        elif c[0] == "stretta":
-            out.append(narrow_guide(c[1]))
         elif c[0] == "espr":
             head = RIT / "puliti" / f"{c[1]}.png"
             if not head.exists():
@@ -271,7 +226,7 @@ def taglia(name, path, threshold=48.0, colors=24):
     for c, pic in zip(sh["cells"], cells):
         if c is None:
             continue
-        if c[0] in ("testa", "stretta"):
+        if c[0] == "testa":
             d = pulisci.quantize_head(pic, colors)
             d.save(RIT / "puliti" / f"{c[1]}.png")
             d.crop((0, pulisci.CARD_TOP, pulisci.CARD_W, pulisci.CARD_TOP + pulisci.CARD_H)).save(RIT / "puliti" / f"{c[1]}-card.png")
