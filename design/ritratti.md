@@ -15,7 +15,9 @@ e etnie diverse, magri, grassi ecc.»
   cambiare, in riquadri con cornice nera; per le teste e i pezzi anche il ritratto di prova del direttore, **solo per
   lo stile**. I manichini fissano inquadratura e sagoma del cranio (`tools/ritratti/manichini.py`).
 - `fogli.py taglia` porta l'immagine di Gemini a pixel art del gioco: trova i riquadri, legge ogni blocco al centro,
-  toglie il magenta, riduce i colori. Pezzi ed espressioni si ricavano come **differenza** dal manichino o dalla testa.
+  toglie il magenta, riduce i colori. Nelle teste camicia e resto hanno tavolozze separate, così nessun colore della
+  camicia finisce sopra il collo (con una tavolozza sola le sopracciglia chiare uscivano verde oliva), e i bordi tinti
+  dal magenta prendono il colore del contorno (`pulisci.quantize_head`). Pezzi ed espressioni si ricavano come **differenza** dal manichino o dalla testa.
 - Finché i pezzi non ci sono, il gioco usa **pezzi provvisori**: le teste della prima prova e l'elmetto del ritratto di
   prova.
 
