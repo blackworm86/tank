@@ -382,7 +382,8 @@ def studio_templates(today):
     """The group's prompt templates for the Studio's config/templates."""
     out = {k: dict(t, log=[{'v': 1, 'why': 'Ritratti: prima versione nello Studio (design/ritratti.md).', 'at': today}]) for k, t in TEMPLATES.items()}
     out['respr']['subjects'] = {k: d for k, _, d in EXPRESSIONS}
-    out['rfoglio-espr']['subject'] = sheet_faces_subject()  # every expression sheet lists the same seven  # a head card's expression slot takes its SUBJECT from here
+    out['rfoglio-espr']['subject'] = sheet_faces_subject()  # every expression sheet lists the same seven
+    out['rfoglio-ritratti']['subjects'] = {k: full_sheet_subject(k) for k in ('a', 'b')}  # a step's `part` picks one  # a head card's expression slot takes its SUBJECT from here
     return out
 
 
@@ -415,8 +416,10 @@ def procedure_steps(assets=None):
     segni = {'asset': a['rit:foglio-segni'], 'label': 'foglio dei visi', 'file': 'foglio-visi.png'}
     steps = []
 
-    def add(title, tpl, attach, subject=None, ready=True, note=None, key=None):
+    def add(title, tpl, attach, subject=None, ready=True, note=None, key=None, part=None):
         d = {'title': title, 'tpl': tpl, 'attach': attach, 'ready': ready, 'done': False, 'result': None, 'key': key}
+        if part:
+            d['part'] = part  # the template's subjects[part] (a whole-portrait sheet's four expressions)
         if subject is not None:
             d['subject'] = subject
         if note:
@@ -424,9 +427,11 @@ def procedure_steps(assets=None):
         steps.append(d)
 
     a1 = next(i for *_, items in GROUPS for i in items if i[0] == 'A1')
-    add("Prova: le sette espressioni di una faccia in una sola immagine", 'rfoglio-espr',
-        [{'asset': a['rit:foglio-F01'], 'label': 'foglio della faccia', 'file': 'foglio-F01.png'}], key='prova-F01',
-        note="Una prova: se viene bene, le facce si fanno così e servono molte meno immagini.")
+    full = {'asset': a['rit:foglio-ritratti-F01'], 'label': 'foglio dei ritratti', 'file': 'foglio-ritratti-F01.png'}
+    for n, part in enumerate(('a', 'b'), start=1):  # the director chose whole portraits (2026-12-16)
+        add(f"Prova, rifatta a ritratto intero ({n} di 2): le espressioni di una faccia", 'rfoglio-ritratti', [full],
+            key=f'prova-F01-{part}', part=part,
+            note="Una prova: se viene bene, le espressioni di tutte le facce si fanno così, due immagini per faccia." if n == 1 else None)
     add("Prova: l'elmetto su tre teste in una sola immagine", 'rfoglio-tre', [stile, tre],
         sheet_piece_subject(a1[2], a1[3]), key='prova-A1', note="L'altra prova, per i pezzi.")
     for i, trio in enumerate(head_sheets(), 1):
@@ -435,7 +440,9 @@ def procedure_steps(assets=None):
         add(f"Tre facce nuove ({i} di 8): " + '; '.join(plain(h) for h in trio), 'rfoglio-teste', [stile, tre], subj,
             ready=i > 1, key='teste' + str(i))  # the first waits for Claude to look at the two tests
     for h in H:
-        add(f"Le espressioni di {h[0]}: {plain(h)}", 'rfoglio-espr', [], ready=False, key='espr-' + h[0])
+        for n, part in enumerate(('a', 'b'), start=1):
+            add(f"Le espressioni di {h[0]} ({n} di 2): {plain(h)}", 'rfoglio-ritratti', [], ready=False,
+                key=f'espr-{h[0]}-{part}', part=part)
     words = {'A': 'Copricapo', 'B': 'Capelli', 'C': 'Barba'}
     for g, _, _, items in GROUPS:
         if g not in words:
