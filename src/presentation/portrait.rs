@@ -130,7 +130,7 @@ pub struct KitItem {
     pub layer: Layer,
     /// How it is put on.
     pub mode: Mode,
-    /// The skull it fits: stretto, medio, largo.
+    /// The skull it fits: medio or largo (the director dropped the narrow skull, design/ritratti.md §3).
     pub skull: String,
     /// A head's sex, "F" or "M".
     #[serde(default)]

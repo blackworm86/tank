@@ -183,7 +183,7 @@ def main():
     ap.add_argument("--out", type=Path, default=ROOT / "design" / "ritratti" / "puliti")
     ap.add_argument("--colors", type=int, default=24)
     ap.add_argument("--sheet", type=Path)
-    ap.add_argument("--pezzo", choices=["stretto", "medio", "largo"], help="a piece on that skull's mannequin")
+    ap.add_argument("--pezzo", choices=["medio", "largo"], help="a piece on that skull's mannequin")
     ap.add_argument("--soglia", type=float, default=48.0, help="a piece's least difference from the mannequin")
     ap.add_argument("--espressione", action="store_true", help="expressions of cleaned heads, named <head>-<expr>.png")
     a = ap.parse_args()

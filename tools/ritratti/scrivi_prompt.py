@@ -2,7 +2,7 @@
 
     python tools/ritratti/scrivi_prompt.py
 
-Writes design/ritratti/prompt-procedura.md, the reading copy of the director's 51-step procedure (`procedure_steps()`,
+Writes design/ritratti/prompt-procedura.md, the reading copy of the director's 46-step procedure (`procedure_steps()`,
 the Studio's ritpassi/rNN). tools/asset-pipeline/studio/seed.py imports `studio_docs()` and `studio_templates()` from
 here to put the same templates and cards in the Studio's group "Ritratti", so a change made here reaches both.
 """
@@ -10,7 +10,15 @@ import json
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
+# the build groups of phase A: the head sheets were drawn three by three builds (teste-stretto-1 ... teste-largo-2)
 SKULL = {'magra': 'stretto', 'magro': 'stretto', 'media': 'medio', 'medio': 'medio', 'robusta': 'largo', 'robusto': 'largo'}
+# the skull each head wears its helmets and hair on (the director, 16 December: «solo teste medie e larghe, evitiamo
+# strette»), measured on the shaved heads, rows 9-28: the narrow heads overflow the medium mannequin by a pixel a side,
+# so they take the wide one; the medium heads that leave the medium mannequin no gap wider than they overflow it stay
+# medium. Read by tools/ritratti/kit.py for the game.
+HEAD_SKULL = {c: 'medio' for c in ('F02', 'F04', 'F05', 'F09', 'M03', 'M05', 'M08', 'M10')}
+HEAD_SKULL.update({c: 'largo' for c in ('F01', 'F03', 'F06', 'F07', 'F08', 'F10', 'F11', 'F12',
+                                        'M01', 'M02', 'M04', 'M06', 'M07', 'M09', 'M11', 'M12')})
 WOMAN = ("She must read clearly as a woman even with a shaved head and later under a helmet: softer and finer features than a man "
          "of her age, fuller lips, thinner arched eyebrows, visible eyelashes, a smaller nose, a smooth rounded forehead, a slender "
          "neck with no Adam's apple, narrower shoulders.")
@@ -210,7 +218,7 @@ Style rules: true pixel art, every pixel a perfectly square 8 x 8 block aligned 
 
 TPL_SHEET_PIECES = """Edit image 2, and use image 1 only as the style reference: its pixel-art style, its shading, its dark outlines and its palette.
 
-Image 2 is a sheet of 4 cells in 2 rows of 2, each framed in black on a light grey background, numbered left to right: top row 1, 2; bottom row 3, 4. Each cell holds a grey mannequin on magenta, 40 x 71 pixels drawn as 8 x 8 blocks, with dark marks for the eyes, the nose and the mouth. The mannequins have different skull widths: narrow, medium or wide.
+Image 2 is a sheet of 4 cells in 2 rows of 2, each framed in black on a light grey background, numbered left to right: top row 1, 2; bottom row 3, 4. Each cell holds a grey mannequin on magenta, 40 x 71 pixels drawn as 8 x 8 blocks, with dark marks for the eyes, the nose and the mouth. The mannequins have two skull widths: medium or wide.
 
 Draw in each cell what is listed for it, fitted exactly to that cell's mannequin and its own outline:
 {SUBJECT}
@@ -242,8 +250,8 @@ Keep everything else exactly as it is: the same people and identities, the eyes,
 
 Style rules: true pixel art on the same grid, every pixel a perfectly square 8 x 8 block aligned to the grid, hard edges, no anti-aliasing, no blur, no smooth gradients, no noise, the same palette as the attached image. Vertical 9:16 image, the same size as the attached one."""
 
-# the narrow heads redone (the director, 16 December: «Rifalle strette»): their shaved heads came out as wide as the
-# wide skull; the guide sheet (fogli.narrow_guide) holds each head cut to the narrow mannequin with a cyan band outside
+# the narrow heads redone (the director, 16 December: «Rifalle strette»), dropped the same day with the narrow skull
+# («solo teste medie e larghe»): kept for the history steps r06av1 and r06bv1
 TPL_NARROW_SHEET = """Edit the attached image. It is a sheet of 4 pixel-art portraits of soldiers in 2 rows of 2, each framed in black on a light grey background, numbered left to right: top row 1, 2; bottom row 3, 4. Each portrait is 40 x 71 pixels drawn as 8 x 8 blocks, on flat magenta.
 
 Each head has just been cut narrower and already has its final width: around the top of the head and the sides of the face a flat cyan #00FFFF band marks where the head must NOT be, and the cut edge has a rough dark outline with square ears.
@@ -272,10 +280,10 @@ Style rules: true pixel art on the same grid, every pixel a perfectly square 8 x
 
 TEMPLATES = {
  'rtesta': {'name': 'Ritratto: testa base', 'v': 2, 'attach': "Due immagini, in quest'ordine: il ritratto di prova (stile) e il manichino del cranio di questa testa, tutte e due qui sotto (tieni premuto per salvarle). Chat nuova per ogni testa. Carica il PNG scaricato da Gemini, non uno screenshot.", 'text': TPL_HEAD},
- 'rpezzo': {'name': 'Ritratto: pezzo sul manichino', 'v': 1, 'attach': "Due immagini, in quest'ordine: il ritratto di prova (stile) e il manichino. Per i pezzi a tre crani lo stesso prompt tre volte, cambiando solo il manichino, e ogni immagine si carica nel riquadro del suo cranio.", 'text': TPL_PIECE},
+ 'rpezzo': {'name': 'Ritratto: pezzo sul manichino', 'v': 1, 'attach': "Due immagini, in quest'ordine: il ritratto di prova (stile) e il manichino. Per i pezzi a due crani lo stesso prompt due volte, cambiando solo il manichino, e ogni immagine si carica nel riquadro del suo cranio.", 'text': TPL_PIECE},
  'rfoglio-espr': {'name': 'Ritratto: foglio delle espressioni', 'v': 1, 'attach': "Una sola immagine: il foglio con il viso di questa testa ripetuto 8 volte.", 'text': TPL_SHEET_FACES},
  'rteste4': {'name': 'Ritratto: foglio di quattro teste', 'v': 2, 'attach': "Due immagini, in quest'ordine: il ritratto di prova (stile) e il foglio delle quattro teste.", 'text': TPL_SHEET_HEADS},
- 'rpezzi4': {'name': 'Ritratto: foglio di quattro pezzi sulla testa', 'v': 1, 'attach': "Due immagini, in quest'ordine: il ritratto di prova (stile) e il foglio dei quattro manichini.", 'text': TPL_SHEET_PIECES},
+ 'rpezzi4': {'name': 'Ritratto: foglio di quattro pezzi sulla testa', 'v': 2, 'attach': "Due immagini, in quest'ordine: il ritratto di prova (stile) e il foglio dei quattro manichini.", 'text': TPL_SHEET_PIECES},
  'rrasa4': {'name': 'Ritratto: quattro teste da rasare', 'v': 1, 'attach': "Una sola immagine: la prima versione di questo foglio, quella che hai già fatto.", 'text': TPL_SHAVE_SHEET},
  'rstretti4': {'name': 'Ritratto: quattro teste strette da rifinire', 'v': 2, 'attach': "Una sola immagine: il foglio guida con le teste già tagliate strette.", 'text': TPL_NARROW_SHEET},
  'rbarba8': {'name': 'Ritratto: foglio di una barba sulle otto espressioni', 'v': 1, 'attach': "Due immagini, in quest'ordine: il ritratto di prova (stile) e il foglio degli otto visi.", 'text': TPL_SHEET_BEARDS},
@@ -313,9 +321,9 @@ def write_markdown():
            "volta. Fonte: `tools/ritratti/scrivi_prompt.py`; fogli da allegare in `riferimento/foglio-*.png` ",
            "(`tools/ritratti/fogli.py`). Progetto: [../ritratti.md](../ritratti.md).\n\n",
            "Le teste sono tutte rasate e senza barba: capelli (fase D) e barbe (fase E) si aggiungono sopra.\n\n",
-           "| Codice | Sesso | Età | Corporatura e cranio | Origine | Fisionomia |\n|---|---|---|---|---|---|\n"]
+           "| Codice | Sesso | Età | Corporatura | Cranio (copricapi e capelli) | Origine | Fisionomia |\n|---|---|---|---|---|---|---|\n"]
     for c, sx, a, b, o, f, _ in H:
-        out.append(f"| {c} | {sx} | {a} | {b}, {SKULL[b]} | {o} | {f} |\n")
+        out.append(f"| {c} | {sx} | {a} | {b} | {HEAD_SKULL[c]} | {o} | {f} |\n")
     tpls = studio_templates('')
     for n, st in enumerate(procedure_steps().values(), 1):
         t = tpls[st['tpl']]
@@ -330,15 +338,14 @@ GROUP = 'Ritratti'
 # reference cards: (id, name, file under design/ritratti/riferimento, what it is)
 REFS = [
  ('rit:stile', 'Riferimento · stile (ritratto di prova)', 'ritratto-prova-16x.png', "Il ritratto di prova del direttore, 40 × 71 ingrandito 16 volte, su magenta: si allega come prima immagine a ogni prompt dei ritratti, solo per lo stile."),
- ('rit:man-stretto', 'Riferimento · manichino stretto', 'manichino-stretto-16x.png', "Il cranio stretto (magri): inquadratura, righe di occhi, naso e bocca, sagoma della calotta."),
  ('rit:man-medio', 'Riferimento · manichino medio', 'manichino-medio-16x.png', "Il cranio medio: inquadratura, righe di occhi, naso e bocca, sagoma della calotta."),
  ('rit:man-largo', 'Riferimento · manichino largo', 'manichino-largo-16x.png', "Il cranio largo (robusti): inquadratura, righe di occhi, naso e bocca, sagoma della calotta."),
 ]
 # the reference pictures as uploaded to the Studio (2026-12-16): the page shows a card's `chosen` asset
-REF_ASSETS = {'rit:stile': '2d0619b16f3a4913a745646e7fe5b33b', 'rit:man-stretto': 'bb0312c275db544351773bb161bb4a03',
+REF_ASSETS = {'rit:stile': '2d0619b16f3a4913a745646e7fe5b33b',
               'rit:man-medio': 'd5444d52b16ad4c098d486fa53d57a25', 'rit:man-largo': 'cb48bf47f0e1f17943234dd7d58191db',
               'rit:foglio-F01': '438f07026535e278e7ad980b0fed071e', 'rit:foglio-segni': 'cf28794ee0be5f47483ef07790e8909a'}
-SKULLS3 = [('stretto', 'Cranio stretto'), ('medio', 'Cranio medio'), ('largo', 'Cranio largo')]
+SKULLS2 = [('medio', 'Cranio medio'), ('largo', 'Cranio largo')]
 
 
 def _card(cid, name, tpl, subject, roles, today, **kw):
@@ -359,7 +366,7 @@ def studio_docs(today, ref_assets=None):
     for cid, name, _, text in REFS:
         docs['cards/' + cid] = _card(cid, name, None, '', [], today, status='scelto', phases=['ok'] + ['na'] * 7, ref=text, chosen=ref_assets.get(cid))
     for h in H:
-        sk = SKULL[h[3]]
+        sk = HEAD_SKULL[h[0]]
         slots = [{'key': 'neutra', 'label': 'Neutra (testa base)', 'attach': ['rit:stile', 'rit:man-' + sk]}]
         slots += [{'key': k, 'label': it.capitalize(), 'tpl': 'respr'} for k, it, _ in EXPRESSIONS]  # texts in the template
         docs['cards/rit:' + h[0]] = _card('rit:' + h[0], f"{h[0]} · {h[1]} {h[2].split(',')[0]}, {h[3]}, {h[4]}", 'rtesta', head_subject(h),
@@ -368,10 +375,10 @@ def studio_docs(today, ref_assets=None):
     for g, gname, note, items in GROUPS:
         for code, it, piece, fit, k in items:
             if k == 3:
-                kw = {'attach': ['rit:stile'], 'slots': [{'key': s, 'label': lab, 'attach': ['rit:man-' + s]} for s, lab in SKULLS3]}
+                kw = {'attach': ['rit:stile'], 'slots': [{'key': s, 'label': lab, 'attach': ['rit:man-' + s]} for s, lab in SKULLS2]}
             else:
                 kw = {'attach': ['rit:stile', 'rit:man-medio']}
-            docs['cards/rit:' + code] = _card('rit:' + code, f"{code} · {it}", 'rpezzo', piece_subject(piece, fit), [f"{g} · {gname}", 'tre crani' if k == 3 else 'cranio medio'], today, **kw)
+            docs['cards/rit:' + code] = _card('rit:' + code, f"{code} · {it}", 'rpezzo', piece_subject(piece, fit), [f"{g} · {gname}", 'due crani' if k == 3 else 'cranio medio'], today, **kw)
     return docs
 
 
@@ -384,48 +391,40 @@ def studio_templates(today):
 
 
 # ------------------------------------------------------------------------------------------------ the procedure
-# The director's view of the work (approved 2026-12-16, beards made separate the same day): 51 Gemini pictures in a fixed order, shown one at a time by
+# The director's view of the work (approved 2026-12-16, beards made separate the same day, two skulls only): 46 Gemini pictures in a fixed order, shown one at a time by
 # the Studio's «Ritratti · procedura» (documents ritpassi/rNN). Two kinds of sheet (tools/ritratti/fogli.py):
 # «ritratto intero», four 40 x 71 portraits 2 x 2, for the heads and everything on the head; «solo viso», eight faces,
 # for what changes only on the face, pasted by the game on the whole head.
-SKULLS = ['stretto', 'medio', 'largo']
+SKULLS = ['medio', 'largo']  # the skulls of phases C and D
 PHASES = {'A': 'Teste', 'B': 'Espressioni', 'C': 'Copricapi', 'D': 'Capelli', 'E': 'Barbe', 'F': 'Viso'}
 # the face sheets of group D, E and G, cell by cell
 MARKS = {"segni1": ["D1", "D2", "D3", "D4", "D5", "E1", "E2", "E3"],
          "segni2": ["E4", "E5", "E6", "E7", "G1", "G2", "G3", "G4"]}
-# heads whose expressions are kept: none since the narrow heads are redone («Rifalle strette», 16 December); F01's
-# first expressions (design/ritratti/gemini/foglio-F01-prova1.png) are history
-KEPT = set()
+# heads whose expressions are kept: F01's (design/ritratti/gemini/foglio-F01-prova1.png), which fit its shaved head
+KEPT = {'F01'}
 F01_SHEET = '20bfe16f2384f9ec6c6079b2b29b8f77'  # the director's F01 expression sheet in the Studio
 # the director's first version of each head sheet (2026-12-16), with hair and some beards: phase A is redone by
 # shaving these (template rrasa4), so the people stay the same; design/ritratti/gemini/foglio-<name>-v1.png
 A_FIRST = {'teste-stretto-1': '4c1f82291f05f3ac56ff861b359adc2a', 'teste-stretto-2': '2a58de89bc17c81f905606303a034635',
            'teste-medio-1': '89fe15246c649fabfe57229670d42eb6', 'teste-medio-2': '33f810f31531f7c6c34541f07d4815c5',
            'teste-largo-1': '1c95eb3d1531b336268148b57a1065d0', 'teste-largo-2': '6e04591baa1f959debc7996859e64312'}
-# the shaved narrow sheets (2026-12-16), too wide: the people to keep when they are redone narrow (template rstretti4)
-A_SHAVED = {'teste-stretto-1': '02e29d08b064c77ac477662e71873db7', 'teste-stretto-2': '3d20ce73818de7be11ab82a00c403da6'}
-NARROW = [h[0] for h in H if SKULL[h[3]] == 'stretto']
 
 
 def sheet_plan():
-    """The 53 sheets (51 and the two narrow redos, `extra`) in order: {'name', 'phase', 'kind' ('ritratti' or 'facce'), 'cells'}. A cell is ('testa', code,
+    """The 46 sheets in order: {'name', 'phase', 'kind' ('ritratti' or 'facce'), 'cells'}. A cell is ('testa', code,
     skull), ('pezzo', code, skull), ('espr', head, expression or None for the neutral face), ('barba', code, expression
     or None), ('segno', code), or None for a cell left as it is."""
     plan = []
-    for sk in SKULLS:  # A: two sheets a skull, two women and two men each
+    for sk in ('stretto', 'medio', 'largo'):  # A: two sheets a build group, two women and two men each
         f = [h[0] for h in H if SKULL[h[3]] == sk and h[0][0] == 'F']
         m = [h[0] for h in H if SKULL[h[3]] == sk and h[0][0] == 'M']
         for i in range(2):
             plan.append({'name': f'teste-{sk}-{i + 1}', 'phase': 'A', 'kind': 'ritratti',
                          'cells': [('testa', c, sk) for c in (f[2 * i], m[2 * i], f[2 * i + 1], m[2 * i + 1])]})
-    for i, name in enumerate(A_SHAVED, 1):  # A: the narrow heads redone, cut to the narrow skull
-        cells = next(x for x in plan if x['name'] == name)['cells']
-        plan.append({'name': f'stretti-{i}', 'phase': 'A', 'kind': 'ritratti', 'extra': True,
-                     'cells': [('stretta', c[1], 'stretto') for c in cells]})
     for h in H:  # B: one sheet a head
         plan.append({'name': 'espr-' + h[0], 'phase': 'B', 'kind': 'facce',
                      'cells': [('espr', h[0], None)] + [('espr', h[0], e[0]) for e in EXPRESSIONS]})
-    for g, phase in (('A', 'C'), ('B', 'D')):  # C and D: every piece on the three skulls, four portraits a sheet
+    for g, phase in (('A', 'C'), ('B', 'D')):  # C and D: every piece on the two skulls, four portraits a sheet
         items = next(it for code, _, _, it in GROUPS if code == g)
         cells = [('pezzo', i[0], sk) for i in items for sk in SKULLS]
         for n in range(0, len(cells), 4):
@@ -454,36 +453,23 @@ def sheet_assets():
 def procedure_steps(assets=None):
     """The procedure's documents, {path: data}, in their order (`ord`). A step whose sheet needs Claude first (the
     expressions need the heads cleaned) is `ready: False`: the page asks the director to write «caricate». The last
-    step of each phase has `phaseEnd`. The 51 sheets of the approved procedure are ritpassi/r01-r51 (ord n x 10); the
-    two narrow redos are r06a and r06b (ord 62, 64), and the expressions of the narrow heads come last in phase B
-    (ord 301-308), so the director can go on with the others while they wait."""
+    step of each phase has `phaseEnd`. The 46 sheets are ritpassi/r01-r46 (ord n x 10)."""
     a = dict(REF_ASSETS, **(assets or sheet_assets()))
     stile = {'asset': a['rit:stile'], 'label': 'stile', 'file': 'stile.png'}
     heads = {h[0]: h for h in H}
     allp = {code: (it, piece, fit) for *_, items in GROUPS for code, it, piece, fit, _ in items}
     plan, steps = sheet_plan(), []
-    count = {ph: sum(1 for x in plan if x['phase'] == ph and not x.get('extra')) for ph in PHASES}
+    count = {ph: sum(1 for x in plan if x['phase'] == ph) for ph in PHASES}
     seen = {ph: 0 for ph in PHASES}
     paths, n = [], 0
     for sh in plan:
         ph, cells = sh['phase'], sh['cells']
-        if sh.get('extra'):
-            k = int(sh['name'].split('-')[1])
-            paths.append((f"ritpassi/r06{'ab'[k - 1]}", 60 + 2 * k))
-        else:
-            n += 1
-            seen[ph] += 1
-            narrow = ph == 'B' and cells[0][1] in NARROW
-            paths.append((f'ritpassi/r{n:02d}', 300 + NARROW.index(cells[0][1]) + 1 if narrow else n * 10))
+        n += 1
+        seen[ph] += 1
+        paths.append((f'ritpassi/r{n:02d}', n * 10))
         sheet = {'asset': a.get('foglio-' + sh['name']), 'label': 'foglio da modificare', 'file': f"foglio-{sh['name']}.png"}
         d = {'phase': ph, 'phaseName': PHASES[ph], 'key': sh['name'], 'ready': True, 'done': False, 'result': None}
-        if sh.get('extra'):
-            k = int(sh['name'].split('-')[1])
-            src = list(A_SHAVED)[k - 1]
-            d.update(title=f"Teste strette ({k} di {len(A_SHAVED)}): " + '; '.join(plain(heads[c]) for _, c, _ in cells),
-                     tpl='rstretti4', subject='',
-                     attach=[dict(sheet, label='foglio guida: teste già tagliate strette')])
-        elif ph == 'A' and sh['name'] in A_FIRST:
+        if ph == 'A' and sh['name'] in A_FIRST:
             lines = []
             for i, (_, c, _) in enumerate(cells, 1):
                 beard = V1_BEARD.get(c)
@@ -511,7 +497,7 @@ def procedure_steps(assets=None):
                     lines.append(f"Cell {i}: leave it exactly as it is.")
                     continue
                 it, piece, fit = allp[c[1]]
-                lines.append(f"Cell {i} ({'narrow' if c[2] == 'stretto' else 'medium' if c[2] == 'medio' else 'wide'} skull): {piece}; {fit}.")
+                lines.append(f"Cell {i} ({'medium' if c[2] == 'medio' else 'wide'} skull): {piece}; {fit}.")
                 names.append(it) if it not in names else None
             if ph == 'D':
                 lines.append("All the hair is medium brown: the game recolours it.")

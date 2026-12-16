@@ -8,7 +8,7 @@ e etnie diverse, magri, grassi ecc.»
 ## 1. Da dove vengono i pezzi
 
 - I pezzi li genera il **direttore con Gemini** (Nano Banana 3), seguendo la **procedura** dello **Studio asset**
-  (vista «Ritratti · procedura», §9): 51 immagini in un ordine fisso, un passo alla volta. Fonte unica dei prompt e
+  (vista «Ritratti · procedura», §9): 46 immagini in un ordine fisso, un passo alla volta. Fonte unica dei prompt e
   dei passi: `tools/ritratti/scrivi_prompt.py`, che scrive anche la copia di lettura
   [ritratti/prompt-procedura.md](ritratti/prompt-procedura.md) e che `seed.py` dello Studio importa.
 - Ogni passo allega un **foglio** già pronto (`tools/ritratti/fogli.py`): manichini grigi su magenta, o il viso da
@@ -38,11 +38,18 @@ e etnie diverse, magri, grassi ecc.»
 - **Barbe separate** (il direttore, 16 dicembre, al posto delle barbe nella testa): 6 tipi (C1 barba piena, C2
   basette con barba corta, C3 barba lunga, C4 baffi, C5 barba incolta, C6 pizzetto), ciascuno disegnato sulle 8
   espressioni del viso medio, così la barba si apre con la bocca.
-- **Tre crani** (il direttore: «crani diversi»): **stretto** per i magri, **medio**, **largo** per i robusti, 2 pixel a
-  lato di differenza dalle tempie in giù; calotta, tempie e orecchie seguono il manichino del cranio, mascella, guance,
-  mento e collo la fisionomia. Punti di aggancio in `design/ritratti/riferimento/crani.json`.
-- I pezzi che toccano la sagoma (copricapi e capelli) si generano **tre volte, una per cranio** (il direttore: «tre per
-  pezzo»); barbe, occhiali, segni e ferite una volta sola, sul viso medio, e lo strumento li adatta ai tre crani. L'adattamento automatico (togliere o raddoppiare
+- **Due crani**, **medio** e **largo**, 2 pixel a lato di differenza dalle tempie in giù (il direttore, 16 dicembre:
+  «facciamo che abbiamo solo teste medie e larghe, evitiamo strette»; prima erano tre, con lo **stretto** per i magri).
+  Calotta, tempie e orecchie seguono il manichino del cranio, mascella, guance, mento e collo la fisionomia. Punti di
+  aggancio in `design/ritratti/riferimento/crani.json` (la voce `stretto` resta solo per i fogli della fase A).
+- **Il cranio di ogni testa** è nella tabella di [ritratti/prompt-procedura.md](ritratti/prompt-procedura.md) (fonte
+  `scrivi_prompt.HEAD_SKULL`, letta da `kit.py`), misurato sulle teste rasate alle righe 9-28: quanto la testa esce dal
+  manichino (pesato tre volte) contro quanto vuoto lascia sotto il copricapo. **Medio**: F02, F04, F05, F09, M03, M05,
+  M08, M10. **Largo**: le altre 16, cioè 7 delle 8 che erano strette (F01, F07, F12, M01, M04, M07, M12:
+  escono dal medio di 1 pixel a lato, il largo le copre con margine), le 8 robuste e F10, al limite. F05, ex stretta,
+  calza nel medio.
+- I pezzi che toccano la sagoma (copricapi e capelli) si generano **due volte, una per cranio**; barbe, occhiali, segni
+  e ferite una volta sola, sul viso medio, e lo strumento li adatta ai due crani. L'adattamento automatico (togliere o raddoppiare
   le colonne centrali) resta solo come riserva interna.
 
 ## 4. Gli strati, dal basso
@@ -118,7 +125,7 @@ che quindi si vedono sempre.
 Il **respiro** (testa e spalle su e giù di 1 pixel, lento, sfasato da soldato a soldato) vale in ogni stato tranne il
 primo. Durate e soglie stanno in `config/ritratti.toml`. Il simbolo del caduto lo disegna il direttore.
 
-**Le immagini da generare** sono le 51 della procedura (§9).
+**Le immagini da generare** sono le 46 della procedura (§9).
 
 ## 8. Nel gioco
 
@@ -137,7 +144,7 @@ primo. Durate e soglie stanno in `config/ritratti.toml`. Il simbolo del caduto l
   `RUSTLINE_DETAIL=1` apre la scheda allargata della prima scheda, per le foto. Foto in
   `production/qa/evidence/ritratti/`.
 
-## 9. La procedura (approvata il 16 dicembre, barbe separate lo stesso giorno)
+## 9. La procedura (approvata il 16 dicembre, barbe separate e due crani lo stesso giorno)
 
 Il direttore ha approvato una procedura in fila, al posto delle schede per testa e per pezzo («rendila una procedura
 più semplice e lineare»). Due tipi di foglio, cioè di immagine di Gemini con più riquadri, ciascuno in una cornice nera
@@ -152,18 +159,18 @@ su grigio chiaro, che si allega già riempito (Gemini modifica i riquadri invece
 
 | Fase | Cosa | Foglio | Immagini |
 |---|---|---|---|
-| A · Teste | 24 teste neutre rasate e senza barba; 4 teste dello stesso cranio per immagine, 2 immagini per cranio. Si rifanno **rasando la prima versione** del direttore (con capelli e 6 barbe), così le persone restano le stesse | ritratto intero | 6 |
-| B · Espressioni | per ogni testa neutra + sguardo sx, sguardo dx, occhi chiusi, dolore, urlo, ghigno, paura; F01 è fatta (`gemini/foglio-F01-prova1.png`) | solo viso | 24 |
-| C · Copricapi | 6 copricapi (elmetto d'acciaio, elmetto moderno, berretto di lana, berretto con visiera, cappello a tesa morbida, bandana) × 3 crani = 18 ritratti | ritratto intero | 5 |
-| D · Capelli | 10 tagli × 3 crani = 30 ritratti, castano medio | ritratto intero | 8 |
+| A · Teste | 24 teste neutre rasate e senza barba; 4 teste della stessa corporatura per immagine, 2 immagini per corporatura (magri, medi, robusti). Si rifanno **rasando la prima versione** del direttore (con capelli e 6 barbe), così le persone restano le stesse | ritratto intero | 6 |
+| B · Espressioni | per ogni testa neutra + sguardo sx, sguardo dx, occhi chiusi, dolore, urlo, ghigno, paura; F01 è fatta (`gemini/foglio-F01-prova1.png`, combacia con la testa rasata) | solo viso | 24 |
+| C · Copricapi | 6 copricapi (elmetto d'acciaio, elmetto moderno, berretto di lana, berretto con visiera, cappello a tesa morbida, bandana) × 2 crani = 12 ritratti | ritratto intero | 3 |
+| D · Capelli | 10 tagli × 2 crani = 20 ritratti, castano medio | ritratto intero | 5 |
 | E · Barbe | 6 barbe (piena, basette con barba corta, lunga, baffi, incolta, pizzetto), ciascuna sugli 8 visi del manichino medio con la bocca di ogni espressione segnata; castano medio | solo viso | 6 |
 | F · Viso | occhiali e coperture (5), cicatrici, tatuaggi, benda, fuliggine (7), ferite G1-G4 (4) = 16 visi, sul viso medio | solo viso | 2 |
-| **Totale** | | | **51** (+ 2 per rifare le teste strette = 53 passi) |
+| **Totale** | | | **46** |
 
 C, D, E ed F non dipendono da B, ma nello Studio stanno in quest'ordine fisso. Nei fogli di copricapi e capelli i
-riquadri in più restano manichini.
+riquadri alternano cranio medio e largo.
 
-**Nello Studio** la vista «Ritratti · procedura» mostra un passo alla volta, «Passo 1 di 53»: la fase, un titolo in
+**Nello Studio** la vista «Ritratti · procedura» mostra un passo alla volta, «Passo 1 di 46»: la fase, un titolo in
 parole semplici, il prompt da copiare, le immagini da allegare con «Scarica», un riquadro per il risultato, «Fatto,
 avanti». A fine fase dice di scrivere «caricate» a Claude; un passo che aspetta Claude (le espressioni vogliono le
 teste pulite) lo dice da solo. Claude taglia i risultati con `fogli.py taglia <foglio> <immagine>`, prepara i fogli
@@ -176,20 +183,16 @@ anche la prima versione delle teste (`ritpassi/r01v1`-`r06v1`, immagini in `gemi
 **Le barbe**: il foglio è il viso del manichino medio con la bocca di ogni espressione segnata in scuro
 (`fogli.MOUTHS`): chiusa nei riquadri 1-4, smorfia, urlo aperto, ghigno, paura. Gemini disegna la barba attorno alla
 bocca senza coprirla; `fogli.py taglia barba-C<n>` ne tiene la differenza, `pezzi/C<n>-<espressione>.png` (`neutra` per
-il riquadro 1). L'adattamento ai tre crani si fa come per i pezzi del viso.
+il riquadro 1). L'adattamento ai due crani si fa come per i pezzi del viso.
 
 ## 10. Da decidere
 
-- **Il cranio stretto: deciso** (il direttore, 16 dicembre: «Rifalle strette»). Le 8 teste del cranio stretto erano
-  larghe 30 pixel alla riga 20 contro i 24 del manichino. Si rifanno con due passi «Teste strette» (r06a, r06b,
-  template `rstretti4`): si allega il foglio rasato come riferimento delle persone e un foglio guida
-  (`fogli.narrow_guide`) con ogni testa già tagliata alla sagoma stretta e una fascia azzurra larga 4 pixel dove la
-  testa non deve stare; Gemini rifinisce la testa dentro il taglio e la fascia diventa magenta (lo strumento tratta
-  l'azzurro come sfondo). Le espressioni delle 8 teste strette, F01 compresa (da rifare sulla testa nuova), aspettano
-  in fondo alla fase B (ord 301-308); le altre 16 restano davanti. Copricapi e capelli restano su tre crani.
-  Primo tentativo fallito: con il foglio delle persone allegato Gemini ha rifatto le teste larghe (30 pixel). Il
-  secondo allega solo la guida, che ora ha anche il contorno sul taglio (`fogli.narrow_cut`): anche se Gemini cambia
-  poco, la testa resta stretta. Foto: `production/qa/evidence/ritratti/teste-strette-tentativo1.png`.
+- **Il cranio stretto: tolto** (il direttore, 16 dicembre: «senti, facciamo che abbiamo solo teste medie e larghe,
+  evitiamo strette, ok?»). Prima aveva deciso «Rifalle strette»: le 8 teste strette, rasate, erano larghe 30 pixel alla
+  riga 20 contro i 24 del manichino, e due tentativi di rifarle strette con Gemini (passi r06a, r06b, template
+  `rstretti4`) non hanno funzionato (foto `production/qa/evidence/ritratti/teste-strette-tentativo1.png`). Ora le 8
+  teste restano come sono, rasate, con copricapi e capelli del cranio largo (F05 del medio); le loro espressioni sono
+  sbloccate, quelle di F01 restano valide. Nello Studio i tentativi restano come storico (`r06av1`, `r06bv1`).
 
 - Quanto spesso esce ogni pezzo e se il copricapo dipende dal ruolo o dalla fazione.
 - Il simbolo del caduto e la scheda che sparisce dopo qualche secondo (R3), non ancora nel gioco.

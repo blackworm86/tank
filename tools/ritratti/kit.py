@@ -46,8 +46,8 @@ EXPRESSIONS = ["sx", "dx", "chiusi", "dolore", "urlo", "ghigno", "paura"]
 EXPR = ROOT / "design" / "ritratti" / "espressioni"
 AGE = {"giovane": "young", "adulta": "adult", "adulto": "adult", "anziana": "old", "anziano": "old"}
 BUILD = {"magra": "thin", "magro": "thin", "media": "average", "medio": "average", "robusta": "heavy", "robusto": "heavy"}
-SKULL = {"thin": "stretto", "average": "medio", "heavy": "largo"}
-# a provisional head is on the skull it was generated on (the first test: all three on the medium one)
+# each head's skull is scrivi_prompt.HEAD_SKULL, medio or largo (the director, 16 December: no narrow skull); a
+# provisional head is on the skull it was generated on (the first test: all three on the medium one)
 PROVISIONAL_SKULL = {"F01": "medio", "M02": "medio", "F07": "medio"}
 BROWN = [(46, 30, 20), (72, 48, 30), (104, 70, 44), (136, 96, 62), (166, 124, 84)]
 
@@ -273,7 +273,7 @@ def main():
         if not f.exists():
             continue
         b = BUILD[build]
-        skull = PROVISIONAL_SKULL.get(code, SKULL[b])
+        skull = PROVISIONAL_SKULL.get(code, scrivi_prompt.HEAD_SKULL[code])
         items.append({"code": code, "layer": "head", "mode": "paint", "skull": skull, "sex": "F" if code[0] == "F" else "M",
                       "age": AGE[age.split(",")[0]], "build": b, "origin": origin, "provisional": code in PROVISIONAL_SKULL})
         pics.append(Image.open(f).convert("RGBA"))
