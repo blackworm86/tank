@@ -151,30 +151,47 @@ Keep everything else exactly as it is: the same people and identities, the eyes,
 Style rules: true pixel art on the same grid, every pixel a perfectly square 8 x 8 block aligned to the grid, hard edges, no anti-aliasing, no blur, no smooth gradients, no noise, the same palette as the attached image. Vertical 9:16 image, the same size as the attached one.
 ```
 
-## Passo 7 · Fase B · Espressioni di F01: donna giovane, Nord Europa
+## Passo 7 · Fase A · Teste strette (1 di 2): donna giovane, Nord Europa; uomo giovane, Sud Italia; donna adulta, Asia meridionale; uomo adulto, Asia orientale
 
-Allegati: foglio-espressioni-F01.png.
+Allegati: foglio-teste-stretto-1-rasate.png, foglio-stretti-1.png.
 
 ```text
-Edit the attached image. It is a sprite sheet of 8 cells in 2 rows of 4, each cell framed in black on a light grey background. Every cell holds the same pixel-art face of a soldier, 32 x 42 pixels drawn as 8 x 8 blocks, on flat magenta.
+Edit image 2. Image 1 shows the same four people as they were drawn before, too wide: use it only to keep each person's identity, skin and features.
 
-The cells are numbered left to right: top row 1, 2, 3, 4; bottom row 5, 6, 7, 8. Leave cell 1 exactly as it is. In each of the cells 2 to 8 change only the facial expression, as listed:
-Cell 2: looking to the viewer's left: only the pupils move into the left corners of the eyes; the head does not turn.
-Cell 3: looking to the viewer's right: only the pupils move into the right corners of the eyes; the head does not turn.
-Cell 4: eyes closed, the eyelids relaxed, as in a blink.
-Cell 5: a grimace of pain: eyes squeezed half shut, the eyebrows pulled together and up, teeth clenched and bared, one corner of the mouth pulled down.
-Cell 6: shouting a battle cry while firing: the mouth wide open showing the teeth, the eyebrows pulled down in anger, the eyes narrowed.
-Cell 7: a fierce satisfied grin: one corner of the mouth raised showing some teeth, the eyes slightly narrowed, the eyebrows relaxed.
-Cell 8: terror under fire: the eyes wide open with white visible all round the irises, the eyebrows raised high and pulled together, the mouth slightly open.
+Image 2 is a sheet of 4 cells in 2 rows of 2, each framed in black on a light grey background, numbered left to right: top row 1, 2; bottom row 3, 4. Each cell holds one of these people, 40 x 71 pixels drawn as 8 x 8 blocks, already cut to the right narrow skull: around the top of the head and the sides of the face a flat cyan #00FFFF band marks where the head must NOT be.
 
-In every cell keep everything else exactly as in cell 1: the same person and identity, the skin, the skull, the hair, the ears, the neck, the shirt, the lighting, the colours, the position and the size. Only the eyes, the eyebrows, the mouth and the muscles around them change; the face stays frontal and in the same place inside its cell.
+In every cell:
+- Turn every cyan pixel into flat magenta #FF00FF background. Nothing of the head may stay in the place of the cyan band, and nothing cyan may remain.
+- Finish the head inside the cut: a dark brown outline along the cut edge, the bald skull rounded and shaded as before, and the ears drawn smaller, against the cut edge, between the eye row and the nose row, still inside the cut.
+- Do not widen the head. It is exactly as wide as the cut: 24 pixels (3 cells of the 8 x 8 grid less than before on each side) at the temples, 28 pixels with the ears. The top of the skull stays at the same height.
+- Keep the face exactly as it is in image 2: the eyes, the eyebrows, the nose, the mouth, the skin, the wrinkles and the freckles, in the same place and size. The neck, the shirt and everything below the cyan band stay unchanged.
 
-Keep the sheet itself unchanged: the same 8 cells in the same places and sizes, the black frames, the light grey background and the flat magenta #FF00FF inside the cells. Do not add numbers, labels, text or anything between the cells.
+The heads stay shaved bald and clean-shaven. Keep the sheet itself unchanged: the same 4 cells in the same places and sizes, the black frames and the light grey background. No numbers, labels, text or watermark.
 
-Style rules: true pixel art on the same grid, every pixel a perfectly square 8 x 8 block aligned to the grid, hard edges, no anti-aliasing, no blur, no smooth gradients, no noise, the same palette as cell 1. Landscape 16:9 image, the same size as the attached one.
+Style rules: true pixel art on the same grid, every pixel a perfectly square 8 x 8 block aligned to the grid, hard edges, no anti-aliasing, no blur, no smooth gradients, no noise, the same palette as image 2. Vertical 9:16 image, the same size as image 2.
 ```
 
-## Passo 8 · Fase B · Espressioni di F02: donna adulta, Africa occidentale
+## Passo 8 · Fase A · Teste strette (2 di 2): donna anziana, Corno d'Africa; uomo anziano, Medio Oriente; donna giovane, africana ed europea; uomo anziano, Asia centrale
+
+Allegati: foglio-teste-stretto-2-rasate.png, foglio-stretti-2.png.
+
+```text
+Edit image 2. Image 1 shows the same four people as they were drawn before, too wide: use it only to keep each person's identity, skin and features.
+
+Image 2 is a sheet of 4 cells in 2 rows of 2, each framed in black on a light grey background, numbered left to right: top row 1, 2; bottom row 3, 4. Each cell holds one of these people, 40 x 71 pixels drawn as 8 x 8 blocks, already cut to the right narrow skull: around the top of the head and the sides of the face a flat cyan #00FFFF band marks where the head must NOT be.
+
+In every cell:
+- Turn every cyan pixel into flat magenta #FF00FF background. Nothing of the head may stay in the place of the cyan band, and nothing cyan may remain.
+- Finish the head inside the cut: a dark brown outline along the cut edge, the bald skull rounded and shaded as before, and the ears drawn smaller, against the cut edge, between the eye row and the nose row, still inside the cut.
+- Do not widen the head. It is exactly as wide as the cut: 24 pixels (3 cells of the 8 x 8 grid less than before on each side) at the temples, 28 pixels with the ears. The top of the skull stays at the same height.
+- Keep the face exactly as it is in image 2: the eyes, the eyebrows, the nose, the mouth, the skin, the wrinkles and the freckles, in the same place and size. The neck, the shirt and everything below the cyan band stay unchanged.
+
+The heads stay shaved bald and clean-shaven. Keep the sheet itself unchanged: the same 4 cells in the same places and sizes, the black frames and the light grey background. No numbers, labels, text or watermark.
+
+Style rules: true pixel art on the same grid, every pixel a perfectly square 8 x 8 block aligned to the grid, hard edges, no anti-aliasing, no blur, no smooth gradients, no noise, the same palette as image 2. Vertical 9:16 image, the same size as image 2.
+```
+
+## Passo 9 · Fase B · Espressioni di F02: donna adulta, Africa occidentale
 
 Allegati: foglio-espr-F02.png.
 
@@ -197,7 +214,7 @@ Keep the sheet itself unchanged: the same 8 cells in the same places and sizes, 
 Style rules: true pixel art on the same grid, every pixel a perfectly square 8 x 8 block aligned to the grid, hard edges, no anti-aliasing, no blur, no smooth gradients, no noise, the same palette as cell 1. Landscape 16:9 image, the same size as the attached one.
 ```
 
-## Passo 9 · Fase B · Espressioni di F03: donna anziana, Mediterraneo
+## Passo 10 · Fase B · Espressioni di F03: donna anziana, Mediterraneo
 
 Allegati: foglio-espr-F03.png.
 
@@ -220,32 +237,9 @@ Keep the sheet itself unchanged: the same 8 cells in the same places and sizes, 
 Style rules: true pixel art on the same grid, every pixel a perfectly square 8 x 8 block aligned to the grid, hard edges, no anti-aliasing, no blur, no smooth gradients, no noise, the same palette as cell 1. Landscape 16:9 image, the same size as the attached one.
 ```
 
-## Passo 10 · Fase B · Espressioni di F04: donna giovane, Asia orientale
+## Passo 11 · Fase B · Espressioni di F04: donna giovane, Asia orientale
 
 Allegati: foglio-espr-F04.png.
-
-```text
-Edit the attached image. It is a sprite sheet of 8 cells in 2 rows of 4, each cell framed in black on a light grey background. Every cell holds the same pixel-art face of a soldier, 32 x 42 pixels drawn as 8 x 8 blocks, on flat magenta.
-
-The cells are numbered left to right: top row 1, 2, 3, 4; bottom row 5, 6, 7, 8. Leave cell 1 exactly as it is. In each of the cells 2 to 8 change only the facial expression, as listed:
-Cell 2: looking to the viewer's left: only the pupils move into the left corners of the eyes; the head does not turn.
-Cell 3: looking to the viewer's right: only the pupils move into the right corners of the eyes; the head does not turn.
-Cell 4: eyes closed, the eyelids relaxed, as in a blink.
-Cell 5: a grimace of pain: eyes squeezed half shut, the eyebrows pulled together and up, teeth clenched and bared, one corner of the mouth pulled down.
-Cell 6: shouting a battle cry while firing: the mouth wide open showing the teeth, the eyebrows pulled down in anger, the eyes narrowed.
-Cell 7: a fierce satisfied grin: one corner of the mouth raised showing some teeth, the eyes slightly narrowed, the eyebrows relaxed.
-Cell 8: terror under fire: the eyes wide open with white visible all round the irises, the eyebrows raised high and pulled together, the mouth slightly open.
-
-In every cell keep everything else exactly as in cell 1: the same person and identity, the skin, the skull, the hair, the ears, the neck, the shirt, the lighting, the colours, the position and the size. Only the eyes, the eyebrows, the mouth and the muscles around them change; the face stays frontal and in the same place inside its cell.
-
-Keep the sheet itself unchanged: the same 8 cells in the same places and sizes, the black frames, the light grey background and the flat magenta #FF00FF inside the cells. Do not add numbers, labels, text or anything between the cells.
-
-Style rules: true pixel art on the same grid, every pixel a perfectly square 8 x 8 block aligned to the grid, hard edges, no anti-aliasing, no blur, no smooth gradients, no noise, the same palette as cell 1. Landscape 16:9 image, the same size as the attached one.
-```
-
-## Passo 11 · Fase B · Espressioni di F05: donna adulta, Asia meridionale
-
-Allegati: foglio-espr-F05.png.
 
 ```text
 Edit the attached image. It is a sprite sheet of 8 cells in 2 rows of 4, each cell framed in black on a light grey background. Every cell holds the same pixel-art face of a soldier, 32 x 42 pixels drawn as 8 x 8 blocks, on flat magenta.
@@ -289,30 +283,7 @@ Keep the sheet itself unchanged: the same 8 cells in the same places and sizes, 
 Style rules: true pixel art on the same grid, every pixel a perfectly square 8 x 8 block aligned to the grid, hard edges, no anti-aliasing, no blur, no smooth gradients, no noise, the same palette as cell 1. Landscape 16:9 image, the same size as the attached one.
 ```
 
-## Passo 13 · Fase B · Espressioni di F07: donna anziana, Corno d'Africa
-
-Allegati: foglio-espr-F07.png.
-
-```text
-Edit the attached image. It is a sprite sheet of 8 cells in 2 rows of 4, each cell framed in black on a light grey background. Every cell holds the same pixel-art face of a soldier, 32 x 42 pixels drawn as 8 x 8 blocks, on flat magenta.
-
-The cells are numbered left to right: top row 1, 2, 3, 4; bottom row 5, 6, 7, 8. Leave cell 1 exactly as it is. In each of the cells 2 to 8 change only the facial expression, as listed:
-Cell 2: looking to the viewer's left: only the pupils move into the left corners of the eyes; the head does not turn.
-Cell 3: looking to the viewer's right: only the pupils move into the right corners of the eyes; the head does not turn.
-Cell 4: eyes closed, the eyelids relaxed, as in a blink.
-Cell 5: a grimace of pain: eyes squeezed half shut, the eyebrows pulled together and up, teeth clenched and bared, one corner of the mouth pulled down.
-Cell 6: shouting a battle cry while firing: the mouth wide open showing the teeth, the eyebrows pulled down in anger, the eyes narrowed.
-Cell 7: a fierce satisfied grin: one corner of the mouth raised showing some teeth, the eyes slightly narrowed, the eyebrows relaxed.
-Cell 8: terror under fire: the eyes wide open with white visible all round the irises, the eyebrows raised high and pulled together, the mouth slightly open.
-
-In every cell keep everything else exactly as in cell 1: the same person and identity, the skin, the skull, the hair, the ears, the neck, the shirt, the lighting, the colours, the position and the size. Only the eyes, the eyebrows, the mouth and the muscles around them change; the face stays frontal and in the same place inside its cell.
-
-Keep the sheet itself unchanged: the same 8 cells in the same places and sizes, the black frames, the light grey background and the flat magenta #FF00FF inside the cells. Do not add numbers, labels, text or anything between the cells.
-
-Style rules: true pixel art on the same grid, every pixel a perfectly square 8 x 8 block aligned to the grid, hard edges, no anti-aliasing, no blur, no smooth gradients, no noise, the same palette as cell 1. Landscape 16:9 image, the same size as the attached one.
-```
-
-## Passo 14 · Fase B · Espressioni di F08: donna giovane, Europa orientale
+## Passo 13 · Fase B · Espressioni di F08: donna giovane, Europa orientale
 
 Allegati: foglio-espr-F08.png.
 
@@ -335,7 +306,7 @@ Keep the sheet itself unchanged: the same 8 cells in the same places and sizes, 
 Style rules: true pixel art on the same grid, every pixel a perfectly square 8 x 8 block aligned to the grid, hard edges, no anti-aliasing, no blur, no smooth gradients, no noise, the same palette as cell 1. Landscape 16:9 image, the same size as the attached one.
 ```
 
-## Passo 15 · Fase B · Espressioni di F09: donna adulta, Nord Africa / Medio Oriente
+## Passo 14 · Fase B · Espressioni di F09: donna adulta, Nord Africa / Medio Oriente
 
 Allegati: foglio-espr-F09.png.
 
@@ -358,7 +329,7 @@ Keep the sheet itself unchanged: the same 8 cells in the same places and sizes, 
 Style rules: true pixel art on the same grid, every pixel a perfectly square 8 x 8 block aligned to the grid, hard edges, no anti-aliasing, no blur, no smooth gradients, no noise, the same palette as cell 1. Landscape 16:9 image, the same size as the attached one.
 ```
 
-## Passo 16 · Fase B · Espressioni di F10: donna anziana, Sud-est asiatico
+## Passo 15 · Fase B · Espressioni di F10: donna anziana, Sud-est asiatico
 
 Allegati: foglio-espr-F10.png.
 
@@ -381,7 +352,7 @@ Keep the sheet itself unchanged: the same 8 cells in the same places and sizes, 
 Style rules: true pixel art on the same grid, every pixel a perfectly square 8 x 8 block aligned to the grid, hard edges, no anti-aliasing, no blur, no smooth gradients, no noise, the same palette as cell 1. Landscape 16:9 image, the same size as the attached one.
 ```
 
-## Passo 17 · Fase B · Espressioni di F11: donna anziana, Nord Europa
+## Passo 16 · Fase B · Espressioni di F11: donna anziana, Nord Europa
 
 Allegati: foglio-espr-F11.png.
 
@@ -404,53 +375,7 @@ Keep the sheet itself unchanged: the same 8 cells in the same places and sizes, 
 Style rules: true pixel art on the same grid, every pixel a perfectly square 8 x 8 block aligned to the grid, hard edges, no anti-aliasing, no blur, no smooth gradients, no noise, the same palette as cell 1. Landscape 16:9 image, the same size as the attached one.
 ```
 
-## Passo 18 · Fase B · Espressioni di F12: donna giovane, africana ed europea
-
-Allegati: foglio-espr-F12.png.
-
-```text
-Edit the attached image. It is a sprite sheet of 8 cells in 2 rows of 4, each cell framed in black on a light grey background. Every cell holds the same pixel-art face of a soldier, 32 x 42 pixels drawn as 8 x 8 blocks, on flat magenta.
-
-The cells are numbered left to right: top row 1, 2, 3, 4; bottom row 5, 6, 7, 8. Leave cell 1 exactly as it is. In each of the cells 2 to 8 change only the facial expression, as listed:
-Cell 2: looking to the viewer's left: only the pupils move into the left corners of the eyes; the head does not turn.
-Cell 3: looking to the viewer's right: only the pupils move into the right corners of the eyes; the head does not turn.
-Cell 4: eyes closed, the eyelids relaxed, as in a blink.
-Cell 5: a grimace of pain: eyes squeezed half shut, the eyebrows pulled together and up, teeth clenched and bared, one corner of the mouth pulled down.
-Cell 6: shouting a battle cry while firing: the mouth wide open showing the teeth, the eyebrows pulled down in anger, the eyes narrowed.
-Cell 7: a fierce satisfied grin: one corner of the mouth raised showing some teeth, the eyes slightly narrowed, the eyebrows relaxed.
-Cell 8: terror under fire: the eyes wide open with white visible all round the irises, the eyebrows raised high and pulled together, the mouth slightly open.
-
-In every cell keep everything else exactly as in cell 1: the same person and identity, the skin, the skull, the hair, the ears, the neck, the shirt, the lighting, the colours, the position and the size. Only the eyes, the eyebrows, the mouth and the muscles around them change; the face stays frontal and in the same place inside its cell.
-
-Keep the sheet itself unchanged: the same 8 cells in the same places and sizes, the black frames, the light grey background and the flat magenta #FF00FF inside the cells. Do not add numbers, labels, text or anything between the cells.
-
-Style rules: true pixel art on the same grid, every pixel a perfectly square 8 x 8 block aligned to the grid, hard edges, no anti-aliasing, no blur, no smooth gradients, no noise, the same palette as cell 1. Landscape 16:9 image, the same size as the attached one.
-```
-
-## Passo 19 · Fase B · Espressioni di M01: uomo giovane, Sud Italia
-
-Allegati: foglio-espr-M01.png.
-
-```text
-Edit the attached image. It is a sprite sheet of 8 cells in 2 rows of 4, each cell framed in black on a light grey background. Every cell holds the same pixel-art face of a soldier, 32 x 42 pixels drawn as 8 x 8 blocks, on flat magenta.
-
-The cells are numbered left to right: top row 1, 2, 3, 4; bottom row 5, 6, 7, 8. Leave cell 1 exactly as it is. In each of the cells 2 to 8 change only the facial expression, as listed:
-Cell 2: looking to the viewer's left: only the pupils move into the left corners of the eyes; the head does not turn.
-Cell 3: looking to the viewer's right: only the pupils move into the right corners of the eyes; the head does not turn.
-Cell 4: eyes closed, the eyelids relaxed, as in a blink.
-Cell 5: a grimace of pain: eyes squeezed half shut, the eyebrows pulled together and up, teeth clenched and bared, one corner of the mouth pulled down.
-Cell 6: shouting a battle cry while firing: the mouth wide open showing the teeth, the eyebrows pulled down in anger, the eyes narrowed.
-Cell 7: a fierce satisfied grin: one corner of the mouth raised showing some teeth, the eyes slightly narrowed, the eyebrows relaxed.
-Cell 8: terror under fire: the eyes wide open with white visible all round the irises, the eyebrows raised high and pulled together, the mouth slightly open.
-
-In every cell keep everything else exactly as in cell 1: the same person and identity, the skin, the skull, the hair, the ears, the neck, the shirt, the lighting, the colours, the position and the size. Only the eyes, the eyebrows, the mouth and the muscles around them change; the face stays frontal and in the same place inside its cell.
-
-Keep the sheet itself unchanged: the same 8 cells in the same places and sizes, the black frames, the light grey background and the flat magenta #FF00FF inside the cells. Do not add numbers, labels, text or anything between the cells.
-
-Style rules: true pixel art on the same grid, every pixel a perfectly square 8 x 8 block aligned to the grid, hard edges, no anti-aliasing, no blur, no smooth gradients, no noise, the same palette as cell 1. Landscape 16:9 image, the same size as the attached one.
-```
-
-## Passo 20 · Fase B · Espressioni di M02: uomo adulto, Africa centrale
+## Passo 17 · Fase B · Espressioni di M02: uomo adulto, Africa centrale
 
 Allegati: foglio-espr-M02.png.
 
@@ -473,7 +398,7 @@ Keep the sheet itself unchanged: the same 8 cells in the same places and sizes, 
 Style rules: true pixel art on the same grid, every pixel a perfectly square 8 x 8 block aligned to the grid, hard edges, no anti-aliasing, no blur, no smooth gradients, no noise, the same palette as cell 1. Landscape 16:9 image, the same size as the attached one.
 ```
 
-## Passo 21 · Fase B · Espressioni di M03: uomo anziano, Nord Europa
+## Passo 18 · Fase B · Espressioni di M03: uomo anziano, Nord Europa
 
 Allegati: foglio-espr-M03.png.
 
@@ -496,30 +421,7 @@ Keep the sheet itself unchanged: the same 8 cells in the same places and sizes, 
 Style rules: true pixel art on the same grid, every pixel a perfectly square 8 x 8 block aligned to the grid, hard edges, no anti-aliasing, no blur, no smooth gradients, no noise, the same palette as cell 1. Landscape 16:9 image, the same size as the attached one.
 ```
 
-## Passo 22 · Fase B · Espressioni di M04: uomo adulto, Asia orientale
-
-Allegati: foglio-espr-M04.png.
-
-```text
-Edit the attached image. It is a sprite sheet of 8 cells in 2 rows of 4, each cell framed in black on a light grey background. Every cell holds the same pixel-art face of a soldier, 32 x 42 pixels drawn as 8 x 8 blocks, on flat magenta.
-
-The cells are numbered left to right: top row 1, 2, 3, 4; bottom row 5, 6, 7, 8. Leave cell 1 exactly as it is. In each of the cells 2 to 8 change only the facial expression, as listed:
-Cell 2: looking to the viewer's left: only the pupils move into the left corners of the eyes; the head does not turn.
-Cell 3: looking to the viewer's right: only the pupils move into the right corners of the eyes; the head does not turn.
-Cell 4: eyes closed, the eyelids relaxed, as in a blink.
-Cell 5: a grimace of pain: eyes squeezed half shut, the eyebrows pulled together and up, teeth clenched and bared, one corner of the mouth pulled down.
-Cell 6: shouting a battle cry while firing: the mouth wide open showing the teeth, the eyebrows pulled down in anger, the eyes narrowed.
-Cell 7: a fierce satisfied grin: one corner of the mouth raised showing some teeth, the eyes slightly narrowed, the eyebrows relaxed.
-Cell 8: terror under fire: the eyes wide open with white visible all round the irises, the eyebrows raised high and pulled together, the mouth slightly open.
-
-In every cell keep everything else exactly as in cell 1: the same person and identity, the skin, the skull, the hair, the ears, the neck, the shirt, the lighting, the colours, the position and the size. Only the eyes, the eyebrows, the mouth and the muscles around them change; the face stays frontal and in the same place inside its cell.
-
-Keep the sheet itself unchanged: the same 8 cells in the same places and sizes, the black frames, the light grey background and the flat magenta #FF00FF inside the cells. Do not add numbers, labels, text or anything between the cells.
-
-Style rules: true pixel art on the same grid, every pixel a perfectly square 8 x 8 block aligned to the grid, hard edges, no anti-aliasing, no blur, no smooth gradients, no noise, the same palette as cell 1. Landscape 16:9 image, the same size as the attached one.
-```
-
-## Passo 23 · Fase B · Espressioni di M05: uomo giovane, Asia meridionale
+## Passo 19 · Fase B · Espressioni di M05: uomo giovane, Asia meridionale
 
 Allegati: foglio-espr-M05.png.
 
@@ -542,7 +444,7 @@ Keep the sheet itself unchanged: the same 8 cells in the same places and sizes, 
 Style rules: true pixel art on the same grid, every pixel a perfectly square 8 x 8 block aligned to the grid, hard edges, no anti-aliasing, no blur, no smooth gradients, no noise, the same palette as cell 1. Landscape 16:9 image, the same size as the attached one.
 ```
 
-## Passo 24 · Fase B · Espressioni di M06: uomo adulto, Polinesia
+## Passo 20 · Fase B · Espressioni di M06: uomo adulto, Polinesia
 
 Allegati: foglio-espr-M06.png.
 
@@ -565,30 +467,7 @@ Keep the sheet itself unchanged: the same 8 cells in the same places and sizes, 
 Style rules: true pixel art on the same grid, every pixel a perfectly square 8 x 8 block aligned to the grid, hard edges, no anti-aliasing, no blur, no smooth gradients, no noise, the same palette as cell 1. Landscape 16:9 image, the same size as the attached one.
 ```
 
-## Passo 25 · Fase B · Espressioni di M07: uomo anziano, Medio Oriente
-
-Allegati: foglio-espr-M07.png.
-
-```text
-Edit the attached image. It is a sprite sheet of 8 cells in 2 rows of 4, each cell framed in black on a light grey background. Every cell holds the same pixel-art face of a soldier, 32 x 42 pixels drawn as 8 x 8 blocks, on flat magenta.
-
-The cells are numbered left to right: top row 1, 2, 3, 4; bottom row 5, 6, 7, 8. Leave cell 1 exactly as it is. In each of the cells 2 to 8 change only the facial expression, as listed:
-Cell 2: looking to the viewer's left: only the pupils move into the left corners of the eyes; the head does not turn.
-Cell 3: looking to the viewer's right: only the pupils move into the right corners of the eyes; the head does not turn.
-Cell 4: eyes closed, the eyelids relaxed, as in a blink.
-Cell 5: a grimace of pain: eyes squeezed half shut, the eyebrows pulled together and up, teeth clenched and bared, one corner of the mouth pulled down.
-Cell 6: shouting a battle cry while firing: the mouth wide open showing the teeth, the eyebrows pulled down in anger, the eyes narrowed.
-Cell 7: a fierce satisfied grin: one corner of the mouth raised showing some teeth, the eyes slightly narrowed, the eyebrows relaxed.
-Cell 8: terror under fire: the eyes wide open with white visible all round the irises, the eyebrows raised high and pulled together, the mouth slightly open.
-
-In every cell keep everything else exactly as in cell 1: the same person and identity, the skin, the skull, the hair, the ears, the neck, the shirt, the lighting, the colours, the position and the size. Only the eyes, the eyebrows, the mouth and the muscles around them change; the face stays frontal and in the same place inside its cell.
-
-Keep the sheet itself unchanged: the same 8 cells in the same places and sizes, the black frames, the light grey background and the flat magenta #FF00FF inside the cells. Do not add numbers, labels, text or anything between the cells.
-
-Style rules: true pixel art on the same grid, every pixel a perfectly square 8 x 8 block aligned to the grid, hard edges, no anti-aliasing, no blur, no smooth gradients, no noise, the same palette as cell 1. Landscape 16:9 image, the same size as the attached one.
-```
-
-## Passo 26 · Fase B · Espressioni di M08: uomo adulto, America Latina
+## Passo 21 · Fase B · Espressioni di M08: uomo adulto, America Latina
 
 Allegati: foglio-espr-M08.png.
 
@@ -611,7 +490,7 @@ Keep the sheet itself unchanged: the same 8 cells in the same places and sizes, 
 Style rules: true pixel art on the same grid, every pixel a perfectly square 8 x 8 block aligned to the grid, hard edges, no anti-aliasing, no blur, no smooth gradients, no noise, the same palette as cell 1. Landscape 16:9 image, the same size as the attached one.
 ```
 
-## Passo 27 · Fase B · Espressioni di M09: uomo giovane, Europa orientale
+## Passo 22 · Fase B · Espressioni di M09: uomo giovane, Europa orientale
 
 Allegati: foglio-espr-M09.png.
 
@@ -634,7 +513,7 @@ Keep the sheet itself unchanged: the same 8 cells in the same places and sizes, 
 Style rules: true pixel art on the same grid, every pixel a perfectly square 8 x 8 block aligned to the grid, hard edges, no anti-aliasing, no blur, no smooth gradients, no noise, the same palette as cell 1. Landscape 16:9 image, the same size as the attached one.
 ```
 
-## Passo 28 · Fase B · Espressioni di M10: uomo giovane, Africa occidentale
+## Passo 23 · Fase B · Espressioni di M10: uomo giovane, Africa occidentale
 
 Allegati: foglio-espr-M10.png.
 
@@ -657,7 +536,7 @@ Keep the sheet itself unchanged: the same 8 cells in the same places and sizes, 
 Style rules: true pixel art on the same grid, every pixel a perfectly square 8 x 8 block aligned to the grid, hard edges, no anti-aliasing, no blur, no smooth gradients, no noise, the same palette as cell 1. Landscape 16:9 image, the same size as the attached one.
 ```
 
-## Passo 29 · Fase B · Espressioni di M11: uomo anziano, Asia orientale
+## Passo 24 · Fase B · Espressioni di M11: uomo anziano, Asia orientale
 
 Allegati: foglio-espr-M11.png.
 
@@ -680,9 +559,9 @@ Keep the sheet itself unchanged: the same 8 cells in the same places and sizes, 
 Style rules: true pixel art on the same grid, every pixel a perfectly square 8 x 8 block aligned to the grid, hard edges, no anti-aliasing, no blur, no smooth gradients, no noise, the same palette as cell 1. Landscape 16:9 image, the same size as the attached one.
 ```
 
-## Passo 30 · Fase B · Espressioni di M12: uomo anziano, Asia centrale
+## Passo 25 · Fase B · Espressioni di F01: donna giovane, Nord Europa
 
-Allegati: foglio-espr-M12.png.
+Allegati: il foglio del viso di questa testa (lo prepara Claude).
 
 ```text
 Edit the attached image. It is a sprite sheet of 8 cells in 2 rows of 4, each cell framed in black on a light grey background. Every cell holds the same pixel-art face of a soldier, 32 x 42 pixels drawn as 8 x 8 blocks, on flat magenta.
@@ -703,7 +582,168 @@ Keep the sheet itself unchanged: the same 8 cells in the same places and sizes, 
 Style rules: true pixel art on the same grid, every pixel a perfectly square 8 x 8 block aligned to the grid, hard edges, no anti-aliasing, no blur, no smooth gradients, no noise, the same palette as cell 1. Landscape 16:9 image, the same size as the attached one.
 ```
 
-## Passo 31 · Fase C · Copricapi (1 di 5): elmetto d'acciaio, come il prototipo, elmetto moderno con occhialoni
+## Passo 26 · Fase B · Espressioni di F05: donna adulta, Asia meridionale
+
+Allegati: il foglio del viso di questa testa (lo prepara Claude).
+
+```text
+Edit the attached image. It is a sprite sheet of 8 cells in 2 rows of 4, each cell framed in black on a light grey background. Every cell holds the same pixel-art face of a soldier, 32 x 42 pixels drawn as 8 x 8 blocks, on flat magenta.
+
+The cells are numbered left to right: top row 1, 2, 3, 4; bottom row 5, 6, 7, 8. Leave cell 1 exactly as it is. In each of the cells 2 to 8 change only the facial expression, as listed:
+Cell 2: looking to the viewer's left: only the pupils move into the left corners of the eyes; the head does not turn.
+Cell 3: looking to the viewer's right: only the pupils move into the right corners of the eyes; the head does not turn.
+Cell 4: eyes closed, the eyelids relaxed, as in a blink.
+Cell 5: a grimace of pain: eyes squeezed half shut, the eyebrows pulled together and up, teeth clenched and bared, one corner of the mouth pulled down.
+Cell 6: shouting a battle cry while firing: the mouth wide open showing the teeth, the eyebrows pulled down in anger, the eyes narrowed.
+Cell 7: a fierce satisfied grin: one corner of the mouth raised showing some teeth, the eyes slightly narrowed, the eyebrows relaxed.
+Cell 8: terror under fire: the eyes wide open with white visible all round the irises, the eyebrows raised high and pulled together, the mouth slightly open.
+
+In every cell keep everything else exactly as in cell 1: the same person and identity, the skin, the skull, the hair, the ears, the neck, the shirt, the lighting, the colours, the position and the size. Only the eyes, the eyebrows, the mouth and the muscles around them change; the face stays frontal and in the same place inside its cell.
+
+Keep the sheet itself unchanged: the same 8 cells in the same places and sizes, the black frames, the light grey background and the flat magenta #FF00FF inside the cells. Do not add numbers, labels, text or anything between the cells.
+
+Style rules: true pixel art on the same grid, every pixel a perfectly square 8 x 8 block aligned to the grid, hard edges, no anti-aliasing, no blur, no smooth gradients, no noise, the same palette as cell 1. Landscape 16:9 image, the same size as the attached one.
+```
+
+## Passo 27 · Fase B · Espressioni di F07: donna anziana, Corno d'Africa
+
+Allegati: il foglio del viso di questa testa (lo prepara Claude).
+
+```text
+Edit the attached image. It is a sprite sheet of 8 cells in 2 rows of 4, each cell framed in black on a light grey background. Every cell holds the same pixel-art face of a soldier, 32 x 42 pixels drawn as 8 x 8 blocks, on flat magenta.
+
+The cells are numbered left to right: top row 1, 2, 3, 4; bottom row 5, 6, 7, 8. Leave cell 1 exactly as it is. In each of the cells 2 to 8 change only the facial expression, as listed:
+Cell 2: looking to the viewer's left: only the pupils move into the left corners of the eyes; the head does not turn.
+Cell 3: looking to the viewer's right: only the pupils move into the right corners of the eyes; the head does not turn.
+Cell 4: eyes closed, the eyelids relaxed, as in a blink.
+Cell 5: a grimace of pain: eyes squeezed half shut, the eyebrows pulled together and up, teeth clenched and bared, one corner of the mouth pulled down.
+Cell 6: shouting a battle cry while firing: the mouth wide open showing the teeth, the eyebrows pulled down in anger, the eyes narrowed.
+Cell 7: a fierce satisfied grin: one corner of the mouth raised showing some teeth, the eyes slightly narrowed, the eyebrows relaxed.
+Cell 8: terror under fire: the eyes wide open with white visible all round the irises, the eyebrows raised high and pulled together, the mouth slightly open.
+
+In every cell keep everything else exactly as in cell 1: the same person and identity, the skin, the skull, the hair, the ears, the neck, the shirt, the lighting, the colours, the position and the size. Only the eyes, the eyebrows, the mouth and the muscles around them change; the face stays frontal and in the same place inside its cell.
+
+Keep the sheet itself unchanged: the same 8 cells in the same places and sizes, the black frames, the light grey background and the flat magenta #FF00FF inside the cells. Do not add numbers, labels, text or anything between the cells.
+
+Style rules: true pixel art on the same grid, every pixel a perfectly square 8 x 8 block aligned to the grid, hard edges, no anti-aliasing, no blur, no smooth gradients, no noise, the same palette as cell 1. Landscape 16:9 image, the same size as the attached one.
+```
+
+## Passo 28 · Fase B · Espressioni di F12: donna giovane, africana ed europea
+
+Allegati: il foglio del viso di questa testa (lo prepara Claude).
+
+```text
+Edit the attached image. It is a sprite sheet of 8 cells in 2 rows of 4, each cell framed in black on a light grey background. Every cell holds the same pixel-art face of a soldier, 32 x 42 pixels drawn as 8 x 8 blocks, on flat magenta.
+
+The cells are numbered left to right: top row 1, 2, 3, 4; bottom row 5, 6, 7, 8. Leave cell 1 exactly as it is. In each of the cells 2 to 8 change only the facial expression, as listed:
+Cell 2: looking to the viewer's left: only the pupils move into the left corners of the eyes; the head does not turn.
+Cell 3: looking to the viewer's right: only the pupils move into the right corners of the eyes; the head does not turn.
+Cell 4: eyes closed, the eyelids relaxed, as in a blink.
+Cell 5: a grimace of pain: eyes squeezed half shut, the eyebrows pulled together and up, teeth clenched and bared, one corner of the mouth pulled down.
+Cell 6: shouting a battle cry while firing: the mouth wide open showing the teeth, the eyebrows pulled down in anger, the eyes narrowed.
+Cell 7: a fierce satisfied grin: one corner of the mouth raised showing some teeth, the eyes slightly narrowed, the eyebrows relaxed.
+Cell 8: terror under fire: the eyes wide open with white visible all round the irises, the eyebrows raised high and pulled together, the mouth slightly open.
+
+In every cell keep everything else exactly as in cell 1: the same person and identity, the skin, the skull, the hair, the ears, the neck, the shirt, the lighting, the colours, the position and the size. Only the eyes, the eyebrows, the mouth and the muscles around them change; the face stays frontal and in the same place inside its cell.
+
+Keep the sheet itself unchanged: the same 8 cells in the same places and sizes, the black frames, the light grey background and the flat magenta #FF00FF inside the cells. Do not add numbers, labels, text or anything between the cells.
+
+Style rules: true pixel art on the same grid, every pixel a perfectly square 8 x 8 block aligned to the grid, hard edges, no anti-aliasing, no blur, no smooth gradients, no noise, the same palette as cell 1. Landscape 16:9 image, the same size as the attached one.
+```
+
+## Passo 29 · Fase B · Espressioni di M01: uomo giovane, Sud Italia
+
+Allegati: il foglio del viso di questa testa (lo prepara Claude).
+
+```text
+Edit the attached image. It is a sprite sheet of 8 cells in 2 rows of 4, each cell framed in black on a light grey background. Every cell holds the same pixel-art face of a soldier, 32 x 42 pixels drawn as 8 x 8 blocks, on flat magenta.
+
+The cells are numbered left to right: top row 1, 2, 3, 4; bottom row 5, 6, 7, 8. Leave cell 1 exactly as it is. In each of the cells 2 to 8 change only the facial expression, as listed:
+Cell 2: looking to the viewer's left: only the pupils move into the left corners of the eyes; the head does not turn.
+Cell 3: looking to the viewer's right: only the pupils move into the right corners of the eyes; the head does not turn.
+Cell 4: eyes closed, the eyelids relaxed, as in a blink.
+Cell 5: a grimace of pain: eyes squeezed half shut, the eyebrows pulled together and up, teeth clenched and bared, one corner of the mouth pulled down.
+Cell 6: shouting a battle cry while firing: the mouth wide open showing the teeth, the eyebrows pulled down in anger, the eyes narrowed.
+Cell 7: a fierce satisfied grin: one corner of the mouth raised showing some teeth, the eyes slightly narrowed, the eyebrows relaxed.
+Cell 8: terror under fire: the eyes wide open with white visible all round the irises, the eyebrows raised high and pulled together, the mouth slightly open.
+
+In every cell keep everything else exactly as in cell 1: the same person and identity, the skin, the skull, the hair, the ears, the neck, the shirt, the lighting, the colours, the position and the size. Only the eyes, the eyebrows, the mouth and the muscles around them change; the face stays frontal and in the same place inside its cell.
+
+Keep the sheet itself unchanged: the same 8 cells in the same places and sizes, the black frames, the light grey background and the flat magenta #FF00FF inside the cells. Do not add numbers, labels, text or anything between the cells.
+
+Style rules: true pixel art on the same grid, every pixel a perfectly square 8 x 8 block aligned to the grid, hard edges, no anti-aliasing, no blur, no smooth gradients, no noise, the same palette as cell 1. Landscape 16:9 image, the same size as the attached one.
+```
+
+## Passo 30 · Fase B · Espressioni di M04: uomo adulto, Asia orientale
+
+Allegati: il foglio del viso di questa testa (lo prepara Claude).
+
+```text
+Edit the attached image. It is a sprite sheet of 8 cells in 2 rows of 4, each cell framed in black on a light grey background. Every cell holds the same pixel-art face of a soldier, 32 x 42 pixels drawn as 8 x 8 blocks, on flat magenta.
+
+The cells are numbered left to right: top row 1, 2, 3, 4; bottom row 5, 6, 7, 8. Leave cell 1 exactly as it is. In each of the cells 2 to 8 change only the facial expression, as listed:
+Cell 2: looking to the viewer's left: only the pupils move into the left corners of the eyes; the head does not turn.
+Cell 3: looking to the viewer's right: only the pupils move into the right corners of the eyes; the head does not turn.
+Cell 4: eyes closed, the eyelids relaxed, as in a blink.
+Cell 5: a grimace of pain: eyes squeezed half shut, the eyebrows pulled together and up, teeth clenched and bared, one corner of the mouth pulled down.
+Cell 6: shouting a battle cry while firing: the mouth wide open showing the teeth, the eyebrows pulled down in anger, the eyes narrowed.
+Cell 7: a fierce satisfied grin: one corner of the mouth raised showing some teeth, the eyes slightly narrowed, the eyebrows relaxed.
+Cell 8: terror under fire: the eyes wide open with white visible all round the irises, the eyebrows raised high and pulled together, the mouth slightly open.
+
+In every cell keep everything else exactly as in cell 1: the same person and identity, the skin, the skull, the hair, the ears, the neck, the shirt, the lighting, the colours, the position and the size. Only the eyes, the eyebrows, the mouth and the muscles around them change; the face stays frontal and in the same place inside its cell.
+
+Keep the sheet itself unchanged: the same 8 cells in the same places and sizes, the black frames, the light grey background and the flat magenta #FF00FF inside the cells. Do not add numbers, labels, text or anything between the cells.
+
+Style rules: true pixel art on the same grid, every pixel a perfectly square 8 x 8 block aligned to the grid, hard edges, no anti-aliasing, no blur, no smooth gradients, no noise, the same palette as cell 1. Landscape 16:9 image, the same size as the attached one.
+```
+
+## Passo 31 · Fase B · Espressioni di M07: uomo anziano, Medio Oriente
+
+Allegati: il foglio del viso di questa testa (lo prepara Claude).
+
+```text
+Edit the attached image. It is a sprite sheet of 8 cells in 2 rows of 4, each cell framed in black on a light grey background. Every cell holds the same pixel-art face of a soldier, 32 x 42 pixels drawn as 8 x 8 blocks, on flat magenta.
+
+The cells are numbered left to right: top row 1, 2, 3, 4; bottom row 5, 6, 7, 8. Leave cell 1 exactly as it is. In each of the cells 2 to 8 change only the facial expression, as listed:
+Cell 2: looking to the viewer's left: only the pupils move into the left corners of the eyes; the head does not turn.
+Cell 3: looking to the viewer's right: only the pupils move into the right corners of the eyes; the head does not turn.
+Cell 4: eyes closed, the eyelids relaxed, as in a blink.
+Cell 5: a grimace of pain: eyes squeezed half shut, the eyebrows pulled together and up, teeth clenched and bared, one corner of the mouth pulled down.
+Cell 6: shouting a battle cry while firing: the mouth wide open showing the teeth, the eyebrows pulled down in anger, the eyes narrowed.
+Cell 7: a fierce satisfied grin: one corner of the mouth raised showing some teeth, the eyes slightly narrowed, the eyebrows relaxed.
+Cell 8: terror under fire: the eyes wide open with white visible all round the irises, the eyebrows raised high and pulled together, the mouth slightly open.
+
+In every cell keep everything else exactly as in cell 1: the same person and identity, the skin, the skull, the hair, the ears, the neck, the shirt, the lighting, the colours, the position and the size. Only the eyes, the eyebrows, the mouth and the muscles around them change; the face stays frontal and in the same place inside its cell.
+
+Keep the sheet itself unchanged: the same 8 cells in the same places and sizes, the black frames, the light grey background and the flat magenta #FF00FF inside the cells. Do not add numbers, labels, text or anything between the cells.
+
+Style rules: true pixel art on the same grid, every pixel a perfectly square 8 x 8 block aligned to the grid, hard edges, no anti-aliasing, no blur, no smooth gradients, no noise, the same palette as cell 1. Landscape 16:9 image, the same size as the attached one.
+```
+
+## Passo 32 · Fase B · Espressioni di M12: uomo anziano, Asia centrale
+
+Allegati: il foglio del viso di questa testa (lo prepara Claude).
+
+```text
+Edit the attached image. It is a sprite sheet of 8 cells in 2 rows of 4, each cell framed in black on a light grey background. Every cell holds the same pixel-art face of a soldier, 32 x 42 pixels drawn as 8 x 8 blocks, on flat magenta.
+
+The cells are numbered left to right: top row 1, 2, 3, 4; bottom row 5, 6, 7, 8. Leave cell 1 exactly as it is. In each of the cells 2 to 8 change only the facial expression, as listed:
+Cell 2: looking to the viewer's left: only the pupils move into the left corners of the eyes; the head does not turn.
+Cell 3: looking to the viewer's right: only the pupils move into the right corners of the eyes; the head does not turn.
+Cell 4: eyes closed, the eyelids relaxed, as in a blink.
+Cell 5: a grimace of pain: eyes squeezed half shut, the eyebrows pulled together and up, teeth clenched and bared, one corner of the mouth pulled down.
+Cell 6: shouting a battle cry while firing: the mouth wide open showing the teeth, the eyebrows pulled down in anger, the eyes narrowed.
+Cell 7: a fierce satisfied grin: one corner of the mouth raised showing some teeth, the eyes slightly narrowed, the eyebrows relaxed.
+Cell 8: terror under fire: the eyes wide open with white visible all round the irises, the eyebrows raised high and pulled together, the mouth slightly open.
+
+In every cell keep everything else exactly as in cell 1: the same person and identity, the skin, the skull, the hair, the ears, the neck, the shirt, the lighting, the colours, the position and the size. Only the eyes, the eyebrows, the mouth and the muscles around them change; the face stays frontal and in the same place inside its cell.
+
+Keep the sheet itself unchanged: the same 8 cells in the same places and sizes, the black frames, the light grey background and the flat magenta #FF00FF inside the cells. Do not add numbers, labels, text or anything between the cells.
+
+Style rules: true pixel art on the same grid, every pixel a perfectly square 8 x 8 block aligned to the grid, hard edges, no anti-aliasing, no blur, no smooth gradients, no noise, the same palette as cell 1. Landscape 16:9 image, the same size as the attached one.
+```
+
+## Passo 33 · Fase C · Copricapi (1 di 5): elmetto d'acciaio, come il prototipo, elmetto moderno con occhialoni
 
 Allegati: stile.png, foglio-copricapi-1.png.
 
@@ -723,7 +763,7 @@ Leave every other pixel of image 2 exactly as it is: the grey mannequins, their 
 Style rules: true pixel art on the same grid, every pixel a perfectly square 8 x 8 block aligned to the grid, hard edges, no anti-aliasing, no blur, no smooth gradients, no noise, a dark outline like image 1, at most 16 colours for each piece. Vertical 9:16 image, the same size as image 2.
 ```
 
-## Passo 32 · Fase C · Copricapi (2 di 5): elmetto moderno con occhialoni, berretto di lana
+## Passo 34 · Fase C · Copricapi (2 di 5): elmetto moderno con occhialoni, berretto di lana
 
 Allegati: stile.png, foglio-copricapi-2.png.
 
@@ -743,7 +783,7 @@ Leave every other pixel of image 2 exactly as it is: the grey mannequins, their 
 Style rules: true pixel art on the same grid, every pixel a perfectly square 8 x 8 block aligned to the grid, hard edges, no anti-aliasing, no blur, no smooth gradients, no noise, a dark outline like image 1, at most 16 colours for each piece. Vertical 9:16 image, the same size as image 2.
 ```
 
-## Passo 33 · Fase C · Copricapi (3 di 5): berretto di lana, berretto con visiera
+## Passo 35 · Fase C · Copricapi (3 di 5): berretto di lana, berretto con visiera
 
 Allegati: stile.png, foglio-copricapi-3.png.
 
@@ -763,7 +803,7 @@ Leave every other pixel of image 2 exactly as it is: the grey mannequins, their 
 Style rules: true pixel art on the same grid, every pixel a perfectly square 8 x 8 block aligned to the grid, hard edges, no anti-aliasing, no blur, no smooth gradients, no noise, a dark outline like image 1, at most 16 colours for each piece. Vertical 9:16 image, the same size as image 2.
 ```
 
-## Passo 34 · Fase C · Copricapi (4 di 5): cappello a tesa morbida, bandana sulla testa
+## Passo 36 · Fase C · Copricapi (4 di 5): cappello a tesa morbida, bandana sulla testa
 
 Allegati: stile.png, foglio-copricapi-4.png.
 
@@ -783,7 +823,7 @@ Leave every other pixel of image 2 exactly as it is: the grey mannequins, their 
 Style rules: true pixel art on the same grid, every pixel a perfectly square 8 x 8 block aligned to the grid, hard edges, no anti-aliasing, no blur, no smooth gradients, no noise, a dark outline like image 1, at most 16 colours for each piece. Vertical 9:16 image, the same size as image 2.
 ```
 
-## Passo 35 · Fase C · Copricapi (5 di 5): bandana sulla testa
+## Passo 37 · Fase C · Copricapi (5 di 5): bandana sulla testa
 
 Allegati: stile.png, foglio-copricapi-5.png.
 
@@ -803,7 +843,7 @@ Leave every other pixel of image 2 exactly as it is: the grey mannequins, their 
 Style rules: true pixel art on the same grid, every pixel a perfectly square 8 x 8 block aligned to the grid, hard edges, no anti-aliasing, no blur, no smooth gradients, no noise, a dark outline like image 1, at most 16 colours for each piece. Vertical 9:16 image, the same size as image 2.
 ```
 
-## Passo 36 · Fase D · Capelli (1 di 8): corti a spazzola, corti con la riga di lato
+## Passo 38 · Fase D · Capelli (1 di 8): corti a spazzola, corti con la riga di lato
 
 Allegati: stile.png, foglio-capelli-1.png.
 
@@ -824,7 +864,7 @@ Leave every other pixel of image 2 exactly as it is: the grey mannequins, their 
 Style rules: true pixel art on the same grid, every pixel a perfectly square 8 x 8 block aligned to the grid, hard edges, no anti-aliasing, no blur, no smooth gradients, no noise, a dark outline like image 1, at most 16 colours for each piece. Vertical 9:16 image, the same size as image 2.
 ```
 
-## Passo 37 · Fase D · Capelli (2 di 8): corti con la riga di lato, rasati ai lati, lunghi sopra
+## Passo 39 · Fase D · Capelli (2 di 8): corti con la riga di lato, rasati ai lati, lunghi sopra
 
 Allegati: stile.png, foglio-capelli-2.png.
 
@@ -845,7 +885,7 @@ Leave every other pixel of image 2 exactly as it is: the grey mannequins, their 
 Style rules: true pixel art on the same grid, every pixel a perfectly square 8 x 8 block aligned to the grid, hard edges, no anti-aliasing, no blur, no smooth gradients, no noise, a dark outline like image 1, at most 16 colours for each piece. Vertical 9:16 image, the same size as image 2.
 ```
 
-## Passo 38 · Fase D · Capelli (3 di 8): rasati ai lati, lunghi sopra, caschetto
+## Passo 40 · Fase D · Capelli (3 di 8): rasati ai lati, lunghi sopra, caschetto
 
 Allegati: stile.png, foglio-capelli-3.png.
 
@@ -866,7 +906,7 @@ Leave every other pixel of image 2 exactly as it is: the grey mannequins, their 
 Style rules: true pixel art on the same grid, every pixel a perfectly square 8 x 8 block aligned to the grid, hard edges, no anti-aliasing, no blur, no smooth gradients, no noise, a dark outline like image 1, at most 16 colours for each piece. Vertical 9:16 image, the same size as image 2.
 ```
 
-## Passo 39 · Fase D · Capelli (4 di 8): lunghi raccolti, lunghi sciolti
+## Passo 41 · Fase D · Capelli (4 di 8): lunghi raccolti, lunghi sciolti
 
 Allegati: stile.png, foglio-capelli-4.png.
 
@@ -887,7 +927,7 @@ Leave every other pixel of image 2 exactly as it is: the grey mannequins, their 
 Style rules: true pixel art on the same grid, every pixel a perfectly square 8 x 8 block aligned to the grid, hard edges, no anti-aliasing, no blur, no smooth gradients, no noise, a dark outline like image 1, at most 16 colours for each piece. Vertical 9:16 image, the same size as image 2.
 ```
 
-## Passo 40 · Fase D · Capelli (5 di 8): lunghi sciolti, ricci voluminosi (afro)
+## Passo 42 · Fase D · Capelli (5 di 8): lunghi sciolti, ricci voluminosi (afro)
 
 Allegati: stile.png, foglio-capelli-5.png.
 
@@ -908,7 +948,7 @@ Leave every other pixel of image 2 exactly as it is: the grey mannequins, their 
 Style rules: true pixel art on the same grid, every pixel a perfectly square 8 x 8 block aligned to the grid, hard edges, no anti-aliasing, no blur, no smooth gradients, no noise, a dark outline like image 1, at most 16 colours for each piece. Vertical 9:16 image, the same size as image 2.
 ```
 
-## Passo 41 · Fase D · Capelli (6 di 8): ricci voluminosi (afro), treccine aderenti
+## Passo 43 · Fase D · Capelli (6 di 8): ricci voluminosi (afro), treccine aderenti
 
 Allegati: stile.png, foglio-capelli-6.png.
 
@@ -929,7 +969,7 @@ Leave every other pixel of image 2 exactly as it is: the grey mannequins, their 
 Style rules: true pixel art on the same grid, every pixel a perfectly square 8 x 8 block aligned to the grid, hard edges, no anti-aliasing, no blur, no smooth gradients, no noise, a dark outline like image 1, at most 16 colours for each piece. Vertical 9:16 image, the same size as image 2.
 ```
 
-## Passo 42 · Fase D · Capelli (7 di 8): cresta, stempiato
+## Passo 44 · Fase D · Capelli (7 di 8): cresta, stempiato
 
 Allegati: stile.png, foglio-capelli-7.png.
 
@@ -950,7 +990,7 @@ Leave every other pixel of image 2 exactly as it is: the grey mannequins, their 
 Style rules: true pixel art on the same grid, every pixel a perfectly square 8 x 8 block aligned to the grid, hard edges, no anti-aliasing, no blur, no smooth gradients, no noise, a dark outline like image 1, at most 16 colours for each piece. Vertical 9:16 image, the same size as image 2.
 ```
 
-## Passo 43 · Fase D · Capelli (8 di 8): stempiato
+## Passo 45 · Fase D · Capelli (8 di 8): stempiato
 
 Allegati: stile.png, foglio-capelli-8.png.
 
@@ -971,7 +1011,7 @@ Leave every other pixel of image 2 exactly as it is: the grey mannequins, their 
 Style rules: true pixel art on the same grid, every pixel a perfectly square 8 x 8 block aligned to the grid, hard edges, no anti-aliasing, no blur, no smooth gradients, no noise, a dark outline like image 1, at most 16 colours for each piece. Vertical 9:16 image, the same size as image 2.
 ```
 
-## Passo 44 · Fase E · Barbe (1 di 6): barba piena
+## Passo 46 · Fase E · Barbe (1 di 6): barba piena
 
 Allegati: stile.png, foglio-barba-C1.png.
 
@@ -989,7 +1029,7 @@ Leave every other pixel of image 2 exactly as it is: the grey faces, their dark 
 Style rules: true pixel art on the same grid, every pixel a perfectly square 8 x 8 block aligned to the grid, hard edges, no anti-aliasing, no blur, no smooth gradients, no noise, a dark outline like image 1, at most 16 colours. Landscape 16:9 image, the same size as image 2.
 ```
 
-## Passo 45 · Fase E · Barbe (2 di 6): basette con barba corta
+## Passo 47 · Fase E · Barbe (2 di 6): basette con barba corta
 
 Allegati: stile.png, foglio-barba-C2.png.
 
@@ -1007,7 +1047,7 @@ Leave every other pixel of image 2 exactly as it is: the grey faces, their dark 
 Style rules: true pixel art on the same grid, every pixel a perfectly square 8 x 8 block aligned to the grid, hard edges, no anti-aliasing, no blur, no smooth gradients, no noise, a dark outline like image 1, at most 16 colours. Landscape 16:9 image, the same size as image 2.
 ```
 
-## Passo 46 · Fase E · Barbe (3 di 6): barba lunga
+## Passo 48 · Fase E · Barbe (3 di 6): barba lunga
 
 Allegati: stile.png, foglio-barba-C3.png.
 
@@ -1025,7 +1065,7 @@ Leave every other pixel of image 2 exactly as it is: the grey faces, their dark 
 Style rules: true pixel art on the same grid, every pixel a perfectly square 8 x 8 block aligned to the grid, hard edges, no anti-aliasing, no blur, no smooth gradients, no noise, a dark outline like image 1, at most 16 colours. Landscape 16:9 image, the same size as image 2.
 ```
 
-## Passo 47 · Fase E · Barbe (4 di 6): baffi
+## Passo 49 · Fase E · Barbe (4 di 6): baffi
 
 Allegati: stile.png, foglio-barba-C4.png.
 
@@ -1043,7 +1083,7 @@ Leave every other pixel of image 2 exactly as it is: the grey faces, their dark 
 Style rules: true pixel art on the same grid, every pixel a perfectly square 8 x 8 block aligned to the grid, hard edges, no anti-aliasing, no blur, no smooth gradients, no noise, a dark outline like image 1, at most 16 colours. Landscape 16:9 image, the same size as image 2.
 ```
 
-## Passo 48 · Fase E · Barbe (5 di 6): barba incolta
+## Passo 50 · Fase E · Barbe (5 di 6): barba incolta
 
 Allegati: stile.png, foglio-barba-C5.png.
 
@@ -1061,7 +1101,7 @@ Leave every other pixel of image 2 exactly as it is: the grey faces, their dark 
 Style rules: true pixel art on the same grid, every pixel a perfectly square 8 x 8 block aligned to the grid, hard edges, no anti-aliasing, no blur, no smooth gradients, no noise, a dark outline like image 1, at most 16 colours. Landscape 16:9 image, the same size as image 2.
 ```
 
-## Passo 49 · Fase E · Barbe (6 di 6): pizzetto
+## Passo 51 · Fase E · Barbe (6 di 6): pizzetto
 
 Allegati: stile.png, foglio-barba-C6.png.
 
@@ -1079,7 +1119,7 @@ Leave every other pixel of image 2 exactly as it is: the grey faces, their dark 
 Style rules: true pixel art on the same grid, every pixel a perfectly square 8 x 8 block aligned to the grid, hard edges, no anti-aliasing, no blur, no smooth gradients, no noise, a dark outline like image 1, at most 16 colours. Landscape 16:9 image, the same size as image 2.
 ```
 
-## Passo 50 · Fase F · Viso (1 di 2): occhiali tondi, occhiali da sole a goccia, occhialoni da saldatore, benda su un occhio, fazzoletto sul viso, cicatrice sulla guancia, cicatrice sul sopracciglio, ustione
+## Passo 52 · Fase F · Viso (1 di 2): occhiali tondi, occhiali da sole a goccia, occhialoni da saldatore, benda su un occhio, fazzoletto sul viso, cicatrice sulla guancia, cicatrice sul sopracciglio, ustione
 
 Allegati: stile.png, foglio-visi.png.
 
@@ -1103,7 +1143,7 @@ Leave every other pixel of image 2 exactly as it is: the grey faces, their dark 
 Style rules: true pixel art on the same grid, every pixel a perfectly square 8 x 8 block aligned to the grid, hard edges, no anti-aliasing, no blur, no smooth gradients, no noise, a dark outline like image 1, at most 16 colours for each thing. Landscape 16:9 image, the same size as image 2.
 ```
 
-## Passo 51 · Fase F · Viso (2 di 2): tatuaggio sul collo, tatuaggio sul viso, benda sulla fronte, sporco e fuliggine, ferite 1: graffi e sporco, ferite 2: lividi e un taglio, ferite 3: sangue, ferite 4: gravemente ferito
+## Passo 53 · Fase F · Viso (2 di 2): tatuaggio sul collo, tatuaggio sul viso, benda sulla fronte, sporco e fuliggine, ferite 1: graffi e sporco, ferite 2: lividi e un taglio, ferite 3: sangue, ferite 4: gravemente ferito
 
 Allegati: stile.png, foglio-visi.png.
 

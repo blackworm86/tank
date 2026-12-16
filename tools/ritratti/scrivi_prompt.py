@@ -242,6 +242,22 @@ Keep everything else exactly as it is: the same people and identities, the eyes,
 
 Style rules: true pixel art on the same grid, every pixel a perfectly square 8 x 8 block aligned to the grid, hard edges, no anti-aliasing, no blur, no smooth gradients, no noise, the same palette as the attached image. Vertical 9:16 image, the same size as the attached one."""
 
+# the narrow heads redone (the director, 16 December: «Rifalle strette»): their shaved heads came out as wide as the
+# wide skull; the guide sheet (fogli.narrow_guide) holds each head cut to the narrow mannequin with a cyan band outside
+TPL_NARROW_SHEET = """Edit image 2. Image 1 shows the same four people as they were drawn before, too wide: use it only to keep each person's identity, skin and features.
+
+Image 2 is a sheet of 4 cells in 2 rows of 2, each framed in black on a light grey background, numbered left to right: top row 1, 2; bottom row 3, 4. Each cell holds one of these people, 40 x 71 pixels drawn as 8 x 8 blocks, already cut to the right narrow skull: around the top of the head and the sides of the face a flat cyan #00FFFF band marks where the head must NOT be.
+
+In every cell:
+- Turn every cyan pixel into flat magenta #FF00FF background. Nothing of the head may stay in the place of the cyan band, and nothing cyan may remain.
+- Finish the head inside the cut: a dark brown outline along the cut edge, the bald skull rounded and shaded as before, and the ears drawn smaller, against the cut edge, between the eye row and the nose row, still inside the cut.
+- Do not widen the head. It is exactly as wide as the cut: 24 pixels (3 cells of the 8 x 8 grid less than before on each side) at the temples, 28 pixels with the ears. The top of the skull stays at the same height.
+- Keep the face exactly as it is in image 2: the eyes, the eyebrows, the nose, the mouth, the skin, the wrinkles and the freckles, in the same place and size. The neck, the shirt and everything below the cyan band stay unchanged.
+
+The heads stay shaved bald and clean-shaven. Keep the sheet itself unchanged: the same 4 cells in the same places and sizes, the black frames and the light grey background. No numbers, labels, text or watermark.
+
+Style rules: true pixel art on the same grid, every pixel a perfectly square 8 x 8 block aligned to the grid, hard edges, no anti-aliasing, no blur, no smooth gradients, no noise, the same palette as image 2. Vertical 9:16 image, the same size as image 2."""
+
 # the beards (phase E): one beard on the eight expressions of the medium mannequin face
 TPL_SHEET_BEARDS = """Edit image 2, and use image 1 only as the style reference: its pixel-art style, its shading, its dark outlines and its palette.
 
@@ -262,6 +278,7 @@ TEMPLATES = {
  'rteste4': {'name': 'Ritratto: foglio di quattro teste', 'v': 2, 'attach': "Due immagini, in quest'ordine: il ritratto di prova (stile) e il foglio delle quattro teste.", 'text': TPL_SHEET_HEADS},
  'rpezzi4': {'name': 'Ritratto: foglio di quattro pezzi sulla testa', 'v': 1, 'attach': "Due immagini, in quest'ordine: il ritratto di prova (stile) e il foglio dei quattro manichini.", 'text': TPL_SHEET_PIECES},
  'rrasa4': {'name': 'Ritratto: quattro teste da rasare', 'v': 1, 'attach': "Una sola immagine: la prima versione di questo foglio, quella che hai già fatto.", 'text': TPL_SHAVE_SHEET},
+ 'rstretti4': {'name': 'Ritratto: quattro teste strette da rifinire', 'v': 1, 'attach': "Due immagini, in quest'ordine: il foglio delle teste rasate (le persone) e il foglio guida con le teste già tagliate strette.", 'text': TPL_NARROW_SHEET},
  'rbarba8': {'name': 'Ritratto: foglio di una barba sulle otto espressioni', 'v': 1, 'attach': "Due immagini, in quest'ordine: il ritratto di prova (stile) e il foglio degli otto visi.", 'text': TPL_SHEET_BEARDS},
  'rfoglio-segni': {'name': 'Ritratto: foglio di occhiali, segni e ferite', 'v': 1, 'attach': "Due immagini, in quest'ordine: il ritratto di prova (stile) e il foglio dei visi.", 'text': TPL_SHEET_MARKS},
  'respr': {'name': 'Ritratto: espressione', 'v': 1, 'attach': "Una sola immagine: la testa scelta di questa scheda (riquadro Neutra), scaricata dalla scheda stessa. Ogni espressione si carica nel suo riquadro.", 'text': TPL_FACE},
@@ -377,18 +394,22 @@ PHASES = {'A': 'Teste', 'B': 'Espressioni', 'C': 'Copricapi', 'D': 'Capelli', 'E
 # the face sheets of group D, E and G, cell by cell
 MARKS = {"segni1": ["D1", "D2", "D3", "D4", "D5", "E1", "E2", "E3"],
          "segni2": ["E4", "E5", "E6", "E7", "G1", "G2", "G3", "G4"]}
-# heads already drawn and kept: F01, whose expressions are made (design/ritratti/gemini/foglio-F01-prova1.png)
-KEPT = {'F01'}
+# heads whose expressions are kept: none since the narrow heads are redone («Rifalle strette», 16 December); F01's
+# first expressions (design/ritratti/gemini/foglio-F01-prova1.png) are history
+KEPT = set()
 F01_SHEET = '20bfe16f2384f9ec6c6079b2b29b8f77'  # the director's F01 expression sheet in the Studio
 # the director's first version of each head sheet (2026-12-16), with hair and some beards: phase A is redone by
 # shaving these (template rrasa4), so the people stay the same; design/ritratti/gemini/foglio-<name>-v1.png
 A_FIRST = {'teste-stretto-1': '4c1f82291f05f3ac56ff861b359adc2a', 'teste-stretto-2': '2a58de89bc17c81f905606303a034635',
            'teste-medio-1': '89fe15246c649fabfe57229670d42eb6', 'teste-medio-2': '33f810f31531f7c6c34541f07d4815c5',
            'teste-largo-1': '1c95eb3d1531b336268148b57a1065d0', 'teste-largo-2': '6e04591baa1f959debc7996859e64312'}
+# the shaved narrow sheets (2026-12-16), too wide: the people to keep when they are redone narrow (template rstretti4)
+A_SHAVED = {'teste-stretto-1': '02e29d08b064c77ac477662e71873db7', 'teste-stretto-2': '3d20ce73818de7be11ab82a00c403da6'}
+NARROW = [h[0] for h in H if SKULL[h[3]] == 'stretto']
 
 
 def sheet_plan():
-    """The 51 sheets in order: {'name', 'phase', 'kind' ('ritratti' or 'facce'), 'cells'}. A cell is ('testa', code,
+    """The 53 sheets (51 and the two narrow redos, `extra`) in order: {'name', 'phase', 'kind' ('ritratti' or 'facce'), 'cells'}. A cell is ('testa', code,
     skull), ('pezzo', code, skull), ('espr', head, expression or None for the neutral face), ('barba', code, expression
     or None), ('segno', code), or None for a cell left as it is."""
     plan = []
@@ -398,6 +419,10 @@ def sheet_plan():
         for i in range(2):
             plan.append({'name': f'teste-{sk}-{i + 1}', 'phase': 'A', 'kind': 'ritratti',
                          'cells': [('testa', c, sk) for c in (f[2 * i], m[2 * i], f[2 * i + 1], m[2 * i + 1])]})
+    for i, name in enumerate(A_SHAVED, 1):  # A: the narrow heads redone, cut to the narrow skull
+        cells = next(x for x in plan if x['name'] == name)['cells']
+        plan.append({'name': f'stretti-{i}', 'phase': 'A', 'kind': 'ritratti', 'extra': True,
+                     'cells': [('stretta', c[1], 'stretto') for c in cells]})
     for h in H:  # B: one sheet a head
         plan.append({'name': 'espr-' + h[0], 'phase': 'B', 'kind': 'facce',
                      'cells': [('espr', h[0], None)] + [('espr', h[0], e[0]) for e in EXPRESSIONS]})
@@ -430,20 +455,37 @@ def sheet_assets():
 def procedure_steps(assets=None):
     """The procedure's documents, {path: data}, in their order (`ord`). A step whose sheet needs Claude first (the
     expressions need the heads cleaned) is `ready: False`: the page asks the director to write «caricate». The last
-    step of each phase has `phaseEnd`."""
+    step of each phase has `phaseEnd`. The 51 sheets of the approved procedure are ritpassi/r01-r51 (ord n x 10); the
+    two narrow redos are r06a and r06b (ord 62, 64), and the expressions of the narrow heads come last in phase B
+    (ord 301-308), so the director can go on with the others while they wait."""
     a = dict(REF_ASSETS, **(assets or sheet_assets()))
     stile = {'asset': a['rit:stile'], 'label': 'stile', 'file': 'stile.png'}
     heads = {h[0]: h for h in H}
     allp = {code: (it, piece, fit) for *_, items in GROUPS for code, it, piece, fit, _ in items}
     plan, steps = sheet_plan(), []
-    count = {ph: sum(1 for x in plan if x['phase'] == ph) for ph in PHASES}
+    count = {ph: sum(1 for x in plan if x['phase'] == ph and not x.get('extra')) for ph in PHASES}
     seen = {ph: 0 for ph in PHASES}
+    paths, n = [], 0
     for sh in plan:
         ph, cells = sh['phase'], sh['cells']
-        seen[ph] += 1
+        if sh.get('extra'):
+            k = int(sh['name'].split('-')[1])
+            paths.append((f"ritpassi/r06{'ab'[k - 1]}", 60 + 2 * k))
+        else:
+            n += 1
+            seen[ph] += 1
+            narrow = ph == 'B' and cells[0][1] in NARROW
+            paths.append((f'ritpassi/r{n:02d}', 300 + NARROW.index(cells[0][1]) + 1 if narrow else n * 10))
         sheet = {'asset': a.get('foglio-' + sh['name']), 'label': 'foglio da modificare', 'file': f"foglio-{sh['name']}.png"}
         d = {'phase': ph, 'phaseName': PHASES[ph], 'key': sh['name'], 'ready': True, 'done': False, 'result': None}
-        if ph == 'A' and sh['name'] in A_FIRST:
+        if sh.get('extra'):
+            k = int(sh['name'].split('-')[1])
+            src = list(A_SHAVED)[k - 1]
+            d.update(title=f"Teste strette ({k} di {len(A_SHAVED)}): " + '; '.join(plain(heads[c]) for _, c, _ in cells),
+                     tpl='rstretti4', subject='',
+                     attach=[{'asset': A_SHAVED[src], 'label': 'le persone (teste rasate, troppo larghe)', 'file': f'foglio-{src}-rasate.png'},
+                             dict(sheet, label='foglio guida: teste già tagliate strette')])
+        elif ph == 'A' and sh['name'] in A_FIRST:
             lines = []
             for i, (_, c, _) in enumerate(cells, 1):
                 beard = V1_BEARD.get(c)
@@ -486,10 +528,13 @@ def procedure_steps(assets=None):
             d.update(title=f"Viso ({seen[ph]} di {count[ph]}): " + ', '.join(allp[c][0] for c in codes), tpl='rfoglio-segni',
                      subject='\n'.join(f"Cell {i}: {allp[c][1]}; {allp[c][2]}." for i, c in enumerate(codes, 1)),
                      attach=[stile, {'asset': a['rit:foglio-segni'], 'label': 'foglio dei visi', 'file': 'foglio-visi.png'}])
-        if seen[ph] == count[ph]:
-            d['phaseEnd'] = True
         steps.append(d)
-    return {f'ritpassi/r{n:02d}': dict(d, ord=n * 10) for n, d in enumerate(steps, 1)}
+    docs = {path: dict(d, ord=o) for (path, o), d in zip(paths, steps)}
+    for ph in PHASES:  # the last step of each phase, in the order the page shows them
+        last = max((p for p, d in docs.items() if d['phase'] == ph), key=lambda p: docs[p]['ord'], default=None)
+        if last:
+            docs[last]['phaseEnd'] = True
+    return dict(sorted(docs.items(), key=lambda kv: kv[1]['ord']))
 
 
 if __name__ == '__main__':
