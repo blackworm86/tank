@@ -931,6 +931,7 @@ pub fn sync_game_state(
     mut next: ResMut<NextState<GameState>>,
     mut vt: ResMut<Time<Virtual>>,
     mut gizmos: ResMut<GizmoConfigStore>,
+    (lay, mut paint): (Res<crate::presentation::ui_layout::UiLayout>, ResMut<crate::presentation::paint::Paint>),
 ) {
     let now = game_state_of(campaign.map(|r| r.screen), *screen);
     let was = *state.get();
@@ -949,6 +950,16 @@ pub fn sync_game_state(
     let (gc, _) = gizmos.config_mut::<DefaultGizmoConfigGroup>();
     if gc.enabled != marks {
         gc.enabled = marks;
+    }
+    // the least width of the lines over the field (0: Bevy's 2 screen pixels and each stroke's own)
+    let px = lay.line_px();
+    let width = if px > 0.0 { px * paint.scale.max(0.1) } else { 2.0 };
+    if gc.line.width != width {
+        gc.line.width = width;
+        gc.line.joints = if px > 0.0 { bevy::gizmos::config::GizmoLineJoint::Round(4) } else { bevy::gizmos::config::GizmoLineJoint::None };
+    }
+    if paint.min_lw != px {
+        paint.min_lw = px;
     }
 }
 

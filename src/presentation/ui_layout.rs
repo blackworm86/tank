@@ -223,6 +223,10 @@ pub struct Layout {
     /// Seconds the closed radio stays after its last message, then it fades in a second to its tab alone, so that the
     /// empty box does not hide the field (legibility test of 2026-12-15); open (R or the tab) it always shows.
     pub radio_hide_s: f32,
+    /// The least width, in the drawing's pixels (1280x720), of every line drawn over the field: the 3D marks on the
+    /// ground (gizmos) and the 2D strokes (sight, fans, minimap); 0 keeps each line its own width. The director chose 4
+    /// (2026-12-16, after photos at 2, 4 and 6 px). `RUSTLINE_LINE_PX` overrides it for a photo run.
+    pub line_px: f32,
 }
 
 /// The colours, parsed.
@@ -405,6 +409,14 @@ impl UiLayout {
                 false
             }
         }
+    }
+}
+
+impl UiLayout {
+    /// [`Layout::line_px`], or `RUSTLINE_LINE_PX` when set (photo runs comparing widths).
+    pub fn line_px(&self) -> f32 {
+        static OVERRIDE: std::sync::OnceLock<Option<f32>> = std::sync::OnceLock::new();
+        OVERRIDE.get_or_init(|| std::env::var("RUSTLINE_LINE_PX").ok().and_then(|v| v.parse().ok())).unwrap_or(self.l.line_px)
     }
 }
 
