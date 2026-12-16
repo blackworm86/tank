@@ -178,5 +178,12 @@ il riquadro 1). L'adattamento ai tre crani si fa come per i pezzi del viso.
 
 ## 10. Da decidere
 
+- **Il cranio stretto** (controllo delle teste rasate, 16 dicembre): le 8 teste del cranio stretto sono larghe 30
+  pixel alla riga 20, il manichino stretto 24; erano così già nella prima versione. Coincidono quasi col cranio largo
+  (32): i pezzi del cranio stretto non le coprirebbero. Le teste del cranio medio hanno i lati del manichino e la cima
+  1-2 righe più bassa (i pezzi la coprono); quelle del cranio largo coincidono. Due vie: le teste strette usano i pezzi
+  del cranio largo e copricapi e capelli si fanno su due crani (fasi C e D da 13 a 8 immagini), oppure si rifanno i 2
+  fogli delle teste strette più strette. Riguarda solo le fasi C e D.
+
 - Quanto spesso esce ogni pezzo e se il copricapo dipende dal ruolo o dalla fazione.
 - Il simbolo del caduto e la scheda che sparisce dopo qualche secondo (R3), non ancora nel gioco.
