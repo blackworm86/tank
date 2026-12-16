@@ -211,6 +211,17 @@ Leave every other pixel of image 2 exactly as it is: the grey faces, their dark 
 
 Style rules: true pixel art on the same grid, every pixel a perfectly square 8 x 8 block aligned to the grid, hard edges, no anti-aliasing, no blur, no smooth gradients, no noise, a dark outline like image 1, at most 16 colours for each thing. Landscape 16:9 image, the same size as image 2."""
 
+TPL_SHEET_FULL = """Edit the attached image. It is a sprite sheet of 4 cells in 2 rows of 2, each cell framed in black on a light grey background. Every cell holds the same pixel-art portrait of a soldier, head and shoulders, 40 x 71 pixels drawn as 8 x 8 blocks, on flat magenta.
+
+The cells are numbered left to right: top row 1, 2; bottom row 3, 4. In each cell change only the facial expression, as listed:
+{SUBJECT}
+
+In every cell keep everything else exactly as it is: the same person and identity, the skin, the whole skull, the hair, the ears, the neck, the shoulders, the shirt, the lighting, the colours, the position and the size. Only the eyes, the eyebrows, the mouth and the muscles around them change; the head stays frontal and in the same place inside its cell.
+
+Keep the sheet itself unchanged: the same 4 cells in the same places and sizes, the black frames, the light grey background and the flat magenta #FF00FF inside the cells. Do not add numbers, labels, text or anything between the cells.
+
+Style rules: true pixel art on the same grid, every pixel a perfectly square 8 x 8 block aligned to the grid, hard edges, no anti-aliasing, no blur, no smooth gradients, no noise, the same palette. Vertical 9:16 image, the same size as the attached one."""
+
 TEMPLATES = {
  'rtesta': {'name': 'Ritratto: testa base', 'v': 1, 'attach': "Due immagini, in quest'ordine: il ritratto di prova (stile) e il manichino del cranio di questa testa, tutte e due qui sotto (tieni premuto per salvarle). Chat nuova per ogni testa. Carica il PNG scaricato da Gemini, non uno screenshot.", 'text': TPL_HEAD},
  'rpezzo': {'name': 'Ritratto: pezzo sul manichino', 'v': 1, 'attach': "Due immagini, in quest'ordine: il ritratto di prova (stile) e il manichino. Per i pezzi a tre crani lo stesso prompt tre volte, cambiando solo il manichino, e ogni immagine si carica nel riquadro del suo cranio.", 'text': TPL_PIECE},
@@ -218,6 +229,7 @@ TEMPLATES = {
  'rfoglio-tre': {'name': 'Ritratto: foglio dei tre crani', 'v': 1, 'attach': "Due immagini, in quest'ordine: il ritratto di prova (stile) e il foglio dei tre crani, tutte e due qui sotto (tieni premuto per salvarle). Carica il PNG scaricato da Gemini, non uno screenshot.", 'text': TPL_SHEET_TRIO},
  'rfoglio-teste': {'name': 'Ritratto: foglio di tre teste', 'v': 1, 'attach': "Due immagini, in quest'ordine: il ritratto di prova (stile) e il foglio dei tre crani.", 'text': TPL_SHEET_HEADS},
  'rfoglio-segni': {'name': 'Ritratto: foglio di occhiali, segni e ferite', 'v': 1, 'attach': "Due immagini, in quest'ordine: il ritratto di prova (stile) e il foglio dei visi.", 'text': TPL_SHEET_MARKS},
+ 'rfoglio-ritratti': {'name': 'Ritratto: foglio di quattro ritratti interi', 'v': 1, 'attach': "Una sola immagine: il foglio di questa testa.", 'text': TPL_SHEET_FULL},
  'respr': {'name': 'Ritratto: espressione', 'v': 1, 'attach': "Una sola immagine: la testa scelta di questa scheda (riquadro Neutra), scaricata dalla scheda stessa. Ogni espressione si carica nel suo riquadro.", 'text': TPL_FACE},
 }
 
@@ -235,6 +247,24 @@ def piece_subject(piece, fit):
 def sheet_faces_subject():
     """The expression sheet's SUBJECT: what each of the cells 2-8 shows."""
     return '\n'.join(f'Cell {i}: {d}.' for i, (_, _, d) in enumerate(EXPRESSIONS, start=2))
+
+
+def full_sheet_subject(part):
+    """A whole-portrait expression sheet's SUBJECT (fogli.FULL: sheet a or b of a head)."""
+    from fogli import FULL
+    text = {k: d for k, _, d in EXPRESSIONS}
+    return '\n'.join(f'Cell {i}: {text[e]}.' if e else f'Cell {i}: leave it exactly as it is, the neutral face.'
+                     for i, e in enumerate(FULL[part], start=1))
+
+
+def full_test_steps(sheet_asset):
+    """The step 1 redo with whole portraits (2026-12-16, the director: «il ritratto risulta tagliato»), two sheets of
+    F01, after the second test; `ready` once the director chooses whole portraits."""
+    att = [{'asset': sheet_asset, 'label': 'foglio dei ritratti', 'file': 'foglio-ritratti-F01.png'}]
+    return {f'ritpassi/p01{part}': {'title': f"Prova, rifatta a ritratto intero ({n} di 2): le espressioni di una faccia",
+                                    'tpl': 'rfoglio-ritratti', 'subject': full_sheet_subject(part), 'attach': att,
+                                    'ready': False, 'key': f'prova-F01-{part}', 'ord': 20 + 2 * n}
+            for n, part in enumerate(('a', 'b'), start=1)}
 
 
 def sheet_piece_subject(piece, fit):
@@ -303,7 +333,7 @@ REFS = [
 REF_ASSETS = {'rit:stile': '2d0619b16f3a4913a745646e7fe5b33b', 'rit:man-stretto': 'bb0312c275db544351773bb161bb4a03',
               'rit:man-medio': 'd5444d52b16ad4c098d486fa53d57a25', 'rit:man-largo': 'cb48bf47f0e1f17943234dd7d58191db',
               'rit:foglio-tre': '0c652a8d8b7c3a24a184f1937b479d3f', 'rit:foglio-F01': '438f07026535e278e7ad980b0fed071e',
-              'rit:foglio-segni': 'cf28794ee0be5f47483ef07790e8909a'}
+              'rit:foglio-segni': 'cf28794ee0be5f47483ef07790e8909a', 'rit:foglio-ritratti-F01': '1d1e9c603ebdab19d314b7713754ca16'}
 SKULLS3 = [('stretto', 'Cranio stretto'), ('medio', 'Cranio medio'), ('largo', 'Cranio largo')]
 
 
