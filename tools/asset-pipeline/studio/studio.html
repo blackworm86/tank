@@ -1,4 +1,5 @@
 <title>Studio asset Rustline</title>
+<meta name="claude:search" content="A workbench for a game's art assets: a catalogue of cards grouped by kind, each with a ready Gemini prompt to copy, the reference images to attach, upload boxes for the generated pictures, the cleaned previews and pinned review notes. Like a production job board for concept art and pixel-art portraits.">
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
 <style>
@@ -169,7 +170,7 @@ details summary { cursor: pointer; font-weight: 600 }
 <script>
 'use strict';
 const PHASES = [['Catalogo', 'scheda e ruolo nel gioco'], ['Concept', 'tavola Gemini scelta'], ['Specifica', 'misure e agganci in metri'], ['Kit a nodi', 'gruppi Geometry Nodes'], ['Build', '.glb e anteprima'], ['Controllo', 'contratto, budget, matrice'], ['In gioco', 'montato per ruolo'], ['Animazione', 'cingoli, scheletro, esplosione']];
-const GROUPS = ['Mezzi del giocatore', 'Alleati', 'Soldati', 'Predoni · fanteria', 'Predoni · mezzi', 'Civili', 'Sistemi', 'Sistemi avanzati', 'Armi', 'Ponti', 'Edifici', 'Interfaccia', 'Riferimenti', 'Moduli superati'];
+const GROUPS = ['Mezzi del giocatore', 'Alleati', 'Soldati', 'Predoni · fanteria', 'Predoni · mezzi', 'Civili', 'Sistemi', 'Sistemi avanzati', 'Armi', 'Ponti', 'Edifici', 'Interfaccia', 'Ritratti', 'Riferimenti', 'Moduli superati'];
 /** Groups closed the first time the Studio opens on a device (old or reference material); then the viewer's choice is kept. */
 const SHUT_FIRST = ['Moduli superati', 'Riferimenti'];
 /** The list's filters: which cards each chip keeps. A phase picked on the rail adds "still to do in that phase". */
@@ -198,9 +199,22 @@ $('lb').onclick = () => { $('lb').hidden = true; };
 const now = () => { const d = new Date(), p = n => String(n).padStart(2, '0'); return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) + ' ' + p(d.getHours()) + ':' + p(d.getMinutes()); };
 
 // ---- the standard prompt: STYLE + TEMPLATE + SUBJECT -------------------------------------------------------------
-function tplOf(c) { return (S.tpl && S.tpl[c.template]) || null; }
-function promptVer(c) { const t = tplOf(c); return 'S' + (S.style ? S.style.v : '?') + '·T' + (t ? t.v : '?') + '·D' + (c.subjectV || 1); }
-function promptText(c) { const t = tplOf(c); if (!t || !S.style) return ''; return t.text.split('{SUBJECT}').join(c.subject || '').split('{STYLE}').join(S.style.text); }
+/** A card's template, or a slot's own one (a portrait's expressions have their own prompt). */
+function tplOf(c, s) { return (S.tpl && S.tpl[(s && s.tpl) || c.template]) || null; }
+function promptVer(c, s) { const t = tplOf(c, s); return 'S' + (S.style ? S.style.v : '?') + '·T' + (t ? t.v : '?') + '·D' + (c.subjectV || 1); }
+function promptText(c, s) { const t = tplOf(c, s); if (!t || !S.style) return ''; return t.text.split('{SUBJECT}').join((s && (s.subject || (t.subjects || {})[s.key])) || c.subject || '').split('{STYLE}').join(S.style.text); }
+/** A card's slots: one upload box each (a portrait piece per skull, a head's expressions); none for most cards. */
+const slotsOf = c => Array.isArray(c.slots) ? c.slots : [];
+/** The reference cards' pictures to attach, side by side and numbered in the order to attach them. */
+function attachRow(ids, lead) {
+  const row = h('div', { class: 'row', style: 'margin-top:8px;align-items:flex-start' });
+  ids.forEach((id, i) => {
+    const r = S.cards.get(id); if (!r) return;
+    row.append(h('div', { style: 'width:112px' }, r.chosen ? h('img', { src: blob(r.chosen), alt: r.name, style: 'width:100%;border-radius:6px;cursor:zoom-in;background:var(--panel2)', onclick: () => zoom(blob(r.chosen)) }) : null,
+      h('div', { class: 'mono dim', style: 'font-size:11px', text: (i + 1) + ' · ' + String(r.name).replace(/^Riferimento · /, '') })));
+  });
+  return lead ? h('div', { style: 'margin-top:8px' }, h('b', { text: lead }), row) : row;
+}
 
 // ---- the catalogue ------------------------------------------------------------------------------------------------
 function cardsList() { return [...S.cards.values()].sort((a, b) => groupsAll().indexOf(a.group) - groupsAll().indexOf(b.group) || String(a.name).localeCompare(String(b.name), 'it')); }
@@ -338,7 +352,23 @@ function tabPrompt(c, body) {
   const attach = h('div', { class: 'note' }, h('b', { text: 'Cosa allegare: ' }), t.attach);
   const ref = t.attachCard && S.cards.get(t.attachCard);
   if (ref && ref.chosen) attach.append(h('div', { style: 'margin-top:8px;max-width:320px' }, h('img', { src: blob(ref.chosen), alt: 'Tavola da allegare: ' + ref.name, style: 'border-radius:6px;cursor:zoom-in;max-width:100%', onclick: () => zoom(blob(ref.chosen)) }), h('div', { class: 'mono dim', text: 'Tavola scelta: ' + ref.name + ' (tieni premuto per salvarla)' })));
+  const plain = slotsOf(c).filter(s => !s.tpl && s.attach), own = slotsOf(c).filter(s => s.tpl);
+  if (plain.length > 1) { attach.append(h('div', { style: 'margin-top:8px', text: 'Lo stesso prompt una volta per riquadro, con questi allegati (tieni premuto per salvarli):' })); for (const s of plain) attach.append(attachRow([...(c.attach || []), ...s.attach], s.label)); }
+  else if (c.attach) attach.append(attachRow(c.attach));
   body.append(attach);
+  if (own.length) { // the expressions: edits of the head chosen above, one prompt each
+    const base = slotsOf(c).find(s => !s.tpl), bc = base && (c.chosenSlots || {})[base.key], et = tplOf(c, own[0]);
+    const box = h('div', {}, h('p', { class: 'lbl', text: 'Passo 1b · Le espressioni, dopo aver scelto la testa' }),
+      h('div', { class: 'note' }, h('b', { text: 'Cosa allegare: ' }), et ? et.attach : '',
+        bc ? h('div', { style: 'margin-top:8px;width:112px' }, h('img', { src: blob(bc), alt: 'Testa scelta', style: 'width:100%;border-radius:6px;cursor:zoom-in', onclick: () => zoom(blob(bc)) }), h('div', { class: 'mono dim', style: 'font-size:11px', text: 'Testa scelta (tieni premuto per salvarla)' }))
+          : h('div', { class: 'dim', style: 'margin-top:6px', text: 'Prima scegli la testa nel riquadro «' + (base ? base.label : '') + '» della scheda Concept.' })));
+    for (const s of own) {
+      const tx = promptText(c, s), pre = h('pre', { text: tx });
+      box.append(h('details', { style: 'margin-top:8px' }, h('summary', {}, s.label, (c.chosenSlots || {})[s.key] ? ' ✓' : ''), h('div', { class: 'prompt', style: 'margin-top:8px' },
+        h('div', { class: 'bar2' }, h('span', { class: 'mono dim', text: (et ? et.name + ' · ' : '') + promptVer(c, s) }), h('button', { class: 'btn pri', onclick: () => copyText(tx, pre) }, 'Copia prompt')), pre)));
+    }
+    body.append(box);
+  }
   body.append(h('details', {}, h('summary', {}, 'Come è fatto il prompt'), h('div', { class: 'blocks' },
     h('div', {}, h('b', { text: 'STILE v' + S.style.v }), h('span', { class: 'mono dim', text: '  uguale per tutti gli asset' }), h('p', { text: S.style.text })),
     h('div', {}, h('b', { text: 'TAVOLA v' + t.v }), h('span', { class: 'mono dim', text: '  ' + t.name }), h('p', { text: t.text })),
@@ -355,7 +385,7 @@ async function bumpCounts(c, patch) {
   const counts = Object.assign({ concepts: S.sub.concepts.length, open: S.sub.issues.filter(i => i.state === 'aperto').length }, patch);
   try { await S.db.doc('cards/' + c.id).update({ counts, updated: now() }); } catch (e) {}
 }
-async function uploadFiles(c, files) {
+async function uploadFiles(c, files, slot) {
   if (!S.assets) { toast('Per caricare immagini servono i permessi di modifica sullo Studio.'); return; }
   const imgs = [...files].filter(f => /^image\/(png|jpeg|webp|gif)$/.test(f.type));
   if (!imgs.length) { toast('Servono immagini PNG, JPEG o WebP.'); return; }
@@ -364,29 +394,48 @@ async function uploadFiles(c, files) {
     try {
       toast('Carico ' + (n + 1) + ' di ' + imgs.length + '…');
       const r = await S.assets.upload(f);
-      await S.db.collection('cards/' + c.id + '/concepts').add({ asset: r.id, ver: promptVer(c), at: now(), by: S.uid, state: 'nuovo', note: '', file: f.name || 'immagine' });
+      const so = slot ? slotsOf(c).find(s => s.key === slot) : null;
+      await S.db.collection('cards/' + c.id + '/concepts').add(Object.assign({ asset: r.id, ver: promptVer(c, so), at: now(), by: S.uid, state: 'nuovo', note: '', file: f.name || 'immagine' }, slot ? { slot } : {}));
       n++;
     } catch (e) { toast('Caricamento non riuscito (' + (e.code || 'errore') + ')'); }
   }
   if (n) { await bumpCounts(c, { concepts: before + n }); toast(n + (n > 1 ? ' immagini caricate' : ' immagine caricata') + '. Quando hai finito scrivi a Claude "caricate".'); }
 }
-function tabConcept(c, body) {
-  const input = h('input', { type: 'file', accept: 'image/png,image/jpeg,image/webp', multiple: true, id: 'up', onchange: e => uploadFiles(c, e.target.files) });
-  const drop = h('label', { class: 'drop', for: 'up' }, input, h('b', { text: 'Passo 2 · Carica le immagini di Gemini' }),
-    h('span', { class: 'empty', text: S.assets ? 'Tocca per sceglierle, trascinale qui o incollale. Ognuna resta legata al prompt ' + promptVer(c) + '.' : 'Per caricare servono i permessi di modifica sullo Studio.' }));
-  drop.addEventListener('dragover', e => { e.preventDefault(); drop.classList.add('over'); });
+/** An upload box: for the whole card, or for one of its slots (a skull, an expression). */
+function dropZone(c, slot) {
+  const id = 'up' + (slot ? '-' + slot.key : '');
+  const input = h('input', { type: 'file', accept: 'image/png,image/jpeg,image/webp', multiple: true, id, onchange: e => uploadFiles(c, e.target.files, slot && slot.key) });
+  const drop = h('label', { class: 'drop', for: id, onclick: () => { S.pasteSlot = slot ? slot.key : null; } }, input, h('b', { text: slot ? 'Carica · ' + slot.label : 'Passo 2 · Carica le immagini di Gemini' }),
+    h('span', { class: 'empty', text: S.assets ? 'Tocca per sceglierle, trascinale qui o incollale. Ognuna resta legata al prompt ' + promptVer(c, slot) + '.' : 'Per caricare servono i permessi di modifica sullo Studio.' }));
+  drop.addEventListener('dragover', e => { e.preventDefault(); drop.classList.add('over'); S.pasteSlot = slot ? slot.key : null; });
   drop.addEventListener('dragleave', () => drop.classList.remove('over'));
-  drop.addEventListener('drop', e => { e.preventDefault(); drop.classList.remove('over'); uploadFiles(c, e.dataTransfer.files); });
-  body.append(drop);
+  drop.addEventListener('drop', e => { e.preventDefault(); drop.classList.remove('over'); uploadFiles(c, e.dataTransfer.files, slot && slot.key); });
+  return drop;
+}
+function tabConcept(c, body) {
+  const SL = slotsOf(c);
+  if (SL.length) { // one box and one grid per slot; what was uploaded before the slots existed comes last
+    body.append(h('p', { class: 'dim', style: 'margin:0', text: 'Un riquadro per ' + (SL.some(s => s.tpl) ? 'la testa e per ogni espressione' : 'cranio') + ': carica ogni immagine nel suo. Incollando, va nell\'ultimo riquadro toccato.' }));
+    for (const s of SL) {
+      const xs = S.sub.concepts.filter(x => x.slot === s.key), chosen = (c.chosenSlots || {})[s.key];
+      body.append(h('div', { style: 'display:grid;gap:8px' }, h('p', { class: 'lbl', style: 'margin:0' }, s.label, chosen ? ' · scelta' : ''), dropZone(c, s), xs.length ? h('div', { class: 'grid' }, xs.map(x => conceptTile(c, x))) : null));
+    }
+    const rest = S.sub.concepts.filter(x => !SL.some(s => s.key === x.slot));
+    if (rest.length) body.append(h('div', {}, h('p', { class: 'lbl', text: 'Senza riquadro' }), h('div', { class: 'grid' }, rest.map(x => conceptTile(c, x)))));
+    return;
+  }
+  body.append(dropZone(c, null));
   if (!S.sub.concepts.length) { body.append(h('p', { class: 'empty', text: 'Ancora nessun concept per questo asset. Copia il prompt dalla scheda Prompt, genera 4 varianti in Gemini e caricale qui.' })); return; }
-  const grid = h('div', { class: 'grid' });
-  for (const x of S.sub.concepts) {
+  body.append(h('div', { class: 'grid' }, S.sub.concepts.map(x => conceptTile(c, x))));
+}
+function conceptTile(c, x) {
+  {
     const note = h('textarea', { rows: 2, placeholder: 'Cosa va e cosa no in questa tavola' }); note.value = x.note || '';
     note.addEventListener('change', async () => { try { await S.db.doc('cards/' + c.id + '/concepts/' + x._id).update({ note: note.value }); toast('Nota salvata'); } catch (e) { toast('Nota non salvata (' + e.code + ')'); } });
-    grid.append(h('div', { class: 'tile' + (x.state === 'scelto' ? ' chosen' : x.state === 'scartato' ? ' rejected' : '') },
+    return (h('div', { class: 'tile' + (x.state === 'scelto' ? ' chosen' : x.state === 'scartato' ? ' rejected' : '') },
       h('img', { src: blob(x.asset), alt: 'Concept ' + (x.file || ''), loading: 'lazy', onclick: () => zoom(blob(x.asset)) }),
       h('div', { class: 'tb' },
-        h('div', { class: 'row' }, h('span', { class: 'st ' + x.state, text: x.state }), h('span', { class: 'mono dim', text: (x.ver || '') + ' · ' + (x.at || '') })),
+        h('div', { class: 'row' }, h('span', { class: 'st ' + x.state, text: x.state }), x.slot ? h('span', { class: 'mono', text: ((slotsOf(c).find(s => s.key === x.slot) || {}).label || x.slot) }) : null, h('span', { class: 'mono dim', text: (x.ver || '') + ' · ' + (x.at || '') })),
         h('div', { class: 'row' },
           x.state !== 'scelto' ? h('button', { class: 'btn sm pri', disabled: !S.canWrite, onclick: () => choose(c, x) }, 'Scegli') : null,
           x.state === 'nuovo' ? h('button', { class: 'btn sm', disabled: !S.canWrite, onclick: () => setState(c, x, 'scartato') }, 'Scarta') : null,
@@ -394,15 +443,21 @@ function tabConcept(c, body) {
           h('button', { class: 'btn sm', onclick: () => { S.tab = 'review'; S.revImg = x.asset; S.pending = null; renderSheet(); } }, 'Segna un problema')),
         note)));
   }
-  body.append(grid);
 }
 async function setState(c, x, state) { try { await S.db.doc('cards/' + c.id + '/concepts/' + x._id).update({ state }); } catch (e) { toast('Non salvato (' + e.code + ')'); } }
 async function choose(c, x) {
   try {
-    for (const o of S.sub.concepts) if (o.state === 'scelto' && o._id !== x._id) await S.db.doc('cards/' + c.id + '/concepts/' + o._id).update({ state: 'nuovo' });
+    for (const o of S.sub.concepts) if (o.state === 'scelto' && o._id !== x._id && (o.slot || null) === (x.slot || null)) await S.db.doc('cards/' + c.id + '/concepts/' + o._id).update({ state: 'nuovo' });
     await S.db.doc('cards/' + c.id + '/concepts/' + x._id).update({ state: 'scelto' });
-    const phases = [...(c.phases || [])]; phases[1] = 'ok';
-    await S.db.doc('cards/' + c.id).update({ chosen: x.asset, chosenVer: x.ver || '', phases, updated: now() });
+    const phases = [...(c.phases || [])], SL = slotsOf(c), plain = SL.filter(s => !s.tpl), own = SL.filter(s => s.tpl);
+    const patch = { phases, updated: now() };
+    if (x.slot) { // a slot keeps its own choice; the first plain slot is the card's picture
+      const cs = Object.assign({}, c.chosenSlots || {}, { [x.slot]: x.asset }); patch.chosenSlots = cs;
+      if (plain.length && x.slot === plain[0].key) { patch.chosen = x.asset; patch.chosenVer = x.ver || ''; }
+      if (plain.every(s => cs[s.key])) phases[1] = 'ok';
+      if (own.length && own.every(s => cs[s.key])) phases[7] = 'ok';
+    } else { patch.chosen = x.asset; patch.chosenVer = x.ver || ''; phases[1] = 'ok'; }
+    await S.db.doc('cards/' + c.id).update(patch);
     toast('Concept scelto. Claude ne ricava la specifica e il modello.');
   } catch (e) { toast('Scelta non salvata (' + e.code + ')'); }
 }
@@ -484,7 +539,8 @@ async function setIssue(c, i, state) {
 // ---- start --------------------------------------------------------------------------------------------------------
 document.addEventListener('paste', e => {
   const c = S.cards.get(S.sel); if (!c || S.tab !== 'concept') return;
-  const files = [...((e.clipboardData && e.clipboardData.files) || [])]; if (files.length) { e.preventDefault(); uploadFiles(c, files); }
+  const files = [...((e.clipboardData && e.clipboardData.files) || [])]; if (!files.length) return;
+  e.preventDefault(); const SL = slotsOf(c); uploadFiles(c, files, SL.length ? (SL.some(s => s.key === S.pasteSlot) ? S.pasteSlot : SL[0].key) : null);
 });
 $('q').addEventListener('input', refilter);
 S.tab = store.get('studio.tab') || 'prompt';

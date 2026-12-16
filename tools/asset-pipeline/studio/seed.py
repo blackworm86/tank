@@ -4,7 +4,7 @@
 # config/templates, cards/<id>); Claude loads them into the page's database (ArtifactData). Running it again rewrites
 # the files only: what the page holds (concepts, choices, notes, prompt versions) is never touched from here.
 #   python tools/asset-pipeline/studio/seed.py
-import os, json, time
+import os, json, sys, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 OUT = os.path.join(HERE, '..', 'out', 'studio')
@@ -296,6 +296,10 @@ def main():
     docs = {'config/style': {'v': 1, 'text': STYLE, 'board': None, 'log': [{'v': 1, 'why': "Ricavato dalla tavola di stile scelta (stile-v08): look comune, usura, palette, scala.", 'at': TODAY}]},
             'config/templates': {k: dict(t, log=[{'v': 1, 'why': 'Prima versione standard.', 'at': TODAY}]) for k, t in TEMPLATES.items()}}
     for c in CARDS: docs['cards/' + c[1]] = card(*c)
+    # the portraits (design/ritratti.md): templates and cards from tools/ritratti/scrivi_prompt.py, the one source of
+    # their prompts, so the Studio and design/ritratti/prompt-*.md never drift apart
+    sys.path.insert(0, os.path.join(HERE, '..', '..', 'ritratti')); import scrivi_prompt as rit
+    docs['config/templates'].update(rit.studio_templates(TODAY)); docs.update(rit.studio_docs(TODAY))
     for i, n, s in MODS: docs['cards/look:' + i] = card('Moduli superati', 'look:' + i, n, M, s, ['look:' + i], 'mod_glacis_plates' if i == 'f_plates' else None, 400)  # the old looks: replaced by the Sistemi sheets
     for i, n, s in SYSTEMS: docs['cards/sys:' + i] = card('Sistemi', 'sys:' + i, n, P, s, ['sys:%s:%d' % (i, l) for l in (1, 2, 3)], None, 400)
     for i, n, s in ADVANCED:
