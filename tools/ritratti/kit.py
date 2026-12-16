@@ -4,9 +4,10 @@
 
 Reads:
 - the heads cleaned by pulisci.py, `design/ritratti/puliti/<code>.png` (codes of scrivi_prompt.H: F01 ... M12);
-- the director's pieces cleaned by `pulisci.py --pezzo`, `design/ritratti/pezzi/<code>-<skull>.png` (codes of
-  scrivi_prompt.GROUPS: A1 ... E7; one skull for groups D and E);
-- the wounds G1-G4 (`design/ritratti/pezzi/G<n>-medio.png`), one a degree of health, cut on every face;
+- the director's pieces cut by `fogli.py taglia`: headgear and hair on each skull, `design/ritratti/pezzi/<code>-<skull>.png`
+  (A1 ... B10, medio and largo); the face pieces, marks and wounds once, on the medium face, `<code>.png` (D1 ... E7,
+  G1-G4, one wound a degree of health); the beards once per expression, `<code>-<expr>.png` (C1 ... C6, expr `neutra`
+  for the neutral face): the game shows the beard of the face it shows;
 - each head's expressions cleaned by `pulisci.py --espressione`, `design/ritratti/espressioni/<head>-<expr>.png`
   (expr: sx, dx, chiusi, dolore, urlo, ghigno, paura), only the zone that changes, the rest transparent;
 - for what is still missing, provisional pieces: the helmet of the director's test portrait and a few drawn here by
@@ -46,9 +47,12 @@ EXPRESSIONS = ["sx", "dx", "chiusi", "dolore", "urlo", "ghigno", "paura"]
 EXPR = ROOT / "design" / "ritratti" / "espressioni"
 AGE = {"giovane": "young", "adulta": "adult", "adulto": "adult", "anziana": "old", "anziano": "old"}
 BUILD = {"magra": "thin", "magro": "thin", "media": "average", "medio": "average", "robusta": "heavy", "robusto": "heavy"}
-# each head's skull is scrivi_prompt.HEAD_SKULL, medio or largo (the director, 16 December: no narrow skull); a
-# provisional head is on the skull it was generated on (the first test: all three on the medium one)
-PROVISIONAL_SKULL = {"F01": "medio", "M02": "medio", "F07": "medio"}
+# each head's skull is scrivi_prompt.HEAD_SKULL, medio or largo (the director, 16 December: no narrow skull)
+# a headgear's brim: its lowest row over the face's middle columns (hair above it is hidden under the headgear)
+BRIM_X = range(14, 26)
+# marks Gemini drew in the mannequin's greys (a burn, soot): painted on a skin they turn lilac, so they become shades,
+# their brightness against the mannequin's skin darkening or lightening each head's own skin
+SHADED = {"E3", "E7"}
 BROWN = [(46, 30, 20), (72, 48, 30), (104, 70, 44), (136, 96, 62), (166, 124, 84)]
 
 
@@ -265,6 +269,27 @@ def provisional():
 
 
 # ------------------------------------------------------------------------------------------------------- the kit
+def as_shade(img, skull="medio"):
+    """A mark drawn on the mannequin turned into a shade: each pixel's brightness over the mannequin's own there,
+    128 for the same, under 128 darker."""
+    man = Image.open(REF / f"manichino-{skull}.png").convert("RGB")
+    luma = lambda c: (c[0] * 3 + c[1] * 6 + c[2]) / 10
+    out = blank()
+    for y in range(H):
+        for x in range(W):
+            c = img.getpixel((x, y))
+            if c[3]:
+                v = max(0, min(255, round(128 * luma(c) / max(1, luma(man.getpixel((x, y)))))))
+                out.putpixel((x, y), shade(v, c[3]))
+    return out
+
+
+def brim(img):
+    """A headgear's brim row: the lowest opaque row over the face's middle columns above the eyes, or None."""
+    rows = [y for y in range(32) for x in BRIM_X if img.getpixel((x, y))[3]]
+    return max(rows) if rows else None
+
+
 def main():
     OUT.mkdir(parents=True, exist_ok=True)
     items, pics = [], []
@@ -273,19 +298,34 @@ def main():
         if not f.exists():
             continue
         b = BUILD[build]
-        skull = PROVISIONAL_SKULL.get(code, scrivi_prompt.HEAD_SKULL[code])
-        items.append({"code": code, "layer": "head", "mode": "paint", "skull": skull, "sex": "F" if code[0] == "F" else "M",
-                      "age": AGE[age.split(",")[0]], "build": b, "origin": origin, "provisional": code in PROVISIONAL_SKULL})
+        items.append({"code": code, "layer": "head", "mode": "paint", "skull": scrivi_prompt.HEAD_SKULL[code],
+                      "sex": "F" if code[0] == "F" else "M", "age": AGE[age.split(",")[0]], "build": b, "origin": origin,
+                      "provisional": False})
         pics.append(Image.open(f).convert("RGBA"))
     names = {it[0]: it for g in scrivi_prompt.GROUPS for it in g[3]}
+    beards = {b[0] for b in scrivi_prompt.BEARDS}
     done = set()
-    for f in sorted(PIECES.glob("*.png")) if PIECES.exists() else []:
+    files = sorted(PIECES.glob("*.png")) if PIECES.exists() else []
+    for f in files:
         code, _, skull = f.stem.partition("-")
         if code not in names:
             continue
         g = code[0]
-        items.append({"code": code, "layer": LAYER[g], "mode": "paint", "skull": skull or "medio",
-                      "recolor": g in "BC", "brim": None, "provisional": False})
+        img = Image.open(f).convert("RGBA")
+        if code in SHADED:
+            img = as_shade(img)
+        items.append({"code": code, "layer": LAYER[g], "mode": "shade" if code in SHADED else "paint", "skull": skull or "medio",
+                      "recolor": g == "B", "brim": brim(img) if g == "A" else None, "provisional": False})
+        pics.append(img)
+        done.add(code)
+    # the beards: the neutral one first (the one a recipe picks), then one per expression
+    order = {"neutra": -1, **{e: i for i, e in enumerate(EXPRESSIONS)}}
+    for f in sorted((f for f in files if f.stem.partition("-")[0] in beards), key=lambda f: (f.stem.partition("-")[0], order.get(f.stem.partition("-")[2], 99))):
+        code, _, expr = f.stem.partition("-")
+        if expr not in order:
+            continue
+        items.append({"code": code, "layer": "beard", "mode": "paint", "skull": "medio", "recolor": True, "brim": None,
+                      "expr": None if expr == "neutra" else expr, "provisional": False})
         pics.append(Image.open(f).convert("RGBA"))
         done.add(code)
     for f in sorted(EXPR.glob("*.png")) if EXPR.exists() else []:
@@ -295,14 +335,14 @@ def main():
             continue
         items.append({"code": head, "layer": "expression", "mode": "paint", "skull": skull, "expr": expr, "provisional": False})
         pics.append(Image.open(f).convert("RGBA"))
-    for code, img, mode, brim, recolor in provisional():
+    for code, img, mode, brim_row, recolor in provisional():
         if code in done:
             continue
         items.append({"code": code, "layer": LAYER[code[0]], "mode": mode, "skull": "medio", "recolor": recolor,
-                      "brim": brim, "provisional": True})
+                      "brim": brim_row, "provisional": True})
         pics.append(img)
     for it, img in zip(items, pics):
-        img.save(OUT / (f"{it['code']}-{it['expr']}.png" if it["layer"] == "expression" else f"{it['code']}-{it['skull']}.png"))
+        img.save(OUT / (f"{it['code']}-{it['expr']}.png" if it.get("expr") else f"{it['code']}-{it['skull']}.png"))
     (OUT / "kit.rgba").write_bytes(b"".join(p.tobytes() for p in pics))
     (OUT / "kit.json").write_text(json.dumps({"w": W, "h": H, "items": items}, indent=1, ensure_ascii=False), encoding="utf8")
     print(f"{len(items)} pezzi: {sum(1 for i in items if i['layer'] == 'head')} teste")

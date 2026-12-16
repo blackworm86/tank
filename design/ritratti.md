@@ -134,12 +134,18 @@ primo. Durate e soglie stanno in `config/ritratti.toml`. Il simbolo del caduto l
 - **Dieci facce per soldato**: neutra, sguardo a sinistra, a destra, occhi chiusi, dolore, urlo, ghigno, paura, parla,
   caduto (grigio). Si compongono una volta sola in un'immagine, e di nuovo solo quando le ferite peggiorano di grado.
   Le due schede usano la stessa immagine: la piccola ne mostra le righe 12-55.
-- **Finché mancano i disegni delle espressioni** dolore, ghigno e paura restano neutre; palpebre, pupille e bocca
-  aperta le fa il gioco. Il lato del colpo il gioco non lo sa ancora: la testa si sposta da un lato scelto dal seme.
+- **Tutto disegnato dal direttore** (procedura finita il 16 dicembre, 46 immagini): 24 teste con le loro 7
+  espressioni, 6 copricapi e 10 tagli su ciascuno dei due crani, 6 barbe con un disegno per espressione, 5 coperture,
+  7 segni e 4 ferite. Copricapi e capelli si scelgono fra quelli del cranio della testa; barbe, coperture e segni sono
+  disegnati una volta sul viso e valgono per tutte le teste. La barba segue la faccia: il gioco mostra il disegno della
+  barba fatto per l'espressione che mostra. Ustione (E3) e sporco (E7), disegnati nei grigi del manichino, diventano
+  ombre che scuriscono o schiariscono la pelle di ciascuno. La tesa di un copricapo (sopra la quale i capelli non si
+  vedono) è la sua riga più bassa sopra il centro del viso, misurata da `kit.py`. Palpebre, pupille e bocca aperta del
+  gioco restano solo per un kit senza espressioni. Il lato del colpo il gioco non lo sa ancora: la testa si sposta da un
+  lato scelto dal seme. Foto: `production/qa/evidence/ritratti/espressioni-24-teste.png` (ogni testa con le 8 facce),
+  `gioco-pezzi-veri.png` e `gioco-pezzi-veri-facce.png` (soldati composti dal gioco).
 - **Codice e strumenti**: `src/presentation/portrait.rs`, `config/ritratti.toml`, il kit in `assets/ui/ritratti/`
   scritto da `tools/ritratti/kit.py`; `fogli.py taglia` ricava teste, pezzi ed espressioni dalle immagini di Gemini.
-- **Da adeguare nel gioco**: il livello barba (pezzi provvisori C, `beard` in `config/ritratti.toml`) resta, ma diventa
-  la barba vera della fase E, con una cella per espressione, ricolorata come i capelli.
 - **Vista di sviluppo**: `rustline --ritratti <file.png>` scrive un foglio di 48 soldati e uno con tutte le facce;
   `RUSTLINE_DETAIL=1` apre la scheda allargata della prima scheda, per le foto. Foto in
   `production/qa/evidence/ritratti/`.
@@ -183,7 +189,9 @@ anche la prima versione delle teste (`ritpassi/r01v1`-`r06v1`, immagini in `gemi
 **Le barbe**: il foglio è il viso del manichino medio con la bocca di ogni espressione segnata in scuro
 (`fogli.MOUTHS`): chiusa nei riquadri 1-4, smorfia, urlo aperto, ghigno, paura. Gemini disegna la barba attorno alla
 bocca senza coprirla; `fogli.py taglia barba-C<n>` ne tiene la differenza, `pezzi/C<n>-<espressione>.png` (`neutra` per
-il riquadro 1). L'adattamento ai due crani si fa come per i pezzi del viso.
+il riquadro 1). Il nero della bocca e il grigio del manichino non entrano nel pezzo (si tengono solo i bruni); nei
+segni sulla pelle (E, G) si taglia con una soglia più bassa e senza i grigi, perché ustione e graffi sono chiari sul
+grigio. Le barbe valgono per tutte le teste, come i pezzi del viso.
 
 ## 10. Da decidere
 

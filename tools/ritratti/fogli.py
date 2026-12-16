@@ -175,7 +175,12 @@ def locate(filled, cell):
     hy = filled[:, l + (r - l) // 4:r - (r - l) // 4].mean(axis=1)
     x0, x1 = run(vx, (l + r) // 2, 0.6)
     y0, y1 = run(hy, (t + b) // 2, 0.6)
-    return x0 + FRAME, y0 + FRAME, x1 + 1 - FRAME, y1 + 1 - FRAME
+    box = (x0 + FRAME, y0 + FRAME, x1 + 1 - FRAME, y1 + 1 - FRAME)
+    # a light picture (white teeth, pale skin) can read as gutter and cut the run short: a box more than 6 % off the
+    # template's size is not trusted, the template place is used
+    if abs((box[2] - box[0]) - (r - l)) > 0.06 * (r - l) or abs((box[3] - box[1]) - (b - t)) > 0.06 * (b - t):
+        return cell
+    return box
 
 
 def read_cells(path, kind):
@@ -199,6 +204,23 @@ def diff(img, base, threshold):
             if c[3] and sum((p - q) ** 2 for p, q in zip(c[:3], base.getpixel((x, y))[:3])) ** 0.5 > threshold:
                 out.putpixel((x, y), c)
     return out
+
+
+def coloured(img, chroma, warm=False):
+    """`img` without its grey pixels (largest less smallest channel under `chroma`): the mannequin's marks and the
+    mouths Gemini redrew, which are not the piece; with `warm` only the browns (red over blue) stay, for a beard."""
+    out = img.copy()
+    for y in range(img.height):
+        for x in range(img.width):
+            c = img.getpixel((x, y))
+            if c[3] and (max(c[:3]) - min(c[:3]) < chroma or (warm and c[0] < c[2] + 12)):
+                out.putpixel((x, y), (0, 0, 0, 0))
+    return out
+
+
+# the face marks drawn pale on the grey mannequin (a burn, a scar, light scratches) are cut with this lower threshold,
+# grey pixels dropped (MARK_CHROMA)
+MARK_THRESHOLD, MARK_CHROMA = 22.0, 14
 
 
 def full(face):
@@ -243,12 +265,17 @@ def taglia(name, path, threshold=48.0, colors=24):
         elif c[0] == "barba":
             (RIT / "pezzi").mkdir(exist_ok=True)
             base = full(mouth_face(c[2]).convert("RGBA"))
-            pulisci.quantize(diff(full(pic), base, threshold), 16).save(RIT / "pezzi" / f"{c[1]}-{c[2] or 'neutra'}.png")
+            beard = coloured(diff(full(pic), base, threshold), MARK_CHROMA, warm=True)
+            pulisci.quantize(beard, 16).save(RIT / "pezzi" / f"{c[1]}-{c[2] or 'neutra'}.png")
             wrote.append(f"{c[1]}-{c[2] or 'neutra'}")
         elif c[0] == "segno":
             (RIT / "pezzi").mkdir(exist_ok=True)
             man = full(mannequin("medio").convert("RGBA").crop(FACE))
-            pulisci.quantize(diff(full(pic), man, threshold), 16).save(RIT / "pezzi" / f"{c[1]}.png")
+            if c[1][0] in "EG":  # marks on the skin: pale ones kept, the mannequin's grey left out
+                piece = coloured(diff(full(pic), man, MARK_THRESHOLD), MARK_CHROMA)
+            else:  # glasses, goggles, a patch, a scarf: dark and grey colours belong to the piece
+                piece = diff(full(pic), man, threshold)
+            pulisci.quantize(piece, 16).save(RIT / "pezzi" / f"{c[1]}.png")
             wrote.append(c[1])
     return wrote
 

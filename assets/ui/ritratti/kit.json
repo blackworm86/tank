@@ -6,34 +6,274 @@
    "code": "F01",
    "layer": "head",
    "mode": "paint",
-   "skull": "medio",
+   "skull": "largo",
    "sex": "F",
    "age": "young",
    "build": "thin",
    "origin": "Nord Europa",
-   "provisional": true
+   "provisional": false
+  },
+  {
+   "code": "F02",
+   "layer": "head",
+   "mode": "paint",
+   "skull": "medio",
+   "sex": "F",
+   "age": "adult",
+   "build": "average",
+   "origin": "Africa occidentale",
+   "provisional": false
+  },
+  {
+   "code": "F03",
+   "layer": "head",
+   "mode": "paint",
+   "skull": "largo",
+   "sex": "F",
+   "age": "old",
+   "build": "heavy",
+   "origin": "Mediterraneo",
+   "provisional": false
+  },
+  {
+   "code": "F04",
+   "layer": "head",
+   "mode": "paint",
+   "skull": "medio",
+   "sex": "F",
+   "age": "young",
+   "build": "average",
+   "origin": "Asia orientale",
+   "provisional": false
+  },
+  {
+   "code": "F05",
+   "layer": "head",
+   "mode": "paint",
+   "skull": "medio",
+   "sex": "F",
+   "age": "adult",
+   "build": "thin",
+   "origin": "Asia meridionale",
+   "provisional": false
+  },
+  {
+   "code": "F06",
+   "layer": "head",
+   "mode": "paint",
+   "skull": "largo",
+   "sex": "F",
+   "age": "adult",
+   "build": "heavy",
+   "origin": "Ande (indigena)",
+   "provisional": false
   },
   {
    "code": "F07",
    "layer": "head",
    "mode": "paint",
-   "skull": "medio",
+   "skull": "largo",
    "sex": "F",
    "age": "old",
    "build": "thin",
    "origin": "Corno d'Africa",
-   "provisional": true
+   "provisional": false
+  },
+  {
+   "code": "F08",
+   "layer": "head",
+   "mode": "paint",
+   "skull": "largo",
+   "sex": "F",
+   "age": "young",
+   "build": "heavy",
+   "origin": "Europa orientale",
+   "provisional": false
+  },
+  {
+   "code": "F09",
+   "layer": "head",
+   "mode": "paint",
+   "skull": "medio",
+   "sex": "F",
+   "age": "adult",
+   "build": "average",
+   "origin": "Nord Africa / Medio Oriente",
+   "provisional": false
+  },
+  {
+   "code": "F10",
+   "layer": "head",
+   "mode": "paint",
+   "skull": "largo",
+   "sex": "F",
+   "age": "old",
+   "build": "average",
+   "origin": "Sud-est asiatico",
+   "provisional": false
+  },
+  {
+   "code": "F11",
+   "layer": "head",
+   "mode": "paint",
+   "skull": "largo",
+   "sex": "F",
+   "age": "old",
+   "build": "heavy",
+   "origin": "Nord Europa",
+   "provisional": false
+  },
+  {
+   "code": "F12",
+   "layer": "head",
+   "mode": "paint",
+   "skull": "largo",
+   "sex": "F",
+   "age": "young",
+   "build": "thin",
+   "origin": "africana ed europea",
+   "provisional": false
+  },
+  {
+   "code": "M01",
+   "layer": "head",
+   "mode": "paint",
+   "skull": "largo",
+   "sex": "M",
+   "age": "young",
+   "build": "thin",
+   "origin": "Sud Italia",
+   "provisional": false
   },
   {
    "code": "M02",
    "layer": "head",
    "mode": "paint",
-   "skull": "medio",
+   "skull": "largo",
    "sex": "M",
    "age": "adult",
    "build": "heavy",
    "origin": "Africa centrale",
-   "provisional": true
+   "provisional": false
+  },
+  {
+   "code": "M03",
+   "layer": "head",
+   "mode": "paint",
+   "skull": "medio",
+   "sex": "M",
+   "age": "old",
+   "build": "average",
+   "origin": "Nord Europa",
+   "provisional": false
+  },
+  {
+   "code": "M04",
+   "layer": "head",
+   "mode": "paint",
+   "skull": "largo",
+   "sex": "M",
+   "age": "adult",
+   "build": "thin",
+   "origin": "Asia orientale",
+   "provisional": false
+  },
+  {
+   "code": "M05",
+   "layer": "head",
+   "mode": "paint",
+   "skull": "medio",
+   "sex": "M",
+   "age": "young",
+   "build": "average",
+   "origin": "Asia meridionale",
+   "provisional": false
+  },
+  {
+   "code": "M06",
+   "layer": "head",
+   "mode": "paint",
+   "skull": "largo",
+   "sex": "M",
+   "age": "adult",
+   "build": "heavy",
+   "origin": "Polinesia",
+   "provisional": false
+  },
+  {
+   "code": "M07",
+   "layer": "head",
+   "mode": "paint",
+   "skull": "largo",
+   "sex": "M",
+   "age": "old",
+   "build": "thin",
+   "origin": "Medio Oriente",
+   "provisional": false
+  },
+  {
+   "code": "M08",
+   "layer": "head",
+   "mode": "paint",
+   "skull": "medio",
+   "sex": "M",
+   "age": "adult",
+   "build": "average",
+   "origin": "America Latina",
+   "provisional": false
+  },
+  {
+   "code": "M09",
+   "layer": "head",
+   "mode": "paint",
+   "skull": "largo",
+   "sex": "M",
+   "age": "young",
+   "build": "heavy",
+   "origin": "Europa orientale",
+   "provisional": false
+  },
+  {
+   "code": "M10",
+   "layer": "head",
+   "mode": "paint",
+   "skull": "medio",
+   "sex": "M",
+   "age": "young",
+   "build": "average",
+   "origin": "Africa occidentale",
+   "provisional": false
+  },
+  {
+   "code": "M11",
+   "layer": "head",
+   "mode": "paint",
+   "skull": "largo",
+   "sex": "M",
+   "age": "old",
+   "build": "heavy",
+   "origin": "Asia orientale",
+   "provisional": false
+  },
+  {
+   "code": "M12",
+   "layer": "head",
+   "mode": "paint",
+   "skull": "largo",
+   "sex": "M",
+   "age": "old",
+   "build": "thin",
+   "origin": "Asia centrale",
+   "provisional": false
+  },
+  {
+   "code": "A1",
+   "layer": "headgear",
+   "mode": "paint",
+   "skull": "largo",
+   "recolor": false,
+   "brim": 27,
+   "provisional": false
   },
   {
    "code": "A1",
@@ -41,8 +281,35 @@
    "mode": "paint",
    "skull": "medio",
    "recolor": false,
-   "brim": 24,
-   "provisional": true
+   "brim": 27,
+   "provisional": false
+  },
+  {
+   "code": "A2",
+   "layer": "headgear",
+   "mode": "paint",
+   "skull": "largo",
+   "recolor": false,
+   "brim": 28,
+   "provisional": false
+  },
+  {
+   "code": "A2",
+   "layer": "headgear",
+   "mode": "paint",
+   "skull": "medio",
+   "recolor": false,
+   "brim": 28,
+   "provisional": false
+  },
+  {
+   "code": "A3",
+   "layer": "headgear",
+   "mode": "paint",
+   "skull": "largo",
+   "recolor": false,
+   "brim": 26,
+   "provisional": false
   },
   {
    "code": "A3",
@@ -50,8 +317,53 @@
    "mode": "paint",
    "skull": "medio",
    "recolor": false,
-   "brim": 21,
-   "provisional": true
+   "brim": 25,
+   "provisional": false
+  },
+  {
+   "code": "A4",
+   "layer": "headgear",
+   "mode": "paint",
+   "skull": "largo",
+   "recolor": false,
+   "brim": 28,
+   "provisional": false
+  },
+  {
+   "code": "A4",
+   "layer": "headgear",
+   "mode": "paint",
+   "skull": "medio",
+   "recolor": false,
+   "brim": 28,
+   "provisional": false
+  },
+  {
+   "code": "A5",
+   "layer": "headgear",
+   "mode": "paint",
+   "skull": "largo",
+   "recolor": false,
+   "brim": 28,
+   "provisional": false
+  },
+  {
+   "code": "A5",
+   "layer": "headgear",
+   "mode": "paint",
+   "skull": "medio",
+   "recolor": false,
+   "brim": 28,
+   "provisional": false
+  },
+  {
+   "code": "A6",
+   "layer": "headgear",
+   "mode": "paint",
+   "skull": "largo",
+   "recolor": false,
+   "brim": 25,
+   "provisional": false
   },
   {
    "code": "A6",
@@ -59,8 +371,17 @@
    "mode": "paint",
    "skull": "medio",
    "recolor": false,
-   "brim": 20,
-   "provisional": true
+   "brim": 24,
+   "provisional": false
+  },
+  {
+   "code": "B1",
+   "layer": "hair",
+   "mode": "paint",
+   "skull": "largo",
+   "recolor": true,
+   "brim": null,
+   "provisional": false
   },
   {
    "code": "B1",
@@ -69,7 +390,34 @@
    "skull": "medio",
    "recolor": true,
    "brim": null,
-   "provisional": true
+   "provisional": false
+  },
+  {
+   "code": "B10",
+   "layer": "hair",
+   "mode": "paint",
+   "skull": "largo",
+   "recolor": true,
+   "brim": null,
+   "provisional": false
+  },
+  {
+   "code": "B10",
+   "layer": "hair",
+   "mode": "paint",
+   "skull": "medio",
+   "recolor": true,
+   "brim": null,
+   "provisional": false
+  },
+  {
+   "code": "B2",
+   "layer": "hair",
+   "mode": "paint",
+   "skull": "largo",
+   "recolor": true,
+   "brim": null,
+   "provisional": false
   },
   {
    "code": "B2",
@@ -78,7 +426,70 @@
    "skull": "medio",
    "recolor": true,
    "brim": null,
-   "provisional": true
+   "provisional": false
+  },
+  {
+   "code": "B3",
+   "layer": "hair",
+   "mode": "paint",
+   "skull": "largo",
+   "recolor": true,
+   "brim": null,
+   "provisional": false
+  },
+  {
+   "code": "B3",
+   "layer": "hair",
+   "mode": "paint",
+   "skull": "medio",
+   "recolor": true,
+   "brim": null,
+   "provisional": false
+  },
+  {
+   "code": "B4",
+   "layer": "hair",
+   "mode": "paint",
+   "skull": "largo",
+   "recolor": true,
+   "brim": null,
+   "provisional": false
+  },
+  {
+   "code": "B4",
+   "layer": "hair",
+   "mode": "paint",
+   "skull": "medio",
+   "recolor": true,
+   "brim": null,
+   "provisional": false
+  },
+  {
+   "code": "B5",
+   "layer": "hair",
+   "mode": "paint",
+   "skull": "largo",
+   "recolor": true,
+   "brim": null,
+   "provisional": false
+  },
+  {
+   "code": "B5",
+   "layer": "hair",
+   "mode": "paint",
+   "skull": "medio",
+   "recolor": true,
+   "brim": null,
+   "provisional": false
+  },
+  {
+   "code": "B6",
+   "layer": "hair",
+   "mode": "paint",
+   "skull": "largo",
+   "recolor": true,
+   "brim": null,
+   "provisional": false
   },
   {
    "code": "B6",
@@ -87,25 +498,61 @@
    "skull": "medio",
    "recolor": true,
    "brim": null,
-   "provisional": true
+   "provisional": false
   },
   {
-   "code": "C1",
-   "layer": "beard",
-   "mode": "shade",
-   "skull": "medio",
-   "recolor": false,
+   "code": "B7",
+   "layer": "hair",
+   "mode": "paint",
+   "skull": "largo",
+   "recolor": true,
    "brim": null,
-   "provisional": true
+   "provisional": false
   },
   {
-   "code": "C2",
-   "layer": "beard",
+   "code": "B7",
+   "layer": "hair",
    "mode": "paint",
    "skull": "medio",
    "recolor": true,
    "brim": null,
-   "provisional": true
+   "provisional": false
+  },
+  {
+   "code": "B8",
+   "layer": "hair",
+   "mode": "paint",
+   "skull": "largo",
+   "recolor": true,
+   "brim": null,
+   "provisional": false
+  },
+  {
+   "code": "B8",
+   "layer": "hair",
+   "mode": "paint",
+   "skull": "medio",
+   "recolor": true,
+   "brim": null,
+   "provisional": false
+  },
+  {
+   "code": "B9",
+   "layer": "hair",
+   "mode": "paint",
+   "skull": "largo",
+   "recolor": true,
+   "brim": null,
+   "provisional": false
+  },
+  {
+   "code": "B9",
+   "layer": "hair",
+   "mode": "paint",
+   "skull": "medio",
+   "recolor": true,
+   "brim": null,
+   "provisional": false
   },
   {
    "code": "D1",
@@ -114,7 +561,7 @@
    "skull": "medio",
    "recolor": false,
    "brim": null,
-   "provisional": true
+   "provisional": false
   },
   {
    "code": "D2",
@@ -123,16 +570,88 @@
    "skull": "medio",
    "recolor": false,
    "brim": null,
-   "provisional": true
+   "provisional": false
+  },
+  {
+   "code": "D3",
+   "layer": "face",
+   "mode": "paint",
+   "skull": "medio",
+   "recolor": false,
+   "brim": null,
+   "provisional": false
+  },
+  {
+   "code": "D4",
+   "layer": "face",
+   "mode": "paint",
+   "skull": "medio",
+   "recolor": false,
+   "brim": null,
+   "provisional": false
+  },
+  {
+   "code": "D5",
+   "layer": "face",
+   "mode": "paint",
+   "skull": "medio",
+   "recolor": false,
+   "brim": null,
+   "provisional": false
   },
   {
    "code": "E1",
+   "layer": "mark",
+   "mode": "paint",
+   "skull": "medio",
+   "recolor": false,
+   "brim": null,
+   "provisional": false
+  },
+  {
+   "code": "E2",
+   "layer": "mark",
+   "mode": "paint",
+   "skull": "medio",
+   "recolor": false,
+   "brim": null,
+   "provisional": false
+  },
+  {
+   "code": "E3",
    "layer": "mark",
    "mode": "shade",
    "skull": "medio",
    "recolor": false,
    "brim": null,
-   "provisional": true
+   "provisional": false
+  },
+  {
+   "code": "E4",
+   "layer": "mark",
+   "mode": "paint",
+   "skull": "medio",
+   "recolor": false,
+   "brim": null,
+   "provisional": false
+  },
+  {
+   "code": "E5",
+   "layer": "mark",
+   "mode": "paint",
+   "skull": "medio",
+   "recolor": false,
+   "brim": null,
+   "provisional": false
+  },
+  {
+   "code": "E6",
+   "layer": "mark",
+   "mode": "paint",
+   "skull": "medio",
+   "recolor": false,
+   "brim": null,
+   "provisional": false
   },
   {
    "code": "E7",
@@ -141,7 +660,7 @@
    "skull": "medio",
    "recolor": false,
    "brim": null,
-   "provisional": true
+   "provisional": false
   },
   {
    "code": "G1",
@@ -150,7 +669,7 @@
    "skull": "medio",
    "recolor": false,
    "brim": null,
-   "provisional": true
+   "provisional": false
   },
   {
    "code": "G2",
@@ -159,7 +678,7 @@
    "skull": "medio",
    "recolor": false,
    "brim": null,
-   "provisional": true
+   "provisional": false
   },
   {
    "code": "G3",
@@ -168,7 +687,7 @@
    "skull": "medio",
    "recolor": false,
    "brim": null,
-   "provisional": true
+   "provisional": false
   },
   {
    "code": "G4",
@@ -177,7 +696,1831 @@
    "skull": "medio",
    "recolor": false,
    "brim": null,
-   "provisional": true
+   "provisional": false
+  },
+  {
+   "code": "C1",
+   "layer": "beard",
+   "mode": "paint",
+   "skull": "medio",
+   "recolor": true,
+   "brim": null,
+   "expr": null,
+   "provisional": false
+  },
+  {
+   "code": "C1",
+   "layer": "beard",
+   "mode": "paint",
+   "skull": "medio",
+   "recolor": true,
+   "brim": null,
+   "expr": "sx",
+   "provisional": false
+  },
+  {
+   "code": "C1",
+   "layer": "beard",
+   "mode": "paint",
+   "skull": "medio",
+   "recolor": true,
+   "brim": null,
+   "expr": "dx",
+   "provisional": false
+  },
+  {
+   "code": "C1",
+   "layer": "beard",
+   "mode": "paint",
+   "skull": "medio",
+   "recolor": true,
+   "brim": null,
+   "expr": "chiusi",
+   "provisional": false
+  },
+  {
+   "code": "C1",
+   "layer": "beard",
+   "mode": "paint",
+   "skull": "medio",
+   "recolor": true,
+   "brim": null,
+   "expr": "dolore",
+   "provisional": false
+  },
+  {
+   "code": "C1",
+   "layer": "beard",
+   "mode": "paint",
+   "skull": "medio",
+   "recolor": true,
+   "brim": null,
+   "expr": "urlo",
+   "provisional": false
+  },
+  {
+   "code": "C1",
+   "layer": "beard",
+   "mode": "paint",
+   "skull": "medio",
+   "recolor": true,
+   "brim": null,
+   "expr": "ghigno",
+   "provisional": false
+  },
+  {
+   "code": "C1",
+   "layer": "beard",
+   "mode": "paint",
+   "skull": "medio",
+   "recolor": true,
+   "brim": null,
+   "expr": "paura",
+   "provisional": false
+  },
+  {
+   "code": "C2",
+   "layer": "beard",
+   "mode": "paint",
+   "skull": "medio",
+   "recolor": true,
+   "brim": null,
+   "expr": null,
+   "provisional": false
+  },
+  {
+   "code": "C2",
+   "layer": "beard",
+   "mode": "paint",
+   "skull": "medio",
+   "recolor": true,
+   "brim": null,
+   "expr": "sx",
+   "provisional": false
+  },
+  {
+   "code": "C2",
+   "layer": "beard",
+   "mode": "paint",
+   "skull": "medio",
+   "recolor": true,
+   "brim": null,
+   "expr": "dx",
+   "provisional": false
+  },
+  {
+   "code": "C2",
+   "layer": "beard",
+   "mode": "paint",
+   "skull": "medio",
+   "recolor": true,
+   "brim": null,
+   "expr": "chiusi",
+   "provisional": false
+  },
+  {
+   "code": "C2",
+   "layer": "beard",
+   "mode": "paint",
+   "skull": "medio",
+   "recolor": true,
+   "brim": null,
+   "expr": "dolore",
+   "provisional": false
+  },
+  {
+   "code": "C2",
+   "layer": "beard",
+   "mode": "paint",
+   "skull": "medio",
+   "recolor": true,
+   "brim": null,
+   "expr": "urlo",
+   "provisional": false
+  },
+  {
+   "code": "C2",
+   "layer": "beard",
+   "mode": "paint",
+   "skull": "medio",
+   "recolor": true,
+   "brim": null,
+   "expr": "ghigno",
+   "provisional": false
+  },
+  {
+   "code": "C2",
+   "layer": "beard",
+   "mode": "paint",
+   "skull": "medio",
+   "recolor": true,
+   "brim": null,
+   "expr": "paura",
+   "provisional": false
+  },
+  {
+   "code": "C3",
+   "layer": "beard",
+   "mode": "paint",
+   "skull": "medio",
+   "recolor": true,
+   "brim": null,
+   "expr": null,
+   "provisional": false
+  },
+  {
+   "code": "C3",
+   "layer": "beard",
+   "mode": "paint",
+   "skull": "medio",
+   "recolor": true,
+   "brim": null,
+   "expr": "sx",
+   "provisional": false
+  },
+  {
+   "code": "C3",
+   "layer": "beard",
+   "mode": "paint",
+   "skull": "medio",
+   "recolor": true,
+   "brim": null,
+   "expr": "dx",
+   "provisional": false
+  },
+  {
+   "code": "C3",
+   "layer": "beard",
+   "mode": "paint",
+   "skull": "medio",
+   "recolor": true,
+   "brim": null,
+   "expr": "chiusi",
+   "provisional": false
+  },
+  {
+   "code": "C3",
+   "layer": "beard",
+   "mode": "paint",
+   "skull": "medio",
+   "recolor": true,
+   "brim": null,
+   "expr": "dolore",
+   "provisional": false
+  },
+  {
+   "code": "C3",
+   "layer": "beard",
+   "mode": "paint",
+   "skull": "medio",
+   "recolor": true,
+   "brim": null,
+   "expr": "urlo",
+   "provisional": false
+  },
+  {
+   "code": "C3",
+   "layer": "beard",
+   "mode": "paint",
+   "skull": "medio",
+   "recolor": true,
+   "brim": null,
+   "expr": "ghigno",
+   "provisional": false
+  },
+  {
+   "code": "C3",
+   "layer": "beard",
+   "mode": "paint",
+   "skull": "medio",
+   "recolor": true,
+   "brim": null,
+   "expr": "paura",
+   "provisional": false
+  },
+  {
+   "code": "C4",
+   "layer": "beard",
+   "mode": "paint",
+   "skull": "medio",
+   "recolor": true,
+   "brim": null,
+   "expr": null,
+   "provisional": false
+  },
+  {
+   "code": "C4",
+   "layer": "beard",
+   "mode": "paint",
+   "skull": "medio",
+   "recolor": true,
+   "brim": null,
+   "expr": "sx",
+   "provisional": false
+  },
+  {
+   "code": "C4",
+   "layer": "beard",
+   "mode": "paint",
+   "skull": "medio",
+   "recolor": true,
+   "brim": null,
+   "expr": "dx",
+   "provisional": false
+  },
+  {
+   "code": "C4",
+   "layer": "beard",
+   "mode": "paint",
+   "skull": "medio",
+   "recolor": true,
+   "brim": null,
+   "expr": "chiusi",
+   "provisional": false
+  },
+  {
+   "code": "C4",
+   "layer": "beard",
+   "mode": "paint",
+   "skull": "medio",
+   "recolor": true,
+   "brim": null,
+   "expr": "dolore",
+   "provisional": false
+  },
+  {
+   "code": "C4",
+   "layer": "beard",
+   "mode": "paint",
+   "skull": "medio",
+   "recolor": true,
+   "brim": null,
+   "expr": "urlo",
+   "provisional": false
+  },
+  {
+   "code": "C4",
+   "layer": "beard",
+   "mode": "paint",
+   "skull": "medio",
+   "recolor": true,
+   "brim": null,
+   "expr": "ghigno",
+   "provisional": false
+  },
+  {
+   "code": "C4",
+   "layer": "beard",
+   "mode": "paint",
+   "skull": "medio",
+   "recolor": true,
+   "brim": null,
+   "expr": "paura",
+   "provisional": false
+  },
+  {
+   "code": "C5",
+   "layer": "beard",
+   "mode": "paint",
+   "skull": "medio",
+   "recolor": true,
+   "brim": null,
+   "expr": null,
+   "provisional": false
+  },
+  {
+   "code": "C5",
+   "layer": "beard",
+   "mode": "paint",
+   "skull": "medio",
+   "recolor": true,
+   "brim": null,
+   "expr": "sx",
+   "provisional": false
+  },
+  {
+   "code": "C5",
+   "layer": "beard",
+   "mode": "paint",
+   "skull": "medio",
+   "recolor": true,
+   "brim": null,
+   "expr": "dx",
+   "provisional": false
+  },
+  {
+   "code": "C5",
+   "layer": "beard",
+   "mode": "paint",
+   "skull": "medio",
+   "recolor": true,
+   "brim": null,
+   "expr": "chiusi",
+   "provisional": false
+  },
+  {
+   "code": "C5",
+   "layer": "beard",
+   "mode": "paint",
+   "skull": "medio",
+   "recolor": true,
+   "brim": null,
+   "expr": "dolore",
+   "provisional": false
+  },
+  {
+   "code": "C5",
+   "layer": "beard",
+   "mode": "paint",
+   "skull": "medio",
+   "recolor": true,
+   "brim": null,
+   "expr": "urlo",
+   "provisional": false
+  },
+  {
+   "code": "C5",
+   "layer": "beard",
+   "mode": "paint",
+   "skull": "medio",
+   "recolor": true,
+   "brim": null,
+   "expr": "ghigno",
+   "provisional": false
+  },
+  {
+   "code": "C5",
+   "layer": "beard",
+   "mode": "paint",
+   "skull": "medio",
+   "recolor": true,
+   "brim": null,
+   "expr": "paura",
+   "provisional": false
+  },
+  {
+   "code": "C6",
+   "layer": "beard",
+   "mode": "paint",
+   "skull": "medio",
+   "recolor": true,
+   "brim": null,
+   "expr": null,
+   "provisional": false
+  },
+  {
+   "code": "C6",
+   "layer": "beard",
+   "mode": "paint",
+   "skull": "medio",
+   "recolor": true,
+   "brim": null,
+   "expr": "sx",
+   "provisional": false
+  },
+  {
+   "code": "C6",
+   "layer": "beard",
+   "mode": "paint",
+   "skull": "medio",
+   "recolor": true,
+   "brim": null,
+   "expr": "dx",
+   "provisional": false
+  },
+  {
+   "code": "C6",
+   "layer": "beard",
+   "mode": "paint",
+   "skull": "medio",
+   "recolor": true,
+   "brim": null,
+   "expr": "chiusi",
+   "provisional": false
+  },
+  {
+   "code": "C6",
+   "layer": "beard",
+   "mode": "paint",
+   "skull": "medio",
+   "recolor": true,
+   "brim": null,
+   "expr": "dolore",
+   "provisional": false
+  },
+  {
+   "code": "C6",
+   "layer": "beard",
+   "mode": "paint",
+   "skull": "medio",
+   "recolor": true,
+   "brim": null,
+   "expr": "urlo",
+   "provisional": false
+  },
+  {
+   "code": "C6",
+   "layer": "beard",
+   "mode": "paint",
+   "skull": "medio",
+   "recolor": true,
+   "brim": null,
+   "expr": "ghigno",
+   "provisional": false
+  },
+  {
+   "code": "C6",
+   "layer": "beard",
+   "mode": "paint",
+   "skull": "medio",
+   "recolor": true,
+   "brim": null,
+   "expr": "paura",
+   "provisional": false
+  },
+  {
+   "code": "F01",
+   "layer": "expression",
+   "mode": "paint",
+   "skull": "largo",
+   "expr": "chiusi",
+   "provisional": false
+  },
+  {
+   "code": "F01",
+   "layer": "expression",
+   "mode": "paint",
+   "skull": "largo",
+   "expr": "dolore",
+   "provisional": false
+  },
+  {
+   "code": "F01",
+   "layer": "expression",
+   "mode": "paint",
+   "skull": "largo",
+   "expr": "dx",
+   "provisional": false
+  },
+  {
+   "code": "F01",
+   "layer": "expression",
+   "mode": "paint",
+   "skull": "largo",
+   "expr": "ghigno",
+   "provisional": false
+  },
+  {
+   "code": "F01",
+   "layer": "expression",
+   "mode": "paint",
+   "skull": "largo",
+   "expr": "paura",
+   "provisional": false
+  },
+  {
+   "code": "F01",
+   "layer": "expression",
+   "mode": "paint",
+   "skull": "largo",
+   "expr": "sx",
+   "provisional": false
+  },
+  {
+   "code": "F01",
+   "layer": "expression",
+   "mode": "paint",
+   "skull": "largo",
+   "expr": "urlo",
+   "provisional": false
+  },
+  {
+   "code": "F02",
+   "layer": "expression",
+   "mode": "paint",
+   "skull": "medio",
+   "expr": "chiusi",
+   "provisional": false
+  },
+  {
+   "code": "F02",
+   "layer": "expression",
+   "mode": "paint",
+   "skull": "medio",
+   "expr": "dolore",
+   "provisional": false
+  },
+  {
+   "code": "F02",
+   "layer": "expression",
+   "mode": "paint",
+   "skull": "medio",
+   "expr": "dx",
+   "provisional": false
+  },
+  {
+   "code": "F02",
+   "layer": "expression",
+   "mode": "paint",
+   "skull": "medio",
+   "expr": "ghigno",
+   "provisional": false
+  },
+  {
+   "code": "F02",
+   "layer": "expression",
+   "mode": "paint",
+   "skull": "medio",
+   "expr": "paura",
+   "provisional": false
+  },
+  {
+   "code": "F02",
+   "layer": "expression",
+   "mode": "paint",
+   "skull": "medio",
+   "expr": "sx",
+   "provisional": false
+  },
+  {
+   "code": "F02",
+   "layer": "expression",
+   "mode": "paint",
+   "skull": "medio",
+   "expr": "urlo",
+   "provisional": false
+  },
+  {
+   "code": "F03",
+   "layer": "expression",
+   "mode": "paint",
+   "skull": "largo",
+   "expr": "chiusi",
+   "provisional": false
+  },
+  {
+   "code": "F03",
+   "layer": "expression",
+   "mode": "paint",
+   "skull": "largo",
+   "expr": "dolore",
+   "provisional": false
+  },
+  {
+   "code": "F03",
+   "layer": "expression",
+   "mode": "paint",
+   "skull": "largo",
+   "expr": "dx",
+   "provisional": false
+  },
+  {
+   "code": "F03",
+   "layer": "expression",
+   "mode": "paint",
+   "skull": "largo",
+   "expr": "ghigno",
+   "provisional": false
+  },
+  {
+   "code": "F03",
+   "layer": "expression",
+   "mode": "paint",
+   "skull": "largo",
+   "expr": "paura",
+   "provisional": false
+  },
+  {
+   "code": "F03",
+   "layer": "expression",
+   "mode": "paint",
+   "skull": "largo",
+   "expr": "sx",
+   "provisional": false
+  },
+  {
+   "code": "F03",
+   "layer": "expression",
+   "mode": "paint",
+   "skull": "largo",
+   "expr": "urlo",
+   "provisional": false
+  },
+  {
+   "code": "F04",
+   "layer": "expression",
+   "mode": "paint",
+   "skull": "medio",
+   "expr": "chiusi",
+   "provisional": false
+  },
+  {
+   "code": "F04",
+   "layer": "expression",
+   "mode": "paint",
+   "skull": "medio",
+   "expr": "dolore",
+   "provisional": false
+  },
+  {
+   "code": "F04",
+   "layer": "expression",
+   "mode": "paint",
+   "skull": "medio",
+   "expr": "dx",
+   "provisional": false
+  },
+  {
+   "code": "F04",
+   "layer": "expression",
+   "mode": "paint",
+   "skull": "medio",
+   "expr": "ghigno",
+   "provisional": false
+  },
+  {
+   "code": "F04",
+   "layer": "expression",
+   "mode": "paint",
+   "skull": "medio",
+   "expr": "paura",
+   "provisional": false
+  },
+  {
+   "code": "F04",
+   "layer": "expression",
+   "mode": "paint",
+   "skull": "medio",
+   "expr": "sx",
+   "provisional": false
+  },
+  {
+   "code": "F04",
+   "layer": "expression",
+   "mode": "paint",
+   "skull": "medio",
+   "expr": "urlo",
+   "provisional": false
+  },
+  {
+   "code": "F05",
+   "layer": "expression",
+   "mode": "paint",
+   "skull": "medio",
+   "expr": "chiusi",
+   "provisional": false
+  },
+  {
+   "code": "F05",
+   "layer": "expression",
+   "mode": "paint",
+   "skull": "medio",
+   "expr": "dolore",
+   "provisional": false
+  },
+  {
+   "code": "F05",
+   "layer": "expression",
+   "mode": "paint",
+   "skull": "medio",
+   "expr": "dx",
+   "provisional": false
+  },
+  {
+   "code": "F05",
+   "layer": "expression",
+   "mode": "paint",
+   "skull": "medio",
+   "expr": "ghigno",
+   "provisional": false
+  },
+  {
+   "code": "F05",
+   "layer": "expression",
+   "mode": "paint",
+   "skull": "medio",
+   "expr": "paura",
+   "provisional": false
+  },
+  {
+   "code": "F05",
+   "layer": "expression",
+   "mode": "paint",
+   "skull": "medio",
+   "expr": "sx",
+   "provisional": false
+  },
+  {
+   "code": "F05",
+   "layer": "expression",
+   "mode": "paint",
+   "skull": "medio",
+   "expr": "urlo",
+   "provisional": false
+  },
+  {
+   "code": "F06",
+   "layer": "expression",
+   "mode": "paint",
+   "skull": "largo",
+   "expr": "chiusi",
+   "provisional": false
+  },
+  {
+   "code": "F06",
+   "layer": "expression",
+   "mode": "paint",
+   "skull": "largo",
+   "expr": "dolore",
+   "provisional": false
+  },
+  {
+   "code": "F06",
+   "layer": "expression",
+   "mode": "paint",
+   "skull": "largo",
+   "expr": "dx",
+   "provisional": false
+  },
+  {
+   "code": "F06",
+   "layer": "expression",
+   "mode": "paint",
+   "skull": "largo",
+   "expr": "ghigno",
+   "provisional": false
+  },
+  {
+   "code": "F06",
+   "layer": "expression",
+   "mode": "paint",
+   "skull": "largo",
+   "expr": "paura",
+   "provisional": false
+  },
+  {
+   "code": "F06",
+   "layer": "expression",
+   "mode": "paint",
+   "skull": "largo",
+   "expr": "sx",
+   "provisional": false
+  },
+  {
+   "code": "F06",
+   "layer": "expression",
+   "mode": "paint",
+   "skull": "largo",
+   "expr": "urlo",
+   "provisional": false
+  },
+  {
+   "code": "F07",
+   "layer": "expression",
+   "mode": "paint",
+   "skull": "largo",
+   "expr": "chiusi",
+   "provisional": false
+  },
+  {
+   "code": "F07",
+   "layer": "expression",
+   "mode": "paint",
+   "skull": "largo",
+   "expr": "dolore",
+   "provisional": false
+  },
+  {
+   "code": "F07",
+   "layer": "expression",
+   "mode": "paint",
+   "skull": "largo",
+   "expr": "dx",
+   "provisional": false
+  },
+  {
+   "code": "F07",
+   "layer": "expression",
+   "mode": "paint",
+   "skull": "largo",
+   "expr": "ghigno",
+   "provisional": false
+  },
+  {
+   "code": "F07",
+   "layer": "expression",
+   "mode": "paint",
+   "skull": "largo",
+   "expr": "paura",
+   "provisional": false
+  },
+  {
+   "code": "F07",
+   "layer": "expression",
+   "mode": "paint",
+   "skull": "largo",
+   "expr": "sx",
+   "provisional": false
+  },
+  {
+   "code": "F07",
+   "layer": "expression",
+   "mode": "paint",
+   "skull": "largo",
+   "expr": "urlo",
+   "provisional": false
+  },
+  {
+   "code": "F08",
+   "layer": "expression",
+   "mode": "paint",
+   "skull": "largo",
+   "expr": "chiusi",
+   "provisional": false
+  },
+  {
+   "code": "F08",
+   "layer": "expression",
+   "mode": "paint",
+   "skull": "largo",
+   "expr": "dolore",
+   "provisional": false
+  },
+  {
+   "code": "F08",
+   "layer": "expression",
+   "mode": "paint",
+   "skull": "largo",
+   "expr": "dx",
+   "provisional": false
+  },
+  {
+   "code": "F08",
+   "layer": "expression",
+   "mode": "paint",
+   "skull": "largo",
+   "expr": "ghigno",
+   "provisional": false
+  },
+  {
+   "code": "F08",
+   "layer": "expression",
+   "mode": "paint",
+   "skull": "largo",
+   "expr": "paura",
+   "provisional": false
+  },
+  {
+   "code": "F08",
+   "layer": "expression",
+   "mode": "paint",
+   "skull": "largo",
+   "expr": "sx",
+   "provisional": false
+  },
+  {
+   "code": "F08",
+   "layer": "expression",
+   "mode": "paint",
+   "skull": "largo",
+   "expr": "urlo",
+   "provisional": false
+  },
+  {
+   "code": "F09",
+   "layer": "expression",
+   "mode": "paint",
+   "skull": "medio",
+   "expr": "chiusi",
+   "provisional": false
+  },
+  {
+   "code": "F09",
+   "layer": "expression",
+   "mode": "paint",
+   "skull": "medio",
+   "expr": "dolore",
+   "provisional": false
+  },
+  {
+   "code": "F09",
+   "layer": "expression",
+   "mode": "paint",
+   "skull": "medio",
+   "expr": "dx",
+   "provisional": false
+  },
+  {
+   "code": "F09",
+   "layer": "expression",
+   "mode": "paint",
+   "skull": "medio",
+   "expr": "ghigno",
+   "provisional": false
+  },
+  {
+   "code": "F09",
+   "layer": "expression",
+   "mode": "paint",
+   "skull": "medio",
+   "expr": "paura",
+   "provisional": false
+  },
+  {
+   "code": "F09",
+   "layer": "expression",
+   "mode": "paint",
+   "skull": "medio",
+   "expr": "sx",
+   "provisional": false
+  },
+  {
+   "code": "F09",
+   "layer": "expression",
+   "mode": "paint",
+   "skull": "medio",
+   "expr": "urlo",
+   "provisional": false
+  },
+  {
+   "code": "F10",
+   "layer": "expression",
+   "mode": "paint",
+   "skull": "largo",
+   "expr": "chiusi",
+   "provisional": false
+  },
+  {
+   "code": "F10",
+   "layer": "expression",
+   "mode": "paint",
+   "skull": "largo",
+   "expr": "dolore",
+   "provisional": false
+  },
+  {
+   "code": "F10",
+   "layer": "expression",
+   "mode": "paint",
+   "skull": "largo",
+   "expr": "dx",
+   "provisional": false
+  },
+  {
+   "code": "F10",
+   "layer": "expression",
+   "mode": "paint",
+   "skull": "largo",
+   "expr": "ghigno",
+   "provisional": false
+  },
+  {
+   "code": "F10",
+   "layer": "expression",
+   "mode": "paint",
+   "skull": "largo",
+   "expr": "paura",
+   "provisional": false
+  },
+  {
+   "code": "F10",
+   "layer": "expression",
+   "mode": "paint",
+   "skull": "largo",
+   "expr": "sx",
+   "provisional": false
+  },
+  {
+   "code": "F10",
+   "layer": "expression",
+   "mode": "paint",
+   "skull": "largo",
+   "expr": "urlo",
+   "provisional": false
+  },
+  {
+   "code": "F11",
+   "layer": "expression",
+   "mode": "paint",
+   "skull": "largo",
+   "expr": "chiusi",
+   "provisional": false
+  },
+  {
+   "code": "F11",
+   "layer": "expression",
+   "mode": "paint",
+   "skull": "largo",
+   "expr": "dolore",
+   "provisional": false
+  },
+  {
+   "code": "F11",
+   "layer": "expression",
+   "mode": "paint",
+   "skull": "largo",
+   "expr": "dx",
+   "provisional": false
+  },
+  {
+   "code": "F11",
+   "layer": "expression",
+   "mode": "paint",
+   "skull": "largo",
+   "expr": "ghigno",
+   "provisional": false
+  },
+  {
+   "code": "F11",
+   "layer": "expression",
+   "mode": "paint",
+   "skull": "largo",
+   "expr": "paura",
+   "provisional": false
+  },
+  {
+   "code": "F11",
+   "layer": "expression",
+   "mode": "paint",
+   "skull": "largo",
+   "expr": "sx",
+   "provisional": false
+  },
+  {
+   "code": "F11",
+   "layer": "expression",
+   "mode": "paint",
+   "skull": "largo",
+   "expr": "urlo",
+   "provisional": false
+  },
+  {
+   "code": "F12",
+   "layer": "expression",
+   "mode": "paint",
+   "skull": "largo",
+   "expr": "chiusi",
+   "provisional": false
+  },
+  {
+   "code": "F12",
+   "layer": "expression",
+   "mode": "paint",
+   "skull": "largo",
+   "expr": "dolore",
+   "provisional": false
+  },
+  {
+   "code": "F12",
+   "layer": "expression",
+   "mode": "paint",
+   "skull": "largo",
+   "expr": "dx",
+   "provisional": false
+  },
+  {
+   "code": "F12",
+   "layer": "expression",
+   "mode": "paint",
+   "skull": "largo",
+   "expr": "ghigno",
+   "provisional": false
+  },
+  {
+   "code": "F12",
+   "layer": "expression",
+   "mode": "paint",
+   "skull": "largo",
+   "expr": "paura",
+   "provisional": false
+  },
+  {
+   "code": "F12",
+   "layer": "expression",
+   "mode": "paint",
+   "skull": "largo",
+   "expr": "sx",
+   "provisional": false
+  },
+  {
+   "code": "F12",
+   "layer": "expression",
+   "mode": "paint",
+   "skull": "largo",
+   "expr": "urlo",
+   "provisional": false
+  },
+  {
+   "code": "M01",
+   "layer": "expression",
+   "mode": "paint",
+   "skull": "largo",
+   "expr": "chiusi",
+   "provisional": false
+  },
+  {
+   "code": "M01",
+   "layer": "expression",
+   "mode": "paint",
+   "skull": "largo",
+   "expr": "dolore",
+   "provisional": false
+  },
+  {
+   "code": "M01",
+   "layer": "expression",
+   "mode": "paint",
+   "skull": "largo",
+   "expr": "dx",
+   "provisional": false
+  },
+  {
+   "code": "M01",
+   "layer": "expression",
+   "mode": "paint",
+   "skull": "largo",
+   "expr": "ghigno",
+   "provisional": false
+  },
+  {
+   "code": "M01",
+   "layer": "expression",
+   "mode": "paint",
+   "skull": "largo",
+   "expr": "paura",
+   "provisional": false
+  },
+  {
+   "code": "M01",
+   "layer": "expression",
+   "mode": "paint",
+   "skull": "largo",
+   "expr": "sx",
+   "provisional": false
+  },
+  {
+   "code": "M01",
+   "layer": "expression",
+   "mode": "paint",
+   "skull": "largo",
+   "expr": "urlo",
+   "provisional": false
+  },
+  {
+   "code": "M02",
+   "layer": "expression",
+   "mode": "paint",
+   "skull": "largo",
+   "expr": "chiusi",
+   "provisional": false
+  },
+  {
+   "code": "M02",
+   "layer": "expression",
+   "mode": "paint",
+   "skull": "largo",
+   "expr": "dolore",
+   "provisional": false
+  },
+  {
+   "code": "M02",
+   "layer": "expression",
+   "mode": "paint",
+   "skull": "largo",
+   "expr": "dx",
+   "provisional": false
+  },
+  {
+   "code": "M02",
+   "layer": "expression",
+   "mode": "paint",
+   "skull": "largo",
+   "expr": "ghigno",
+   "provisional": false
+  },
+  {
+   "code": "M02",
+   "layer": "expression",
+   "mode": "paint",
+   "skull": "largo",
+   "expr": "paura",
+   "provisional": false
+  },
+  {
+   "code": "M02",
+   "layer": "expression",
+   "mode": "paint",
+   "skull": "largo",
+   "expr": "sx",
+   "provisional": false
+  },
+  {
+   "code": "M02",
+   "layer": "expression",
+   "mode": "paint",
+   "skull": "largo",
+   "expr": "urlo",
+   "provisional": false
+  },
+  {
+   "code": "M03",
+   "layer": "expression",
+   "mode": "paint",
+   "skull": "medio",
+   "expr": "chiusi",
+   "provisional": false
+  },
+  {
+   "code": "M03",
+   "layer": "expression",
+   "mode": "paint",
+   "skull": "medio",
+   "expr": "dolore",
+   "provisional": false
+  },
+  {
+   "code": "M03",
+   "layer": "expression",
+   "mode": "paint",
+   "skull": "medio",
+   "expr": "dx",
+   "provisional": false
+  },
+  {
+   "code": "M03",
+   "layer": "expression",
+   "mode": "paint",
+   "skull": "medio",
+   "expr": "ghigno",
+   "provisional": false
+  },
+  {
+   "code": "M03",
+   "layer": "expression",
+   "mode": "paint",
+   "skull": "medio",
+   "expr": "paura",
+   "provisional": false
+  },
+  {
+   "code": "M03",
+   "layer": "expression",
+   "mode": "paint",
+   "skull": "medio",
+   "expr": "sx",
+   "provisional": false
+  },
+  {
+   "code": "M03",
+   "layer": "expression",
+   "mode": "paint",
+   "skull": "medio",
+   "expr": "urlo",
+   "provisional": false
+  },
+  {
+   "code": "M04",
+   "layer": "expression",
+   "mode": "paint",
+   "skull": "largo",
+   "expr": "chiusi",
+   "provisional": false
+  },
+  {
+   "code": "M04",
+   "layer": "expression",
+   "mode": "paint",
+   "skull": "largo",
+   "expr": "dolore",
+   "provisional": false
+  },
+  {
+   "code": "M04",
+   "layer": "expression",
+   "mode": "paint",
+   "skull": "largo",
+   "expr": "dx",
+   "provisional": false
+  },
+  {
+   "code": "M04",
+   "layer": "expression",
+   "mode": "paint",
+   "skull": "largo",
+   "expr": "ghigno",
+   "provisional": false
+  },
+  {
+   "code": "M04",
+   "layer": "expression",
+   "mode": "paint",
+   "skull": "largo",
+   "expr": "paura",
+   "provisional": false
+  },
+  {
+   "code": "M04",
+   "layer": "expression",
+   "mode": "paint",
+   "skull": "largo",
+   "expr": "sx",
+   "provisional": false
+  },
+  {
+   "code": "M04",
+   "layer": "expression",
+   "mode": "paint",
+   "skull": "largo",
+   "expr": "urlo",
+   "provisional": false
+  },
+  {
+   "code": "M05",
+   "layer": "expression",
+   "mode": "paint",
+   "skull": "medio",
+   "expr": "chiusi",
+   "provisional": false
+  },
+  {
+   "code": "M05",
+   "layer": "expression",
+   "mode": "paint",
+   "skull": "medio",
+   "expr": "dolore",
+   "provisional": false
+  },
+  {
+   "code": "M05",
+   "layer": "expression",
+   "mode": "paint",
+   "skull": "medio",
+   "expr": "dx",
+   "provisional": false
+  },
+  {
+   "code": "M05",
+   "layer": "expression",
+   "mode": "paint",
+   "skull": "medio",
+   "expr": "ghigno",
+   "provisional": false
+  },
+  {
+   "code": "M05",
+   "layer": "expression",
+   "mode": "paint",
+   "skull": "medio",
+   "expr": "paura",
+   "provisional": false
+  },
+  {
+   "code": "M05",
+   "layer": "expression",
+   "mode": "paint",
+   "skull": "medio",
+   "expr": "sx",
+   "provisional": false
+  },
+  {
+   "code": "M05",
+   "layer": "expression",
+   "mode": "paint",
+   "skull": "medio",
+   "expr": "urlo",
+   "provisional": false
+  },
+  {
+   "code": "M06",
+   "layer": "expression",
+   "mode": "paint",
+   "skull": "largo",
+   "expr": "chiusi",
+   "provisional": false
+  },
+  {
+   "code": "M06",
+   "layer": "expression",
+   "mode": "paint",
+   "skull": "largo",
+   "expr": "dolore",
+   "provisional": false
+  },
+  {
+   "code": "M06",
+   "layer": "expression",
+   "mode": "paint",
+   "skull": "largo",
+   "expr": "dx",
+   "provisional": false
+  },
+  {
+   "code": "M06",
+   "layer": "expression",
+   "mode": "paint",
+   "skull": "largo",
+   "expr": "ghigno",
+   "provisional": false
+  },
+  {
+   "code": "M06",
+   "layer": "expression",
+   "mode": "paint",
+   "skull": "largo",
+   "expr": "paura",
+   "provisional": false
+  },
+  {
+   "code": "M06",
+   "layer": "expression",
+   "mode": "paint",
+   "skull": "largo",
+   "expr": "sx",
+   "provisional": false
+  },
+  {
+   "code": "M06",
+   "layer": "expression",
+   "mode": "paint",
+   "skull": "largo",
+   "expr": "urlo",
+   "provisional": false
+  },
+  {
+   "code": "M07",
+   "layer": "expression",
+   "mode": "paint",
+   "skull": "largo",
+   "expr": "chiusi",
+   "provisional": false
+  },
+  {
+   "code": "M07",
+   "layer": "expression",
+   "mode": "paint",
+   "skull": "largo",
+   "expr": "dolore",
+   "provisional": false
+  },
+  {
+   "code": "M07",
+   "layer": "expression",
+   "mode": "paint",
+   "skull": "largo",
+   "expr": "dx",
+   "provisional": false
+  },
+  {
+   "code": "M07",
+   "layer": "expression",
+   "mode": "paint",
+   "skull": "largo",
+   "expr": "ghigno",
+   "provisional": false
+  },
+  {
+   "code": "M07",
+   "layer": "expression",
+   "mode": "paint",
+   "skull": "largo",
+   "expr": "paura",
+   "provisional": false
+  },
+  {
+   "code": "M07",
+   "layer": "expression",
+   "mode": "paint",
+   "skull": "largo",
+   "expr": "sx",
+   "provisional": false
+  },
+  {
+   "code": "M07",
+   "layer": "expression",
+   "mode": "paint",
+   "skull": "largo",
+   "expr": "urlo",
+   "provisional": false
+  },
+  {
+   "code": "M08",
+   "layer": "expression",
+   "mode": "paint",
+   "skull": "medio",
+   "expr": "chiusi",
+   "provisional": false
+  },
+  {
+   "code": "M08",
+   "layer": "expression",
+   "mode": "paint",
+   "skull": "medio",
+   "expr": "dolore",
+   "provisional": false
+  },
+  {
+   "code": "M08",
+   "layer": "expression",
+   "mode": "paint",
+   "skull": "medio",
+   "expr": "dx",
+   "provisional": false
+  },
+  {
+   "code": "M08",
+   "layer": "expression",
+   "mode": "paint",
+   "skull": "medio",
+   "expr": "ghigno",
+   "provisional": false
+  },
+  {
+   "code": "M08",
+   "layer": "expression",
+   "mode": "paint",
+   "skull": "medio",
+   "expr": "paura",
+   "provisional": false
+  },
+  {
+   "code": "M08",
+   "layer": "expression",
+   "mode": "paint",
+   "skull": "medio",
+   "expr": "sx",
+   "provisional": false
+  },
+  {
+   "code": "M08",
+   "layer": "expression",
+   "mode": "paint",
+   "skull": "medio",
+   "expr": "urlo",
+   "provisional": false
+  },
+  {
+   "code": "M09",
+   "layer": "expression",
+   "mode": "paint",
+   "skull": "largo",
+   "expr": "chiusi",
+   "provisional": false
+  },
+  {
+   "code": "M09",
+   "layer": "expression",
+   "mode": "paint",
+   "skull": "largo",
+   "expr": "dolore",
+   "provisional": false
+  },
+  {
+   "code": "M09",
+   "layer": "expression",
+   "mode": "paint",
+   "skull": "largo",
+   "expr": "dx",
+   "provisional": false
+  },
+  {
+   "code": "M09",
+   "layer": "expression",
+   "mode": "paint",
+   "skull": "largo",
+   "expr": "ghigno",
+   "provisional": false
+  },
+  {
+   "code": "M09",
+   "layer": "expression",
+   "mode": "paint",
+   "skull": "largo",
+   "expr": "paura",
+   "provisional": false
+  },
+  {
+   "code": "M09",
+   "layer": "expression",
+   "mode": "paint",
+   "skull": "largo",
+   "expr": "sx",
+   "provisional": false
+  },
+  {
+   "code": "M09",
+   "layer": "expression",
+   "mode": "paint",
+   "skull": "largo",
+   "expr": "urlo",
+   "provisional": false
+  },
+  {
+   "code": "M10",
+   "layer": "expression",
+   "mode": "paint",
+   "skull": "medio",
+   "expr": "chiusi",
+   "provisional": false
+  },
+  {
+   "code": "M10",
+   "layer": "expression",
+   "mode": "paint",
+   "skull": "medio",
+   "expr": "dolore",
+   "provisional": false
+  },
+  {
+   "code": "M10",
+   "layer": "expression",
+   "mode": "paint",
+   "skull": "medio",
+   "expr": "dx",
+   "provisional": false
+  },
+  {
+   "code": "M10",
+   "layer": "expression",
+   "mode": "paint",
+   "skull": "medio",
+   "expr": "ghigno",
+   "provisional": false
+  },
+  {
+   "code": "M10",
+   "layer": "expression",
+   "mode": "paint",
+   "skull": "medio",
+   "expr": "paura",
+   "provisional": false
+  },
+  {
+   "code": "M10",
+   "layer": "expression",
+   "mode": "paint",
+   "skull": "medio",
+   "expr": "sx",
+   "provisional": false
+  },
+  {
+   "code": "M10",
+   "layer": "expression",
+   "mode": "paint",
+   "skull": "medio",
+   "expr": "urlo",
+   "provisional": false
+  },
+  {
+   "code": "M11",
+   "layer": "expression",
+   "mode": "paint",
+   "skull": "largo",
+   "expr": "chiusi",
+   "provisional": false
+  },
+  {
+   "code": "M11",
+   "layer": "expression",
+   "mode": "paint",
+   "skull": "largo",
+   "expr": "dolore",
+   "provisional": false
+  },
+  {
+   "code": "M11",
+   "layer": "expression",
+   "mode": "paint",
+   "skull": "largo",
+   "expr": "dx",
+   "provisional": false
+  },
+  {
+   "code": "M11",
+   "layer": "expression",
+   "mode": "paint",
+   "skull": "largo",
+   "expr": "ghigno",
+   "provisional": false
+  },
+  {
+   "code": "M11",
+   "layer": "expression",
+   "mode": "paint",
+   "skull": "largo",
+   "expr": "paura",
+   "provisional": false
+  },
+  {
+   "code": "M11",
+   "layer": "expression",
+   "mode": "paint",
+   "skull": "largo",
+   "expr": "sx",
+   "provisional": false
+  },
+  {
+   "code": "M11",
+   "layer": "expression",
+   "mode": "paint",
+   "skull": "largo",
+   "expr": "urlo",
+   "provisional": false
+  },
+  {
+   "code": "M12",
+   "layer": "expression",
+   "mode": "paint",
+   "skull": "largo",
+   "expr": "chiusi",
+   "provisional": false
+  },
+  {
+   "code": "M12",
+   "layer": "expression",
+   "mode": "paint",
+   "skull": "largo",
+   "expr": "dolore",
+   "provisional": false
+  },
+  {
+   "code": "M12",
+   "layer": "expression",
+   "mode": "paint",
+   "skull": "largo",
+   "expr": "dx",
+   "provisional": false
+  },
+  {
+   "code": "M12",
+   "layer": "expression",
+   "mode": "paint",
+   "skull": "largo",
+   "expr": "ghigno",
+   "provisional": false
+  },
+  {
+   "code": "M12",
+   "layer": "expression",
+   "mode": "paint",
+   "skull": "largo",
+   "expr": "paura",
+   "provisional": false
+  },
+  {
+   "code": "M12",
+   "layer": "expression",
+   "mode": "paint",
+   "skull": "largo",
+   "expr": "sx",
+   "provisional": false
+  },
+  {
+   "code": "M12",
+   "layer": "expression",
+   "mode": "paint",
+   "skull": "largo",
+   "expr": "urlo",
+   "provisional": false
   }
  ]
 }
