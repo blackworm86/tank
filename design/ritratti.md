@@ -187,6 +187,9 @@ il riquadro 1). L'adattamento ai tre crani si fa come per i pezzi del viso.
   testa non deve stare; Gemini rifinisce la testa dentro il taglio e la fascia diventa magenta (lo strumento tratta
   l'azzurro come sfondo). Le espressioni delle 8 teste strette, F01 compresa (da rifare sulla testa nuova), aspettano
   in fondo alla fase B (ord 301-308); le altre 16 restano davanti. Copricapi e capelli restano su tre crani.
+  Primo tentativo fallito: con il foglio delle persone allegato Gemini ha rifatto le teste larghe (30 pixel). Il
+  secondo allega solo la guida, che ora ha anche il contorno sul taglio (`fogli.narrow_cut`): anche se Gemini cambia
+  poco, la testa resta stretta. Foto: `production/qa/evidence/ritratti/teste-strette-tentativo1.png`.
 
 - Quanto spesso esce ogni pezzo e se il copricapo dipende dal ruolo o dalla fazione.
 - Il simbolo del caduto e la scheda che sparisce dopo qualche secondo (R3), non ancora nel gioco.
