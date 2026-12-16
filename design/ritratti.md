@@ -154,9 +154,17 @@ trova le cornici anche se Gemini sposta o scala un po' il foglio e scrive pezzi 
 | Occhiali, segni e ferite (D, E, G) sul cranio medio | 4 × 2 | 32 × 42 | 8 | 2 |
 | **Totale** | | | | **55** (invece di 271) |
 
+| *Variante* · espressioni a ritratto intero: 4 per foglio, 9:16 | 2 × 2 | 40 × 71 | 8 | 48 (2 per testa) |
+
 Le 8 facce intere in un foglio verrebbero a 5,7 px per pixel, troppo pochi per leggerle: per questo le espressioni e i
 segni usano solo il viso, che è l'unica parte che cambia. Il resto del ritratto viene dalla testa neutra. Una testa per
 foglio a 18,9 px resta possibile per le teste difficili.
+
+**Prova del passo 1** (16 dicembre): il foglio di F01 è venuto bene, stessa persona negli 8 riquadri ed espressioni
+chiare (`gemini/foglio-F01-prova1.png`), ma il direttore: «il ritratto risulta tagliato, ha dimensione sufficiente per
+il ritratto della card del soldato, ma non per la card espansa». Ricomposti sulla testa intera, i visi danno 8 ritratti
+40 × 71 completi (`production/qa/evidence/ritratti/prova-foglio-F01-ricomposto.png`). Pronta la variante a ritratto
+intero (`fogli.py`, `ritratti`; passi `ritpassi/p01a`, `p01b`), che si usa se il direttore la preferisce.
 
 **La procedura** (il direttore: «rendila una procedura più semplice e lineare»): nello Studio il pulsante «Ritratti ·
 procedura» mostra un passo alla volta, «Passo 7 di 56»: titolo in parole semplici, prompt da copiare, immagini da

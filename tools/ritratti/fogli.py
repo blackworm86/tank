@@ -8,6 +8,9 @@ Two layouts, both 1344 x 756 (Gemini's 16:9), each cell framed by a 4 px black l
 
 - `tre`: three busts of 40 x 71 side by side, 10 px a portrait pixel: the narrow, the medium and the wide
   skull's mannequin (a head sheet draws three new people, a piece sheet one piece on the three skulls);
+- `ritratti`: four whole portraits of 40 x 71, 2 x 2 in Gemini's 9:16 (756 x 1344), 8 px a pixel: a head's
+  expressions on two sheets, `a` (sx, dx, chiusi, dolore) and `b` (urlo, ghigno, paura, the fourth left neutral), for
+  when the director wants each cell to show the whole head;
 - `facce`: eight faces of 32 x 42 (the portrait's columns 4-35, rows 16-57), 8 px a pixel, 4 x 2: an expression
   sheet repeats a head's neutral face in all eight cells and Gemini changes cells 2-8; a marks sheet repeats the
   medium mannequin's face.
@@ -15,6 +18,7 @@ Two layouts, both 1344 x 756 (Gemini's 16:9), each cell framed by a 4 px black l
 `modelli` writes the templates to design/ritratti/riferimento/foglio-*.png (the expression templates for every
 cleaned head in design/ritratti/puliti/). `taglia` reads a sheet Gemini returned: finds each cell's frame near its
 place (where the grey gutter stops: Gemini drifts a little), reads the cell's blocks like pulisci.py and writes
+- ritratti + <head>-a / <head>-b: that sheet's expression patches, as below;
 - facce + a head code: the seven expression patches, design/ritratti/espressioni/<head>-<expr>.png, each what differs
   from the cleaned head;
 - facce + `segni1`/`segni2`: the eight marks of a D/E/G sheet, design/ritratti/pezzi/<code>.png;
@@ -39,6 +43,7 @@ ROOT = Path(__file__).resolve().parents[2]
 RIT = ROOT / "design" / "ritratti"
 REF = RIT / "riferimento"
 W, H = 1344, 756
+VW, VH = 756, 1344  # the vertical sheet of four whole portraits
 FRAME, GREY, MAG = 4, (210, 210, 210), (255, 0, 255)
 SKULLS = ["stretto", "medio", "largo"]
 EXPR = ["sx", "dx", "chiusi", "dolore", "urlo", "ghigno", "paura"]
@@ -51,6 +56,12 @@ FACE = (4, 16, 36, 58)
 
 def layout(kind):
     """(cells as (left, top, right, bottom) in sheet pixels, grid width, grid height, pixel size)."""
+    if kind == "ritratti":  # four whole portraits, 2 x 2, in Gemini's 9:16 (756 x 1344), 8 px a pixel
+        s, gw, gh = 8, 40, 71
+        cw, ch, gx, gy = gw * s, gh * s, 36, 64
+        x0, y0 = (VW - 2 * cw - gx) // 2, (VH - 2 * ch - gy) // 2
+        return ([(x0 + c * (cw + gx), y0 + r * (ch + gy), x0 + c * (cw + gx) + cw, y0 + r * (ch + gy) + ch)
+                 for r in range(2) for c in range(2)], gw, gh, s)
     if kind == "tre":
         s, gw, gh = 10, 40, 71
         cw, ch, gap = gw * s, gh * s, 24
@@ -61,6 +72,15 @@ def layout(kind):
     x0, y0 = (W - 4 * cw - 3 * gx) // 2, (H - 2 * ch - gy) // 2
     return ([(x0 + c * (cw + gx), y0 + r * (ch + gy), x0 + c * (cw + gx) + cw, y0 + r * (ch + gy) + ch)
              for r in range(2) for c in range(4)], gw, gh, s)
+
+
+def size(kind):
+    """A sheet's size in pixels."""
+    return (VW, VH) if kind == "ritratti" else (W, H)
+
+
+# the whole-portrait expression sheets of a head: the expressions of each sheet's cells, None = left as it is
+FULL = {"a": ["sx", "dx", "chiusi", "dolore"], "b": ["urlo", "ghigno", "paura", None]}
 
 
 def on_magenta(img):
@@ -74,7 +94,7 @@ def on_magenta(img):
 def template(kind, pictures):
     """A sheet: each grid-size picture in its cell, scaled up, framed."""
     cells, _, _, s = layout(kind)
-    out = Image.new("RGB", (W, H), GREY)
+    out = Image.new("RGB", size(kind), GREY)
     for (l, t, r, b), pic in zip(cells, pictures):
         out.paste((0, 0, 0), (l - FRAME, t - FRAME, r + FRAME, b + FRAME))
         out.paste(pic.resize((pic.width * s, pic.height * s), Image.NEAREST), (l, t))
@@ -89,7 +109,8 @@ def modelli():
     print("foglio-tre-crani foglio-segni")
     for p in sorted((RIT / "puliti").glob("[FM][0-9][0-9].png")):
         template("facce", [on_magenta(Image.open(p)).crop(FACE)] * 8).save(REF / f"foglio-espressioni-{p.stem}.png")
-        print("foglio-espressioni", p.stem)
+        template("ritratti", [on_magenta(Image.open(p))] * 4).save(REF / f"foglio-ritratti-{p.stem}.png")
+        print("foglio-espressioni e foglio-ritratti", p.stem)
 
 
 def run(profile, centre, need):
@@ -118,8 +139,8 @@ def read_cells(path, kind):
     """Each cell of a returned sheet as a grid-size RGBA picture (magenta transparent), the found rectangles and
     the sheet."""
     src = Image.open(path).convert("RGB")
-    if src.size != (W, H):
-        src = src.resize((W, H), Image.LANCZOS)
+    if src.size != size(kind):
+        src = src.resize(size(kind), Image.LANCZOS)
     filled = (np.abs(np.asarray(src).astype(int) - GREY).max(axis=2) > 28).astype(float)
     cells, gw, gh, _ = layout(kind)
     found = [locate(filled, c) for c in cells]
@@ -164,6 +185,17 @@ def taglia(kind, code, path, threshold=48.0, colors=24):
         for name, c in zip(MARKS[code], cells):
             pulisci.quantize(diff(full(c), man, threshold), 16).save(out / f"{name}.png")
         return MARKS[code]
+    if kind == "ritratti":  # code = <head>-a or <head>-b
+        hcode, part = code.split("-")
+        head = Image.open(RIT / "puliti" / f"{hcode}.png").convert("RGBA")
+        out = RIT / "espressioni"
+        out.mkdir(parents=True, exist_ok=True)
+        names = []
+        for name, c in zip(FULL[part], cells):
+            if name:
+                pulisci.quantize(diff(c, head, threshold), colors).save(out / f"{hcode}-{name}.png")
+                names.append(f"{hcode}-{name}")
+        return names
     if kind == "facce":
         head = Image.open(RIT / "puliti" / f"{code}.png").convert("RGBA")
         out = RIT / "espressioni"
