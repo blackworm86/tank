@@ -103,6 +103,15 @@ Il lavoro di Claude quando l'utente scrive "caricate" o "rivisto":
 
 `tools/asset-pipeline/studio/seed.py` scrive i dati iniziali (stile, tavole, catalogo); non tocca mai ciò che lo Studio contiene.
 
+**Gruppo «Ritratti»** (dal 2026-12-16, [ritratti.md](ritratti.md)): una scheda per ognuna delle 24 teste e per ogni pezzo
+(A-E, ferite G), più quattro schede di riferimento (stile e tre manichini) le cui immagini compaiono come allegati nelle
+altre. Le tavole `rtesta`, `rpezzo` e `respr` non usano lo STILE dei modelli. Una scheda può avere dei **riquadri**
+(`slots`): uno per cranio nei pezzi a tre crani, e nella scheda di una testa la testa neutra più un riquadro per
+espressione, ognuno col suo prompt (il testo delle espressioni sta nella tavola `respr`) e la sua scelta
+(`chosenSlots`). Ogni immagine si carica nel suo riquadro. Claude la passa in `tools/ritratti/pulisci.py` e carica
+l'anteprima pulita nei `models` della scheda. La fonte unica di tavole e schede è `tools/ritratti/scrivi_prompt.py`,
+che `seed.py` importa e che scrive anche le copie in `design/ritratti/prompt-*.md`.
+
 ## Stato (spike APC, 2026-11-29)
 
 - Riuscito: l'APC del giocatore e gli APC alleati arrivano dal `.glb`; le lamiere frontali (`mod_glacis_plates`) si montano sul socket del glacis; i cingoli scorrono (in curva ogni lato col suo passo), le ruote seguono il terreno (fino a 0,15 m di corsa), l'antenna si flette, nell'esplosione la torretta salta (`veh_turret_toss` delle volte) e i pezzi `DEBRIS` volano.
