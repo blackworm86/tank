@@ -566,10 +566,10 @@ const PROC_INTRO = [
   'Scarica l\'immagine che fa Gemini, caricala qui sotto e tocca «Fatto, avanti».',
   'Quando un passo dice di aspettare, scrivi «caricate» nella chat con Claude: Claude mette le immagini nel gioco e prepara i passi dopo.',
   'Se un risultato ti sembra venuto male, va avanti lo stesso: se serve, Claude aggiunge un passo per rifarlo.'];
-const procSteps = () => [...(S.steps || [])].sort((a, b) => (a.ord || 0) - (b.ord || 0));
+const procSteps = () => [...(S.steps || [])].filter(s => !s.old).sort((a, b) => (a.ord || 0) - (b.ord || 0));
 function procText(st) {
   const t = S.tpl && S.tpl[st.tpl]; if (!t) return '';
-  return t.text.split('{SUBJECT}').join(st.subject != null ? st.subject : (t.subject || ''));
+  return t.text.split('{SUBJECT}').join(st.subject != null ? st.subject : ((st.part && t.subjects && t.subjects[st.part]) || t.subject || ''));
 }
 function setProc(on) { S.proc = on; store.set('studio.proc', on ? '1' : ''); document.body.classList.toggle('proc', on); $('proc').hidden = !on; $('procbtn').textContent = on ? '← Catalogo degli asset' : 'Ritratti · procedura'; renderProc(); window.scrollTo(0, 0); }
 async function procUpload(st, files) {
@@ -623,10 +623,12 @@ function renderProc() {
     }
     P.append(C);
   }
-  const past = all.filter(s => s.done);
-  if (past.length) P.append(h('details', { class: 'card' }, h('summary', {}, 'Passi fatti (' + past.length + ')'),
+  // done steps, then the old ones kept only as history (a step replaced by another, `old`)
+  const past = all.filter(s => s.done), old = (S.steps || []).filter(s => s.old && s.result);
+  if (past.length || old.length) P.append(h('details', { class: 'card' }, h('summary', {}, 'Passi fatti (' + past.length + ')' + (old.length ? ' e prove vecchie (' + old.length + ')' : '')),
     h('div', { class: 'past', style: 'margin-top:10px' }, past.map(s => h('div', { class: 'it' }, s.result ? h('img', { src: blob(s.result), alt: '', onclick: () => zoom(blob(s.result)) }) : h('span'),
-      h('span', { text: (all.indexOf(s) + 1) + ' · ' + s.title }), h('button', { class: 'btn sm', onclick: () => procSet(s, { done: false }, 'Il passo ' + (all.indexOf(s) + 1) + ' torna da fare') }, 'Rifai'))))));
+      h('span', { text: (all.indexOf(s) + 1) + ' · ' + s.title }), h('button', { class: 'btn sm', onclick: () => procSet(s, { done: false }, 'Il passo ' + (all.indexOf(s) + 1) + ' torna da fare') }, 'Rifai'))),
+      old.map(s => h('div', { class: 'it' }, h('img', { src: blob(s.result), alt: '', onclick: () => zoom(blob(s.result)) }), h('span', { class: 'dim', text: 'Prova vecchia · ' + s.title }), h('span'))))));
 }
 $('procbtn').onclick = () => setProc(!S.proc);
 

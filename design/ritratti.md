@@ -149,12 +149,12 @@ trova le cornici anche se Gemini sposta o scala un po' il foglio e scrive pezzi 
 | Foglio | Riquadri | Pixel del ritratto | px per pixel | Immagini |
 |---|---|---|---|---|
 | Teste: tre persone, una per cranio | 3 × 1 | 40 × 71 | 10 | 8 |
-| Espressioni di una testa: neutra + 7 | 4 × 2 | 32 × 42 (il viso: colonne 4-35, righe 16-57) | 8 | 24 |
+| ~~Espressioni di una testa: neutra + 7, solo il viso~~ (scartato, vedi sotto) | 4 × 2 | 32 × 42 | 8 | ~~24~~ |
 | Pezzo a tre crani (A, B, C) | 3 × 1 | 40 × 71 | 10 | 21 |
 | Occhiali, segni e ferite (D, E, G) sul cranio medio | 4 × 2 | 32 × 42 | 8 | 2 |
-| **Totale** | | | | **55** (invece di 271) |
+| **Totale** | | | | **79** più le 3 prove (invece di 271) |
 
-| *Variante* · espressioni a ritratto intero: 4 per foglio, 9:16 | 2 × 2 | 40 × 71 | 8 | 48 (2 per testa) |
+| **Espressioni a ritratto intero**: 4 per foglio, 9:16 (foglio a: sx, dx, chiusi, dolore; b: urlo, ghigno, paura, neutra) | 2 × 2 | 40 × 71 | 8 | 48 (2 per testa) |
 
 Le 8 facce intere in un foglio verrebbero a 5,7 px per pixel, troppo pochi per leggerle: per questo le espressioni e i
 segni usano solo il viso, che è l'unica parte che cambia. Il resto del ritratto viene dalla testa neutra. Una testa per
@@ -163,13 +163,15 @@ foglio a 18,9 px resta possibile per le teste difficili.
 **Prova del passo 1** (16 dicembre): il foglio di F01 è venuto bene, stessa persona negli 8 riquadri ed espressioni
 chiare (`gemini/foglio-F01-prova1.png`), ma il direttore: «il ritratto risulta tagliato, ha dimensione sufficiente per
 il ritratto della card del soldato, ma non per la card espansa». Ricomposti sulla testa intera, i visi danno 8 ritratti
-40 × 71 completi (`production/qa/evidence/ritratti/prova-foglio-F01-ricomposto.png`). Pronta la variante a ritratto
-intero (`fogli.py`, `ritratti`; passi `ritpassi/p01a`, `p01b`), che si usa se il direttore la preferisce.
+40 × 71 completi (`production/qa/evidence/ritratti/prova-foglio-F01-ricomposto.png`). Il direttore ha scelto comunque il ritratto
+intero («farei il ritratto intero, poi tu lo tagli a misura per la card principale»): ogni riquadro è il ritratto
+40 × 71, e la scheda della squadra 40 × 44 ne è il taglio delle righe 12-55. Fogli `ritratti` di `fogli.py`, passi di
+prova `ritpassi/p01a`, `p01b`; il vecchio passo 1 resta nel database come storico (`old`).
 
 **La procedura** (il direttore: «rendila una procedura più semplice e lineare»): nello Studio il pulsante «Ritratti ·
-procedura» mostra un passo alla volta, «Passo 7 di 56»: titolo in parole semplici, prompt da copiare, immagini da
+procedura» mostra un passo alla volta, «Passo 7 di 81»: titolo in parole semplici, prompt da copiare, immagini da
 allegare, un riquadro per il risultato, «Fatto, avanti». Ordine fisso: le due prove (F01 con le 7 espressioni, A1 sui
-tre crani), le 8 teste, le 24 espressioni, copricapi, capelli, barbe, i due fogli di occhiali, segni e ferite. Un passo
+tre crani), le 8 teste, le espressioni (due fogli per testa), copricapi, capelli, barbe, i due fogli di occhiali, segni e ferite. Un passo
 le cui immagini non esistono ancora (le espressioni vogliono le teste pulite; le teste aspettano l'esito delle prove)
 dice di scrivere «caricate» a Claude, che pulisce, rende pronto il passo e, se un risultato è sbagliato, aggiunge un
 passo per rifarlo (un `ord` fra due passi). Dati: documenti `ritpassi/pNN` (`title`, `tpl`, `subject`, `attach`,
