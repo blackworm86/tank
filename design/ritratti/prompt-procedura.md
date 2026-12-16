@@ -176,7 +176,7 @@ Style rules: true pixel art on the same grid, every pixel a perfectly square 8 x
 
 ## Passo 8 · Fase B · Espressioni di F02: donna adulta, Africa occidentale
 
-Allegati: il foglio del viso di questa testa (lo prepara Claude).
+Allegati: foglio-espr-F02.png.
 
 ```text
 Edit the attached image. It is a sprite sheet of 8 cells in 2 rows of 4, each cell framed in black on a light grey background. Every cell holds the same pixel-art face of a soldier, 32 x 42 pixels drawn as 8 x 8 blocks, on flat magenta.
@@ -199,7 +199,7 @@ Style rules: true pixel art on the same grid, every pixel a perfectly square 8 x
 
 ## Passo 9 · Fase B · Espressioni di F03: donna anziana, Mediterraneo
 
-Allegati: il foglio del viso di questa testa (lo prepara Claude).
+Allegati: foglio-espr-F03.png.
 
 ```text
 Edit the attached image. It is a sprite sheet of 8 cells in 2 rows of 4, each cell framed in black on a light grey background. Every cell holds the same pixel-art face of a soldier, 32 x 42 pixels drawn as 8 x 8 blocks, on flat magenta.
@@ -222,7 +222,7 @@ Style rules: true pixel art on the same grid, every pixel a perfectly square 8 x
 
 ## Passo 10 · Fase B · Espressioni di F04: donna giovane, Asia orientale
 
-Allegati: il foglio del viso di questa testa (lo prepara Claude).
+Allegati: foglio-espr-F04.png.
 
 ```text
 Edit the attached image. It is a sprite sheet of 8 cells in 2 rows of 4, each cell framed in black on a light grey background. Every cell holds the same pixel-art face of a soldier, 32 x 42 pixels drawn as 8 x 8 blocks, on flat magenta.
@@ -245,7 +245,7 @@ Style rules: true pixel art on the same grid, every pixel a perfectly square 8 x
 
 ## Passo 11 · Fase B · Espressioni di F05: donna adulta, Asia meridionale
 
-Allegati: il foglio del viso di questa testa (lo prepara Claude).
+Allegati: foglio-espr-F05.png.
 
 ```text
 Edit the attached image. It is a sprite sheet of 8 cells in 2 rows of 4, each cell framed in black on a light grey background. Every cell holds the same pixel-art face of a soldier, 32 x 42 pixels drawn as 8 x 8 blocks, on flat magenta.
@@ -268,7 +268,7 @@ Style rules: true pixel art on the same grid, every pixel a perfectly square 8 x
 
 ## Passo 12 · Fase B · Espressioni di F06: donna adulta, Ande (indigena)
 
-Allegati: il foglio del viso di questa testa (lo prepara Claude).
+Allegati: foglio-espr-F06.png.
 
 ```text
 Edit the attached image. It is a sprite sheet of 8 cells in 2 rows of 4, each cell framed in black on a light grey background. Every cell holds the same pixel-art face of a soldier, 32 x 42 pixels drawn as 8 x 8 blocks, on flat magenta.
@@ -291,7 +291,7 @@ Style rules: true pixel art on the same grid, every pixel a perfectly square 8 x
 
 ## Passo 13 · Fase B · Espressioni di F07: donna anziana, Corno d'Africa
 
-Allegati: il foglio del viso di questa testa (lo prepara Claude).
+Allegati: foglio-espr-F07.png.
 
 ```text
 Edit the attached image. It is a sprite sheet of 8 cells in 2 rows of 4, each cell framed in black on a light grey background. Every cell holds the same pixel-art face of a soldier, 32 x 42 pixels drawn as 8 x 8 blocks, on flat magenta.
@@ -314,7 +314,7 @@ Style rules: true pixel art on the same grid, every pixel a perfectly square 8 x
 
 ## Passo 14 · Fase B · Espressioni di F08: donna giovane, Europa orientale
 
-Allegati: il foglio del viso di questa testa (lo prepara Claude).
+Allegati: foglio-espr-F08.png.
 
 ```text
 Edit the attached image. It is a sprite sheet of 8 cells in 2 rows of 4, each cell framed in black on a light grey background. Every cell holds the same pixel-art face of a soldier, 32 x 42 pixels drawn as 8 x 8 blocks, on flat magenta.
@@ -337,7 +337,7 @@ Style rules: true pixel art on the same grid, every pixel a perfectly square 8 x
 
 ## Passo 15 · Fase B · Espressioni di F09: donna adulta, Nord Africa / Medio Oriente
 
-Allegati: il foglio del viso di questa testa (lo prepara Claude).
+Allegati: foglio-espr-F09.png.
 
 ```text
 Edit the attached image. It is a sprite sheet of 8 cells in 2 rows of 4, each cell framed in black on a light grey background. Every cell holds the same pixel-art face of a soldier, 32 x 42 pixels drawn as 8 x 8 blocks, on flat magenta.
@@ -360,7 +360,7 @@ Style rules: true pixel art on the same grid, every pixel a perfectly square 8 x
 
 ## Passo 16 · Fase B · Espressioni di F10: donna anziana, Sud-est asiatico
 
-Allegati: il foglio del viso di questa testa (lo prepara Claude).
+Allegati: foglio-espr-F10.png.
 
 ```text
 Edit the attached image. It is a sprite sheet of 8 cells in 2 rows of 4, each cell framed in black on a light grey background. Every cell holds the same pixel-art face of a soldier, 32 x 42 pixels drawn as 8 x 8 blocks, on flat magenta.
@@ -383,7 +383,7 @@ Style rules: true pixel art on the same grid, every pixel a perfectly square 8 x
 
 ## Passo 17 · Fase B · Espressioni di F11: donna anziana, Nord Europa
 
-Allegati: il foglio del viso di questa testa (lo prepara Claude).
+Allegati: foglio-espr-F11.png.
 
 ```text
 Edit the attached image. It is a sprite sheet of 8 cells in 2 rows of 4, each cell framed in black on a light grey background. Every cell holds the same pixel-art face of a soldier, 32 x 42 pixels drawn as 8 x 8 blocks, on flat magenta.
@@ -406,7 +406,7 @@ Style rules: true pixel art on the same grid, every pixel a perfectly square 8 x
 
 ## Passo 18 · Fase B · Espressioni di F12: donna giovane, africana ed europea
 
-Allegati: il foglio del viso di questa testa (lo prepara Claude).
+Allegati: foglio-espr-F12.png.
 
 ```text
 Edit the attached image. It is a sprite sheet of 8 cells in 2 rows of 4, each cell framed in black on a light grey background. Every cell holds the same pixel-art face of a soldier, 32 x 42 pixels drawn as 8 x 8 blocks, on flat magenta.
@@ -429,7 +429,7 @@ Style rules: true pixel art on the same grid, every pixel a perfectly square 8 x
 
 ## Passo 19 · Fase B · Espressioni di M01: uomo giovane, Sud Italia
 
-Allegati: il foglio del viso di questa testa (lo prepara Claude).
+Allegati: foglio-espr-M01.png.
 
 ```text
 Edit the attached image. It is a sprite sheet of 8 cells in 2 rows of 4, each cell framed in black on a light grey background. Every cell holds the same pixel-art face of a soldier, 32 x 42 pixels drawn as 8 x 8 blocks, on flat magenta.
@@ -452,7 +452,7 @@ Style rules: true pixel art on the same grid, every pixel a perfectly square 8 x
 
 ## Passo 20 · Fase B · Espressioni di M02: uomo adulto, Africa centrale
 
-Allegati: il foglio del viso di questa testa (lo prepara Claude).
+Allegati: foglio-espr-M02.png.
 
 ```text
 Edit the attached image. It is a sprite sheet of 8 cells in 2 rows of 4, each cell framed in black on a light grey background. Every cell holds the same pixel-art face of a soldier, 32 x 42 pixels drawn as 8 x 8 blocks, on flat magenta.
@@ -475,7 +475,7 @@ Style rules: true pixel art on the same grid, every pixel a perfectly square 8 x
 
 ## Passo 21 · Fase B · Espressioni di M03: uomo anziano, Nord Europa
 
-Allegati: il foglio del viso di questa testa (lo prepara Claude).
+Allegati: foglio-espr-M03.png.
 
 ```text
 Edit the attached image. It is a sprite sheet of 8 cells in 2 rows of 4, each cell framed in black on a light grey background. Every cell holds the same pixel-art face of a soldier, 32 x 42 pixels drawn as 8 x 8 blocks, on flat magenta.
@@ -498,7 +498,7 @@ Style rules: true pixel art on the same grid, every pixel a perfectly square 8 x
 
 ## Passo 22 · Fase B · Espressioni di M04: uomo adulto, Asia orientale
 
-Allegati: il foglio del viso di questa testa (lo prepara Claude).
+Allegati: foglio-espr-M04.png.
 
 ```text
 Edit the attached image. It is a sprite sheet of 8 cells in 2 rows of 4, each cell framed in black on a light grey background. Every cell holds the same pixel-art face of a soldier, 32 x 42 pixels drawn as 8 x 8 blocks, on flat magenta.
@@ -521,7 +521,7 @@ Style rules: true pixel art on the same grid, every pixel a perfectly square 8 x
 
 ## Passo 23 · Fase B · Espressioni di M05: uomo giovane, Asia meridionale
 
-Allegati: il foglio del viso di questa testa (lo prepara Claude).
+Allegati: foglio-espr-M05.png.
 
 ```text
 Edit the attached image. It is a sprite sheet of 8 cells in 2 rows of 4, each cell framed in black on a light grey background. Every cell holds the same pixel-art face of a soldier, 32 x 42 pixels drawn as 8 x 8 blocks, on flat magenta.
@@ -544,7 +544,7 @@ Style rules: true pixel art on the same grid, every pixel a perfectly square 8 x
 
 ## Passo 24 · Fase B · Espressioni di M06: uomo adulto, Polinesia
 
-Allegati: il foglio del viso di questa testa (lo prepara Claude).
+Allegati: foglio-espr-M06.png.
 
 ```text
 Edit the attached image. It is a sprite sheet of 8 cells in 2 rows of 4, each cell framed in black on a light grey background. Every cell holds the same pixel-art face of a soldier, 32 x 42 pixels drawn as 8 x 8 blocks, on flat magenta.
@@ -567,7 +567,7 @@ Style rules: true pixel art on the same grid, every pixel a perfectly square 8 x
 
 ## Passo 25 · Fase B · Espressioni di M07: uomo anziano, Medio Oriente
 
-Allegati: il foglio del viso di questa testa (lo prepara Claude).
+Allegati: foglio-espr-M07.png.
 
 ```text
 Edit the attached image. It is a sprite sheet of 8 cells in 2 rows of 4, each cell framed in black on a light grey background. Every cell holds the same pixel-art face of a soldier, 32 x 42 pixels drawn as 8 x 8 blocks, on flat magenta.
@@ -590,7 +590,7 @@ Style rules: true pixel art on the same grid, every pixel a perfectly square 8 x
 
 ## Passo 26 · Fase B · Espressioni di M08: uomo adulto, America Latina
 
-Allegati: il foglio del viso di questa testa (lo prepara Claude).
+Allegati: foglio-espr-M08.png.
 
 ```text
 Edit the attached image. It is a sprite sheet of 8 cells in 2 rows of 4, each cell framed in black on a light grey background. Every cell holds the same pixel-art face of a soldier, 32 x 42 pixels drawn as 8 x 8 blocks, on flat magenta.
@@ -613,7 +613,7 @@ Style rules: true pixel art on the same grid, every pixel a perfectly square 8 x
 
 ## Passo 27 · Fase B · Espressioni di M09: uomo giovane, Europa orientale
 
-Allegati: il foglio del viso di questa testa (lo prepara Claude).
+Allegati: foglio-espr-M09.png.
 
 ```text
 Edit the attached image. It is a sprite sheet of 8 cells in 2 rows of 4, each cell framed in black on a light grey background. Every cell holds the same pixel-art face of a soldier, 32 x 42 pixels drawn as 8 x 8 blocks, on flat magenta.
@@ -636,7 +636,7 @@ Style rules: true pixel art on the same grid, every pixel a perfectly square 8 x
 
 ## Passo 28 · Fase B · Espressioni di M10: uomo giovane, Africa occidentale
 
-Allegati: il foglio del viso di questa testa (lo prepara Claude).
+Allegati: foglio-espr-M10.png.
 
 ```text
 Edit the attached image. It is a sprite sheet of 8 cells in 2 rows of 4, each cell framed in black on a light grey background. Every cell holds the same pixel-art face of a soldier, 32 x 42 pixels drawn as 8 x 8 blocks, on flat magenta.
@@ -659,7 +659,7 @@ Style rules: true pixel art on the same grid, every pixel a perfectly square 8 x
 
 ## Passo 29 · Fase B · Espressioni di M11: uomo anziano, Asia orientale
 
-Allegati: il foglio del viso di questa testa (lo prepara Claude).
+Allegati: foglio-espr-M11.png.
 
 ```text
 Edit the attached image. It is a sprite sheet of 8 cells in 2 rows of 4, each cell framed in black on a light grey background. Every cell holds the same pixel-art face of a soldier, 32 x 42 pixels drawn as 8 x 8 blocks, on flat magenta.
@@ -682,7 +682,7 @@ Style rules: true pixel art on the same grid, every pixel a perfectly square 8 x
 
 ## Passo 30 · Fase B · Espressioni di M12: uomo anziano, Asia centrale
 
-Allegati: il foglio del viso di questa testa (lo prepara Claude).
+Allegati: foglio-espr-M12.png.
 
 ```text
 Edit the attached image. It is a sprite sheet of 8 cells in 2 rows of 4, each cell framed in black on a light grey background. Every cell holds the same pixel-art face of a soldier, 32 x 42 pixels drawn as 8 x 8 blocks, on flat magenta.
