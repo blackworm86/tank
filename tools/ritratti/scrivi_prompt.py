@@ -244,19 +244,18 @@ Style rules: true pixel art on the same grid, every pixel a perfectly square 8 x
 
 # the narrow heads redone (the director, 16 December: «Rifalle strette»): their shaved heads came out as wide as the
 # wide skull; the guide sheet (fogli.narrow_guide) holds each head cut to the narrow mannequin with a cyan band outside
-TPL_NARROW_SHEET = """Edit image 2. Image 1 shows the same four people as they were drawn before, too wide: use it only to keep each person's identity, skin and features.
+TPL_NARROW_SHEET = """Edit the attached image. It is a sheet of 4 pixel-art portraits of soldiers in 2 rows of 2, each framed in black on a light grey background, numbered left to right: top row 1, 2; bottom row 3, 4. Each portrait is 40 x 71 pixels drawn as 8 x 8 blocks, on flat magenta.
 
-Image 2 is a sheet of 4 cells in 2 rows of 2, each framed in black on a light grey background, numbered left to right: top row 1, 2; bottom row 3, 4. Each cell holds one of these people, 40 x 71 pixels drawn as 8 x 8 blocks, already cut to the right narrow skull: around the top of the head and the sides of the face a flat cyan #00FFFF band marks where the head must NOT be.
+Each head has just been cut narrower and already has its final width: around the top of the head and the sides of the face a flat cyan #00FFFF band marks where the head must NOT be, and the cut edge has a rough dark outline with square ears.
 
 In every cell:
-- Turn every cyan pixel into flat magenta #FF00FF background. Nothing of the head may stay in the place of the cyan band, and nothing cyan may remain.
-- Finish the head inside the cut: a dark brown outline along the cut edge, the bald skull rounded and shaded as before, and the ears drawn smaller, against the cut edge, between the eye row and the nose row, still inside the cut.
-- Do not widen the head. It is exactly as wide as the cut: 24 pixels (3 cells of the 8 x 8 grid less than before on each side) at the temples, 28 pixels with the ears. The top of the skull stays at the same height.
-- Keep the face exactly as it is in image 2: the eyes, the eyebrows, the nose, the mouth, the skin, the wrinkles and the freckles, in the same place and size. The neck, the shirt and everything below the cyan band stay unchanged.
+- Turn every cyan pixel into flat magenta #FF00FF background. Draw nothing of the head in the cyan band: the head keeps exactly its present width, 24 pixels at the temples and 28 pixels with the ears. Never make it wider.
+- Tidy the cut: make the outline of the bald skull one smooth round curve just inside the cut, shade the sides of the skull with the same light from the upper left, and redraw the ears as small natural ears inside the cut, between the eye row and the nose row.
+- Keep the face exactly as it is: the eyes, the eyebrows, the nose, the mouth, the skin, the wrinkles and the freckles, in the same place and size. The top of the skull stays at the same height; the neck, the shirt and everything below the cyan band stay unchanged.
 
 The heads stay shaved bald and clean-shaven. Keep the sheet itself unchanged: the same 4 cells in the same places and sizes, the black frames and the light grey background. No numbers, labels, text or watermark.
 
-Style rules: true pixel art on the same grid, every pixel a perfectly square 8 x 8 block aligned to the grid, hard edges, no anti-aliasing, no blur, no smooth gradients, no noise, the same palette as image 2. Vertical 9:16 image, the same size as image 2."""
+Style rules: true pixel art on the same grid, every pixel a perfectly square 8 x 8 block aligned to the grid, hard edges, no anti-aliasing, no blur, no smooth gradients, no noise, the same palette as the attached image. Vertical 9:16 image, the same size as the attached one."""
 
 # the beards (phase E): one beard on the eight expressions of the medium mannequin face
 TPL_SHEET_BEARDS = """Edit image 2, and use image 1 only as the style reference: its pixel-art style, its shading, its dark outlines and its palette.
@@ -278,7 +277,7 @@ TEMPLATES = {
  'rteste4': {'name': 'Ritratto: foglio di quattro teste', 'v': 2, 'attach': "Due immagini, in quest'ordine: il ritratto di prova (stile) e il foglio delle quattro teste.", 'text': TPL_SHEET_HEADS},
  'rpezzi4': {'name': 'Ritratto: foglio di quattro pezzi sulla testa', 'v': 1, 'attach': "Due immagini, in quest'ordine: il ritratto di prova (stile) e il foglio dei quattro manichini.", 'text': TPL_SHEET_PIECES},
  'rrasa4': {'name': 'Ritratto: quattro teste da rasare', 'v': 1, 'attach': "Una sola immagine: la prima versione di questo foglio, quella che hai già fatto.", 'text': TPL_SHAVE_SHEET},
- 'rstretti4': {'name': 'Ritratto: quattro teste strette da rifinire', 'v': 1, 'attach': "Due immagini, in quest'ordine: il foglio delle teste rasate (le persone) e il foglio guida con le teste già tagliate strette.", 'text': TPL_NARROW_SHEET},
+ 'rstretti4': {'name': 'Ritratto: quattro teste strette da rifinire', 'v': 2, 'attach': "Una sola immagine: il foglio guida con le teste già tagliate strette.", 'text': TPL_NARROW_SHEET},
  'rbarba8': {'name': 'Ritratto: foglio di una barba sulle otto espressioni', 'v': 1, 'attach': "Due immagini, in quest'ordine: il ritratto di prova (stile) e il foglio degli otto visi.", 'text': TPL_SHEET_BEARDS},
  'rfoglio-segni': {'name': 'Ritratto: foglio di occhiali, segni e ferite', 'v': 1, 'attach': "Due immagini, in quest'ordine: il ritratto di prova (stile) e il foglio dei visi.", 'text': TPL_SHEET_MARKS},
  'respr': {'name': 'Ritratto: espressione', 'v': 1, 'attach': "Una sola immagine: la testa scelta di questa scheda (riquadro Neutra), scaricata dalla scheda stessa. Ogni espressione si carica nel suo riquadro.", 'text': TPL_FACE},
@@ -483,8 +482,7 @@ def procedure_steps(assets=None):
             src = list(A_SHAVED)[k - 1]
             d.update(title=f"Teste strette ({k} di {len(A_SHAVED)}): " + '; '.join(plain(heads[c]) for _, c, _ in cells),
                      tpl='rstretti4', subject='',
-                     attach=[{'asset': A_SHAVED[src], 'label': 'le persone (teste rasate, troppo larghe)', 'file': f'foglio-{src}-rasate.png'},
-                             dict(sheet, label='foglio guida: teste già tagliate strette')])
+                     attach=[dict(sheet, label='foglio guida: teste già tagliate strette')])
         elif ph == 'A' and sh['name'] in A_FIRST:
             lines = []
             for i, (_, c, _) in enumerate(cells, 1):

@@ -153,42 +153,40 @@ Style rules: true pixel art on the same grid, every pixel a perfectly square 8 x
 
 ## Passo 7 · Fase A · Teste strette (1 di 2): donna giovane, Nord Europa; uomo giovane, Sud Italia; donna adulta, Asia meridionale; uomo adulto, Asia orientale
 
-Allegati: foglio-teste-stretto-1-rasate.png, foglio-stretti-1.png.
+Allegati: foglio-stretti-1.png.
 
 ```text
-Edit image 2. Image 1 shows the same four people as they were drawn before, too wide: use it only to keep each person's identity, skin and features.
+Edit the attached image. It is a sheet of 4 pixel-art portraits of soldiers in 2 rows of 2, each framed in black on a light grey background, numbered left to right: top row 1, 2; bottom row 3, 4. Each portrait is 40 x 71 pixels drawn as 8 x 8 blocks, on flat magenta.
 
-Image 2 is a sheet of 4 cells in 2 rows of 2, each framed in black on a light grey background, numbered left to right: top row 1, 2; bottom row 3, 4. Each cell holds one of these people, 40 x 71 pixels drawn as 8 x 8 blocks, already cut to the right narrow skull: around the top of the head and the sides of the face a flat cyan #00FFFF band marks where the head must NOT be.
+Each head has just been cut narrower and already has its final width: around the top of the head and the sides of the face a flat cyan #00FFFF band marks where the head must NOT be, and the cut edge has a rough dark outline with square ears.
 
 In every cell:
-- Turn every cyan pixel into flat magenta #FF00FF background. Nothing of the head may stay in the place of the cyan band, and nothing cyan may remain.
-- Finish the head inside the cut: a dark brown outline along the cut edge, the bald skull rounded and shaded as before, and the ears drawn smaller, against the cut edge, between the eye row and the nose row, still inside the cut.
-- Do not widen the head. It is exactly as wide as the cut: 24 pixels (3 cells of the 8 x 8 grid less than before on each side) at the temples, 28 pixels with the ears. The top of the skull stays at the same height.
-- Keep the face exactly as it is in image 2: the eyes, the eyebrows, the nose, the mouth, the skin, the wrinkles and the freckles, in the same place and size. The neck, the shirt and everything below the cyan band stay unchanged.
+- Turn every cyan pixel into flat magenta #FF00FF background. Draw nothing of the head in the cyan band: the head keeps exactly its present width, 24 pixels at the temples and 28 pixels with the ears. Never make it wider.
+- Tidy the cut: make the outline of the bald skull one smooth round curve just inside the cut, shade the sides of the skull with the same light from the upper left, and redraw the ears as small natural ears inside the cut, between the eye row and the nose row.
+- Keep the face exactly as it is: the eyes, the eyebrows, the nose, the mouth, the skin, the wrinkles and the freckles, in the same place and size. The top of the skull stays at the same height; the neck, the shirt and everything below the cyan band stay unchanged.
 
 The heads stay shaved bald and clean-shaven. Keep the sheet itself unchanged: the same 4 cells in the same places and sizes, the black frames and the light grey background. No numbers, labels, text or watermark.
 
-Style rules: true pixel art on the same grid, every pixel a perfectly square 8 x 8 block aligned to the grid, hard edges, no anti-aliasing, no blur, no smooth gradients, no noise, the same palette as image 2. Vertical 9:16 image, the same size as image 2.
+Style rules: true pixel art on the same grid, every pixel a perfectly square 8 x 8 block aligned to the grid, hard edges, no anti-aliasing, no blur, no smooth gradients, no noise, the same palette as the attached image. Vertical 9:16 image, the same size as the attached one.
 ```
 
 ## Passo 8 · Fase A · Teste strette (2 di 2): donna anziana, Corno d'Africa; uomo anziano, Medio Oriente; donna giovane, africana ed europea; uomo anziano, Asia centrale
 
-Allegati: foglio-teste-stretto-2-rasate.png, foglio-stretti-2.png.
+Allegati: foglio-stretti-2.png.
 
 ```text
-Edit image 2. Image 1 shows the same four people as they were drawn before, too wide: use it only to keep each person's identity, skin and features.
+Edit the attached image. It is a sheet of 4 pixel-art portraits of soldiers in 2 rows of 2, each framed in black on a light grey background, numbered left to right: top row 1, 2; bottom row 3, 4. Each portrait is 40 x 71 pixels drawn as 8 x 8 blocks, on flat magenta.
 
-Image 2 is a sheet of 4 cells in 2 rows of 2, each framed in black on a light grey background, numbered left to right: top row 1, 2; bottom row 3, 4. Each cell holds one of these people, 40 x 71 pixels drawn as 8 x 8 blocks, already cut to the right narrow skull: around the top of the head and the sides of the face a flat cyan #00FFFF band marks where the head must NOT be.
+Each head has just been cut narrower and already has its final width: around the top of the head and the sides of the face a flat cyan #00FFFF band marks where the head must NOT be, and the cut edge has a rough dark outline with square ears.
 
 In every cell:
-- Turn every cyan pixel into flat magenta #FF00FF background. Nothing of the head may stay in the place of the cyan band, and nothing cyan may remain.
-- Finish the head inside the cut: a dark brown outline along the cut edge, the bald skull rounded and shaded as before, and the ears drawn smaller, against the cut edge, between the eye row and the nose row, still inside the cut.
-- Do not widen the head. It is exactly as wide as the cut: 24 pixels (3 cells of the 8 x 8 grid less than before on each side) at the temples, 28 pixels with the ears. The top of the skull stays at the same height.
-- Keep the face exactly as it is in image 2: the eyes, the eyebrows, the nose, the mouth, the skin, the wrinkles and the freckles, in the same place and size. The neck, the shirt and everything below the cyan band stay unchanged.
+- Turn every cyan pixel into flat magenta #FF00FF background. Draw nothing of the head in the cyan band: the head keeps exactly its present width, 24 pixels at the temples and 28 pixels with the ears. Never make it wider.
+- Tidy the cut: make the outline of the bald skull one smooth round curve just inside the cut, shade the sides of the skull with the same light from the upper left, and redraw the ears as small natural ears inside the cut, between the eye row and the nose row.
+- Keep the face exactly as it is: the eyes, the eyebrows, the nose, the mouth, the skin, the wrinkles and the freckles, in the same place and size. The top of the skull stays at the same height; the neck, the shirt and everything below the cyan band stay unchanged.
 
 The heads stay shaved bald and clean-shaven. Keep the sheet itself unchanged: the same 4 cells in the same places and sizes, the black frames and the light grey background. No numbers, labels, text or watermark.
 
-Style rules: true pixel art on the same grid, every pixel a perfectly square 8 x 8 block aligned to the grid, hard edges, no anti-aliasing, no blur, no smooth gradients, no noise, the same palette as image 2. Vertical 9:16 image, the same size as image 2.
+Style rules: true pixel art on the same grid, every pixel a perfectly square 8 x 8 block aligned to the grid, hard edges, no anti-aliasing, no blur, no smooth gradients, no noise, the same palette as the attached image. Vertical 9:16 image, the same size as the attached one.
 ```
 
 ## Passo 9 · Fase B · Espressioni di F02: donna adulta, Africa occidentale

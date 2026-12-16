@@ -104,12 +104,32 @@ CYAN = (0, 255, 255)
 GUIDE_BOTTOM, GUIDE_BAND = 47, 4
 
 
-def narrow_guide(code):
-    """The guide cell of head `code` for the narrow skull: its cleaned head cut to the narrow mannequin, the cyan band
-    outside the cut, magenta beyond."""
+def narrow_cut(code):
+    """Head `code` cut to the narrow mannequin above GUIDE_BOTTOM (RGBA), with the head's own outline colour drawn
+    along the cut: already a narrow head, with square ears for Gemini to finish."""
     man = np.asarray(mannequin("stretto")).astype(int)
     inside = ~((man[..., 0] == MAG[0]) & (man[..., 1] == MAG[1]) & (man[..., 2] == MAG[2]))
-    out = np.asarray(on_magenta(Image.open(RIT / "puliti" / f"{code}.png"))).copy()
+    a = np.asarray(Image.open(RIT / "puliti" / f"{code}.png").convert("RGBA")).copy()
+    h, w = inside.shape
+    edge = [tuple(a[y, x, :3]) for y in range(GUIDE_BOTTOM) for x in range(w)
+            if a[y, x, 3] and any(not 0 <= x + dx < w or a[y, x + dx, 3] == 0 for dx in (-1, 1))]
+    outline = max(set(edge), key=edge.count)
+    a[:GUIDE_BOTTOM][~inside[:GUIDE_BOTTOM]] = 0
+    cut = a.copy()
+    for y in range(GUIDE_BOTTOM):
+        for x in range(w):
+            if a[y, x, 3] and any(not (0 <= x + dx < w and 0 <= y + dy < h) or a[y + dy, x + dx, 3] == 0
+                                  for dx, dy in ((1, 0), (-1, 0), (0, -1))):
+                cut[y, x, :3] = outline
+    return Image.fromarray(cut)
+
+
+def narrow_guide(code):
+    """The guide cell of head `code` for the narrow skull: the head cut to the narrow mannequin (narrow_cut), the
+    cyan band outside the cut, magenta beyond."""
+    man = np.asarray(mannequin("stretto")).astype(int)
+    inside = ~((man[..., 0] == MAG[0]) & (man[..., 1] == MAG[1]) & (man[..., 2] == MAG[2]))
+    out = np.asarray(on_magenta(narrow_cut(code))).copy()
     h, w = inside.shape
     for y in range(GUIDE_BOTTOM):
         for x in range(w):
