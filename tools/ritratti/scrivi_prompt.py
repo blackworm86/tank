@@ -163,9 +163,33 @@ Keep everything else exactly the same: the same person and identity, the skin, t
 
 Style rules: true pixel art on the same 40 x 71 grid, every pixel a perfectly square block aligned to the grid, hard edges, no anti-aliasing, no blur, no smooth gradients, no noise, the same palette. The magenta #FF00FF background stays flat and unchanged. No text, no watermark. Vertical 9:16 image."""
 
+# the sprite sheets (design/ritratti.md § Fogli, tools/ritratti/fogli.py): fewer pictures, each a whole set
+TPL_SHEET_FACES = """Edit the attached image. It is a sprite sheet of 8 cells in 2 rows of 4, each cell framed in black on a light grey background. Every cell holds the same pixel-art face of a soldier, 32 x 42 pixels drawn as 8 x 8 blocks, on flat magenta.
+
+The cells are numbered left to right: top row 1, 2, 3, 4; bottom row 5, 6, 7, 8. Leave cell 1 exactly as it is. In each of the cells 2 to 8 change only the facial expression, as listed:
+{SUBJECT}
+
+In every cell keep everything else exactly as in cell 1: the same person and identity, the skin, the skull, the hair, the ears, the neck, the shirt, the lighting, the colours, the position and the size. Only the eyes, the eyebrows, the mouth and the muscles around them change; the face stays frontal and in the same place inside its cell.
+
+Keep the sheet itself unchanged: the same 8 cells in the same places and sizes, the black frames, the light grey background and the flat magenta #FF00FF inside the cells. Do not add numbers, labels, text or anything between the cells.
+
+Style rules: true pixel art on the same grid, every pixel a perfectly square 8 x 8 block aligned to the grid, hard edges, no anti-aliasing, no blur, no smooth gradients, no noise, the same palette as cell 1. Landscape 16:9 image, the same size as the attached one."""
+
+TPL_SHEET_TRIO = """Edit image 2, and use image 1 only as the style reference: its pixel-art style, its shading, its dark outlines and its palette.
+
+Image 2 is a sheet of three cells side by side, each framed in black on a light grey background. Each cell holds a grey mannequin on magenta, 40 x 71 pixels drawn as 10 x 10 blocks, with dark marks for the eyes, the nose and the mouth: the left one has a narrow skull, the middle one a medium skull, the right one a wide skull.
+
+Draw the same piece on all three mannequins. {SUBJECT} Fit it to each mannequin's own outline: the same piece, narrower on the narrow skull and wider on the wide one.
+
+Leave every other pixel of image 2 exactly as it is: the grey mannequins, their dark marks, the magenta inside the cells, the black frames and the light grey background must not change at all, not even their colour. Do not add a face, skin, hair, shadows on the mannequins, numbers, labels or text.
+
+Style rules: true pixel art on the same grid, every pixel a perfectly square 10 x 10 block aligned to the grid, hard edges, no anti-aliasing, no blur, no smooth gradients, no noise, a dark outline like image 1, at most 16 colours for the piece. Landscape 16:9 image, the same size as image 2."""
+
 TEMPLATES = {
  'rtesta': {'name': 'Ritratto: testa base', 'v': 1, 'attach': "Due immagini, in quest'ordine: il ritratto di prova (stile) e il manichino del cranio di questa testa, tutte e due qui sotto (tieni premuto per salvarle). Chat nuova per ogni testa. Carica il PNG scaricato da Gemini, non uno screenshot.", 'text': TPL_HEAD},
  'rpezzo': {'name': 'Ritratto: pezzo sul manichino', 'v': 1, 'attach': "Due immagini, in quest'ordine: il ritratto di prova (stile) e il manichino. Per i pezzi a tre crani lo stesso prompt tre volte, cambiando solo il manichino, e ogni immagine si carica nel riquadro del suo cranio.", 'text': TPL_PIECE},
+ 'rfoglio-espr': {'name': 'Ritratto: foglio delle espressioni', 'v': 1, 'attach': "Una sola immagine: il foglio di questa testa qui sotto (tieni premuto per salvarlo). Carica il PNG scaricato da Gemini, non uno screenshot.", 'text': TPL_SHEET_FACES},
+ 'rfoglio-tre': {'name': 'Ritratto: foglio dei tre crani', 'v': 1, 'attach': "Due immagini, in quest'ordine: il ritratto di prova (stile) e il foglio dei tre crani, tutte e due qui sotto (tieni premuto per salvarle). Carica il PNG scaricato da Gemini, non uno screenshot.", 'text': TPL_SHEET_TRIO},
  'respr': {'name': 'Ritratto: espressione', 'v': 1, 'attach': "Una sola immagine: la testa scelta di questa scheda (riquadro Neutra), scaricata dalla scheda stessa. Ogni espressione si carica nel suo riquadro.", 'text': TPL_FACE},
 }
 
@@ -178,6 +202,16 @@ def head_subject(h):
 def piece_subject(piece, fit):
     """A piece's SUBJECT: what to draw and how it sits on the mannequin."""
     return 'Draw ' + piece + ' on the mannequin, fitted exactly to its head: ' + fit + '.'
+
+
+def sheet_faces_subject():
+    """The expression sheet's SUBJECT: what each of the cells 2-8 shows."""
+    return '\n'.join(f'Cell {i}: {d}.' for i, (_, _, d) in enumerate(EXPRESSIONS, start=2))
+
+
+def sheet_piece_subject(piece, fit):
+    """A three-skull piece sheet's SUBJECT."""
+    return 'The piece: ' + piece + '. How it sits on each mannequin: ' + fit + '.'
 
 
 def fill(tpl, subject):
@@ -217,6 +251,13 @@ def write_markdown():
     for k, it, d in EXPRESSIONS:
         e.append(f"\n## {k} · {it}\n\n```text\n{fill('respr', d)}\n```\n")
     (ROOT / 'design/ritratti/prompt-espressioni.md').write_text(''.join(e), encoding='utf-8')
+    a1 = next(i for *_, items in GROUPS for i in items if i[0] == 'A1')
+    f = ["# Ritratti: prompt dei fogli per Gemini (Nano Banana 3), in prova\n\n",
+         "Copia di consultazione: si usano dallo **Studio asset**, schede «PROVA foglio». Modelli da allegare: ",
+         "`riferimento/foglio-espressioni-<testa>.png` e `riferimento/foglio-tre-crani.png` (`tools/ritratti/fogli.py`).\n",
+         f"\n## Espressioni di F01 (allegato: foglio-espressioni-F01.png)\n\n```text\n{fill('rfoglio-espr', sheet_faces_subject())}\n```\n",
+         f"\n## A1 sui tre crani (allegati: ritratto-prova-16x.png, foglio-tre-crani.png)\n\n```text\n{fill('rfoglio-tre', sheet_piece_subject(a1[2], a1[3]))}\n```\n"]
+    (ROOT / 'design/ritratti/prompt-fogli.md').write_text(''.join(f), encoding='utf-8')
 
 
 # ------------------------------------------------------------------------------------------------ the Studio
@@ -227,10 +268,13 @@ REFS = [
  ('rit:man-stretto', 'Riferimento · manichino stretto', 'manichino-stretto-16x.png', "Il cranio stretto (magri): inquadratura, righe di occhi, naso e bocca, sagoma della calotta."),
  ('rit:man-medio', 'Riferimento · manichino medio', 'manichino-medio-16x.png', "Il cranio medio: inquadratura, righe di occhi, naso e bocca, sagoma della calotta."),
  ('rit:man-largo', 'Riferimento · manichino largo', 'manichino-largo-16x.png', "Il cranio largo (robusti): inquadratura, righe di occhi, naso e bocca, sagoma della calotta."),
+ ('rit:foglio-tre', 'Riferimento · foglio dei tre crani', 'foglio-tre-crani.png', "I tre manichini affiancati, 10 px per pixel, in riquadri neri su grigio (tools/ritratti/fogli.py): si allega ai fogli dei pezzi a tre crani."),
+ ('rit:foglio-F01', 'Riferimento · foglio delle espressioni di F01', 'foglio-espressioni-F01.png', "Il viso neutro di F01 ripetuto in 8 riquadri, 8 px per pixel (tools/ritratti/fogli.py): Gemini cambia l'espressione nei riquadri 2-8."),
 ]
 # the reference pictures as uploaded to the Studio (2026-12-16): the page shows a card's `chosen` asset
 REF_ASSETS = {'rit:stile': '2d0619b16f3a4913a745646e7fe5b33b', 'rit:man-stretto': 'bb0312c275db544351773bb161bb4a03',
-              'rit:man-medio': 'd5444d52b16ad4c098d486fa53d57a25', 'rit:man-largo': 'cb48bf47f0e1f17943234dd7d58191db'}
+              'rit:man-medio': 'd5444d52b16ad4c098d486fa53d57a25', 'rit:man-largo': 'cb48bf47f0e1f17943234dd7d58191db',
+              'rit:foglio-tre': '0c652a8d8b7c3a24a184f1937b479d3f', 'rit:foglio-F01': '438f07026535e278e7ad980b0fed071e'}
 SKULLS3 = [('stretto', 'Cranio stretto'), ('medio', 'Cranio medio'), ('largo', 'Cranio largo')]
 
 
@@ -265,6 +309,13 @@ def studio_docs(today, ref_assets=None):
             else:
                 kw = {'attach': ['rit:stile', 'rit:man-medio']}
             docs['cards/rit:' + code] = _card('rit:' + code, f"{code} · {it}", 'rpezzo', piece_subject(piece, fit), [f"{g} · {gname}", 'tre crani' if k == 3 else 'cranio medio'], today, **kw)
+    # the sprite-sheet test (2026-12-16): one sheet for F01's seven expressions, one for A1 on the three skulls
+    a1 = next(i for *_, items in GROUPS for i in items if i[0] == 'A1')
+    why = [{'v': 'T1·D1', 'why': 'Prova dei fogli: meno immagini per Gemini (design/ritratti.md § Fogli).', 'at': today}]
+    docs['cards/rit:prova-F01'] = _card('rit:prova-F01', 'PROVA foglio · F01, le 7 espressioni in una immagine', 'rfoglio-espr', sheet_faces_subject(),
+                                        ['prova fogli', 'cranio stretto'], today, attach=['rit:foglio-F01'], log=why)
+    docs['cards/rit:prova-A1'] = _card('rit:prova-A1', 'PROVA foglio · A1 elmetto sui tre crani in una immagine', 'rfoglio-tre', sheet_piece_subject(a1[2], a1[3]),
+                                       ['prova fogli', 'tre crani'], today, attach=['rit:stile', 'rit:foglio-tre'], log=why)
     return docs
 
 

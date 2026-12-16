@@ -138,7 +138,30 @@ primo. Durate e soglie stanno in `config/ritratti.toml`. Il simbolo del caduto l
   `RUSTLINE_DETAIL=1` apre la scheda allargata della prima scheda, per le foto. Foto in
   `production/qa/evidence/ritratti/`.
 
-## 9. Da decidere
+## 9. Fogli (in prova)
+
+Il direttore: «ci metterò troppo tempo con Gemini. non è meglio generare fogli di sprite completi per i volti?». Un
+foglio è un'immagine 16:9 di Gemini (1344 × 756) con più riquadri, ciascuno in una cornice nera su grigio chiaro, che
+si allega già riempito: Gemini modifica i riquadri invece di disegnare da zero, e il taglio sa dove cercarli.
+Strumento: `tools/ritratti/fogli.py` (`modelli` scrive i fogli da allegare in `riferimento/foglio-*.png`, `taglia`
+trova le cornici anche se Gemini sposta o scala un po' il foglio e scrive pezzi ed espressioni come `pulisci.py`).
+
+| Foglio | Riquadri | Pixel del ritratto | px per pixel | Immagini |
+|---|---|---|---|---|
+| Teste: tre persone, una per cranio | 3 × 1 | 40 × 71 | 10 | 8 |
+| Espressioni di una testa: neutra + 7 | 4 × 2 | 32 × 42 (il viso: colonne 4-35, righe 16-57) | 8 | 24 |
+| Pezzo a tre crani (A, B, C) | 3 × 1 | 40 × 71 | 10 | 21 |
+| Occhiali, segni e ferite (D, E, G) sul cranio medio | 4 × 2 | 32 × 42 | 8 | 2 |
+| **Totale** | | | | **55** (invece di 271) |
+
+Le 8 facce intere in un foglio verrebbero a 5,7 px per pixel, troppo pochi per leggerle: per questo le espressioni e i
+segni usano solo il viso, che è l'unica parte che cambia. Il resto del ritratto viene dalla testa neutra. Una testa per
+foglio a 18,9 px resta possibile per le teste difficili.
+
+**In prova**: nello Studio due schede «PROVA foglio», F01 con le 7 espressioni e A1 sui tre crani. Se reggono, il gruppo
+Ritratti passa ai fogli; se Gemini sbaglia identità o griglia, si torna a un'immagine per faccia.
+
+## 10. Da decidere
 
 - Quanto spesso esce ogni pezzo e se il copricapo dipende dal ruolo o dalla fazione.
 - Il simbolo del caduto e la scheda che sparisce dopo qualche secondo (R3), non ancora nel gioco.
