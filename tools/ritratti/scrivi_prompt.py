@@ -406,6 +406,8 @@ def procedure_steps(assets=None):
         elif ph == 'B':
             h = heads[cells[0][1]]
             d.update(title=f"Espressioni di {h[0]}: {plain(h)}", tpl='rfoglio-espr', attach=[], ready=False)
+            if a.get('foglio-' + sh['name']):
+                d.update(attach=[dict(sheet, label='foglio del viso')], ready=True)
             if h[0] in KEPT:
                 d.update(attach=[{'asset': a['rit:foglio-F01'], 'label': 'foglio del viso', 'file': 'foglio-espressioni-F01.png'}],
                          ready=True, done=True, result=F01_SHEET)

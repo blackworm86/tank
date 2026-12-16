@@ -111,11 +111,14 @@ def pictures(sh):
 def modelli(names=()):
     """Writes the sheets named, or every sheet but the expression sheets of heads not yet redrawn in phase A (an
     older cleaned head would give the wrong face); returns their names."""
+    plan = sp.sheet_plan()
+    redrawn = set(sp.KEPT) | {c[1] for sh in plan if sh["phase"] == "A"
+                              and (ROOT / "design/ritratti/gemini" / f"foglio-{sh['name']}.png").exists() for c in sh["cells"]}
     done = []
-    for sh in sp.sheet_plan():
+    for sh in plan:
         if names and sh["name"] not in names:
             continue
-        if not names and sh["phase"] == "B" and sh["cells"][0][1] not in sp.KEPT:
+        if not names and sh["phase"] == "B" and sh["cells"][0][1] not in redrawn:
             continue
         pics = pictures(sh)
         if pics is None:
