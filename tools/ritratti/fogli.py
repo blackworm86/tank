@@ -19,6 +19,8 @@ place (where the grey gutter stops: Gemini drifts a little), reads the cell's bl
   from the cleaned head;
 - facce + `segni1`/`segni2`: the eight marks of a D/E/G sheet, design/ritratti/pezzi/<code>.png;
 - tre + a piece code: the piece on each skull, design/ritratti/pezzi/<code>-<skull>.png;
+- tre + `teste<n>`: the three heads of head sheet n (scrivi_prompt.head_sheets), design/ritratti/puliti/<code>.png
+  and <code>-card.png;
 and a check picture beside the sheet (<sheet>-celle.png) with the found cells outlined.
 
 Pillow and numpy.
@@ -169,6 +171,15 @@ def taglia(kind, code, path, threshold=48.0, colors=24):
         for name, c in zip(EXPR, cells[1:]):
             pulisci.quantize(diff(full(c), head, threshold), colors).save(out / f"{code}-{name}.png")
         return [f"{code}-{e}" for e in EXPR]
+    if code.startswith("teste"):
+        import scrivi_prompt
+        trio = [h[0] for h in scrivi_prompt.head_sheets()[int(code[5:]) - 1]]
+        out = RIT / "puliti"
+        for name, c in zip(trio, cells):
+            d = pulisci.quantize(c, colors)
+            d.save(out / f"{name}.png")
+            d.crop((0, pulisci.CARD_TOP, pulisci.CARD_W, pulisci.CARD_TOP + pulisci.CARD_H)).save(out / f"{name}-card.png")
+        return trio
     out = RIT / "pezzi"
     out.mkdir(parents=True, exist_ok=True)
     for k, c in zip(SKULLS, cells):
