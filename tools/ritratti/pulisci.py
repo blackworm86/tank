@@ -83,6 +83,60 @@ def quantize(img, colors):
     return out
 
 
+# a head's shirt: below this row, olive pixels; their colours are cut apart from the head's, so that no shirt colour
+# is used above the collar (grey or light eyebrows came out olive with one palette for both)
+SHIRT_TOP = 46
+SHIRT_COLORS = 6
+
+
+def is_shirt(c, y):
+    """Whether the pixel `c` (RGB) at row `y` belongs to the olive shirt."""
+    r, g, b = c[:3]
+    return y >= SHIRT_TOP and abs(r - g) < 32 and b < g - 12 and g > r * 0.82
+
+
+def demagenta(img):
+    """The portrait `img` (RGBA) with the colours the magenta background bled into put right: on the outer edge above
+    the shoulders the head's own outline colour; inside, the middle of the clean neighbours."""
+    out = img.copy()
+    w, h = img.size
+    px = img.load()
+    edge = lambda x, y: any(not (0 <= x + dx < w and 0 <= y + dy < h) or px[x + dx, y + dy][3] == 0
+                            for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)))
+    tinted = lambda c: c[2] >= c[1] - 4 and c[0] > c[1] + 15
+    pink = lambda c: c[2] > c[1] + 12 and c[0] > c[1] + 30
+    edges = [(x, y) for y in range(min(h, 56)) for x in range(w) if px[x, y][3] and edge(x, y)]
+    clean = [px[x, y][:3] for x, y in edges if not tinted(px[x, y])]
+    ref = max(set(clean), key=clean.count) if clean else None
+    for x, y in edges:
+        if ref and tinted(px[x, y]):
+            out.putpixel((x, y), ref + (255,))
+    for y in range(h):
+        for x in range(w):
+            c = px[x, y]
+            if c[3] and pink(c) and not edge(x, y):
+                nb = [px[x + dx, y + dy] for dx in (-1, 0, 1) for dy in (-1, 0, 1)
+                      if (dx or dy) and 0 <= x + dx < w and 0 <= y + dy < h and px[x + dx, y + dy][3] and not pink(px[x + dx, y + dy])]
+                if nb:
+                    out.putpixel((x, y), tuple(int(statistics.median(n[i] for n in nb)) for i in range(3)) + (255,))
+    return out
+
+
+def quantize_head(img, colors):
+    """A whole head (RGBA) cut to `colors` colours: the magenta bleed put right (demagenta), then the shirt and the
+    rest each with their own palette (SHIRT_COLORS for the shirt)."""
+    img = demagenta(img)
+    shirt, head = (Image.new("RGBA", img.size, (0, 0, 0, 0)) for _ in range(2))
+    for y in range(img.height):
+        for x in range(img.width):
+            c = img.getpixel((x, y))
+            if c[3]:
+                (shirt if is_shirt(c, y) else head).putpixel((x, y), c)
+    out = quantize(head, colors - SHIRT_COLORS)
+    out.alpha_composite(quantize(shirt, SHIRT_COLORS))
+    return out
+
+
 def clean(path, colors):
     """The detail (40 x 71) and card (40 x 44) portraits of one Gemini picture."""
     src = Image.open(path).convert("RGB")

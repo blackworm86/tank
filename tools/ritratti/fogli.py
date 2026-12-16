@@ -227,7 +227,7 @@ def taglia(name, path, threshold=48.0, colors=24):
         if c is None:
             continue
         if c[0] == "testa":
-            d = pulisci.quantize(pic, colors)
+            d = pulisci.quantize_head(pic, colors)
             d.save(RIT / "puliti" / f"{c[1]}.png")
             d.crop((0, pulisci.CARD_TOP, pulisci.CARD_W, pulisci.CARD_TOP + pulisci.CARD_H)).save(RIT / "puliti" / f"{c[1]}-card.png")
             wrote.append(c[1])
