@@ -312,7 +312,7 @@ pub fn layout() -> &'static V01Layout {
 
 /// The pictures besides the pieces: the cursors, the animated cursors and the Horde's signs (frame strips), the role
 /// symbols.
-pub const SPRITES: [&str; 25] = [
+pub const SPRITES: [&str; 26] = [
     "ORDER_TOP",
     "ORDER_BAND",
     "ORDER_ROW",
@@ -336,6 +336,7 @@ pub const SPRITES: [&str; 25] = [
     "Enemy_Pinned",
     "Enemy_Retreat",
     "Enemy_Radio",
+    "Eye_Detection",
     "Units_Big",
     "Units_Small",
 ];
