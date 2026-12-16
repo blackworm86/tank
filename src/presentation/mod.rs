@@ -45,6 +45,7 @@ pub mod recon_run;
 pub mod intercept_run;
 pub mod v01;
 pub mod v03;
+pub mod portrait;
 
 use std::{fmt::Write as _, fs};
 

@@ -1,0 +1,183 @@
+{
+ "w": 40,
+ "h": 71,
+ "items": [
+  {
+   "code": "F01",
+   "layer": "head",
+   "mode": "paint",
+   "skull": "medio",
+   "sex": "F",
+   "age": "young",
+   "build": "thin",
+   "origin": "Nord Europa",
+   "provisional": true
+  },
+  {
+   "code": "F07",
+   "layer": "head",
+   "mode": "paint",
+   "skull": "medio",
+   "sex": "F",
+   "age": "old",
+   "build": "thin",
+   "origin": "Corno d'Africa",
+   "provisional": true
+  },
+  {
+   "code": "M02",
+   "layer": "head",
+   "mode": "paint",
+   "skull": "medio",
+   "sex": "M",
+   "age": "adult",
+   "build": "heavy",
+   "origin": "Africa centrale",
+   "provisional": true
+  },
+  {
+   "code": "A1",
+   "layer": "headgear",
+   "mode": "paint",
+   "skull": "medio",
+   "recolor": false,
+   "brim": 24,
+   "provisional": true
+  },
+  {
+   "code": "A3",
+   "layer": "headgear",
+   "mode": "paint",
+   "skull": "medio",
+   "recolor": false,
+   "brim": 21,
+   "provisional": true
+  },
+  {
+   "code": "A6",
+   "layer": "headgear",
+   "mode": "paint",
+   "skull": "medio",
+   "recolor": false,
+   "brim": 20,
+   "provisional": true
+  },
+  {
+   "code": "B1",
+   "layer": "hair",
+   "mode": "paint",
+   "skull": "medio",
+   "recolor": true,
+   "brim": null,
+   "provisional": true
+  },
+  {
+   "code": "B2",
+   "layer": "hair",
+   "mode": "paint",
+   "skull": "medio",
+   "recolor": true,
+   "brim": null,
+   "provisional": true
+  },
+  {
+   "code": "B6",
+   "layer": "hair",
+   "mode": "paint",
+   "skull": "medio",
+   "recolor": true,
+   "brim": null,
+   "provisional": true
+  },
+  {
+   "code": "C1",
+   "layer": "beard",
+   "mode": "shade",
+   "skull": "medio",
+   "recolor": false,
+   "brim": null,
+   "provisional": true
+  },
+  {
+   "code": "C2",
+   "layer": "beard",
+   "mode": "paint",
+   "skull": "medio",
+   "recolor": true,
+   "brim": null,
+   "provisional": true
+  },
+  {
+   "code": "D1",
+   "layer": "face",
+   "mode": "paint",
+   "skull": "medio",
+   "recolor": false,
+   "brim": null,
+   "provisional": true
+  },
+  {
+   "code": "D2",
+   "layer": "face",
+   "mode": "paint",
+   "skull": "medio",
+   "recolor": false,
+   "brim": null,
+   "provisional": true
+  },
+  {
+   "code": "E1",
+   "layer": "mark",
+   "mode": "shade",
+   "skull": "medio",
+   "recolor": false,
+   "brim": null,
+   "provisional": true
+  },
+  {
+   "code": "E7",
+   "layer": "mark",
+   "mode": "shade",
+   "skull": "medio",
+   "recolor": false,
+   "brim": null,
+   "provisional": true
+  },
+  {
+   "code": "G1",
+   "layer": "wound",
+   "mode": "paint",
+   "skull": "medio",
+   "recolor": false,
+   "brim": null,
+   "provisional": true
+  },
+  {
+   "code": "G2",
+   "layer": "wound",
+   "mode": "paint",
+   "skull": "medio",
+   "recolor": false,
+   "brim": null,
+   "provisional": true
+  },
+  {
+   "code": "G3",
+   "layer": "wound",
+   "mode": "paint",
+   "skull": "medio",
+   "recolor": false,
+   "brim": null,
+   "provisional": true
+  },
+  {
+   "code": "G4",
+   "layer": "wound",
+   "mode": "paint",
+   "skull": "medio",
+   "recolor": false,
+   "brim": null,
+   "provisional": true
+  }
+ ]
+}

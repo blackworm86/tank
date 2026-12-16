@@ -1,0 +1,106 @@
+# Ritratti dei soldati (design/ritratti.md): come il seme di un soldato sceglie testa e pezzi, i colori e l'animazione.
+# I pezzi sono in assets/ui/ritratti (tools/ritratti/kit.py); un codice qui che il kit non ha ancora si ignora.
+
+# coppie che non vanno insieme (design/ritratti.md §4)
+exclude = [["B7", "A1"], ["B7", "A2"], ["B9", "A1"], ["B9", "A2"], ["B6", "D5"], ["D3", "A2"]]
+
+[pick]
+# quota di donne tra i soldati
+female = 0.5
+# pesi delle età e delle corporature delle teste
+age = { young = 1.0, adult = 1.0, old = 0.6 }
+build = { thin = 1.0, average = 1.2, heavy = 0.8 }
+# probabilità di avere: un copricapo, una barba (solo uomini), occhiali o coperture, un segno
+headgear = 0.7
+beard = 0.45
+face = 0.2
+mark = 0.35
+# probabilità di spostare la pelle di un tono (metà più chiara, metà più scura) e di quanto cambia la luce di un tono
+skin_shift = 0.5
+skin_step = 0.1
+
+# peso di ogni pezzo, per sesso (f, m); un pezzo non scritto pesa 1 per entrambi
+[weights]
+A1 = { f = 3.0, m = 3.0 }
+A2 = { f = 2.0, m = 2.0 }
+A6 = { f = 1.0, m = 0.6 }
+B1 = { f = 0.6, m = 3.0 }
+B2 = { f = 1.0, m = 1.5 }
+B4 = { f = 2.0, m = 0.2 }
+B5 = { f = 2.5, m = 0.1 }
+B6 = { f = 2.0, m = 0.3 }
+B9 = { f = 0.3, m = 0.6 }
+B10 = { f = 0.0, m = 1.0 }
+D5 = { f = 0.5, m = 0.5 }
+
+# colori di capelli e barbe: scala dal più scuro al più chiaro (il pezzo, disegnato castano medio, si rimappa per
+# luminosità); w il peso, old il peso per gli anziani
+[[hair]]
+name = "nero"
+w = 3.0
+old = 0.6
+ramp = ["#120e0c", "#1e1814", "#2c241e", "#3c3229", "#4e4237"]
+[[hair]]
+name = "castano scuro"
+w = 3.0
+old = 0.6
+ramp = ["#22150e", "#352217", "#4a3122", "#61432f", "#7a573e"]
+[[hair]]
+name = "castano"
+w = 2.0
+old = 0.4
+ramp = ["#2e1e12", "#48301d", "#664629", "#86603a", "#a57c50"]
+[[hair]]
+name = "biondo"
+w = 1.0
+old = 0.2
+ramp = ["#5a4022", "#80602f", "#a8843f", "#c9a656", "#e2c47a"]
+[[hair]]
+name = "rosso"
+w = 0.6
+old = 0.1
+ramp = ["#3e1a0e", "#622814", "#8a3a1c", "#ae5228", "#c8703c"]
+[[hair]]
+name = "grigio"
+w = 0.3
+old = 4.0
+ramp = ["#3a3836", "#5c5a57", "#83807c", "#a9a6a1", "#cdcac4"]
+
+# righe e colonne fisse del ritratto (design/ritratti.md §2), per le palpebre e la bocca; [primo, ultimo] inclusi
+[anchors]
+eyes_x = [[10, 15], [24, 30]]
+eye_rows = [31, 32]
+# la riga della pelle sotto gli occhi da cui si prendono le palpebre
+lid_from = 34
+mouth_x = [16, 23]
+mouth_rows = [45, 46]
+# la scheda piccola: righe card_top .. card_top + 43 del ritratto grande
+card_top = 12
+
+# la salute (quota della piena) sotto cui si vedono le ferite G1, G2, G3, G4 (design/ritratti.md §7)
+[wounds]
+below = [0.75, 0.5, 0.25, 0.1]
+
+# la faccia secondo lo stato, dal più forte (design/ritratti.md §7); secondi
+[anim]
+# respiro: periodo; per metà periodo il ritratto sale di 1 pixel (in ogni stato tranne caduto)
+breath_s = 3.4
+# a riposo: occhi chiusi ogni (da, a) secondi per blink_s; sguardo a sinistra, al centro o a destra ogni (da, a)
+blink_every_s = [3.0, 6.0]
+blink_s = 0.12
+glance_every_s = [1.5, 4.0]
+# parla alla radio: per quanti secondi dopo una riga della sua squadra, e quante aperture della bocca al secondo
+talk_s = 2.4
+talk_hz = 7.0
+# colpito: dolore, testa spostata di 1 pixel, lampo rosso
+hit_s = 0.6
+# spara: urlo durante la raffica e fire_s dopo l'ultimo colpo
+fire_s = 0.3
+# uccisione o promozione: ghigno; un'uccisione è un guadagno di esperienza di almeno kill_xp in un colpo
+grin_s = 1.5
+kill_xp = 4.0
+# paura: soppressione (0-100) da cui, o morale sotto questa quota del suo massimo
+fear_sup = 50.0
+fear_morale = 0.3
+# caduto: quanto colore resta (0 grigio pieno, 1 colori interi)
+fallen_color = 0.15

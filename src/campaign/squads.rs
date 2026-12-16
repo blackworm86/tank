@@ -161,6 +161,8 @@ pub fn place_squads(
                     if let Some(r) = cfg.role.iter().position(|d| &d.id == role) {
                         x.role = r;
                     }
+                    // his face by his name: the same man, the same portrait, sector after sector (design/ritratti.md)
+                    x.face = crate::presentation::portrait::face_of_name(&man.name);
                     // his morale by his training and experience (`moraleCap`): a recruit 55, a regular 65, +8 a level
                     let cap = morale_cap(&run.cat, train_of(&man.kind, false, None), exp_of(&man.kind, man.rank));
                     (x.morale, x.morale_max) = (cap, cap);

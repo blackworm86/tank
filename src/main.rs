@@ -27,6 +27,10 @@ fn main() -> ExitCode {
         Ok(c) => c,
         Err(e) => return fail(&format!("{e}\n{}", Cli::USAGE), interactive),
     };
+    // --ritratti: the soldiers' portraits' contact sheet (design/ritratti.md), written without opening the window
+    if let Some(path) = &cli.portraits {
+        return portrait_sheet(path, cli.map.seed.unwrap_or(0));
+    }
     // with --moduli, --biome names the stage's look (config/modules.toml), not a biome of the game's own maps
     let look_id = if cli.moduli { cli.map.biome.take() } else { None };
     // ... and --layout the mountain's impianto (altura, passo, diga: design/montagna.md M1)
@@ -265,4 +269,25 @@ fn fail(message: &str, interactive: bool) -> ExitCode {
 /// A fresh seed from the clock, for a values file that asks for a new seed each run.
 fn clock_seed() -> u64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_nanos() as u64).unwrap_or(0)
+}
+
+/// Writes the contact sheet of 48 generated portraits at `path`, three times larger (the faces of seeds `base`..),
+/// and beside it `<name>-facce.png`: every face of the first ten, a wound degree worse a row.
+fn portrait_sheet(path: &Path, base: u64) -> ExitCode {
+    use rustline::presentation::portrait::{Kit, PortraitCfg, contact_sheet, face_seed, faces_sheet, save_png};
+    let (kit, cfg) = (Kit::builtin(), PortraitCfg::builtin());
+    let seeds: Vec<u64> = (0..48).map(|i| face_seed(&[base, i])).collect();
+    let (w, h, px) = contact_sheet(&seeds, 8, kit, cfg);
+    let faces = path.with_file_name(format!("{}-facce.png", path.file_stem().and_then(|s| s.to_str()).unwrap_or("ritratti")));
+    let (fw, fh, fpx) = faces_sheet(&seeds[..10], kit, cfg);
+    match save_png(path, w, h, &px, 3).and_then(|()| save_png(&faces, fw, fh, &fpx, 3)) {
+        Ok(()) => {
+            println!("rustline ritratti: {} ({} x {}), {}", path.display(), w * 3, h * 3, faces.display());
+            ExitCode::SUCCESS
+        }
+        Err(e) => {
+            eprintln!("rustline ritratti: {e}");
+            ExitCode::FAILURE
+        }
+    }
 }

@@ -354,6 +354,8 @@ impl Plugin for InterfacePlugin {
             .init_state::<GameState>()
             .add_systems(PreUpdate, (sync_game_state, minimap::clear_marks))
             .init_resource::<minimap::MiniMarks>()
+            .init_resource::<super::portrait::Faces>()
+            .add_systems(Update, super::portrait::prepare_faces.before(paint::begin_paint))
             .add_systems(Update, (screen_keys.run_if(crate::core::field_keys).before(squad_view::squad_input), hud::watch_events, super::minimap::auto_bigmap.before(screen_keys)))
             .add_systems(Last, drive_hud_run)
             .add_systems(Update, open_help_first)
