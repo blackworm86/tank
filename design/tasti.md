@@ -39,6 +39,7 @@ Valgono sia guidando sia comandando; Shift aggiunge sempre (squadre alla scelta,
 | Alt (tenuto) | mostra il tasto di ogni pulsante sul suo angolo; con 1-9 sposta i soldati scelti nella squadra N |
 | F9 | statistiche di sviluppo |
 | F10 | sfere dell'IA (sviluppo) |
+| F12 | filtro pixel sulle unità sì/no (sviluppo, prototipo; parte spento, `[pixel_units] on`) |
 
 Al riparo, imboscata, fermi qui e gli speciali dei ruoli: solo dal menu degli ordini (click destro tenuto).
 

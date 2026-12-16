@@ -621,10 +621,12 @@ pub fn spawn_world_view(
     let fog_color = Color::LinearRgba(LinearRgba::from_vec3(linear_rgb(r.fog_color)));
     let hemi = linear_rgb(lights.hemi_sky).lerp(linear_rgb(lights.hemi_ground), 0.5);
     let mut cam = commands.spawn((
-        // the depth readable: the smoke's pass reads how far each pixel's ray goes (plumes_pass.rs)
+        // the depth readable: the smoke's pass reads how far each pixel's ray goes (plumes_pass.rs); copied by the
+        // pixel filter on the units (pixel_units.rs)
         Camera3d {
             depth_texture_usages: (bevy::render::render_resource::TextureUsages::RENDER_ATTACHMENT
-                | bevy::render::render_resource::TextureUsages::TEXTURE_BINDING)
+                | bevy::render::render_resource::TextureUsages::TEXTURE_BINDING
+                | bevy::render::render_resource::TextureUsages::COPY_SRC)
                 .into(),
             ..default()
         },

@@ -114,6 +114,8 @@ pub struct GameConfig {
     pub render: RenderCfg,
     /// The RTS camera.
     pub camera: CameraCfg,
+    /// The pixel-art filter on the units (prototype, F12; src/presentation/pixel_units.rs).
+    pub pixel_units: crate::presentation::pixel_units::PixelUnitsCfg,
     /// The damage the shots do to the voxels.
     pub damage: DamageCfg,
     /// The player's tank.
@@ -643,6 +645,7 @@ impl GameConfig {
         }
         positive_f32("camera.follow_rate", c.follow_rate)?;
         positive_f32("camera.turn_ease", c.turn_ease)?;
+        self.pixel_units.check().map_err(|e| invalid("pixel_units", e))?;
         Ok(())
     }
 
