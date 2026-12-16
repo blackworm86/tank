@@ -158,8 +158,15 @@ Le 8 facce intere in un foglio verrebbero a 5,7 px per pixel, troppo pochi per l
 segni usano solo il viso, che è l'unica parte che cambia. Il resto del ritratto viene dalla testa neutra. Una testa per
 foglio a 18,9 px resta possibile per le teste difficili.
 
-**In prova**: nello Studio due schede «PROVA foglio», F01 con le 7 espressioni e A1 sui tre crani. Se reggono, il gruppo
-Ritratti passa ai fogli; se Gemini sbaglia identità o griglia, si torna a un'immagine per faccia.
+**La procedura** (il direttore: «rendila una procedura più semplice e lineare»): nello Studio il pulsante «Ritratti ·
+procedura» mostra un passo alla volta, «Passo 7 di 56»: titolo in parole semplici, prompt da copiare, immagini da
+allegare, un riquadro per il risultato, «Fatto, avanti». Ordine fisso: le due prove (F01 con le 7 espressioni, A1 sui
+tre crani), le 8 teste, le 24 espressioni, copricapi, capelli, barbe, i due fogli di occhiali, segni e ferite. Un passo
+le cui immagini non esistono ancora (le espressioni vogliono le teste pulite; le teste aspettano l'esito delle prove)
+dice di scrivere «caricate» a Claude, che pulisce, rende pronto il passo e, se un risultato è sbagliato, aggiunge un
+passo per rifarlo (un `ord` fra due passi). Dati: documenti `ritpassi/pNN` (`title`, `tpl`, `subject`, `attach`,
+`ready`, `done`, `result`), scritti da `scrivi_prompt.procedure_steps()`. Le schede «PROVA foglio» e le schede per testa
+e per pezzo restano nel catalogo come dettaglio.
 
 ## 10. Da decidere
 
