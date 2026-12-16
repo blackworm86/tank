@@ -97,6 +97,29 @@ def mouth_face(expr):
     return man.crop(FACE)
 
 
+# the narrow heads redone (the director, 16 December: «Rifalle strette»): each cell is the head already drawn, cut to
+# the narrow mannequin's outline above GUIDE_BOTTOM, with a cyan band GUIDE_BAND pixels wide just outside it where the
+# head must not be; Gemini finishes the head inside the cut and turns the band to magenta
+CYAN = (0, 255, 255)
+GUIDE_BOTTOM, GUIDE_BAND = 47, 4
+
+
+def narrow_guide(code):
+    """The guide cell of head `code` for the narrow skull: its cleaned head cut to the narrow mannequin, the cyan band
+    outside the cut, magenta beyond."""
+    man = np.asarray(mannequin("stretto")).astype(int)
+    inside = ~((man[..., 0] == MAG[0]) & (man[..., 1] == MAG[1]) & (man[..., 2] == MAG[2]))
+    out = np.asarray(on_magenta(Image.open(RIT / "puliti" / f"{code}.png"))).copy()
+    h, w = inside.shape
+    for y in range(GUIDE_BOTTOM):
+        for x in range(w):
+            if inside[y, x]:
+                continue
+            near = inside[max(0, y - GUIDE_BAND):y + GUIDE_BAND + 1, max(0, x - GUIDE_BAND):x + GUIDE_BAND + 1].any()
+            out[y, x] = CYAN if near else MAG
+    return Image.fromarray(out.astype(np.uint8))
+
+
 def template(kind, pictures):
     """A sheet: each grid-size picture in its cell, scaled up, framed."""
     cells, _, _, s = layout(kind)
@@ -127,6 +150,8 @@ def pictures(sh):
             out.append(mannequin(c[2]))
         elif c[0] == "barba":
             out.append(mouth_face(c[2]))
+        elif c[0] == "stretta":
+            out.append(narrow_guide(c[1]))
         elif c[0] == "espr":
             head = RIT / "puliti" / f"{c[1]}.png"
             if not head.exists():
@@ -226,7 +251,7 @@ def taglia(name, path, threshold=48.0, colors=24):
     for c, pic in zip(sh["cells"], cells):
         if c is None:
             continue
-        if c[0] == "testa":
+        if c[0] in ("testa", "stretta"):
             d = pulisci.quantize_head(pic, colors)
             d.save(RIT / "puliti" / f"{c[1]}.png")
             d.crop((0, pulisci.CARD_TOP, pulisci.CARD_W, pulisci.CARD_TOP + pulisci.CARD_H)).save(RIT / "puliti" / f"{c[1]}-card.png")

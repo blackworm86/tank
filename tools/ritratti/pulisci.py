@@ -44,9 +44,10 @@ MAGENTA = (255, 0, 255)
 
 
 def is_background(rgb, tol=90):
-    """True for the flat magenta around the figure (and its compression fringe)."""
+    """True for the flat magenta around the figure (and its compression fringe), and for the cyan of a guide band
+    (fogli.py, the narrow heads) that Gemini left."""
     r, g, b = rgb
-    return r > 255 - tol and b > 255 - tol and g < tol
+    return (r > 255 - tol and b > 255 - tol and g < tol) or (r < tol and g > 255 - tol and b > 255 - tol)
 
 
 def sample(src, x0, y0, x1, y1):
@@ -103,7 +104,7 @@ def demagenta(img):
     px = img.load()
     edge = lambda x, y: any(not (0 <= x + dx < w and 0 <= y + dy < h) or px[x + dx, y + dy][3] == 0
                             for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)))
-    tinted = lambda c: c[2] >= c[1] - 4 and c[0] > c[1] + 15
+    tinted = lambda c: (c[2] >= c[1] - 4 and c[0] > c[1] + 15) or (c[1] > c[0] + 25 and c[2] > c[0] + 25)  # magenta or cyan
     pink = lambda c: c[2] > c[1] + 12 and c[0] > c[1] + 30
     edges = [(x, y) for y in range(min(h, 56)) for x in range(w) if px[x, y][3] and edge(x, y)]
     clean = [px[x, y][:3] for x, y in edges if not tinted(px[x, y])]

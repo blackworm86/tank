@@ -158,12 +158,12 @@ su grigio chiaro, che si allega già riempito (Gemini modifica i riquadri invece
 | D · Capelli | 10 tagli × 3 crani = 30 ritratti, castano medio | ritratto intero | 8 |
 | E · Barbe | 6 barbe (piena, basette con barba corta, lunga, baffi, incolta, pizzetto), ciascuna sugli 8 visi del manichino medio con la bocca di ogni espressione segnata; castano medio | solo viso | 6 |
 | F · Viso | occhiali e coperture (5), cicatrici, tatuaggi, benda, fuliggine (7), ferite G1-G4 (4) = 16 visi, sul viso medio | solo viso | 2 |
-| **Totale** | | | **51** |
+| **Totale** | | | **51** (+ 2 per rifare le teste strette = 53 passi) |
 
 C, D, E ed F non dipendono da B, ma nello Studio stanno in quest'ordine fisso. Nei fogli di copricapi e capelli i
 riquadri in più restano manichini.
 
-**Nello Studio** la vista «Ritratti · procedura» mostra un passo alla volta, «Passo 1 di 51»: la fase, un titolo in
+**Nello Studio** la vista «Ritratti · procedura» mostra un passo alla volta, «Passo 1 di 53»: la fase, un titolo in
 parole semplici, il prompt da copiare, le immagini da allegare con «Scarica», un riquadro per il risultato, «Fatto,
 avanti». A fine fase dice di scrivere «caricate» a Claude; un passo che aspetta Claude (le espressioni vogliono le
 teste pulite) lo dice da solo. Claude taglia i risultati con `fogli.py taglia <foglio> <immagine>`, prepara i fogli
@@ -180,12 +180,13 @@ il riquadro 1). L'adattamento ai tre crani si fa come per i pezzi del viso.
 
 ## 10. Da decidere
 
-- **Il cranio stretto** (controllo delle teste rasate, 16 dicembre): le 8 teste del cranio stretto sono larghe 30
-  pixel alla riga 20, il manichino stretto 24; erano così già nella prima versione. Coincidono quasi col cranio largo
-  (32): i pezzi del cranio stretto non le coprirebbero. Le teste del cranio medio hanno i lati del manichino e la cima
-  1-2 righe più bassa (i pezzi la coprono); quelle del cranio largo coincidono. Due vie: le teste strette usano i pezzi
-  del cranio largo e copricapi e capelli si fanno su due crani (fasi C e D da 13 a 8 immagini), oppure si rifanno i 2
-  fogli delle teste strette più strette. Riguarda solo le fasi C e D.
+- **Il cranio stretto: deciso** (il direttore, 16 dicembre: «Rifalle strette»). Le 8 teste del cranio stretto erano
+  larghe 30 pixel alla riga 20 contro i 24 del manichino. Si rifanno con due passi «Teste strette» (r06a, r06b,
+  template `rstretti4`): si allega il foglio rasato come riferimento delle persone e un foglio guida
+  (`fogli.narrow_guide`) con ogni testa già tagliata alla sagoma stretta e una fascia azzurra larga 4 pixel dove la
+  testa non deve stare; Gemini rifinisce la testa dentro il taglio e la fascia diventa magenta (lo strumento tratta
+  l'azzurro come sfondo). Le espressioni delle 8 teste strette, F01 compresa (da rifare sulla testa nuova), aspettano
+  in fondo alla fase B (ord 301-308); le altre 16 restano davanti. Copricapi e capelli restano su tre crani.
 
 - Quanto spesso esce ogni pezzo e se il copricapo dipende dal ruolo o dalla fazione.
 - Il simbolo del caduto e la scheda che sparisce dopo qualche secondo (R3), non ancora nel gioco.
