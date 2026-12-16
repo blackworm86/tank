@@ -2,175 +2,153 @@
 
 Copia di consultazione: i prompt si usano dallo **Studio asset**, vista «Ritratti · procedura», un passo alla volta. Fonte: `tools/ritratti/scrivi_prompt.py`; fogli da allegare in `riferimento/foglio-*.png` (`tools/ritratti/fogli.py`). Progetto: [../ritratti.md](../ritratti.md).
 
-| Codice | Sesso | Età | Corporatura e cranio | Origine | Fisionomia | Barba |
-|---|---|---|---|---|---|---|
-| F01 | donna | giovane, 20 | magra, stretto | Nord Europa | viso lungo e stretto, fronte alta, naso dritto e sottile, labbra piccole, lentiggini |  |
-| F02 | donna | adulta, 35 | media, medio | Africa occidentale | viso tondo, zigomi forti, naso largo, labbra piene |  |
-| F03 | donna | anziana, 60 | robusta, largo | Mediterraneo | viso largo e squadrato, doppio mento, naso aquilino, palpebre pesanti, rughe profonde |  |
-| F04 | donna | giovane, 19 | media, medio | Asia orientale | viso a cuore, radice del naso bassa, occhi a palpebra singola, bocca piccola, guance tonde |  |
-| F05 | donna | adulta, 32 | magra, stretto | Asia meridionale | viso ovale, grandi occhi a mandorla, naso lungo con gobba, sopracciglia folte, guance scavate |  |
-| F06 | donna | adulta, 40 | robusta, largo | Ande (indigena) | viso largo e piatto, zigomi larghi, occhi stretti, naso dritto e largo, collo corto |  |
-| F07 | donna | anziana, 58 | magra, stretto | Corno d'Africa | viso lungo e stretto, zigomi alti, naso sottile, occhi infossati, rughe, viso scavato |  |
-| F08 | donna | giovane, 24 | robusta, largo | Europa orientale | viso tondo, naso piccolo all'insù, occhi chiari distanti, guance piene |  |
-| F09 | donna | adulta, 38 | media, medio | Nord Africa / Medio Oriente | mascella angolosa, naso aquilino forte, sopracciglia arcuate e folte, occhi scuri |  |
-| F10 | donna | anziana, 62 | media, medio | Sud-est asiatico | viso largo, naso basso, occhi tondi, labbra piene, mascella squadrata, rughe |  |
-| F11 | donna | anziana, 65 | robusta, largo | Nord Europa | viso largo, guance cadenti, labbra piccole, occhi piccoli, naso prominente |  |
-| F12 | donna | giovane, 22 | magra, stretto | africana ed europea | viso ovale, lentiggini, naso largo, occhi castano chiaro, collo lungo |  |
-| M01 | uomo | giovane, 21 | magro, stretto | Sud Italia | viso stretto, naso lungo, occhi scuri, pomo d'Adamo evidente |  |
-| M02 | uomo | adulto, 36 | robusto, largo | Africa centrale | viso molto tondo, naso largo e piatto, labbra piene, collo grosso, orecchie piccole |  |
-| M03 | uomo | anziano, 60 | medio, medio | Nord Europa | mascella squadrata, naso rotto e storto, sopracciglia cespugliose, rughe sulla fronte, guance cadenti | sì |
-| M04 | uomo | adulto, 33 | magro, stretto | Asia orientale | viso lungo e angoloso, zigomi alti, occhi stretti a palpebra singola, labbra sottili, mento a punta |  |
-| M05 | uomo | giovane, 18 | medio, medio | Asia meridionale | viso tondo da ragazzo, grandi occhi scuri, mascella morbida, naso dritto |  |
-| M06 | uomo | adulto, 40 | robusto, largo | Polinesia | viso largo, naso largo, arcata sopraccigliare forte, labbra piene, collo grosso | sì |
-| M07 | uomo | anziano, 63 | magro, stretto | Medio Oriente | viso lungo e scavato, grande naso adunco, occhi infossati, orecchie grandi | sì |
-| M08 | uomo | adulto, 34 | medio, medio | America Latina | viso ovale, bocca larga, mento forte con fossetta, naso medio | sì |
-| M09 | uomo | giovane, 23 | robusto, largo | Europa orientale | viso largo e squadrato, occhi piccoli, naso largo e piatto, fronte bassa, collo grosso | sì |
-| M10 | uomo | giovane, 20 | medio, medio | Africa occidentale | viso angoloso, zigomi forti, naso largo, fronte alta | sì |
-| M11 | uomo | anziano, 61 | robusto, largo | Asia orientale | viso largo e tondo, palpebre gonfie, naso piatto, guance cadenti |  |
-| M12 | uomo | anziano, 57 | magro, stretto | Asia centrale | zigomi larghi e piatti, occhi stretti, naso piccolo, mascella angolosa, pelle segnata |  |
+Le teste sono tutte rasate e senza barba: capelli (fase D) e barbe (fase E) si aggiungono sopra.
 
-## Passo 1 · Fase A · Teste (1 di 6): donna giovane, Nord Europa (già fatta); uomo giovane, Sud Italia; donna adulta, Asia meridionale; uomo adulto, Asia orientale
+| Codice | Sesso | Età | Corporatura e cranio | Origine | Fisionomia |
+|---|---|---|---|---|---|
+| F01 | donna | giovane, 20 | magra, stretto | Nord Europa | viso lungo e stretto, fronte alta, naso dritto e sottile, labbra piccole, lentiggini |
+| F02 | donna | adulta, 35 | media, medio | Africa occidentale | viso tondo, zigomi forti, naso largo, labbra piene |
+| F03 | donna | anziana, 60 | robusta, largo | Mediterraneo | viso largo e squadrato, doppio mento, naso aquilino, palpebre pesanti, rughe profonde |
+| F04 | donna | giovane, 19 | media, medio | Asia orientale | viso a cuore, radice del naso bassa, occhi a palpebra singola, bocca piccola, guance tonde |
+| F05 | donna | adulta, 32 | magra, stretto | Asia meridionale | viso ovale, grandi occhi a mandorla, naso lungo con gobba, sopracciglia folte, guance scavate |
+| F06 | donna | adulta, 40 | robusta, largo | Ande (indigena) | viso largo e piatto, zigomi larghi, occhi stretti, naso dritto e largo, collo corto |
+| F07 | donna | anziana, 58 | magra, stretto | Corno d'Africa | viso lungo e stretto, zigomi alti, naso sottile, occhi infossati, rughe, viso scavato |
+| F08 | donna | giovane, 24 | robusta, largo | Europa orientale | viso tondo, naso piccolo all'insù, occhi chiari distanti, guance piene |
+| F09 | donna | adulta, 38 | media, medio | Nord Africa / Medio Oriente | mascella angolosa, naso aquilino forte, sopracciglia arcuate e folte, occhi scuri |
+| F10 | donna | anziana, 62 | media, medio | Sud-est asiatico | viso largo, naso basso, occhi tondi, labbra piene, mascella squadrata, rughe |
+| F11 | donna | anziana, 65 | robusta, largo | Nord Europa | viso largo, guance cadenti, labbra piccole, occhi piccoli, naso prominente |
+| F12 | donna | giovane, 22 | magra, stretto | africana ed europea | viso ovale, lentiggini, naso largo, occhi castano chiaro, collo lungo |
+| M01 | uomo | giovane, 21 | magro, stretto | Sud Italia | viso stretto, naso lungo, occhi scuri, pomo d'Adamo evidente |
+| M02 | uomo | adulto, 36 | robusto, largo | Africa centrale | viso molto tondo, naso largo e piatto, labbra piene, collo grosso, orecchie piccole |
+| M03 | uomo | anziano, 60 | medio, medio | Nord Europa | mascella squadrata, naso rotto e storto, sopracciglia cespugliose, rughe sulla fronte, guance cadenti |
+| M04 | uomo | adulto, 33 | magro, stretto | Asia orientale | viso lungo e angoloso, zigomi alti, occhi stretti a palpebra singola, labbra sottili, mento a punta |
+| M05 | uomo | giovane, 18 | medio, medio | Asia meridionale | viso tondo da ragazzo, grandi occhi scuri, mascella morbida, naso dritto |
+| M06 | uomo | adulto, 40 | robusto, largo | Polinesia | viso largo, naso largo, arcata sopraccigliare forte, labbra piene, collo grosso |
+| M07 | uomo | anziano, 63 | magro, stretto | Medio Oriente | viso lungo e scavato, grande naso adunco, occhi infossati, orecchie grandi |
+| M08 | uomo | adulto, 34 | medio, medio | America Latina | viso ovale, bocca larga, mento forte con fossetta, naso medio |
+| M09 | uomo | giovane, 23 | robusto, largo | Europa orientale | viso largo e squadrato, occhi piccoli, naso largo e piatto, fronte bassa, collo grosso |
+| M10 | uomo | giovane, 20 | medio, medio | Africa occidentale | viso angoloso, zigomi forti, naso largo, fronte alta |
+| M11 | uomo | anziano, 61 | robusto, largo | Asia orientale | viso largo e tondo, palpebre gonfie, naso piatto, guance cadenti |
+| M12 | uomo | anziano, 57 | magro, stretto | Asia centrale | zigomi larghi e piatti, occhi stretti, naso piccolo, mascella angolosa, pelle segnata |
 
-Allegati: stile.png, foglio-teste-stretto-1.png.
+## Passo 1 · Fase A · Teste rasate (1 di 6): donna giovane, Nord Europa; uomo giovane, Sud Italia; donna adulta, Asia meridionale; uomo adulto, Asia orientale
+
+Allegati: foglio-teste-stretto-1-v1.png.
 
 ```text
-Create new pixel-art portraits of soldiers in one sheet, using the two attached images.
+Edit the attached image. It is a sheet of 4 pixel-art portraits of soldiers in 2 rows of 2, each framed in black on a light grey background, numbered left to right: top row 1, 2; bottom row 3, 4. Each portrait is 40 x 71 pixels drawn as 8 x 8 blocks, on flat magenta.
 
-Image 1 is the STYLE reference only: copy its pixel-art style, its colour palette, its shading, its dark outlines and its lighting. Do NOT copy its face or its helmet.
+Shave every head completely bald: remove all the hair from the top of the skull, the temples, the sides and the nape, and paint the whole skull in bare skin of the same colour as the forehead, with the same light from the upper left, the same shading and the same dark outline. The outline of the skull keeps exactly its present shape and size: do not make the head smaller, taller or narrower. No shadow of stubble on the skull. Keep the eyebrows.
 
-Image 2 is the sheet to fill: 4 cells in 2 rows of 2, each framed in black on a light grey background, numbered left to right: top row 1, 2; bottom row 3, 4. Each cell holds a grey mannequin on magenta, 40 x 71 pixels drawn as 8 x 8 blocks. Replace each mannequin with the person listed for its cell, exactly where the mannequin is: the eyes on its two dark eye marks, the tip of the nose on the nose mark, the mouth on the mouth mark, and the chin, the neck and the shoulders at the same height. The top of the skull, the temples and the ears must have exactly the mannequin's outline and width. Below the cheekbones the jaw, the cheeks, the chin and the neck follow each person's description and may differ from the mannequin. Do not draw the mannequins, their marks or any guide lines in the result.
+Every face must be clean-shaven: no beard, no moustache, no stubble. Cell by cell:
+Cell 1: shave the head bald; the face is already clean-shaven.
+Cell 2: shave the head bald; the face is already clean-shaven.
+Cell 3: shave the head bald; the face is already clean-shaven.
+Cell 4: shave the head bald; the face is already clean-shaven.
 
-The people, all clearly different individuals:
-Cell 1: this person is already drawn: leave the cell exactly as it is.
-Cell 2: a 21-year-old Southern Italian man, thin build: narrow face, long straight nose, dark eyes, thick eyebrows, prominent Adam's apple, olive skin, thin neck, narrow shoulders. Clean-shaven. He must read clearly as a man: a heavier brow, a stronger jaw and chin, thicker eyebrows, a visible Adam's apple.
-Cell 3: a 32-year-old South Asian woman, thin build: oval face, large almond-shaped dark eyes, long nose with a slight bump, thick dark eyebrows, hollow cheeks, medium brown skin, long thin neck. She must read clearly as a woman even with a shaved head and later under a helmet: softer and finer features than a man of her age, fuller lips, thinner arched eyebrows, visible eyelashes, a smaller nose, a smooth rounded forehead, a slender neck with no Adam's apple, narrower shoulders.
-Cell 4: a 33-year-old East Asian man, thin build: long angular face, high cheekbones, narrow monolid eyes, thin lips, pointed chin, light skin, thin neck. Clean-shaven. He must read clearly as a man: a heavier brow, a stronger jaw and chin, thicker eyebrows, a visible Adam's apple.
+Keep everything else exactly as it is: the same people and identities, the eyes, the eyebrows, the nose, the mouth, the ears, the wrinkles, the skin colours, the neck, the shirt, the lighting, the position and the size of every portrait. Keep the sheet itself unchanged: the same 4 cells in the same places and sizes, the black frames, the light grey background and the flat magenta #FF00FF inside the cells. No numbers, labels, text or watermark.
 
-Same for all: front view, looking straight at the viewer, neutral expression, mouth closed, eyes open. Hair buzzed very short (2-3 mm), so the shape of the skull is visible. Men are clean-shaven unless their description gives them a beard or a moustache, drawn in its natural colour. No glasses, no hat, no helmet, no jewellery, no scars, no tattoos, no make-up. Plain olive-drab military shirt with an open collar, like image 1. Light from the upper left. Strong contrast like image 1: a dark brown outline around the head, the ears, the jaw and the neck, deep shadows under the eyebrows, under the nose, under the lower lip and under the chin, dark well-defined eyebrows and eyes.
-
-Keep the sheet itself unchanged: the same 4 cells in the same places and sizes, the black frames, the light grey background, and one flat magenta #FF00FF everywhere inside the cells outside the figures. No numbers, labels, text or watermark.
-
-Style rules: true pixel art, every pixel a perfectly square 8 x 8 block aligned to the grid of the cells, hard edges, no anti-aliasing, no blur, no smooth gradients, no noise, at most 32 colours. Vertical 9:16 image, the same size as image 2.
+Style rules: true pixel art on the same grid, every pixel a perfectly square 8 x 8 block aligned to the grid, hard edges, no anti-aliasing, no blur, no smooth gradients, no noise, the same palette as the attached image. Vertical 9:16 image, the same size as the attached one.
 ```
 
-## Passo 2 · Fase A · Teste (2 di 6): donna anziana, Corno d'Africa; uomo anziano, Medio Oriente; donna giovane, africana ed europea; uomo anziano, Asia centrale
+## Passo 2 · Fase A · Teste rasate (2 di 6): donna anziana, Corno d'Africa; uomo anziano, Medio Oriente; donna giovane, africana ed europea; uomo anziano, Asia centrale
 
-Allegati: stile.png, foglio-teste-stretto-2.png.
+Allegati: foglio-teste-stretto-2-v1.png.
 
 ```text
-Create new pixel-art portraits of soldiers in one sheet, using the two attached images.
+Edit the attached image. It is a sheet of 4 pixel-art portraits of soldiers in 2 rows of 2, each framed in black on a light grey background, numbered left to right: top row 1, 2; bottom row 3, 4. Each portrait is 40 x 71 pixels drawn as 8 x 8 blocks, on flat magenta.
 
-Image 1 is the STYLE reference only: copy its pixel-art style, its colour palette, its shading, its dark outlines and its lighting. Do NOT copy its face or its helmet.
+Shave every head completely bald: remove all the hair from the top of the skull, the temples, the sides and the nape, and paint the whole skull in bare skin of the same colour as the forehead, with the same light from the upper left, the same shading and the same dark outline. The outline of the skull keeps exactly its present shape and size: do not make the head smaller, taller or narrower. No shadow of stubble on the skull. Keep the eyebrows.
 
-Image 2 is the sheet to fill: 4 cells in 2 rows of 2, each framed in black on a light grey background, numbered left to right: top row 1, 2; bottom row 3, 4. Each cell holds a grey mannequin on magenta, 40 x 71 pixels drawn as 8 x 8 blocks. Replace each mannequin with the person listed for its cell, exactly where the mannequin is: the eyes on its two dark eye marks, the tip of the nose on the nose mark, the mouth on the mouth mark, and the chin, the neck and the shoulders at the same height. The top of the skull, the temples and the ears must have exactly the mannequin's outline and width. Below the cheekbones the jaw, the cheeks, the chin and the neck follow each person's description and may differ from the mannequin. Do not draw the mannequins, their marks or any guide lines in the result.
+Every face must be clean-shaven: no beard, no moustache, no stubble. Cell by cell:
+Cell 1: shave the head bald; the face is already clean-shaven.
+Cell 2: shave the head bald; remove all his facial hair (now a long full beard and moustache, black streaked with grey, reaching the collar) and draw the upper lip, the mouth, the chin, the cheeks and the jaw in clean skin, keeping the same person.
+Cell 3: shave the head bald; the face is already clean-shaven.
+Cell 4: shave the head bald; the face is already clean-shaven.
 
-The people, all clearly different individuals:
-Cell 1: a 58-year-old Somali woman, thin build: long narrow face, high sharp cheekbones, narrow thin nose, deep-set eyes, wrinkles around the eyes and mouth, gaunt cheeks, dark brown skin, long thin neck. She must read clearly as a woman even with a shaved head and later under a helmet: softer and finer features than a man of her age, fuller lips, thinner arched eyebrows, visible eyelashes, a smaller nose, a smooth rounded forehead, a slender neck with no Adam's apple, narrower shoulders.
-Cell 2: a 63-year-old Middle Eastern man, thin build: gaunt long face, large hooked nose, hollow cheeks, deep-set dark eyes, large ears, deep wrinkles, light brown skin, thin neck. He has a long full beard and moustache, black streaked with grey, reaching the collar. He must read clearly as a man: a heavier brow, a stronger jaw and chin, thicker eyebrows, a visible Adam's apple.
-Cell 3: a 22-year-old woman of mixed African and European descent, thin build: oval face, freckles, broad nose, light brown eyes, full lips, light brown skin, long thin neck. She must read clearly as a woman even with a shaved head and later under a helmet: softer and finer features than a man of her age, fuller lips, thinner arched eyebrows, visible eyelashes, a smaller nose, a smooth rounded forehead, a slender neck with no Adam's apple, narrower shoulders.
-Cell 4: a 57-year-old Central Asian (Kazakh) man, thin build: wide flat cheekbones, narrow dark eyes, small nose, angular jaw, weathered tan skin with wrinkles, thin neck. Clean-shaven. He must read clearly as a man: a heavier brow, a stronger jaw and chin, thicker eyebrows, a visible Adam's apple.
+Keep everything else exactly as it is: the same people and identities, the eyes, the eyebrows, the nose, the mouth, the ears, the wrinkles, the skin colours, the neck, the shirt, the lighting, the position and the size of every portrait. Keep the sheet itself unchanged: the same 4 cells in the same places and sizes, the black frames, the light grey background and the flat magenta #FF00FF inside the cells. No numbers, labels, text or watermark.
 
-Same for all: front view, looking straight at the viewer, neutral expression, mouth closed, eyes open. Hair buzzed very short (2-3 mm), so the shape of the skull is visible. Men are clean-shaven unless their description gives them a beard or a moustache, drawn in its natural colour. No glasses, no hat, no helmet, no jewellery, no scars, no tattoos, no make-up. Plain olive-drab military shirt with an open collar, like image 1. Light from the upper left. Strong contrast like image 1: a dark brown outline around the head, the ears, the jaw and the neck, deep shadows under the eyebrows, under the nose, under the lower lip and under the chin, dark well-defined eyebrows and eyes.
-
-Keep the sheet itself unchanged: the same 4 cells in the same places and sizes, the black frames, the light grey background, and one flat magenta #FF00FF everywhere inside the cells outside the figures. No numbers, labels, text or watermark.
-
-Style rules: true pixel art, every pixel a perfectly square 8 x 8 block aligned to the grid of the cells, hard edges, no anti-aliasing, no blur, no smooth gradients, no noise, at most 32 colours. Vertical 9:16 image, the same size as image 2.
+Style rules: true pixel art on the same grid, every pixel a perfectly square 8 x 8 block aligned to the grid, hard edges, no anti-aliasing, no blur, no smooth gradients, no noise, the same palette as the attached image. Vertical 9:16 image, the same size as the attached one.
 ```
 
-## Passo 3 · Fase A · Teste (3 di 6): donna adulta, Africa occidentale; uomo anziano, Nord Europa; donna giovane, Asia orientale; uomo giovane, Asia meridionale
+## Passo 3 · Fase A · Teste rasate (3 di 6): donna adulta, Africa occidentale; uomo anziano, Nord Europa; donna giovane, Asia orientale; uomo giovane, Asia meridionale
 
-Allegati: stile.png, foglio-teste-medio-1.png.
+Allegati: foglio-teste-medio-1-v1.png.
 
 ```text
-Create new pixel-art portraits of soldiers in one sheet, using the two attached images.
+Edit the attached image. It is a sheet of 4 pixel-art portraits of soldiers in 2 rows of 2, each framed in black on a light grey background, numbered left to right: top row 1, 2; bottom row 3, 4. Each portrait is 40 x 71 pixels drawn as 8 x 8 blocks, on flat magenta.
 
-Image 1 is the STYLE reference only: copy its pixel-art style, its colour palette, its shading, its dark outlines and its lighting. Do NOT copy its face or its helmet.
+Shave every head completely bald: remove all the hair from the top of the skull, the temples, the sides and the nape, and paint the whole skull in bare skin of the same colour as the forehead, with the same light from the upper left, the same shading and the same dark outline. The outline of the skull keeps exactly its present shape and size: do not make the head smaller, taller or narrower. No shadow of stubble on the skull. Keep the eyebrows.
 
-Image 2 is the sheet to fill: 4 cells in 2 rows of 2, each framed in black on a light grey background, numbered left to right: top row 1, 2; bottom row 3, 4. Each cell holds a grey mannequin on magenta, 40 x 71 pixels drawn as 8 x 8 blocks. Replace each mannequin with the person listed for its cell, exactly where the mannequin is: the eyes on its two dark eye marks, the tip of the nose on the nose mark, the mouth on the mouth mark, and the chin, the neck and the shoulders at the same height. The top of the skull, the temples and the ears must have exactly the mannequin's outline and width. Below the cheekbones the jaw, the cheeks, the chin and the neck follow each person's description and may differ from the mannequin. Do not draw the mannequins, their marks or any guide lines in the result.
+Every face must be clean-shaven: no beard, no moustache, no stubble. Cell by cell:
+Cell 1: shave the head bald; the face is already clean-shaven.
+Cell 2: shave the head bald; remove all his facial hair (now a full grey beard, short and thick, with a moustache) and draw the upper lip, the mouth, the chin, the cheeks and the jaw in clean skin, keeping the same person.
+Cell 3: shave the head bald; the face is already clean-shaven.
+Cell 4: shave the head bald; the face is already clean-shaven.
 
-The people, all clearly different individuals:
-Cell 1: a 35-year-old West African woman, average build: round face, strong high cheekbones, broad nose, full lips, dark brown eyes, dark brown skin, medium neck. She must read clearly as a woman even with a shaved head and later under a helmet: softer and finer features than a man of her age, fuller lips, thinner arched eyebrows, visible eyelashes, a smaller nose, a smooth rounded forehead, a slender neck with no Adam's apple, narrower shoulders.
-Cell 2: a 60-year-old Northern European man, average build: square jaw, broken crooked nose, bushy eyebrows, deep forehead wrinkles, sagging cheeks, small pale eyes, fair weathered skin. He has a full grey beard, short and thick, with a moustache. He must read clearly as a man: a heavier brow, a stronger jaw and chin, thicker eyebrows, a visible Adam's apple.
-Cell 3: a 19-year-old East Asian woman, average build: heart-shaped face, low flat nose bridge, monolid dark eyes, small mouth, round soft cheeks, pointed chin, light skin. She must read clearly as a woman even with a shaved head and later under a helmet: softer and finer features than a man of her age, fuller lips, thinner arched eyebrows, visible eyelashes, a smaller nose, a smooth rounded forehead, a slender neck with no Adam's apple, narrower shoulders.
-Cell 4: an 18-year-old South Asian man, average build: round boyish face, large dark eyes, soft jaw, straight nose, medium brown skin, medium neck. Clean-shaven. He must read clearly as a man: a heavier brow, a stronger jaw and chin, thicker eyebrows, a visible Adam's apple.
+Keep everything else exactly as it is: the same people and identities, the eyes, the eyebrows, the nose, the mouth, the ears, the wrinkles, the skin colours, the neck, the shirt, the lighting, the position and the size of every portrait. Keep the sheet itself unchanged: the same 4 cells in the same places and sizes, the black frames, the light grey background and the flat magenta #FF00FF inside the cells. No numbers, labels, text or watermark.
 
-Same for all: front view, looking straight at the viewer, neutral expression, mouth closed, eyes open. Hair buzzed very short (2-3 mm), so the shape of the skull is visible. Men are clean-shaven unless their description gives them a beard or a moustache, drawn in its natural colour. No glasses, no hat, no helmet, no jewellery, no scars, no tattoos, no make-up. Plain olive-drab military shirt with an open collar, like image 1. Light from the upper left. Strong contrast like image 1: a dark brown outline around the head, the ears, the jaw and the neck, deep shadows under the eyebrows, under the nose, under the lower lip and under the chin, dark well-defined eyebrows and eyes.
-
-Keep the sheet itself unchanged: the same 4 cells in the same places and sizes, the black frames, the light grey background, and one flat magenta #FF00FF everywhere inside the cells outside the figures. No numbers, labels, text or watermark.
-
-Style rules: true pixel art, every pixel a perfectly square 8 x 8 block aligned to the grid of the cells, hard edges, no anti-aliasing, no blur, no smooth gradients, no noise, at most 32 colours. Vertical 9:16 image, the same size as image 2.
+Style rules: true pixel art on the same grid, every pixel a perfectly square 8 x 8 block aligned to the grid, hard edges, no anti-aliasing, no blur, no smooth gradients, no noise, the same palette as the attached image. Vertical 9:16 image, the same size as the attached one.
 ```
 
-## Passo 4 · Fase A · Teste (4 di 6): donna adulta, Nord Africa / Medio Oriente; uomo adulto, America Latina; donna anziana, Sud-est asiatico; uomo giovane, Africa occidentale
+## Passo 4 · Fase A · Teste rasate (4 di 6): donna adulta, Nord Africa / Medio Oriente; uomo adulto, America Latina; donna anziana, Sud-est asiatico; uomo giovane, Africa occidentale
 
-Allegati: stile.png, foglio-teste-medio-2.png.
+Allegati: foglio-teste-medio-2-v1.png.
 
 ```text
-Create new pixel-art portraits of soldiers in one sheet, using the two attached images.
+Edit the attached image. It is a sheet of 4 pixel-art portraits of soldiers in 2 rows of 2, each framed in black on a light grey background, numbered left to right: top row 1, 2; bottom row 3, 4. Each portrait is 40 x 71 pixels drawn as 8 x 8 blocks, on flat magenta.
 
-Image 1 is the STYLE reference only: copy its pixel-art style, its colour palette, its shading, its dark outlines and its lighting. Do NOT copy its face or its helmet.
+Shave every head completely bald: remove all the hair from the top of the skull, the temples, the sides and the nape, and paint the whole skull in bare skin of the same colour as the forehead, with the same light from the upper left, the same shading and the same dark outline. The outline of the skull keeps exactly its present shape and size: do not make the head smaller, taller or narrower. No shadow of stubble on the skull. Keep the eyebrows.
 
-Image 2 is the sheet to fill: 4 cells in 2 rows of 2, each framed in black on a light grey background, numbered left to right: top row 1, 2; bottom row 3, 4. Each cell holds a grey mannequin on magenta, 40 x 71 pixels drawn as 8 x 8 blocks. Replace each mannequin with the person listed for its cell, exactly where the mannequin is: the eyes on its two dark eye marks, the tip of the nose on the nose mark, the mouth on the mouth mark, and the chin, the neck and the shoulders at the same height. The top of the skull, the temples and the ears must have exactly the mannequin's outline and width. Below the cheekbones the jaw, the cheeks, the chin and the neck follow each person's description and may differ from the mannequin. Do not draw the mannequins, their marks or any guide lines in the result.
+Every face must be clean-shaven: no beard, no moustache, no stubble. Cell by cell:
+Cell 1: shave the head bald; the face is already clean-shaven.
+Cell 2: shave the head bald; remove all his facial hair (now a thick black moustache, no beard) and draw the upper lip, the mouth, the chin, the cheeks and the jaw in clean skin, keeping the same person.
+Cell 3: shave the head bald; the face is already clean-shaven.
+Cell 4: shave the head bald; remove all his facial hair (now a neat black goatee: a moustache joined to a small beard on the chin) and draw the upper lip, the mouth, the chin, the cheeks and the jaw in clean skin, keeping the same person.
 
-The people, all clearly different individuals:
-Cell 1: a 38-year-old North African woman, average build: angular jaw, strong aquiline nose, thick arched eyebrows, dark eyes, defined lips, light brown skin, medium neck. She must read clearly as a woman even with a shaved head and later under a helmet: softer and finer features than a man of her age, fuller lips, thinner arched eyebrows, visible eyelashes, a smaller nose, a smooth rounded forehead, a slender neck with no Adam's apple, narrower shoulders.
-Cell 2: a 34-year-old Latin American mestizo man, average build: oval face, wide mouth, strong chin with a cleft, medium nose, dark brown eyes, tan skin, medium neck. He has a thick black moustache, no beard. He must read clearly as a man: a heavier brow, a stronger jaw and chin, thicker eyebrows, a visible Adam's apple.
-Cell 3: a 62-year-old Southeast Asian woman, average build: wide face, low flat nose, round dark eyes with wrinkles at the corners, full lips, square jaw, sagging skin under the chin, tan skin. She must read clearly as a woman even with a shaved head and later under a helmet: softer and finer features than a man of her age, fuller lips, thinner arched eyebrows, visible eyelashes, a smaller nose, a smooth rounded forehead, a slender neck with no Adam's apple, narrower shoulders.
-Cell 4: a 20-year-old West African man, average build: angular face, strong cheekbones, broad nose, high forehead, full lips, dark brown skin, medium neck. He has a neat black goatee: a moustache joined to a small beard on the chin. He must read clearly as a man: a heavier brow, a stronger jaw and chin, thicker eyebrows, a visible Adam's apple.
+Keep everything else exactly as it is: the same people and identities, the eyes, the eyebrows, the nose, the mouth, the ears, the wrinkles, the skin colours, the neck, the shirt, the lighting, the position and the size of every portrait. Keep the sheet itself unchanged: the same 4 cells in the same places and sizes, the black frames, the light grey background and the flat magenta #FF00FF inside the cells. No numbers, labels, text or watermark.
 
-Same for all: front view, looking straight at the viewer, neutral expression, mouth closed, eyes open. Hair buzzed very short (2-3 mm), so the shape of the skull is visible. Men are clean-shaven unless their description gives them a beard or a moustache, drawn in its natural colour. No glasses, no hat, no helmet, no jewellery, no scars, no tattoos, no make-up. Plain olive-drab military shirt with an open collar, like image 1. Light from the upper left. Strong contrast like image 1: a dark brown outline around the head, the ears, the jaw and the neck, deep shadows under the eyebrows, under the nose, under the lower lip and under the chin, dark well-defined eyebrows and eyes.
-
-Keep the sheet itself unchanged: the same 4 cells in the same places and sizes, the black frames, the light grey background, and one flat magenta #FF00FF everywhere inside the cells outside the figures. No numbers, labels, text or watermark.
-
-Style rules: true pixel art, every pixel a perfectly square 8 x 8 block aligned to the grid of the cells, hard edges, no anti-aliasing, no blur, no smooth gradients, no noise, at most 32 colours. Vertical 9:16 image, the same size as image 2.
+Style rules: true pixel art on the same grid, every pixel a perfectly square 8 x 8 block aligned to the grid, hard edges, no anti-aliasing, no blur, no smooth gradients, no noise, the same palette as the attached image. Vertical 9:16 image, the same size as the attached one.
 ```
 
-## Passo 5 · Fase A · Teste (5 di 6): donna anziana, Mediterraneo; uomo adulto, Africa centrale; donna adulta, Ande (indigena); uomo adulto, Polinesia
+## Passo 5 · Fase A · Teste rasate (5 di 6): donna anziana, Mediterraneo; uomo adulto, Africa centrale; donna adulta, Ande (indigena); uomo adulto, Polinesia
 
-Allegati: stile.png, foglio-teste-largo-1.png.
+Allegati: foglio-teste-largo-1-v1.png.
 
 ```text
-Create new pixel-art portraits of soldiers in one sheet, using the two attached images.
+Edit the attached image. It is a sheet of 4 pixel-art portraits of soldiers in 2 rows of 2, each framed in black on a light grey background, numbered left to right: top row 1, 2; bottom row 3, 4. Each portrait is 40 x 71 pixels drawn as 8 x 8 blocks, on flat magenta.
 
-Image 1 is the STYLE reference only: copy its pixel-art style, its colour palette, its shading, its dark outlines and its lighting. Do NOT copy its face or its helmet.
+Shave every head completely bald: remove all the hair from the top of the skull, the temples, the sides and the nape, and paint the whole skull in bare skin of the same colour as the forehead, with the same light from the upper left, the same shading and the same dark outline. The outline of the skull keeps exactly its present shape and size: do not make the head smaller, taller or narrower. No shadow of stubble on the skull. Keep the eyebrows.
 
-Image 2 is the sheet to fill: 4 cells in 2 rows of 2, each framed in black on a light grey background, numbered left to right: top row 1, 2; bottom row 3, 4. Each cell holds a grey mannequin on magenta, 40 x 71 pixels drawn as 8 x 8 blocks. Replace each mannequin with the person listed for its cell, exactly where the mannequin is: the eyes on its two dark eye marks, the tip of the nose on the nose mark, the mouth on the mouth mark, and the chin, the neck and the shoulders at the same height. The top of the skull, the temples and the ears must have exactly the mannequin's outline and width. Below the cheekbones the jaw, the cheeks, the chin and the neck follow each person's description and may differ from the mannequin. Do not draw the mannequins, their marks or any guide lines in the result.
+Every face must be clean-shaven: no beard, no moustache, no stubble. Cell by cell:
+Cell 1: shave the head bald; the face is already clean-shaven.
+Cell 2: shave the head bald; the face is already clean-shaven.
+Cell 3: shave the head bald; the face is already clean-shaven.
+Cell 4: shave the head bald; remove all his facial hair (now long thick sideburns joined to a short black beard along the jaw) and draw the upper lip, the mouth, the chin, the cheeks and the jaw in clean skin, keeping the same person.
 
-The people, all clearly different individuals:
-Cell 1: a 60-year-old Mediterranean woman, heavy build: wide square face, double chin, hooked aquiline nose, heavy eyelids, deep lines from nose to mouth, wrinkles on the forehead, olive skin, thick short neck, broad shoulders. She must read clearly as a woman even with a shaved head and later under a helmet: softer and finer features than a man of her age, fuller lips, thinner arched eyebrows, visible eyelashes, a smaller nose, a smooth rounded forehead, a slender neck with no Adam's apple, narrower shoulders.
-Cell 2: a 36-year-old Central African man, heavy build: very round face, broad flat nose, full lips, small ears, very dark brown skin, thick neck, broad heavy shoulders. Clean-shaven. He must read clearly as a man: a heavier brow, a stronger jaw and chin, thicker eyebrows, a visible Adam's apple.
-Cell 3: a 40-year-old Indigenous Andean woman, heavy build: broad flat face, very wide cheekbones, narrow dark eyes, straight wide nose, wide mouth, copper-brown skin, short thick neck, broad shoulders. She must read clearly as a woman even with a shaved head and later under a helmet: softer and finer features than a man of her age, fuller lips, thinner arched eyebrows, visible eyelashes, a smaller nose, a smooth rounded forehead, a slender neck with no Adam's apple, narrower shoulders.
-Cell 4: a 40-year-old Polynesian man, heavy build: wide face, broad nose, strong brow ridge, full lips, dark eyes, brown skin, very thick neck, massive shoulders. He has long thick sideburns joined to a short black beard along the jaw. He must read clearly as a man: a heavier brow, a stronger jaw and chin, thicker eyebrows, a visible Adam's apple.
+Keep everything else exactly as it is: the same people and identities, the eyes, the eyebrows, the nose, the mouth, the ears, the wrinkles, the skin colours, the neck, the shirt, the lighting, the position and the size of every portrait. Keep the sheet itself unchanged: the same 4 cells in the same places and sizes, the black frames, the light grey background and the flat magenta #FF00FF inside the cells. No numbers, labels, text or watermark.
 
-Same for all: front view, looking straight at the viewer, neutral expression, mouth closed, eyes open. Hair buzzed very short (2-3 mm), so the shape of the skull is visible. Men are clean-shaven unless their description gives them a beard or a moustache, drawn in its natural colour. No glasses, no hat, no helmet, no jewellery, no scars, no tattoos, no make-up. Plain olive-drab military shirt with an open collar, like image 1. Light from the upper left. Strong contrast like image 1: a dark brown outline around the head, the ears, the jaw and the neck, deep shadows under the eyebrows, under the nose, under the lower lip and under the chin, dark well-defined eyebrows and eyes.
-
-Keep the sheet itself unchanged: the same 4 cells in the same places and sizes, the black frames, the light grey background, and one flat magenta #FF00FF everywhere inside the cells outside the figures. No numbers, labels, text or watermark.
-
-Style rules: true pixel art, every pixel a perfectly square 8 x 8 block aligned to the grid of the cells, hard edges, no anti-aliasing, no blur, no smooth gradients, no noise, at most 32 colours. Vertical 9:16 image, the same size as image 2.
+Style rules: true pixel art on the same grid, every pixel a perfectly square 8 x 8 block aligned to the grid, hard edges, no anti-aliasing, no blur, no smooth gradients, no noise, the same palette as the attached image. Vertical 9:16 image, the same size as the attached one.
 ```
 
-## Passo 6 · Fase A · Teste (6 di 6): donna giovane, Europa orientale; uomo giovane, Europa orientale; donna anziana, Nord Europa; uomo anziano, Asia orientale
+## Passo 6 · Fase A · Teste rasate (6 di 6): donna giovane, Europa orientale; uomo giovane, Europa orientale; donna anziana, Nord Europa; uomo anziano, Asia orientale
 
-Allegati: stile.png, foglio-teste-largo-2.png.
+Allegati: foglio-teste-largo-2-v1.png.
 
 ```text
-Create new pixel-art portraits of soldiers in one sheet, using the two attached images.
+Edit the attached image. It is a sheet of 4 pixel-art portraits of soldiers in 2 rows of 2, each framed in black on a light grey background, numbered left to right: top row 1, 2; bottom row 3, 4. Each portrait is 40 x 71 pixels drawn as 8 x 8 blocks, on flat magenta.
 
-Image 1 is the STYLE reference only: copy its pixel-art style, its colour palette, its shading, its dark outlines and its lighting. Do NOT copy its face or its helmet.
+Shave every head completely bald: remove all the hair from the top of the skull, the temples, the sides and the nape, and paint the whole skull in bare skin of the same colour as the forehead, with the same light from the upper left, the same shading and the same dark outline. The outline of the skull keeps exactly its present shape and size: do not make the head smaller, taller or narrower. No shadow of stubble on the skull. Keep the eyebrows.
 
-Image 2 is the sheet to fill: 4 cells in 2 rows of 2, each framed in black on a light grey background, numbered left to right: top row 1, 2; bottom row 3, 4. Each cell holds a grey mannequin on magenta, 40 x 71 pixels drawn as 8 x 8 blocks. Replace each mannequin with the person listed for its cell, exactly where the mannequin is: the eyes on its two dark eye marks, the tip of the nose on the nose mark, the mouth on the mouth mark, and the chin, the neck and the shoulders at the same height. The top of the skull, the temples and the ears must have exactly the mannequin's outline and width. Below the cheekbones the jaw, the cheeks, the chin and the neck follow each person's description and may differ from the mannequin. Do not draw the mannequins, their marks or any guide lines in the result.
+Every face must be clean-shaven: no beard, no moustache, no stubble. Cell by cell:
+Cell 1: shave the head bald; the face is already clean-shaven.
+Cell 2: shave the head bald; remove all his facial hair (now an unkempt stubble of a few days on the jaw, the chin and above the lip) and draw the upper lip, the mouth, the chin, the cheeks and the jaw in clean skin, keeping the same person.
+Cell 3: shave the head bald; the face is already clean-shaven.
+Cell 4: shave the head bald; the face is already clean-shaven.
 
-The people, all clearly different individuals:
-Cell 1: a 24-year-old Slavic woman, heavy build: round full face, small upturned nose, wide-set pale grey eyes, full cheeks, small mouth, fair skin, thick neck, broad shoulders. She must read clearly as a woman even with a shaved head and later under a helmet: softer and finer features than a man of her age, fuller lips, thinner arched eyebrows, visible eyelashes, a smaller nose, a smooth rounded forehead, a slender neck with no Adam's apple, narrower shoulders.
-Cell 2: a 23-year-old Eastern European man, heavy build: wide square face, small eyes, broad flat nose, low brow, fair skin, thick neck, broad shoulders. He has an unkempt stubble of a few days on the jaw, the chin and above the lip. He must read clearly as a man: a heavier brow, a stronger jaw and chin, thicker eyebrows, a visible Adam's apple.
-Cell 3: a 65-year-old Northern European woman, heavy build: broad face, sagging jowls, small lips, small light eyes, prominent nose, deep wrinkles, ruddy fair skin, thick neck. She must read clearly as a woman even with a shaved head and later under a helmet: softer and finer features than a man of her age, fuller lips, thinner arched eyebrows, visible eyelashes, a smaller nose, a smooth rounded forehead, a slender neck with no Adam's apple, narrower shoulders.
-Cell 4: a 61-year-old East Asian man, heavy build: broad round face, puffy eyelids, flat nose, jowls, thin lips, light tan skin, thick short neck. Clean-shaven. He must read clearly as a man: a heavier brow, a stronger jaw and chin, thicker eyebrows, a visible Adam's apple.
+Keep everything else exactly as it is: the same people and identities, the eyes, the eyebrows, the nose, the mouth, the ears, the wrinkles, the skin colours, the neck, the shirt, the lighting, the position and the size of every portrait. Keep the sheet itself unchanged: the same 4 cells in the same places and sizes, the black frames, the light grey background and the flat magenta #FF00FF inside the cells. No numbers, labels, text or watermark.
 
-Same for all: front view, looking straight at the viewer, neutral expression, mouth closed, eyes open. Hair buzzed very short (2-3 mm), so the shape of the skull is visible. Men are clean-shaven unless their description gives them a beard or a moustache, drawn in its natural colour. No glasses, no hat, no helmet, no jewellery, no scars, no tattoos, no make-up. Plain olive-drab military shirt with an open collar, like image 1. Light from the upper left. Strong contrast like image 1: a dark brown outline around the head, the ears, the jaw and the neck, deep shadows under the eyebrows, under the nose, under the lower lip and under the chin, dark well-defined eyebrows and eyes.
-
-Keep the sheet itself unchanged: the same 4 cells in the same places and sizes, the black frames, the light grey background, and one flat magenta #FF00FF everywhere inside the cells outside the figures. No numbers, labels, text or watermark.
-
-Style rules: true pixel art, every pixel a perfectly square 8 x 8 block aligned to the grid of the cells, hard edges, no anti-aliasing, no blur, no smooth gradients, no noise, at most 32 colours. Vertical 9:16 image, the same size as image 2.
+Style rules: true pixel art on the same grid, every pixel a perfectly square 8 x 8 block aligned to the grid, hard edges, no anti-aliasing, no blur, no smooth gradients, no noise, the same palette as the attached image. Vertical 9:16 image, the same size as the attached one.
 ```
 
 ## Passo 7 · Fase B · Espressioni di F01: donna giovane, Nord Europa
@@ -198,7 +176,7 @@ Style rules: true pixel art on the same grid, every pixel a perfectly square 8 x
 
 ## Passo 8 · Fase B · Espressioni di F02: donna adulta, Africa occidentale
 
-Allegati: foglio-espr-F02.png.
+Allegati: il foglio del viso di questa testa (lo prepara Claude).
 
 ```text
 Edit the attached image. It is a sprite sheet of 8 cells in 2 rows of 4, each cell framed in black on a light grey background. Every cell holds the same pixel-art face of a soldier, 32 x 42 pixels drawn as 8 x 8 blocks, on flat magenta.
@@ -221,7 +199,7 @@ Style rules: true pixel art on the same grid, every pixel a perfectly square 8 x
 
 ## Passo 9 · Fase B · Espressioni di F03: donna anziana, Mediterraneo
 
-Allegati: foglio-espr-F03.png.
+Allegati: il foglio del viso di questa testa (lo prepara Claude).
 
 ```text
 Edit the attached image. It is a sprite sheet of 8 cells in 2 rows of 4, each cell framed in black on a light grey background. Every cell holds the same pixel-art face of a soldier, 32 x 42 pixels drawn as 8 x 8 blocks, on flat magenta.
@@ -244,7 +222,7 @@ Style rules: true pixel art on the same grid, every pixel a perfectly square 8 x
 
 ## Passo 10 · Fase B · Espressioni di F04: donna giovane, Asia orientale
 
-Allegati: foglio-espr-F04.png.
+Allegati: il foglio del viso di questa testa (lo prepara Claude).
 
 ```text
 Edit the attached image. It is a sprite sheet of 8 cells in 2 rows of 4, each cell framed in black on a light grey background. Every cell holds the same pixel-art face of a soldier, 32 x 42 pixels drawn as 8 x 8 blocks, on flat magenta.
@@ -267,7 +245,7 @@ Style rules: true pixel art on the same grid, every pixel a perfectly square 8 x
 
 ## Passo 11 · Fase B · Espressioni di F05: donna adulta, Asia meridionale
 
-Allegati: foglio-espr-F05.png.
+Allegati: il foglio del viso di questa testa (lo prepara Claude).
 
 ```text
 Edit the attached image. It is a sprite sheet of 8 cells in 2 rows of 4, each cell framed in black on a light grey background. Every cell holds the same pixel-art face of a soldier, 32 x 42 pixels drawn as 8 x 8 blocks, on flat magenta.
@@ -290,7 +268,7 @@ Style rules: true pixel art on the same grid, every pixel a perfectly square 8 x
 
 ## Passo 12 · Fase B · Espressioni di F06: donna adulta, Ande (indigena)
 
-Allegati: foglio-espr-F06.png.
+Allegati: il foglio del viso di questa testa (lo prepara Claude).
 
 ```text
 Edit the attached image. It is a sprite sheet of 8 cells in 2 rows of 4, each cell framed in black on a light grey background. Every cell holds the same pixel-art face of a soldier, 32 x 42 pixels drawn as 8 x 8 blocks, on flat magenta.
@@ -313,7 +291,7 @@ Style rules: true pixel art on the same grid, every pixel a perfectly square 8 x
 
 ## Passo 13 · Fase B · Espressioni di F07: donna anziana, Corno d'Africa
 
-Allegati: foglio-espr-F07.png.
+Allegati: il foglio del viso di questa testa (lo prepara Claude).
 
 ```text
 Edit the attached image. It is a sprite sheet of 8 cells in 2 rows of 4, each cell framed in black on a light grey background. Every cell holds the same pixel-art face of a soldier, 32 x 42 pixels drawn as 8 x 8 blocks, on flat magenta.
@@ -336,7 +314,7 @@ Style rules: true pixel art on the same grid, every pixel a perfectly square 8 x
 
 ## Passo 14 · Fase B · Espressioni di F08: donna giovane, Europa orientale
 
-Allegati: foglio-espr-F08.png.
+Allegati: il foglio del viso di questa testa (lo prepara Claude).
 
 ```text
 Edit the attached image. It is a sprite sheet of 8 cells in 2 rows of 4, each cell framed in black on a light grey background. Every cell holds the same pixel-art face of a soldier, 32 x 42 pixels drawn as 8 x 8 blocks, on flat magenta.
@@ -359,7 +337,7 @@ Style rules: true pixel art on the same grid, every pixel a perfectly square 8 x
 
 ## Passo 15 · Fase B · Espressioni di F09: donna adulta, Nord Africa / Medio Oriente
 
-Allegati: foglio-espr-F09.png.
+Allegati: il foglio del viso di questa testa (lo prepara Claude).
 
 ```text
 Edit the attached image. It is a sprite sheet of 8 cells in 2 rows of 4, each cell framed in black on a light grey background. Every cell holds the same pixel-art face of a soldier, 32 x 42 pixels drawn as 8 x 8 blocks, on flat magenta.
@@ -382,7 +360,7 @@ Style rules: true pixel art on the same grid, every pixel a perfectly square 8 x
 
 ## Passo 16 · Fase B · Espressioni di F10: donna anziana, Sud-est asiatico
 
-Allegati: foglio-espr-F10.png.
+Allegati: il foglio del viso di questa testa (lo prepara Claude).
 
 ```text
 Edit the attached image. It is a sprite sheet of 8 cells in 2 rows of 4, each cell framed in black on a light grey background. Every cell holds the same pixel-art face of a soldier, 32 x 42 pixels drawn as 8 x 8 blocks, on flat magenta.
@@ -405,7 +383,7 @@ Style rules: true pixel art on the same grid, every pixel a perfectly square 8 x
 
 ## Passo 17 · Fase B · Espressioni di F11: donna anziana, Nord Europa
 
-Allegati: foglio-espr-F11.png.
+Allegati: il foglio del viso di questa testa (lo prepara Claude).
 
 ```text
 Edit the attached image. It is a sprite sheet of 8 cells in 2 rows of 4, each cell framed in black on a light grey background. Every cell holds the same pixel-art face of a soldier, 32 x 42 pixels drawn as 8 x 8 blocks, on flat magenta.
@@ -428,7 +406,7 @@ Style rules: true pixel art on the same grid, every pixel a perfectly square 8 x
 
 ## Passo 18 · Fase B · Espressioni di F12: donna giovane, africana ed europea
 
-Allegati: foglio-espr-F12.png.
+Allegati: il foglio del viso di questa testa (lo prepara Claude).
 
 ```text
 Edit the attached image. It is a sprite sheet of 8 cells in 2 rows of 4, each cell framed in black on a light grey background. Every cell holds the same pixel-art face of a soldier, 32 x 42 pixels drawn as 8 x 8 blocks, on flat magenta.
@@ -451,7 +429,7 @@ Style rules: true pixel art on the same grid, every pixel a perfectly square 8 x
 
 ## Passo 19 · Fase B · Espressioni di M01: uomo giovane, Sud Italia
 
-Allegati: foglio-espr-M01.png.
+Allegati: il foglio del viso di questa testa (lo prepara Claude).
 
 ```text
 Edit the attached image. It is a sprite sheet of 8 cells in 2 rows of 4, each cell framed in black on a light grey background. Every cell holds the same pixel-art face of a soldier, 32 x 42 pixels drawn as 8 x 8 blocks, on flat magenta.
@@ -474,7 +452,7 @@ Style rules: true pixel art on the same grid, every pixel a perfectly square 8 x
 
 ## Passo 20 · Fase B · Espressioni di M02: uomo adulto, Africa centrale
 
-Allegati: foglio-espr-M02.png.
+Allegati: il foglio del viso di questa testa (lo prepara Claude).
 
 ```text
 Edit the attached image. It is a sprite sheet of 8 cells in 2 rows of 4, each cell framed in black on a light grey background. Every cell holds the same pixel-art face of a soldier, 32 x 42 pixels drawn as 8 x 8 blocks, on flat magenta.
@@ -497,7 +475,7 @@ Style rules: true pixel art on the same grid, every pixel a perfectly square 8 x
 
 ## Passo 21 · Fase B · Espressioni di M03: uomo anziano, Nord Europa
 
-Allegati: foglio-espr-M03.png.
+Allegati: il foglio del viso di questa testa (lo prepara Claude).
 
 ```text
 Edit the attached image. It is a sprite sheet of 8 cells in 2 rows of 4, each cell framed in black on a light grey background. Every cell holds the same pixel-art face of a soldier, 32 x 42 pixels drawn as 8 x 8 blocks, on flat magenta.
@@ -520,7 +498,7 @@ Style rules: true pixel art on the same grid, every pixel a perfectly square 8 x
 
 ## Passo 22 · Fase B · Espressioni di M04: uomo adulto, Asia orientale
 
-Allegati: foglio-espr-M04.png.
+Allegati: il foglio del viso di questa testa (lo prepara Claude).
 
 ```text
 Edit the attached image. It is a sprite sheet of 8 cells in 2 rows of 4, each cell framed in black on a light grey background. Every cell holds the same pixel-art face of a soldier, 32 x 42 pixels drawn as 8 x 8 blocks, on flat magenta.
@@ -543,7 +521,7 @@ Style rules: true pixel art on the same grid, every pixel a perfectly square 8 x
 
 ## Passo 23 · Fase B · Espressioni di M05: uomo giovane, Asia meridionale
 
-Allegati: foglio-espr-M05.png.
+Allegati: il foglio del viso di questa testa (lo prepara Claude).
 
 ```text
 Edit the attached image. It is a sprite sheet of 8 cells in 2 rows of 4, each cell framed in black on a light grey background. Every cell holds the same pixel-art face of a soldier, 32 x 42 pixels drawn as 8 x 8 blocks, on flat magenta.
@@ -566,7 +544,7 @@ Style rules: true pixel art on the same grid, every pixel a perfectly square 8 x
 
 ## Passo 24 · Fase B · Espressioni di M06: uomo adulto, Polinesia
 
-Allegati: foglio-espr-M06.png.
+Allegati: il foglio del viso di questa testa (lo prepara Claude).
 
 ```text
 Edit the attached image. It is a sprite sheet of 8 cells in 2 rows of 4, each cell framed in black on a light grey background. Every cell holds the same pixel-art face of a soldier, 32 x 42 pixels drawn as 8 x 8 blocks, on flat magenta.
@@ -589,7 +567,7 @@ Style rules: true pixel art on the same grid, every pixel a perfectly square 8 x
 
 ## Passo 25 · Fase B · Espressioni di M07: uomo anziano, Medio Oriente
 
-Allegati: foglio-espr-M07.png.
+Allegati: il foglio del viso di questa testa (lo prepara Claude).
 
 ```text
 Edit the attached image. It is a sprite sheet of 8 cells in 2 rows of 4, each cell framed in black on a light grey background. Every cell holds the same pixel-art face of a soldier, 32 x 42 pixels drawn as 8 x 8 blocks, on flat magenta.
@@ -612,7 +590,7 @@ Style rules: true pixel art on the same grid, every pixel a perfectly square 8 x
 
 ## Passo 26 · Fase B · Espressioni di M08: uomo adulto, America Latina
 
-Allegati: foglio-espr-M08.png.
+Allegati: il foglio del viso di questa testa (lo prepara Claude).
 
 ```text
 Edit the attached image. It is a sprite sheet of 8 cells in 2 rows of 4, each cell framed in black on a light grey background. Every cell holds the same pixel-art face of a soldier, 32 x 42 pixels drawn as 8 x 8 blocks, on flat magenta.
@@ -635,7 +613,7 @@ Style rules: true pixel art on the same grid, every pixel a perfectly square 8 x
 
 ## Passo 27 · Fase B · Espressioni di M09: uomo giovane, Europa orientale
 
-Allegati: foglio-espr-M09.png.
+Allegati: il foglio del viso di questa testa (lo prepara Claude).
 
 ```text
 Edit the attached image. It is a sprite sheet of 8 cells in 2 rows of 4, each cell framed in black on a light grey background. Every cell holds the same pixel-art face of a soldier, 32 x 42 pixels drawn as 8 x 8 blocks, on flat magenta.
@@ -658,7 +636,7 @@ Style rules: true pixel art on the same grid, every pixel a perfectly square 8 x
 
 ## Passo 28 · Fase B · Espressioni di M10: uomo giovane, Africa occidentale
 
-Allegati: foglio-espr-M10.png.
+Allegati: il foglio del viso di questa testa (lo prepara Claude).
 
 ```text
 Edit the attached image. It is a sprite sheet of 8 cells in 2 rows of 4, each cell framed in black on a light grey background. Every cell holds the same pixel-art face of a soldier, 32 x 42 pixels drawn as 8 x 8 blocks, on flat magenta.
@@ -681,7 +659,7 @@ Style rules: true pixel art on the same grid, every pixel a perfectly square 8 x
 
 ## Passo 29 · Fase B · Espressioni di M11: uomo anziano, Asia orientale
 
-Allegati: foglio-espr-M11.png.
+Allegati: il foglio del viso di questa testa (lo prepara Claude).
 
 ```text
 Edit the attached image. It is a sprite sheet of 8 cells in 2 rows of 4, each cell framed in black on a light grey background. Every cell holds the same pixel-art face of a soldier, 32 x 42 pixels drawn as 8 x 8 blocks, on flat magenta.
@@ -704,7 +682,7 @@ Style rules: true pixel art on the same grid, every pixel a perfectly square 8 x
 
 ## Passo 30 · Fase B · Espressioni di M12: uomo anziano, Asia centrale
 
-Allegati: foglio-espr-M12.png.
+Allegati: il foglio del viso di questa testa (lo prepara Claude).
 
 ```text
 Edit the attached image. It is a sprite sheet of 8 cells in 2 rows of 4, each cell framed in black on a light grey background. Every cell holds the same pixel-art face of a soldier, 32 x 42 pixels drawn as 8 x 8 blocks, on flat magenta.
@@ -993,7 +971,115 @@ Leave every other pixel of image 2 exactly as it is: the grey mannequins, their 
 Style rules: true pixel art on the same grid, every pixel a perfectly square 8 x 8 block aligned to the grid, hard edges, no anti-aliasing, no blur, no smooth gradients, no noise, a dark outline like image 1, at most 16 colours for each piece. Vertical 9:16 image, the same size as image 2.
 ```
 
-## Passo 44 · Fase E · Viso (1 di 2): occhiali tondi, occhiali da sole a goccia, occhialoni da saldatore, benda su un occhio, fazzoletto sul viso, cicatrice sulla guancia, cicatrice sul sopracciglio, ustione
+## Passo 44 · Fase E · Barbe (1 di 6): barba piena
+
+Allegati: stile.png, foglio-barba-C1.png.
+
+```text
+Edit image 2, and use image 1 only as the style reference: its pixel-art style, its shading, its dark outlines and its palette.
+
+Image 2 is a sheet of 8 cells in 2 rows of 4, each framed in black on a light grey background, numbered left to right: top row 1, 2, 3, 4; bottom row 5, 6, 7, 8. Every cell holds the same grey mannequin face on magenta, 32 x 42 pixels drawn as 8 x 8 blocks, with dark marks for the eyes, the nose and the mouth. The mouth mark is different in each cell, because each cell is one facial expression: cells 1 to 4 the mouth closed (neutral, looking left, looking right, eyes closed), cell 5 a grimace of pain with clenched teeth, cell 6 a shout with the mouth wide open, cell 7 a grin raised on one side, cell 8 fear with the mouth slightly open.
+
+Draw the same beard on all 8 faces: a full beard, short and thick, with a moustache, covering the jaw, the chin and the cheeks up to the cheekbones.
+
+The beard follows the mouth of its own cell: it frames the dark mouth mark and never covers it, it opens around an open mouth, and in cell 6 the lower beard drops 1-2 pixels with the open jaw. The beard is the same in every cell otherwise: the same shape, length, thickness and colour. It is medium brown, because the game recolours it, with darker strands and a dark outline like image 1.
+
+Leave every other pixel of image 2 exactly as it is: the grey faces, their dark marks for the eyes, the nose and the mouth, the magenta inside the cells, the black frames and the light grey background must not change at all, not even their colour. Do not add skin, hair on the head, shadows on the faces, numbers, labels or text.
+
+Style rules: true pixel art on the same grid, every pixel a perfectly square 8 x 8 block aligned to the grid, hard edges, no anti-aliasing, no blur, no smooth gradients, no noise, a dark outline like image 1, at most 16 colours. Landscape 16:9 image, the same size as image 2.
+```
+
+## Passo 45 · Fase E · Barbe (2 di 6): basette con barba corta
+
+Allegati: stile.png, foglio-barba-C2.png.
+
+```text
+Edit image 2, and use image 1 only as the style reference: its pixel-art style, its shading, its dark outlines and its palette.
+
+Image 2 is a sheet of 8 cells in 2 rows of 4, each framed in black on a light grey background, numbered left to right: top row 1, 2, 3, 4; bottom row 5, 6, 7, 8. Every cell holds the same grey mannequin face on magenta, 32 x 42 pixels drawn as 8 x 8 blocks, with dark marks for the eyes, the nose and the mouth. The mouth mark is different in each cell, because each cell is one facial expression: cells 1 to 4 the mouth closed (neutral, looking left, looking right, eyes closed), cell 5 a grimace of pain with clenched teeth, cell 6 a shout with the mouth wide open, cell 7 a grin raised on one side, cell 8 fear with the mouth slightly open.
+
+Draw the same beard on all 8 faces: long thick sideburns joined to a short beard along the jaw and the chin, with no moustache.
+
+The beard follows the mouth of its own cell: it frames the dark mouth mark and never covers it, it opens around an open mouth, and in cell 6 the lower beard drops 1-2 pixels with the open jaw. The beard is the same in every cell otherwise: the same shape, length, thickness and colour. It is medium brown, because the game recolours it, with darker strands and a dark outline like image 1.
+
+Leave every other pixel of image 2 exactly as it is: the grey faces, their dark marks for the eyes, the nose and the mouth, the magenta inside the cells, the black frames and the light grey background must not change at all, not even their colour. Do not add skin, hair on the head, shadows on the faces, numbers, labels or text.
+
+Style rules: true pixel art on the same grid, every pixel a perfectly square 8 x 8 block aligned to the grid, hard edges, no anti-aliasing, no blur, no smooth gradients, no noise, a dark outline like image 1, at most 16 colours. Landscape 16:9 image, the same size as image 2.
+```
+
+## Passo 46 · Fase E · Barbe (3 di 6): barba lunga
+
+Allegati: stile.png, foglio-barba-C3.png.
+
+```text
+Edit image 2, and use image 1 only as the style reference: its pixel-art style, its shading, its dark outlines and its palette.
+
+Image 2 is a sheet of 8 cells in 2 rows of 4, each framed in black on a light grey background, numbered left to right: top row 1, 2, 3, 4; bottom row 5, 6, 7, 8. Every cell holds the same grey mannequin face on magenta, 32 x 42 pixels drawn as 8 x 8 blocks, with dark marks for the eyes, the nose and the mouth. The mouth mark is different in each cell, because each cell is one facial expression: cells 1 to 4 the mouth closed (neutral, looking left, looking right, eyes closed), cell 5 a grimace of pain with clenched teeth, cell 6 a shout with the mouth wide open, cell 7 a grin raised on one side, cell 8 fear with the mouth slightly open.
+
+Draw the same beard on all 8 faces: a long full beard and moustache, hanging below the chin down to the collar.
+
+The beard follows the mouth of its own cell: it frames the dark mouth mark and never covers it, it opens around an open mouth, and in cell 6 the lower beard drops 1-2 pixels with the open jaw. The beard is the same in every cell otherwise: the same shape, length, thickness and colour. It is medium brown, because the game recolours it, with darker strands and a dark outline like image 1.
+
+Leave every other pixel of image 2 exactly as it is: the grey faces, their dark marks for the eyes, the nose and the mouth, the magenta inside the cells, the black frames and the light grey background must not change at all, not even their colour. Do not add skin, hair on the head, shadows on the faces, numbers, labels or text.
+
+Style rules: true pixel art on the same grid, every pixel a perfectly square 8 x 8 block aligned to the grid, hard edges, no anti-aliasing, no blur, no smooth gradients, no noise, a dark outline like image 1, at most 16 colours. Landscape 16:9 image, the same size as image 2.
+```
+
+## Passo 47 · Fase E · Barbe (4 di 6): baffi
+
+Allegati: stile.png, foglio-barba-C4.png.
+
+```text
+Edit image 2, and use image 1 only as the style reference: its pixel-art style, its shading, its dark outlines and its palette.
+
+Image 2 is a sheet of 8 cells in 2 rows of 4, each framed in black on a light grey background, numbered left to right: top row 1, 2, 3, 4; bottom row 5, 6, 7, 8. Every cell holds the same grey mannequin face on magenta, 32 x 42 pixels drawn as 8 x 8 blocks, with dark marks for the eyes, the nose and the mouth. The mouth mark is different in each cell, because each cell is one facial expression: cells 1 to 4 the mouth closed (neutral, looking left, looking right, eyes closed), cell 5 a grimace of pain with clenched teeth, cell 6 a shout with the mouth wide open, cell 7 a grin raised on one side, cell 8 fear with the mouth slightly open.
+
+Draw the same beard on all 8 faces: a thick moustache above the upper lip, its ends reaching the corners of the mouth, and no beard.
+
+The beard follows the mouth of its own cell: it frames the dark mouth mark and never covers it, it opens around an open mouth, and in cell 6 the lower beard drops 1-2 pixels with the open jaw. The beard is the same in every cell otherwise: the same shape, length, thickness and colour. It is medium brown, because the game recolours it, with darker strands and a dark outline like image 1.
+
+Leave every other pixel of image 2 exactly as it is: the grey faces, their dark marks for the eyes, the nose and the mouth, the magenta inside the cells, the black frames and the light grey background must not change at all, not even their colour. Do not add skin, hair on the head, shadows on the faces, numbers, labels or text.
+
+Style rules: true pixel art on the same grid, every pixel a perfectly square 8 x 8 block aligned to the grid, hard edges, no anti-aliasing, no blur, no smooth gradients, no noise, a dark outline like image 1, at most 16 colours. Landscape 16:9 image, the same size as image 2.
+```
+
+## Passo 48 · Fase E · Barbe (5 di 6): barba incolta
+
+Allegati: stile.png, foglio-barba-C5.png.
+
+```text
+Edit image 2, and use image 1 only as the style reference: its pixel-art style, its shading, its dark outlines and its palette.
+
+Image 2 is a sheet of 8 cells in 2 rows of 4, each framed in black on a light grey background, numbered left to right: top row 1, 2, 3, 4; bottom row 5, 6, 7, 8. Every cell holds the same grey mannequin face on magenta, 32 x 42 pixels drawn as 8 x 8 blocks, with dark marks for the eyes, the nose and the mouth. The mouth mark is different in each cell, because each cell is one facial expression: cells 1 to 4 the mouth closed (neutral, looking left, looking right, eyes closed), cell 5 a grimace of pain with clenched teeth, cell 6 a shout with the mouth wide open, cell 7 a grin raised on one side, cell 8 fear with the mouth slightly open.
+
+Draw the same beard on all 8 faces: an unkempt stubble of a few days on the jaw, the chin and above the upper lip, drawn as scattered darker pixels on the skin.
+
+The beard follows the mouth of its own cell: it frames the dark mouth mark and never covers it, it opens around an open mouth, and in cell 6 the lower beard drops 1-2 pixels with the open jaw. The beard is the same in every cell otherwise: the same shape, length, thickness and colour. It is medium brown, because the game recolours it, with darker strands and a dark outline like image 1.
+
+Leave every other pixel of image 2 exactly as it is: the grey faces, their dark marks for the eyes, the nose and the mouth, the magenta inside the cells, the black frames and the light grey background must not change at all, not even their colour. Do not add skin, hair on the head, shadows on the faces, numbers, labels or text.
+
+Style rules: true pixel art on the same grid, every pixel a perfectly square 8 x 8 block aligned to the grid, hard edges, no anti-aliasing, no blur, no smooth gradients, no noise, a dark outline like image 1, at most 16 colours. Landscape 16:9 image, the same size as image 2.
+```
+
+## Passo 49 · Fase E · Barbe (6 di 6): pizzetto
+
+Allegati: stile.png, foglio-barba-C6.png.
+
+```text
+Edit image 2, and use image 1 only as the style reference: its pixel-art style, its shading, its dark outlines and its palette.
+
+Image 2 is a sheet of 8 cells in 2 rows of 4, each framed in black on a light grey background, numbered left to right: top row 1, 2, 3, 4; bottom row 5, 6, 7, 8. Every cell holds the same grey mannequin face on magenta, 32 x 42 pixels drawn as 8 x 8 blocks, with dark marks for the eyes, the nose and the mouth. The mouth mark is different in each cell, because each cell is one facial expression: cells 1 to 4 the mouth closed (neutral, looking left, looking right, eyes closed), cell 5 a grimace of pain with clenched teeth, cell 6 a shout with the mouth wide open, cell 7 a grin raised on one side, cell 8 fear with the mouth slightly open.
+
+Draw the same beard on all 8 faces: a neat goatee: a moustache joined to a small beard on the chin, the cheeks shaved.
+
+The beard follows the mouth of its own cell: it frames the dark mouth mark and never covers it, it opens around an open mouth, and in cell 6 the lower beard drops 1-2 pixels with the open jaw. The beard is the same in every cell otherwise: the same shape, length, thickness and colour. It is medium brown, because the game recolours it, with darker strands and a dark outline like image 1.
+
+Leave every other pixel of image 2 exactly as it is: the grey faces, their dark marks for the eyes, the nose and the mouth, the magenta inside the cells, the black frames and the light grey background must not change at all, not even their colour. Do not add skin, hair on the head, shadows on the faces, numbers, labels or text.
+
+Style rules: true pixel art on the same grid, every pixel a perfectly square 8 x 8 block aligned to the grid, hard edges, no anti-aliasing, no blur, no smooth gradients, no noise, a dark outline like image 1, at most 16 colours. Landscape 16:9 image, the same size as image 2.
+```
+
+## Passo 50 · Fase F · Viso (1 di 2): occhiali tondi, occhiali da sole a goccia, occhialoni da saldatore, benda su un occhio, fazzoletto sul viso, cicatrice sulla guancia, cicatrice sul sopracciglio, ustione
 
 Allegati: stile.png, foglio-visi.png.
 
@@ -1017,7 +1103,7 @@ Leave every other pixel of image 2 exactly as it is: the grey faces, their dark 
 Style rules: true pixel art on the same grid, every pixel a perfectly square 8 x 8 block aligned to the grid, hard edges, no anti-aliasing, no blur, no smooth gradients, no noise, a dark outline like image 1, at most 16 colours for each thing. Landscape 16:9 image, the same size as image 2.
 ```
 
-## Passo 45 · Fase E · Viso (2 di 2): tatuaggio sul collo, tatuaggio sul viso, benda sulla fronte, sporco e fuliggine, ferite 1: graffi e sporco, ferite 2: lividi e un taglio, ferite 3: sangue, ferite 4: gravemente ferito
+## Passo 51 · Fase F · Viso (2 di 2): tatuaggio sul collo, tatuaggio sul viso, benda sulla fronte, sporco e fuliggine, ferite 1: graffi e sporco, ferite 2: lividi e un taglio, ferite 3: sangue, ferite 4: gravemente ferito
 
 Allegati: stile.png, foglio-visi.png.
 
