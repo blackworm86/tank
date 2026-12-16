@@ -2,7 +2,7 @@
 
     python tools/ritratti/pulisci.py [image.png ...] [--out folder] [--colors N] [--sheet sheet.png]
 
-Each input is one head generated from design/ritratti/prompt-gemini.md: a 9:16 picture whose 40 x 71 grid of
+Each input is one head generated alone (before the sheets of tools/ritratti/fogli.py): a 9:16 picture whose 40 x 71 grid of
 "pixels" is drawn as big blocks (Gemini gives 756 x 1344, 18.9 px a block) on flat magenta. For each it writes
 `<name>.png` (40 x 71, the detail card's portrait) and `<name>-card.png` (40 x 44, the squad card's: rows 12-55
 of the detail one, as in the prototype) with transparent background, and optionally a comparison sheet next
@@ -13,14 +13,14 @@ noise), magenta to transparent, the figure's colours cut to N (median cut, no di
 
     python tools/ritratti/pulisci.py --pezzo medio A1-medio.png ...
 
-A piece (design/ritratti/prompt-pezzi.md) is drawn by Gemini on a mannequin: with `--pezzo <skull>` the piece is
+A piece drawn alone is drawn by Gemini on a mannequin: with `--pezzo <skull>` the piece is
 what differs from that skull's mannequin (design/ritratti/riferimento/manichino-<skull>.png), written 40 x 71 with
 everything else transparent to `design/ritratti/pezzi/<name>.png`, for tools/ritratti/kit.py. Pieces drawn grey on
 grey (a scar) are lost: such marks are kept only where they differ enough (`--soglia`).
 
     python tools/ritratti/pulisci.py --espressione F01-dolore.png ...
 
-An expression (design/ritratti/prompt-espressioni.md) is a head changed by Gemini: the patch is what differs from the
+An expression drawn alone is a head changed by Gemini: the patch is what differs from the
 cleaned head `design/ritratti/puliti/<head>.png` (the name's part before "-"), written to
 `design/ritratti/espressioni/<name>.png`.
 

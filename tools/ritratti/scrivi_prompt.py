@@ -2,10 +2,11 @@
 
     python tools/ritratti/scrivi_prompt.py
 
-Writes design/ritratti/prompt-gemini.md (the 24 heads), design/ritratti/prompt-pezzi.md (pieces, wounds) and
-design/ritratti/prompt-espressioni.md. tools/asset-pipeline/studio/seed.py imports `studio_docs()` from here to put
-the same templates and cards in the Studio's group "Ritratti", so a change made here reaches both.
+Writes design/ritratti/prompt-procedura.md, the reading copy of the director's 45-step procedure (`procedure_steps()`,
+the Studio's ritpassi/rNN). tools/asset-pipeline/studio/seed.py imports `studio_docs()` and `studio_templates()` from
+here to put the same templates and cards in the Studio's group "Ritratti", so a change made here reaches both.
 """
+import json
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -14,6 +15,17 @@ WOMAN = ("She must read clearly as a woman even with a shaved head and later und
          "of her age, fuller lips, thinner arched eyebrows, visible eyelashes, a smaller nose, a smooth rounded forehead, a slender "
          "neck with no Adam's apple, narrower shoulders.")
 MAN = "He must read clearly as a man: a heavier brow, a stronger jaw and chin, thicker eyebrows, a visible Adam's apple."
+
+# beards and moustaches are part of a head (the director, 2026-12-16): about half of the men are born with one, so it
+# follows the expression; the old group C of beards is gone
+BEARD = {
+    'M03': 'a full grey beard, short and thick, with a moustache',
+    'M06': 'long thick sideburns joined to a short black beard along the jaw',
+    'M07': 'a long full beard and moustache, black streaked with grey, reaching the collar',
+    'M08': 'a thick black moustache, no beard',
+    'M09': 'an unkempt stubble of a few days on the jaw, the chin and above the lip',
+    'M10': 'a neat black goatee: a moustache joined to a small beard on the chin',
+}
 
 # (code, sex it, age it, build it, origin it, physiognomy it, english description)
 H = [
@@ -75,10 +87,10 @@ GROUPS = [
   ("A2", "elmetto moderno con occhialoni", "a modern combat helmet covered in worn olive cloth, with a pair of dusty goggles strapped on its front above the brim", "it sits on the skull with its brim at the eyebrows' height and its sides 1-2 pixels outside the skull's outline", 3),
   ("A3", "berretto di lana", "a tight knitted wool watch cap, dark grey, folded at the edge", "it covers the top of the skull down to the middle of the forehead and the tops of the ears, following the skull's outline", 3),
   ("A4", "berretto con visiera", "a soft military patrol cap with a short visor, faded olive", "it sits on the top of the skull, the visor's lower edge 5 pixels above the eye marks, its sides following the skull's outline", 3),
-  ("A5", "basco", "a black beret tilted to the viewer's left", "it covers the top of the skull and leans over the left temple, its band just above the eyebrows", 3),
+  ("A5", "cappello a tesa morbida", "a soft wide-brimmed olive bush hat, its brim slightly floppy", "it sits on the top of the skull, the brim all round at the eyebrows' height and 2-3 pixels wider than the skull on each side", 3),
   ("A6", "bandana sulla testa", "a red cloth bandana tied over the whole top of the head, the knot's two tails hanging behind the viewer's right ear", "it covers the skull down to the middle of the forehead, tight on the skull's outline", 3),
  ]),
- ("B", "Capelli", "I capelli toccano la sagoma della testa: tre immagini, una per cranio. Tutti castano medio: il colore lo cambia il gioco.", [
+ ("B", "Capelli", "I capelli toccano la sagoma della testa: tre ritratti, uno per cranio. Tutti castano medio: il colore lo cambia il gioco.", [
   ("B1", "corti a spazzola", "a short crew cut", "the hair covers the skull 1 pixel thick on its outline, with a straight hairline across the forehead", 3),
   ("B2", "corti con la riga di lato", "short hair with a side parting on the viewer's left", "the hair covers the skull 1-2 pixels outside its outline, the hairline across the upper forehead", 3),
   ("B3", "rasati ai lati, lunghi sopra", "an undercut: the sides shaved, the top longer and swept back", "the top stands 2-3 pixels above the skull, the sides stay on the skull's outline", 3),
@@ -89,13 +101,6 @@ GROUPS = [
   ("B8", "treccine aderenti", "tight cornrow braids running from the forehead to the back of the head", "the braids lie on the skull, on its outline, the hairline across the upper forehead", 3),
   ("B9", "cresta", "a short mohawk: the sides shaved, a crest of hair along the middle of the skull", "the crest stands 3 pixels above the skull, the sides stay bare", 3),
   ("B10", "stempiato", "a receding hairline: the top of the head bald, short hair left on the sides and the back", "the hair is only on the sides of the skull above the ears, on its outline", 3),
- ]),
- ("C", "Barbe e baffi", "La barba tocca la mascella: tre immagini, una per cranio. Tutte castano medio: il colore lo cambia il gioco.", [
-  ("C1", "barba di qualche giorno", "a few days of stubble on the jaw, the chin and above the lip", "the stubble covers the lower face from the ears' bottom to the chin, inside the mannequin's outline", 3),
-  ("C2", "barba corta", "a short full beard and moustache", "the beard follows the jaw 1 pixel outside the mannequin's outline, the mouth mark stays visible", 3),
-  ("C3", "barba lunga", "a long thick beard and moustache reaching the collar", "the beard covers the jaw and the chin and falls 6-8 pixels below the chin, over the neck; the mouth mark stays visible", 3),
-  ("C4", "baffi", "a thick moustache only", "the moustache sits between the nose mark and the mouth mark, a little wider than the mouth", 3),
-  ("C5", "pizzetto", "a goatee: a moustache joined to a small beard on the chin", "around the mouth mark and on the chin only", 3),
  ]),
  ("D", "Occhiali e coperture", "Stanno sul viso, dentro la sagoma: una sola immagine, sul cranio medio.", [
   ("D1", "occhiali tondi", "small round metal-rimmed glasses", "the lenses centred on the eye marks, the arms reaching the ears", 1),
@@ -143,7 +148,7 @@ Image 2 is the FRAMING guide: a grey mannequin on magenta, 40 x 71 pixels drawn 
 
 The person: {SUBJECT}
 
-Same for every portrait: front view, looking straight at the viewer, neutral expression, mouth closed, eyes open. Hair buzzed very short (2-3 mm), so the shape of the skull is visible. No beard, no moustache, no stubble, no glasses, no hat, no helmet, no jewellery, no scars, no tattoos, no make-up. Plain olive-drab military shirt with an open collar, like image 1. Light from the upper left. Strong contrast like image 1: a dark brown outline around the head, the ears, the jaw and the neck, deep shadows under the eyebrows, under the nose, under the lower lip and under the chin, dark well-defined eyebrows and eyes.
+Same for every portrait: front view, looking straight at the viewer, neutral expression, mouth closed, eyes open. Hair buzzed very short (2-3 mm), so the shape of the skull is visible. Men are clean-shaven unless the description gives them a beard or a moustache, drawn in its natural colour. No glasses, no hat, no helmet, no jewellery, no scars, no tattoos, no make-up. Plain olive-drab military shirt with an open collar, like image 1. Light from the upper left. Strong contrast like image 1: a dark brown outline around the head, the ears, the jaw and the neck, deep shadows under the eyebrows, under the nose, under the lower lip and under the chin, dark well-defined eyebrows and eyes.
 
 Style rules: true pixel art on a 40 x 71 grid, every pixel a perfectly square block aligned to the grid, the same pixel density as image 1, hard edges, no anti-aliasing, no blur, no smooth gradients, no noise, at most 32 colours. Background: one flat magenta #FF00FF everywhere outside the figure, with no shadow, no vignette, no border, no text and no watermark. Vertical 9:16 image."""
 
@@ -175,30 +180,31 @@ Keep the sheet itself unchanged: the same 8 cells in the same places and sizes, 
 
 Style rules: true pixel art on the same grid, every pixel a perfectly square 8 x 8 block aligned to the grid, hard edges, no anti-aliasing, no blur, no smooth gradients, no noise, the same palette as cell 1. Landscape 16:9 image, the same size as the attached one."""
 
-TPL_SHEET_TRIO = """Edit image 2, and use image 1 only as the style reference: its pixel-art style, its shading, its dark outlines and its palette.
-
-Image 2 is a sheet of three cells side by side, each framed in black on a light grey background. Each cell holds a grey mannequin on magenta, 40 x 71 pixels drawn as 10 x 10 blocks, with dark marks for the eyes, the nose and the mouth: the left one has a narrow skull, the middle one a medium skull, the right one a wide skull.
-
-Draw the same piece on all three mannequins. {SUBJECT} Fit it to each mannequin's own outline: the same piece, narrower on the narrow skull and wider on the wide one.
-
-Leave every other pixel of image 2 exactly as it is: the grey mannequins, their dark marks, the magenta inside the cells, the black frames and the light grey background must not change at all, not even their colour. Do not add a face, skin, hair, shadows on the mannequins, numbers, labels or text.
-
-Style rules: true pixel art on the same grid, every pixel a perfectly square 10 x 10 block aligned to the grid, hard edges, no anti-aliasing, no blur, no smooth gradients, no noise, a dark outline like image 1, at most 16 colours for the piece. Landscape 16:9 image, the same size as image 2."""
-
-TPL_SHEET_HEADS = """Create three new pixel-art portraits of soldiers in one sheet, using the two attached images.
+TPL_SHEET_HEADS = """Create new pixel-art portraits of soldiers in one sheet, using the two attached images.
 
 Image 1 is the STYLE reference only: copy its pixel-art style, its colour palette, its shading, its dark outlines and its lighting. Do NOT copy its face or its helmet.
 
-Image 2 is the sheet to fill: three cells side by side, each framed in black on a light grey background, each holding a grey mannequin on magenta, 40 x 71 pixels drawn as 10 x 10 blocks. Replace each mannequin with a new person, exactly where the mannequin is: the eyes on its two dark eye marks, the tip of the nose on the nose mark, the mouth on the mouth mark, and the chin, the neck and the shoulders at the same height. The top of the skull, the temples and the ears must have exactly that mannequin's outline and width. Below the cheekbones the jaw, the cheeks, the chin and the neck follow each person's description and may differ from the mannequin. Do not draw the mannequins, their marks or any guide lines in the result.
+Image 2 is the sheet to fill: 4 cells in 2 rows of 2, each framed in black on a light grey background, numbered left to right: top row 1, 2; bottom row 3, 4. Each cell holds a grey mannequin on magenta, 40 x 71 pixels drawn as 8 x 8 blocks. Replace each mannequin with the person listed for its cell, exactly where the mannequin is: the eyes on its two dark eye marks, the tip of the nose on the nose mark, the mouth on the mouth mark, and the chin, the neck and the shoulders at the same height. The top of the skull, the temples and the ears must have exactly the mannequin's outline and width. Below the cheekbones the jaw, the cheeks, the chin and the neck follow each person's description and may differ from the mannequin. Do not draw the mannequins, their marks or any guide lines in the result.
 
-The three people, three clearly different individuals:
+The people, all clearly different individuals:
 {SUBJECT}
 
-Same for all three: front view, looking straight at the viewer, neutral expression, mouth closed, eyes open. Hair buzzed very short (2-3 mm), so the shape of the skull is visible. No beard, no moustache, no stubble, no glasses, no hat, no helmet, no jewellery, no scars, no tattoos, no make-up. Plain olive-drab military shirt with an open collar, like image 1. Light from the upper left. Strong contrast like image 1: a dark brown outline around the head, the ears, the jaw and the neck, deep shadows under the eyebrows, under the nose, under the lower lip and under the chin, dark well-defined eyebrows and eyes.
+Same for all: front view, looking straight at the viewer, neutral expression, mouth closed, eyes open. Hair buzzed very short (2-3 mm), so the shape of the skull is visible. Men are clean-shaven unless their description gives them a beard or a moustache, drawn in its natural colour. No glasses, no hat, no helmet, no jewellery, no scars, no tattoos, no make-up. Plain olive-drab military shirt with an open collar, like image 1. Light from the upper left. Strong contrast like image 1: a dark brown outline around the head, the ears, the jaw and the neck, deep shadows under the eyebrows, under the nose, under the lower lip and under the chin, dark well-defined eyebrows and eyes.
 
-Keep the sheet itself unchanged: the same three cells in the same places and sizes, the black frames, the light grey background, and one flat magenta #FF00FF everywhere inside the cells outside the figures. No numbers, labels, text or watermark.
+Keep the sheet itself unchanged: the same 4 cells in the same places and sizes, the black frames, the light grey background, and one flat magenta #FF00FF everywhere inside the cells outside the figures. No numbers, labels, text or watermark.
 
-Style rules: true pixel art, every pixel a perfectly square 10 x 10 block aligned to the grid of the cells, hard edges, no anti-aliasing, no blur, no smooth gradients, no noise, at most 32 colours. Landscape 16:9 image, the same size as image 2."""
+Style rules: true pixel art, every pixel a perfectly square 8 x 8 block aligned to the grid of the cells, hard edges, no anti-aliasing, no blur, no smooth gradients, no noise, at most 32 colours. Vertical 9:16 image, the same size as image 2."""
+
+TPL_SHEET_PIECES = """Edit image 2, and use image 1 only as the style reference: its pixel-art style, its shading, its dark outlines and its palette.
+
+Image 2 is a sheet of 4 cells in 2 rows of 2, each framed in black on a light grey background, numbered left to right: top row 1, 2; bottom row 3, 4. Each cell holds a grey mannequin on magenta, 40 x 71 pixels drawn as 8 x 8 blocks, with dark marks for the eyes, the nose and the mouth. The mannequins have different skull widths: narrow, medium or wide.
+
+Draw in each cell what is listed for it, fitted exactly to that cell's mannequin and its own outline:
+{SUBJECT}
+
+Leave every other pixel of image 2 exactly as it is: the grey mannequins, their dark marks, the magenta inside the cells, the black frames and the light grey background must not change at all, not even their colour. Do not add a face, skin, shadows on the mannequins, numbers, labels or text.
+
+Style rules: true pixel art on the same grid, every pixel a perfectly square 8 x 8 block aligned to the grid, hard edges, no anti-aliasing, no blur, no smooth gradients, no noise, a dark outline like image 1, at most 16 colours for each piece. Vertical 9:16 image, the same size as image 2."""
 
 TPL_SHEET_MARKS = """Edit image 2, and use image 1 only as the style reference: its pixel-art style, its shading, its dark outlines and its palette.
 
@@ -211,32 +217,24 @@ Leave every other pixel of image 2 exactly as it is: the grey faces, their dark 
 
 Style rules: true pixel art on the same grid, every pixel a perfectly square 8 x 8 block aligned to the grid, hard edges, no anti-aliasing, no blur, no smooth gradients, no noise, a dark outline like image 1, at most 16 colours for each thing. Landscape 16:9 image, the same size as image 2."""
 
-TPL_SHEET_FULL = """Edit the attached image. It is a sprite sheet of 4 cells in 2 rows of 2, each cell framed in black on a light grey background. Every cell holds the same pixel-art portrait of a soldier, head and shoulders, 40 x 71 pixels drawn as 8 x 8 blocks, on flat magenta.
-
-The cells are numbered left to right: top row 1, 2; bottom row 3, 4. In each cell change only the facial expression, as listed:
-{SUBJECT}
-
-In every cell keep everything else exactly as it is: the same person and identity, the skin, the whole skull, the hair, the ears, the neck, the shoulders, the shirt, the lighting, the colours, the position and the size. Only the eyes, the eyebrows, the mouth and the muscles around them change; the head stays frontal and in the same place inside its cell.
-
-Keep the sheet itself unchanged: the same 4 cells in the same places and sizes, the black frames, the light grey background and the flat magenta #FF00FF inside the cells. Do not add numbers, labels, text or anything between the cells.
-
-Style rules: true pixel art on the same grid, every pixel a perfectly square 8 x 8 block aligned to the grid, hard edges, no anti-aliasing, no blur, no smooth gradients, no noise, the same palette. Vertical 9:16 image, the same size as the attached one."""
-
 TEMPLATES = {
  'rtesta': {'name': 'Ritratto: testa base', 'v': 1, 'attach': "Due immagini, in quest'ordine: il ritratto di prova (stile) e il manichino del cranio di questa testa, tutte e due qui sotto (tieni premuto per salvarle). Chat nuova per ogni testa. Carica il PNG scaricato da Gemini, non uno screenshot.", 'text': TPL_HEAD},
  'rpezzo': {'name': 'Ritratto: pezzo sul manichino', 'v': 1, 'attach': "Due immagini, in quest'ordine: il ritratto di prova (stile) e il manichino. Per i pezzi a tre crani lo stesso prompt tre volte, cambiando solo il manichino, e ogni immagine si carica nel riquadro del suo cranio.", 'text': TPL_PIECE},
- 'rfoglio-espr': {'name': 'Ritratto: foglio delle espressioni', 'v': 1, 'attach': "Una sola immagine: il foglio di questa testa qui sotto (tieni premuto per salvarlo). Carica il PNG scaricato da Gemini, non uno screenshot.", 'text': TPL_SHEET_FACES},
- 'rfoglio-tre': {'name': 'Ritratto: foglio dei tre crani', 'v': 1, 'attach': "Due immagini, in quest'ordine: il ritratto di prova (stile) e il foglio dei tre crani, tutte e due qui sotto (tieni premuto per salvarle). Carica il PNG scaricato da Gemini, non uno screenshot.", 'text': TPL_SHEET_TRIO},
- 'rfoglio-teste': {'name': 'Ritratto: foglio di tre teste', 'v': 1, 'attach': "Due immagini, in quest'ordine: il ritratto di prova (stile) e il foglio dei tre crani.", 'text': TPL_SHEET_HEADS},
+ 'rfoglio-espr': {'name': 'Ritratto: foglio delle espressioni', 'v': 1, 'attach': "Una sola immagine: il foglio con il viso di questa testa ripetuto 8 volte.", 'text': TPL_SHEET_FACES},
+ 'rteste4': {'name': 'Ritratto: foglio di quattro teste', 'v': 1, 'attach': "Due immagini, in quest'ordine: il ritratto di prova (stile) e il foglio delle quattro teste.", 'text': TPL_SHEET_HEADS},
+ 'rpezzi4': {'name': 'Ritratto: foglio di quattro pezzi sulla testa', 'v': 1, 'attach': "Due immagini, in quest'ordine: il ritratto di prova (stile) e il foglio dei quattro manichini.", 'text': TPL_SHEET_PIECES},
  'rfoglio-segni': {'name': 'Ritratto: foglio di occhiali, segni e ferite', 'v': 1, 'attach': "Due immagini, in quest'ordine: il ritratto di prova (stile) e il foglio dei visi.", 'text': TPL_SHEET_MARKS},
- 'rfoglio-ritratti': {'name': 'Ritratto: foglio di quattro ritratti interi', 'v': 1, 'attach': "Una sola immagine: il foglio di questa testa.", 'text': TPL_SHEET_FULL},
  'respr': {'name': 'Ritratto: espressione', 'v': 1, 'attach': "Una sola immagine: la testa scelta di questa scheda (riquadro Neutra), scaricata dalla scheda stessa. Ogni espressione si carica nel suo riquadro.", 'text': TPL_FACE},
 }
 
 
 def head_subject(h):
-    """A head's SUBJECT: its description and the line that makes its sex read."""
-    return h[6] + '. ' + (WOMAN if h[0][0] == 'F' else MAN)
+    """A head's SUBJECT: its description, its beard (BEARD) or a clean-shaven face for a man, and the line that makes
+    its sex read."""
+    if h[0][0] == 'F':
+        return h[6] + '. ' + WOMAN
+    beard = BEARD.get(h[0])
+    return h[6] + ('. He has ' + beard + '. ' if beard else '. Clean-shaven. ') + MAN
 
 
 def piece_subject(piece, fit):
@@ -249,29 +247,6 @@ def sheet_faces_subject():
     return '\n'.join(f'Cell {i}: {d}.' for i, (_, _, d) in enumerate(EXPRESSIONS, start=2))
 
 
-def full_sheet_subject(part):
-    """A whole-portrait expression sheet's SUBJECT (fogli.FULL: sheet a or b of a head)."""
-    from fogli import FULL
-    text = {k: d for k, _, d in EXPRESSIONS}
-    return '\n'.join(f'Cell {i}: {text[e]}.' if e else f'Cell {i}: leave it exactly as it is, the neutral face.'
-                     for i, e in enumerate(FULL[part], start=1))
-
-
-def full_test_steps(sheet_asset):
-    """The step 1 redo with whole portraits (2026-12-16, the director: «il ritratto risulta tagliato»), two sheets of
-    F01, after the second test; `ready` once the director chooses whole portraits."""
-    att = [{'asset': sheet_asset, 'label': 'foglio dei ritratti', 'file': 'foglio-ritratti-F01.png'}]
-    return {f'ritpassi/p01{part}': {'title': f"Prova, rifatta a ritratto intero ({n} di 2): le espressioni di una faccia",
-                                    'tpl': 'rfoglio-ritratti', 'subject': full_sheet_subject(part), 'attach': att,
-                                    'ready': False, 'key': f'prova-F01-{part}', 'ord': 20 + 2 * n}
-            for n, part in enumerate(('a', 'b'), start=1)}
-
-
-def sheet_piece_subject(piece, fit):
-    """A three-skull piece sheet's SUBJECT."""
-    return 'The piece: ' + piece + '. How it sits on each mannequin: ' + fit + '.'
-
-
 def fill(tpl, subject):
     """A template's text with its SUBJECT."""
     return TEMPLATES[tpl]['text'].replace('{SUBJECT}', subject)
@@ -279,43 +254,22 @@ def fill(tpl, subject):
 
 # ------------------------------------------------------------------------------------------------ markdown copies
 def write_markdown():
-    """The three markdown copies of the prompts, for reading outside the Studio."""
-    head = ["# Ritratti: prompt delle teste per Gemini (Nano Banana 3)\n\n",
-            "Copia di consultazione: i prompt si usano dallo **Studio asset**, gruppo «Ritratti». Fonte: `tools/ritratti/scrivi_prompt.py`. ",
-            "Progetto: [../ritratti.md](../ritratti.md).\n\n",
-            "Allegati: `riferimento/ritratto-prova-16x.png` (stile), poi `riferimento/manichino-<cranio>-16x.png`.\n\n",
-            "| Codice | Sesso | Età | Corporatura e cranio | Origine | Fisionomia |\n|---|---|---|---|---|---|\n"]
-    for c, s, a, b, o, f, _ in H:
-        head.append(f"| {c} | {s} | {a} | {b}, {SKULL[b]} | {o} | {f} |\n")
-    for h in H:
-        head.append(f"\n## {h[0]} · {h[1].capitalize()} {h[2].split(',')[0]}, {h[3]}, {h[4]} (cranio {SKULL[h[3]]})\n\n```text\n{fill('rtesta', head_subject(h))}\n```\n")
-    (ROOT / 'design/ritratti/prompt-gemini.md').write_text(''.join(head), encoding='utf-8')
-    p = ["# Ritratti: prompt dei pezzi per Gemini (Nano Banana 3)\n\n",
-         "Copia di consultazione: i prompt si usano dallo **Studio asset**, gruppo «Ritratti». Fonte: `tools/ritratti/scrivi_prompt.py`.\n\n",
-         "| Gruppo | Pezzi | Crani | Immagini |\n|---|---|---|---|\n"]
-    total = 0
-    for g, name, _, items in GROUPS:
-        n = sum(3 if k == 3 else 1 for *_, k in items); total += n
-        p.append(f"| {g} · {name} | {len(items)} | {'3' if items[0][4] == 3 else '1 (medio)'} | {n} |\n")
-    p.append(f"| **Totale** | | | **{total}** |\n")
-    for g, name, note, items in GROUPS:
-        p.append(f"\n## {g} · {name}\n\n{note}\n")
-        for code, it, piece, fit, k in items:
-            p.append(f"\n### {code} · {it}\n\n```text\n{fill('rpezzo', piece_subject(piece, fit))}\n```\n")
-    (ROOT / 'design/ritratti/prompt-pezzi.md').write_text(''.join(p), encoding='utf-8')
-    e = ["# Ritratti: prompt delle espressioni per Gemini (Nano Banana 3)\n\n",
-         "Copia di consultazione: si usano dallo **Studio asset**, nella scheda di ogni testa. Si allega la testa scelta ",
-         "(pulita da Claude); un'immagine per espressione e per testa.\n"]
-    for k, it, d in EXPRESSIONS:
-        e.append(f"\n## {k} · {it}\n\n```text\n{fill('respr', d)}\n```\n")
-    (ROOT / 'design/ritratti/prompt-espressioni.md').write_text(''.join(e), encoding='utf-8')
-    a1 = next(i for *_, items in GROUPS for i in items if i[0] == 'A1')
-    f = ["# Ritratti: prompt dei fogli per Gemini (Nano Banana 3), in prova\n\n",
-         "Copia di consultazione: si usano dallo **Studio asset**, schede «PROVA foglio». Modelli da allegare: ",
-         "`riferimento/foglio-espressioni-<testa>.png` e `riferimento/foglio-tre-crani.png` (`tools/ritratti/fogli.py`).\n",
-         f"\n## Espressioni di F01 (allegato: foglio-espressioni-F01.png)\n\n```text\n{fill('rfoglio-espr', sheet_faces_subject())}\n```\n",
-         f"\n## A1 sui tre crani (allegati: ritratto-prova-16x.png, foglio-tre-crani.png)\n\n```text\n{fill('rfoglio-tre', sheet_piece_subject(a1[2], a1[3]))}\n```\n"]
-    (ROOT / 'design/ritratti/prompt-fogli.md').write_text(''.join(f), encoding='utf-8')
+    """The reading copy of the procedure's prompts, design/ritratti/prompt-procedura.md (the Studio is where they are
+    used)."""
+    out = ["# Ritratti: i prompt della procedura per Gemini (Nano Banana 3)\n\n",
+           "Copia di consultazione: i prompt si usano dallo **Studio asset**, vista «Ritratti · procedura», un passo alla ",
+           "volta. Fonte: `tools/ritratti/scrivi_prompt.py`; fogli da allegare in `riferimento/foglio-*.png` ",
+           "(`tools/ritratti/fogli.py`). Progetto: [../ritratti.md](../ritratti.md).\n\n",
+           "| Codice | Sesso | Età | Corporatura e cranio | Origine | Fisionomia | Barba |\n|---|---|---|---|---|---|---|\n"]
+    for c, sx, a, b, o, f, _ in H:
+        out.append(f"| {c} | {sx} | {a} | {b}, {SKULL[b]} | {o} | {f} | {'sì' if c in BEARD else ''} |\n")
+    tpls = studio_templates('')
+    for n, st in enumerate(procedure_steps().values(), 1):
+        t = tpls[st['tpl']]
+        att = ', '.join(a['file'] for a in st['attach']) or 'il foglio del viso di questa testa (lo prepara Claude)'
+        out.append(f"\n## Passo {n} · Fase {st['phase']} · {st['title']}\n\nAllegati: {att}.\n\n```text\n"
+                   f"{t['text'].replace('{SUBJECT}', st.get('subject', t.get('subject', '')))}\n```\n")
+    (ROOT / 'design/ritratti/prompt-procedura.md').write_text(''.join(out), encoding='utf-8')
 
 
 # ------------------------------------------------------------------------------------------------ the Studio
@@ -326,14 +280,11 @@ REFS = [
  ('rit:man-stretto', 'Riferimento · manichino stretto', 'manichino-stretto-16x.png', "Il cranio stretto (magri): inquadratura, righe di occhi, naso e bocca, sagoma della calotta."),
  ('rit:man-medio', 'Riferimento · manichino medio', 'manichino-medio-16x.png', "Il cranio medio: inquadratura, righe di occhi, naso e bocca, sagoma della calotta."),
  ('rit:man-largo', 'Riferimento · manichino largo', 'manichino-largo-16x.png', "Il cranio largo (robusti): inquadratura, righe di occhi, naso e bocca, sagoma della calotta."),
- ('rit:foglio-tre', 'Riferimento · foglio dei tre crani', 'foglio-tre-crani.png', "I tre manichini affiancati, 10 px per pixel, in riquadri neri su grigio (tools/ritratti/fogli.py): si allega ai fogli dei pezzi a tre crani."),
- ('rit:foglio-F01', 'Riferimento · foglio delle espressioni di F01', 'foglio-espressioni-F01.png', "Il viso neutro di F01 ripetuto in 8 riquadri, 8 px per pixel (tools/ritratti/fogli.py): Gemini cambia l'espressione nei riquadri 2-8."),
 ]
 # the reference pictures as uploaded to the Studio (2026-12-16): the page shows a card's `chosen` asset
 REF_ASSETS = {'rit:stile': '2d0619b16f3a4913a745646e7fe5b33b', 'rit:man-stretto': 'bb0312c275db544351773bb161bb4a03',
               'rit:man-medio': 'd5444d52b16ad4c098d486fa53d57a25', 'rit:man-largo': 'cb48bf47f0e1f17943234dd7d58191db',
-              'rit:foglio-tre': '0c652a8d8b7c3a24a184f1937b479d3f', 'rit:foglio-F01': '438f07026535e278e7ad980b0fed071e',
-              'rit:foglio-segni': 'cf28794ee0be5f47483ef07790e8909a', 'rit:foglio-ritratti-F01': '1d1e9c603ebdab19d314b7713754ca16'}
+              'rit:foglio-F01': '438f07026535e278e7ad980b0fed071e', 'rit:foglio-segni': 'cf28794ee0be5f47483ef07790e8909a'}
 SKULLS3 = [('stretto', 'Cranio stretto'), ('medio', 'Cranio medio'), ('largo', 'Cranio largo')]
 
 
@@ -368,13 +319,6 @@ def studio_docs(today, ref_assets=None):
             else:
                 kw = {'attach': ['rit:stile', 'rit:man-medio']}
             docs['cards/rit:' + code] = _card('rit:' + code, f"{code} · {it}", 'rpezzo', piece_subject(piece, fit), [f"{g} · {gname}", 'tre crani' if k == 3 else 'cranio medio'], today, **kw)
-    # the sprite-sheet test (2026-12-16): one sheet for F01's seven expressions, one for A1 on the three skulls
-    a1 = next(i for *_, items in GROUPS for i in items if i[0] == 'A1')
-    why = [{'v': 'T1·D1', 'why': 'Prova dei fogli: meno immagini per Gemini (design/ritratti.md § Fogli).', 'at': today}]
-    docs['cards/rit:prova-F01'] = _card('rit:prova-F01', 'PROVA foglio · F01, le 7 espressioni in una immagine', 'rfoglio-espr', sheet_faces_subject(),
-                                        ['prova fogli', 'cranio stretto'], today, attach=['rit:foglio-F01'], log=why)
-    docs['cards/rit:prova-A1'] = _card('rit:prova-A1', 'PROVA foglio · A1 elmetto sui tre crani in una immagine', 'rfoglio-tre', sheet_piece_subject(a1[2], a1[3]),
-                                       ['prova fogli', 'tre crani'], today, attach=['rit:stile', 'rit:foglio-tre'], log=why)
     return docs
 
 
@@ -383,23 +327,48 @@ def studio_templates(today):
     out = {k: dict(t, log=[{'v': 1, 'why': 'Ritratti: prima versione nello Studio (design/ritratti.md).', 'at': today}]) for k, t in TEMPLATES.items()}
     out['respr']['subjects'] = {k: d for k, _, d in EXPRESSIONS}
     out['rfoglio-espr']['subject'] = sheet_faces_subject()  # every expression sheet lists the same seven
-    out['rfoglio-ritratti']['subjects'] = {k: full_sheet_subject(k) for k in ('a', 'b')}  # a step's `part` picks one  # a head card's expression slot takes its SUBJECT from here
     return out
 
 
 # ------------------------------------------------------------------------------------------------ the procedure
-# The director's view of the work (2026-12-16, «rendila una procedura più semplice e lineare»): numbered steps in a fixed
-# order, one Gemini picture each, shown one at a time by the Studio's «Ritratti · procedura». Documents ritpassi/pNN.
-SEX_IT = {'donna': ('donna', 'a'), 'uomo': ('uomo', 'o')}
+# The director's view of the work (approved 2026-12-16): 45 Gemini pictures in a fixed order, shown one at a time by
+# the Studio's «Ritratti · procedura» (documents ritpassi/rNN). Two kinds of sheet (tools/ritratti/fogli.py):
+# «ritratto intero», four 40 x 71 portraits 2 x 2, for the heads and everything on the head; «solo viso», eight faces,
+# for what changes only on the face, pasted by the game on the whole head.
+SKULLS = ['stretto', 'medio', 'largo']
+PHASES = {'A': 'Teste', 'B': 'Espressioni', 'C': 'Copricapi', 'D': 'Capelli', 'E': 'Viso'}
+# the face sheets of group D, E and G, cell by cell
+MARKS = {"segni1": ["D1", "D2", "D3", "D4", "D5", "E1", "E2", "E3"],
+         "segni2": ["E4", "E5", "E6", "E7", "G1", "G2", "G3", "G4"]}
+# heads already drawn and kept: F01, whose expressions are made (design/ritratti/gemini/foglio-F01-prova1.png)
+KEPT = {'F01'}
+F01_SHEET = '20bfe16f2384f9ec6c6079b2b29b8f77'  # the director's F01 expression sheet in the Studio
 
 
-def head_sheets():
-    """The 24 heads in eight trios (narrow, medium, wide skull), women and men taking turns."""
-    by = {k: [h for h in H if SKULL[h[3]] == k] for k in ('stretto', 'medio', 'largo')}
-    for k, hs in by.items():  # women and men alternate inside each skull's list
-        f, m = [h for h in hs if h[0][0] == 'F'], [h for h in hs if h[0][0] == 'M']
-        by[k] = [x for pair in zip(f, m) for x in pair]
-    return [[by['stretto'][i], by['medio'][(i + 1) % 8], by['largo'][(i + 2) % 8]] for i in range(8)]
+def sheet_plan():
+    """The 45 sheets in order: {'name', 'phase', 'kind' ('ritratti' or 'facce'), 'cells'}. A cell is ('testa', code,
+    skull), ('pezzo', code, skull), ('espr', head, expression or None for the neutral face), ('segno', code), or None
+    for a cell left as it is."""
+    plan = []
+    for sk in SKULLS:  # A: two sheets a skull, two women and two men each
+        f = [h[0] for h in H if SKULL[h[3]] == sk and h[0][0] == 'F']
+        m = [h[0] for h in H if SKULL[h[3]] == sk and h[0][0] == 'M']
+        for i in range(2):
+            plan.append({'name': f'teste-{sk}-{i + 1}', 'phase': 'A', 'kind': 'ritratti',
+                         'cells': [('testa', c, sk) for c in (f[2 * i], m[2 * i], f[2 * i + 1], m[2 * i + 1])]})
+    for h in H:  # B: one sheet a head
+        plan.append({'name': 'espr-' + h[0], 'phase': 'B', 'kind': 'facce',
+                     'cells': [('espr', h[0], None)] + [('espr', h[0], e[0]) for e in EXPRESSIONS]})
+    for g, phase in (('A', 'C'), ('B', 'D')):  # C and D: every piece on the three skulls, four portraits a sheet
+        items = next(it for code, _, _, it in GROUPS if code == g)
+        cells = [('pezzo', i[0], sk) for i in items for sk in SKULLS]
+        for n in range(0, len(cells), 4):
+            chunk = cells[n:n + 4]
+            plan.append({'name': f'{PHASES[phase].lower()}-{n // 4 + 1}', 'phase': phase, 'kind': 'ritratti',
+                         'cells': chunk + [None] * (4 - len(chunk))})
+    for name, codes in MARKS.items():  # E: the face pieces, eight a sheet on the medium face
+        plan.append({'name': name, 'phase': 'E', 'kind': 'facce', 'cells': [('segno', c) for c in codes]})
+    return plan
 
 
 def plain(h):
@@ -407,57 +376,61 @@ def plain(h):
     return f"{h[1]} {h[2].split(',')[0]}, {h[4]}"
 
 
+def sheet_assets():
+    """The sheets to attach as uploaded to the Studio: {sheet name: asset id} (design/ritratti/riferimento/fogli-studio.json)."""
+    path = ROOT / 'design/ritratti/riferimento/fogli-studio.json'
+    return json.loads(path.read_text(encoding='utf-8')) if path.exists() else {}
+
+
 def procedure_steps(assets=None):
-    """The procedure's documents, {path: data}, in their order (`ord`). A step whose pictures do not exist yet
-    (the expressions need the heads cleaned) is `ready: False`: the page asks the director to write «caricate»."""
-    a = assets or REF_ASSETS
+    """The procedure's documents, {path: data}, in their order (`ord`). A step whose sheet needs Claude first (the
+    expressions need the heads cleaned) is `ready: False`: the page asks the director to write «caricate». The last
+    step of each phase has `phaseEnd`."""
+    a = dict(REF_ASSETS, **(assets or sheet_assets()))
     stile = {'asset': a['rit:stile'], 'label': 'stile', 'file': 'stile.png'}
-    tre = {'asset': a['rit:foglio-tre'], 'label': 'foglio delle tre teste', 'file': 'foglio-tre-teste.png'}
-    segni = {'asset': a['rit:foglio-segni'], 'label': 'foglio dei visi', 'file': 'foglio-visi.png'}
-    steps = []
-
-    def add(title, tpl, attach, subject=None, ready=True, note=None, key=None, part=None):
-        d = {'title': title, 'tpl': tpl, 'attach': attach, 'ready': ready, 'done': False, 'result': None, 'key': key}
-        if part:
-            d['part'] = part  # the template's subjects[part] (a whole-portrait sheet's four expressions)
-        if subject is not None:
-            d['subject'] = subject
-        if note:
-            d['note'] = note
-        steps.append(d)
-
-    a1 = next(i for *_, items in GROUPS for i in items if i[0] == 'A1')
-    full = {'asset': a['rit:foglio-ritratti-F01'], 'label': 'foglio dei ritratti', 'file': 'foglio-ritratti-F01.png'}
-    for n, part in enumerate(('a', 'b'), start=1):  # the director chose whole portraits (2026-12-16)
-        add(f"Prova, rifatta a ritratto intero ({n} di 2): le espressioni di una faccia", 'rfoglio-ritratti', [full],
-            key=f'prova-F01-{part}', part=part,
-            note="Una prova: se viene bene, le espressioni di tutte le facce si fanno così, due immagini per faccia." if n == 1 else None)
-    add("Prova: l'elmetto su tre teste in una sola immagine", 'rfoglio-tre', [stile, tre],
-        sheet_piece_subject(a1[2], a1[3]), key='prova-A1', note="L'altra prova, per i pezzi.")
-    for i, trio in enumerate(head_sheets(), 1):
-        subj = '\n'.join(f"{side}: {h[6]}. {WOMAN if h[0][0] == 'F' else MAN}" for side, h in
-                         zip(('Left cell', 'Middle cell', 'Right cell'), trio))
-        add(f"Tre facce nuove ({i} di 8): " + '; '.join(plain(h) for h in trio), 'rfoglio-teste', [stile, tre], subj,
-            ready=i > 1, key='teste' + str(i))  # the first waits for Claude to look at the two tests
-    for h in H:
-        for n, part in enumerate(('a', 'b'), start=1):
-            add(f"Le espressioni di {h[0]} ({n} di 2): {plain(h)}", 'rfoglio-ritratti', [], ready=False,
-                key=f'espr-{h[0]}-{part}', part=part)
-    words = {'A': 'Copricapo', 'B': 'Capelli', 'C': 'Barba'}
-    for g, _, _, items in GROUPS:
-        if g not in words:
-            continue
-        for code, it, piece, fit, k in items:
-            if code == 'A1':
-                continue  # made by the second test
-            add(f"{words[g]}: {it}, su tre teste", 'rfoglio-tre', [stile, tre], sheet_piece_subject(piece, fit), key=code)
-    from fogli import MARKS  # the marks sheets' cell order lives with the slicer
+    heads = {h[0]: h for h in H}
     allp = {code: (it, piece, fit) for *_, items in GROUPS for code, it, piece, fit, _ in items}
-    for n, (name, codes) in enumerate(MARKS.items(), 1):
-        subj = '\n'.join(f"Cell {i}: {allp[c][1]}; {allp[c][2]}." for i, c in enumerate(codes, 1))
-        add(f"Occhiali, cicatrici, tatuaggi e ferite ({n} di 2): " + ', '.join(allp[c][0] for c in codes), 'rfoglio-segni',
-            [stile, segni], subj, key=name)
-    return {f'ritpassi/p{n:02d}': dict(d, ord=n * 10) for n, d in enumerate(steps, 1)}
+    plan, steps = sheet_plan(), []
+    count = {ph: sum(1 for x in plan if x['phase'] == ph) for ph in PHASES}
+    seen = {ph: 0 for ph in PHASES}
+    for sh in plan:
+        ph, cells = sh['phase'], sh['cells']
+        seen[ph] += 1
+        sheet = {'asset': a.get('foglio-' + sh['name']), 'label': 'foglio da modificare', 'file': f"foglio-{sh['name']}.png"}
+        d = {'phase': ph, 'phaseName': PHASES[ph], 'key': sh['name'], 'ready': True, 'done': False, 'result': None}
+        if ph == 'A':
+            lines = [f"Cell {i}: this person is already drawn: leave the cell exactly as it is." if c in KEPT
+                     else f"Cell {i}: {head_subject(heads[c])}" for i, (_, c, _) in enumerate(cells, 1)]
+            d.update(title=f"Teste ({seen[ph]} di {count[ph]}): " + '; '.join(plain(heads[c]) + (' (già fatta)' if c in KEPT else '') for _, c, _ in cells),
+                     tpl='rteste4', subject='\n'.join(lines), attach=[stile, sheet])
+        elif ph == 'B':
+            h = heads[cells[0][1]]
+            d.update(title=f"Espressioni di {h[0]}: {plain(h)}", tpl='rfoglio-espr', attach=[], ready=False)
+            if h[0] in KEPT:
+                d.update(attach=[{'asset': a['rit:foglio-F01'], 'label': 'foglio del viso', 'file': 'foglio-espressioni-F01.png'}],
+                         ready=True, done=True, result=F01_SHEET)
+        elif ph in ('C', 'D'):
+            lines, names = [], []
+            for i, c in enumerate(cells, 1):
+                if c is None:
+                    lines.append(f"Cell {i}: leave it exactly as it is.")
+                    continue
+                it, piece, fit = allp[c[1]]
+                lines.append(f"Cell {i} ({'narrow' if c[2] == 'stretto' else 'medium' if c[2] == 'medio' else 'wide'} skull): {piece}; {fit}.")
+                names.append(it) if it not in names else None
+            if ph == 'D':
+                lines.append("All the hair is medium brown: the game recolours it.")
+            d.update(title=f"{PHASES[ph]} ({seen[ph]} di {count[ph]}): " + ', '.join(names), tpl='rpezzi4',
+                     subject='\n'.join(lines), attach=[stile, sheet])
+        else:
+            codes = [c[1] for c in cells]
+            d.update(title=f"Viso ({seen[ph]} di {count[ph]}): " + ', '.join(allp[c][0] for c in codes), tpl='rfoglio-segni',
+                     subject='\n'.join(f"Cell {i}: {allp[c][1]}; {allp[c][2]}." for i, c in enumerate(codes, 1)),
+                     attach=[stile, {'asset': a['rit:foglio-segni'], 'label': 'foglio dei visi', 'file': 'foglio-visi.png'}])
+        if seen[ph] == count[ph]:
+            d['phaseEnd'] = True
+        steps.append(d)
+    return {f'ritpassi/r{n:02d}': dict(d, ord=n * 10) for n, d in enumerate(steps, 1)}
 
 
 if __name__ == '__main__':

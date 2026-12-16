@@ -7,16 +7,15 @@ e etnie diverse, magri, grassi ecc.»
 
 ## 1. Da dove vengono i pezzi
 
-- I pezzi li genera il **direttore con Gemini** (Nano Banana 3). Prompt, immagini da allegare e risultati stanno nello
-  **Studio asset**, gruppo **«Ritratti»** (il direttore, 16 dicembre): una scheda per testa (con le sue espressioni) e
-  per pezzo, con un riquadro per cranio dove serve. Il direttore carica lì le immagini di Gemini; Claude le pulisce e
-  rimette l'anteprima nella scheda. Fonte unica dei prompt: `tools/ritratti/scrivi_prompt.py`, che scrive anche la
-  copia in [ritratti/prompt-gemini.md](ritratti/prompt-gemini.md), [ritratti/prompt-pezzi.md](ritratti/prompt-pezzi.md)
-  e [ritratti/prompt-espressioni.md](ritratti/prompt-espressioni.md) e che `seed.py` dello Studio importa.
-- Ogni prompt allega due immagini: il ritratto di prova del direttore **solo per lo stile**, e un **manichino** grigio
-  su magenta che fissa inquadratura e sagoma del cranio (`tools/ritratti/manichini.py`).
-- `tools/ritratti/pulisci.py` porta le immagini di Gemini (756 × 1344, blocchi di 18,9 px) a pixel art del gioco: legge
-  ogni blocco al centro, toglie il magenta, riduce i colori. I pezzi si ricavano come **differenza dal manichino**.
+- I pezzi li genera il **direttore con Gemini** (Nano Banana 3), seguendo la **procedura** dello **Studio asset**
+  (vista «Ritratti · procedura», §9): 45 immagini in un ordine fisso, un passo alla volta. Fonte unica dei prompt e
+  dei passi: `tools/ritratti/scrivi_prompt.py`, che scrive anche la copia di lettura
+  [ritratti/prompt-procedura.md](ritratti/prompt-procedura.md) e che `seed.py` dello Studio importa.
+- Ogni passo allega un **foglio** già pronto (`tools/ritratti/fogli.py`): manichini grigi su magenta, o il viso da
+  cambiare, in riquadri con cornice nera; per le teste e i pezzi anche il ritratto di prova del direttore, **solo per
+  lo stile**. I manichini fissano inquadratura e sagoma del cranio (`tools/ritratti/manichini.py`).
+- `fogli.py taglia` porta l'immagine di Gemini a pixel art del gioco: trova i riquadri, legge ogni blocco al centro,
+  toglie il magenta, riduce i colori. Pezzi ed espressioni si ricavano come **differenza** dal manichino o dalla testa.
 - Finché i pezzi non ci sono, il gioco usa **pezzi provvisori**: le teste della prima prova e l'elmetto del ritratto di
   prova.
 
@@ -31,24 +30,27 @@ e etnie diverse, magri, grassi ecc.»
 ## 3. Teste e crani
 
 - **24 teste base**: 12 donne e 12 uomini; per sesso 4 giovani, 4 adulti, 4 anziani; 4 magri, 4 medi, 4 robusti; 17
-  origini; ognuna con una fisionomia sua (tabella in prompt-gemini.md). Capelli rasati, viso pulito.
+  origini; ognuna con una fisionomia sua (tabella in [ritratti/prompt-procedura.md](ritratti/prompt-procedura.md)).
+  Capelli rasati.
+- **Barbe e baffi fanno parte della testa** (il direttore, 16 dicembre): circa metà degli uomini nasce già con la sua,
+  di tipi diversi (M03 barba grigia piena, M06 basette e barba corta, M07 barba lunga, M08 baffi, M09 barba incolta,
+  M10 pizzetto), così la barba segue l'espressione. Gli altri uomini e le donne hanno il viso pulito.
 - **Tre crani** (il direttore: «crani diversi»): **stretto** per i magri, **medio**, **largo** per i robusti, 2 pixel a
   lato di differenza dalle tempie in giù; calotta, tempie e orecchie seguono il manichino del cranio, mascella, guance,
   mento e collo la fisionomia. Punti di aggancio in `design/ritratti/riferimento/crani.json`.
-- I pezzi che toccano la sagoma (copricapi, capelli, barbe) si generano **tre volte, una per cranio** (il direttore:
-  «tre per pezzo»); occhiali e segni una volta sola, sul cranio medio. L'adattamento automatico (togliere o raddoppiare
+- I pezzi che toccano la sagoma (copricapi e capelli) si generano **tre volte, una per cranio** (il direttore: «tre per
+  pezzo»); occhiali, segni e ferite una volta sola, sul viso medio, e lo strumento li adatta ai tre crani. L'adattamento automatico (togliere o raddoppiare
   le colonne centrali) resta solo come riserva interna.
 
 ## 4. Gli strati, dal basso
 
-1. **Testa base**: busto, collo, viso, pelle.
+1. **Testa base**: busto, collo, viso, pelle, e la barba per gli uomini che ce l'hanno.
 2. **Segni** (E) e **ferite** (G): cicatrici, ustioni, sporco schiariscono o scuriscono la pelle sotto di loro;
    tatuaggi, bende e sangue sono disegnati sopra.
 3. **Espressione** (§7): occhi, sopracciglia e bocca della testa, quando non è neutra.
-4. **Barba** (C), solo uomini.
-5. **Capelli** (B).
-6. **Occhiali e coperture** (D).
-7. **Copricapo** (A). Sotto un copricapo i capelli si tagliano sopra la sua tesa; afro (B7) e cresta (B9) non vanno
+4. **Capelli** (B).
+5. **Occhiali e coperture** (D).
+6. **Copricapo** (A). Sotto un copricapo i capelli si tagliano sopra la sua tesa; afro (B7) e cresta (B9) non vanno
    con gli elmetti (A1, A2).
 
 Ogni strato si taglia sulla sagoma della testa dove serve (barbe e segni non escono dal viso).
@@ -57,7 +59,8 @@ Ogni strato si taglia sulla sagoma della testa dove serve (barbe e segni non esc
 
 - **Pelle**: quella della testa base, quindi dell'origine. Il gioco può spostarla di un tono più chiaro o più scuro,
   per avere più soldati diversi dalla stessa testa.
-- **Capelli e barbe**: generati castano medio, ricolorati su sei scale: nero, castano scuro, castano, biondo, rosso,
+- **Barbe**: quelle della testa, nel loro colore.
+- **Capelli**: generati castano medio, ricolorati su sei scale: nero, castano scuro, castano, biondo, rosso,
   grigio-bianco. Gli anziani hanno più spesso il grigio.
 - **Copricapi**: il loro colore; più avanti i colori della fazione.
 
@@ -66,7 +69,7 @@ Ogni strato si taglia sulla sagoma della testa dove serve (barbe e segni non esc
 - Ogni soldato ha un **seme**, fissato quando entra nella compagnia e salvato con lui: lo stesso soldato ha sempre la
   stessa faccia.
 - Dal seme, con pesi e regole in `config/ritratti.toml`: la testa (sesso, età, corporatura), il tono di pelle, i
-  capelli e il loro colore, la barba, occhiali, segni e copricapo. Le regole dicono cosa non si combina e quanto spesso
+  capelli e il loro colore, occhiali, segni e copricapo (la barba viene con la testa). Le regole dicono cosa non si combina e quanto spesso
   esce ogni pezzo; il copricapo può dipendere dal ruolo.
 
 ## 7. Espressioni e animazione, alla «Doom guy»
@@ -75,16 +78,16 @@ Il direttore: il volto deve vivere e reagire allo stato del soldato, come la fac
 prende il principio, non il disegno.
 
 **Come si fanno.** Le espressioni cambiano occhi, sopracciglia e bocca: non si possono fare spostando pixel. Si
-generano con Gemini **testa per testa**, modificando la testa base già scelta («cambia solo l'espressione»): così
-restano la stessa persona, nella stessa posizione. Lo strumento tiene di ogni espressione solo la zona che cambia
-(occhi, sopracciglia, bocca) e il gioco la mette sopra la testa sotto barba, capelli, occhiali e copricapo; dove la
-bocca aperta incontra la barba, vince la bocca. **La testa resta sempre di fronte**: girarla vorrebbe dire rifare ogni
-capigliatura ed elmetto girati; il gioco la sposta di 1 pixel verso il lato del colpo.
+generano con Gemini **testa per testa**, su un foglio con il viso di quella testa ripetuto 8 volte («cambia solo
+l'espressione»): così restano la stessa persona, nella stessa posizione. Lo strumento tiene di ogni espressione solo
+la zona che cambia e il gioco la incolla sulla testa intera, sotto capelli, occhiali e copricapo; la barba della testa
+cambia con l'espressione. **La testa resta sempre di fronte**: girarla vorrebbe dire rifare ogni capigliatura ed elmetto
+girati; il gioco la sposta di 1 pixel verso il lato del colpo.
 
-**Le sette espressioni di ogni testa** (il direttore, 16 dicembre: «7 espressioni»; scheda della testa nello Studio, prompt in [ritratti/prompt-espressioni.md](ritratti/prompt-espressioni.md)):
+**Le sette espressioni di ogni testa** (il direttore, 16 dicembre: «7 espressioni»; fase B della procedura):
 sguardo a sinistra, sguardo a destra, occhi chiusi, dolore, urlo, ghigno, paura.
 
-**Le ferite** sono quattro pezzi del gruppo G, uno per grado, disegnati sul cranio medio e tagliati sul viso di
+**Le ferite** sono quattro pezzi del gruppo G, uno per grado, disegnati sul viso medio e adattati al viso di
 ogni testa: G1 graffi e sporco, G2 lividi e un taglio, G3 sangue, G4 gravemente ferito. Restano sotto le espressioni,
 che quindi si vedono sempre.
 
@@ -111,16 +114,7 @@ che quindi si vedono sempre.
 Il **respiro** (testa e spalle su e giù di 1 pixel, lento, sfasato da soldato a soldato) vale in ogni stato tranne il
 primo. Durate e soglie stanno in `config/ritratti.toml`. Il simbolo del caduto lo disegna il direttore.
 
-**Le immagini da generare:**
-
-| Cosa | Quante |
-|---|---|
-| Teste base | 24 |
-| Pezzi A-E (copricapi, capelli, barbe a tre crani; occhiali e segni a uno) | 75 |
-| Ferite G1-G4 | 4 |
-| Espressioni: 7 per testa | 168 |
-| **Totale** | **271** |
-
+**Le immagini da generare** sono le 45 della procedura (§9).
 
 ## 8. Nel gioco
 
@@ -132,51 +126,46 @@ primo. Durate e soglie stanno in `config/ritratti.toml`. Il simbolo del caduto l
 - **Finché mancano i disegni delle espressioni** dolore, ghigno e paura restano neutre; palpebre, pupille e bocca
   aperta le fa il gioco. Il lato del colpo il gioco non lo sa ancora: la testa si sposta da un lato scelto dal seme.
 - **Codice e strumenti**: `src/presentation/portrait.rs`, `config/ritratti.toml`, il kit in `assets/ui/ritratti/`
-  scritto da `tools/ritratti/kit.py`; `pulisci.py --pezzo <cranio>` ricava un pezzo per differenza dal manichino,
-  `--espressione` un'espressione per differenza dalla sua testa.
+  scritto da `tools/ritratti/kit.py`; `fogli.py taglia` ricava teste, pezzi ed espressioni dalle immagini di Gemini.
+- **Da adeguare nel gioco**: il livello barba (pezzi provvisori C, `beard` in `config/ritratti.toml`) va tolto quando
+  arrivano le teste con la barba.
 - **Vista di sviluppo**: `rustline --ritratti <file.png>` scrive un foglio di 48 soldati e uno con tutte le facce;
   `RUSTLINE_DETAIL=1` apre la scheda allargata della prima scheda, per le foto. Foto in
   `production/qa/evidence/ritratti/`.
 
-## 9. Fogli (in prova)
+## 9. La procedura (approvata il 16 dicembre)
 
-Il direttore: «ci metterò troppo tempo con Gemini. non è meglio generare fogli di sprite completi per i volti?». Un
-foglio è un'immagine 16:9 di Gemini (1344 × 756) con più riquadri, ciascuno in una cornice nera su grigio chiaro, che
-si allega già riempito: Gemini modifica i riquadri invece di disegnare da zero, e il taglio sa dove cercarli.
-Strumento: `tools/ritratti/fogli.py` (`modelli` scrive i fogli da allegare in `riferimento/foglio-*.png`, `taglia`
-trova le cornici anche se Gemini sposta o scala un po' il foglio e scrive pezzi ed espressioni come `pulisci.py`).
+Il direttore ha approvato una procedura in fila, al posto delle schede per testa e per pezzo («rendila una procedura
+più semplice e lineare»). Due tipi di foglio, cioè di immagine di Gemini con più riquadri, ciascuno in una cornice nera
+su grigio chiaro, che si allega già riempito (Gemini modifica i riquadri invece di disegnare da zero):
 
-| Foglio | Riquadri | Pixel del ritratto | px per pixel | Immagini |
-|---|---|---|---|---|
-| Teste: tre persone, una per cranio | 3 × 1 | 40 × 71 | 10 | 8 |
-| ~~Espressioni di una testa: neutra + 7, solo il viso~~ (scartato, vedi sotto) | 4 × 2 | 32 × 42 | 8 | ~~24~~ |
-| Pezzo a tre crani (A, B, C) | 3 × 1 | 40 × 71 | 10 | 21 |
-| Occhiali, segni e ferite (D, E, G) sul cranio medio | 4 × 2 | 32 × 42 | 8 | 2 |
-| **Totale** | | | | **79** più le 3 prove (invece di 271) |
+- **Ritratto intero**: 4 ritratti 40 × 71 per immagine, 2 × 2, verticale 9:16 (756 × 1344), 8 px per pixel; per le
+  teste e per tutto ciò che sta sulla testa. La scheda della squadra 40 × 44 si taglia dal ritratto intero, righe
+  12-55.
+- **Solo viso**: 8 visi per immagine (colonne 4-35, righe 16-57: dalla fronte al mento, tutta la larghezza del viso),
+  4 × 2, 16:9 (1344 × 756), 8 px per pixel; per ciò che cambia solo sul viso. Il gioco li incolla sulla testa intera
+  (verificato sul foglio di F01, `production/qa/evidence/ritratti/prova-foglio-F01-ricomposto.png`).
 
-| **Espressioni a ritratto intero**: 4 per foglio, 9:16 (foglio a: sx, dx, chiusi, dolore; b: urlo, ghigno, paura, neutra) | 2 × 2 | 40 × 71 | 8 | 48 (2 per testa) |
+| Fase | Cosa | Foglio | Immagini |
+|---|---|---|---|
+| A · Teste | 24 teste neutre rasate; 4 teste dello stesso cranio per immagine, 2 immagini per cranio; F01 c'è già (riquadro 1 del primo foglio) | ritratto intero | 6 |
+| B · Espressioni | per ogni testa neutra + sguardo sx, sguardo dx, occhi chiusi, dolore, urlo, ghigno, paura; F01 è fatta (`gemini/foglio-F01-prova1.png`) | solo viso | 24 |
+| C · Copricapi | 6 copricapi (elmetto d'acciaio, elmetto moderno, berretto di lana, berretto con visiera, cappello a tesa morbida, bandana) × 3 crani = 18 ritratti | ritratto intero | 5 |
+| D · Capelli | 10 tagli × 3 crani = 30 ritratti, castano medio | ritratto intero | 8 |
+| E · Viso | occhiali e coperture (5), cicatrici, tatuaggi, benda, fuliggine (7), ferite G1-G4 (4) = 16 visi, sul viso medio | solo viso | 2 |
+| **Totale** | | | **45** |
 
-Le 8 facce intere in un foglio verrebbero a 5,7 px per pixel, troppo pochi per leggerle: per questo le espressioni e i
-segni usano solo il viso, che è l'unica parte che cambia. Il resto del ritratto viene dalla testa neutra. Una testa per
-foglio a 18,9 px resta possibile per le teste difficili.
+C, D ed E non dipendono da B, ma nello Studio stanno in quest'ordine fisso. Nei fogli di copricapi e capelli i
+riquadri in più restano manichini.
 
-**Prova del passo 1** (16 dicembre): il foglio di F01 è venuto bene, stessa persona negli 8 riquadri ed espressioni
-chiare (`gemini/foglio-F01-prova1.png`), ma il direttore: «il ritratto risulta tagliato, ha dimensione sufficiente per
-il ritratto della card del soldato, ma non per la card espansa». Ricomposti sulla testa intera, i visi danno 8 ritratti
-40 × 71 completi (`production/qa/evidence/ritratti/prova-foglio-F01-ricomposto.png`). Il direttore ha scelto comunque il ritratto
-intero («farei il ritratto intero, poi tu lo tagli a misura per la card principale»): ogni riquadro è il ritratto
-40 × 71, e la scheda della squadra 40 × 44 ne è il taglio delle righe 12-55. Fogli `ritratti` di `fogli.py`, passi di
-prova `ritpassi/p01a`, `p01b`; il vecchio passo 1 resta nel database come storico (`old`).
-
-**La procedura** (il direttore: «rendila una procedura più semplice e lineare»): nello Studio il pulsante «Ritratti ·
-procedura» mostra un passo alla volta, «Passo 7 di 81»: titolo in parole semplici, prompt da copiare, immagini da
-allegare, un riquadro per il risultato, «Fatto, avanti». Ordine fisso: le due prove (F01 con le 7 espressioni, A1 sui
-tre crani), le 8 teste, le espressioni (due fogli per testa), copricapi, capelli, barbe, i due fogli di occhiali, segni e ferite. Un passo
-le cui immagini non esistono ancora (le espressioni vogliono le teste pulite; le teste aspettano l'esito delle prove)
-dice di scrivere «caricate» a Claude, che pulisce, rende pronto il passo e, se un risultato è sbagliato, aggiunge un
-passo per rifarlo (un `ord` fra due passi). Dati: documenti `ritpassi/pNN` (`title`, `tpl`, `subject`, `attach`,
-`ready`, `done`, `result`), scritti da `scrivi_prompt.procedure_steps()`. Le schede «PROVA foglio» e le schede per testa
-e per pezzo restano nel catalogo come dettaglio.
+**Nello Studio** la vista «Ritratti · procedura» mostra un passo alla volta, «Passo 1 di 45»: la fase, un titolo in
+parole semplici, il prompt da copiare, le immagini da allegare con «Scarica», un riquadro per il risultato, «Fatto,
+avanti». A fine fase dice di scrivere «caricate» a Claude; un passo che aspetta Claude (le espressioni vogliono le
+teste pulite) lo dice da solo. Claude taglia i risultati con `fogli.py taglia <foglio> <immagine>`, prepara i fogli
+delle espressioni con `fogli.py modelli espr-<testa>` e, se un risultato è sbagliato, aggiunge un passo per rifarlo
+(un `ord` fra due passi). Dati: documenti `ritpassi/rNN` (`phase`, `title`, `tpl`, `subject`, `attach`, `ready`,
+`done`, `result`, `phaseEnd`), scritti da `scrivi_prompt.procedure_steps()`; i fogli da allegare caricati nello Studio
+sono in `riferimento/fogli-studio.json`. Le prove vecchie restano nel database come storico (`old`), fuori dalla barra.
 
 ## 10. Da decidere
 
