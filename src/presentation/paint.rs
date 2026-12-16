@@ -150,6 +150,8 @@ pub struct Paint {
     pub h: f32,
     /// Window pixels per logical pixel.
     pub scale: f32,
+    /// The least width of a line or a dash, in logical pixels (0: as each caller asks; the interface's `line_px`).
+    pub min_lw: f32,
     /// The mouse in logical pixels (off screen: far away).
     pub mouse: Vec2,
     /// The left button went down this frame and no button took it yet.
@@ -296,6 +298,7 @@ impl Paint {
 
     /// A straight line `lw` wide (a thin turned box).
     pub fn line(&mut self, x0: f32, y0: f32, x1: f32, y1: f32, col: Color, lw: f32) {
+        let lw = lw.max(self.min_lw);
         let d = Vec2::new(x1 - x0, y1 - y0);
         let len = d.length();
         if len < 0.01 {
@@ -314,6 +317,7 @@ impl Paint {
     /// off the screen would otherwise make one dash every few pixels of its whole length.
     #[allow(clippy::too_many_arguments)]
     pub fn dashed(&mut self, x0: f32, y0: f32, x1: f32, y1: f32, col: Color, lw: f32, on: f32, off: f32) {
+        let lw = lw.max(self.min_lw);
         let a = Vec2::new(x0, y0);
         let d = Vec2::new(x1, y1) - a;
         let len = d.length();

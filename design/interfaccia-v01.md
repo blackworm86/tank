@@ -245,3 +245,7 @@ guidando e comandando.**
 - Suggerimenti in lettere da 14 px. Elenco completo: [suggerimenti.md](interfaccia-v01/suggerimenti.md).
 - Trascinando un soldato la sua scheda è piena sotto il mouse e sbiadita dove era e dove andrà; in uno scambio ciascuno dei due appare sbiadito al posto dell altro.
 - Il clic su un colpo (o Tab) lo carica subito anche in pausa tattica.
+
+- **Linee sul campo** (16 dicembre 2026): tutte le linee sopra il campo, segni 3D sul terreno e tratti 2D (mirino,
+  ventagli, minimappa), hanno uno spessore minimo di **4 px** del disegno (`line_px` in `config/interfaccia.json`),
+  scelto dal direttore dopo il confronto a 2, 4 e 6 px (`production/qa/evidence/interfaccia-v03/linee/`).
