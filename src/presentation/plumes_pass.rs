@@ -119,7 +119,8 @@ fn prepare_pipelines(
     }
 }
 
-/// After the units, before the transparent things: the plumes over what each pixel shows.
+/// After the units, before the transparent things: the plumes over what each pixel shows (after the pixel filter's
+/// blocks too, pixel_units.rs).
 fn plumes_pass(
     view: ViewQuery<(&ViewTarget, &ViewDepthStencilTexture, &PlumeView, &DynamicUniformIndex<PlumeView>, &PlumePipelineId)>,
     base: Res<PlumePipeline>,
@@ -163,6 +164,13 @@ impl Plugin for PlumesPassPlugin {
             .init_resource::<SpecializedRenderPipelines<PlumePipeline>>()
             .add_systems(RenderStartup, init_pipeline)
             .add_systems(Render, prepare_pipelines.in_set(RenderSystems::Prepare))
-            .add_systems(Core3d, plumes_pass.after(main_transmissive_pass_3d).before(main_transparent_pass_3d).in_set(Core3dSystems::MainPass));
+            .add_systems(
+                Core3d,
+                plumes_pass
+                    .after(main_transmissive_pass_3d)
+                    .after(super::pixel_units::PixelCompositeSet)
+                    .before(main_transparent_pass_3d)
+                    .in_set(Core3dSystems::MainPass),
+            );
     }
 }

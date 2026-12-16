@@ -165,6 +165,21 @@ turn_ease = 9.75             # view.js: 0.15 of the way a frame at 60 fps, as a 
 drag_deg_px = 0.15           # the middle button held turns the view freely: degrees a pixel of sideways drag ...
 drag_boost_px = 20.0         # ... faster with a faster drag (twice at 20 px a frame), on the real clock: also in the pause
 
+# The pixel-art filter on the units (prototype, the director 2026-12-16: "Sì, solo unità"; src/presentation/pixel_units.rs,
+# assets/shaders/post_fx_pixel_units.wesl): the units drawn in blocks of N x N screen pixels with a dark outline, the
+# voxels at full resolution. F12 turns it on and off (design/tasti.md).
+[pixel_units]
+on = false                   # off at the start: F12 turns it on
+pixel_m = 0.125              # a block is half a 25 cm voxel at the distance the camera looks at: units at the voxels' scale
+min_px = 2                   # N = round(screen pixels per 12.5 cm), never under 2 (far zoom: 160 m at 1080p gives 1.5) ...
+max_px = 12                  # ... nor over 12 (near zoom: 35 m at 1080p gives 7)
+outline = true               # a dark outline one block wide round the silhouettes
+outline_color = 0x16120e     # near-black, warm (the diorama's earth)
+outline_gap_m = 0.75         # also between a unit and one at least 0.75 m behind it (a man in front of a tank)
+props = true                 # the props (wrecks, barrels, hay, cheval-de-frise) in blocks too
+trees = true                 # the trees too
+bushes = true                # the bushes too
+
 # ---- The tank (P2) ----------------------------------------------------------------------------------------------------
 # The voxel damage every shot uses: spike.toml [damage], which follows js/structs.js structHurt @fc9b0d0 (the same at
 # 2d9cd4d). src/world/damage.rs.
