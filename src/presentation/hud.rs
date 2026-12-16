@@ -1000,16 +1000,20 @@ const NAME_DOUBLE_S: f32 = 0.4;
 /// card moving full, those two places greyed).
 const GHOST_ALPHA: f32 = 0.35;
 
+/// For the photos of the portraits (`RUSTLINE_DETAIL=1`, production/qa/evidence/ritratti): the first card's detail
+/// card open without the mouse.
+static DETAIL_PHOTO: std::sync::LazyLock<bool> = std::sync::LazyLock::new(|| std::env::var_os("RUSTLINE_DETAIL").is_some());
+
 /// `c` with its alpha times `k`.
 fn fade(c: Color, k: f32) -> Color {
     c.with_alpha(c.alpha() * k)
 }
 
 /// A soldier's card as the squads' blocks draw it, everything at `alpha`: his health bar at `bx` (none: the card
-/// alone, as under the mouse), the card at `cx`, the role, `level` rank pips, the portrait (a test one till they are
-/// made) and the health emptying from the top (orange under 75%, red under 25%).
+/// alone, as under the mouse), the card at `cx`, the role, `level` rank pips, his portrait `face` (design/ritratti.md;
+/// none yet: the test one) and the health emptying from the top (orange under 75%, red under 25%).
 #[allow(clippy::too_many_arguments)]
-fn soldier_card(p: &mut Paint, pal: &super::ui_layout::Pal, role: &str, m: &crate::systems::infantry::Soldier, level: u32, tint: Color, bx: Option<f32>, cx: f32, y: f32, alpha: f32) {
+fn soldier_card(p: &mut Paint, pal: &super::ui_layout::Pal, role: &str, m: &crate::systems::infantry::Soldier, level: u32, tint: Color, bx: Option<f32>, cx: f32, y: f32, alpha: f32, face: Option<super::portrait::FaceDraw>) {
     let cv = &super::v01::layout().slots.cards;
     if let Some(bx) = bx {
         p.v01_sprite("HEALTH_BAR", None, bx, y, cv.bar_w, cv.h, fade(Color::WHITE, alpha));
@@ -1035,7 +1039,10 @@ fn soldier_card(p: &mut Paint, pal: &super::ui_layout::Pal, role: &str, m: &crat
         p.v01_sprite("PIP", None, cx + px, y + py, 8.0, 8.0, fade(Color::WHITE, alpha));
     }
     let [qx, qy, qw, qh] = cv.portrait;
-    p.v01_sprite("PORTRAIT_TEST", None, cx + qx, y + qy, qw, qh, fade(if m.alive() { Color::WHITE } else { pal.dim }, alpha));
+    match face {
+        Some(f) => p.sprite(&f.img, f.src, (cx + qx + f.dx).round(), (y + qy).round(), qw, qh, fade(f.tint, alpha)),
+        None => p.v01_sprite("PORTRAIT_TEST", None, cx + qx, y + qy, qw, qh, fade(if m.alive() { Color::WHITE } else { pal.dim }, alpha)),
+    }
 }
 
 /// The director's empty place (`EMPTY_SLOT`, half clear) at card corner (`x`, `y`) in `tint`: where it is drawn.
@@ -1189,7 +1196,7 @@ pub fn draw_cards_and_log(
         Res<ButtonInput<MouseButton>>,
         Option<ResMut<super::cards::Cards>>,
     ),
-    lay: Res<super::ui_layout::UiLayout>,
+    (lay, faces): (Res<super::ui_layout::UiLayout>, Res<super::portrait::Faces>),
 ) -> Result<(), String> {
     if *screen != Screen::Play {
         return Ok(());
@@ -1258,8 +1265,12 @@ pub fn draw_cards_and_log(
             }
         }
         let bl = &super::v01::layout().blocks;
-        // the card under the mouse: its corner, its squad's tint and whether its soldier lives
-        let mut over: Option<(f32, f32, Color, bool)> = None;
+        // the card under the mouse: its corner, its squad's tint, whether its soldier lives, his face and whether he
+        // speaks on the radio
+        let mut over: Option<(f32, f32, Color, bool, u64, bool)> = None;
+        // a squad's first man alive speaks its radio lines: his mouth moves for `talk_s` after one (design/ritratti.md)
+        let talk_s = super::portrait::PortraitCfg::builtin().anim.talk_s;
+        let speaks = |name: &str| log.0.iter().rev().take(8).any(|l| l.who == name && (0.0..talk_s).contains(&(now - l.t)));
         for (si, sq) in inf.squads.iter().enumerate() {
             if sq.side != Side::Player || sq.ward || sq.soldiers.is_empty() {
                 continue;
@@ -1345,10 +1356,11 @@ pub fn draw_cards_and_log(
                 let level = m.job.rank.max(soldier_rank(run.as_deref(), link.as_deref(), si, j)).min(3) * u32::from(role != "recruit");
                 // the soldier being dragged: greyed where he was taken
                 let alpha = if dragged.is_some_and(|h| h.s == si && h.j == j) { GHOST_ALPHA } else { 1.0 };
-                soldier_card(p, pal, role, m, level, tint, Some(bx), cx, y, alpha);
+                let talking = speaks(&sq.name) && sq.soldiers.iter().position(|o| o.alive()) == Some(j);
+                soldier_card(p, pal, role, m, level, tint, Some(bx), cx, y, alpha, faces.draw(m.face, m.alive(), talking, now, true));
                 let card = Rect::new(cx, y, cx + cv.card_w, y + cv.h);
-                if card.contains(p.mouse) && dragged.is_none() {
-                    over = Some((cx, y, tint, m.alive()));
+                if (card.contains(p.mouse) || (*DETAIL_PHOTO && over.is_none())) && dragged.is_none() {
+                    over = Some((cx, y, tint, m.alive(), m.face, talking));
                 }
                 // taken: it may become a drag (a soldier on his feet)
                 if p.click
@@ -1439,7 +1451,7 @@ pub fn draw_cards_and_log(
                 }
                 let role = cfg.role.get(m.role).map_or("rifle", |r| r.id.as_str());
                 let level = m.job.rank.max(soldier_rank(run.as_deref(), link.as_deref(), si, j)).min(3) * u32::from(role != "recruit");
-                soldier_card(p, pal, role, m, level, pal.squad(block(si)), Some(bx), cx, cv.y, GHOST_ALPHA);
+                soldier_card(p, pal, role, m, level, pal.squad(block(si)), Some(bx), cx, cv.y, GHOST_ALPHA, faces.draw(m.face, m.alive(), false, now, true));
             };
             match target {
                 Some(super::cards::DropOn::Into(ts)) => {
@@ -1458,7 +1470,7 @@ pub fn draw_cards_and_log(
                 let (cx, y) = (p.mouse.x - h.off.x, p.mouse.y - h.off.y);
                 let role = cfg.role.get(m.role).map_or("rifle", |r| r.id.as_str());
                 let level = m.job.rank.max(soldier_rank(run.as_deref(), link.as_deref(), h.s, h.j)).min(3) * u32::from(role != "recruit");
-                soldier_card(p, pal, role, m, level, pal.squad(block(h.s)), None, cx, y, 1.0);
+                soldier_card(p, pal, role, m, level, pal.squad(block(h.s)), None, cx, y, 1.0, faces.draw(m.face, m.alive(), false, now, true));
             }
         }
         // let go: where it can go, it goes (cards.rs does it next frame); the button up, nothing held
@@ -1473,15 +1485,18 @@ pub fn draw_cards_and_log(
             }
         }
         // the detail card (SQUAD_Soldier_Detail, the director's answer R20): over the card under the mouse, from its
-        // corner rightwards over the cards beside it, the big portrait (a test one till they are made) and the black
-        // box the director will fill
-        if let Some((cx, y, tint, alive)) = over
-            && p.rested(Paint::key(("detail", cx.to_bits(), y.to_bits())), Rect::new(cx, y, cx + cv.card_w, y + cv.h), Rect::new(cx, y, cx + cv.card_w, y + cv.h))
+        // corner rightwards over the cards beside it, the big portrait (design/ritratti.md) and the black box the
+        // director will fill
+        if let Some((cx, y, tint, alive, face, talking)) = over
+            && (*DETAIL_PHOTO || p.rested(Paint::key(("detail", cx.to_bits(), y.to_bits())), Rect::new(cx, y, cx + cv.card_w, y + cv.h), Rect::new(cx, y, cx + cv.card_w, y + cv.h)))
         {
             let d = &super::v01::layout().slots.detail;
             p.v01_sprite("DETAIL", None, cx, y, d.w, d.h, tint);
             let [qx, qy, qw, qh] = d.portrait;
-            p.v01_sprite("PORTRAIT_DETAIL_TEST", None, cx + qx, y + qy, qw, qh, if alive { Color::WHITE } else { pal.dim });
+            match faces.draw(face, alive, talking, now, false) {
+                Some(f) => p.sprite(&f.img, f.src, (cx + qx + f.dx).round(), (y + qy).round(), qw, qh, f.tint),
+                None => p.v01_sprite("PORTRAIT_DETAIL_TEST", None, cx + qx, y + qy, qw, qh, if alive { Color::WHITE } else { pal.dim }),
+            }
         }
     }
     if let Some(inf) = inf.as_deref() {

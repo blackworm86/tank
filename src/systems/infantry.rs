@@ -339,6 +339,9 @@ pub struct Soldier {
     pub climbing: Option<(Vec2, f32)>,
     /// Until when (fight seconds) a flashbang leaves him stunned: he does not fire (js `stunT`).
     pub stun_t: f32,
+    /// His face's seed: his portrait on the cards (design/ritratti.md), fixed when he is made (his squad, place and
+    /// role, or his name in the campaign) and moving with him from squad to squad.
+    pub face: u64,
 }
 
 /// A man inside a building (js garrison.js): which, where he stands, and where he is walking to across the floor.
@@ -716,7 +719,10 @@ impl Infantry {
         for (i, id) in cfg.squad.iter().enumerate() {
             let role = roles.iter().position(|r| &r.id == id).ok_or_else(|| format!("il ruolo {id} non c'è tra i [[role]]"))?;
             let pos = spot_near(&nav, pc, map, back, ref_y, i, cfg, &soldiers).unwrap_or(back);
-            soldiers.push(Soldier::new(role, pos, ground_y(map, pos), heading, cfg.hp));
+            let mut man = Soldier::new(role, pos, ground_y(map, pos), heading, cfg.hp);
+            // his face by his squad, place and role: the same every run (the campaign's men by their names instead)
+            man.face = crate::presentation::portrait::face_seed(&[1, i as u64, role as u64]);
+            soldiers.push(man);
         }
         let mut squad = Squad::new(Side::Player, soldiers);
         squad.name = "Squadra 1".into();
@@ -744,7 +750,9 @@ impl Infantry {
         let mut soldiers: Vec<Soldier> = Vec::new();
         for i in 0..n {
             let pos = spot_near(&self.nav, pc, map, centre, ref_y, i, cfg, &soldiers).unwrap_or(centre);
-            soldiers.push(Soldier::new(r, pos, ground_y(map, pos), 0.0, hp));
+            let mut man = Soldier::new(r, pos, ground_y(map, pos), 0.0, hp);
+            man.face = crate::presentation::portrait::face_seed(&[self.squads.len() as u64 + 1, i as u64, r as u64]);
+            soldiers.push(man);
         }
         let mut squad = Squad::new(side, soldiers);
         squad.name = match side {
@@ -1073,6 +1081,7 @@ impl Soldier {
             climber: false,
             climbing: None,
             stun_t: f32::NEG_INFINITY,
+            face: 0,
         }
     }
 
