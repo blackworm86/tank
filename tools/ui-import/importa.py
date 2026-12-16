@@ -905,7 +905,7 @@ def import_v01(src):
     cursors = read_frames(src / "Cursors.aseprite")[0]
     for name, img in cursors.items():
         img.save(V01 / f"{name}.png")
-    for name in ("Cursor_Load", "Cursor_Unload", "Enemy_Radio", "Enemy_Alert", "Enemy_Investigate", "Enemy_Pinned", "Enemy_Retreat", "Units_Big", "Units_Small"):
+    for name in ("Cursor_Load", "Cursor_Unload", "Enemy_Radio", "Eye_Detection", "Enemy_Alert", "Enemy_Investigate", "Enemy_Pinned", "Enemy_Retreat", "Units_Big", "Units_Small"):
         strip([flat_frame(f) for f in read_frames(src / f"{name}.aseprite")]).save(V01 / f"{name}.png")
     print(f"interfaccia v01: {len(layout)} pezzi, {len(cursors)} cursori, in {V01}")
 

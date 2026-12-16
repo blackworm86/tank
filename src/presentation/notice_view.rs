@@ -1,8 +1,8 @@
 //! Being seen, made readable (design/percezione-informazione.md §7, step P5).
 //!
-//! - **Being noticed**: over each squad of ours and over the tank, an eye with a bar showing the highest of the bands'
-//!   counters on it ([`noticed`]). The bar is yellow with a tick at `notice_sus`; at 100 it turns red and a sound
-//!   plays once.
+//! - **Being noticed**: over each squad of ours and over the tank, the director's eye (Eye_Detection, 32 px) showing
+//!   the highest of the bands' counters on it ([`noticed`]): shut, then a step wider every 25 % ([`eye_frame`]); at
+//!   100 it turns red and a sound plays once.
 //! - **From where**: an arc of `notice_arc_deg` round it, toward the man noticing it, whether he is seen or not.
 //! - **Who**: a thin line to that man, and his cone coloured, only when he is seen ([`mark`]).
 //! - **The raiders' cones**: the cone of every raider we see, full within `cone_full_k` times his sight of the nearest
@@ -290,6 +290,15 @@ fn facing(right: Vec3, up: Vec3) -> Quat {
     Quat::from_mat3(&Mat3::from_cols(right, up, right.cross(up)))
 }
 
+/// How far above the point over the head the eye's cell starts: its lowest drawn row (28 of 32, wide open) plus a
+/// 10 px gap, so it clears the role icon and its frame under it.
+const EYE_FOOT_PX: f32 = 38.0;
+
+/// Which frame of the director's eye (0 shut … 4 wide open) shows a counter at `m` (0-1): a step every 25 %.
+pub fn eye_frame(m: f32) -> usize {
+    ((m * 4.0).floor() as i32).clamp(0, 4) as usize
+}
+
 /// The eye, the arc and the line over each of ours; the cones of the raiders seen; the ghosts and the "?" heard; the
 /// sound when a counter reaches 100.
 #[allow(clippy::too_many_arguments)]
@@ -301,14 +310,14 @@ pub fn draw_notice(
     (ghosts, heard): (Res<Ghosts>, Res<Heard>),
     map: Res<VoxelMap>,
     tanks: Query<&Tank>,
-    cams: Query<&GlobalTransform, With<Camera3d>>,
+    cams: Query<(&Camera, &GlobalTransform), With<Camera3d>>,
     mut marks: Option<ResMut<MiniMarks>>,
     mut sfx: MessageWriter<Sfx>,
     mut spotted: Local<HashMap<Option<usize>, bool>>,
-    mut gizmos: Gizmos,
+    (mut gizmos, mut paint): (Gizmos, ResMut<crate::presentation::paint::Paint>),
 ) {
     let (Some(b), Some(inf)) = (battle, inf) else { return };
-    let Ok(cam) = cams.single() else { return };
+    let Ok((camera, cam)) = cams.single() else { return };
     let (right, up) = (cam.right().as_vec3(), cam.up().as_vec3());
     let (v, ai, pal) = (&cfg.ai_view, &cfg.ai, &lay.pal);
     let flat = Quat::from_rotation_x(std::f32::consts::FRAC_PI_2);
@@ -344,31 +353,13 @@ pub fn draw_notice(
         if full && !was {
             sfx.write(Sfx::ui(SfxKind::Spotted));
         }
-        // the eye: an almond and its pupil, in the plane facing the camera
-        let s = v.symbol_m * 0.5;
-        let lid = |sign: f32| -> Vec<Vec3> {
-            (0..=10)
-                .map(|k| {
-                    let x = -1.0 + k as f32 / 5.0;
-                    at + right * x * s + up * sign * (1.0 - x * x) * s * 0.45
-                })
-                .collect()
-        };
-        gizmos.linestrip(lid(1.0), col);
-        gizmos.linestrip(lid(-1.0), col);
-        gizmos.circle(Isometry3d::new(at, facing(right, up)), s * 0.22, col);
-        // the bar under it, the tick at notice_sus
-        let len = v.symbol_m * 2.0;
-        let a = at - right * len * 0.5 - up * (s * 0.8);
-        let frame = pal.text.with_alpha(0.4);
-        gizmos.line(a - up * 0.08, a + right * len - up * 0.08, frame);
-        gizmos.line(a + up * 0.22, a + right * len + up * 0.22, frame);
-        for k in 0..4 {
-            let y = up * (k as f32 * 0.06);
-            gizmos.line(a + y, a + y + right * len * m, col);
+        // the eye: the director's drawing (Eye_Detection, five 32 px frames, shut to wide open), its drawn foot on the
+        // point over the head so it clears the role icons under it; it opens a step every 25 %, and turns red at 100
+        if let Some(sp) = crate::presentation::interface::to_screen(camera, cam, at, paint.scale) {
+            let f = eye_frame(m) as f32 * 32.0;
+            let tint = if full { pal.spotted } else { Color::WHITE };
+            paint.v01_sprite("Eye_Detection", Some(Rect::new(f, 0.0, f + 32.0, 32.0)), sp.x - 16.0, sp.y - EYE_FOOT_PX, 32.0, 32.0, tint);
         }
-        let sus = ai.perception.notice_sus / 100.0;
-        gizmos.line(a + right * len * sus - up * 0.2, a + right * len * sus + up * 0.34, pal.text);
         // the arc toward the watcher, on the ground round the squad
         if let Some(g) = mk.arc {
             let r = 2.5;
@@ -481,5 +472,14 @@ pub fn draw_notice(
         if let Some(mk) = marks.as_mut() {
             mk.next.push(MiniMark::Ring { at: i.at, r: i.err_m, col });
         }
+    }
+}
+
+#[cfg(test)]
+mod eye_tests {
+    #[test]
+    fn the_eye_opens_a_step_every_quarter_and_stays_wide_at_100() {
+        let f: Vec<usize> = [0.0, 0.24, 0.25, 0.5, 0.74, 0.75, 0.99, 1.0, 1.3].iter().map(|&m| super::eye_frame(m)).collect();
+        assert_eq!(f, vec![0, 0, 1, 2, 2, 3, 3, 4, 4]);
     }
 }
