@@ -103,7 +103,7 @@ Il lavoro di Claude quando l'utente scrive "caricate" o "rivisto":
 
 `tools/asset-pipeline/studio/seed.py` scrive i dati iniziali (stile, tavole, catalogo); non tocca mai ciò che lo Studio contiene.
 
-**Gruppo «Ritratti»** (dal 2026-12-16, [ritratti.md](ritratti.md)): una scheda per ognuna delle 24 teste e per ogni pezzo
+**Gruppo «Ritratti»** (dal 2026-12-16, [ritratti.md](ritratti.md)). Il direttore lavora dalla vista **«Ritratti · procedura»**, che si apre per prima: 45 passi in fila, uno alla volta (ritratti.md §9). Il catalogo tiene come dettaglio una scheda per ognuna delle 24 teste e per ogni pezzo
 (A-E, ferite G), più quattro schede di riferimento (stile e tre manichini) le cui immagini compaiono come allegati nelle
 altre. Le tavole `rtesta`, `rpezzo` e `respr` non usano lo STILE dei modelli. Una scheda può avere dei **riquadri**
 (`slots`): uno per cranio nei pezzi a tre crani, e nella scheda di una testa la testa neutra più un riquadro per

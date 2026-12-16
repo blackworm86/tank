@@ -564,7 +564,7 @@ const PROC_INTRO = [
   'Stiamo facendo le facce dei soldati. Gemini disegna i pezzi (facce, espressioni, elmetti, capelli, barbe, segni) e il gioco li combina in tanti soldati diversi.',
   'Ogni passo è un\'immagine: copia il prompt, apri una chat nuova in Gemini, incollalo e allega le immagini indicate.',
   'Scarica l\'immagine che fa Gemini, caricala qui sotto e tocca «Fatto, avanti».',
-  'Quando un passo dice di aspettare, scrivi «caricate» nella chat con Claude: Claude mette le immagini nel gioco e prepara i passi dopo.',
+  'A fine fase, o quando un passo dice di aspettare, scrivi «caricate» nella chat con Claude: Claude mette le immagini nel gioco e prepara i passi dopo.',
   'Se un risultato ti sembra venuto male, va avanti lo stesso: se serve, Claude aggiunge un passo per rifarlo.'];
 const procSteps = () => [...(S.steps || [])].filter(s => !s.old).sort((a, b) => (a.ord || 0) - (b.ord || 0));
 function procText(st) {
@@ -595,7 +595,11 @@ function renderProc() {
     h('div', { class: 'pbar' }, h('i', { style: 'width:' + (done / all.length * 100) + '%' }))));
   if (!cur) { P.append(h('div', { class: 'card' }, h('p', { style: 'margin:0;font-size:16px', text: 'Finito. Scrivi «caricate» nella chat con Claude: mette le ultime immagini nel gioco.' }))); }
   else {
-    const C = h('div', { class: 'card' }, h('h2', { text: 'Passo ' + n + ' · ' + cur.title }), cur.note ? h('p', { class: 'dim', style: 'margin:0', text: cur.note }) : null);
+    const prev = all[n - 2], ended = prev && prev.done && prev.phaseEnd; // the phase before this step has just ended
+    const C = h('div', { class: 'card' },
+      ended ? h('div', { class: 'wait' }, h('b', { text: 'Fase ' + prev.phase + (prev.phaseName ? ' · ' + prev.phaseName : '') + ' finita. ' }), 'Scrivi «caricate» nella chat con Claude: controlla le immagini e le mette nel gioco. Intanto puoi andare avanti.') : null,
+      cur.phase ? h('p', { class: 'lbl', style: 'margin:0', text: 'Fase ' + cur.phase + (cur.phaseName ? ' · ' + cur.phaseName : '') }) : null,
+      h('h2', { text: 'Passo ' + n + ' · ' + cur.title }), cur.note ? h('p', { class: 'dim', style: 'margin:0', text: cur.note }) : null);
     const text = procText(cur);
     if (!cur.ready || !text) {
       C.append(h('div', { class: 'wait' }, h('b', { text: 'Aspetta Claude. ' }), 'Scrivi «caricate» nella chat con Claude: guarda le immagini che hai caricato e prepara questo passo. Poi torna qui: il passo compare da solo.'));

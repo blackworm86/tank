@@ -1,31 +1,26 @@
-"""Sprite sheets for the Gemini portraits (design/ritratti.md § Fogli): fewer, fuller pictures than one per face.
+"""Sprite sheets for the Gemini portraits (design/ritratti.md § 9): the 45 sheets of the director's procedure.
 
-    python tools/ritratti/fogli.py modelli
-    python tools/ritratti/fogli.py taglia facce F01 foglio-F01.png
-    python tools/ritratti/fogli.py taglia tre A1 foglio-A1.png
+    python tools/ritratti/fogli.py modelli [sheet names]
+    python tools/ritratti/fogli.py taglia <sheet name> <picture from Gemini>
 
-Two layouts, both 1344 x 756 (Gemini's 16:9), each cell framed by a 4 px black line on light grey:
+The sheets and their cells are `scrivi_prompt.sheet_plan()`; each has a name (teste-stretto-1, espr-F02, copricapi-1,
+capelli-3, segni1, ...). Two layouts, each cell framed by a 4 px black line on light grey:
 
-- `tre`: three busts of 40 x 71 side by side, 10 px a portrait pixel: the narrow, the medium and the wide
-  skull's mannequin (a head sheet draws three new people, a piece sheet one piece on the three skulls);
-- `ritratti`: four whole portraits of 40 x 71, 2 x 2 in Gemini's 9:16 (756 x 1344), 8 px a pixel: a head's
-  expressions on two sheets, `a` (sx, dx, chiusi, dolore) and `b` (urlo, ghigno, paura, the fourth left neutral), for
-  when the director wants each cell to show the whole head;
-- `facce`: eight faces of 32 x 42 (the portrait's columns 4-35, rows 16-57), 8 px a pixel, 4 x 2: an expression
-  sheet repeats a head's neutral face in all eight cells and Gemini changes cells 2-8; a marks sheet repeats the
-  medium mannequin's face.
+- `ritratti` («ritratto intero»): four portraits of 40 x 71, 2 x 2, in Gemini's vertical 9:16 (756 x 1344), 8 px a
+  portrait pixel: the heads (each cell the mannequin of its skull, or a head already drawn) and the pieces on the
+  head (each cell the mannequin of the piece's skull);
+- `facce` («solo viso»): eight faces of 32 x 42 (the portrait's columns 4-35, rows 16-57), 4 x 2, in 16:9
+  (1344 x 756), 8 px a pixel: a head's expressions (its neutral face eight times; cell 1 stays neutral) and the face
+  pieces (the medium mannequin's face eight times). The game pastes a face on the whole head.
 
-`modelli` writes the templates to design/ritratti/riferimento/foglio-*.png (the expression templates for every
-cleaned head in design/ritratti/puliti/). `taglia` reads a sheet Gemini returned: finds each cell's frame near its
-place (where the grey gutter stops: Gemini drifts a little), reads the cell's blocks like pulisci.py and writes
-- ritratti + <head>-a / <head>-b: that sheet's expression patches, as below;
-- facce + a head code: the seven expression patches, design/ritratti/espressioni/<head>-<expr>.png, each what differs
-  from the cleaned head;
-- facce + `segni1`/`segni2`: the eight marks of a D/E/G sheet, design/ritratti/pezzi/<code>.png;
-- tre + a piece code: the piece on each skull, design/ritratti/pezzi/<code>-<skull>.png;
-- tre + `teste<n>`: the three heads of head sheet n (scrivi_prompt.head_sheets), design/ritratti/puliti/<code>.png
-  and <code>-card.png;
-and a check picture beside the sheet (<sheet>-celle.png) with the found cells outlined.
+`modelli` writes the sheets to attach, design/ritratti/riferimento/foglio-<name>.png (an expression sheet only once
+its head is cleaned, design/ritratti/puliti/<head>.png). `taglia` reads the picture Gemini returned: finds each cell
+where the grey gutter stops (Gemini drifts and rescales a little), reads its blocks like pulisci.py and writes
+- heads: design/ritratti/puliti/<code>.png (40 x 71) and <code>-card.png (rows 12-55, the squad card's 40 x 44);
+- pieces: design/ritratti/pezzi/<code>-<skull>.png, what differs from the mannequin;
+- expressions: design/ritratti/espressioni/<head>-<expression>.png, what differs from the head;
+- face pieces: design/ritratti/pezzi/<code>.png, what differs from the medium mannequin;
+and a check picture beside the picture (<picture>-celle.png) with the found cells outlined.
 
 Pillow and numpy.
 """
@@ -38,49 +33,28 @@ from PIL import Image
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import pulisci  # noqa: E402
+import scrivi_prompt as sp  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[2]
 RIT = ROOT / "design" / "ritratti"
 REF = RIT / "riferimento"
-W, H = 1344, 756
-VW, VH = 756, 1344  # the vertical sheet of four whole portraits
 FRAME, GREY, MAG = 4, (210, 210, 210), (255, 0, 255)
-SKULLS = ["stretto", "medio", "largo"]
-EXPR = ["sx", "dx", "chiusi", "dolore", "urlo", "ghigno", "paura"]
-# the marks sheets: cell order
-MARKS = {"segni1": ["D1", "D2", "D3", "D4", "D5", "E1", "E2", "E3"],
-         "segni2": ["E4", "E5", "E6", "E7", "G1", "G2", "G3", "G4"]}
 # the face crop of the 40 x 71 portrait (left, top, right, bottom)
 FACE = (4, 16, 36, 58)
+SIZE = {"ritratti": (756, 1344), "facce": (1344, 756)}
 
 
 def layout(kind):
     """(cells as (left, top, right, bottom) in sheet pixels, grid width, grid height, pixel size)."""
-    if kind == "ritratti":  # four whole portraits, 2 x 2, in Gemini's 9:16 (756 x 1344), 8 px a pixel
-        s, gw, gh = 8, 40, 71
-        cw, ch, gx, gy = gw * s, gh * s, 36, 64
-        x0, y0 = (VW - 2 * cw - gx) // 2, (VH - 2 * ch - gy) // 2
-        return ([(x0 + c * (cw + gx), y0 + r * (ch + gy), x0 + c * (cw + gx) + cw, y0 + r * (ch + gy) + ch)
-                 for r in range(2) for c in range(2)], gw, gh, s)
-    if kind == "tre":
-        s, gw, gh = 10, 40, 71
-        cw, ch, gap = gw * s, gh * s, 24
-        x0, y0 = (W - 3 * cw - 2 * gap) // 2, (H - ch) // 2
-        return [(x0 + i * (cw + gap), y0, x0 + i * (cw + gap) + cw, y0 + ch) for i in range(3)], gw, gh, s
-    s, gw, gh = 8, FACE[2] - FACE[0], FACE[3] - FACE[1]
-    cw, ch, gx, gy = gw * s, gh * s, 48, 36
-    x0, y0 = (W - 4 * cw - 3 * gx) // 2, (H - 2 * ch - gy) // 2
+    w, h = SIZE[kind]
+    if kind == "ritratti":
+        s, gw, gh, cols, rows, gx, gy = 8, 40, 71, 2, 2, 36, 64
+    else:
+        s, gw, gh, cols, rows, gx, gy = 8, FACE[2] - FACE[0], FACE[3] - FACE[1], 4, 2, 48, 36
+    cw, ch = gw * s, gh * s
+    x0, y0 = (w - cols * cw - (cols - 1) * gx) // 2, (h - rows * ch - (rows - 1) * gy) // 2
     return ([(x0 + c * (cw + gx), y0 + r * (ch + gy), x0 + c * (cw + gx) + cw, y0 + r * (ch + gy) + ch)
-             for r in range(2) for c in range(4)], gw, gh, s)
-
-
-def size(kind):
-    """A sheet's size in pixels."""
-    return (VW, VH) if kind == "ritratti" else (W, H)
-
-
-# the whole-portrait expression sheets of a head: the expressions of each sheet's cells, None = left as it is
-FULL = {"a": ["sx", "dx", "chiusi", "dolore"], "b": ["urlo", "ghigno", "paura", None]}
+             for r in range(rows) for c in range(cols)], gw, gh, s)
 
 
 def on_magenta(img):
@@ -91,26 +65,64 @@ def on_magenta(img):
     return out
 
 
+def mannequin(skull):
+    """A skull's 40 x 71 mannequin."""
+    return Image.open(REF / f"manichino-{skull}.png").convert("RGB")
+
+
 def template(kind, pictures):
     """A sheet: each grid-size picture in its cell, scaled up, framed."""
     cells, _, _, s = layout(kind)
-    out = Image.new("RGB", size(kind), GREY)
+    out = Image.new("RGB", SIZE[kind], GREY)
     for (l, t, r, b), pic in zip(cells, pictures):
         out.paste((0, 0, 0), (l - FRAME, t - FRAME, r + FRAME, b + FRAME))
         out.paste(pic.resize((pic.width * s, pic.height * s), Image.NEAREST), (l, t))
     return out
 
 
-def modelli():
-    """Writes every template."""
-    men = [Image.open(REF / f"manichino-{k}.png").convert("RGB") for k in SKULLS]
-    template("tre", men).save(REF / "foglio-tre-crani.png")
-    template("facce", [men[1].crop(FACE)] * 8).save(REF / "foglio-segni.png")
-    print("foglio-tre-crani foglio-segni")
-    for p in sorted((RIT / "puliti").glob("[FM][0-9][0-9].png")):
-        template("facce", [on_magenta(Image.open(p)).crop(FACE)] * 8).save(REF / f"foglio-espressioni-{p.stem}.png")
-        template("ritratti", [on_magenta(Image.open(p))] * 4).save(REF / f"foglio-ritratti-{p.stem}.png")
-        print("foglio-espressioni e foglio-ritratti", p.stem)
+def sheet(name):
+    """The plan's sheet called `name`."""
+    for sh in sp.sheet_plan():
+        if sh["name"] == name:
+            return sh
+    raise SystemExit(f"nessun foglio «{name}»")
+
+
+def pictures(sh):
+    """The grid-size pictures of a sheet's cells, or None when its head is not cleaned yet."""
+    out = []
+    for c in sh["cells"]:
+        if c is None:
+            out.append(mannequin("medio"))
+        elif c[0] == "testa":
+            out.append(on_magenta(Image.open(RIT / "puliti" / f"{c[1]}.png")) if c[1] in sp.KEPT else mannequin(c[2]))
+        elif c[0] == "pezzo":
+            out.append(mannequin(c[2]))
+        elif c[0] == "espr":
+            head = RIT / "puliti" / f"{c[1]}.png"
+            if not head.exists():
+                return None
+            out.append(on_magenta(Image.open(head)).crop(FACE))
+        else:
+            out.append(mannequin("medio").crop(FACE))
+    return out
+
+
+def modelli(names=()):
+    """Writes the sheets named, or every sheet but the expression sheets of heads not yet redrawn in phase A (an
+    older cleaned head would give the wrong face); returns their names."""
+    done = []
+    for sh in sp.sheet_plan():
+        if names and sh["name"] not in names:
+            continue
+        if not names and sh["phase"] == "B" and sh["cells"][0][1] not in sp.KEPT:
+            continue
+        pics = pictures(sh)
+        if pics is None:
+            continue
+        template(sh["kind"], pics).save(REF / f"foglio-{sh['name']}.png")
+        done.append(sh["name"])
+    return done
 
 
 def run(profile, centre, need):
@@ -127,11 +139,10 @@ def locate(filled, cell):
     """The cell's inner rectangle in a sheet Gemini drew: the block of non-grey pixels (frame and picture) around
     the template place, less the frame."""
     l, t, r, b = cell
-    cx, cy = (l + r) // 2, (t + b) // 2
     vx = filled[t + (b - t) // 4:b - (b - t) // 4, :].mean(axis=0)
     hy = filled[:, l + (r - l) // 4:r - (r - l) // 4].mean(axis=1)
-    x0, x1 = run(vx, cx, 0.6)
-    y0, y1 = run(hy, cy, 0.6)
+    x0, x1 = run(vx, (l + r) // 2, 0.6)
+    y0, y1 = run(hy, (t + b) // 2, 0.6)
     return x0 + FRAME, y0 + FRAME, x1 + 1 - FRAME, y1 + 1 - FRAME
 
 
@@ -139,8 +150,8 @@ def read_cells(path, kind):
     """Each cell of a returned sheet as a grid-size RGBA picture (magenta transparent), the found rectangles and
     the sheet."""
     src = Image.open(path).convert("RGB")
-    if src.size != size(kind):
-        src = src.resize(size(kind), Image.LANCZOS)
+    if src.size != SIZE[kind]:
+        src = src.resize(SIZE[kind], Image.LANCZOS)
     filled = (np.abs(np.asarray(src).astype(int) - GREY).max(axis=2) > 28).astype(float)
     cells, gw, gh, _ = layout(kind)
     found = [locate(filled, c) for c in cells]
@@ -174,56 +185,41 @@ def check(src, found, path):
     out.save(path.with_name(path.stem + "-celle.png"))
 
 
-def taglia(kind, code, path, threshold=48.0, colors=24):
-    """Cuts a returned sheet into the pictures `code` names (see the module doc); returns their names."""
-    cells, found, src = read_cells(path, kind)
+def taglia(name, path, threshold=48.0, colors=24):
+    """Cuts the picture Gemini returned for sheet `name` into heads, pieces or expressions; returns what it wrote."""
+    sh = sheet(name)
+    cells, found, src = read_cells(path, sh["kind"])
     check(src, found, path)
-    if kind == "facce" and code in MARKS:
-        man = full(Image.open(REF / "manichino-medio.png").convert("RGBA").crop(FACE))
-        out = RIT / "pezzi"
-        out.mkdir(parents=True, exist_ok=True)
-        for name, c in zip(MARKS[code], cells):
-            pulisci.quantize(diff(full(c), man, threshold), 16).save(out / f"{name}.png")
-        return MARKS[code]
-    if kind == "ritratti":  # code = <head>-a or <head>-b
-        hcode, part = code.split("-")
-        head = Image.open(RIT / "puliti" / f"{hcode}.png").convert("RGBA")
-        out = RIT / "espressioni"
-        out.mkdir(parents=True, exist_ok=True)
-        names = []
-        for name, c in zip(FULL[part], cells):
-            if name:
-                pulisci.quantize(diff(c, head, threshold), colors).save(out / f"{hcode}-{name}.png")
-                names.append(f"{hcode}-{name}")
-        return names
-    if kind == "facce":
-        head = Image.open(RIT / "puliti" / f"{code}.png").convert("RGBA")
-        out = RIT / "espressioni"
-        out.mkdir(parents=True, exist_ok=True)
-        for name, c in zip(EXPR, cells[1:]):
-            pulisci.quantize(diff(full(c), head, threshold), colors).save(out / f"{code}-{name}.png")
-        return [f"{code}-{e}" for e in EXPR]
-    if code.startswith("teste"):
-        import scrivi_prompt
-        trio = [h[0] for h in scrivi_prompt.head_sheets()[int(code[5:]) - 1]]
-        out = RIT / "puliti"
-        for name, c in zip(trio, cells):
-            d = pulisci.quantize(c, colors)
-            d.save(out / f"{name}.png")
-            d.crop((0, pulisci.CARD_TOP, pulisci.CARD_W, pulisci.CARD_TOP + pulisci.CARD_H)).save(out / f"{name}-card.png")
-        return trio
-    out = RIT / "pezzi"
-    out.mkdir(parents=True, exist_ok=True)
-    for k, c in zip(SKULLS, cells):
-        man = Image.open(REF / f"manichino-{k}.png").convert("RGBA")
-        pulisci.quantize(diff(c, man, threshold), 16).save(out / f"{code}-{k}.png")
-    return [f"{code}-{k}" for k in SKULLS]
+    wrote = []
+    for c, pic in zip(sh["cells"], cells):
+        if c is None:
+            continue
+        if c[0] == "testa" and c[1] not in sp.KEPT:
+            d = pulisci.quantize(pic, colors)
+            d.save(RIT / "puliti" / f"{c[1]}.png")
+            d.crop((0, pulisci.CARD_TOP, pulisci.CARD_W, pulisci.CARD_TOP + pulisci.CARD_H)).save(RIT / "puliti" / f"{c[1]}-card.png")
+            wrote.append(c[1])
+        elif c[0] == "pezzo":
+            (RIT / "pezzi").mkdir(exist_ok=True)
+            pulisci.quantize(diff(pic, mannequin(c[2]).convert("RGBA"), threshold), 16).save(RIT / "pezzi" / f"{c[1]}-{c[2]}.png")
+            wrote.append(f"{c[1]}-{c[2]}")
+        elif c[0] == "espr" and c[2]:
+            (RIT / "espressioni").mkdir(exist_ok=True)
+            head = Image.open(RIT / "puliti" / f"{c[1]}.png").convert("RGBA")
+            pulisci.quantize(diff(full(pic), head, threshold), colors).save(RIT / "espressioni" / f"{c[1]}-{c[2]}.png")
+            wrote.append(f"{c[1]}-{c[2]}")
+        elif c[0] == "segno":
+            (RIT / "pezzi").mkdir(exist_ok=True)
+            man = full(mannequin("medio").convert("RGBA").crop(FACE))
+            pulisci.quantize(diff(full(pic), man, threshold), 16).save(RIT / "pezzi" / f"{c[1]}.png")
+            wrote.append(c[1])
+    return wrote
 
 
 if __name__ == "__main__":
     if sys.argv[1:2] == ["modelli"]:
-        modelli()
-    elif sys.argv[1:2] == ["taglia"] and len(sys.argv) == 5:
-        print(" ".join(taglia(sys.argv[2], sys.argv[3], Path(sys.argv[4]))))
+        print(" ".join(modelli(sys.argv[2:])))
+    elif sys.argv[1:2] == ["taglia"] and len(sys.argv) == 4:
+        print(" ".join(taglia(sys.argv[2], Path(sys.argv[3]))))
     else:
         print(__doc__)
