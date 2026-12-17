@@ -12,3 +12,13 @@ e andatura del carro sulla riga dei moduli (fino a sei). Regole in design/interf
   16:9 (nuova squadra dal trascinamento, nome scritto, riquadro); esce con 1 per «scheda sul posto, non segue», il
   controllo che falliva già prima.
 - Corse: `rustline --config <copia con [window] cambiata> --hud <cartella>` e `--aids <cartella>`.
+
+## La radio si allarga (stesso giorno, la risposta del direttore «Deve allargarsi»)
+
+- `radio-larga-1680x720.png`: a 21:9 la radio va dal blocco del carro a quello della vista; si allungano le sue
+  colonne tutte uguali (6-544), angoli e linguetta come disegnati. `hud-1280x720-dopo-radio.png`: a 16:9 come prima.
+- Per allungarla i pezzi del disegno riempiono ora esattamente il loro riquadro (Bevy `NodeImageMode::Stretch`; prima
+  un pezzo più largo della sua immagine restava della sua misura, centrato).
+- Una prima corsa `--aids` a 1680 × 720 si è fermata all'avvio per un errore del motore grafico
+  (`opaque_mesh_pipeline`, «group 3, binding 7»), subito dopo il commit c35d3c1b di un'altra sessione (terreno a
+  pendii); la stessa corsa ripetuta due volte è andata fino in fondo.

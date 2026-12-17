@@ -1115,6 +1115,10 @@ pub fn draw_panels(
     Ok(())
 }
 
+/// The radio's columns all alike in the director's drawing (RADIO and RADIO_EXP, measured on assets/ui/v01: 6 to 544
+/// of 570): drawn longer as the radio widens ([`Paint::piece_wide`]); its ends, the corners and the tab, as drawn.
+pub const RADIO_ALIKE: (f32, f32) = (6.0, 544.0);
+
 /// The mode's banner's top: over the squads' row of cards (interface v01), the radio having the top of the screen.
 pub const BANNER_Y: f32 = 590.0;
 
@@ -1738,23 +1742,27 @@ pub fn draw_cards_and_log(
     // a line older than 8 s fades.
     // Closed, it fades to its tab alone radio_hide_s after the last message (so the empty box does not hide the
     // field); under the drawing's half-black inside a second half-black, the lines readable over any ground.
+    // between the two top blocks, all the spare width its own (the director, 2026-12-17): its alike columns drawn longer
     p.zone(Zone::Radio);
+    let ex = p.radio_extra();
     let rv = &super::v01::layout().slots.radio;
     let open = ui.radio_open;
     let now = real.elapsed_secs();
     let shown = if open { 1.0 } else { log.0.last().map_or(0.0, |m| (lay.l.radio_hide_s + 1.0 - (now - m.t)).clamp(0.0, 1.0)) };
     let name = if open { "RADIO_EXP" } else { "RADIO" };
     let [px0, py0, pw0, ph0] = if open { rv.panel_open } else { rv.panel };
-    let [tx, ty, tw, th] = if open { rv.tab_open } else { rv.tab };
+    let pw0 = pw0 + ex;
+    let [tx0, ty, tw, th] = if open { rv.tab_open } else { rv.tab };
+    let tx = tx0 + ex;
     if shown > 0.0 {
         p.fill_rect(px0 + 4.0, py0 + 4.0, pw0 - 8.0, ph0 - 8.0, Color::srgba(0.0, 0.0, 0.0, 0.5 * shown));
-        p.piece(name, Color::srgba(1.0, 1.0, 1.0, shown));
+        p.piece_wide(name, ex, RADIO_ALIKE, Color::srgba(1.0, 1.0, 1.0, shown));
         p.solid(px0, py0, pw0, ph0);
     }
     if shown < 1.0
         && let Some(&[x0, y0, _, _]) = super::v01::layout().pieces.get(name)
     {
-        p.v01_sprite(name, Some(Rect::new(tx - x0, ty - y0, tx - x0 + tw, ty - y0 + th)), tx, ty, tw, th, Color::srgba(1.0, 1.0, 1.0, 1.0 - shown));
+        p.v01_sprite(name, Some(Rect::new(tx0 - x0, ty - y0, tx0 - x0 + tw, ty - y0 + th)), tx, ty, tw, th, Color::srgba(1.0, 1.0, 1.0, 1.0 - shown));
     }
     let [tx, ty, tw, th] = Paint::tab_zone([tx, ty, tw, th], TAB_PAD);
     p.solid(tx, ty, tw, th);

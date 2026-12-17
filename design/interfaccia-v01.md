@@ -183,7 +183,10 @@ in quattro blocchi, ciascuno al suo posto nel disegno da 1280 × 720 e tenuto al
 - **Carro**, in alto a sinistra: salute, officina, ricarica, munizioni, formazione, andatura, moduli.
 - **Vista, mappa e impostazioni**, in alto a destra: coni, rotazioni, impostazioni, minimappa e le righe
   dell'obiettivo.
-- **Radio**, fra i due blocchi in alto, sempre a metà: le due fasce ai suoi lati prendono la larghezza in più.
+- **Radio**, fra i due blocchi in alto: parte dove la disegna il direttore e si allarga di tutta la larghezza in più
+  (il direttore: «Deve allargarsi»). Si allungano solo le sue colonne tutte uguali (da 6 a 544 dei 570 px del
+  disegno, `RADIO_ALIKE`); gli angoli e la linguetta restano come disegnati, e le righe dei messaggi si allungano
+  con lei. Un test controlla che quelle colonne restino uguali se il disegno cambia.
 - **Squadre e ordini**, in basso a sinistra: pausa tattica, pulsanti di tutti, blocchi delle squadre.
 - La mappa grande sta al centro dello schermo.
 

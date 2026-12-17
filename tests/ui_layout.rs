@@ -90,3 +90,25 @@ fn every_v01_sprite_has_its_picture_and_the_cover_shields_are_the_directors_16_b
         assert_eq!(png_size(&dir.join(format!("COVER_{q}.png"))), (16, 16), "COVER_{q}");
     }
 }
+
+#[test]
+fn the_radios_columns_drawn_longer_are_all_alike_in_the_directors_drawing() {
+    use bevy::{
+        asset::RenderAssetUsages,
+        image::{CompressedImageFormats, Image, ImageSampler, ImageType},
+    };
+    let (a, b) = rustline::presentation::hud::RADIO_ALIKE;
+    for name in ["RADIO", "RADIO_EXP"] {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(format!("assets/ui/v01/{name}.png"));
+        let bytes = std::fs::read(&path).expect("the radio's picture");
+        let img = Image::from_buffer(&bytes, ImageType::Extension("png"), CompressedImageFormats::NONE, true, ImageSampler::Default, RenderAssetUsages::default()).expect("a PNG");
+        let (w, h) = (img.width() as usize, img.height() as usize);
+        let data = img.data.as_ref().expect("its pixels");
+        let px = |x: usize, y: usize| &data[(y * w + x) * 4..(y * w + x) * 4 + 4];
+        for x in a as usize..b as usize {
+            for y in 0..h {
+                assert_eq!(px(x, y), px(a as usize, y), "{name}: column {x} differs at row {y}: the radio would stretch out of shape");
+            }
+        }
+    }
+}
