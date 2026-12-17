@@ -1,0 +1,46 @@
+rustline campagna: prova, l'Orda ci trova tra 8 s
+rustline campagna: settore · tappa 2 · i pozzi (foresta)
+rustline mappa: bioma forest, rural, creste e passi + fiume largo, mappa valle tra pareti di roccia, 224 m, 2 laghi, fiume sì, 27 stagni e laghi pieni, 5 buche colmate, 4 siti, 4 luoghi, 8 rovine, 0 zone industriali, 2 tralicci, 15 edifici abitabili, 1 tratti di strada (257 m, 0 celle di guado), 0 distributori, 2 ricci, 8 grupp
+rustline campagna: il carro come era: c75, sistemi ["smoke"], colpi [6, 4, 0, 0], 604/986.39996 integrita'
+rustline campagna: 3 squadre con il carro, 7 uomini a terra
+rustline campagna: dottrina orda - bande di qualità [1]
+rustline campagna: settore con 2 campi, missione cache
+rustline campagna: gente sulla strada: cecchino, insediamento coloni
+rustline campagna: pista Il Macellaio passo 1 (scouts)
+rustline campagna: mappa tattica, 5 alture, 2 strettoie, 2 depositi nascosti, 1 mine, sentiero di 102 punti
+rustline orda: buggy (tier 2, 280 pv) a 202 156
+rustline comandante: livello 1, 12 luoghi, 9 bande schierate, posto radio Some(Vec2(195.5, 158.5))
+rustline orda: depot (tier 1, 1200 pv) a 196 153
+rustline campagna: prova, la finestra di Il cecchino solitario (3 scelte)
+rustline campagna: screenshot C:/Users/ricca/AppData/Local/Temp/claude/s/717473963783/scratchpad/camp2\porting-campagna-d2-scheda.png
+rustline campagna: scheda cecchino, scelta 1: Un veterano in più: scende dal tetto e si unisce a te.
+rustline campagna: prova, esito: Un veterano in più: scende dal tetto e si unisce a te.
+rustline campagna: prova, la squadra 1 sale sull'altura a 64 m dal carro
+rustline campagna: ondata 1 di 5 cacciatori, qualità 2, entra dal bordo a [6, 98] (18 m dal carro), 16 punti di passaggio, senza contatto
+rustline campagna: Coloni all'attacco, 6 uomini, qualita' 2 (milizia)
+rustline campagna: P6 p6-ondata-entra.png: la banda 9 a [6, 98], Engaged, contatto Some(Contact { at: Vec2(23.5, 97.5), err_m: 0.0, t: 8.83337, seen: true, why: Seen }), punti [Vec2(6.0, 97.5), Vec2(26.5, 100.5), Vec2(36.5, 118.5), Vec2(37.5, 138.5), Vec2(37.5, 158.5), Vec2(44.5, 178.5), Vec2(59.5, 193.5), Vec2(77.5, 202.5), Vec
+rustline campagna: screenshot C:/Users/ricca/AppData/Local/Temp/claude/s/717473963783/scratchpad/camp2\p6-ondata-entra.png
+rustline orda: un razziere spara a 20 m, sul carro
+rustline orda: scoppio (Rocket) a 22 99, sul carro
+rustline carro: colpito Engine: Motore colpito, perdiamo potenza!
+rustline campagna: intel, Squadra 1: Sento passi e voci a ore 12, circa 70 m.
+rustline orda: un razziere spara a 20 m, sul carro
+rustline orda: scoppio (Rocket) a 22 98, sul carro
+rustline campagna: P6 p6-ondata-strada.png: la banda 9 a [17, 97], Engaged, contatto Some(Contact { at: Vec2(23.5, 97.5), err_m: 0.0, t: 19.79987, seen: true, why: Seen }), punti [Vec2(6.0, 97.5), Vec2(26.5, 100.5), Vec2(36.5, 118.5), Vec2(37.5, 138.5), Vec2(37.5, 158.5), Vec2(44.5, 178.5), Vec2(59.5, 193.5), Vec2(77.5, 202.5), 
+rustline campagna: screenshot C:/Users/ricca/AppData/Local/Temp/claude/s/717473963783/scratchpad/camp2\p6-ondata-strada.png
+rustline campagna: ricognizione, Squadra 1: Siamo inchiodati! Chiediamo fuoco su un nemico, ore 5, 5 m.
+rustline orda: un razziere spara a 4 m, sul carro
+rustline orda: scoppio (Rocket) a 23 99, sul carro
+rustline campagna: Il carro comando è perso · tappa 2
+rustline campagna: prova, altura non raggiunta (il piu' vicino a 67.5 m dalla cima, quota 9.0 su 18.2, 25 s di gioco)
+rustline campagna: screenshot C:/Users/ricca/AppData/Local/Temp/claude/s/717473963783/scratchpad/camp2\porting-campagna-d4-ricognizione.png
+rustline campagna: prova, in ricognizione: None
+rustline campagna: prova, 2 strettoie, mine sulle strade a [94.0] m dal carro
+rustline campagna: prova, 0 mine segnate entro 70 m
+rustline campagna: screenshot C:/Users/ricca/AppData/Local/Temp/claude/s/717473963783/scratchpad/camp2\porting-campagna-d4-mine.png
+rustline campagna: prova, un nostro sulla mina a 12 m dal carro
+rustline campagna: screenshot C:/Users/ricca/AppData/Local/Temp/claude/s/717473963783/scratchpad/camp2\porting-campagna-mina-cratere.png
+rustline campagna: prova, mine saltate: 0
+rustline campagna: settore 7 ripreso dal salvataggio, squadre a terra [3, 4, 1], 77 rottami
+rustline campagna: 2 campi [1, 2], missione cache (in corso), ondate 1
+rustline campagna: screenshot C:/Users/ricca/AppData/Local/Temp/claude/s/717473963783/scratchpad/camp2\porting-campagna-d1-settore.png
