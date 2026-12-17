@@ -41,8 +41,9 @@ pub fn to_logical(win_w: f32, win_h: f32, at: Vec2) -> Vec2 {
 
 /// The interface's blocks (the director, 2026-12-17), each drawn at its place on the 1280 x 720 drawing and kept to
 /// the screen's edges as the window's shape changes: the tank's top left, the view's (the view's buttons, the minimap,
-/// the settings) top right, the radio halfway between them (the bands at its sides take what width there is to
-/// spare), the squads' and orders' bottom left; the big map in the middle. [`Zone::Screen`] is the screen itself (what
+/// the settings) top right, the radio between them, as far left as drawn and stretched over all the width there is to
+/// spare ([`Paint::radio_extra`], [`Paint::piece_wide`]), the squads' and orders' bottom left; the big map in the
+/// middle. [`Zone::Screen`] is the screen itself (what
 /// stands over the world, the menus at the mouse).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Zone {
@@ -308,7 +309,8 @@ impl Paint {
     /// p.begin(2560.0, 1080.0, None, false); // 21:9, the canvas 1706.7 wide
     /// assert_eq!(p.zone_off(Zone::Tank), Vec2::ZERO);
     /// assert!((p.zone_off(Zone::View).x - 426.67).abs() < 0.01);
-    /// assert!((p.zone_off(Zone::Radio).x - 213.33).abs() < 0.01);
+    /// assert_eq!(p.zone_off(Zone::Radio), Vec2::ZERO); // it grows instead: radio_extra
+    /// assert_eq!(p.radio_extra(), 427.0);
     /// p.begin(1920.0, 1200.0, None, false); // 16:10, the canvas 800 high
     /// assert_eq!(p.zone_off(Zone::Squads), Vec2::new(0.0, 80.0));
     /// assert_eq!(p.zone_off(Zone::View), Vec2::ZERO);
@@ -316,8 +318,7 @@ impl Paint {
     pub fn zone_off(&self, z: Zone) -> Vec2 {
         let (ex, ey) = ((self.w - LOGICAL_W).max(0.0), (self.h - LOGICAL_H).max(0.0));
         match z {
-            Zone::Screen | Zone::Tank => Vec2::ZERO,
-            Zone::Radio => Vec2::new(ex / 2.0, 0.0),
+            Zone::Screen | Zone::Tank | Zone::Radio => Vec2::ZERO,
             Zone::View => Vec2::new(ex, 0.0),
             Zone::Squads => Vec2::new(0.0, ey),
             Zone::Middle => Vec2::new(ex / 2.0, ey / 2.0),
@@ -503,6 +504,29 @@ impl Paint {
         let Some(&[_, _, w, h]) = super::v01::layout().pieces.get(name) else { return };
         let Some(img) = self.art.as_ref().and_then(|a| a.v01.get(name)).cloned() else { return };
         self.push(Shape::Image { x: x.round(), y: y.round(), w, h, img, tint, rot: 0.0, src: None });
+    }
+
+    /// A piece of the interface v01 at its place, `extra` pixels wider: its columns from `cut.0` to `cut.1` (all alike in
+    /// the drawing) drawn that much longer, its two ends as drawn, so no pixel of the drawing is stretched out of shape
+    /// (the radio between the top blocks, the director 2026-12-17).
+    pub fn piece_wide(&mut self, name: &str, extra: f32, cut: (f32, f32), tint: Color) {
+        let Some(&[x, y, w, h]) = super::v01::layout().pieces.get(name) else { return };
+        if extra <= 0.0 {
+            self.piece_at(name, x, y, tint);
+            return;
+        }
+        let Some(img) = self.art.as_ref().and_then(|a| a.v01.get(name)).cloned() else { return };
+        let (a, b) = cut;
+        let (x, y) = (x.round(), y.round());
+        let extra = extra.round();
+        for (sx0, sx1, dx, dw) in [(0.0, a, x, a), (a, b, x + a, b - a + extra), (b, w, x + b + extra, w - b)] {
+            self.push(Shape::Image { x: dx, y, w: dw, h, img: img.clone(), tint, rot: 0.0, src: Some(Rect::new(sx0, 0.0, sx1, h)) });
+        }
+    }
+
+    /// How much wider than drawn the radio is: all the width the canvas has over 1280 (paint.rs [`Zone::Radio`]).
+    pub fn radio_extra(&self) -> f32 {
+        (self.w - LOGICAL_W).max(0.0).round()
     }
 
     /// A picture of the interface v01 by name (a card's part, a sheet), `w` x `h` with its corner at (x, y), from the
@@ -1131,8 +1155,10 @@ pub fn flush_paint(
                     Shape::Text { .. } => {
                         ec.insert((Text::new(""), TextFont::default(), TextColor(Color::WHITE), TextLayout::default()));
                     }
+                    // filling its box exactly: a part of a picture drawn wider than it is (the radio's alike columns,
+                    // Paint::piece_wide) is stretched, not kept to its own proportions and centred
                     Shape::Image { .. } => {
-                        ec.insert(ImageNode::default());
+                        ec.insert(ImageNode { image_mode: bevy::ui::widget::NodeImageMode::Stretch, ..default() });
                     }
                 }
                 let e = ec.id();
