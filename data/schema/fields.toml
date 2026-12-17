@@ -5321,6 +5321,14 @@ desc = "the minimap shows this many metres round the tank on a bigger map (a who
 type = "list"
 desc = "the bloom by quality level, minima to alta (0 off, 1 on)"
 
+["rules.ui.quality_scale"]
+type = "list"
+desc = "the 3D world's share of the window's side by quality level, minima to alta (1: the window itself)"
+
+["rules.ui.quality_smaa"]
+type = "list"
+desc = "the SMAA edge smoothing by quality level, minima to alta (0 off, 1 on)"
+
 ["rules.ui.quality_down_fps"]
 type = "float"
 min = 10

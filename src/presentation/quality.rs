@@ -6,10 +6,12 @@
 //! floor is followed by the next; when not even the lowest helps, the starting level comes back and the choice
 //! stops: the frames are held by something else. `--quality 0-3` (or minima, bassa, media, alta) fixes it.
 //!
-//! A level sets the sun's shadows (`ui.quality_shadow_px`, 0 off; never on when `[render] mesh_shadows` is off) and
-//! the bloom (`ui.quality_bloom`, off: intensity 0). Scarto dal JS: the render scale (`ratio`) and the
-//! antialiasing are not set by the level: the voxels' pipeline draws without MSAA at every level, and a scale would
-//! need drawing to a texture first (deferred).
+//! A level sets the sun's shadows (`ui.quality_shadow_px`, 0 off; never on when `[render] mesh_shadows` is off), the
+//! bloom (`ui.quality_bloom`, off: intensity 0), the SMAA (`ui.quality_smaa`) and the render scale
+//! (`ui.quality_scale`, the JS's `ratio`): under 1 the 3D camera draws into an image that share of the window's side,
+//! and a camera of its own lays it over the whole window, where the HUD is drawn at full size. The image's scale
+//! factor is the window's times the share, so the 3D camera's logical size stays the window's and every
+//! cursor-to-world mapping (`viewport_to_world`) keeps working unchanged.
 
 use bevy::{light::DirectionalLightShadowMap, post_process::bloom::Bloom, prelude::*, render::renderer::RenderAdapterInfo, window::PrimaryWindow};
 
@@ -65,6 +67,10 @@ pub struct AutoRules {
     pub shadow_px: Vec<u32>,
     /// The bloom by level.
     pub bloom: Vec<bool>,
+    /// The 3D world's share of the window's side by level (1: the window itself).
+    pub scale: Vec<f32>,
+    /// The SMAA by level.
+    pub smaa: Vec<bool>,
 }
 
 impl AutoRules {
@@ -82,6 +88,8 @@ impl AutoRules {
             gain: n("quality_gain"),
             shadow_px: list("quality_shadow_px").into_iter().map(|v| v as u32).collect(),
             bloom: list("quality_bloom").into_iter().map(|v| v > 0.5).collect(),
+            scale: list("quality_scale").into_iter().map(|v| (v as f32).clamp(0.25, 1.0)).collect(),
+            smaa: list("quality_smaa").into_iter().map(|v| v > 0.5).collect(),
         }
     }
 }
@@ -179,6 +187,28 @@ pub struct Quality {
     pub applied: Option<usize>,
 }
 
+impl Quality {
+    /// The settings row's words: "automatica (bassa)" while it chooses, else the level fixed.
+    pub fn label(&self) -> String {
+        let name = NAMES[self.pick.level.min(NAMES.len() - 1)];
+        if self.pick.auto { format!("automatica ({name})") } else { name.to_string() }
+    }
+
+    /// The settings row's click: automatic, then each level from the cheapest, then automatic again (starting from the
+    /// GPU's guess). The choice is kept for this GPU.
+    pub fn cycle(&mut self) {
+        let Some(r) = self.rules.clone() else { return };
+        self.pick = if self.pick.auto {
+            Pick::new(0, false, &r)
+        } else if self.pick.level + 1 < NAMES.len() {
+            Pick::new(self.pick.level + 1, false, &r)
+        } else {
+            Pick::new(guess(&self.gpu), true, &r)
+        };
+        save(&self.gpu, self.pick.level, !self.pick.auto);
+    }
+}
+
 /// Where the level reached is kept for the GPU (`qualitySave`): the user's data folder, `rustline/quality.toml`.
 fn save_path() -> Option<std::path::PathBuf> {
     let base = std::env::var_os("APPDATA").or_else(|| std::env::var_os("XDG_DATA_HOME")).or_else(|| std::env::var_os("HOME"))?;
@@ -186,20 +216,22 @@ fn save_path() -> Option<std::path::PathBuf> {
 }
 
 /// The level saved for `gpu`, if any.
-fn load_saved(gpu: &str) -> Option<usize> {
+fn load_saved(gpu: &str) -> Option<(usize, bool)> {
     let t: toml::Table = std::fs::read_to_string(save_path()?).ok()?.parse().ok()?;
     if t.get("gpu")?.as_str()? != gpu {
         return None;
     }
-    t.get("level")?.as_integer().map(|l| l as usize).filter(|l| *l < NAMES.len())
+    let level = t.get("level")?.as_integer().map(|l| l as usize).filter(|l| *l < NAMES.len())?;
+    Some((level, t.get("fixed").and_then(|f| f.as_bool()).unwrap_or(false)))
 }
 
 /// Keeps `level` for `gpu` (a private folder that cannot be written: not remembered).
-fn save(gpu: &str, level: usize) {
+fn save(gpu: &str, level: usize, fixed: bool) {
     let Some(p) = save_path() else { return };
     let mut t = toml::Table::new();
     t.insert("gpu".into(), gpu.into());
     t.insert("level".into(), (level as i64).into());
+    t.insert("fixed".into(), fixed.into());
     if let Some(d) = p.parent() {
         let _ = std::fs::create_dir_all(d);
     }
@@ -215,9 +247,12 @@ fn start_quality(mut q: ResMut<Quality>, fixed: Option<Res<QualityFixed>>, conte
     let r = AutoRules::from_content(&c);
     let gpu = adapter.map(|a| a.name.clone()).unwrap_or_default();
     let fixed = fixed.and_then(|f| f.0);
-    let level = fixed.or_else(|| load_saved(&gpu)).unwrap_or_else(|| guess(&gpu));
-    println!("rustline grafica: GPU «{gpu}», qualità {} ({})", NAMES[level], if fixed.is_some() { "fissata" } else { "automatica" });
-    q.pick = Pick::new(level, fixed.is_none(), &r);
+    let saved = load_saved(&gpu);
+    let level = fixed.or(saved.map(|s| s.0)).unwrap_or_else(|| guess(&gpu));
+    // fixed on the command line or in the settings (saved for this GPU), else it chooses by itself
+    let auto = fixed.is_none() && !saved.is_some_and(|s| s.1);
+    println!("rustline grafica: GPU «{gpu}», qualità {} ({})", NAMES[level], if auto { "automatica" } else { "fissata" });
+    q.pick = Pick::new(level, auto, &r);
     (q.gpu, q.rules) = (gpu, Some(r));
 }
 
@@ -231,7 +266,7 @@ fn tick_quality(real: Res<Time<Real>>, vt: Res<Time<Virtual>>, cfg: Res<GameConf
     let focused = windows.single().is_ok_and(|w| w.focused);
     if let Some((l, why)) = q.pick.tick(&r, real.delta_secs(), focused && !vt.is_paused()) {
         let gpu = q.gpu.clone();
-        save(&gpu, l);
+        save(&gpu, l, false);
         println!("rustline grafica: qualità {} ({why})", NAMES[l]);
         if let Some(mut b) = battle {
             b.say("Grafica", &format!("qualità {} (automatica, {why})", NAMES[l]));
@@ -282,12 +317,142 @@ fn voxel_shadow(cfg: Res<GameConfig>, q: Res<Quality>, boxes: Query<&MeshMateria
     }
 }
 
+/// The 3D world drawn smaller than the window (`ui.quality_scale`): the image it is drawn into, the camera and the
+/// sprite that lay it over the window, and what was last applied.
+#[derive(Resource, Default)]
+pub struct WorldScale {
+    /// The image, while the share is under 1.
+    pub image: Option<Handle<Image>>,
+    /// The camera over the window and its sprite.
+    pub cover: Option<(Entity, Entity)>,
+    /// The share and the image's size last applied.
+    pub applied: Option<(f32, UVec2)>,
+}
+
+/// The layer only the cover camera and its sprite are on: the gizmos and the world stay off it.
+const COVER_LAYER: usize = 31;
+
+/// The image's size for a window `w` x `h` physical pixels at `share` of the side, at least a pixel each way.
+///
+/// ```
+/// use bevy::math::UVec2;
+/// assert_eq!(rustline::presentation::quality::scaled_size(1920, 1080, 0.5), UVec2::new(960, 540));
+/// assert_eq!(rustline::presentation::quality::scaled_size(1, 1, 0.4), UVec2::new(1, 1));
+/// ```
+pub fn scaled_size(w: u32, h: u32, share: f32) -> UVec2 {
+    UVec2::new(((w as f32 * share).round() as u32).max(1), ((h as f32 * share).round() as u32).max(1))
+}
+
+/// Whether the enlargement keeps hard pixels: a whole ratio (0.5: each pixel a 2x2 block) is read nearest, any other
+/// share smoothed (nearest would make blocks of uneven sizes).
+///
+/// ```
+/// assert!(rustline::presentation::quality::whole_ratio(0.5));
+/// assert!(!rustline::presentation::quality::whole_ratio(0.75));
+/// ```
+pub fn whole_ratio(share: f32) -> bool {
+    let r = 1.0 / share;
+    (r - r.round()).abs() < 1e-3
+}
+
+/// Puts the level's render scale and SMAA on the 3D camera: under 1 it draws into an image of that share and the
+/// cover camera shows it over the window; at 1 it draws to the window again. Redone when the share or the window's
+/// size changes.
+#[allow(clippy::too_many_arguments, clippy::type_complexity)]
+fn world_scale(
+    mut commands: Commands,
+    q: Res<Quality>,
+    cfg: Res<GameConfig>,
+    windows: Query<&Window, With<PrimaryWindow>>,
+    mut cams: Query<(Entity, &mut bevy::camera::RenderTarget, Has<bevy::anti_alias::smaa::Smaa>), With<Camera3d>>,
+    mut ws: ResMut<WorldScale>,
+    mut images: ResMut<Assets<Image>>,
+    mut sprites: Query<&mut Sprite>,
+) {
+    let (Some(r), Some(l)) = (q.rules.as_ref(), q.applied) else { return };
+    let Ok(win) = windows.single() else { return };
+    let smaa = cfg.render.smaa && r.smaa.get(l).copied().unwrap_or(true);
+    for (e, _, has) in &cams {
+        if smaa && !has {
+            commands.entity(e).insert(bevy::anti_alias::smaa::Smaa::default());
+        } else if !smaa && has {
+            commands.entity(e).remove::<bevy::anti_alias::smaa::Smaa>();
+        }
+    }
+    let share = r.scale.get(l).copied().unwrap_or(1.0);
+    let (pw, ph) = (win.resolution.physical_width(), win.resolution.physical_height());
+    let size = scaled_size(pw, ph, share);
+    if cams.is_empty() {
+        // no world (the title, the campaign's screens): the cover and its last picture go
+        if let Some((cam, sprite)) = ws.cover.take() {
+            commands.entity(cam).despawn();
+            commands.entity(sprite).despawn();
+        }
+        (ws.image, ws.applied) = (None, None);
+        return;
+    }
+    if pw == 0 || ph == 0 {
+        return;
+    }
+    // a camera made since (a new map's) draws to the window: redo it
+    let fresh = cams.iter().any(|(_, t, _)| (share < 0.999) != matches!(*t, bevy::camera::RenderTarget::Image(_)));
+    if ws.applied == Some((share, size)) && !fresh {
+        return;
+    }
+    ws.applied = Some((share, size));
+    if share >= 0.999 {
+        for (_, mut t, _) in &mut cams {
+            *t = bevy::camera::RenderTarget::Window(bevy::window::WindowRef::Primary);
+        }
+        if let Some((cam, sprite)) = ws.cover.take() {
+            commands.entity(cam).despawn();
+            commands.entity(sprite).despawn();
+        }
+        ws.image = None;
+        return;
+    }
+    let mut img = Image::new_target_texture(size.x, size.y, bevy::render::render_resource::TextureFormat::Rgba8UnormSrgb, None);
+    img.sampler = if whole_ratio(share) { bevy::image::ImageSampler::nearest() } else { bevy::image::ImageSampler::linear() };
+    let handle = images.add(img);
+    let target = bevy::camera::ImageRenderTarget { handle: handle.clone(), scale_factor: win.resolution.scale_factor() * share };
+    for (_, mut t, _) in &mut cams {
+        *t = bevy::camera::RenderTarget::Image(target.clone());
+    }
+    let cover_size = Vec2::new(win.width(), win.height());
+    match ws.cover {
+        Some((_, sprite)) if sprites.get_mut(sprite).is_ok() => {
+            let mut sp = sprites.get_mut(sprite).expect("checked above");
+            sp.image = handle.clone();
+            sp.custom_size = Some(cover_size);
+        }
+        _ => {
+            let layer = bevy::camera::visibility::RenderLayers::layer(COVER_LAYER);
+            // after the 3D camera (order 0), under the loading screen's (100); the HUD goes to the highest-order
+            // camera on the window (bevy_ui DefaultUiCamera), this one
+            let cam = commands
+                .spawn((
+                    Camera2d,
+                    Camera { order: 1, ..default() },
+                    bevy::core_pipeline::tonemapping::Tonemapping::None,
+                    bevy::core_pipeline::tonemapping::DebandDither::Disabled,
+                    Msaa::Off,
+                    layer.clone(),
+                ))
+                .id();
+            let sprite = commands.spawn((Sprite { image: handle.clone(), custom_size: Some(cover_size), ..default() }, layer)).id();
+            ws.cover = Some((cam, sprite));
+        }
+    }
+    ws.image = Some(handle);
+    println!("rustline grafica: mondo disegnato a {}x{} ({:.0}% del lato), allargato a {pw}x{ph}", size.x, size.y, share * 100.0);
+}
+
 /// The graphics quality.
 pub struct QualityPlugin;
 
 impl Plugin for QualityPlugin {
     fn build(&self, app: &mut App) {
-        app.init_resource::<Quality>().add_systems(Update, (start_quality, tick_quality, voxel_shadow).chain());
+        app.init_resource::<Quality>().init_resource::<WorldScale>().add_systems(Update, (start_quality, tick_quality, voxel_shadow, world_scale).chain());
     }
 }
 
@@ -357,7 +522,9 @@ mod tests {
         let mut p = Pick::new(0, false, &r);
         run(&mut p, &r, 200.0, 30.0);
         assert_eq!(p.level, 0);
-        assert_eq!((r.shadow_px.len(), r.bloom.len()), (NAMES.len(), NAMES.len()));
+        assert_eq!((r.shadow_px.len(), r.bloom.len(), r.scale.len(), r.smaa.len()), (NAMES.len(), NAMES.len(), NAMES.len(), NAMES.len()));
+        // the integrated GPUs' level draws a quarter of the pixels, in clean 2x2 blocks; the top one the window's own
+        assert!(r.scale[1] <= 0.5 && whole_ratio(r.scale[1]) && r.scale[3] == 1.0 && !r.smaa[1]);
         assert!(r.shadow_px[0] == 0 && r.shadow_px[3] > 0 && !r.bloom[0] && r.bloom[3]);
     }
 }

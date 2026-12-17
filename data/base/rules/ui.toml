@@ -34,6 +34,10 @@ sector_zoom_min_m = 120.0  # the sector map (G): the closest the wheel zooms in,
 # ---- Graphics quality (js/quality.js, P14): four levels, minima bassa media alta; --quality 0-3 fixes one ----
 quality_shadow_px = [0, 0, 1024, 2048]  # the sun's shadow map by level, pixels (0: no shadows)
 quality_bloom = [0, 0, 1, 1]  # the bloom by level (0 off)
+quality_scale = [0.4, 0.5, 0.75, 1.0]  # the 3D world drawn at this share of the window's side, then enlarged to it (the HUD
+# keeps the full size): the voxels' rays are paid per pixel, so 0.5 is a quarter of the cost; a whole ratio (0.5) enlarges
+# each pixel to a clean 2x2 block, the others are smoothed (the director, 2026-12-17: slow on an Intel UHD 770)
+quality_smaa = [0, 0, 1, 1]  # the SMAA edge smoothing by level (0 off; never on when [render] smaa is off)
 quality_down_fps = 40  # under this many frames a second for quality_down_s it steps down
 quality_up_fps = 57  # over this for quality_up_s it steps up (never over a level it had to leave)
 quality_down_s = 3  # the window the frames are averaged on, seconds
