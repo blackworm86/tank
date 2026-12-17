@@ -61,9 +61,9 @@ source = "JS @d96207a"
 [weapon.ltcoax]
 mount = "vehicle"
 kind = "bullet"
-range_m = 46  # tank_mg_range
+range_m = 30  # tank_mg_range; was 46 (D-3)
 damage = 16.7  # tank_mg_damage
-interval_s = 0.09  # tank_mg_rate
+interval_s = 0.23  # tank_mg_rate; was 0.09: the director 2026-12-17, the coax at a third (about 32 dps sustained, design/bilanciamento.md D-3)
 accuracy = 0.3  # mg_acc
 sound = "mg"
 chip_k = 0.5

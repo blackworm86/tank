@@ -180,6 +180,9 @@ pub enum Measure {
     Migliore,
     /// The worst score of a type in its duels (see `Migliore`).
     Peggiore,
+    /// The Horde's rockets that destroy our command vehicle on `hull` (`apc`, `light`, `mbt`), all on its `face`
+    /// (`fronte`, `fianco`, `retro`): its integrity over one rocket's share on that plate (`own_take`).
+    Razzi,
 }
 
 impl Measure {
@@ -195,6 +198,7 @@ impl Measure {
             Measure::CarroPerso => "carro perso",
             Measure::Migliore => "duello migliore",
             Measure::Peggiore => "duello peggiore",
+            Measure::Razzi => "razzi",
         }
     }
 
@@ -239,7 +243,16 @@ pub struct TargetDef {
     /// See `min`.
     #[serde(default)]
     pub max: Option<f32>,
+    /// For `razzi`: the hull (`upgrades.toml [hull.<id>]`) and its face, `fronte`, `fianco` or `retro`.
+    #[serde(default)]
+    pub hull: Option<String>,
+    /// See `hull`.
+    #[serde(default)]
+    pub face: Option<String>,
 }
+
+/// The faces of our hull a `razzi` target names, in [`own_face`]'s order.
+pub const FACES: [&str; 3] = ["fronte", "fianco", "retro"];
 
 impl BenchCfg {
     /// Parses the text of a `banco.toml` and checks its numbers.
@@ -294,6 +307,12 @@ impl BenchCfg {
                 && a > z
             {
                 return what("ha min sopra max");
+            }
+            if t.measure == Measure::Razzi {
+                if t.hull.is_none() || !t.face.as_deref().is_some_and(|f| FACES.contains(&f)) || t.fight.is_some() {
+                    return what("razzi vuole hull e face (fronte, fianco, retro), e nessun fight");
+                }
+                continue;
             }
             let by_type = matches!(t.measure, Measure::Migliore | Measure::Peggiore);
             if by_type && (t.ours.is_some() == t.foe.is_some() || t.fight.is_some()) {
@@ -405,6 +424,9 @@ pub struct Report {
     pub duels: Vec<Cell>,
     /// The fights of `[[fight]]`.
     pub fights: Vec<Cell>,
+    /// The Horde's rockets that destroy our command vehicle, by hull, on its front, side and rear (the hulls the
+    /// targets name).
+    pub rockets: Vec<(String, [f32; 3])>,
 }
 
 /// The flat field as the ground a tank stands on.
@@ -442,6 +464,8 @@ pub struct Bench<'a> {
     /// The plates' rules and the share of a burst near a hull it takes (`damage.splash_veh`), for the rounds' bursts.
     arm: ArmRules,
     splash_veh: f32,
+    /// See [`Report::rockets`].
+    rockets: Vec<(String, [f32; 3])>,
 }
 
 impl<'a> Bench<'a> {
@@ -464,7 +488,8 @@ impl<'a> Bench<'a> {
             }
         }
         let (arm, splash_veh) = (ArmRules::from_content(content), crate::horde::rule(content, "damage", "splash_veh"));
-        let me = Self { cfg, bench, jobs: JobRules::from_content(content), trades: Trades::new(content, &cfg.role), arm, splash_veh };
+        let rockets = rockets(cfg, content, &arm, bench.target.iter().filter_map(|t| t.hull.clone()))?;
+        let me = Self { cfg, bench, jobs: JobRules::from_content(content), trades: Trades::new(content, &cfg.role), arm, splash_veh, rockets };
         // every target reads a fight there is, a row it has, a type the duels play
         let duels = me.duels();
         for t in &bench.target {
@@ -840,7 +865,7 @@ impl<'a> Bench<'a> {
 
     /// The duels and the fights of `config/banco.toml`.
     pub fn run(&self) -> Report {
-        Report { duels: self.cells(&self.duels()), fights: self.cells(&self.bench.fight) }
+        Report { duels: self.cells(&self.duels()), fights: self.cells(&self.bench.fight), rockets: self.rockets.clone() }
     }
 
     /// What each target of `config/banco.toml` reads off `rep`, and whether it is in its range.
@@ -1073,8 +1098,8 @@ pub struct Check {
 /// use rustline::bench::{check, Cell, Measure, Mode, Report, TargetDef};
 /// let row = |n: usize, won: u32| Cell { fight: "x".into(), ours: "rifle".into(), rank: 0, cover: 0, foes: "r_rifle".into(), foes_n: n, foe_cover: 0, start_m: 15.0,
 ///     mode: Mode::Stand, runs: 100, won, repelled: 0, lost: 100 - won, draw: 0, secs: 20.0, ours_lost: 0.0, foes_lost: 0.0, tank_lost: 0.0, hit_share: 0.0 };
-/// let rep = Report { duels: Vec::new(), fights: vec![row(1, 90), row(3, 10)] };
-/// let t = TargetDef { id: "U".into(), what: "w".into(), measure: Measure::Pareggio, fight: Some("x".into()), foes: None, ours: None, foe: None, rank: 0, cover: 0, min: Some(1.8), max: Some(2.2) };
+/// let rep = Report { duels: Vec::new(), fights: vec![row(1, 90), row(3, 10)], rockets: Vec::new() };
+/// let t = TargetDef { id: "U".into(), what: "w".into(), measure: Measure::Pareggio, fight: Some("x".into()), foes: None, ours: None, foe: None, rank: 0, cover: 0, min: Some(1.8), max: Some(2.2), hull: None, face: None };
 /// let c = check(&t, &rep);
 /// assert!(c.ok && (c.value.unwrap() - 2.0).abs() < 1e-5);
 /// let t = TargetDef { measure: Measure::Punteggio, foes: Some(3), min: Some(0.4), max: None, ..t };
@@ -1085,6 +1110,13 @@ pub fn check(t: &TargetDef, rep: &Report) -> Check {
         let ok = value.is_some_and(|v| t.min.is_none_or(|a| v >= a - 1e-6) && t.max.is_none_or(|z| v <= z + 1e-6));
         Check { target: t.clone(), value, note, ok }
     };
+    if t.measure == Measure::Razzi {
+        let face = t.face.as_deref().and_then(|f| FACES.iter().position(|x| *x == f));
+        return match (rep.rockets.iter().find(|r| Some(&r.0) == t.hull.as_ref()), face) {
+            (Some(r), Some(k)) => out(Some(r.1[k]), String::new()),
+            _ => out(None, "scafo non misurato".into()),
+        };
+    }
     if let Some(id) = &t.fight {
         let mut rows: Vec<&Cell> = rep.fights.iter().chain(rep.duels.iter()).filter(|c| &c.fight == id).collect();
         rows.sort_by_key(|c| c.foes_n);
@@ -1128,4 +1160,38 @@ pub fn check(t: &TargetDef, rep: &Report) -> Check {
         Some((v, c)) => out(Some(*v), format!("contro {}, {:.0} m", if t.ours.is_some() { &c.foes } else { &c.ours }, c.start_m)),
         None => out(None, "nessun duello".into()),
     }
+}
+
+/// The Horde's rockets (`unit.r_rpg`'s weapon) that destroy our command vehicle on each of `hulls`, all on its front,
+/// side and rear: its integrity over one rocket's share on that face's plate, as a rocket's direct hit takes it in the
+/// game (`own_take`, HEAT, `damage.pen_heat`, `dk_heat_veh`), rounded up. Errors name a hull that is not in `data/`.
+///
+/// ```
+/// use std::path::Path;
+/// use rustline::{bench::rockets, config::GameConfig, content::data::load, systems::armour::ArmRules};
+/// let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+/// let cfg = GameConfig::load(&root.join("config/game.toml")).unwrap();
+/// let c = load(&root.join("data")).unwrap().0;
+/// let r = rockets(&cfg, &c, &ArmRules::from_content(&c), ["mbt".to_string()].into_iter()).unwrap();
+/// assert!(r[0].1[0] >= r[0].1[2], "never fewer from the front than from the rear: {:?}", r[0].1);
+/// ```
+pub fn rockets(cfg: &GameConfig, content: &Content, arm: &ArmRules, hulls: impl Iterator<Item = String>) -> Result<Vec<(String, [f32; 3])>, String> {
+    let dmg = Trade::of(content, "r_rpg").map_or(0.0, |t| t.damage);
+    let mut out: Vec<(String, [f32; 3])> = Vec::new();
+    for id in hulls {
+        if out.iter().any(|r| r.0 == id) {
+            continue;
+        }
+        let mut c = cfg.clone();
+        crate::systems::hull::apply(&mut c, content, &id).map_err(|e| format!("banco: lo scafo «{id}»: {e}"))?;
+        let cc = &c.combat;
+        let mut n = [0.0; 3];
+        for from in [Vec2::new(0.0, 10.0), Vec2::new(10.0, 0.0), Vec2::new(0.0, -10.0)] {
+            let face = crate::systems::combat::own_face(cc, Vec2::ZERO, 0.0, from);
+            let hit = dmg * own_take(cc, arm, Vec2::ZERO, 0.0, from, DType::Heat, arm.pen_heat) * arm.dk(DType::Heat);
+            n[face] = if hit > 0.0 { (cc.tank_hp / hit).ceil() } else { f32::INFINITY };
+        }
+        out.push((id, n));
+    }
+    Ok(out)
 }

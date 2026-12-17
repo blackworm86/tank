@@ -472,3 +472,59 @@ measure = "punteggio"
 fight = "duello rifle g0 r0 r_bomber 20m"
 foes = 1
 max = 0.35
+
+# M: the Horde's rockets that destroy our command vehicle, by hull and face (production/piano-ia-bilanciamento.md, Mezzi)
+
+[[target]]
+id = "MAf"
+what = "Razzi dell'Orda per distruggere l'APC di fronte: 5"
+measure = "razzi"
+hull = "apc"
+face = "fronte"
+min = 4.5
+max = 5.5
+
+[[target]]
+id = "MAr"
+what = "Razzi dell'Orda per distruggere l'APC da dietro: 2"
+measure = "razzi"
+hull = "apc"
+face = "retro"
+min = 1.5
+max = 2.5
+
+[[target]]
+id = "MLf"
+what = "Razzi dell'Orda per distruggere il Leggero di fronte: 6"
+measure = "razzi"
+hull = "light"
+face = "fronte"
+min = 5.5
+max = 6.5
+
+[[target]]
+id = "MLr"
+what = "Razzi dell'Orda per distruggere il Leggero da dietro: 3"
+measure = "razzi"
+hull = "light"
+face = "retro"
+min = 2.5
+max = 3.5
+
+[[target]]
+id = "MPf"
+what = "Razzi dell'Orda per distruggere il Pesante di fronte: 12"
+measure = "razzi"
+hull = "mbt"
+face = "fronte"
+min = 11.5
+max = 13.5
+
+[[target]]
+id = "MPr"
+what = "Razzi dell'Orda per distruggere il Pesante da dietro: 5"
+measure = "razzi"
+hull = "mbt"
+face = "retro"
+min = 4.5
+max = 5.5

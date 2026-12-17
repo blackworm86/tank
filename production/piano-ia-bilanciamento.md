@@ -166,6 +166,10 @@ Ogni passo: prove automatiche verdi, tabelle prima e dopo, un commit, pubblicazi
 - **Passo 3 fatto (17 dicembre):** fanti tarati, 30 verdi su 31 (`production/qa/banco/02-fanti/`). Nuove regole:
   ferite ±25%, cannocchiale che mira peggio sotto 40 m, niente razzi su un uomo sotto 12 m, fiamma lanciata sopra
   il riparo. I mestieri dei nostri (cure, sacchi, nido, granate) restano da misurare: il banco non li gioca ancora.
+- **Passo 4 in parte (17 dicembre):** coassiale a un terzo (D-3), razzi per distruggere APC / Leggero / Pesante
+  5 / 6 / 12 di fronte e 2 / 3 / 5 da dietro, misurati dal banco (36 verdi su 37, `03-mezzi`). Resta rosso C1: il
+  carro da solo respinge ancora una banda con lanciarazzi, e va deciso se deve temerla. Da finire: carro rottame,
+  Capo e anticarro, che chiedono al banco i mezzi dell'Orda e il cannone.
 
 ## Fuori da questo piano
 

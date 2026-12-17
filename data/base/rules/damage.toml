@@ -6,7 +6,7 @@
 
 # ---- Damage types and armour thickness (js/damage.js, js/systems/combat.js) ----
 pen_ap = 90  # a piercing round with none of its own (the anti-tank gun)
-pen_heat = 120  # a rocket with none of its own (RPG)
+pen_heat = 160  # a rocket with none of its own (RPG); was 120, now through the heavy hull's front (design/bilanciamento.md MPf)
 pen_he = 15  # blast: only thin plate
 pen_frag = 4
 pen_bullet = 4
@@ -46,8 +46,8 @@ dmg_numbers = 1  # 1: damage numbers over the units hit
 dmg_merge = 0.35  # seconds within which hits on a unit add up into one number
 
 # ---- Directional armour, hull turning and arcs of fire (js/systems/combat.js, js/systems/entities.js, js/systems/units.js) ----
-armor_front = 1  # our tank: damage taken x per face, the modules and levels only; its plates are armour.toml apc/light/mbt (production/piano-armi.md step B)
-armor_side = 1
+armor_front = 0.4  # our tank: damage taken x per face (design/bilanciamento.md M: front 0.4, side 0.7, rear 1; was 1 each), the modules and levels on top; its plates are armour.toml apc/light/mbt (production/piano-armi.md step B)
+armor_side = 0.7
 armor_rear = 1
 armor_top = 1.4  # mortar rounds and plunging hits
 armor_front_arc = 45  # half-angle of the front face, degrees
