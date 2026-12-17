@@ -67,6 +67,10 @@ pub struct RoleDef {
     /// He scales natural rock faces up to `[pathing] climb_max_m` (the `climb` trait, js entities.js `climber`).
     #[serde(default)]
     pub climb: bool,
+    /// A scoped weapon: closer than this, metres, his hit chance is × the distance over it (`weapon.<id>.near_m`);
+    /// 0 none.
+    #[serde(default)]
+    pub near_m: f32,
 }
 
 /// The core of a band's plan a trade belongs to ([`RoleDef::core`]).
@@ -1683,7 +1687,7 @@ pub(crate) mod tests {
     fn a_slow_squad_walks_at_its_pace_k_of_the_run_where_a_running_one_walks_at_the_run() {
         // Arrange: two men side by side, each in his own squad, sent 20 m along x.
         let (pc, cfg) = (pc(), cfg());
-        let roles = [RoleDef { id: "rifle".into(), name: "Fuciliere".into(), speed_k: 1.0, range_m: 22.0, damage: 10.0, rate_s: 1.0, acc: 0.5, color: 0, special: false, own_moves: false, hp_k: 1.0, core: Core::Either, climb: false }];
+        let roles = [RoleDef { id: "rifle".into(), name: "Fuciliere".into(), speed_k: 1.0, range_m: 22.0, damage: 10.0, rate_s: 1.0, acc: 0.5, color: 0, special: false, own_moves: false, hp_k: 1.0, core: Core::Either, climb: false, near_m: 0.0 }];
         let mut inf = Infantry {
             squads: vec![
                 Squad::new(Side::Player, vec![Soldier::new(0, Vec2::new(2.5, 2.5), 1.0, 0.0, 30.0)]),

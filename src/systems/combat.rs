@@ -140,6 +140,9 @@ pub struct CombatCfg {
     /// A bullet aimed at a man is not stopped by a wall or bank within this of him, metres: the cover he has was
     /// weighed by the hit roll already (`cover_light_k`, `cover_heavy_k`).
     pub cover_pass_m: f32,
+    /// A bullet's wound on a man varies by ± this share of the weapon's damage: with every wound the same, a man's
+    /// health counted only in whole rounds (100 hp, 20 a round: 5 rounds; 101-120 hp: 6).
+    pub dmg_spread: f32,
     /// A bullet within this of our tank's middle strikes its hull (B4), metres.
     pub tank_body_r_m: f32,
     /// The coax's heat (js/loadout.js `tankSystems`): seconds of steady fire from cold to locked, heat shed a second
@@ -2789,6 +2792,11 @@ impl Battle {
                 // S2: from above he aims better and fires over low cover
                 let dh = eye.y - at.y;
                 let mut p = (hit_chance(c, acc, d, w.range_m, moving, t_moving, plunge(c, dh, cover), vehicle) * high_aim(c, dh)).min(1.0);
+                // a scoped weapon close in: × the distance over its `near_m` (the sniper's weakness, design/
+                // bilanciamento.md R11-R12)
+                if w.near_m > 0.0 && d < w.near_m {
+                    p *= d / w.near_m;
+                }
                 // D4: in a sandstorm a far shot hits less often
                 if d > self.aim_near_m {
                     p *= self.aim_k;
@@ -2855,7 +2863,10 @@ impl Battle {
                     CoaxHit::Tank(q) => (Target::Tank, q, true),
                     CoaxHit::Wall(q) | CoaxHit::Nothing(q) => (target, q, false),
                 };
-                rounds.push(Round { side, by: (s, i), from: eye, target, to, hit, damage: w.damage, sup, exact: true });
+                // a wound is not always the same wound: ± dmg_spread of the weapon's damage on a man, so a level's
+                // extra health counts in shares, not only in whole rounds (design/bilanciamento.md, U3-U6)
+                let damage = if hit && matches!(target, Target::Man(..)) { w.damage * (1.0 + c.dmg_spread * (2.0 * self.roll() - 1.0)) } else { w.damage };
+                rounds.push(Round { side, by: (s, i), from: eye, target, to, hit, damage, sup, exact: true });
                 // who fired, ours or a raider: seen at once by the other side (design/percezione-informazione.md §2.3,
                 // §3.2)
                 self.fired.insert((s, i), self.t);
@@ -3406,6 +3417,7 @@ mod tests {
             bullet_past_m: 30.0,
             aim_body_k: 0.75,
             cover_pass_m: 1.5,
+            dmg_spread: 0.0,
             tank_body_r_m: 2.2,
             mg_heat_time: 3.2,
             mg_cool: 0.28,

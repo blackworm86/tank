@@ -407,3 +407,46 @@ fn a_bomber_does_not_home_on_a_hull_it_never_saw() {
     assert!(w.x < 30.0, "behind the wall: the contact's way, not the hull he never saw: {w}");
     assert!(o.distance(tank_at) < 10.0, "in the open: at the hull he sees: {o}");
 }
+
+#[test]
+fn a_rocket_man_never_fires_on_a_man_within_his_least_range_and_does_beyond_it() {
+    // Arrange: our tank far off, one of our men 8 m from a rocket man (design/bilanciamento.md R16: the blast is his
+    // too), then one 16 m off
+    let mut close = Fight::new(&[Vec2::new(48.0, 38.0)], &[(Vec2::new(48.0, 30.0), "r_rpg")], Vec2::new(10.0, 90.0));
+    let mut far = Fight::new(&[Vec2::new(48.0, 46.0)], &[(Vec2::new(48.0, 30.0), "r_rpg")], Vec2::new(10.0, 90.0));
+    // Act
+    close.run(60);
+    far.run(60);
+    // Assert
+    assert_eq!(close.tr.fired[1], 0, "no rocket on a man 8 m off");
+    assert_eq!(far.tr.fired[1], 1, "a rocket on a man 16 m off");
+}
+
+#[test]
+fn a_flamethrower_burns_a_man_crouched_behind_a_low_wall_his_chest_cannot_be_seen_over() {
+    // Arrange: our man crouched 6 m from a flamethrower, a 1.2 m wall a metre in front of him: from the flamer's eyes
+    // (1.5 m) his chest (1.1 m) is behind it, his head-high (design/bilanciamento.md R14) over it
+    let setup = |over: Option<f32>| {
+        let mut f = Fight::new(&[Vec2::new(48.0, 36.0)], &[(Vec2::new(48.0, 30.0), "r_flame")], Vec2::new(10.0, 90.0));
+        for k in 0..80 {
+            if let Some(c) = f.inf.nav.cell_at(Vec2::new(40.0 + k as f32 * 0.2, 35.0)) {
+                let i = c.x as usize + f.inf.nav.n[0] * c.y as usize;
+                f.inf.nav.top[i] = GROUND + 1.2;
+            }
+        }
+        f.inf.squads[0].soldiers[0].crouch = true;
+        if let Some(o) = over {
+            f.tr.rules.flame_over_m = o;
+        }
+        f
+    };
+    let (mut shipped, mut chest_high) = (setup(None), setup(Some(0.0)));
+    // Act
+    shipped.run(120);
+    chest_high.run(120);
+    // Assert
+    assert_eq!(chest_high.tr.fired[3], 0, "aimed at his chest, the wall hides him");
+    assert!(shipped.tr.fired[3] > 0, "thrown over the wall, the flame reaches him");
+    let man = &shipped.inf.squads[0].soldiers[0];
+    assert!(man.hp < shipped.cfg.infantry.hp, "and burns him: {}", man.hp);
+}

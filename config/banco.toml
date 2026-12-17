@@ -130,6 +130,14 @@ mode = "hold"
 # ---- How long a fight lasts ----
 
 [[fight]]
+id = "Squadra di 4 fucilieri Base contro lanciafiamme allo scoperto"
+ours = ["rifle", "rifle", "rifle", "rifle"]
+foe = "r_flame"
+quality = 3
+foes_n = [1, 2, 3]
+start_m = 35.0
+
+[[fight]]
 id = "Forze pari allo scoperto"
 ours = ["rifle", "rifle", "rifle", "rifle"]
 foe = "r_rifle"
@@ -427,9 +435,9 @@ max = 0.35
 
 [[target]]
 id = "R15"
-what = "Il lanciafiamme allo scoperto muore prima di arrivare"
+what = "Il lanciafiamme allo scoperto muore prima di arrivare a una squadra"
 measure = "punteggio"
-fight = "duello rifle g0 r0 r_flame 35m"
+fight = "Squadra di 4 fucilieri Base contro lanciafiamme allo scoperto"
 foes = 1
 min = 0.65
 

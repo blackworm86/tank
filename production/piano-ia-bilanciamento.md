@@ -161,6 +161,11 @@ Ogni passo: prove automatiche verdi, tabelle prima e dopo, un commit, pubblicazi
   `lettura.md`).
 - **Cosa ha trovato:** un difetto del gioco che falsa ogni scontro al riparo. Il tiro mira a 1,7 m e passa sopra chi
   è accucciato. È la prima correzione del passo 3.
+- **Passo 2 fatto (17 dicembre, e6c353dc):** il contratto `design/bilanciamento.md`, 31 obiettivi segnati dal
+  banco. Corretti il tiro sopra gli accucciati e una banda che ripiegava per sempre.
+- **Passo 3 fatto (17 dicembre):** fanti tarati, 30 verdi su 31 (`production/qa/banco/02-fanti/`). Nuove regole:
+  ferite ±25%, cannocchiale che mira peggio sotto 40 m, niente razzi su un uomo sotto 12 m, fiamma lanciata sopra
+  il riparo. I mestieri dei nostri (cure, sacchi, nido, granate) restano da misurare: il banco non li gioca ancora.
 
 ## Fuori da questo piano
 

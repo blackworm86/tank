@@ -21,6 +21,7 @@ coax_hull_r_m = 1.6  # B3: a coax round within this of a vehicle's middle strike
 bullet_past_m = 30.0  # B4: a man's bullet flies this far past the man it was aimed at
 aim_body_k = 0.75  # a good roll flies to this share of the target's height as he is, standing or crouched (design/bilanciamento.md: the cover defect)
 cover_pass_m = 1.5  # a bullet aimed at a man is not stopped by the cover within this of him: the hit roll already weighed it
+dmg_spread = 0.25  # a bullet's wound on a man varies by this share of the weapon's damage, either way (design/bilanciamento.md U3-U6)
 tank_body_r_m = 2.2  # B4: a bullet within this of our tank's middle strikes its hull
 blast_k = 1.8  # porting: combat.blast_k; combat.js: blast radius = cannon_blast x 1.8
 ap_blast_k = 0.4  # porting: combat.ap_blast_k; an AP round's small burst

@@ -63,6 +63,7 @@ pub const LINKS: &[(&str, Src)] = &[
     ("combat.bullet_past_m", Rule("combat.bullet_past_m")),
     ("combat.aim_body_k", Rule("combat.aim_body_k")),
     ("combat.cover_pass_m", Rule("combat.cover_pass_m")),
+    ("combat.dmg_spread", Rule("combat.dmg_spread")),
     ("combat.tank_body_r_m", Rule("combat.tank_body_r_m")),
     ("combat.mg_heat_time", Rule("tank_weapons.mg_heat_time")),
     ("combat.mg_cool", Rule("tank_weapons.mg_cool")),
@@ -779,6 +780,7 @@ pub fn roles(c: &Content, ids: &[String], infantry_speed: f64) -> Result<Vec<Val
         t.insert("damage".into(), Value::Float(damage));
         t.insert("rate_s".into(), Value::Float(rate_s));
         t.insert("acc".into(), Value::Float(acc));
+        t.insert("near_m".into(), Value::Float(w.num("near_m").unwrap_or(0.0)));
         t.insert("color".into(), Value::Integer(color as i64));
         t.insert("special".into(), Value::Boolean(special));
         t.insert("own_moves".into(), Value::Boolean(own_moves));
