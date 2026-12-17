@@ -162,7 +162,7 @@ pub fn read_controls(
     // button is up (js `state.menuBlock`).
     // A press on the interface (the panel, the cards, the radio: hud.rs `Paint::solid`) is the interface's: neither the
     // cannon nor the coax fires till both buttons are up (the director, 2026-12-08).
-    let on_button = on_formation_button(form.as_ref().and_then(|f| f.button), window.cursor_position(), window.height()) || paint.over_ui();
+    let on_button = on_formation_button(form.as_ref().and_then(|f| f.button), window.cursor_position(), window.width(), window.height()) || paint.over_ui();
     if buttons.any_just_pressed([MouseButton::Left, MouseButton::Right]) && on_button {
         *block = true;
     }
@@ -472,10 +472,10 @@ pub fn show_shells(
 }
 
 
-/// Whether the cursor, in logical window pixels in a window `win_h` high, is on the tank formation's button, whose
-/// rectangle hud.rs keeps in the canvas' logical pixels ([`super::paint::LOGICAL_H`] high).
-pub fn on_formation_button(button: Option<Rect>, cursor: Option<Vec2>, win_h: f32) -> bool {
-    button.zip(cursor).is_some_and(|(r, p)| r.contains(super::paint::to_logical(win_h, p)))
+/// Whether the cursor, in logical window pixels in a window `win_w` by `win_h`, is on the tank formation's button, whose
+/// rectangle hud.rs keeps in the canvas' logical pixels, where it shows on the screen.
+pub fn on_formation_button(button: Option<Rect>, cursor: Option<Vec2>, win_w: f32, win_h: f32) -> bool {
+    button.zip(cursor).is_some_and(|(r, p)| r.contains(super::paint::to_logical(win_w, win_h, p)))
 }
 
 #[cfg(test)]
@@ -486,14 +486,14 @@ mod tests {
     fn a_click_on_the_formation_button_is_on_it_in_a_window_of_any_height() {
         // Arrange: the button where hud.rs puts it, 14 px from the left; a window twice the canvas' height.
         let button = Some(Rect::new(14.0, 600.0, 114.0, 618.0));
-        let win_h = super::super::paint::LOGICAL_H * 2.0;
+        let (win_w, win_h) = (super::super::paint::LOGICAL_W * 2.0, super::super::paint::LOGICAL_H * 2.0);
         // Act: the cursor on the button's middle, in the window's pixels, and on the same pixels of the canvas.
-        let on = on_formation_button(button, Some(Vec2::new(64.0, 609.0) * 2.0), win_h);
-        let off = on_formation_button(button, Some(Vec2::new(64.0, 609.0)), win_h);
+        let on = on_formation_button(button, Some(Vec2::new(64.0, 609.0) * 2.0), win_w, win_h);
+        let off = on_formation_button(button, Some(Vec2::new(64.0, 609.0)), win_w, win_h);
         // Assert
         assert!(on, "the button's middle, scaled to the window");
         assert!(!off, "half way up the window is above the button");
-        assert!(on_formation_button(button, Some(Vec2::new(64.0, 609.0)), super::super::paint::LOGICAL_H), "scale 1");
-        assert!(!on_formation_button(button, None, win_h), "no cursor");
+        assert!(on_formation_button(button, Some(Vec2::new(64.0, 609.0)), super::super::paint::LOGICAL_W, super::super::paint::LOGICAL_H), "scale 1");
+        assert!(!on_formation_button(button, None, win_w, win_h), "no cursor");
     }
 }

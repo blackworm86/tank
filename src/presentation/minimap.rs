@@ -621,6 +621,8 @@ pub fn draw_minimap_hud(
     }
     // the director's panel (interface v01, design/interfaccia-v01.md): the map in its black square, the tab under its
     // right end opens the big map (as G)
+    // the view's block, top right (paint.rs `Zone`)
+    paint.zone(super::paint::Zone::View);
     let mm = &super::v01::layout().slots.minimap;
     paint.piece("MAP_MINI", Color::WHITE);
     let [px, py, pw, ph] = mm.panel;
@@ -639,6 +641,7 @@ pub fn draw_minimap_hud(
         let pause = super::hud::command_mode(&vt, *screen, mission.as_deref());
         draw_objective(&mut paint, if pause { &l.full } else { &l.short }, &lay.l.objective, mm, &lay.pal);
     }
+    paint.zone(super::paint::Zone::Screen);
     Ok(())
 }
 
@@ -684,6 +687,8 @@ pub fn draw_sector_map(
     let Some(cam) = cams.iter().next() else { return Err(crate::hud_err!("nessuna camera per la mappa del settore")) };
     // the director's big map (MAP_EXPANDED, design/interfaccia-v01.md, answer R17): the frame over the paused game,
     // the map in its black square, the tab (▲) on its corner closes it as G and Esc do
+    // in the middle of the screen (paint.rs `Zone`)
+    paint.zone(super::paint::Zone::Middle);
     let bm = &super::v01::layout().slots.bigmap;
     paint.piece("MAP_EXPANDED", Color::WHITE);
     let [px, py, pw, ph] = bm.panel;
@@ -712,6 +717,7 @@ pub fn draw_sector_map(
         paint.click = false;
         ui.want_map = true;
     }
+    paint.zone(super::paint::Zone::Screen);
     Ok(())
 }
 

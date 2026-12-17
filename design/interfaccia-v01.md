@@ -173,9 +173,28 @@ sinistra sotto di loro; il pulsante dei coni accanto all'officina; la riga dell'
 **Munizioni**: le caselle hanno il colore del proiettile che contengono (HE arancione, AP azzurro), come i traccianti e
 il mirino, non quello del disegno (il direttore, 2026-12-14).
 
-**Da chiedere o da fare**: le finestre non in 16:9 (a 1920 × 1200 la tela è larga 1152 e i pezzi di
-destra escono dallo schermo); i nomi delle squadre A-D con il doppio clic per rinominarle (risposta R13: il gioco le
+**Da chiedere o da fare**: i nomi delle squadre A-D con il doppio clic per rinominarle (risposta R13: il gioco le
 chiama ancora "Squadra 1", e il disegno dei nomi deve ancora arrivare).
+
+**Quattro blocchi agganciati ai bordi** (il direttore, 17 dicembre 2026, con un suo bozzetto): l'interfaccia è divisa
+in quattro blocchi, ciascuno al suo posto nel disegno da 1280 × 720 e tenuto al suo bordo dello schermo
+(`Zone` in `src/presentation/paint.rs`):
+
+- **Carro**, in alto a sinistra: salute, officina, ricarica, munizioni, formazione, andatura, moduli.
+- **Vista, mappa e impostazioni**, in alto a destra: coni, rotazioni, impostazioni, minimappa e le righe
+  dell'obiettivo.
+- **Radio**, fra i due blocchi in alto, sempre a metà: le due fasce ai suoi lati prendono la larghezza in più.
+- **Squadre e ordini**, in basso a sinistra: pausa tattica, pulsanti di tutti, blocchi delle squadre.
+- La mappa grande sta al centro dello schermo.
+
+La tela mostra sempre almeno 1280 × 720: in una finestra più larga del 16:9 cresce in larghezza (21:9: 1707 × 720), in
+una più stretta cresce in altezza (16:10: 1280 × 800; 4:3: 1280 × 960). Niente più colonne vuote a destra né pezzi
+fuori schermo. I menu a tutto schermo (pausa, officina, campagna) restano in alto a sinistra della tela.
+
+**Formazione e andatura del carro sulla riga dei moduli** (stesso bozzetto): i due pulsanti salgono sulla riga dei
+moduli attivi (y 94); i loro stati si aprono subito sotto. I moduli attivi hanno sei caselle, da x 158 a 436, allineate
+a destra con le munizioni, per scafi futuri con fino a sei moduli. Il disegno `Interface_3.aseprite` non ha ancora
+questa riga: `tools/ui-import/importa.py` la sposta dopo l'importazione finché il disegno non la porta.
 
 **Scala**: l'interfaccia **riempie lo schermo** (il direttore, 2026-12-14): la tela di 1280 × 720 si ingrandisce con
 l'altezza della finestra, a 1920 × 1080 di 1,5 volte. Alcuni pixel del disegno escono larghi 1 e altri 2, scelta

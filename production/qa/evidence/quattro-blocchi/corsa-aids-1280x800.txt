@@ -1,0 +1,40 @@
+    Blocking waiting for file lock on package cache
+    Finished `fast` profile [optimized] target(s) in 1.33s
+     Running `target/foto\fast\rustline.exe --config config/_prova_aids800.toml --aids 'C:/Users/ricca/AppData/Local/Temp/claude/s/164112352347/scratchpad/zone/aids800'`
+rustline dati: armour 18, biome 4, doctrine 5, faction 5, formation 6, geo 4, hull 3, job 9, layout 4, maptype 6, mission 9, module 26, obstacle 10, quality 5, rank 3, round 5, scheda 21, shape 3, system 23, trail 3, unit 32, weapon 39, regole 1280, testi 296 (0 avvisi)
+[2m2026-12-17T13:57:11.026321Z[0m [32m INFO[0m [2mbevy_render::renderer[0m[2m:[0m AdapterInfo { name: "NVIDIA GeForce GTX 1080 Ti", vendor: 4318, device: 6918, device_type: DiscreteGpu, device_pci_bus_id: "0000:2d:00.0", driver: "NVIDIA", driver_info: "582.78", backend: Vulkan, subgroup_min_size: 32, subgroup_max_size: 32, transient_saves_memory: Some(false), limit_bucket: None }
+[2m2026-12-17T13:57:11.284085Z[0m [32m INFO[0m [2mbevy_pbr::cluster[0m[2m:[0m GPU clustering is supported on this device.
+[2m2026-12-17T13:57:11.284152Z[0m [32m INFO[0m [2mbevy_render::batching::gpu_preprocessing[0m[2m:[0m GPU preprocessing is fully supported on this device.
+[2m2026-12-17T13:57:11.285145Z[0m [32m INFO[0m [2mbevy_winit::system[0m[2m:[0m Creating new window Rustline Commander (67v0)
+rustline mondo: seme 3591277283, [768, 256, 768] voxel, 23 edifici, 294912 celle (222446 vuote, 18197 uniformi, 54269 mattoni), 55.2 MiB, generato in 190 ms
+rustline mappa: mappa di prova (P1), 192 m, 2 laghi, fiume sì, 0 stagni e laghi pieni, 0 buche colmate, 0 siti, 0 luoghi, 0 rovine, 0 zone industriali, 0 tralicci, 0 edifici abitabili, 0 tratti di strada (0 m, 0 celle di guado), 0 distributori, 0 ricci, 0 gruppi di ripari, 0 pali, 0 alberi
+rustline grafica: GPU «NVIDIA GeForce GTX 1080 Ti», qualità bassa (automatica)
+[2m2026-12-17T13:57:11.685561Z[0m [32m INFO[0m [2mrustline::presentation::vehicle_model[0m[2m:[0m model models/light_cmd.glb: 102 contract nodes
+rustline comandante: livello 1, 6 luoghi, 1 bande schierate, posto radio Some(Vec2(156.0, 132.0))
+rustline orda: depot (tier 1, 1200 pv) a 157 134
+rustline aiuti: x-ray, 440 sagome di 1023 pronte
+[2m2026-12-17T13:57:17.732758Z[0m [32m INFO[0m [2mbevy_render::view::window::screenshot[0m[2m:[0m Screenshot saved to C:/Users/ricca/AppData/Local/Temp/claude/s/164112352347/scratchpad/zone/aids800\porting-gap-xray.png
+[2m2026-12-17T13:57:18.232492Z[0m [32m INFO[0m [2mbevy_render::view::window::screenshot[0m[2m:[0m Screenshot saved to C:/Users/ricca/AppData/Local/Temp/claude/s/164112352347/scratchpad/zone/aids800\porting-gap-xray-scoperto.png
+rustline aiuti: radio, tempo al 40%, 2 ordini in attesa del via
+[2m2026-12-17T13:57:21.051809Z[0m [32m INFO[0m [2mbevy_render::view::window::screenshot[0m[2m:[0m Screenshot saved to C:/Users/ricca/AppData/Local/Temp/claude/s/164112352347/scratchpad/zone/aids800\porting-gap-radio-piano.png
+rustline aiuti: via, 2 uomini in marcia, 1 tappe
+[2m2026-12-17T13:57:22.560295Z[0m [32m INFO[0m [2mbevy_render::view::window::screenshot[0m[2m:[0m Screenshot saved to C:/Users/ricca/AppData/Local/Temp/claude/s/164112352347/scratchpad/zone/aids800\porting-gap-via.png
+[2m2026-12-17T13:57:24.057881Z[0m [32m INFO[0m [2mbevy_render::view::window::screenshot[0m[2m:[0m Screenshot saved to C:/Users/ricca/AppData/Local/Temp/claude/s/164112352347/scratchpad/zone/aids800\porting-gap-anteprima.png
+[2m2026-12-17T13:57:25.058334Z[0m [32m INFO[0m [2mbevy_render::view::window::screenshot[0m[2m:[0m Screenshot saved to C:/Users/ricca/AppData/Local/Temp/claude/s/164112352347/scratchpad/zone/aids800\porting-gap-mappa-coperture.png
+[2m2026-12-17T13:57:26.049566Z[0m [32m INFO[0m [2mbevy_render::view::window::screenshot[0m[2m:[0m Screenshot saved to C:/Users/ricca/AppData/Local/Temp/claude/s/164112352347/scratchpad/zone/aids800\porting-gap-scudi-squadra.png
+rustline aiuti: settore tenuto
+[2m2026-12-17T13:57:31.044543Z[0m [32m INFO[0m [2mbevy_render::view::window::screenshot[0m[2m:[0m Screenshot saved to C:/Users/ricca/AppData/Local/Temp/claude/s/164112352347/scratchpad/zone/aids800\porting-gap-settore.png
+[2m2026-12-17T13:57:31.950368Z[0m [32m INFO[0m [2mbevy_render::view::window::screenshot[0m[2m:[0m Screenshot saved to C:/Users/ricca/AppData/Local/Temp/claude/s/164112352347/scratchpad/zone/aids800\porting-gap-trascina-soldato.png
+rustline schede: 3 squadre, prima 2
+[2m2026-12-17T13:57:32.552503Z[0m [32m INFO[0m [2mbevy_render::view::window::screenshot[0m[2m:[0m Screenshot saved to C:/Users/ricca/AppData/Local/Temp/claude/s/164112352347/scratchpad/zone/aids800\porting-gap-nuova-squadra.png
+[2m2026-12-17T13:57:33.770478Z[0m [32m INFO[0m [2mbevy_render::view::window::screenshot[0m[2m:[0m Screenshot saved to C:/Users/ricca/AppData/Local/Temp/claude/s/164112352347/scratchpad/zone/aids800\porting-gap-rinomina.png
+rustline schede: nome scritto
+rustline schede: scheda sul posto, non segue
+[2m2026-12-17T13:57:36.778751Z[0m [32m INFO[0m [2mbevy_render::view::window::screenshot[0m[2m:[0m Screenshot saved to C:/Users/ricca/AppData/Local/Temp/claude/s/164112352347/scratchpad/zone/aids800\porting-gap-riquadro.png
+rustline schede: 7 soldati nel riquadro
+rustline schede: soppressione sul settore, 3 predoni soppressi, scheda "Soppressione"
+[2m2026-12-17T13:57:44.623747Z[0m [32m INFO[0m [2mbevy_render::view::window::screenshot[0m[2m:[0m Screenshot saved to C:/Users/ricca/AppData/Local/Temp/claude/s/164112352347/scratchpad/zone/aids800\porting-gap-soppressione-settore.png
+[2m2026-12-17T13:57:45.521750Z[0m [32m INFO[0m [2mbevy_render::view::window::screenshot[0m[2m:[0m Screenshot saved to C:/Users/ricca/AppData/Local/Temp/claude/s/164112352347/scratchpad/zone/aids800\porting-gap-cartelli-siti.png
+
+error: process didn't exit successfully: `target/foto\fast\rustline.exe --config config/_prova_aids800.toml --aids 'C:/Users/ricca/AppData/Local/Temp/claude/s/164112352347/scratchpad/zone/aids800'` (exit code: 1)
+EXIT 1

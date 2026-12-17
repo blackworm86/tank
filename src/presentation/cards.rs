@@ -23,7 +23,7 @@ use super::{
     hud::sq_color,
     interface::Screen,
     ordermenu::{Following, OrderMenu},
-    paint::{Align, Paint, alpha, hex, rgba},
+    paint::{Align, Paint, Zone, alpha, hex, rgba},
     squad_view::{DIGITS, post_spots},
 };
 use crate::{
@@ -720,7 +720,8 @@ pub fn drive_cards_run(
             run.pass = true;
             run.squads = ours.len();
             let cv = &super::v01::layout().slots.cards;
-            let card = |s: usize, j: usize| cv.slot(inf.number(s).saturating_sub(1), j).map(|(_, x)| Vec2::new(x + cv.card_w / 2.0, cv.y + cv.h / 2.0));
+            let so = paint.zone_off(Zone::Squads);
+            let card = |s: usize, j: usize| cv.slot(inf.number(s).saturating_sub(1), j).map(|(_, x)| Vec2::new(x + cv.card_w / 2.0, cv.y + cv.h / 2.0) + so);
             let two = ours.iter().copied().find(|&s| inf.number(s) <= super::hud::BLOCKS && inf.squads[s].soldiers.iter().filter(|m| m.alive() && m.afoot()).count() >= 2);
             let Some(at) = two.and_then(|s| card(s, inf.squads[s].soldiers.iter().position(|m| m.alive() && m.afoot()).unwrap_or(0))) else {
                 println!("rustline schede: nessuna squadra di due uomini con la scheda");
@@ -739,7 +740,7 @@ pub fn drive_cards_run(
         2 => {
             let cv = &super::v01::layout().slots.cards;
             match (1..=super::hud::BLOCKS).find(|&k| inf.by_number(k).is_none()).and_then(|k| cv.slot(k - 1, 0)) {
-                Some((_, x)) => cursor(Vec2::new(x + cv.card_w / 2.0, cv.y + cv.h / 2.0)),
+                Some((_, x)) => cursor(Vec2::new(x + cv.card_w / 2.0, cv.y + cv.h / 2.0) + paint.zone_off(Zone::Squads)),
                 None => {
                     println!("rustline schede: nessun blocco libero");
                     run.pass = false;
@@ -753,7 +754,8 @@ pub fn drive_cards_run(
             println!("rustline schede: {} squadre, prima {}", ours.len(), run.squads);
             run.pass &= run.new.is_some();
             shot(&mut commands, "porting-gap-nuova-squadra.png");
-            let name = run.new.and_then(|s| super::v03::box_of("SQ_NAME").map(|[x, y, w, h]| Vec2::new(x + super::v03::block_dx(inf.number(s) - 1) + w / 2.0, y + h / 2.0)));
+            let so = paint.zone_off(Zone::Squads);
+            let name = run.new.and_then(|s| super::v03::box_of("SQ_NAME").map(|[x, y, w, h]| Vec2::new(x + super::v03::block_dx(inf.number(s) - 1) + w / 2.0, y + h / 2.0) + so));
             match name {
                 Some(at) => cursor(at),
                 None => run.step = 9,
@@ -1030,12 +1032,14 @@ pub fn draw_band_cards(
         let hgt = lh * lines.len() as f32 + pad * 2.0;
         // under the radio's tab, over the squads' row (their names' buttons stand 56 px over the cards), and left of
         // the minimap while it is that high: it never covers them
+        // (each where its block shows on the screen: paint.rs `Zone`)
         let slots = &super::v01::layout().slots;
-        let radio_foot = slots.radio.tab[1] + slots.radio.tab[3] + 4.0;
-        let squads_top = slots.cards.y - 56.0 - 4.0;
+        let (ro, so, vo) = (paint.zone_off(Zone::Radio), paint.zone_off(Zone::Squads), paint.zone_off(Zone::View));
+        let radio_foot = slots.radio.tab[1] + slots.radio.tab[3] + 4.0 + ro.y;
+        let squads_top = slots.cards.y - 56.0 - 4.0 + so.y;
         let top = (p.y - hgt).min(squads_top - hgt).max(radio_foot);
         let mm = &slots.minimap;
-        let right = if top < mm.tab[1] + mm.tab[3] { mm.panel[0] - 4.0 } else { paint.w - 2.0 };
+        let right = if top < mm.tab[1] + mm.tab[3] + vo.y { mm.panel[0] - 4.0 + vo.x } else { paint.w - 2.0 };
         let x = (p.x + 18.0).min(right - w).max(2.0);
         paint.fill_rect(x, top, w, hgt, Color::srgba(0.0, 0.0, 0.0, 0.75));
         for (j, l) in lines.iter().enumerate() {

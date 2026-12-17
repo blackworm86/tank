@@ -900,6 +900,14 @@ def import_v01(src):
                 sp[i, j] = (255, 255, 255, 255)
     shop.save(V01 / "WORKSHOP_BUTTON.png")
     buttons, blocks = v03_buttons(face)
+    # the director, 2026-12-17 (his own mock-up, not yet in Interface_3.aseprite): the formation's and the tank's pace
+    # buttons up on the systems' row, their states opening under them; up to six systems' boxes, right-aligned with
+    # the rounds. Drop this once the drawing has them there.
+    if buttons["FORM_0"][1] != 94:
+        for k, b in buttons.items():
+            if k.startswith("FORM_") or k.startswith("SPEED_"):
+                b[1] -= 48
+        blocks["systems"] = [[158 + 48 * k, 94] for k in range(6)]
     out = {"pieces": layout, "slots": v01_slots(face, layout), "buttons": buttons, "blocks": blocks}
     (V01 / "layout.json").write_text(json.dumps(out, indent=1, sort_keys=True), encoding="utf8")
     cursors = read_frames(src / "Cursors.aseprite")[0]
