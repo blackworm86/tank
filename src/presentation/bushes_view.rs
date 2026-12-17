@@ -2,11 +2,8 @@
 //! ([`super::trees_view`]). A bush is two or three rough green blobs, about two metres tall, its size, bearing, colour
 //! and brightness from hashes of its cell; a crushed one is laid flat, a mat of leaves on the ground.
 
-use std::collections::HashMap;
-
 use bevy::prelude::*;
 
-use super::tank_view::rgb;
 use crate::world::{MapLand, MapReady, VoxelMap, noise::hash2};
 
 /// The leaves' colours: darker and greener than the trees' crowns, so the bushes read apart.
@@ -61,18 +58,9 @@ pub fn spawn_bushes(
 /// One entity a blob of every bush of `cells` (1 m cells): the map's at its start, or a hedge an automatic run plants
 /// ([`crate::presentation::ai_view::drive_ai_run`]).
 pub fn draw_bushes(commands: &mut Commands, cells: impl IntoIterator<Item = [i32; 2]>, map: &VoxelMap, meshes: &mut Assets<Mesh>, materials: &mut Assets<StandardMaterial>) {
-    let blob = meshes.add(blob_mesh());
-    let mut cache: HashMap<(u32, i32), Handle<StandardMaterial>> = HashMap::new();
-    let mut mat = |hex: u32, k: f64| {
-        let q = (k * 50.0).round() as i32;
-        cache
-            .entry((hex, q))
-            .or_insert_with(|| {
-                let c = rgb(hex).to_linear() * (q as f32 / 50.0);
-                materials.add(StandardMaterial { base_color: Color::LinearRgba(c.with_alpha(1.0)), perceptual_roughness: 0.95, ..default() })
-            })
-            .clone()
-    };
+    let blob = blob_mesh();
+    // one material for every bush, the colours in the corners; a bush's blobs baked into one mesh about its foot
+    let white = materials.add(StandardMaterial { base_color: Color::WHITE, perceptual_roughness: 0.95, ..default() });
     for [x, z] in cells {
         let px = x as f32 + 0.5 + (hash2(x, z, 930) as f32 - 0.5) * 0.4;
         let pz = z as f32 + 0.5 + (hash2(z, x, 930) as f32 - 0.5) * 0.4;
@@ -86,14 +74,12 @@ pub fn draw_bushes(commands: &mut Commands, cells: impl IntoIterator<Item = [i32
         // a big low blob and one or two smaller over it: the top near 2 m, so a standing man is hidden
         let parts = [(0.0, 0.0, 0.85, 1.05, 0.85, 1.0), (sy * 0.35, cy * 0.35, 1.45, 0.7, 0.6, 0.94), (-cy * 0.3, sy * 0.3, 1.3, 0.65, 0.55, 1.07)];
         let n = 2 + usize::from(hash2(x, z, 935) < 0.5);
+        let mut bake = super::trees_view::Bake::default();
         for &(dx, dz, dy, w, h, k) in &parts[..n] {
-            commands.spawn((
-                Mesh3d(blob.clone()),
-                MeshMaterial3d(mat(col, br * k)),
-                Transform { translation: Vec3::new(px + dx * s, y + dy * s, pz + dz * s), rotation: Quat::from_rotation_y(yaw), scale: Vec3::new(w * s, h * s, w * s) },
-                BushPart { cell: [x, z] },
-            ));
+            let tf = Transform { translation: Vec3::new(dx * s, dy * s, dz * s), rotation: Quat::from_rotation_y(yaw), scale: Vec3::new(w * s, h * s, w * s) };
+            bake.add(&blob, &tf, super::trees_view::lin_k(col, br * k));
         }
+        commands.spawn((Mesh3d(meshes.add(bake.mesh())), MeshMaterial3d(white.clone()), Transform::from_xyz(px, y, pz), BushPart { cell: [x, z] }));
     }
 }
 
@@ -113,7 +99,8 @@ pub fn lay_crushed(
         if crushed.contains(&p.cell) {
             let g = map.as_ref().and_then(|m| m.ground_at(tf.translation.x, tf.translation.z)).map_or(tf.translation.y - 1.0, |g| g.ground_m);
             let over = ramps.as_deref().zip(map.as_deref()).map_or(0.0, |(f, m)| f.over_blend_m(m, tf.translation.xz()));
-            tf.translation.y = g + over + 0.08;
+            // the bush is one mesh about its foot: squashed to a mat a few centimetres over the ground
+            tf.translation.y = g + over + 0.02;
             tf.scale = Vec3::new(tf.scale.x * 1.2, 0.12, tf.scale.z * 1.2);
         }
     }

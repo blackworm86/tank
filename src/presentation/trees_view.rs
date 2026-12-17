@@ -83,6 +83,57 @@ fn base_at_zero(m: Mesh) -> Mesh {
     m.translated_by(Vec3::new(0.0, -lo, 0.0))
 }
 
+/// Several shapes baked into one mesh, each placed by its transform and painted by its colour (linear, in the
+/// corners): a tree or a bush drawn as one entity with one shared material, so the renderer handles a few thousand
+/// entities in a batch rather than each crown and trunk alone (the director, 2026-12-17: slow on an Intel UHD 770).
+#[derive(Default)]
+pub(crate) struct Bake {
+    pos: Vec<[f32; 3]>,
+    nor: Vec<[f32; 3]>,
+    col: Vec<[f32; 4]>,
+    idx: Vec<u32>,
+}
+
+impl Bake {
+    /// `src` placed by `tf` (relative to the entity's own place) in colour `col`.
+    pub(crate) fn add(&mut self, src: &Mesh, tf: &Transform, col: [f32; 4]) {
+        let Some(VertexAttributeValues::Float32x3(ps)) = src.attribute(Mesh::ATTRIBUTE_POSITION) else { return };
+        let ns = match src.attribute(Mesh::ATTRIBUTE_NORMAL) {
+            Some(VertexAttributeValues::Float32x3(ns)) => Some(ns),
+            _ => None,
+        };
+        let base = self.pos.len() as u32;
+        let inv = Vec3::ONE / tf.scale.max(Vec3::splat(1e-6));
+        for (i, p) in ps.iter().enumerate() {
+            self.pos.push(tf.transform_point(Vec3::from(*p)).to_array());
+            // a normal under a non-uniform scale: by the inverse scale, then turned
+            let n = ns.map_or(Vec3::Y, |ns| Vec3::from(ns[i]));
+            self.nor.push((tf.rotation * (n * inv)).normalize_or(Vec3::Y).to_array());
+            self.col.push(col);
+        }
+        match src.indices() {
+            Some(Indices::U32(ix)) => self.idx.extend(ix.iter().map(|i| base + i)),
+            Some(Indices::U16(ix)) => self.idx.extend(ix.iter().map(|i| base + u32::from(*i))),
+            None => self.idx.extend(base..base + ps.len() as u32),
+        }
+    }
+
+    /// The mesh made.
+    pub(crate) fn mesh(self) -> Mesh {
+        Mesh::new(PrimitiveTopology::TriangleList, RenderAssetUsages::RENDER_WORLD)
+            .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, self.pos)
+            .with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, self.nor)
+            .with_inserted_attribute(Mesh::ATTRIBUTE_COLOR, self.col)
+            .with_inserted_indices(Indices::U32(self.idx))
+    }
+}
+
+/// A colour in linear light times a brightness, for a baked corner (the old per-part material's base colour).
+pub(crate) fn lin_k(hex: u32, k: f64) -> [f32; 4] {
+    let c = rgb(hex).to_linear() * k as f32;
+    [c.red, c.green, c.blue, 1.0]
+}
+
 /// The trees felled since the last frame lie down (js trees.js `treeFell`, the drawing's fallen trunk): every part of
 /// each turned a quarter about the trunk's foot, toward the bearing it fell along. A tree felled where nobody looks
 /// stands in the memory until its cell is seen (design/fog-of-war.md): it waits in the list.
@@ -121,7 +172,8 @@ pub fn lay_felled(
     }
 }
 
-/// Startup, after the map: one entity a part of every tree, sharing three meshes and a material per colour.
+/// Startup, after the map: one entity a tree, its trunk and crowns baked into one mesh ([`Bake`]) about its foot, all
+/// the trees sharing one material (their colours in the corners).
 pub fn spawn_trees(
     mut commands: Commands,
     land: Option<Res<MapLand>>,
@@ -133,36 +185,32 @@ pub fn spawn_trees(
     if land.trees.is_empty() {
         return;
     }
-    let trunk = meshes.add(base_at_zero(ConicalFrustumMeshBuilder::new(0.6, 1.0, 1.0, 6).build()));
-    let cone = meshes.add(jitter(base_at_zero(ConeMeshBuilder::new(1.0, 1.0, 8).build()), 0.12, 3));
-    let blob = meshes.add(jitter(Sphere::new(1.0).mesh().ico(1).unwrap_or_else(|_| Sphere::new(1.0).mesh().build()), 0.22, 4));
+    let trunk = base_at_zero(ConicalFrustumMeshBuilder::new(0.6, 1.0, 1.0, 6).build());
+    let cone = jitter(base_at_zero(ConeMeshBuilder::new(1.0, 1.0, 8).build()), 0.12, 3);
+    let blob = jitter(Sphere::new(1.0).mesh().ico(1).unwrap_or_else(|_| Sphere::new(1.0).mesh().build()), 0.22, 4);
     let b = land.land.spec.biome.as_ref();
     let shares = b.map_or([0.5, 0.95], |b| b.trees);
     let conifer: Vec<u32> = b.map_or(CONIFER.to_vec(), |b| if b.conifer.is_empty() { CONIFER.to_vec() } else { b.conifer.clone() });
     let leaf: Vec<u32> = b.map_or(LEAF.to_vec(), |b| if b.leaf.is_empty() { LEAF.to_vec() } else { b.leaf.clone() });
     let dead: Vec<u32> = b.map_or(DEAD.to_vec(), |b| if b.dead.is_empty() { DEAD.to_vec() } else { b.dead.clone() });
-    // a material per colour and brightness (the JS's colour × k, in linear light), the brightness in steps of 2 %
-    let mut cache: HashMap<(u32, i32), Handle<StandardMaterial>> = HashMap::new();
-    let mut mat = |hex: u32, k: f64| {
-        let q = (k * 50.0).round() as i32;
-        cache
-            .entry((hex, q))
-            .or_insert_with(|| {
-                let c = rgb(hex).to_linear() * (q as f32 / 50.0);
-                materials.add(StandardMaterial { base_color: Color::LinearRgba(c.with_alpha(1.0)), perceptual_roughness: 0.95, ..default() })
-            })
-            .clone()
+    // one material for every tree: the colours (the JS's colour × k, in linear light) are in the corners
+    let white = materials.add(StandardMaterial { base_color: Color::WHITE, perceptual_roughness: 0.95, ..default() });
+    let mat = |hex: u32, k: f64| lin_k(hex, k);
+    // a tree's parts baked into one mesh about its foot, one entity a tree
+    let mut tree: Option<([i32; 2], Vec3, Bake)> = None;
+    let done = |t: Option<([i32; 2], Vec3, Bake)>, commands: &mut Commands, meshes: &mut Assets<Mesh>| {
+        if let Some((cell, foot, b)) = t {
+            commands.spawn((Mesh3d(meshes.add(b.mesh())), MeshMaterial3d(white.clone()), Transform::from_translation(foot), TreePart { cell }));
+        }
     };
-    let mut put = |cell: [i32; 2], mesh: &Handle<Mesh>, m: Handle<StandardMaterial>, at: Vec3, rot: [f32; 3], s: Vec3| {
-        commands.spawn((
-            Mesh3d(mesh.clone()),
-            MeshMaterial3d(m),
-            Transform { translation: at, rotation: Quat::from_euler(EulerRot::YXZ, rot[1], rot[0], rot[2]), scale: s },
-            TreePart { cell },
-        ));
+    let put = |tree: &mut Option<([i32; 2], Vec3, Bake)>, cell: [i32; 2], mesh: &Mesh, col: [f32; 4], at: Vec3, rot: [f32; 3], s: Vec3| {
+        let t = tree.get_or_insert_with(|| (cell, at, Bake::default()));
+        let tf = Transform { translation: at - t.1, rotation: Quat::from_euler(EulerRot::YXZ, rot[1], rot[0], rot[2]), scale: s };
+        t.2.add(mesh, &tf, col);
     };
     let palms: std::collections::HashSet<[i32; 2]> = land.palms.iter().copied().collect();
     for &[x, z] in &land.trees {
+        done(tree.take(), &mut commands, &mut meshes);
         let px = x as f32 + 0.3 + hash2(x, z, 820) as f32 * 0.4;
         let pz = z as f32 + 0.3 + hash2(z, x, 820) as f32 * 0.4;
         let Some(gs) = map.ground_at(px, pz) else { continue };
@@ -177,39 +225,40 @@ pub fn spawn_trees(
             // a date palm: a tall leaning trunk, a crown of drooping fronds
             let lean = 0.06 + hash2(x, z, 827) as f32 * 0.16;
             let h = 5.4 * s;
-            put(cell, &trunk, mat(pick(&PALM_TRUNK, kind), br), Vec3::new(px, y, pz), [lean, yaw, 0.0], Vec3::new(0.2 * s, h, 0.2 * s));
+            put(&mut tree, cell, &trunk, mat(pick(&PALM_TRUNK, kind), br), Vec3::new(px, y, pz), [lean, yaw, 0.0], Vec3::new(0.2 * s, h, 0.2 * s));
             let top = Vec3::new(px, y, pz) + Quat::from_euler(EulerRot::YXZ, yaw, lean, 0.0) * Vec3::Y * h;
             let fc = pick(&PALM_FROND, hash2(x, z, 828));
             for k in 0..8 {
                 let kf = k as f32;
                 let droop = 1.75 + hash2(x + k, z, 829) as f32 * 0.45;
-                put(cell, &trunk, mat(fc, br * (0.94 + 0.03 * f64::from(k % 3))), top, [droop, yaw + kf * 0.785, 0.0], Vec3::new(0.34 * s, 2.5 * s, 0.07 * s));
+                put(&mut tree, cell, &trunk, mat(fc, br * (0.94 + 0.03 * f64::from(k % 3))), top, [droop, yaw + kf * 0.785, 0.0], Vec3::new(0.34 * s, 2.5 * s, 0.07 * s));
             }
             continue;
         }
         if kind < shares[0] {
             // a conifer
-            put(cell, &trunk, mat(pick(&TRUNK, kind * 2.0), br), Vec3::new(px, y, pz), [0.0, yaw, 0.0], Vec3::new(0.22 * s, 1.8 * s, 0.22 * s));
+            put(&mut tree, cell, &trunk, mat(pick(&TRUNK, kind * 2.0), br), Vec3::new(px, y, pz), [0.0, yaw, 0.0], Vec3::new(0.22 * s, 1.8 * s, 0.22 * s));
             let cc = pick(&conifer, hash2(x, z, 825));
             for (k, (dy, w, h)) in [(1.1, 1.55, 2.3), (2.3, 1.2, 2.0), (3.4, 0.82, 1.8)].into_iter().enumerate() {
                 let m = mat(cc, br * (1.0 + 0.04 * k as f64));
-                put(cell, &cone, m, Vec3::new(px, y + dy * s, pz), [0.0, yaw + k as f32, 0.0], Vec3::new(w * s, h * s, w * s));
+                put(&mut tree, cell, &cone, m, Vec3::new(px, y + dy * s, pz), [0.0, yaw + k as f32, 0.0], Vec3::new(w * s, h * s, w * s));
             }
         } else if kind < shares[1] {
             // a broadleaf
-            put(cell, &trunk, mat(pick(&TRUNK, kind), br), Vec3::new(px, y, pz), [0.0, yaw, 0.0], Vec3::new(0.28 * s, 2.6 * s, 0.28 * s));
+            put(&mut tree, cell, &trunk, mat(pick(&TRUNK, kind), br), Vec3::new(px, y, pz), [0.0, yaw, 0.0], Vec3::new(0.28 * s, 2.6 * s, 0.28 * s));
             let lc = pick(&leaf, hash2(x, z, 826));
             let (sy, cy) = (yaw.sin(), yaw.cos());
-            put(cell, &blob, mat(lc, br), Vec3::new(px, y + 3.2 * s, pz), [0.0, yaw, 0.0], Vec3::new(1.55 * s, 1.25 * s, 1.55 * s));
-            put(cell, &blob, mat(lc, br * 0.94), Vec3::new(px + sy * 0.8 * s, y + 2.7 * s, pz + cy * 0.8 * s), [0.0, yaw, 0.0], Vec3::new(1.1 * s, 0.95 * s, 1.1 * s));
-            put(cell, &blob, mat(lc, br * 1.06), Vec3::new(px - cy * 0.7 * s, y + 2.8 * s, pz + sy * 0.7 * s), [0.0, yaw, 0.0], Vec3::new(1.0 * s, 0.9 * s, 1.0 * s));
+            put(&mut tree, cell, &blob, mat(lc, br), Vec3::new(px, y + 3.2 * s, pz), [0.0, yaw, 0.0], Vec3::new(1.55 * s, 1.25 * s, 1.55 * s));
+            put(&mut tree, cell, &blob, mat(lc, br * 0.94), Vec3::new(px + sy * 0.8 * s, y + 2.7 * s, pz + cy * 0.8 * s), [0.0, yaw, 0.0], Vec3::new(1.1 * s, 0.95 * s, 1.1 * s));
+            put(&mut tree, cell, &blob, mat(lc, br * 1.06), Vec3::new(px - cy * 0.7 * s, y + 2.8 * s, pz + sy * 0.7 * s), [0.0, yaw, 0.0], Vec3::new(1.0 * s, 0.9 * s, 1.0 * s));
         } else {
             // a dead tree: a bare trunk and four branches
             let dc = pick(&dead, kind * 3.0);
-            put(cell, &trunk, mat(dc, br), Vec3::new(px, y, pz), [0.0, yaw, 0.0], Vec3::new(0.22 * s, 3.6 * s, 0.22 * s));
+            put(&mut tree, cell, &trunk, mat(dc, br), Vec3::new(px, y, pz), [0.0, yaw, 0.0], Vec3::new(0.22 * s, 3.6 * s, 0.22 * s));
             for k in 0..4 {
                 let kf = k as f32;
                 put(
+                    &mut tree,
                     cell,
                     &trunk,
                     mat(dc, br * 0.95),
@@ -220,6 +269,7 @@ pub fn spawn_trees(
             }
         }
     }
+    done(tree.take(), &mut commands, &mut meshes);
 }
 
 /// One tuft's blades (js/terrain.js `tuftGeo`): seven thin triangles leaning out of a ring, both faces, each corner
