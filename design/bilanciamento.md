@@ -159,6 +159,20 @@ ferma i colpi sbagliati. Da riguardare giocando.
 `damage.pen_heat` vale anche per il razzo del nostro anticarro, che non ne ha uno suo: contro i mezzi dell'Orda ora
 buca fino a 160 mm.
 
+### L'Orda cresce di numero, non di vita (D-2, primo pezzo del passo 7)
+
+| Valore | Prima | Ora |
+|---|---|---|
+| `horde.tier_scale` (vita per livello) | 0,25: fanti ×1,25 e ×1,5, mezzi la radice | 0: stessa vita a ogni livello |
+| `horde.tier_men_k` (nuovo) | — | 0,11: uomini × (1 + 0,11 (livello − 1)), tende e ondate |
+| predoni in una tenda, livello 1 / 2 / 3 | 9 / 11 / 14 | 9 / 13 / 17 |
+
+Col tiro mirato la forza cresce col quadrato del numero: ×1,5 di vita valeva come ×1,22 di uomini, e tanti ne
+aggiunge ora il livello 3. La difficoltà resta la stessa, ma si vede: più predoni, non predoni più duri. I mezzi
+dell'Orda hanno perso la loro vita in più (×1,22 al livello 3) senza un compenso: il loro numero si tara con la
+crescita per settore, al passo 7. Anche i numeri della tenda (4 e 2) ora sono nei dati (`horde.camp_men_base`,
+`camp_men_tier`).
+
 ### Da guardare nei passi seguenti
 
 - **La squadra mista** (fucilieri, mitragliere e specialisti) al riparo leggero regge 12 predoni al 76%: il
