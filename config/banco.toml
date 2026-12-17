@@ -38,42 +38,42 @@ quality = 3
 foes_n = [1, 2, 3, 4]
 start_m = 15.0
 
-[[fight]]
-id = "Fuciliere Esperto allo scoperto"
-ours = ["rifle"]
-rank = 1
-foe = "r_rifle"
-quality = 3
-foes_n = [1, 2, 3, 4]
-start_m = 15.0
+# ---- A squad of four, as the game plays: D-1 «un Base vale 2 predoni» is measured on squads. One man against two
+# is a Lanchester duel (aimed fire: the side's strength is its numbers squared), where a lone man is always outgunned:
+# 1 against 2 breaks even only at four times the raider's fire x health, which would make him win 1 against 1 always.
 
 [[fight]]
-id = "Fuciliere Veterano allo scoperto"
-ours = ["rifle"]
-rank = 2
+id = "Squadra di 4 fucilieri Base allo scoperto"
+ours = ["rifle", "rifle", "rifle", "rifle"]
+rank = 0
+cover = 0
 foe = "r_rifle"
 quality = 3
-foes_n = [1, 2, 3, 4, 5]
-start_m = 15.0
-
-[[fight]]
-id = "Fuciliere Elite allo scoperto"
-ours = ["rifle"]
-rank = 3
-foe = "r_rifle"
-quality = 3
-foes_n = [1, 2, 3, 4, 5, 6]
-start_m = 15.0
+foes_n = [3, 4, 5, 6, 7, 8, 10]
+start_m = 20.0
+mode = "stand"
 
 # ---- A squad of four holding light cover, the band walking at it ----
 
 [[fight]]
 id = "Squadra di 4 fucilieri Base al riparo leggero"
 ours = ["rifle", "rifle", "rifle", "rifle"]
+rank = 0
 cover = 1
 foe = "r_rifle"
 quality = 3
-foes_n = [4, 6, 8, 10, 12]
+foes_n = [4, 6, 8, 10, 12, 14]
+start_m = 45.0
+mode = "hold"
+
+[[fight]]
+id = "Squadra di 4 fucilieri Esperti al riparo leggero"
+ours = ["rifle", "rifle", "rifle", "rifle"]
+rank = 1
+cover = 1
+foe = "r_rifle"
+quality = 3
+foes_n = [6, 8, 10, 12, 14]
 start_m = 45.0
 mode = "hold"
 
@@ -84,7 +84,7 @@ rank = 2
 cover = 1
 foe = "r_rifle"
 quality = 3
-foes_n = [6, 8, 10, 12, 14, 16]
+foes_n = [8, 10, 12, 14, 16, 18]
 start_m = 45.0
 mode = "hold"
 
@@ -95,7 +95,7 @@ rank = 3
 cover = 1
 foe = "r_rifle"
 quality = 3
-foes_n = [8, 10, 12, 14, 16, 18]
+foes_n = [10, 12, 14, 16, 18, 20, 22]
 start_m = 45.0
 mode = "hold"
 
@@ -202,3 +202,265 @@ foe = "r_rpg"
 quality = 3
 foes_n = [1, 2, 3]
 start_m = 20.0
+
+
+# ---- The balance's targets (design/bilanciamento.md): each read off the tables, green or red in obiettivi.md ----
+# measure: pareggio (the band size where our score crosses one half), punteggio, durata, bloccate, nostri_caduti,
+# predoni_caduti, carro_perso (a row: `foes`), migliore, peggiore (a type's duels: `ours` or `foe`, at `rank`, `cover`)
+
+# U: what a man of ours is worth (the director, 2026-12-17: a Base rifleman is worth 2 raiders)
+[[target]]
+id = "U1"
+what = "Una recluta vale un predone"
+measure = "punteggio"
+fight = "Recluta allo scoperto"
+foes = 1
+min = 0.40
+max = 0.60
+
+[[target]]
+id = "U2"
+what = "Un fuciliere Base batte un predone quasi sempre"
+measure = "punteggio"
+fight = "Fuciliere Base allo scoperto"
+foes = 1
+min = 0.85
+max = 0.95
+
+[[target]]
+id = "U3"
+what = "Quattro fucilieri Base al riparo leggero reggono 8 predoni: un Base vale 2"
+measure = "pareggio"
+fight = "Squadra di 4 fucilieri Base al riparo leggero"
+min = 7.0
+max = 9.0
+
+[[target]]
+id = "U4"
+what = "Quattro Esperti al riparo leggero reggono 9,6 predoni: un Esperto vale 2,4"
+measure = "pareggio"
+fight = "Squadra di 4 fucilieri Esperti al riparo leggero"
+min = 9.0
+max = 10.5
+
+[[target]]
+id = "U5"
+what = "Quattro Veterani al riparo leggero reggono 11,6 predoni: un Veterano vale 2,9"
+measure = "pareggio"
+fight = "Squadra di 4 fucilieri Veterani al riparo leggero"
+min = 10.5
+max = 12.5
+
+[[target]]
+id = "U6"
+what = "Quattro Élite al riparo leggero reggono 14 predoni: un Élite vale 3,5"
+measure = "pareggio"
+fight = "Squadra di 4 fucilieri Elite al riparo leggero"
+min = 13.0
+max = 15.0
+
+[[target]]
+id = "U7"
+what = "Allo scoperto la stessa squadra Base vale meno: pareggia con 5-7 predoni"
+measure = "pareggio"
+fight = "Squadra di 4 fucilieri Base allo scoperto"
+min = 5.0
+max = 7.0
+
+# D: how long a fight lasts
+[[target]]
+id = "D1"
+what = "Forze pari allo scoperto: lo scontro finisce in 15-25 s"
+measure = "durata"
+fight = "Forze pari allo scoperto"
+foes = 8
+min = 15.0
+max = 25.0
+
+[[target]]
+id = "D2"
+what = "Forze pari, tutti al riparo pesante: finisce in 40-60 s"
+measure = "durata"
+fight = "Tutti al riparo pesante"
+foes = 8
+min = 40.0
+max = 60.0
+
+[[target]]
+id = "D3"
+what = "Forze pari, tutti al riparo pesante: bloccati meno del 5%"
+measure = "bloccate"
+fight = "Tutti al riparo pesante"
+foes = 8
+max = 0.05
+
+# C: the tank and the men round it
+[[target]]
+id = "C1"
+what = "Il carro da solo contro 6 predoni con lanciarazzi vince al più 4 volte su 10"
+measure = "punteggio"
+fight = "Carro solo contro una banda con lanciarazzi"
+foes = 6
+max = 0.40
+
+[[target]]
+id = "C2"
+what = "Con una squadra a fargli schermo vince almeno 3 volte su 4"
+measure = "punteggio"
+fight = "Carro con una squadra di 4 fucilieri contro una banda con lanciarazzi"
+foes = 6
+min = 0.75
+
+# R: strengths and weaknesses (the plan's tables): one duel each, our score, at Base
+
+[[target]]
+id = "R1"
+what = "Il fuciliere soffre il mitragliere predone allo scoperto"
+measure = "punteggio"
+fight = "duello rifle g0 r0 r_mg 20m"
+foes = 1
+max = 0.35
+
+[[target]]
+id = "R2"
+what = "L'esploratore soffre i cani"
+measure = "punteggio"
+fight = "duello scout g0 r0 dog 20m"
+foes = 1
+max = 0.35
+
+[[target]]
+id = "R3"
+what = "Il mitragliere ferma i cani"
+measure = "punteggio"
+fight = "duello mg g0 r0 dog 10m"
+foes = 1
+min = 0.65
+
+[[target]]
+id = "R4"
+what = "Il mitragliere ferma i kamikaze"
+measure = "punteggio"
+fight = "duello mg g0 r0 r_bomber 20m"
+foes = 1
+min = 0.65
+
+[[target]]
+id = "R5"
+what = "Il mitragliere spazza lo straccione"
+measure = "punteggio"
+fight = "duello mg g0 r0 r_rabble 10m"
+foes = 1
+min = 0.65
+
+[[target]]
+id = "R6"
+what = "Il mitragliere soffre il cecchino predone"
+measure = "punteggio"
+fight = "duello mg g0 r0 r_sniper 35m"
+foes = 1
+max = 0.35
+
+[[target]]
+id = "R7"
+what = "Il mitragliere soffre il mortaio"
+measure = "punteggio"
+fight = "duello mg g0 r0 r_mortar 35m"
+foes = 1
+max = 0.35
+
+[[target]]
+id = "R8"
+what = "Il cecchino abbatte il razziere da lontano"
+measure = "punteggio"
+fight = "duello sniper g0 r0 r_rpg 35m"
+foes = 1
+min = 0.65
+
+[[target]]
+id = "R9"
+what = "Il cecchino abbatte il mitragliere predone da lontano"
+measure = "punteggio"
+fight = "duello sniper g0 r0 r_mg 35m"
+foes = 1
+min = 0.65
+
+[[target]]
+id = "R10"
+what = "Il cecchino abbatte il mortaista da lontano"
+measure = "punteggio"
+fight = "duello sniper g0 r0 r_mortar 35m"
+foes = 1
+min = 0.65
+
+[[target]]
+id = "R11"
+what = "Il cecchino soffre i cani"
+measure = "punteggio"
+fight = "duello sniper g0 r0 dog 10m"
+foes = 1
+max = 0.35
+
+[[target]]
+id = "R12"
+what = "Da vicino il cecchino non vale più di un fuciliere"
+measure = "punteggio"
+fight = "duello sniper g0 r0 r_rifle 10m"
+foes = 1
+max = 0.8
+
+[[target]]
+id = "R13"
+what = "Il medico è quasi disarmato"
+measure = "punteggio"
+fight = "duello medic g0 r0 r_rifle 20m"
+foes = 1
+max = 0.35
+
+[[target]]
+id = "R14"
+what = "Il lanciafiamme stana chi è al riparo da vicino"
+measure = "punteggio"
+fight = "duello rifle g0 r2 r_flame 10m"
+foes = 1
+max = 0.35
+
+[[target]]
+id = "R15"
+what = "Il lanciafiamme allo scoperto muore prima di arrivare"
+measure = "punteggio"
+fight = "duello rifle g0 r0 r_flame 35m"
+foes = 1
+min = 0.65
+
+[[target]]
+id = "R16"
+what = "Il razziere soffre i fanti vicini"
+measure = "punteggio"
+fight = "duello rifle g0 r0 r_rpg 10m"
+foes = 1
+min = 0.65
+
+[[target]]
+id = "R17"
+what = "Il cecchino predone colpisce i nostri specialisti"
+measure = "punteggio"
+fight = "duello medic g0 r0 r_sniper 35m"
+foes = 1
+max = 0.35
+
+[[target]]
+id = "R18"
+what = "Il mortaio punisce chi sta fermo"
+measure = "punteggio"
+fight = "duello rifle g0 r0 r_mortar 35m"
+foes = 1
+max = 0.35
+
+[[target]]
+id = "R19"
+what = "Il kamikaze porta con sé chi non ha una mitragliatrice"
+measure = "punteggio"
+fight = "duello rifle g0 r0 r_bomber 20m"
+foes = 1
+max = 0.35

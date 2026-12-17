@@ -152,6 +152,93 @@ pub struct BenchCfg {
     /// The fights.
     #[serde(default)]
     pub fight: Vec<FightDef>,
+    /// The balance's targets the tables are checked against (design/bilanciamento.md).
+    #[serde(default)]
+    pub target: Vec<TargetDef>,
+}
+
+/// What a target reads off the tables.
+#[derive(Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum Measure {
+    /// The band size at which a fight's score crosses one half ([`even`]).
+    Pareggio,
+    /// Our score, 0 to 1, against `foes` raiders.
+    Punteggio,
+    /// The mean seconds a fight against `foes` raiders lasts.
+    Durata,
+    /// The share of the fights against `foes` raiders still on at `max_s`.
+    Bloccate,
+    /// Our men dead, a fight against `foes` raiders.
+    NostriCaduti,
+    /// Raiders dead, a fight against `foes` raiders.
+    PredoniCaduti,
+    /// The share of its integrity our tank lost, a fight against `foes` raiders.
+    CarroPerso,
+    /// The best score of a type in its duels at `rank` and `cover`: one of ours (`ours`), or a trade of the Horde
+    /// (`foe`, its score the one we do not make).
+    Migliore,
+    /// The worst score of a type in its duels (see `Migliore`).
+    Peggiore,
+}
+
+impl Measure {
+    /// Its name in the tables.
+    pub fn name(self) -> &'static str {
+        match self {
+            Measure::Pareggio => "pareggio (predoni)",
+            Measure::Punteggio => "punteggio",
+            Measure::Durata => "durata (s)",
+            Measure::Bloccate => "bloccate",
+            Measure::NostriCaduti => "nostri caduti",
+            Measure::PredoniCaduti => "predoni caduti",
+            Measure::CarroPerso => "carro perso",
+            Measure::Migliore => "duello migliore",
+            Measure::Peggiore => "duello peggiore",
+        }
+    }
+
+    /// Whether it is a share, shown as a percentage.
+    fn share(self) -> bool {
+        matches!(self, Measure::Punteggio | Measure::Bloccate | Measure::CarroPerso | Measure::Migliore | Measure::Peggiore)
+    }
+}
+
+/// One target of the balance (design/bilanciamento.md): a measure of one row, one fight or one type's duels, and the
+/// range it must fall in.
+#[derive(Deserialize, Clone, Debug, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct TargetDef {
+    /// Its id in design/bilanciamento.md.
+    pub id: String,
+    /// What it says, in words.
+    pub what: String,
+    /// What it reads.
+    pub measure: Measure,
+    /// The fight (or duel) it reads, by its id; not for `migliore` and `peggiore`.
+    #[serde(default)]
+    pub fight: Option<String>,
+    /// The fight's row, its band size; for the measures of one row.
+    #[serde(default)]
+    pub foes: Option<usize>,
+    /// The type whose duels `migliore` and `peggiore` read: one of ours, or a trade of the Horde.
+    #[serde(default)]
+    pub ours: Option<String>,
+    /// See `ours`.
+    #[serde(default)]
+    pub foe: Option<String>,
+    /// The duels' level and cover for `migliore` and `peggiore`.
+    #[serde(default)]
+    pub rank: u32,
+    /// See `rank`.
+    #[serde(default)]
+    pub cover: u8,
+    /// The range, either end or both.
+    #[serde(default)]
+    pub min: Option<f32>,
+    /// See `min`.
+    #[serde(default)]
+    pub max: Option<f32>,
 }
 
 impl BenchCfg {
@@ -197,6 +284,27 @@ impl BenchCfg {
         }
         if b.fight.iter().any(|f| f.foes_n.is_empty() || f.foes_n.contains(&0) || (f.ours.is_empty() && !f.tank)) {
             return bad("ogni [[fight]] vuole foes_n (da 1 in su) e qualcuno dei nostri, o il carro");
+        }
+        for t in &b.target {
+            let what = |m: &str| Err(format!("banco: l'obiettivo {} {m}", t.id));
+            if t.min.is_none() && t.max.is_none() {
+                return what("vuole min, max o tutti e due");
+            }
+            if let (Some(a), Some(z)) = (t.min, t.max)
+                && a > z
+            {
+                return what("ha min sopra max");
+            }
+            let by_type = matches!(t.measure, Measure::Migliore | Measure::Peggiore);
+            if by_type && (t.ours.is_some() == t.foe.is_some() || t.fight.is_some()) {
+                return what("legge i duelli di un tipo: vuole ours o foe, uno solo, e nessun fight");
+            }
+            if !by_type && t.fight.is_none() {
+                return what("vuole fight");
+            }
+            if !by_type && t.measure != Measure::Pareggio && t.foes.is_none() {
+                return what("legge una riga: vuole foes");
+            }
         }
         Ok(b)
     }
@@ -356,7 +464,34 @@ impl<'a> Bench<'a> {
             }
         }
         let (arm, splash_veh) = (ArmRules::from_content(content), crate::horde::rule(content, "damage", "splash_veh"));
-        Ok(Self { cfg, bench, jobs: JobRules::from_content(content), trades: Trades::new(content, &cfg.role), arm, splash_veh })
+        let me = Self { cfg, bench, jobs: JobRules::from_content(content), trades: Trades::new(content, &cfg.role), arm, splash_veh };
+        // every target reads a fight there is, a row it has, a type the duels play
+        let duels = me.duels();
+        for t in &bench.target {
+            let what = |m: String| Err(format!("banco: l'obiettivo {} {m}", t.id));
+            if let Some(id) = &t.fight {
+                let Some(f) = bench.fight.iter().chain(duels.iter()).find(|f| &f.id == id) else { return what(format!("legge «{id}», che non è né un [[fight]] né un duello")) };
+                if let Some(n) = t.foes
+                    && !f.foes_n.contains(&n)
+                {
+                    return what(format!("legge la riga da {n} predoni, che «{id}» non ha"));
+                }
+            }
+            if let Some(o) = &t.ours
+                && !bench.ours.contains(o)
+            {
+                return what(format!("legge i duelli di «{o}», che non è tra gli ours dei duelli"));
+            }
+            if let Some(o) = &t.foe
+                && !bench.foes.contains(o)
+            {
+                return what(format!("legge i duelli di «{o}», che non è tra i foes dei duelli"));
+            }
+            if matches!(t.measure, Measure::Migliore | Measure::Peggiore) && (!bench.duel_ranks.contains(&t.rank) || !bench.duel_cover.contains(&t.cover)) {
+                return what(format!("legge i duelli di grado {} e riparo {}, che i duelli non giocano", t.rank, t.cover));
+            }
+        }
+        Ok(me)
     }
 
     fn role(&self, id: &str) -> usize {
@@ -708,6 +843,36 @@ impl<'a> Bench<'a> {
         Report { duels: self.cells(&self.duels()), fights: self.cells(&self.bench.fight) }
     }
 
+    /// What each target of `config/banco.toml` reads off `rep`, and whether it is in its range.
+    pub fn checks(&self, rep: &Report) -> Vec<Check> {
+        self.bench.target.iter().map(|t| check(t, rep)).collect()
+    }
+
+    /// The targets as Markdown: green or red, the value read and the range.
+    pub fn targets_md(&self, rep: &Report) -> String {
+        let checks = self.checks(rep);
+        let ok = checks.iter().filter(|c| c.ok).count();
+        let mut s = String::new();
+        let _ = writeln!(s, "# Banco di prova: obiettivi\n");
+        let _ = writeln!(s, "Gli obiettivi di `design/bilanciamento.md` che il banco misura, letti da queste tabelle ({} partite per riga, seme {}; errore di circa {:.0} punti).\n", self.bench.runs, self.bench.seed, 98.0 / (self.bench.runs as f32).sqrt());
+        let _ = writeln!(s, "**{ok} verdi, {} rossi su {}.**\n", checks.len() - ok, checks.len());
+        let _ = writeln!(s, "| | Id | Obiettivo | Misura | Valore | Atteso |");
+        let _ = writeln!(s, "|---|---|---|---|---:|---|");
+        for c in &checks {
+            let t = &c.target;
+            let fmt = |v: f32| if t.measure.share() { format!("{:.0}%", v * 100.0) } else { format!("{v:.1}").replace('.', ",") };
+            let range = match (t.min, t.max) {
+                (Some(a), Some(z)) => format!("{} – {}", fmt(a), fmt(z)),
+                (Some(a), None) => format!("almeno {}", fmt(a)),
+                (None, Some(z)) => format!("al più {}", fmt(z)),
+                (None, None) => String::new(),
+            };
+            let value = c.value.map_or_else(|| c.note.clone(), |v| if c.note.is_empty() { fmt(v) } else { format!("{} ({})", fmt(v), c.note) });
+            let _ = writeln!(s, "| {} | {} | {} | {} | {value} | {range} |", if c.ok { "🟢" } else { "🔴" }, t.id, t.what, t.measure.name());
+        }
+        s
+    }
+
     fn name(&self, id: &str) -> String {
         self.cfg.role.iter().find(|r| r.id == id).map_or_else(|| id.to_owned(), |r| r.name.clone())
     }
@@ -843,17 +1008,124 @@ impl<'a> Bench<'a> {
 /// assert_eq!(break_even(&[&a]), "oltre 1 predoni (il nostro punteggio resta sopra metà)");
 /// ```
 pub fn break_even(rows: &[&Cell]) -> String {
-    let Some(first) = rows.first() else { return "nessuna riga".into() };
+    match even(rows) {
+        None => "nessuna riga".into(),
+        Some(Even::Below(n)) => format!("sotto {n} predoni (il nostro punteggio è già sotto metà)"),
+        Some(Even::At(n)) => format!("circa {} predoni", format!("{n:.1}").replace('.', ",")),
+        Some(Even::Above(n)) => format!("oltre {n} predoni (il nostro punteggio resta sopra metà)"),
+    }
+}
+
+/// Where a fight's score crosses one half ([`even`]).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Even {
+    /// Already under one half at the first row, its band size.
+    Below(usize),
+    /// Between two rows, at this band size (straight between them).
+    At(f32),
+    /// Still over one half at the last row, its band size.
+    Above(usize),
+}
+
+/// The band size at which the score of a fight's rows (in the order of their band sizes) crosses one half; `None`
+/// with no rows.
+///
+/// ```
+/// use rustline::bench::{even, Cell, Even, Mode};
+/// let row = |n: usize, won: u32| Cell { fight: "x".into(), ours: "rifle".into(), rank: 0, cover: 0, foes: "r_rifle".into(), foes_n: n, foe_cover: 0, start_m: 15.0,
+///     mode: Mode::Stand, runs: 100, won, repelled: 0, lost: 100 - won, draw: 0, secs: 0.0, ours_lost: 0.0, foes_lost: 0.0, tank_lost: 0.0, hit_share: 0.0 };
+/// let (a, b, c) = (row(2, 90), row(4, 30), row(6, 10));
+/// assert_eq!(even(&[&a, &b, &c]), Some(Even::At(2.0 + 2.0 * 40.0 / 60.0)));
+/// assert_eq!(even(&[&b, &c]), Some(Even::Below(4)));
+/// assert_eq!(even(&[&a]), Some(Even::Above(2)));
+/// ```
+pub fn even(rows: &[&Cell]) -> Option<Even> {
+    let first = rows.first()?;
     if first.score() < 0.5 {
-        return format!("sotto {} predoni (il nostro punteggio è già sotto metà)", first.foes_n);
+        return Some(Even::Below(first.foes_n));
     }
     for w in rows.windows(2) {
         let (a, b) = (w[0], w[1]);
         if a.score() >= 0.5 && b.score() < 0.5 {
             let t = (a.score() - 0.5) / (a.score() - b.score()).max(1e-6);
-            let n = a.foes_n as f32 + t * (b.foes_n as f32 - a.foes_n as f32);
-            return format!("circa {} predoni", format!("{n:.1}").replace('.', ","));
+            return Some(Even::At(a.foes_n as f32 + t * (b.foes_n as f32 - a.foes_n as f32)));
         }
     }
-    format!("oltre {} predoni (il nostro punteggio resta sopra metà)", rows.last().map_or(0, |c| c.foes_n))
+    rows.last().map(|c| Even::Above(c.foes_n))
+}
+
+/// A target read off the tables.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Check {
+    /// The target.
+    pub target: TargetDef,
+    /// The value read, if the tables give one.
+    pub value: Option<f32>,
+    /// What else to say of it: the duel it came from, why there is none.
+    pub note: String,
+    /// It is in its range.
+    pub ok: bool,
+}
+
+/// Reads target `t` off `rep` ([`Bench::checks`]).
+///
+/// ```
+/// use rustline::bench::{check, Cell, Measure, Mode, Report, TargetDef};
+/// let row = |n: usize, won: u32| Cell { fight: "x".into(), ours: "rifle".into(), rank: 0, cover: 0, foes: "r_rifle".into(), foes_n: n, foe_cover: 0, start_m: 15.0,
+///     mode: Mode::Stand, runs: 100, won, repelled: 0, lost: 100 - won, draw: 0, secs: 20.0, ours_lost: 0.0, foes_lost: 0.0, tank_lost: 0.0, hit_share: 0.0 };
+/// let rep = Report { duels: Vec::new(), fights: vec![row(1, 90), row(3, 10)] };
+/// let t = TargetDef { id: "U".into(), what: "w".into(), measure: Measure::Pareggio, fight: Some("x".into()), foes: None, ours: None, foe: None, rank: 0, cover: 0, min: Some(1.8), max: Some(2.2) };
+/// let c = check(&t, &rep);
+/// assert!(c.ok && (c.value.unwrap() - 2.0).abs() < 1e-5);
+/// let t = TargetDef { measure: Measure::Punteggio, foes: Some(3), min: Some(0.4), max: None, ..t };
+/// assert!(!check(&t, &rep).ok);
+/// ```
+pub fn check(t: &TargetDef, rep: &Report) -> Check {
+    let out = |value: Option<f32>, note: String| {
+        let ok = value.is_some_and(|v| t.min.is_none_or(|a| v >= a - 1e-6) && t.max.is_none_or(|z| v <= z + 1e-6));
+        Check { target: t.clone(), value, note, ok }
+    };
+    if let Some(id) = &t.fight {
+        let mut rows: Vec<&Cell> = rep.fights.iter().chain(rep.duels.iter()).filter(|c| &c.fight == id).collect();
+        rows.sort_by_key(|c| c.foes_n);
+        if t.measure == Measure::Pareggio {
+            return match even(&rows) {
+                None => out(None, "nessuna riga".into()),
+                Some(Even::At(n)) => out(Some(n), String::new()),
+                Some(Even::Below(n)) => out(None, format!("sotto {n}: servono righe più piccole")),
+                Some(Even::Above(n)) => out(None, format!("oltre {n}: servono righe più grandi")),
+            };
+        }
+        let Some(c) = rows.iter().find(|c| Some(c.foes_n) == t.foes) else { return out(None, "nessuna riga".into()) };
+        let k = c.runs.max(1) as f32;
+        let v = match t.measure {
+            Measure::Punteggio => c.score(),
+            Measure::Durata => c.secs,
+            Measure::Bloccate => c.draw as f32 / k,
+            Measure::NostriCaduti => c.ours_lost,
+            Measure::PredoniCaduti => c.foes_lost,
+            Measure::CarroPerso => c.tank_lost,
+            _ => return out(None, "misura sbagliata per una riga".into()),
+        };
+        return out(Some(v), String::new());
+    }
+    // a type's duels at its level and cover: its scores, the Horde's the ones we do not make
+    let duels: Vec<(f32, &Cell)> = rep
+        .duels
+        .iter()
+        .filter(|c| c.rank == t.rank && c.cover == t.cover)
+        .filter_map(|c| match (&t.ours, &t.foe) {
+            (Some(o), _) if &c.ours == o => Some((c.score(), c)),
+            (_, Some(f)) if &c.foes == f => Some((1.0 - c.score(), c)),
+            _ => None,
+        })
+        .collect();
+    let pick = match t.measure {
+        Measure::Migliore => duels.iter().max_by(|a, b| a.0.total_cmp(&b.0)),
+        _ => duels.iter().min_by(|a, b| a.0.total_cmp(&b.0)),
+    };
+    match pick {
+        Some((v, c)) => out(Some(*v), format!("contro {}, {:.0} m", if t.ours.is_some() { &c.foes } else { &c.ours }, c.start_m)),
+        None => out(None, "nessun duello".into()),
+    }
 }

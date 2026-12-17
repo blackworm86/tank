@@ -8129,6 +8129,17 @@ type = "float"
 min = 0
 desc = "B4: a man's bullet flies this far past the man it was aimed at"
 
+["rules.combat.aim_body_k"]
+type = "float"
+min = 0
+max = 1
+desc = "a good roll flies to this share of the target's height as he is, standing or crouched"
+
+["rules.combat.cover_pass_m"]
+type = "float"
+min = 0
+desc = "a bullet aimed at a man is not stopped by low cover within this of him: the hit roll weighed it"
+
 ["rules.combat.tank_body_r_m"]
 type = "float"
 min = 0

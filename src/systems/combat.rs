@@ -134,6 +134,12 @@ pub struct CombatCfg {
     pub coax_hull_r_m: f32,
     /// A man's bullet flies this far past the man it was aimed at (B4), metres.
     pub bullet_past_m: f32,
+    /// A shot at a man flies to this share of his height as he is, standing or crouched: aimed at his eyes, a good
+    /// roll passed over a crouched man's head (design/bilanciamento.md, the cover defect).
+    pub aim_body_k: f32,
+    /// A bullet aimed at a man is not stopped by a wall or bank within this of him, metres: the cover he has was
+    /// weighed by the hit roll already (`cover_light_k`, `cover_heavy_k`).
+    pub cover_pass_m: f32,
     /// A bullet within this of our tank's middle strikes its hull (B4), metres.
     pub tank_body_r_m: f32,
     /// The coax's heat (js/loadout.js `tankSystems`): seconds of steady fire from cold to locked, heat shed a second
@@ -539,6 +545,9 @@ pub struct Band {
     pub focus: Option<TargetId>,
     /// It sent a runner since it was last at ease: one an alarm.
     sent: bool,
+    /// The men it had lost when it last regrouped: its losses toward `retreat_losses` count from the men it regrouped
+    /// with (a band past them fell back again the moment it regrouped, and again, for ever).
+    lost_before: usize,
     /// When the band last heard each kind of noise (gun, coax, engine): at most once every half second (js bandai.js
     /// `bandNoise`, `heardT`).
     heard_t: [f32; NoiseKind::SLOTS],
@@ -1031,6 +1040,7 @@ impl Battle {
             runner: None,
             focus: None,
             sent: false,
+            lost_before: 0,
             heard_t: [f32::NEG_INFINITY; NoiseKind::SLOTS],
             charge_said: false,
             doctrine_t: 0.0,
@@ -1980,7 +1990,9 @@ impl Battle {
             let band = &mut self.bands[b];
             let bm = band_morale(squad.soldiers.iter().enumerate().filter(|(_, m)| m.alive()).map(|(k, m)| (m.morale, k == band.leader))).unwrap_or(0.0);
             band.morale = bm;
-            let lost = alive > 0 && (n - alive) as f32 >= e.retreat_losses * n as f32;
+            // its losses since it last regrouped, of the men it regrouped with
+            let before = band.lost_before.min(n - alive);
+            let lost = alive > 0 && (n - alive - before) as f32 >= e.retreat_losses * (n - before) as f32;
             let mut fell_back = false;
             if band.state != BandState::Retreating && alive > 0 && (bm < mc.band_retreat || lost) && squad.soldiers.iter().any(|m| m.morale_max > 0.0) {
                 fell_back = true;
@@ -2085,6 +2097,7 @@ impl Battle {
                         band.contact = None;
                     }
                     band.routed = false;
+                    band.lost_before = inf.squads[s].soldiers.iter().filter(|m| !m.alive()).count();
                     band.post = Post::Fort;
                     band.wps = vec![rp];
                     band.wp = 0;
@@ -2812,6 +2825,17 @@ impl Battle {
                 let sup = if sc.mg_roles.iter().any(|id| *id == w.id) { sc.mg } else { sc.rifle };
                 // the bullet flies (B4): aimed at him on a good roll, off him by a metre or two on a bad one, it stops
                 // on the first wall, man of the other side, hull or tank in its way
+                // a man is aimed at his body as he is, standing or crouched: at his eyes a good roll passed over a
+                // crouched man's head (design/bilanciamento.md); the low cover at his feet does not stop it, the roll
+                // weighed it
+                let (at, pass) = match target {
+                    Target::Man(fs, fi) => {
+                        let f = &inf.squads[fs].soldiers[fi];
+                        let h = r.inf.body_h_m * if f.crouch { r.inf.crouch_k } else { 1.0 };
+                        (Vec3::new(at.x, f.y + h * c.aim_body_k, at.z), Some((f.pos, f.y + c.eye_m)))
+                    }
+                    _ => (at, None),
+                };
                 let off = if k < p {
                     Vec3::ZERO
                 } else {
@@ -2824,7 +2848,7 @@ impl Battle {
                 let tank_body = (side == Side::Raider && tank_alive).then_some((tank.pos, tank.y));
                 // ours strike the Horde's hulls, theirs our transports
                 let hulls: &[HullMark] = if side == Side::Player { &self.hulls } else { &self.carriers };
-                let fly = Flight { spare: Some(side), through: Some(at), tank: tank_body, max_m: eye.distance(at) + c.bullet_past_m };
+                let fly = Flight { spare: Some(side), through: Some(at), tank: tank_body, max_m: eye.distance(at) + c.bullet_past_m, pass };
                 let (target, to, hit) = match bullet_flight(c, r.inf, inf, hulls, &fly, eye, dir) {
                     CoaxHit::Man(fs, fi, q) => (Target::Man(fs, fi), q, true),
                     CoaxHit::Hull(id, q) => (Target::Hull(id), q, true),
@@ -3137,7 +3161,9 @@ pub enum CoaxHit {
 
 /// How a bullet flies (B4): the side whose men it passes, the point it was aimed through (the walls of the building
 /// there, and of the one it leaves, do not stop it: a man at a window fires out and is fired at), our tank's body if
-/// it can strike it (where it stands, its ground), and how far it flies, metres.
+/// it can strike it (where it stands, its ground), how far it flies, metres, and the low cover it passes: within
+/// `cover_pass_m` of the man it was aimed at (`.0`), a top lower than `.1` does not stop it (his cover was weighed by
+/// the hit roll; design/bilanciamento.md, the cover defect).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Flight {
     /// See the type.
@@ -3148,6 +3174,8 @@ pub struct Flight {
     pub tank: Option<(Vec2, f32)>,
     /// See the type.
     pub max_m: f32,
+    /// See the type.
+    pub pass: Option<(Vec2, f32)>,
 }
 
 /// A bullet's flight from `from` along `dir` (pure over the soldiers' grid): the first wall or ground (a cell's top
@@ -3163,8 +3191,10 @@ pub fn bullet_flight(c: &CombatCfg, ic: &InfantryCfg, inf: &Infantry, hulls: &[H
         let Some(cell) = nav.cell_at(p.xz()) else { return CoaxHit::Nothing(p) };
         let b = nav.bld_at(cell);
         let passes = b != 0 && (b == home || b == there);
+        let top = nav.top[cell.x as usize + nav.n[0] * cell.y as usize];
+        let low = fly.pass.is_some_and(|(at, below)| top < below && at.distance_squared(p.xz()) <= c.cover_pass_m * c.cover_pass_m);
         // clear of the shooter first
-        if k as f32 * step > 1.0 && !passes && nav.top[cell.x as usize + nav.n[0] * cell.y as usize] > p.y {
+        if k as f32 * step > 1.0 && !passes && !low && top > p.y {
             return CoaxHit::Wall(p);
         }
         if k as f32 * step > 0.6
@@ -3238,7 +3268,7 @@ pub fn coax_mark(c: &CombatCfg, inf: &Infantry, at: Vec3) -> Vec3 {
 /// A coax round's flight from `from` along `dir` (pure over the world as the soldiers' grid holds it): the first wall
 /// or ground (a cell's top over the round), man's body or hull it meets, out to `coax_max_m`.
 pub fn coax_flight(c: &CombatCfg, ic: &InfantryCfg, inf: &Infantry, hulls: &[HullMark], from: Vec3, dir: Vec3) -> CoaxHit {
-    bullet_flight(c, ic, inf, hulls, &Flight { spare: None, through: None, tank: None, max_m: c.coax_max_m }, from, dir)
+    bullet_flight(c, ic, inf, hulls, &Flight { spare: None, through: None, tank: None, max_m: c.coax_max_m, pass: None }, from, dir)
 }
 
 /// A round one of the Horde's vehicles fired (P15 (c), its turret machine gun): from its muzzle at one of the player's
@@ -3374,6 +3404,8 @@ mod tests {
             coax_snap_m: 1.5,
             coax_hull_r_m: 1.6,
             bullet_past_m: 30.0,
+            aim_body_k: 0.75,
+            cover_pass_m: 1.5,
             tank_body_r_m: 2.2,
             mg_heat_time: 3.2,
             mg_cool: 0.28,
@@ -3514,7 +3546,7 @@ mod tests {
         let (c, ic) = (cc(), crate::systems::infantry::tests::shipped_cfg());
         let mut inf = coax_field(Some(Vec2::new(40.0, 30.0)));
         let (from, at) = (Vec3::new(10.0, 1.5, 30.0), Vec3::new(40.0, 1.2, 30.0));
-        let fly = Flight { spare: Some(Side::Player), through: Some(at), tank: None, max_m: 60.0 };
+        let fly = Flight { spare: Some(Side::Player), through: Some(at), tank: None, max_m: 60.0, pass: Some((at.xz(), 1.5)) };
         let dir = (at - from).normalize();
         assert!(matches!(bullet_flight(&c, &ic, &inf, &[], &fly, from, dir), CoaxHit::Man(0, 0, _)), "in the open he is hit");
         for z in 0..240 {
@@ -3525,6 +3557,28 @@ mod tests {
         let own = Flight { spare: Some(Side::Raider), ..fly };
         inf.nav.top.iter_mut().for_each(|t| *t = 0.0);
         assert!(!matches!(bullet_flight(&c, &ic, &inf, &[], &own, from, dir), CoaxHit::Man(..)));
+    }
+
+    #[test]
+    fn a_man_crouched_behind_low_cover_is_struck_by_a_good_roll_and_a_wall_over_him_still_stops_it() {
+        // design/bilanciamento.md, the cover defect: aimed at a crouched man's eyes the round passed over his head
+        let (c, ic) = (cc(), crate::systems::infantry::tests::shipped_cfg());
+        let mut inf = coax_field(Some(Vec2::new(40.0, 30.0)));
+        inf.squads[0].soldiers[0].crouch = true;
+        let from = Vec3::new(10.0, 1.5, 30.0);
+        let at = Vec3::new(40.0, ic.body_h_m * ic.crouch_k * c.aim_body_k, 30.0);
+        let fly = Flight { spare: Some(Side::Player), through: Some(at), tank: None, max_m: 60.0, pass: Some((at.xz(), c.eye_m)) };
+        let dir = (at - from).normalize();
+        for z in 0..240 {
+            inf.nav.top[78 + 240 * z] = 1.0; // sandbags, a metre high, a metre in front of him
+        }
+        assert!(matches!(bullet_flight(&c, &ic, &inf, &[], &fly, from, dir), CoaxHit::Man(0, 0, _)), "over the sandbags he is struck");
+        let high = (Vec3::new(40.0, c.eye_m, 30.0) - from).normalize();
+        assert!(!matches!(bullet_flight(&c, &ic, &inf, &[], &fly, from, high), CoaxHit::Man(..)), "at his eyes it passes over him");
+        for z in 0..240 {
+            inf.nav.top[78 + 240 * z] = 1.8; // a wall over his head
+        }
+        assert!(matches!(bullet_flight(&c, &ic, &inf, &[], &fly, from, dir), CoaxHit::Wall(_)), "a wall taller than his eyes stops it");
     }
 
     #[test]
