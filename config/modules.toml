@@ -110,7 +110,7 @@ meadow = 0.28
 # as a city. The last stand keeps its old map with the Horde's fortress. Without this table the campaign keeps its
 # old maps.
 [campaign]
-looks = { forest = "verde", desert = "deserto", ice = "montagna", ash = "allagato" }
+looks = { forest = "verde", desert = "deserto", ice = "montagna", ash = "deserto" }  # the director 2026-12-17: the burnt lands on the desert
 city = "citta"
 
 # M2 group 7: the stages' looks (the director's references: green, desert, flooded). A seed picks one by weight;
