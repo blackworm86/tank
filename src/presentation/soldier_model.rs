@@ -178,8 +178,8 @@ pub struct SoldierModels {
     pub flat: HashSet<String>,
 }
 
-/// The root of a soldier's model scene, scaled `man_scale * fig_scale` (and grown with the zoom, aids.rs
-/// `grow_figures`).
+/// The root of a soldier's model scene, scaled `man_scale * fig_scale` (and larger when the settings pick the large
+/// figures, aids.rs `size_figures`).
 #[derive(Component)]
 pub struct FigRoot;
 

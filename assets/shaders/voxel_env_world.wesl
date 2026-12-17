@@ -41,7 +41,7 @@ struct VoxelParams {
     hemi_ground: vec4<f32>, // ... and from below
     face: vec4<f32>,     // ground sides (x), cliff rim (y), cliff foot (z), cliff height in voxels (w)
     fog: vec4<f32>,      // fog colour, linear (rgb); fog start in voxels (w)
-    fog_end: vec4<f32>,  // fog end in voxels (x)
+    fog_end: vec4<f32>,  // fog end in voxels (x); the pixel filter asks for the built mask in alpha, 1 / 0 (y)
     water: vec4<f32>,    // water material id (x, 0 = none), clearest share (y), absorption a voxel of depth (z)
     palette: array<vec4<f32>, 256>, // linear colour per material id (rgb); its tag (w): 1 natural ground, 2 + the JS
                                     // fine material index for what is built, 0 water and the ids not defined
@@ -818,6 +818,10 @@ fn plumes_shadow(at_m: vec3<f32>) -> f32 {
     return exp(-od);
 }
 
+// The alpha of a pixel of what is built while the pixel filter asks for the mask (post_fx_pixel_units.wesl reads
+// anything under one half as built).
+const MASK_BUILT: f32 = 0.0;
+
 @fragment
 fn fragment(in: FragIn) -> FragOut {
     let vm = p.scale.x;
@@ -837,8 +841,11 @@ fn fragment(in: FragIn) -> FragOut {
     c = mix(c, p.fog.rgb, smoothstep(p.fog.w, p.fog_end.x, h.t));
     c = war_look(c, h.vox);
     let clip = view.clip_from_world * vec4<f32>((ro + rd * h.t) * vm, 1.0);
+    // The pixel filter on what is built (post_fx_pixel_units.wesl): while it is on, alpha tells it the pixels of what
+    // is built, MASK_BUILT, from the ground, the water and everything else, 1. Its pass writes alpha back to 1.
+    let built = p.fog_end.y > 0.5 && p.palette[h.mat].w > TAG_BUILT - 0.5;
     var out: FragOut;
-    out.color = vec4<f32>(c, 1.0);
+    out.color = vec4<f32>(c, select(1.0, MASK_BUILT, built));
     out.depth = clip.z / clip.w;
     return out;
 }

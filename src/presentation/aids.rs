@@ -128,13 +128,12 @@ pub struct AidsCfg {
     pub radio_dash_m: f32,
     /// See `radio_dash_m`.
     pub radio_lift_m: f32,
-    /// The figures' growth with the zoom (js `fig_scale_far`): at the start, the most, and the selector's steps from 1
-    /// (fixed) to the most (js `fig_scale_far_steps`).
-    pub fig_far: f32,
-    /// See `fig_far`.
-    pub fig_far_max: f32,
-    /// See `fig_far`.
-    pub fig_far_steps: usize,
+    /// The men's size, two states picked in the settings (the director, 2026-12-17, in place of the JS's growth with
+    /// the zoom): large at the start or not, and how much larger than their base size (`soldier_model.fig_scale`) the
+    /// large ones are drawn, the same at every zoom.
+    pub fig_big: bool,
+    /// See `fig_big`.
+    pub fig_big_scale: f32,
     /// The places' floating labels over the map (js `site_markers`): on or off, and their height over the ground,
     /// metres (js 8 + 4 at the default zoom).
     pub site_markers: bool,
@@ -182,7 +181,9 @@ impl Material for XrayMaterial {
     }
 
     /// Drawn only behind what is already there (Bevy's depth is reversed: nearer is greater, so behind is `Less`), and
-    /// writing no depth (js `depthFunc: GreaterDepth`, `depthWrite: false`).
+    /// writing no depth (js `depthFunc: GreaterDepth`, `depthWrite: false`). The colour's alpha is left as the map
+    /// wrote it: with the pixel filter on it marks what is built (pixel_units.rs), so a twin over a wall goes in
+    /// blocks with the wall.
     fn specialize(
         _pipeline: &MaterialPipeline,
         descriptor: &mut RenderPipelineDescriptor,
@@ -192,6 +193,11 @@ impl Material for XrayMaterial {
         if let Some(ds) = descriptor.depth_stencil.as_mut() {
             ds.depth_write_enabled = Some(false);
             ds.depth_compare = Some(CompareFunction::Less);
+        }
+        if let Some(f) = descriptor.fragment.as_mut() {
+            for t in f.targets.iter_mut().flatten() {
+                t.write_mask = bevy::render::render_resource::ColorWrites::COLOR;
+            }
         }
         Ok(())
     }
@@ -289,7 +295,7 @@ impl Plugin for AidsPlugin {
             .add_systems(Startup, make_xray_mats)
             .add_systems(Update, (tint_units, twin_meshes, switch_twins, units_after_twins).chain())
             .init_resource::<RadioHold>()
-            .init_resource::<FigGrowth>()
+            .init_resource::<BigFigures>()
             .add_systems(
                 RunFixedMainLoop,
                 radio_hold.after(super::tank_view::read_controls).in_set(RunFixedMainLoopSystems::BeforeFixedMainLoop),
@@ -299,7 +305,7 @@ impl Plugin for AidsPlugin {
                 Update,
                 (draw_order_aids, draw_order_cursor, draw_cover_shields, draw_radio_aids).chain().after(super::paint::begin_paint).before(super::paint::flush_paint),
             )
-            .add_systems(Update, (draw_plans, draw_radio_rings, grow_figures))
+            .add_systems(Update, (draw_plans, draw_radio_rings, size_figures))
             .add_systems(Update, paint_sights.run_if(resource_exists::<Infantry>))
             .add_systems(Last, drive_aids_run);
     }
@@ -971,35 +977,27 @@ pub fn draw_site_markers(
 /// The places' labels' text size, logical pixels.
 const SITE_FONT: f32 = 12.0;
 
-/// The figures' growth with the zoom picked under the minimap (js `fig_scale_far`, iteration 188); `None` until the
-/// config's is read.
-#[derive(Resource, Clone, Copy, Debug, Default, PartialEq)]
-pub struct FigGrowth(pub Option<f32>);
+/// The men's size picked in the settings: large ("Unità grandi") or not ("Nessuno zoom"); `None` until the config's
+/// `fig_big` is read.
+#[derive(Resource, Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct BigFigures(pub Option<bool>);
 
-/// The selector's steps: `n` (at least 2) equal steps from 1 (fixed) to `top` (js `cycleFigFar`).
-pub fn fig_steps(top: f32, n: usize) -> Vec<f32> {
-    let n = n.max(2);
-    (0..n).map(|k| 1.0 + (top - 1.0) * k as f32 / (n - 1) as f32).collect()
+/// How much a man's model is scaled: its base size, `big_scale` times as much when the large figures are picked. The
+/// same at every zoom.
+///
+/// ```
+/// use rustline::presentation::aids::figure_scale;
+/// assert_eq!(figure_scale(1.3, false, 1.4), 1.3);
+/// assert!((figure_scale(1.3, true, 1.4) - 1.82).abs() < 1e-6);
+/// ```
+pub fn figure_scale(base: f32, big: bool, big_scale: f32) -> f32 {
+    if big { base * big_scale } else { base }
 }
 
-/// The step after `now` (the first past the last, or when `now` is none of them).
-pub fn next_fig_step(steps: &[f32], now: f32) -> f32 {
-    let i = steps.iter().position(|v| (v - now).abs() < 0.01);
-    steps[i.map_or(0, |i| (i + 1) % steps.len())]
-}
-
-/// `v` with `d` decimals and the Italian comma.
-fn it_num(v: f32, d: usize) -> String {
-    format!("{v:.d$}").replace('.', ",")
-}
-
-/// The men's models grown with the zoom (js view.js `figScale`): `fig_scale` close in, up to `fig_scale` times the
-/// growth with the camera pulled all the way back. Only the drawing.
-pub fn grow_figures(cfg: Res<GameConfig>, mut fig: ResMut<FigGrowth>, rigs: Query<&RtsCamera>, mut roots: Query<&mut Transform, With<super::soldier_model::FigRoot>>) {
-    let far = *fig.0.get_or_insert(cfg.aids.fig_far);
-    let c = &cfg.camera;
-    let t = rigs.iter().next().map_or(0.0, |r| ((r.dist - c.dist_min_m) / (c.dist_max_m - c.dist_min_m).max(1e-3)).clamp(0.0, 1.0));
-    let s = cfg.soldier_model.man_scale * cfg.soldier_model.fig_scale * (1.0 + (far - 1.0) * t);
+/// The men's models at the size the settings pick ([`figure_scale`]). Only the drawing.
+pub fn size_figures(cfg: Res<GameConfig>, mut fig: ResMut<BigFigures>, mut roots: Query<&mut Transform, With<super::soldier_model::FigRoot>>) {
+    let big = *fig.0.get_or_insert(cfg.aids.fig_big);
+    let s = figure_scale(cfg.soldier_model.man_scale * cfg.soldier_model.fig_scale, big, cfg.aids.fig_big_scale);
     for mut tr in &mut roots {
         if (tr.scale.x - s).abs() > 1e-4 {
             tr.scale = Vec3::splat(s);
@@ -1008,12 +1006,13 @@ pub fn grow_figures(cfg: Res<GameConfig>, mut fig: ResMut<FigGrowth>, rigs: Quer
 }
 
 /// The settings on the pause screen (Esc; interface v03, design/interfaccia-v01.md section 6): the sound on or off and
-/// the figures' growth with the zoom (js hud.js iteration 188, "Figure con lo zoom"), each a click to change it, said on
-/// the radio line. Both left the field's panels for here, as the director chose.
+/// the men's size, "Nessuno zoom" or "Unità grandi" (the director, 2026-12-17; it was the JS's "Figure con lo zoom",
+/// hud.js iteration 188), each a click to change it, said on the radio line. Both left the field's panels for here, as
+/// the director chose.
 pub fn draw_settings(
     cfg: Res<GameConfig>,
     screen: Res<Screen>,
-    mut fig: ResMut<FigGrowth>,
+    mut fig: ResMut<BigFigures>,
     mut paint: ResMut<Paint>,
     mut ui: ResMut<super::interface::UiState>,
     bank: Option<Res<super::sound::SfxBank>>,
@@ -1023,9 +1022,7 @@ pub fn draw_settings(
         return;
     }
     let p = &mut *paint;
-    let fs = cfg.soldier_model.fig_scale;
-    let far = fig.0.unwrap_or(cfg.aids.fig_far);
-    let on = far > 1.001;
+    let big = fig.0.unwrap_or(cfg.aids.fig_big);
     let muted = bank.is_some_and(|b| b.muted) != ui.want_mute;
     let (w, bw, bh) = (SETTINGS_W, SETTINGS_W, 28.0);
     let x = p.w / 2.0 - w / 2.0;
@@ -1045,13 +1042,12 @@ pub fn draw_settings(
         ui.want_mute = !ui.want_mute;
     }
     y += bh + 8.0;
-    let lab = if on { format!("Figure con lo zoom: fino a {}x ›", it_num(fs * far, 2)) } else { format!("Figure con lo zoom: fisse {}x ›", it_num(fs, 1)) };
-    if line(p, y, lab, on) {
-        let v = next_fig_step(&fig_steps(cfg.aids.fig_far_max, cfg.aids.fig_far_steps), far);
-        fig.0 = Some(v);
-        let said = if v > 1.001 { format!("Le figure crescono allontanando la camera, fino a {}x.", it_num(fs * v, 2)) } else { format!("Figure fisse a {}x a ogni zoom.", it_num(fs, 1)) };
+    let lab = if big { "Fanteria: unità grandi ›" } else { "Fanteria: nessuno zoom ›" };
+    if line(p, y, lab.to_string(), big) {
+        fig.0 = Some(!big);
+        let said = if big { "Fanteria: nessuno zoom." } else { "Fanteria: unità grandi." };
         if let Some(b) = battle.as_deref_mut() {
-            b.say("Grafica", &said);
+            b.say("Grafica", said);
         }
     }
 }
@@ -1129,13 +1125,18 @@ pub fn draw_plans(radio: Res<RadioHold>, inf: Option<Res<Infantry>>, map: Option
 #[cfg(test)]
 mod tests {
     #[test]
-    fn the_figure_selector_steps_from_fixed_to_the_most_and_round() {
-        let s = super::fig_steps(1.8, 4);
-        assert_eq!(s.len(), 4);
-        assert!((s[0] - 1.0).abs() < 1e-6 && (s[3] - 1.8).abs() < 1e-6);
-        assert!((super::next_fig_step(&s, 1.0) - s[1]).abs() < 1e-6);
-        assert!((super::next_fig_step(&s, 1.8) - 1.0).abs() < 1e-6);
-        assert!((super::next_fig_step(&s, 1.33) - 1.0).abs() < 1e-6, "off the steps: back to the first");
+    fn the_men_are_their_base_size_or_the_large_one_and_nothing_between() {
+        // Arrange: the shipped values
+        let all: toml::Table = toml::from_str(include_str!("../../config/game.toml")).unwrap();
+        let aids = all["aids"].as_table().unwrap();
+        let big_scale = aids["fig_big_scale"].as_float().unwrap() as f32;
+        let base = 1.3;
+        // Act, Assert: two sizes, whatever the zoom (the function takes none)
+        assert_eq!(super::figure_scale(base, false, big_scale), base);
+        assert!((super::figure_scale(base, true, big_scale) - base * big_scale).abs() < 1e-6);
+        assert!(big_scale > 1.0, "the large men are larger");
+        assert!(!aids["fig_big"].as_bool().unwrap(), "the game starts with no zoom");
+        assert!(!aids.contains_key("fig_far") && !aids.contains_key("fig_far_max") && !aids.contains_key("fig_far_steps"), "the growth with the zoom is gone");
     }
 
     use super::*;

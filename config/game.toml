@@ -179,6 +179,8 @@ outline_gap_m = 0.75         # also between a unit and one at least 0.75 m behin
 props = true                 # the props (wrecks, barrels, hay, cheval-de-frise) in blocks too
 trees = true                 # the trees too
 bushes = true                # the bushes too
+buildings = true             # the director, 2026-12-17: what is built of voxels too (buildings, walls, cover, rubble); the ground and the water stay sharp
+built_gap_m = 1.5            # its outline where it stands 1.5 m or more in front of what is beside it: at the units' 0.75 windows, parapets and rubble took a line and ruins went black (photos in production/qa/evidence/filtro-pixel-edifici)
 
 # ---- The tank (P2) ----------------------------------------------------------------------------------------------------
 # The voxel damage every shot uses: spike.toml [damage], which follows js/structs.js structHurt @fc9b0d0 (the same at
@@ -1358,9 +1360,8 @@ radio_ring_alpha = 0.6       # view.js R3.radio: the radio rings on the ground, 
 radio_ring_alpha_cmd = 1.0   # ... and while orders are given
 radio_dash_m = 1.2           # view.js LineDashedMaterial dashSize 1.4 / gapSize 0.9: a dash and a gap, metres along the ring
 radio_lift_m = 0.35          # view.js ringPoints lift over the ground
-fig_far = 1.0                # config.js fig_scale_far: the men's growth with the camera pulled back (1 = fixed), stepped under the minimap
-fig_far_max = 1.8            # ... its most (fig_scale_far max)
-fig_far_steps = 4            # config.js fig_scale_far_steps: the selector's steps from 1 to the most
+fig_big = false              # the director, 2026-12-17: the settings' (Esc) two states for the men's size, "Nessuno zoom" (false) or "Unità grandi" (true); this is the start's
+fig_big_scale = 1.4          # "Unità grandi": the men drawn this much larger than their base size (data/ world.fig_scale), the same at every zoom; only the drawing
 site_markers = true          # config.js site_markers: the places' floating labels (CAMPO PREDONI, USCITA) over the map once explored
 site_marker_h_m = 12.0       # biomes.js updatePropsView: 8 + 4 m over the ground at the default zoom
 

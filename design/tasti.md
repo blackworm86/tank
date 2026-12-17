@@ -27,7 +27,7 @@ Valgono sia guidando sia comandando; Shift aggiunge sempre (squadre alla scelta,
 | T | coni visivi dei predoni sì/no |
 | G | formazione delle squadre che seguono il carro |
 | Spazio | pausa tattica sì/no |
-| Esc | pausa, con le impostazioni (audio, figure con lo zoom) |
+| Esc | pausa, con le impostazioni (audio; fanteria: «nessuno zoom» o «unità grandi») |
 | F (tenuto) | radio: ordini senza pausa |
 | Ctrl (tenuto, poi lasciato) | piano: gli ordini aspettano e partono insieme |
 | F1-F4 | sceglie la squadra 1-4; con Shift la aggiunge |
@@ -39,7 +39,7 @@ Valgono sia guidando sia comandando; Shift aggiunge sempre (squadre alla scelta,
 | Alt (tenuto) | mostra il tasto di ogni pulsante sul suo angolo; con 1-9 sposta i soldati scelti nella squadra N |
 | F9 | statistiche di sviluppo |
 | F10 | sfere dell'IA (sviluppo) |
-| F12 | filtro pixel sulle unità sì/no (sviluppo, prototipo; parte spento, `[pixel_units] on`) |
+| F12 | filtro pixel su unità ed edifici sì/no (sviluppo, prototipo; parte spento, `[pixel_units] on`; edifici: `buildings`) |
 
 Al riparo, imboscata, fermi qui e gli speciali dei ruoli: solo dal menu degli ordini (click destro tenuto).
 
