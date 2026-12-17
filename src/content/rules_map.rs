@@ -61,6 +61,8 @@ pub const LINKS: &[(&str, Src)] = &[
     ("combat.coax_snap_m", Rule("combat.coax_snap_m")),
     ("combat.coax_hull_r_m", Rule("combat.coax_hull_r_m")),
     ("combat.bullet_past_m", Rule("combat.bullet_past_m")),
+    ("combat.aim_body_k", Rule("combat.aim_body_k")),
+    ("combat.cover_pass_m", Rule("combat.cover_pass_m")),
     ("combat.tank_body_r_m", Rule("combat.tank_body_r_m")),
     ("combat.mg_heat_time", Rule("tank_weapons.mg_heat_time")),
     ("combat.mg_cool", Rule("tank_weapons.mg_cool")),

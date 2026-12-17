@@ -1,0 +1,39 @@
+# Banco di prova: obiettivi
+
+Gli obiettivi di `design/bilanciamento.md` che il banco misura, letti da queste tabelle (200 partite per riga, seme 1955; errore di circa 7 punti).
+
+**15 verdi, 16 rossi su 31.**
+
+| | Id | Obiettivo | Misura | Valore | Atteso |
+|---|---|---|---|---:|---|
+| 🔴 | U1 | Una recluta vale un predone | punteggio | 37% | 40% – 60% |
+| 🔴 | U2 | Un fuciliere Base batte un predone quasi sempre | punteggio | 83% | 85% – 95% |
+| 🔴 | U3 | Quattro fucilieri Base al riparo leggero reggono 8 predoni: un Base vale 2 | pareggio (predoni) | oltre 14: servono righe più grandi | 7,0 – 9,0 |
+| 🔴 | U4 | Quattro Esperti al riparo leggero reggono 9,6 predoni: un Esperto vale 2,4 | pareggio (predoni) | oltre 14: servono righe più grandi | 9,0 – 10,5 |
+| 🔴 | U5 | Quattro Veterani al riparo leggero reggono 11,6 predoni: un Veterano vale 2,9 | pareggio (predoni) | oltre 18: servono righe più grandi | 10,5 – 12,5 |
+| 🔴 | U6 | Quattro Élite al riparo leggero reggono 14 predoni: un Élite vale 3,5 | pareggio (predoni) | oltre 22: servono righe più grandi | 13,0 – 15,0 |
+| 🔴 | U7 | Allo scoperto la stessa squadra Base vale meno: pareggia con 5-7 predoni | pareggio (predoni) | 8,4 | 5,0 – 7,0 |
+| 🔴 | D1 | Forze pari allo scoperto: lo scontro finisce in 15-25 s | durata (s) | 12,6 | 15,0 – 25,0 |
+| 🔴 | D2 | Forze pari, tutti al riparo pesante: finisce in 40-60 s | durata (s) | 34,8 | 40,0 – 60,0 |
+| 🟢 | D3 | Forze pari, tutti al riparo pesante: bloccati meno del 5% | bloccate | 0% | al più 5% |
+| 🔴 | C1 | Il carro da solo contro 6 predoni con lanciarazzi vince al più 4 volte su 10 | punteggio | 100% | al più 40% |
+| 🟢 | C2 | Con una squadra a fargli schermo vince almeno 3 volte su 4 | punteggio | 100% | almeno 75% |
+| 🟢 | R1 | Il fuciliere soffre il mitragliere predone allo scoperto | punteggio | 0% | al più 35% |
+| 🟢 | R2 | L'esploratore soffre i cani | punteggio | 26% | al più 35% |
+| 🟢 | R3 | Il mitragliere ferma i cani | punteggio | 100% | almeno 65% |
+| 🟢 | R4 | Il mitragliere ferma i kamikaze | punteggio | 94% | almeno 65% |
+| 🟢 | R5 | Il mitragliere spazza lo straccione | punteggio | 100% | almeno 65% |
+| 🟢 | R6 | Il mitragliere soffre il cecchino predone | punteggio | 23% | al più 35% |
+| 🟢 | R7 | Il mitragliere soffre il mortaio | punteggio | 0% | al più 35% |
+| 🟢 | R8 | Il cecchino abbatte il razziere da lontano | punteggio | 100% | almeno 65% |
+| 🔴 | R9 | Il cecchino abbatte il mitragliere predone da lontano | punteggio | 42% | almeno 65% |
+| 🟢 | R10 | Il cecchino abbatte il mortaista da lontano | punteggio | 100% | almeno 65% |
+| 🔴 | R11 | Il cecchino soffre i cani | punteggio | 92% | al più 35% |
+| 🔴 | R12 | Da vicino il cecchino non vale più di un fuciliere | punteggio | 99% | al più 80% |
+| 🟢 | R13 | Il medico è quasi disarmato | punteggio | 0% | al più 35% |
+| 🔴 | R14 | Il lanciafiamme stana chi è al riparo da vicino | punteggio | 100% | al più 35% |
+| 🔴 | R15 | Il lanciafiamme allo scoperto muore prima di arrivare | punteggio | 0% | almeno 65% |
+| 🔴 | R16 | Il razziere soffre i fanti vicini | punteggio | 26% | almeno 65% |
+| 🟢 | R17 | Il cecchino predone colpisce i nostri specialisti | punteggio | 22% | al più 35% |
+| 🟢 | R18 | Il mortaio punisce chi sta fermo | punteggio | 0% | al più 35% |
+| 🟢 | R19 | Il kamikaze porta con sé chi non ha una mitragliatrice | punteggio | 2% | al più 35% |

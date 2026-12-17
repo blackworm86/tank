@@ -343,6 +343,8 @@ mod tests {
                 coax_snap_m: 1.5,
                 coax_hull_r_m: 1.6,
                 bullet_past_m: 30.0,
+                aim_body_k: 0.75,
+                cover_pass_m: 1.5,
                 tank_body_r_m: 2.2,
                 mg_heat_time: 3.2,
                 mg_cool: 0.28,

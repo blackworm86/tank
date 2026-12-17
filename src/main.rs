@@ -270,8 +270,8 @@ fn fail(message: &str, interactive: bool) -> ExitCode {
     ExitCode::from(2)
 }
 
-/// Plays the fights of the bench file at `file` (config/banco.toml) and writes `duelli.md`, `scontri.md` and
-/// `banco.csv` into `dir`.
+/// Plays the fights of the bench file at `file` (config/banco.toml) and writes `duelli.md`, `scontri.md`,
+/// `obiettivi.md` (the balance's targets, green or red) and `banco.csv` into `dir`.
 fn bench_tables(config: &GameConfig, content: &data::Content, file: &Path, dir: &Path) -> ExitCode {
     use rustline::bench::{Bench, BenchCfg};
     let started = std::time::Instant::now();
@@ -284,7 +284,7 @@ fn bench_tables(config: &GameConfig, content: &data::Content, file: &Path, dir: 
         Err(e) => return fail(&e, false),
     };
     let rep = bench.run();
-    let files = [("duelli.md", bench.duels_md(&rep)), ("scontri.md", bench.fights_md(&rep)), ("banco.csv", bench.csv(&rep))];
+    let files = [("duelli.md", bench.duels_md(&rep)), ("scontri.md", bench.fights_md(&rep)), ("obiettivi.md", bench.targets_md(&rep)), ("banco.csv", bench.csv(&rep))];
     if let Err(e) = std::fs::create_dir_all(dir) {
         return fail(&format!("non riesco a creare {}: {e}", dir.display()), false);
     }
@@ -294,7 +294,10 @@ fn bench_tables(config: &GameConfig, content: &data::Content, file: &Path, dir: 
         }
     }
     let games = (rep.duels.len() + rep.fights.len()) as u32 * cfg.runs;
+    let checks = bench.checks(&rep);
+    let green = checks.iter().filter(|c| c.ok).count();
     println!("rustline banco: {} duelli e {} righe di scontri, {games} partite in {:.0} s, in {}", rep.duels.len(), rep.fights.len(), started.elapsed().as_secs_f32(), dir.display());
+    println!("rustline banco: obiettivi {green} verdi, {} rossi su {}", checks.len() - green, checks.len());
     ExitCode::SUCCESS
 }
 

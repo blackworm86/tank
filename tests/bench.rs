@@ -1,8 +1,8 @@
 //! The balance bench (production/piano-ia-bilanciamento.md, step 1; src/bench.rs): the shipped bench file loads and
 //! names only what the bench can play; a fight on a seed is the same fight every time; more raiders beat us more
 //! often and cover of our own helps us, so the tables measure what they say; the Horde's rockets fly and hurt our
-//! tank; the tables have a row for every fight. And a defect of the game the bench found, kept as an ignored test
-//! until it is mended (production/piano-ia-bilanciamento.md, step 3): a man crouched in cover is never hit.
+//! tank; the tables have a row for every fight; the targets of design/bilanciamento.md are read off the tables. And
+//! a defect of the game the bench found, mended in step 3: a man crouched in cover was never hit.
 //! The shipped values of the game, a small bench file of the test's own.
 
 use std::path::PathBuf;
@@ -55,6 +55,49 @@ fn the_shipped_bench_file_loads_and_a_trade_the_bench_cannot_play_is_refused() {
     let mut theirs = small(1);
     theirs.ours = vec!["r_rifle".into()];
     assert!(Bench::new(&cfg, &content, &theirs).is_err(), "a raider is not one of ours");
+}
+
+#[test]
+fn a_target_must_read_a_fight_and_a_row_the_bench_plays() {
+    // Arrange
+    let (cfg, content) = shipped();
+    let shipped_file = BenchCfg::load(&root().join("config/banco.toml")).expect("config/banco.toml loads");
+    let base = |t: &str| {
+        let mut f = small(1);
+        f.fight = vec![riflemen("uno", 1, 0, &[1, 2], 15.0)];
+        f.target = vec![toml::from_str(t).expect("a target")];
+        f
+    };
+    // Act, Assert
+    assert!(shipped_file.target.len() >= 30, "the shipped targets: {}", shipped_file.target.len());
+    assert!(Bench::new(&cfg, &content, &base("id = \"A\"\nwhat = \"w\"\nmeasure = \"pareggio\"\nfight = \"uno\"\nmin = 1.0")).is_ok());
+    let e = Bench::new(&cfg, &content, &base("id = \"A\"\nwhat = \"w\"\nmeasure = \"pareggio\"\nfight = \"due\"\nmin = 1.0")).err().expect("no such fight");
+    assert!(e.contains("due"), "{e}");
+    assert!(Bench::new(&cfg, &content, &base("id = \"A\"\nwhat = \"w\"\nmeasure = \"punteggio\"\nfight = \"uno\"\nfoes = 3\nmin = 0.5")).is_err(), "no row of 3");
+    assert!(Bench::new(&cfg, &content, &base("id = \"A\"\nwhat = \"w\"\nmeasure = \"migliore\"\nfoe = \"r_mg\"\nmin = 0.5")).is_err(), "r_mg is not among the duels' foes");
+    assert!(BenchCfg::parse("x").is_err());
+}
+
+#[test]
+fn the_targets_are_read_off_the_tables_green_and_red() {
+    // Arrange
+    let (cfg, content) = shipped();
+    let mut file = small(RUNS);
+    file.fight = vec![riflemen("uno", 1, 0, &[1, 4], 15.0)];
+    file.target = vec![
+        toml::from_str("id = \"V\"\nwhat = \"vince contro uno\"\nmeasure = \"punteggio\"\nfight = \"uno\"\nfoes = 1\nmin = 0.5").expect("a target"),
+        toml::from_str("id = \"R\"\nwhat = \"vince contro quattro\"\nmeasure = \"punteggio\"\nfight = \"uno\"\nfoes = 4\nmin = 0.5").expect("a target"),
+        toml::from_str("id = \"D\"\nwhat = \"il fuciliere perde un duello\"\nmeasure = \"peggiore\"\nours = \"rifle\"\nmax = 1.0").expect("a target"),
+    ];
+    let bench = Bench::new(&cfg, &content, &file).expect("the bench");
+    // Act
+    let rep = bench.run();
+    let checks = bench.checks(&rep);
+    let md = bench.targets_md(&rep);
+    // Assert
+    assert_eq!(checks.iter().map(|c| c.ok).collect::<Vec<_>>(), [true, false, true]);
+    assert!(checks[2].note.contains("r_rifle"), "the duel it came from: {}", checks[2].note);
+    assert!(md.contains("**2 verdi, 1 rossi su 3.**") && md.contains("| 🔴 | R |"), "{md}");
 }
 
 #[test]
@@ -147,7 +190,6 @@ fn a_kamikazes_charge_lands_before_the_fight_is_told() {
 }
 
 #[test]
-#[ignore = "difetto del gioco trovato dal banco: il tiro mira a 1,7 m e passa sopra chi è accucciato (1,17 m); da correggere al passo 3"]
 fn a_man_crouched_in_light_cover_is_still_hit_by_aimed_fire() {
     // Arrange: two of ours behind light cover, four raiders in the open 15 m off, both lines standing
     let (cfg, content) = shipped();
