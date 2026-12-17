@@ -1187,33 +1187,26 @@ mod tests {
     }
 }
 
-/// A cover's colour: green heavy, yellow light, red in the open (js hud.js).
-fn cover_col(q: u8) -> Color {
+/// A cover's colour from the palette: green (`ok`) heavy, yellow (`xp`) light, red (`bad`) in the open (the director's
+/// shields, 2026-12-17).
+fn cover_col(q: u8, pal: &super::ui_layout::Pal) -> Color {
     match q {
-        2 => hex("#7fe35a"),
-        1 => hex("#f2d04a"),
-        _ => hex("#ff5a4a"),
+        2 => pal.ok,
+        1 => pal.xp,
+        _ => pal.bad,
     }
 }
 
-/// js `shieldIcon`: a shield at (x, y), `k` times its size, green heavy with a cross, yellow light with a bar, red in
-/// the open with a slash; `a` its opacity.
-fn shield(p: &mut Paint, x: f32, y: f32, q: u8, k: f32, a: f32) {
-    let (ink, col) = (super::paint::alpha(hex("#10140c"), a), super::paint::alpha(cover_col(q), a));
-    // the outline: the same shape a size larger, under it
-    p.fill_rect(x - 8.0 * k, y - 9.0 * k, 16.0 * k, 8.0 * k, ink);
-    p.triangle(Vec2::new(x - 8.0 * k, y - 1.5 * k), Vec2::new(x + 8.0 * k, y - 1.5 * k), Vec2::new(x, y + 10.5 * k), ink);
-    p.fill_rect(x - 7.0 * k, y - 8.0 * k, 14.0 * k, 7.0 * k, col);
-    p.triangle(Vec2::new(x - 7.0 * k, y - 1.0 * k), Vec2::new(x + 7.0 * k, y - 1.0 * k), Vec2::new(x, y + 9.0 * k), col);
-    match q {
-        2 => {
-            p.fill_rect(x - 1.0 * k, y - 6.0 * k, 2.0 * k, 11.0 * k, ink);
-            p.fill_rect(x - 5.0 * k, y - 2.0 * k, 10.0 * k, 2.0 * k, ink);
-        }
-        1 => p.fill_rect(x - 5.0 * k, y - 2.0 * k, 10.0 * k, 2.0 * k, ink),
-        _ => p.line(x - 5.0 * k, y - 6.0 * k, x + 5.0 * k, y + 5.0 * k, ink, 2.0 * k),
-    }
+/// The director's cover shield (assets/ui/v01/COVER_q.png, 16 x 16, design/interfaccia-v01/scudi-copertura.png): red
+/// and broken in the open, yellow with a bar light, green with a cross heavy; its centre at (x, y), one pixel of the
+/// drawing one pixel of the canvas, `a` its opacity.
+fn shield(p: &mut Paint, x: f32, y: f32, q: u8, a: f32, pal: &super::ui_layout::Pal) {
+    let name = ["COVER_0", "COVER_1", "COVER_2"][q.min(2) as usize];
+    p.v01_sprite(name, None, (x - SHIELD_HALF).round(), (y - SHIELD_HALF).round(), 2.0 * SHIELD_HALF, 2.0 * SHIELD_HALF, super::paint::alpha(cover_col(q, pal), a));
 }
+
+/// Half the shield's side, canvas pixels (the drawing is 16 x 16).
+const SHIELD_HALF: f32 = 8.0;
 
 /// The nearest raider seen within `r` metres of `at`, as a direction from it.
 fn threat_from(inf: &Infantry, at: Vec2, r: f32) -> Option<Vec2> {
@@ -1384,10 +1377,11 @@ pub fn draw_order_aids(
     map: Option<Res<VoxelMap>>,
     controls: Res<PlayerControls>,
     (radio, view, menu): (Res<RadioHold>, Res<CommandView>, Res<super::ordermenu::OrderMenu>),
-    (bl, tanks, cards): (Option<Res<crate::systems::garrison::Buildings>>, Query<&Tank>, Res<super::cards::Cards>),
+    (bl, tanks, cards, lay): (Option<Res<crate::systems::garrison::Buildings>>, Query<&Tank>, Res<super::cards::Cards>, Res<super::ui_layout::UiLayout>),
     cams: Query<(&Camera, &GlobalTransform), With<Camera3d>>,
     mut paint: ResMut<Paint>,
 ) {
+    let pal = &lay.pal;
     let (Some(inf), Some(map)) = (inf, map) else { return };
     if !orders_on(&vt) || screen.is_some_and(|s| *s != Screen::Play) || menu.open.is_some() {
         return;
@@ -1427,7 +1421,7 @@ pub fn draw_order_aids(
             if !b.ruined
                 && let Some(d) = ground(b.door, PIP_UP_M)
             {
-                shield(p, d.x, d.y, 2, 1.0, 0.95);
+                shield(p, d.x, d.y, 2, 0.95, pal);
             }
             let w = Paint::measure_px(&lab, LABEL_PX) + 16.0;
             let col = if b.ruined { hex("#e05a4a") } else { hex("#7fe35a") };
@@ -1461,7 +1455,7 @@ pub fn draw_order_aids(
                 let h = nav.cell_m * 0.42;
                 let corners = [Vec2::new(-h, -h), Vec2::new(h, -h), Vec2::new(h, h), Vec2::new(-h, h)].map(|o| ground(centre + o, 0.05));
                 let [Some(a), Some(b), Some(e), Some(f)] = corners else { continue };
-                let col = super::paint::alpha(cover_col(q), 0.3 + 0.4 * (1.0 - d / cfg.aids.cover_show_m));
+                let col = super::paint::alpha(cover_col(q, pal), 0.3 + 0.4 * (1.0 - d / cfg.aids.cover_show_m));
                 p.triangle(a, b, e, col);
                 p.triangle(a, e, f, col);
             }
@@ -1480,7 +1474,7 @@ pub fn draw_order_aids(
             if q > 0
                 && let Some(d) = ground(spot, PIP_UP_M)
             {
-                shield(p, d.x, d.y, q, 0.8, 0.95);
+                shield(p, d.x, d.y, q, 0.95, pal);
             }
         }
     }
@@ -1496,8 +1490,8 @@ pub fn draw_order_aids(
         };
         let lab = if threat.is_some() { base.to_owned() } else { format!("{base} (da qualche lato)") };
         let w = Paint::measure_px(&lab, LABEL_PX) + 36.0;
-        p.rrect(mx + 16.0, my - 34.0, w, 26.0, 4.0, Some(rgba(10, 14, 12, 0.92)), Some(cover_col(q)));
-        shield(p, mx + 29.0, my - 21.0, q, 1.0, 1.0);
+        p.rrect(mx + 16.0, my - 34.0, w, 26.0, 4.0, Some(rgba(10, 14, 12, 0.92)), Some(cover_col(q, pal)));
+        shield(p, mx + 29.0, my - 21.0, q, 1.0, pal);
         let ink = match q {
             2 => hex("#b9f59a"),
             1 => hex("#f7e39a"),
@@ -1569,7 +1563,7 @@ pub fn draw_cover_shields(
                 let Some(at) = super::interface::to_screen(cam, gt, Vec3::new(m.pos.x, m.y + 2.5, m.pos.y), sc) else { continue };
                 let drop = seen.get(&(s, i)).and_then(|e| e.drop_t);
                 let th = threat_from(&inf, m.pos, cfg.aids.threat_man_m);
-                cover_shield(p, (cam, gt, sc), (at.x + 17.0, at.y + 1.0), m.cover, 0.8, th.map(|d| (m.pos, m.y, d)), blink_on(drop), now);
+                cover_shield(p, (cam, gt, sc), (at.x + 17.0, at.y + 1.0), m.cover, th.map(|d| (m.pos, m.y, d)), (blink_on(drop), now), &lay.pal);
             }
             continue;
         }
@@ -1586,24 +1580,29 @@ pub fn draw_cover_shields(
         let top = men.iter().map(|(_, m)| m.y).fold(f32::MIN, f32::max);
         let sg = &lay.l.sign;
         let Some(r) = super::hud::sign_anchor(q).and_then(|a| super::interface::to_screen(cam, gt, a, sc)).map(|pt| super::hud::sign_box(pt, sg, true)) else { continue };
-        let k = 0.8;
-        let at = Vec2::new(r.min.x - sg.gap - sg.step - 3.0 - 8.0 * k, r.center().y - 0.75 * k);
+        let at = Vec2::new(r.min.x - sg.gap - sg.step - 3.0 - SHIELD_HALF, r.center().y);
         let drop = men.iter().filter_map(|(i, _)| seen.get(&(s, *i)).and_then(|e| e.drop_t)).fold(None, |a: Option<f32>, t| Some(a.map_or(t, |a| a.max(t))));
         let th = threat_from(&inf, c, cfg.aids.threat_man_m);
-        cover_shield(p, (cam, gt, sc), (at.x, at.y), mid, k, th.map(|d| (c, top, d)), blink_on(drop), now);
+        cover_shield(p, (cam, gt, sc), (at.x, at.y), mid, th.map(|d| (c, top, d)), (blink_on(drop), now), &lay.pal);
     }
 }
 
 /// A man standing still moves less than this, metres, between two looks (js `covX`, 0.3).
 const STILL_M: f32 = 0.3;
 
-/// js `coverShield`: a shield of cover `q` at `xy`, `k` times its size; a tick toward the threat (from the world point
-/// and its direction), blinking with a red ring when its cover crumbled.
+/// js `coverShield`: the director's shield of cover `q` at `xy` with its bar toward the threat (from the world point and
+/// its direction: the director, 2026-12-17, "la barretta di direzione dei nemici"), the shield's colour edged in
+/// black, at least `line_px` wide; blinking with a red ring when its cover crumbled.
 #[allow(clippy::too_many_arguments)]
-fn cover_shield(p: &mut Paint, view: (&Camera, &GlobalTransform, f32), xy: (f32, f32), q: u8, k: f32, th: Option<(Vec2, f32, Vec2)>, blink: bool, now: f32) {
+fn cover_shield(p: &mut Paint, view: (&Camera, &GlobalTransform, f32), xy: (f32, f32), q: u8, th: Option<(Vec2, f32, Vec2)>, (blink, now): (bool, f32), pal: &super::ui_layout::Pal) {
     let (cam, gt, sc) = view;
-    let (x, y) = xy;
-    let a = if blink && (now * 6.0).floor() as i32 % 2 == 1 { 0.25 } else { 1.0 };
+    let (x, y) = (xy.0.round(), xy.1.round());
+    let a: f32 = if blink && (now * 6.0).floor() as i32 % 2 == 1 { 0.25 } else { 1.0 };
+    // see-through over another mark (a man's symbol, another shield): the director's rule R21
+    let rect = Rect::new(x - SHIELD_HALF, y - SHIELD_HALF, x + SHIELD_HALF, y + SHIELD_HALF);
+    let over = p.marks.iter().chain(&p.marks_was).chain(&p.shields).any(|m| !m.intersect(rect).is_empty());
+    p.shields.push(rect);
+    let a = if over { a.min(0.35) } else { a };
     if let Some((w, wy, d)) = th
         && let (Some(s0), Some(s1)) = (
             super::interface::to_screen(cam, gt, Vec3::new(w.x, wy + 1.0, w.y), sc),
@@ -1611,21 +1610,21 @@ fn cover_shield(p: &mut Paint, view: (&Camera, &GlobalTransform, f32), xy: (f32,
         )
     {
         let u = (s1 - s0).normalize_or_zero();
-        let (r0, r1) = (9.0 * k, 16.0 * k);
-        let (from, to) = (Vec2::new(x, y) + u * r0, Vec2::new(x, y) + u * r1);
-        p.line(from.x, from.y, to.x, to.y, super::paint::alpha(hex("#0a0e08"), 0.85 * a), 4.5 * k);
-        p.line(from.x, from.y, to.x, to.y, super::paint::alpha(cover_col(q), a), 2.2 * k);
+        let c = Vec2::new(x, y);
+        let lw = p.min_lw;
+        let (from, to) = (c + u * (SHIELD_HALF + 2.0), c + u * (SHIELD_HALF + 2.0 + BAR_LEN));
+        let (f0, t0) = (from - u * 2.0, to + u * 2.0);
+        p.line(f0.x, f0.y, t0.x, t0.y, super::paint::alpha(pal.bg, a), lw + 4.0);
+        p.line(from.x, from.y, to.x, to.y, super::paint::alpha(cover_col(q, pal), a), lw);
     }
-    // see-through over another mark (a man's symbol, another shield): the director's rule R21
-    let rect = Rect::new(x - 8.0 * k, y - 9.0 * k, x + 8.0 * k, y + 10.5 * k);
-    let over = p.marks.iter().chain(&p.marks_was).chain(&p.shields).any(|m| !m.intersect(rect).is_empty());
-    p.shields.push(rect);
-    let a = if over { a.min(0.35) } else { a };
-    shield(p, x, y, q, k, a);
+    shield(p, x, y, q, a, pal);
     if blink {
-        p.circle(x, y, 14.0 + 4.0 * ((now * 3.0) % 1.0), None, Some((hex("#ff5a4a"), 2.5)));
+        p.circle(x, y, 14.0 + 4.0 * ((now * 3.0) % 1.0), None, Some((pal.bad, 2.5)));
     }
 }
+
+/// The bar toward the threat is this long past its gap off the shield, canvas pixels.
+const BAR_LEN: f32 = 8.0;
 
 /// js `fewEyes`: at most four eyes, none within 2 m and 1 m of height of another, the highest first.
 pub fn few_eyes(mut es: Vec<Vec3>) -> Vec<Vec3> {

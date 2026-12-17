@@ -71,3 +71,22 @@ fn the_cones_button_sits_clear_of_the_drawing_and_its_colours_read() {
         assert_ne!(bevy::color::Alpha::with_alpha(&col, 1.0), magenta, "a colour missing");
     }
 }
+
+/// A PNG's width and height, from its header.
+fn png_size(path: &std::path::Path) -> (u32, u32) {
+    let b = std::fs::read(path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
+    assert_eq!(&b[1..4], b"PNG", "{} is not a PNG", path.display());
+    let n = |i: usize| u32::from_be_bytes([b[i], b[i + 1], b[i + 2], b[i + 3]]);
+    (n(16), n(20))
+}
+
+#[test]
+fn every_v01_sprite_has_its_picture_and_the_cover_shields_are_the_directors_16_by_16() {
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("assets/ui/v01");
+    for name in rustline::presentation::v01::SPRITES {
+        assert!(dir.join(format!("{name}.png")).is_file(), "{name}.png missing");
+    }
+    for q in 0..3 {
+        assert_eq!(png_size(&dir.join(format!("COVER_{q}.png"))), (16, 16), "COVER_{q}");
+    }
+}
