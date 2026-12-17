@@ -15,6 +15,9 @@ camp_destroy_frac = 0.45  # share of the bunker's walls below which the camp is 
 camp_cap_k = 1.5  # the camp's bonus when captured, x (and a crate more likely)
 camp_destroy_k = 0.6  # when destroyed, x (no crate: the stores burn)
 camp_men_k = 1.3  # raiders in a camp, times the old count
+camp_men_base = 4  # a camp's raiders: (camp_men_base + camp_men_tier x tier) x camp_men_k, then x tier_men_k's growth
+camp_men_tier = 2
+tier_men_k = 0.11  # the Horde grows by number, not health (the director's D-2): men x (1 + this x (tier - 1)), camps and waves; at tier 3 x1.22, as many as the old x1.5 health was worth (aimed fire: strength = men squared x health)
 rider_throw_delay = 0.55  # iteration 186: from the rider's throw starting (throw_l) to the bottle leaving his left hand
 truck_unload = 26  # how near the fight an armoured truck drops its men
 bomb_dead_k = 0.6  # a kamikaze killed: his charge still goes off, this share of its damage (js enemies.js enemyOnKill)
@@ -33,5 +36,5 @@ rpg_range = 24
 rpg_damage = 233
 rpg_speed = 26
 boss_damage = 283
-tier_scale = 0.25  # extra hp and numbers per camp tier
+tier_scale = 0  # extra health per tier (was 0.25: x1.25, x1.5 for men, the square root for vehicles); 0 since the director's D-2, the Horde grows by number (tier_men_k)
 wreck_s = 40  # seconds a destroyed vehicle stays on the field as a wreck (js/systems/unitstep.js)

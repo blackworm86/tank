@@ -2058,6 +2058,24 @@ max = 2
 step = 0.05
 desc = "when destroyed, x (no crate: the stores burn)"
 
+["rules.horde.camp_men_base"]
+type = "float"
+min = 0
+max = 20
+desc = "a camp's raiders: (camp_men_base + camp_men_tier x tier) x camp_men_k"
+
+["rules.horde.camp_men_tier"]
+type = "float"
+min = 0
+max = 10
+desc = "see camp_men_base"
+
+["rules.horde.tier_men_k"]
+type = "float"
+min = 0
+max = 2
+desc = "the Horde's men x (1 + this x (tier - 1)), camps and waves"
+
 ["rules.horde.camp_men_k"]
 type = "float"
 min = 0.5

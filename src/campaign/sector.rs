@@ -2,7 +2,7 @@
 //! js/systems/run.js's camps, js/content/base/missions.js @35266ce): the Horde's camps and their capture, the sector's
 //! mission, the hunters when the clock runs out.
 //!
-//! - **Camps**: `camps` of them (the sector's SITREP), each a band of `(4 + 2 tier) camp_men_k` raiders and a man on
+//! - **Camps**: `camps` of them (the sector's SITREP), each a band of `(camp_men_base + camp_men_tier tier) camp_men_k` (× `tier_men_k`) raiders and a man on
 //!   its tower, of the sector's doctrine and tier, on the map's camp sites round their concrete house (with none, along
 //!   the way to the exit, off to a side). Our soldiers in its ring
 //!   (`cap_r`) with none of its men left there fill its bar (`cap_time`, faster with more men, back down with nobody);
@@ -230,9 +230,16 @@ pub fn wave_tier(col: u8, n: u32) -> u8 {
     ((col >> 1) + 1 + u8::from(n > 3)).min(3)
 }
 
-/// A camp's raiders for its tier: `(4 + 2 tier) camp_men_k`, and the man on its tower.
+/// The Horde's men for `men` at `tier`: × (1 + `tier_men_k` (tier − 1)). The Horde grows by number, not by health
+/// (the director's D-2, design/bilanciamento.md): a tier once gave its men `tier_scale` more health each.
+pub fn tier_men(cat: &super::catalog::Catalog, men: f64, tier: u8) -> f64 {
+    men * (1.0 + cat.r("horde.tier_men_k") * f64::from(tier.max(1) - 1))
+}
+
+/// A camp's raiders for its tier: `(camp_men_base + camp_men_tier · tier) camp_men_k`, more by [`tier_men`], and
+/// the man on its tower.
 pub fn camp_men(cat: &super::catalog::Catalog, tier: u8) -> usize {
-    (f64::from(4 + 2 * tier) * cat.r("horde.camp_men_k")).round() as usize + 1
+    tier_men(cat, (cat.r("horde.camp_men_base") + cat.r("horde.camp_men_tier") * f64::from(tier)) * cat.r("horde.camp_men_k"), tier).round() as usize + 1
 }
 
 /// One `step` of a camp's bar with `us` of ours and `them` of its men in the ring (`campStep`).
@@ -628,8 +635,8 @@ pub fn step(
         if play.wave_t <= 0.0 {
             play.wave_n += 1;
             play.wave_t = cat.r("campaign.wave_every") as f32;
-            let n = wave_men(&cat, play.wave_n);
             let tier = wave_tier(node.col, play.wave_n);
+            let n = tier_men(&cat, wave_men(&cat, play.wave_n) as f64, tier).round() as usize;
             // F1, F2 (design/percezione-informazione.md §6.3): from the map's edge on the road behind the player, calm,
             // up the road or to the freshest report on the Horde's board
             let (at, wps) = wave_start(map.side_m(), &road, m.exit, &b.board, b.t, &cfg.ai.perception);
@@ -2389,6 +2396,9 @@ mod tests {
             ("campaign.wave_size", 4.0),
             ("campaign.wave_grow", 1.0),
             ("horde.camp_men_k", 1.3),
+            ("horde.camp_men_base", 4.0),
+            ("horde.camp_men_tier", 2.0),
+            ("horde.tier_men_k", 0.11),
             ("horde.cap_time", 20.0),
             ("horde.cap_per_man", 0.25),
             ("horde.cap_max_k", 2.0),
@@ -2404,7 +2414,8 @@ mod tests {
         let c = cat();
         assert_eq!((wave_men(&c, 1), wave_men(&c, 3)), (5, 7));
         assert_eq!((wave_tier(0, 1), wave_tier(0, 4), wave_tier(5, 1), wave_tier(7, 9)), (1, 2, 3, 3));
-        assert_eq!((camp_men(&c, 1), camp_men(&c, 3)), (9, 14), "(4 + 2 tier) x 1.3, and the tower");
+        assert_eq!((camp_men(&c, 1), camp_men(&c, 3)), (9, 17), "(4 + 2 tier) x 1.3, x 1.22 at tier 3 (D-2), and the tower");
+        assert_eq!((tier_men(&c, 10.0, 1), tier_men(&c, 10.0, 3).round()), (10.0, 12.0), "the Horde grows by number");
         assert_eq!((sector_tier(0), sector_tier(3), sector_tier(7)), (1, 2, 3));
     }
 
