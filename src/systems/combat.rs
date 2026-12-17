@@ -650,6 +650,8 @@ pub struct Battle {
     pub t: f32,
     /// Raiders killed, the player's men lost.
     pub kills: u32,
+    /// The Horde's technicals destroyed (the «Sfasciatecniche» achievement, `hull::earned`).
+    pub techs: u32,
     /// Raiders the tank ran over (for the sound, js unitstep.js:141 `crunch`).
     pub crushed: u32,
     /// See `kills`.
@@ -948,6 +950,7 @@ impl Battle {
             tracers: Vec::new(),
             t: 0.0,
             kills: 0,
+            techs: 0,
             crushed: 0,
             losses: 0,
             xp: Vec::new(),

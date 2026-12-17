@@ -539,7 +539,7 @@ impl Tutorial {
             b.say("Radio", "Il mouse punta il cannone, ma la torretta gira lenta. Da fermo il cerchio si stringe. Click sinistro: cannone (colpi contati). Click destro: arma secondaria.");
         } else if self.stage == 1 && fired {
             self.stage = 2;
-            b.say("Radio", "Bel colpo. Spazio: modo comando, in pausa. Lì scegli una squadra (click o 1-4) e click destro: il menu degli ordini, che partono alla ripresa.");
+            b.say("Radio", "Bel colpo. Spazio: modo comando, in pausa. Lì scegli una squadra (click o F1-F4) e click destro: il menu degli ordini, che partono alla ripresa.");
         }
     }
 }

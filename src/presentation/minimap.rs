@@ -636,8 +636,10 @@ pub fn draw_minimap_hud(
         paint.click = false;
         ui.want_map = true;
     }
-    // the sector's lines under it: short in play, whole in the tactical pause
-    if let Some(l) = lines.as_deref() {
+    // the sector's lines under it: short in play, whole in the tactical pause; none once the fight is over (the end
+    // panel holds the screen)
+    let over = mission.as_deref().is_some_and(|m| m.outcome != crate::systems::mission::Outcome::Playing);
+    if let Some(l) = lines.as_deref().filter(|_| !over) {
         let pause = super::hud::command_mode(&vt, *screen, mission.as_deref());
         draw_objective(&mut paint, if pause { &l.full } else { &l.short }, &lay.l.objective, mm, &lay.pal);
     }

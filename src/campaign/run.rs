@@ -54,6 +54,9 @@ pub struct Carry {
     pub kills: u32,
     /// See `scrap`.
     pub camps: u32,
+    /// The Horde's technicals destroyed in the run (the «Sfasciatecniche» achievement).
+    #[serde(default)]
+    pub techs: u32,
     /// The squads that came along.
     pub squads: Vec<CarrySquad>,
     /// Men left behind (out of radio reach).
@@ -71,7 +74,7 @@ pub struct Carry {
 
 impl Default for Carry {
     fn default() -> Self {
-        Self { hp: 1.0, scrap: 0, kills: 0, camps: 0, squads: Vec::new(), lost: 0, time: 0.0, loadout: None, ammo: Vec::new() }
+        Self { hp: 1.0, scrap: 0, kills: 0, camps: 0, techs: 0, squads: Vec::new(), lost: 0, time: 0.0, loadout: None, ammo: Vec::new() }
     }
 }
 
@@ -100,6 +103,8 @@ pub struct SectorResult {
     pub kills: u32,
     /// Camps taken in this sector.
     pub camps: u32,
+    /// The Horde's technicals destroyed in this sector.
+    pub techs: u32,
     /// Game seconds in this sector.
     pub t: f64,
     /// Each squad: its name, whether it was named, and each man: alive, within radio reach (or on board), and what he
@@ -155,6 +160,7 @@ pub fn carry_out(cat: &Catalog, before: &Carry, r: &SectorResult) -> Carry {
         scrap: r.scrap,
         kills: before.kills + r.kills,
         camps: before.camps + r.camps,
+        techs: before.techs + r.techs,
         squads,
         lost,
         time: before.time + r.t,

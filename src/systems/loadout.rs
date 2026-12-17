@@ -631,7 +631,7 @@ impl Loadout {
             return Err("Già montata.".into());
         }
         if !w.ported() {
-            return Err(format!("{}: non ancora nel porting.", w.name));
+            return Err(format!("{}: non ancora disponibile.", w.name));
         }
         if !self.weapons_owned.iter().any(|o| o == id) {
             if *scrap < w.cost {
