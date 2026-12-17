@@ -42,12 +42,12 @@ gun_depress = 8  # deg the gun can dip under the hull
 
 # ---- Command vehicle hulls: multipliers on the battle tank's tank_* values (js/systems/vehicle.js) ----
 hull_mbt_seats = 0  # infantry it carries before parts
-hull_light_hp = 0.571
+hull_light_hp = 0.5
 hull_light_speed = 1.3
 hull_light_turn = 1.25
 hull_light_armor = 1.35  # damage taken, x
 hull_light_seats = 2
-hull_apc_hp = 0.5
+hull_apc_hp = 0.4
 hull_apc_speed = 1.2
 hull_apc_turn = 1.1
 hull_apc_armor = 1.2

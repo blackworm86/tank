@@ -28,10 +28,10 @@ direttore del 2026-12-17.
 
 ## Righe misurate dal banco
 
-Stato al 2026-12-17 dopo il passo 3 (fanti): **30 verdi, 1 rosso su 31**
-(`production/qa/banco/02-fanti/obiettivi.md`). Prima della taratura erano 15 e 16 (`01-riparo`); il primo banco, con
-il difetto del riparo, 14 e 19 su 33 (`00-oggi`, con la vecchia misura dei gradi). L'unico rosso, C1, è la
-coassiale del passo 4.
+Stato al 2026-12-17 dopo il passo 4 (mezzi e carro): **36 verdi, 1 rosso su 37**
+(`production/qa/banco/03-mezzi/obiettivi.md`). Dopo il passo 3 erano 30 su 31 (`02-fanti`), prima della taratura 15
+e 16 (`01-riparo`); il primo banco, con il difetto del riparo, 14 e 19 su 33 (`00-oggi`). L'unico rosso, C1, aspetta
+una decisione del direttore (sotto).
 
 ### Uomini (fonte D-1)
 
@@ -65,7 +65,31 @@ pareggi con due servirebbe quattro volte il fuoco per la vita del predone, e all
 | C1 | Carro solo contro 6 predoni con lanciarazzi, a 30 m | al più 40% | 🔴 100% |
 | C2 | Lo stesso con una squadra di 4 a fargli schermo | almeno 75% | 🟢 100% |
 
-C1 è rosso perché la coassiale di oggi rompe la banda in un secondo: si corregge con D-3, al passo 4.
+La coassiale ora è a un terzo (D-3): un colpo ogni 0,23 s invece di 0,09, 30 m di gittata invece di 46; col
+calore fa circa 32 danni al secondo continuati. C1 resta rosso per due motivi, misurati:
+
+- il carro da solo uccide un predone ogni tre secondi, e una banda ripiega al 60% di perdite o prima, per il morale:
+  la banda è **respinta**, e per il banco è una vittoria nostra. Contro 20 fucilieri il carro solo perde il 4%
+  dello scafo;
+- il razziere arriva a tiro (24 m) solo dopo che la coassiale ha già colpito, e al Leggero di fronte ora servono
+  6 razzi (MLf).
+
+C1 contraddice quindi MLf e la regola del morale: **è una decisione del direttore** se il carro da solo deve temere
+una banda di predoni (bande più tenaci contro il carro, o più razzieri) o se va bene che la respinga.
+
+### Mezzi: razzi dell'Orda per distruggere il nostro carro (fonte: piano)
+
+Ogni razzo che colpisce in pieno, contato con le regole del gioco (`own_take`, HEAT, `damage.pen_heat`,
+`dk_heat_veh`).
+
+| Id | Scafo, lato | Atteso | Oggi | Prima |
+|---|---|---|---|---|
+| MAf | APC, fronte | 5 | 🟢 5 | 3 |
+| MAr | APC, retro | 2 | 🟢 2 | 3 |
+| MLf | Leggero, fronte | 6 | 🟢 6 | 3 |
+| MLr | Leggero, retro | 3 | 🟢 3 | 3 |
+| MPf | Pesante, fronte | 12 | 🟢 12 | 58 |
+| MPr | Pesante, retro | 5 | 🟢 5 | 5 |
 
 ### Ruoli: forze e debolezze (fonte: piano, tabella dei ruoli)
 
@@ -122,6 +146,19 @@ Tutti valori nei dati, salvo tre regole nuove nel codice (anch'esse lette dai da
 Il riparo leggero ora toglie solo il 10% dei colpi, ma ripara ancora dalla soppressione (`ai.sup_cover_light`) e
 ferma i colpi sbagliati. Da riguardare giocando.
 
+### Che cosa è cambiato nel passo 4
+
+| Valore | Prima | Ora | Perché |
+|---|---|---|---|
+| `weapon.ltcoax.interval_s` | 0,09 | 0,23 | D-3: la coassiale a un terzo, circa 32 danni al secondo continuati |
+| `weapon.ltcoax.range_m` | 46 | 30 | D-3 |
+| `damage.armor_front` / `armor_side` / `armor_rear` | 1 / 1 / 1 | 0,4 / 0,7 / 1 | MAf-MPr: di fronte il carro incassa due volte e mezzo più che da dietro |
+| `damage.pen_heat` | 120 | 160 | MPf: il razzo buca anche il fronte del Pesante (prima 58 razzi) |
+| `tank.hull_apc_hp` / `hull_light_hp` | 0,5 / 0,571 | 0,4 / 0,5 | MAr, MLf: il Pesante vale 1400 punti, l'APC 560, il Leggero 700 |
+
+`damage.pen_heat` vale anche per il razzo del nostro anticarro, che non ne ha uno suo: contro i mezzi dell'Orda ora
+buca fino a 160 mm.
+
 ### Da guardare nei passi seguenti
 
 - **La squadra mista** (fucilieri, mitragliere e specialisti) al riparo leggero regge 12 predoni al 76%: il
@@ -155,12 +192,9 @@ Restano obiettivi del contratto; il passo indicato aggiunge al banco la misura c
 
 | Obiettivo | Atteso | Passo |
 |---|---|---|
-| Razzi dell'Orda per distruggere di fronte APC / Leggero / Pesante | 5 / 6 / 12 | 4 |
-| Gli stessi da dietro | 2 / 3 / 5 | 4 |
-| Carro rottame contro il nostro Leggero, di fronte a 40 m | vinciamo il 70%; contro due il 30% | 4 |
-| Carro del Capo con l'arma di partenza | battibile: 50-60% con il carro atteso al settore 8, in 4-6 minuti | 4 |
-| Coassiale, danni al secondo continuati e gittata | 30-35 e 30 m (D-3) | 4 |
-| Anticarro: il suo razzo e il suo bersaglio preferito | batte i mezzi, meglio di fianco | 4 |
+| Carro rottame contro il nostro Leggero, di fronte a 40 m (il banco non gioca ancora il cannone né i mezzi dell'Orda) | vinciamo il 70%; contro due il 30% | 4, da finire |
+| Carro del Capo con l'arma di partenza | battibile: 50-60% con il carro atteso al settore 8, in 4-6 minuti | 4, da finire |
+| Anticarro: il suo razzo e il suo bersaglio preferito | batte i mezzi, meglio di fianco | 4, da finire |
 | Mestieri dei nostri: cure, sacchi, nido, granate | ognuno cambia un esito di almeno 10 punti | 3 |
 | A pari costo ogni tipo batte almeno uno al 65% e perde con almeno uno al 65%; nessuno sopra il 60% di media | sempre | 3 |
 | Banda colpita allo scoperto cerca riparo entro 3 s | 90% | 5 |
