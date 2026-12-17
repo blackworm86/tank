@@ -139,6 +139,10 @@ pub struct RenderCfg {
     pub struct_dull: f32,
     /// A4: how black a wall over scorched ground goes (data/ world.struct_soot, js/structs.js soot).
     pub struct_soot: f32,
+    /// Gentle ground drawn as slopes ([`super::ramps`]): how far a plateau's edge rounds and how far a staircase is read
+    /// as one slope, in columns. 0: off (`RUSTLINE_RAMPS` overrides it for a run).
+    #[serde(default)]
+    pub ramp_reach_cols: f32,
 }
 
 /// js/structs.js structWeatherShader `uBrick`: the brick that shows where the plaster has flaked off, sRGB.
@@ -178,7 +182,7 @@ pub struct VoxelParams {
     /// Fog colour, linear (rgb); fog start in voxels (w).
     pub fog: Vec4,
     /// Fog end in voxels (x); 1 while the pixel filter wants what is built marked in the colour's alpha, else 0 (y,
-    /// pixel_units.rs `mark_built`).
+    /// pixel_units.rs `mark_built`); 1 while the ramps are on (z, [`super::ramps`]).
     pub fog_end: Vec4,
     /// Water material id (x, 0 = none), clearest share (y), absorption a voxel of depth (z).
     pub water: Vec4,
@@ -338,6 +342,9 @@ pub struct VoxelMaterial {
     /// The tread marks, a texel each `[treads] texel_m`: when marked, seconds (r), the way the hull drove (g).
     #[texture(6, sample_type = "float", filterable = false)]
     pub marks: Handle<Image>,
+    /// The ramps ([`super::ramps`]): a texel a column, its top and its corners' drops.
+    #[texture(7, sample_type = "u_int")]
+    pub ramps: Handle<Image>,
 }
 
 impl Material for VoxelMaterial {
@@ -531,6 +538,7 @@ pub fn spawn_world_view(
     mut materials: ResMut<Assets<VoxelMaterial>>,
     mut plain: ResMut<Assets<StandardMaterial>>,
     uploads: Res<UploadQueue>,
+    ramps: Option<Res<super::ramps::RampField>>,
 ) {
     let r = &cfg.render;
     let lights = Lights::of(r, land.as_ref().and_then(|l| l.land.spec.biome.as_ref()));
@@ -593,7 +601,28 @@ pub fn spawn_world_view(
     ));
     uploads.lock().marks = Some(marks.id());
     params.marks = Vec4::new(0.0, cfg.treads.fade_s, cfg.treads.texel_m, cfg.treads.strength);
-    let material = materials.add(VoxelMaterial { grid, atlas, params, foot, scorch, war, marks });
+    // the ramps (super::ramps): a texel a column, from the field made first at MapReady; off: one empty texel
+    let ramp_field = ramps.as_deref().cloned().unwrap_or_default();
+    let (rw, rh, ramp_bytes) = if ramp_field.on() {
+        (ramp_field.n[0] as u32, ramp_field.n[1] as u32, super::ramps::bytes(&ramp_field.texels))
+    } else {
+        (1, 1, vec![0u8; 8])
+    };
+    let ramps = images.add(Image::new(
+        Extent3d { width: rw, height: rh, depth_or_array_layers: 1 },
+        TextureDimension::D2,
+        ramp_bytes,
+        TextureFormat::Rg32Uint,
+        RenderAssetUsages::RENDER_WORLD,
+    ));
+    let reach = if ramp_field.on() { ramp_field.reach } else { 0.0 };
+    {
+        let mut u = uploads.lock();
+        u.ramps = Some(ramps.id());
+        u.ramp_reach = reach;
+    }
+    params.fog_end.z = if reach > 0.0 { 1.0 } else { 0.0 }; // the shader's ramps on (1) or off
+    let material = materials.add(VoxelMaterial { grid, atlas, params, foot, scorch, war, marks, ramps });
     let size = Vec3::from_array(map.world.dims().map(|d| d as f32)) * map.voxel_m;
     commands.spawn((
         Mesh3d(meshes.add(Cuboid::from_size(size))),
@@ -781,6 +810,10 @@ pub struct Uploads {
     /// The tread marks' texture, and the boxes marked and not yet written: corner, size (texels), bytes.
     pub marks: Option<AssetId<Image>>,
     pub marks_boxes: VecDeque<(UVec2, UVec2, Vec<u8>)>,
+    /// The ramps: the texture, the reach (0: off), and the boxes redone and not yet written: corner, size, bytes.
+    pub ramps: Option<AssetId<Image>>,
+    pub ramp_reach: f32,
+    pub ramp_boxes: VecDeque<(UVec2, UVec2, Vec<u8>)>,
     /// Most bricks written a frame (`[render] max_bricks_per_frame`).
     pub max_bricks_per_frame: usize,
     /// Bricks written in all, and the slowest frame's writes, ms (render thread).
@@ -845,6 +878,7 @@ pub fn queue_voxel_uploads(
     uploads: Res<UploadQueue>,
     view: Option<Res<super::fog_view::FogView>>,
     held: Option<ResMut<super::fog_view::HeldCells>>,
+    mut field: Option<ResMut<super::ramps::RampField>>,
 ) {
     {
         let mut u = uploads.lock();
@@ -863,6 +897,31 @@ pub fn queue_voxel_uploads(
         }
     }
     let changed = map.world.take_changed();
+    // the ramps: the columns round each changed cell's footprint redone (their corners read `reach` round), for the
+    // shader and for what is drawn on the ground
+    {
+        let reach = uploads.lock().ramp_reach;
+        if reach > 0.0 && !changed.is_empty() {
+            let cd = map.world.cdims();
+            let [nx, _, nz] = map.world.dims().map(|d| d as i32);
+            let mut cols: Vec<(i32, i32)> = changed.iter().map(|&c| ((c as usize % cd[0]) as i32, (c as usize / (cd[0] * cd[1])) as i32)).collect();
+            cols.sort_unstable();
+            cols.dedup();
+            let m = reach.ceil() as i32 + 1;
+            let mut boxes = Vec::with_capacity(cols.len());
+            for (cx, cz) in cols {
+                let (x0, z0) = ((cx * B as i32 - m).max(0), (cz * B as i32 - m).max(0));
+                let (x1, z1) = (((cx + 1) * B as i32 + m).min(nx), ((cz + 1) * B as i32 + m).min(nz));
+                let t = super::ramps::texels(&map.world, x0, z0, x1, z1, reach);
+                let (at, size) = (UVec2::new(x0 as u32, z0 as u32), UVec2::new((x1 - x0) as u32, (z1 - z0) as u32));
+                if let Some(f) = field.as_deref_mut() {
+                    f.write_box(at, size, &t);
+                }
+                boxes.push((at, size, super::ramps::bytes(&t)));
+            }
+            uploads.lock().ramp_boxes.extend(boxes);
+        }
+    }
     let fresh = view.as_ref().is_some_and(|v| v.fresh);
     if changed.is_empty() && !fresh {
         return;
@@ -971,6 +1030,20 @@ pub fn upload_voxels(uploads: Res<UploadQueue>, images: Res<RenderAssets<GpuImag
             }
             queue.write_texture(
                 TexelCopyTextureInfo { texture: &marks.texture, mip_level: 0, origin: Origin3d { x: at.x, y: at.y, z: 0 }, aspect: TextureAspect::All },
+                &bytes,
+                TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(size.x * 8), rows_per_image: None },
+                Extent3d { width: size.x, height: size.y, depth_or_array_layers: 1 },
+            );
+        }
+    }
+    if let Some(ramps) = u.ramps.and_then(|id| images.get(id)) {
+        let (w, h) = (ramps.texture.width(), ramps.texture.height());
+        while let Some((at, size, bytes)) = u.ramp_boxes.pop_front() {
+            if at.x + size.x > w || at.y + size.y > h || bytes.len() != (size.x * size.y * 8) as usize {
+                continue;
+            }
+            queue.write_texture(
+                TexelCopyTextureInfo { texture: &ramps.texture, mip_level: 0, origin: Origin3d { x: at.x, y: at.y, z: 0 }, aspect: TextureAspect::All },
                 &bytes,
                 TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(size.x * 8), rows_per_image: None },
                 Extent3d { width: size.x, height: size.y, depth_or_array_layers: 1 },

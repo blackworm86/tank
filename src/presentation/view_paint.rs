@@ -174,8 +174,11 @@ pub fn paint_views(
     mut mats: ResMut<Assets<StandardMaterial>>,
     mut vis: Query<&mut Visibility>,
     (mut made, mut mat): (Local<HashMap<String, Painted>>, Local<Option<Handle<StandardMaterial>>>),
+    ramps: Option<Res<super::ramps::RampField>>,
 ) {
     let a = &cfg.aids;
+    let flat = super::ramps::RampField::default();
+    let ramps = ramps.as_deref().unwrap_or(&flat);
     let play = screen.as_deref().is_none_or(|s| *s == Screen::Play);
     let mut want: Vec<Want> = Vec::new();
     if let (true, true, Some(b)) = (a.view_paint, play, battle.as_deref()) {
@@ -297,12 +300,17 @@ pub fn paint_views(
                 cols.push([col.red, col.green, col.blue, al]);
             }
         };
+        // the squares on the drawn ground: on the slope where it ramps (super::ramps)
         for (c, h, d, near) in sight.cells {
-            let (x, z, y) = (c.x as f32 * cell, c.y as f32 * cell, h + LIFT_M);
-            quad([Vec3::new(x, y, z), Vec3::new(x + cell, y, z), Vec3::new(x + cell, y, z + cell), Vec3::new(x, y, z + cell)], paint_alpha(near, d, reach, w.near_a, w.far_a));
+            let al = paint_alpha(near, d, reach, w.near_a, w.far_a);
+            ramps.cell_quads(c.x as f32 * cell, c.y as f32 * cell, cell, h, LIFT_M, |v| quad(v, al));
         }
         for f in sight.walls {
             let (lo, hi) = (f.lo, f.hi);
+            let mid = if f.x_side { Vec2::new(f.at, (f.cell.y as f32 + 0.5) * cell) } else { Vec2::new((f.cell.x as f32 + 0.5) * cell, f.at) };
+            if ramps.step_drawn_as_slope(lo, hi, mid) {
+                continue;
+            }
             let v = if f.x_side {
                 let z = f.cell.y as f32 * cell;
                 [Vec3::new(f.at, lo, z), Vec3::new(f.at, lo, z + cell), Vec3::new(f.at, hi, z + cell), Vec3::new(f.at, hi, z)]

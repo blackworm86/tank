@@ -337,7 +337,7 @@ impl Plugin for PropsViewPlugin {
         if !app.is_plugin_added::<ObstaclesPlugin>() {
             app.add_plugins(ObstaclesPlugin);
         }
-        app.add_systems(MapReady, (spawn_props, spawn_wires)).add_systems(Update, (drop_props, burn_wrecks, lift_barrier));
+        app.add_systems(MapReady, (spawn_props, spawn_wires).after(super::ramps::build_field)).add_systems(Update, (drop_props, burn_wrecks, lift_barrier));
     }
 }
 

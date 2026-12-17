@@ -24,7 +24,7 @@ pub struct BushesViewPlugin;
 
 impl Plugin for BushesViewPlugin {
     fn build(&self, app: &mut App) {
-        app.add_systems(MapReady, spawn_bushes).add_systems(Update, lay_crushed);
+        app.add_systems(MapReady, spawn_bushes.after(super::ramps::build_field)).add_systems(Update, lay_crushed);
     }
 }
 
@@ -98,7 +98,12 @@ pub fn draw_bushes(commands: &mut Commands, cells: impl IntoIterator<Item = [i32
 }
 
 /// The bushes crushed since the last frame lie flat: every blob squashed to a mat on the ground.
-pub fn lay_crushed(bushes: Option<ResMut<crate::systems::bushes::Bushes>>, map: Option<Res<VoxelMap>>, mut parts: Query<(&BushPart, &mut Transform)>) {
+pub fn lay_crushed(
+    bushes: Option<ResMut<crate::systems::bushes::Bushes>>,
+    map: Option<Res<VoxelMap>>,
+    mut parts: Query<(&BushPart, &mut Transform)>,
+    ramps: Option<Res<super::ramps::RampField>>,
+) {
     let Some(mut bushes) = bushes else { return };
     if bushes.crushed.is_empty() {
         return;
@@ -107,7 +112,8 @@ pub fn lay_crushed(bushes: Option<ResMut<crate::systems::bushes::Bushes>>, map: 
     for (p, mut tf) in &mut parts {
         if crushed.contains(&p.cell) {
             let g = map.as_ref().and_then(|m| m.ground_at(tf.translation.x, tf.translation.z)).map_or(tf.translation.y - 1.0, |g| g.ground_m);
-            tf.translation.y = g + 0.08;
+            let over = ramps.as_deref().zip(map.as_deref()).map_or(0.0, |(f, m)| f.over_blend_m(m, tf.translation.xz()));
+            tf.translation.y = g + over + 0.08;
             tf.scale = Vec3::new(tf.scale.x * 1.2, 0.12, tf.scale.z * 1.2);
         }
     }

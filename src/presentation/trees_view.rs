@@ -50,7 +50,7 @@ pub struct TreesViewPlugin;
 
 impl Plugin for TreesViewPlugin {
     fn build(&self, app: &mut App) {
-        app.add_systems(MapReady, (spawn_trees, spawn_decor)).add_systems(Update, lay_felled);
+        app.add_systems(MapReady, (spawn_trees, spawn_decor).after(super::ramps::build_field)).add_systems(Update, lay_felled);
     }
 }
 
@@ -264,12 +264,22 @@ pub fn spawn_decor(
     cfg: Option<Res<GameConfig>>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
+    ramps: Option<Res<super::ramps::RampField>>,
 ) {
     let (Some(land), Some(map), Some(cfg)) = (land, map, cfg) else { return };
     if land.land.spec.layout.is_none() {
         return; // the P1 test map: no decor
     }
-    let (tufts, stones) = decor::scatter(&map, &land, &cfg.build);
+    let (mut tufts, mut stones) = decor::scatter(&map, &land, &cfg.build);
+    // the tufts and stones stand on the blend of the columns' tops: drawn on the ramps where the ground is
+    if let Some(f) = ramps.as_deref().filter(|f| f.on()) {
+        for t in &mut tufts {
+            t.at[1] += f.over_blend_m(&map, Vec2::new(t.at[0], t.at[2]));
+        }
+        for s in &mut stones {
+            s.at[1] += f.over_blend_m(&map, Vec2::new(s.at[0], s.at[2]));
+        }
+    }
     let lin = |hex: u32, k: f32| {
         let c = rgb(hex).to_linear();
         [c.red * k, c.green * k, c.blue * k, 1.0]

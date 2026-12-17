@@ -18,6 +18,7 @@ pub mod squad_view;
 pub mod tank_view;
 pub mod reticle;
 pub mod voxel_render;
+pub mod ramps;
 pub mod paint;
 pub mod interface;
 pub mod minimap;
@@ -112,7 +113,9 @@ impl Plugin for PresentationPlugin {
         app.add_plugins(MaterialPlugin::<voxel_render::VoxelMaterial>::default())
             .insert_resource(uploads.clone())
             .add_systems(Startup, spawn_overlay)
-            .add_systems(crate::world::MapReady, voxel_render::spawn_world_view)
+            .add_systems(crate::world::MapReady, (ramps::build_field, voxel_render::spawn_world_view).chain())
+            // props, trees and bushes drawn on the ramps as they appear (design: production/qa/evidence/rampe-dolci)
+            .add_systems(Update, ramps::sink_new)
             // The controls go in before the fixed steps that read them.
             .add_systems(
                 RunFixedMainLoop,

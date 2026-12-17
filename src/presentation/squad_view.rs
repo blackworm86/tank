@@ -1057,9 +1057,12 @@ pub fn draw_soldiers(
     mut materials: ResMut<Assets<StandardMaterial>>,
     mut made: Local<HashMap<SoldierModel, (Entity, usize)>>,
     mut q: Query<(&mut Transform, &mut Visibility, Option<&super::soldier_model::SoldierFitted>), With<SoldierModel>>,
+    ramps: Option<Res<super::ramps::RampField>>,
 ) {
     let c = &cfg.command;
     let a = fixed.overstep_fraction();
+    // a man stands on his column's top; where the ground is drawn as a ramp he is drawn on it (super::ramps)
+    let drop = |p: Vec2| ramps.as_deref().map_or(0.0, |f| f.drop_m(p));
     for (si, squad) in inf.squads.iter().enumerate() {
         for (mi, m) in squad.soldiers.iter().enumerate() {
             let key = SoldierModel(si, mi);
@@ -1093,7 +1096,7 @@ pub fn draw_soldiers(
             // the boxes vanish. One in the tank's bay is not seen.
             *vis = if m.inside() || !(m.alive() || fitted.is_some()) { Visibility::Hidden } else { Visibility::Inherited };
             let p = m.prev.lerp(m.pos, a);
-            t.translation = Vec3::new(p.x, m.y, p.y);
+            t.translation = Vec3::new(p.x, m.y - drop(p), p.y);
             t.rotation = Quat::from_rotation_y(m.heading);
             t.scale = Vec3::new(1.0, if m.crouch && fitted.is_none() { c.crouch_k } else { 1.0 }, 1.0);
         }
@@ -1118,10 +1121,12 @@ pub fn draw_squad_gizmos(
     mut view: ResMut<CommandView>,
     mut gizmos: Gizmos,
     (vt, tanks, form, tr): (Res<Time<Virtual>>, Query<&Tank>, Option<Res<TankFormation>>, Option<Res<Transports>>),
+    ramps: Option<Res<super::ramps::RampField>>,
 ) {
     let flat = Quat::from_rotation_x(std::f32::consts::FRAC_PI_2);
+    let drop = |p: Vec2| ramps.as_deref().map_or(0.0, |f| f.drop_m(p));
     let lift = Vec3::Y * 0.08;
-    let y_at = |p: Vec2| rustline_ground(&map, p) + 0.08;
+    let y_at = |p: Vec2| rustline_ground(&map, p) - drop(p) + 0.08;
     // our vehicles picked: a ring round each, and the point it drives to (design/orders.md section 6)
     if let Some(tr) = tr.as_deref() {
         let ring = Color::srgb(1.0, 0.85, 0.2);
@@ -1148,7 +1153,7 @@ pub fn draw_squad_gizmos(
     if let Some(s) = inf.selected.and_then(|s| inf.squads.get(s)) {
         let ring = Color::srgb(1.0, 0.85, 0.2);
         for m in s.soldiers.iter().filter(|m| m.alive()) {
-            let at = Vec3::new(m.pos.x, m.y, m.pos.y) + lift;
+            let at = Vec3::new(m.pos.x, m.y - drop(m.pos), m.pos.y) + lift;
             gizmos.circle(Isometry3d::new(at, flat), 0.55, ring);
             let mut from = at;
             for p in &m.path {
