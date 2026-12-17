@@ -1,0 +1,859 @@
+//! The balance bench (production/piano-ia-bilanciamento.md, step 1): fights played again and again without a window,
+//! on the fight's own rules ([`Battle::step`], the Horde's trades), each run on its own seed, and the tables of who
+//! wins, how fast and at what cost. `rustline --banco <folder>` writes them; `config/banco.toml` says which fights.
+//!
+//! What it plays: every man fires his own gun; the bands see, think, move and lose heart as in the game; the Horde's
+//! trades fire theirs (the flame and the bite land at once; the rockets, the mortar's bombs and the kamikaze's charge
+//! fly over the flat field and burst as `crate::horde::fire::fly_rounds` bursts them, without craters or flames).
+//! What it does not play yet, because it takes the whole world's schedule: our men's own trades (the medic's bag, the
+//! sandbags, the nest, the grenade, the anti-tank man's rocket), our men's own search for cover (they stand where the
+//! fight puts them), the vehicles and the tank's gun. A fight with the
+//! tank has its coax only: the turret swings at its own speed to the raider the gunner would pick, and fires once it
+//! is on him.
+//!
+//! The same file of values and the same seed give the same tables, byte for byte.
+
+use std::{
+    fmt::Write as _,
+    path::Path,
+    sync::{
+        Mutex,
+        atomic::{AtomicUsize, Ordering},
+    },
+};
+
+use bevy::math::{Vec2, Vec3, Vec3Swizzles};
+use serde::Deserialize;
+
+use crate::{
+    config::GameConfig,
+    content::data::Content,
+    horde::{
+        fire::{Volley, WKind},
+        trades::{self, Ctx, Trade, Trades},
+    },
+    systems::{
+        ai::{BandState, Contact, Post, Why},
+        armour::{ArmRules, DType},
+        combat::{Battle, Notice, Rules, TargetId, own_take},
+        infantry::{Infantry, OrderKind, Side, Soldier, Squad},
+        jobs::{JOB_LEVELS, JobRules},
+        pathing::NavGrid,
+        tank::{Ground, Tank},
+    },
+};
+
+/// The height of the flat field's ground, metres ([`NavGrid::flat`]'s own).
+const GROUND_M: f32 = 1.0;
+/// The doctrine whose bands the bench makes: the Horde's own, no faction's.
+const DOCTRINE: &str = "orda";
+/// The coax's gunner looks all round.
+const ALL_ROUND_DEG: f32 = 180.0;
+/// The covers' names in the tables.
+const COVER: [&str; 3] = ["nessuno", "leggero", "pesante"];
+
+/// How a fight starts.
+#[derive(Deserialize, Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum Mode {
+    /// Both lines face each other `start_m` apart, the band already engaged on us.
+    #[default]
+    Stand,
+    /// We hold our line; the band, at ease, walks its route through it from `start_m` away and must notice us.
+    Hold,
+    /// The band holds its place as a fort; our squad is ordered at it, firing as it goes.
+    Assault,
+}
+
+impl Mode {
+    /// Its name in the tables.
+    pub fn name(self) -> &'static str {
+        match self {
+            Mode::Stand => "fermi",
+            Mode::Hold => "teniamo",
+            Mode::Assault => "assaltiamo",
+        }
+    }
+}
+
+/// One fight of `config/banco.toml`, played against each band size of `foes_n`.
+#[derive(Deserialize, Clone, Debug, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct FightDef {
+    /// Its name in the tables.
+    pub id: String,
+    /// Our men's roles, one squad (none: the tank alone).
+    pub ours: Vec<String>,
+    /// Their level in their Job, 0 Base to 3 Élite.
+    #[serde(default)]
+    pub rank: u32,
+    /// The cover each of ours stands behind: 0 none, 1 light, 2 heavy.
+    #[serde(default)]
+    pub cover: u8,
+    /// The same for the raiders (not when they walk at us, [`Mode::Hold`]).
+    #[serde(default)]
+    pub foe_cover: u8,
+    /// Every raider of this trade; without it, the trades a band of `quality` has in the game.
+    #[serde(default)]
+    pub foe: Option<String>,
+    /// The band's quality, 1 to 5: its morale, its doctrine and, without `foe`, its trades.
+    pub quality: u8,
+    /// The band's sizes, one row of the table each.
+    pub foes_n: Vec<usize>,
+    /// The distance between the two lines at the start, metres.
+    pub start_m: f32,
+    /// How it starts.
+    #[serde(default)]
+    pub mode: Mode,
+    /// Our tank stands on our line and fires its coax.
+    #[serde(default)]
+    pub tank: bool,
+    /// The tank's coax fires (false: it stands silent, a target only).
+    #[serde(default = "yes")]
+    pub coax: bool,
+}
+
+fn yes() -> bool {
+    true
+}
+
+/// `config/banco.toml`: how many times each fight is played and which fights.
+#[derive(Deserialize, Clone, Debug, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct BenchCfg {
+    /// Times each fight is played, each on its own seed.
+    pub runs: u32,
+    /// The seed all the runs' seeds come from.
+    pub seed: u64,
+    /// Steps a second.
+    pub step_hz: f32,
+    /// A fight not over after this many seconds is a draw ("bloccato").
+    pub max_s: f32,
+    /// The flat field's side, metres.
+    pub field_m: usize,
+    /// Metres between two men of a line, and between two ranks.
+    pub gap_m: f32,
+    /// The raiders stand in ranks of this many.
+    pub rank_n: usize,
+    /// How high the cover in front of a man rises, metres: over `[pathing] cover_min_m`, under the eye.
+    pub cover_h_m: f32,
+    /// The duels' distances, metres.
+    pub duel_m: Vec<f32>,
+    /// The duels' covers, the same for both men: 0 none, 1 light, 2 heavy.
+    pub duel_cover: Vec<u8>,
+    /// The levels of ours the duels are played at.
+    pub duel_ranks: Vec<u32>,
+    /// The quality of the one-man band of a duel: its morale.
+    pub duel_quality: u8,
+    /// Our roles in the duels.
+    pub ours: Vec<String>,
+    /// The raiders' trades in the duels.
+    pub foes: Vec<String>,
+    /// The fights.
+    #[serde(default)]
+    pub fight: Vec<FightDef>,
+}
+
+impl BenchCfg {
+    /// Parses the text of a `banco.toml` and checks its numbers.
+    ///
+    /// ```
+    /// let t = "runs = 2\nseed = 1\nstep_hz = 60.0\nmax_s = 30.0\nfield_m = 120\ngap_m = 3.0\nrank_n = 5\ncover_h_m = 1.2\n\
+    ///          duel_m = [15.0]\nduel_cover = [0]\nduel_ranks = [0]\nduel_quality = 3\nours = [\"rifle\"]\nfoes = [\"r_rifle\"]\n";
+    /// let b = rustline::bench::BenchCfg::parse(t).unwrap();
+    /// assert_eq!((b.runs, b.fight.len()), (2, 0));
+    /// assert!(rustline::bench::BenchCfg::parse(&t.replace("runs = 2", "runs = 0")).is_err());
+    /// ```
+    pub fn parse(text: &str) -> Result<Self, String> {
+        let b: Self = toml::from_str(text).map_err(|e| format!("banco: {e}"))?;
+        let bad = |what: &str| Err(format!("banco: {what}"));
+        if b.runs == 0 {
+            return bad("runs deve essere almeno 1");
+        }
+        if !(b.step_hz.is_finite() && b.step_hz >= 10.0) {
+            return bad("step_hz deve essere almeno 10");
+        }
+        if !(b.max_s.is_finite() && b.max_s > 0.0) || !(b.gap_m.is_finite() && b.gap_m >= 1.0) || b.rank_n == 0 {
+            return bad("max_s sopra 0, gap_m almeno 1, rank_n almeno 1");
+        }
+        if b.field_m < 60 {
+            return bad("field_m deve essere almeno 60");
+        }
+        let lengths = || b.duel_m.iter().chain(b.fight.iter().map(|f| &f.start_m)).copied();
+        if lengths().any(|d| !(d.is_finite() && d >= 2.0)) {
+            return bad("le distanze devono essere almeno 2 m");
+        }
+        if lengths().fold(0.0, f32::max) + 40.0 > b.field_m as f32 {
+            return bad("field_m deve superare di 40 m la distanza più lunga");
+        }
+        if b.duel_cover.iter().chain(b.fight.iter().flat_map(|f| [&f.cover, &f.foe_cover])).any(|c| *c > 2) {
+            return bad("i ripari vanno da 0 a 2");
+        }
+        if b.duel_ranks.iter().chain(b.fight.iter().map(|f| &f.rank)).any(|r| *r > 3) {
+            return bad("i gradi vanno da 0 a 3");
+        }
+        if !(1..=5).contains(&b.duel_quality) || b.fight.iter().any(|f| !(1..=5).contains(&f.quality)) {
+            return bad("la qualità va da 1 a 5");
+        }
+        if b.fight.iter().any(|f| f.foes_n.is_empty() || f.foes_n.contains(&0) || (f.ours.is_empty() && !f.tank)) {
+            return bad("ogni [[fight]] vuole foes_n (da 1 in su) e qualcuno dei nostri, o il carro");
+        }
+        Ok(b)
+    }
+
+    /// Reads the file at `path`.
+    pub fn load(path: &Path) -> Result<Self, String> {
+        let text = std::fs::read_to_string(path).map_err(|e| format!("non riesco a leggere {}: {e}", path.display()))?;
+        Self::parse(&text)
+    }
+}
+
+/// How a run ended.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum End {
+    /// Every raider is dead.
+    Won,
+    /// The band fell back or broke with men still alive: our men hold the field.
+    Repelled,
+    /// Our men are all dead (and the tank, if it was there).
+    Lost,
+    /// Still on at `max_s`.
+    Draw,
+}
+
+/// One run.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Outcome {
+    /// How it ended.
+    pub end: End,
+    /// After how many seconds.
+    pub secs: f32,
+    /// Our men dead, the raiders dead.
+    pub ours_lost: u32,
+    /// See `ours_lost`.
+    pub foes_lost: u32,
+    /// The share of its integrity the tank lost (0 without one).
+    pub tank_lost: f32,
+    /// Rounds fired and rounds that hit, both sides.
+    pub shots: u32,
+    /// See `shots`.
+    pub hits: u32,
+}
+
+/// One row of a table: a fight against one band size, over all its runs.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Cell {
+    /// The fight's name, our men (their roles joined with `+`, `carro` for the tank), their level and cover.
+    pub fight: String,
+    /// See `fight`.
+    pub ours: String,
+    /// See `fight`.
+    pub rank: u32,
+    /// See `fight`.
+    pub cover: u8,
+    /// The raiders: their trade, or `q<quality>` for a band of the game's own trades; how many; their cover.
+    pub foes: String,
+    /// See `foes`.
+    pub foes_n: usize,
+    /// See `foes`.
+    pub foe_cover: u8,
+    /// The distance at the start, and how it starts.
+    pub start_m: f32,
+    /// See `start_m`.
+    pub mode: Mode,
+    /// Runs played, and how they ended.
+    pub runs: u32,
+    /// See `runs`.
+    pub won: u32,
+    /// See `runs`.
+    pub repelled: u32,
+    /// See `runs`.
+    pub lost: u32,
+    /// See `runs`.
+    pub draw: u32,
+    /// Means over the runs: seconds, our dead, their dead, the tank's integrity lost (a share).
+    pub secs: f32,
+    /// See `secs`.
+    pub ours_lost: f32,
+    /// See `secs`.
+    pub foes_lost: f32,
+    /// See `secs`.
+    pub tank_lost: f32,
+    /// Rounds that hit over rounds fired, both sides, all runs.
+    pub hit_share: f32,
+}
+
+impl Cell {
+    /// Our score, 0 to 1: a fight won or a band driven off counts 1, a draw a half.
+    pub fn score(&self) -> f32 {
+        ((self.won + self.repelled) as f32 + 0.5 * self.draw as f32) / self.runs.max(1) as f32
+    }
+}
+
+/// The tables of a bench run.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Report {
+    /// The duels, one man each side.
+    pub duels: Vec<Cell>,
+    /// The fights of `[[fight]]`.
+    pub fights: Vec<Cell>,
+}
+
+/// The flat field as the ground a tank stands on.
+struct Field(f32);
+
+impl Ground for Field {
+    fn sample(&self, x: f32, z: f32) -> Option<(f32, f32)> {
+        ((0.0..self.0).contains(&x) && (0.0..self.0).contains(&z)).then_some((GROUND_M, 0.0))
+    }
+}
+
+/// A number mixed well (splitmix64).
+fn mix(x: u64) -> u64 {
+    let mut x = x.wrapping_add(0x9e37_79b9_7f4a_7c15);
+    x = (x ^ (x >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
+    x = (x ^ (x >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
+    x ^ (x >> 31)
+}
+
+/// The seed of run `i` of fight `id` against `n` raiders.
+fn seed_of(base: u64, id: &str, n: usize, i: u32) -> u64 {
+    let mut h = mix(base);
+    for b in id.bytes() {
+        h = mix(h ^ u64::from(b));
+    }
+    mix(mix(h ^ n as u64) ^ u64::from(i))
+}
+
+/// The bench over the game's values and data.
+pub struct Bench<'a> {
+    cfg: &'a GameConfig,
+    bench: &'a BenchCfg,
+    jobs: JobRules,
+    trades: Trades,
+    /// The plates' rules and the share of a burst near a hull it takes (`damage.splash_veh`), for the rounds' bursts.
+    arm: ArmRules,
+    splash_veh: f32,
+}
+
+impl<'a> Bench<'a> {
+    /// The bench, once every role `bench` names is one of the game's and one it can play. Errors say which is not.
+    pub fn new(cfg: &'a GameConfig, content: &'a Content, bench: &'a BenchCfg) -> Result<Self, String> {
+        let role = |id: &str| cfg.role.iter().find(|r| r.id == id).ok_or_else(|| format!("banco: il ruolo «{id}» non è tra quelli del gioco"));
+        for id in bench.ours.iter().chain(bench.fight.iter().flat_map(|f| f.ours.iter())) {
+            let r = role(id)?;
+            if r.id.starts_with("r_") || r.id == "dog" {
+                return Err(format!("banco: «{id}» è dell'Orda, non dei nostri"));
+            }
+            if r.special {
+                return Err(format!("banco: l'arma di «{id}» la spara il suo mestiere, che il banco non gioca ancora"));
+            }
+        }
+        for id in bench.foes.iter().chain(bench.fight.iter().filter_map(|f| f.foe.as_ref())) {
+            role(id)?;
+            if Trade::of(content, id).is_none() {
+                return Err(format!("banco: «{id}» non ha un'arma dell'Orda in data/"));
+            }
+        }
+        let (arm, splash_veh) = (ArmRules::from_content(content), crate::horde::rule(content, "damage", "splash_veh"));
+        Ok(Self { cfg, bench, jobs: JobRules::from_content(content), trades: Trades::new(content, &cfg.role), arm, splash_veh })
+    }
+
+    fn role(&self, id: &str) -> usize {
+        self.cfg.role.iter().position(|r| r.id == id).unwrap_or(0)
+    }
+
+    /// The duels of `config/banco.toml` as fights: each of `ours` against each of `foes`, at each distance, cover and
+    /// level.
+    pub fn duels(&self) -> Vec<FightDef> {
+        let b = self.bench;
+        let mut out = Vec::new();
+        for &rank in &b.duel_ranks {
+            for &cover in &b.duel_cover {
+                for &d in &b.duel_m {
+                    for ours in &b.ours {
+                        for foe in &b.foes {
+                            out.push(FightDef {
+                                id: format!("duello {ours} g{rank} r{cover} {foe} {d:.0}m"),
+                                ours: vec![ours.clone()],
+                                rank,
+                                cover,
+                                foe_cover: cover,
+                                foe: Some(foe.clone()),
+                                quality: b.duel_quality,
+                                foes_n: vec![1],
+                                start_m: d,
+                                mode: Mode::Stand,
+                                tank: false,
+                                coax: true,
+                            });
+                        }
+                    }
+                }
+            }
+        }
+        out
+    }
+
+    /// The field of fight `f` against `n` raiders: our squad (if any) and the band, the fight seeded with `seed`,
+    /// the tank on our line or parked far off. Returns our squad's index and the band's.
+    fn stage(&self, f: &FightDef, n: usize, seed: u64) -> Option<(Infantry, Battle, Tank, Option<usize>, usize)> {
+        let (cfg, b) = (self.cfg, self.bench);
+        let side = b.field_m as f32;
+        let mid = (side / 2.0).floor() + 0.5;
+        let cell = |p: Vec2| Vec2::new(p.x.floor() + 0.5, p.y.floor() + 0.5);
+        let (our_z, foe_z) = (mid - f.start_m / 2.0, mid + f.start_m / 2.0);
+        let in_line = |i: usize, k: usize| (i as f32 - (k as f32 - 1.0) / 2.0) * b.gap_m;
+        let mut nav = NavGrid::flat(b.field_m, 1.0);
+        // ours: one line facing +z, each behind his cover
+        let k = f.ours.len();
+        let j = &self.jobs;
+        let mut ours = Vec::with_capacity(k);
+        for (i, id) in f.ours.iter().enumerate() {
+            let pos = cell(Vec2::new(mid + in_line(i, k), our_z));
+            let mut m = Soldier::new(self.role(id), pos, GROUND_M, 0.0, cfg.infantry.hp);
+            m.job.rank = f.rank;
+            m.max_hp = cfg.infantry.hp * j.rank_k(id, f.rank, j.rank_hp);
+            m.hp = m.max_hp;
+            // his level's bonuses, as the trades' step gives them each step (crate::systems::jobs)
+            (m.job.speed_b, m.job.acc_b) = (j.rank_k(id, f.rank, j.rank_speed) - 1.0, j.rank_k(id, f.rank, j.rank_acc) - 1.0);
+            m.job.rate_b = if j.stage(id) == Some(0) { 0.0 } else { (f.rank as f32 * j.rank_rate).min(0.9) };
+            if f.cover > 0 {
+                nav.stamp(pos + Vec2::Y, Vec2::ONE, 0.0, b.cover_h_m, f.cover);
+            }
+            ours.push(m);
+        }
+        // the raiders: ranks of `rank_n` facing -z, the first rank nearest us
+        let kinds: Vec<&str> = match &f.foe {
+            Some(id) => vec![id.as_str(); n],
+            None => {
+                let mut s = mix(seed) | 1;
+                let mut roll = || {
+                    s ^= s << 13;
+                    s ^= s >> 7;
+                    s ^= s << 17;
+                    (s >> 40) as f32 / (1u64 << 24) as f32
+                };
+                trades::squad_kinds(f.quality, DOCTRINE, n, &mut roll)
+            }
+        };
+        let n = kinds.len();
+        let rifle = self.role("r_rifle");
+        let mut foes = Vec::with_capacity(n);
+        for i in 0..n {
+            let (row, col) = (i / b.rank_n, i % b.rank_n);
+            let in_row = b.rank_n.min(n - row * b.rank_n);
+            let pos = cell(Vec2::new(mid + in_line(col, in_row), foe_z + row as f32 * b.gap_m));
+            if f.foe_cover > 0 && f.mode != Mode::Hold {
+                nav.stamp(pos - Vec2::Y, Vec2::ONE, 0.0, b.cover_h_m, f.foe_cover);
+            }
+            foes.push(Soldier::new(rifle, pos, GROUND_M, std::f32::consts::PI, cfg.enemy.hp));
+        }
+        let (our_at, foe_at) = (cell(Vec2::new(mid, our_z)), cell(Vec2::new(mid, foe_z)));
+        let mut squads = Vec::new();
+        let our_s = (!ours.is_empty()).then(|| {
+            let mut q = Squad::new(Side::Player, ours);
+            (q.name, q.num) = ("Squadra 1".into(), 1);
+            squads.push(q);
+            0
+        });
+        let mut q = Squad::new(Side::Raider, foes);
+        q.name = "Predoni".into();
+        squads.push(q);
+        let band_s = squads.len() - 1;
+        let mut inf = Infantry { squads, nav, selected: None, links: Default::default() };
+        trades::assign(&cfg.role, &mut inf, band_s, &kinds);
+        let mut battle = Battle::new(&cfg.combat, seed);
+        let mut tank = Tank::spawn(&cfg.tank, &Field(side), side)?;
+        (tank.y, tank.speed, tank.heading, tank.turret_yaw) = (GROUND_M, 0.0, 0.0, 0.0);
+        // on our line's left, or in the field's corner where nobody sees or hears it
+        tank.pos = if f.tank {
+            let left = if k > 0 { in_line(0, k) - b.gap_m - cfg.tank.half_width_m } else { 0.0 };
+            cell(Vec2::new(mid + left, our_z))
+        } else {
+            Vec2::splat(cfg.tank.half_length_m + 2.0)
+        };
+        let wps = match f.mode {
+            Mode::Hold => vec![our_at],
+            _ => vec![foe_at],
+        };
+        battle.add_band(&cfg.ai, band_s, n, f.quality, wps);
+        let band = &mut battle.bands[0];
+        match f.mode {
+            Mode::Stand => {
+                band.state = BandState::Engaged;
+                band.contact = Some(Contact { at: our_at, err_m: 0.0, t: 0.0, seen: true, why: Why::Order });
+                let target = our_s.map_or(TargetId::Tank, TargetId::Squad);
+                band.notice.push(Notice { target, m: 100.0, rate: 0.0, rate_t: 0.0, from: None, at: our_at });
+            }
+            Mode::Hold => band.post = Post::Free,
+            Mode::Assault => {
+                band.post = Post::Fort;
+                if let Some(s) = our_s {
+                    inf.order_on_grid(s, OrderKind::Assault, foe_at, Some(Vec2::Y), &cfg.infantry, &cfg.pathing);
+                }
+            }
+        }
+        Some((inf, battle, tank, our_s, band_s))
+    }
+
+    /// Plays fight `f` against `n` raiders once, on `seed`.
+    pub fn play(&self, f: &FightDef, n: usize, seed: u64) -> Outcome {
+        let (cfg, bench) = (self.cfg, self.bench);
+        let none = Outcome { end: End::Draw, secs: 0.0, ours_lost: 0, foes_lost: 0, tank_lost: 0.0, shots: 0, hits: 0 };
+        let Some((mut inf, mut b, mut tank, our_s, band_s)) = self.stage(f, n, seed) else { return none };
+        let r = Rules { combat: &cfg.combat, enemy: &cfg.enemy, ai: &cfg.ai, inf: &cfg.infantry, roles: &cfg.role, pc: &cfg.pathing, tank: &cfg.tank };
+        let ctx = Ctx { ai: &cfg.ai, pc: &cfg.pathing, fx: &cfg.fx, eye_m: cfg.combat.eye_m, tank_half_w: cfg.tank.half_width_m, map: None, clear_end: cfg.infantry.garrison.rocket_clear_end };
+        let mut tr = self.trades.clone();
+        let mut volley = Volley::default();
+        let dt = 1.0 / bench.step_hz;
+        let alive = |inf: &Infantry, s: usize| inf.squads[s].soldiers.iter().filter(|m| m.alive()).count() as u32;
+        let (ours_n, foes_n) = (our_s.map_or(0, |s| alive(&inf, s)), alive(&inf, band_s));
+        let mut t = 0.0;
+        let end = loop {
+            inf.walk_all(&cfg.infantry, &cfg.role, &cfg.pathing, |_| GROUND_M, dt);
+            // the gunner: the turret swings at its own speed to the raider he would pick, and the coax fires once on him
+            let mut coax = None;
+            if f.tank && f.coax {
+                let pick = b.coax_target(&r, &inf, &tank, ALL_ROUND_DEG);
+                tank.aim_turret(&cfg.tank, pick, dt);
+                coax = pick.filter(|_| tank.aligned);
+            }
+            b.step(&r, &mut inf, &tank, coax, dt);
+            trades::step(&mut tr, &ctx, &mut b, &mut inf, f.tank.then_some(&tank), &mut volley, None, dt);
+            self.fly(&mut volley, &mut b, &mut inf, f.tank.then_some(&tank), dt);
+            t += dt;
+            if t >= bench.max_s {
+                break End::Draw;
+            }
+            // a round still in the air (a kamikaze's charge going off as he falls) lands before the fight is told
+            if !volley.rounds.is_empty() {
+                continue;
+            }
+            // our men all dead is a fight lost, even when the last raider fell with them (a kamikaze's trade)
+            if our_s.map_or(0, |s| alive(&inf, s)) == 0 && !(f.tank && b.tank_hp > 0.0) {
+                break End::Lost;
+            }
+            if alive(&inf, band_s) == 0 {
+                break End::Won;
+            }
+            if b.bands.iter().all(|x| x.routed || x.state == BandState::Retreating) {
+                break End::Repelled;
+            }
+        };
+        Outcome {
+            end,
+            secs: t,
+            ours_lost: ours_n - our_s.map_or(0, |s| alive(&inf, s)),
+            foes_lost: foes_n - alive(&inf, band_s),
+            tank_lost: if f.tank { 1.0 - (b.tank_hp / b.tank_max.max(1e-3)).clamp(0.0, 1.0) } else { 0.0 },
+            shots: b.shots,
+            hits: b.hits,
+        }
+    }
+
+    /// The Horde's rounds in the air flown one step over the flat field: each bursts on the ground or a cover block,
+    /// on our tank or on one of our men, as `crate::horde::fire::fly_rounds` bursts them on the voxels (the man struck
+    /// takes the round, the blast hurts our men round it, our tank by the face it took or by its share of a burst
+    /// near); no craters, flames, effects, cage or hull-down. The vehicles' bottles and rings are not the trades'.
+    fn fly(&self, volley: &mut Volley, b: &mut Battle, inf: &mut Infantry, tank: Option<&Tank>, dt: f32) {
+        let (cfg, cc) = (self.cfg, &self.cfg.combat);
+        let tank_rad = cfg.tank.half_length_m;
+        let side = self.bench.field_m as f32;
+        let mut bursts: Vec<(Vec3, crate::horde::fire::Round, bool, Option<(usize, usize)>)> = Vec::new();
+        let nav = &inf.nav;
+        let mut rounds = std::mem::take(&mut volley.rounds);
+        rounds.retain_mut(|r| {
+            let n = (r.vel.length() * dt / 0.2).ceil().max(1.0) as usize;
+            let h = dt / n as f32;
+            for _ in 0..n {
+                r.vel.y -= r.g * h;
+                r.pos += r.vel * h;
+                let p = r.pos;
+                if p.x < 0.0 || p.z < 0.0 || p.x > side || p.z > side || p.y < -2.0 {
+                    return false;
+                }
+                // the ground, or a cover block, under it
+                if nav.cell_at(p.xz()).is_some_and(|c| p.y < nav.top[c.x as usize + nav.n[0] * c.y as usize]) {
+                    bursts.push((p - r.vel * h * 0.5, *r, false, None));
+                    return false;
+                }
+                // a lobbed round meets nobody on its way up
+                if r.kind == WKind::Mortar && r.vel.y > 0.0 {
+                    continue;
+                }
+                if let Some(t) = tank
+                    && b.tank_hp > 0.0
+                    && t.pos.distance_squared(p.xz()) < tank_rad * tank_rad
+                    && p.y > t.y - 0.2
+                    && p.y < t.y + 2.8
+                {
+                    bursts.push((p, *r, true, None));
+                    return false;
+                }
+                if let Some(m) = inf.struck_at_but(p, &cfg.infantry, Some(Side::Raider)) {
+                    bursts.push((p, *r, false, Some(m)));
+                    return false;
+                }
+            }
+            r.life -= dt;
+            r.life > 0.0
+        });
+        volley.rounds = rounds;
+        volley.throws.clear();
+        volley.rings.clear();
+        for (at, r, on_tank, man) in bursts {
+            if let Some((ms, mi)) = man {
+                b.strike_man(&cfg.ai, inf, ms, mi, r.damage, r.origin.xz());
+            }
+            let reach = r.blast * cc.blast_k;
+            b.blast_side(&cfg.ai, inf, Side::Player, at, reach, r.damage * cc.he_inf_k, r.origin.xz());
+            if let Some(t) = tank
+                && b.tank_hp > 0.0
+            {
+                let (dt, pen) = match r.kind {
+                    _ if !on_tank => (DType::He, self.arm.pen_he),
+                    WKind::Rocket => (DType::Heat, self.arm.pen_heat),
+                    _ => (DType::He, self.arm.pen_he),
+                };
+                let k = own_take(cc, &self.arm, t.pos, t.heading, r.origin.xz(), dt, pen) * self.arm.dk(dt);
+                let lost = if on_tank {
+                    r.damage * k
+                } else {
+                    let (d, reach2) = (Vec3::new(t.pos.x, t.y + 0.9, t.pos.y).distance(at), reach + tank_rad * 0.6);
+                    if d < reach2 { r.damage * (1.0 - d / reach2) * self.splash_veh * k } else { 0.0 }
+                };
+                b.tank_hp = (b.tank_hp - lost).max(0.0);
+                b.hit_tank_from(r.origin.xz(), lost);
+            }
+        }
+    }
+
+    /// Fight `f` against `n` raiders, played `runs` times.
+    pub fn cell(&self, f: &FightDef, n: usize) -> Cell {
+        let runs = self.bench.runs;
+        let mut c = Cell {
+            fight: f.id.clone(),
+            ours: match (f.ours.is_empty(), f.tank) {
+                (true, _) => "carro".into(),
+                (false, true) => format!("carro+{}", f.ours.join("+")),
+                (false, false) => f.ours.join("+"),
+            },
+            rank: f.rank,
+            cover: f.cover,
+            foes: f.foe.clone().unwrap_or_else(|| format!("q{}", f.quality)),
+            foes_n: n,
+            foe_cover: f.foe_cover,
+            start_m: f.start_m,
+            mode: f.mode,
+            runs,
+            won: 0,
+            repelled: 0,
+            lost: 0,
+            draw: 0,
+            secs: 0.0,
+            ours_lost: 0.0,
+            foes_lost: 0.0,
+            tank_lost: 0.0,
+            hit_share: 0.0,
+        };
+        let (mut shots, mut hits) = (0u64, 0u64);
+        for i in 0..runs {
+            let o = self.play(f, n, seed_of(self.bench.seed, &f.id, n, i));
+            match o.end {
+                End::Won => c.won += 1,
+                End::Repelled => c.repelled += 1,
+                End::Lost => c.lost += 1,
+                End::Draw => c.draw += 1,
+            }
+            c.secs += o.secs;
+            c.ours_lost += o.ours_lost as f32;
+            c.foes_lost += o.foes_lost as f32;
+            c.tank_lost += o.tank_lost;
+            shots += u64::from(o.shots);
+            hits += u64::from(o.hits);
+        }
+        let k = runs.max(1) as f32;
+        (c.secs, c.ours_lost, c.foes_lost, c.tank_lost) = (c.secs / k, c.ours_lost / k, c.foes_lost / k, c.tank_lost / k);
+        c.hit_share = hits as f32 / shots.max(1) as f32;
+        c
+    }
+
+    /// Every row of `fights`, each fight against each of its band sizes, on all the machine's cores; the rows in the
+    /// order of `fights`.
+    pub fn cells(&self, fights: &[FightDef]) -> Vec<Cell> {
+        let jobs: Vec<(&FightDef, usize)> = fights.iter().flat_map(|f| f.foes_n.iter().map(move |&n| (f, n))).collect();
+        let out: Mutex<Vec<Option<Cell>>> = Mutex::new(vec![None; jobs.len()]);
+        let next = AtomicUsize::new(0);
+        let threads = std::thread::available_parallelism().map_or(1, |n| n.get()).min(jobs.len().max(1));
+        std::thread::scope(|s| {
+            for _ in 0..threads {
+                s.spawn(|| {
+                    loop {
+                        let i = next.fetch_add(1, Ordering::Relaxed);
+                        let Some(&(f, n)) = jobs.get(i) else { break };
+                        let c = self.cell(f, n);
+                        if let Ok(mut o) = out.lock() {
+                            o[i] = Some(c);
+                        }
+                    }
+                });
+            }
+        });
+        out.into_inner().unwrap_or_default().into_iter().flatten().collect()
+    }
+
+    /// The duels and the fights of `config/banco.toml`.
+    pub fn run(&self) -> Report {
+        Report { duels: self.cells(&self.duels()), fights: self.cells(&self.bench.fight) }
+    }
+
+    fn name(&self, id: &str) -> String {
+        self.cfg.role.iter().find(|r| r.id == id).map_or_else(|| id.to_owned(), |r| r.name.clone())
+    }
+
+    fn names(&self, ids: &str) -> String {
+        ids.split('+').map(|p| if p == "carro" { "carro".to_owned() } else { self.name(p) }).collect::<Vec<_>>().join(" + ")
+    }
+
+    /// The duels as Markdown: a table for each level, cover and distance, our roles down, the raiders' trades across,
+    /// each cell our score over the runs as a percentage (`*`: more than one run in five was a draw).
+    pub fn duels_md(&self, rep: &Report) -> String {
+        let b = self.bench;
+        let mut s = String::new();
+        let _ = writeln!(s, "# Banco di prova: duelli\n");
+        let _ = writeln!(s, "Un nostro uomo contro un predone, fermi uno di fronte all'altro alla distanza detta, il predone già in ingaggio.");
+        let _ = writeln!(s, "Ogni casella: quante volte su 100 vince il nostro (predone abbattuto o messo in fuga; un pareggio vale mezzo).");
+        let _ = writeln!(s, "`*`: più di una partita su cinque non è finita entro {:.0} s.\n", b.max_s);
+        let _ = writeln!(s, "{} partite per casella, seme {}; errore di circa {:.0} punti.\n", b.runs, b.seed, 98.0 / (b.runs as f32).sqrt());
+        let _ = writeln!(s, "Non giocati qui: i mestieri dei nostri (cure, sacchi, nido, granate, razzo dell'anticarro), la loro ricerca del riparo, mezzi. Vedi `src/bench.rs`.\n");
+        for &rank in &b.duel_ranks {
+            for &cover in &b.duel_cover {
+                for &d in &b.duel_m {
+                    let _ = writeln!(s, "## Grado {} · riparo {} · {d:.0} m\n", JOB_LEVELS[rank.min(3) as usize], COVER[cover.min(2) as usize]);
+                    let _ = write!(s, "| Nostro |");
+                    for foe in &b.foes {
+                        let _ = write!(s, " {} |", self.name(foe));
+                    }
+                    let _ = write!(s, "\n|---|");
+                    for _ in &b.foes {
+                        let _ = write!(s, "---:|");
+                    }
+                    let _ = writeln!(s);
+                    for ours in &b.ours {
+                        let _ = write!(s, "| {} |", self.name(ours));
+                        for foe in &b.foes {
+                            let cell = rep.duels.iter().find(|c| c.rank == rank && c.cover == cover && c.start_m == d && &c.ours == ours && &c.foes == foe);
+                            let _ = match cell {
+                                Some(c) => write!(s, " {:.0}{} |", c.score() * 100.0, if c.draw * 5 > c.runs { "*" } else { "" }),
+                                None => write!(s, " — |"),
+                            };
+                        }
+                        let _ = writeln!(s);
+                    }
+                    let _ = writeln!(s);
+                }
+            }
+        }
+        s
+    }
+
+    /// The fights as Markdown: a table each, a row for each band size, and the band size at which the score crosses
+    /// one half.
+    pub fn fights_md(&self, rep: &Report) -> String {
+        let b = self.bench;
+        let mut s = String::new();
+        let _ = writeln!(s, "# Banco di prova: scontri\n");
+        let _ = writeln!(s, "{} partite per riga, seme {}; errore di circa {:.0} punti. Una partita non finita entro {:.0} s è «bloccata».", b.runs, b.seed, 98.0 / (b.runs as f32).sqrt(), b.max_s);
+        let _ = writeln!(s, "«Respinte»: la banda ripiega o va in rotta con uomini ancora vivi. «Pareggio»: quanti predoni servono perché il nostro punteggio scenda a metà.\n");
+        let _ = writeln!(s, "Non giocati qui: i mestieri dei nostri (cure, sacchi, nido, granate, razzo dell'anticarro), la loro ricerca del riparo, mezzi, cannone. Il carro sta fermo e ha solo la coassiale: la torretta gira alla sua velocità sul predone che il mitragliere sceglierebbe.\n");
+        for f in &b.fight {
+            let rows: Vec<&Cell> = rep.fights.iter().filter(|c| c.fight == f.id).collect();
+            let Some(first) = rows.first() else { continue };
+            let _ = writeln!(s, "## {}\n", f.id);
+            let _ = writeln!(
+                s,
+                "Nostri: {} · grado {} · riparo {}. Orda: {} · riparo {}. Partenza a {:.0} m, {}.\n",
+                self.names(&first.ours),
+                JOB_LEVELS[f.rank.min(3) as usize],
+                COVER[f.cover.min(2) as usize],
+                f.foe.as_ref().map_or_else(|| format!("banda di qualità {} con i suoi mestieri", f.quality), |id| format!("tutti {} (qualità {})", self.name(id), f.quality)),
+                COVER[f.foe_cover.min(2) as usize],
+                f.start_m,
+                f.mode.name()
+            );
+            let _ = writeln!(s, "| Predoni | Vinte | Respinte | Perse | Bloccate | Punteggio | Durata (s) | Nostri caduti | Predoni caduti |{}", if f.tank { " Carro perso |" } else { "" });
+            let _ = writeln!(s, "|---:|---:|---:|---:|---:|---:|---:|---:|---:|{}", if f.tank { "---:|" } else { "" });
+            let pct = |n: u32, c: &Cell| n as f32 * 100.0 / c.runs.max(1) as f32;
+            for c in &rows {
+                let _ = write!(s, "| {} | {:.0}% | {:.0}% | {:.0}% | {:.0}% | {:.0} | {:.0} | {:.1} | {:.1} |", c.foes_n, pct(c.won, c), pct(c.repelled, c), pct(c.lost, c), pct(c.draw, c), c.score() * 100.0, c.secs, c.ours_lost, c.foes_lost);
+                if f.tank {
+                    let _ = write!(s, " {:.0}% |", c.tank_lost * 100.0);
+                }
+                let _ = writeln!(s);
+            }
+            let _ = writeln!(s, "\nPareggio: {}.\n", break_even(&rows));
+        }
+        s
+    }
+
+    /// Every row, the duels then the fights, as CSV.
+    pub fn csv(&self, rep: &Report) -> String {
+        let mut s = String::from("famiglia,scontro,nostri,grado,riparo,orda,predoni,riparo_orda,distanza_m,avvio,partite,vinte,respinte,perse,bloccate,punteggio,durata_s,nostri_caduti,predoni_caduti,carro_perso,colpi_a_segno\n");
+        for (kind, cells) in [("duello", &rep.duels), ("scontro", &rep.fights)] {
+            for c in cells {
+                let _ = writeln!(
+                    s,
+                    "{kind},{},{},{},{},{},{},{},{:.0},{},{},{},{},{},{},{:.3},{:.1},{:.2},{:.2},{:.3},{:.3}",
+                    c.fight,
+                    c.ours,
+                    c.rank,
+                    c.cover,
+                    c.foes,
+                    c.foes_n,
+                    c.foe_cover,
+                    c.start_m,
+                    c.mode.name(),
+                    c.runs,
+                    c.won,
+                    c.repelled,
+                    c.lost,
+                    c.draw,
+                    c.score(),
+                    c.secs,
+                    c.ours_lost,
+                    c.foes_lost,
+                    c.tank_lost,
+                    c.hit_share
+                );
+            }
+        }
+        s
+    }
+}
+
+/// The band size at which a fight's score crosses one half, between the two rows where it does, in words.
+///
+/// ```
+/// use rustline::bench::{break_even, Cell, Mode};
+/// let row = |n: usize, won: u32| Cell { fight: "x".into(), ours: "rifle".into(), rank: 0, cover: 0, foes: "r_rifle".into(), foes_n: n, foe_cover: 0, start_m: 15.0,
+///     mode: Mode::Stand, runs: 100, won, repelled: 0, lost: 100 - won, draw: 0, secs: 0.0, ours_lost: 0.0, foes_lost: 0.0, tank_lost: 0.0, hit_share: 0.0 };
+/// let (a, b) = (row(1, 80), row(2, 20));
+/// assert_eq!(break_even(&[&a, &b]), "circa 1,5 predoni");
+/// assert_eq!(break_even(&[&a]), "oltre 1 predoni (il nostro punteggio resta sopra metà)");
+/// ```
+pub fn break_even(rows: &[&Cell]) -> String {
+    let Some(first) = rows.first() else { return "nessuna riga".into() };
+    if first.score() < 0.5 {
+        return format!("sotto {} predoni (il nostro punteggio è già sotto metà)", first.foes_n);
+    }
+    for w in rows.windows(2) {
+        let (a, b) = (w[0], w[1]);
+        if a.score() >= 0.5 && b.score() < 0.5 {
+            let t = (a.score() - 0.5) / (a.score() - b.score()).max(1e-6);
+            let n = a.foes_n as f32 + t * (b.foes_n as f32 - a.foes_n as f32);
+            return format!("circa {} predoni", format!("{n:.1}").replace('.', ","));
+        }
+    }
+    format!("oltre {} predoni (il nostro punteggio resta sopra metà)", rows.last().map_or(0, |c| c.foes_n))
+}

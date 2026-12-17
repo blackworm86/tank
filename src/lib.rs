@@ -5,6 +5,7 @@
 //! [`core`] (nucleo), [`world`] (mondo), [`systems`] (sistemi), [`content`] (contenuti) and [`presentation`]
 //! (presentazione). The game values live in config/game.toml ([`config`]).
 
+pub mod bench;
 pub mod campaign;
 pub mod config;
 pub mod content;

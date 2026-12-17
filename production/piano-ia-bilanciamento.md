@@ -1,0 +1,186 @@
+# Piano: IA dell'Orda, progressione e bilanciamento misurato
+
+17 dicembre 2026 · bozza per il direttore · parte da `production/qa/revisione-giocabilita-2026-12-17.md` e da
+`design/regolamento.md`.
+
+Richiesta del direttore: un'IA dell'Orda funzionante e integrata, intelligente ma battibile; nemici (uomini e mezzi)
+meno capaci dei nostri, forti nel numero; un piccolo esercito di specialisti in cui perdere un uomo o una squadra fa
+male ma non chiude la partita; progressione che soddisfa per i nostri e resta una sfida per l'Orda; statistiche
+misurate; ogni tipo di unità con forze, debolezze e combinazioni. Tutto sulla mappa attuale.
+
+## Da dove si parte
+
+- **L'IA c'è già quasi tutta**: stati delle bande, vista e udito, rapporti, comandante, dottrina «trova, inchioda,
+  aggira, finisci», morale e ritirata, mezzi. Ha circa 150 prove automatiche, ma ognuna guarda un pezzo. Nessuna
+  prova dice se uno scontro intero va come deve.
+- **I numeri sono quelli del prototipo JS**, mai tarati. Oggi una recluta vale meno di un predone, la coassiale vale
+  quasi sette squadre, tre razzi distruggono APC e Leggero, il Pesante di fronte è quasi immune, i nostri diventano
+  Elite a metà corsa, l'Orda cresce gonfiando i punti vita.
+- **Buchi noti dell'IA**: le ondate entrano anche a 18 m dal carro e crescono senza tetto; il comandante al livello 1
+  è quasi fermo; i bonus di grado dei nemici non sono applicati; regole vecchie del JS convivono con il comandante;
+  i mezzi dell'Orda attraversano gli alberi; i nostri non vanno mai in rotta.
+- **Il banco si può fare sul gioco vero**: combattimento e IA passano da una funzione sola, senza finestra e con dadi
+  a seme fisso. Lo stesso seme dà sempre lo stesso scontro.
+
+## Come misuro
+
+Un comando nuovo, `rustline --banco`, gioca scontri ripetuti senza finestra e scrive tabelle in
+`production/qa/banco/` (Markdown e CSV). Tre famiglie:
+
+1. **Duelli**: ogni tipo contro ogni tipo, a tre distanze e tre ripari (scoperto, leggero, pesante).
+2. **Scontri**: una nostra squadra, con o senza carro, contro una banda che attacca o difende, su tre terreni fissi.
+3. **Mezzi**: mezzo contro mezzo, razzi e cannoni contro ogni scafo, da fronte, fianco e retro.
+
+Ogni casella è giocata **200 volte** con semi diversi: l'errore è di circa 7 punti percentuali, quindi differenze
+sotto i 10 punti non contano. Ogni tabella riporta: chi vince, in quanto tempo, quanti cadono per parte, e se lo
+scontro si è bloccato. La prima corsa è la fotografia di oggi; ogni modifica ai valori rifà le tabelle e le confronta.
+
+Limite da sapere: nel banco i nostri eseguono un ordine fisso (tieni, avanza, assalta) con la loro IA. Misura le unità
+e l'Orda, non la bravura di chi gioca. La prova finale resta una corsa giocata da te.
+
+## I numeri che propongo (di partenza: il banco li corregge)
+
+L'unità di misura è il **predone fuciliere comune = 1**.
+
+### Uomini
+
+| Misura | Oggi | Obiettivo |
+|---|---|---|
+| Recluta contro un predone, duello a 15 m allo scoperto | perde (3,5 contro 4,7 danni al secondo) | 50% di vittorie: una recluta vale un predone |
+| Fuciliere Base contro **due** predoni, stesso duello | perde quasi sempre | 50%: un Base vale 2 predoni (deciso dal direttore) |
+| Fuciliere Base contro un predone | circa pari | 85-90% |
+| Valore di un nostro uomo: Base / Esperto / Veterano / Elite | — | 2,0 / 2,4 / 2,9 / 3,5 predoni |
+| Banda che pareggia una squadra di 4 fucilieri al riparo leggero | circa 4 predoni | 8 (Base), 12 (Veterani), 14 (Elite) |
+| Scontro tra forze pari allo scoperto | — | finisce in 15-25 s |
+| Scontro tra forze pari, tutti al riparo pesante | oltre un minuto senza esito | 40-60 s; mai oltre 90 s; bloccati meno del 5% |
+
+### Mezzi
+
+| Misura | Oggi | Obiettivo |
+|---|---|---|
+| Razzi dell'Orda per distruggere di fronte APC / Leggero / Pesante | 3 / 3 / 58 | 5 / 6 / 12 |
+| Gli stessi da dietro | — | 2 / 3 / 5 |
+| Carro rottame contro il nostro Leggero, duello di fronte a 40 m | — | vinciamo il 70%; contro due rottami il 30% |
+| Carro del Capo con l'arma di partenza | di fronte impossibile | battibile: 50-60% con il carro atteso al settore 8, in 4-6 minuti |
+| Coassiale, danni al secondo continuati | 98 (186 a raffica), 46 m | 30-35, 30 m (deciso dal direttore) |
+| Carro solo contro 6 predoni con un lanciarazzi, a 30 m | vince quasi sempre | 40% o meno |
+| Lo stesso con una squadra a fargli schermo | — | 75% o più |
+
+### Ruoli: forze, debolezze, combinazioni
+
+Regola misurata: a pari costo ogni tipo ha **almeno un avversario che batte nel 65% dei casi e almeno uno da cui perde
+nel 65%**; nessun tipo supera il 60% di media su tutti. Ogni combinazione deve dare **almeno 20 punti** in più dello
+stesso valore speso senza combinazione.
+
+| Nostri | Forte contro | Debole contro |
+|---|---|---|
+| Recluta | niente; costa poco e impara in fretta (+50% esperienza) | tutto |
+| Fuciliere | fanti a 10-22 m, edifici | mitragliere allo scoperto, mezzi |
+| Esploratore | vede per primo (54 m), sente la radio nemica | lo scontro a fuoco, i cani |
+| Mitragliere | cariche: marmaglia, cani, kamikaze; inchioda | cecchino, mortaio; 4 s per piazzarsi |
+| Cecchino | specialisti lontani: lanciarazzi, mitragliere, mortaista | chi gli arriva addosso: cani, moto, marmaglia |
+| Medico | tiene in piedi la squadra | quasi disarmato |
+| Geniere | ripari, muri, riparazioni al carro | corto raggio |
+| Anticarro | mezzi, meglio di fianco | fanti; 8 s tra un razzo e l'altro |
+| Carro | edifici, mezzi, ripari | razzi e kamikaze di fianco, se non ha fanti intorno |
+
+| Orda | Forte contro | Debole contro |
+|---|---|---|
+| Predone fuciliere | il numero | uno contro uno |
+| Marmaglia | bersagli inchiodati | mitragliere, coassiale |
+| Mitragliere | fanti nel suo arco di 40° | aggiramento, cecchino |
+| Lanciarazzi | il carro | cecchino, fanti vicini |
+| Cecchino | i nostri specialisti | esploratore che lo trova, cannone |
+| Mortaista | squadre ferme, nidi | chi si muove, esploratore |
+| Lanciafiamme | edifici e ripari a 6 m | lo scoperto |
+| Kamikaze | carro, uomini ammassati | mitragliere, coassiale |
+| Cane | esploratori e cecchini isolati | fucili in gruppo |
+| Moto, buggy, tecnica | fanti allo scoperto | mitragliere, coassiale, cannoncino |
+| Camion | porta sei uomini | va distrutto prima che scarichi |
+| Carro rottame | scafi leggeri di fronte | cannone, anticarro di fianco |
+| Semovente | chi sta fermo, da 60 m | chi lo trova e lo raggiunge |
+
+Combinazioni da far valere (e misurare): esploratore + cecchino (uno vede, l'altro tira oltre la propria vista);
+mitragliere + fucilieri (inchioda, poi assalta); geniere + mitragliere (nido in metà tempo); carro + anticarro (il
+carro tiene il fronte, il razzo arriva di fianco); carro + squadra (schermo contro i razzi, scafo come riparo). Per
+l'Orda: mitragliere + marmaglia, camion + lanciafiamme, mortaio + cecchino, lanciarazzi + carro rottame.
+
+### Progressione dei nostri
+
+| Misura | Oggi | Obiettivo |
+|---|---|---|
+| Gradi di chi sopravvive e combatte | Elite al settore 4-5 | resta così (deciso dal direttore): Esperto al 2, Veterano al 3, Elite al 4-5, anche con il doppio dei predoni |
+| Quanto vale un grado | bonus a mira, vita, cadenza | circa +15% misurato, più un'abilità del mestiere per livello (da `soldati.md`) |
+| Perdere una squadra di 4 a metà corsa | — | la vittoria del settore dopo cala di 10-15 punti |
+| Perdere tutte le squadre | — | col solo carro resta almeno il 25%; in tre o quattro settori si torna entro 10 punti (i caduti sono persi per sempre: si riparte dalle reclute) |
+
+### Crescita dell'Orda
+
+Per numero e composizione, non per punti vita (oggi i fanti passano a ×1,25 e ×1,5). Ogni settore ha un **bilancio di
+forza** in predoni: da circa 1,2 volte il valore atteso del nostro esercito al settore 1 a 1,8 volte al settore 8,
+sparso su campi, pattuglie e ondate, così che il singolo contatto sia vincibile e l'insieme no, se si sbaglia. In più:
+qualità delle bande, livello del comandante, mezzi. Obiettivo misurato: probabilità di passare il settore dal 75%
+(primo) al 55% (ottavo) con l'esercito atteso.
+
+### IA: intelligente ma battibile
+
+Ogni voce è uno scenario del banco, su 100 semi.
+
+| Comportamento | Soglia |
+|---|---|
+| Banda colpita allo scoperto cerca riparo entro 3 s | 90% |
+| Banda di qualità 3 o più tenta l'aggiramento entro 40 s; qualità 1-2 inchioda e carica | 70% |
+| Ripiega a perdite del 60% o morale sotto 30, poi si riorganizza | 95% |
+| Carro avvistato: il comandante manda una banda con lanciarazzi entro due pensieri | 80% |
+| Banda in ingaggio ferma, senza sparare né muoversi, per più di 20 s | meno del 3% |
+| Ondata che entra a meno di 60 m dal carro o da una squadra | mai |
+| L'Orda sa solo ciò che ha visto o sentito (prova `knowledge` già esistente) | sempre |
+
+Battibile vuol dire che sbaglia in modi che puoi sfruttare, e che già esistono in parte: ucciso il capo la banda
+esita (12 s a qualità 1, 3 s a qualità 5); ucciso il radiofonista non riferisce; distrutto il posto radio il
+comandante tace. Aggiungo tempi di reazione e mira per qualità (da 0,30 a 0,45; i nostri Base 0,50).
+
+## I passi
+
+| # | Passo | Cosa esce | Come si prova | Modello · impegno |
+|---|---|---|---|---|
+| 1 | **Banco di prova** | `rustline --banco`, le tre famiglie, la fotografia di oggi | stesso seme, stessa tabella; le tabelle in `production/qa/banco/` | Fable 5.2 · alto |
+| 2 | **Contratto dei numeri** | `design/bilanciamento.md` con gli obiettivi qui sopra corretti dalle tue risposte; il banco segna ogni obiettivo verde o rosso | tabella degli obiettivi | Fable 5.2 · alto |
+| 3 | **Fanteria** | armi, vita e mira dei nostri e dell'Orda; via i punti vita gonfiati | obiettivi «Uomini» e «Ruoli» verdi | Sonnet 5.5 · alto |
+| 4 | **Mezzi e carro** | scafi, razzo, coassiale, carro rottame, Capo | obiettivi «Mezzi» verdi | Sonnet 5.5 · alto |
+| 5 | **IA** | ondate (distanza, tetto), comandante ai primi livelli, regole vecchie tolte, mezzi con le bande, niente stalli, errori per qualità | obiettivi «IA» verdi; una prova automatica per comportamento | Fable 5.2 · alto |
+| 6 | **Progressione dei nostri** | curva dei gradi, abilità di livello 2 e 3 dei mestieri (prima quelle che fanno combinazione), rimpiazzi | obiettivi «Progressione» verdi | Opus 5.5 · alto |
+| 7 | **Crescita dell'Orda** | bilancio di forza per settore, composizioni, ondate | curva 75% → 55% | Fable 5.2 · alto |
+| 8 | **Prova integrata** | una corsa intera automatica sulla mappa attuale, regolamento aggiornato, poi la giochi tu | corsa senza errori; il tuo giudizio | Sonnet 5.5 · medio |
+
+Ogni passo: prove automatiche verdi, tabelle prima e dopo, un commit, pubblicazione su `tank main`.
+
+## Stato
+
+- **Passo 1 fatto (17 dicembre):** `rustline --banco`, prima fotografia in `production/qa/banco/00-oggi/` (leggere
+  `lettura.md`).
+- **Cosa ha trovato:** un difetto del gioco che falsa ogni scontro al riparo. Il tiro mira a 1,7 m e passa sopra chi
+  è accucciato. È la prima correzione del passo 3.
+
+## Fuori da questo piano
+
+Mappe a moduli in campagna, fazioni, sonoro, guida, interfaccia, economia del carro (armi e sistemi). L'economia entra
+solo per ciò che tocca i soldati: costo dei rimpiazzi e premio per i nemici abbattuti.
+
+## Domande per il direttore, una alla volta
+
+1. Quanti predoni comuni deve valere un nostro fuciliere di grado Base? **Deciso il 17 dicembre: 2 predoni.**
+   Conseguenze: all'Orda serve il doppio degli uomini in ogni scontro, quindi i settori avanzati mettono in campo
+   60-90 predoni (da tenere d'occhio per la fluidità); il salto da recluta a Base raddoppia il valore dell'uomo, e
+   perdere un soldato addestrato pesa di più.
+2. L'Orda cresce solo per numero e composizione, o anche nei punti vita? **Deciso il 17 dicembre: solo numero.**
+   Un predone ha gli stessi punti vita dal primo all'ultimo settore; via i moltiplicatori ×1,25 e ×1,5 dei fanti e
+   quello dei mezzi. Crescono il numero, i tipi, la qualità delle bande e il livello del comandante.
+3. La coassiale scende a circa un terzo, o resta com'è? **Deciso il 17 dicembre: un terzo.** 30-35 danni al
+   secondo continuati e 30 m di gittata, poco più di un nostro mitragliere. Contro la fanteria servono le squadre.
+4. I caduti sono persi per sempre, o una parte torna ferita dopo una tappa? **Deciso il 17 dicembre: persi per
+   sempre.** L'unica protezione resta il medico sul campo. Il recupero dopo una squadra persa passa dalle reclute
+   (+50% esperienza) e dai veterani trovati per strada.
+5. Elite a fine corsa o a metà? **Deciso il 17 dicembre: a metà corsa**, come oggi (settore 4-5). Attenzione: con
+   il doppio dei predoni in campo le uccisioni raddoppiano, quindi i punti esperienza vanno ritarati perché l'Elite
+   resti al settore 4-5 e non arrivi al 2-3.
