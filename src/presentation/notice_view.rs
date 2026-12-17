@@ -7,7 +7,8 @@
 //! - **Who**: a thin line to that man, and his cone coloured, only when he is seen ([`mark`]).
 //! - **The raiders' cones**: the cone of the seen raider noticing one of ours, always; every seen raider's cone while
 //!   [`ShowCones`] is on (key **T** or the cones' button), full within `cone_full_k` times his sight of the nearest of
-//!   ours and faint farther out.
+//!   ours and faint farther out. Painted on the ground and the walls they touch (super::view_paint, the director
+//!   2026-12-17) from the noticing men found here ([`NoticeWatch`]).
 //! - **Last known places**: a raider lost from sight leaves a grey ghost where he was last seen, fading over `ghost_s`
 //!   ([`Ghosts`]). It shows on the minimap too.
 //! - **Noises**: an unseen raider's shot within our men's hearing leaves a "?" with its error circle for `heard_s`
@@ -23,14 +24,13 @@ use bevy::prelude::*;
 use crate::{
     config::GameConfig,
     presentation::{
-        ai_view::AiDebug,
         interface::{SeenMen, UiState},
         minimap::{MiniMark, MiniMarks},
         sound::{Sfx, SfxKind},
         ui_layout::UiLayout,
     },
     systems::{
-        ai::{NoiseKind, fov, gaze, look_of},
+        ai::NoiseKind,
         combat::{Battle, TargetId},
         infantry::{Infantry, Side},
         tank::Tank,
@@ -42,6 +42,11 @@ use crate::{
 /// noticing one of ours show ([`man_cone`], the director's choice of 17 December 2026: fewer signs in a fight).
 #[derive(Resource, Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct ShowCones(pub bool);
+
+/// The raiders noticing one of ours this frame, (squad, man), as [`draw_notice`] found them: their cones are painted
+/// yellow on the ground ([`super::view_paint::paint_views`]).
+#[derive(Resource, Default, Debug)]
+pub struct NoticeWatch(pub Vec<(usize, usize)>);
 
 /// Whether a seen raider's cone is drawn: his band is seen, F3 is not drawing its own, and either every cone is on
 /// (`show_all`) or he is the man noticing one of ours (`noticing`).
@@ -307,7 +312,6 @@ pub fn eye_frame(m: f32) -> usize {
 pub fn draw_notice(
     cfg: Res<GameConfig>,
     lay: Res<UiLayout>,
-    (show, debug): (Res<ShowCones>, Res<AiDebug>),
     (battle, inf, seen): (Option<Res<Battle>>, Option<Res<Infantry>>, Res<SeenMen>),
     (ghosts, heard): (Res<Ghosts>, Res<Heard>),
     map: Res<VoxelMap>,
@@ -318,6 +322,7 @@ pub fn draw_notice(
     mut spotted: Local<HashMap<Option<usize>, bool>>,
     (mut gizmos, mut paint): (Gizmos, ResMut<crate::presentation::paint::Paint>),
     (vt, screen, mission): (Res<Time<Virtual>>, Res<crate::presentation::interface::Screen>, Option<Res<crate::systems::mission::Mission>>),
+    mut watch: ResMut<NoticeWatch>,
 ) {
     let (Some(b), Some(inf)) = (battle, inf) else { return };
     let Ok((camera, cam)) = cams.single() else { return };
@@ -395,37 +400,8 @@ pub fn draw_notice(
             watched.push((ws, wi));
         }
     }
-    // the cones of the raiders seen (F3 draws all of them its own way)
-    let ours: Vec<Vec2> = over.iter().map(|o| o.1).collect();
-    for (k, band) in b.bands.iter().enumerate() {
-        let shown = band_seen(&b, &inf, &seen, k);
-        if !man_cone(shown, true, false, debug.0) {
-            continue;
-        }
-        let Some(q) = inf.squads.get(band.squad) else { continue };
-        let n = q.soldiers.len().max(1);
-        for (i, m) in q.soldiers.iter().enumerate().filter(|(i, m)| m.alive() && seen.sees(band.squad, *i) && man_cone(shown, show.0, watched.contains(&(band.squad, *i)), debug.0)) {
-            let look = look_of(band.state, band.post, m.moving());
-            let g = gaze(ai, look, m.heading, band.contact.map(|c| c.at - m.pos), b.t, i as f32 / n as f32);
-            let w = fov(ai, look);
-            let near = ours.iter().map(|o| o.distance(m.pos)).fold(f32::INFINITY, f32::min);
-            let alpha = cone_alpha(near, ai.sight_m, v.cone_full_k, v.cone_dim);
-            let col = if watched.contains(&(band.squad, i)) { pal.notice } else { pal.cone };
-            let col = col.with_alpha(col.alpha() * alpha);
-            let eye = Vec3::new(m.pos.x, m.y + 0.3, m.pos.y);
-            let dir = |a: f32| Vec3::new(a.sin(), 0.0, a.cos()) * ai.sight_m;
-            if w < std::f32::consts::TAU - 1e-3 {
-                for side in [-0.5f32, 0.5] {
-                    gizmos.line(eye, eye + dir(g + w * side), col);
-                }
-            }
-            let steps = 16;
-            for j in 0..steps {
-                let (a0, a1) = (g - w * 0.5 + w * j as f32 / steps as f32, g - w * 0.5 + w * (j + 1) as f32 / steps as f32);
-                gizmos.line(eye + dir(a0), eye + dir(a1), col);
-            }
-        }
-    }
+    // the raiders' cones are painted on the ground from these (view_paint.rs; F3 draws all of them its own way)
+    watch.0 = watched;
     // the radios (P7): over a runner seen, two chevrons toward the radio he runs to
     for mk in radio_marks(&b, &inf, &seen, ai.perception.report_s) {
         match mk {

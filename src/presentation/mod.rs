@@ -6,6 +6,7 @@ pub mod bushes_view;
 pub mod cards;
 pub mod ai_view;
 pub mod notice_view;
+pub mod view_paint;
 pub mod camera;
 pub mod debris_view;
 pub mod fx_view;
@@ -163,7 +164,8 @@ impl Plugin for PresentationPlugin {
             .init_resource::<notice_view::Heard>()
             .add_systems(Update, notice_view::toggle_cones.run_if(crate::core::field_keys))
             .add_systems(Update, v03::v03_keys.run_if(crate::core::field_keys))
-            .add_systems(Update, (notice_view::track_sight, notice_view::draw_notice).chain().after(interface::hide_unseen_raiders).run_if(resource_exists::<crate::systems::infantry::Infantry>))
+            .init_resource::<notice_view::NoticeWatch>()
+            .add_systems(Update, (notice_view::track_sight, notice_view::draw_notice, view_paint::paint_views).chain().after(interface::hide_unseen_raiders).run_if(resource_exists::<crate::systems::infantry::Infantry>))
             .add_systems(Last, ai_view::drive_ai_run)
             // the showcase of the signs for the director (RUSTLINE_AI_VETRINA=1 with --ai), in place of the run above
             .init_resource::<vetrina::VetrinaMouse>()
