@@ -14,12 +14,21 @@
 //! a unit and one well behind it), and writes back colour and depth, so the smoke after it (plumes_pass.rs) meets the
 //! blocky units.
 //!
+//! What is built of voxels (the director, 2026-12-17: "anche per gli edifici"; `[pixel_units] buildings`): buildings,
+//! walls, cover and rubble are drawn by the world's ray marcher, not as meshes, so they cannot join the units' pass.
+//! Instead, with the filter on, the voxel pass marks their pixels in the colour's alpha ([`mark_built`],
+//! voxel_env_world.wesl), and the same composite makes their blocks from the map's copy: a block whose middle pixel is
+//! built shows that pixel on all its pixels that are built or lie behind it, with the same outline where it stands
+//! `built_gap_m` in front of what is beside it. The ground and the water are read pixel by pixel as before. The
+//! x-ray twins leave the alpha as they find it (aids.rs), so a twin over a wall goes in blocks with the wall.
+//!
 //! N follows the zoom in whole steps: the screen pixels a `pixel_m` (half a voxel, 12.5 cm) covers at the distance the
 //! camera looks at, rounded, within `min_px..=max_px` ([`block_px`]). F12 turns it on and off (design/tasti.md).
 //!
 //! Known limits of the prototype: the blocks are fixed to the screen, so units shimmer as the camera moves; units behind
 //! a pixelated prop or tree lose their green x-ray twin (the twins see only the map's depth); the green twins inside
-//! smoke meet the blocky depth and fray at the edges.
+//! smoke meet the blocky depth and fray at the edges; what is built is one layer, so a wall's pixel in a block whose
+//! middle is ground shows that ground's colour, and windows, beams and poles thinner than a block come and go.
 
 use bevy::{
     core_pipeline::{
@@ -54,6 +63,7 @@ use super::{
     fog_view::FogMat,
     props_view::PropPart,
     trees_view::TreePart,
+    voxel_render::VoxelMaterial,
 };
 use crate::config::GameConfig;
 
@@ -93,6 +103,13 @@ pub struct PixelUnitsCfg {
     pub trees: bool,
     /// The bushes too.
     pub bushes: bool,
+    /// What is built of voxels too (buildings, walls, cover, rubble: the materials with `built = true`), the ground and
+    /// the water left as they are.
+    pub buildings: bool,
+    /// The outline of what is built runs where it stands at least this many metres in front of what is beside it on
+    /// the screen (a roof against the ground behind, a house before another): wider than the units' `outline_gap_m`,
+    /// so windows, parapets and rubble take no line.
+    pub built_gap_m: f32,
 }
 
 impl PixelUnitsCfg {
@@ -114,6 +131,9 @@ impl PixelUnitsCfg {
         }
         if !(self.outline_gap_m.is_finite() && self.outline_gap_m >= 0.0) {
             return Err(format!("outline_gap_m {} must be 0 or more", self.outline_gap_m));
+        }
+        if !(self.built_gap_m.is_finite() && self.built_gap_m >= 0.0) {
+            return Err(format!("built_gap_m {} must be 0 or more", self.built_gap_m));
         }
         Ok(())
     }
@@ -166,9 +186,9 @@ pub struct PixelUnits {
 pub struct PixelView {
     /// The block side, pixels (x); the camera's near plane, metres (y); `outline_gap_m` (z); the outline on 1 / off 0 (w).
     pub block: Vec4,
-    /// The outline's colour, linear (rgb).
+    /// The outline's colour, linear (rgb); `built_gap_m` (w).
     pub outline: Vec4,
-    /// The view's size, pixels (xy); the filter on 1 / off 0 (z).
+    /// The view's size, pixels (xy); the filter on 1 / off 0 (z); what is built in blocks too 1 / not 0 (w).
     pub size: Vec4,
 }
 
@@ -193,7 +213,7 @@ impl Plugin for PixelUnitsPlugin {
         app.init_resource::<PixelUnits>()
             .add_plugins((ExtractComponentPlugin::<PixelView>::default(), UniformComponentPlugin::<PixelView>::default()))
             .add_systems(Startup, start_state)
-            .add_systems(Update, (toggle_key, mark_materials).chain())
+            .add_systems(Update, (toggle_key, mark_materials, mark_built).chain())
             .add_systems(PostUpdate, feed_view.after(bevy::transform::TransformSystems::Propagate))
             .add_systems(Last, drive_pixel_run);
         let Some(render) = app.get_sub_app_mut(RenderApp) else { return };
@@ -299,6 +319,36 @@ fn mark_materials(
     }
 }
 
+/// Whether the voxel pass must mark the pixels of what is built for the composite: the filter on and `buildings` asked.
+///
+/// ```
+/// use rustline::presentation::pixel_units::built_mask;
+/// assert!(built_mask(true, true));
+/// assert!(!built_mask(false, true) && !built_mask(true, false));
+/// ```
+pub fn built_mask(on: bool, buildings: bool) -> bool {
+    on && buildings
+}
+
+/// The voxel world's material told to mark what is built (voxel_env_world.wesl, `fog_end.y`: the mask goes in the
+/// colour's alpha, which the composite reads and writes back to 1). Off with the filter: the voxels then write alpha 1
+/// as they always did. Checked every frame, so a map that comes later takes it; written only when it differs.
+fn mark_built(
+    cfg: Res<GameConfig>,
+    state: Res<PixelUnits>,
+    boxes: Query<&MeshMaterial3d<VoxelMaterial>>,
+    mut materials: ResMut<Assets<VoxelMaterial>>,
+) {
+    let want = f32::from(u8::from(built_mask(state.on, cfg.pixel_units.buildings)));
+    for h in &boxes {
+        if materials.get(&h.0).is_some_and(|m| m.params.fog_end.y != want)
+            && let Some(mut m) = materials.get_mut(&h.0)
+        {
+            m.params.fog_end.y = want;
+        }
+    }
+}
+
 /// After the transforms: the game camera's block side for this frame's zoom, and the filter's state, for the pass.
 #[allow(clippy::type_complexity)]
 fn feed_view(
@@ -316,8 +366,8 @@ fn feed_view(
         let line = super::voxel_render::linear_rgb(c.outline_color);
         let v = PixelView {
             block: Vec4::new(n as f32, p.near, c.outline_gap_m, f32::from(u8::from(c.outline))),
-            outline: line.extend(1.0),
-            size: Vec4::new(size.x as f32, size.y as f32, f32::from(u8::from(state.on)), 0.0),
+            outline: line.extend(c.built_gap_m),
+            size: Vec4::new(size.x as f32, size.y as f32, f32::from(u8::from(state.on)), f32::from(u8::from(c.buildings))),
         };
         match view {
             Some(mut old) => *old = v,
@@ -697,6 +747,15 @@ mod tests {
         assert!(c.check().is_ok());
         assert!(!c.on, "the prototype starts off: F12 turns it on");
         assert!((c.pixel_m - 0.125).abs() < 1e-6, "half a 25 cm voxel");
+        assert!(c.buildings, "the director, 2026-12-17: what is built goes in blocks with the units");
+    }
+
+    #[test]
+    fn what_is_built_is_marked_only_with_the_filter_on() {
+        let c = cfg();
+        assert!(built_mask(true, c.buildings));
+        assert!(!built_mask(false, c.buildings), "filter off: the voxels write alpha 1 as they always did");
+        assert!(!built_mask(true, false));
     }
 
     #[test]
@@ -732,6 +791,7 @@ mod tests {
             PixelUnitsCfg { min_px: 0, ..cfg() },
             PixelUnitsCfg { min_px: 9, max_px: 3, ..cfg() },
             PixelUnitsCfg { outline_gap_m: -1.0, ..cfg() },
+            PixelUnitsCfg { built_gap_m: f32::NAN, ..cfg() },
         ] {
             assert!(bad.check().is_err(), "{bad:?}");
         }

@@ -177,7 +177,8 @@ pub struct VoxelParams {
     pub face: Vec4,
     /// Fog colour, linear (rgb); fog start in voxels (w).
     pub fog: Vec4,
-    /// Fog end in voxels (x).
+    /// Fog end in voxels (x); 1 while the pixel filter wants what is built marked in the colour's alpha, else 0 (y,
+    /// pixel_units.rs `mark_built`).
     pub fog_end: Vec4,
     /// Water material id (x, 0 = none), clearest share (y), absorption a voxel of depth (z).
     pub water: Vec4,
