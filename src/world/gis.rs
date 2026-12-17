@@ -491,6 +491,7 @@ pub fn generate(cfg: &GameConfig, pack: &GisPack, seed: u32, stage: &mut dyn FnM
         village_lots: plan.village_lots,
         lone_ruins: plan.lone_ruins,
         cover: plan.cover,
+        wheat: Vec::new(),
     };
     Ok((map, out))
 }

@@ -296,6 +296,37 @@ pub fn tuft_blades() -> Vec<([f32; 3], f32)> {
     out
 }
 
+/// A clump of standing wheat about a metre tall: five straight stalks and their ears, as corners and a shade marker (0 the
+/// stalk's foot, 1 its top, 2 the ear), each triangle both ways round.
+pub fn wheat_stalks() -> Vec<([f32; 3], f32)> {
+    let mut out = Vec::new();
+    let mut tri = |t: [[f32; 3]; 3], k: [f32; 3]| {
+        for (a, b) in [(0, 1), (1, 0)] {
+            out.push((t[a], k[a]));
+            out.push((t[b], k[b]));
+            out.push((t[2], k[2]));
+        }
+    };
+    for b in 0..5 {
+        let h = |s: i32| hash2(b, s, 41) as f32;
+        let a = b as f32 / 5.0 * std::f32::consts::TAU + h(1) * 0.8;
+        let r = 0.04 + h(2) * 0.14;
+        let (cx, cz) = (a.cos() * r, a.sin() * r);
+        let ht = 0.85 + h(3) * 0.3;
+        let lean = Vec2::new(a.cos(), a.sin()) * (0.04 + h(4) * 0.06);
+        let (px, pz) = (-a.sin() * 0.012, a.cos() * 0.012);
+        let top = [cx + lean.x * 0.8, ht * 0.8, cz + lean.y * 0.8];
+        tri([[cx - px, 0.0, cz - pz], [cx + px, 0.0, cz + pz], top], [0.0, 0.0, 1.0]);
+        // the ear: a narrow diamond from where the stalk ends to its tip
+        let (ex, ez) = (-a.sin() * 0.035, a.cos() * 0.035);
+        let mid = [cx + lean.x * 0.9, ht * 0.9, cz + lean.y * 0.9];
+        let tip = [cx + lean.x, ht, cz + lean.y];
+        tri([[mid[0] - ex, mid[1], mid[2] - ez], [mid[0] + ex, mid[1], mid[2] + ez], tip], [2.0, 2.0, 2.0]);
+        tri([[mid[0] + ex, mid[1], mid[2] + ez], [mid[0] - ex, mid[1], mid[2] - ez], top], [2.0, 2.0, 1.0]);
+    }
+    out
+}
+
 /// A mesh of separate triangles from corners, normals and linear colours.
 fn tri_mesh(pos: Vec<[f32; 3]>, nor: Vec<[f32; 3]>, col: Vec<[f32; 4]>) -> Mesh {
     let n = pos.len() as u32;
@@ -317,10 +348,14 @@ pub fn spawn_decor(
     ramps: Option<Res<super::ramps::RampField>>,
 ) {
     let (Some(land), Some(map), Some(cfg)) = (land, map, cfg) else { return };
-    if land.land.spec.layout.is_none() {
-        return; // the P1 test map: no decor
+    // the P1 test map has neither a layout nor a biome: no decor; a stage of modules has its biome and no layout, and
+    // its grass, tall grass and wheat (it had none before: the guard looked at the layout alone)
+    if land.land.spec.layout.is_none() && land.land.spec.biome.is_none() {
+        return;
     }
     let (mut tufts, mut stones) = decor::scatter(&map, &land, &cfg.build);
+    let mut wheat = decor::wheat(&map, &land);
+    println!("rustline decor: {} ciuffi d'erba ({} alti), {} di grano, {} sassi", tufts.len(), tufts.iter().filter(|t| t.tall).count(), wheat.len(), stones.len());
     // the tufts and stones stand on the blend of the columns' tops: drawn on the ramps where the ground is
     if let Some(f) = ramps.as_deref().filter(|f| f.on()) {
         for t in &mut tufts {
@@ -328,6 +363,9 @@ pub fn spawn_decor(
         }
         for s in &mut stones {
             s.at[1] += f.over_blend_m(&map, Vec2::new(s.at[0], s.at[2]));
+        }
+        for t in &mut wheat {
+            t.at[1] += f.over_blend_m(&map, Vec2::new(t.at[0], t.at[2]));
         }
     }
     let lin = |hex: u32, k: f32| {
@@ -349,6 +387,22 @@ pub fn spawn_decor(
             }
         }
         let nor = vec![[0.0, 1.0, 0.0]; pos.len()]; // lit like the ground under it
+        commands.spawn((Mesh3d(meshes.add(tri_mesh(pos, nor, col))), MeshMaterial3d(white.clone()), Transform::default(), super::fog_view::DecorPart));
+    }
+    if !wheat.is_empty() {
+        // the standing wheat: dark at the stalks' feet, the field's gold at their tops, the ears a little paler
+        let stalks = wheat_stalks();
+        let (mut pos, mut col) = (Vec::with_capacity(wheat.len() * stalks.len()), Vec::with_capacity(wheat.len() * stalks.len()));
+        for t in &wheat {
+            let tf = Transform::from_xyz(t.at[0], t.at[1], t.at[2]).with_rotation(Quat::from_rotation_y(t.yaw)).with_scale(Vec3::from(t.s));
+            let c = lin(t.col, 1.0);
+            for &(p, k) in &stalks {
+                pos.push(tf.transform_point(Vec3::from(p)).to_array());
+                let m = [[0.55, 0.52, 0.42], [1.0, 1.0, 0.95], [1.12, 1.08, 0.92]][k as usize];
+                col.push([c[0] * m[0], c[1] * m[1], c[2] * m[2], 1.0]);
+            }
+        }
+        let nor = vec![[0.0, 1.0, 0.0]; pos.len()];
         commands.spawn((Mesh3d(meshes.add(tri_mesh(pos, nor, col))), MeshMaterial3d(white.clone()), Transform::default(), super::fog_view::DecorPart));
     }
     if !stones.is_empty() {

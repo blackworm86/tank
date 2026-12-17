@@ -2,10 +2,11 @@
 //! rods; js/systems/combat.js muzzle, tracer and sideCol; js/systems/tank.js coaxFx and COAX_LOOK @35266ce).
 //!
 //! A round the battle fires this step is caught once, right after the fight: its streak gets its side's colour (the
-//! coax's own, one round in three), and the tank's gun and its coax flash at the muzzle. On screen each streak is a rod
-//! whose head flies the path in the first 1/2.2 of `fx_tracer_life`, `fx_tracer_len` of the path long (at least
-//! `fx_tracer_min_m`), as wide as `fx_tracer_px` pixels at any distance, then it fades where it struck: a coloured glow
-//! and a white-hot core, both brighter than white so they bloom. The battle's own list (`Battle::tracers`, the rules'
+//! coax's own: every round, its tracers brighter), and the tank's gun and its coax flash at the muzzle; where a round
+//! strikes, a puff of what it struck or a spark on a man or a hull. On screen each streak is a rod whose head flies the
+//! path in the first 1/2.2 of `fx_tracer_life`, `fx_tracer_len` of the path long (at least `fx_tracer_min_m`), as wide
+//! as `fx_tracer_px` pixels at any distance, then it draws in where it struck: a solid core brighter than white, in
+//! blocks with the pixel filter ([`draw_tracers`]), and a coloured glow with the filter off. The battle's own list (`Battle::tracers`, the rules'
 //! `tracer_s`) is not touched: its readers keep it as it was.
 
 use bevy::{
@@ -55,6 +56,14 @@ pub fn coax_color(lvl: u32, heat: f32) -> [f32; 3] {
     let hk = (heat - 0.5).max(0.0) * 2.0;
     [c[0], c[1] * (1.0 - hk * 0.45), c[2] * (1.0 - hk * 0.7)]
 }
+/// A round that is not a tracer, its brightness against a tracer's: every round is drawn, the tracers burn brighter.
+const COAX_BALL: f32 = 0.55;
+/// The spark where a round strikes a man or a hull: its life, seconds, its size, metres, and its tint.
+const HIT_SPARK_S: f32 = 0.07;
+/// See [`HIT_SPARK_S`].
+const HIT_SPARK_M: f32 = 0.22;
+/// See [`HIT_SPARK_S`].
+const HIT_SPARK_COL: u32 = 0xfff0c8;
 /// js/systems/tank.js: the coax's flash lives 0.05 s.
 const COAX_FLASH_S: f32 = 0.05;
 /// js/systems/tank.js fire: the 75 mm's muzzle is size 1.3.
@@ -137,20 +146,23 @@ pub fn catch_rounds(
             fx.bullet_splash(&cfg.fx, Vec3::new(tr.to.x, wl, tr.to.z));
         }
         let coax = tr.side == Side::Player && tr.by == crate::systems::combat::COAX_BY;
+        // where it struck the ground or a wall, a puff of what it struck (V4c, js tracer: bulletPuff); on a man or a
+        // hull, a spark: every round shows where it landed, the coax's too (the director, 2026-12-17: «il feedback è
+        // insoddisfacente»)
+        let dir = (tr.to - tr.from).normalize_or_zero();
+        match map.as_deref().map(|m| (struck_at(m, &cfg.fx, tr.to, dir), crate::systems::fx::water_at(m, tr.to).is_some())) {
+            Some((Some(s), _)) => fx.bullet_puff(&cfg.fx, tr.to, s),
+            Some((None, false)) => fx.flash(&cfg.fx, tr.to - dir * 0.1, HIT_SPARK_S, HIT_SPARK_M, HIT_SPARK_COL),
+            _ => {}
+        }
         let col = if coax {
             streaks.coax_n += 1;
             let n = streaks.coax_n;
             fx.flash(&cfg.fx, tr.from, COAX_FLASH_S, look.flash * (0.8 + 0.4 * (n as f32 * 0.618_034).fract()), 0);
-            if !n.is_multiple_of(look.n) {
-                continue;
-            }
-            coax_color(lvl, b.coax_heat)
+            // every round drawn; the tracer rounds (one in `n`) burn brighter
+            let c = coax_color(lvl, b.coax_heat);
+            if n.is_multiple_of(look.n) { c } else { c.map(|v| v * COAX_BALL) }
         } else {
-            // where it struck the ground or a wall, a puff of what it struck (V4c, js tracer: bulletPuff; the coax
-            // throws none, as in coaxFx)
-            if let Some(s) = map.as_deref().and_then(|m| struck_at(m, &cfg.fx, tr.to, (tr.to - tr.from).normalize_or_zero())) {
-                fx.bullet_puff(&cfg.fx, tr.to, s);
-            }
             SIDE_COL[match tr.side {
                 Side::Player => 0,
                 Side::Raider => 1,
@@ -215,23 +227,37 @@ fn quads(mut pos: Vec<[f32; 3]>, cols: &[[f32; 4]]) -> Mesh {
         .with_inserted_indices(Indices::U32(idx))
 }
 
-/// Each frame: the rods into the glow's and the core's meshes, added to what is behind them.
+/// Each frame: the rods into two meshes. The core is solid, lit by nothing and brighter than white (it blooms), drawn
+/// with the units (it lets a trace of light through, pixel_units.rs), so with the pixel filter on it goes in blocks
+/// as they do and is at least a block wide, never lost between two; after it struck it shrinks into where it struck.
+/// The soft glow round it is added to what is behind, and only with the filter off (a glow is not a pixel).
 #[allow(clippy::too_many_arguments)]
 pub fn draw_tracers(
     mut commands: Commands,
     cfg: Res<GameConfig>,
     streaks: Res<Streaks>,
-    cams: Query<(&GlobalTransform, &Projection, &Camera), With<RtsCamera>>,
+    cams: Query<(&GlobalTransform, &Projection, &Camera, Option<&super::pixel_units::PixelView>), With<RtsCamera>>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
     mut layers: Local<RodMeshes>,
 ) {
-    let Ok((cam, proj, camera)) = cams.single() else { return };
+    let Ok((cam, proj, camera, pv)) = cams.single() else { return };
     if layers.glow.is_none() {
         for core in [false, true] {
             let mesh = meshes.add(quads(Vec::new(), &[]));
-            let mat = materials.add(StandardMaterial { unlit: true, alpha_mode: AlphaMode::Add, double_sided: true, cull_mode: None, fog_enabled: false, ..default() });
-            commands.spawn((Mesh3d(mesh.clone()), MeshMaterial3d(mat), Transform::default(), NoFrustumCulling, NotShadowCaster, NotShadowReceiver, TracerLayer));
+            let mat = if core {
+                StandardMaterial {
+                    unlit: true,
+                    double_sided: true,
+                    cull_mode: None,
+                    fog_enabled: false,
+                    specular_transmission: super::pixel_units::PIXEL_TRANSMISSION,
+                    ..default()
+                }
+            } else {
+                StandardMaterial { unlit: true, alpha_mode: AlphaMode::Add, double_sided: true, cull_mode: None, fog_enabled: false, ..default() }
+            };
+            commands.spawn((Mesh3d(mesh.clone()), MeshMaterial3d(materials.add(mat)), Transform::default(), NoFrustumCulling, NotShadowCaster, NotShadowReceiver, TracerLayer));
             if core {
                 layers.core = Some(mesh);
             } else {
@@ -245,18 +271,28 @@ pub fn draw_tracers(
     };
     let height = camera.logical_viewport_size().map_or(800.0, |s| s.y).max(200.0);
     let ppx = 2.0 * (fov * 0.5).tan() / height;
+    // a block of the pixel filter, metres a metre away (its side is in the view's own pixels)
+    let blocks = pv.and_then(|v| v.blocks());
+    let phys = camera.physical_viewport_size().map_or(height, |s| s.y as f32).max(1.0);
+    let block_m = blocks.map(|n| n * 2.0 * (fov * 0.5).tan() / phys);
     let (eye, right) = (cam.translation(), cam.right().as_vec3());
     let f = &cfg.fx;
     let hdr = f.tracer_hdr;
     let (mut gp, mut gc, mut cp, mut cc) = (Vec::new(), Vec::new(), Vec::new(), Vec::new());
     for s in &streaks.list {
         let Some((mid, u, len, fade)) = rod(f, s) else { continue };
-        let w = mid.distance(eye) * ppx * f.tracer_px * 0.5;
+        let dist = mid.distance(eye);
+        let w = dist * ppx * f.tracer_px * 0.5;
         let c = s.col;
-        ribbon(&mut gp, mid, u, len, w, eye, right);
-        gc.push([c[0] * c[0] * hdr * fade, c[1] * c[1] * hdr * fade, c[2] * c[2] * hdr * fade, GLOW_A]);
-        ribbon(&mut cp, mid, u, len * CORE_L, w * CORE_W, eye, right);
-        cc.push([(0.3 + c[0] * 0.7) * hdr * fade, (0.25 + c[1] * 0.7) * hdr * fade, (0.2 + c[2] * 0.7) * hdr * fade, 1.0]);
+        if block_m.is_none() {
+            ribbon(&mut gp, mid, u, len, w, eye, right);
+            gc.push([c[0] * c[0] * hdr * fade, c[1] * c[1] * hdr * fade, c[2] * c[2] * hdr * fade, GLOW_A]);
+        }
+        // the core: whole while it flies, then drawn in to where it struck
+        let (clen, cw) = (len * CORE_L * fade, block_m.map_or(w * CORE_W, |b| (w * CORE_W).max(dist * b * 0.5)));
+        let head = mid + u * len * 0.5;
+        ribbon(&mut cp, head - u * clen * 0.5, u, clen, cw, eye, right);
+        cc.push([(0.3 + c[0] * 0.7) * hdr, (0.25 + c[1] * 0.7) * hdr, (0.2 + c[2] * 0.7) * hdr, 1.0]);
     }
     if let Some(h) = &layers.glow {
         let _ = meshes.insert(h, quads(gp, &gc));

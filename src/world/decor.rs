@@ -22,6 +22,20 @@ use super::{
 pub const MAX_TUFTS: usize = 30_000;
 /// The JS's stone instances (`instMesh(stone, ..., 7000)`).
 pub const MAX_STONES: usize = 7_000;
+/// The standing wheat's clumps at most (one mesh: decor drawn in blocks with the pixel filter, light enough for an
+/// integrated GPU).
+pub const MAX_WHEAT: usize = 24_000;
+/// Clumps of wheat a square metre of a wheat field.
+pub const WHEAT_PER_M2: f64 = 1.6;
+/// The tall grass: where the meadow's own patches (a noise of `TALL_SCALE_M` metres) pass `TALL_PATCH`, its tufts are
+/// `TALL_MORE` times as many and `TALL_H` times as tall.
+const TALL_SCALE_M: f64 = 9.0;
+/// See [`TALL_SCALE_M`].
+const TALL_PATCH: f64 = 0.56;
+/// See [`TALL_SCALE_M`].
+const TALL_MORE: f64 = 1.5;
+/// See [`TALL_SCALE_M`]: the least and the most.
+const TALL_H: (f64, f64) = (1.9, 2.8);
 /// The stones' colours (js/terrain.js `PAL.stone`).
 pub const STONE: [u32; 5] = [0x8d877c, 0x77726a, 0x9a9284, 0x6a655e, 0x857d70];
 /// The tufts' colours when the map has no biome (`PAL.tuft`).
@@ -38,6 +52,8 @@ pub struct Tuft {
     pub s: [f32; 3],
     /// 0xRRGGBB.
     pub col: u32,
+    /// Tall grass, drawn with long thin blades (a patch of a meadow left to grow), not a low tuft.
+    pub tall: bool,
 }
 
 /// One stone or boulder: its middle, its turn about x then y, its size along x, y, z, and colour.
@@ -178,7 +194,9 @@ pub fn scatter(map: &VoxelMap, land: &MapLand, cfg: &BuildCfg) -> (Vec<Tuft>, Ve
             if aw > 0.3 {
                 continue;
             }
-            let want = gw * cfg.grass_tufts * tufts_k;
+            // the tall grass: the meadow's own patches, deep in the grass, away from the roads
+            let tall = gw > 0.55 && fbm(f64::from(x) / TALL_SCALE_M, f64::from(z) / TALL_SCALE_M, 509, 3) > TALL_PATCH;
+            let want = gw * cfg.grass_tufts * tufts_k * if tall { TALL_MORE } else { 1.0 };
             let cnt = want.floor() as i32 + i32::from(hash2(x, z, 801) < want % 1.0);
             for j in 0..cnt {
                 if tufts.len() >= MAX_TUFTS {
@@ -187,6 +205,7 @@ pub fn scatter(map: &VoxelMap, land: &MapLand, cfg: &BuildCfg) -> (Vec<Tuft>, Ve
                 let px = f64::from(x) + hash2(x * 3 + j, z, 802);
                 let pz = f64::from(z) + hash2(x, z * 3 + j, 803);
                 let s = 0.6 + hash2(x + j, z, 804) * 0.9;
+                let up = if tall { TALL_H.0 + hash2(z + j, x, 809) * (TALL_H.1 - TALL_H.0) } else { 1.0 };
                 // a cell dry in its middle may be wet at its edge: a tuft whose own point is under water grows nothing
                 let at = map.ground_at(px as f32, pz as f32);
                 if at.is_some_and(|g| g.water_m > 0.0) {
@@ -196,8 +215,9 @@ pub fn scatter(map: &VoxelMap, land: &MapLand, cfg: &BuildCfg) -> (Vec<Tuft>, Ve
                 tufts.push(Tuft {
                     at: [px as f32, y, pz as f32],
                     yaw: (hash2(x, z + j, 805) * 6.28) as f32,
-                    s: [s as f32, (s * (0.8 + hash2(j, x, 806) * 0.5)) as f32, s as f32],
+                    s: [s as f32, (s * (0.8 + hash2(j, x, 806) * 0.5) * up) as f32, s as f32],
                     col: pick(&tuft_pal, hash2(x, z + j * 7, 807)),
+                    tall,
                 });
             }
             if stones.len() < MAX_STONES && hash2(x, z, 811) < cfg.stone_density * (0.5 + rw * 1.5) {
@@ -217,4 +237,58 @@ pub fn scatter(map: &VoxelMap, land: &MapLand, cfg: &BuildCfg) -> (Vec<Tuft>, Ve
         }
     }
     (tufts, stones)
+}
+
+/// The standing wheat of the map's wheat fields ([`MapLand::wheat`]): [`WHEAT_PER_M2`] clumps a square metre where the
+/// field is dry and nothing stands, each about a metre tall, of the field's own colour a little varied, at most
+/// [`MAX_WHEAT`]. Looks only, never voxels (the director, 2026-12-17: «erba alta, grano»).
+pub fn wheat(map: &VoxelMap, land: &MapLand) -> Vec<Tuft> {
+    let n = land.land.n as i32;
+    if land.wheat.len() != (n * n) as usize {
+        return Vec::new();
+    }
+    let f = (1.0 / map.voxel_m).round() as i32;
+    let nx = map.world.dims()[0] as i32;
+    let trees: HashSet<[i32; 2]> = land.trees.iter().copied().collect();
+    let mut out = Vec::new();
+    for z in 0..n {
+        for x in 0..n {
+            if !land.wheat[(x + n * z) as usize] || trees.contains(&[x, z]) {
+                continue;
+            }
+            let Some(gs) = map.ground_at(x as f32 + 0.5, z as f32 + 0.5) else { continue };
+            if gs.water_m > 0.0 {
+                continue;
+            }
+            let (vx, vz) = (x * f + f / 2, z * f + f / 2);
+            let top = i32::from(map.world.heights()[(vx + nx * vz) as usize]);
+            if top <= 0 {
+                continue;
+            }
+            let m = map.world.get(vx, top - 1, vz).0;
+            if map.world.kind(m) == VoxelKind::Built {
+                continue;
+            }
+            let col = map.materials.get(m).map_or(0xc9a94a, |d| d.color);
+            let cnt = WHEAT_PER_M2.floor() as i32 + i32::from(hash2(x, z, 821) < WHEAT_PER_M2 % 1.0);
+            for j in 0..cnt {
+                if out.len() >= MAX_WHEAT {
+                    return out;
+                }
+                let px = f64::from(x) + hash2(x * 3 + j, z, 822);
+                let pz = f64::from(z) + hash2(x, z * 3 + j, 823);
+                let y = map.ground_at(px as f32, pz as f32).map_or(gs.ground_m, |g| g.ground_m) - 0.04;
+                let s = 0.85 + hash2(x + j, z, 824) * 0.3;
+                let k = 0.9 + hash2(z, x + j, 825) * 0.2;
+                out.push(Tuft {
+                    at: [px as f32, y, pz as f32],
+                    yaw: (hash2(x, z + j, 826) * std::f64::consts::TAU) as f32,
+                    s: [s as f32, (s * (0.9 + hash2(j, x, 827) * 0.25)) as f32, s as f32],
+                    col: super::biome::shade(col, k as f32),
+                    tall: true,
+                });
+            }
+        }
+    }
+    out
 }

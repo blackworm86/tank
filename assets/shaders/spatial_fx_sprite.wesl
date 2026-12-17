@@ -11,6 +11,7 @@
 // turned square (x right, y up, -0.5 to 0.5), colour = rgba, normal = (cos spin, sin spin, heat) normalized by Bevy.
 // Pipeline: Bevy 0.20 forward, transparent pass; smoke alpha-blended, flames premultiplied (One, OneMinusSrcAlpha);
 // Bevy's mesh vertex shader. The two branches are chosen by `select` on the uniform, not by a branch.
+// With the pixel filter on (`block`), each block of N × N pixels shows the sprite at its middle.
 // Target and budget: 5 texture reads a pixel of smoke, 1 of flame; a few thousand overlapping sprites, under 1 ms at
 // 1920x1080 on a GTX 1080 Ti in a heavy firefight. No variants.
 
@@ -24,6 +25,7 @@ struct SpriteParams {
     fog_far: f32,
     lit: f32,             // 1: smoke, lit as a volume; 0: flames
     occ: f32,             // how much a flame dims what is behind it
+    block: f32,           // the pixel filter's block side, pixels, or 0 with it off
 };
 @group(3) @binding(0) var<uniform> p: SpriteParams;
 @group(3) @binding(1) var map: texture_2d<f32>;   // the picture: only its alpha counts
@@ -55,7 +57,16 @@ const FOG_THIN: f32 = 0.7;
 
 @fragment
 fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
-    let uv = in.uv;
+    // The pixel filter on: every pixel of a block shows what the sprite is at the block's middle (the picture's uv moved
+    // there along its screen slopes, flat on a square), so sparks and puffs go in the units' blocks.
+    let duv_x = dpdx(in.uv);
+    let duv_y = dpdy(in.uv);
+    let dub_x = dpdx(in.uv_b);
+    let dub_y = dpdy(in.uv_b);
+    let mid = (floor(in.position.xy / max(p.block, 1.0)) + 0.5) * max(p.block, 1.0);
+    let shift = select(vec2<f32>(0.0), mid - in.position.xy, p.block > 1.5);
+    let uv = in.uv + duv_x * shift.x + duv_y * shift.y;
+    let uv_b = in.uv_b + dub_x * shift.x + dub_y * shift.y;
     let vc = in.color;
     let a0 = textureSample(map, samp, uv).a * vc.a;
     // The spin and the heat back from the normal Bevy normalized.
@@ -68,7 +79,7 @@ fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
     let gy = textureSample(map, samp, uv - vec2<f32>(0.0, BUMP_STEP)).a - textureSample(map, samp, uv + vec2<f32>(0.0, BUMP_STEP)).a;
     let g = vec2<f32>(rot.x * gx - rot.y * gy, rot.y * gx + rot.x * gy);
     // A ball with bumps, lit in view space.
-    let q = in.uv_b * 2.0;
+    let q = uv_b * 2.0;
     let n = normalize(vec3<f32>(q * BALL_ROUND - g * BUMP_TILT, sqrt(max(RIM_MIN, 1.0 - dot(q, q)))));
     let d = dot(n, normalize(LIGHT_DIR)) * 0.5 + 0.5;
     var smoke = vc.rgb * mix(SHADE_DARK, SHADE_LIT, d) + SUN_GREY * d * d;

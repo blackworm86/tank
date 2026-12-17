@@ -90,7 +90,7 @@ impl FogLook {
 
     /// The shaders' block: cell metres, dim, desat, unknown (x, y, z, w); the tint (rgb) and the edge (w).
     pub fn params(&self) -> FogParams {
-        FogParams { a: Vec4::new(CELL_M, self.dim, self.desat, self.unknown), tint: self.tint().extend(self.edge) }
+        FogParams { a: Vec4::new(CELL_M, self.dim, self.desat, self.unknown), tint: self.tint().extend(self.edge), mesh: Vec4::ZERO }
     }
 }
 
@@ -101,6 +101,10 @@ pub struct FogParams {
     pub a: Vec4,
     /// Memory tint (rgb), the edge line (w).
     pub tint: Vec4,
+    /// The meshes' own (the voxels take only `a` and `tint`): 1 where the mesh lies on the ground and takes no outline
+    /// in the pixel filter's blocks, the grass and the stones (x; spatial_map_fog.wesl writes it in the colour's
+    /// alpha, post_fx_pixel_units.wesl reads it).
+    pub mesh: Vec4,
 }
 
 /// The state of each fog cell as drawn, and its texture.
@@ -332,6 +336,7 @@ fn paint_map_meshes(
     meshes: Query<(Entity, Ref<MeshMaterial3d<StandardMaterial>>)>,
     parents: Query<&ChildOf>,
     marked: Query<(), Or<(With<super::props_view::PropPart>, With<super::trees_view::TreePart>, With<super::props_view::WirePart>, With<DecorPart>)>>,
+    decor: Query<(), With<DecorPart>>,
 ) {
     let Some(view) = view else { return };
     if view.is_added() {
@@ -352,6 +357,8 @@ fn paint_map_meshes(
                     wait.insert(e); // its material not loaded yet: again next frame
                     continue;
                 };
+                // the grass and the stones lie on the ground: no outline round them in the pixel filter's blocks
+                let look = FogParams { mesh: Vec4::new(f32::from(u8::from(decor.contains(e))), 0.0, 0.0, 0.0), ..look };
                 let h = fogmats.add(FogMat { base: base.clone(), extension: FogExt { fog: view.image.clone(), look } });
                 made.insert(id, h.clone());
                 h

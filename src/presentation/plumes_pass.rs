@@ -43,7 +43,8 @@ pub struct PlumeView {
     pub sun_light: Vec4,
     /// The sky's light, linear (rgb).
     pub hemi_sky: Vec4,
-    /// How many plumes (x).
+    /// How many plumes (x); the pixel filter's block side, pixels, or 0 with it off (y: the march then runs once a block,
+    /// from its middle, so the smoke goes in the same blocks as the units).
     pub count: Vec4,
     /// Three rows a plume (plumes.rs `Plume::rows`).
     pub plumes: [Vec4; 192],

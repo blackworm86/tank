@@ -3187,8 +3187,9 @@ pub fn bullet_flight(c: &CombatCfg, ic: &InfantryCfg, inf: &Infantry, hulls: &[H
 }
 
 /// The direction a coax round leaves its muzzle `from` (pure): to the point on the gun's line (`turret_yaw` from the
-/// turret's ring `pivot`) at `at`'s distance and height, the coax laid on the gun's aim; turned within its cone
-/// (`cone`, radians: the half-width, wider on the move and hot). `rolls` are four uniform draws 0-1 (two each way, a
+/// turret's ring `pivot`) at `at`'s distance and height, the coax laid on the gun's aim; scattered round that point
+/// within its cone (`cone`, radians: the half-width across, wider on the move and hot; [`COAX_RANGE_SCATTER`] of it
+/// along the range). `rolls` are four uniform draws 0-1 (two each way, a
 /// triangle's spread).
 ///
 /// ```
@@ -3206,12 +3207,18 @@ pub fn coax_dir(from: Vec3, pivot: Vec2, at: Vec3, turret_yaw: f32, cone: f32, r
     let d_xz = (at.xz() - pivot).length().max(3.0);
     let line = Vec2::new(turret_yaw.sin(), turret_yaw.cos());
     let aim = Vec3::new(pivot.x + line.x * d_xz, at.y, pivot.y + line.y * d_xz);
-    let d0 = (aim - from).normalize_or_zero();
     let (a, b) = (rolls.0 + rolls.1 - 1.0, rolls.2 + rolls.3 - 1.0);
-    let yaw = d0.x.atan2(d0.z) + a * cone;
-    let pitch = d0.y.clamp(-1.0, 1.0).asin() + b * cone;
-    Vec3::new(yaw.sin() * pitch.cos(), pitch.sin(), yaw.cos() * pitch.cos())
+    // the scatter is a patch round the laid point, not an angle up or down: at a grazing shot a few milliradians of
+    // pitch threw the round metres long or short of the mouse (the director, 2026-12-17: «il punto di impatto è
+    // ancora impreciso»)
+    let spread = cone * (aim - from).length();
+    let side = Vec2::new(line.y, -line.x);
+    let p = aim.xz() + side * a * spread + line * b * spread * COAX_RANGE_SCATTER;
+    (Vec3::new(p.x, aim.y, p.y) - from).normalize_or_zero()
 }
+
+/// The coax's scatter along the range, a share of the one across it.
+pub const COAX_RANGE_SCATTER: f32 = 0.6;
 
 /// Where the coax is laid for the mouse on `at` (the ground or a wall under it, pure): the chest of the nearest raider
 /// alive and out in the open within `coax_snap_m` of it, else `at` itself, so the rounds strike where the mouse is

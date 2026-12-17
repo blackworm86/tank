@@ -22,7 +22,11 @@ use crate::{
     config::GameConfig,
     horde::Fleet,
     presentation::props_view::FireDrum,
-    systems::{fire::Fires, fx::Fx, transport::Transports},
+    systems::{
+        fire::Fires,
+        fx::{BLAST_FIRE_S, Fx, blast_k, blast_life},
+        transport::Transports,
+    },
 };
 
 use super::{
@@ -40,8 +44,6 @@ const FIRE_SMOKE_DARK: f32 = 0.12;
 const FIRE_SMOKE_GREY: f32 = 0.55;
 /// The least a wreck's flames keep of their heat while it smokes.
 const WRECK_EMBERS: f32 = 0.15;
-/// A blast of this radius, metres, has the full fireball (a bigger one more, a smaller one less).
-const BLAST_R_FULL: f32 = 2.2;
 
 /// The most plumes the shader takes (three rows each in `VoxelParams::plumes`).
 pub const MAX_PLUMES: usize = 64;
@@ -142,12 +144,20 @@ fn jet(out: &mut Vec<Plume>, from: Vec3, to: Vec3, t: f32, seed: f32) {
     fire(out, to, 1.6, 1.4, 1.1, 12.0, 0.08, 1.0, Vec2::new(2.0, 1.0), seed + 20.0);
 }
 
-/// An explosion `age` seconds old: a fireball swelling, rising and cooling into black smoke, four puffs bursting out
-/// of it so it is not a sphere, and three of dust rolling out along the ground and settling.
-fn blast(out: &mut Vec<Plume>, at: Vec3, age: f32, seed: f32, k: f32) {
-    let r = (4.5 * (1.0 - (-age * 3.5).exp()) + 0.3) * k;
+/// An explosion `age` seconds old of size `k` (`fx::blast_k`), living `life` seconds: a fireball swelling, rising and
+/// cooling into black smoke, four puffs bursting out of it so it is not a sphere, three of dust rolling out along the
+/// ground and settling; after its fire ([`BLAST_FIRE_S`]) the smoke goes on rising, widening and drifting with the
+/// wind (`wind`, metres a second), thinning to nothing by the end of its life, two of its puffs merged into it.
+fn blast(out: &mut Vec<Plume>, at: Vec3, age: f32, seed: f32, k: f32, life: f32, wind: Vec2) {
+    let late = (age - BLAST_FIRE_S).max(0.0);
+    let fade = smooth_out(late / (life - BLAST_FIRE_S).max(0.1));
+    if fade <= 0.0 {
+        return;
+    }
+    let r = (4.5 * (1.0 - (-age * 3.5).exp()) + 0.3) * k * (1.0 + 0.16 * late);
     let heat = (1.6 - age * 1.3).max(0.0);
-    let mid = at + Vec3::Y * (1.0 + age * 2.5) * k.sqrt();
+    let drift = wind * age * 0.5;
+    let mid = at + Vec3::new(drift.x, (1.0 + age.min(BLAST_FIRE_S) * 2.5 + late * 1.1) * k.sqrt(), drift.y);
     let ball = |base: Vec3, r: f32, heat: f32, albedo: f32, density: f32, seed: f32| Plume {
         base,
         r,
@@ -160,19 +170,80 @@ fn blast(out: &mut Vec<Plume>, at: Vec3, age: f32, seed: f32, k: f32) {
         wind: Vec2::ZERO,
         seed,
     };
-    out.push(ball(mid, r, heat, 0.12, 0.5 + age * 0.3, seed));
-    for i in 0..4 {
+    let dense = (0.5 + age.min(BLAST_FIRE_S) * 0.3) * fade;
+    out.push(ball(mid, r, heat, 0.12, dense, seed));
+    let puffs = if late > 0.0 { 2 } else { 4 };
+    for i in 0..puffs {
         let a = seed * 2.4 + i as f32 * 1.57 + (seed * 7.1 + i as f32).sin() * 0.5;
         let dir = Vec3::new(a.cos(), 0.45 + 0.35 * (seed + i as f32 * 1.3).sin(), a.sin()).normalize();
-        out.push(ball(mid + dir * r * 0.45, r * 0.7, heat * 0.5, 0.12, 0.55 + age * 0.3, seed + 1.0 + i as f32));
+        out.push(ball(mid + dir * r * 0.45, r * 0.7, heat * 0.5, 0.12, dense * 1.1, seed + 1.0 + i as f32));
     }
-    let settle = (1.0 - age / 3.0).max(0.0);
-    for i in 0..3 {
-        let b = seed * 1.7 + i as f32 * 2.09;
-        let reach = r * (0.9 + 0.5 * age.min(1.0));
-        let q = at + Vec3::new(b.cos() * reach, 0.6, b.sin() * reach);
-        out.push(ball(q, (0.8 + 2.5 * (1.0 - (-age * 2.0).exp())) * k, 0.0, 0.55, 0.22 * settle, seed + 10.0 + i as f32));
+    let settle = (1.0 - age / BLAST_FIRE_S).max(0.0);
+    if settle > 0.0 {
+        for i in 0..3 {
+            let b = seed * 1.7 + i as f32 * 2.09;
+            let reach = r * (0.9 + 0.5 * age.min(1.0));
+            let q = at + Vec3::new(b.cos() * reach, 0.6, b.sin() * reach);
+            out.push(ball(q, (0.8 + 2.5 * (1.0 - (-age * 2.0).exp())) * k, 0.0, 0.55, 0.22 * settle, seed + 10.0 + i as f32));
+        }
     }
+}
+
+/// 1 down to 0 as `t` goes 0 to 1, flat at both ends (one minus a smoothstep).
+fn smooth_out(t: f32) -> f32 {
+    let t = t.clamp(0.0, 1.0);
+    1.0 - t * t * (3.0 - 2.0 * t)
+}
+
+/// Smoke left behind when a fire goes out or a wreck stops smoking: its last column, rising, widening, drifting with
+/// the wind and thinning away over `life` seconds, longer the more smoke the fire made ([`wisp_life`]).
+#[derive(Clone, Copy, Debug)]
+struct Wisp {
+    plume: Plume,
+    age: f32,
+    life: f32,
+}
+
+impl Wisp {
+    /// Its column `age` seconds after the fire went out, or `None` once it has thinned away.
+    fn plume(&self, wind: Vec2) -> Option<Plume> {
+        let f = smooth_out(self.age / self.life.max(0.1));
+        if f <= 0.0 {
+            return None;
+        }
+        let a = self.age;
+        let mut p = self.plume;
+        let d = wind * a * 0.6;
+        p.base += Vec3::new(d.x, 1.4 * a, d.y);
+        p.r *= 1.0 + 0.22 * a;
+        p.heat = 0.0;
+        p.density *= f;
+        Some(p)
+    }
+}
+
+/// How long the smoke of a fire that made `amount` of it (its density times its width, summed over the seconds it
+/// burned) lingers once it is out, seconds: a quick blaze a few seconds, a wreck that burned a minute some twenty.
+fn wisp_life(amount: f32) -> f32 {
+    (WISP_MIN_S + WISP_K * amount.max(0.0).sqrt()).min(WISP_MAX_S)
+}
+/// See [`wisp_life`].
+const WISP_MIN_S: f32 = 2.5;
+/// See [`wisp_life`].
+const WISP_K: f32 = 1.6;
+/// See [`wisp_life`].
+const WISP_MAX_S: f32 = 24.0;
+
+/// What a burning thing is, to know it again next frame: a fire's cell, a Horde vehicle's or a transport's place in its
+/// list.
+type FireKey = (u8, i32, i32);
+
+/// The smoke of the fires burning last frame (their tallest column and the smoke they have made), and the wisps of
+/// those that went out.
+#[derive(Default)]
+struct Lingering {
+    last: std::collections::HashMap<FireKey, (Plume, f32)>,
+    wisps: Vec<Wisp>,
 }
 
 /// The lab's plumes for its case at `at` (the ground's height `g` at each place), at time `t`.
@@ -195,7 +266,7 @@ fn lab_plumes(case: &str, at: Vec3, t: f32, g: &dyn Fn(Vec2) -> f32) -> Vec<Plum
         "nessuno" => {}
         "esplosioni" => {
             for (k, (dx, dz)) in [(6.0, 0.0), (-6.0, 7.0), (9.0, -8.0)].into_iter().enumerate() {
-                blast(&mut out, p(dx, dz), (t + k as f32) % 3.0, 50.0 + k as f32, 1.0);
+                blast(&mut out, p(dx, dz), (t + k as f32) % 3.0, 50.0 + k as f32, 1.0, crate::systems::fx::blast_life(2.2), Vec2::ZERO);
             }
         }
         _ => {
@@ -210,7 +281,7 @@ fn lab_plumes(case: &str, at: Vec3, t: f32, g: &dyn Fn(Vec2) -> f32) -> Vec<Plum
             napalm(&mut out, p(15.0, 12.0), 18.0);
             for k in 0..3 {
                 let age = (t + k as f32) % 3.0;
-                blast(&mut out, p(-3.0 + k as f32 * 5.0, -4.0 + k as f32 * 2.0), age, 30.0 + k as f32, 1.0);
+                blast(&mut out, p(-3.0 + k as f32 * 5.0, -4.0 + k as f32 * 2.0), age, 30.0 + k as f32, 1.0, crate::systems::fx::blast_life(2.2), Vec2::ZERO);
             }
             let mut j = Vec::new();
             jet(&mut j, p(-6.0, 2.0) + Vec3::Y * 1.4, p(4.0, 7.0), t, 40.0);
@@ -248,10 +319,21 @@ fn gather(
     drums: Query<&GlobalTransform, With<FireDrum>>,
     rigs: Query<&RtsCamera>,
     mut plumes: ResMut<Plumes>,
+    mut linger: Local<Lingering>,
 ) {
     let look = rigs.single().map_or(Vec2::ZERO, |r| r.focus);
     let wind = Vec2::from(cfg.fx.wind) * WIND_DRIFT_S;
+    let dt = time.delta_secs();
     let mut sources: Vec<Source> = Vec::new();
+    let mut now: std::collections::HashMap<FireKey, (Plume, f32)> = std::collections::HashMap::new();
+    let last = std::mem::take(&mut linger.last);
+    // a fire known by `key` burns this frame: its tallest column is kept, and the smoke it has made grows
+    let mut keep = |key: FireKey, out: &[Plume]| {
+        if let Some(col) = out.iter().filter(|p| !p.ball && p.seg == Vec3::ZERO).max_by(|a, b| a.h.total_cmp(&b.h)) {
+            let made = last.get(&key).map_or(0.0, |l| l.1) + col.density * col.r * dt;
+            now.insert(key, (*col, made));
+        }
+    };
     let mut add = |at: Vec3, plumes: Vec<Plume>| {
         if !plumes.is_empty() {
             sources.push(Source { d2: at.xz().distance_squared(look), plumes });
@@ -278,17 +360,18 @@ fn gather(
                 None => groups.push((key, at * life, life, 1.0, wood)),
             }
         }
-        for (_, sum, w, n, wood) in groups {
+        for (key, sum, w, n, wood) in groups {
             let at = sum / w;
             let s = w.sqrt();
             let mut out = Vec::new();
             let albedo = FIRE_SMOKE_DARK + (FIRE_SMOKE_GREY - FIRE_SMOKE_DARK) * (wood / n);
             fire(&mut out, at - Vec3::Y * 0.2, (0.45 + 0.4 * s).min(2.6), (1.2 + 0.7 * s).min(4.0), w / n, (8.0 + 5.0 * s).min(26.0), albedo, 0.7 + 0.15 * s.min(3.0), wind, seed_at(at));
+            keep((0, key.0, key.1), &out);
             add(at, out);
         }
     }
     // vehicles burning, wrecks smoking: the Horde's and our transports'
-    let mut vehicle = |pos: Vec2, y: f32, hit: &crate::systems::hittable::Hittable, now: f32, wreck_s: f32| {
+    let mut vehicle = |key: FireKey, pos: Vec2, y: f32, hit: &crate::systems::hittable::Hittable, now: f32, wreck_s: f32| {
         let at = Vec3::new(pos.x, y + 1.2, pos.y);
         let heat = if hit.alive() {
             if !hit.comps.burning(now) {
@@ -303,23 +386,24 @@ fn gather(
         };
         let mut out = Vec::new();
         fire(&mut out, at, 1.3, 2.8, heat, 26.0, 0.05, 1.3, wind * 1.5, seed_at(at));
+        keep(key, &out);
         add(at, out);
     };
     if let Some(fl) = fleet.as_deref() {
-        for v in &fl.vehs {
-            vehicle(v.d.pos, v.y, &v.hit, fl.now, fl.wreck_s);
+        for (i, v) in fl.vehs.iter().enumerate() {
+            vehicle((1, i as i32, 0), v.d.pos, v.y, &v.hit, fl.now, fl.wreck_s);
         }
     }
     if let Some(tr) = transports.as_deref() {
-        for v in &tr.list {
-            vehicle(v.d.pos, v.y, &v.hit, tr.now, tr.wreck_s);
+        for (i, v) in tr.list.iter().enumerate() {
+            vehicle((2, i as i32, 0), v.d.pos, v.y, &v.hit, tr.now, tr.wreck_s);
         }
     }
     if let Some(fx) = fx.as_deref() {
         // the bursts: their fireball and smoke, as big as their blast
         for b in &fx.blasts {
             let mut out = Vec::new();
-            blast(&mut out, b.at, fx.t - b.t, seed_at(b.at), (b.r / BLAST_R_FULL).clamp(0.35, 1.6));
+            blast(&mut out, b.at, fx.t - b.t, seed_at(b.at), blast_k(b.r), blast_life(b.r), Vec2::from(cfg.fx.wind));
             add(b.at, out);
         }
         // the flamethrowers' streams
@@ -334,6 +418,24 @@ fn gather(
         let mut out = Vec::new();
         fire(&mut out, q + Vec3::Y * 0.9, 0.35, 1.6, 1.0, 10.0, 0.12, 0.6, wind * 0.5, seed_at(q));
         add(q, out);
+    }
+    // the fires that went out since last frame leave their smoke to thin away; the wisps age
+    let gone: Vec<Wisp> = last
+        .iter()
+        .filter(|(k, _)| !now.contains_key(*k))
+        .map(|(_, &(plume, made))| Wisp { plume, age: 0.0, life: wisp_life(made) })
+        .collect();
+    linger.wisps.extend(gone);
+    linger.last = now;
+    let w = Vec2::from(cfg.fx.wind);
+    linger.wisps.retain_mut(|x| {
+        x.age += dt;
+        x.age < x.life
+    });
+    for x in &linger.wisps {
+        if let Some(p) = x.plume(w) {
+            sources.push(Source { d2: p.base.xz().distance_squared(look), plumes: vec![p] });
+        }
     }
     sources.sort_by(|a, b| a.d2.total_cmp(&b.d2));
     plumes.0.clear();
@@ -373,7 +475,7 @@ fn feed(
     plumes: Res<Plumes>,
     boxes: Query<&MeshMaterial3d<VoxelMaterial>>,
     mut materials: ResMut<Assets<VoxelMaterial>>,
-    mut cams: Query<(Entity, &Camera, &GlobalTransform, Option<&mut PlumeView>), With<RtsCamera>>,
+    mut cams: Query<(Entity, &Camera, &GlobalTransform, Option<&mut PlumeView>, Option<&super::pixel_units::PixelView>), With<RtsCamera>>,
     smoke: Option<Res<SmokeXrayMat>>,
     mut smoke_mats: ResMut<Assets<SmokeXrayMaterial>>,
     mut was: Local<usize>,
@@ -396,7 +498,7 @@ fn feed(
         sm.p.plumes = m.params.plumes;
     }
     // the fullscreen pass's view of them (plumes_pass.rs): drawn over the units too
-    for (e, cam, at, view) in &mut cams {
+    for (e, cam, at, view, pixel) in &mut cams {
         let clip_from_world = cam.clip_from_view() * at.to_matrix().inverse();
         let v = PlumeView {
             world_from_clip: clip_from_world.inverse(),
@@ -404,7 +506,8 @@ fn feed(
             sun: m.params.sun.truncate().extend(0.0),
             sun_light: m.params.sun_light,
             hemi_sky: m.params.hemi_sky,
-            count: Vec4::new(n as f32, 0.0, 0.0, 0.0),
+            // with the pixel filter on, the smoke, the fire and the blasts go in its blocks too (y: the side, pixels)
+            count: Vec4::new(n as f32, pixel.and_then(|v| v.blocks()).unwrap_or(0.0), 0.0, 0.0),
             plumes: m.params.plumes,
         };
         match view {
@@ -587,8 +690,37 @@ mod tests {
     #[test]
     fn a_blast_swells_and_cools() {
         let (mut a, mut b) = (Vec::new(), Vec::new());
-        blast(&mut a, Vec3::ZERO, 0.1, 0.0, 1.0);
-        blast(&mut b, Vec3::ZERO, 1.5, 0.0, 1.0);
+        let life = crate::systems::fx::blast_life(2.2);
+        blast(&mut a, Vec3::ZERO, 0.1, 0.0, 1.0, life, Vec2::ZERO);
+        blast(&mut b, Vec3::ZERO, 1.5, 0.0, 1.0, life, Vec2::ZERO);
         assert!(b[0].r > a[0].r && b[0].heat < a[0].heat);
+    }
+
+    #[test]
+    fn a_blasts_smoke_rises_and_thins_away_instead_of_vanishing() {
+        // Arrange: a full blast's life and its smoke at the fireball's end, half way through its smoke, near its end
+        let life = crate::systems::fx::blast_life(2.2);
+        let at = |age: f32| {
+            let mut v = Vec::new();
+            blast(&mut v, Vec3::ZERO, age, 0.0, 1.0, life, Vec2::new(1.0, 0.0));
+            v
+        };
+        let (fire_end, mid, late) = (at(BLAST_FIRE_S), at((BLAST_FIRE_S + life) / 2.0), at(life - 0.3));
+        // Assert: still there long after the fireball, higher, wider, drifting downwind and thinner; gone at its end
+        assert!(life > 8.0, "a full blast smokes for {life} s");
+        assert!(!mid.is_empty() && mid[0].base.y > fire_end[0].base.y && mid[0].r > fire_end[0].r && mid[0].base.x > fire_end[0].base.x);
+        assert!(mid[0].density < fire_end[0].density && late[0].density < mid[0].density * 0.3, "{} {} {}", fire_end[0].density, mid[0].density, late[0].density);
+        assert!(at(life + 0.1).is_empty());
+    }
+
+    #[test]
+    fn a_fire_gone_out_leaves_its_smoke_longer_the_more_it_made() {
+        let col = Plume { base: Vec3::ZERO, r: 1.0, h: 10.0, ball: false, seg: Vec3::ZERO, heat: 0.5, albedo: 0.1, density: 1.0, wind: Vec2::ZERO, seed: 0.0 };
+        assert!(wisp_life(1.0) < 5.0 && wisp_life(100.0) > 15.0 && wisp_life(1.0e6) <= WISP_MAX_S);
+        let w = Wisp { plume: col, age: 0.0, life: wisp_life(40.0) };
+        let later = Wisp { age: w.life * 0.6, ..w };
+        let (p0, p1) = (w.plume(Vec2::X).expect("smoking"), later.plume(Vec2::X).expect("thinning"));
+        assert!(p1.density < p0.density && p1.base.y > p0.base.y && p1.r > p0.r && p1.heat == 0.0);
+        assert!(Wisp { age: w.life, ..w }.plume(Vec2::X).is_none());
     }
 }

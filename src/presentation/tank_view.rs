@@ -446,11 +446,22 @@ pub fn pose_tank_model(
     }
 }
 
-/// Marks a shell's drawn ball.
+/// Marks a shell's drawn body.
 #[derive(Component)]
 pub struct ShellModel;
 
-/// Shells get a glowing ball and follow their flight.
+/// A shell's body as long as this many seconds of its flight (a streak the eye can follow), within
+/// [`SHELL_LEN_M`].
+const SHELL_STREAK_S: f32 = 0.012;
+/// A shell's body's shortest and longest, metres.
+const SHELL_LEN_M: (f32, f32) = (0.7, 9.0);
+/// How much brighter than white a shell burns (it blooms).
+const SHELL_HDR: f32 = 3.0;
+
+/// Shells get a solid glowing body, a polygon drawn with the units (it lets a trace of light through, pixel_units.rs),
+/// so the pixel filter draws it in blocks as it does them (the director, 2026-12-17: «i proiettili dell'arma
+/// principale devono essere gestiti come poligoni»): a capsule along its flight, its head on the shell, stretched to
+/// the way it flies in [`SHELL_STREAK_S`]. One mesh and one material for all of them.
 pub fn show_shells(
     mut commands: Commands,
     cfg: Res<GameConfig>,
@@ -458,20 +469,40 @@ pub fn show_shells(
     mut materials: ResMut<Assets<StandardMaterial>>,
     added: Query<Entity, (Added<Shell>, Without<ShellModel>)>,
     mut shells: Query<(&Shell, &mut Transform), With<ShellModel>>,
+    mut look: Local<Option<(Handle<Mesh>, Handle<StandardMaterial>)>>,
 ) {
     let m = &cfg.tank_model;
+    let r = m.shell_radius_m;
+    let (mesh, mat) = look
+        .get_or_insert_with(|| {
+            let glow = rgb(m.shell_color).to_linear() * SHELL_HDR;
+            let mat = StandardMaterial {
+                base_color: Color::LinearRgba(glow.with_alpha(1.0)),
+                unlit: true,
+                fog_enabled: false,
+                specular_transmission: super::pixel_units::PIXEL_TRANSMISSION,
+                ..default()
+            };
+            (meshes.add(Capsule3d::new(r, 1.0)), materials.add(mat))
+        })
+        .clone();
     for e in &added {
-        let glow = rgb(m.shell_color).to_linear();
         commands.entity(e).insert((
             ShellModel,
-            Mesh3d(meshes.add(Sphere::new(m.shell_radius_m))),
-            MeshMaterial3d(materials.add(StandardMaterial { base_color: rgb(m.shell_color), emissive: glow * 4.0, unlit: true, ..default() })),
+            Mesh3d(mesh.clone()),
+            MeshMaterial3d(mat.clone()),
             Transform::default(),
             Visibility::default(),
+            bevy::light::NotShadowCaster,
         ));
     }
     for (s, mut t) in &mut shells {
-        t.translation = s.pos;
+        let speed = s.vel.length();
+        let dir = if speed > 1e-3 { s.vel / speed } else { Vec3::Y };
+        let len = (speed * SHELL_STREAK_S).clamp(SHELL_LEN_M.0, SHELL_LEN_M.1);
+        t.translation = s.pos - dir * (len * 0.5 - r);
+        t.rotation = Quat::from_rotation_arc(Vec3::Y, dir);
+        t.scale = Vec3::new(1.0, len / (1.0 + 2.0 * r), 1.0);
     }
 }
 
