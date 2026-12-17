@@ -8,8 +8,9 @@
 //!
 //! A level sets the sun's shadows (`ui.quality_shadow_px`, 0 off; never on when `[render] mesh_shadows` is off), the
 //! bloom (`ui.quality_bloom`, off: intensity 0), the SMAA (`ui.quality_smaa`) and the render scale
-//! (`ui.quality_scale`, the JS's `ratio`): under 1 the 3D camera draws into an image that share of the window's side,
-//! and a camera of its own lays it over the whole window, where the HUD is drawn at full size. The image's scale
+//! (`ui.quality_scale`, the JS's `ratio`): the 3D camera draws into an image that share of the window's side (the
+//! window's own size at 1), and a camera of its own lays it over the whole window, where the HUD is drawn at full size
+//! and never through the 3D camera's SMAA, which blurred its pixels in a small window (the director, 2026-12-17). The image's scale
 //! factor is the window's times the share, so the 3D camera's logical size stays the window's and every
 //! cursor-to-world mapping (`viewport_to_world`) keeps working unchanged.
 
@@ -355,9 +356,9 @@ pub fn whole_ratio(share: f32) -> bool {
     (r - r.round()).abs() < 1e-3
 }
 
-/// Puts the level's render scale and SMAA on the 3D camera: under 1 it draws into an image of that share and the
-/// cover camera shows it over the window; at 1 it draws to the window again. Redone when the share or the window's
-/// size changes.
+/// Puts the level's render scale and SMAA on the 3D camera: it draws into an image of that share (at 1 the window's
+/// size, read nearest: the same pixels) and the cover camera shows it over the window, the HUD on that camera. Redone
+/// when the share or the window's size changes.
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
 fn world_scale(
     mut commands: Commands,
@@ -395,22 +396,11 @@ fn world_scale(
         return;
     }
     // a camera made since (a new map's) draws to the window: redo it
-    let fresh = cams.iter().any(|(_, t, _)| (share < 0.999) != matches!(*t, bevy::camera::RenderTarget::Image(_)));
+    let fresh = cams.iter().any(|(_, t, _)| !matches!(*t, bevy::camera::RenderTarget::Image(_)));
     if ws.applied == Some((share, size)) && !fresh {
         return;
     }
     ws.applied = Some((share, size));
-    if share >= 0.999 {
-        for (_, mut t, _) in &mut cams {
-            *t = bevy::camera::RenderTarget::Window(bevy::window::WindowRef::Primary);
-        }
-        if let Some((cam, sprite)) = ws.cover.take() {
-            commands.entity(cam).despawn();
-            commands.entity(sprite).despawn();
-        }
-        ws.image = None;
-        return;
-    }
     let mut img = Image::new_target_texture(size.x, size.y, bevy::render::render_resource::TextureFormat::Rgba8UnormSrgb, None);
     img.sampler = if whole_ratio(share) { bevy::image::ImageSampler::nearest() } else { bevy::image::ImageSampler::linear() };
     let handle = images.add(img);

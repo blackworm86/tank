@@ -123,7 +123,8 @@ pub fn read_controls(
     keys: Res<ButtonInput<KeyCode>>,
     buttons: Res<ButtonInput<MouseButton>>,
     windows: Query<&Window, With<PrimaryWindow>>,
-    cams: Query<(&Camera, &GlobalTransform)>,
+    // the 3D camera only: the cover camera that lays the world over the window (quality.rs) is a camera too
+    cams: Query<(&Camera, &GlobalTransform), With<Camera3d>>,
     map: Res<VoxelMap>,
     vt: Res<Time<Virtual>>,
     mut c: ResMut<PlayerControls>,
