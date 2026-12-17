@@ -14,13 +14,51 @@
 
 use bevy::{prelude::*, text::FontSize, ui::Overflow};
 
-/// The JS canvas' logical height (index.html `H`); the width follows the window.
+/// The director's canvas: 1280 x 720 logical pixels (index.html `H`; interface v01). The window shows at least that
+/// much: the canvas grows wider in a wide window, taller in a narrow one ([`canvas_scale`]).
 pub const LOGICAL_H: f32 = 720.0;
+/// See [`LOGICAL_H`].
+pub const LOGICAL_W: f32 = 1280.0;
 
-/// A point in logical window pixels (the cursor's) in the canvas' logical pixels, for a window `win_h` high: the unit
-/// of every rectangle the HUD draws and keeps.
-pub fn to_logical(win_h: f32, at: Vec2) -> Vec2 {
-    at / (win_h / LOGICAL_H).max(0.1)
+/// Window pixels per logical pixel for a window `win_w` by `win_h`: the drawing whole on screen, 1280 x 720 at least
+/// (the director, 2026-12-17: the interface's four blocks keep to the screen's edges at any shape of window).
+///
+/// ```
+/// use rustline::presentation::paint::canvas_scale;
+/// assert_eq!(canvas_scale(1920.0, 1080.0), 1.5);
+/// assert_eq!(canvas_scale(1920.0, 1200.0), 1.5); // 16:10: 1280 x 800
+/// assert_eq!(canvas_scale(2560.0, 1080.0), 1.5); // 21:9: 1706 x 720
+/// ```
+pub fn canvas_scale(win_w: f32, win_h: f32) -> f32 {
+    (win_w / LOGICAL_W).min(win_h / LOGICAL_H).max(0.1)
+}
+
+/// A point in logical window pixels (the cursor's) in the canvas' logical pixels, for a window `win_w` by `win_h`: the
+/// unit of every rectangle the HUD draws and keeps.
+pub fn to_logical(win_w: f32, win_h: f32, at: Vec2) -> Vec2 {
+    at / canvas_scale(win_w, win_h)
+}
+
+/// The interface's blocks (the director, 2026-12-17), each drawn at its place on the 1280 x 720 drawing and kept to
+/// the screen's edges as the window's shape changes: the tank's top left, the view's (the view's buttons, the minimap,
+/// the settings) top right, the radio halfway between them (the bands at its sides take what width there is to
+/// spare), the squads' and orders' bottom left; the big map in the middle. [`Zone::Screen`] is the screen itself (what
+/// stands over the world, the menus at the mouse).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Zone {
+    /// See [`Zone`].
+    #[default]
+    Screen,
+    /// See [`Zone`].
+    Tank,
+    /// See [`Zone`].
+    Radio,
+    /// See [`Zone`].
+    View,
+    /// See [`Zone`].
+    Squads,
+    /// See [`Zone`].
+    Middle,
 }
 
 /// The fonts, loaded at start.
@@ -185,16 +223,24 @@ pub struct Paint {
     pub linger_s: f32,
     rests: Vec<(u64, f32)>,
     rests_seen: Vec<u64>,
+    /// The block being drawn ([`Paint::zone`]) and its offset from the drawing to the screen.
+    zone: Zone,
+    off: Vec2,
+    /// The mouse on the screen ([`Paint::mouse`] is it in the block being drawn).
+    mouse_raw: Vec2,
 }
 
 impl Paint {
     /// Starts a frame: the window's size in logical window pixels, the cursor there, and whether the left button went
     /// down this frame. The shapes of the frame before are dropped.
     pub fn begin(&mut self, win_w: f32, win_h: f32, cursor: Option<Vec2>, click: bool) {
-        self.scale = (win_h / LOGICAL_H).max(0.1);
+        self.scale = canvas_scale(win_w, win_h);
         self.w = win_w / self.scale;
-        self.h = LOGICAL_H;
-        self.mouse = cursor.map_or(Vec2::splat(-1e6), |c| to_logical(win_h, c));
+        self.h = win_h / self.scale;
+        self.mouse_raw = cursor.map_or(Vec2::splat(-1e6), |c| to_logical(win_w, win_h, c));
+        self.zone = Zone::Screen;
+        self.off = Vec2::ZERO;
+        self.mouse = self.mouse_raw;
         self.click = click;
         self.modal = false;
         self.solid_was = std::mem::take(&mut self.solid);
@@ -232,7 +278,8 @@ impl Paint {
 
     /// From here on the shapes are clipped to the box (the canvas' `save(); rect(); clip()`), until [`Paint::unclip`].
     pub fn clip(&mut self, x: f32, y: f32, w: f32, h: f32) {
-        self.layers.push(Layer { clip: Some(Rect::new(x, y, x + w, y + h)), shapes: Vec::new() });
+        let r = self.zoned(Rect::new(x, y, x + w, y + h));
+        self.layers.push(Layer { clip: Some(r), shapes: Vec::new() });
         self.cur = self.layers.len() - 1;
     }
 
@@ -242,8 +289,64 @@ impl Paint {
         self.cur = self.layers.len() - 1;
     }
 
-    fn push(&mut self, s: Shape) {
+    fn push(&mut self, mut s: Shape) {
+        if self.off != Vec2::ZERO {
+            let (Shape::Rect { x, y, .. } | Shape::Text { x, y, .. } | Shape::Image { x, y, .. }) = &mut s;
+            *x += self.off.x;
+            *y += self.off.y;
+        }
         self.layers[self.cur].shapes.push(s);
+    }
+
+    /// Where block `z`'s drawing lies on the screen: its offset from the drawing's place, the spare width and height
+    /// of the canvas (over 1280 x 720) given to the edges it keeps to.
+    ///
+    /// ```
+    /// use bevy::math::Vec2;
+    /// use rustline::presentation::paint::{Paint, Zone};
+    /// let mut p = Paint::default();
+    /// p.begin(2560.0, 1080.0, None, false); // 21:9, the canvas 1706.7 wide
+    /// assert_eq!(p.zone_off(Zone::Tank), Vec2::ZERO);
+    /// assert!((p.zone_off(Zone::View).x - 426.67).abs() < 0.01);
+    /// assert!((p.zone_off(Zone::Radio).x - 213.33).abs() < 0.01);
+    /// p.begin(1920.0, 1200.0, None, false); // 16:10, the canvas 800 high
+    /// assert_eq!(p.zone_off(Zone::Squads), Vec2::new(0.0, 80.0));
+    /// assert_eq!(p.zone_off(Zone::View), Vec2::ZERO);
+    /// ```
+    pub fn zone_off(&self, z: Zone) -> Vec2 {
+        let (ex, ey) = ((self.w - LOGICAL_W).max(0.0), (self.h - LOGICAL_H).max(0.0));
+        match z {
+            Zone::Screen | Zone::Tank => Vec2::ZERO,
+            Zone::Radio => Vec2::new(ex / 2.0, 0.0),
+            Zone::View => Vec2::new(ex, 0.0),
+            Zone::Squads => Vec2::new(0.0, ey),
+            Zone::Middle => Vec2::new(ex / 2.0, ey / 2.0),
+        }
+    }
+
+    /// From here on the shapes are drawn, and the mouse read, in block `z` ([`Zone`]): at the drawing's own
+    /// coordinates, moved onto the screen by the block's offset. A system that draws in a block goes back to
+    /// [`Zone::Screen`] before it ends.
+    pub fn zone(&mut self, z: Zone) {
+        self.zone = z;
+        self.off = self.zone_off(z);
+        self.mouse = self.mouse_raw - self.off;
+    }
+
+    /// The block being drawn.
+    pub fn current_zone(&self) -> Zone {
+        self.zone
+    }
+
+    /// A box of the block being drawn, on the screen (for the boxes kept past the frame: the cards, the buttons other
+    /// systems test).
+    pub fn zoned(&self, r: Rect) -> Rect {
+        Rect::from_corners(r.min + self.off, r.max + self.off)
+    }
+
+    /// The mouse on the screen, whatever block is being drawn.
+    pub fn mouse_screen(&self) -> Vec2 {
+        self.mouse_raw
     }
 
     /// A filled box (`fillRect`).
@@ -514,12 +617,13 @@ impl Paint {
 
     /// A box of the interface: a click there is the interface's, not the world's (it fires nothing).
     pub fn solid(&mut self, x: f32, y: f32, w: f32, h: f32) {
-        self.solid.push(Rect::new(x, y, x + w, y + h));
+        let r = self.zoned(Rect::new(x, y, x + w, y + h));
+        self.solid.push(r);
     }
 
     /// The mouse is over the interface (the boxes of the frame before).
     pub fn over_ui(&self) -> bool {
-        self.solid_was.iter().chain(self.cards.iter()).any(|r| r.contains(self.mouse))
+        self.solid_was.iter().chain(self.cards.iter()).any(|r| r.contains(self.mouse_raw))
     }
 
     /// The mouse is over a command of the interface (the frame before): the pointer turns white.
@@ -532,12 +636,13 @@ impl Paint {
         self.solid(x, y, w, h);
         let t = tip.into();
         if let Some(k) = Self::key_of(&t) {
-            self.keyed.push((Rect::new(x, y, x + w, y + h), k));
+            let r = self.zoned(Rect::new(x, y, x + w, y + h));
+            self.keyed.push((r, k));
         }
         if self.hover(x, y, w, h) {
             self.hot = true;
             if !t.is_empty() {
-                self.tip = Some((t, Rect::new(x, y, x + w, y + h)));
+                self.tip = Some((t, self.zoned(Rect::new(x, y, x + w, y + h))));
             }
         }
     }
@@ -1135,13 +1240,31 @@ mod tests {
     }
 
     #[test]
-    fn the_canvas_is_720_high_and_as_wide_as_the_window_allows() {
+    fn the_canvas_is_1280_by_720_at_least_and_grows_with_the_window() {
         let mut p = Paint::default();
         p.begin(1920.0, 1080.0, Some(Vec2::new(150.0, 30.0)), true);
         assert_eq!((p.w, p.h, p.scale), (1280.0, 720.0, 1.5));
         assert_eq!(p.mouse, Vec2::new(100.0, 20.0));
         p.begin(2560.0, 1080.0, None, false);
         assert!((p.w - 1706.67).abs() < 0.01);
+        p.begin(1024.0, 768.0, None, false); // 4:3: 1280 x 960
+        assert_eq!((p.w, p.h), (1280.0, 960.0));
+    }
+
+    #[test]
+    fn a_block_moves_its_shapes_its_boxes_and_its_mouse_together() {
+        let mut p = Paint::default();
+        // 16:10, the canvas 1280 x 800: the squads' block 80 lower; the mouse on its button as drawn, 80 lower
+        p.begin(1280.0, 800.0, Some(Vec2::new(60.0, 680.0)), true);
+        p.zone(Zone::Squads);
+        assert!(p.hover(50.0, 590.0, 20.0, 20.0), "the drawing's box, read in the block");
+        p.solid(50.0, 590.0, 20.0, 20.0);
+        p.fill_rect(50.0, 590.0, 20.0, 20.0, Color::WHITE);
+        p.zone(Zone::Screen);
+        assert!(!p.hover(50.0, 590.0, 20.0, 20.0), "on the screen the box is 80 lower");
+        assert!(p.hover(50.0, 670.0, 20.0, 20.0));
+        p.begin(1280.0, 800.0, Some(Vec2::new(60.0, 680.0)), false);
+        assert!(p.over_ui(), "the solid box was kept where it shows");
     }
 
     #[test]

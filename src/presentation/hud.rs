@@ -16,7 +16,7 @@ use serde::Deserialize;
 use super::{
     camera::RtsCamera,
     interface::{Floats, RadioLog, Screen, UiState, seen_men, to_screen},
-    paint::{Align, Paint, alpha, hc, hex, rgba},
+    paint::{Align, Paint, Zone, alpha, hc, hex, rgba},
 };
 use crate::{
     config::GameConfig,
@@ -965,6 +965,8 @@ pub fn draw_panels(
     let st = lo.stats(&base, &cat);
     let cmd = command_mode(&vt, *screen, mission.as_deref());
     let p = &mut *paint;
+    // the tank's block, top left (the director's four blocks, 2026-12-17: paint.rs `Zone`)
+    p.zone(Zone::Tank);
     // The tank's rows (the director's drawing, Interface.aseprite; the numbers in config/interfaccia.json): the
     // integrity, the scrap (it opens the tank's screen) and the options; the reload and up to four rounds; the pace and
     // the formation; the systems, if any.
@@ -998,6 +1000,8 @@ pub fn draw_panels(
         p.click = false;
         ui.want_tank = true;
     }
+    // the view's block, top right: the settings, the cones, the view's turns
+    p.zone(Zone::View);
     p.piece("SETTINGS_BUTTON", Color::WHITE);
     let [bx, by, bw, bh] = ws.menu;
     p.solid(bx, by, bw, bh);
@@ -1017,6 +1021,7 @@ pub fn draw_panels(
             ui.turn += turn;
         }
     }
+    p.zone(Zone::Tank);
     // the reload: a bar filling in the white frame, the coax's heat a thin line at its foot
     let reload = cfg.gun.reload_s;
     let rk = if gun.reload > 0.0 { 1.0 - gun.reload / reload } else { 1.0 };
@@ -1106,6 +1111,7 @@ pub fn draw_panels(
         }
     }
     let _ = (cmd, &enc, &t);
+    p.zone(Zone::Screen);
     Ok(())
 }
 
@@ -1325,6 +1331,9 @@ pub fn draw_cards_and_log(
     }
     let p = &mut *paint;
     let (w, h) = (p.w, p.h);
+    // the squads' and orders' block, bottom left (paint.rs `Zone`); the formation's button in the tank's, the radio in
+    // its own
+    p.zone(Zone::Squads);
     let tank = tanks.single().ok();
     // a soldier's line under the mouse (js `drawXpTip`) and a Job taken on the choice (js `jobPickInput`)
     let mut take: Option<(usize, usize, String)> = None;
@@ -1351,13 +1360,15 @@ pub fn draw_cards_and_log(
             f.button = None;
         }
         if let Some(f) = form.as_mut().filter(|_| !inf.ours().is_empty()) {
+            p.zone(Zone::Tank);
             let cur = FORM_ORDER.iter().position(|x| *x == f.form).unwrap_or(0);
             let tip = format!("Formazione delle squadre che seguono il carro: {} (G)", f.name(cfg.infantry.form.posts > 0));
             if let Some(k) = super::v03::state_button(p, "FORM", FORM_ORDER.len(), cur, 0.0, 0.0, Color::WHITE, &tip) {
                 f.form = FORM_ORDER[k];
                 f.changed = true;
             }
-            f.button = super::v03::box_of("FORM_0").map(|[x, y, w, h]| Rect::new(x, y, x + w, y + h));
+            f.button = super::v03::box_of("FORM_0").map(|[x, y, w, h]| p.zoned(Rect::new(x, y, x + w, y + h)));
+            p.zone(Zone::Squads);
         }
         // the block for everyone
         if super::v03::button(p, "PAUSE_BTN", 0.0, 0.0, Color::WHITE, "Pausa tattica: ordini a gioco fermo (Spazio)") {
@@ -1727,6 +1738,7 @@ pub fn draw_cards_and_log(
     // a line older than 8 s fades.
     // Closed, it fades to its tab alone radio_hide_s after the last message (so the empty box does not hide the
     // field); under the drawing's half-black inside a second half-black, the lines readable over any ground.
+    p.zone(Zone::Radio);
     let rv = &super::v01::layout().slots.radio;
     let open = ui.radio_open;
     let now = real.elapsed_secs();
@@ -1771,6 +1783,7 @@ pub fn draw_cards_and_log(
         }
         p.ink_text(line, x, top, alpha(lay.pal.text, a), Align::Left);
     }
+    p.zone(Zone::Screen);
     // The end screen (drawEnd): the fight's numbers, R or Enter starts again.
     if let (Some(m), Some(b)) = (&mission, &battle) {
         if m.outcome != Outcome::Playing {
