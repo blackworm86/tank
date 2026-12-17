@@ -1019,11 +1019,13 @@ pub fn size_figures(cfg: Res<GameConfig>, mut fig: ResMut<BigFigures>, mut roots
     }
 }
 
-/// The settings on the pause screen (Esc; interface v03, design/interfaccia-v01.md section 6): the sound on or off and
+/// The settings on the pause screen (Esc; interface v03, design/interfaccia-v01.md section 6): the sound on or off,
 /// the men's size, "Nessuno zoom" or "Unità grandi" (the director, 2026-12-17; it was the JS's "Figure con lo zoom",
-/// hud.js iteration 188), each a click to change it, said on the radio line. Both left the field's panels for here, as
-/// the director chose.
+/// hud.js iteration 188), and the graphics quality (quality.rs: automatic, or a level fixed for this GPU), each a click
+/// to change it, said on the radio line. The first two left the field's panels for here, as the director chose.
+#[allow(clippy::too_many_arguments)]
 pub fn draw_settings(
+    mut quality: ResMut<super::quality::Quality>,
     cfg: Res<GameConfig>,
     screen: Res<Screen>,
     mut fig: ResMut<BigFigures>,
@@ -1062,6 +1064,13 @@ pub fn draw_settings(
         let said = if big { "Fanteria: nessuno zoom." } else { "Fanteria: unità grandi." };
         if let Some(b) = battle.as_deref_mut() {
             b.say("Grafica", said);
+        }
+    }
+    y += bh + 8.0;
+    if quality.rules.is_some() && line(p, y, format!("Grafica: {} ›", quality.label()), false) {
+        quality.cycle();
+        if let Some(b) = battle.as_deref_mut() {
+            b.say("Grafica", &format!("qualità {}.", quality.label()));
         }
     }
 }
