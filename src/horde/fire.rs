@@ -522,6 +522,7 @@ pub fn fly_rounds(
             // the cage on our tank stops part of a rocket (`mod_cage`; active.rs)
             let lost = if on_tank && r.kind == WKind::Rocket { lost * (1.0 - own.as_deref().map_or(0.0, |o| o.cage)) } else { lost };
             b.tank_hp = (b.tank_hp - lost).max(0.0);
+            b.hit_tank_from(r.origin.xz(), lost);
             // a direct hit may break a part or hurt the crew for a while (own_damage.rs)
             if on_tank
                 && !fire

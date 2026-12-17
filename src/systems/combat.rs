@@ -612,6 +612,9 @@ pub struct Battle {
     pub tank_hp: f32,
     /// See `tank_hp`.
     pub tank_max: f32,
+    /// Where the last round that hurt the tank came from, and the fight's second it struck (the interface's wedge on the
+    /// screen's edge toward the shooter; the director, 2026-12-17).
+    pub tank_hit_from: Option<(Vec2, f32)>,
     /// The raider bands.
     pub bands: Vec<Band>,
     /// The sandbox's still enemies (src/systems/sandbox.rs): the raiders neither think nor fire, and they still take
@@ -918,11 +921,19 @@ fn line_clear(nav: &NavGrid, a: Vec3, b: Vec3, own_bush: bool) -> bool {
 }
 
 impl Battle {
+    /// A round from `from` took `lost` from the tank: kept as [`Battle::tank_hit_from`] when it took anything.
+    pub fn hit_tank_from(&mut self, from: Vec2, lost: f32) {
+        if lost > 0.0 {
+            self.tank_hit_from = Some((from, self.t));
+        }
+    }
+
     /// A fight with the tank whole, no bands yet, its dice seeded with `seed`.
     pub fn new(c: &CombatCfg, seed: u64) -> Self {
         Self {
             tank_hp: c.tank_hp,
             tank_max: c.tank_hp,
+            tank_hit_from: None,
             bands: Vec::new(),
             raiders_still: false,
             radio_level: 0,
@@ -2962,6 +2973,7 @@ impl Battle {
                     let ar = armour::ArmRules { graze: c.arm_graze, ..Default::default() };
                     let k = own_take(c, &ar, tank.pos, tank.heading, round.from.xz(), armour::DType::Bullet, c.pen_bullet);
                     self.tank_hp = (self.tank_hp - round.damage * k).max(0.0);
+                    self.hit_tank_from(round.from.xz(), round.damage * k);
                 }
             }
             Target::Man(s, i) => {

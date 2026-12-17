@@ -11,7 +11,7 @@ capo (`tooltip.w`, `config/interfaccia.json`). Tra parentesi il tasto. Le parole
 | Barra della salute del carro | Salute del carro: `<punti>` su `<massimo>` |
 | Officina (ingranaggio e rottami) | Officina: rottami, riparazioni e modifiche del carro (K) |
 | Chiave inglese | Menu del gioco: impostazioni, salva ed esci (Esc) |
-| Coni visivi | Mostra i coni visivi (T) · Nascondi i coni visivi (T) |
+| Coni visivi | Tutti i coni visivi (T) · Solo i coni di chi ci nota (T) |
 | Ruota a sinistra | Ruota la vista in senso antiorario (Q) |
 | Ruota a destra | Ruota la vista in senso orario (E) |
 | Barra di caricamento | Cannone carico · Cannone in ricarica |

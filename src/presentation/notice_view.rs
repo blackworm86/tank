@@ -5,8 +5,9 @@
 //!   100 it turns red and a sound plays once.
 //! - **From where**: an arc of `notice_arc_deg` round it, toward the man noticing it, whether he is seen or not.
 //! - **Who**: a thin line to that man, and his cone coloured, only when he is seen ([`mark`]).
-//! - **The raiders' cones**: the cone of every raider we see, full within `cone_full_k` times his sight of the nearest
-//!   of ours and faint farther out. They show while [`ShowCones`] is on: key **L** or the button by the options.
+//! - **The raiders' cones**: the cone of the seen raider noticing one of ours, always; every seen raider's cone while
+//!   [`ShowCones`] is on (key **T** or the cones' button), full within `cone_full_k` times his sight of the nearest of
+//!   ours and faint farther out.
 //! - **Last known places**: a raider lost from sight leaves a grey ghost where he was last seen, fading over `ghost_s`
 //!   ([`Ghosts`]). It shows on the minimap too.
 //! - **Noises**: an unseen raider's shot within our men's hearing leaves a "?" with its error circle for `heard_s`
@@ -37,14 +38,15 @@ use crate::{
     world::VoxelMap,
 };
 
-/// The raiders' cones are drawn (key L, the button by the options); on at the start.
-#[derive(Resource, Clone, Copy, Debug, PartialEq, Eq)]
+/// Every seen raider's cone is drawn (key T, the cones' button); off at the start, when only the cones of the raiders
+/// noticing one of ours show ([`man_cone`], the director's choice of 17 December 2026: fewer signs in a fight).
+#[derive(Resource, Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct ShowCones(pub bool);
 
-impl Default for ShowCones {
-    fn default() -> Self {
-        Self(true)
-    }
+/// Whether a seen raider's cone is drawn: his band is seen, F3 is not drawing its own, and either every cone is on
+/// (`show_all`) or he is the man noticing one of ours (`noticing`).
+pub fn man_cone(band_seen: bool, show_all: bool, noticing: bool, debug: bool) -> bool {
+    band_seen && !debug && (show_all || noticing)
 }
 
 /// The most any band notices one of ours: its counter, the band, and the man looking (`None`: one of its crews).
@@ -315,12 +317,14 @@ pub fn draw_notice(
     mut sfx: MessageWriter<Sfx>,
     mut spotted: Local<HashMap<Option<usize>, bool>>,
     (mut gizmos, mut paint): (Gizmos, ResMut<crate::presentation::paint::Paint>),
+    (vt, screen, mission): (Res<Time<Virtual>>, Res<crate::presentation::interface::Screen>, Option<Res<crate::systems::mission::Mission>>),
 ) {
     let (Some(b), Some(inf)) = (battle, inf) else { return };
     let Ok((camera, cam)) = cams.single() else { return };
     let (right, up) = (cam.right().as_vec3(), cam.up().as_vec3());
     let (v, ai, pal) = (&cfg.ai_view, &cfg.ai, &lay.pal);
     let flat = Quat::from_rotation_x(std::f32::consts::FRAC_PI_2);
+    let cmd = crate::presentation::hud::command_mode(&vt, *screen, mission.as_deref());
     let ground = |p: Vec2| crate::systems::infantry::ground_y(&map, p) + 0.12;
     // our squads and the tank: where each stands, where its eye goes
     let mut over: Vec<(TargetId, Vec2, Vec3)> = Vec::new();
@@ -355,10 +359,20 @@ pub fn draw_notice(
         }
         // the eye: the director's drawing (Eye_Detection, five 32 px frames, shut to wide open), its drawn foot on the
         // point over the head so it clears the role icons under it; it opens a step every 25 %, and turns red at 100
-        if let Some(sp) = crate::presentation::interface::to_screen(camera, cam, at, paint.scale) {
-            let f = eye_frame(m) as f32 * 32.0;
-            let tint = if full { pal.spotted } else { Color::WHITE };
-            paint.v01_sprite("Eye_Detection", Some(Rect::new(f, 0.0, f + 32.0, 32.0)), sp.x - 16.0, sp.y - EYE_FOOT_PX, 32.0, 32.0, tint);
+        // over a squad it stands beside the squad's sign, right of its suppression bar, so the two never overlap
+        let f = eye_frame(m) as f32 * 32.0;
+        let tint = if full { pal.spotted } else { Color::WHITE };
+        let cell = match t {
+            TargetId::Squad(s) => inf.squads.get(s).and_then(crate::presentation::hud::sign_anchor).and_then(|a| crate::presentation::interface::to_screen(camera, cam, a, paint.scale)).map(|p| {
+                let sg = &lay.l.sign;
+                let lifted = cmd || inf.selected == Some(s);
+                let r = crate::presentation::hud::sign_box(p, sg, lifted);
+                Vec2::new(r.max.x + sg.gap + sg.step + 3.0, r.center().y - 16.0)
+            }),
+            TargetId::Tank => crate::presentation::interface::to_screen(camera, cam, at, paint.scale).map(|sp| Vec2::new(sp.x - 16.0, sp.y - EYE_FOOT_PX)),
+        };
+        if let Some(c) = cell {
+            paint.v01_sprite("Eye_Detection", Some(Rect::new(f, 0.0, f + 32.0, 32.0)), c.x, c.y, 32.0, 32.0, tint);
         }
         // the arc toward the watcher, on the ground round the squad
         if let Some(g) = mk.arc {
@@ -384,13 +398,13 @@ pub fn draw_notice(
     // the cones of the raiders seen (F3 draws all of them its own way)
     let ours: Vec<Vec2> = over.iter().map(|o| o.1).collect();
     for (k, band) in b.bands.iter().enumerate() {
-        let d = band_draw(band_seen(&b, &inf, &seen, k), show.0, debug.0);
-        if !d.cones {
+        let shown = band_seen(&b, &inf, &seen, k);
+        if !man_cone(shown, true, false, debug.0) {
             continue;
         }
         let Some(q) = inf.squads.get(band.squad) else { continue };
         let n = q.soldiers.len().max(1);
-        for (i, m) in q.soldiers.iter().enumerate().filter(|(i, m)| m.alive() && seen.sees(band.squad, *i)) {
+        for (i, m) in q.soldiers.iter().enumerate().filter(|(i, m)| m.alive() && seen.sees(band.squad, *i) && man_cone(shown, show.0, watched.contains(&(band.squad, *i)), debug.0)) {
             let look = look_of(band.state, band.post, m.moving());
             let g = gaze(ai, look, m.heading, band.contact.map(|c| c.at - m.pos), b.t, i as f32 / n as f32);
             let w = fov(ai, look);

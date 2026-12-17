@@ -11,7 +11,7 @@ use rustline::{
     config::GameConfig,
     presentation::{
         interface::{SeenMen, UiState},
-        notice_view::{Ghosts, Heard, RadioMark, ShowCones, band_draw, band_seen, mark, noticed, radio_marks, toggle_cones},
+        notice_view::{Ghosts, Heard, RadioMark, ShowCones, band_draw, band_seen, man_cone, mark, noticed, radio_marks, toggle_cones},
     },
     systems::{
         ai::{Contact, Errand, NoiseKind, Report, Via, Why},
@@ -109,6 +109,20 @@ fn no_symbol_cone_or_fan_is_drawn_for_an_unseen_band() {
 }
 
 #[test]
+fn with_the_cones_off_only_the_man_noticing_us_shows_his_cone() {
+    // Arrange: a seen band, the cones off (the start), F3 off
+    let (seen_band, all, debug) = (true, false, false);
+    // Act
+    let noticing = man_cone(seen_band, all, true, debug);
+    let other = man_cone(seen_band, all, false, debug);
+    // Assert: the watcher's cone only; every cone with T; none for an unseen band or under F3
+    assert!(noticing && !other, "off: the watcher's cone alone");
+    assert!(man_cone(seen_band, true, false, debug), "T: every seen man's cone");
+    assert!(!man_cone(false, true, true, debug), "an unseen band: no cone");
+    assert!(!man_cone(seen_band, true, true, true), "F3 draws its own");
+}
+
+#[test]
 fn a_raider_lost_from_sight_leaves_a_ghost_for_ghost_s() {
     // Arrange: band 0's man 0 seen at (100, 120)
     let cfg = shipped_config();
@@ -143,16 +157,13 @@ fn the_cones_key_hides_the_cones_and_keeps_the_symbols() {
     let mut app = App::new();
     app.add_plugins(MinimalPlugins).init_resource::<ButtonInput<KeyCode>>().init_resource::<UiState>().init_resource::<ShowCones>().add_systems(Update, toggle_cones);
     app.update();
-    assert!(app.world().resource::<ShowCones>().0, "on at the start");
+    assert!(!app.world().resource::<ShowCones>().0, "off at the start: only the cones of the men noticing us");
     // Act: T (interface v03)
     app.world_mut().resource_mut::<ButtonInput<KeyCode>>().press(KeyCode::KeyT);
     app.update();
-    // Assert: the cones off, the symbols of a seen band still drawn
-    let show = app.world().resource::<ShowCones>().0;
-    assert!(!show, "T: off");
-    let d = band_draw(true, show, false);
-    assert!(d.symbol && d.fan && !d.cones, "{d:?}");
-    // the button: on again
+    // Assert: every cone on
+    assert!(app.world().resource::<ShowCones>().0, "T: on");
+    // the button: off again, the symbols of a seen band still drawn
     {
         let mut keys = app.world_mut().resource_mut::<ButtonInput<KeyCode>>();
         keys.release(KeyCode::KeyT);
@@ -160,7 +171,10 @@ fn the_cones_key_hides_the_cones_and_keeps_the_symbols() {
     }
     app.world_mut().resource_mut::<UiState>().want_cones = true;
     app.update();
-    assert!(app.world().resource::<ShowCones>().0, "the button: on");
+    let show = app.world().resource::<ShowCones>().0;
+    assert!(!show, "the button: off");
+    let d = band_draw(true, show, false);
+    assert!(d.symbol && d.fan && !d.cones, "{d:?}");
     assert!(!app.world().resource::<UiState>().want_cones, "the click taken");
 }
 
@@ -239,4 +253,97 @@ fn a_seen_radio_man_shows_his_antenna_and_his_reports_wave_and_a_seen_runner_his
     let run = got.iter().find_map(|m| if let RadioMark::Runner { at, to } = m { Some((*at, *to)) } else { None });
     let (at, to) = run.expect("the runner's mark");
     assert!(at.xz().distance(Vec2::new(130.0, 102.0)) < 1e-3 && to.distance(Vec2::new(102.0, 120.0)) < 1e-3, "over him, toward the radio: {got:?}");
+}
+
+// The fight's screen thinned out (the director, 2026-12-17; production/qa/revisione-giocabilita-2026-12-17.md §3, item
+// 7): one sign a squad with its morale and suppression, one band card, the sector's lines wrapped under the minimap,
+// a wedge toward the shooter.
+
+#[test]
+fn a_squad_sign_shows_mean_morale_and_its_most_suppressed_man() {
+    // Arrange: two men, one at half morale and pinned, one whole and calm; a third dead
+    let cfg = shipped_config();
+    let (sup, shaken) = (&cfg.ai.sup, cfg.ai.morale.shaken);
+    let man = |morale: f32, s: f32| {
+        let mut m = Soldier::new(0, Vec2::ZERO, 1.0, 0.0, 30.0);
+        (m.morale, m.morale_max, m.sup) = (morale, 100.0, s);
+        m
+    };
+    let mut dead = man(100.0, 0.0);
+    dead.hp = 0.0;
+    let q = Squad::new(Side::Player, vec![man(50.0, sup.pinned + 1.0), man(100.0, 0.0), dead]);
+    // Act
+    let st = rustline::presentation::hud::sign_state(&q, shaken, sup).expect("two alive");
+    // Assert
+    assert!((st.morale - 0.75).abs() < 1e-4, "the living men's mean: {st:?}");
+    assert!(st.pinned && st.suppressed, "the worst man decides: {st:?}");
+    assert!((st.sup - ((sup.pinned + 1.0) / 100.0).min(1.0)).abs() < 1e-4);
+    assert_eq!(st.shaken, 50.0 < shaken, "shaken below the threshold only");
+    // nobody alive: no sign
+    let mut gone = q.clone();
+    gone.soldiers.iter_mut().for_each(|m| m.hp = 0.0);
+    assert!(rustline::presentation::hud::sign_state(&gone, shaken, sup).is_none());
+}
+
+#[test]
+fn a_man_whose_morale_is_not_set_yet_counts_whole_and_never_shaken() {
+    // Arrange: the fight has not set his morale (its most still 0)
+    let cfg = shipped_config();
+    let q = Squad::new(Side::Player, vec![Soldier::new(0, Vec2::ZERO, 1.0, 0.0, 30.0)]);
+    // Act
+    let st = rustline::presentation::hud::sign_state(&q, cfg.ai.morale.shaken, &cfg.ai.sup).expect("alive");
+    // Assert
+    assert_eq!((st.morale, st.shaken, st.suppressed), (1.0, false, false));
+}
+
+#[test]
+fn the_sign_stands_on_the_leaders_head_and_rises_over_the_mens_icons() {
+    // Arrange: the shipped sign's sizes
+    let lay = rustline::presentation::ui_layout::UiLayout::default();
+    let b = lay.l.sign;
+    // Act
+    let low = rustline::presentation::hud::sign_box(Vec2::new(100.2, 200.4), &b, false);
+    let high = rustline::presentation::hud::sign_box(Vec2::new(100.2, 200.4), &b, true);
+    // Assert: whole pixels, its foot on the point, centred; lifted by `pad`
+    assert_eq!((low.min.x, low.max.y, low.width(), low.height()), (92.0, 200.0, b.w, b.h));
+    assert_eq!(high.max.y, 200.0 - b.pad);
+    assert!(b.pad >= 16.0 + 3.0, "clear of the 16 px icon and its rank pips");
+}
+
+#[test]
+fn the_hit_wedge_points_out_from_the_field_edge_toward_the_shooter() {
+    // Arrange: a 1000 x 400 field from (0, 0)
+    let field = Rect::new(0.0, 0.0, 1000.0, 400.0);
+    // Act: a shooter to the right, one above-left
+    let right = rustline::presentation::hud::hit_wedge(Vec2::X, field, 40.0).expect("a bearing");
+    let up_left = rustline::presentation::hud::hit_wedge(Vec2::new(-1.0, -1.0), field, 40.0).expect("a bearing");
+    // Assert: the tip on the edge the ray leaves by, the base inside
+    assert_eq!(right[0], Vec2::new(1000.0, 200.0));
+    assert!(right[1].x < 1000.0 && right[2].x < 1000.0);
+    assert!((up_left[0].y - 0.0).abs() < 1e-3, "the top edge comes first: {up_left:?}");
+    assert!(rustline::presentation::hud::hit_wedge(Vec2::ZERO, field, 40.0).is_none(), "no bearing, no wedge");
+}
+
+#[test]
+fn only_the_band_card_nearest_the_pointer_opens() {
+    // Arrange: three cards' places
+    let pts = [Vec2::new(100.0, 100.0), Vec2::new(400.0, 300.0), Vec2::new(700.0, 100.0)];
+    // Act / Assert
+    assert_eq!(rustline::presentation::cards::nearest_to(&pts, Vec2::new(380.0, 280.0)), Some(1));
+    assert_eq!(rustline::presentation::cards::nearest_to(&pts, Vec2::new(690.0, 90.0)), Some(2));
+    assert_eq!(rustline::presentation::cards::nearest_to(&[], Vec2::ZERO), None);
+}
+
+#[test]
+fn the_sector_lines_wrap_at_the_spaces_within_their_width() {
+    // Arrange
+    let line = "Pista 1/3: Sbaraglia gli esploratori del Macellaio - 109 m";
+    let (size, w) = (14.0, 300.0);
+    // Act
+    let rows = rustline::presentation::minimap::wrap_px(line, size, w);
+    // Assert: more than one row, none wider than w, the words all kept in order
+    assert!(rows.len() > 1, "{rows:?}");
+    assert!(rows.iter().all(|r| rustline::presentation::paint::Paint::measure_px(r, size) <= w), "{rows:?}");
+    assert_eq!(rows.join(" "), line);
+    assert!(rustline::presentation::minimap::wrap_px("", size, w).is_empty());
 }

@@ -158,6 +158,7 @@ impl Plugin for PresentationPlugin {
             .add_systems(Update, (ai_view::toggle_ai_debug, ai_view::draw_ai.after(interface::hide_unseen_raiders).after(paint::begin_paint).before(aids::draw_order_fans), ai_view::relay_radio, ai_view::toggle_elem_debug, ai_view::draw_elements))
             // being seen, made readable (design/percezione-informazione.md §7, P5): in every mode where the fight is
             .init_resource::<notice_view::ShowCones>()
+            .init_resource::<minimap::ObjectiveLines>()
             .init_resource::<notice_view::Ghosts>()
             .init_resource::<notice_view::Heard>()
             .add_systems(Update, notice_view::toggle_cones.run_if(crate::core::field_keys))

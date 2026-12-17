@@ -21,14 +21,6 @@ use super::{
 #[derive(Component)]
 pub struct CampaignScreen;
 
-/// The SITREP line over a sector, and the bar that holds it.
-#[derive(Component)]
-pub struct SectorLine;
-
-/// See [`SectorLine`].
-#[derive(Component)]
-pub struct SectorBar;
-
 /// The sector under the mouse on the campaign screen.
 #[derive(Resource, Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Hover(pub Option<usize>);
@@ -653,48 +645,23 @@ fn draw_politics(p: &mut ChildSpawnerCommands, run: &CampaignRun, b: Rect, w: f3
     }
 }
 
-/// The sector's own lines at the top (`drawMapHUD`, the first `say('SITREP', ...)`): the stage and the Horde's clock,
-/// then the land and the mission.
-#[allow(clippy::too_many_arguments)]
+/// The sector's own lines (`drawMapHUD`, the first `say('SITREP', ...)`), written for the interface to draw under the
+/// minimap in the pixel letters ([`crate::presentation::minimap::ObjectiveLines`]; the director, 2026-12-17: the
+/// objective out of the radio's corner). Short, in play: the Horde's clock and the mission's progress (or its brief);
+/// whole, in the tactical pause: the stage, the land, the mission, the trail and the jobs taken. Empty off the field.
 pub fn sector_line(
-    mut commands: Commands,
     run: Res<CampaignRun>,
     play: Res<super::sector::SectorPlay>,
     (enc, battle, trail): (Res<super::encounters::Encounters>, Option<Res<crate::systems::combat::Battle>>, Res<super::trails::SideTrail>),
     tanks: Query<&crate::systems::tank::Tank>,
-    mut lines: Query<&mut Text, With<SectorLine>>,
-    mut bars: Query<&mut Visibility, With<SectorBar>>,
-    mut made: Local<bool>,
-    big: Option<Res<crate::presentation::interface::Screen>>,
+    out: Option<ResMut<crate::presentation::minimap::ObjectiveLines>>,
 ) {
-    if !*made {
-        *made = true;
-        commands
-            .spawn((
-                Node { position_type: PositionType::Absolute, top: Val::Px(62.0), left: Val::Px(690.0), right: Val::Px(320.0), justify_content: JustifyContent::Center, ..default() },
-                GlobalZIndex(5),
-                SectorBar,
-            ))
-            .with_children(|p| {
-                p.spawn((
-                    Text::new(""),
-                    TextFont { font_size: FontSize::Px(14.0), ..default() },
-                    TextColor(hex(HEAD, 1.0)),
-                    TextLayout::justify(Justify::Center),
-                    Node { max_width: Val::Px(880.0), padding: UiRect::axes(Val::Px(10.0), Val::Px(4.0)), ..default() },
-                    BackgroundColor(Color::srgba(0.08, 0.055, 0.04, 0.82)),
-                    SectorLine,
-                ));
-            });
-        return;
-    }
-    // shown on the field only: hidden under the region, the sector map (G), the tank screen, the workshop, the pause
-    let shown = run.screen == ScreenMode::Shut && big.is_none_or(|b| *b == crate::presentation::interface::Screen::Play);
-    for mut v in &mut bars {
-        *v = if shown { Visibility::Inherited } else { Visibility::Hidden };
-    }
-    let Ok(mut t) = lines.single_mut() else { return };
-    if !shown {
+    let Some(mut out) = out else { return };
+    out.short.clear();
+    out.full.clear();
+    // shown on the field only: not under the region (the sector map, the tank screen, the workshop and the pause are
+    // the interface's own screens, which do not draw it)
+    if run.screen != ScreenMode::Shut {
         return;
     }
     let (cat, c) = (&run.cat, run.camp());
@@ -703,29 +670,21 @@ pub fn sector_line(
         l
     } else if run.horde_t > 0.0 { format!("l'Orda ci trovera' tra {}", fmt_t(run.horde_t)) } else { "CACCIATORI DELL'ORDA".into() };
     let caught = if n.caught { " - L'ORDA E' GIA' QUI" } else { "" };
-    t.0 = plain(&format!(
-        "Tappa {} - {clock}{caught}  (G: le mappe)\nProfondita' {}/8 - {}, {} - {}",
-        c.sector,
-        n.col + 1,
-        cat.t(&format!("biome.{}.name", n.biome)),
-        cat.t(&format!("layout.{}.name", n.layout)),
-        cat.t(&format!("mission.{}.brief", n.mission)),
-    ));
-    // the mission's progress (its `line`), a third line
-    if let Some(l) = tanks.single().ok().and_then(|tk| super::sector::objective_line(&play, cat, tk.pos)) {
-        t.0.push('\n');
-        t.0.push_str(&plain(&l));
-    }
+    let clock = plain(&format!("{clock}{caught}"));
+    let brief = plain(&cat.t(&format!("mission.{}.brief", n.mission)));
+    let tank = tanks.single().ok().map(|tk| tk.pos);
+    // the mission's progress (its `line`)
+    let progress = tank.and_then(|p| super::sector::objective_line(&play, cat, p)).map(|l| plain(&l));
+    out.short.push(clock.clone());
+    out.short.push(progress.clone().unwrap_or_else(|| brief.clone()));
+    out.full.push(plain(&format!("Tappa {} - {clock}  (M: la mappa)", c.sector)));
+    out.full.push(plain(&format!("Profondita' {}/8 - {}, {}", n.col + 1, cat.t(&format!("biome.{}.name", n.biome)), cat.t(&format!("layout.{}.name", n.layout)))));
+    out.full.push(brief);
+    out.full.extend(progress);
     // the trail's step (`chainHudLine`)
-    if let Some(l) = tanks.single().ok().and_then(|tk| super::trails::trail_line(&trail, cat, tk.pos)) {
-        t.0.push('\n');
-        t.0.push_str(&plain(&l));
-    }
+    out.full.extend(tank.and_then(|p| super::trails::trail_line(&trail, cat, p)).map(|l| plain(&l)));
     // the side jobs taken (`Incarico: ...`)
-    for l in super::encounters::job_lines(&enc, battle.map_or(0, |b| b.kills)) {
-        t.0.push('\n');
-        t.0.push_str(&plain(&l));
-    }
+    out.full.extend(super::encounters::job_lines(&enc, battle.map_or(0, |b| b.kills)).iter().map(|l| plain(l)));
 }
 
 /// Where the automatic run is.

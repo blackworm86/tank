@@ -428,7 +428,8 @@ pub fn mode_tag(cmd: bool, encounter_open: bool) -> Option<bool> {
     (!encounter_open).then_some(cmd)
 }
 
-fn command_mode(vt: &Time<Virtual>, screen: Screen, mission: Option<&Mission>) -> bool {
+/// The tactical pause is on in play while the mission goes on (the orders' mode).
+pub fn command_mode(vt: &Time<Virtual>, screen: Screen, mission: Option<&Mission>) -> bool {
     super::aids::orders_on(vt) && screen == Screen::Play && mission.is_none_or(|m| m.outcome == Outcome::Playing)
 }
 
@@ -590,13 +591,103 @@ pub fn part_icon(p: &mut Paint, slot: &str, x: f32, y: f32, s: f32) {
     }
 }
 
-/// Over the world: the hurt men's bars, our men's icons, the squads' numbers in the command mode, the floating texts,
-/// the command mode's tint and frame, and the red edge when the tank is hit (js/hud.js `drawHUD`, first part).
+/// How high over a man's feet his icon's foot stands, metres (0.7 over a standing man's 1.8): the squad's sign stands
+/// there too, over its leader.
+pub const SIGN_OVER_FEET_M: f32 = 0.7 + 1.8;
+
+/// A squad's state on its sign over the field (design/loop.md §11: "morale e soppressione si mostrano sulla squadra,
+/// con un'icona e una barra").
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct SignState {
+    /// The living men's mean morale, each as a share of the most he comes back to, 0-1.
+    pub morale: f32,
+    /// One of them is shaken (under `shaken_at`).
+    pub shaken: bool,
+    /// The most suppressed man's meter, 0-1.
+    pub sup: f32,
+    /// He is suppressed (`SupCfg::suppressed`).
+    pub suppressed: bool,
+    /// He is pinned (`SupCfg::pinned`).
+    pub pinned: bool,
+}
+
+/// Squad `q`'s [`SignState`]; `None` when nobody in it lives. A man whose morale the fight has not set yet (its most
+/// still 0) counts whole and never shaken.
+pub fn sign_state(q: &crate::systems::infantry::Squad, shaken_at: f32, sup: &crate::systems::ai::SupCfg) -> Option<SignState> {
+    let men: Vec<&crate::systems::infantry::Soldier> = q.soldiers.iter().filter(|m| m.alive()).collect();
+    if men.is_empty() {
+        return None;
+    }
+    let set = |m: &&crate::systems::infantry::Soldier| m.morale_max > 0.0;
+    let morale = men.iter().map(|m| if set(m) { (m.morale / m.morale_max).clamp(0.0, 1.0) } else { 1.0 }).sum::<f32>() / men.len() as f32;
+    let shaken = men.iter().any(|m| set(m) && m.morale < shaken_at);
+    let worst = men.iter().map(|m| m.sup).fold(0.0, f32::max);
+    Some(SignState { morale, shaken, sup: (worst / 100.0).clamp(0.0, 1.0), suppressed: worst >= sup.suppressed, pinned: worst >= sup.pinned })
+}
+
+/// Where a squad's sign stands over the field: the point over its leader's head, his icon's foot (the first man on his
+/// feet; `None` when all are aboard or dead, as the director's eye).
+pub fn sign_anchor(q: &crate::systems::infantry::Squad) -> Option<Vec3> {
+    q.soldiers.iter().find(|m| m.afoot()).map(|m| Vec3::new(m.pos.x, m.y + SIGN_OVER_FEET_M, m.pos.y))
+}
+
+/// The sign's number box on the screen, its foot on `p` ([`sign_anchor`] on the screen), lifted `b.pad` when the men's
+/// own icons show under it (`lifted`).
+pub fn sign_box(p: Vec2, b: &super::ui_layout::Bx, lifted: bool) -> Rect {
+    let foot = p.y.round() - if lifted { b.pad } else { 0.0 };
+    let x0 = p.x.round() - (b.w * 0.5).round();
+    Rect::new(x0, foot - b.h, x0 + b.w, foot)
+}
+
+/// A squad's sign (a stand-in in the palette till the director draws one): its number `k` in a box framed in its
+/// colour, filled with it when it is the squad chosen; the morale bar on the left (red once a man is shaken), the
+/// suppression bar on the right (the cards' colours: suppressed, pinned), both filled from the foot like the cards'.
+#[allow(clippy::too_many_arguments)]
+fn draw_sign(p: &mut Paint, r: Rect, b: &super::ui_layout::Bx, col: Color, chosen: bool, k: usize, st: SignState, pal: &super::ui_layout::Pal) {
+    let (x, y, w, h) = (r.min.x, r.min.y, r.width(), r.height());
+    // a dark ground under the whole sign, a pixel round it, so it reads on sand and snow
+    let bw = b.step;
+    p.fill_rect(x - b.gap - bw - 1.0, y - 1.0, w + 2.0 * (b.gap + bw) + 2.0, h + 2.0, rgba(0, 0, 0, 0.75));
+    if chosen {
+        p.fill_rect(x, y, w, h, col);
+    } else {
+        for (fx, fy, fw, fh) in [(x, y, w, 1.0), (x, y + h - 1.0, w, 1.0), (x, y, 1.0, h), (x + w - 1.0, y, 1.0, h)] {
+            p.fill_rect(fx, fy, fw, fh, col);
+        }
+    }
+    let ink = if chosen { ink_on(col) } else { col };
+    p.text_px(k.to_string(), x + w * 0.5, y + h * 0.5, b.size, ink, Align::Center);
+    let bar = |p: &mut Paint, bx: f32, f: f32, c: Color| {
+        let lit = (h * f.clamp(0.0, 1.0)).round();
+        p.fill_rect(bx, y, bw, h - lit, pal.empty);
+        p.fill_rect(bx, y + h - lit, bw, lit, c);
+    };
+    bar(p, x - b.gap - bw, st.morale, if st.shaken { pal.bad } else { pal.morale });
+    bar(p, x + w + b.gap, st.sup, if st.pinned { pal.pinned } else { pal.suppressed });
+}
+
+/// The wedge toward a shooter on the screen: `dir` the shooter's bearing on the screen (from the tank, y down), `field`
+/// the box it stays in; its tip on the box's edge where the ray from the box's middle along `dir` leaves it, pointing
+/// out, `size` long and as wide. `None` for no bearing.
+pub fn hit_wedge(dir: Vec2, field: Rect, size: f32) -> Option<[Vec2; 3]> {
+    let d = dir.try_normalize()?;
+    let (c, half) = (field.center(), field.half_size());
+    let t = [(half.x, d.x), (half.y, d.y)].iter().filter(|(_, v)| v.abs() > 1e-6).map(|(h, v)| h / v.abs()).fold(f32::INFINITY, f32::min);
+    let tip = c + d * t;
+    let back = tip - d * size;
+    let side = Vec2::new(-d.y, d.x) * size * 0.5;
+    Some([tip, back + side, back - side])
+}
+
+/// Over the world: the squads' signs, the men's icons of the squad chosen (of all in the tactical pause), the hurt men's
+/// bars, the floating texts, the command mode's tint and frame, and the red edge when the tank is hit (js/hud.js
+/// `drawHUD`, first part).
 #[allow(clippy::too_many_arguments)]
 pub fn draw_world_marks(
     mut paint: ResMut<Paint>,
     screen: Res<Screen>,
     cfg: Res<GameConfig>,
+    lay: Res<super::ui_layout::UiLayout>,
     vt: Res<Time<Virtual>>,
     real: Res<Time<Real>>,
     (content, cat, lo): (Option<Res<Content>>, Option<Res<Catalog>>, Option<Res<Loadout>>),
@@ -619,12 +710,42 @@ pub fn draw_world_marks(
     let tank = tanks.single().ok();
     if let Some(inf) = &inf {
         seen_men(&cfg, content.as_deref(), cat.as_deref(), lo.as_deref(), inf, fog.as_deref(), tank, &mut seen);
-        // Every soldier of ours wears his icon over his head, framed in the squad's colour (iteration 114).
-        let icon_box = |m: &crate::systems::infantry::Soldier| to_screen(cam, gt, Vec3::new(m.pos.x, m.y + 0.7 + 1.8, m.pos.y), s).map(|p| Rect::new(p.x.round() - 8.0, p.y.round() - 16.0, p.x.round() + 8.0, p.y.round()));
-        // all our symbols, every squad's: one over another's is see-through whatever squad they are in
-        let all_icons: Vec<Rect> = inf.squads.iter().filter(|q| q.side == Side::Player && !q.ward).flat_map(|q| q.soldiers.iter()).filter(|m| m.alive()).filter_map(icon_box).collect();
+        // The men's own icons show over the squad chosen, and over every squad in the tactical pause; the other squads
+        // wear one sign each (the director, 2026-12-17: fewer signs in a fight).
+        let icons_on = |si: usize| cmd || inf.selected == Some(si);
+        let icon_box = |m: &crate::systems::infantry::Soldier| to_screen(cam, gt, Vec3::new(m.pos.x, m.y + SIGN_OVER_FEET_M, m.pos.y), s).map(|p| Rect::new(p.x.round() - 8.0, p.y.round() - 16.0, p.x.round() + 8.0, p.y.round()));
+        // all our symbols and signs, every squad's: one over another's is see-through whatever squad they are in
+        let mut all_icons: Vec<Rect> = inf
+            .squads
+            .iter()
+            .enumerate()
+            .filter(|(si, q)| q.side == Side::Player && !q.ward && icons_on(*si))
+            .flat_map(|(_, q)| q.soldiers.iter())
+            .filter(|m| m.alive())
+            .filter_map(icon_box)
+            .collect();
+        let sign_cfg = lay.l.sign;
+        let signs: Vec<(usize, Rect)> = inf
+            .squads
+            .iter()
+            .enumerate()
+            .filter(|(_, q)| q.side == Side::Player && !q.ward)
+            .filter_map(|(si, q)| sign_anchor(q).and_then(|a| to_screen(cam, gt, a, s)).map(|p| (si, sign_box(p, &sign_cfg, icons_on(si)))))
+            .collect();
+        all_icons.extend(signs.iter().map(|(_, r)| *r));
         paint.marks.extend(all_icons.iter().copied());
+        for &(si, r) in &signs {
+            let sq = &inf.squads[si];
+            let Some(st) = sign_state(sq, cfg.ai.morale.shaken, &cfg.ai.sup) else { continue };
+            let k = inf.number(si);
+            let heard = tank.is_none_or(|t| inf.in_radio(si, t.pos, &cfg.infantry));
+            let col = if heard { lay.pal.squad(k - 1) } else { hex("#8a7a68") };
+            draw_sign(&mut paint, r, &sign_cfg, col, inf.selected == Some(si), k, st, &lay.pal);
+        }
         for (si, sq) in inf.squads.iter().enumerate() {
+            if sq.side == Side::Player && !sq.ward && !icons_on(si) {
+                continue;
+            }
             if sq.side != Side::Player {
                 continue;
             }
@@ -669,7 +790,10 @@ pub fn draw_world_marks(
                 if !m.alive() || !seen.get(si).and_then(|v| v.get(mi)).copied().unwrap_or(true) {
                     continue;
                 }
-                if !(selected || m.hp < m.max_hp - 0.5) {
+                // ours: the squad chosen's men, and the hurt ones in the tactical pause; a raider seen, once hurt
+                let hurt = m.hp < m.max_hp - 0.5;
+                let shown = if sq.side == Side::Player { selected || (cmd && hurt) } else { hurt };
+                if !shown {
                     continue;
                 }
                 let Some(p) = to_screen(cam, gt, Vec3::new(m.pos.x, m.y + 2.6, m.pos.y), s) else { continue };
@@ -694,24 +818,6 @@ pub fn draw_world_marks(
                 }
             }
         }
-        // In the command mode each squad's number over its first man.
-        if cmd {
-            for (si, sq) in inf.squads.iter().enumerate() {
-                if sq.side != Side::Player || sq.ward {
-                    continue;
-                }
-                // its own number (Infantry::number), the card's
-                let k = inf.number(si);
-                let col0 = sq_color(k - 1);
-                let Some(m) = sq.soldiers.iter().find(|m| m.alive()) else { continue };
-                let Some(p) = to_screen(cam, gt, Vec3::new(m.pos.x, m.y + 3.4, m.pos.y), s) else { continue };
-                let heard = tank.is_none_or(|t| inf.in_radio(si, t.pos, &cfg.infantry));
-                let col = if heard { col0 } else { hex("#8a7a68") };
-                let sel = inf.selected == Some(si);
-                paint.rrect(p.x - 9.0, p.y - 9.0, 18.0, 18.0, 4.0, Some(if sel { col } else { rgba(16, 14, 12, 0.8) }), Some(col));
-                paint.text((k).to_string(), p.x, p.y + 1.0, 12.0, if sel { hex("#101010") } else { col }, Align::Center);
-            }
-        }
     }
     for f in &floats.0 {
         let Some(p) = to_screen(cam, gt, f.at + Vec3::Y * f.t * 1.5, s) else { continue };
@@ -720,6 +826,22 @@ pub fn draw_world_marks(
     if cmd {
         paint.fill_rect(0.0, 0.0, w, h, rgba(10, 22, 34, 0.22));
         paint.stroke_rect(2.0, 2.0, w - 4.0, h - 4.0, rgba(255, 210, 122, 0.55), 4.0);
+    }
+    // The tank hit: a red wedge on the field's edge toward the shooter, `hit_s` of the fight, fading (the director,
+    // 2026-12-17: where the hit came from)
+    if let (Some(b), Some(t)) = (battle.as_deref(), tank)
+        && let Some((from, at)) = b.tank_hit_from
+        && b.t - at < lay.l.hit_s
+    {
+        let k = (1.0 - (b.t - at) / lay.l.hit_s.max(1e-3)).clamp(0.0, 1.0);
+        let base = Vec3::new(t.pos.x, t.y + 1.0, t.pos.y);
+        let toward = (from - t.pos).normalize_or_zero();
+        let hb = &lay.l.hit;
+        if let (Some(p0), Some(p1)) = (to_screen(cam, gt, base, s), to_screen(cam, gt, base + Vec3::new(toward.x, 0.0, toward.y) * 5.0, s))
+            && let Some([a, b2, c]) = hit_wedge(p1 - p0, Rect::new(hb.x, hb.y, w - hb.x, h - hb.pad), hb.size)
+        {
+            paint.triangle(a, b2, c, rgba(230, 30, 20, 0.9 * k));
+        }
     }
     // The tank hit: the window's edge reddens and fades in 0.4 s (a ring of bands standing in for the radial gradient).
     let hurt = (1.0 - (real.elapsed_secs() - watch.hurt_t) * 2.5).max(0.0);
@@ -887,7 +1009,7 @@ pub fn draw_panels(
     // the raiders' cones (T), the second state struck out; the view turned a quarter (Q counter-clockwise, E
     // clockwise: the director swapped the icons, the keys kept)
     let on = cones.as_deref().is_none_or(|c| c.0);
-    if super::v03::state_button(p, "CONES", 2, usize::from(!on), 0.0, 0.0, Color::WHITE, if on { "Nascondi i coni visivi (T)" } else { "Mostra i coni visivi (T)" }).is_some() {
+    if super::v03::state_button(p, "CONES", 2, usize::from(!on), 0.0, 0.0, Color::WHITE, if on { "Solo i coni di chi ci nota (T)" } else { "Tutti i coni visivi (T)" }).is_some() {
         ui.want_cones = true;
     }
     for (sprite, at, turn, tip) in [("ROT_CCW", "ROT_CW", -1, "Ruota la vista in senso antiorario (Q)"), ("ROT_CW", "ROT_CCW", 1, "Ruota la vista in senso orario (E)")] {

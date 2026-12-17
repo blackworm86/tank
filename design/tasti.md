@@ -24,7 +24,7 @@ Valgono sia guidando sia comandando; Shift aggiunge sempre (squadre alla scelta,
 | K | officina |
 | M | mappa del settore, poi della regione |
 | R | apre o chiude la radio |
-| T | coni visivi dei predoni sì/no |
+| T | coni visivi: tutti i predoni visti / solo chi ci nota (di base) |
 | G | formazione delle squadre che seguono il carro |
 | Spazio | pausa tattica sì/no |
 | Esc | pausa, con le impostazioni (audio; fanteria: «nessuno zoom» o «unità grandi») |
