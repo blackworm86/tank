@@ -13,6 +13,9 @@
 //!   logged every 5 s;
 //! - `fuoco`: two Horde vehicles burnt to wrecks, two FRAG on the ground, the flamethrower held 5 s: what burns, for
 //!   the fire and smoke (filmed with `RUSTLINE_PLUME_VIDEO`);
+//! - `colpi`: the pixel filter on (F12), the coax on the ground and on a raider, the cannon's three rounds on the
+//!   ground, then their smoke left to thin away: the rounds, their strikes and the smoke in blocks (filmed with
+//!   `RUSTLINE_PLUME_VIDEO`);
 //! - `demolizione`: the 105's FRAG on each building till nothing stands over its ground floor, the tank moving
 //!   round it: the houses of the sandbox's procedural map nearest its start, one of each typology (masonry or frame,
 //!   by storeys), the tallest first.
@@ -161,6 +164,7 @@ fn script(scenario: &str, levels: &[i32]) -> Vec<Step> {
         "passivi" => passive(),
         "attivi" => active(),
         "fuoco" => fire(),
+        "colpi" => rounds(),
         "demolizione" => demolition(levels),
         "edifici" => buildings(n_bld),
         _ => first(n_bld),
@@ -232,6 +236,21 @@ fn first(n_bld: usize) -> Vec<Step> {
 }
 
 /// The enemies held still (see the module's doc).
+/// The rounds and their strikes in the pixel filter's blocks (see the module's doc).
+fn rounds() -> Vec<Step> {
+    use Step::*;
+    let mut s = vec![Wait(7.0), Key(KeyCode::F4), Key(KeyCode::F12), View(30.0), Note("colpi: coassiale, cannone, fumo, filtro pixel".into()), Film(true)];
+    s.push(Coax("terreno 18 m avanti", At::Ground(18.0, 5.0), 2.5));
+    s.push(Coax("cursore su un predone", At::LineToRaider(1.0), 2.5));
+    for c in ["ap", "heat", "frag"] {
+        s.push(Fire("mira a terra", c, At::Ground(24.0, 8.0)));
+    }
+    s.push(Wait(10.0));
+    s.push(Film(false));
+    s.push(Wait(1.0));
+    s
+}
+
 /// What burns (see the module's doc).
 fn fire() -> Vec<Step> {
     use Step::*;

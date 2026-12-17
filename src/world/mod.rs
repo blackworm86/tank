@@ -277,6 +277,9 @@ pub struct MapLand {
     pub lone_ruins: Vec<lots::Rect>,
     /// The groups of cover in the open ground, each its middle, metres ([`crate::world::kit::cover_clusters`]).
     pub cover: Vec<[i32; 2]>,
+    /// The wheat fields' 1 m cells, `n` × `n` row by row (the countryside's «Bocage» stages; empty elsewhere): the
+    /// decor grows standing wheat on them (decor.rs [`decor::wheat`]).
+    pub wheat: Vec<bool>,
 }
 
 impl MapLand {
@@ -434,7 +437,7 @@ pub fn generate_map_staged(cfg: &GameConfig, seed: u32, pick: &MapPick, stage: &
         seed,
         gen_ms: t0.elapsed().as_secs_f64() * 1000.0,
     };
-    Ok((map, MapLand { land, drain: drained, places, basins, sites: plan.sites, buildings: plan.buildings, made: plan.made, roads, trees: plan.trees, bushes: plan.bushes, props: plan.props, wires: plan.wires, first_wall: plan.first_wall, wrecks: plan.wrecks, dam: None, slides: Vec::new(), palms: Vec::new(), minefields: Vec::new(), ambushes: Vec::new(), bridges: plan.bridges, lots: plan.lots, founds: plan.founds, found_hollows: plan.hollows, ruin_events: plan.ruin_events, village_lots: plan.village_lots, lone_ruins: plan.lone_ruins, cover: plan.cover }))
+    Ok((map, MapLand { land, drain: drained, places, basins, sites: plan.sites, buildings: plan.buildings, made: plan.made, roads, trees: plan.trees, bushes: plan.bushes, props: plan.props, wires: plan.wires, first_wall: plan.first_wall, wrecks: plan.wrecks, dam: None, slides: Vec::new(), palms: Vec::new(), minefields: Vec::new(), ambushes: Vec::new(), bridges: plan.bridges, lots: plan.lots, founds: plan.founds, found_hollows: plan.hollows, ruin_events: plan.ruin_events, village_lots: plan.village_lots, lone_ruins: plan.lone_ruins, cover: plan.cover, wheat: Vec::new() }))
 }
 
 /// Fills `out`, `width` cells a row, the rows shared out among the cores (km-2): `f(z, row)` writes row `z`. Each row

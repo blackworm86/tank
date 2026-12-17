@@ -183,7 +183,9 @@ outline_gap_m = 0.75         # also between a unit and one at least 0.75 m behin
 props = true                 # the props (wrecks, barrels, hay, cheval-de-frise) in blocks too
 trees = true                 # the trees too
 bushes = true                # the bushes too
+grass = true                 # the director, 2026-12-17: the grass, the tall grass, the wheat and the loose stones too
 buildings = true             # the director, 2026-12-17: what is built of voxels too (buildings, walls, cover, rubble); the ground and the water stay sharp
+rim_gap_m = 0.0              # the outline round a silhouette only where it stands this far in front of the ground behind (0: everywhere; the grass and stones never take one)
 built_gap_m = 1.5            # its outline where it stands 1.5 m or more in front of what is beside it: at the units' 0.75 windows, parapets and rubble took a line and ruins went black (photos in production/qa/evidence/filtro-pixel-edifici)
 
 # ---- The tank (P2) ----------------------------------------------------------------------------------------------------

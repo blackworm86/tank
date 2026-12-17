@@ -306,18 +306,39 @@ fn plumes_march(ro_m: vec3<f32>, rd: vec3<f32>, t_end: f32, frag_xy: vec2<f32>) 
     return vec4<f32>(light, tr);
 }
 
+/// How far the eye sees through pixel `px` along the ray of `ndc`: what was drawn there, or the sky.
+fn seen_to(px: vec2<f32>, ndc: vec2<f32>, cam: vec3<f32>) -> f32 {
+    let size = vec2<i32>(textureDimensions(depth_tex));
+    let d = textureLoad(depth_tex, clamp(vec2<i32>(px), vec2<i32>(0), size - 1), 0);
+    if (d > 1.0e-7) {
+        let q = pv.world_from_clip * vec4<f32>(ndc, d, 1.0);
+        return length(q.xyz / q.w - cam);
+    }
+    return 400.0;
+}
+
 @fragment
 fn fragment(in: FullscreenVertexOutput) -> @location(0) vec4<f32> {
-    let ndc = vec2<f32>(in.uv.x * 2.0 - 1.0, 1.0 - in.uv.y * 2.0);
+    let size = vec2<f32>(textureDimensions(depth_tex));
+    // the pixel filter on (count.y: its block side): the whole block marches the ray of its middle pixel, so the smoke
+    // goes in blocks with the units; only a pixel whose own thing stands well in front of the middle's stops sooner
+    let nb = pv.count.y;
+    var px = in.position.xy;
+    if (nb > 1.5) {
+        px = (floor(in.position.xy / nb) + 0.5) * nb;
+    }
+    let uv = px / size;
+    let ndc = vec2<f32>(uv.x * 2.0 - 1.0, 1.0 - uv.y * 2.0);
     let near = pv.world_from_clip * vec4<f32>(ndc, 1.0, 1.0);
     let cam = pv.cam.xyz;
     let rd = normalize(near.xyz / near.w - cam);
-    // how far the eye sees here: what was drawn, or the sky
-    let d = textureLoad(depth_tex, vec2<i32>(in.position.xy), 0);
-    var t_end = 400.0;
-    if (d > 1.0e-7) {
-        let q = pv.world_from_clip * vec4<f32>(ndc, d, 1.0);
-        t_end = length(q.xyz / q.w - cam);
+    var t_end = seen_to(px, ndc, cam);
+    if (nb > 1.5) {
+        let own_ndc = vec2<f32>(in.uv.x * 2.0 - 1.0, 1.0 - in.uv.y * 2.0);
+        let own = seen_to(in.position.xy, own_ndc, cam);
+        if (own < t_end - 0.5) {
+            t_end = own;
+        }
     }
-    return plumes_march(cam, rd, t_end, in.position.xy);
+    return plumes_march(cam, rd, t_end, px);
 }

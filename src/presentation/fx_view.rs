@@ -43,6 +43,8 @@ const LCG_MOD: u64 = 2_147_483_647;
 const GLOW_STOPS: [(f32, f32); 4] = [(0.0, 1.0), (0.25, 0.75), (0.55, 0.22), (1.0, 0.0)];
 /// A blob's gradient stops (offset, alpha).
 const BLOB_STOPS: [(f32, f32); 3] = [(0.0, 0.5), (0.55, 0.24), (1.0, 0.0)];
+/// With the pixel filter on, the least a spark or a flash measures across, in blocks.
+const MIN_BLOCKS: f32 = 1.5;
 /// Where the fog's start and end go when the camera has none: far beyond any map.
 const NO_FOG: (f32, f32) = (1.0e5, 2.0e5);
 
@@ -59,6 +61,8 @@ pub struct SpriteParams {
     pub lit: f32,
     /// How much a flame dims what is behind it.
     pub occ: f32,
+    /// The pixel filter's block side, pixels, or 0 with it off (pixel_units.rs): the sprites go in its blocks.
+    pub block: f32,
 }
 
 /// A layer's material: its picture and its values.
@@ -204,19 +208,19 @@ fn quads(sprites: &[Sprite], right: Vec3, up: Vec3) -> Mesh {
 }
 
 /// Each frame: the puffs' sprites (sparks, flashes, dust, spray; fire and smoke are the plumes', plumes.rs) into the two meshes, the smoke far to near; the fog's values to both.
-#[allow(clippy::too_many_arguments)]
+#[allow(clippy::too_many_arguments, clippy::type_complexity)]
 pub fn draw_fx(
     mut commands: Commands,
     cfg: Res<GameConfig>,
     fx: Res<Fx>,
-    cams: Query<(&GlobalTransform, Option<&DistanceFog>), With<RtsCamera>>,
+    cams: Query<(&GlobalTransform, Option<&DistanceFog>, &Camera, &Projection, Option<&super::pixel_units::PixelView>), With<RtsCamera>>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<SpriteMaterial>>,
     mut images: ResMut<Assets<Image>>,
     mut layers: Local<FxMeshes>,
     mut buf: Local<Vec<Sprite>>,
 ) {
-    let Ok((cam, fog)) = cams.single() else { return };
+    let Ok((cam, fog, camera, proj, pixel)) = cams.single() else { return };
     if layers.smoke.is_none() {
         for lit in [true, false] {
             let map = images.add(if lit { puff_picture(PICTURE_PX) } else { glow_picture(PICTURE_PX) });
@@ -242,6 +246,20 @@ pub fn draw_fx(
     buf.clear();
     fx.sprites(&cfg.fx, &mut buf);
     let eye = cam.translation();
+    // with the pixel filter on, a spark or a flash is never smaller than a block and a half, or it would fall between
+    // the blocks' middles and vanish
+    let block = pixel.and_then(|v| v.blocks()).unwrap_or(0.0);
+    if block > 1.5 {
+        let fov = match proj {
+            Projection::Perspective(p) => p.fov,
+            _ => 1.0,
+        };
+        let h = camera.physical_viewport_size().map_or(1080.0, |s| s.y as f32).max(1.0);
+        let per_m = block * 2.0 * (fov * 0.5).tan() / h * MIN_BLOCKS;
+        for s in buf.iter_mut().filter(|s| s.add) {
+            s.size = s.size.max(s.at.distance(eye) * per_m);
+        }
+    }
     let (right, up) = (cam.right().as_vec3(), cam.up().as_vec3());
     let (mut smoke, fire): (Vec<Sprite>, Vec<Sprite>) = buf.iter().partition(|s| !s.add);
     smoke.sort_by(|a, b| b.at.distance_squared(eye).total_cmp(&a.at.distance_squared(eye)));
@@ -264,6 +282,7 @@ pub fn draw_fx(
             m.p.fog_near = near;
             m.p.fog_far = far;
             m.p.occ = cfg.fx.fire_occlude;
+            m.p.block = block;
         }
     }
 }

@@ -1,11 +1,11 @@
 //! The pixel-art filter on the units (prototype, the director's choice "Sì, solo unità", 2026-12-16): the soldiers,
-//! the vehicles with the player's tank, and as `[pixel_units]` says the props, the trees and the bushes, drawn in blocks
+//! the vehicles with the player's tank, and as `[pixel_units]` says the props, the trees, the bushes and the grass, drawn in blocks
 //! of N × N screen pixels with a dark outline, while the voxel world stays at full resolution as it is
 //! (assets/shaders/post_fx_pixel_units.wesl).
 //!
 //! How, with the one game camera untouched (mouse, aim, orders, selection, HUD and aids see the same camera as before):
 //! the units are already drawn in the transmissive pass after the map and the x-ray twins (aids.rs
-//! `units_after_twins`); with the filter on, the props, trees and bushes join them there (their materials let a trace
+//! `units_after_twins`); with the filter on, the props, trees, bushes and grass join them there (their materials let a trace
 //! of light through, as the units' do). Just before that pass ([`pixel_units_before`]) the map's colour and depth are
 //! copied aside and the depth is cleared, so the pass draws the units alone, whole, over everything. Just after it
 //! ([`pixel_units_composite`]) a fullscreen pass reads the units at the middle pixel of each N × N block (a render at
@@ -13,6 +13,11 @@
 //! wins, so a wall still hides a man pixel by pixel), draws a 1-block dark outline round the silhouettes (and between
 //! a unit and one well behind it), and writes back colour and depth, so the smoke after it (plumes_pass.rs) meets the
 //! blocky units.
+//!
+//! The rounds in flight (tracer_view.rs, tank_view.rs `show_shells`) are always drawn there, so they go in blocks too.
+//! What is drawn after the composite reads the block side from [`PixelView::blocks`] and makes its own blocks: the
+//! smoke, fire and blasts march once a block (plumes_pass.rs), the sparks and puffs show each block's middle
+//! (fx_view.rs).
 //!
 //! What is built of voxels (the director, 2026-12-17: "anche per gli edifici"; `[pixel_units] buildings`): buildings,
 //! walls, cover and rubble are drawn by the world's ray marcher, not as meshes, so they cannot join the units' pass.
@@ -60,7 +65,7 @@ use serde::Deserialize;
 use super::{
     bushes_view::BushPart,
     camera::RtsCamera,
-    fog_view::FogMat,
+    fog_view::{DecorPart, FogMat},
     props_view::PropPart,
     trees_view::TreePart,
     voxel_render::VoxelMaterial,
@@ -72,7 +77,7 @@ const PIXEL_SHADER: &str = "shaders/post_fx_pixel_units.wesl";
 
 /// The light a pixelated prop's, tree's or bush's material lets through: none to see, enough for Bevy to draw it in the
 /// transmissive pass with the units (the same trace as aids.rs `UNIT_TRANSMISSION`).
-const PIXEL_TRANSMISSION: f32 = 1e-4;
+pub(crate) const PIXEL_TRANSMISSION: f32 = 1e-4;
 
 /// Below this, the camera looks too flat for its distance to the ground to be measured along its view: the rig's
 /// distance is used.
@@ -103,6 +108,9 @@ pub struct PixelUnitsCfg {
     pub trees: bool,
     /// The bushes too.
     pub bushes: bool,
+    /// The grass, the tall grass, the wheat and the loose stones too (the director, 2026-12-17: «voglio che anche
+    /// l'erba sia pixelata»).
+    pub grass: bool,
     /// What is built of voxels too (buildings, walls, cover, rubble: the materials with `built = true`), the ground and
     /// the water left as they are.
     pub buildings: bool,
@@ -110,6 +118,11 @@ pub struct PixelUnitsCfg {
     /// the screen (a roof against the ground behind, a house before another): wider than the units' `outline_gap_m`,
     /// so windows, parapets and rubble take no line.
     pub built_gap_m: f32,
+    /// The outline round a silhouette runs only where it stands at least this many metres in front of what the map
+    /// shows beside it (0: everywhere, as before). The grass and the stones take no outline at all, whatever this says
+    /// (their material marks them, fog_view.rs `FogParams::mesh`): with the grass in blocks every tuft had a black rim
+    /// and the ground went speckled.
+    pub rim_gap_m: f32,
 }
 
 impl PixelUnitsCfg {
@@ -134,6 +147,9 @@ impl PixelUnitsCfg {
         }
         if !(self.built_gap_m.is_finite() && self.built_gap_m >= 0.0) {
             return Err(format!("built_gap_m {} must be 0 or more", self.built_gap_m));
+        }
+        if !(self.rim_gap_m.is_finite() && self.rim_gap_m >= 0.0) {
+            return Err(format!("rim_gap_m {} must be 0 or more", self.rim_gap_m));
         }
         Ok(())
     }
@@ -190,12 +206,20 @@ pub struct PixelView {
     pub outline: Vec4,
     /// The view's size, pixels (xy); the filter on 1 / off 0 (z); what is built in blocks too 1 / not 0 (w).
     pub size: Vec4,
+    /// `rim_gap_m` (x).
+    pub rim: Vec4,
 }
 
 impl PixelView {
     /// The filter is on for this view.
-    fn on(&self) -> bool {
+    pub fn on(&self) -> bool {
         self.size.z > 0.5
+    }
+
+    /// The block side in the view's pixels while the filter is on, else `None`: what draws itself in blocks (the
+    /// rounds, the smoke, the sparks) or must be at least a block wide to be seen reads it.
+    pub fn blocks(&self) -> Option<f32> {
+        self.on().then_some(self.block.x.max(1.0))
     }
 }
 
@@ -264,7 +288,7 @@ fn mark_materials(
     stds: Query<(Entity, Ref<MeshMaterial3d<StandardMaterial>>)>,
     fogs: Query<(Entity, Ref<MeshMaterial3d<FogMat>>)>,
     parents: Query<&ChildOf>,
-    groups: Query<(Has<PropPart>, Has<TreePart>, Has<BushPart>)>,
+    groups: Query<(Has<PropPart>, Has<TreePart>, Has<BushPart>, Has<DecorPart>)>,
 ) {
     let c = &cfg.pixel_units;
     if state.is_changed() && !state.on {
@@ -287,7 +311,7 @@ fn mark_materials(
     let picked = |e: Entity| {
         std::iter::once(e)
             .chain(parents.iter_ancestors(e))
-            .any(|a| groups.get(a).is_ok_and(|(p, t, b)| (p && c.props) || (t && c.trees) || (b && c.bushes)))
+            .any(|a| groups.get(a).is_ok_and(|(p, t, b, d)| (p && c.props) || (t && c.trees) || (b && c.bushes) || (d && c.grass)))
     };
     for (e, m) in &stds {
         let id = m.0.id();
@@ -368,6 +392,7 @@ fn feed_view(
             block: Vec4::new(n as f32, p.near, c.outline_gap_m, f32::from(u8::from(c.outline))),
             outline: line.extend(c.built_gap_m),
             size: Vec4::new(size.x as f32, size.y as f32, f32::from(u8::from(state.on)), f32::from(u8::from(c.buildings))),
+            rim: Vec4::new(c.rim_gap_m, 0.0, 0.0, 0.0),
         };
         match view {
             Some(mut old) => *old = v,

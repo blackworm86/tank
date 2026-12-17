@@ -20,6 +20,7 @@ import bevy_pbr::render::{
 struct FogParams {
     a: vec4<f32>,    // cell metres (x), memory dim (y), memory desaturation (z), how black the never seen (w)
     tint: vec4<f32>, // memory tint (rgb), the edge line (w, the voxels' only)
+    mesh: vec4<f32>, // 1: lying on the ground, no outline in the pixel filter (x)
 };
 @group(3) @binding(100) var fog_tex: texture_2d<f32>;
 @group(3) @binding(101) var<uniform> fp: FogParams;
@@ -28,6 +29,8 @@ struct FogParams {
 const NEVER_BELOW: f32 = 0.25;
 const MEMORY_BELOW: f32 = 0.75;
 const LUMA: vec3<f32> = vec3<f32>(0.299, 0.587, 0.114);
+// The alpha of what takes no outline in the pixel filter (post_fx_pixel_units.wesl OUTLINED_ABOVE).
+const NO_OUTLINE_ALPHA: f32 = 0.5;
 
 fn fog_state(xz: vec2<f32>) -> f32 {
     let size = vec2<i32>(textureDimensions(fog_tex));
@@ -57,5 +60,9 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
         out.color = vec4<f32>(mix(c, vec3<f32>(dot(c, LUMA)), fp.a.z) * fp.a.y * fp.tint.rgb, out.color.a);
     }
     out.color = main_pass_post_lighting_processing(pbr_input, out.color);
+    // the grass and the stones: an alpha the pixel filter reads as "no outline round me" (post_fx_pixel_units.wesl)
+    if (fp.mesh.x > 0.5) {
+        out.color.a = NO_OUTLINE_ALPHA;
+    }
     return out;
 }

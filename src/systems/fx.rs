@@ -214,8 +214,35 @@ fn hash(x: f32, z: f32) -> f32 {
     s - s.floor()
 }
 
-/// How long a blast's fireball and smoke live, seconds (presentation/plumes.rs draws them from the marks).
-pub const BLAST_LIFE: f32 = 3.0;
+/// A blast of this radius, metres, has the full fireball and smoke (a bigger one more, a smaller one less).
+pub const BLAST_R_FULL: f32 = 2.2;
+/// How long a blast's fireball burns and swells, seconds; its smoke lives on after it (see [`blast_life`]).
+pub const BLAST_FIRE_S: f32 = 3.0;
+/// The seconds a full blast's smoke goes on rising and thinning after its fireball.
+pub const BLAST_SMOKE_S: f32 = 7.0;
+
+/// How big a blast of radius `r` is against a full one ([`BLAST_R_FULL`]), within 0.35-1.6.
+///
+/// ```
+/// use rustline::systems::fx::blast_k;
+/// assert_eq!(blast_k(2.2), 1.0);
+/// assert_eq!(blast_k(0.1), 0.35);
+/// ```
+pub fn blast_k(r: f32) -> f32 {
+    (r / BLAST_R_FULL).clamp(0.35, 1.6)
+}
+
+/// How long a blast of radius `r` is drawn, seconds: its fireball, then its smoke rising and thinning for longer the
+/// bigger it was (the director, 2026-12-17: the smoke must «dissolversi col tempo, in base a quanto fumo viene
+/// generato», not vanish at once). presentation/plumes.rs draws it from the mark.
+///
+/// ```
+/// use rustline::systems::fx::blast_life;
+/// assert!(blast_life(2.2) > 9.0 && blast_life(0.5) < blast_life(2.2));
+/// ```
+pub fn blast_life(r: f32) -> f32 {
+    BLAST_FIRE_S + BLAST_SMOKE_S * blast_k(r)
+}
 /// How long a blast lights its surroundings, seconds (its old fireball's flash half-life, 0.28 / 2 s doubled).
 const BLAST_FLASH_S: f32 = 0.3;
 /// A flamethrower's stream is drawn while it was fed within this many seconds.
@@ -251,7 +278,7 @@ pub struct Fx {
     rng: u32,
     /// The effects' clock, seconds.
     pub t: f32,
-    /// The bursts of the last [`BLAST_LIFE`] seconds.
+    /// The bursts still drawn ([`blast_life`] seconds each).
     pub blasts: Vec<BlastMark>,
     /// The flamethrowers' streams fed in the last [`JET_HOLD`] seconds.
     pub jets: Vec<JetMark>,
@@ -515,7 +542,7 @@ impl Fx {
         }
         self.puffs.retain(|p| p.t < p.life);
         let now = self.t;
-        self.blasts.retain(|b| now - b.t < BLAST_LIFE);
+        self.blasts.retain(|b| now - b.t < blast_life(b.r));
         self.jets.retain(|j| now - j.t < JET_HOLD);
     }
 

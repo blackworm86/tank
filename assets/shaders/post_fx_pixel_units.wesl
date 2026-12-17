@@ -32,6 +32,7 @@ struct PixelView {
     block: vec4<f32>,   // block side, pixels (x); the camera's near plane, metres (y); outline gap, metres (z); outline on (w)
     outline: vec4<f32>, // the outline's colour, linear (rgb); the outline gap of what is built, metres (w)
     size: vec4<f32>,    // the view, pixels (xy); the filter on (z); what is built in blocks too (w)
+    rim: vec4<f32>,     // the silhouette's outline only this many metres in front of the map beside it (x)
 };
 @group(0) @binding(0) var map_color: texture_2d<f32>;
 @group(0) @binding(1) var map_depth: texture_depth_2d;
@@ -60,6 +61,16 @@ fn middle(b: vec2<i32>) -> vec2<i32> {
 // The unit depth of a block (NOTHING where it shows no unit).
 fn block_depth(b: vec2<i32>) -> f32 {
     return textureLoad(unit_depth, middle(b), 0);
+}
+
+// A unit alpha at or under this takes no outline: the grass and the stones lying on the ground (spatial_map_fog.wesl
+// NO_OUTLINE_ALPHA).
+const OUTLINED_ABOVE: f32 = 0.75;
+
+// The unit depth of a block that takes an outline (NOTHING where it shows none, or grass).
+fn outlined_depth(b: vec2<i32>) -> f32 {
+    let m = middle(b);
+    return select(NOTHING, textureLoad(unit_depth, m, 0), textureLoad(unit_color, m, 0).a > OUTLINED_ABOVE);
 }
 
 // The depth of what is built at a block's middle (NOTHING where the middle shows something else).
@@ -117,12 +128,18 @@ fn fragment(in: FullscreenVertexOutput) -> Out {
     var d = block_depth(b);
     var c = textureLoad(unit_color, middle(b), 0);
     // the four neighbouring blocks: the nearest unit among them (unrolled: no reads in a loop)
-    let near = max(max(block_depth(b + vec2<i32>(1, 0)), block_depth(b - vec2<i32>(1, 0))),
-                   max(block_depth(b + vec2<i32>(0, 1)), block_depth(b - vec2<i32>(0, 1))));
-    // outside a silhouette, next to it: the outline at the neighbour's depth
-    let rim = outline_on && d <= NOTHING && near > NOTHING;
+    // (the grass takes none: only what stands, the men, the vehicles, the props, draws it)
+    let near = max(max(outlined_depth(b + vec2<i32>(1, 0)), outlined_depth(b - vec2<i32>(1, 0))),
+                   max(outlined_depth(b + vec2<i32>(0, 1)), outlined_depth(b - vec2<i32>(0, 1))));
+    // this block shows something that takes an outline (not the grass)
+    let own_out = d > NOTHING && c.a > OUTLINED_ABOVE;
+    // outside a silhouette, next to it: the outline at the neighbour's depth, over the map where the neighbour stands
+    // `rim_gap_m` in front of it, over the grass where it stands in front of the grass
+    let over_map = d <= NOTHING && (md <= NOTHING || metres(md) - metres(near) >= pv.rim.x);
+    let over_grass = d > NOTHING && !own_out && near >= d;
+    let rim = outline_on && near > NOTHING && (over_map || over_grass);
     // inside one, next to a unit well in front of it: the outline at its own depth
-    let seam = outline_on && d > NOTHING && near > NOTHING && metres(d) - metres(near) >= pv.block.z;
+    let seam = outline_on && own_out && near > NOTHING && metres(d) - metres(near) >= pv.block.z;
     if rim {
         d = near;
     }

@@ -3100,8 +3100,10 @@ pub fn build(cfg: &GameConfig, c: &ModCfg, seed: u32, stage: &mut dyn FnMut(usiz
         paint_mask(&mut world, &land.hf, &bed, n, cfg.world.voxel_m, &lands, floor).map_err(|e| e.to_string())?;
     }
     // «Bocage»: the ploughed fields' soil and furrows, the wheat, the dry stone walls' grey stone
+    let mut wheat_cells = Vec::new();
     if let (Some(fl), Some(bc), Some(bg)) = (&lay.farm, c.campagna.as_ref(), bground.as_ref()) {
         let [plough, furrow, wheat, wall] = super::bocage::paint_masks(c, fl, n);
+        wheat_cells.clone_from(&wheat);
         let lands = [Some(ids.dirt), Some(bg.grass), Some(bg.grass_thin)];
         let soil = materials.shade(ids.dirt, bc.plough_col)?;
         let furrows = materials.shade(ids.dirt, bc.furrow_col)?;
@@ -3177,6 +3179,7 @@ pub fn build(cfg: &GameConfig, c: &ModCfg, seed: u32, stage: &mut dyn FnMut(usiz
         village_lots: Vec::new(),
         lone_ruins: Vec::new(),
         cover: plan.cover,
+        wheat: wheat_cells,
     };
     Ok((map, out))
 }
