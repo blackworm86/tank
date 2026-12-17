@@ -227,6 +227,18 @@ pub struct Layout {
     /// ground (gizmos) and the 2D strokes (sight, fans, minimap); 0 keeps each line its own width. The director chose 4
     /// (2026-12-16, after photos at 2, 4 and 6 px). `RUSTLINE_LINE_PX` overrides it for a photo run.
     pub line_px: f32,
+    /// The squad's one sign over the field (the director, 2026-12-17: fewer signs in a fight): its number in a box `w`
+    /// by `h` with digits `size`, the morale bar on its left and the suppression bar on its right, `step` wide and
+    /// `gap` from the box; lifted `pad` when the men's own icons show under it (the squad chosen, the tactical pause).
+    pub sign: Bx,
+    /// The sector's lines under the minimap: `gap` under its tab, at most `w` wide (longer lines wrap), letters
+    /// `size`, lines `step` apart, `pad` round them on a dark ground.
+    pub objective: Bx,
+    /// The wedge toward whoever last hurt the tank: on the edge of the field's box (`x` in from the sides, `y` down from
+    /// the top, `pad` up from the foot, clear of the panels), `size` long, for `hit_s` seconds of the fight, fading.
+    pub hit: Bx,
+    /// See `hit`.
+    pub hit_s: f32,
 }
 
 /// The colours, parsed.

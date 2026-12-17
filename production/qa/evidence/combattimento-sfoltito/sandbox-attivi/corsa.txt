@@ -1,0 +1,154 @@
+    Finished `fast` profile [optimized] target(s) in 1.26s
+     Running `target/foto\fast\rustline.exe --sandbox`
+rustline dati: armour 18, biome 4, doctrine 5, faction 5, formation 6, geo 4, hull 3, job 9, layout 4, maptype 6, mission 9, module 26, obstacle 10, quality 5, rank 3, round 5, scheda 21, shape 3, system 23, trail 3, unit 32, weapon 39, regole 1280, testi 296 (0 avvisi)
+[2m2026-12-17T09:31:19.925545Z[0m [32m INFO[0m [2mbevy_render::renderer[0m[2m:[0m AdapterInfo { name: "NVIDIA GeForce GTX 1080 Ti", vendor: 4318, device: 6918, device_type: DiscreteGpu, device_pci_bus_id: "0000:2d:00.0", driver: "NVIDIA", driver_info: "582.78", backend: Vulkan, subgroup_min_size: 32, subgroup_max_size: 32, transient_saves_memory: Some(false), limit_bucket: None }
+[2m2026-12-17T09:31:20.168465Z[0m [32m INFO[0m [2mbevy_pbr::cluster[0m[2m:[0m GPU clustering is supported on this device.
+[2m2026-12-17T09:31:20.168531Z[0m [32m INFO[0m [2mbevy_render::batching::gpu_preprocessing[0m[2m:[0m GPU preprocessing is fully supported on this device.
+[2m2026-12-17T09:31:20.169400Z[0m [32m INFO[0m [2mbevy_winit::system[0m[2m:[0m Creating new window Rustline Commander (67v0)
+rustline mondo: seme 1955, [1024, 256, 1024] voxel, 321 edifici, 524288 celle (417627 vuote, 18188 uniformi, 88473 mattoni), 90.4 MiB, generato in 729 ms
+rustline mappa: bioma desert, city, creste e passi, mappa aperta, città in rovina, 256 m, 0 laghi, fiume no, 0 stagni e laghi pieni, 0 buche colmate, 9 siti, 62 luoghi, 0 rovine, 1 zone industriali, 1 tralicci, 215 edifici abitabili, 1 tratti di strada (212 m, 0 celle di guado), 0 distributori, 5 ricci, 8 gruppi di ripari, 0 pali, 642 alberi
+rustline grafica: GPU «NVIDIA GeForce GTX 1080 Ti», qualità minima (automatica)
+[2m2026-12-17T09:31:21.292659Z[0m [32m INFO[0m [2mrustline::presentation::vehicle_model[0m[2m:[0m model models/light_cmd.glb: 102 contract nodes
+rustline prova: poligono da 30 a 150 m (4 squadre, 8 mezzi)
+rustline qa: edificio 0: «palazzina (telaio)», 5 piani, 13x10 m
+rustline qa: edificio 1: «casa a schiera (muratura)», 4 piani, 6x5 m
+rustline qa: edificio 2: «palazzina (telaio)», 4 piani, 13x9 m
+rustline qa: edificio 3: «casa a schiera (muratura)», 3 piani, 6x5 m
+rustline qa: edificio 4: «palazzina (telaio)», 3 piani, 11x10 m
+rustline qa: edificio 5: «casa a schiera (muratura)», 2 piani, 5x5 m
+rustline qa: edificio 6: «capannone (telaio)», 2 piani, 12x9 m
+rustline qa: edificio 7: «avamposto (muratura)», 1 piani, 5x4 m
+rustline qa: copione «attivi»
+rustline orda: la fortezza del Capo a 146 228, il cancello verso Vec2(0.0, -1.0): il Capo, 2 tecniche, 8 uomini, 4 sulle torri
+rustline orda: bike (tier 1, 150 pv) a 138 59
+rustline orda: buggy (tier 1, 250 pv) a 147 50
+rustline orda: technical (tier 1, 300 pv) a 158 82
+rustline orda: truck (tier 1, 500 pv) a 169 70
+rustline orda: r_spg (tier 1, 700 pv) a 177 103
+rustline orda: r_tank (tier 1, 1000 pv) a 195 84
+rustline orda: boss (tier 1, 3000 pv) a 218 123
+rustline orda: depot (tier 1, 1200 pv) a 200 147
+rustline orda: boss (tier 3, 3674 pv) a 145 229
+rustline orda: technical (tier 3, 367 pv) a 138 231
+rustline orda: technical (tier 3, 367 pv) a 153 230
+rustline comandante: livello 1, 40 luoghi, 17 bande schierate, posto radio Some(Vec2(172.5, 200.5))
+rustline orda: depot (tier 1, 1200 pv) a 178 198
+[2m2026-12-17T09:31:21.485690Z[0m [32m INFO[0m [2mrustline::presentation::vehicle_model[0m[2m:[0m model models/raider_spg.glb: 21 contract nodes
+[2m2026-12-17T09:31:21.487414Z[0m [32m INFO[0m [2mrustline::presentation::vehicle_model[0m[2m:[0m model models/raider_boss.glb: 19 contract nodes
+[2m2026-12-17T09:31:21.488001Z[0m [32m INFO[0m [2mrustline::presentation::vehicle_model[0m[2m:[0m model models/raider_bike.glb: 5 contract nodes
+[2m2026-12-17T09:31:21.489681Z[0m [32m INFO[0m [2mrustline::presentation::vehicle_model[0m[2m:[0m model models/raider_tank.glb: 22 contract nodes
+[2m2026-12-17T09:31:21.490835Z[0m [32m INFO[0m [2mrustline::presentation::vehicle_model[0m[2m:[0m model models/raider_buggy.glb: 8 contract nodes
+[2m2026-12-17T09:31:21.491823Z[0m [32m INFO[0m [2mrustline::presentation::vehicle_model[0m[2m:[0m model models/raider_technical.glb: 7 contract nodes
+[2m2026-12-17T09:31:21.492812Z[0m [32m INFO[0m [2mrustline::presentation::vehicle_model[0m[2m:[0m model models/raider_truck.glb: 7 contract nodes
+rustline qa: --- nemici attivi; scafo leggero, 75 mm; il carro fermo
+rustline prova: Nemici attivi: pensano, si muovono, sparano.
+rustline qa: [  7.1 s] predoni vivi 57 (mossi 0, al coperto 17, a 149 m in media); traccianti nemici 0 ; carro 1400/1400 pv (+0); colpi del carro 0; mezzi: bike 45 m 0.0 m/s 150 pv · buggy 45 m 0.0 m/s 250 pv · technical 76 m 0.0 m/s 300 pv · truck 75 m 0.0 m/s 500 pv · r_spg 104 m 0.0 m/s 700 pv · r_tank 105 m 0.0 m/s 1000 pv · boss 147 m 0.0 m/s 3000 pv · depot 153 m 0.0 m/s 1200 pv · boss 209 m 0.0 m/s 3674 pv · technical 210 m 0.0 m/s 367 pv · technical 212 m 0.0 m/s 367 pv · depot 188 m 0.0 m/s 1200 pv
+rustline qa: [ 12.1 s] predoni vivi 57 (mossi 56, al coperto 17, a 142 m in media); traccianti nemici 0 ; carro 1400/1400 pv (+0); colpi del carro 0; mezzi: bike 48 m 4.6 m/s 150 pv · buggy 56 m 4.8 m/s 250 pv · technical 76 m 0.0 m/s 300 pv · truck 58 m 3.6 m/s 500 pv · r_spg 104 m 0.0 m/s 700 pv · r_tank 96 m 2.9 m/s 1000 pv · boss 151 m 1.3 m/s 3000 pv · depot 153 m 0.0 m/s 1200 pv · boss 200 m 1.9 m/s 3674 pv · technical 193 m 3.5 m/s 367 pv · technical 207 m 1.1 m/s 367 pv · depot 188 m 0.0 m/s 1200 pv
+rustline grafica: qualità bassa (92 fps)
+rustline orda: bike spara (Molotov) a Tank, 15 m
+rustline qa: foto att-017s.png
+rustline qa: [ 17.1 s] predoni vivi 57 (mossi 43, al coperto 16, a 138 m in media); traccianti nemici 2 ; carro 1379/1400 pv (-21); colpi del carro 0; mezzi: bike 6 m 8.8 m/s 88 pv · buggy 56 m 0.0 m/s 250 pv · technical 76 m 0.0 m/s 300 pv · truck 26 m 6.4 m/s 497 pv · r_spg 104 m 0.0 m/s 700 pv · r_tank 106 m 2.8 m/s 1000 pv · boss 156 m 1.6 m/s 3000 pv · depot 153 m 0.0 m/s 1200 pv · boss 205 m 1.1 m/s 3674 pv · technical 197 m 0.8 m/s 367 pv · technical 212 m 1.3 m/s 367 pv · depot 188 m 0.0 m/s 1200 pv
+[2m2026-12-17T09:31:38.368539Z[0m [32m INFO[0m [2mbevy_render::view::window::screenshot[0m[2m:[0m Screenshot saved to production/qa/evidence/combattimento-sfoltito/sandbox-attivi\att-017s.png
+rustline orda: un camion (tier 1) scarica 6 uomini a 134 38
+rustline orda: bike colpito (Bullet Top 0 mm, Pen): -17, 16 pv
+rustline orda: scoppio (Molotov) a 111 23, sul carro
+rustline orda: bike distrutto
+rustline orda: un kamikaze ucciso, la carica scoppia a 115 26
+rustline orda: scoppio (Rocket) a 115 26
+rustline qa: [ 22.1 s] predoni vivi 62 (mossi 33, al coperto 19, a 125 m in media); traccianti nemici 47 ; carro 1217/1400 pv (-162); colpi del carro 0; mezzi: buggy 56 m 0.0 m/s 250 pv · technical 76 m 0.0 m/s 300 pv · truck 24 m 0.4 m/s 497 pv · r_spg 104 m 0.0 m/s 700 pv · r_tank 98 m 1.6 m/s 1000 pv · boss 155 m 0.3 m/s 3000 pv · depot 153 m 0.0 m/s 1200 pv · boss 209 m 0.8 m/s 3674 pv · technical 193 m 0.8 m/s 367 pv · technical 205 m 1.4 m/s 367 pv · depot 188 m 0.0 m/s 1200 pv
+rustline qa: foto att-027s.png
+rustline qa: [ 27.1 s] predoni vivi 62 (mossi 26, al coperto 15, a 124 m in media); traccianti nemici 36 ; carro 1092/1400 pv (-125); colpi del carro 0; mezzi: buggy 56 m 0.1 m/s 250 pv · technical 76 m 0.0 m/s 300 pv · truck 24 m 0.0 m/s 497 pv · r_spg 104 m 0.0 m/s 700 pv · r_tank 90 m 1.5 m/s 1000 pv · boss 147 m 1.9 m/s 3000 pv · depot 153 m 0.0 m/s 1200 pv · boss 200 m 1.7 m/s 3674 pv · technical 196 m 2.5 m/s 367 pv · technical 207 m 0.5 m/s 367 pv · depot 188 m 0.0 m/s 1200 pv
+[2m2026-12-17T09:31:48.387396Z[0m [32m INFO[0m [2mbevy_render::view::window::screenshot[0m[2m:[0m Screenshot saved to production/qa/evidence/combattimento-sfoltito/sandbox-attivi\att-027s.png
+rustline grafica: qualità media (96 fps)
+rustline qa: [ 32.1 s] predoni vivi 62 (mossi 16, al coperto 17, a 122 m in media); traccianti nemici 35 ; carro 971/1400 pv (-121); colpi del carro 0; mezzi: buggy 55 m 0.1 m/s 250 pv · technical 76 m 0.0 m/s 300 pv · truck 24 m 0.0 m/s 497 pv · r_spg 104 m 0.0 m/s 700 pv · r_tank 88 m 0.6 m/s 1000 pv · boss 137 m 2.6 m/s 3000 pv · depot 153 m 0.0 m/s 1200 pv · boss 205 m 0.9 m/s 3674 pv · technical 208 m 2.9 m/s 367 pv · technical 211 m 1.2 m/s 367 pv · depot 188 m 0.0 m/s 1200 pv
+rustline qa: foto att-037s.png
+rustline qa: [ 37.1 s] predoni vivi 62 (mossi 11, al coperto 21, a 121 m in media); traccianti nemici 34 ; carro 851/1400 pv (-120); colpi del carro 0; mezzi: buggy 56 m 0.1 m/s 250 pv · technical 76 m 0.0 m/s 300 pv · truck 24 m 0.0 m/s 497 pv · r_spg 104 m 0.0 m/s 700 pv · r_tank 88 m 0.0 m/s 1000 pv · boss 132 m 1.6 m/s 3000 pv · depot 153 m 0.0 m/s 1200 pv · boss 209 m 0.9 m/s 3674 pv · technical 203 m 1.1 m/s 367 pv · technical 205 m 1.3 m/s 367 pv · depot 188 m 0.0 m/s 1200 pv
+[2m2026-12-17T09:31:58.407694Z[0m [32m INFO[0m [2mbevy_render::view::window::screenshot[0m[2m:[0m Screenshot saved to production/qa/evidence/combattimento-sfoltito/sandbox-attivi\att-037s.png
+rustline qa: [ 42.1 s] predoni vivi 62 (mossi 5, al coperto 21, a 120 m in media); traccianti nemici 43 ; carro 723/1400 pv (-128); colpi del carro 0; mezzi: buggy 56 m 0.0 m/s 250 pv · technical 76 m 0.0 m/s 300 pv · truck 24 m 0.0 m/s 497 pv · r_spg 104 m 0.0 m/s 700 pv · r_tank 88 m 0.0 m/s 1000 pv · boss 129 m 1.4 m/s 3000 pv · depot 153 m 0.0 m/s 1200 pv · boss 200 m 2.0 m/s 3674 pv · technical 192 m 2.3 m/s 367 pv · technical 207 m 0.6 m/s 367 pv · depot 188 m 0.0 m/s 1200 pv
+rustline qa: --- il carro combatte da fermo
+rustline qa: [ 47.1 s] predoni vivi 62 (mossi 4, al coperto 21, a 119 m in media); traccianti nemici 39 ; carro 600/1400 pv (-123); colpi del carro 0; mezzi: buggy 56 m 0.1 m/s 250 pv · technical 76 m 0.0 m/s 300 pv · truck 24 m 0.0 m/s 496 pv · r_spg 104 m 0.0 m/s 700 pv · r_tank 88 m 0.0 m/s 1000 pv · boss 120 m 2.6 m/s 3000 pv · depot 153 m 0.0 m/s 1200 pv · boss 205 m 1.1 m/s 3674 pv · technical 193 m 0.4 m/s 367 pv · technical 208 m 0.7 m/s 367 pv · depot 188 m 0.0 m/s 1200 pv
+rustline qa: foto att-047s.png
+[2m2026-12-17T09:32:08.463867Z[0m [32m INFO[0m [2mbevy_render::view::window::screenshot[0m[2m:[0m Screenshot saved to production/qa/evidence/combattimento-sfoltito/sandbox-attivi\att-047s.png
+rustline qa: [ 52.1 s] predoni vivi 60 (mossi 10, al coperto 21, a 121 m in media); traccianti nemici 39 ; carro 585/1400 pv (-16); colpi del carro 3; mezzi: buggy 59 m 0.8 m/s 250 pv · technical 76 m 0.0 m/s 300 pv · truck 24 m 0.0 m/s 494 pv · r_spg 104 m 0.0 m/s 700 pv · r_tank 87 m 1.6 m/s 1000 pv · boss 120 m 1.8 m/s 3000 pv · depot 153 m 0.0 m/s 1200 pv · boss 207 m 0.7 m/s 3674 pv · technical 198 m 1.1 m/s 367 pv · technical 208 m 0.4 m/s 367 pv · depot 188 m 0.0 m/s 1200 pv
+rustline orda: un kamikaze ucciso, la carica scoppia a 142 35
+rustline orda: scoppio (Rocket) a 142 35
+rustline grafica: qualità bassa (34 fps)
+rustline orda: truck colpito (He Front 15 mm, Pen): -220, 264 pv
+rustline orda: truck colpito (He Side 10 mm, Pen): -53, 210 pv
+rustline qa: foto att-057s.png
+rustline qa: [ 57.2 s] predoni vivi 55 (mossi 5, al coperto 17, a 129 m in media); traccianti nemici 36 ; carro 575/1400 pv (-9); colpi del carro 5; mezzi: buggy 55 m 1.0 m/s 250 pv · technical 76 m 0.0 m/s 300 pv · truck 24 m 0.0 m/s 210 pv · r_spg 104 m 0.0 m/s 700 pv · r_tank 70 m 3.9 m/s 1000 pv · boss 120 m 0.1 m/s 3000 pv · depot 153 m 0.0 m/s 1200 pv · boss 201 m 1.3 m/s 3674 pv · technical 198 m 0.0 m/s 367 pv · technical 206 m 0.5 m/s 367 pv · depot 188 m 0.0 m/s 1200 pv
+[2m2026-12-17T09:32:18.490012Z[0m [32m INFO[0m [2mbevy_render::view::window::screenshot[0m[2m:[0m Screenshot saved to production/qa/evidence/combattimento-sfoltito/sandbox-attivi\att-057s.png
+rustline qa: [ 62.2 s] predoni vivi 54 (mossi 3, al coperto 17, a 130 m in media); traccianti nemici 40 ; carro 569/1400 pv (-6); colpi del carro 7; mezzi: buggy 55 m 0.2 m/s 250 pv · technical 76 m 0.0 m/s 300 pv · truck 24 m 0.0 m/s 210 pv · r_spg 104 m 0.0 m/s 700 pv · r_tank 51 m 3.9 m/s 1000 pv · boss 119 m 1.6 m/s 3000 pv · depot 153 m 0.0 m/s 1200 pv · boss 205 m 0.9 m/s 3674 pv · technical 197 m 0.3 m/s 367 pv · technical 208 m 0.6 m/s 367 pv · depot 188 m 0.0 m/s 1200 pv
+rustline orda: r_tank spara (Shell) a Tank, 38 m
+rustline orda: scoppio (Shell) a 112 24, sul carro
+rustline carro: colpito Ammo: Colpite le munizioni! Ne abbiamo perse un terzo.
+rustline qa: foto att-067s.png
+rustline qa: [ 67.2 s] predoni vivi 53 (mossi 4, al coperto 17, a 132 m in media); traccianti nemici 37 ; carro 326/1400 pv (-243); colpi del carro 9; mezzi: buggy 55 m 0.0 m/s 250 pv · technical 76 m 0.0 m/s 300 pv · truck 24 m 0.0 m/s 210 pv · r_spg 104 m 0.0 m/s 700 pv · r_tank 32 m 3.9 m/s 1000 pv · boss 129 m 2.6 m/s 3000 pv · depot 153 m 0.0 m/s 1200 pv · boss 208 m 0.8 m/s 3674 pv · technical 193 m 0.7 m/s 367 pv · technical 210 m 0.5 m/s 367 pv · depot 188 m 0.0 m/s 1200 pv
+[2m2026-12-17T09:32:28.492884Z[0m [32m INFO[0m [2mbevy_render::view::window::screenshot[0m[2m:[0m Screenshot saved to production/qa/evidence/combattimento-sfoltito/sandbox-attivi\att-067s.png
+rustline orda: truck colpito (Ap Front 15 mm, Pen): -513, 0 pv
+rustline orda: truck distrutto
+rustline orda: r_tank colpito (Ap Front 100 mm, Pen): -513, 487 pv
+rustline orda: r_tank: PILOTA FERITO
+rustline orda: r_tank colpito (Ap Front 100 mm, Pen): -513, 0 pv
+rustline orda: r_tank distrutto
+rustline qa: [ 72.2 s] predoni vivi 53 (mossi 2, al coperto 17, a 131 m in media); traccianti nemici 4 ; carro 325/1400 pv (-1); colpi del carro 13; mezzi: buggy 55 m 0.0 m/s 250 pv · technical 76 m 0.0 m/s 300 pv · r_spg 104 m 0.0 m/s 700 pv · boss 140 m 2.1 m/s 3000 pv · depot 153 m 0.0 m/s 1200 pv · boss 200 m 1.7 m/s 3674 pv · technical 198 m 2.9 m/s 367 pv · technical 206 m 0.7 m/s 367 pv · depot 188 m 0.0 m/s 1200 pv
+rustline qa: foto att-077s.png
+rustline qa: [ 77.2 s] predoni vivi 53 (mossi 2, al coperto 17, a 131 m in media); traccianti nemici 0 ; carro 325/1400 pv (+0); colpi del carro 15; mezzi: buggy 55 m 0.0 m/s 250 pv · technical 76 m 0.0 m/s 300 pv · r_spg 104 m 0.0 m/s 700 pv · boss 148 m 2.6 m/s 3000 pv · depot 153 m 0.0 m/s 1200 pv · boss 205 m 1.1 m/s 3674 pv · technical 207 m 2.6 m/s 367 pv · technical 209 m 0.6 m/s 367 pv · depot 188 m 0.0 m/s 1200 pv
+[2m2026-12-17T09:32:38.487844Z[0m [32m INFO[0m [2mbevy_render::view::window::screenshot[0m[2m:[0m Screenshot saved to production/qa/evidence/combattimento-sfoltito/sandbox-attivi\att-077s.png
+rustline qa: [ 82.2 s] predoni vivi 52 (mossi 2, al coperto 18, a 133 m in media); traccianti nemici 0 ; carro 325/1400 pv (+0); colpi del carro 18; mezzi: buggy 56 m 0.0 m/s 250 pv · technical 76 m 0.0 m/s 300 pv · r_spg 104 m 0.0 m/s 700 pv · boss 152 m 1.2 m/s 3000 pv · depot 153 m 0.0 m/s 1200 pv · boss 208 m 0.5 m/s 3674 pv · technical 194 m 2.6 m/s 367 pv · technical 214 m 1.2 m/s 367 pv · depot 188 m 0.0 m/s 1200 pv
+rustline qa: foto att-087s.png
+rustline qa: [ 87.2 s] predoni vivi 52 (mossi 2, al coperto 19, a 133 m in media); traccianti nemici 0 ; carro 325/1400 pv (+0); colpi del carro 20; mezzi: buggy 56 m 0.0 m/s 250 pv · technical 76 m 0.0 m/s 300 pv · r_spg 104 m 0.0 m/s 700 pv · boss 154 m 0.3 m/s 3000 pv · depot 153 m 0.0 m/s 1200 pv · boss 200 m 1.6 m/s 3674 pv · technical 194 m 1.9 m/s 367 pv · technical 206 m 1.6 m/s 367 pv · depot 188 m 0.0 m/s 1200 pv
+[2m2026-12-17T09:32:48.496826Z[0m [32m INFO[0m [2mbevy_render::view::window::screenshot[0m[2m:[0m Screenshot saved to production/qa/evidence/combattimento-sfoltito/sandbox-attivi\att-087s.png
+rustline qa: [ 92.2 s] predoni vivi 52 (mossi 0, al coperto 19, a 133 m in media); traccianti nemici 0 ; carro 325/1400 pv (+0); colpi del carro 23; mezzi: buggy 56 m 0.0 m/s 250 pv · technical 76 m 0.0 m/s 300 pv · r_spg 104 m 0.0 m/s 700 pv · boss 154 m 0.0 m/s 3000 pv · depot 153 m 0.0 m/s 1200 pv · boss 208 m 1.7 m/s 3674 pv · technical 193 m 0.1 m/s 367 pv · technical 207 m 0.2 m/s 367 pv · depot 188 m 0.0 m/s 1200 pv
+rustline qa: foto att-097s.png
+rustline qa: [ 97.2 s] predoni vivi 52 (mossi 1, al coperto 18, a 133 m in media); traccianti nemici 0 ; carro 325/1400 pv (+0); colpi del carro 25; mezzi: buggy 56 m 0.1 m/s 250 pv · technical 76 m 0.0 m/s 300 pv · r_spg 104 m 0.0 m/s 700 pv · boss 153 m 0.1 m/s 3000 pv · depot 153 m 0.0 m/s 1200 pv · boss 202 m 1.2 m/s 3674 pv · technical 193 m 0.0 m/s 367 pv · technical 207 m 0.3 m/s 367 pv · depot 188 m 0.0 m/s 1200 pv
+[2m2026-12-17T09:32:58.504833Z[0m [32m INFO[0m [2mbevy_render::view::window::screenshot[0m[2m:[0m Screenshot saved to production/qa/evidence/combattimento-sfoltito/sandbox-attivi\att-097s.png
+rustline qa: [102.2 s] predoni vivi 52 (mossi 0, al coperto 18, a 133 m in media); traccianti nemici 0 ; carro 325/1400 pv (+0); colpi del carro 27; mezzi: buggy 56 m 0.0 m/s 250 pv · technical 76 m 0.0 m/s 300 pv · r_spg 104 m 0.0 m/s 700 pv · boss 153 m 0.0 m/s 3000 pv · depot 153 m 0.0 m/s 1200 pv · boss 200 m 0.6 m/s 3674 pv · technical 193 m 0.0 m/s 367 pv · technical 207 m 0.1 m/s 367 pv · depot 188 m 0.0 m/s 1200 pv
+rustline qa: --- il carro avanza combattendo
+rustline qa: [107.1 s] predoni vivi 52 (mossi 1, al coperto 18, a 133 m in media); traccianti nemici 0 ; carro 325/1400 pv (+0); colpi del carro 29; mezzi: buggy 56 m 0.0 m/s 250 pv · technical 76 m 0.0 m/s 300 pv · r_spg 104 m 0.0 m/s 700 pv · boss 153 m 0.1 m/s 3000 pv · depot 153 m 0.0 m/s 1200 pv · boss 209 m 1.7 m/s 3674 pv · technical 193 m 0.0 m/s 367 pv · technical 206 m 0.1 m/s 367 pv · depot 188 m 0.0 m/s 1200 pv
+rustline qa: foto att-107s.png
+[2m2026-12-17T09:33:08.526662Z[0m [32m INFO[0m [2mbevy_render::view::window::screenshot[0m[2m:[0m Screenshot saved to production/qa/evidence/combattimento-sfoltito/sandbox-attivi\att-107s.png
+rustline orda: r_spg spara (Howitzer) a Point(Vec2(115.5129, 31.393574)), 94 m
+rustline qa: [112.1 s] predoni vivi 52 (mossi 13, al coperto 23, a 106 m in media); traccianti nemici 0 ; carro 325/1400 pv (+0); colpi del carro 32; mezzi: buggy 31 m 0.0 m/s 250 pv · technical 39 m 0.0 m/s 300 pv · r_spg 67 m 0.0 m/s 700 pv · boss 115 m 0.0 m/s 3000 pv · depot 116 m 0.0 m/s 1200 pv · boss 171 m 1.8 m/s 3674 pv · technical 166 m 0.0 m/s 367 pv · technical 177 m 0.2 m/s 367 pv · depot 154 m 0.0 m/s 1200 pv
+rustline qa: [117.1 s] predoni vivi 50 (mossi 24, al coperto 26, a 84 m in media); traccianti nemici 9 ; carro 324/1400 pv (-1); colpi del carro 34; mezzi: buggy 45 m 0.0 m/s 250 pv · technical 10 m 0.0 m/s 289 pv · r_spg 25 m 0.0 m/s 700 pv · boss 72 m 0.0 m/s 3000 pv · depot 74 m 0.0 m/s 1200 pv · boss 146 m 0.8 m/s 3674 pv · technical 140 m 0.0 m/s 367 pv · technical 146 m 0.1 m/s 367 pv · depot 118 m 0.0 m/s 1200 pv
+rustline qa: foto att-117s.png
+[2m2026-12-17T09:33:18.525750Z[0m [32m INFO[0m [2mbevy_render::view::window::screenshot[0m[2m:[0m Screenshot saved to production/qa/evidence/combattimento-sfoltito/sandbox-attivi\att-117s.png
+rustline orda: scoppio (Howitzer) a 118 29
+rustline qa: [119.2 s] predoni vivi 50 (mossi 16, al coperto 30, a 83 m in media); traccianti nemici 12 ; carro 320/1400 pv (-4); colpi del carro 34; mezzi: buggy 46 m 0.0 m/s 250 pv · technical 12 m 0.0 m/s 289 pv · r_spg 23 m 0.0 m/s 700 pv · boss 70 m 0.3 m/s 3000 pv · depot 72 m 0.0 m/s 1200 pv · boss 146 m 0.2 m/s 3674 pv · technical 139 m 0.0 m/s 367 pv · technical 143 m 1.6 m/s 362 pv · depot 117 m 0.0 m/s 1200 pv
+rustline orda: r_spg spara (Howitzer) a Point(Vec2(171.44218, 77.375755)), 27 m
+rustline qa: [124.2 s] predoni vivi 49 (mossi 13, al coperto 30, a 85 m in media); traccianti nemici 30 ; carro 313/1400 pv (-7); colpi del carro 37; mezzi: buggy 46 m 0.0 m/s 250 pv · technical 13 m 0.0 m/s 289 pv · r_spg 23 m 0.0 m/s 700 pv · boss 69 m 0.0 m/s 3000 pv · depot 73 m 0.3 m/s 1200 pv · boss 136 m 1.9 m/s 3674 pv · technical 139 m 0.0 m/s 367 pv · technical 112 m 6.3 m/s 362 pv · depot 117 m 0.0 m/s 1200 pv
+rustline orda: scoppio (Howitzer) a 176 76
+rustline orda: r_spg colpito (He Front 60 mm, NoPen): -2, 698 pv
+rustline qa: foto att-127s.png
+[2m2026-12-17T09:33:28.596067Z[0m [32m INFO[0m [2mbevy_render::view::window::screenshot[0m[2m:[0m Screenshot saved to production/qa/evidence/combattimento-sfoltito/sandbox-attivi\att-127s.png
+rustline orda: r_spg colpito (He Front 60 mm, NoPen): -4, 693 pv
+rustline qa: [129.2 s] predoni vivi 48 (mossi 8, al coperto 27, a 86 m in media); traccianti nemici 41 ; carro 306/1400 pv (-7); colpi del carro 39; mezzi: buggy 46 m 0.0 m/s 250 pv · technical 13 m 0.0 m/s 289 pv · r_spg 23 m 0.0 m/s 691 pv · boss 69 m 0.0 m/s 3000 pv · depot 73 m 0.0 m/s 1200 pv · boss 124 m 2.5 m/s 3674 pv · technical 139 m 0.0 m/s 367 pv · technical 71 m 8.2 m/s 362 pv · depot 117 m 0.0 m/s 1200 pv
+rustline orda: r_spg spara (Howitzer) a Point(Vec2(171.65085, 77.41143)), 27 m
+rustline orda: r_spg colpito (He Front 60 mm, NoPen): -15, 675 pv
+rustline orda: scoppio (Howitzer) a 176 81
+rustline qa: [134.2 s] predoni vivi 47 (mossi 9, al coperto 27, a 86 m in media); traccianti nemici 40 ; carro 297/1400 pv (-9); colpi del carro 41; mezzi: buggy 46 m 0.0 m/s 250 pv · technical 13 m 0.0 m/s 289 pv · r_spg 28 m 1.3 m/s 674 pv · boss 69 m 0.0 m/s 3000 pv · depot 73 m 0.0 m/s 1200 pv · boss 111 m 2.5 m/s 3674 pv · technical 139 m 0.0 m/s 367 pv · technical 42 m 6.3 m/s 362 pv · depot 117 m 0.0 m/s 1200 pv
+rustline orda: r_spg colpito (He Side 30 mm, NoPen): -3, 671 pv
+rustline orda: r_spg colpito (He Side 30 mm, NoPen): -4, 667 pv
+rustline orda: technical colpito (He Side 5 mm, Pen): -220, 142 pv
+rustline qa: foto att-137s.png
+[2m2026-12-17T09:33:38.597752Z[0m [32m INFO[0m [2mbevy_render::view::window::screenshot[0m[2m:[0m Screenshot saved to production/qa/evidence/combattimento-sfoltito/sandbox-attivi\att-137s.png
+rustline orda: r_spg spara (Howitzer) a Point(Vec2(171.84637, 85.21468)), 26 m
+rustline orda: r_spg colpito (He Front 60 mm, NoPen): -3, 664 pv
+rustline orda: technical colpito (He Side 5 mm, Pen): -220, 0 pv
+rustline orda: technical distrutto
+rustline qa: --- il carro si ferma e guarda
+rustline qa: [139.2 s] predoni vivi 47 (mossi 8, al coperto 26, a 85 m in media); traccianti nemici 32 ; carro 287/1400 pv (-10); colpi del carro 44; mezzi: buggy 46 m 0.0 m/s 250 pv · technical 13 m 0.0 m/s 289 pv · r_spg 30 m 0.5 m/s 664 pv · boss 69 m 0.0 m/s 3000 pv · depot 73 m 0.0 m/s 1200 pv · boss 99 m 2.5 m/s 3674 pv · technical 139 m 0.0 m/s 367 pv · depot 117 m 0.0 m/s 1200 pv
+rustline orda: scoppio (Howitzer) a 167 82
+rustline qa: [144.2 s] predoni vivi 47 (mossi 2, al coperto 25, a 85 m in media); traccianti nemici 38 ; carro 274/1400 pv (-13); colpi del carro 44; mezzi: buggy 46 m 0.0 m/s 250 pv · technical 13 m 0.0 m/s 289 pv · r_spg 32 m 0.4 m/s 664 pv · boss 69 m 0.0 m/s 3000 pv · depot 73 m 0.0 m/s 1200 pv · boss 90 m 1.9 m/s 3674 pv · technical 139 m 0.0 m/s 367 pv · depot 117 m 0.0 m/s 1200 pv
+rustline qa: foto att-147s.png
+[2m2026-12-17T09:33:48.645262Z[0m [32m INFO[0m [2mbevy_render::view::window::screenshot[0m[2m:[0m Screenshot saved to production/qa/evidence/combattimento-sfoltito/sandbox-attivi\att-147s.png
+rustline orda: r_spg spara (Howitzer) a Point(Vec2(167.1712, 82.851265)), 31 m
+rustline qa: [149.2 s] predoni vivi 47 (mossi 8, al coperto 25, a 85 m in media); traccianti nemici 38 ; carro 268/1400 pv (-6); colpi del carro 44; mezzi: buggy 46 m 0.0 m/s 250 pv · technical 13 m 0.0 m/s 289 pv · r_spg 32 m 0.0 m/s 664 pv · boss 69 m 0.1 m/s 3000 pv · depot 73 m 0.0 m/s 1200 pv · boss 81 m 1.8 m/s 3674 pv · technical 139 m 0.0 m/s 367 pv · depot 117 m 0.0 m/s 1200 pv
+rustline orda: scoppio (Howitzer) a 165 85
+rustline qa: [154.2 s] predoni vivi 47 (mossi 26, al coperto 18, a 87 m in media); traccianti nemici 35 ; carro 258/1400 pv (-10); colpi del carro 44; mezzi: buggy 46 m 0.0 m/s 250 pv · technical 13 m 0.0 m/s 289 pv · r_spg 32 m 0.0 m/s 664 pv · boss 69 m 0.1 m/s 3000 pv · depot 73 m 0.0 m/s 1200 pv · boss 69 m 2.6 m/s 3674 pv · technical 139 m 0.0 m/s 367 pv · depot 117 m 0.0 m/s 1200 pv
+rustline qa: foto att-157s.png
+[2m2026-12-17T09:33:58.633937Z[0m [32m INFO[0m [2mbevy_render::view::window::screenshot[0m[2m:[0m Screenshot saved to production/qa/evidence/combattimento-sfoltito/sandbox-attivi\att-157s.png
+rustline orda: r_spg spara (Howitzer) a Point(Vec2(167.1712, 82.851265)), 31 m
+rustline qa: rassegna: 16 predoni morti, 0 non sul suolo (); relitti 4 (bike +0.00 m, truck +0.00 m, r_tank +0.00 m, technical -0.02 m)
+rustline qa: fotogramma medio 15.60 ms, p99 28.43, peggiore 41.18 (9882 fotogrammi)
+rustline qa: fine

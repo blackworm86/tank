@@ -1523,7 +1523,8 @@ pub struct CoverSeen {
 }
 
 /// js `drawCoverShields`: while orders are given, a shield by each man of ours with the cover he has, a tick toward
-/// the raider it is reckoned against; driving, one per squad over its men (the cover most of them have at least). A
+/// the raider it is reckoned against; driving, one for the squad chosen beside its sign (the cover most of its men
+/// have at least; the director, 2026-12-17: the other squads wear none). A
 /// cover that drops under a man standing still has crumbled: his shield (and his squad's) blinks for `cover_blink_s`.
 #[allow(clippy::too_many_arguments)]
 pub fn draw_cover_shields(
@@ -1535,6 +1536,7 @@ pub fn draw_cover_shields(
     cams: Query<(&Camera, &GlobalTransform), With<Camera3d>>,
     mut seen: Local<std::collections::HashMap<(usize, usize), CoverSeen>>,
     mut paint: ResMut<Paint>,
+    lay: Res<super::ui_layout::UiLayout>,
 ) {
     let Some(inf) = inf else { return };
     if !cfg.aids.cover_shields || screen.is_some_and(|s| *s != Screen::Play) {
@@ -1571,16 +1573,24 @@ pub fn draw_cover_shields(
             }
             continue;
         }
+        // in play only the squad chosen wears its shield (the director, 2026-12-17: fewer signs in a fight), left of its
+        // sign over the field
+        if inf.selected != Some(s) {
+            continue;
+        }
         let mut qs: Vec<u8> = men.iter().map(|(_, m)| m.cover).collect();
         qs.sort_unstable();
         let mid = qs[(qs.len() - 1) / 2];
         let n = men.len() as f32;
         let c = men.iter().map(|(_, m)| m.pos).sum::<Vec2>() / n;
         let top = men.iter().map(|(_, m)| m.y).fold(f32::MIN, f32::max);
-        let Some(at) = super::interface::to_screen(cam, gt, Vec3::new(c.x, top + 3.4, c.y), sc) else { continue };
+        let sg = &lay.l.sign;
+        let Some(r) = super::hud::sign_anchor(q).and_then(|a| super::interface::to_screen(cam, gt, a, sc)).map(|pt| super::hud::sign_box(pt, sg, true)) else { continue };
+        let k = 0.8;
+        let at = Vec2::new(r.min.x - sg.gap - sg.step - 3.0 - 8.0 * k, r.center().y - 0.75 * k);
         let drop = men.iter().filter_map(|(i, _)| seen.get(&(s, *i)).and_then(|e| e.drop_t)).fold(None, |a: Option<f32>, t| Some(a.map_or(t, |a| a.max(t))));
         let th = threat_from(&inf, c, cfg.aids.threat_man_m);
-        cover_shield(p, (cam, gt, sc), (at.x, at.y), mid, 1.1, th.map(|d| (c, top, d)), blink_on(drop), now);
+        cover_shield(p, (cam, gt, sc), (at.x, at.y), mid, k, th.map(|d| (c, top, d)), blink_on(drop), now);
     }
 }
 

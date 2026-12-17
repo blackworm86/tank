@@ -535,7 +535,52 @@ fn gather<'a>(
     }
 }
 
-/// The minimap at the top right and the objective under it (js/hud.js `drawHUD`, "minimap and objective").
+/// The sector's lines under the minimap (a campaign's `sector_line` writes them; the director, 2026-12-17: the
+/// objective out of the radio's corner): `short` in play, `full` in the tactical pause; both empty off a campaign.
+#[derive(Resource, Clone, Debug, Default, PartialEq, Eq)]
+pub struct ObjectiveLines {
+    /// The Horde's clock and the mission's progress.
+    pub short: Vec<String>,
+    /// Every line: the stage, the land, the mission, its progress, the trail, the jobs.
+    pub full: Vec<String>,
+}
+
+/// `s` cut into lines no wider than `max_w` in the pixel letters of `size`, at the spaces (a word wider than that
+/// stands alone on its line).
+pub fn wrap_px(s: &str, size: f32, max_w: f32) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    let mut cur = String::new();
+    for word in s.split_whitespace() {
+        let next = if cur.is_empty() { word.to_owned() } else { format!("{cur} {word}") };
+        if !cur.is_empty() && Paint::measure_px(&next, size) > max_w {
+            out.push(std::mem::replace(&mut cur, word.to_owned()));
+        } else {
+            cur = next;
+        }
+    }
+    if !cur.is_empty() {
+        out.push(cur);
+    }
+    out
+}
+
+/// The sector's lines under the minimap's tab, right-aligned to its frame, on a dark ground: the first (the Horde's
+/// clock) in the notice's yellow, the others white.
+fn draw_objective(p: &mut Paint, lines: &[String], b: &super::ui_layout::Bx, mm: &super::v01::Minimap, pal: &super::ui_layout::Pal) {
+    let rows: Vec<(String, bool)> = lines.iter().enumerate().flat_map(|(i, l)| wrap_px(l, b.size, b.w).into_iter().map(move |r| (r, i == 0))).collect();
+    if rows.is_empty() {
+        return;
+    }
+    let right = mm.panel[0] + mm.panel[2];
+    let top = mm.tab[1] + mm.tab[3] + b.gap;
+    let w = rows.iter().map(|r| Paint::measure_px(&r.0, b.size)).fold(0.0, f32::max);
+    p.fill_rect(right - w - 2.0 * b.pad, top, w + 2.0 * b.pad, b.step * rows.len() as f32 + 2.0 * b.pad, rgba(0, 0, 0, 0.75));
+    for (j, (r, first)) in rows.iter().enumerate() {
+        p.text_px(r.clone(), right - b.pad, top + b.pad + b.step * (j as f32 + 0.5), b.size, if *first { pal.notice } else { pal.text }, Align::Right);
+    }
+}
+
+/// The minimap at the top right and the sector's lines under it (js/hud.js `drawHUD`, "minimap and objective").
 #[allow(clippy::too_many_arguments)]
 pub fn draw_minimap_hud(
     mut paint: ResMut<Paint>,
@@ -552,6 +597,7 @@ pub fn draw_minimap_hud(
     (_play, radar, start, marks): (Option<Res<crate::campaign::sector::SectorPlay>>, Option<Res<crate::systems::active::Passives>>, Option<Res<crate::systems::StartPos>>, Option<Res<MiniMarks>>),
     mut blasts: MessageReader<crate::systems::Blast>,
     mut ui: ResMut<super::interface::UiState>,
+    (vt, lines, lay): (Res<Time<Virtual>>, Option<Res<ObjectiveLines>>, Res<super::ui_layout::UiLayout>),
 ) -> Result<(), String> {
     let Some(map) = map else { return Ok(()) };
     let n = map.side_m().round() as u32;
@@ -587,6 +633,11 @@ pub fn draw_minimap_hud(
     if paint.hover(tx, ty, tw, th) && paint.click {
         paint.click = false;
         ui.want_map = true;
+    }
+    // the sector's lines under it: short in play, whole in the tactical pause
+    if let Some(l) = lines.as_deref() {
+        let pause = super::hud::command_mode(&vt, *screen, mission.as_deref());
+        draw_objective(&mut paint, if pause { &l.full } else { &l.short }, &lay.l.objective, mm, &lay.pal);
     }
     Ok(())
 }

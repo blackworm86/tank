@@ -249,3 +249,25 @@ guidando e comandando.**
 - **Linee sul campo** (16 dicembre 2026): tutte le linee sopra il campo, segni 3D sul terreno e tratti 2D (mirino,
   ventagli, minimappa), hanno uno spessore minimo di **4 px** del disegno (`line_px` in `config/interfaccia.json`),
   scelto dal direttore dopo il confronto a 2, 4 e 6 px (`production/qa/evidence/interfaccia-v03/linee/`).
+
+### Combattimento sfoltito (17 dicembre 2026)
+
+Scelta del direttore sul punto 7 della revisione di giocabilità (`production/qa/revisione-giocabilita-2026-12-17.md`,
+§3): meno segni in uno scontro, e quelli che spiegano l'esito.
+
+- **Coni dei predoni**: di base si vede solo il cono di chi ci sta notando (giallo). T o il pulsante dei coni li
+  accende tutti.
+- **Un segno per squadra** sopra il suo capo: il numero nel colore della squadra (pieno se è la squadra scelta), a
+  sinistra la barra del morale (media della squadra, rossa se un uomo è scosso), a destra la barra della soppressione
+  (l'uomo più soppresso; viola chiaro soppressa, viola inchiodata), come le barre delle schede. Fuori portata radio il
+  segno è grigio. È disegnato dal codice nella tavolozza finché il direttore non lo disegna (misure in `sign` di
+  `config/interfaccia.json`).
+- **Icone del ruolo, barre della salute e scudi di copertura** dei nostri: solo per la squadra scelta; in pausa tattica
+  icone e scudi per tutti, e le barre dei feriti. Lo scudo della squadra scelta sta a sinistra del suo segno.
+- **Occhio dell'avvistamento**: sopra una squadra sta a destra del segno; sopra il carro come prima.
+- **Schede delle bande**: una alla volta, quella della banda più vicina al mouse; mai sopra la radio o la minimappa.
+- **Obiettivo**: il riquadro sotto la radio non c'è più. Sotto la minimappa, nel carattere pixel, due righe: il tempo
+  dell'Orda (giallo) e l'obiettivo con la distanza. In pausa tattica tutte le righe (tappa, terreno, missione, pista,
+  incarichi). Misure in `objective`.
+- **Direzione del colpo subito**: oltre al bordo rosso, un cuneo rosso sul bordo del campo dalla parte di chi ha
+  sparato, per 1,5 s del combattimento (`hit`, `hit_s`).

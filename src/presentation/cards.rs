@@ -970,6 +970,11 @@ pub fn band_card(roles: &[crate::systems::infantry::RoleDef], b: &Battle, inf: &
     BandCard { men: men.len(), arms, radio, task }
 }
 
+/// Which of `pts` (the open cards' places on the screen) lies nearest `to` (the pointer): the one card shown.
+pub fn nearest_to(pts: &[Vec2], to: Vec2) -> Option<usize> {
+    pts.iter().enumerate().min_by(|a, b| a.1.distance_squared(to).total_cmp(&b.1.distance_squared(to))).map(|(i, _)| i)
+}
+
 /// The colour of a sniper's mark: the yellow of the director's palette (design/interfaccia-v01.md §4, `#fff23d`),
 /// which stands out on the raiders' red.
 const MARK_COL: Color = Color::srgb(1.0, 0.949, 0.239);
@@ -1006,22 +1011,33 @@ pub fn draw_band_cards(
             paint.line(c.x, c.y, c.x, c.y - sy * k, MARK_COL, 2.0);
         }
     }
-    // the cards: by the band's leader, over its head
-    for k in 0..b.bands.len() {
-        if !recon.card_open(k) || !super::notice_view::band_seen(&b, &inf, seen, k) {
-            continue;
-        }
-        let Some(at) = b.rep(&inf, k) else { continue };
-        let y = inf.squads.get(b.bands[k].squad).and_then(|q| q.soldiers.iter().find(|m| m.alive())).map_or(0.0, |m| m.y);
-        let Some(p) = super::interface::to_screen(cam, gt, Vec3::new(at.x, y + 2.6, at.y), scale) else { continue };
+    // the cards: one at a time (the director, 2026-12-17), the band's nearest the pointer, by its leader over its head
+    let open: Vec<(usize, Vec2)> = (0..b.bands.len())
+        .filter(|&k| recon.card_open(k) && super::notice_view::band_seen(&b, &inf, seen, k))
+        .filter_map(|k| {
+            let at = b.rep(&inf, k)?;
+            let y = inf.squads.get(b.bands[k].squad).and_then(|q| q.soldiers.iter().find(|m| m.alive())).map_or(0.0, |m| m.y);
+            super::interface::to_screen(cam, gt, Vec3::new(at.x, y + 2.6, at.y), scale).map(|p| (k, p))
+        })
+        .collect();
+    let pts: Vec<Vec2> = open.iter().map(|o| o.1).collect();
+    if let Some(&(k, p)) = nearest_to(&pts, paint.mouse).and_then(|j| open.get(j)) {
         let c = band_card(&cfg.role, &b, &inf, k);
         let arms = c.arms.iter().map(|(n, k)| if *k > 1 { format!("{n} x{k}") } else { n.clone() }).collect::<Vec<_>>().join(", ");
         let lines = [format!("BANDA · {} uomini", c.men), arms, format!("radio: {}", if c.radio { "sì" } else { "no" }), format!("compito: {}", c.task)];
         let (size, lh, pad) = (14.0, 16.0, 6.0);
         let w = lines.iter().map(|l| Paint::measure_px(l, size)).fold(0.0, f32::max) + pad * 2.0;
         let hgt = lh * lines.len() as f32 + pad * 2.0;
-        let (x, top) = ((p.x + 18.0).min(paint.w - w - 2.0), (p.y - hgt).max(2.0));
-        paint.fill_rect(x, top, w, hgt, Color::srgba(0.0, 0.0, 0.0, 0.5));
+        // under the radio's tab, over the squads' row (their names' buttons stand 56 px over the cards), and left of
+        // the minimap while it is that high: it never covers them
+        let slots = &super::v01::layout().slots;
+        let radio_foot = slots.radio.tab[1] + slots.radio.tab[3] + 4.0;
+        let squads_top = slots.cards.y - 56.0 - 4.0;
+        let top = (p.y - hgt).min(squads_top - hgt).max(radio_foot);
+        let mm = &slots.minimap;
+        let right = if top < mm.tab[1] + mm.tab[3] { mm.panel[0] - 4.0 } else { paint.w - 2.0 };
+        let x = (p.x + 18.0).min(right - w).max(2.0);
+        paint.fill_rect(x, top, w, hgt, Color::srgba(0.0, 0.0, 0.0, 0.75));
         for (j, l) in lines.iter().enumerate() {
             paint.text_px(l.clone(), x + pad, top + pad + lh * j as f32 + lh * 0.5, size, Color::WHITE, Align::Left);
         }
