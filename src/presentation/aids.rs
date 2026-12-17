@@ -111,6 +111,20 @@ pub struct AidsCfg {
     pub sight_alpha: f32,
     /// See `sight_step_m`.
     pub sight_redraw_s: f32,
+    /// The sight painted on the world at every moment (the director, 2026-12-17; view_paint.rs): on at all; our
+    /// squad's paint within each man's weapon reach and past it; a raider's cone; at most this many raiders' cones;
+    /// seconds between two workings-out of one painted sight.
+    pub view_paint: bool,
+    /// See `view_paint`.
+    pub view_near_alpha: f32,
+    /// See `view_paint`.
+    pub view_far_alpha: f32,
+    /// See `view_paint`.
+    pub view_foe_alpha: f32,
+    /// See `view_paint`.
+    pub view_max_foes: usize,
+    /// See `view_paint`.
+    pub view_redraw_s: f32,
     /// A man's eye over what he stands on, metres (js `eye_h`); how far any man sees (js `sight_range`), the reach of a
     /// squad's sector but a sniper's own rifle; a sniper squad's sector, degrees (js `sector_arc_sniper`).
     pub eye_h_m: f32,

@@ -347,3 +347,60 @@ fn the_sector_lines_wrap_at_the_spaces_within_their_width() {
     assert_eq!(rows.join(" "), line);
     assert!(rustline::presentation::minimap::wrap_px("", size, w).is_empty());
 }
+
+/// A flat field 80 m wide with a wall 3 m high across x in [10, 11), |z| < 5, for the painted sight.
+fn walled_field(p: bevy::math::Vec2) -> Option<f32> {
+    if p.x.abs() > 40.0 || p.y.abs() > 40.0 {
+        None
+    } else if (10.0..11.0).contains(&p.x) && p.y.abs() < 5.0 {
+        Some(3.0)
+    } else {
+        Some(0.0)
+    }
+}
+
+/// An eye at the origin 1.5 m up looking down +x, 40 degrees wide, seeing 30 m with a 15 m weapon.
+fn eye_down_x() -> rustline::presentation::view_paint::PaintEye {
+    rustline::presentation::view_paint::PaintEye { at: bevy::math::Vec3::new(0.0, 1.5, 0.0), face: std::f32::consts::FRAC_PI_2, arc: 40f32.to_radians(), reach: 30.0, weapon: 15.0 }
+}
+
+#[test]
+fn the_painted_sight_leaves_the_ground_behind_a_wall_bare_and_paints_the_walls_face() {
+    use rustline::presentation::view_paint::sight_of;
+    let s = sight_of(&[eye_down_x()], 1.0, 0.5, 160, walled_field, |_| true);
+    let at = |x: i32, z: i32| s.cells.iter().find(|c| c.0 == bevy::math::IVec2::new(x, z));
+    assert!(at(5, 0).is_some_and(|c| c.3), "in front of the wall, within the weapon's reach: painted strong");
+    for x in 12..30 {
+        assert!(at(x, 0).is_none(), "behind the wall at {x} m: a blind spot");
+    }
+    assert!(s.walls.iter().any(|w| w.x_side && (w.at - 10.0).abs() < 1e-3 && w.near && w.cell.x == 10), "the wall's face turned to the eye is painted, on the voxels' own line x = 10");
+    assert!(s.walls.iter().all(|w| !(w.x_side && w.at > 10.5)), "the far side of the wall is not");
+    let fogged = sight_of(&[eye_down_x()], 1.0, 0.5, 160, walled_field, |p| p.x < 5.0);
+    assert!(fogged.cells.iter().all(|c| c.0.x < 5) && fogged.walls.is_empty(), "nothing painted where the fog was never explored");
+    // past the wall's end the ground is seen on: within the weapon strong, past it faint
+    let open = sight_of(&[rustline::presentation::view_paint::PaintEye { face: std::f32::consts::FRAC_PI_2 + 0.5, ..eye_down_x() }], 1.0, 0.5, 160, walled_field, |_| true);
+    let far: Vec<_> = open.cells.iter().filter(|c| c.2 > 15.5).collect();
+    let near: Vec<_> = open.cells.iter().filter(|c| c.2 < 14.5).collect();
+    assert!(!far.is_empty() && far.iter().all(|c| !c.3), "past the weapon's reach: faint");
+    assert!(!near.is_empty() && near.iter().all(|c| c.3), "within it: strong");
+}
+
+#[test]
+fn two_eyes_seeing_one_square_paint_it_once_strong_if_either_reaches_it() {
+    use rustline::presentation::view_paint::{PaintEye, sight_of};
+    let short = PaintEye { weapon: 2.0, ..eye_down_x() };
+    let s1 = sight_of(&[short], 1.0, 0.5, 160, walled_field, |_| true);
+    let s2 = sight_of(&[short, eye_down_x()], 1.0, 0.5, 160, walled_field, |_| true);
+    assert_eq!(s1.cells.len(), s2.cells.len(), "the same squares, each once");
+    let c = bevy::math::IVec2::new(6, 0);
+    assert!(!s1.cells.iter().find(|x| x.0 == c).unwrap().3);
+    assert!(s2.cells.iter().find(|x| x.0 == c).unwrap().3, "the longer weapon reaches it");
+}
+
+#[test]
+fn the_paint_fades_to_half_at_the_reach_and_is_fainter_past_the_weapon() {
+    use rustline::presentation::view_paint::paint_alpha;
+    assert!((paint_alpha(true, 0.0, 30.0, 0.4, 0.1) - 0.4).abs() < 1e-6);
+    assert!((paint_alpha(true, 30.0, 30.0, 0.4, 0.1) - 0.2).abs() < 1e-6);
+    assert!(paint_alpha(false, 20.0, 30.0, 0.4, 0.1) < paint_alpha(true, 20.0, 30.0, 0.4, 0.1));
+}

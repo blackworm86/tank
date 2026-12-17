@@ -253,6 +253,23 @@ guidando e comandando.**
   ventagli, minimappa), hanno uno spessore minimo di **4 px** del disegno (`line_px` in `config/interfaccia.json`),
   scelto dal direttore dopo il confronto a 2, 4 e 6 px (`production/qa/evidence/interfaccia-v03/linee/`).
 
+### Vista dipinta sul terreno (17 dicembre 2026)
+
+Richiesta del direttore: i coni di vista disegnati sul terreno e sugli elementi che toccano, con i punti ciechi e le
+coperture, e un velo colorato per la gittata effettiva delle armi dei nostri (`src/presentation/view_paint.rs`).
+
+- Gli stessi raggi del settore di guardia: dall'occhio di ogni uomo sopra le celle della mappa; una cella è vista se
+  nessun suolo o muro sulla strada sale sopra la linea; le facce dei muri rivolte all'occhio si colorano. Dietro case,
+  muri, ripari e colline resta tutto scoperto: i punti ciechi.
+- **Le nostre squadre**: in partita la squadra scelta, in pausa tattica tutte (la squadra scelta con un settore lo
+  mostra col suo aiuto di prima). Ogni uomo dipinge dal suo occhio, dove guarda e quanto largo, nel colore della
+  squadra: forte fin dove arriva la sua arma (`range_m` in `data/base/weapons.toml`: fucile 22 m, mitragliatrice 25 m,
+  cecchino 80 m), tenue oltre, fin dove vede (34 m).
+- **I coni dei predoni**: sul terreno, gialli per chi ci sta notando, bianchi per gli altri con T; al massimo
+  `view_max_foes`, i più vicini ai nostri. Le vecchie linee nell'aria non ci sono più.
+- Valori in `[aids]` di `config/game.toml`: `view_paint`, `view_near_alpha`, `view_far_alpha`, `view_foe_alpha`,
+  `view_max_foes`, `view_redraw_s`.
+
 ### Combattimento sfoltito (17 dicembre 2026)
 
 Scelta del direttore sul punto 7 della revisione di giocabilità (`production/qa/revisione-giocabilita-2026-12-17.md`,
