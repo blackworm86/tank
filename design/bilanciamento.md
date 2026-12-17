@@ -28,9 +28,10 @@ direttore del 2026-12-17.
 
 ## Righe misurate dal banco
 
-Stato al 2026-12-17 dopo la correzione del riparo e prima della taratura: **15 verdi, 16 rossi su 31**
-(`production/qa/banco/01-riparo/obiettivi.md`). Il primo banco, con il difetto, dava 14 verdi e 19 rossi su 33
-(`00-oggi`, con la vecchia misura dei gradi).
+Stato al 2026-12-17 dopo il passo 3 (fanti): **30 verdi, 1 rosso su 31**
+(`production/qa/banco/02-fanti/obiettivi.md`). Prima della taratura erano 15 e 16 (`01-riparo`); il primo banco, con
+il difetto del riparo, 14 e 19 su 33 (`00-oggi`, con la vecchia misura dei gradi). L'unico rosso, C1, è la
+coassiale del passo 4.
 
 ### Uomini (fonte D-1)
 
@@ -39,26 +40,23 @@ forza di una parte cresce col quadrato del suo numero, e un uomo solo è sempre 
 pareggi con due servirebbe quattro volte il fuoco per la vita del predone, e allora vincerebbe sempre uno contro uno
 (U2). Per questo «un Base vale 2 predoni» vuol dire: quattro Base reggono otto predoni.
 
-| Id | Obiettivo | Misura | Atteso | Oggi |
-|---|---|---|---|---|
-| U1 | Una recluta vale un predone | punteggio contro 1, allo scoperto a 15 m | 40-60% | 🔴 37% |
-| U2 | Un fuciliere Base batte un predone quasi sempre | punteggio contro 1 | 85-95% | 🔴 83% |
-| U3 | 4 Base al riparo leggero reggono 8 predoni (Base = 2) | pareggio | 7-9 | 🔴 oltre 14 |
-| U4 | 4 Esperti reggono 9,6 (Esperto = 2,4) | pareggio | 9-10,5 | 🔴 oltre 14 |
-| U5 | 4 Veterani reggono 11,6 (Veterano = 2,9) | pareggio | 10,5-12,5 | 🔴 oltre 18 |
-| U6 | 4 Élite reggono 14 (Élite = 3,5) | pareggio | 13-15 | 🔴 oltre 22 |
-| U7 | Allo scoperto, a 20 m, la squadra Base vale meno | pareggio | 5-7 | 🔴 8,4 |
-
-«Oltre» vuol dire che la squadra regge anche la riga più grande. Le bande arrivano da 45 m, allo scoperto, e il
-morale le fa ripiegare dopo due o tre caduti: il riparo leggero e la scala dei gradi valgono troppo.
+| Id | Obiettivo | Misura | Atteso | Oggi | Prima |
+|---|---|---|---|---|---|
+| U1 | Una recluta vale un predone | punteggio contro 1, allo scoperto a 15 m | 40-60% | 🟢 45% | 37% |
+| U2 | Un fuciliere Base batte un predone quasi sempre | punteggio contro 1 | 85-95% | 🟢 88% | 83% |
+| U3 | 4 Base al riparo leggero reggono 8 predoni (Base = 2) | pareggio | 7-9 | 🟢 8,8 | oltre 14 |
+| U4 | 4 Esperti reggono 9,6 (Esperto = 2,4) | pareggio | 9-10,5 | 🟢 10,4 | oltre 14 |
+| U5 | 4 Veterani reggono 11,6 (Veterano = 2,9) | pareggio | 10,5-12,5 | 🟢 11,9 | oltre 18 |
+| U6 | 4 Élite reggono 14 (Élite = 3,5) | pareggio | 13-15 | 🟢 14,1 | oltre 22 |
+| U7 | Allo scoperto, a 20 m, la squadra Base vale meno | pareggio | 5-7 | 🟢 6,9 | 8,4 |
 
 ### Durata degli scontri (fonte: piano)
 
-| Id | Obiettivo | Atteso | Oggi |
-|---|---|---|---|
-| D1 | Forze pari (4 fucilieri Base contro 8 predoni) allo scoperto finiscono in 15-25 s | 15-25 s | 🔴 12,6 s |
-| D2 | Forze pari al riparo pesante finiscono in 40-60 s | 40-60 s | 🔴 34,8 s |
-| D3 | Al riparo pesante, partite bloccate fino a 90 s | al più 5% | 🟢 0% |
+| Id | Obiettivo | Atteso | Oggi | Prima |
+|---|---|---|---|---|
+| D1 | Forze pari (4 Base contro 8 predoni) allo scoperto | 15-25 s | 🟢 20,6 s | 12,6 s |
+| D2 | Forze pari, tutti al riparo pesante | 40-60 s | 🟢 44,0 s | 34,8 s |
+| D3 | Al riparo pesante, partite ferme fino a 90 s | al più 5% | 🟢 1% | 0% (67% col difetto) |
 
 ### Carro (fonte D-3 e piano)
 
@@ -74,35 +72,62 @@ C1 è rosso perché la coassiale di oggi rompe la banda in un secondo: si correg
 Duelli uno contro uno, grado Base, 200 partite. «Il nostro soffre» vuol dire punteggio al più 35%; «il nostro
 vince» almeno 65%.
 
-| Id | Duello | Riparo, distanza | Atteso | Oggi |
-|---|---|---|---|---|
-| R1 | fuciliere contro mitragliere predone | scoperto, 20 m | al più 35% | 🟢 0% |
-| R2 | esploratore contro cane | scoperto, 20 m | al più 35% | 🟢 26% |
-| R3 | mitragliere contro cane | scoperto, 10 m | almeno 65% | 🟢 100% |
-| R4 | mitragliere contro kamikaze | scoperto, 20 m | almeno 65% | 🟢 94% |
-| R5 | mitragliere contro marmaglia | scoperto, 10 m | almeno 65% | 🟢 100% |
-| R6 | mitragliere contro cecchino predone | scoperto, 35 m | al più 35% | 🟢 23% |
-| R7 | mitragliere contro mortaista | scoperto, 35 m | al più 35% | 🟢 0% |
-| R8 | cecchino contro lanciarazzi | scoperto, 35 m | almeno 65% | 🟢 100% |
-| R9 | cecchino contro mitragliere predone | scoperto, 35 m | almeno 65% | 🔴 42% |
-| R10 | cecchino contro mortaista | scoperto, 35 m | almeno 65% | 🟢 100% |
-| R11 | cecchino contro cane | scoperto, 10 m | al più 35% | 🔴 92% |
-| R12 | cecchino contro predone, da vicino | scoperto, 10 m | al più 80% | 🔴 99% |
-| R13 | medico contro predone | scoperto, 20 m | al più 35% | 🟢 0% |
-| R14 | fuciliere al riparo pesante contro lanciafiamme | pesante, 10 m | al più 35% | 🔴 100% |
-| R15 | fuciliere contro lanciafiamme allo scoperto | scoperto, 35 m | almeno 65% | 🔴 0% |
-| R16 | fuciliere contro lanciarazzi, da vicino | scoperto, 10 m | almeno 65% | 🔴 26% |
-| R17 | medico contro cecchino predone | scoperto, 35 m | al più 35% | 🟢 22% |
-| R18 | fuciliere contro mortaista | scoperto, 35 m | al più 35% | 🟢 0% |
-| R19 | fuciliere contro kamikaze | scoperto, 20 m | al più 35% | 🟢 2% |
+| Id | Duello | Riparo, distanza | Atteso | Oggi | Prima |
+|---|---|---|---|---|---|
+| R1 | fuciliere contro mitragliere predone | scoperto, 20 m | al più 35% | 🟢 0% | 0% (50% col difetto) |
+| R2 | esploratore contro cane | scoperto, 20 m | al più 35% | 🟢 29% | 26% |
+| R3 | mitragliere contro cane | scoperto, 10 m | almeno 65% | 🟢 98% | 100% |
+| R4 | mitragliere contro kamikaze | scoperto, 20 m | almeno 65% | 🟢 82% | 94% |
+| R5 | mitragliere contro marmaglia | scoperto, 10 m | almeno 65% | 🟢 100% | 100% |
+| R6 | mitragliere contro cecchino predone | scoperto, 35 m | al più 35% | 🟢 24% | 23% |
+| R7 | mitragliere contro mortaista | scoperto, 35 m | al più 35% | 🟢 0% | 0% |
+| R8 | cecchino contro lanciarazzi | scoperto, 35 m | almeno 65% | 🟢 94% | 100% |
+| R9 | cecchino contro mitragliere predone | scoperto, 35 m | almeno 65% | 🟢 74% | 42% |
+| R10 | cecchino contro mortaista | scoperto, 35 m | almeno 65% | 🟢 100% | 100% |
+| R11 | cecchino contro cane | scoperto, 10 m | al più 35% | 🟢 22% | 92% |
+| R12 | cecchino contro predone, da vicino | scoperto, 10 m | al più 80% | 🟢 71% | 99% |
+| R13 | medico contro predone | scoperto, 20 m | al più 35% | 🟢 0% | 0% |
+| R14 | fuciliere al riparo pesante contro lanciafiamme | pesante, 10 m | al più 35% | 🟢 0% | 100% |
+| R15 | squadra di 4 Base contro un lanciafiamme allo scoperto | scoperto, 35 m | almeno 65% | 🟢 90% | — (1 contro 1: 0%) |
+| R16 | fuciliere contro lanciarazzi, da vicino | scoperto, 10 m | almeno 65% | 🟢 100% | 26% |
+| R17 | medico contro cecchino predone | scoperto, 35 m | al più 35% | 🟢 24% | 22% |
+| R18 | fuciliere contro mortaista | scoperto, 35 m | al più 35% | 🟢 0% | 0% |
+| R19 | fuciliere contro kamikaze | scoperto, 20 m | al più 35% | 🟢 6% | 2% |
 
-Cosa dicono i rossi:
+R15 si misura contro una squadra: un fuciliere solo a 35 m non può fermare un lanciafiamme, che gli arriva a tiro
+in quattro secondi; quattro sì.
 
-- **Il lanciafiamme è rovesciato** (R14, R15): vince allo scoperto e perde contro chi è al riparo. Dovrebbe essere
-  il contrario.
-- **Il cecchino non ha un punto debole da vicino** (R11, R12): vince anche a 10 m e contro i cani; e dopo la
-  correzione perde contro il mitragliere predone a 35 m (R9).
-- **Il lanciarazzi batte il fuciliere da vicino** (R16).
+### Che cosa è cambiato nel passo 3
+
+Tutti valori nei dati, salvo tre regole nuove nel codice (anch'esse lette dai dati).
+
+| Valore | Prima | Ora | Perché |
+|---|---|---|---|
+| `weapon.horde_r_rifle.accuracy` | 0,40 | 0,36 | i predoni tirano peggio dei nostri (il direttore) |
+| `weapon.rifle.accuracy` | 0,50 | 0,53 | U2 |
+| `weapon.recruit.accuracy` | 0,375 | 0,40 | U1: la recluta vale un predone |
+| `progression.rank_hp` / `rank_acc` / `rank_rate` | 0,10 / 0,10 / 0,07 | 0,20 / 0,05 / 0,06 | U3-U6: il grado vale soprattutto vita |
+| `combat.dmg_spread` (nuovo) | 0 | 0,25 | ogni ferita ±25%: con ferite tutte uguali la vita contava solo a colpi interi (100 punti, 20 a colpo: 5 colpi; da 101 a 120: 6), ed Esperto e Veterano valevano uguale |
+| `soldiers.cover_light` | 0,65 | 0,90 | col tiro corretto il riparo leggero valeva troppo (U3, U7) |
+| `soldiers.cover_factor` (riparo pesante) | 0,35 | 0,25 | D2: al riparo pesante gli scontri duravano troppo poco |
+| `ai.ai_mor_retreat` / `ai_mor_rout` | 30 / 15 | 18 / 8 | l'Orda è forte nel numero: le bande ripiegavano dopo due caduti |
+| `jobs.mor_death` | 15 | 8 | come sopra |
+| `tactics.lead_mor` | 40 | 25 | come sopra |
+| `ai.sup_rifle` | 4 | 5 | il fuoco di fucile inchioda un po' di più |
+| `weapon.sniper.damage` | 93,3 | 150 | R9: il cecchino abbatte con un colpo il mitragliere predone |
+| `weapon.sniper.near_m` (nuovo) | — | 40 | R11-R12: sotto 40 m il cannocchiale mira peggio, × distanza / 40 |
+| `weapon.horde_rpg.min_range_m` | — | 12 | R16: mai un razzo su un uomo a meno di 12 m |
+| `horde.flame_over_m` (nuovo) | — | 0,8 | R14: la fiamma si lancia sopra il riparo, basta vedere la testa |
+
+Il riparo leggero ora toglie solo il 10% dei colpi, ma ripara ancora dalla soppressione (`ai.sup_cover_light`) e
+ferma i colpi sbagliati. Da riguardare giocando.
+
+### Da guardare nei passi seguenti
+
+- **La squadra mista** (fucilieri, mitragliere e specialisti) al riparo leggero regge 12 predoni al 76%: il
+  mitragliere vale molto più di un fuciliere. Le combinazioni si misurano al passo 6.
+- **Una banda regolare** (la composizione della dottrina, con mitragliere e lanciarazzi) batte la squadra Base già
+  in 6 (36%): la composizione pesa quanto il numero. La crescita dell'Orda (passo 7) parte da qui.
 
 ## Il difetto del riparo (corretto)
 

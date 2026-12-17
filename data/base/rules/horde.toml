@@ -20,6 +20,7 @@ truck_unload = 26  # how near the fight an armoured truck drops its men
 bomb_dead_k = 0.6  # a kamikaze killed: his charge still goes off, this share of its damage (js enemies.js enemyOnKill)
 bomb_dead_blast = 1.8  # and this blast, metres
 flame_cone = 0.45  # radians each side of his aim a flamethrower's cone burns (js enemies.js flameFire)
+flame_over_m = 0.8  # a flamethrower needs a sight of a foe this far over his chest: the flame is thrown over a wall (design/bilanciamento.md R14)
 flame_veh_k = 0.3  # a hull in the cone takes this share of the flame (infantry burn, hulls only scorch)
 perch_r = 14  # metres from home a sniper looks for his high post (js overwatchSpot)
 depot_burst_damage = 300  # a fuel depot destroyed: four blasts round it of this damage (js enemies.js enemyOnKill)

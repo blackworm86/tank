@@ -171,6 +171,8 @@ pub struct TradeRules {
     pub flame_cone: f32,
     /// See `flame_cone`.
     pub flame_veh_k: f32,
+    /// A flamethrower needs a sight of a foe this far over his chest, metres: the flame is thrown over a wall.
+    pub flame_over_m: f32,
     /// `perch_r`.
     pub perch_r: f32,
 }
@@ -188,6 +190,7 @@ impl TradeRules {
             bomb_dead_blast: rule(c, "horde", "bomb_dead_blast"),
             flame_cone: rule(c, "horde", "flame_cone"),
             flame_veh_k: rule(c, "horde", "flame_veh_k"),
+            flame_over_m: rule(c, "horde", "flame_over_m"),
             perch_r: rule(c, "horde", "perch_r"),
         }
     }
@@ -480,7 +483,10 @@ pub fn step(tr: &mut Trades, r: &Ctx, b: &mut Battle, inf: &mut Infantry, tank: 
             let me = *tr.men.entry((s, i)).or_insert(Man { home: pos, post: None, post_t: -99.0, path_t: -99.0 });
             let eye = Vec3::new(pos.x, y + r.eye_m, pos.y);
             let nav = &inf.nav;
-            let seen = |f: &Foe| sees(nav, eye, f.chest);
+            // the flame is thrown over a wall: its man needs a sight of the foe's head-high, not his chest (design/
+            // bilanciamento.md R14)
+            let over = if trade.arm == Arm::Flame { Vec3::Y * tr.rules.flame_over_m } else { Vec3::ZERO };
+            let seen = |f: &Foe| sees(nav, eye, f.chest + over);
             // the foe it sees nearest (a rocket man counts our tank's distance 0.15 of a man's)
             let k = |f: &Foe| f.at.distance_squared(pos) * if trade.arm == Arm::Rocket && f.hull { 0.15 } else { 1.0 };
             let target = foes.iter().filter(|f| !(trade.no_vehicles && f.hull) && !(trade.arm == Arm::Flame && f.hull && !f.tank) && seen(f)).min_by(|a, c| k(a).total_cmp(&k(c))).copied();
@@ -620,7 +626,8 @@ pub fn step(tr: &mut Trades, r: &Ctx, b: &mut Battle, inf: &mut Infantry, tank: 
                     }
                 }
                 Arm::Rocket => {
-                    let Some(f) = target.filter(|f| f.at.distance(pos) <= trade.range) else { continue };
+                    // never on a man within `min_range_m` (the blast is his too: design/bilanciamento.md R16)
+                    let Some(f) = target.filter(|f| f.at.distance(pos) <= trade.range && (f.hull || f.at.distance(pos) >= trade.min)) else { continue };
                     // inside, he fires from his window, not on his way to it (js unitstep.js `blastClear`)
                     if man.held.is_some_and(|h| h.go.is_some()) {
                         continue;

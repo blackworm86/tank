@@ -8,7 +8,7 @@ kind = "bullet"
 range_m = 22  # rifle_range
 damage = 20  # rifle_damage
 interval_s = 1.2  # rifle_rate
-accuracy = 0.5  # rifle_acc
+accuracy = 0.53  # rifle_acc
 status = "tested"
 source = "JS @d96207a"
 
@@ -16,9 +16,10 @@ source = "JS @d96207a"
 mount = "infantry"
 kind = "bullet"
 range_m = 80  # sniper_range
-damage = 93.3  # sniper_damage
+damage = 150  # sniper_damage
 interval_s = 3.4  # sniper_rate
 accuracy = 0.85  # sniper_acc
+near_m = 40  # a scope close in: x the distance over 40 m (design/bilanciamento.md R11-R12)
 sound = "sniper"
 status = "tested"
 source = "JS @d96207a"
@@ -75,7 +76,7 @@ kind = "bullet"
 range_m = 19.8
 damage = 15
 interval_s = 1.32
-accuracy = 0.375
+accuracy = 0.4
 status = "tested"
 source = "JS @d96207a"
 
@@ -150,7 +151,7 @@ kind = "bullet"
 range_m = 20.9
 damage = 20  # rifle_damage
 interval_s = 1.4
-accuracy = 0.4
+accuracy = 0.36
 status = "tested"
 source = "JS @d96207a"
 
@@ -175,6 +176,7 @@ range_m = 24  # rpg_range
 damage = 233.3  # rpg_damage
 interval_s = 6  # rpg_rate
 blast_m = 1.5
+min_range_m = 12  # never a rocket on a man within 12 m: the blast is his too (design/bilanciamento.md R16)
 status = "tested"
 source = "JS @d96207a"
 

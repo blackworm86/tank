@@ -219,3 +219,18 @@ fn print_a_few_rows() {
     let rep = bench.run();
     println!("{}\n{}\n{:.1} s", bench.fights_md(&rep), bench.csv(&rep), t.elapsed().as_secs_f32());
 }
+
+#[test]
+fn a_sniper_close_in_is_no_better_than_a_rifleman() {
+    // Arrange: one of ours and a raider rifleman 10 m apart in the open, a sniper and then a rifleman
+    // (design/bilanciamento.md R12: a scope close in aims worse, `weapon.sniper.near_m`)
+    let (cfg, content) = shipped();
+    let mut file = small(80);
+    file.ours = vec!["rifle".into(), "sniper".into()];
+    let bench = Bench::new(&cfg, &content, &file).expect("the bench");
+    let one = |id: &str| FightDef { id: id.into(), ours: vec![id.into()], rank: 0, cover: 0, foe_cover: 0, foe: Some("r_rifle".into()), quality: 3, foes_n: vec![1], start_m: 10.0, mode: Mode::Stand, tank: false, coax: true };
+    // Act
+    let rows = bench.cells(&[one("sniper"), one("rifle")]);
+    // Assert
+    assert!(rows[0].score() < rows[1].score(), "the sniper {:.2}, the rifleman {:.2}", rows[0].score(), rows[1].score());
+}

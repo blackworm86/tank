@@ -21,6 +21,6 @@ xp_build = 2  # an engineer's sandbags laid
 xp_spot = 2  # the soldier who first sights an enemy (a scout or a sniper twice)
 xp_keep = 1  # 1 = XP past the threshold carries into the new Job or specialisation (0: it starts from nothing)
 rank_speed = 0.06  # speed per rank
-rank_acc = 0.1  # aim per rank
-rank_hp = 0.1  # health per rank
-rank_rate = 0.07  # shorter time between shots per rank
+rank_acc = 0.05  # aim per rank
+rank_hp = 0.2  # health per rank
+rank_rate = 0.06  # shorter time between shots per rank
