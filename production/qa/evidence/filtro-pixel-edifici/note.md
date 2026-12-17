@@ -27,7 +27,7 @@ prova mappe, perché sta nella telecamera del gioco.
 
 - `citta/filtro-pixel-{normale,vicino,lontano}-{spento,acceso}.png`: città a moduli (prova mappe,
   `--moduli --biome citta --layout quartiere --seed 1`), la stessa vista con il filtro spento e acceso.
-- `sandbox/filtro-pixel-normale-{spento,acceso}.png`: la città in rovina della sandbox.
+- `prova-sandbox/filtro-pixel-normale-{spento,acceso}.png`: la città in rovina della sandbox.
 - `ritaglio-palazzo-spento-acceso.png`, `ritaglio-case-spento-acceso.png`, `ritaglio-lontano-spento-acceso.png`:
   ritagli ingranditi della città a moduli, a sinistra spento, a destra acceso.
 - `soglie-contorno-0.75-1.5-2.5.png`: la soglia del contorno provata a 0,75 m (quella delle unità), 1,5 m e 2,5 m. A
