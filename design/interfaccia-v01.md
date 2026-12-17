@@ -187,6 +187,11 @@ in quattro blocchi, ciascuno al suo posto nel disegno da 1280 × 720 e tenuto al
   (il direttore: «Deve allargarsi»). Si allungano solo le sue colonne tutte uguali (da 6 a 544 dei 570 px del
   disegno, `RADIO_ALIKE`); gli angoli e la linguetta restano come disegnati, e le righe dei messaggi si allungano
   con lei. Un test controlla che quelle colonne restino uguali se il disegno cambia.
+  **Per il direttore, se ridisegna la radio**: la colonna che si ripete è una qualsiasi fra la 6 e la 543 (contando da
+  0 dal bordo sinistro di RADIO e RADIO_EXP, larghi 570): il gioco la ripete un pixel alla volta, a passi interi.
+  Tutto ciò che sta fra le colonne 6 e 544 deve quindi essere uguale colonna per colonna; dettagli, angoli e
+  linguetta vanno nei primi 6 pixel a sinistra o negli ultimi 26 a destra. Se vorrà un motivo ripetibile più largo
+  di una colonna, basta dirlo: si cambia `RADIO_ALIKE` in `src/presentation/hud.rs`.
 - **Squadre e ordini**, in basso a sinistra: pausa tattica, pulsanti di tutti, blocchi delle squadre.
 - La mappa grande sta al centro dello schermo.
 
