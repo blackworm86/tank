@@ -65,6 +65,10 @@ fn main() -> ExitCode {
         Err(r) => return fail(&format!("i dati in {} sono sbagliati:
 {r}", data_dir.display()), interactive),
     };
+    // --banco: the balance bench (src/bench.rs), the fights of config/banco.toml played without opening the window
+    if let Some(dir) = &cli.bench {
+        return bench_tables(&config, &content, &config_path.with_file_name("banco.toml"), dir);
+    }
     let reload_s = config.data.reload_s;
     let mode = RunMode::from_cli(&cli, &config.run);
     // Porting phase 9: a map picked on the command line (`--map`, `--biome`, ...), checked before the window opens.
@@ -264,6 +268,34 @@ fn fail(message: &str, interactive: bool) -> ExitCode {
         let _ = io::stdin().lock().lines().next();
     }
     ExitCode::from(2)
+}
+
+/// Plays the fights of the bench file at `file` (config/banco.toml) and writes `duelli.md`, `scontri.md` and
+/// `banco.csv` into `dir`.
+fn bench_tables(config: &GameConfig, content: &data::Content, file: &Path, dir: &Path) -> ExitCode {
+    use rustline::bench::{Bench, BenchCfg};
+    let started = std::time::Instant::now();
+    let cfg = match BenchCfg::load(file) {
+        Ok(c) => c,
+        Err(e) => return fail(&e, false),
+    };
+    let bench = match Bench::new(config, content, &cfg) {
+        Ok(b) => b,
+        Err(e) => return fail(&e, false),
+    };
+    let rep = bench.run();
+    let files = [("duelli.md", bench.duels_md(&rep)), ("scontri.md", bench.fights_md(&rep)), ("banco.csv", bench.csv(&rep))];
+    if let Err(e) = std::fs::create_dir_all(dir) {
+        return fail(&format!("non riesco a creare {}: {e}", dir.display()), false);
+    }
+    for (name, text) in files {
+        if let Err(e) = std::fs::write(dir.join(name), text) {
+            return fail(&format!("non riesco a scrivere {}: {e}", dir.join(name).display()), false);
+        }
+    }
+    let games = (rep.duels.len() + rep.fights.len()) as u32 * cfg.runs;
+    println!("rustline banco: {} duelli e {} righe di scontri, {games} partite in {:.0} s, in {}", rep.duels.len(), rep.fights.len(), started.elapsed().as_secs_f32(), dir.display());
+    ExitCode::SUCCESS
 }
 
 /// A fresh seed from the clock, for a values file that asks for a new seed each run.
