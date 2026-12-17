@@ -142,6 +142,10 @@ shadow_max_m = 300.0         # ... the far one to 300 m (js/view.js fitSunShadow
 water_clear = 0.35           # spike.toml (S3.6)
 water_absorb_m = 0.6         # spike.toml (S3.6)
 max_bricks_per_frame = 256   # spike render.rs MAX_BRICKS_PER_FRAME: a cannon's crater touches at most 64
+# Gentle ground drawn as slopes (the director, 2026-12-17; src/presentation/ramps.rs): steps of one voxel of natural
+# ground ramp, two or more stay walls. The reach, in columns (0.25 m), is how far a plateau's edge rounds and how far a
+# staircase reads as one slope: 4 (1 m) smooths the hills and keeps the dunes' gentle lines; 10 smooths those too. 0: off.
+ramp_reach_cols = 4.0
 
 # The RTS camera (src/presentation/camera.rs): spike.toml [camera].
 [camera]

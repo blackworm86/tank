@@ -41,7 +41,8 @@ struct VoxelParams {
     hemi_ground: vec4<f32>, // ... and from below
     face: vec4<f32>,     // ground sides (x), cliff rim (y), cliff foot (z), cliff height in voxels (w)
     fog: vec4<f32>,      // fog colour, linear (rgb); fog start in voxels (w)
-    fog_end: vec4<f32>,  // fog end in voxels (x); the pixel filter asks for the built mask in alpha, 1 / 0 (y)
+    fog_end: vec4<f32>,  // fog end in voxels (x); the pixel filter asks for the built mask in alpha, 1 / 0 (y); the
+                         // ramps on, 1 / 0 (z, ramps_tex)
     water: vec4<f32>,    // water material id (x, 0 = none), clearest share (y), absorption a voxel of depth (z)
     palette: array<vec4<f32>, 256>, // linear colour per material id (rgb); its tag (w): 1 natural ground, 2 + the JS
                                     // fine material index for what is built, 0 water and the ids not defined
@@ -66,6 +67,7 @@ struct VoxelParams {
 @group(3) @binding(4) var scorch: texture_2d<f32>; // how burnt the ground is, 0..1 (A4, js/world.js world.scorch)
 @group(3) @binding(5) var war: texture_2d<f32>;    // the fog of war by 1 m cell: never 0, memory one half, seen 1
 @group(3) @binding(6) var marks: texture_2d<f32>;  // tread marks: when marked, s (r, 0 never), the way it drove (g)
+@group(3) @binding(7) var ramps_tex: texture_2d<u32>; // ramps (ramps.rs): top | RAMPS_BIT (r), corner drops (g)
 
 struct FragIn {
     @builtin(position) frag_coord: vec4<f32>,
@@ -135,10 +137,12 @@ struct Hit {
     dmg: u32,
     axis: u32,       // the axis of the face the ray came in through
     vox: vec3<i32>,
+    n: vec3<f32>,    // a ramp's surface normal; zero: the face the ray came in through
+    sy: f32,         // a ramp's surface height where it was met, voxels
 };
 
 fn no_hit() -> Hit {
-    return Hit(false, 0.0, 0u, 0u, 0u, vec3<i32>(0));
+    return Hit(false, 0.0, 0u, 0u, 0u, vec3<i32>(0), vec3<f32>(0.0), 0.0);
 }
 
 // js/world.js hash2: a stable value in [0, 1) for an integer point and a seed.
@@ -218,7 +222,7 @@ fn march_brick(ro: vec3<f32>, rd: vec3<f32>, inv: vec3<f32>, t_in: f32, cell: ve
     for (var k = 0; k < BRICK_STEPS; k++) {
         let texel = textureLoad(atlas, slot + (vox - lo), 0);
         if (texel.r != 0u && texel.r != skip && !war_hidden(texel.r, vox)) {
-            return Hit(true, t, texel.r, texel.g, axis, vox);
+            return Hit(true, t, texel.r, texel.g, axis, vox, vec3<f32>(0.0), 0.0);
         }
         axis = argmin3(tmax);
         if (axis == 0u) {
@@ -235,21 +239,26 @@ fn march_brick(ro: vec3<f32>, rd: vec3<f32>, inv: vec3<f32>, t_in: f32, cell: ve
     return no_hit();
 }
 
-// The whole ray: into the world's box, then cell by cell (leaping empty space), into the bricks it meets.
-fn trace(ro: vec3<f32>, rd: vec3<f32>, skip: u32) -> Hit {
+// The whole ray from t_min on (coming in through a face of axis `axis_min` when that is past the world's box): into
+// the box, then cell by cell (leaping empty space), into the bricks it meets. The voxels as cubes.
+fn trace_cubes(ro: vec3<f32>, rd: vec3<f32>, skip: u32, t_min: f32, axis_min: u32) -> Hit {
     let inv = 1.0 / rd;
     let dims = vec3<f32>(p.dims.xyz);
     let ta = (vec3<f32>(0.0) - ro) * inv;
     let tb = (dims - ro) * inv;
     let tn = min(ta, tb);
     let tf = max(ta, tb);
-    var t = max(max(tn.x, max(tn.y, tn.z)), 0.0);
+    let t_box = max(max(tn.x, max(tn.y, tn.z)), 0.0);
+    var t = max(t_box, t_min);
     let t_far = min(tf.x, min(tf.y, tf.z));
     if (t >= t_far) {
         return no_hit();
     }
     var axis = 0u;
     if (tn.y >= tn.x && tn.y >= tn.z) { axis = 1u; } else if (tn.z >= tn.x && tn.z >= tn.y) { axis = 2u; }
+    if (t_min > t_box) {
+        axis = axis_min;
+    }
     let cmax = vec3<i32>(p.cdims.xyz) - vec3<i32>(1);
     let up = rd > vec3<f32>(0.0);
     for (var i = 0u; i < p.cdims.w; i++) {
@@ -270,7 +279,7 @@ fn trace(ro: vec3<f32>, rd: vec3<f32>, skip: u32) -> Hit {
         } else if (tag == TAG_UNIFORM) {
             let vox = clamp(vec3<i32>(floor(pos)), cell * BRICK_I, cell * BRICK_I + vec3<i32>(BRICK_I - 1));
             if ((v & LOW) != skip && !war_hidden(v & LOW, vox)) {
-                return Hit(true, t, v & LOW, 0u, axis, vox);
+                return Hit(true, t, v & LOW, 0u, axis, vox, vec3<f32>(0.0), 0.0);
             }
             // A cell all of the skipped material: crossed like air, without a leap.
         } else {
@@ -284,6 +293,178 @@ fn trace(ro: vec3<f32>, rd: vec3<f32>, skip: u32) -> Hit {
         t = max(te[axis], t + EPS);
     }
     return no_hit();
+}
+
+// ---- Ramps: gentle ground drawn as slopes (src/presentation/ramps.rs, the director 2026-12-17) ----------------------
+// Gentle natural ground is drawn as slopes: each column's top voxel is cut by the bilinear surface over its four
+// corners (drops of at most one voxel, from ramps_tex). The surface lies inside the top voxel, so a ray meets that
+// voxel as a cube first; inside it the ray against the surface is a quadratic, solved in closed form (no sampling).
+// A ray that passes over the surface goes on from where it leaves the column, at most RAMP_PASSES times.
+const RAMP_PASSES: i32 = 3;
+const RAMPS_BIT: u32 = 65536u;
+const RAMP_SEAM: f32 = 0.004; // voxels: a ray this close to the surface where it meets a voxel is on it
+
+struct RampCut {
+    plain: bool,     // the cube as it is (no ramp here, or the ray came in under the surface)
+    hit: bool,       // met the surface (else it passed over it)
+    t: f32,
+    n: vec3<f32>,
+    sy: f32,
+};
+
+// The ray inside the footprint of voxel v's column, from t0 (where it met v) to t1 (where it leaves the footprint).
+fn ramp_cut(ro: vec3<f32>, rd: vec3<f32>, t0: f32, t1: f32, v: vec3<i32>) -> RampCut {
+    let plain = RampCut(true, true, t0, vec3<f32>(0.0), 0.0);
+    let tx = textureLoad(ramps_tex, v.xz, 0);
+    let top_i = i32(tx.r & 0xffffu);
+    if ((tx.r & RAMPS_BIT) == 0u || tx.g == 0u || v.y != top_i - 1) {
+        return plain;
+    }
+    let top = f32(top_i);
+    let a = f32(tx.g & 255u) / 255.0;
+    let b = f32((tx.g >> 8u) & 255u) / 255.0;
+    let c = f32((tx.g >> 16u) & 255u) / 255.0;
+    let d = f32(tx.g >> 24u) / 255.0;
+    let q0 = ro + rd * t0;
+    let u0 = q0.x - f32(v.x);
+    let w0 = q0.z - f32(v.z);
+    let k1 = b - a;
+    let k2 = c - a;
+    let k3 = a - b - c + d;
+    // g(s) = height over the surface at t0 + s = A s^2 + B s + C
+    let qa = k3 * rd.x * rd.z;
+    let qb = rd.y + k1 * rd.x + k2 * rd.z + k3 * (u0 * rd.z + w0 * rd.x);
+    let qc = q0.y - top + a + k1 * u0 + k2 * w0 + k3 * u0 * w0;
+    let du0 = mix(b - a, d - c, clamp(w0, 0.0, 1.0));
+    let dw0 = mix(c - a, d - b, clamp(u0, 0.0, 1.0));
+    if (qc <= 0.0) {
+        // on the surface where the ray meets the voxel (a ray coming on from the column beside, or a top face where the
+        // drop is nil): the surface; clearly under it: the wall of a step, as a cube
+        if (qc > -RAMP_SEAM) {
+            return RampCut(false, true, t0, normalize(vec3<f32>(du0, 1.0, dw0)), q0.y);
+        }
+        return plain;
+    }
+    var s = -1.0;
+    if (abs(qa) < 1e-7) {
+        if (qb < 0.0) {
+            s = -qc / qb;
+        }
+    } else {
+        let disc = qb * qb - 4.0 * qa * qc;
+        if (disc >= 0.0) {
+            let q = -0.5 * (qb + select(-1.0, 1.0, qb >= 0.0) * sqrt(disc));
+            let r1 = q / qa;
+            let r2 = select(-1.0, qc / q, abs(q) > 1e-9);
+            let lo = min(r1, r2);
+            let hi = max(r1, r2);
+            s = select(hi, lo, lo > 0.0);
+        }
+    }
+    if (s <= 0.0 || s > t1 - t0) {
+        return RampCut(false, false, t1, vec3<f32>(0.0), 0.0);
+    }
+    let u = clamp(u0 + rd.x * s, 0.0, 1.0);
+    let w = clamp(w0 + rd.z * s, 0.0, 1.0);
+    let du = mix(b - a, d - c, w);
+    let dw = mix(c - a, d - b, u);
+    return RampCut(false, true, t0 + s, normalize(vec3<f32>(du, 1.0, dw)), q0.y + rd.y * s);
+}
+
+// The material and damage of a voxel (0 outside the world).
+fn vox_at(v: vec3<i32>) -> vec2<u32> {
+    let dims = vec3<i32>(p.dims.xyz);
+    if (any(v < vec3<i32>(0)) || any(v >= dims)) {
+        return vec2<u32>(0u);
+    }
+    let cell = v / BRICK_I;
+    let g = textureLoad(grid, cell, 0).r;
+    let tag = g >> TAG_SHIFT;
+    if (tag == TAG_EMPTY) {
+        return vec2<u32>(0u);
+    }
+    if (tag == TAG_UNIFORM) {
+        return vec2<u32>(g & LOW, 0u);
+    }
+    let bk = g & LOW;
+    let ad = p.atlas.xyz;
+    let slot = vec3<i32>(vec3<u32>(bk % ad.x, (bk / ad.x) % ad.y, bk / (ad.x * ad.y))) * BRICK_I;
+    return textureLoad(atlas, slot + (v - cell * BRICK_I), 0).rg;
+}
+
+// How many columns a ray may pass over inside their top voxels (above the drawn slope, under the cubes' tops) before
+// the march takes over again.
+const RAMP_WALK: i32 = 16;
+
+// The whole ray, with the ramps when they are on (fog_end.z): the first voxel met as a cube; inside a ramped column's
+// top voxel the drawn surface decides; a ray that passes over it walks on column by column (one texel each) while it
+// stays inside the next column's top voxel, else the march goes on from there.
+fn trace(ro: vec3<f32>, rd: vec3<f32>, skip: u32) -> Hit {
+    if (p.fog_end.z < 0.5) {
+        return trace_cubes(ro, rd, skip, 0.0, 0u);
+    }
+    let inv = 1.0 / rd;
+    let dims = vec2<i32>(p.dims.xz);
+    var t0 = 0.0;
+    var ax = 0u;
+    for (var i = 0; i < RAMP_PASSES; i++) {
+        let h = trace_cubes(ro, rd, skip, t0, ax);
+        if (!h.hit || abs(p.palette[h.mat].w - TAG_NATURAL) > 0.5) {
+            return h;
+        }
+        var col = h.vox;
+        var tin = h.t;
+        var axis_in = h.axis;
+        var walked = false;
+        var resume = false;
+        for (var k = 0; k < RAMP_WALK; k++) {
+            let lo = vec2<f32>(col.xz);
+            let ex = (select(lo, lo + vec2<f32>(1.0), rd.xz > vec2<f32>(0.0)) - ro.xz) * inv.xz;
+            let t1 = min(ex.x, ex.y);
+            let cut = ramp_cut(ro, rd, tin, t1, col);
+            if (cut.plain) {
+                if (!walked) {
+                    return h;
+                }
+                // a step's wall met while walking: the face it came in through
+                let md = vox_at(col);
+                return Hit(true, tin, md.x, md.y, axis_in, col, vec3<f32>(0.0), 0.0);
+            }
+            if (cut.hit) {
+                var md = vec2<u32>(h.mat, h.dmg);
+                if (walked) {
+                    md = vox_at(col);
+                }
+                return Hit(true, cut.t, md.x, md.y, 1u, col, cut.n, cut.sy);
+            }
+            // passed over: the next column along the ray, if the ray is still inside its ramped top voxel
+            let along_x = ex.x < ex.y;
+            let nxt = col.xz + select(vec2<i32>(0, select(-1, 1, rd.z > 0.0)), vec2<i32>(select(-1, 1, rd.x > 0.0), 0), along_x);
+            axis_in = select(2u, 0u, along_x);
+            let y = ro.y + rd.y * t1;
+            var ok = all(nxt >= vec2<i32>(0)) && all(nxt < dims);
+            var top = 0;
+            if (ok) {
+                let tx = textureLoad(ramps_tex, nxt, 0);
+                top = i32(tx.r & 0xffffu);
+                ok = (tx.r & RAMPS_BIT) != 0u && tx.g != 0u && y < f32(top) && y >= f32(top - 1);
+            }
+            if (!ok) {
+                t0 = t1 + EPS;
+                ax = axis_in;
+                resume = true;
+                break;
+            }
+            col = vec3<i32>(nxt.x, top - 1, nxt.y);
+            tin = t1;
+            walked = true;
+        }
+        if (!resume) {
+            t0 = tin + EPS;
+            ax = axis_in;
+        }
+    }
+    return trace_cubes(ro, rd, skip, t0, ax);
 }
 
 // ---- Weathering, visual parity V5 (architecture rules A4/A7, js/structs.js structWeatherShader @35266ce) ----------
@@ -528,7 +709,7 @@ fn face_shade(h: Hit, n: vec3<f32>, natural: bool) -> f32 {
         if (natural) {
             k *= PATCH_BASE + vnoise(f32(v.x) * vm / PATCH_M, f32(v.z) * vm / PATCH_M, PATCH_SEED) * PATCH_SPAN;
             // Height reads as light: the top of this voxel against the water level, per 16 m.
-            let top = f32(v.y + 1);
+            let top = select(f32(v.y + 1), h.sy, dot(h.n, h.n) > 0.0);
             k *= 1.0 + p.scale.z * clamp((top - p.sun.w) * vm / TINT_M - TINT_OFF, TINT_LO, TINT_HI);
             // A drop the tank cannot drive: a neighbour column a metre away whose ground is `cliff` lower (air there
             // at this height less the cliff) lights the rim; one `cliff` higher (solid at this height plus the
@@ -569,11 +750,14 @@ fn mesh_shadow(world: vec3<f32>, n: vec3<f32>, frag_xy: vec2<f32>) -> f32 {
 // hemisphere light (sky from above, ground from below) and the sun (with its shadow ray), darkened by damage.
 fn shade(ro: vec3<f32>, rd: vec3<f32>, h: Hit, frag_xy: vec2<f32>) -> vec3<f32> {
     let sgn = -sign(rd);
-    let n = vec3<f32>(
+    var n = vec3<f32>(
         select(0.0, sgn.x, h.axis == 0u),
         select(0.0, sgn.y, h.axis == 1u),
         select(0.0, sgn.z, h.axis == 2u),
     );
+    if (dot(h.n, h.n) > 0.0) {
+        n = h.n; // a ramp's surface
+    }
     var lambert = max(dot(n, p.sun.xyz), 0.0);
     // Shadow: a second ray from just off the lit face towards the sun; anything solid blocks it, water lets the light
     // through. Faces turned away from the sun skip it.

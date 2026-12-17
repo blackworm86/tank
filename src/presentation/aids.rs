@@ -1735,7 +1735,10 @@ pub fn paint_sights(
     mut mats: ResMut<Assets<StandardMaterial>>,
     mut vis: Query<&mut Visibility>,
     (mut made, mut mat): (Local<std::collections::HashMap<String, SightPaint>>, Local<Option<Handle<StandardMaterial>>>),
+    ramps: Option<Res<super::ramps::RampField>>,
 ) {
+    let flat = super::ramps::RampField::default();
+    let ramps = ramps.as_deref().unwrap_or(&flat);
     let Some(map) = map else { return };
     let a = &cfg.aids;
     let nav = &inf.nav;
@@ -1849,11 +1852,15 @@ pub fn paint_sights(
                 cols.push([col.red, col.green, col.blue, al]);
             }
         };
+        // the squares on the drawn ground: on the slope where it ramps (super::ramps)
         for (c, h, d) in cells {
-            let (x, z, y) = (c.x as f32 * cell, c.y as f32 * cell, h + SIGHT_LIFT_M);
-            quad([Vec3::new(x, y, z), Vec3::new(x + cell, y, z), Vec3::new(x + cell, y, z + cell), Vec3::new(x, y, z + cell)], alpha(d));
+            let al = alpha(d);
+            ramps.cell_quads(c.x as f32 * cell, c.y as f32 * cell, cell, h, SIGHT_LIFT_M, |v| quad(v, al));
         }
         for (p, lo, hi, ang, wd, d) in walls {
+            if ramps.step_drawn_as_slope(lo, hi, p) {
+                continue;
+            }
             let t = Vec2::new(ang.cos(), -ang.sin()) * wd;
             quad([Vec3::new(p.x - t.x, lo, p.y - t.y), Vec3::new(p.x + t.x, lo, p.y + t.y), Vec3::new(p.x + t.x, hi, p.y + t.y), Vec3::new(p.x - t.x, hi, p.y - t.y)], (alpha(d) * 1.2).min(1.0));
         }

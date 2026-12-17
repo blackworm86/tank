@@ -414,6 +414,7 @@ pub fn pose_tank_model(
     mut turret: Query<&mut Transform, (With<TurretModel>, Without<GunModel>, Without<BarrelModel>)>,
     mut gun: Query<&mut Transform, (With<GunModel>, Without<BarrelModel>)>,
     mut barrel: Query<(&mut Transform, &BarrelRest), With<BarrelModel>>,
+    (ramps, map): (Option<Res<super::ramps::RampField>>, Option<Res<VoxelMap>>),
 ) {
     let Ok((t, prev, g)) = tanks.single() else { return };
     let a = fixed.overstep_fraction();
@@ -423,7 +424,9 @@ pub fn pose_tank_model(
     let pos = p.pos.lerp(t.pos, a);
     let heading = ang(p.heading, t.heading);
     for mut tr in &mut root {
-        tr.translation = Vec3::new(pos.x, lerp(p.vy, t.vy), pos.y);
+        // the hull rides the blend of the columns' tops; where the ground is drawn as a ramp it is drawn on it
+        let over = ramps.as_deref().zip(map.as_deref()).map_or(0.0, |(f, m)| f.over_blend_m(m, pos));
+        tr.translation = Vec3::new(pos.x, lerp(p.vy, t.vy) + over, pos.y);
         tr.rotation = Quat::from_rotation_y(heading) * Quat::from_rotation_x(lerp(p.pitch, t.pitch)) * Quat::from_rotation_z(lerp(p.roll, t.roll));
     }
     let yaw = ang(p.turret_yaw, t.turret_yaw);

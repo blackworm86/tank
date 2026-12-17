@@ -130,6 +130,7 @@ pub fn pose_models(
     mut painted: Query<&mut Transform, (With<TransportPaint>, Without<TransportModel>)>,
     children: Query<&Children>,
     paints: Query<Entity, With<TransportPaint>>,
+    (ramps, map): (Option<Res<super::ramps::RampField>>, Option<Res<crate::world::VoxelMap>>),
 ) {
     for (root, mut m, mut at, mut vis) in &mut roots {
         let Some(t) = tr.by_id(m.id) else {
@@ -147,7 +148,9 @@ pub fn pose_models(
             (true, true) => 0.12,
             (true, false) => -0.12,
         };
-        at.translation = Vec3::new(t.d.pos.x, t.vy - if wreck { 0.15 } else { 0.0 }, t.d.pos.y);
+        // it rides the blend of the columns' tops; drawn on the ramps where the ground is (super::ramps)
+        let over = ramps.as_deref().zip(map.as_deref()).map_or(0.0, |(f, m)| f.over_blend_m(m, t.d.pos));
+        at.translation = Vec3::new(t.d.pos.x, t.vy + over - if wreck { 0.15 } else { 0.0 }, t.d.pos.y);
         at.rotation = Quat::from_rotation_y(t.d.heading) * Quat::from_rotation_x(t.pitch) * Quat::from_rotation_z(t.roll + list);
         if let Ok(mut tt) = frames.get_mut(m.turret) {
             tt.rotation = Quat::from_rotation_y(t.turret_yaw - t.d.heading);
