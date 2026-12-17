@@ -1,0 +1,38 @@
+    Finished `fast` profile [optimized] target(s) in 1.03s
+     Running `target/foto\fast\rustline.exe --aids 'C:/Users/ricca/AppData/Local/Temp/claude/s/164112352347/scratchpad/aids1'`
+rustline dati: armour 18, biome 4, doctrine 5, faction 5, formation 6, geo 4, hull 3, job 9, layout 4, maptype 6, mission 9, module 26, obstacle 10, quality 5, rank 3, round 5, scheda 21, shape 3, system 23, trail 3, unit 32, weapon 39, regole 1280, testi 296 (0 avvisi)
+[2m2026-12-17T11:38:54.410731Z[0m [32m INFO[0m [2mbevy_render::renderer[0m[2m:[0m AdapterInfo { name: "NVIDIA GeForce GTX 1080 Ti", vendor: 4318, device: 6918, device_type: DiscreteGpu, device_pci_bus_id: "0000:2d:00.0", driver: "NVIDIA", driver_info: "582.78", backend: Vulkan, subgroup_min_size: 32, subgroup_max_size: 32, transient_saves_memory: Some(false), limit_bucket: None }
+[2m2026-12-17T11:38:54.774688Z[0m [32m INFO[0m [2mbevy_pbr::cluster[0m[2m:[0m GPU clustering is supported on this device.
+[2m2026-12-17T11:38:54.774777Z[0m [32m INFO[0m [2mbevy_render::batching::gpu_preprocessing[0m[2m:[0m GPU preprocessing is fully supported on this device.
+[2m2026-12-17T11:38:54.777860Z[0m [32m INFO[0m [2mbevy_winit::system[0m[2m:[0m Creating new window Rustline Commander (67v0)
+rustline mondo: seme 347371316, [768, 256, 768] voxel, 23 edifici, 294912 celle (227362 vuote, 16518 uniformi, 51032 mattoni), 52.1 MiB, generato in 167 ms
+rustline mappa: mappa di prova (P1), 192 m, 3 laghi, fiume sì, 0 stagni e laghi pieni, 0 buche colmate, 0 siti, 0 luoghi, 0 rovine, 0 zone industriali, 0 tralicci, 0 edifici abitabili, 0 tratti di strada (0 m, 0 celle di guado), 0 distributori, 0 ricci, 0 gruppi di ripari, 0 pali, 0 alberi
+rustline grafica: GPU «NVIDIA GeForce GTX 1080 Ti», qualità media (automatica)
+[2m2026-12-17T11:38:55.233919Z[0m [32m INFO[0m [2mrustline::presentation::vehicle_model[0m[2m:[0m model models/light_cmd.glb: 102 contract nodes
+rustline comandante: livello 1, 6 luoghi, 1 bande schierate, posto radio Some(Vec2(156.0, 156.0))
+rustline orda: depot (tier 1, 1200 pv) a 145 156
+rustline aiuti: x-ray, 440 sagome di 1023 pronte
+[2m2026-12-17T11:39:01.218115Z[0m [32m INFO[0m [2mbevy_render::view::window::screenshot[0m[2m:[0m Screenshot saved to C:/Users/ricca/AppData/Local/Temp/claude/s/164112352347/scratchpad/aids1\porting-gap-xray.png
+[2m2026-12-17T11:39:01.719285Z[0m [32m INFO[0m [2mbevy_render::view::window::screenshot[0m[2m:[0m Screenshot saved to C:/Users/ricca/AppData/Local/Temp/claude/s/164112352347/scratchpad/aids1\porting-gap-xray-scoperto.png
+rustline aiuti: radio, tempo al 40%, 2 ordini in attesa del via
+[2m2026-12-17T11:39:04.538380Z[0m [32m INFO[0m [2mbevy_render::view::window::screenshot[0m[2m:[0m Screenshot saved to C:/Users/ricca/AppData/Local/Temp/claude/s/164112352347/scratchpad/aids1\porting-gap-radio-piano.png
+rustline aiuti: via, 4 uomini in marcia, 1 tappe
+[2m2026-12-17T11:39:06.038573Z[0m [32m INFO[0m [2mbevy_render::view::window::screenshot[0m[2m:[0m Screenshot saved to C:/Users/ricca/AppData/Local/Temp/claude/s/164112352347/scratchpad/aids1\porting-gap-via.png
+[2m2026-12-17T11:39:07.550955Z[0m [32m INFO[0m [2mbevy_render::view::window::screenshot[0m[2m:[0m Screenshot saved to C:/Users/ricca/AppData/Local/Temp/claude/s/164112352347/scratchpad/aids1\porting-gap-anteprima.png
+[2m2026-12-17T11:39:08.551033Z[0m [32m INFO[0m [2mbevy_render::view::window::screenshot[0m[2m:[0m Screenshot saved to C:/Users/ricca/AppData/Local/Temp/claude/s/164112352347/scratchpad/aids1\porting-gap-mappa-coperture.png
+[2m2026-12-17T11:39:09.557318Z[0m [32m INFO[0m [2mbevy_render::view::window::screenshot[0m[2m:[0m Screenshot saved to C:/Users/ricca/AppData/Local/Temp/claude/s/164112352347/scratchpad/aids1\porting-gap-scudi-squadra.png
+rustline aiuti: settore tenuto
+[2m2026-12-17T11:39:14.567867Z[0m [32m INFO[0m [2mbevy_render::view::window::screenshot[0m[2m:[0m Screenshot saved to C:/Users/ricca/AppData/Local/Temp/claude/s/164112352347/scratchpad/aids1\porting-gap-settore.png
+[2m2026-12-17T11:39:15.496056Z[0m [32m INFO[0m [2mbevy_render::view::window::screenshot[0m[2m:[0m Screenshot saved to C:/Users/ricca/AppData/Local/Temp/claude/s/164112352347/scratchpad/aids1\porting-gap-trascina-soldato.png
+rustline schede: 3 squadre, prima 2
+[2m2026-12-17T11:39:16.099382Z[0m [32m INFO[0m [2mbevy_render::view::window::screenshot[0m[2m:[0m Screenshot saved to C:/Users/ricca/AppData/Local/Temp/claude/s/164112352347/scratchpad/aids1\porting-gap-nuova-squadra.png
+[2m2026-12-17T11:39:17.325773Z[0m [32m INFO[0m [2mbevy_render::view::window::screenshot[0m[2m:[0m Screenshot saved to C:/Users/ricca/AppData/Local/Temp/claude/s/164112352347/scratchpad/aids1\porting-gap-rinomina.png
+rustline schede: nome scritto
+rustline schede: scheda sul posto, non segue
+[2m2026-12-17T11:39:20.339132Z[0m [32m INFO[0m [2mbevy_render::view::window::screenshot[0m[2m:[0m Screenshot saved to C:/Users/ricca/AppData/Local/Temp/claude/s/164112352347/scratchpad/aids1\porting-gap-riquadro.png
+rustline schede: 7 soldati nel riquadro
+rustline schede: soppressione sul settore, 3 predoni soppressi, scheda "Soppressione"
+[2m2026-12-17T11:39:25.811181Z[0m [32m INFO[0m [2mbevy_render::view::window::screenshot[0m[2m:[0m Screenshot saved to C:/Users/ricca/AppData/Local/Temp/claude/s/164112352347/scratchpad/aids1\porting-gap-soppressione-settore.png
+[2m2026-12-17T11:39:26.701247Z[0m [32m INFO[0m [2mbevy_render::view::window::screenshot[0m[2m:[0m Screenshot saved to C:/Users/ricca/AppData/Local/Temp/claude/s/164112352347/scratchpad/aids1\porting-gap-cartelli-siti.png
+
+error: process didn't exit successfully: `target/foto\fast\rustline.exe --aids 'C:/Users/ricca/AppData/Local/Temp/claude/s/164112352347/scratchpad/aids1'` (exit code: 1)

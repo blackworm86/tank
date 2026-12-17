@@ -112,7 +112,10 @@ soldati o icone.
 
 - **Occhio dell'avvistamento**: da disegnare. Si apre da chiuso ad aperto **in 4 scatti, 25% a scatto**, **senza
   barra**.
-- **Scudi del riparo**: da disegnare.
+- **Scudi del riparo** (17 dicembre 2026): i tre disegni 16×16 del direttore (`interfaccia-v01/scudi-copertura.png`):
+  rosso e rotto allo scoperto, giallo col meno al riparo leggero, verde col più al riparo pesante. In gioco
+  `assets/ui/v01/COVER_0..2.png`, bianchi col contorno nero, tinti coi colori `bad`, `xp`, `ok` della tavolozza. La
+  barretta verso il nemico più vicino esce dallo scudo nel suo colore, bordata di nero, larga `line_px`.
 - **Sagoma del predone perso**: la forma 3D del predone in **rosso trasparente**, nel suo ultimo punto noto.
 - **Cerchio radio e tutte le linee sulla mappa**: linee e cerchi **in pixel**, nello stile dell'interfaccia 2D.
 - Le **frecce della staffetta** restano da ridisegnare.

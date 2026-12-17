@@ -311,8 +311,8 @@ pub fn layout() -> &'static V01Layout {
 }
 
 /// The pictures besides the pieces: the cursors, the animated cursors and the Horde's signs (frame strips), the role
-/// symbols.
-pub const SPRITES: [&str; 26] = [
+/// symbols, the cover shields (COVER_0 in the open, COVER_1 light, COVER_2 heavy: white, tinted by the palette).
+pub const SPRITES: [&str; 29] = [
     "ORDER_TOP",
     "ORDER_BAND",
     "ORDER_ROW",
@@ -339,6 +339,9 @@ pub const SPRITES: [&str; 26] = [
     "Eye_Detection",
     "Units_Big",
     "Units_Small",
+    "COVER_0",
+    "COVER_1",
+    "COVER_2",
 ];
 
 /// Loads every piece and sprite, sampled pixel by pixel (a pixel of the drawing stays one block at any scale).
