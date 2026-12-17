@@ -110,6 +110,9 @@ pub struct CampaignRun {
     pub enter: Option<usize>,
     /// The sector's land for the world (`MapChoice`, porting: mappe grandi), checked against `[map]`.
     pub pick: MapPick,
+    /// The sector's stage of modules (config/modules.toml, its look the sector's biome's), built instead of the
+    /// `pick`'s land; `None` for the last stand, which keeps its old map with the Horde's fortress.
+    pub modules: Option<std::sync::Arc<crate::world::modular::ModCfg>>,
     /// The field barracks is open on the map; its last line; the recruits of the next new squad.
     pub shop: bool,
     /// See `shop`.
@@ -201,7 +204,7 @@ pub fn prepare_run(cli: &Cli, root: &Path, content: &Content, config: &mut GameC
         save.camp.cur = n;
         println!("rustline campagna: prova, RUSTLINE_AUTO_COL: si gioca il settore {n} della colonna {col}");
     }
-    let pick = sector_pick(&save.camp, save.node)?;
+    let mut pick = sector_pick(&save.camp, save.node)?;
     // the command vehicle of the run (the title's pick, saved): its chassis, plates, fords and model; a new campaign
     // starts with the hull's own squad (run.js `addSquad(HULLS[hull].kit)`)
     let hull = crate::systems::hull::apply(config, content, &save.hull)?;
@@ -216,6 +219,12 @@ pub fn prepare_run(cli: &Cli, root: &Path, content: &Content, config: &mut GameC
         config.infantry.squad = sq;
     }
     pick.check(&config.map)?;
+    // the sector on a stage of modules (the director 2026-12-17: "includi le nuove mappe nel gioco"), its look its
+    // biome's, its impianto the seed's; the last stand keeps its old map with the Horde's fortress
+    let modules = sector_stage(root, &save.camp, save.node)?;
+    if let Some(c) = &modules {
+        pick.size_m = Some((c.tile_m * c.tiles) as u32);
+    }
     // The sector's raiders by its holder's doctrine (`sectorDoctrine`, `foeQuality`): the patrol and each band take
     // their quality from their tier (the values file's quality, 1-3), the column and the doctrine; A4 fights by it.
     let (doc, foes) = {
@@ -291,6 +300,7 @@ pub fn prepare_run(cli: &Cli, root: &Path, content: &Content, config: &mut GameC
         ended: false,
         enter: None,
         pick,
+        modules,
         shop: false,
         shop_msg: String::new(),
         recruit_n: 4.min(cat_max_squad),
@@ -374,6 +384,27 @@ pub fn sector_pick(camp: &Camp, n: usize) -> Result<MapPick, String> {
     Ok(p)
 }
 
+/// The stage of modules sector `n` is played on: config/modules.toml with the look of the sector's biome (or the city's,
+/// for a city), `None` for the last stand or when the file has no `[campaign]` table or no look for that biome.
+pub fn sector_stage(root: &Path, camp: &Camp, n: usize) -> Result<Option<std::sync::Arc<crate::world::modular::ModCfg>>, String> {
+    let s = camp.node_spec(n);
+    if s.fin {
+        return Ok(None);
+    }
+    let mut c = crate::world::modular::load_cfg(&root.join("config/modules.toml"))?;
+    let Some(look) = crate::world::modular::campaign_look(&c, &s.biome, &s.layout).map(str::to_owned) else { return Ok(None) };
+    println!("rustline campagna: il settore su una tappa a moduli, aspetto {look} (bioma {}, impianto {})", s.biome, s.layout);
+    c.force_look = Some(look);
+    Ok(Some(std::sync::Arc::new(c)))
+}
+
+/// Before the world is made: the sector's stage of modules, if it has one, is the map the world builds.
+fn sector_modules(run: Res<CampaignRun>, mut commands: Commands) {
+    if let Some(c) = &run.modules {
+        commands.insert_resource(crate::world::modular::ModuleMap(c.clone()));
+    }
+}
+
 /// What the automatic run carries out of its first sector, to try the barracks on: the APC's kit with its machine
 /// gunner fallen, the tank at 55 % with its armour a level up, the smoke and half its racks, 600 scrap. Said on the console: it is a test's carry, not the game's.
 fn auto_carry(cat: &Catalog, config: &GameConfig) -> Carry {
@@ -414,6 +445,8 @@ pub struct CampaignPlugin;
 impl Plugin for CampaignPlugin {
     fn build(&self, app: &mut App) {
         app.add_plugins(crate::horde::HordePlugin);
+        // the sector's stage of modules goes in before the world is made (`Startup`)
+        app.add_systems(PreStartup, sector_modules.run_if(resource_exists::<CampaignRun>));
         app.add_systems(Update, sector::auto_boss.after(sector::step).run_if(resource_exists::<CampaignRun>));
         app.add_systems(Update, sector::auto_sabotage.after(sector::step).run_if(resource_exists::<CampaignRun>));
         app.add_systems(Update, sector::auto_bunker.after(sector::step).run_if(resource_exists::<CampaignRun>));
@@ -898,12 +931,15 @@ mod tests {
         assert_eq!(run.carry().squads[0].fallen, vec!["mg".to_owned()]);
         assert!(!cfg.infantry.squad.contains(&"mg".to_owned()), "the tank's squad is the one carried");
         assert!(!dir.join("run.toml").exists(), "the automatic run writes only when it enters a sector");
-        // the world is built on the sector's own land
+        // the world is built on a stage of modules with the look of the sector's biome (its sites from the sector)
         let spec = run.save.camp.node_spec(run.save.node);
         assert_eq!(run.pick.biome.as_deref(), Some(spec.biome.as_str()));
         assert_eq!(run.pick.layout.as_deref(), Some(spec.layout.as_str()));
-        assert_eq!(run.pick.size_m, Some(spec.size));
         assert_eq!(run.pick.geos.as_ref().map(Vec::len), Some(spec.geos.len()));
+        let stage = run.modules.as_ref().expect("a sector's stage of modules");
+        let look = crate::world::modular::campaign_look(stage, &spec.biome, &spec.layout).expect("the biome's look");
+        assert_eq!(stage.force_look.as_deref(), Some(look));
+        assert_eq!(run.pick.size_m, Some((stage.tile_m * stage.tiles) as u32));
     }
 
     #[test]

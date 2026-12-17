@@ -105,6 +105,14 @@ wood = 0.3
 field = 0.28
 meadow = 0.28
 
+# The campaign's sectors on stages of modules (the director 2026-12-17: "includi le nuove mappe nel gioco, non solo
+# nel sandbox di prova"): the look each campaign biome (data/base/lands.toml) takes, and the look of a sector laid out
+# as a city. The last stand keeps its old map with the Horde's fortress. Without this table the campaign keeps its
+# old maps.
+[campaign]
+looks = { forest = "verde", desert = "deserto", ice = "montagna", ash = "allagato" }
+city = "citta"
+
 # M2 group 7: the stages' looks (the director's references: green, desert, flooded). A seed picks one by weight;
 # `--moduli --biome <id>` forces one. `biome` is the entry of data/base/lands.toml the sky, the light and the trees come
 # from; what a look leaves out keeps the stage's values above.

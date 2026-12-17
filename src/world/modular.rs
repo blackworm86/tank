@@ -287,6 +287,44 @@ pub struct ModCfg {
     /// The city's grammar's values (design/citta.md), for the looks whose `grammar` is "citta".
     #[serde(default)]
     pub citta: Option<super::urban::UrbanCfg>,
+    /// The campaign's sectors on these stages: the look of each campaign biome; without it the campaign keeps its old
+    /// maps.
+    #[serde(default)]
+    pub campaign: Option<CampaignLooks>,
+}
+
+/// config/modules.toml `[campaign]`: which look a campaign sector's stage takes.
+#[derive(Clone, Debug, Deserialize, serde::Serialize)]
+pub struct CampaignLooks {
+    /// A campaign biome's id (data/base/lands.toml `biome.<id>`) to a look's id.
+    pub looks: std::collections::BTreeMap<String, String>,
+    /// The look of a sector whose zone layout is the city, whatever its biome.
+    pub city: String,
+}
+
+/// The look a campaign sector of `biome` laid out as `layout` takes on a stage of modules, or `None` when `c` has no
+/// `[campaign]` table or no look for that biome.
+pub fn campaign_look<'a>(c: &'a ModCfg, biome: &str, layout: &str) -> Option<&'a str> {
+    let k = c.campaign.as_ref()?;
+    if layout == "city" {
+        return Some(k.city.as_str());
+    }
+    k.looks.get(biome).map(String::as_str)
+}
+
+/// config/modules.toml read and checked: its looks' values, and the campaign's looks naming looks it has.
+pub fn load_cfg(path: &std::path::Path) -> Result<ModCfg, String> {
+    let text = std::fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()))?;
+    let c: ModCfg = toml::from_str(&text).map_err(|e| format!("{}: {e}", path.display()))?;
+    check_looks(&c).map_err(|e| format!("{}: {e}", path.display()))?;
+    if let Some(k) = &c.campaign {
+        for id in k.looks.values().chain(std::iter::once(&k.city)) {
+            if !c.looks.iter().any(|l| &l.id == id) {
+                return Err(format!("{}: [campaign] nomina l'aspetto «{id}», che non c'è tra i [[looks]]", path.display()));
+            }
+        }
+    }
+    Ok(c)
 }
 
 /// The look a stage of `seed` takes: the one `force_look` names, or one by weight on a roll of its own (so a stage's
@@ -3191,6 +3229,20 @@ pub struct ModuleMap(pub std::sync::Arc<ModCfg>);
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn every_campaign_biome_has_a_stage_look_and_a_city_the_city_look() {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+        let c = load_cfg(&root.join("config/modules.toml")).expect("modules.toml loads");
+        let lands = std::fs::read_to_string(root.join("data/base/lands.toml")).expect("lands.toml");
+        let biomes: Vec<&str> = lands.lines().filter_map(|l| l.strip_prefix("[biome.")?.strip_suffix(']')).collect();
+        assert!(biomes.len() >= 4, "{biomes:?}");
+        for b in biomes {
+            let look = campaign_look(&c, b, "rural").unwrap_or_else(|| panic!("the biome {b} has no look"));
+            assert!(c.looks.iter().any(|l| l.id == look), "{b} -> {look}");
+            assert_eq!(campaign_look(&c, b, "city"), Some(c.campaign.as_ref().expect("[campaign]").city.as_str()));
+        }
+    }
 
     fn cfg() -> ModCfg {
         let path = concat!(env!("CARGO_MANIFEST_DIR"), "/config/modules.toml");
