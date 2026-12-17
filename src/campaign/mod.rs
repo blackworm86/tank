@@ -255,8 +255,9 @@ pub fn prepare_run(cli: &Cli, root: &Path, content: &Content, config: &mut GameC
     let mut meta = crate::systems::hull::Meta::load(&meta_path);
     if auto.is_none() {
         let camps = save.carry.as_ref().map_or(0, |c| c.camps);
+        let techs = save.carry.as_ref().map_or(0, |c| c.techs);
         let mut said = false;
-        for a in crate::systems::hull::earned(save.camp.sector, 0, camps, false) {
+        for a in crate::systems::hull::earned(save.camp.sector, techs, camps, false) {
             if let Some(line) = meta.grant(a) {
                 println!("rustline: {line}");
                 said = true;
@@ -677,7 +678,8 @@ fn watch_mission(
                 let path = run.path.with_file_name("meta.toml");
                 let mut meta = crate::systems::hull::Meta::load(&path);
                 let camps = run.save.carry.as_ref().map_or(0, |c| c.camps);
-                let lines: Vec<String> = crate::systems::hull::earned(run.save.camp.sector, 0, camps, true).into_iter().filter_map(|a| meta.grant(a)).collect();
+                let techs = run.save.carry.as_ref().map_or(0, |c| c.techs);
+                let lines: Vec<String> = crate::systems::hull::earned(run.save.camp.sector, techs, camps, true).into_iter().filter_map(|a| meta.grant(a)).collect();
                 if !lines.is_empty() {
                     meta.save(&path);
                     run.msg = format!("{} {}", run.msg, lines.join(" "));
@@ -785,6 +787,7 @@ fn watch_mission(
                 scrap: i64::from(scrap.0),
                 kills: b.kills,
                 camps: play.camps_taken,
+                techs: b.techs,
                 t: f64::from(m.t),
                 squads,
                 // the tank as it leaves: its loadout and racks go along

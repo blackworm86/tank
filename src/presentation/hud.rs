@@ -1775,21 +1775,24 @@ pub fn draw_cards_and_log(
     let right = px0 + pw0 - (rv.text_x - px0);
     let msgs: Vec<_> = log.0.iter().collect();
     let msgs = &msgs[msgs.len().saturating_sub(fit)..];
+    // each message wrapped to the radio's width, its sender on its first row and the rest under its text (the review
+    // of 2026-12-17: the first advice came cut); the newest rows that fit are shown
+    let mut rows: Vec<(usize, bool, String, f32)> = Vec::new();
     for (i, m) in msgs.iter().enumerate() {
+        let x = rv.text_x + if m.who.is_empty() { 0.0 } else { Paint::measure_px(&format!("{}:", m.who), 14.0) + 4.0 };
+        for (k, r) in wrap_words(&m.text, (right - x).max(40.0), |t| Paint::measure_px(t, 14.0)).into_iter().enumerate() {
+            rows.push((i, k == 0, r, x));
+        }
+    }
+    let rows = &rows[rows.len().saturating_sub(fit)..];
+    for (j, (i, first, line, x)) in rows.iter().enumerate() {
+        let m = msgs[*i];
         let a = if now - m.t < 8.0 { 1.0 } else { 0.55 } * shown;
-        let top = rv.line_top + i as f32 * rv.line_step;
-        let mut x = rv.text_x;
-        if !m.who.is_empty() {
-            let who = format!("{}:", m.who);
-            x += Paint::measure_px(&who, 14.0) + 4.0;
-            p.ink_text(who, rv.text_x, top, alpha(m.col, a), Align::Left);
+        let top = rv.line_top + j as f32 * rv.line_step;
+        if *first && !m.who.is_empty() {
+            p.ink_text(format!("{}:", m.who), rv.text_x, top, alpha(m.col, a), Align::Left);
         }
-        let mut line = m.text.clone();
-        while x + Paint::measure_px(&line, 14.0) > right && line.pop().is_some() {}
-        if line.len() < m.text.len() {
-            line.push_str("...");
-        }
-        p.ink_text(line, x, top, alpha(lay.pal.text, a), Align::Left);
+        p.ink_text(line.clone(), *x, top, alpha(lay.pal.text, a), Align::Left);
     }
     p.zone(Zone::Screen);
     // The end screen (drawEnd): the fight's numbers, R or Enter starts again.
@@ -1819,6 +1822,42 @@ pub fn draw_cards_and_log(
         }
     }
     Ok(())
+}
+
+/// `text` in rows no wider than `w` by `measure`, broken between words (a word wider than a row is cut by letters).
+///
+/// ```
+/// let rows = rustline::presentation::hud::wrap_words("uno due tre quattro", 9.0, |t| t.chars().count() as f32);
+/// assert_eq!(rows, ["uno due", "tre", "quattro"]);
+/// ```
+pub fn wrap_words(text: &str, w: f32, measure: impl Fn(&str) -> f32) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut cur = String::new();
+    for word in text.split_whitespace() {
+        let next = if cur.is_empty() { word.to_owned() } else { format!("{cur} {word}") };
+        if measure(&next) <= w || cur.is_empty() && measure(word) <= w {
+            cur = next;
+            continue;
+        }
+        if !cur.is_empty() {
+            out.push(std::mem::take(&mut cur));
+        }
+        // a word alone wider than the row: cut by letters
+        let mut piece = String::new();
+        for ch in word.chars() {
+            piece.push(ch);
+            if measure(&piece) > w && piece.chars().count() > 1 {
+                piece.pop();
+                out.push(std::mem::take(&mut piece));
+                piece.push(ch);
+            }
+        }
+        cur = piece;
+    }
+    if !cur.is_empty() || out.is_empty() {
+        out.push(cur);
+    }
+    out
 }
 
 /// The exit (a world gizmo, P5); the rounds are glowing rods since the visual parity V4 (tracer_view.rs).

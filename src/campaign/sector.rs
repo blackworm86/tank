@@ -1001,7 +1001,7 @@ fn capital(s: &str) -> String {
 pub fn objective_line(play: &SectorPlay, cat: &super::catalog::Catalog, tank: Vec2) -> Option<String> {
     let o = &play.obj;
     if o.missing {
-        return Some(format!("{}: non ancora nel porting, raggiungi l'uscita.", cat.t(&format!("mission.{}.name", o.kind))));
+        return Some(format!("{}: non disponibile, raggiungi l'uscita.", cat.t(&format!("mission.{}.name", o.kind))));
     }
     if o.done {
         return (o.kind != "exit").then(|| "Missione compiuta: Invio per lasciare il settore.".to_owned());

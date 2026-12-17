@@ -382,7 +382,7 @@ fn draw_pick(p: &mut Paint, c: &mut PanelCtx, hot: &mut Option<String>, cc: (f32
             let own = c.lo.weapons_owned.contains(&w.id);
             let eq = c.lo.weapon == w.id;
             let line = if !w.ported() {
-                "Non ancora nel porting".to_string()
+                "Non ancora disponibile".to_string()
             } else if eq {
                 "Montata".into()
             } else if own {
@@ -498,7 +498,7 @@ fn draw_detail(p: &mut Paint, c: &PanelCtx, it: Option<&str>, x: f32, y: f32, w:
                     ));
                     lines.push(format!("In movimento: dispersione x{}", w0.move_k));
                 } else {
-                    lines.push("Arma pesante: arriva con il suo porting.".into());
+                    lines.push("Arma pesante: non ancora disponibile.".into());
                 }
                 if !c.lo.weapons_owned.contains(&w0.id) && !c.ui.sandbox {
                     foot = format!("Costa {} rottami (poi si cambia gratis).", w0.cost);

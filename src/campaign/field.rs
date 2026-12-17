@@ -46,6 +46,9 @@ pub struct Hits(pub Vec<(Rect, Act)>);
 
 /// The combat vehicles for sale, each a squad of its own (`buyVehicle`).
 pub const VEHICLES: [(&str, &str); 2] = [("ltank", "Carro leggero"), ("td", "Cacciacarri")];
+/// Whether the barracks sells them: not while no sector puts them on the ground (a light tank or a tank destroyer
+/// bought stays with the tank, `squads::role_for`; the playability review of 2026-12-17 found the scrap lost).
+pub const VEHICLES_ON_SALE: bool = false;
 /// The transports for sale, beside a squad's soldiers (`buyTransport`).
 pub const TRANSPORT_NAMES: [&str; 2] = ["Jeep", "Half Track"];
 
@@ -155,15 +158,19 @@ pub fn draw_shop(p: &mut ChildSpawnerCommands, hits: &mut Vec<(Rect, Act)>, run:
     button(p, hits, rx + 170.0, cy + 80.0, 44.0, 40.0, "+", 18.0, Act::More, n >= max_n);
     let rc = cost(cat, "recruit") * n as i64;
     button(p, hits, rx + 230.0, cy + 80.0, 230.0, 40.0, &format!("Arruola {n} ({rc})"), 14.0, Act::Recruit, c.scrap < rc || full);
-    // the combat vehicles
-    let vy = cy + 140.0;
-    text(p, rx, vy, "Mezzi da combattimento (una squadra ciascuno)", 15.0, hex(HEAD, 1.0));
-    for (k, (id, d)) in VEHICLES.iter().enumerate() {
-        let price = cost(cat, id);
-        button(p, hits, rx + k as f32 * 158.0, vy + 24.0, 148.0, 46.0, &format!("{d} - {price}"), 12.0, Act::Vehicle(k), c.scrap < price || full);
+    // the combat vehicles (only while they take the field, VEHICLES_ON_SALE)
+    let mut vy = cy + 140.0;
+    if VEHICLES_ON_SALE {
+        text(p, rx, vy, "Mezzi da combattimento (una squadra ciascuno)", 15.0, hex(HEAD, 1.0));
+        for (k, (id, d)) in VEHICLES.iter().enumerate() {
+            let price = cost(cat, id);
+            button(p, hits, rx + k as f32 * 158.0, vy + 24.0, 148.0, 46.0, &format!("{d} - {price}"), 12.0, Act::Vehicle(k), c.scrap < price || full);
+        }
+    } else {
+        vy -= 82.0;
     }
     text(p, rx, vy + 82.0, &format!("Squadre: {} / {}  -  al massimo {max_n} soldati per squadra", c.squads.len(), max_squads(cat, false)), 13.0, hex(DIM, 1.0));
-    text_w(p, rx, vy + 104.0, 470.0, "Jeep (4 posti) e Half Track (6 posti, mitragliatrice pesante) si assegnano a una squadra dalla sua riga: non occupano uno slot. I mezzi restano con il carro finche' il porting non li porta in campo.", 12.0, hex(DIM, 1.0));
+    text_w(p, rx, vy + 104.0, 470.0, "Jeep (4 posti) e Half Track (6 posti, mitragliatrice pesante) si assegnano a una squadra dalla sua riga: non occupano uno slot.", 12.0, hex(DIM, 1.0));
     // the tank's repair
     let ty = y0 + ph - 150.0;
     rect(p, x0 + 24.0, ty - 12.0, pw - 48.0, 1.0, hex("#7a5a3a", 1.0));

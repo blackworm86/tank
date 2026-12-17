@@ -92,6 +92,9 @@ pub fn take_hits(
             v.d.moving = false;
             v.d.vs = 0.0;
             b.kills += 1;
+            if id.as_str() == "technical" {
+                b.techs += 1;
+            }
             lines.push(format!("{id} distrutto"));
             dead.write(Destroyed { id: v.hit.id, at: at - Vec3::Y * 1.2, kind: id.clone() });
             if let Some(f) = fx.as_deref_mut() {
