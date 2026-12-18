@@ -806,45 +806,53 @@ min = 0.25
 max = 1.0
 
 # The curve of the sectors, for the middle player (the mean of the gunner at his best and of the gun silent): it
-# falls from the first sector to the seventh without a wall. The last stand is read on the gunner at his best alone:
-# the few runs of the silent gun that reach it are its strongest, and would flatter the mean.
+# falls from the first sector without a wall. From the sixth sector on it is read on the gunner at his best alone:
+# fewer than a run in ten of the silent gun gets there, and the mean of a handful says nothing.
 
 [[target]]
 id = "P5"
-what = "Il primo settore si passa quasi sempre"
+what = "Il primo settore: il giocatore medio lo passa tra otto e nove volte su dieci (il direttore, 18 dicembre: primi settori più duri)"
 measure = "corsa_media"
 sector = 1
-min = 0.85
-max = 1.0
+min = 0.78
+max = 0.90
+
+[[target]]
+id = "P10"
+what = "Il settore 3 non è più facile del primo: tra tre volte su quattro e nove su dieci"
+measure = "corsa_media"
+sector = 3
+min = 0.74
+max = 0.88
 
 [[target]]
 id = "P6"
-what = "A metà corsa il settore 4 si passa tre volte su quattro"
+what = "A metà corsa il settore 4 si passa sette volte su dieci"
 measure = "corsa_media"
 sector = 4
 min = 0.62
-max = 0.86
+max = 0.80
 
 [[target]]
 id = "P7"
-what = "Il settore 6 si passa sei volte su dieci"
-measure = "corsa_media"
+what = "Il settore 6, col cannone usato bene, si passa tre volte su quattro"
+measure = "corsa_passa"
 sector = 6
-min = 0.46
-max = 0.70
+min = 0.65
+max = 0.88
 
 [[target]]
 id = "P8"
-what = "Il settore 7 non è un muro: si passa più di una volta su due"
-measure = "corsa_media"
+what = "Il settore 7 non è un muro: col cannone usato bene si passa più di una volta su due"
+measure = "corsa_passa"
 sector = 7
-min = 0.44
-max = 0.68
+min = 0.45
+max = 0.70
 
 [[target]]
 id = "P9"
-what = "L'ultima difesa, col cannone usato bene: si vince tra una volta su due e tre su quattro"
+what = "L'ultima difesa, col cannone usato bene: si vince tra una volta su due e quattro su cinque"
 measure = "corsa_passa"
 sector = 8
 min = 0.45
-max = 0.75
+max = 0.80

@@ -49,6 +49,7 @@ turn_r = 4  # iteration 128: a bearing dragged within this of the squad turns it
 at_flank_ang = 120  # where our anti-tank soldier goes round a hull: degrees off its front (180: dead astern)
 foe_q_up = 0.25  # iteration 127: chance a group is one quality above its tier (doctrine.js)
 foe_q_down = 0.25  # and one below
+foe_q_late_col = 0  # from this column on every group is one quality better (JS 6, the 7th sector); 0, never: the Horde grows by number (D-2), and the 7th sector already gains a tier
 lead_hp = 1.3  # a squad leader's health, times a man's
 lead_mor = 25  # morale his men lose when he falls (x1.6 rabble, x1 raiders, x0.7 militia, x0.4 veterans, x0.25 elite)
 lead_repl_3 = 12  # seconds before the militia name a new leader

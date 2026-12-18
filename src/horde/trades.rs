@@ -301,16 +301,29 @@ pub fn squad_kinds(q: u8, doc: &str, n: usize, roll: &mut impl FnMut() -> f32) -
 /// hunters(&mut k, 0.5);
 /// assert_eq!(k, ["r_rifle", "r_mg", "r_rifle", "r_rpg", "r_rpg", "r_rpg"]);
 /// ```
+///
+/// The riflemen first, then the rabble: a band of the lowest quality is mostly rabble, and by its riflemen alone a
+/// wave of 8 carried 2 rockets, not 5 (the run's first sectors, design/bilanciamento.md «La curva dei settori»).
+///
+/// ```
+/// use rustline::horde::trades::hunters;
+/// let mut k = vec!["r_rifle", "r_rabble", "r_rifle", "r_rabble", "r_rabble", "r_rifle", "r_rabble", "r_rabble"];
+/// hunters(&mut k, 0.6);
+/// assert_eq!(k.iter().filter(|k| **k == "r_rpg").count(), 5);
+/// assert_eq!(k[0], "r_rifle", "the leader keeps his rifle");
+/// ```
 pub fn hunters(kinds: &mut [&'static str], share: f32) {
     let want = (kinds.len() as f32 * share).round() as usize;
     let mut have = kinds.iter().filter(|k| **k == "r_rpg").count();
-    for k in kinds.iter_mut().skip(1).rev() {
-        if have >= want {
-            break;
-        }
-        if *k == "r_rifle" {
-            *k = "r_rpg";
-            have += 1;
+    for from in ["r_rifle", "r_rabble"] {
+        for k in kinds.iter_mut().skip(1).rev() {
+            if have >= want {
+                return;
+            }
+            if *k == from {
+                *k = "r_rpg";
+                have += 1;
+            }
         }
     }
 }

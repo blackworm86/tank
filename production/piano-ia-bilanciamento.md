@@ -198,6 +198,13 @@ Ogni passo: prove automatiche verdi, tabelle prima e dopo, un commit, pubblicazi
   settori 1-7 al 96, 97, 91, 74, 71, 58, 56%, e l'ultima difesa si vince il 62% delle volte col cannone usato bene
   (era l'11%). Banco 62 su 62 (`08-curva`). I primi tre settori restano sopra il 75% del contratto. Ora tocca alla
   prova del direttore.
+- **Primi settori più duri (18 dicembre, deciso dal direttore):** prima ondata di 11 cacciatori (erano 8) che
+  cresce a 13 lungo la corsa senza salire di livello; il 60% di razzi vale anche per la marmaglia; tolto il salto di
+  qualità dal settore 7; ultima difesa di 55 uomini (erano 45). Il giocatore medio passa i settori 1-5 all'85, 83,
+  82, 71, 62%; col cannone usato bene i settori 6-8 al 77, 56, 71%; corse finite 25% (erano 20%). Banco 63 su 63
+  (`09-primi-settori`). Scoperta: nel modello chi salta tutte le tende finisce l'88% delle corse, cioè la difficoltà
+  dal settore 4 sta negli assalti alle tende, che sono facoltativi (`design/bilanciamento.md`, «La scoperta di
+  questa taratura»). Ora tocca alla prova del direttore.
 
 ## Fuori da questo piano
 
