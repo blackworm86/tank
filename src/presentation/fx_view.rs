@@ -63,6 +63,8 @@ pub struct SpriteParams {
     pub occ: f32,
     /// The pixel filter's block side, pixels, or 0 with it off (pixel_units.rs): the sprites go in its blocks.
     pub block: f32,
+    /// Its grid's shift, pixels (pixel_units.rs grid_offset): the sprites' blocks are the units' blocks.
+    pub shift: Vec2,
 }
 
 /// A layer's material: its picture and its values.
@@ -283,6 +285,7 @@ pub fn draw_fx(
             m.p.fog_far = far;
             m.p.occ = cfg.fx.fire_occlude;
             m.p.block = block;
+            m.p.shift = pixel.map_or(Vec2::ZERO, |v| v.shift());
         }
     }
 }

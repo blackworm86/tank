@@ -118,6 +118,10 @@ pub struct PixelUnitsCfg {
     /// the screen (a roof against the ground behind, a house before another): wider than the units' `outline_gap_m`,
     /// so windows, parapets and rubble take no line.
     pub built_gap_m: f32,
+    /// The blocks held on the ground while the camera pans: the camera's drawn position moves in whole screen pixels
+    /// at the focus ([`snap_eye`], a few centimetres, the rig itself untouched) and the block grid moves with it
+    /// ([`grid_offset`]). Off: the grid stays still on the screen and the blocks crawl over what pans under it.
+    pub anchor: bool,
     /// The outline round a silhouette runs only where it stands at least this many metres in front of what the map
     /// shows beside it (0: everywhere, as before). The grass and the stones take no outline at all, whatever this says
     /// (their material marks them, fog_view.rs `FogParams::mesh`): with the grass in blocks every tuft had a black rim
@@ -188,11 +192,68 @@ pub fn look_distance(eye: Vec3, forward: Vec3, ground_y: f32, fallback: f32) -> 
     if forward.y < -FLAT_LOOK && eye.y > ground_y { (eye.y - ground_y) / -forward.y } else { fallback }
 }
 
+/// The shift of the block grid, whole pixels from 0 to `side - 1`, that keeps the blocks on the ground while the camera
+/// pans: the eye at `eye`, its `right` and `up` axes, `m_per_px` metres a screen pixel at the focus, blocks `side`
+/// pixels wide. A point at the focus distance moves on the screen by as many pixels as the eye moves along `right` and
+/// `up` (right: left on the screen; up: down, the screen's y going down), so the grid shifts by as much and the point
+/// keeps its place in its block. Nearer or farther things move a little more or less than the grid, and turning or
+/// zooming moves everything: there the blocks still crawl.
+///
+/// ```
+/// use bevy::math::{Vec2, Vec3};
+/// use rustline::presentation::pixel_units::grid_offset;
+/// // a block of 4 pixels, 0.25 m a pixel: one block is a metre on the ground
+/// let at = |x: f32, y: f32| grid_offset(Vec3::new(x, y, 0.0), Vec3::X, Vec3::Y, 0.25, 4);
+/// assert_eq!(at(0.0, 0.0), Vec2::ZERO);
+/// assert_eq!(at(0.5, 0.0), Vec2::new(2.0, 0.0));
+/// assert_eq!(at(1.0, 0.0), Vec2::ZERO);
+/// assert_eq!(at(0.0, 0.25), Vec2::new(0.0, 3.0));
+/// assert_eq!(grid_offset(Vec3::ONE, Vec3::X, Vec3::Y, 0.25, 1), Vec2::ZERO);
+/// ```
+pub fn grid_offset(eye: Vec3, right: Vec3, up: Vec3, m_per_px: f32, side: u32) -> Vec2 {
+    if side <= 1 || !(m_per_px.is_finite() && m_per_px > 0.0) {
+        return Vec2::ZERO;
+    }
+    // f64: the eye is hundreds of metres out, thousands of pixels, and only the part within a block counts
+    let n = f64::from(side);
+    let along = |axis: Vec3, sign: f64| {
+        let px = sign * f64::from(eye.dot(axis)) / f64::from(m_per_px);
+        (px.round().rem_euclid(n)) as f32
+    };
+    Vec2::new(along(right, 1.0), along(up, -1.0))
+}
+
+/// The eye moved the least along `right` and `up` that puts it on whole screen pixels of `m_per_px` metres: a point
+/// at the focus distance then moves on the screen by whole pixels only, so it meets the blocks' middles at the same
+/// spot of it frame after frame and its blocks do not flicker. Less than half a pixel each way, a few centimetres.
+///
+/// ```
+/// use bevy::math::Vec3;
+/// use rustline::presentation::pixel_units::snap_eye;
+/// let e = snap_eye(Vec3::new(1.03, 2.0, 7.0), Vec3::X, Vec3::Y, 0.25);
+/// assert!((e - Vec3::new(1.0, 2.0, 7.0)).length() < 1e-5);
+/// assert_eq!(snap_eye(Vec3::ONE, Vec3::X, Vec3::Y, 0.0), Vec3::ONE);
+/// ```
+pub fn snap_eye(eye: Vec3, right: Vec3, up: Vec3, m_per_px: f32) -> Vec3 {
+    if !(m_per_px.is_finite() && m_per_px > 0.0) {
+        return eye;
+    }
+    let m = f64::from(m_per_px);
+    let back = |axis: Vec3| {
+        let px = f64::from(eye.dot(axis)) / m;
+        ((px.round() - px) * m) as f32
+    };
+    eye + right * back(right) + up * back(up)
+}
+
 /// Whether the filter is on now (F12).
 #[derive(Resource, Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct PixelUnits {
     /// On.
     pub on: bool,
+    /// The block grid held still on the screen instead of moving with the camera ([`grid_offset`]): only the pan run
+    /// sets it, to show the two side by side.
+    pub fixed_grid: bool,
 }
 
 /// What the composite pass needs of the view this frame, on the game camera (post_fx_pixel_units.wesl `PixelView`,
@@ -206,7 +267,7 @@ pub struct PixelView {
     pub outline: Vec4,
     /// The view's size, pixels (xy); the filter on 1 / off 0 (z); what is built in blocks too 1 / not 0 (w).
     pub size: Vec4,
-    /// `rim_gap_m` (x).
+    /// `rim_gap_m` (x); the grid's shift, whole pixels 0 to block side - 1 ([`grid_offset`], yz).
     pub rim: Vec4,
 }
 
@@ -220,6 +281,12 @@ impl PixelView {
     /// rounds, the smoke, the sparks) or must be at least a block wide to be seen reads it.
     pub fn blocks(&self) -> Option<f32> {
         self.on().then_some(self.block.x.max(1.0))
+    }
+
+    /// The grid's shift, pixels: block `b` covers the pixels `p` with `floor((p + shift) / side) = b`. Everything drawn
+    /// in blocks adds it, so all of it shares one grid, and that grid moves with the ground.
+    pub fn shift(&self) -> Vec2 {
+        Vec2::new(self.rim.y, self.rim.z)
     }
 }
 
@@ -238,8 +305,8 @@ impl Plugin for PixelUnitsPlugin {
             .add_plugins((ExtractComponentPlugin::<PixelView>::default(), UniformComponentPlugin::<PixelView>::default()))
             .add_systems(Startup, start_state)
             .add_systems(Update, (toggle_key, mark_materials, mark_built).chain())
-            .add_systems(PostUpdate, feed_view.after(bevy::transform::TransformSystems::Propagate))
-            .add_systems(Last, drive_pixel_run);
+            .add_systems(PostUpdate, feed_view.before(bevy::transform::TransformSystems::Propagate))
+            .add_systems(Last, (drive_pixel_run, drive_pixel_pan));
         let Some(render) = app.get_sub_app_mut(RenderApp) else { return };
         render
             .init_resource::<SpecializedRenderPipelines<PixelPipeline>>()
@@ -373,26 +440,37 @@ fn mark_built(
     }
 }
 
-/// After the transforms: the game camera's block side for this frame's zoom, and the filter's state, for the pass.
+/// Before the transforms go down: the game camera's block side for this frame's zoom, the filter's state and the
+/// grid's shift for the pass; with `anchor` the drawn eye put on whole pixels.
 #[allow(clippy::type_complexity)]
 fn feed_view(
     mut commands: Commands,
     cfg: Res<GameConfig>,
     state: Res<PixelUnits>,
-    mut cams: Query<(Entity, &Camera, &GlobalTransform, &Projection, &RtsCamera, Option<&mut PixelView>)>,
+    mut cams: Query<(Entity, &Camera, &mut Transform, &Projection, &RtsCamera, Option<&mut PixelView>)>,
 ) {
     let c = &cfg.pixel_units;
-    for (e, cam, gt, proj, rig, view) in &mut cams {
+    for (e, cam, mut t, proj, rig, view) in &mut cams {
         let Projection::Perspective(p) = proj else { continue };
         let Some(size) = cam.physical_viewport_size() else { continue };
-        let dist = look_distance(gt.translation(), *gt.forward(), rig.focus_y, rig.dist);
+        let dist = look_distance(t.translation, *t.forward(), rig.focus_y, rig.dist);
         let n = block_px(size.y as f32, p.fov, dist, c);
+        let m_per_px = 2.0 * dist.max(0.01) * (p.fov * 0.5).tan() / (size.y as f32).max(1.0);
+        // the blocks held on the ground: the drawn eye on whole pixels, the grid shifted with it (the camera is a root
+        // entity, so its transform is the one drawn; the rig sets it afresh every frame)
+        let off = if state.on && c.anchor && !state.fixed_grid {
+            let (right, up) = (*t.right(), *t.up());
+            t.translation = snap_eye(t.translation, right, up, m_per_px);
+            grid_offset(t.translation, right, up, m_per_px, n)
+        } else {
+            Vec2::ZERO
+        };
         let line = super::voxel_render::linear_rgb(c.outline_color);
         let v = PixelView {
             block: Vec4::new(n as f32, p.near, c.outline_gap_m, f32::from(u8::from(c.outline))),
             outline: line.extend(c.built_gap_m),
             size: Vec4::new(size.x as f32, size.y as f32, f32::from(u8::from(state.on)), f32::from(u8::from(c.buildings))),
-            rim: Vec4::new(c.rim_gap_m, 0.0, 0.0, 0.0),
+            rim: Vec4::new(c.rim_gap_m, off.x, off.y, 0.0),
         };
         match view {
             Some(mut old) => *old = v,
@@ -564,6 +642,107 @@ fn drive_pixel_run(
                     next_step(&mut run, now);
                 }
                 _ => {}
+            }
+        }
+        _ => {}
+    }
+}
+
+// ---- the pan run (RUSTLINE_PIXEL_PAN=<folder>) -----------------------------------------------------------------------
+
+/// How many frames each half of the pan run keeps.
+const PAN_FRAMES: usize = 16;
+/// How far the camera moves a frame in the pan run, in blocks at the focus: not a whole number, so a still grid slides.
+const PAN_BLOCKS_A_FRAME: f32 = 0.37;
+
+/// Where the pan run is.
+#[derive(Default)]
+struct PixelPan {
+    /// The folder, once read; the step; real seconds when the step began; the focus it starts from.
+    dir: Option<std::path::PathBuf>,
+    step: usize,
+    t0: f32,
+    start: Vec2,
+}
+
+/// `RUSTLINE_PIXEL_PAN=<folder>` in any mode with the game camera: the game stopped and the filter on, the camera pans
+/// at a steady speed and every frame is saved, first with the block grid held still on the screen
+/// (`pan-fisso-NN.png`), then from the same start with it moving with the camera (`pan-agganciato-NN.png`); exit.
+#[allow(clippy::too_many_arguments)]
+fn drive_pixel_pan(
+    real: Res<Time<Real>>,
+    mut state: ResMut<PixelUnits>,
+    mut vt: ResMut<Time<Virtual>>,
+    mut rigs: Query<(&mut RtsCamera, &GlobalTransform, &Projection)>,
+    views: Query<&PixelView>,
+    mut commands: Commands,
+    mut exit: MessageWriter<AppExit>,
+    mut run: Local<PixelPan>,
+    mut read: Local<bool>,
+) {
+    if !*read {
+        *read = true;
+        run.dir = std::env::var("RUSTLINE_PIXEL_PAN").ok().filter(|d| !d.is_empty()).map(Into::into);
+    }
+    let Some(dir) = run.dir.clone() else { return };
+    let Some((mut rig, gt, proj)) = rigs.iter_mut().next() else { return };
+    let fov = match proj {
+        Projection::Perspective(p) => p.fov,
+        _ => return,
+    };
+    let now = real.elapsed_secs();
+    let since = now - run.t0;
+    // the step a frame: along the screen's right and a little along its up, on the ground
+    let block_m = views.iter().next().map_or(0.1, |v| {
+        let m_per_px = 2.0 * rig.dist * (fov * 0.5).tan() / v.size.y.max(1.0);
+        v.block.x * m_per_px
+    });
+    let right = gt.right().as_vec3();
+    let ahead = gt.forward().as_vec3();
+    let dir_xz = (Vec2::new(right.x, right.z) + 0.4 * Vec2::new(ahead.x, ahead.z).normalize_or_zero()).normalize_or_zero();
+    let half = PAN_FRAMES + 2;
+    match run.step {
+        0 => {
+            run.t0 = now;
+            run.step = 1;
+        }
+        1 if since >= RUN_SETTLE_S => {
+            vt.set_relative_speed(0.0);
+            state.on = true;
+            state.fixed_grid = true;
+            run.start = rig.focus;
+            run.step = 2;
+            run.t0 = now;
+        }
+        s if s >= 2 => {
+            let k = s - 2;
+            let (part, i) = (k / half, k % half);
+            if part >= 2 {
+                if since >= 2.0 {
+                    exit.write(AppExit::Success);
+                }
+                return;
+            }
+            // two still frames to settle after a jump, then the frames, the camera moving
+            if i < 2 {
+                rig.focus = run.start;
+                state.fixed_grid = part == 0;
+                if since >= RUN_SHOT_S || i == 1 {
+                    run.step += 1;
+                    run.t0 = now;
+                }
+                return;
+            }
+            let name = if part == 0 { "fisso" } else { "agganciato" };
+            let _ = std::fs::create_dir_all(&dir);
+            commands
+                .spawn(bevy::render::view::screenshot::Screenshot::primary_window())
+                .observe(bevy::render::view::screenshot::save_to_disk(dir.join(format!("pan-{name}-{:02}.png", i - 2))));
+            rig.focus += dir_xz * block_m * PAN_BLOCKS_A_FRAME;
+            run.step += 1;
+            run.t0 = now;
+            if i + 1 == half {
+                println!("rustline filtro pixel: pan {name}, {PAN_FRAMES} fotogrammi, {:.3} m a fotogramma", block_m * PAN_BLOCKS_A_FRAME);
             }
         }
         _ => {}
@@ -773,6 +952,7 @@ mod tests {
         assert!(!c.on, "the prototype starts off: F12 turns it on");
         assert!((c.pixel_m - 0.125).abs() < 1e-6, "half a 25 cm voxel");
         assert!(c.buildings, "the director, 2026-12-17: what is built goes in blocks with the units");
+        assert!(c.anchor, "the blocks stay on the ground while the camera pans");
     }
 
     #[test]

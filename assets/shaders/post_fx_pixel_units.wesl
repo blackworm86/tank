@@ -32,7 +32,9 @@ struct PixelView {
     block: vec4<f32>,   // block side, pixels (x); the camera's near plane, metres (y); outline gap, metres (z); outline on (w)
     outline: vec4<f32>, // the outline's colour, linear (rgb); the outline gap of what is built, metres (w)
     size: vec4<f32>,    // the view, pixels (xy); the filter on (z); what is built in blocks too (w)
-    rim: vec4<f32>,     // the silhouette's outline only this many metres in front of the map beside it (x)
+    rim: vec4<f32>,     // the silhouette's outline only this many metres in front of the map beside it (x); the
+                        // grid's shift, pixels, 0 to block-1 (yz): it moves with the camera, so the blocks stay on the
+                        // ground while it pans and do not crawl over the units
 };
 @group(0) @binding(0) var map_color: texture_2d<f32>;
 @group(0) @binding(1) var map_depth: texture_depth_2d;
@@ -51,11 +53,16 @@ const DEPTH_EPS: f32 = 1e-7;
 // A map pixel whose alpha is under this is of something built (voxel_env_world.wesl MASK_BUILT is 0, the rest 1).
 const BUILT_BELOW: f32 = 0.5;
 
-// The pixel a block is read at: its middle, kept on the screen.
+// The grid's shift, whole pixels (rim.yz, pixel_units.rs grid_offset).
+fn shift() -> vec2<i32> {
+    return vec2<i32>(round(pv.rim.yz));
+}
+
+// The pixel a block is read at: its middle, kept on the screen. Block b covers the pixels p with (p + shift) / n = b.
 fn middle(b: vec2<i32>) -> vec2<i32> {
     let n = i32(pv.block.x);
     let hi = vec2<i32>(pv.size.xy) - vec2<i32>(1);
-    return clamp(b * n + vec2<i32>(n / 2), vec2<i32>(0), hi);
+    return clamp(b * n + vec2<i32>(n / 2) - shift(), vec2<i32>(0), hi);
 }
 
 // The unit depth of a block (NOTHING where it shows no unit).
@@ -89,7 +96,7 @@ fn metres(d: f32) -> f32 {
 fn fragment(in: FullscreenVertexOutput) -> Out {
     let p = vec2<i32>(in.position.xy);
     let n = max(i32(pv.block.x), 1);
-    let b = p / n;
+    let b = (p + shift()) / n;
     let outline_on = pv.block.w > 0.5;
     let own = textureLoad(map_color, p, 0);
     // the map this pixel shows: its own, or its block's where something built is in it
