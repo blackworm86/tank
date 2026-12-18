@@ -33,6 +33,10 @@ Danno e ricarica sono scritti al **livello 0 → livello 3** dell'Arma principal
 parentesi. La dispersione in movimento moltiplica quella dello scafo. Il peso rallenta il carro rispetto al
 cannone 75 mm.
 
+Le gittate del foglio oltre i 40 m sono compresse nella visuale con g = 70 − 30·e^(−(s−40)/115): 100 m → 52,2,
+120 → 55, 150 → 58,5, 200 → 62,5, 300 → 67. Fino a 40 m restano uguali; i raggi sul terreno restano veri. È una
+decisione del direttore (2026-12-18: «Comprimi le gittate»).
+
 | Arma | Prezzo | Danno (0 → 3) | Ricarica s (0 → 3) | Gittata m | Penetrazione mm | Colpi | Dispersione / in movimento | Peso | Effetti propri dei livelli |
 |---|---|---|---|---|---|---|---|---|---|
 | **Cannoncino 25 mm** (ac25) | 0 (dotazione APC) | 40 → 45,8 a proiettile | 1,0 → 0,82 | 55 | 35 | 60 (un Colpo a raffica) | 0,25 / ×0,6 | 0 | raffica di 3 ai livelli 0-1, di 5 al 2, di 7 al 3 |

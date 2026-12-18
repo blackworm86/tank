@@ -99,7 +99,7 @@ Il direttore, 2026-12-18: «Ricordati di implementare TUTTE le armi del document
 ### Regole comuni
 
 - **Numeri.** Danno, proiettili per Colpo, penetrazione, raggio, ricarica e scorta vengono dal foglio. Dove il foglio tace (prezzo, peso, dispersione), il valore è una proposta segnata `da tarare` nei dati.
-- **Gittate.** Il foglio va da 25 a 300 m, ma la visuale più larga mostra circa 72 m (iterazione 109). Proposta: fino a 40 m la gittata resta quella del foglio; oltre, si comprime nella visuale con g = 70 − 30·e^(−(s−40)/115). Così 80 m diventano 49, 100 → 52, 120 → 55, 150 → 58,5, 180 → 61, 200 → 62,5 e 300 → 67. I raggi sul terreno (mine, nubi, salti dell'arco) restano veri. **Lo decide il direttore.**
+- **Gittate.** Il foglio va da 25 a 300 m, ma la visuale più larga mostra circa 72 m (iterazione 109). Proposta: fino a 40 m la gittata resta quella del foglio; oltre, si comprime nella visuale con g = 70 − 30·e^(−(s−40)/115). Così 80 m diventano 49, 100 → 52, 120 → 55, 150 → 58,5, 180 → 61, 200 → 62,5 e 300 → 67. I raggi sul terreno (mine, nubi, salti dell'arco) restano veri. **Deciso dal direttore il 2026-12-18: «Comprimi le gittate».**
 - **Velocità.** Il proiettile vola a 0,25 × la velocità del foglio: 75 mm 800 → 200 m/s, come oggi. L'alta velocità fa 750 m/s, il 120 mm 375, i missili 30-37 e il mortaio 30. Così si vedono tutti, e le differenze restano nella stessa proporzione.
 - **Livelli.** Il «Livello 1» del foglio è l'arma come si compra. Il suo livello 2 è il livello 2 dell'Arma principale, il livello 3 è il 3. Le tre formule generali (ricarica, danno, dispersione) valgono sempre. Dove il foglio scrive un livello, vale il foglio; dove lo lascia vuoto, resta l'effetto proprio di oggi. Nei dati ogni numero che cambia col livello è una lista di quattro valori (`lv.<campo> = [l0, l1, l2, l3]`).
 - **Colpi.** Un «Colpo» del foglio è una pressione del grilletto e consuma un Colpo della scorta, anche quando spara più proiettili (raffica del 25 mm, doppia canna, granate, Gatling). Ogni arma dichiara quali Colpi carica (`rounds`). Il lanciagranate carica solo FRAG e INC, il cannone a gas solo Fumo e Gas. Obice, mortaio e lancia-mine consumano Colpi della scorta.
@@ -150,4 +150,5 @@ Il passo I non è un passo a parte: ogni arma entra con i suoi livelli e il suo 
 - G: fatto (lanciarazzi 6/9/12, filoguidato, a ricerca).
 - H: fatto (railgun 150→900 con la carica, laser 150/s, arco elettrico, lanciafiamme 200/s e 10 s, cannone a gas).
 - I: fatto. Livelli provati in sandbox (25 mm, lanciagranate, lancia-mine, obice, salva, missile a ricerca, arco) e nei test; effetti nei blocchi F12: traccianti per arma, fulmine dell'arco, nubi di fumo e gas, lampo di bocca per calibro. Foto in production/qa/evidence/armi-d … armi-h.
-- Resta: la scelta del direttore sulle gittate (comprimere o allargare la visuale); i modelli delle armi nuove (sessione modelli-blender-mcp, tavole nello Studio, fasi 8 e 9).
+- Gittate: compresse nella visuale, decisione del direttore del 2026-12-18 («Comprimi le gittate»).
+- Resta: i modelli delle armi nuove (sessione modelli-blender-mcp, tavole nello Studio, fasi 8 e 9).
