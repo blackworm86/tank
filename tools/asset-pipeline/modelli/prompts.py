@@ -104,13 +104,21 @@ TEMPLATES_M = {
 }
 
 
+def meshy_polys(a):
+    """Meshy's polygon count for catalogue entry `a`: four times the game's budget for its class (section 10), so
+    Blender has the shapes to cut and paint before it reduces, at least 1000 and at most 10 000, rounded to 500."""
+    n = 4 * BUDGET[a['classe']]
+    return int(min(10000, max(1000, round(n / 500) * 500)))
+
+
 def meshy_settings(a):
-    """The settings list a Meshy step shows the director (section 9.2), for catalogue entry `a`: the same for every
-    model, except the pose (characters) and the symmetry (the Horde's broken shapes)."""
+    """The settings list a Meshy step shows the director (section 9.2), for catalogue entry `a`: the polygons follow
+    the class's budget; the pose (characters) and the symmetry (the Horde's broken shapes) follow the entry."""
     person = a['tavola'] == 'm-personaggio'
     sym = 'spenta (sagoma asimmetrica)' if a['fazione'] == 'orda' else 'attiva'
     rows = [['Modello', 'il più recente (Meshy 7)'], ['Simmetria', sym], ['Topologia', 'triangoli'],
-            ['Numero di poligoni', '10 000'], ['Low poly', 'no'], ['Texture', 'sì, solo colore base: PBR spento'],
+            ['Numero di poligoni', '{:,}'.format(meshy_polys(a)).replace(',', ' ')], ['Low poly', 'no'],
+            ['Texture', 'sì, solo colore base: PBR spento'],
             ['Dimensione texture', '1024']]
     if person:
         rows.append(['Posa', 'posa A'])
