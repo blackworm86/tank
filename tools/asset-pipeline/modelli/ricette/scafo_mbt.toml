@@ -1,0 +1,38 @@
+# The player's main battle tank hull (catalogo.toml scafo_mbt), modelled by hand in Blender (2026-12-18) on the
+# Studio's sheet references/concepts/scafo_mbt/scafo_mbt-c01.png: proportions only, scaled to 7.8 m long; 3.88 m wide
+# over the side skirts. The skirts are thin plates under a sponson, so the game's tracks run beneath them.
+# Coordinates in the game's frame: x left, y up, z forward, metres (design/pipeline-modelli.md section 9.3).
+id = "scafo_mbt"
+v = 1
+mano = "tools/asset-pipeline/modelli/mano/scafo_mbt.glb"
+famiglia = "scafo"
+classe = "scafo"
+fazione = "noi"
+misura = { lunghezza = 7.8, larghezza = 3.9 }
+colori = ["paint", "paint2", "gunmetal", "rubber", "verde"]
+# the main weapon (the c105 on the sheet) is its own asset on the standard mount (section 4.1): the wedge turret's
+# nose, 0.94 m wide, carries the plate
+cannone = "togli"
+
+[taglio]
+anello = { y = 1.80, centro = [0.0, 0.0], raggio = 1.0 }     # the turret's floor on the hull's deck
+torretta_r = 2.5
+orecchioni = [0.0, 2.21, 2.30]       # the elevation axis on the wedge's nose, 0.41 m above the ring
+mantelletto_z = 2.30
+
+[rodiggio]
+# six road wheels under the skirts, the sprocket at the back and the idler in front
+colore_ruote = "rubber"
+mozzo = 0.62
+colore_mozzo = "wheel"
+ruote = 6
+raggio = 0.37
+passo = 0.91
+prima_z = 2.74
+cingolo_x = 1.55
+cingolo_largo = 0.65
+spessore = 0.05
+motrice = [-3.24, 0.90, 0.30]
+tenditore = [3.57, 0.85, 0.28]
+maglia = 0.2
+corsa = 0.15

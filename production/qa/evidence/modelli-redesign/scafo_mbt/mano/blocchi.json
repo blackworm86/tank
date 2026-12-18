@@ -1,0 +1,114 @@
+{
+ "model": "scafo_mbt.glb",
+ "dist_m": 84.0,
+ "height_px": 540,
+ "pitch_deg": 42.0,
+ "block_px": 2,
+ "block_m": 0.1784,
+ "block_model_m": 0.1784,
+ "scale": 1.0,
+ "parts": {
+  "HULL": {
+   "blocks_min": 337,
+   "blocks_max": 507,
+   "vanishes_in": 0,
+   "headings": 8,
+   "must": true
+  },
+  "IDLER.L": {
+   "blocks_min": 0,
+   "blocks_max": 10,
+   "vanishes_in": 1,
+   "headings": 7,
+   "must": false
+  },
+  "IDLER.R": {
+   "blocks_min": 0,
+   "blocks_max": 9,
+   "vanishes_in": 1,
+   "headings": 7,
+   "must": false
+  },
+  "SPROCKET.L": {
+   "blocks_min": 0,
+   "blocks_max": 0,
+   "vanishes_in": 1,
+   "headings": 1,
+   "must": false
+  },
+  "SPROCKET.R": {
+   "blocks_min": 0,
+   "blocks_max": 0,
+   "vanishes_in": 1,
+   "headings": 1,
+   "must": false
+  },
+  "TURRET": {
+   "blocks_min": 298,
+   "blocks_max": 323,
+   "vanishes_in": 0,
+   "headings": 8,
+   "must": true
+  },
+  "WHEEL.L": {
+   "blocks_min": 0,
+   "blocks_max": 43,
+   "vanishes_in": 1,
+   "headings": 5,
+   "must": false
+  },
+  "WHEEL.R": {
+   "blocks_min": 0,
+   "blocks_max": 43,
+   "vanishes_in": 1,
+   "headings": 5,
+   "must": false
+  }
+ },
+ "colours": {
+  "VC.gunmetal": {
+   "blocks_min": 20,
+   "blocks_max": 48,
+   "vanishes_in": 0,
+   "headings": 8,
+   "must": false
+  },
+  "VC.paint": {
+   "blocks_min": 521,
+   "blocks_max": 583,
+   "vanishes_in": 0,
+   "headings": 8,
+   "must": false
+  },
+  "VC.paint2": {
+   "blocks_min": 26,
+   "blocks_max": 236,
+   "vanishes_in": 0,
+   "headings": 8,
+   "must": false
+  },
+  "VC.rubber": {
+   "blocks_min": 0,
+   "blocks_max": 26,
+   "vanishes_in": 3,
+   "headings": 8,
+   "must": false
+  },
+  "VC.verde": {
+   "blocks_min": 23,
+   "blocks_max": 34,
+   "vanishes_in": 0,
+   "headings": 8,
+   "must": false
+  },
+  "VC.wheel": {
+   "blocks_min": 6,
+   "blocks_max": 51,
+   "vanishes_in": 0,
+   "headings": 7,
+   "must": false
+  }
+ },
+ "errors": [],
+ "warnings": []
+}

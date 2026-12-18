@@ -1,0 +1,12 @@
+# The main weapon arma_c105 (Cannone 105 mm, catalogo.toml), made by hand in Blender on the standard mount
+# (design/pipeline-modelli.md 4.1, 2026-12-18) from the sheet references/concepts/arma_c105/arma_c105-c01.png, its
+# proportions only: 4.0 m of barrel ahead of the axis (the sheet's breech, behind the mantlet, stays inside the turret).
+# The wide flat mantlet with its sight is fixed (MANT); the collar, the barrel and the fat bore evacuator elevate (GUN).
+#   <blender> -b --factory-startup -P tools/asset-pipeline/modelli/costruisci.py -- <this file>
+id = "arma_c105"
+v = 1
+famiglia = "arma"
+classe = "arma"
+fazione = "noi"
+mano = "tools/asset-pipeline/modelli/mano/arma_c105.glb"
+colori = ["gunmetal", "steel", "paint", "paint2"]

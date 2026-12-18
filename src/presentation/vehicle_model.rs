@@ -42,7 +42,7 @@ impl Plugin for VehicleModelPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<VehicleModels>()
             .add_systems(Update, (load_vehicle_models, build_vehicle_models, fit_tank_model).chain())
-            .add_systems(Update, (dress_tank, mount_looks).after(fit_tank_model))
+            .add_systems(Update, (dress_tank, mount_looks, mount_weapon).after(fit_tank_model))
             .add_systems(Update, rig_tank.after(fit_tank_model).after(super::tank_view::pose_tank_model))
             .add_systems(Update, mark_mounts.after(fit_tank_model));
     }
@@ -57,7 +57,7 @@ pub fn is_contract(name: &str) -> bool {
     let digits = |s: &str, n: Option<usize>| !s.is_empty() && n.is_none_or(|n| s.len() == n) && s.bytes().all(|b| b.is_ascii_digit());
     let word = |s: &str| !s.is_empty() && s.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_');
     match (head, rest.as_slice()) {
-        ("HULL" | "TURRET" | "GUN" | "MODULE", []) => true,
+        ("HULL" | "TURRET" | "GUN" | "MODULE" | "MANT", []) => true,
         ("WHEEL", [s, n]) => matches!(*s, "L" | "R") && digits(n, Some(2)),
         ("TYRE", [s, n]) => matches!(*s, "L" | "R" | "C") && digits(n, Some(2)),
         ("SPROCKET" | "IDLER", [s]) => matches!(*s, "L" | "R"),
@@ -247,7 +247,7 @@ pub struct VehicleModels {
 pub fn load_vehicle_models(cfg: Res<GameConfig>, server: Res<AssetServer>, mut models: ResMut<VehicleModels>) {
     let m = &cfg.tank_model;
     let looks = m.looks.iter().filter_map(|l| m.modules.get(l)).map(|md| module_path(&md.model, &m.model));
-    for path in std::iter::once(m.model.clone()).chain(looks) {
+    for path in std::iter::once(m.model.clone()).chain(looks).chain(m.weapon_models.values().cloned()) {
         if !path.is_empty() && !models.asked.contains_key(&path) {
             models.asked.insert(path.clone(), server.load(path.clone()));
         }
@@ -625,6 +625,7 @@ pub fn fit_tank_model(
             dressed: None,
             barrel,
             looks_done: false,
+            weapon: None,
         },
     ));
     let _ = gun;
@@ -741,6 +742,57 @@ pub struct TankRig {
     /// The gun's frame (the modules on the mantlet ride on it); the looks mounted already.
     pub barrel: Entity,
     pub looks_done: bool,
+    /// The weapon mounted on the standard mount (its id) and the parts drawn for it ([`mount_weapon`]).
+    pub weapon: Option<(String, Vec<Entity>)>,
+}
+
+/// The weapon's model path for weapon `id` on a hull with the standard mount: its own, else the stock gun's (the id
+/// whose tag is `weapon_tag`), so a weapon not yet drawn still shows a gun.
+pub fn weapon_model<'a>(m: &'a super::tank_view::TankModelCfg, id: &str) -> Option<&'a String> {
+    m.weapon_models.get(id).or_else(|| m.weapon_tags.iter().find(|(_, t)| **t == m.weapon_tag).and_then(|(k, _)| m.weapon_models.get(k)))
+}
+
+/// The main weapon on the hull's standard mount (design/pipeline-modelli.md 4.1): the hull's `SOCK.gun.1` on the
+/// turret takes the weapon's plate (MANT) where it is, and the gun's frame (on the hull's GUN, the elevation axis)
+/// takes what elevates (GUN). The weapon mounted in the workshop shows at once; a hull without the mount keeps the
+/// weapons drawn in it (dress_tank).
+pub fn mount_weapon(
+    mut commands: Commands,
+    cfg: Res<GameConfig>,
+    lo: Option<Res<crate::systems::loadout::Loadout>>,
+    models: Res<VehicleModels>,
+    mut rigs: Query<&mut TankRig>,
+) {
+    let m = &cfg.tank_model;
+    let (Some(hull), Some(mat)) = (models.built.get(&m.model), models.material.clone()) else { return };
+    let Some(sock) = hull.sockets.iter().find(|k| k.kind == "gun") else { return };
+    // `RUSTLINE_WEAPON_SHOT=<id>` (the evidence of production/qa/evidence, with `--shot`): that weapon on the mount
+    let id = match (std::env::var("RUSTLINE_WEAPON_SHOT").ok().filter(|s| !s.is_empty()), &lo) {
+        (Some(w), _) => w,
+        (None, Some(l)) => l.weapon.clone(),
+        (None, None) => m.weapon_tags.iter().find(|(_, t)| **t == m.weapon_tag).map_or_else(String::new, |(k, _)| k.clone()),
+    };
+    let Some(path) = weapon_model(m, &id) else { return };
+    let Some(w) = models.built.get(path) else { return }; // still loading, or not readable
+    for mut rig in &mut rigs {
+        if rig.weapon.as_ref().is_some_and(|(k, _)| *k == id) {
+            continue;
+        }
+        if let Some((_, old)) = rig.weapon.take() {
+            for e in old {
+                commands.entity(e).despawn();
+            }
+        }
+        let mut drawn = Vec::new();
+        for (name, frame, at) in [("MANT", rig.turret, sock.at), ("GUN", rig.barrel, Transform::IDENTITY)] {
+            if let Some(mesh) = w.parts.get(name).and_then(|p| p.mesh.clone()) {
+                let e = commands.spawn((Mesh3d(mesh), MeshMaterial3d(mat.clone()), at)).id();
+                commands.entity(frame).add_child(e);
+                drawn.push(e);
+            }
+        }
+        rig.weapon = Some((id.clone(), drawn));
+    }
 }
 
 /// The loadout on the model (js/modules.js dressTank): each fitted level and weapon shown or hidden by the systems'
@@ -1052,6 +1104,16 @@ fn blast(rig: &mut TankRig, root: &Transform, ground: &dyn Fn(Vec3) -> f32, dt: 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_weapon_without_its_own_model_shows_the_stock_gun_on_the_mount() {
+        let mut cfg = GameConfig::load(std::path::Path::new("config/game.toml")).unwrap();
+        let m = &mut cfg.tank_model;
+        m.weapon_models = HashMap::from([("c75".to_string(), "c75.glb".to_string()), ("rl".to_string(), "rl.glb".to_string())]);
+        assert_eq!(weapon_model(m, "rl").map(String::as_str), Some("rl.glb"));
+        assert_eq!(weapon_model(m, "howitzer").map(String::as_str), Some("c75.glb"), "the stock gun (weapon_tag WC75)");
+        assert!(is_contract("MANT"), "the weapon's plate is a part the game places");
+    }
 
     #[test]
     fn the_contract_takes_the_parts_the_game_moves_and_leaves_their_pieces() {

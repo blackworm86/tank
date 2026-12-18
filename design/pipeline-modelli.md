@@ -216,12 +216,15 @@ rettangolare, grande quanto la piastra. Lo scafo dichiara nella ricetta, e il co
 
 | Quota | APC | Carro leggero | MBT |
 |---|---|---|---|
-| Asse di alzo sopra il piano dell'anello della torretta | da misurare | da misurare | da misurare |
-| Asse di alzo davanti al centro dell'anello | da misurare | da misurare | da misurare |
-| Spostamento laterale dell'aggancio | da misurare (la torretta dell'APC è spostata a sinistra) | 0 | 0 |
+| Asse di alzo sopra il piano dell'anello della torretta | 0,43 m | 0,27 m (+ 2,5 cm di sollevamento, M2-M3) | 0,41 m |
+| Asse di alzo davanti al centro dell'anello | 1,00 m | 1,40 m | 2,30 m (la punta del cuneo) |
+| Spostamento laterale dell'aggancio | 0 (la tavola dell'APC disegna la torretta al centro: vale la tavola) | 0 (misurato) | 0 |
 | Spazio per la culatta dietro l'asse | almeno 0,6 m | almeno 0,6 m | almeno 0,6 m |
 
-Le quote si scrivono quando lo scafo è modellato. I modelli di oggi (`apc_cmd.glb`, `unit_ltank.glb`,
+Le quote si scrivono quando lo scafo è modellato (carro leggero: 2026-12-18, `costruisci.py` le scrive in
+`costruisci.json`, voce `attacco`). L'asse di alzo sta sulla faccia anteriore della piastra: la piastra occupa i
+0,35 m dietro l'asse. La regola M8 lascia una fessura davanti alla piastra (13 cm per il 75 mm); un anello fisso del
+`MANT` la copre. I modelli di oggi (`apc_cmd.glb`, `unit_ltank.glb`,
 `mbt_cmd.glb`) hanno il perno del cannone in punti diversi e tengono tutte le armi dentro lo scafo; i nuovi no.
 Il controllo dei movimenti (sezione 5) prova **ogni arma su ogni scafo** e dà il profilo di alzata.
 
