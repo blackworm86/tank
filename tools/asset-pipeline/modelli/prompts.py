@@ -178,7 +178,8 @@ def meshy_msg(a, views):
              'Symmetry: %s.' % ('off, the shape is deliberately uneven' if a['fazione'] == 'orda' else 'on'),
              'Pose: A-pose.' if person else 'No pose: it is not a character.',
              'Texture: on, base colour only, PBR off.',
-             'Then remesh that model: topology Triangle, target polycount fixed at %d faces.' % meshy_polys(a),
+             'Then remesh that model: topology Triangle, target polycount Custom, exactly %d faces. Not one of the '
+             'presets (3K, 10K, 30K): the custom number.' % meshy_polys(a),
              'No rigging, no animation.']
     return ('Make exactly ONE 3D model from the %d images I attached. They are views of the same %s, drawn at the '
             'same scale: %s.\n\nDo it like this, and nothing else:\n' % (len(views), OBJECT_EN[a['tavola']], order)

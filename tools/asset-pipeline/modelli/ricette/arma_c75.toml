@@ -1,0 +1,13 @@
+# The 75 mm main gun (catalogo.toml arma_c75), from the director's sheet (references/concepts/arma_c75/arma_c75-c02.png)
+# and Meshy's model (references/meshy/arma_c75/, gitignored). Coordinates in the game's frame: x left, y up, z forward.
+id = "arma_c75"
+v = 1
+meshy = "references/meshy/arma_c75/arma_c75-m01.glb"
+famiglia = "arma"
+classe = "arma"
+fazione = "noi"
+nodo = "GUN"
+ruota = 90.0                         # Meshy's muzzle points to +X
+scala_su = "larghezza"
+misura = { larghezza = 0.93 }        # the mantlet as wide as on the light hull (scafo_leggero, x -0.48..0.45)
+colori = ["gunmetal", "steel", "rust"]
