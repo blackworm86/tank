@@ -308,7 +308,7 @@ fn active_step(
         let ahead = Vec2::new(tk.turret_yaw.sin(), tk.turret_yaw.cos()) * 1.4;
         let mz = Vec3::new(tk.pos.x + ahead.x + side.x, tk.y + 2.3, tk.pos.y + ahead.y + side.y);
         let flight = (to - mz).length() / r.rocket_speed.max(1.0);
-        commands.spawn(HeavyRound { pos: mz, vel: lob(mz, to, flight, 3.0), g: 3.0, dmg: r.rocket_dmg, blast: SALVO.2, bld_k: 1.0, from: mz, to, life: flight + 2.0, ground_k: 1.0, column: false, home: None, turn: 0.0 });
+        commands.spawn(HeavyRound { pos: mz, vel: lob(mz, to, flight, 3.0), g: 3.0, dmg: r.rocket_dmg, blast: SALVO.2, bld_k: 1.0, from: mz, to, life: flight + 2.0, ground_k: 1.0, column: false, home: None, turn: 0.0, shot: None });
         if let Some(f) = fx.as_deref_mut() {
             f.muzzle(&cfg.fx, mz, 0.6);
         }

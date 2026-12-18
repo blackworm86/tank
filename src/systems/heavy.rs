@@ -541,6 +541,9 @@ pub struct HeavyRound {
     pub home: Option<u32>,
     /// How hard it steers, 1/s.
     pub turn: f32,
+    /// A shaped charge's type and penetration on the vehicle it strikes (our anti-tank man's rocket: HEAT at
+    /// `weapon.bazooka.pen_mm`); `None`: a burst like the gun's splash.
+    pub shot: Option<(super::armour::DType, f32)>,
 }
 
 /// Why a salvo's mark is refused (js `updateHeavy`, salvo).
@@ -1040,7 +1043,7 @@ pub fn fire_heavy(
                 let to = Vec3::new(tx, map.height_at(tx, tz), tz);
                 let (t, g) = hc.salvo_arc((to - m).xz().length());
                 let vel = lob(m, to, t, g);
-                commands.spawn(HeavyRound { pos: m, vel, g, dmg: cfg.gun.damage, blast: cfg.gun.blast_m, bld_k: SALVO_BLD, from: m, to, life: t + ROUND_EXTRA_S, ground_k: 1.0, column: false, home: home.map(|(id, _, _)| id), turn: hc.salvo_turn });
+                commands.spawn(HeavyRound { pos: m, vel, g, dmg: cfg.gun.damage, blast: cfg.gun.blast_m, bld_k: SALVO_BLD, from: m, to, life: t + ROUND_EXTRA_S, ground_k: 1.0, column: false, home: home.map(|(id, _, _)| id), turn: hc.salvo_turn, shot: None });
                 // the back-blast: our men behind the pod, only with friendly fire on (iteration 170)
                 if hc.friendly_fire
                     && let Some(i) = inf.as_deref_mut()
@@ -1120,7 +1123,7 @@ pub fn fire_heavy(
         let (tx, tz) = (aim.p.x + ang.cos() * rr, aim.p.z + ang.sin() * rr);
         let to = Vec3::new(tx, map.height_at(tx, tz), tz);
         let vel = lob(m, to, hc.how_flight, hc.how_g);
-        commands.spawn(HeavyRound { pos: m, vel, g: hc.how_g, dmg: cfg.gun.damage, blast: cfg.gun.blast_m, bld_k: hc.how_bld, from: m, to, life: hc.how_flight + ROUND_EXTRA_S, ground_k: HOW_GROUND_K, column: true, home: None, turn: 0.0 });
+        commands.spawn(HeavyRound { pos: m, vel, g: hc.how_g, dmg: cfg.gun.damage, blast: cfg.gun.blast_m, bld_k: hc.how_bld, from: m, to, life: hc.how_flight + ROUND_EXTRA_S, ground_k: HOW_GROUND_K, column: true, home: None, turn: 0.0, shot: None });
         gun.reload = cfg.gun.reload_s * if lvl >= 1 { hc.how_l1 } else { 1.0 };
         gun.recoil = 1.0;
         h.lock_t = h.t + hc.how_lock;
@@ -1437,7 +1440,7 @@ pub fn fly_heavy(
         blasts.write(super::Blast { at, radius_m: r.blast * r.ground_k, pierce: false });
         burst_any = true;
         if let Some(hl) = hulls.as_deref_mut() {
-            hl.bursts.push(Burst { at, on, vel: r.vel, range: (at - r.from).xz().length(), pierce: false, dmg: Some(r.dmg), blast: Some(r.blast), horde: false, shot: None, shock: None, own: None });
+            hl.bursts.push(Burst { at, on, vel: r.vel, range: (at - r.from).xz().length(), pierce: false, dmg: Some(r.dmg), blast: Some(r.blast), horde: false, shot: r.shot, shock: None, own: None });
         }
         if let (Some(b), Some(i), Ok(t)) = (battle.as_deref_mut(), inf.as_deref_mut(), tanks.single()) {
             let c = &cfg.combat;

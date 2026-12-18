@@ -178,6 +178,8 @@ pub fn launch(from: Vec3, to: Vec3, speed: f32, g: f32) -> (Vec3, f32) {
 struct Rules {
     acc: f32,
     spg_scatter: f32,
+    /// A cannon's round scatters within this share of the range (`horde.shell_scatter`).
+    shell_scatter: f32,
     throw_delay: f32,
     fire_inc_r: f32,
     splash_veh: f32,
@@ -203,7 +205,7 @@ pub fn aim_fire(
     if fleet.weapons.len() != fleet.defs.len() {
         fleet.weapons = fleet.defs.iter().map(|d| Weapon::of(&c, &d.weapon)).collect();
     }
-    let rr = Rules { acc: rule(&c, "horde", "raider_acc"), spg_scatter: rule(&c, "horde", "spg_scatter"), throw_delay: rule(&c, "horde", "rider_throw_delay"), fire_inc_r: 0.0, splash_veh: 0.0 };
+    let rr = Rules { acc: rule(&c, "horde", "raider_acc"), spg_scatter: rule(&c, "horde", "spg_scatter"), shell_scatter: rule(&c, "horde", "shell_scatter"), throw_delay: rule(&c, "horde", "rider_throw_delay"), fire_inc_r: 0.0, splash_veh: 0.0 };
     let dt = time.delta_secs();
     let now = b.t;
     volley.now = now;
@@ -322,7 +324,7 @@ pub fn aim_fire(
                     out.write(Sfx::at(SfxKind::Cannon, v.d.pos));
                 }
                 let from = Vec3::new(v.d.pos.x + off.x * v.d.rad * 1.1, v.y + 1.75, v.d.pos.y + off.y * v.d.rad * 1.1);
-                let (a, r) = (roll() * std::f32::consts::TAU, roll().sqrt() * 0.035 * d);
+                let (a, r) = (roll() * std::f32::consts::TAU, roll().sqrt() * rr.shell_scatter * d);
                 let to = at + Vec3::new(a.cos() * r, 0.0, a.sin() * r);
                 let (vel, tt) = launch(from, to, 60.0, 10.0);
                 out.push(Round { id: 0, pos: from, vel, g: 10.0, kind: WKind::Shell, damage: w.damage, blast: w.blast, origin: from, life: tt + 2.0 });
@@ -378,7 +380,7 @@ pub fn fly_rounds(
     }
     let (Some(c), Some(mut map), Some(mut b), Some(mut inf)) = (content, map, battle, inf) else { return };
     let (mut hulls, mut debris, mut fires, mut fx, mut trees) = (hulls, debris, fires, fx, trees);
-    let rr = Rules { acc: 0.0, spg_scatter: 0.0, throw_delay: 0.0, fire_inc_r: rule(&c, "fire", "fire_inc_r"), splash_veh: rule(&c, "damage", "splash_veh") };
+    let rr = Rules { acc: 0.0, spg_scatter: 0.0, shell_scatter: 0.0, throw_delay: 0.0, fire_inc_r: rule(&c, "fire", "fire_inc_r"), splash_veh: rule(&c, "damage", "splash_veh") };
     let dt = time.delta_secs();
     let tank = tanks.single().ok();
     let tank_rad = cfg.tank.half_length_m;
@@ -513,8 +515,10 @@ pub fn fly_rounds(
                 tc.told = true;
                 b.say("Radio", "Scafo coperto: dietro una cresta il carro mostra solo la torretta e prende meno colpi.");
             }
+            // a cannon's round is made to kill tanks: its direct hit counts `shell_hull_k` times on our hull
+            let shell_k = if r.kind == WKind::Shell { rule(&c, "horde", "shell_hull_k") } else { 1.0 };
             let lost = if on_tank {
-                r.damage * k * dk * if hd { rule(&c, "tactics", "hd_taken") } else { 1.0 }
+                r.damage * shell_k * k * dk * if hd { rule(&c, "tactics", "hd_taken") } else { 1.0 }
             } else {
                 let (dd, rr2) = (Vec3::new(t.pos.x, t.y + 0.9, t.pos.y).distance(at), reach + tank_rad * 0.6);
                 if dd < rr2 { r.damage * (1.0 - dd / rr2) * rr.splash_veh * k * dk } else { 0.0 }

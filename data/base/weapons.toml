@@ -45,6 +45,7 @@ range_m = 34  # at_range
 damage = 316.7  # at_damage
 interval_s = 8  # at_rate
 blast_m = 1.2
+pen_mm = 90  # balance step 4: a shaped charge, HEAT; through a scrap tank's side and rear, not its front (design/bilanciamento.md)
 status = "tested"
 source = "JS @d96207a"
 
