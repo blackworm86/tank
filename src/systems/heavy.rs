@@ -33,6 +33,11 @@
 //! a fire every `flamer_ignite` seconds. It burns `flamer_fuel` seconds of fuel, which comes back at `flamer_regen` a
 //! second once it has rested `flamer_wait`.
 //!
+//! F (production/piano-armi.md), the mortar and the mine layer: the mortar lobs its round on a very high arc onto
+//! a point seen, never nearer than its least distance, on the move too; the mine layer lobs a canister that lays
+//! `mines_n` mines of ours round where it lands, in a field whose radius grows with the level. The howitzer, the
+//! mortar and the mine layer spend the racks' Colpi ([`spend_colpo`]); the howitzer at level 3 fires where nobody sees.
+//!
 //! The gun's own systems are untouched: [`take_trigger`] runs before them and keeps the left button for itself while
 //! a heavy weapon is mounted, [`fire_heavy`] runs after them with the gun's aim point. A hit on a vehicle or an
 //! obstacle goes through [`crate::systems::hittable`] as a [`Burst`] with its own numbers ([`OwnHit`]); a raider takes
@@ -66,9 +71,9 @@ use crate::{
 };
 
 /// The weapon kinds this file fires (js `HEAVY_KINDS`).
-pub const HEAVY_KINDS: [&str; 5] = ["rail", "laser", "howitzer", "salvo", "flame"];
+pub const HEAVY_KINDS: [&str; 7] = ["rail", "laser", "howitzer", "salvo", "flame", "mortar", "mines"];
 /// The heavy kinds ported so far: the others still cannot be mounted.
-pub const PORTED: [&str; 5] = ["rail", "laser", "howitzer", "salvo", "flame"];
+pub const PORTED: [&str; 7] = ["rail", "laser", "howitzer", "salvo", "flame", "mortar", "mines"];
 /// js `fireFlame`: the stream leaves the hull this high (m) and is followed from 2 m in steps of 0.5 m, falling to
 /// `FLAME_DROP` m over the hull's ground where it comes down.
 const FLAME_Y_M: f32 = 1.6;
@@ -304,6 +309,18 @@ pub struct HeavyCfg {
     pub salvo_turn: f32,
     /// `rules.tactics.friendly_fire`: our own blasts hurt our men (the salvo's back-blast).
     pub friendly_fire: bool,
+    /// The mortar's arc: its top as a share of the distance and at least, its gravity (step F).
+    pub mortar_loft: f32,
+    /// See `mortar_loft`.
+    pub mortar_apex_min: f32,
+    /// See `mortar_loft`.
+    pub mortar_g: f32,
+    /// The mine layer: mines a Colpo lays, its canister's speed over the ground and gravity (step F).
+    pub mines_n: f32,
+    /// See `mines_n`.
+    pub mines_hspeed: f32,
+    /// See `mines_n`.
+    pub mines_g: f32,
     /// A beam's glow and core radius, metres (the rods: `laser_beam_w`, `laser_core_w`).
     pub beam_w: f32,
     /// See `beam_w`.
@@ -376,6 +393,12 @@ impl HeavyCfg {
             salvo_reveal: n("salvo_reveal")?,
             salvo_turn: n("salvo_turn")?,
             friendly_fire: c.rule("tactics", "friendly_fire").and_then(|v| v.as_integer().or_else(|| v.as_float().map(|f| f as i64))).unwrap_or(0) != 0,
+            mortar_loft: n("mortar_loft")?,
+            mortar_apex_min: n("mortar_apex_min")?,
+            mortar_g: n("mortar_g")?,
+            mines_n: n("mines_n")?,
+            mines_hspeed: n("mines_hspeed")?,
+            mines_g: n("mines_g")?,
             beam_w: n("laser_beam_w")?,
             core_w: n("laser_core_w")?,
         })
@@ -399,9 +422,23 @@ impl HeavyCfg {
         (t, 8.0 * h / (t * t))
     }
 
-    /// The howitzer's landing error, metres (js `fireHowitzer`): level 3's ballistic computer narrows it.
-    pub fn how_scatter_m(&self, gun_lvl: u32) -> f32 {
-        self.how_scatter * if gun_lvl >= 3 { self.how_l3 } else { 1.0 }
+    /// The howitzer's landing error, metres (js `fireHowitzer`): the same at every level since step F (the sheet's
+    /// level 3 fires without a line of sight instead).
+    pub fn how_scatter_m(&self, _gun_lvl: u32) -> f32 {
+        self.how_scatter
+    }
+
+    /// The mortar's very high arc to a point `d` metres away (the sheet: «parabola altissima»): its top
+    /// `mortar_loft` of the distance, at least `mortar_apex_min`, under `mortar_g`. Returns the seconds in flight and
+    /// the gravity.
+    pub fn mortar_arc(&self, d: f32) -> (f32, f32) {
+        let h = self.mortar_apex_min.max(d * self.mortar_loft);
+        (2.0 * (2.0 * h / self.mortar_g.max(0.1)).sqrt(), self.mortar_g)
+    }
+
+    /// The mine layer's canister to a point `d` metres away: seconds in flight and gravity.
+    pub fn mines_arc(&self, d: f32) -> (f32, f32) {
+        ((d / self.mines_hspeed.max(1.0)).max(0.6), self.mines_g)
     }
 
     /// Seconds of beam from cold to locked (js `updateHeavy`): level 1's radiators make it longer.
@@ -566,6 +603,45 @@ pub struct HeavyRound {
     /// A shaped charge's type and penetration on the vehicle it strikes (our anti-tank man's rocket: HEAT at
     /// `weapon.bazooka.pen_mm`); `None`: a burst like the gun's splash.
     pub shot: Option<(super::armour::DType, f32)>,
+    /// A mine layer's canister: the mines it lays where it lands, in place of a burst.
+    pub lay: Option<Lay>,
+}
+
+/// What a mine layer's canister lays where it lands (step F).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Lay {
+    /// Mines, the field's radius (m), each mine's harm and penetration from below (mm).
+    pub n: u32,
+    /// See `n`.
+    pub r: f32,
+    /// See `n`.
+    pub dmg: f32,
+    /// See `n`.
+    pub pen: f32,
+}
+
+/// One Colpo out of the racks for a heavy weapon that fires them (the howitzer, the mortar, the mine layer: the
+/// sheet's «Colpi»): the kind loaded, else any with some left, which is loaded then; `None` with every rack dry.
+pub fn spend_colpo(ammo: &mut [u32], loaded: &mut usize) -> Option<usize> {
+    let i = if ammo.get(*loaded).is_some_and(|&n| n > 0) { *loaded } else { (0..ammo.len()).find(|&i| ammo[i] > 0)? };
+    ammo[i] -= 1;
+    *loaded = i;
+    Some(i)
+}
+
+/// Where a canister's `n` mines fall round `at`, in a field of radius `r`: one in the middle, the others on a ring at
+/// two thirds of it, turned `turn` radians.
+pub fn lay_mines(at: Vec2, n: u32, r: f32, turn: f32) -> Vec<Vec2> {
+    (0..n)
+        .map(|i| {
+            if i == 0 {
+                at
+            } else {
+                let a = turn + (i - 1) as f32 * std::f32::consts::TAU / (n - 1).max(1) as f32;
+                at + Vec2::new(a.cos(), a.sin()) * r * 0.67
+            }
+        })
+        .collect()
 }
 
 /// Why a salvo's mark is refused (js `updateHeavy`, salvo).
@@ -1070,7 +1146,7 @@ pub fn fire_heavy(
                 let to = Vec3::new(tx, map.height_at(tx, tz), tz);
                 let (t, g) = hc.salvo_arc((to - m).xz().length());
                 let vel = lob(m, to, t, g);
-                commands.spawn(HeavyRound { pos: m, vel, g, dmg: cfg.gun.damage, blast: cfg.gun.blast_m, bld_k: SALVO_BLD, from: m, to, life: t + ROUND_EXTRA_S, ground_k: 1.0, column: false, home: home.map(|(id, _, _)| id), turn: hc.salvo_turn, shot: None });
+                commands.spawn(HeavyRound { lay: None, pos: m, vel, g, dmg: cfg.gun.damage, blast: cfg.gun.blast_m, bld_k: SALVO_BLD, from: m, to, life: t + ROUND_EXTRA_S, ground_k: 1.0, column: false, home: home.map(|(id, _, _)| id), turn: hc.salvo_turn, shot: None });
                 // the back-blast: our men behind the pod, only with friendly fire on (iteration 170)
                 if hc.friendly_fire
                     && let Some(i) = inf.as_deref_mut()
@@ -1129,7 +1205,8 @@ pub fn fire_heavy(
     if kind == "howitzer" {
         let min = cat.weapon(&lo.weapon).map_or(0.0, |w| w.min_m) * if lvl >= 2 { hc.how_l2 } else { 1.0 };
         let range = cfg.gun.range_m;
-        h.why = how_blocked(sight.aim.as_ref(), min, range, still, |p| fog.as_deref().is_none_or(|f| f.seen_at(p.xz())));
+        // the sheet's level 3: no line of sight needed, its own or the infantry's
+        h.why = how_blocked(sight.aim.as_ref(), min, range, still, |p| lvl >= 3 || fog.as_deref().is_none_or(|f| f.seen_at(p.xz())));
         if !(h.held && gun.reload <= 0.0) {
             return;
         }
@@ -1143,6 +1220,16 @@ pub fn fire_heavy(
             return;
         }
         let Some(aim) = sight.aim else { return };
+        // a Colpo from the racks (the sheet: 12)
+        let g = &mut *gun;
+        let Some(k) = spend_colpo(&mut g.ammo, &mut g.loaded) else {
+            gun.reload = cfg.gun.dry_reload_s;
+            if let Some(b) = battle.as_deref_mut() {
+                b.say("Equipaggio", "Colpi finiti.");
+            }
+            return;
+        };
+        let dmg = cfg.gun.damage * cfg.shell.get(k).map_or(1.0, |d| d.damage_k);
         let off = cfg.gun.muzzle_ahead_m + barrel;
         let m = Vec3::new(tank.pos.x + tank.turret_yaw.sin() * off, tank.vy + cfg.gun.muzzle_y_m, tank.pos.y + tank.turret_yaw.cos() * off);
         let sc = hc.how_scatter_m(lvl);
@@ -1150,7 +1237,7 @@ pub fn fire_heavy(
         let (tx, tz) = (aim.p.x + ang.cos() * rr, aim.p.z + ang.sin() * rr);
         let to = Vec3::new(tx, map.height_at(tx, tz), tz);
         let vel = lob(m, to, hc.how_flight, hc.how_g);
-        commands.spawn(HeavyRound { pos: m, vel, g: hc.how_g, dmg: cfg.gun.damage, blast: cfg.gun.blast_m, bld_k: hc.how_bld, from: m, to, life: hc.how_flight + ROUND_EXTRA_S, ground_k: HOW_GROUND_K, column: true, home: None, turn: 0.0, shot: None });
+        commands.spawn(HeavyRound { lay: None, pos: m, vel, g: hc.how_g, dmg, blast: cfg.gun.blast_m, bld_k: hc.how_bld, from: m, to, life: hc.how_flight + ROUND_EXTRA_S, ground_k: HOW_GROUND_K, column: true, home: None, turn: 0.0, shot: None });
         gun.reload = cfg.gun.reload_s * if lvl >= 1 { hc.how_l1 } else { 1.0 };
         gun.recoil = 1.0;
         h.lock_t = h.t + hc.how_lock;
@@ -1160,6 +1247,57 @@ pub fn fire_heavy(
         if let Some(s) = shake.as_deref_mut() {
             s.kick(cfg.camera_shake.shake_m);
         }
+        if let Some(b) = battle.as_deref_mut() {
+            b.hear(NoiseKind::Gun, tank.pos);
+        }
+        return;
+    }
+    if kind == "mortar" || kind == "mines" {
+        // step F: the mortar's very high arc on a point seen, on the move too; the mine layer's canister anywhere in
+        // range, laying its field where it lands
+        let w = cat.weapon(&lo.weapon);
+        let min = w.map_or(0.0, |w| w.min_m);
+        let range = cfg.gun.range_m;
+        let mines = kind == "mines";
+        h.why = how_blocked(sight.aim.as_ref(), min, range, true, |p| mines || fog.as_deref().is_none_or(|f| f.seen_at(p.xz())));
+        if !(h.held && gun.reload <= 0.0) {
+            return;
+        }
+        if let Some(why) = h.why {
+            if h.t - h.why_t > HOW_SAY_S {
+                h.why_t = h.t;
+                if let Some(b) = battle.as_deref_mut() {
+                    b.say("Equipaggio", &why.say(min, range));
+                }
+            }
+            return;
+        }
+        let Some(aim) = sight.aim else { return };
+        let g = &mut *gun;
+        let Some(k) = spend_colpo(&mut g.ammo, &mut g.loaded) else {
+            gun.reload = cfg.gun.dry_reload_s;
+            if let Some(b) = battle.as_deref_mut() {
+                b.say("Equipaggio", "Colpi finiti.");
+            }
+            return;
+        };
+        let off = cfg.gun.muzzle_ahead_m + barrel;
+        let m = Vec3::new(tank.pos.x + tank.turret_yaw.sin() * off, tank.vy + cfg.gun.muzzle_y_m, tank.pos.y + tank.turret_yaw.cos() * off);
+        // the gun's own scatter, as a shell's
+        let r = gun.spread * aim.dist;
+        let (ang, rr) = (h.roll() * std::f32::consts::TAU, h.roll().sqrt() * r);
+        let (tx, tz) = (aim.p.x + ang.cos() * rr, aim.p.z + ang.sin() * rr);
+        let to = Vec3::new(tx, map.height_at(tx, tz), tz);
+        let d = (to - m).xz().length();
+        let (t, g) = if mines { hc.mines_arc(d) } else { hc.mortar_arc(d) };
+        let lay = mines.then(|| Lay { n: hc.mines_n as u32, r: w.map_or(6.0, |w| w.at_or("field_r_m", lvl, 6.0)), dmg: cfg.gun.damage, pen: cfg.gun.pen_mm });
+        let dmg = cfg.gun.damage * cfg.shell.get(k).map_or(1.0, |d| d.damage_k);
+        commands.spawn(HeavyRound { lay, pos: m, vel: lob(m, to, t, g), g, dmg, blast: cfg.gun.blast_m, bld_k: 1.0, from: m, to, life: t + ROUND_EXTRA_S, ground_k: 1.0, column: !mines, home: None, turn: 0.0, shot: None });
+        gun.reload = cfg.gun.reload_s;
+        gun.recoil = if mines { 0.3 } else { 0.6 };
+        gun.spread += cfg.gun.spread_fire * cfg.gun.spread_k;
+        fx.muzzle(&cfg.fx, m, if mines { 0.7 } else { 1.3 });
+        hear(if mines { SfxKind::Rpg } else { SfxKind::Cannon }, tank.pos);
         if let Some(b) = battle.as_deref_mut() {
             b.hear(NoiseKind::Gun, tank.pos);
         }
@@ -1407,7 +1545,7 @@ pub fn fly_heavy(
     (mut map, mut debris, mut fx, mut blasts): Strike,
     (mut battle, mut inf, mut hulls, _): Foes,
     mut gone: Local<Vec<(IVec3, u8)>>,
-    tanks: Query<&Tank>,
+    (tanks, mut mines): (Query<&Tank>, Option<ResMut<super::minefield::Mines>>),
     mut q: Query<(Entity, &mut HeavyRound)>,
 ) {
     let dt = time.delta_secs();
@@ -1466,6 +1604,20 @@ pub fn fly_heavy(
             continue;
         };
         commands.entity(e).despawn();
+        // a mine layer's canister lays its field where it lands: our mines, marked on the ground (step F)
+        if let Some(l) = r.lay {
+            let turn = (at.x * 12.9898 + at.z * 78.233).sin() * std::f32::consts::PI;
+            if let Some(ms) = mines.as_deref_mut() {
+                for p in lay_mines(at.xz(), l.n, l.r, turn) {
+                    ms.mines.push(super::minefield::Mine::ours(p, l.dmg, l.pen));
+                }
+            }
+            fx.blast(&cfg.fx, at, 0.6);
+            if let Some(b) = battle.as_deref_mut() {
+                b.say("Equipaggio", &format!("Campo minato posato: {} mine.", l.n));
+            }
+            continue;
+        }
         gone.clear();
         {
             let map = &mut *map;
@@ -1785,7 +1937,8 @@ mod tests {
         }
         assert!(p.distance(t) < 0.2, "{p} vs {t}");
         assert!(top > 20.0, "a high arc: {top}");
-        assert!((c.how_scatter_m(3) - c.how_scatter * c.how_l3).abs() < 1e-5);
+        // since step F the error is the same at every level: the sheet's level 3 fires without a line of sight instead
+        assert_eq!(c.how_scatter_m(3), c.how_scatter);
     }
 
     #[test]
@@ -1818,6 +1971,68 @@ mod tests {
         assert!(v.y < -1.5 * v.x.abs(), "it comes down steeply, past 55 degrees: {v}");
         assert_eq!(c.pod_max(0), c.salvo_pod as u32);
         assert_eq!(c.pod_max(2), (c.salvo_pod + c.salvo_pod2) as u32);
+    }
+
+    #[test]
+    fn a_heavy_weapon_spends_the_colpo_loaded_then_any_left_then_none() {
+        // Arrange: racks of AP 1, FRAG 2, the AP loaded
+        let (mut ammo, mut loaded) = (vec![1, 0, 2], 0);
+        // Act / Assert
+        assert_eq!(spend_colpo(&mut ammo, &mut loaded), Some(0));
+        assert_eq!(spend_colpo(&mut ammo, &mut loaded), Some(2), "the AP spent: the FRAG");
+        assert_eq!(loaded, 2);
+        assert_eq!(spend_colpo(&mut ammo, &mut loaded), Some(2));
+        assert_eq!(spend_colpo(&mut ammo, &mut loaded), None, "every rack dry");
+    }
+
+    #[test]
+    fn a_canister_lays_its_mines_inside_the_field_of_its_level() {
+        // Arrange: the sheet's field radii, 6, 9 and 12 m
+        for r in [6.0, 9.0, 12.0] {
+            // Act
+            let pts = lay_mines(Vec2::new(50.0, 50.0), 5, r, 0.3);
+            // Assert: five mines, one in the middle, none past the radius, the ring as wide as two thirds of it
+            assert_eq!(pts.len(), 5);
+            assert_eq!(pts[0], Vec2::new(50.0, 50.0));
+            assert!(pts.iter().all(|p| p.distance(Vec2::new(50.0, 50.0)) <= r), "{pts:?}");
+            let far = pts.iter().map(|p| p.distance(Vec2::new(50.0, 50.0))).fold(0.0, f32::max);
+            assert!(far > r * 0.6, "the ring at {far} of {r}");
+        }
+    }
+
+    #[test]
+    fn the_mortar_lobs_far_higher_than_a_salvo_and_lands_on_its_mark() {
+        // Arrange
+        let c = hc();
+        let (m, to) = (Vec3::new(0.0, 2.0, 0.0), Vec3::new(0.0, 0.0, 40.0));
+        // Act
+        let (t, g) = c.mortar_arc(40.0);
+        let mut p = m;
+        let mut v = lob(m, to, t, g);
+        let mut top: f32 = 0.0;
+        let dt = 0.01;
+        let mut k = 0.0;
+        while k < t {
+            v.y -= g * dt;
+            p += v * dt;
+            top = top.max(p.y);
+            k += dt;
+        }
+        // Assert: its top at least `mortar_apex_min` and as high as most of the distance; it lands on the mark
+        assert!(top >= c.mortar_apex_min && top >= 40.0 * c.mortar_loft * 0.95, "top {top}");
+        assert!(top > c.salvo_arc(40.0).1 * c.salvo_arc(40.0).0.powi(2) / 8.0, "higher than a salvo's arc");
+        assert!(p.distance(to) < 0.8, "landed at {p:?}");
+    }
+
+    #[test]
+    fn the_howitzer_at_level_3_fires_where_nobody_sees() {
+        // Arrange: a point in range, standing still, nobody seeing it
+        let aim = super::super::gunnery::AimPoint { p: Vec3::new(0.0, 0.0, 40.0), dist: 40.0, out_of_range: false };
+        // Act / Assert: the same rule fire_heavy applies, `lvl >= 3 || seen`
+        for lvl in 0..=3u32 {
+            let why = how_blocked(Some(&aim), 22.0, 67.0, true, |_| lvl >= 3 || false);
+            assert_eq!(why, if lvl >= 3 { None } else { Some(Why::Blind) }, "level {lvl}");
+        }
     }
 
     #[test]

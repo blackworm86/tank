@@ -447,6 +447,14 @@ pub fn weapon_path(h: Option<&heavy::Heavy>, hc: Option<&heavy::HeavyCfg>, dist:
             let (t, g) = c.salvo_arc(dist);
             gunnery::Path::Lob { g, t }
         }
+        (Some("mortar"), Some(c)) => {
+            let (t, g) = c.mortar_arc(dist);
+            gunnery::Path::Lob { g, t }
+        }
+        (Some("mines"), Some(c)) => {
+            let (t, g) = c.mines_arc(dist);
+            gunnery::Path::Lob { g, t }
+        }
         (Some("rail" | "laser" | "flame"), _) => gunnery::Path::Straight,
         _ => gunnery::Path::Shell,
     }

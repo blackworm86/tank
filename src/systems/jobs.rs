@@ -860,6 +860,7 @@ fn at_fire(commands: &mut Commands, cfg: &GameConfig, tr: &TradeRules, inf: &mut
             }
             let flight = (t.distance(from) / tr.at_speed).max(0.1);
             commands.spawn(super::heavy::HeavyRound {
+                lay: None,
                 pos: from,
                 vel: super::heavy::lob(from, t, flight, 3.0),
                 g: 3.0,
@@ -981,6 +982,7 @@ fn dig_in(commands: &mut Commands, cfg: &GameConfig, tr: &TradeRules, inf: &mut 
                     let to = Vec3::new(p.x, at.y - 0.6, p.y);
                     let flight = 0.6 + d / 16.0;
                     commands.spawn(super::heavy::HeavyRound {
+                        lay: None,
                         pos: from,
                         vel: super::heavy::lob(from, to, flight, 14.0),
                         g: 14.0,
