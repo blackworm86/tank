@@ -55,9 +55,11 @@ classe = "arma"
 tavola = "m-arma"
 fazione = "noi"
 stato = "pilota"
-misura = { lunghezza = 3.6 }
+misura = { lunghezza = 2.8 }
 uso = "[tank_model] weapons.c75"
-soggetto = "a 75 mm tank gun: a thick barrel with a big double-baffle muzzle brake, a recoil cylinder housing on top of the barrel near the mantlet, a cast rounded mantlet about 1 m wide closing the turret front; the barrel dark gunmetal steel, the mantlet faded olive drab"
+# measured on the approved hull sheet (references/concepts/scafo_leggero/scafo_leggero-c01.png); the first gun sheet
+# without it came back a short stub behind a 2 m round shield (arma_c75-c01-scartata.png)
+soggetto = "exactly the main gun of the attached tank, taken out of its turret: a dark gunmetal box-shaped mantlet about 0.8 m wide, 0.6 m tall and 0.3 m deep, a short thick collar in front of it, then a long straight barrel about 2.4 m long and as thick as on the tank, ending in a big blocky double-baffle muzzle brake; all dark gunmetal steel with a few large rust patches"
 
 [asset.arma_ac25]
 nome = "Cannoncino 25 mm"

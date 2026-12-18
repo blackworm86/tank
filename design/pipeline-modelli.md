@@ -384,7 +384,7 @@ versione; ogni modifica la aumenta e scrive il perché nel registro dello Studio
   | Tavola | Per | Viste | Allegato |
   |---|---|---|---|
   | `m-scafo` | scafi del giocatore | davanti, lato, dietro, sopra, tre quarti; scafo, torretta e arma di serie, **niente moduli**; figura umana di 1,8 m a parte, fuori dalle viste | nessuno |
-  | `m-arma` | armi principali | lato, davanti, sopra, tre quarti, con culla e mantelletto | nessuno |
+  | `m-arma` | armi principali | lato, davanti, sopra, tre quarti, con culla e mantelletto | la tavola approvata dello scafo che la porta (per un'arma che nessuno scafo mostra, quella del carro leggero). Senza, la prima prova ha dato una canna corta dietro uno scudo rotondo di 2 m |
   | `m-mezzo` | mezzi alleati e dell'Orda | come `m-scafo`, con il loro armamento | nessuno |
   | `m-personaggio` | soldati, predoni, civili | davanti, lato, dietro in posa A, **senza arma in mano**, più un tre quarti | l'immagine del manichino: dà la corporatura e la scala |
   | `m-armifanti` | armi dei soldati | più armi in fila, lato e sopra | nessuno |
