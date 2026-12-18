@@ -188,6 +188,43 @@ Decisione del direttore, 2026-12-18.
   - Il gioco lo usa come profilo di alzata.
   - Errore solo se l'alzata supera l'alzo massimo dell'arma, o se la culla tocca la torretta.
 
+### 4.1 L'attacco standard delle armi principali
+
+Nel gioco **ogni arma principale va su ogni scafo** (il direttore, 2026-11-30, `design/vehicle-modules-v2.md`
+sezione F; in officina `systems/loadout.rs` controlla solo che l'arma sia stata comprata). Perciò tutte le armi hanno
+**lo stesso attacco**, e cambia per scafo solo il punto della torretta dove l'attacco sta.
+
+Gli scafi sono quelli di `data/base/units.toml` (`[hull.apc]`, `[hull.light]`, `[hull.mbt]`); le armi quelle con
+`mount = "tank"` di `data/base/weapons.toml`: `ac25`, `gl`, `c75`, `c105`, `rl`, `flamer`, `railgun`, `laser`,
+`howitzer`, `mlrs`. Le schede del catalogo si chiamano `scafo_<id>` e `arma_<id>`.
+
+**L'arma (uguale per tutte; proposta del 2026-12-18, da confermare sul primo scafo rifatto):**
+
+| Quota | Valore | Perché |
+|---|---|---|
+| Piastra d'attacco (la faccia del mantelletto che si imbullona alla torretta) | **0,8 m di larghezza × 0,6 m di altezza × 0,35 m di profondità** | è il mantelletto del 75 mm sulla tavola approvata del carro leggero; regola L2 (almeno 2 × 2 B) |
+| Asse di alzo (orecchioni, nodo `GUN`) | orizzontale, al **centro della piastra** | tutto quello che sta davanti alla piastra ruota su quest'asse |
+| Ingombro dietro la piastra (culatta dentro la torretta) | **al più 0,6 m** | la torretta più piccola, quella dell'APC |
+| Larghezza massima dell'arma | **1,2 m** | sta davanti al fronte della torretta più stretta |
+| Nodi | `MANT` (la piastra, fissa alla torretta), `GUN` (la parte che alza: canna, culla, contenitore), `FX.muzzle` | regola M8: il mantelletto resta fermo, alza solo la parte davanti |
+
+Le armi a contenitore (`rl`, `mlrs`) usano lo stesso attacco: il contenitore sta sulla culla davanti alla piastra e
+alza con lei. Il lanciafiamme tiene il serbatoio sopra la canna, davanti alla piastra, non dietro.
+
+**Lo scafo (quote fisse per classe):** ogni torretta ha un aggancio `SOCK.gun.1` al centro della sua bocca
+rettangolare, grande quanto la piastra. Lo scafo dichiara nella ricetta, e il controllo misura:
+
+| Quota | APC | Carro leggero | MBT |
+|---|---|---|---|
+| Asse di alzo sopra il piano dell'anello della torretta | da misurare | da misurare | da misurare |
+| Asse di alzo davanti al centro dell'anello | da misurare | da misurare | da misurare |
+| Spostamento laterale dell'aggancio | da misurare (la torretta dell'APC è spostata a sinistra) | 0 | 0 |
+| Spazio per la culatta dietro l'asse | almeno 0,6 m | almeno 0,6 m | almeno 0,6 m |
+
+Le quote si scrivono quando lo scafo è modellato. I modelli di oggi (`apc_cmd.glb`, `unit_ltank.glb`,
+`mbt_cmd.glb`) hanno il perno del cannone in punti diversi e tengono tutte le armi dentro lo scafo; i nuovi no.
+Il controllo dei movimenti (sezione 5) prova **ogni arma su ogni scafo** e dà il profilo di alzata.
+
 ---
 
 ## 5. Mezzi: parti mobili senza compenetrazioni
@@ -391,6 +428,17 @@ Ogni fase ha un prodotto e un controllo che la chiude.
 | 6 | **In gioco** | Claude | una riga di configurazione, foto F12 acceso e spento, zoom normale e lontano | la foto in `production/qa/evidence/modelli-redesign/` |
 | 7 | **Revisione** | direttore | approvato, o problemi segnati sulle foto nello Studio | stato «approvato» nel catalogo |
 
+**Due rami, dal 2026-12-18** (il direttore: «con Blender MCP, penso sia inutile passare da Meshy»):
+
+- **Mezzi e armi: Gemini → Blender MCP, senza Meshy.** La tavola di Gemini è una **tavola di costruzione**: Claude
+  la usa come immagini di riferimento in Blender e modella a blocchi sopra le viste ortogonali, con Blender MCP, una
+  foto della vista dopo ogni passo. Niente riduzione automatica: la mesh nasce già al budget.
+- **Soldati: Gemini → Meshy → Blender MCP.** Qui il calco 3D di Meshy aiuta (corpo, pieghe, proporzioni): la mesh
+  per il gioco si ridisegna sopra il calco (retopologia), non si riduce con un algoritmo.
+
+Le regole già approvate restano: le misure minime del filtro (sezione 2), il budget per classe (sezione 10), niente
+compenetrazioni (sezione 5) e la regola M8 per le fessure.
+
 ### 9.1 Concept in Nano Banana
 
 Il prompt è sempre **STILE + TAVOLA + SOGGETTO**, in inglese perché il modello lo segue meglio. Ogni blocco ha la sua
@@ -411,13 +459,27 @@ versione; ogni modifica la aumenta e scrive il perché nel registro dello Studio
   | `m-armifanti` | armi dei soldati | più armi in fila, lato e sopra | nessuno |
   | `m-scenografie` | scenografie | più oggetti in fila, ognuno davanti, lato, sopra, tre quarti | nessuno |
 
+- **La tavola di costruzione (mezzi e armi, `m-scafo` v2 e `m-arma` v4):** perché Blender la usi come
+  riferimento deve avere:
+  - **viste ortogonali vere** (lato, sopra, fronte, retro), senza prospettiva, alla stessa scala;
+  - **allineate come un progetto:** il lato al centro, la vista dall'alto sopra di esso e lunga uguale, il fronte a
+    destra e il retro a sinistra, alti uguali e sulla stessa linea di terra, su una griglia leggera e sfondo neutro;
+  - una **barra di scala in metri** sotto il lato, l'unico testo della tavola;
+  - un **tre quarti** piccolo in un angolo, solo come riferimento d'insieme;
+  - le **parti mobili staccate** da una fessura o una linea scura: torretta, mantelletto, cannone, ruote, rulli,
+    ruota motrice, tenditore, portelli; per le armi, la piastra d'attacco fissa e la parte che alza (sezione 4.1);
+  - niente dettagli sotto la misura minima del filtro (lo dice lo STILE-M).
 - **Gli allegati:**
-  - Lezione di novembre: con un'immagine allegata Gemini la ricopia quasi uguale. Per questo le tavole non
-    allegano niente, tranne il manichino, dove copiare è proprio lo scopo.
+  - Le tavole di costruzione di mezzi e armi allegano **la tavola approvata del carro leggero**: Gemini ne copia
+    stile, colori, usura e misure delle parti. Il rischio, visto a novembre, è che ricopi il mezzo allegato: il
+    prompt lo vieta e la nota del passo dice di rigenerare se succede.
+  - Il manichino si allega alle tavole dei personaggi, dove copiare è proprio lo scopo.
   - Se una tavola esce bene ma un pezzo è troppo sottile, un secondo passo lo corregge: Nano Banana **modifica** la
     tavola («rendi la canna due volte più spessa, cambia solo questo»).
 
-### 9.2 Modello in Meshy
+### 9.2 Modello in Meshy (solo soldati, dal 2026-12-18)
+
+Mezzi e armi non passano più da Meshy. Le righe qui sotto valgono per i soldati.
 
 **Il direttore lavora nell'Agent di Meshy** (la chat a sinistra, «Agent»). Lo Studio gli dà, per ogni modello, le viste
 numerate e il **messaggio esatto da incollare** (`prompts.py`, `meshy_msg`): un modello solo, da tutte le viste
@@ -445,6 +507,16 @@ docs.meshy.ai, letta il 2026-12-18):
 - **Più tentativi:** se Meshy sbaglia, si rigenera con le stesse viste. Si carica nello Studio il tentativo migliore.
 
 ### 9.3 Blender
+
+**Mezzi e armi, con Blender MCP** (dal 2026-12-18). Claude lavora nel Blender aperto sul PC del direttore:
+1. mette le viste della tavola come **immagini di riferimento** ortogonali, scalate con la barra di scala;
+2. modella a blocchi sopra le viste, una parte mobile alla volta, già al budget; dopo ogni passo una foto della
+   vista, e corregge subito;
+3. mette i nodi del contratto (sezione 5) e, per le armi, l'attacco standard (sezione 4.1);
+4. colora con le chiavi della palette leggendo i colori dalla tavola;
+5. passa i controlli (sezione 9.4) e mostra al direttore il modello prima di metterlo nel gioco.
+
+Lo script qui sotto (`fai.py`) resta per i modelli che arrivano da Meshy e per rifare i controlli.
 
 Un comando per asset, `python tools/asset-pipeline/modelli/fai.py <id>`, lancia Blender senza finestra. Lo script
 legge la ricetta (sezione 11) e fa, in ordine:
@@ -659,6 +731,11 @@ Fra i due passi c'è un'attesa: Claude ritaglia le viste. Il passo 2 compare qua
 ritratti. Dopo il passo 2 Claude mette il modello nel gioco e carica le foto nella scheda, dove il direttore le
 giudica.
 
+**Mezzi e armi (dal 2026-12-18) hanno un passo solo:** la tavola di costruzione in Gemini, con la tavola del carro
+leggero allegata. Il modello lo fa Claude in Blender con MCP, e il direttore lo vede prima che entri nel gioco. Passi
+nello Studio, dopo gli otto del pilota: 9 APC, 10 MBT, 11-19 le armi degli scafi (`ac25`, `c105`, `gl`, `rl`,
+`flamer`, `railgun`, `laser`, `howitzer`, `mlrs`; il `c75` è già fatto). I passi di Meshy restano solo per i soldati.
+
 ---
 
 ## 14. La prova pilota e l'ordine dei prossimi asset
@@ -675,10 +752,10 @@ Prove richieste:
 - prova a blocchi.
 
 **Ordine proposto dopo il pilota.** Prima ciò che si vede di più e che il giocatore comanda:
-1. APC e MBT, con le armi di serie (cannoncino 25 mm, cannone 105 mm).
+1. APC e MBT, con le armi di serie (cannoncino 25 mm, cannone 105 mm), senza Meshy (sezione 9).
 2. Gli altri 6 mestieri nostri.
-3. Le armi principali in vendita (lanciagranate, lanciarazzi, lanciafiamme; poi railgun, laser, lanciamissili, obice
-   quando entrano nel gioco).
+3. Le armi principali in vendita, sull'attacco standard (sezione 4.1): lanciagranate, lanciarazzi, lanciafiamme,
+   railgun, laser, obice, lanciamissili (tutte già nel gioco).
 4. I predoni a piedi (9) e il cane.
 5. I mezzi dell'Orda (7).
 6. I mezzi alleati (jeep, semicingolato, carro leggero, cacciacarri, camion).

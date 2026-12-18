@@ -27,23 +27,71 @@ STYLE_M = (
 
 _VIEWS_NOTE = ("Plain light grey background, soft even light, no cast shadows, no text, no numbers, no labels, no logos.")
 
+# The construction sheet (section 9.1, from 2026-12-18): vehicles and weapons go from Gemini straight to Blender (MCP),
+# no Meshy, so the sheet is the modelling reference itself: true orthographic views laid out as a blueprint, aligned,
+# one scale, a scale bar, the moving parts apart.
+_ATTACH_STYLE = (
+    "The attached image is the approved concept of another vehicle of the same army: copy its style, its colours, its "
+    "wear, its level of detail and the size of its parts (track width, road wheel size, gun thickness, mantlet size). "
+    "Do not copy the vehicle itself: draw the one described below.")
+
+
+def _blueprint(side, top, front, back, bar_m, what):
+    """The layout of a construction sheet: four strict orthographic views aligned as a blueprint, a scale bar of
+    `bar_m` metres, a small three-quarter view apart."""
+    return (
+        "Layout, on a plain light grey background with a faint square grid: the %s in the middle of the sheet; the %s "
+        "directly above it, exactly as long and lined up with it end to end; the %s to the right of the side view and "
+        "the %s to the left of it, both exactly as tall as the side view and standing on the same ground line. These "
+        "four views are strict orthographic projections: no perspective, no foreshortening, no tilt, the same scale in "
+        "all four, every part in the same place in every view, so they can be used as the reference images to build "
+        "the 3D model. Under the side view, a thin horizontal scale bar from 0 to %d metres with a tick at every metre: "
+        "the only numbers on the sheet. In a corner, well apart from the four views and smaller, one three-quarter "
+        "view of %s from the front left and above, only as an overall reference. Soft even light, no cast shadows, no "
+        "labels, no logos, no human figure." % (side, top, front, back, bar_m, what))
+
+
+_SEAMS = ("The moving parts must read as separate pieces, with a clear gap or a dark seam all round each: %s.")
+
+# The standard mount (section 4): every main weapon bolts to every hull's turret the same way, metres.
+MOUNT = {'plate_w': 0.8, 'plate_h': 0.6, 'plate_d': 0.35, 'breech': 0.6, 'width': 1.2}
+
 TEMPLATES_M = {
-    'm-scafo': {'name': 'Modelli · scafo del giocatore', 'v': 1,
-        'attach': "Nessun allegato: con un'immagine allegata Gemini la ricopia quasi uguale.",
+    'm-scafo': {'name': 'Modelli · scafo del giocatore', 'v': 2,
+        'attach': "Allega la tavola approvata del carro leggero: Gemini ne copia stile, colori e misure delle parti. Se ricopia il carro leggero invece del mezzo chiesto, rigenera.",
         'text': (
-            "Concept sheet for one original armoured vehicle of a post-apocalyptic real-time tactics video game, made to "
-            "be turned into a 3D model. Five separate views of the same vehicle at the same scale, laid out in a grid with "
-            "wide empty space between them, nothing overlapping: orthographic front view, orthographic left side view, "
-            "orthographic rear view, orthographic top view, and one three-quarter perspective view from the front left and "
-            "above. In every view the turret faces forward and the main gun points straight ahead, level. Draw only the "
-            "bare vehicle: hull, turret, running gear and its main gun mounted in the turret. No add-on armour, no extra "
+            "Construction sheet (a blueprint-style concept) for one original armoured vehicle of a post-apocalyptic "
+            "real-time tactics video game, to be modelled in 3D by hand over its views. " + _ATTACH_STYLE + " "
+            + _blueprint('orthographic left side view', 'orthographic top view', 'orthographic front view',
+                         'orthographic rear view', 8, 'the vehicle') + " "
+            "In every view the turret faces forward and the main gun points straight ahead, level. Draw only the bare "
+            "vehicle: hull, turret, running gear and its main gun mounted in the turret. No add-on armour, no extra "
             "equipment, no aerial masts, no crew, no cargo piled on top; at most a few flat stowage boxes on the track "
             "guards. The main gun is the most visible part: a thick barrel in dark gunmetal steel, clearly darker than the "
-            "hull, in a big blocky mantlet. " + _VIEWS_NOTE + " A plain grey 1.8 m human figure stands apart at the far "
-            "right, outside the views, for scale.\n\nThe vehicle: {SUBJECT}. An original design, not a copy of any real "
-            "vehicle or brand.\n\n" + STYLE_M)},
-    'm-arma': {'name': 'Modelli · arma principale', 'v': 3,
-        'attach': "Allega la tavola approvata dello scafo che porta l'arma (per un'arma che nessuno scafo mostra, quella del carro leggero): Gemini ne copia stile, scala, colori e culla.",
+            "hull, in a big blocky mantlet. " + (_SEAMS % "the turret on the hull, the mantlet on the turret, every road "
+            "wheel, the drive sprocket, the idler and every hatch") + "\n\nThe vehicle: {SUBJECT}. An original design, "
+            "not a copy of any real vehicle or brand.\n\n" + STYLE_M)},
+    'm-arma': {'name': 'Modelli · arma principale', 'v': 4,
+        'attach': "Allega la tavola approvata del carro leggero: Gemini ne copia stile, colori e spessore della canna. Se disegna un carro intero o copia il cannone da 75, rigenera.",
+        'text': (
+            "Construction sheet (a blueprint-style concept) for one original main weapon of an armoured vehicle in a "
+            "post-apocalyptic real-time tactics video game, to be modelled in 3D by hand over its views. The attached "
+            "image is the approved concept of a tank of the same army: copy its style, its colours, its wear and the "
+            "thickness of its gun; draw the weapon described below, taken out of any turret, alone. "
+            + _blueprint('orthographic left side view (muzzle to the right)', 'orthographic top view',
+                         'orthographic front view looking into the muzzle', 'orthographic rear view of the mounting '
+                         'plate', 5, 'the weapon') + " "
+            "Every main weapon of this army sits on the same standard mount, so that it fits every tank: at the back of "
+            "the weapon a plain flat rectangular mounting plate %.1f m wide, %.1f m tall and %.2f m deep, the face of "
+            "the mantlet that bolts to the turret; the elevation axis runs across through the middle of that plate and "
+            "everything in front of it tilts up and down about that axis. Nothing sticks out more than %.1f m behind "
+            "the plate (the breech stays inside the turret), and nothing is wider than %.1f m. "
+            % (MOUNT['plate_w'], MOUNT['plate_h'], MOUNT['plate_d'], MOUNT['breech'], MOUNT['width'])
+            + (_SEAMS % "between the fixed mounting plate and the part that tilts (barrel, cradle, pod)")
+            + "\n\nThe weapon: {SUBJECT}. Real military hardware made from salvaged parts; an original design, not a "
+            "copy of any real weapon.\n\n" + STYLE_M)},
+    'm-arma-v3': {'name': 'Modelli · arma principale (con Meshy, superata)', 'v': 3,
+        'attach': "Superata dalla v4 il 2026-12-18 (tavola di costruzione, senza Meshy). Resta per il cannone da 75 già fatto.",
         'text': (
             "Concept sheet for one original main weapon of an armoured vehicle in a post-apocalyptic real-time tactics "
             "video game, made to be turned into a 3D model. The attached image is the approved concept of the tank this "
@@ -216,6 +264,21 @@ NOTES = {'m-scafo': 'Controlla che non ci siano moduli e che il cannone si veda 
          'm-armifanti': 'Se Gemini disegna armi vere riconoscibili (AK, RPG...) o armi sottili, rigenera.'}
 MESHY_NOTE = 'Claude prepara le viste dalla tavola che hai caricato: quando sono pronte, questo passo si apre.'
 
+# Vehicles and weapons without Meshy (2026-12-18, section 9): the director makes the construction sheet in Gemini and
+# uploads it; Claude models over it in Blender with MCP. Steps m09 on, after the pilot's eight, one phase per group.
+BLUEPRINT = [('APC', [('scafo_apc', 'm09')]),
+             ('Carro principale (MBT)', [('scafo_mbt', 'm10')]),
+             ('Armi degli scafi', [('arma_ac25', 'm11'), ('arma_c105', 'm12'), ('arma_gl', 'm13'), ('arma_rl', 'm14'),
+                                   ('arma_flamer', 'm15'), ('arma_railgun', 'm16'), ('arma_laser', 'm17'),
+                                   ('arma_howitzer', 'm18'), ('arma_mlrs', 'm19')])]
+BLUEPRINT_NOTE = {
+    'm-scafo': ('Allega la tavola del carro leggero. Controlla: le quattro viste piatte e allineate (lato al centro, vista dall\'alto sopra '
+                'di essa, fronte a destra, retro a sinistra), la barra di scala in metri, la torretta e il cannone staccati '
+                'dallo scafo, nessun modulo. Se Gemini ricopia il carro leggero o mette la prospettiva, rigenera.'),
+    'm-arma': ('Allega la tavola del carro leggero. Controlla: le quattro viste piatte e allineate, la barra di scala, la '
+               'piastra di attacco rettangolare dietro l\'arma, niente torretta. Se Gemini disegna un carro intero o '
+               'un\'arma vera riconoscibile, rigenera.')}
+
 
 def studio_steps():
     """The director's steps of the pilot, documents modpassi/mNN, asset by asset (one phase per asset)."""
@@ -236,6 +299,18 @@ def studio_steps():
                                              for n, (v, x) in enumerate(views or [])],
             'msg': meshy_msg(a, names), 'phase': k + 1, 'phaseName': name, 'phaseEnd': True, 'done': False,
             'note': '' if views else MESHY_NOTE}
+    # vehicles and weapons without Meshy: only the Gemini construction sheet; the model is Claude's, in Blender
+    n, ph = 2 * len(PILOT), len(PILOT)
+    for group, items in BLUEPRINT:
+        ph += 1
+        for j, (i, doc) in enumerate(items):
+            a = cat[i]
+            n += 1
+            steps['modpassi/' + doc] = {
+                'ord': n, 'title': a['nome'] + ': la tavola di costruzione in Gemini', 'tpl': a['tavola'],
+                'subject': a['soggetto'], 'card': 'mod:' + i, 'ready': True, 'attach': [HULL_SHEET], 'phase': ph,
+                'phaseName': group, 'phaseEnd': j == len(items) - 1, 'done': False,
+                'note': BLUEPRINT_NOTE[a['tavola']]}
     return steps
 
 
