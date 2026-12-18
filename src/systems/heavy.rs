@@ -76,9 +76,9 @@ use crate::{
 };
 
 /// The weapon kinds this file fires (js `HEAVY_KINDS`).
-pub const HEAVY_KINDS: [&str; 9] = ["rail", "laser", "howitzer", "salvo", "flame", "mortar", "mines", "wire", "seeker"];
+pub const HEAVY_KINDS: [&str; 11] = ["rail", "laser", "howitzer", "salvo", "flame", "mortar", "mines", "wire", "seeker", "arc", "gas"];
 /// The heavy kinds ported so far: the others still cannot be mounted.
-pub const PORTED: [&str; 9] = ["rail", "laser", "howitzer", "salvo", "flame", "mortar", "mines", "wire", "seeker"];
+pub const PORTED: [&str; 11] = ["rail", "laser", "howitzer", "salvo", "flame", "mortar", "mines", "wire", "seeker", "arc", "gas"];
 /// js `fireFlame`: the stream leaves the hull this high (m) and is followed from 2 m in steps of 0.5 m, falling to
 /// `FLAME_DROP` m over the hull's ground where it comes down.
 const FLAME_Y_M: f32 = 1.6;
@@ -128,6 +128,21 @@ const ARC_EVERY_M: f32 = 4.0;
 const ARC_JAG_M: f32 = 0.9;
 /// See [`ARC_MAX`].
 const ARC_COL: [f32; 3] = [0.55, 0.8, 1.0];
+/// The electric arc's bolt (production/piano-armi.md H): a white-blue core and its jagged arms, a stretch every 1.5 m
+/// thrown 0.6 m about, living 0.35 s; the flash at each target.
+const BOLT_COL: [f32; 3] = [0.8, 0.92, 1.0];
+/// See [`BOLT_COL`].
+const BOLT_EVERY_M: f32 = 1.5;
+/// See [`BOLT_COL`].
+const BOLT_JAG_M: f32 = 0.6;
+/// See [`BOLT_COL`].
+const BOLT_LIFE: f32 = 0.35;
+/// See [`BOLT_COL`].
+const BOLT_FLASH: (f32, f32) = (0.2, 1.1);
+/// The gas cannon's clouds: smoke grey as the systems' curtain, gas a sickly yellow-green.
+const SMOKE_COL: u32 = 0xcf_c8bd;
+/// See [`SMOKE_COL`].
+const GAS_COL: u32 = 0xb5_c25e;
 /// js `fireRail`: the flashes at the muzzle and at the end (life, size, colour).
 const RAIL_FLASH: [(f32, f32); 2] = [(0.18, 1.6), (0.22, 1.2)];
 /// See [`RAIL_FLASH`].
@@ -214,6 +229,29 @@ pub struct HeavyCfg {
     pub rail_l1: f32,
     /// See `rail_l1`.
     pub rail_l2: f32,
+    /// The sheet's railgun (production/piano-armi.md H): damage and penetration of the least charge, and the share a
+    /// hit keeps past each obstacle.
+    pub rail_dmg_from: f32,
+    /// See `rail_dmg_from`.
+    pub rail_pen_from: f32,
+    /// See `rail_dmg_from`.
+    pub rail_keep: f32,
+    /// The electric arc (production/piano-armi.md H): how far from the mouse its first target may stand, metres, and
+    /// the seconds a vehicle it strikes stands stunned.
+    pub arc_pick_m: f32,
+    /// See `arc_pick_m`.
+    pub arc_stun_s: f32,
+    /// The gas cannon (production/piano-armi.md H): its shell's gravity, the cloud's radius (m) and life (s), the
+    /// suppression and the damage a second to whoever stands in its gas.
+    pub gas_g: f32,
+    /// See `gas_g`.
+    pub gas_r: f32,
+    /// See `gas_g`.
+    pub gas_s: f32,
+    /// See `gas_g`.
+    pub gas_sup: f32,
+    /// See `gas_g`.
+    pub gas_dps: f32,
     /// The laser: damage factor growth a second on the same target and its top; seconds from cold to locked, heat
     /// shed a second, the heat it unlocks at; seconds to cut a cell; seconds between the fires it lights; the share
     /// through smoke; level 1 heat time times, level 2 build-up times (and more through smoke); sparks a step;
@@ -364,6 +402,16 @@ impl HeavyCfg {
             rail_reveal: n("rail_reveal")?,
             rail_l1: n("rail_l1")?,
             rail_l2: n("rail_l2")?,
+            rail_dmg_from: n("rail_dmg_from")?,
+            rail_pen_from: n("rail_pen_from")?,
+            rail_keep: n("rail_keep")?,
+            arc_pick_m: n("arc_pick_m")?,
+            arc_stun_s: n("arc_stun_s")?,
+            gas_g: n("gas_g")?,
+            gas_r: n("gas_r")?,
+            gas_s: n("gas_s")?,
+            gas_sup: n("gas_sup")?,
+            gas_dps: n("gas_dps")?,
             laser_build: n("laser_build")?,
             laser_build_max: n("laser_build_max")?,
             laser_heat: n("laser_heat")?,
@@ -462,6 +510,12 @@ impl HeavyCfg {
         ((d / self.mines_hspeed.max(1.0)).max(0.6), self.mines_g)
     }
 
+    /// The gas cannon's shell (production/piano-armi.md H): it flies the `d` metres at `speed` over the ground, on
+    /// `gas_g` of gravity.
+    pub fn gas_arc(&self, d: f32, speed: f32) -> (f32, f32) {
+        ((d / speed.max(1.0)).max(0.4), self.gas_g)
+    }
+
     /// Seconds of beam from cold to locked (js `updateHeavy`): level 1's radiators make it longer.
     pub fn laser_heat_s(&self, gun_lvl: u32) -> f32 {
         self.laser_heat * if gun_lvl >= 1 { self.laser_l1 } else { 1.0 }
@@ -472,9 +526,10 @@ impl HeavyCfg {
         (self.laser_smoke * if gun_lvl >= 2 { self.laser_l2 } else { 1.0 }).min(1.0)
     }
 
-    /// Seconds to a full charge (js `updateHeavy`): level 1 cools it faster, on the move it is slower below level 3.
+    /// Seconds to a full charge (js `updateHeavy`): level 1 cools it faster, on the move it is slower (the sheet's
+    /// levels 2 and 3 are its reload, production/piano-armi.md H).
     pub fn rail_charge_s(&self, gun_lvl: u32, still: bool) -> f32 {
-        self.rail_charge * if gun_lvl >= 1 { self.rail_l1 } else { 1.0 } * if !still && gun_lvl < 3 { self.rail_charge_move } else { 1.0 }
+        self.rail_charge * if gun_lvl >= 1 { self.rail_l1 } else { 1.0 } * if !still { self.rail_charge_move } else { 1.0 }
     }
 }
 
@@ -628,6 +683,20 @@ pub struct HeavyRound {
     pub lay: Option<Lay>,
     /// A wire-guided missile: it steers to where the mouse points while it flies (step G).
     pub wire: bool,
+    /// The gas cannon's round: where it lands it opens a cloud, of gas (`true`) or of smoke (step H).
+    pub cloud: Option<bool>,
+}
+
+/// A cloud of the gas cannon on the ground (production/piano-armi.md H): its middle, radius, until when (the
+/// heavy weapons' clock) and whether it is gas (it hurts and pins down) or smoke (it blinds, in the systems' clouds).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct GasCloud {
+    /// See the type.
+    pub at: Vec2,
+    /// See the type.
+    pub r: f32,
+    /// See the type.
+    pub until: f32,
 }
 
 /// A powered missile's horizontal velocity turned toward `goal` (x, z) at `turn` a second, its speed kept (the
@@ -816,6 +885,8 @@ pub struct Heavy {
     pub missiles: Option<u32>,
     /// See `missiles`.
     pub wire_on: bool,
+    /// See `missiles`: each missile weapon's own count this stage, by its id.
+    pub missile_racks: Vec<(String, u32)>,
     /// See `missiles`.
     pub seek: Option<u32>,
     /// See `missiles`.
@@ -824,6 +895,12 @@ pub struct Heavy {
     pub seek_need: f32,
     /// See `missiles`.
     pub mouse: Option<Vec3>,
+    /// The gas cannon loads gas (`true`) or smoke (Tab switches them), and its gas clouds on the ground (step H).
+    pub gas_on: bool,
+    /// See `gas_on`.
+    pub gas: Vec<GasCloud>,
+    /// The Colpi left in the racks, for the gas cannon's line.
+    pub colpi: u32,
     /// The automatic run's aim (`RUSTLINE_AUTO_HEAVY`): the mouse is put here and the trigger held.
     pub auto_aim: Option<Vec3>,
     /// See `auto_aim`.
@@ -946,6 +1023,24 @@ pub struct ManAt {
     pub at: Vec3,
 }
 
+/// The electric arc's chain (production/piano-armi.md H): the first target the one nearest the mouse within `pick` of
+/// it and `range` of the hull at `from`, then from each the nearest not yet struck within `jump`, `n` at most.
+/// Returns the targets' indices in `pts`, in order.
+pub fn arc_chain(from: Vec2, mouse: Vec2, pts: &[Vec3], range: f32, pick: f32, n: usize, jump: f32) -> Vec<usize> {
+    let mut out: Vec<usize> = Vec::new();
+    let first = (0..pts.len()).filter(|&i| pts[i].xz().distance(from) <= range && pts[i].xz().distance(mouse) <= pick).min_by(|&a, &b| pts[a].xz().distance(mouse).total_cmp(&pts[b].xz().distance(mouse)));
+    let Some(mut at) = first else { return out };
+    out.push(at);
+    while out.len() < n {
+        let here = pts[at];
+        let next = (0..pts.len()).filter(|i| !out.contains(i) && pts[*i].distance(here) <= jump).min_by(|&a, &b| pts[a].distance(here).total_cmp(&pts[b].distance(here)));
+        let Some(i) = next else { break };
+        out.push(i);
+        at = i;
+    }
+    out
+}
+
 /// The railgun's line: where it ended (metres along it), the points it bored, the bodies and the men it struck.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct RailTrace {
@@ -953,10 +1048,21 @@ pub struct RailTrace {
     pub end: f32,
     /// Where a tunnel is bored.
     pub bores: Vec<Vec3>,
-    /// The bodies struck and where.
-    pub bodies: Vec<(u32, Vec3)>,
-    /// The men struck: squad and index.
-    pub men: Vec<(usize, usize)>,
+    /// The bodies struck, where, and the obstacles (walls and vehicles) the line crossed before it.
+    pub bodies: Vec<(u32, Vec3, u32)>,
+    /// The men struck: squad, index, and the obstacles crossed before him.
+    pub men: Vec<(usize, usize, u32)>,
+}
+
+/// What a hit of the railgun is left after `crossed` obstacles: the sheet's −20% each (production/piano-armi.md H).
+pub fn rail_after(dmg: f32, crossed: u32, keep: f32) -> f32 {
+    dmg * keep.powi(crossed as i32)
+}
+
+/// The railgun's damage and penetration at a charge `c` of 0-1 (the sheet: from `from` to the full, 150 → 900 and
+/// 80 → 300 mm).
+pub fn rail_at(c: f32, from: f32, full: f32) -> f32 {
+    from + (full - from) * c.clamp(0.0, 1.0)
 }
 
 /// The railgun's line from `m` along the unit `d` for `range` metres with `power` metres of solid to bore (js
@@ -966,6 +1072,7 @@ pub struct RailTrace {
 pub fn rail_trace(m: Vec3, d: Vec3, range: f32, mut power: f32, veh_cost: f32, solid: impl Fn(Vec3) -> Option<bool>, marks: &[Mark], men: &[ManAt]) -> RailTrace {
     let mut out = RailTrace { end: range, ..Default::default() };
     let mut last_bore = -9.0;
+    let (mut crossed, mut in_solid) = (0u32, false);
     let mut dd = 1.0;
     while dd <= range {
         let p = m + d * dd;
@@ -975,26 +1082,33 @@ pub fn rail_trace(m: Vec3, d: Vec3, range: f32, mut power: f32, veh_cost: f32, s
                 break;
             }
             Some(true) => {
+                in_solid = true;
                 if dd - last_bore >= RAIL_BORE_GAP_M {
                     last_bore = dd;
                     out.bores.push(p);
                 }
                 power -= RAIL_STEP_M;
             }
-            Some(false) => {}
+            Some(false) => {
+                if in_solid {
+                    crossed += 1;
+                    in_solid = false;
+                }
+            }
         }
         for mk in marks {
             let top = mk.y + VEH_TOP_M.min(mk.top + VEH_FOOT_M);
             let on = mk.pos.distance_squared(p.xz()) < mk.rad * mk.rad && p.y > mk.y - VEH_FOOT_M && p.y < top;
-            if on && !out.bodies.iter().any(|(id, _)| *id == mk.id) {
-                out.bodies.push((mk.id, p));
+            if on && !out.bodies.iter().any(|(id, _, _)| *id == mk.id) {
+                out.bodies.push((mk.id, p, crossed));
+                crossed += 1;
                 power -= veh_cost;
             }
         }
         for u in men {
             let k = (u.at.x - p.x).powi(2) + ((u.at.y - p.y) * MAN_Y_K).powi(2) + (u.at.z - p.z).powi(2);
-            if k < MAN_R2 && !out.men.contains(&(u.squad, u.man)) {
-                out.men.push((u.squad, u.man));
+            if k < MAN_R2 && !out.men.iter().any(|&(s, n, _)| (s, n) == (u.squad, u.man)) {
+                out.men.push((u.squad, u.man, crossed));
             }
         }
         if power <= 0.0 {
@@ -1060,6 +1174,8 @@ pub fn hud_line(h: &Heavy, cfg: &HeavyCfg, reload: f32) -> Option<(String, &'sta
             let text = if h.flame_dry { "Carburante: serbatoio vuoto" } else { "Carburante" };
             Some((text.into(), if h.flame_dry || f <= 0.05 { "#ff7a5a" } else { "#ffb070" }, Some(f), "#ff8a3a"))
         }
+        "arc" => Some((if reload > 0.0 { "Batterie in ricarica".into() } else { "Arco pronto".into() }, if reload > 0.0 { "#8fd8ff" } else { "#eef8ff" }, None, "#8fd8ff")),
+        "gas" => Some((format!("{} · Colpi {} · Tab: {}", if h.gas_on { "Gas" } else { "Fumo" }, h.colpi, if h.gas_on { "fumo" } else { "gas" }), if h.gas_on { "#c8d46a" } else { "#d8d2c8" }, None, "#c8d46a")),
         "wire" | "seeker" if h.missiles == Some(0) => Some(("Missili finiti".into(), "#e0a070", None, "#e0a070")),
         "seeker" if h.seek.is_some() => Some(("Aggancio".into(), "#ffe08a", Some((h.seek_t / h.seek_need.max(0.1)).min(1.0)), "#ffe08a")),
         "wire" | "seeker" => Some((format!("Missili {}", h.missiles.unwrap_or(0)), if reload > 0.0 { "#e0a070" } else { "#b6d77a" }, None, "#b6d77a")),
@@ -1152,6 +1268,10 @@ pub fn fire_heavy(
     }
     h.beams.retain(|b| b.t < b.life);
     h.t += dt;
+    // a new stage: the missiles of every missile weapon back in full (step G)
+    if mission.as_ref().is_some_and(|m| m.is_added()) {
+        h.missile_racks.clear();
+    }
     let (Some(hc), Some(cat), Some(lo)) = (hcfg, cat, lo) else { return };
     let Some(kind) = h.kind else { return };
     let Ok((tank, mut gun, sight)) = q.single_mut() else { return };
@@ -1212,7 +1332,7 @@ pub fn fire_heavy(
                 let to = Vec3::new(tx, map.height_at(tx, tz), tz);
                 let (t, g) = hc.salvo_arc((to - m).xz().length());
                 let vel = lob(m, to, t, g);
-                commands.spawn(HeavyRound { wire: false, lay: None, pos: m, vel, g, dmg: cfg.gun.damage, blast: cfg.gun.blast_m, bld_k: SALVO_BLD, from: m, to, life: t + ROUND_EXTRA_S, ground_k: 1.0, column: false, home: None, turn: hc.salvo_turn, shot: None });
+                commands.spawn(HeavyRound { cloud: None, wire: false, lay: None, pos: m, vel, g, dmg: cfg.gun.damage, blast: cfg.gun.blast_m, bld_k: SALVO_BLD, from: m, to, life: t + ROUND_EXTRA_S, ground_k: 1.0, column: false, home: None, turn: hc.salvo_turn, shot: None });
                 // the back-blast: our men behind the pod, only with friendly fire on (iteration 170)
                 if hc.friendly_fire
                     && let Some(i) = inf.as_deref_mut()
@@ -1303,7 +1423,7 @@ pub fn fire_heavy(
         let (tx, tz) = (aim.p.x + ang.cos() * rr, aim.p.z + ang.sin() * rr);
         let to = Vec3::new(tx, map.height_at(tx, tz), tz);
         let vel = lob(m, to, hc.how_flight, hc.how_g);
-        commands.spawn(HeavyRound { wire: false, lay: None, pos: m, vel, g: hc.how_g, dmg, blast: cfg.gun.blast_m, bld_k: hc.how_bld, from: m, to, life: hc.how_flight + ROUND_EXTRA_S, ground_k: HOW_GROUND_K, column: true, home: None, turn: 0.0, shot: None });
+        commands.spawn(HeavyRound { cloud: None, wire: false, lay: None, pos: m, vel, g: hc.how_g, dmg, blast: cfg.gun.blast_m, bld_k: hc.how_bld, from: m, to, life: hc.how_flight + ROUND_EXTRA_S, ground_k: HOW_GROUND_K, column: true, home: None, turn: 0.0, shot: None });
         gun.reload = cfg.gun.reload_s * if lvl >= 1 { hc.how_l1 } else { 1.0 };
         gun.recoil = 1.0;
         h.lock_t = h.t + hc.how_lock;
@@ -1319,12 +1439,18 @@ pub fn fire_heavy(
         return;
     }
     if kind == "wire" || kind == "seeker" {
-        // step G: the missiles, their own, refilled each stage
-        if mission.as_ref().is_some_and(|m| m.is_added()) {
-            h.missiles = None;
-        }
+        // step G: the missiles, their own, refilled each stage (missile_racks cleared at its start)
         let w = cat.weapon(&lo.weapon);
-        let left = *h.missiles.get_or_insert(w.map_or(0, |w| w.ammo));
+        // each missile weapon its own (the wire-guided's 6, the seeker's 8), kept while the other is mounted
+        let left = match h.missile_racks.iter().find(|(id, _)| *id == lo.weapon) {
+            Some(&(_, n)) => n,
+            None => {
+                let n = w.map_or(0, |w| w.ammo);
+                h.missile_racks.push((lo.weapon.clone(), n));
+                n
+            }
+        };
+        h.missiles = Some(left);
         let seeker = kind == "seeker";
         let ready = gun.reload <= 0.0 && left > 0;
         let home = if seeker {
@@ -1363,8 +1489,11 @@ pub fn fire_heavy(
         let vel = Vec3::new(d.x, 0.15, d.y).normalize() * speed;
         let turn = if seeker { w.map_or(2.0, |w| w.at_or("turn", lvl, 2.0)) } else { hc.wire_turn };
         let life = cfg.gun.range_m / speed.max(1.0) * 1.8 + 1.0;
-        commands.spawn(HeavyRound { wire: !seeker, lay: None, pos: m, vel, g: 0.0, dmg: cfg.gun.damage, blast: cfg.gun.blast_m, bld_k: 1.0, from: m, to: aim.p, life, ground_k: 1.0, column: false, home, turn, shot: Some((DType::Heat, cfg.gun.pen_mm)) });
+        commands.spawn(HeavyRound { cloud: None, wire: !seeker, lay: None, pos: m, vel, g: 0.0, dmg: cfg.gun.damage, blast: cfg.gun.blast_m, bld_k: 1.0, from: m, to: aim.p, life, ground_k: 1.0, column: false, home, turn, shot: Some((DType::Heat, cfg.gun.pen_mm)) });
         h.missiles = Some(left - 1);
+        if let Some(r) = h.missile_racks.iter_mut().find(|(id, _)| *id == lo.weapon) {
+            r.1 = left - 1;
+        }
         h.wire_on = !seeker;
         gun.reload = cfg.gun.reload_s;
         gun.recoil = 0.3;
@@ -1378,13 +1507,25 @@ pub fn fire_heavy(
         }
         return;
     }
-    if kind == "mortar" || kind == "mines" {
+    // the gas clouds on the ground: who stands in them is pinned down and hurt (step H)
+    h.colpi = gun.ammo.iter().sum();
+    let now = h.t;
+    h.gas.retain(|c| now < c.until);
+    if !h.gas.is_empty()
+        && let (Some(b), Some(i)) = (battle.as_deref_mut(), inf.as_deref_mut())
+    {
+        for c in &h.gas {
+            b.gassed(&cfg.ai, i, c.at, c.r, hc.gas_sup * dt, hc.gas_dps * dt);
+        }
+    }
+    if kind == "mortar" || kind == "mines" || kind == "gas" {
         // step F: the mortar's very high arc on a point seen, on the move too; the mine layer's canister anywhere in
         // range, laying its field where it lands
         let w = cat.weapon(&lo.weapon);
         let min = w.map_or(0.0, |w| w.min_m);
         let range = cfg.gun.range_m;
-        let mines = kind == "mines";
+        let mines = kind == "mines" || kind == "gas";
+        let gas = kind == "gas";
         h.why = how_blocked(sight.aim.as_ref(), min, range, true, |p| mines || fog.as_deref().is_none_or(|f| f.seen_at(p.xz())));
         if !(h.held && gun.reload <= 0.0) {
             return;
@@ -1415,10 +1556,16 @@ pub fn fire_heavy(
         let (tx, tz) = (aim.p.x + ang.cos() * rr, aim.p.z + ang.sin() * rr);
         let to = Vec3::new(tx, map.height_at(tx, tz), tz);
         let d = (to - m).xz().length();
-        let (t, g) = if mines { hc.mines_arc(d) } else { hc.mortar_arc(d) };
-        let lay = mines.then(|| Lay { n: hc.mines_n as u32, r: w.map_or(6.0, |w| w.at_or("field_r_m", lvl, 6.0)), dmg: cfg.gun.damage, pen: cfg.gun.pen_mm });
+        let (t, g) = if gas {
+            hc.gas_arc(d, cfg.gun.shell_speed)
+        } else if mines {
+            hc.mines_arc(d)
+        } else {
+            hc.mortar_arc(d)
+        };
+        let lay = (mines && !gas).then(|| Lay { n: hc.mines_n as u32, r: w.map_or(6.0, |w| w.at_or("field_r_m", lvl, 6.0)), dmg: cfg.gun.damage, pen: cfg.gun.pen_mm });
         let dmg = cfg.gun.damage * cfg.shell.get(k).map_or(1.0, |d| d.damage_k);
-        commands.spawn(HeavyRound { wire: false, lay, pos: m, vel: lob(m, to, t, g), g, dmg, blast: cfg.gun.blast_m, bld_k: 1.0, from: m, to, life: t + ROUND_EXTRA_S, ground_k: 1.0, column: !mines, home: None, turn: 0.0, shot: None });
+        commands.spawn(HeavyRound { cloud: gas.then_some(h.gas_on), wire: false, lay, pos: m, vel: lob(m, to, t, g), g, dmg, blast: cfg.gun.blast_m, bld_k: 1.0, from: m, to, life: t + ROUND_EXTRA_S, ground_k: 1.0, column: !mines, home: None, turn: 0.0, shot: None });
         gun.reload = cfg.gun.reload_s;
         gun.recoil = if mines { 0.3 } else { 0.6 };
         gun.spread += cfg.gun.spread_fire * cfg.gun.spread_k;
@@ -1483,7 +1630,7 @@ pub fn fire_heavy(
             let d = Vec3::new(yaw.sin(), 0.0, yaw.cos());
             let hit: Vec<(u32, Vec3)> = hl.marks.iter().filter(|v| v.id < super::hittable::PROP_BASE && in_flame(tank.pos, yaw, reach, half, v.pos, v.rad)).map(|v| (v.id, Vec3::new(v.pos.x, v.y + 1.0, v.pos.y))).collect();
             for (id, at) in hit {
-                let own = OwnHit { damage: amt, pen: 0.0, dtype: DType::Fire };
+                let own = OwnHit { damage: amt, pen: 0.0, dtype: DType::Fire, stun_s: 0.0 };
                 hl.bursts.push(Burst { at, on: Some(id), vel: d * RAIL_SPEED, range: (at.xz() - tank.pos).length(), pierce: false, dmg: None, blast: None, horde: false, shot: None, shock: None, own: Some(own) });
             }
         }
@@ -1545,7 +1692,7 @@ pub fn fire_heavy(
                     match t {
                         Tgt::Body(id) => {
                             if let Some(hl) = hulls.as_deref_mut() {
-                                let own = OwnHit { damage: amt, pen: cfg.gun.pen_mm * k * att, dtype: DType::Heat };
+                                let own = OwnHit { damage: amt, pen: cfg.gun.pen_mm * k * att, dtype: DType::Heat, stun_s: 0.0 };
                                 hl.bursts.push(Burst { at: b, on: Some(id), vel: d * RAIL_SPEED, range: end, pierce: false, dmg: None, blast: None, horde: false, shot: None, shock: None, own: Some(own) });
                             }
                         }
@@ -1589,6 +1736,53 @@ pub fn fire_heavy(
         }
         return;
     }
+    if kind == "arc" {
+        // step H: a bolt to the foe nearest the mouse, jumping on from foe to foe; men burnt, vehicles stunned
+        if !(h.held && gun.reload <= 0.0) {
+            return;
+        }
+        let w = cat.weapon(&lo.weapon);
+        let n = w.map_or(3.0, |w| w.at_or("arc_n", lvl, 3.0)) as usize;
+        let jump = w.map_or(8.0, |w| w.at_or("arc_jump_m", lvl, 8.0));
+        let men = raiders(inf.as_deref());
+        let marks: Vec<Mark> = hulls.as_deref().map(|hl| hl.marks.iter().filter(|m| m.id < super::hittable::PROP_BASE).cloned().collect()).unwrap_or_default();
+        let mut pts: Vec<Vec3> = men.iter().map(|u| u.at).collect();
+        pts.extend(marks.iter().map(|m| Vec3::new(m.pos.x, m.y + m.aim, m.pos.y)));
+        let mouse = h.mouse.or(sight.aim.as_ref().map(|a| a.p)).map_or(tank.pos, |p| p.xz());
+        let chain = arc_chain(tank.pos, mouse, &pts, cfg.gun.range_m, hc.arc_pick_m, n, jump);
+        if chain.is_empty() {
+            if h.t - h.why_t > HOW_SAY_S {
+                h.why_t = h.t;
+                if let Some(b) = battle.as_deref_mut() {
+                    b.say("Equipaggio", &format!("Nessun nemico vicino al mirino entro {:.0} m.", cfg.gun.range_m));
+                }
+            }
+            return;
+        }
+        let off = cfg.gun.muzzle_ahead_m + barrel;
+        let m = Vec3::new(tank.pos.x + tank.turret_yaw.sin() * off, tank.vy + cfg.gun.muzzle_y_m, tank.pos.y + tank.turret_yaw.cos() * off);
+        let mut from = m;
+        for &i in &chain {
+            let at = pts[i];
+            bolt_look(&mut h, &cfg, &mut fx, from, at);
+            if i < men.len() {
+                if let (Some(b), Some(inf)) = (battle.as_deref_mut(), inf.as_deref_mut()) {
+                    b.blast(&cfg.ai, inf, at, MAN_HIT_R, cfg.gun.damage, tank.pos);
+                }
+            } else if let Some(hl) = hulls.as_deref_mut() {
+                let own = OwnHit { damage: 0.0, pen: 0.0, dtype: DType::He, stun_s: hc.arc_stun_s };
+                hl.bursts.push(Burst { at, on: Some(marks[i - men.len()].id), vel: (at - from).normalize_or(Vec3::Z), range: (at - from).length(), pierce: false, dmg: None, blast: None, horde: false, shot: None, shock: None, own: Some(own) });
+            }
+            from = at;
+        }
+        hear(SfxKind::Cannon, tank.pos);
+        if let Some(b) = battle.as_deref_mut() {
+            b.hear(NoiseKind::Gun, tank.pos);
+        }
+        gun.reload = cfg.gun.reload_s;
+        gun.recoil = 0.2;
+        return;
+    }
     if kind != "rail" {
         return;
     }
@@ -1615,8 +1809,11 @@ pub fn fire_heavy(
             let to = Vec3::new(aim.p.x + ang.cos() * rr, aim.p.y + AIM_UP_M, aim.p.z + ang.sin() * rr);
             let d = (to - m).normalize_or(Vec3::Z);
             let range = cfg.gun.range_m * (0.5 + 0.5 * c);
-            let power = hc.rail_pierce * if lvl >= 2 { hc.rail_l2 } else { 1.0 } * c;
-            let (dmg, pen) = (cfg.gun.damage * c, cfg.gun.pen_mm);
+            // the sheet (production/piano-armi.md H): 150 → 900 and 80 → 300 mm over the charge; the long rails gone
+            let power = hc.rail_pierce * c;
+            let base = cat.weapon(&lo.weapon).map_or(cfg.gun.damage, |w| w.damage).max(1.0);
+            let dmg = cfg.gun.damage * rail_at(c, hc.rail_dmg_from / base, 1.0);
+            let pen = rail_at(c, hc.rail_pen_from, cfg.gun.pen_mm);
             let men = raiders(inf.as_deref());
             let marks: Vec<Mark> = hulls.as_deref().map(|hl| hl.marks.clone()).unwrap_or_default();
             let tr = {
@@ -1637,16 +1834,16 @@ pub fn fire_heavy(
             }
             // Every body on the line takes the full hit through any plate.
             if let Some(hl) = hulls.as_deref_mut() {
-                for &(id, at) in &tr.bodies {
-                    let own = OwnHit { damage: dmg, pen, dtype: DType::Ap };
+                for &(id, at, n) in &tr.bodies {
+                    let own = OwnHit { damage: rail_after(dmg, n, hc.rail_keep), pen: rail_after(pen, n, hc.rail_keep), dtype: DType::Ap, stun_s: 0.0 };
                     hl.bursts.push(Burst { at, on: Some(id), vel: d * RAIL_SPEED, range: (at - m).length(), pierce: true, dmg: None, blast: None, horde: false, shot: None, shock: None, own: Some(own) });
                 }
             }
             if let (Some(b), Some(i)) = (battle.as_deref_mut(), inf.as_deref_mut()) {
-                for &(s, n) in &tr.men {
+                for &(s, n, x) in &tr.men {
                     let Some(man) = i.squads.get(s).and_then(|q| q.soldiers.get(n)) else { continue };
                     let at = Vec3::new(man.pos.x, man.y + MAN_CHEST_M, man.pos.y);
-                    b.blast(&cfg.ai, i, at, MAN_HIT_R, dmg, tank.pos);
+                    b.blast(&cfg.ai, i, at, MAN_HIT_R, rail_after(dmg, x, hc.rail_keep), tank.pos);
                 }
                 // The flash: the raiders round the tank know where it is (js revealTank).
                 b.hear(NoiseKind::Gun, tank.pos);
@@ -1672,7 +1869,7 @@ pub fn fly_heavy(
     (mut battle, mut inf, mut hulls, _): Foes,
     mut gone: Local<Vec<(IVec3, u8)>>,
     (tanks, mut mines): (Query<&Tank>, Option<ResMut<super::minefield::Mines>>),
-    (mut heavy, hcfg, controls): (ResMut<Heavy>, Option<Res<HeavyCfg>>, Res<PlayerControls>),
+    (mut heavy, hcfg, controls, mut actives): (ResMut<Heavy>, Option<Res<HeavyCfg>>, Res<PlayerControls>, Option<ResMut<super::active::Actives>>),
     mut q: Query<(Entity, &mut HeavyRound)>,
 ) {
     let dt = time.delta_secs();
@@ -1761,6 +1958,24 @@ pub fn fly_heavy(
             continue;
         };
         commands.entity(e).despawn();
+        // the gas cannon's shell opens its cloud where it lands (step H): smoke into the systems' clouds, gas ours
+        if let Some(is_gas) = r.cloud {
+            if let Some(c) = hcfg.as_deref() {
+                let at2 = at.xz();
+                if is_gas {
+                    let until = heavy.t + c.gas_s;
+                    heavy.gas.push(GasCloud { at: at2, r: c.gas_r, until });
+                } else if let Some(a) = actives.as_deref_mut() {
+                    let until = a.t + c.gas_s;
+                    a.clouds.push(super::active::Cloud { at: at2, r: c.gas_r, until });
+                }
+                cloud_look(&mut heavy, &mut fx, at, c.gas_r, c.gas_s, is_gas);
+            }
+            if let Some(b) = battle.as_deref_mut() {
+                b.say("Equipaggio", if is_gas { "Nube di gas a terra." } else { "Cortina di fumo a terra." });
+            }
+            continue;
+        }
         // a mine layer's canister lays its field where it lands: our mines, marked on the ground (step F)
         if let Some(l) = r.lay {
             let turn = (at.x * 12.9898 + at.z * 78.233).sin() * std::f32::consts::PI;
@@ -1881,6 +2096,37 @@ fn flame_look(h: &mut Heavy, cfg: &GameConfig, fx: &mut Fx, m: Vec3, end: Vec3, 
     }
 }
 
+/// A gas cannon's cloud where it lands (production/piano-armi.md H): billows of smoke, grey, or yellow-green for gas,
+/// rising slowly over its life, as the systems' smoke curtain.
+fn cloud_look(h: &mut Heavy, fx: &mut Fx, at: Vec3, r: f32, life: f32, gas: bool) {
+    let k = (22.0 * (r / 4.5).powf(1.4)).round() as usize;
+    let col = if gas { GAS_COL } else { SMOKE_COL };
+    for _ in 0..k {
+        let (an, q, hh) = (h.roll() * std::f32::consts::TAU, h.roll().sqrt() * r * 0.9, h.roll() * r * 0.35);
+        let p = Vec3::new(at.x + an.cos() * q, at.y + 0.6 + hh, at.z + an.sin() * q);
+        let t = -h.roll() * life * 0.4;
+        fx.puffs.push(super::fx::Puff { kind: super::fx::Kind::Smoke, at: p, t, life: life * 0.6, s: 1.9 + r * 0.17, rise: 0.4 + r * 0.08, col, heat: 0.0, v: Vec2::ZERO });
+    }
+}
+
+/// The electric arc's bolt from `a` to `b` (production/piano-armi.md H): a bright thin core and jagged white-blue
+/// arms along it, a flash where it strikes.
+fn bolt_look(h: &mut Heavy, cfg: &GameConfig, fx: &mut Fx, a: Vec3, b: Vec3) {
+    let n = (((b - a).length() / BOLT_EVERY_M).ceil() as usize).clamp(2, 40);
+    for strand in 0..2 {
+        let mut p = a;
+        for i in 1..=n {
+            let f = i as f32 / n as f32;
+            let jag = if i == n { Vec3::ZERO } else { Vec3::new(h.roll() - 0.5, h.roll() - 0.5, h.roll() - 0.5) * BOLT_JAG_M * if strand == 0 { 1.0 } else { 1.6 } };
+            let q = a.lerp(b, f) + jag;
+            let col = if strand == 0 { BOLT_COL } else { ARC_COL };
+            h.beams.push(Beam { a: p, b: q, col, t: 0.0, life: BOLT_LIFE * if strand == 0 { 1.0 } else { 0.6 }, rod: None });
+            p = q;
+        }
+    }
+    fx.flash(&cfg.fx, b, BOLT_FLASH.0, BOLT_FLASH.1, RAIL_FLASH_COL);
+}
+
 /// The railgun's look (js `fireRail`, iteration 110): an electric blue rod fading over a second, arcs crackling
 /// along it, a flash at each end.
 fn rail_look(h: &mut Heavy, cfg: &GameConfig, fx: &mut Fx, m: Vec3, b: Vec3) {
@@ -1960,7 +2206,7 @@ mod tests {
         assert_eq!(c.rail_charge_s(0, true), c.rail_charge);
         assert!((c.rail_charge_s(0, false) - c.rail_charge * c.rail_charge_move).abs() < 1e-4);
         assert!((c.rail_charge_s(1, true) - c.rail_charge * c.rail_l1).abs() < 1e-4);
-        assert!((c.rail_charge_s(3, false) - c.rail_charge * c.rail_l1).abs() < 1e-4, "level 3 charges on the move as standing");
+        assert!((c.rail_charge_s(3, false) - c.rail_charge * c.rail_l1 * c.rail_charge_move).abs() < 1e-4, "the sheet: level 3 is its reload");
     }
 
     #[test]
@@ -1971,8 +2217,8 @@ mod tests {
         // a short tap: below the least charge, nothing goes
         assert_eq!(step(&mut h, true), RailStep::Wait);
         assert_eq!(step(&mut h, false), RailStep::Wait);
-        // held to full, then released: it fires a whole charge
-        for _ in 0..20 {
+        // held to full (the sheet's 3 s), then released: it fires a whole charge
+        for _ in 0..(c.rail_charge / 0.1).ceil() as usize + 1 {
             assert_eq!(step(&mut h, true), RailStep::Wait);
         }
         assert_eq!(h.charge, 1.0);
@@ -1997,7 +2243,8 @@ mod tests {
         let man = ManAt { squad: 1, man: 2, at: Vec3::new(25.0, 0.9, 0.0) };
         let t = rail_trace(Vec3::new(0.0, 1.0, 0.0), Vec3::X, 60.0, 7.0, 2.0, wall, &[veh], &[man]);
         assert_eq!(t.bodies.len(), 1, "the vehicle once");
-        assert_eq!(t.men, vec![(1, 2)]);
+        assert_eq!(t.bodies[0].2, 1, "behind the wall");
+        assert_eq!(t.men, vec![(1, 2, 2)], "behind the wall and the vehicle");
         assert_eq!(t.bores.len(), 2, "a tunnel every 0.9 m through 2 m of wall, sampled every 0.5 m: {:?}", t.bores);
         assert!((t.end - 40.5).abs() < 0.01, "it leaves the map: {}", t.end);
         // a weak charge stops in the wall and strikes nothing past it
@@ -2038,12 +2285,20 @@ mod tests {
         let c = hc();
         let mut h = Heavy::default();
         let a = Tgt::Man(1, 0);
+        // the burn's rule (js laserBeam): growing to its top; the sheet's laser keeps it at 1 (laser_build 0)
+        let (build, max) = (1.6, 3.0);
         let mut k = 0.0;
         for _ in 0..30 {
             h.t += 0.05;
-            k = h.burn_k(a, c.laser_build, c.laser_build_max, 0.05);
+            k = h.burn_k(a, build, max, 0.05);
         }
-        assert!(k > 2.0 && k <= c.laser_build_max, "grows to its top: {k}");
+        assert!(k > 2.0 && k <= max, "grows to its top: {k}");
+        let mut flat = Heavy::default();
+        for _ in 0..30 {
+            flat.t += 0.05;
+            k = flat.burn_k(a, c.laser_build, c.laser_build_max, 0.05);
+        }
+        assert_eq!(k, 1.0, "the sheet: 150 a second, no build-up");
         h.t += 0.05;
         assert_eq!(h.burn_k(Tgt::Body(4), c.laser_build, c.laser_build_max, 0.05), 1.0, "a new target starts at 1");
         h.t += 1.0;
@@ -2288,5 +2543,62 @@ mod tests {
         let a = c.weapon("atgm").expect("atgm");
         assert_eq!(a.kind, "wire");
         assert!(a.pen_mm >= 220.0, "it pierces any armour, the Boss's front included");
+    }
+
+    #[test]
+    fn the_rail_grows_from_150_to_900_over_its_charge_and_loses_a_fifth_past_each_obstacle() {
+        let c = hc();
+        assert_eq!(c.rail_charge, 3.0, "the sheet: 0 to 3 s");
+        assert_eq!(rail_at(0.0, c.rail_dmg_from, 900.0), 150.0);
+        assert_eq!(rail_at(1.0, c.rail_dmg_from, 900.0), 900.0);
+        assert_eq!(rail_at(0.5, c.rail_pen_from, 300.0), 190.0);
+        assert!((rail_after(900.0, 2, c.rail_keep) - 576.0).abs() < 1e-3, "two obstacles: 900 x 0.8 x 0.8");
+    }
+
+    #[test]
+    fn the_arc_strikes_the_foe_nearest_the_mouse_then_jumps_from_foe_to_foe_within_its_reach() {
+        // Arrange: four foes in a row 6 m apart from x 10, one far off at x 60
+        let pts: Vec<Vec3> = [10.0, 16.0, 22.0, 28.0, 60.0].iter().map(|&x| Vec3::new(x, 1.0, 0.0)).collect();
+        let (from, range, pick) = (Vec2::ZERO, 30.0, 6.0);
+        // Act / Assert: the mouse on the first; 3 targets within 8 m jumps, each from the last
+        assert_eq!(arc_chain(from, Vec2::new(9.0, 1.0), &pts, range, pick, 3, 8.0), vec![0, 1, 2]);
+        // from the second the bolt jumps to a neighbour, then cannot cross back 12 m
+        assert_eq!(arc_chain(from, Vec2::new(17.0, 1.0), &pts, range, pick, 3, 8.0), vec![1, 0]);
+        // 7 targets within 8 m: the row only, never the far one
+        assert_eq!(arc_chain(from, Vec2::new(10.0, 0.0), &pts, range, pick, 7, 8.0), vec![0, 1, 2, 3]);
+        // jumps of 5 m cannot cross the 6 m gaps
+        assert_eq!(arc_chain(from, Vec2::new(10.0, 0.0), &pts, range, pick, 7, 5.0), vec![0]);
+        // nobody near the mouse, or the foe past the range: nothing
+        assert!(arc_chain(from, Vec2::new(40.0, 0.0), &pts, range, pick, 3, 8.0).is_empty());
+        assert!(arc_chain(from, Vec2::new(60.0, 0.0), &pts, range, pick, 3, 8.0).is_empty());
+    }
+
+    #[test]
+    fn the_arc_reaches_3_5_7_foes_within_8_16_24_m_by_level() {
+        let content = crate::content::data::load("data".as_ref()).unwrap().0;
+        let c = crate::systems::loadout::Catalog::from_content(&content, "light", "c75").unwrap();
+        let w = c.weapon("arc").expect("the electric arc");
+        let at = |f: &str| (0..4).map(|l| w.at(f, l).unwrap()).collect::<Vec<_>>();
+        assert_eq!(at("arc_n"), [3.0, 3.0, 5.0, 7.0]);
+        assert_eq!(at("arc_jump_m"), [8.0, 8.0, 16.0, 24.0]);
+        assert_eq!((w.damage, w.reload_s, w.range_m), (120.0, 5.0, 30.0));
+        assert_eq!(hc().arc_stun_s, 3.0);
+    }
+
+    #[test]
+    fn the_gas_cannon_lobs_its_shell_and_opens_an_8_m_cloud_for_20_s() {
+        let c = hc();
+        assert_eq!((c.gas_r, c.gas_s, c.gas_sup, c.gas_dps), (8.0, 20.0, 20.0, 5.0), "the sheet");
+        // its shell at 37.5 m/s (the sheet's 150 at a quarter) over 30 m
+        let (t, g) = c.gas_arc(30.0, 37.5);
+        assert!((t - 0.8).abs() < 1e-4 && g == c.gas_g);
+        let (m, to) = (Vec3::new(0.0, 2.0, 0.0), Vec3::new(30.0, 0.0, 0.0));
+        let mut v = lob(m, to, t, g);
+        let (mut p, dt) = (m, 0.001);
+        for _ in 0..(t / dt).round() as usize {
+            v.y -= g * dt;
+            p += v * dt;
+        }
+        assert!(p.distance(to) < 0.1, "{p}");
     }
 }

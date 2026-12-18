@@ -620,6 +620,8 @@ pub struct Comps {
     pub gun_t: f32,
     /// See `tracks_t`.
     pub burn_t: f32,
+    /// Fight seconds until an electric arc's stun wears off: it neither moves nor fires till then (production/piano-armi.md H).
+    pub stun_t: f32,
     /// The last component hit and when, for the label over it.
     pub hit: Option<(Comp, f32)>,
 }
@@ -656,7 +658,7 @@ impl Comps {
     /// The speed share its components leave (`cmpSpeedK`): none with a track off, none with the engine wrecked, the
     /// engine's share when damaged, less with the driver hurt.
     pub fn speed_k(&self, r: &ArmRules, now: f32) -> f32 {
-        if self.tracks > 0 && now < self.tracks_t {
+        if now < self.stun_t || (self.tracks > 0 && now < self.tracks_t) {
             return 0.0;
         }
         let eng = match self.engine {
@@ -669,7 +671,7 @@ impl Comps {
 
     /// True while its gun cannot fire (`gunDown`).
     pub fn gun_down(&self, now: f32) -> bool {
-        self.gun >= 2 || (self.gun == 1 && now < self.gun_t)
+        now < self.stun_t || self.gun >= 2 || (self.gun == 1 && now < self.gun_t)
     }
 
     /// True while it burns.

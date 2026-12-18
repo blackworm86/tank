@@ -1919,6 +1919,35 @@ impl Battle {
         }
     }
 
+    /// The raiders in the gas cannon's cloud at `at`, `r_m` wide, this step (production/piano-armi.md H): `sup` of
+    /// suppression and `damage` hit points each, whatever their cover.
+    pub fn gassed(&mut self, ai: &AiCfg, inf: &mut Infantry, at: Vec2, r_m: f32, sup: f32, damage: f32) {
+        for s in 0..inf.squads.len() {
+            if inf.squads[s].side != Side::Raider {
+                continue;
+            }
+            let mut any = false;
+            for i in 0..inf.squads[s].soldiers.len() {
+                let m = &mut inf.squads[s].soldiers[i];
+                if !m.alive() || m.pos.distance(at) > r_m {
+                    continue;
+                }
+                m.sup = (m.sup + sup).min(100.0);
+                m.sup_quiet = 0.0;
+                m.hp -= damage;
+                any = true;
+                if !m.alive() {
+                    m.path.clear();
+                    self.kills += 1;
+                    self.fallen(ai, inf, s, i);
+                }
+            }
+            if any && let Some(b) = self.band_of(s) {
+                self.bands[b].hit_t = self.t;
+            }
+        }
+    }
+
     /// The raiders' minds, each man every `think_s`.
     fn think(&mut self, r: &Rules, inf: &mut Infantry, tank: &Tank, tank_alive: bool, dt: f32) {
         let e = r.enemy;

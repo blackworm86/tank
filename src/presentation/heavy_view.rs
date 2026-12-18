@@ -130,6 +130,10 @@ pub fn salvo_input(
     actives: Option<Res<crate::systems::active::Actives>>,
 ) {
     let shift = keys.any_pressed([KeyCode::ShiftLeft, KeyCode::ShiftRight]);
+    // the gas cannon: Tab switches gas and smoke (production/piano-armi.md H)
+    if heavy.kind == Some("gas") && !vt.is_paused() && keys.just_pressed(KeyCode::Tab) {
+        heavy.gas_on = !heavy.gas_on;
+    }
     // an armed active system takes Shift (active_input)
     if heavy.kind != Some("salvo") || vt.is_paused() || actives.is_some_and(|a| a.armed.is_some()) {
         heavy.shift = heavy.auto_shift;

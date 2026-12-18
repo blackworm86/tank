@@ -120,6 +120,12 @@ pub fn rod(cfg: &FxCfg, s: &Streak) -> Option<(Vec3, Vec3, f32, f32)> {
     Some((s.from + d * h - u * len * 0.5, u, len, fade))
 }
 
+/// The gun's flash at the muzzle by its calibre (production/piano-armi.md I): the 75 mm's [`GUN_MUZZLE`], smaller for
+/// the 25 mm, bigger for the 120 mm.
+pub fn muzzle_size(calibre_mm: f32) -> f32 {
+    if calibre_mm <= 0.0 { GUN_MUZZLE } else { (GUN_MUZZLE * (calibre_mm / 75.0).powf(0.7)).clamp(0.55, 1.8) }
+}
+
 /// Each fixed step, right after the fight: the rounds fired this step become streaks, the coax and the gun flash.
 pub fn catch_rounds(
     cfg: Res<GameConfig>,
@@ -133,7 +139,7 @@ pub fn catch_rounds(
     let tank = tanks.iter().next();
     if let Some((t, gun)) = tank {
         if streaks.shots.is_some_and(|n| gun.shots > n) {
-            fx.muzzle(&cfg.fx, muzzle(&cfg.gun, t), GUN_MUZZLE);
+            fx.muzzle(&cfg.fx, muzzle(&cfg.gun, t), muzzle_size(cfg.gun.calibre_mm));
         }
         streaks.shots = Some(gun.shots);
     }
@@ -382,5 +388,12 @@ water = 1.0",
         let c = cfg();
         let (_, _, len, _) = rod(&c, &Streak { from: Vec3::ZERO, to: Vec3::X * 3.0, col: [1.0; 3], t: 0.2 }).expect("drawn");
         assert!((len - 1.4).abs() < 1e-3, "0.22 x 3 m is under the 1.4 m floor: {len}");
+    }
+
+    #[test]
+    fn the_muzzle_flash_grows_with_the_calibre() {
+        assert_eq!(muzzle_size(75.0), GUN_MUZZLE);
+        assert!(muzzle_size(25.0) < muzzle_size(75.0) && muzzle_size(120.0) > muzzle_size(105.0));
+        assert_eq!(muzzle_size(0.0), GUN_MUZZLE, "a weapon with no calibre: the 75 mm's");
     }
 }

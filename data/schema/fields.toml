@@ -8036,10 +8036,10 @@ desc = "price in scrap"
 
 ["weapon.damage"]
 type = "float"
-min = 1
+min = 0
 max = 5000
 step = 1
-desc = "damage a hit (a flamer or a laser: a second)"
+desc = "damage a hit (a flamer or a laser: a second; the gas cannon: none, its cloud works)"
 
 ["weapon.damage_type"]
 type = "string"
@@ -10229,3 +10229,75 @@ type = "float"
 min = 0
 max = 1
 desc = "the share of their speed the missiles climb or dive at"
+
+["rules.tank_weapons.rail_dmg_from"]
+type = "float"
+min = 0
+max = 5000
+desc = "the railgun's damage at no charge"
+
+["rules.tank_weapons.rail_pen_from"]
+type = "float"
+min = 0
+max = 600
+desc = "the railgun's penetration at no charge, mm"
+
+["rules.tank_weapons.rail_keep"]
+type = "float"
+min = 0
+max = 1
+desc = "the share a railgun hit keeps past each obstacle crossed"
+
+["weapon.reload_s_lv"]
+type = "list"
+desc = "the reload at each level 0-3, in place of the reload formula (the railgun)"
+
+["weapon.arc_n_lv"]
+type = "list"
+desc = "foes the electric arc jumps to at each level 0-3"
+
+["weapon.arc_jump_m_lv"]
+type = "list"
+desc = "how far each jump of the electric arc reaches at each level 0-3, metres"
+
+["rules.tank_weapons.arc_pick_m"]
+type = "float"
+min = 0
+max = 50
+desc = "the electric arc's first foe stands within this of the mouse, metres"
+
+["rules.tank_weapons.arc_stun_s"]
+type = "float"
+min = 0
+max = 30
+desc = "seconds a vehicle struck by the electric arc stands stunned"
+
+["rules.tank_weapons.gas_g"]
+type = "float"
+min = 0
+max = 50
+desc = "the gas cannon's shell's gravity"
+
+["rules.tank_weapons.gas_r"]
+type = "float"
+min = 0
+max = 40
+desc = "the gas cannon's cloud radius, metres"
+
+["rules.tank_weapons.gas_s"]
+type = "float"
+min = 0
+max = 120
+desc = "the gas cannon's cloud life, seconds"
+
+["rules.tank_weapons.gas_sup"]
+type = "float"
+min = 0
+max = 100
+desc = "suppression a second in the gas"
+
+["rules.tank_weapons.gas_dps"]
+type = "float"
+min = 0
+max = 100
+desc = "damage a second in the gas"

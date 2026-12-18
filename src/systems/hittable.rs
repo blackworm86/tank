@@ -175,6 +175,9 @@ pub struct OwnHit {
     pub pen: f32,
     /// The type of the hit.
     pub dtype: DType,
+    /// Seconds a vehicle it strikes stands stunned, its engine and gun dead (the electric arc, production/piano-armi.md
+    /// H); 0 for the others. A stunning hit with no damage leaves the plates alone.
+    pub stun_s: f32,
 }
 
 /// A rifle or coax round of the player's side that hit body `id`.
@@ -362,6 +365,12 @@ pub fn hit_body(cx: &HitCtx, h: &mut Hittable, body: &Body, hit: &HitIn, now: f3
             if on != Some(h.id) {
                 return None;
             }
+            if o.stun_s > 0.0 {
+                h.comps.stun_t = h.comps.stun_t.max(now + o.stun_s);
+                if o.damage <= 0.0 {
+                    return None;
+                }
+            }
             (at, vel, o.dtype, o.pen, 75.0, o.damage, Some(at.xz() - vel.xz().normalize_or_zero() * range.max(1.0)))
         }
         HitIn::Burst(b) if b.on == Some(h.id) => {
@@ -529,7 +538,7 @@ mod tests {
         let cx = HitCtx { r: &r, gun: &cfg.gun, combat: &cfg.combat };
         let plates = Plates::of(&c, "r_tank", true);
         let body = Body { at: Vec3::ZERO, heading: 0.0, turret_yaw: 0.0, rad: 2.0, plates: &plates };
-        let own = OwnHit { damage: 270.0, pen: 320.0, dtype: DType::Ap };
+        let own = OwnHit { damage: 270.0, pen: 320.0, dtype: DType::Ap, stun_s: 0.0 };
         let hit = HitIn::Burst(Burst { at: Vec3::new(0.0, 1.0, -1.5), on: Some(3), vel: Vec3::Z * 600.0, range: 20.0, pierce: true, dmg: None, blast: None, horde: false, shot: None, shock: None, own: Some(own) });
         let mut roll = || 0.5;
         let mut a = Hittable::new(3, "x", false, 500.0, 2.0, 2.8);

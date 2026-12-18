@@ -315,6 +315,9 @@ pub struct LoadoutLink {
     /// The share of the radio's reach the commander's wound left in the numbers last written (js armour.js
     /// `applyTankCmp`: `s.radio *= 0.5 + 0.5 * crewK(commander)`).
     pub radio_k: Option<f32>,
+    /// The racks' size under the last weapon that fires Colpi: a weapon without (railgun, laser, arc, flamer, salvo,
+    /// missiles) leaves the racks as they were, and the next one with Colpi takes them from this size.
+    pub rack_max: Option<u32>,
 }
 
 /// The interface's plugin.
@@ -426,7 +429,7 @@ pub fn setup_loadout(
                 // the hull's own weapon (run.js: `weapon: HULLS[hull].weapon`, `weaponsOwned: [it]`)
                 let weapon = content.entry("hull", &hull).and_then(|e| e.text("weapon")).unwrap_or(&c.base_weapon).to_string();
                 commands.insert_resource(Loadout::factory(&c, &weapon));
-                commands.insert_resource(LoadoutLink { base: Base::from_config(&cfg), applied: None, radio_k: None });
+                commands.insert_resource(LoadoutLink { base: Base::from_config(&cfg), applied: None, radio_k: None, rack_max: None });
             }
             commands.insert_resource(c);
         }
@@ -486,13 +489,19 @@ pub fn apply_loadout(
     let only: Vec<&str> = cfg.shell.iter().filter(|d| d.only).map(|d| d.id.as_str()).collect();
     let allowed = cat.weapon(&lo.weapon).map(|w| w.rounds.clone()).unwrap_or_default();
     for mut g in &mut guns {
-        if lo.weapon != old_weapon {
-            loadout::scale_ammo(&mut g.ammo, old_ammo, st.live.ammo);
+        if st.live.ammo == 0 {
+            // no Colpi of its own: the racks wait, untouched, for the next weapon that fires them
+        } else if lo.weapon != old_weapon {
+            let from = if old_ammo > 0 { old_ammo } else { link.rack_max.unwrap_or(link.base.ammo) };
+            loadout::scale_ammo(&mut g.ammo, from, st.live.ammo);
         } else {
             loadout::trim_ammo(&mut g.ammo, st.live.ammo);
         }
         let g = &mut *g;
         loadout::fit_rounds(&mut g.ammo, &mut g.loaded, &ids, &only, &allowed);
+    }
+    if st.live.ammo > 0 {
+        link.rack_max = Some(st.live.ammo);
     }
     link.applied = Some((st.live, lo.clone()));
 }
@@ -1156,7 +1165,7 @@ mod tests {
         let cfg = GameConfig::load(Path::new("config/game.toml")).unwrap();
         let cat = Catalog::from_content(&content, "light", "c75").unwrap();
         let mut app = App::new();
-        app.insert_resource(LoadoutLink { base: Base::from_config(&cfg), applied: None, radio_k: None })
+        app.insert_resource(LoadoutLink { base: Base::from_config(&cfg), applied: None, radio_k: None, rack_max: None })
             .insert_resource(cfg)
             .insert_resource(cat)
             .insert_resource(Loadout::default())

@@ -45,9 +45,11 @@ cannone 75 mm.
 | **Caricatore a tamburo** (drum) | 440 | 200 → 228,8 | 6 colpi a 0,5 s, poi 15 → 12,3 | 55 | 100 | 30 | 1,05 / ×1,0 | 0,9 | — |
 | **Cannone 120 mm liscio** (c120) | 540 | 380 → 434,7 | 6,0 → 4,92 | 58 | 160 | 18 | 0,9 / ×1,4 | 1,1 | — |
 | **Cannone ad alta velocità** (hv) | 560 | 220 → 251,7 | 4,0 → 3,28 | 62 | 140 | 24 | 0,6 / ×1,0 | 0,8 | — |
-| **Lanciafiamme** (flamer) | 200 | 250 → 286 al secondo | continuo | **30 / 35 / 40 / 45** | — | illimitati (7 s di carburante) | — | 0,3 | +5 m di gittata a ogni livello |
-| **Railgun** | 650 | 900 → 1029,6 | 4,50 → 3,69 | 68 | 320 | illimitati | 0,3 / ×1,0 | 1,2 | L1: carica in 1,125 s invece di 1,5 · L2: buca 9,8 m di solido invece di 7 · L3: la carica non rallenta in movimento |
-| **Laser** | 520 | 86,7 → 99,2 al secondo (fino a ×3 sullo stesso bersaglio) | continuo | 45 | 45 (× la crescita) | illimitati | — | 0,6 | L1: si surriscalda in 5,6 s invece di 4 · L2: cresce ×1,6 più in fretta e passa il fumo al 48% invece del 30% · L3: due raggi a 0,7 m, ciascuno al 60% (in tutto 120%) |
+| **Lanciafiamme** (flamer) | 200 | 200 → 228,8 al secondo | continuo | **30 / 35 / 40 / 45** | — | illimitati (10 s di carburante) | — | 0,3 | +5 m di gittata a ogni livello |
+| **Railgun** | 650 | da 150 a 900 con la carica (→ 1029,6 al livello 3) | **4 / 4 / 3,2 / 2,5** | 68 | da 80 a 300 con la carica | illimitati | 0,3 / ×1,0 | 1,2 | L1: carica in 2,25 s invece di 3 · L2 e L3: la ricarica del foglio |
+| **Laser** | 520 | 150 → 171,6 al secondo | continuo | 45 | 10 | illimitati | — | 0,6 | L1: si surriscalda in 11,2 s invece di 8 · L2: passa il fumo al 48% invece del 30% · L3: due raggi a 0,7 m, ciascuno al 60% (in tutto 120%) |
+| **Arco elettrico** (arc) | 480 | 120 → 137,3 a uomo; ai mezzi nessun danno, spenti 3 s | 5 → 4,1 | 30 | — | illimitati | — | 0,6 | 3 bersagli entro 8 m ai livelli 0-1, 5 entro 16 m al 2, 7 entro 24 m al 3 |
+| **Cannone a gas** (gas) | 320 | nessuno: la nube (5 al secondo nel gas) | 5 → 4,1 | 52,2 | — | 20 Colpi della rastrelliera | come la dispersione del carro | 0,5 | — |
 | **Obice** (howitzer) | 500 | 500 → 572 | 10 → 6,56 (con il caricatore del livello 1) | 67 (22) | 60 | 12 Colpi della rastrelliera | errore 4 m | 1,4 | L1: ricarica ×0,8 · L2: gittata minima 13,2 m invece di 22 · L3: spara anche dove nessuno vede |
 | **Mortaio da torretta** (mortar) | 300 | 250 → 286 | 4,0 → 3,28 | 58,5 (30) | 30 | 24 Colpi della rastrelliera | come la dispersione del carro | 0,5 | — |
 | **Lancia-mine** (minelayer) | 340 | 300 → 343 a mina | 12 → 9,84 | 48,8 (8) | 80 (da sotto) | 10 Colpi, 5 mine a Colpo | come la dispersione del carro | 0,6 | campo di 6 m ai livelli 0-1, 9 m al 2, 12 m al 3 |
@@ -93,21 +95,30 @@ cannone 75 mm.
   - Dove cade, il napalm si spande per 1,5 m. Se insisti sullo stesso punto, le chiazze bruciano 2 s in più a ogni
     getto, fino a 20 s, e diventano fino a 4 volte più grandi di un fuoco normale. Incendia legno, fieno e voxel
     infiammabili.
-  - Il serbatoio dura 7 s di getto. Il carburante torna a 0,7 s al secondo, dopo 0,8 s di pausa. Se lo svuoti,
-    riparte solo quando ne ha recuperato un quarto.
+  - Fa 200 danni al secondo a chi sta nel getto.
+  - Il serbatoio dura 10 s di getto. Il carburante torna a 1 s al secondo (pieno in 10 s), dopo 0,8 s di pausa. Se
+    lo svuoti, riparte solo quando ne ha recuperato un quarto.
 - **Railgun.**
-  - Si tiene premuto per caricare: 1,5 s da fermo, 2,3 volte di più in movimento. Si rilascia per sparare; il colpo
-    parte se la carica è almeno al 25%.
+  - Si tiene premuto per caricare: 3 s da fermo (2,25 dal livello 1), 2,3 volte di più in movimento. Si rilascia per
+    sparare.
+  - Il danno cresce con la carica da 150 a 900, la penetrazione da 80 a 300 mm.
   - Una carica piena si tiene al massimo 2,5 s, poi i condensatori si surriscaldano e la carica si perde.
-  - Il colpo fa 900 danni a ogni unità sulla linea e buca 7 m di solido. Ogni veicolo attraversato consuma 2 m di
-    quei 7.
+  - Il colpo colpisce ogni unità sulla linea e buca fino a 7 m di solido; ogni veicolo attraversato consuma 2 m di
+    quei 7. Dopo ogni muro o mezzo attraversato il colpo perde il 20%.
+  - Ricarica 4 s, 3,2 s al livello 2, 2,5 s al livello 3.
   - Il lampo allerta i predoni entro 70 m.
 - **Laser.**
-  - È un raggio continuo da 87 danni al secondo al primo contatto. Sullo stesso bersaglio il danno cresce fino a 3
-    volte.
+  - È un raggio continuo da 150 danni al secondo; perfora solo 10 mm, quindi contro i mezzi corazzati vale poco.
   - Taglia muri, alberi e teli: 0,3 s per ogni cella. Accende fuochi dove tocca.
   - Il fumo e il fuoco lo attenuano al 30%.
-  - Si surriscalda in 4 s di uso continuo e si sblocca quando è sceso al 35%.
+  - Si surriscalda in 8 s di uso continuo e resta bloccato 10 s, finché non è freddo.
+- **Arco elettrico.** Un fulmine parte verso il nemico più vicino al mirino, entro 30 m dal carro e 6 m dal mirino, e
+  salta da lì al nemico più vicino: 3 bersagli entro 8 m a salto (5 entro 16 m al livello 2, 7 entro 24 m al 3). Agli
+  uomini fa 120 danni; i mezzi non si rompono ma restano spenti 3 s, fermi e senza sparare. Ricarica 5 s, nessun
+  colpo da comprare.
+- **Cannone a gas.** Spara una granata a 37,5 m/s che dove cade apre una nube di 8 m per 20 s. Tab sceglie il
+  carico: fumo, che blocca la vista come la cortina di fumo, o gas, che a ogni predone dentro dà 20 di soppressione e
+  5 danni al secondo, anche al riparo. I nostri non ne soffrono. Consuma i Colpi della rastrelliera (20).
 - **Obice.**
   - Tiro indiretto: il proiettile vola 4 s e cade entro 4 m dal punto scelto, dall'alto (la corazza del tetto).
   - Spara solo da fermo e solo su un punto che il carro o una squadra in contatto radio vede; al livello 3 anche
@@ -138,6 +149,10 @@ cannone 75 mm.
   livello 2 e 3 vira più stretto. 8 missili per tappa.
 
 ## 3. I colpi dei cannoni
+
+Montare un'arma senza Colpi (railgun, laser, arco, lanciafiamme, lanciarazzi multiplo, missili) lascia le
+rastrelliere come sono; l'arma successiva che spara Colpi le ritrova intere. I missili sono contati per arma: il
+filoguidato e il missile a ricerca tengono ciascuno i suoi fino alla tappa successiva.
 
 Li usano le armi con colpi contati: cannoncino 25 mm, lanciagranate, 75 mm, 105 mm e lanciarazzi. Il tipo si
 cambia con Tab o con un clic sulla casella; il cambio costa 0,8 s. Il danno e la penetrazione dell'arma si

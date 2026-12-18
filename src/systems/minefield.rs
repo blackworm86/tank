@@ -253,7 +253,7 @@ pub fn mines_step(
             d.spawn(&cfg.debris, &gone, at, map.voxel_m);
         }
         if let (Some(h), Some(id)) = (hulls.as_deref_mut(), on) {
-            let own = super::hittable::OwnHit { damage: mn.dmg, pen: mn.pen, dtype: super::armour::DType::He };
+            let own = super::hittable::OwnHit { damage: mn.dmg, pen: mn.pen, dtype: super::armour::DType::He, stun_s: 0.0 };
             h.bursts.push(Burst { at, on: Some(id), vel: Vec3::Y * 40.0, range: 0.0, pierce: false, dmg: None, blast: None, horde: false, shot: None, shock: None, own: Some(own) });
         }
         map.world.commit(cfg.world.skip_boxes_per_commit);

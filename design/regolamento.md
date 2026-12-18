@@ -416,9 +416,11 @@ Il carro monta un'arma principale, scelta in officina.
 | Caricatore a tamburo (drum) | 6 colpi a 0,5 s, poi ricarica lunga | 440 | 200 | 15 | 55 | 100 | 30 | 80 | 1,05 | 0,9 |
 | Cannone 120 mm liscio (c120) | 375 m/s; lo sparo riapre la mira ×4 e la tiene aperta 1 s, scuote la visuale | 540 | 380 | 6,0 | 58 | 160 | 18 | 120 | 0,9 | 1,1 |
 | Cannone ad alta velocità (hv) | 750 m/s, nessuna caduta, poca esplosione | 560 | 220 | 4,0 | 62 | 140 | 24 | 60 | 0,6 | 0,8 |
-| Lanciafiamme | getto continuo fino al mirino, cono 12° ma al più 3 m per lato, 7 s di carburante (vuoto, riparte a un quarto); dove cade il napalm si spande a 1,5 m e le chiazze colpite di nuovo bruciano 2 s in più (fino a 20 s) e più forti (fino a ×4) | 200 | 250 al secondo | continuo | 30, +5 a livello dell'arma (45 al livello 3) | — | illimitati | — | — | 0,3 |
-| Railgun | carica fino a 1,5 s (×2,3 in movimento); tenuta max 2,5 s; perfora 7 m di solido, 2 m per veicolo | 650 | 900 su ogni unità in linea | 4,5 | 68 | 320 | illimitati | — | 0,3 | 1,2 |
-| Laser | raggio continuo, 87/s, cresce fino a ×3 sullo stesso bersaglio; surriscalda in 4 s | 520 | 86,7/s | 0 | 45 | 45 | illimitati | — | 0 | 0,6 |
+| Lanciafiamme | getto continuo fino al mirino, cono 12° ma al più 3 m per lato, 10 s di carburante che torna in 10 s (vuoto, riparte a un quarto); dove cade il napalm si spande a 1,5 m e le chiazze colpite di nuovo bruciano 2 s in più (fino a 20 s) e più forti (fino a ×4) | 200 | 200 al secondo | continuo | 30, +5 a livello dell'arma (45 al livello 3) | — | illimitati | — | — | 0,3 |
+| Railgun | carica fino a 3 s (×2,3 in movimento); tenuta max 2,5 s; perfora 7 m di solido, 2 m per veicolo; −20% dopo ogni ostacolo | 650 | da 150 a 900 con la carica, su ogni unità in linea | 4 (3,2 al livello 2, 2,5 al 3) | 68 | da 80 a 300 | illimitati | — | 0,3 | 1,2 |
+| Laser | raggio continuo, 150/s; surriscalda in 8 s e si raffredda in 10 s | 520 | 150/s | 0 | 45 | 10 | illimitati | — | 0 | 0,6 |
+| Arco elettrico (arc) | fulmine al nemico più vicino al mirino, poi di nemico in nemico: 3 entro 8 m (5 entro 16 m al livello 2, 7 entro 24 m al 3); i mezzi restano spenti 3 s | 480 | 120 agli uomini | 5 | 30 | — | illimitati | — | 0 | 0,6 |
+| Cannone a gas (gas) | nube di 8 m per 20 s: fumo (blocca la vista) o gas (+20 soppressione e 5 danni al secondo ai predoni dentro); Tab sceglie | 320 | — | 5 | 52,2 | — | 20 | — | 1 | 0,5 |
 | Obice | tiro indiretto, volo 4 s, errore 4 m, da fermo, su punti visti (al livello 3 anche non visti), scafo fermo 1,5 s | 500 | 500 | 10 | 67 (22) | 60 | 12 | — | 0 | 1,4 |
 | Mortaio da torretta (mortar) | parabola altissima, anche in movimento, su punti visti | 300 | 250 | 4 | 58,5 (30) | 30 | 24 | — | 1,2 | 0,5 |
 | Lancia-mine (minelayer) | un Colpo semina 5 mine nostre in un campo di 6 m (9 al livello 2, 12 al 3); le fa saltare solo il nemico | 340 | 300 a mina | 12 | 48,8 (8) | 80 da sotto | 10 | — | 0 | 0,6 |
@@ -428,17 +430,18 @@ Il carro monta un'arma principale, scelta in officina.
 
 - Il **cannone 25 mm** è la dotazione dell'APC: non si compra, si cambia gratis una volta acquistata.
 - Le armi si comprano in officina una volta sola; poi si cambiano senza costo [IN GIOCO].
-- Le armi senza colpi contati (lanciafiamme, railgun, laser, lanciarazzi multiplo) non usano colpi. I due missili hanno i loro, rifatti a ogni tappa. Obice, mortaio e lancia-mine consumano i Colpi della rastrelliera.
+- Le armi senza colpi contati (lanciafiamme, railgun, laser, arco elettrico, lanciarazzi multiplo) non usano colpi. I due missili hanno i loro, rifatti a ogni tappa. Obice, mortaio, lancia-mine e cannone a gas consumano i Colpi della rastrelliera.
+- Tutte le venti armi del foglio del direttore (`design/armi-principali.xlsx`, 2026-12-10) sono in gioco, con i loro numeri e i loro livelli (production/piano-armi.md, passi D-H) [IN GIOCO].
 
-**Livelli delle armi pesanti** (railgun, laser, obice, lanciarazzi multiplo) sono previsti nei dati ma non è chiaro come si ottengano: il sistema standard «cannone» non li copre [PARZIALE].
+**Livelli.** Ogni arma cresce con il sistema standard «Arma principale»: ricarica, danno e dispersione con le tre formule (§4.3). In più valgono i livelli 2 e 3 del foglio, scritti arma per arma nella tabella qui sopra e in `design/armi-in-gioco.md` (raffica del 25 mm, gittata del lanciagranate, campo del lancia-mine, razzi della salva, aggancio del missile a ricerca, ricarica del railgun, salti dell'arco). Dove il foglio non dice nulla restano gli effetti di oggi (alette del railgun, radiatori, lente e doppio raggio del laser, obice al livello 3) [IN GIOCO].
 
-**Livelli 2 e 3 dei cannoni normali:** [MANCA].
+**Gittate.** Le gittate oltre i 40 m del foglio sono compresse nella visuale (g = 70 − 30·e^(−(s−40)/115)): 100 m → 52,2, 150 → 58,5, 200 → 62,5 [DA DECIDERE: il direttore può scegliere invece di allargare la visuale].
 
-**Armi del progetto non ancora costruite** (dieci su venti): Super Gatling, cannone 120 liscio, doppia canna, tamburo, alta velocità, mortaio, lancia-mine, filoguidato, a ricerca, arco elettrico, cannone a gas [MANCA]. Il limite di «magazzini» per scafo (quante armi si possono tenere) non esiste: il gioco accetta quante armi si vogliono [MANCA].
+Il limite di «magazzini» per scafo (quante armi si possono tenere) non esiste: il gioco accetta quante armi si vogliono [MANCA].
 
-> **NOTA DEL DESIGNER — lanciarazzi.** Ha penetrazione 180 mm e ricarica 2,6 s, e batte il cannone 75 mm (280 rottami, penetrazione 110, ricarica 2,2) in ogni confronto contro i veicoli. Costa solo 100 rottami in più [DA TARARE].
+> **NOTA DEL DESIGNER — lanciarazzi.** Ha penetrazione 180 mm e ricarica 2,6 s, e batte il cannone 75 mm (280 rottami, penetrazione 90, ricarica 3) in ogni confronto contro i veicoli. Costa solo 100 rottami in più [DA TARARE].
 
-> **NOTA DEL DESIGNER — railgun.** Fa 900 danni con penetrazione 320 mm. Buca qualunque cosa dell'Orda: il Pesante nemico (160 mm), il Carro del Capo (220 mm). È il prezzo più alto e l'arma più forte [DA TARARE]. Il prezzo (650) è ereditato dal JS.
+> **NOTA DEL DESIGNER — railgun.** A carica piena fa 900 danni con penetrazione 300 mm. Buca qualunque cosa dell'Orda: il Pesante nemico (160 mm), il Carro del Capo (220 mm). Ogni ostacolo attraversato toglie il 20%. È il prezzo più alto e l'arma più forte [DA TARARE]. Il prezzo (650) è ereditato dal JS.
 
 > **NOTA DEL DESIGNER — cannone 105 mm.** Ha 20 colpi e dispersione in movimento di 1,6 volte: il suo vantaggio sta nella penetrazione, non nella precisione [DA TARARE].
 
@@ -1853,7 +1856,7 @@ Ogni caso [MANCA] e [SOLO DOC] del regolamento, raggruppato per sezione.
 
 **Sezione 4 (carro)**
 - 4.4: limite di magazzini per scafo [MANCA]; armi del progetto, dieci su venti (Super Gatling, cannone 120 liscio, doppia canna, tamburo, alta velocità, mortaio, lancia-mine, filoguidato, a ricerca, arco elettrico, cannone a gas) [MANCA].
-- 4.4: livelli delle armi pesanti (railgun, laser, obice, lanciarazzi multiplo) [PARZIALE]; livelli 2 e 3 dei cannoni normali [MANCA].
+- 4.4: tutte le armi del foglio e i loro livelli in gioco (2026-12-18); manca il limite di armi per scafo [MANCA].
 - 4.6: quarto colpo HE nella rastrelliera: non c'è (scelta) [DA VERIFICARE].
 - 4.7: «attraversa i muri leggeri» per l'incendiario [PARZIALE]; «demolisce edifici» per le schegge [DA TARARE].
 - 4.8: mitragliatrice pesante dell'APC [MANCA].
