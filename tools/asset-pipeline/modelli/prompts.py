@@ -281,7 +281,12 @@ BLUEPRINT_NOTE = {
 
 
 def studio_steps():
-    """The director's steps of the pilot, documents modpassi/mNN, asset by asset (one phase per asset)."""
+    """The director's steps of the pilot, documents modpassi/mNN, asset by asset (one phase per asset).
+
+    This generator owns only the steps it returns (m01-m19). Write them to the Studio path by path (create or update),
+    never by replacing or clearing the modpassi collection: m20-m52 (new weapons' sheets and weapon-effect concepts) are
+    the weapons session's (production/piano-armi.md), written straight to the Studio. The same holds for
+    config/templates, which seed.py rebuilds whole: merge it into the Studio, never overwrite it (m-effetto is theirs)."""
     cat = catalogue()
     steps = {}
     for k, (i, name, sheet, model) in enumerate(PILOT):
