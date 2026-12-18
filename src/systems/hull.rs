@@ -236,6 +236,16 @@ impl Meta {
         self.unlocked.iter().any(|u| u == id)
     }
 
+    /// Opens every hull of `ids` not open yet (the director, 2026-12-18: all three hulls to choose while the models are
+    /// tried, `campaign.all_hulls_open`). The meta on disk is not written: the achievements still open them for good.
+    pub fn open_all(&mut self, ids: &[&str]) {
+        for id in ids {
+            if !self.open(id) {
+                self.unlocked.push((*id).to_string());
+            }
+        }
+    }
+
     /// Gives achievement `id` (once ever) and the hull it opens (`grantAch`): the line to say, `None` when it was had.
     pub fn grant(&mut self, id: &str) -> Option<String> {
         let a = ACHIEVEMENTS.iter().find(|a| a.id == id)?;
@@ -300,6 +310,15 @@ mod tests {
         assert_eq!(m.grant("techs").as_deref(), Some("Achievement: Sfasciatecniche!"), "the light hull was open already");
         m.reset();
         assert_eq!(m, Meta::default());
+    }
+
+    #[test]
+    fn open_all_opens_every_hull_once() {
+        let mut m = Meta::default();
+        m.open_all(&HULL_IDS);
+        m.open_all(&HULL_IDS);
+        assert!(HULL_IDS.iter().all(|h| m.open(h)));
+        assert_eq!(m.unlocked.len(), HULL_IDS.len(), "no hull twice");
     }
 
     #[test]

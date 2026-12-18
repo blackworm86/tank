@@ -375,13 +375,24 @@ def set_origin(obj, p):
     obj.location = obj.location + p
 
 
-def cylinder(name, centre, r, w, sides, mat, parent):
-    """A wheel: a cylinder across the vehicle (along X) at `centre` (Blender frame), its origin on its axle."""
+def cylinder(name, centre, r, w, sides, mat, parent, hub=None, hub_mat=None):
+    """A wheel: a cylinder across the vehicle (along X) at `centre` (Blender frame), its origin on its axle. With `hub`
+    (a fraction of r) a disc of hub_mat stands 3 cm out of both faces: a dark tyre round a painted hub, not a plain
+    drum (the director, 2026-12-18)."""
     bm = bmesh.new()
     bmesh.ops.create_cone(bm, cap_ends=True, segments=sides, radius1=r, radius2=r, depth=w)
+    if hub:
+        n0 = len(bm.faces)
+        bmesh.ops.create_cone(bm, cap_ends=True, segments=max(6, sides - 4), radius1=r * hub, radius2=r * hub,
+                              depth=w + 0.06)
+        bm.faces.ensure_lookup_table()
+        for f in bm.faces[n0:]:
+            f.material_index = 1
     bmesh.ops.rotate(bm, verts=bm.verts, cent=(0, 0, 0), matrix=Matrix.Rotation(math.pi / 2, 3, 'Y'))
     me = bpy.data.meshes.new(name); bm.to_mesh(me); bm.free()
     me.materials.append(mat)
+    if hub:
+        me.materials.append(hub_mat)
     o = bpy.data.objects.new(name, me); bpy.context.scene.collection.objects.link(o)
     o.parent = parent; o.location = centre - parent.location
     return o
@@ -392,15 +403,18 @@ def running_gear(hull, R, faction):
     rg = R['rodiggio']
     wheel = colour_mat(rg.get('colore_ruote', 'wheel'), faction)
     track = colour_mat(rg.get('colore_cingolo', 'track'), faction)
+    hub = rg.get('mozzo')
+    hub_mat = colour_mat(rg.get('colore_mozzo', 'wheel'), faction) if hub else None
     n, r, pitch, z0 = rg['ruote'], rg['raggio'], rg['passo'], rg['prima_z']
     tx, tw, th = rg['cingolo_x'], rg['cingolo_largo'], rg.get('spessore', 0.08)
     wy = r + th
     for side, sx in (('L', 1), ('R', -1)):
         for i in range(n):
-            cylinder('WHEEL.%s.%02d' % (side, i + 1), G(sx * tx, wy, z0 - i * pitch), r, tw * 0.8, 12, wheel, hull)
+            cylinder('WHEEL.%s.%02d' % (side, i + 1), G(sx * tx, wy, z0 - i * pitch), r, tw * 0.8, 12, wheel, hull,
+                     hub, hub_mat)
         for nm, key in (('SPROCKET', 'motrice'), ('IDLER', 'tenditore')):
             z, y, rr = rg[key]
-            cylinder('%s.%s' % (nm, side), G(sx * tx, y, z), rr, tw * 0.7, 10, wheel, hull)
+            cylinder('%s.%s' % (nm, side), G(sx * tx, y, z), rr, tw * 0.7, 10, wheel, hull, hub, hub_mat)
     shoe_len = rg.get('maglia', 0.2)
     bm = bmesh.new(); bmesh.ops.create_cube(bm, size=1.0)
     bmesh.ops.scale(bm, vec=(tw, shoe_len * 0.9, th), verts=bm.verts)
@@ -471,6 +485,15 @@ def vehicle_parts(obj, R, report):
     cap(obj)
     obj.name = obj.data.name = 'HULL'
     report['scafo_sopra_anello'] = sum(1 for p in obj.data.polygons if p.center.z > ry + 0.005)   # should be 0 near the ring
+    rig_parts(obj, tur, gun, R, report)
+
+
+def rig_parts(obj, tur, gun, R, report):
+    """The turret lifted (rules M2-M3) on its ring's centre, the gun on its trunnions, FX.muzzle, SOCK.gun.1, the kit's
+    running gear: the pivots and nodes of the contract, for a cut Meshy model or a hand-made one."""
+    T = R['taglio']
+    ring = T['anello']; ry = ring['y']; rc = G(ring['centro'][0], ry, ring['centro'][1])
+    tp = G(*T['orecchioni'])
     lift = Vector((0, 0, LIFT))
     if tur:
         tur.data.transform(Matrix.Translation(lift)); set_origin(tur, rc + lift)
@@ -483,12 +506,74 @@ def vehicle_parts(obj, R, report):
             fx.parent = gun; fx.location = (0, front, 0)
             if R.get('cannone', 'togli') == 'togli':                # section 4: the weapon comes from its own asset;
                 gun.data.clear_geometry()                           # GUN stays as its pivot, SOCK.gun.1 sits on it
-                report['cannone']['tolto'] = True
+                report.setdefault('cannone', {})['tolto'] = True
         sock = bpy.data.objects.new('SOCK.gun.1', None); bpy.context.scene.collection.objects.link(sock)
         sock.parent = tur; sock.location = (gun.location.copy() if gun else (tp + lift - tur.location))
     if 'rodiggio' in R:
         running_gear(obj, R, R['fazione'])
     report['parti'] = {o.name: len(o.data.polygons) for o in bpy.data.objects if o.type == 'MESH'}
+
+
+def hand_made_vehicle(R, report):
+    """A vehicle retopologised by hand over Meshy's model (`mano` in the recipe, 2026-12-18): a .glb of pieces named
+    HULL_*, TURRET_*, GUN_* in the placed model's frame (Blender's, front -Y), the turret's floor on the ring's plane,
+    palette materials VC.<key>. Each group is joined into its part; the gun keeps rule M8's gap; then the pivots."""
+    bpy.ops.import_scene.gltf(filepath=os.path.join(ROOT, R['mano']))
+    groups = {}
+    for o in list(bpy.data.objects):
+        if o.type != 'MESH':
+            bpy.data.objects.remove(o, do_unlink=True)
+            continue
+        groups.setdefault(o.name.split('_')[0], []).append(o)
+    parts = {}
+    for key, objs in groups.items():
+        for o in bpy.context.view_layer.objects:
+            o.select_set(False)
+        for o in objs:
+            o.select_set(True)
+        bpy.context.view_layer.objects.active = objs[0]
+        bpy.ops.object.parent_clear(type='CLEAR_KEEP_TRANSFORM')
+        if len(objs) > 1:
+            bpy.ops.object.join()
+        o = bpy.context.active_object
+        bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
+        o.name = o.data.name = key
+        for sl in o.material_slots:
+            if sl.material and sl.material.name.startswith('VC.'):
+                sl.material = colour_mat(sl.material.name.split('.')[1], R['fazione'], R.get('colori'))
+        parts[key] = o
+    hull, tur, gun = parts['HULL'], parts.get('TURRET'), parts.get('GUN')
+    if gun is not None:
+        T = R['taglio']
+        gun_clearance(gun, G(*T['orecchioni']), T['mantelletto_z'], report)
+        cap(gun)
+    report['triangoli'] = {k: sum(len(p.vertices) - 2 for p in o.data.polygons) for k, o in parts.items()}
+    rig_parts(hull, tur, gun, R, report)
+    return hull
+
+
+def preview_tracks(R):
+    """For the preview only (after the export): a track belt round each side's wheels, as the game lays it from the
+    HULL's `running` extra, so the picture shows the tracks the game draws."""
+    rg = R['rodiggio']
+    track = colour_mat(rg.get('colore_cingolo', 'track'), R['fazione'])
+    n, r, pitch, z0 = rg['ruote'], rg['raggio'], rg['passo'], rg['prima_z']
+    tx, tw, th = rg['cingolo_x'], rg['cingolo_largo'], rg.get('spessore', 0.08)
+    sz, sy, sr = rg['motrice']; iz, iy, ir = rg['tenditore']
+    # the belt's side profile (game z forward, y up): under the road wheels, round the sprocket and the idler
+    prof = [(z0 + 0.1, 0.0), (sz, sy - sr - th), (sz + sr + th, sy), (sz, sy + sr + th), (iz, iy + ir + th),
+            (iz - ir - th, iy), (iz, iy - ir - th), (z0 - (n - 1) * pitch - 0.1, 0.0)]
+    for sx in (1, -1):
+        bm = bmesh.new()
+        for x in (sx * tx - tw / 2, sx * tx + tw / 2):
+            for z, y in prof:
+                bm.verts.new(G(x, y, z))
+        bm.verts.ensure_lookup_table(); m = len(prof)
+        for i in range(m):
+            j = (i + 1) % m
+            bm.faces.new([bm.verts[i], bm.verts[j], bm.verts[m + j], bm.verts[m + i]])
+        me = bpy.data.meshes.new('_belt'); bm.to_mesh(me); bm.free(); me.materials.append(track)
+        bpy.context.scene.collection.objects.link(bpy.data.objects.new('_belt', me))
 
 
 def export(path):
@@ -517,6 +602,12 @@ def main():
     out_dir = os.path.join(ROOT, 'tools', 'asset-pipeline', 'out', 'modelli', aid); os.makedirs(out_dir, exist_ok=True)
     report = {'id': aid, 'ricetta_v': R.get('v', 1)}
     bpy.ops.wm.read_factory_settings(use_empty=True)
+    if R.get('mano'):
+        hand_made_vehicle(R, report)
+        for o in bpy.data.objects:
+            if o.type == 'MESH':
+                flat(o)
+        return finish(R, aid, out_dir, report)
     bpy.ops.import_scene.gltf(filepath=os.path.join(ROOT, R['meshy']))
     obj = join_all()
     report['scala'] = round(float(place(obj, R)), 4)
@@ -534,8 +625,15 @@ def main():
     for o in bpy.data.objects:
         if o.type == 'MESH':
             flat(o)
+    finish(R, aid, out_dir, report)
+
+
+def finish(R, aid, out_dir, report):
+    """Export, the preview (with the tracks the game lays), the .blend and the report."""
     dst = os.path.join(ROOT, R.get('uscita', 'assets/models/%s.glb' % aid))
     export(dst)
+    if 'rodiggio' in R:
+        preview_tracks(R)
     preview(os.path.join(out_dir, 'anteprima.png'))
     bpy.ops.wm.save_as_mainfile(filepath=os.path.join(out_dir, aid + '.blend'))
     report['glb'] = os.path.relpath(dst, ROOT).replace('\\', '/')

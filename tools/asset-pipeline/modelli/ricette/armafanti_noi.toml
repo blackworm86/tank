@@ -5,6 +5,8 @@
 id = "armafanti_noi"
 v = 1
 meshy = "references/meshy/armafanti_noi/armafanti_noi-m01.glb"
+# retopologised by hand over Meshy's model in Blender (2026-12-18), in Meshy's frame: used as it is, no collapse
+mano = "tools/asset-pipeline/modelli/mano/armafanti_noi.glb"
 famiglia = "armafanti"
 classe = "armafanti"
 fazione = "noi"

@@ -4,6 +4,9 @@
 id = "soldato_fuciliere"
 v = 1
 meshy = "references/meshy/soldato_fuciliere/soldato_fuciliere-m01.glb"
+# the body retopologised by hand over Meshy's in Blender (2026-12-18): game frame, A-pose, palette colours; replaces
+# `modo`, `tono` and `parti` below
+mano = "tools/asset-pipeline/modelli/mano/soldato_fuciliere.glb"
 scheletro = "assets/models/soldier_rifle.glb"   # skeleton, clips and, until the rifle's own model, the rifle
 famiglia = "soldato"
 classe = "soldato"

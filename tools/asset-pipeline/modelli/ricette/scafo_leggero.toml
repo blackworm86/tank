@@ -4,6 +4,9 @@
 id = "scafo_leggero"
 v = 1
 meshy = "references/meshy/scafo_leggero/scafo_leggero-m01.glb"
+# hull, turret and gun retopologised by hand over Meshy's model in Blender (2026-12-18), in the placed model's frame:
+# used as they are (no colours read, no reduction, no cuts); the running gear still comes from the kit
+mano = "tools/asset-pipeline/modelli/mano/scafo_leggero.glb"
 famiglia = "scafo"
 classe = "scafo"
 fazione = "noi"
@@ -29,6 +32,10 @@ parafanghi_y = 0.98                  # the track guards' underside
 ventre_x = 0.85                      # the lower hull's half width
 
 [rodiggio]
+# dark tyres round a painted hub (the director rejected plain drums, 2026-12-18)
+colore_ruote = "rubber"
+mozzo = 0.62
+colore_mozzo = "wheel"
 ruote = 5
 raggio = 0.31
 passo = 0.70
