@@ -472,6 +472,13 @@ max = 60
 step = 1
 desc = "P0: a report reaches the commander after this long"
 
+["rules.ai.ai_idle_s"]
+type = "float"
+min = 5
+max = 60
+step = 1
+desc = "seconds an engaged band may go neither firing nor fired on before it searches for the foe"
+
 ["rules.ai.ai_search_s"]
 type = "int"
 min = 5
@@ -9581,6 +9588,13 @@ type = "float"
 min = 0
 max = 1000
 desc = "a report on the board is good this long (the old ai_report_s)"
+
+["rules.ai.ai_wave_clear"]
+type = "float"
+min = 0
+max = 200
+step = 5
+desc = "a wave never comes in this close to our tank or one of our men"
 
 ["rules.ai.ai_wave_edge"]
 type = "float"

@@ -33,12 +33,12 @@ use crate::{
         trades::{self, Ctx, Trade, Trades},
     },
     systems::{
-        ai::{BandState, Contact, Post, Why},
+        ai::{BandState, Contact, Part, Phase, Post, Why},
         armour::{ArmRules, DType},
         combat::{Battle, Notice, Rules, TargetId, own_take},
         infantry::{Infantry, OrderKind, Side, Soldier, Squad},
         jobs::{JOB_LEVELS, JobRules},
-        pathing::NavGrid,
+        pathing::{NavGrid, PathCfg},
         tank::{Ground, Tank},
     },
 };
@@ -115,6 +115,10 @@ pub struct FightDef {
     /// ([`trades::hunters`]).
     #[serde(default)]
     pub hunters: bool,
+    /// Above 0, the field round the band is strewn with blocks of light cover, about one every `scatter_m` metres
+    /// each way (a jittered grid on the run's seed, none on a man): what a band fired on in the open can run to.
+    #[serde(default)]
+    pub scatter_m: f32,
 }
 
 fn yes() -> bool {
@@ -153,12 +157,35 @@ pub struct BenchCfg {
     pub ours: Vec<String>,
     /// The raiders' trades in the duels.
     pub foes: Vec<String>,
+    /// The band's behaviour (production/piano-ia-bilanciamento.md, «IA»): the seconds a band fired on in the open has
+    /// to go to ground (`riparo`), a trained band to send its manoeuvre (`aggira`), and how long an engaged band may
+    /// stand without a man moving or a round fired before the fight counts as stalled (`stallo`).
+    #[serde(default)]
+    pub ai: AiWatch,
     /// The fights.
     #[serde(default)]
     pub fight: Vec<FightDef>,
     /// The balance's targets the tables are checked against (design/bilanciamento.md).
     #[serde(default)]
     pub target: Vec<TargetDef>,
+}
+
+/// The seconds the band's behaviour is read in ([`BenchCfg::ai`]).
+#[derive(Deserialize, Clone, Copy, Debug, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct AiWatch {
+    /// A band fired on with most of its men in the open has this long to put most of them down or in cover.
+    pub react_s: f32,
+    /// A trained band (quality 3 or more) sends its manoeuvre to the flank within this long of its first contact.
+    pub flank_s: f32,
+    /// An engaged band with no man moving and no round fired for this long has stalled.
+    pub stall_s: f32,
+}
+
+impl Default for AiWatch {
+    fn default() -> Self {
+        AiWatch { react_s: 3.0, flank_s: 40.0, stall_s: 20.0 }
+    }
 }
 
 /// What a target reads off the tables.
@@ -187,6 +214,15 @@ pub enum Measure {
     /// The Horde's rockets that destroy our command vehicle on `hull` (`apc`, `light`, `mbt`), all on its `face`
     /// (`fronte`, `fianco`, `retro`): its integrity over one rocket's share on that plate (`own_take`).
     Razzi,
+    /// Of the runs where the band was fired on with most of its men in the open, the share where most of its living
+    /// men were down (crouched), in cover or on their way to a cover cell within `ai.react_s`.
+    Riparo,
+    /// The share of the runs where the band sent a manoeuvre to the flank within `ai.flank_s` of its first contact.
+    Aggira,
+    /// The share of the runs where the band charged (the rabble's way: quality 1-2).
+    Carica,
+    /// The share of the runs where the engaged band stood, no man moving and no round fired, past `ai.stall_s`.
+    Stallo,
 }
 
 impl Measure {
@@ -203,12 +239,19 @@ impl Measure {
             Measure::Migliore => "duello migliore",
             Measure::Peggiore => "duello peggiore",
             Measure::Razzi => "razzi",
+            Measure::Riparo => "a terra o al riparo",
+            Measure::Aggira => "aggira",
+            Measure::Carica => "carica",
+            Measure::Stallo => "stallo",
         }
     }
 
     /// Whether it is a share, shown as a percentage.
     fn share(self) -> bool {
-        matches!(self, Measure::Punteggio | Measure::Bloccate | Measure::CarroPerso | Measure::Migliore | Measure::Peggiore)
+        matches!(
+            self,
+            Measure::Punteggio | Measure::Bloccate | Measure::CarroPerso | Measure::Migliore | Measure::Peggiore | Measure::Riparo | Measure::Aggira | Measure::Carica | Measure::Stallo
+        )
     }
 }
 
@@ -369,6 +412,14 @@ pub struct Outcome {
     pub shots: u32,
     /// See `shots`.
     pub hits: u32,
+    /// The band's behaviour ([`AiWatch`]): fired on in the open (`None` if never), and then down or in cover in time.
+    pub ground: Option<bool>,
+    /// It sent a manoeuvre to the flank in time.
+    pub flanked: bool,
+    /// It charged.
+    pub charged: bool,
+    /// It stalled.
+    pub stalled: bool,
 }
 
 /// One row of a table: a fight against one band size, over all its runs.
@@ -412,6 +463,16 @@ pub struct Cell {
     pub tank_lost: f32,
     /// Rounds that hit over rounds fired, both sides, all runs.
     pub hit_share: f32,
+    /// The band's behaviour, in runs ([`Outcome`]): fired on in the open, and of those down or in cover in time.
+    pub hit_open: u32,
+    /// See `hit_open`.
+    pub grounded: u32,
+    /// Runs it flanked, charged, stalled.
+    pub flanked: u32,
+    /// See `flanked`.
+    pub charged: u32,
+    /// See `flanked`.
+    pub stalled: u32,
 }
 
 impl Cell {
@@ -431,6 +492,63 @@ pub struct Report {
     /// The Horde's rockets that destroy our command vehicle, by hull, on its front, side and rear (the hulls the
     /// targets name).
     pub rockets: Vec<(String, [f32; 3])>,
+}
+
+/// The band's behaviour watched over one run ([`AiWatch`]).
+#[derive(Default)]
+struct Watch {
+    /// When it was first fired on with most of its men in the open.
+    hit: Option<f32>,
+    /// Most of its living men down, in cover or on their way to a cover cell within `react_s` of `hit`.
+    ground: bool,
+    /// Its first contact.
+    contact: Option<f32>,
+    flanked: bool,
+    charged: bool,
+    /// The last time a man of it moved or a round was fired, and the rounds fired then.
+    busy: f32,
+    shots: u32,
+    stalled: bool,
+}
+
+impl Watch {
+    /// Reads band `s` (the squad of the band) at time `t`, after the step.
+    /// `flying`: a round of the trades (a rocket, a bomb, a bottle) is in the air: the band is not idle.
+    fn step(&mut self, w: &AiWatch, pc: &PathCfg, b: &Battle, inf: &Infantry, s: usize, t: f32, flying: bool) {
+        let Some(band) = b.bands.iter().find(|x| x.squad == s) else { return };
+        let men: Vec<&Soldier> = inf.squads[s].soldiers.iter().filter(|m| m.alive()).collect();
+        if men.is_empty() {
+            return;
+        }
+        let half = |n: usize| 2 * n >= men.len();
+        if self.hit.is_none() && band.hit_t > 0.0 && half(men.iter().filter(|m| m.cover == 0).count()) {
+            self.hit = Some(t);
+        }
+        if let Some(h) = self.hit
+            && !self.ground
+            && t - h <= w.react_s
+            && half(men.iter().filter(|m| m.cover > 0 || m.crouch || m.dest.is_some_and(|d| inf.nav.cell_at(d).is_some_and(|c| inf.nav.cover_at(c, None, pc) > 0))).count())
+        {
+            self.ground = true;
+        }
+        if band.state == BandState::Engaged {
+            let c0 = *self.contact.get_or_insert(t);
+            if band.plan.as_ref().is_some_and(|p| p.phase != Phase::Fix) && t - c0 <= w.flank_s {
+                self.flanked = true;
+            }
+            if band.parts.iter().any(|p| *p == Part::Charge) {
+                self.charged = true;
+            }
+            let moved = men.iter().any(|m| m.pos.distance(m.prev) > 1e-4);
+            if moved || flying || b.shots != self.shots || self.busy == 0.0 {
+                (self.busy, self.shots) = (t, b.shots);
+            } else if t - self.busy > w.stall_s {
+                self.stalled = true;
+            }
+        } else {
+            (self.busy, self.shots) = (t, b.shots);
+        }
+    }
 }
 
 /// The flat field as the ground a tank stands on.
@@ -555,6 +673,7 @@ impl<'a> Bench<'a> {
                                 tank: false,
                                 coax: true,
                                 hunters: false,
+                                scatter_m: 0.0,
                             });
                         }
                     }
@@ -622,6 +741,30 @@ impl<'a> Bench<'a> {
             }
             foes.push(Soldier::new(rifle, pos, GROUND_M, std::f32::consts::PI, cfg.enemy.hp));
         }
+        if f.scatter_m > 0.0 {
+            // light cover strewn from midway between the lines to past the band's back, a block in each square of
+            // the grid at a place the seed picks, none where a man stands
+            let mut r = mix(seed ^ 0x5ca7);
+            let mut roll = || {
+                r = mix(r);
+                (r >> 40) as f32 / (1u64 << 24) as f32
+            };
+            let step = f.scatter_m.max(2.0);
+            let taken: Vec<Vec2> = foes.iter().map(|m| m.pos).collect();
+            let (z0, z1) = ((our_z + foe_z) / 2.0, foe_z + (n / b.rank_n.max(1)) as f32 * b.gap_m + 2.0 * step);
+            let mut z = z0;
+            while z < z1.min(side - 2.0) {
+                let mut x = 2.0;
+                while x < side - 2.0 {
+                    let p = cell(Vec2::new(x + roll() * step, z + roll() * step));
+                    if taken.iter().all(|t| t.distance(p) > 1.5) && p.y < side - 1.0 && p.x < side - 1.0 {
+                        nav.stamp(p, Vec2::ONE, 0.0, b.cover_h_m, 1);
+                    }
+                    x += step;
+                }
+                z += step;
+            }
+        }
         let (our_at, foe_at) = (cell(Vec2::new(mid, our_z)), cell(Vec2::new(mid, foe_z)));
         let mut squads = Vec::new();
         let our_s = (!ours.is_empty()).then(|| {
@@ -677,7 +820,7 @@ impl<'a> Bench<'a> {
     /// Plays fight `f` against `n` raiders once, on `seed`.
     pub fn play(&self, f: &FightDef, n: usize, seed: u64) -> Outcome {
         let (cfg, bench) = (self.cfg, self.bench);
-        let none = Outcome { end: End::Draw, secs: 0.0, ours_lost: 0, foes_lost: 0, tank_lost: 0.0, shots: 0, hits: 0 };
+        let none = Outcome { end: End::Draw, secs: 0.0, ours_lost: 0, foes_lost: 0, tank_lost: 0.0, shots: 0, hits: 0, ground: None, flanked: false, charged: false, stalled: false };
         let Some((mut inf, mut b, mut tank, our_s, band_s)) = self.stage(f, n, seed) else { return none };
         let r = Rules { combat: &cfg.combat, enemy: &cfg.enemy, ai: &cfg.ai, inf: &cfg.infantry, roles: &cfg.role, pc: &cfg.pathing, tank: &cfg.tank };
         let ctx = Ctx { ai: &cfg.ai, pc: &cfg.pathing, fx: &cfg.fx, eye_m: cfg.combat.eye_m, tank_half_w: cfg.tank.half_width_m, map: None, clear_end: cfg.infantry.garrison.rocket_clear_end };
@@ -687,6 +830,7 @@ impl<'a> Bench<'a> {
         let alive = |inf: &Infantry, s: usize| inf.squads[s].soldiers.iter().filter(|m| m.alive()).count() as u32;
         let (ours_n, foes_n) = (our_s.map_or(0, |s| alive(&inf, s)), alive(&inf, band_s));
         let mut t = 0.0;
+        let mut watch = Watch::default();
         let end = loop {
             inf.walk_all(&cfg.infantry, &cfg.role, &cfg.pathing, |_| GROUND_M, dt);
             // the gunner: the turret swings at its own speed to the raider he would pick, and the coax fires once on him
@@ -700,6 +844,7 @@ impl<'a> Bench<'a> {
             trades::step(&mut tr, &ctx, &mut b, &mut inf, f.tank.then_some(&tank), &mut volley, None, dt);
             self.fly(&mut volley, &mut b, &mut inf, f.tank.then_some(&tank), dt);
             t += dt;
+            watch.step(&bench.ai, &cfg.pathing, &b, &inf, band_s, t, !volley.rounds.is_empty());
             if t >= bench.max_s {
                 break End::Draw;
             }
@@ -726,6 +871,10 @@ impl<'a> Bench<'a> {
             tank_lost: if f.tank { 1.0 - (b.tank_hp / b.tank_max.max(1e-3)).clamp(0.0, 1.0) } else { 0.0 },
             shots: b.shots,
             hits: b.hits,
+            ground: watch.hit.map(|_| watch.ground),
+            flanked: watch.flanked,
+            charged: watch.charged,
+            stalled: watch.stalled,
         }
     }
 
@@ -833,6 +982,11 @@ impl<'a> Bench<'a> {
             foes_lost: 0.0,
             tank_lost: 0.0,
             hit_share: 0.0,
+            hit_open: 0,
+            grounded: 0,
+            flanked: 0,
+            charged: 0,
+            stalled: 0,
         };
         let (mut shots, mut hits) = (0u64, 0u64);
         for i in 0..runs {
@@ -849,6 +1003,11 @@ impl<'a> Bench<'a> {
             c.tank_lost += o.tank_lost;
             shots += u64::from(o.shots);
             hits += u64::from(o.hits);
+            c.hit_open += u32::from(o.ground.is_some());
+            c.grounded += u32::from(o.ground == Some(true));
+            c.flanked += u32::from(o.flanked);
+            c.charged += u32::from(o.charged);
+            c.stalled += u32::from(o.stalled);
         }
         let k = runs.max(1) as f32;
         (c.secs, c.ours_lost, c.foes_lost, c.tank_lost) = (c.secs / k, c.ours_lost / k, c.foes_lost / k, c.tank_lost / k);
@@ -1006,12 +1165,12 @@ impl<'a> Bench<'a> {
 
     /// Every row, the duels then the fights, as CSV.
     pub fn csv(&self, rep: &Report) -> String {
-        let mut s = String::from("famiglia,scontro,nostri,grado,riparo,orda,predoni,riparo_orda,distanza_m,avvio,partite,vinte,respinte,perse,bloccate,punteggio,durata_s,nostri_caduti,predoni_caduti,carro_perso,colpi_a_segno\n");
+        let mut s = String::from("famiglia,scontro,nostri,grado,riparo,orda,predoni,riparo_orda,distanza_m,avvio,partite,vinte,respinte,perse,bloccate,punteggio,durata_s,nostri_caduti,predoni_caduti,carro_perso,colpi_a_segno,colpita_scoperta,a_terra,aggira,carica,stallo\n");
         for (kind, cells) in [("duello", &rep.duels), ("scontro", &rep.fights)] {
             for c in cells {
                 let _ = writeln!(
                     s,
-                    "{kind},{},{},{},{},{},{},{},{:.0},{},{},{},{},{},{},{:.3},{:.1},{:.2},{:.2},{:.3},{:.3}",
+                    "{kind},{},{},{},{},{},{},{},{:.0},{},{},{},{},{},{},{:.3},{:.1},{:.2},{:.2},{:.3},{:.3},{},{},{},{},{}",
                     c.fight,
                     c.ours,
                     c.rank,
@@ -1031,7 +1190,12 @@ impl<'a> Bench<'a> {
                     c.ours_lost,
                     c.foes_lost,
                     c.tank_lost,
-                    c.hit_share
+                    c.hit_share,
+                    c.hit_open,
+                    c.grounded,
+                    c.flanked,
+                    c.charged,
+                    c.stalled
                 );
             }
         }
@@ -1044,7 +1208,8 @@ impl<'a> Bench<'a> {
 /// ```
 /// use rustline::bench::{break_even, Cell, Mode};
 /// let row = |n: usize, won: u32| Cell { fight: "x".into(), ours: "rifle".into(), rank: 0, cover: 0, foes: "r_rifle".into(), foes_n: n, foe_cover: 0, start_m: 15.0,
-///     mode: Mode::Stand, runs: 100, won, repelled: 0, lost: 100 - won, draw: 0, secs: 0.0, ours_lost: 0.0, foes_lost: 0.0, tank_lost: 0.0, hit_share: 0.0 };
+///     mode: Mode::Stand, runs: 100, won, repelled: 0, lost: 100 - won, draw: 0, secs: 0.0, ours_lost: 0.0, foes_lost: 0.0, tank_lost: 0.0, hit_share: 0.0,
+///     hit_open: 0, grounded: 0, flanked: 0, charged: 0, stalled: 0 };
 /// let (a, b) = (row(1, 80), row(2, 20));
 /// assert_eq!(break_even(&[&a, &b]), "circa 1,5 predoni");
 /// assert_eq!(break_even(&[&a]), "oltre 1 predoni (il nostro punteggio resta sopra metà)");
@@ -1075,7 +1240,8 @@ pub enum Even {
 /// ```
 /// use rustline::bench::{even, Cell, Even, Mode};
 /// let row = |n: usize, won: u32| Cell { fight: "x".into(), ours: "rifle".into(), rank: 0, cover: 0, foes: "r_rifle".into(), foes_n: n, foe_cover: 0, start_m: 15.0,
-///     mode: Mode::Stand, runs: 100, won, repelled: 0, lost: 100 - won, draw: 0, secs: 0.0, ours_lost: 0.0, foes_lost: 0.0, tank_lost: 0.0, hit_share: 0.0 };
+///     mode: Mode::Stand, runs: 100, won, repelled: 0, lost: 100 - won, draw: 0, secs: 0.0, ours_lost: 0.0, foes_lost: 0.0, tank_lost: 0.0, hit_share: 0.0,
+///     hit_open: 0, grounded: 0, flanked: 0, charged: 0, stalled: 0 };
 /// let (a, b, c) = (row(2, 90), row(4, 30), row(6, 10));
 /// assert_eq!(even(&[&a, &b, &c]), Some(Even::At(2.0 + 2.0 * 40.0 / 60.0)));
 /// assert_eq!(even(&[&b, &c]), Some(Even::Below(4)));
@@ -1114,7 +1280,8 @@ pub struct Check {
 /// ```
 /// use rustline::bench::{check, Cell, Measure, Mode, Report, TargetDef};
 /// let row = |n: usize, won: u32| Cell { fight: "x".into(), ours: "rifle".into(), rank: 0, cover: 0, foes: "r_rifle".into(), foes_n: n, foe_cover: 0, start_m: 15.0,
-///     mode: Mode::Stand, runs: 100, won, repelled: 0, lost: 100 - won, draw: 0, secs: 20.0, ours_lost: 0.0, foes_lost: 0.0, tank_lost: 0.0, hit_share: 0.0 };
+///     mode: Mode::Stand, runs: 100, won, repelled: 0, lost: 100 - won, draw: 0, secs: 20.0, ours_lost: 0.0, foes_lost: 0.0, tank_lost: 0.0, hit_share: 0.0,
+///     hit_open: 0, grounded: 0, flanked: 0, charged: 0, stalled: 0 };
 /// let rep = Report { duels: Vec::new(), fights: vec![row(1, 90), row(3, 10)], rockets: Vec::new() };
 /// let t = TargetDef { id: "U".into(), what: "w".into(), measure: Measure::Pareggio, fight: Some("x".into()), foes: None, ours: None, foe: None, rank: 0, cover: 0, min: Some(1.8), max: Some(2.2), hull: None, face: None };
 /// let c = check(&t, &rep);
@@ -1154,6 +1321,11 @@ pub fn check(t: &TargetDef, rep: &Report) -> Check {
             Measure::NostriCaduti => c.ours_lost,
             Measure::PredoniCaduti => c.foes_lost,
             Measure::CarroPerso => c.tank_lost,
+            Measure::Riparo if c.hit_open == 0 => return out(None, "mai colpita allo scoperto".into()),
+            Measure::Riparo => c.grounded as f32 / c.hit_open as f32,
+            Measure::Aggira => c.flanked as f32 / k,
+            Measure::Carica => c.charged as f32 / k,
+            Measure::Stallo => c.stalled as f32 / k,
             _ => return out(None, "misura sbagliata per una riga".into()),
         };
         return out(Some(v), String::new());

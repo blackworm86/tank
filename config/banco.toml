@@ -20,6 +20,13 @@ duel_quality = 3        # a regular's morale (65): he does not run at his first 
 ours = ["recruit", "rifle", "scout", "mg", "sniper", "medic", "eng", "radio"]
 foes = ["r_rifle", "r_rabble", "r_mg", "r_sniper", "r_rpg", "r_mortar", "r_flame", "r_bomber", "dog"]
 
+# The band's behaviour read on every fight (production/piano-ia-bilanciamento.md, «IA»): seconds to go to ground or
+# head for cover once fired on in the open, to send the manoeuvre to the flank, and of standing idle before a stall.
+[ai]
+react_s = 3.0
+flank_s = 40.0
+stall_s = 20.0
+
 # ---- What a man of ours is worth, in common raiders (the director, 2026-12-17: a Base rifleman is worth 2) ----
 
 [[fight]]
@@ -126,6 +133,38 @@ quality = 3
 foes_n = [4, 6, 8, 10]
 start_m = 45.0
 mode = "hold"
+
+# ---- The Horde's behaviour (step 5): the field round the band strewn with light cover it can run to ----
+
+[[fight]]
+id = "Banda regolare tra ripari sparsi"
+ours = ["rifle", "rifle", "rifle", "rifle"]
+cover = 1
+quality = 3
+foes_n = [6, 8]
+start_m = 45.0
+mode = "hold"
+scatter_m = 8.0
+
+[[fight]]
+id = "Banda scelta tra ripari sparsi"
+ours = ["rifle", "rifle", "rifle", "rifle"]
+cover = 1
+quality = 5
+foes_n = [6, 8]
+start_m = 45.0
+mode = "hold"
+scatter_m = 8.0
+
+[[fight]]
+id = "Marmaglia tra ripari sparsi"
+ours = ["rifle", "rifle", "rifle", "rifle"]
+cover = 1
+quality = 1
+foes_n = [9, 12]
+start_m = 45.0
+mode = "hold"
+scatter_m = 8.0
 
 # ---- How long a fight lasts ----
 
@@ -303,6 +342,64 @@ measure = "bloccate"
 fight = "Tutti al riparo pesante"
 foes = 8
 max = 0.05
+
+# A: the Horde's behaviour (step 5, production/piano-ia-bilanciamento.md «IA»), read on the fights among strewn cover
+
+[[target]]
+id = "A1"
+what = "Una banda regolare colpita allo scoperto corre ai ripari entro 3 s"
+measure = "riparo"
+fight = "Banda regolare tra ripari sparsi"
+foes = 8
+min = 0.90
+
+[[target]]
+id = "A2"
+what = "Una banda regolare al completo tenta l'aggiramento entro 40 s"
+measure = "aggira"
+fight = "Banda regolare tra ripari sparsi"
+foes = 8
+min = 0.70
+
+[[target]]
+id = "A3"
+what = "Una banda scelta tenta l'aggiramento entro 40 s anche in sei"
+measure = "aggira"
+fight = "Banda scelta tra ripari sparsi"
+foes = 6
+min = 0.70
+
+[[target]]
+id = "A4"
+what = "La marmaglia non aggira"
+measure = "aggira"
+fight = "Marmaglia tra ripari sparsi"
+foes = 9
+max = 0.05
+
+[[target]]
+id = "A5"
+what = "La marmaglia inchioda e carica"
+measure = "carica"
+fight = "Marmaglia tra ripari sparsi"
+foes = 9
+min = 0.70
+
+[[target]]
+id = "A6"
+what = "Nessuna banda resta ferma in ingaggio più di 20 s, tra i ripari sparsi"
+measure = "stallo"
+fight = "Banda regolare tra ripari sparsi"
+foes = 6
+max = 0.03
+
+[[target]]
+id = "A7"
+what = "Nessuna banda resta ferma in ingaggio più di 20 s, tutti al riparo pesante"
+measure = "stallo"
+fight = "Tutti al riparo pesante"
+foes = 8
+max = 0.03
 
 # C: the tank and the men round it
 [[target]]

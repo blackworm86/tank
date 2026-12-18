@@ -561,6 +561,8 @@ pub struct Band {
     doctrine_t: f32,
     think: Vec<f32>,
     rethink: Vec<f32>,
+    /// When each man last ran for cover on being fired on in the open: once in each of the band's states (`since`).
+    ducked: Vec<f32>,
 }
 
 /// A trained band's plan (§6.1, bandai.js bandDoctrine).
@@ -1053,6 +1055,7 @@ impl Battle {
             doctrine_t: 0.0,
             think,
             rethink: vec![0.0; men],
+            ducked: vec![f32::NEG_INFINITY; men],
         });
         let k = self.bands.len() - 1;
         self.bands[k].radio = radio_of(ai, self.cmd_level, k, squad, men);
@@ -2030,8 +2033,10 @@ impl Battle {
             }
             // The clock: a foe lost is searched for, a search or a suspicion ends; a band at ease walks on once every
             // man stands at its waypoint.
+            let fired = self.fired.iter().filter(|((q, _), _)| *q == s).map(|(_, &t)| t).fold(f32::NEG_INFINITY, f32::max);
             let band = &mut self.bands[b];
-            if let Some(next) = timed(r.ai, band.state, band.since, band.seen_t, self.t) {
+            let idle = band.state == BandState::Engaged && self.t - fired.max(band.hit_t).max(band.since) > r.ai.idle_s;
+            if let Some(next) = timed(r.ai, band.state, band.since, band.seen_t, self.t).or(idle.then_some(BandState::Searching)) {
                 band.state = next;
                 band.since = self.t;
                 if next == BandState::Calm {
@@ -2241,6 +2246,18 @@ impl Battle {
         let free = |p: &Vec2| taken.iter().all(|t| t.distance(*p) >= r.inf.claim_gap_m);
         let mut to: Option<Vec2> = None;
         let mut stop = false;
+        // Fired on in the open, alert: he looks for cover now, not at his next look; once in the band's state, so that a
+        // man who left cover to fire or to flank is not sent back to it at every round (production/
+        // piano-ia-bilanciamento.md, «IA»: a band fired on in the open is in cover within 3 s).
+        let band = &self.bands[b];
+        let duck = matches!(band.state, BandState::Suspicious | BandState::Engaged)
+            && inf.squads[s].soldiers[i].cover == 0
+            && band.hit_t > band.since
+            && band.ducked.get(i).is_some_and(|&d| d < band.since);
+        if duck {
+            self.bands[b].ducked[i] = self.t;
+            self.bands[b].rethink[i] = 0.0;
+        }
         // A hull driving at him: a dive aside.
         let fwd = Vec2::new(tank.heading.sin(), tank.heading.cos()) * tank.speed.signum();
         let off = pos - tank.pos;
@@ -2324,7 +2341,10 @@ impl Battle {
                 };
                 let me_h = inf.squads[s].soldiers[i].y;
                 let f = Field { nav, pc: r.pc, eye_m: r.combat.eye_m, mates: &mates };
-                to = raider_spot(e, &f, pos, me_h, tp, range, band.quality, guard, ring, sup > SupLevel::Normal, &threats).filter(free);
+                // fired on in the open he runs to the nearest cover facing the foe within `cover_cells`, as an alert raider
+                // at rest does; with none near he goes on as he was
+                let near = if duck { nav.cover_spots(pos, Some(tp - pos), e.cover_cells, r.inf.cover_gap_m, 4, r.pc).into_iter().map(|c| c.0).find(free) } else { None };
+                to = near.or_else(|| raider_spot(e, &f, pos, me_h, tp, range, band.quality, guard, ring, sup > SupLevel::Normal, &threats).filter(free));
             }
         }
         if stop {

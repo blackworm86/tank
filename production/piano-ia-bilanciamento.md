@@ -176,6 +176,11 @@ Ogni passo: prove automatiche verdi, tabelle prima e dopo, un commit, pubblicazi
 - **D-2 applicato (17 dicembre):** vita dei predoni uguale a ogni livello, più uomini al suo posto (tende 9 / 13 / 17
   invece di 9 / 11 / 14; ondate ×1,22 al livello 3). Il resto del passo 7, il bilancio di forza per settore, chiede
   la corsa simulata.
+- **Passo 5 fatto (18 dicembre):** il banco guarda le bande (riparo, aggiramento, carica, stalli) su un campo con
+  ripari sparsi. Tre regole nuove: chi è colpito allo scoperto corre al riparo subito (98% entro 3 s, era 62%); una
+  banda che per 15 s non spara e non è colpita va a cercare il nemico (stalli da 10-15% a 0); un'ondata non entra a
+  meno di 60 m da noi. Mira del predone 0,36 → 0,37. Banco 45 su 45 (`05-ia`). Restano del passo 5 i mezzi con le
+  bande e i tempi di reazione per qualità, che chiedono i mezzi nel banco.
 
 ## Fuori da questo piano
 
