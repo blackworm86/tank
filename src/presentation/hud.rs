@@ -1093,10 +1093,15 @@ pub fn draw_panels(
         let (Some(&[x, y]), Some([x0, y0, bw, bh])) = (v.blocks.systems.get(k as usize - 1), sys0) else { continue };
         super::v03::sprite(p, "SYSTEM", x - x0, y - y0, Color::WHITE);
         let wait = actives.as_deref().map_or(0.0, |a| a.wait(id));
-        let armed = actives.as_deref().is_some_and(|a| a.armed.as_ref().is_some_and(|x| &x.0 == id));
+        let armed = actives.as_deref().is_some_and(|a| a.armed.as_ref().is_some_and(|x| &x.0 == id) || (id == "medbay" && a.medbay_on));
         if wait > 0.0 && sd.cd > 0.0 {
             let hh = ((bh - 8.0) * (wait / sd.cd).clamp(0.0, 1.0)).round();
             p.fill_rect(x + 2.0, y + 2.0, bw - 8.0, hh, rgba(0, 0, 0, 0.5));
+        } else if id == "medbay"
+            && let Some(a) = actives.as_deref()
+        {
+            // its charge, a bar along the box's foot (a stand-in till the director draws one: da-disegnare.md)
+            p.bar(x + 3.0, y + bh - 9.0, bw - 10.0, 3.0, a.medbay_left(), pal.ok, None);
         }
         let short: String = sd.short.chars().take(3).collect::<String>().to_uppercase();
         p.ink_text(short, x + (bw - 2.0) / 2.0, y + 11.0, if armed { pal.xp } else { Color::WHITE }, Align::Center);

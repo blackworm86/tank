@@ -113,6 +113,8 @@ pub struct SystemDef {
     pub cd: f32,
     /// See `cd`.
     pub aim_n: usize,
+    /// Its one point is picked with the left button once armed, no Shift held (`aim.click`).
+    pub aim_click: bool,
 }
 
 /// A standard system's texts (`system.<id>` with `kind = "standard"`).
@@ -161,6 +163,8 @@ pub struct Catalog {
     pub hull_weight_k: f32,
     /// See `slots`.
     pub hull_seats: u32,
+    /// The advanced systems the hull mounts free at a run's start (`hull.<id>.start`).
+    pub hull_start: Vec<String>,
     /// The hull's name.
     pub hull_name: String,
     /// The hull's short name.
@@ -258,6 +262,7 @@ impl Catalog {
                 cost: e.num("cost").unwrap_or(0.0) as i32,
                 cd: e.num("cooldown_s").unwrap_or(0.0) as f32,
                 aim_n: e.fields.get("aim").and_then(|v| v.as_table()).and_then(|t| t.get("n")).and_then(|v| v.as_integer()).unwrap_or(0) as usize,
+                aim_click: e.fields.get("aim").and_then(|v| v.as_table()).and_then(|t| t.get("click")).and_then(|v| v.as_bool()).unwrap_or(false),
             })
             .collect();
         systems.sort_by_key(|s| order.iter().position(|o| *o == s.id).unwrap_or(99));
@@ -277,6 +282,7 @@ impl Catalog {
             slots: h.num("slots").unwrap_or(3.0) as u32,
             hull_weight_k: h.num("weight_k").unwrap_or(1.0) as f32,
             hull_seats: num(c, "tank", &format!("hull_{hull}_seats")).unwrap_or(0.0) as u32,
+            hull_start: h.fields.get("start").and_then(|v| v.as_array()).map(|a| a.iter().filter_map(|v| v.as_str().map(str::to_string)).collect()).unwrap_or_default(),
             hull_name: text(c, &format!("hull.{hull}.name")),
             hull_short: text(c, &format!("hull.{hull}.short")),
             base_weapon: base.to_string(),
@@ -493,6 +499,17 @@ impl Loadout {
     /// A factory vehicle with weapon `weapon`.
     pub fn new(weapon: &str) -> Self {
         Self { lv: [0; 9], weapon: weapon.to_string(), weapons_owned: vec![weapon.to_string()], systems: Vec::new(), owned: Vec::new() }
+    }
+
+    /// A run's first vehicle on hull `cat`: weapon `weapon`, and the hull's starting systems (`hull_start`) owned and
+    /// mounted free in its slots, as many as fit (the director, 2026-12-18).
+    pub fn factory(cat: &Catalog, weapon: &str) -> Self {
+        let mut l = Self::new(weapon);
+        for id in cat.hull_start.iter().filter(|id| cat.system(id).is_some()).take(cat.slots as usize) {
+            l.owned.push(id.clone());
+            l.systems.push(id.clone());
+        }
+        l
     }
 
     /// A standard system's level (js/modules.js `lvl`).
@@ -799,6 +816,7 @@ mod tests {
             slots: 3,
             hull_weight_k: 0.5,
             hull_seats: 2,
+            hull_start: Vec::new(),
             hull_name: "Carro leggero".into(),
             hull_short: "Leggero".into(),
             base_weapon: "c75".into(),

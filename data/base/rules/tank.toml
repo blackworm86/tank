@@ -54,5 +54,16 @@ hull_apc_armor = 1.2
 hull_apc_seats = 4
 board_radius = 3  # how close to the hull infantry climb in
 
+# ---- Command vehicle hulls: their own abilities (the director, 2026-12-18; src/systems/hull_ability.rs) ----
+hull_apc_command_m = 15  # APC, Veicolo di Comando: our men within this of the hull...
+hull_apc_command_speed_k = 1.25  # ...walk this much faster...
+hull_apc_command_cover_k = 0.5  # ...and are hit this much less (its "copertura del 50%")
+hull_light_aim_k = 0.75  # light tank, Torretta Robotizzata: the gun's aim time x (its circle closes 25% faster)
+hull_light_spotted_k = 0.75  # the Horde's spotting of it x
+hull_mbt_still_s = 2  # MBT, Torretta Fortificata: seconds standing still before it holds...
+hull_mbt_still_taken_k = 0.75  # ...then the damage it takes x...
+hull_mbt_still_turret_k = 1.3  # ...and its turret's speed x
+hull_still_mps = 0.2  # under this speed a hull stands still (m/s)
+
 # ---- Radio (js/systems/vehicle.js, js/loadout.js) ----
 radio_range = 28  # base radio radius, units

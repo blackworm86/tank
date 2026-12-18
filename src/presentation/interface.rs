@@ -425,7 +425,7 @@ pub fn setup_loadout(
                 }
                 // the hull's own weapon (run.js: `weapon: HULLS[hull].weapon`, `weaponsOwned: [it]`)
                 let weapon = content.entry("hull", &hull).and_then(|e| e.text("weapon")).unwrap_or(&c.base_weapon).to_string();
-                commands.insert_resource(Loadout::new(&weapon));
+                commands.insert_resource(Loadout::factory(&c, &weapon));
                 commands.insert_resource(LoadoutLink { base: Base::from_config(&cfg), applied: None, radio_k: None });
             }
             commands.insert_resource(c);

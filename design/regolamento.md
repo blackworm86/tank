@@ -101,20 +101,25 @@ Gli scafi hanno anche questi valori fisici:
 | Pesante | 0,15 | 2,75 m | 160 / 90 / 40 | 20 / 20 |
 
 - **Squadra di partenza**: l'APC parte con fucile, mitragliere ed esploratore [PARZIALE] (la composizione reale in campagna non è stata verificata a fondo).
+- **Moduli iniziali** [IN GIOCO] (il direttore, 18 dicembre): ogni scafo inizia la corsa con dei sistemi avanzati già montati nei suoi slot, gratis. L'APC ha l'Unità medica e il Lanciafumogeni (gli restano 2 slot liberi); il leggero ha l'Iniettore NOS; il Pesante ha la Lama apripista. Sono sistemi come gli altri (caso 4.10): si smontano e restano in magazzino. Dati: `hull.<id>.start` in `data/base/upgrades.toml`.
 
 > **NOTA DEL DESIGNER — corazza dell'APC.** L'APC ha la corazza più sottile di tutti (30 mm di fronte, la metà del leggero) pur essendo descritto come carro a corazza media. Il leggero ha il doppio della corazza dell'APC e solo il 14% di PV in più. Tutti questi valori vengono dal prototipo JS e non sono mai stati ribilanciati.
 
 > **NOTA DEL DESIGNER — il Pesante quasi immune.** Di fronte il Pesante ha 160 mm, più del cannone 75 mm (che perfora 110 mm a 0 m). Solo il cannone 105 mm lo fronteggia: ha pen 140.
 
-#### Abilità degli scafi (passive) — [SOLO DOC]
+#### Abilità degli scafi (passive) — [IN GIOCO]
 
-Il progetto dà a ogni scafo un'abilità propria. Nel gioco nessuna è implementata.
+Ogni scafo ha un'abilità propria, sempre attiva (il direttore, 18 dicembre). Sostituisce le tre del vecchio progetto (Sbarco, Mordi e fuggi, Fortezza). Dati: `hull_<scafo>_*` in `data/base/rules/tank.toml`; codice: `src/systems/hull_ability.rs`.
 
-| Scafo | Abilità prevista | Stato |
-|---|---|---|
-| APC | **Sbarco**: le squadre salgono e scendono all'istante, e chi è a bordo spara dai portelli | [PARZIALE]: l'imbarco esiste, ma non è istantaneo né legato all'APC; chi è a bordo è invisibile e **non** spara |
-| Leggero | **Mordi e fuggi**: spara in movimento senza perdere precisione | [MANCA]: il leggero ha la dispersione in movimento come tutti |
-| Pesante | **Fortezza**: da fermo, meno danni e torretta più rapida | [MANCA] (esiste solo la regola generica «scafo coperto», caso 4.11) |
+| Scafo | Abilità | Effetto | Valori |
+|---|---|---|---|
+| APC | **Veicolo di Comando** | i nostri soldati entro 15 m dal carro si muovono più in fretta e sono colpiti meno spesso | velocità ×1,25; copertura 50% [DA DECIDERE: come si combina con il riparo, vedi sotto] |
+| Leggero | **Torretta Robotizzata** | il cono di dispersione del cannone si stringe più in fretta; l'Orda impiega di più ad avvistare il carro | tempo di mira ×0,75 (1,1 → 0,825 s); contatore d'avvistamento sul carro ×0,75 (fattore del carro 4 → 3, caso 8.3) |
+| Pesante | **Torretta Fortificata** | fermo da almeno 2 s, prende meno danni e la torretta gira più in fretta | danni ×0,75; torretta ×1,3; «fermo» = sotto 0,2 m/s |
+
+- **Veicolo di Comando.** Il bonus vale per ogni nostro uomo a piedi entro 15 m dal centro del carro, in ogni passo; uscito dal raggio, lo perde subito. La velocità si moltiplica con l'andatura, il grado e la formazione.
+- **Torretta Robotizzata.** «La velocità di riduzione del cono è ridotta del 25%» si legge come un vantaggio: il tempo che il cono impiega a stringersi scende del 25%, quindi il cerchio si chiude un quarto più in fretta.
+- **Torretta Fortificata.** Lo sconto vale per ogni danno al carro: colpi diretti, schegge, fuoco, mine, lanciafiamme. Il conto dei 2 s riparte appena il carro si muove. La prima volta la radio dice che cosa guadagna.
 
 ### 2.2 Il carro: tipi di colpo, armi e sistemi [IN GIOCO]
 
@@ -565,9 +570,7 @@ L'officina mostra solo **due** sistemi alla volta, sempre i primi due del catalo
 | Visore termico (thermal) | vista ×1,4 | 50 → 70 m | [IN GIOCO] |
 | Kit autoriparante (autorep) | +1,5 PV al secondo dopo 6 s senza danni | — | [IN GIOCO] |
 | Rastrelliera extra (rack) | colpi trasportati ×1,5 | 30 → 45 (cannone 75) | [IN GIOCO] |
-| Lama apripista (blade) | −25% danni frontali; +0,5 m di salita | — | [IN GIOCO] |
 | Radar di scoperta (radar) | mostra la mappa fino a 95 m; punti nemici entro 85 m ogni 5 s | — | [IN GIOCO] |
-| Infermeria da campo (medbay) | i soldati entro 8 m guariscono 2 PV al secondo | — | [IN GIOCO] |
 
 #### Attivi (tasti 1–4)
 
@@ -575,8 +578,12 @@ I sistemi attivi si attivano con il loro tasto, nell'ordine di montaggio. Con du
 
 | Sistema | Tasto | Ricarica | Effetto | Stato |
 |---|---|---|---|---|
-| Lanciafumogeni (smoke) | tasto, tieni Maiusc, clicca i punti, rilascia | 30 s | granata fino a 40 m; nuvola di raggio 13 m per 25 s; nessuno vede attraverso | [IN GIOCO] |
-| Iniezione d'azoto (turbo) | 1–4 | 25 s | velocità ×1,6; accelerazione ×2 per 5 s | [IN GIOCO] |
+| Lanciafumogeni (smoke) | tasto, poi clic sinistro sul punto (destro: annulla) | 2 min | granata fino a 20 m dal carro; nube bianca di raggio 10 m per 15 s; nessuno vede attraverso | [IN GIOCO] |
+| Iniettore NOS (turbo) | 1–4 | 2 min | velocità ×1,5; accelerazione ×2 per 10 s | [IN GIOCO] |
+| Unità medica (medbay) | 1–4: accende e spegne | 2 min da scarica | i soldati entro 15 m dal carro recuperano 5 PV al secondo finché dura la carica di 200 PV [DA TARARE: la capienza è una proposta]; scarica, si spegne e si ricarica; spenta prima, tiene la carica che resta. Una barretta al piede del riquadro mostra la carica | [IN GIOCO] |
+| Lama apripista (blade) | 1–4 | 2 min | per 10 s il carro sfonda alberi, ostacoli ed edifici davanti al muso: ogni 0,15 s toglie i voxel costruiti in una fascia profonda 1,2 m, da un gradino sopra i cingoli fino a 3,5 m; gli ostacoli lì davanti si distruggono interi, gli alberi cadono in avanti; il terreno resta. Montata, tiene anche −25% di danni frontali e +0,5 m di salita [DA DECIDERE: se questi due restano] | [IN GIOCO] |
+
+> **NOTA DEL DESIGNER — costi dei moduli iniziali.** Unità medica e Lama sono diventate attive ma costano ancora 170 rottami, come i passivi; gli attivi costano 230. Non li ho cambiati: il direttore non ne ha parlato [DA TARARE].
 | Saldatrice automatica (repair) | 1–4 | 60 s | ripara il 35% dello scafo in 4 s (280 PV sul leggero) | [IN GIOCO] |
 | Impulso radar (ping) | 1–4 | 40 s | mostra tutti i predoni entro 140 m per 6 s | [IN GIOCO] |
 | Lanciarazzi a salve (salvo) | tasto, Maiusc, fino a 4 punti | 20 s | 4 razzi da 233 danni; intervallo 0,25 s; gittata 60 m; dispersione 1,2 m; raggio 1,5 m | [IN GIOCO] |

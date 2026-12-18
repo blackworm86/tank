@@ -33,6 +33,7 @@ pub mod pathing;
 pub mod physics;
 pub mod tank;
 pub mod hull;
+pub mod hull_ability;
 pub mod fog;
 pub mod loadout;
 pub mod heavy;
@@ -41,6 +42,7 @@ pub mod garrison;
 pub mod own_damage;
 pub mod jobs;
 pub mod active;
+pub mod blade;
 pub mod transport;
 pub mod solo;
 pub mod tactics;
@@ -171,6 +173,8 @@ impl Plugin for SystemsPlugin {
             .add_plugins(jobs::JobsPlugin)
             .add_plugins(solo::SoloPlugin)
             .add_plugins(active::ActivePlugin)
+            .add_plugins(hull_ability::HullAbilityPlugin)
+            .add_plugins(blade::BladePlugin)
             .init_resource::<tactics::Tactics>()
             .add_systems(FixedUpdate, tactics::soldier_sense.after(march).after(orders::keep_orders).in_set(PlaySet::Infantry).run_if(resource_exists::<Infantry>))
             .add_plugins(trees::TreesPlugin)
@@ -499,7 +503,10 @@ fn drive_tank(
     let hurt = own.as_deref().filter(|o| o.any()).map(|o| o.scale(base));
     let tc = hurt.as_ref().unwrap_or(base);
     tank.drive(tc, &ground, controls.drive, dt);
-    tank.aim_turret(tc, controls.mouse, dt);
+    // the MBT's Torretta Fortificata: standing still, its turret turns faster (hull_ability.rs)
+    let turret_k = battle.as_deref().map_or(1.0, |b| b.hull_aid.turret_k);
+    let quick = (turret_k != 1.0).then(|| tank::TankCfg { turret_deg_s: tc.turret_deg_s * turret_k, ..tc.clone() });
+    tank.aim_turret(quick.as_ref().unwrap_or(tc), controls.mouse, dt);
     gun.tick(&cfg.gun, &cfg.tank, &tank, dt);
     let dist = controls.mouse.map_or(0.0, |m| (m.xz() - tank.pos).length().clamp(cfg.gun.min_range_m, cfg.gun.range_m));
     let path = weapon_path(heavy.as_deref(), hcfg.as_deref(), dist);

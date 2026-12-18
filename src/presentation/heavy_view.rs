@@ -153,7 +153,7 @@ pub fn salvo_input(
 
 /// Each frame: the salvo's marks laid and queued (rings on the ground, js `state.marks`); an armed active system's
 /// points, the smoke's with the cloud it will make (js `aim.cloud`), the rockets' with how far they may miss.
-pub fn draw_marks(heavy: Res<Heavy>, actives: Option<Res<crate::systems::active::Actives>>, mut gizmos: Gizmos) {
+pub fn draw_marks(heavy: Res<Heavy>, actives: Option<Res<crate::systems::active::Actives>>, controls: Res<crate::systems::PlayerControls>, tanks: Query<&Tank>, mut gizmos: Gizmos) {
     let flat = |p: Vec3| Isometry3d::new(p + Vec3::Y * 0.15, Quat::from_rotation_x(-std::f32::consts::FRAC_PI_2));
     for &p in heavy.marks.iter().chain(heavy.queue.iter()) {
         gizmos.circle(flat(p), 1.0, Color::srgb(1.0, 0.69, 0.25)).resolution(32);
@@ -163,6 +163,18 @@ pub fn draw_marks(heavy: Res<Heavy>, actives: Option<Res<crate::systems::active:
     let Some((id, _)) = &a.armed else { return };
     let smoke = id == "smoke";
     let (col, r) = if smoke { (Color::srgb(0.81, 0.78, 0.74), a.rules.smoke_r) } else { (Color::srgb(1.0, 0.69, 0.25), a.rules.rocket_scatter + 1.5) };
+    // a smoke grenade picked by a click: its reach round the tank, and its cloud where the mouse would throw it
+    if smoke
+        && a.pts.is_empty()
+        && let (Some(m), Ok(tk)) = (controls.mouse, tanks.single())
+    {
+        let reach = a.rules.reach(id);
+        gizmos.circle(flat(Vec3::new(tk.pos.x, tk.y, tk.pos.y)), reach, col.with_alpha(0.35)).resolution(64);
+        let p = crate::systems::active::within(tk.pos, m.xz(), reach);
+        let at = Vec3::new(p.x, if p.distance(m.xz()) > 0.5 { tk.y } else { m.y }, p.y);
+        gizmos.circle(flat(at), r, col.with_alpha(0.5)).resolution(64);
+        gizmos.circle(flat(at), 0.25, col).resolution(12);
+    }
     for &p in &a.pts {
         gizmos.circle(flat(p), if smoke { 1.2 } else { r }, col).resolution(32);
         if smoke {
@@ -189,9 +201,11 @@ pub fn draw_blips(radar: Option<Res<crate::systems::active::Passives>>, map: Opt
 }
 
 /// Each frame, after the controls are read: keys 1-6 fire the active systems in the order of their slots
-/// (js `sysKey`, only while driving: not in the pause, not over a screen or the order menu); with one armed, Shift
-/// held lays its points with the left button (taking the gun's and the coax's clicks) and takes the last back with
-/// the right, and letting Shift go fires it (js `sysAiming`).
+/// (js `sysKey`, only while driving: not in the pause, not over a screen or the order menu); with one armed that is
+/// aimed by a click (`aim.click`, the smoke), the left button fires it at that point and the right calls it off, the
+/// gun and the coax keeping still till the button is up; with another armed, Shift held lays its points with the left
+/// button (taking the gun's and the coax's clicks) and takes the last back with the right, and letting Shift go fires
+/// it (js `sysAiming`).
 #[allow(clippy::too_many_arguments)]
 pub fn active_input(
     keys: Res<ButtonInput<KeyCode>>,
@@ -204,7 +218,17 @@ pub fn active_input(
     mut a: ResMut<crate::systems::active::Actives>,
     (cat, lo): (Option<Res<Catalog>>, Option<Res<Loadout>>),
     tanks: Query<&Tank>,
+    mut hold: Local<bool>,
 ) {
+    // a click that threw a system holds the gun and the coax till the buttons are up
+    if *hold {
+        if buttons.any_pressed([MouseButton::Left, MouseButton::Right]) {
+            controls.trigger = false;
+            controls.coax = false;
+        } else {
+            *hold = false;
+        }
+    }
     let driving = !vt.is_paused() && *screen == super::interface::Screen::Play && menu.as_ref().is_none_or(|m| m.open.is_none());
     if !driving {
         a.shift = false;
@@ -225,6 +249,27 @@ pub fn active_input(
         a.shift = false;
         return;
     };
+    if cat.as_deref().and_then(|c| c.system(&id)).is_some_and(|s| s.aim_click) {
+        controls.trigger = false;
+        controls.coax = false;
+        a.shift = false;
+        if buttons.just_pressed(MouseButton::Left)
+            && !paint.over_ui()
+            && let (Some(m), Ok(tk)) = (controls.mouse, tanks.single())
+        {
+            let p = crate::systems::active::within(tk.pos, m.xz(), a.rules.reach(&id));
+            let y = if p.distance(m.xz()) > 0.5 { tk.y } else { m.y };
+            a.armed = None;
+            a.pts.clear();
+            a.fire.push((id, vec![Vec3::new(p.x, y, p.y)]));
+            *hold = true;
+        } else if buttons.just_pressed(MouseButton::Right) && !paint.over_ui() {
+            // called off: the next press of its key arms it again
+            a.press.push(id);
+            *hold = true;
+        }
+        return;
+    }
     if keys.any_pressed([KeyCode::ShiftLeft, KeyCode::ShiftRight]) {
         a.shift = true;
         controls.trigger = false;
@@ -584,7 +629,9 @@ type Looked<'w> = (Option<Res<'w, Infantry>>, Option<Res<'w, crate::systems::fog
 /// The automatic run's look at the active systems (`RUSTLINE_AUTO_ACTIVE=1`, with `--campaign`): 0.3 s into the sector
 /// the five are mounted, turbo, repair and ping fired, the smoke thrown 25 m ahead and the salvo's four rockets laid
 /// round a point 35 m ahead; 3 fight seconds later the picture is saved as `porting-interfaccia-sistemi.png` and the run says
-/// what runs, how long each waits, and whether a raider's line to the tank crosses the cloud.
+/// what runs, how long each waits, and whether a raider's line to the tank crosses the cloud. With `RUSTLINE_AUTO_HULL=1`
+/// too, the hulls' first systems instead (the director, 2026-12-18): the Unità medica, the smoke, the NOS and the blade
+/// mounted, the three worked, the smoke thrown 15 m ahead; the picture is `abilita-scafi-sistemi.png`.
 #[allow(clippy::too_many_arguments)]
 pub fn auto_active(
     mut commands: Commands,
@@ -618,6 +665,17 @@ pub fn auto_active(
                 *st = (2, a.t);
                 return;
             }
+            if std::env::var_os("RUSTLINE_AUTO_HULL").is_some() {
+                if let Some(lo) = lo.as_deref_mut() {
+                    lo.systems = ["medbay", "smoke", "turbo", "blade"].map(String::from).to_vec();
+                }
+                for id in ["medbay", "turbo", "blade"] {
+                    a.press.push(id.into());
+                }
+                a.fire.push(("smoke".into(), vec![ahead(15.0)]));
+                *st = (6, a.t);
+                return;
+            }
             if let Some(lo) = lo.as_deref_mut() {
                 lo.systems = ["smoke", "turbo", "repair", "ping", "salvo"].map(String::from).to_vec();
             }
@@ -645,6 +703,22 @@ pub fn auto_active(
                 r.map_or(0.0, |r| r.radar),
                 r.map_or(0, |r| r.blips.len()),
                 r.map_or(0.0, |r| r.age),
+                path.display()
+            );
+            commands.spawn(Screenshot::primary_window()).observe(save_to_disk(path));
+            *st = (3, now);
+        }
+        2 if !passive && std::env::var_os("RUSTLINE_AUTO_HULL").is_some() && (a.t - st.1 > 3.0 || now > 90.0) => {
+            let path = std::path::Path::new(&dir).join("abilita-scafi-sistemi.png");
+            let waits: Vec<String> = ["medbay", "smoke", "turbo", "blade"].iter().map(|id| format!("{id} {:.0}", a.wait(id))).collect();
+            eprintln!(
+                "rustline sistemi: unità medica {} (carica {:.0}%), NOS {}, lama {}, nuvole {}, attese [{}]; screenshot {}",
+                if a.medbay_on { "accesa" } else { "spenta" },
+                a.medbay_left() * 100.0,
+                a.turbo(),
+                a.t < a.blade_until,
+                a.clouds.len(),
+                waits.join(", "),
                 path.display()
             );
             commands.spawn(Screenshot::primary_window()).observe(save_to_disk(path));

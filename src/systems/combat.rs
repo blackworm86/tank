@@ -727,6 +727,9 @@ pub struct Battle {
     /// The noises of the last seconds, with when (fight seconds): the Horde's vehicles on their own hear them too (C3).
     pub heard: Vec<(Noise, f32)>,
     coax_cool: f32,
+    /// What the command vehicle's own ability does this step: the damage it takes, its turret, our men near it
+    /// ([`crate::systems::hull_ability`]).
+    pub hull_aid: crate::systems::hull_ability::HullAid,
     /// How far every eye sees and how often a shot beyond `aim_near_m` hits, as shares: 1 but in a sandstorm
     /// ([`crate::systems::storm`]).
     pub sight_k: f32,
@@ -947,6 +950,14 @@ impl Battle {
         }
     }
 
+    /// Our tank loses `lost` integrity, less what its hull's ability stops (the MBT's Torretta Fortificata,
+    /// [`Self::hull_aid`]); what it really lost.
+    pub fn hurt_tank(&mut self, lost: f32) -> f32 {
+        let lost = (lost * self.hull_aid.taken_k).max(0.0);
+        self.tank_hp = (self.tank_hp - lost).max(0.0);
+        lost
+    }
+
     /// A fight with the tank whole, no bands yet, its dice seeded with `seed`.
     pub fn new(c: &CombatCfg, seed: u64) -> Self {
         Self {
@@ -994,6 +1005,7 @@ impl Battle {
             noises: Vec::new(),
             heard: Vec::new(),
             coax_cool: 0.0,
+            hull_aid: Default::default(),
             sight_k: 1.0,
             aim_k: 1.0,
             aim_near_m: 0.0,
@@ -3036,8 +3048,8 @@ impl Battle {
                     // a bullet on our plates: the one simple model (production/piano-armi.md step B)
                     let ar = armour::ArmRules { graze: c.arm_graze, ..Default::default() };
                     let k = own_take(c, &ar, tank.pos, tank.heading, round.from.xz(), armour::DType::Bullet, c.pen_bullet);
-                    self.tank_hp = (self.tank_hp - round.damage * k).max(0.0);
-                    self.hit_tank_from(round.from.xz(), round.damage * k);
+                    let lost = self.hurt_tank(round.damage * k);
+                    self.hit_tank_from(round.from.xz(), lost);
                 }
             }
             Target::Man(s, i) => {

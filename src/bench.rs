@@ -739,9 +739,24 @@ pub struct Bench<'a> {
     hunter_rpg: f32,
     /// See `hunter_rpg`.
     hunter_steady: f32,
+    /// The command vehicle's own ability, and its Unità medica's rules when it starts with one (the run's hull,
+    /// [`Self::with_hull`]): the fights' tank stands still, so the MBT's Torretta Fortificata holds once 2 s are
+    /// gone; the APC's men near it walk faster and are hit less; its Unità medica, on from the start, heals them
+    /// and is switched on again as soon as it is ready.
+    hull: Option<(crate::systems::hull_ability::HullAbility, Option<(crate::systems::active::ActiveRules, f32)>)>,
 }
 
 impl<'a> Bench<'a> {
+    /// The bench with hull `id`'s own ability and starting Unità medica in its fights.
+    pub fn with_hull(mut self, id: &str) -> Self {
+        let ab = crate::systems::hull_ability::HullAbility::from_content(self.content, id);
+        let starts = self.content.entry("hull", id).and_then(|e| e.fields.get("start")).and_then(|v| v.as_array()).is_some_and(|a| a.iter().any(|v| v.as_str() == Some("medbay")));
+        let cd = self.content.entry("system", "medbay").and_then(|e| e.num("cooldown_s")).unwrap_or(0.0) as f32;
+        let med = starts.then(|| (crate::systems::active::ActiveRules::from_content(self.content), cd));
+        self.hull = Some((ab, med));
+        self
+    }
+
     /// The bench, once every role `bench` names is one of the game's and one it can play. Errors say which is not.
     pub fn new(cfg: &'a GameConfig, content: &'a Content, bench: &'a BenchCfg) -> Result<Self, String> {
         let role = |id: &str| cfg.role.iter().find(|r| r.id == id).ok_or_else(|| format!("banco: il ruolo «{id}» non è tra quelli del gioco"));
@@ -764,7 +779,7 @@ impl<'a> Bench<'a> {
         let rockets = rockets(cfg, content, &arm, bench.target.iter().filter_map(|t| t.hull.clone()))?;
         let tank_duels = bench.tank_duel.iter().map(|d| tank_duel(cfg, content, &arm, d, bench.runs, bench.seed, bench.max_s).map(|o| (d.id.clone(), o))).collect::<Result<Vec<_>, String>>()?;
         let at_rockets = at_rockets(cfg, content, &arm, bench.target.iter().filter_map(|t| t.vehicle.clone()), bench.runs, bench.seed)?;
-        let me = Self { cfg, content, bench, jobs: JobRules::from_content(content), trades: Trades::new(content, &cfg.role), arm, splash_veh, rockets, tank_duels, at_rockets, hunter_rpg: crate::horde::rule(content, "horde", "hunter_rpg"), hunter_steady: crate::horde::rule(content, "horde", "hunter_steady") };
+        let me = Self { cfg, content, bench, jobs: JobRules::from_content(content), trades: Trades::new(content, &cfg.role), arm, splash_veh, rockets, tank_duels, at_rockets, hunter_rpg: crate::horde::rule(content, "horde", "hunter_rpg"), hunter_steady: crate::horde::rule(content, "horde", "hunter_steady"), hull: None };
         // every target reads a fight there is, a row it has, a type the duels play
         let duels = me.duels();
         for t in &bench.target {
@@ -987,7 +1002,37 @@ impl<'a> Bench<'a> {
         let mut xp = vec![0.0f32; f.ours.len()];
         let (mut gun_used, mut gun_t) = (0usize, 0.0f32);
         let mut gun_rng = mix(seed ^ 0x6a7);
+        // the hull's own ability (the tank stands still: long enough for the Torretta Fortificata) and its Unità medica
+        let mut med = self.hull.as_ref().and_then(|h| h.1.clone()).map(|(rules, cd)| {
+            let mut a = crate::systems::active::Actives::default();
+            (a.rules, a.medbay_on) = (rules, true);
+            (a, cd)
+        });
+        if let Some((ab, _)) = &self.hull {
+            b.hull_aid = ab.aid(tank.pos, f32::MAX);
+            for q in inf.squads.iter_mut().filter(|q| q.side == Side::Player) {
+                for m in q.soldiers.iter_mut() {
+                    m.hull_k = crate::systems::hull_ability::within_k(b.hull_aid.march, m.pos);
+                }
+            }
+        }
         let end = loop {
+            if self.hull.is_some() {
+                let march = b.hull_aid.march;
+                for q in inf.squads.iter_mut().filter(|q| q.side == Side::Player) {
+                    for m in q.soldiers.iter_mut() {
+                        m.hull_k = crate::systems::hull_ability::within_k(march, m.pos);
+                    }
+                }
+            }
+            if let Some((a, cd)) = med.as_mut() {
+                a.t += dt;
+                if !a.medbay_on && a.wait("medbay") <= 0.0 {
+                    a.medbay_on = true;
+                }
+                let mut men: Vec<(Vec2, &mut f32, f32)> = inf.squads.iter_mut().filter(|q| q.side == Side::Player).flat_map(|q| q.soldiers.iter_mut()).map(|m| (m.pos, &mut m.hp, m.max_hp)).collect();
+                a.medbay_step(tank.pos, &mut men, dt, *cd);
+            }
             inf.walk_all(&cfg.infantry, &cfg.role, &cfg.pathing, |_| GROUND_M, dt);
             // the gunner: the turret swings at its own speed to the raider he would pick, and the coax fires once on him
             let mut coax = None;
@@ -1157,7 +1202,7 @@ impl<'a> Bench<'a> {
                     let (d, reach2) = (Vec3::new(t.pos.x, t.y + 0.9, t.pos.y).distance(at), reach + tank_rad * 0.6);
                     if d < reach2 { r.damage * (1.0 - d / reach2) * self.splash_veh * k } else { 0.0 }
                 };
-                b.tank_hp = (b.tank_hp - lost).max(0.0);
+                let lost = b.hurt_tank(lost);
                 b.hit_tank_from(r.origin.xz(), lost);
             }
         }
@@ -1260,7 +1305,7 @@ impl<'a> Bench<'a> {
         crate::systems::hull::apply(&mut cfg, self.content, &rc.hull).ok()?;
         let mut file = self.bench.clone();
         (file.tank_duel, file.target) = (Vec::new(), Vec::new());
-        let b = Bench::new(&cfg, self.content, &file).ok()?;
+        let b = Bench::new(&cfg, self.content, &file).ok()?.with_hull(&rc.hull);
         let seed = self.bench.seed;
         let play = |loss, gun| run::play_runs(&b, self.content, rc, seed, loss, gun);
         Some(run::Runs { base: play(run::Loss::None, true), no_gun: play(run::Loss::None, false), one: play(run::Loss::One, true), all: play(run::Loss::All, true), loss_at: rc.loss_at })

@@ -325,6 +325,9 @@ pub struct Soldier {
     pub rejoin: bool,
     /// The share of his speed the formation sets: a leader holding back, a man hurrying to his post (js `formSpeedK`).
     pub march_k: f32,
+    /// The factor the command vehicle's ability puts on his speed (the APC's Veicolo di Comando, near its hull;
+    /// [`crate::systems::hull_ability`]).
+    pub hull_k: f32,
     /// Where he is carried (phase 6, slice 4): on his feet, in the command tank's bay, on a transport's seat.
     pub aboard: Aboard,
     /// The transport he rides is under way: he aims worse (js unitstep.js:694, `rideOn.moving`).
@@ -969,7 +972,7 @@ impl Infantry {
                 man.prev = man.pos;
                 man.climber = roles.get(man.role).is_some_and(|r| r.climb);
                 // a level's quicker step (js entities.js:69, `rankK(e, 'rank_speed')`; crate::systems::jobs)
-                let speed = cfg.speed * gait_k * roles.get(man.role).map_or(1.0, |r| r.speed_k) * man.pace * man.march_k * (1.0 + man.job.speed_b);
+                let speed = cfg.speed * gait_k * roles.get(man.role).map_or(1.0, |r| r.speed_k) * man.pace * man.march_k * man.hull_k * (1.0 + man.job.speed_b);
                 man.walk(nav, pc, cfg, speed, dt);
             }
             // Keep apart: a pair too close each step half the overlap away, onto ground a step from where they stand.
@@ -1077,6 +1080,7 @@ impl Soldier {
             since_go: 0.0,
             fdest: None,
             march_k: 1.0,
+            hull_k: 1.0,
             aboard: Aboard::Foot,
             rolling: false,
             job: Default::default(),
