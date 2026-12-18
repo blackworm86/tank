@@ -1,0 +1,439 @@
+# Rustline Commander, models pipeline (design/pipeline-modelli.md, section 9.3): a Meshy model made into the game's
+# model, in Blender, from the asset's recipe (tools/asset-pipeline/modelli/ricette/<id>.toml). For a vehicle:
+#   1. import the Meshy .glb, join it into one mesh, turn it to face forward, scale it to the catalogue's size, ground it;
+#   2. clean it: weld, drop the islands too small for the filter (rule L8), fix the normals;
+#   3. colours: read the texture face by face, take the nearest palette colour of the asset's faction (CIELAB), fold the
+#      colour islands smaller than 2 x 2 blocks into their neighbour (L3, L8), one material VC.<key> per colour;
+#   4. reduce to the budget (section 10): planar dissolve, then collapse;
+#   5. cut into the moving parts (section 5): the turret above the ring's plane, the gun in front of the mantlet's
+#      plane, the running gear below the track guards; close the cuts; lift the turret 2.5 cm (rules M2-M3); pivots;
+#   6. remake the running gear with the kit: road wheels, sprockets, idlers, a track shoe, the HULL's `running` extra
+#      the game lays the tracks from (src/presentation/vehicle_model.rs Running);
+#   7. export assets/models/<id>.glb with the contract's nodes, a preview and the .blend in out/modelli/<id>/.
+# Vehicles get no LOD meshes yet: the game's vehicle loader has no LOD and would draw them twice. The soldiers' branch
+# (skeleton, weights, the 18 clips of soldier.py) is written when the first Meshy soldier arrives.
+# Coordinates in the recipe are the game's: x to the vehicle's left, y up, z forward, metres.
+#   <blender> -b --factory-startup -P tools/asset-pipeline/modelli/costruisci.py -- <recipe.toml>
+import bpy, bmesh, sys, os, math, json, tomllib
+import numpy as np
+from mathutils import Vector, Matrix
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.abspath(os.path.join(HERE, '..', '..', '..'))
+BUDGET = {'scafo': 2500, 'arma': 400, 'leggero': 1500, 'medio': 2000, 'pesante': 2500, 'boss': 3500, 'moto': 700,
+          'soldato': 800, 'armafanti': 120, 'cane': 500, 'scena_piccola': 150, 'scena_grande': 400}
+BLOCK = 0.18                       # B on vehicles and props (section 2); the soldiers' model takes B / 1.43
+LIFT = 0.025                       # rules M2-M3: the turret's floor this far over the hull's roof
+CLEAR = 0.02                       # rule M2: the least gap between two parts, in every position
+
+
+def gun_limits():
+    """The gun's depression and elevation the game draws, degrees (config/game.toml [tank_model])."""
+    with open(os.path.join(ROOT, 'config', 'game.toml'), 'rb') as f:
+        m = tomllib.load(f)['tank_model']
+    return float(m['depress_deg']), float(m['elev_max_deg'])
+
+
+def G(x, y, z):
+    """A point of the game's frame (x left, y up, z forward) in Blender's frame, where the front is -Y: (x, -z, y)."""
+    return Vector((x, -z, y))
+
+
+# ---- colour -------------------------------------------------------------------------------------------------------
+def srgb_to_lin(c):
+    return np.where(c <= 0.04045, c / 12.92, ((c + 0.055) / 1.055) ** 2.4)
+
+
+def lin_to_lab(rgb):
+    """Linear sRGB (n, 3) to CIELAB (n, 3), D65."""
+    M = np.array([[0.4124, 0.3576, 0.1805], [0.2126, 0.7152, 0.0722], [0.0193, 0.1192, 0.9505]])
+    xyz = rgb @ M.T / np.array([0.95047, 1.0, 1.08883])
+    f = np.where(xyz > 0.008856, np.cbrt(xyz), 7.787 * xyz + 16 / 116)
+    return np.stack([116 * f[:, 1] - 16, 500 * (f[:, 0] - f[:, 1]), 200 * (f[:, 1] - f[:, 2])], 1)
+
+
+def palette(faction):
+    """The palette keys the faction may use: names, linear colours, Lab."""
+    with open(os.path.join(HERE, 'palette.toml'), 'rb') as f:
+        P = tomllib.load(f)['colore']
+    keys = [k for k, v in P.items() if faction in v['fazioni']]
+    hexes = np.array([[int(P[k]['hex'][i:i + 2], 16) / 255 for i in (1, 3, 5)] for k in keys])
+    lin = srgb_to_lin(hexes)
+    return keys, lin, lin_to_lab(lin)
+
+
+def base_texture(obj):
+    """The base colour image of the object's first textured material, as a linear float array (h, w, 4), or None."""
+    for s in obj.material_slots:
+        m = s.material
+        if m and m.use_nodes:
+            for nd in m.node_tree.nodes:
+                if nd.type == 'BSDF_PRINCIPLED':
+                    link = nd.inputs['Base Color'].links
+                    if link and link[0].from_node.type == 'TEX_IMAGE' and link[0].from_node.image:
+                        img = link[0].from_node.image
+                        w, h = img.size
+                        return np.array(img.pixels[:], dtype=np.float32).reshape(h, w, 4)
+    return None
+
+
+def material_colour(m):
+    """A material's base colour (linear), for a model without a texture."""
+    if m and m.use_nodes:
+        for nd in m.node_tree.nodes:
+            if nd.type == 'BSDF_PRINCIPLED':
+                return list(nd.inputs['Base Color'].default_value[:3])
+    return [0.5, 0.5, 0.5]
+
+
+def paint(obj, faction, min_area, report):
+    """Every face to the nearest palette colour of the faction; colour islands under min_area m2 folded into their
+    biggest neighbour; one material VC.<key> per colour used."""
+    keys, lin, lab = palette(faction)
+    tex = base_texture(obj)
+    me = obj.data
+    bm = bmesh.new(); bm.from_mesh(me)
+    bm.faces.ensure_lookup_table()
+    uv = bm.loops.layers.uv.active
+    cols = []
+    for f in bm.faces:
+        if tex is not None and uv is not None:
+            h, w = tex.shape[:2]
+            pts = [l[uv].uv for l in f.loops]
+            cen = sum(pts, Vector((0, 0))) / len(pts)
+            samp = [cen] + [cen.lerp(p, 0.6) for p in pts]          # the middle and toward each corner
+            c = np.mean([tex[min(h - 1, max(0, int((s.y % 1.0) * h))), min(w - 1, max(0, int((s.x % 1.0) * w))), :3] for s in samp], 0)
+        else:
+            m = obj.material_slots[f.material_index].material if obj.material_slots else None
+            c = np.array(material_colour(m))
+        cols.append(c)
+    flab = lin_to_lab(np.array(cols))
+    idx = ((flab[:, None, :] - lab[None, :, :]) ** 2).sum(-1).argmin(1)
+    for _ in range(3):                                              # fold the small islands, at most three passes
+        seen = np.zeros(len(bm.faces), bool); changed = 0
+        for f0 in bm.faces:
+            if seen[f0.index]:
+                continue
+            k = idx[f0.index]; isl = [f0]; seen[f0.index] = True; area = 0.0; nb = {}
+            i = 0
+            while i < len(isl):
+                f = isl[i]; i += 1; area += f.calc_area()
+                for e in f.edges:
+                    for g in e.link_faces:
+                        if g is f:
+                            continue
+                        if idx[g.index] == k:
+                            if not seen[g.index]:
+                                seen[g.index] = True; isl.append(g)
+                        else:
+                            nb[idx[g.index]] = nb.get(idx[g.index], 0) + e.calc_length()
+            if area < min_area and nb:
+                to = max(nb, key=nb.get)
+                for f in isl:
+                    idx[f.index] = to
+                changed += 1
+        if not changed:
+            break
+    used = sorted(set(int(i) for i in idx))
+    me.materials.clear()
+    for u in used:
+        me.materials.append(colour_mat(keys[u], faction))
+    for f in bm.faces:
+        f.material_index = used.index(int(idx[f.index]))
+    bm.to_mesh(me); bm.free()
+    report['colori'] = [keys[u] for u in used]
+
+
+def colour_mat(key, faction):
+    """The material VC.<key> with the palette's colour (the game reads the base colour)."""
+    keys, lin, _ = palette(faction)
+    k = keys.index(key) if key in keys else 0
+    name = 'VC.' + keys[k]
+    mat = bpy.data.materials.get(name) or bpy.data.materials.new(name)
+    mat.use_nodes = True
+    bsdf = next(n for n in mat.node_tree.nodes if n.type == 'BSDF_PRINCIPLED')
+    bsdf.inputs['Base Color'].default_value = (*lin[k], 1.0)
+    bsdf.inputs['Roughness'].default_value = 0.9
+    mat.diffuse_color = (*lin[k], 1.0)
+    return mat
+
+
+# ---- geometry -----------------------------------------------------------------------------------------------------
+def join_all():
+    """Every imported mesh joined into one object, transforms applied, no parents."""
+    meshes = [o for o in bpy.data.objects if o.type == 'MESH']
+    for o in bpy.data.objects:
+        o.select_set(False)
+    for o in meshes:
+        o.select_set(True)
+    bpy.context.view_layer.objects.active = meshes[0]
+    bpy.ops.object.parent_clear(type='CLEAR_KEEP_TRANSFORM')
+    bpy.ops.object.join()
+    obj = bpy.context.active_object
+    bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
+    for o in [o for o in bpy.data.objects if o is not obj]:
+        bpy.data.objects.remove(o, do_unlink=True)
+    obj.name = 'SRC'
+    return obj
+
+
+def bbox(obj):
+    v = np.array([obj.matrix_world @ x.co for x in obj.data.vertices])
+    return v.min(0), v.max(0)
+
+
+def place(obj, R):
+    """Turn, scale to the catalogue's size, centre, ground (section 3). The scale factor."""
+    rot = R.get('ruota', 0.0)
+    if rot:
+        obj.data.transform(Matrix.Rotation(math.radians(rot), 4, 'Z'))
+    lo, hi = bbox(obj)
+    m = R['misura']
+    axis = R.get('scala_su', 'larghezza' if 'larghezza' in m else ('altezza' if 'altezza' in m else 'lunghezza'))
+    ext = {'larghezza': hi[0] - lo[0], 'lunghezza': hi[1] - lo[1], 'altezza': hi[2] - lo[2]}[axis]
+    s = m[axis] / ext
+    obj.data.transform(Matrix.Scale(s, 4))
+    lo, hi = bbox(obj)
+    # the middle: of the whole width; along the length, of the lower third (the running gear, not the gun)
+    v = np.array([x.co for x in obj.data.vertices])
+    low = v[v[:, 2] < lo[2] + (hi[2] - lo[2]) / 3]
+    cy = (low[:, 1].min() + low[:, 1].max()) / 2 if len(low) else (lo[1] + hi[1]) / 2
+    off = R.get('sposta', [0.0, 0.0, 0.0])                       # a nudge in the game's frame, after the measure
+    obj.data.transform(Matrix.Translation(Vector((-(lo[0] + hi[0]) / 2, -cy, -lo[2])) + G(*off)))
+    return s
+
+
+def clean(obj, min_size):
+    """Weld, drop the loose islands smaller than min_size across, fix the normals. How many faces went."""
+    bm = bmesh.new(); bm.from_mesh(obj.data)
+    bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=0.001)
+    bm.faces.ensure_lookup_table()
+    seen, drop = set(), []
+    for f0 in bm.faces:
+        if f0 in seen:
+            continue
+        isl, stack = [], [f0]; seen.add(f0)
+        while stack:
+            f = stack.pop(); isl.append(f)
+            for e in f.edges:
+                for g in e.link_faces:
+                    if g not in seen:
+                        seen.add(g); stack.append(g)
+        vs = [v.co for f in isl for v in f.verts]
+        size = (Vector(map(max, *vs)) - Vector(map(min, *vs))).length if len(vs) > 1 else 0
+        if size < min_size:
+            drop += isl
+    drop = list(set(drop))
+    bmesh.ops.delete(bm, geom=drop, context='FACES')
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    bm.to_mesh(obj.data); bm.free()
+    return len(drop)
+
+
+def reduce(obj, target):
+    """Planar dissolve keeping the colours apart, then collapse to `target` triangles. The triangles left."""
+    bm = bmesh.new(); bm.from_mesh(obj.data)
+    bmesh.ops.dissolve_limit(bm, angle_limit=math.radians(3), verts=bm.verts, edges=bm.edges, delimit={'MATERIAL'})
+    bmesh.ops.triangulate(bm, faces=bm.faces)
+    bm.to_mesh(obj.data); bm.free()
+    n = len(obj.data.polygons)
+    if n > target:
+        mod = obj.modifiers.new('dec', 'DECIMATE'); mod.decimate_type = 'COLLAPSE'; mod.ratio = target / n
+        mod.use_symmetry = True; mod.symmetry_axis = 'X'
+        bpy.context.view_layer.objects.active = obj
+        bpy.ops.object.modifier_apply(modifier=mod.name)
+    return len(obj.data.polygons)
+
+
+def cut(obj, co, no):
+    """Bisect the whole mesh by a plane (Blender frame) so the parts separate on a clean edge."""
+    bm = bmesh.new(); bm.from_mesh(obj.data)
+    geom = bm.verts[:] + bm.edges[:] + bm.faces[:]
+    bmesh.ops.bisect_plane(bm, geom=geom, plane_co=co, plane_no=no, dist=1e-5)
+    bm.to_mesh(obj.data); bm.free()
+
+
+def split(obj, name, test):
+    """The faces whose middle passes `test(centre)` moved into a new object `name`; it, or None."""
+    bm = bmesh.new(); bm.from_mesh(obj.data)
+    bm.faces.ensure_lookup_table()
+    take = set(f.index for f in bm.faces if test(f.calc_center_median()))
+    if not take:
+        bm.free(); return None
+    bm2 = bm.copy(); bm2.faces.ensure_lookup_table()
+    bmesh.ops.delete(bm2, geom=[f for f in bm2.faces if f.index not in take], context='FACES')
+    new = bpy.data.meshes.new(name); bm2.to_mesh(new); bm2.free()
+    bmesh.ops.delete(bm, geom=[f for f in bm.faces if f.index in take], context='FACES')
+    bm.to_mesh(obj.data); bm.free()
+    o = bpy.data.objects.new(name, new)
+    bpy.context.scene.collection.objects.link(o)
+    for m in obj.data.materials:
+        new.materials.append(m)
+    return o
+
+
+def cap(obj):
+    """Close the open boundaries a cut left (rule M7)."""
+    bm = bmesh.new(); bm.from_mesh(obj.data)
+    bmesh.ops.holes_fill(bm, edges=bm.edges, sides=0)
+    bmesh.ops.triangulate(bm, faces=bm.faces)
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    bm.to_mesh(obj.data); bm.free()
+
+
+def set_origin(obj, p):
+    """Move the object's origin to p (Blender frame) without moving its faces."""
+    obj.data.transform(Matrix.Translation(-p))
+    obj.location = obj.location + p
+
+
+def cylinder(name, centre, r, w, sides, mat, parent):
+    """A wheel: a cylinder across the vehicle (along X) at `centre` (Blender frame), its origin on its axle."""
+    bm = bmesh.new()
+    bmesh.ops.create_cone(bm, cap_ends=True, segments=sides, radius1=r, radius2=r, depth=w)
+    bmesh.ops.rotate(bm, verts=bm.verts, cent=(0, 0, 0), matrix=Matrix.Rotation(math.pi / 2, 3, 'Y'))
+    me = bpy.data.meshes.new(name); bm.to_mesh(me); bm.free()
+    me.materials.append(mat)
+    o = bpy.data.objects.new(name, me); bpy.context.scene.collection.objects.link(o)
+    o.parent = parent; o.location = centre - parent.location
+    return o
+
+
+def running_gear(hull, R, faction):
+    """Road wheels, sprockets, idlers and one track shoe from the recipe; the HULL's `running` extra (game frame)."""
+    rg = R['rodiggio']
+    wheel = colour_mat(rg.get('colore_ruote', 'wheel'), faction)
+    track = colour_mat(rg.get('colore_cingolo', 'track'), faction)
+    n, r, pitch, z0 = rg['ruote'], rg['raggio'], rg['passo'], rg['prima_z']
+    tx, tw, th = rg['cingolo_x'], rg['cingolo_largo'], rg.get('spessore', 0.08)
+    wy = r + th
+    for side, sx in (('L', 1), ('R', -1)):
+        for i in range(n):
+            cylinder('WHEEL.%s.%02d' % (side, i + 1), G(sx * tx, wy, z0 - i * pitch), r, tw * 0.8, 12, wheel, hull)
+        for nm, key in (('SPROCKET', 'motrice'), ('IDLER', 'tenditore')):
+            z, y, rr = rg[key]
+            cylinder('%s.%s' % (nm, side), G(sx * tx, y, z), rr, tw * 0.7, 10, wheel, hull)
+    shoe_len = rg.get('maglia', 0.2)
+    bm = bmesh.new(); bmesh.ops.create_cube(bm, size=1.0)
+    bmesh.ops.scale(bm, vec=(tw, shoe_len * 0.9, th), verts=bm.verts)
+    me = bpy.data.meshes.new('TRACK.SHOE'); bm.to_mesh(me); bm.free(); me.materials.append(track)
+    shoe = bpy.data.objects.new('TRACK.SHOE', me); bpy.context.scene.collection.objects.link(shoe)
+    hull['running'] = {'wheelR': r, 'trackX': tx, 'sprocket': list(rg['motrice']), 'idler': list(rg['tenditore']),
+                       'shoe': shoe_len, 'thick': th, 'travel': rg.get('corsa', 0.15)}
+
+
+def gun_clearance(gun, tp, mz, report):
+    """Rule M8: the gun's back end, which turns with it round the trunnions, must stay CLEAR in front of the turret's
+    front (the mantlet's plane `mz`) at every elevation. Its corners lie `h` off the trunnions' axis, so it starts
+    where d cos(a) - h sin(a) >= (mz - pz) + CLEAR for the widest elevation a; what lies behind that goes."""
+    pz = -tp.y                                                      # the trunnions along the game's z
+    a = math.radians(max(gun_limits()))
+    near = [v.co for v in gun.data.vertices if -v.co.y < mz + 0.4]
+    h = max((abs(v.z - tp.z) for v in near), default=0.0)
+    d = ((mz - pz) + CLEAR + h * math.sin(a)) / math.cos(a)
+    start = pz + d
+    if start > mz:
+        cut(gun, G(0, 0, start), Vector((0, 1, 0)))
+        bm = bmesh.new(); bm.from_mesh(gun.data); bm.faces.ensure_lookup_table()
+        bmesh.ops.delete(bm, geom=[f for f in bm.faces if -f.calc_center_median().y < start], context='FACES')
+        bm.to_mesh(gun.data); bm.free()
+    report['cannone'] = {'inizio_z': round(start, 3), 'fessura_cm': round((max(start, mz) - mz) * 100, 1),
+                         'mezza_altezza_cm': round(h * 100, 1), 'alzo_largo': round(math.degrees(a), 1)}
+
+
+def vehicle_parts(obj, R, report):
+    """Steps 5 and 6: the running gear off, the turret and the gun cut out, the kit's running gear on."""
+    T = R['taglio']
+    ring = T['anello']; ry = ring['y']; rc = G(ring['centro'][0], ry, ring['centro'][1])
+    if 'rodiggio' in R:                                             # below the track guards, outside the belly
+        fy, inner = T['parafanghi_y'], T['ventre_x']
+        cut(obj, G(0, fy, 0), Vector((0, 0, 1)))
+        cut(obj, G(inner, 0, 0), Vector((1, 0, 0))); cut(obj, G(-inner, 0, 0), Vector((1, 0, 0)))
+        gone = split(obj, '_rodiggio', lambda c: c.z < fy and abs(c.x) > inner)
+        if gone:
+            bpy.data.objects.remove(gone, do_unlink=True)
+    cut(obj, G(0, ry, 0), Vector((0, 0, 1)))                        # the turret: above the ring, round it
+    reach = T.get('torretta_r', ring['raggio'] * 1.7)
+    tp = G(*T['orecchioni']); mz = T['mantelletto_z']; br = T.get('canna_r', 0.35)
+    in_turret = lambda c: c.z > ry and (math.hypot(c.x - rc.x, c.y - rc.y) < reach or (c.y < -mz and math.hypot(c.x - tp.x, c.z - tp.z) < br))
+    tur = split(obj, 'TURRET', in_turret)
+    gun = None
+    if tur:                                                         # the gun: in front of the mantlet, round its axis
+        cut(tur, G(0, 0, mz), Vector((0, 1, 0)))
+        gun = split(tur, 'GUN', lambda c: c.y < -mz and math.hypot(c.x - tp.x, c.z - tp.z) < br)
+        cap(tur)
+        if gun:
+            gun_clearance(gun, tp, mz, report)
+            cap(gun)
+    cap(obj)
+    obj.name = obj.data.name = 'HULL'
+    report['scafo_sopra_anello'] = sum(1 for p in obj.data.polygons if p.center.z > ry + 0.005)   # should be 0 near the ring
+    lift = Vector((0, 0, LIFT))
+    if tur:
+        tur.data.transform(Matrix.Translation(lift)); set_origin(tur, rc + lift)
+        tur.parent = obj
+        if gun:
+            gun.data.transform(Matrix.Translation(lift)); set_origin(gun, tp + lift)
+            gun.parent = tur; gun.location = gun.location - tur.location
+            front = min(v.co.y for v in gun.data.vertices)
+            fx = bpy.data.objects.new('FX.muzzle', None); bpy.context.scene.collection.objects.link(fx)
+            fx.parent = gun; fx.location = (0, front, 0)
+            if R.get('cannone', 'togli') == 'togli':                # section 4: the weapon comes from its own asset;
+                gun.data.clear_geometry()                           # GUN stays as its pivot, SOCK.gun.1 sits on it
+                report['cannone']['tolto'] = True
+        sock = bpy.data.objects.new('SOCK.gun.1', None); bpy.context.scene.collection.objects.link(sock)
+        sock.parent = tur; sock.location = (gun.location.copy() if gun else (tp + lift - tur.location))
+    if 'rodiggio' in R:
+        running_gear(obj, R, R['fazione'])
+    report['parti'] = {o.name: len(o.data.polygons) for o in bpy.data.objects if o.type == 'MESH'}
+
+
+def export(path):
+    bpy.ops.export_scene.gltf(filepath=path, export_format='GLB', export_extras=True, export_yup=True,
+                              export_apply=True, export_materials='EXPORT', export_texcoords=False, export_normals=True)
+
+
+def preview(path):
+    """A three-quarter view from the front left, flat studio light."""
+    sc = bpy.context.scene
+    sc.render.engine = 'BLENDER_WORKBENCH'; sc.display.shading.light = 'STUDIO'; sc.display.shading.color_type = 'MATERIAL'
+    sc.render.resolution_x, sc.render.resolution_y = 1200, 800
+    sc.view_settings.view_transform = 'Standard'
+    cam = bpy.data.cameras.new('CAMP'); co = bpy.data.objects.new('CAMP', cam); sc.collection.objects.link(co); sc.camera = co
+    co.location = (8, -9, 7); co.rotation_mode = 'QUATERNION'
+    co.rotation_quaternion = (Vector((0, 0, 0.8)) - co.location).to_track_quat('-Z', 'Y')
+    sc.render.filepath = path
+    bpy.ops.render.render(write_still=True)
+
+
+def main():
+    rpath = os.path.abspath(sys.argv[-1])
+    with open(rpath, 'rb') as f:
+        R = tomllib.load(f)
+    aid = R['id']
+    out_dir = os.path.join(ROOT, 'tools', 'asset-pipeline', 'out', 'modelli', aid); os.makedirs(out_dir, exist_ok=True)
+    report = {'id': aid, 'ricetta_v': R.get('v', 1)}
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    bpy.ops.import_scene.gltf(filepath=os.path.join(ROOT, R['meshy']))
+    obj = join_all()
+    report['scala'] = round(float(place(obj, R)), 4)
+    report['facce_tolte'] = clean(obj, BLOCK / 2)
+    report['facce_meshy'] = len(obj.data.polygons)
+    paint(obj, R['fazione'], (2 * BLOCK) ** 2 * R.get('isole_k', 1.0), report)
+    share = 0.8 if 'rodiggio' in R else 1.0                         # the kit's running gear takes the rest
+    report['triangoli'] = reduce(obj, int(BUDGET[R['classe']] * share))
+    if R['famiglia'] in ('scafo', 'mezzo') and 'taglio' in R:
+        vehicle_parts(obj, R, report)
+    else:
+        obj.name = obj.data.name = R.get('nodo', 'HULL')
+    dst = os.path.join(ROOT, R.get('uscita', 'assets/models/%s.glb' % aid))
+    export(dst)
+    preview(os.path.join(out_dir, 'anteprima.png'))
+    bpy.ops.wm.save_as_mainfile(filepath=os.path.join(out_dir, aid + '.blend'))
+    report['glb'] = os.path.relpath(dst, ROOT).replace('\\', '/')
+    with open(os.path.join(out_dir, 'costruisci.json'), 'w', encoding='utf-8') as f:
+        json.dump(report, f, ensure_ascii=False, indent=1)
+    print('COSTRUISCI', json.dumps(report, ensure_ascii=False))
+
+
+main()

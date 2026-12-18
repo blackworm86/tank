@@ -1,0 +1,35 @@
+# Test recipe: the light tank of today fused into one mesh (references/meshy/prova_leggero/, made from
+# assets/models/light_cmd.glb) stands in for a Meshy model, to test costruisci.py before Meshy's first model arrives.
+# Coordinates in the game's frame: x left, y up, z forward, metres (design/pipeline-modelli.md section 9.3).
+id = "prova_leggero"
+v = 1
+meshy = "references/meshy/prova_leggero/prova_leggero-m00.glb"
+uscita = "tools/asset-pipeline/out/modelli/prova_leggero/prova_leggero.glb"
+famiglia = "scafo"
+classe = "scafo"
+cannone = "tieni"                    # the test keeps the hull's own gun (section 4: real hulls take it off)
+fazione = "noi"
+scala_su = "larghezza"
+misura = { larghezza = 2.98 }
+
+[taglio]
+anello = { y = 1.82, centro = [0.0, -0.35], raggio = 0.6 }
+torretta_r = 1.0
+orecchioni = [0.0, 2.11, 0.51]
+mantelletto_z = 0.6
+canna_r = 0.26
+parafanghi_y = 1.0
+ventre_x = 0.95
+
+[rodiggio]
+ruote = 5
+raggio = 0.3
+passo = 0.7
+prima_z = 1.4
+cingolo_x = 1.12
+cingolo_largo = 0.5
+spessore = 0.06
+motrice = [2.12, 0.66, 0.27]
+tenditore = [-2.06, 0.62, 0.26]
+maglia = 0.2
+corsa = 0.14

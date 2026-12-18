@@ -8,7 +8,7 @@ Richiesta del direttore, 2026-12-18:
 Aggiunta del direttore, lo stesso giorno: il mezzo del giocatore è modulare. La sua definizione non mostra più i
 moduli nuovi, ma mostra l'arma principale montata, chiaramente visibile sullo scafo (sezione 4).
 
-**Stato:** bozza, attende l'approvazione del direttore. Scaletta approvata il 2026-12-18.
+**Stato:** approvato dal direttore il 2026-12-18.
 
 **Cosa sostituisce.**
 - Sostituisce la decisione del 2026-12-01 «pipeline fatta in casa, senza servizi image-to-3D» (`soldier-procedure.md`).
@@ -221,18 +221,21 @@ Il colore lo prende dal modello Meshy.
 |---|---|
 | M1 | Ogni parte che si muove è una mesh separata, figlia della parte su cui gira, con il perno nel punto vero di rotazione |
 | M2 | **Gioco minimo 2 cm** fra due parti, in ogni posizione del loro movimento. Serve a non compenetrarsi, non a vedersi: con il filtro 2 cm non si vedono |
-| M3 | **Torretta:** il fondo sta 1-2 cm sopra il tetto dello scafo. Dentro il raggio dell'anello più 5 cm, niente dello scafo sale sopra il fondo della torretta |
+| M3 | **Torretta:** il fondo sta 2,5 cm sopra il tetto dello scafo (così il gioco resta sopra i 2 cm anche dopo la riduzione). Dentro il raggio dell'anello più 5 cm, niente dello scafo sale sopra il fondo della torretta |
 | M4 | **Cannone:** vale la zona libera di `asset-pipeline.md`. Dove l'arma lunga non ci sta, il gioco alza il cannone col profilo della matrice (sezione 4) |
 | M5 | **Ruote portanti:** sotto i parafanghi c'è almeno la corsa della sospensione più 2 cm (oggi 15 cm, `asset-pipeline.md`); fra due ruote vicine almeno 2 cm |
 | M6 | **Ruote che sterzano:** il passaruota contiene la gomma a tutto sterzo (35°) |
 | M7 | Le parti tagliate si chiudono: niente buchi visti dalla telecamera, nemmeno con la torretta girata |
+| M8 | **Culla del cannone:** la culla (il mantelletto) gira con il cannone, non con la torretta. Il cannone comincia davanti al fronte della torretta, alla distanza che lo script calcola: con la culla alta 2h e l'alzo massimo del gioco a, il retro della culla deve restare 2 cm davanti al fronte. Sul carro di prova (h = 20 cm, a = 35°) la fessura viene di 18 cm, un blocco. Nella tavola: culla bassa e orecchioni vicini al fronte della torretta |
 
 ### Controllo automatico dei movimenti
 
 `check_moto.py` gira in Blender, senza finestra: ogni coppia di parti si prova in ogni posizione del movimento, con
 un albero di intersezione (`mathutils.bvhtree`) per i contatti e la distanza minima per il gioco.
 - **Torretta:** ogni 5° su 360°.
-- **Cannone:** ogni 2° dal minimo al massimo dell'alzo.
+- **Cannone:** ogni 2° dal minimo al massimo dell'alzo del gioco (`config/game.toml [tank_model]`, oggi da −8° a +35°).
+  Contro la torretta ogni alzo deve essere libero. Contro lo scafo, dove il cannone abbassato non passa, il controllo
+  scrive l'alzo più basso libero per quella direzione (`alzata` nel rapporto): è il profilo di alzata della sezione 4.
 - **Ruote:** alla corsa massima della sospensione.
 - **Gomme:** a tutto sterzo.
 
@@ -438,15 +441,16 @@ legge la ricetta (sezione 11) e fa, in ordine:
    - le ruote e le gomme da tagliare.
 
    Lo script taglia, chiude i tagli, mette i perni e rifà il rodiggio col kit. Toglie dallo scafo il cannone di
-   riferimento: l'arma viene dal suo asset.
+   riferimento (`cannone = "togli"`, il valore di partenza): l'arma viene dal suo asset, e `GUN` resta come perno
+   vuoto con `SOCK.gun.1`. Con `cannone = "tieni"` il cannone dello scafo resta, finché l'arma non ha il suo asset.
 5. **Scheletro (soldati):**
    - ossa alle misure del manichino;
    - pesi automatici;
    - l'arma della ricetta su `hand.R`;
    - le 18 animazioni di `soldier.py`.
 6. **Riduzione al budget:** dissolve le facce piane, poi la riduzione per collasso con la simmetria, parte per parte
-   fino al LOD0. Poi LOD1 e LOD2 dalla stessa mesh, nello stesso file: `*.LOD1`, `*.LOD2`, e per i soldati
-   `BODY_LOD1`, `BODY_LOD2`, come oggi.
+   fino al LOD0. Per i soldati anche LOD1 e LOD2 dalla stessa mesh, nello stesso file (`BODY_LOD1`, `BODY_LOD2`, come
+   oggi). I mezzi per ora non hanno LOD: il caricatore dei mezzi del gioco non li conosce e li disegnerebbe due volte.
 7. **Esporta** il `.glb` con i nodi del contratto e i loro dati (`r`, `steer`, agganci, clip con velocità e
    `hips_yaw`). Lascia in `tools/asset-pipeline/out/modelli/<id>/`:
    - un'anteprima `.png`;
@@ -455,7 +459,8 @@ legge la ricetta (sezione 11) e fa, in ordine:
 
 ### 9.4 Controlli (bloccano)
 
-`controlla.py <id>`:
+`fai.py <id>` fa già due controlli dopo la costruzione: i movimenti (`check_moto.py`) e la prova a blocchi
+(`blocchi.py`). Gli altri arrivano con `controlla.py <id>`:
 
 | Controllo | Che cosa guarda |
 |---|---|

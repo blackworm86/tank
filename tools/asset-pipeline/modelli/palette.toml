@@ -1,0 +1,249 @@
+# Rustline Commander, models pipeline: the one palette of every polygonal model (design/pipeline-modelli.md, section 8).
+# Each key becomes a material VC.<key>; the game puts its colour in the vertices. hex sRGB; L the CIELAB lightness
+# (rule L6: two colours meant to read apart differ by at least 15; rule L7: nothing outside under 22, the outline is
+# #16120e); fazioni the factions that may use it (noi, orda, neutri). From the prototype palette.json, less black,
+# dark and glow (under L7 or not a material), rubber and track lifted over 22, plus the two signal colours.
+
+[colore.rubber]
+hex = "#3b3835"
+L = 24
+fazioni = ["noi", "orda", "neutri"]
+
+[colore.track]
+hex = "#423d38"
+L = 26
+fazioni = ["noi", "orda", "neutri"]
+
+[colore.steel]
+hex = "#6a6b65"
+L = 45
+fazioni = ["noi", "orda", "neutri"]
+
+[colore.plate]
+hex = "#7b7c73"
+L = 52
+fazioni = ["noi", "orda", "neutri"]
+
+[colore.bare]
+hex = "#b4b6ac"
+L = 74
+fazioni = ["noi", "orda", "neutri"]
+
+[colore.rust]
+hex = "#8a4524"
+L = 37
+fazioni = ["noi", "orda", "neutri"]
+
+[colore.wood]
+hex = "#6e6a44"
+L = 44
+fazioni = ["noi", "orda", "neutri"]
+
+[colore.rope]
+hex = "#7a5e3d"
+L = 42
+fazioni = ["noi", "orda", "neutri"]
+
+[colore.glass]
+hex = "#39443f"
+L = 28
+fazioni = ["noi", "orda", "neutri"]
+
+[colore.skin]
+hex = "#a9785a"
+L = 55
+fazioni = ["noi", "orda", "neutri"]
+
+[colore.boot]
+hex = "#4f3b2b"
+L = 27
+fazioni = ["noi", "orda", "neutri"]
+
+[colore.mud]
+hex = "#6e5a3e"
+L = 40
+fazioni = ["noi", "orda", "neutri"]
+
+[colore.lens]
+hex = "#e6dfb0"
+L = 88
+fazioni = ["noi", "orda", "neutri"]
+
+[colore.canvas]
+hex = "#9d906a"
+L = 60
+fazioni = ["noi", "orda", "neutri"]
+
+[colore.canvas2]
+hex = "#807758"
+L = 50
+fazioni = ["noi", "orda", "neutri"]
+
+[colore.grey]
+hex = "#6c6e66"
+L = 46
+fazioni = ["noi", "orda", "neutri"]
+
+[colore.gunmetal]
+hex = "#3b3b38"
+L = 25
+fazioni = ["noi", "orda", "neutri"]
+
+[colore.brass]
+hex = "#b08a3e"
+L = 60
+fazioni = ["noi", "orda", "neutri"]
+
+[colore.paint]
+hex = "#5f6b3b"
+L = 43
+fazioni = ["noi"]
+
+[colore.paint2]
+hex = "#525d33"
+L = 38
+fazioni = ["noi"]
+
+[colore.wheel]
+hex = "#5a643b"
+L = 41
+fazioni = ["noi"]
+
+[colore.duffel]
+hex = "#56643b"
+L = 40
+fazioni = ["noi"]
+
+[colore.uniform]
+hex = "#6a7244"
+L = 46
+fazioni = ["noi"]
+
+[colore.uniform2]
+hex = "#5b633a"
+L = 40
+fazioni = ["noi"]
+
+[colore.webbing]
+hex = "#7d7852"
+L = 50
+fazioni = ["noi"]
+
+[colore.helmet]
+hex = "#6f726b"
+L = 48
+fazioni = ["noi"]
+
+[colore.stock]
+hex = "#7a4527"
+L = 35
+fazioni = ["noi"]
+
+[colore.white]
+hex = "#c9c5b6"
+L = 79
+fazioni = ["noi"]
+
+[colore.ghillie]
+hex = "#7a7444"
+L = 48
+fazioni = ["noi"]
+
+[colore.ghillie2]
+hex = "#5d5d35"
+L = 39
+fazioni = ["noi"]
+
+[colore.khaki]
+hex = "#8a7f56"
+L = 53
+fazioni = ["noi"]
+
+[colore.red]
+hex = "#9c2a20"
+L = 36
+fazioni = ["noi"]
+nota = "croce del medico"
+
+[colore.yel]
+hex = "#d0a32e"
+L = 69
+fazioni = ["noi"]
+nota = "striscia di pericolo, solo grande"
+
+[colore.rred]
+hex = "#7a3122"
+L = 31
+fazioni = ["orda"]
+
+[colore.rred2]
+hex = "#93492f"
+L = 40
+fazioni = ["orda"]
+
+[colore.ryel]
+hex = "#b48a33"
+L = 60
+fazioni = ["orda"]
+
+[colore.rblue]
+hex = "#3d4858"
+L = 30
+fazioni = ["orda"]
+
+[colore.rbrown]
+hex = "#5e4835"
+L = 32
+fazioni = ["orda"]
+
+[colore.rgrey]
+hex = "#6e675e"
+L = 44
+fazioni = ["orda"]
+
+[colore.rolive]
+hex = "#7a7360"
+L = 49
+fazioni = ["orda"]
+
+[colore.leather]
+hex = "#4a3427"
+L = 24
+fazioni = ["orda"]
+
+[colore.cloth]
+hex = "#6a5a44"
+L = 39
+fazioni = ["orda"]
+
+[colore.hshirt]
+hex = "#8f3b2c"
+L = 36
+fazioni = ["orda"]
+
+[colore.hpants]
+hex = "#6b2c24"
+L = 27
+fazioni = ["orda"]
+
+[colore.hleather]
+hex = "#5a2a20"
+L = 23
+fazioni = ["orda"]
+
+[colore.helmet_y]
+hex = "#c49a2e"
+L = 66
+fazioni = ["orda"]
+
+[colore.verde]
+hex = "#5e7a3a"
+L = 48
+fazioni = ["noi"]
+nota = "la striscia del nostro carro (bibbia artistica, sezione 4): solo segnale"
+
+[colore.rgiallo]
+hex = "#e3b21f"
+L = 75
+fazioni = ["orda"]
+nota = "il giallo dell'Orda (bibbia artistica, sezione 4): segni e cariche"
