@@ -110,8 +110,8 @@ def meshy_settings(a):
     person = a['tavola'] == 'm-personaggio'
     sym = 'spenta (sagoma asimmetrica)' if a['fazione'] == 'orda' else 'attiva'
     rows = [['Modello', 'il più recente (Meshy 7)'], ['Simmetria', sym], ['Topologia', 'triangoli'],
-            ['Numero di poligoni', '30 000'], ['Low poly', 'no'], ['Texture', 'sì, colore base, senza PBR'],
-            ['Dimensione texture', '1024 o 2048 (il file deve stare sotto i 20 MB)']]
+            ['Numero di poligoni', '10 000'], ['Low poly', 'no'], ['Texture', 'sì, solo colore base: PBR spento'],
+            ['Dimensione texture', '1024']]
     if person:
         rows.append(['Posa', 'posa A'])
     rows += [['Rig e animazioni', 'no'], ['Formato da scaricare', 'GLB']]

@@ -407,9 +407,9 @@ del pilota; se l'interfaccia dice altro, si corregge questa tabella:
 | Modello | l'ultimo disponibile (oggi Meshy 7.x) |
 | Simmetria | attiva per mezzi, armi e soldati; spenta per i mezzi e i predoni asimmetrici |
 | Topologia | triangoli |
-| Numero di poligoni | 30 000: la riduzione la fa Blender, che sa quali parti tenere |
+| Numero di poligoni | 10 000: più dei 2500 del gioco, così Blender taglia le parti e legge i colori sulle forme vere, poi riduce. Con il blocco di 18 cm, di più non serve (la prima stima di 30 000 era eccessiva) |
 | Modalità low poly | **no**: scavalca la topologia e il numero di poligoni |
-| Texture | **sì**, colore base, senza PBR: serve solo a dare i colori |
+| Texture | **sì**, solo colore base, PBR spento, 1024: serve solo a dare i colori. Il peso del file viene soprattutto dalle texture: le mappe PBR e il 2048 o 4096 lo moltiplicano |
 | Posa (personaggi) | posa A |
 | Rig e animazioni | **no** |
 | Esporta | **GLB** |
