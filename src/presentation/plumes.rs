@@ -126,9 +126,12 @@ fn pilot(out: &mut Vec<Plume>, at: Vec3, fwd: Vec3, t: f32, seed: f32, c: &crate
 
 /// The flamethrower's jet from `from` toward `to`: a stream of burning fuel along its ballistic arc, strokes from knot
 /// to knot, thin and white-hot at the nozzle, wider, cooler and smokier as it flies; a pool burning where it lands.
-/// The fuel's flow is the noise running along each stroke (post_fx_plumes.wesl).
+/// The fuel's flow is the noise running along each stroke (post_fx_plumes.wesl). The further it is thrown the longer
+/// it flies and so the higher it arcs and the wider it spreads (the director 2026-12-18: at 26 m it read as a beam).
 fn jet(out: &mut Vec<Plume>, from: Vec3, to: Vec3, t: f32, seed: f32) {
-    let flight = 0.9;
+    let d = (to - from).xz().length();
+    let flight = 0.55 + d * 0.025;
+    let spread = 1.0 + d / 30.0;
     let g = Vec3::new(0.0, -9.8, 0.0);
     let v = (to - from - 0.5 * g * flight * flight) / flight;
     // the stream sways as the nozzle is swung and the fuel breaks up: more toward its end
@@ -145,7 +148,7 @@ fn jet(out: &mut Vec<Plume>, from: Vec3, to: Vec3, t: f32, seed: f32) {
         let a = at(f0);
         out.push(Plume {
             base: a,
-            r: 0.18 + 0.85 * age,
+            r: 0.18 + 0.85 * age * spread,
             h: 0.0,
             ball: false,
             seg: at(f1) - a,
@@ -366,6 +369,8 @@ fn gather(
             }
             let key = ((at.x / cs).floor() as i32, (at.z / cs).floor() as i32);
             let wood = if fire.voxel.is_some() { 1.0 } else { 0.0 };
+            // a pool of the flamethrower's fuel burns bigger than a plain fire (fire.rs `napalm`)
+            let life = life * (1.0 + fire.fuel);
             match groups.iter_mut().find(|g| g.0 == key) {
                 Some(g) => {
                     g.1 += at * life;
@@ -381,7 +386,7 @@ fn gather(
             let s = w.sqrt();
             let mut out = Vec::new();
             let albedo = FIRE_SMOKE_DARK + (FIRE_SMOKE_GREY - FIRE_SMOKE_DARK) * (wood / n);
-            fire(&mut out, at - Vec3::Y * 0.2, (0.45 + 0.4 * s).min(2.6), (1.2 + 0.7 * s).min(4.0), w / n, (8.0 + 5.0 * s).min(26.0), albedo, 0.7 + 0.15 * s.min(3.0), wind, seed_at(at));
+            fire(&mut out, at - Vec3::Y * 0.2, (0.45 + 0.4 * s).min(2.6), (1.2 + 0.7 * s).min(4.0), (w / n).min(1.3), (8.0 + 5.0 * s).min(26.0), albedo, 0.7 + 0.15 * s.min(3.0), wind, seed_at(at));
             keep((0, key.0, key.1), &out);
             add(at, out);
         }

@@ -1,0 +1,190 @@
+# Armi in gioco — tabella completa
+
+Stato al 18 dicembre 2026, dopo la correzione del lanciafiamme. I numeri vengono dai dati del gioco
+(`data/base/weapons.toml`, `data/base/rounds.toml`, `data/base/rules/tank_weapons.toml`,
+`data/base/rules/upgrades.toml`) e sono letti dal codice così come scritti qui. Dove il regolamento
+(`design/regolamento.md`) dice altro, vale questa tabella. Il foglio di progetto `design/armi-principali.xlsx`
+resta la fonte delle intenzioni; questo file dice cosa c'è oggi.
+
+## 1. Come si migliorano le armi del carro
+
+Le armi del carro non hanno livelli propri. Le migliora il sistema standard **Arma principale**, che ha livelli da 0
+a 3 e si compra in officina (tasto K): 50 rottami il livello 1, 100 il 2, 150 il 3.
+
+**Su tutte le armi principali**, per ogni livello L:
+
+| Effetto | Formula | Livello 1 | Livello 2 | Livello 3 |
+|---|---|---|---|---|
+| Ricarica | × (1 − 0,06 × L) | −6% | −12% | −18% |
+| Danno | × (1 + 0,048 × L) | +4,8% | +9,6% | +14,4% |
+| Dispersione | × (1 − 0,048 × L) | −4,8% | −9,6% | −14,4% |
+
+La ricarica non scende mai sotto 0,3 s. Railgun, laser, obice, lanciarazzi multiplo e lanciafiamme hanno in più
+**effetti propri** a ogni livello, scritti nella tabella del paragrafo 2.
+
+**Effetti degli scafi sulle armi** (abilità uniche, caso 2.1 del regolamento):
+- **Carro leggero, Torretta Robotizzata:** il cono di dispersione dell'arma principale si chiude il 25% più in fretta.
+- **MBT, Torretta Fortificata:** dopo 2 s da fermo la torretta gira il 30% più in fretta.
+
+## 2. Armi principali del carro
+
+Danno e ricarica sono scritti al **livello 0 → livello 3** dell'Arma principale. La gittata minima è tra
+parentesi. La dispersione in movimento moltiplica quella dello scafo. Il peso rallenta il carro rispetto al
+cannone 75 mm.
+
+| Arma | Prezzo | Danno (0 → 3) | Ricarica s (0 → 3) | Gittata m | Penetrazione mm | Colpi | Dispersione / in movimento | Peso | Effetti propri dei livelli |
+|---|---|---|---|---|---|---|---|---|---|
+| **Cannoncino 25 mm** (ac25) | 0 (dotazione APC) | 73,3 → 83,9 | 0,45 → 0,37 | 48 | 30 | 60 | 0,25 / ×0,6 | 0 | — |
+| **Lanciagranate** (gl) | 180 | 183,3 → 209,7 | 1,10 → 0,90 | 40 (8) | 20 | 36 | 1,3 / ×1,0 | 0,2 | — |
+| **Cannone 75 mm** (c75) | 280 | 366,7 → 419,5 | 2,20 → 1,80 | 55 (5) | 110 | 30 | 1,0 / ×0,85 | 0,7 | — |
+| **Lanciarazzi** (rl) | 380 | 433,3 → 495,7 | 2,60 → 2,13 | 55 | 180 | 14 | 0,8 / ×1,1 | 0,4 | — |
+| **Cannone 105 mm** (c105) | 460 | 623,3 → 713,1 | 3,60 → 2,95 | 60 | 140 | 20 | 1,15 / ×1,6 | 1,0 | — |
+| **Lanciafiamme** (flamer) | 200 | 250 → 286 al secondo | continuo | **30 / 35 / 40 / 45** | — | illimitati (7 s di carburante) | — | 0,3 | +5 m di gittata a ogni livello |
+| **Railgun** | 650 | 900 → 1029,6 | 4,50 → 3,69 | 68 | 320 | illimitati | 0,3 / ×1,0 | 1,2 | L1: carica in 1,125 s invece di 1,5 · L2: buca 9,8 m di solido invece di 7 · L3: la carica non rallenta in movimento |
+| **Laser** | 520 | 86,7 → 99,2 al secondo (fino a ×3 sullo stesso bersaglio) | continuo | 45 | 45 (× la crescita) | illimitati | — | 0,6 | L1: si surriscalda in 5,6 s invece di 4 · L2: cresce ×1,6 più in fretta e passa il fumo al 48% invece del 30% · L3: due raggi a 0,7 m, ciascuno al 60% (in tutto 120%) |
+| **Obice** (howitzer) | 500 | 566,7 → 648,3 | 5,50 → 3,61 | 70 (22) | — | illimitati | errore 4 m | 1,4 | L1: ricarica ×0,8 · L2: gittata minima 13,2 m invece di 22 · L3: errore 2 m invece di 4 e la traiettoria disegnata |
+| **Lanciarazzi multiplo** (mlrs) | 420 | 183,3 → 209,7 a razzo | un razzo ogni 0,16 s | 65 (10) | — | 12 a baccello | errore 2,5 m a razzo | 0,8 | L1: ricarica del baccello 7,8 s invece di 12 · L2: +6 razzi (18) · L3: i razzi segnati su un mezzo lo inseguono |
+
+### Come funziona ciascuna
+
+- **Cannoncino 25 mm.** Ogni pressione spara una raffica di 3 colpi a 0,12 s l'uno dall'altro. È preciso anche in
+  movimento ma perfora poco: serve contro fanteria e mezzi leggeri. È la dotazione dell'APC.
+- **Lanciagranate.** Tira a parabola, con la granata lenta (×0,45) e pesante (gravità ×3): passa sopra muri e ripari.
+  Ha una gittata minima di 8 m e perfora pochissimo.
+- **Cannone 75 mm.** È il cannone di serie del carro leggero. Se il colpo precedente ha colpito, l'equipaggio ricarica
+  in 1,2 s invece di 2,2.
+- **Cannone 105 mm.** Ha il colpo più pesante e il raggio d'esplosione più largo (3,6 m). Il colpo AP attraversa il
+  primo uomo e colpisce chi sta dietro a metà danno. In movimento è il meno preciso (×1,6).
+- **Lanciarazzi.** Spara un razzo a carica cava (HEAT) che perfora più di tutti i cannoni, 180 mm. Ha però solo 14
+  colpi e un'esplosione piccola (0,9 m).
+- **Lanciafiamme.**
+  - Finché tieni premuto spara un getto continuo che cade dove punti, fino alla gittata.
+  - Brucia chi sta nel getto, largo al più 3 m per lato, anche dietro i ripari. I nostri si bruciano come i nemici.
+    La fanteria colpita resta soppressa. Sui mezzi fa poco: il fuoco vale 0,15 sui veicoli.
+  - Dove cade, il napalm si spande per 1,5 m. Se insisti sullo stesso punto, le chiazze bruciano 2 s in più a ogni
+    getto, fino a 20 s, e diventano fino a 4 volte più grandi di un fuoco normale. Incendia legno, fieno e voxel
+    infiammabili.
+  - Il serbatoio dura 7 s di getto. Il carburante torna a 0,7 s al secondo, dopo 0,8 s di pausa. Se lo svuoti,
+    riparte solo quando ne ha recuperato un quarto.
+- **Railgun.**
+  - Si tiene premuto per caricare: 1,5 s da fermo, 2,3 volte di più in movimento. Si rilascia per sparare; il colpo
+    parte se la carica è almeno al 25%.
+  - Una carica piena si tiene al massimo 2,5 s, poi i condensatori si surriscaldano e la carica si perde.
+  - Il colpo fa 900 danni a ogni unità sulla linea e buca 7 m di solido. Ogni veicolo attraversato consuma 2 m di
+    quei 7.
+  - Il lampo allerta i predoni entro 70 m.
+- **Laser.**
+  - È un raggio continuo da 87 danni al secondo al primo contatto. Sullo stesso bersaglio il danno cresce fino a 3
+    volte.
+  - Taglia muri, alberi e teli: 0,3 s per ogni cella. Accende fuochi dove tocca.
+  - Il fumo e il fuoco lo attenuano al 30%.
+  - Si surriscalda in 4 s di uso continuo e si sblocca quando è sceso al 35%.
+- **Obice.**
+  - Tiro indiretto: il proiettile vola 2,6 s e cade entro 4 m dal punto scelto, a qualunque distanza.
+  - Dopo ogni colpo lo scafo resta piantato 1,5 s.
+  - Ha una gittata minima di 22 m; sui muri vale 1,8 volte.
+- **Lanciarazzi multiplo.**
+  - Con Maiusc si segnano i punti, poi parte una salva: un razzo per segno, uno ogni 0,16 s, su un arco alto.
+  - Il baccello si ricarica solo da fermo, in 12 s.
+  - Il getto all'indietro colpisce per 33 danni i nostri entro 7 m dietro il carro, solo se il fuoco amico è
+    attivo.
+
+## 3. I colpi dei cannoni
+
+Li usano le armi con colpi contati: cannoncino 25 mm, lanciagranate, 75 mm, 105 mm e lanciarazzi. Il tipo si
+cambia con Tab o con un clic sulla casella; il cambio costa 0,8 s. Il danno e la penetrazione dell'arma si
+moltiplicano per i valori del colpo.
+
+| Colpo | Quota della scorta | Costo (rottami) | Danno | Penetrazione | Danno agli uomini | Esplosivo | A cosa serve |
+|---|---|---|---|---|---|---|---|
+| **AP** (perforante) | 30% | 7 | ×1,0 | ×1,0 (−10% ogni 100 m, mai sotto il 40%) | ×0,5 | 1% | corazze: scoppia in fondo al buco che apre |
+| **HEAT** (casella «HE») | 30% | 7 | ×0,8 | ×0,9 a ogni distanza | ×0,7 | 4% | mezzi lontani |
+| **FR** (frammentazione) | 20% | 7 | ×1,0 | ×0,25 | ×1,5 | 15% con schegge | fanteria: raggio largo (circa 7,4 m col 75 mm) |
+| **IN** (incendiario) | 20% | 7 | ×0,5 | ×0,2 | ×1,0 | 5% | accende fuochi nel raggio |
+
+- **Scorta piena:** 30 colpi col 75 mm (AP 9, HEAT 9, FR 6, IN 6) e 20 col 105 mm. La rastrelliera extra la moltiplica per 1,5.
+- **Danno ai mezzi per tipo di colpo:** AP ×1,4, HEAT ×1,3, esplosivo ×0,6, frammenti ×0,3, fuoco ×0,15.
+- **Esplosivo:** è la quota della massa del proiettile che è carica esplosiva. Il proiettile pesa 15 kg × (calibro/100)³.
+
+## 4. Mitragliatrice coassiale del carro
+
+Spara solo mentre tieni premuto il tasto destro; non spara mai da sola. La migliora il sistema standard
+**Coassiale** (livelli 0–3, 50 / 100 / 150 rottami).
+
+| Valore | Livello 0 | Livello 1 | Livello 2 | Livello 3 |
+|---|---|---|---|---|
+| Danno a colpo | 16,7 | 16,7 | 16,7 | 16,7 |
+| Tempo tra i colpi | 0,090 s | 0,084 s | 0,078 s | 0,073 s |
+| Fuoco continuo prima del blocco | 3,2 s | 5,1 s | 7,0 s | 9,0 s |
+| Raffreddamento al secondo | 0,28 | 0,36 | 0,45 | 0,53 |
+
+- **Gittata:** 46 m.
+- **Cono:** 15 millesimi di radiante, doppio in movimento, +70% a pieno calore.
+- **Raffreddamento:** comincia 0,35 s dopo l'ultimo colpo. Quando si blocca, riparte al 30% di calore.
+- **Contro i mezzi:** perfora 4 mm, quindi è quasi inutile.
+
+## 5. Armi dei nostri soldati
+
+Il soldato nasce recluta. Ai gradi più alti spara meglio e più spesso (paragrafo 7).
+
+| Mestiere | Arma | Gittata m | Danno | Tempo tra i colpi s | Precisione | Note |
+|---|---|---|---|---|---|---|
+| Recluta | fucile leggero | 19,8 | 15 | 1,32 | 0,40 | — |
+| Fuciliere | fucile | 22 | 20 | 1,20 | 0,53 | — |
+| Esploratore | carabina da ricognizione | 20,9 | 17 | 1,20 | 0,50 | vede a 54 m |
+| Mitragliere | mitragliatrice | 25 | 13,3 | 0,16 | 0,30 | arco di tiro 40°, gira a 70°/s; sopprime |
+| Cecchino | fucile di precisione | 80 | 150 | 3,4 | 0,85 | sotto i 40 m la precisione cala con la distanza |
+| Medico | pistola | 14 | 13,3 | 1,40 | 0,45 | — |
+| Geniere, Radiofonista | carabina | 18,7 | 16 | 1,08 | 0,475 | — |
+| Anticarro | bazooka | 34 | 316,7 | 8,0 | razzo | esplosione 1,2 m; perfora 90 mm: fianco e retro del carro rottame, non il fronte |
+
+## 6. Armi dei mezzi alleati
+
+| Mezzo | Arma | Gittata m | Danno | Tempo tra i colpi s | Precisione | Note |
+|---|---|---|---|---|---|---|
+| Jeep | mitragliatrice | 25 | 13,3 | 0,16 | 0,55 | — |
+| Semicingolato | mitragliatrice pesante | 27,5 | 21,3 | 0,16 | 0,55 | — |
+| Carro leggero alleato | cannone | 38 | 200 | 4,0 | — | esplosione 1,4 m |
+| Carro leggero alleato | coassiale | 30 | 16,7 | 0,23 | 0,30 | — |
+| Cacciacarri | cannone anticarro (AP) | 55 | 566,7 | 6,0 | — | esplosione 0,6 m |
+
+## 7. I gradi dei soldati
+
+| Grado | Esperienza | Bonus sulle armi e sul soldato |
+|---|---|---|
+| Recluta, Base | 0, 25 | — |
+| Esperto | 55 | mira +10% (al massimo 0,97); tempo tra i colpi −7%; velocità +6%; PV +10% |
+| Veterano / Elite | 110 | mira +30%; tempo tra i colpi −21%; velocità +18%; PV +30% |
+
+## 8. Armi dell'Orda
+
+| Chi la porta | Arma | Gittata m | Danno | Tempo tra i colpi s | Precisione | Note |
+|---|---|---|---|---|---|---|
+| Predone fuciliere | fucile | 20,9 | 20 | 1,40 | 0,37 | — |
+| Mitragliere | mitragliatrice | 25 | 13,3 | 0,176 | 0,28 | arco 40°, gira a 70°/s |
+| Lanciarazzi | razzo | 24 (min. 12) | 233,3 | 6,0 | razzo | esplosione 1,5 m; perfora 120 mm |
+| Cecchino | fucile di precisione | 72 | 74,7 | 4,25 | 0,72 | vede 1,7 volte più lontano |
+| Mortaista | mortaio | 44 (min. 8) | 120 | 7,8 | tiro indiretto | esplosione 1,9 m |
+| Lanciafiamme | fiamma | 7,5 | 36,7 | 0,30 | cono 0,45 rad | spara anche camminando |
+| Marmaglia | pistola | 16 | 12 | 1,60 | 0,32 | — |
+| Kamikaze | bomba | 2,4 | 400 | — | — | esplosione 2,3 m; scoppia anche se ucciso, nel 60% dei casi |
+| Cane | morso | 1,8 | 30 | 0,90 | — | solo contro gli uomini |
+| Moto | molotov | 15 | 86,7 | 3,2 | — | esplosione 1,7 m; incendia |
+| Buggy, tecnica, camion | mitragliatrice montata | 27 | 13,3 | 0,192 | 0,30 | — |
+| Carro rottame | cannone | 40 | 170 | 5,2 | — | esplosione 1,5 m; perfora 75 mm |
+| Semovente | obice | 95 (min. 22) | 233,3 | 9,0 | tiro indiretto | esplosione 2,6 m |
+| Carro del Capo | cannone | 48 | 283,3 | 4,5 | — | esplosione 2,3 m; perfora 90 mm |
+
+Le armi della fanteria nemica perforano 4 mm: contro il carro fanno il 5% del danno. Al carro fanno male davvero solo
+razzi, kamikaze, molotov e i cannoni dei mezzi.
+
+## 9. Cosa manca o non torna
+
+- **Livelli dei cannoni.** Cannoncino, lanciagranate, 75 mm, 105 mm e lanciarazzi crescono solo con le tre formule
+  generali; non hanno effetti propri come le armi pesanti.
+- **Ricarica minima di 0,3 s.** Fermava a raffiche il lanciafiamme, che ora non la usa più. Oggi nessun'altra arma
+  ne risente.
+- **Coassiale e cannoni.** La coassiale fa circa 185 danni al secondo sulla carta, più di quattro squadre di
+  fucilieri insieme. Il regolamento la segna come da tarare.
+- **Mitragliatrice pesante dell'APC** (37 danni, 0,13 s). È nei dati ma non è collegata: l'APC monta la stessa
+  coassiale del leggero.

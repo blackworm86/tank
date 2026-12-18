@@ -79,6 +79,9 @@ pub struct WeaponDef {
     pub overpen_k: f32,
     /// B2: how far its round flies before it falls unseen, metres (0: the flight's time plus the usual margin).
     pub range_max_m: f32,
+    /// Metres of range more each level of the Arma principale (0: the same at every level; the flamethrower, the
+    /// director 2026-12-18).
+    pub range_lvl_m: f32,
 }
 
 impl WeaponDef {
@@ -227,6 +230,7 @@ impl Catalog {
                 hit_reload_s: n("hit_reload_s"),
                 overpen_k: n("overpen_k"),
                 range_max_m: n("range_max_m"),
+                range_lvl_m: n("range_lvl_m"),
             });
         }
         // The JS's order (js/content/base/arsenal.js registers them so): the cheap guns first.
@@ -485,7 +489,8 @@ pub struct Loadout {
     pub owned: Vec<String>,
 }
 
-fn std_index(id: &str) -> Option<usize> {
+/// Where standard system `id` sits in [`Loadout::lv`] (`None` for an id that is not one).
+pub fn std_index(id: &str) -> Option<usize> {
     STD_IDS.iter().position(|s| *s == id)
 }
 
@@ -555,6 +560,7 @@ impl Loadout {
                 s.hit_reload = w.hit_reload_s;
                 s.overpen = w.overpen_k;
                 s.range_max = w.range_max_m;
+                s.range += self.lvl("gun") as f32 * w.range_lvl_m;
                 let dw = (w.weight_k - w0.weight_k) * cat.hull_weight_k;
                 s.speed = (base.speed - dw).max(2.0);
                 s.reverse = (base.reverse - dw * 0.5).max(1.0);
@@ -789,6 +795,7 @@ mod tests {
             hit_reload_s: 0.0,
             overpen_k: 0.0,
             range_max_m: 0.0,
+            range_lvl_m: 0.0,
         };
         let sys = |id: &str, active: bool, cost: i32| SystemDef { id: id.into(), name: id.into(), short: id.into(), desc: String::new(), active, cost, ..Default::default() };
         Catalog {
@@ -908,6 +915,23 @@ mod tests {
         assert_eq!(s.seats, 4);
         assert!(close(s.live.radio, 28.0 * 1.35));
         assert!(close(s.live.armor[0], 0.5 * 0.88) && close(s.live.armor[2], 1.2 * 0.94), "the rear takes half the armour's effect");
+    }
+
+    #[test]
+    fn the_flamethrower_reaches_further_at_each_level_of_the_main_weapon() {
+        // Arrange: the real data's light hull and its flamethrower (the director 2026-12-18)
+        let content = crate::content::data::load("data".as_ref()).unwrap().0;
+        let c = Catalog::from_content(&content, "light", "c75").unwrap();
+        let w = c.weapon("flamer").expect("the flamethrower").clone();
+        let mut l = Loadout::new("flamer");
+        // Act
+        let reach = |l: &Loadout| l.stats(&base(), &c).live.range;
+        let at0 = reach(&l);
+        l.lv[std_index("gun").unwrap()] = 3;
+        let at3 = reach(&l);
+        // Assert: its own range at level 0, range_lvl_m more a level
+        assert_eq!(at0, w.range_m);
+        assert!(w.range_lvl_m > 0.0 && (at3 - (w.range_m + 3.0 * w.range_lvl_m)).abs() < 1e-4, "{at0} m then {at3} m");
     }
 
     #[test]

@@ -222,7 +222,7 @@
 "weapon.c75.desc" = "Il cannone equilibrato: buca anche i carri, ricarica svelto e si usa bene in movimento."
 "weapon.c75.name" = "Cannone 75mm"
 "weapon.carbine.name" = "Carabina"
-"weapon.flamer.desc" = "Getto di fuoco a 16 m: brucia la fanteria anche dietro i ripari, incendia legno e fieno e la fa fuggire. Carburante che torna da solo; quasi nulla sui mezzi."
+"weapon.flamer.desc" = "Getto continuo di fuoco fino a 30 m (+5 m a ogni livello dell'arma): brucia la fanteria anche dietro i ripari, incendia legno e fieno e la fa fuggire; tenuto su un punto lo inzuppa di napalm che brucia sempre più forte. Carburante che torna da solo; quasi nulla sui mezzi."
 "weapon.flamer.name" = "Lanciafiamme"
 "weapon.gl.desc" = "Granate a parabola alta: scavalcano muri e ripari e cadono dietro. Per stanare chi si nasconde, restando al coperto."
 "weapon.gl.name" = "Lanciagranate a tamburo"

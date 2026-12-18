@@ -21,8 +21,15 @@ coax_auto_deg = 15  # how far off the gun's line, degrees
 # iteration 75: each main weapon its own way of fighting. *_move: its scatter while moving (times the hull's);
 # the grenade launcher lobs (speed and gravity of its grenades, times a shell's): over walls and cover
 gl_g_k = 3
-flamer_range = 20  # metres the stream reaches // iteration 112 balance (design/vehicle-modules-v2.md, "Bilanciamento"): was 16
+flamer_range = 30  # metres the stream reaches // iteration 112 balance (design/vehicle-modules-v2.md, "Bilanciamento"): was 16; the director 2026-12-18: was 20 (weapon.flamer range_m and range_lvl_m are what plays)
 flamer_cone = 12  # half the stream's width, degrees
+flamer_half_m = 3  # but never wider than this either side, metres: a stream, not a fan, however far it reaches
+flamer_restart = 0.25  # an emptied tank fires again only once this share of it is back (no sputtering bursts)
+flamer_splash_m = 1.5  # where the stream comes down the fuel splashes this far round and burns there too, metres
+flamer_pool_s = 2  # each splash on a burning pool keeps it alight this many seconds longer ...
+flamer_pool_max_s = 20  # ... up to this many seconds ahead
+flamer_pool_grow = 0.35  # and makes it burn bigger by this much (a share of a plain fire) ...
+flamer_pool_max = 3  # ... up to this much: the stream held on one spot makes a blaze
 flamer_fuel = 7  # seconds of stream in the tank
 flamer_regen = 0.7  # seconds of fuel back each second it is not firing
 flamer_wait = 0.8  # seconds after a stream before the fuel comes back

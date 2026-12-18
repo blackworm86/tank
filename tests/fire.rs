@@ -87,3 +87,23 @@ fn the_same_dice_give_the_same_fire() {
     };
     assert_eq!(run(), run());
 }
+
+#[test]
+fn the_flamethrowers_fuel_held_on_one_spot_burns_longer_and_bigger() {
+    // Arrange: an open spot of the map, the flamethrower's numbers (data/base/rules/tank_weapons.toml)
+    let (cfg, map) = setup();
+    let mut fires = Fires::new(3);
+    let (x, z) = (map.side_m() * 0.5, map.side_m() * 0.5);
+    let (add, max_s, grow, top) = (2.0, 20.0, 0.35, 3.0);
+    // Act: one splash, then twenty more on the same spot
+    assert!(fires.napalm(&map, &cfg.fire, x, z, add, max_s, grow, top));
+    let first = fires.list.iter().find(|f| f.voxel.is_none()).map(|f| (f.until, f.fuel)).expect("a pool");
+    for _ in 0..20 {
+        fires.napalm(&map, &cfg.fire, x, z, add, max_s, grow, top);
+    }
+    let pools: Vec<_> = fires.list.iter().filter(|f| f.voxel.is_none()).collect();
+    // Assert: still one pool, burning longer (never past max_s ahead) and bigger (never past top)
+    assert_eq!(pools.len(), 1);
+    assert!(pools[0].until > first.0 && pools[0].until <= fires.t + max_s, "{} then {}", first.0, pools[0].until);
+    assert!(pools[0].fuel > first.1 && pools[0].fuel <= top, "{} then {}", first.1, pools[0].fuel);
+}
