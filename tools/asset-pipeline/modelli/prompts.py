@@ -195,6 +195,7 @@ VIEWS = {
                       ('retro', '327144d565119713c79706af38075638'), ('tre_quarti', 'fc3c4835ab31f7fd9e055bcd6393253e')],
     'soldato_fuciliere': [('fronte', '120fd9eeeb1e805facd701288c8eb438'), ('lato', '8ff642fa721e9d0ff4fa811b8f488dde'),
                           ('retro', 'ce400b83a30e16bea1d3226c1e0e0211'), ('tre_quarti', '529f51baad15c8da5a5d39fde94d77b8')],
+    'armafanti_noi': [('lato', '335b46f718ce3a1ef74c711bdab73c7f'), ('sopra', 'b7ee00002d1795975a57856ae7191931')],
     'arma_c75': [('fronte', '1842b82573bf91317d1e9e090fc9bac3'), ('lato', 'fc557bceab51519d7fc80dfa0bb31abd'),
                  ('sopra', 'd9386a281b294dbe1b102cc20c293464'), ('tre_quarti', '202feffca04a815d64dda6dcaf9f1407')],
 }

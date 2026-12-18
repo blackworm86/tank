@@ -1,0 +1,24 @@
+# The rifleman (catalogo.toml soldato_fuciliere), from the director's sheet (references/concepts/soldato_fuciliere/
+# soldato_fuciliere-c02.png) and Meshy's model (references/meshy/soldato_fuciliere/, gitignored), on the game's skeleton.
+#   <blender> -b --factory-startup -P tools/asset-pipeline/modelli/soldato.py -- <this file>
+id = "soldato_fuciliere"
+v = 1
+meshy = "references/meshy/soldato_fuciliere/soldato_fuciliere-m01.glb"
+scheletro = "assets/models/soldier_rifle.glb"   # skeleton, clips and, until the rifle's own model, the rifle
+famiglia = "soldato"
+classe = "soldato"
+fazione = "noi"
+scala_su = "altezza"
+misura = { altezza = 1.79 }          # the model's height (section 3): the game draws it 1.43 times bigger
+# "palette" (director, 2026-12-18): Meshy's shape at 800 triangles in the palette's full colours; "intero": Meshy's
+# mesh and texture whole (only for comparisons: too dark and too heavy under the filter)
+modo = "palette"
+# for the palette way: olive uniform in two tones first (Meshy's tones are brought onto it), then helmet, skin, boots, the chest plate
+# Meshy's face is already the palette's skin while its uniform is far darker: every colour moves by the same step
+# (costruisci.paint "sposta"), so the boots stay brown and the face stays skin
+tono = "sposta"
+colori = ["uniform", "uniform2", "helmet", "skin", "boot", "webbing"]
+# parts Meshy paints in the uniform's tone that must read apart: the helmet over the face (rule L4)
+parti = { head = "helmet" }
+# the hand weapon from its own Meshy model (ricette/armafanti_noi.toml), in place of today's rifle
+arma = "armafanti_noi"

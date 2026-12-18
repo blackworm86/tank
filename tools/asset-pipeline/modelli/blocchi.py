@@ -8,7 +8,9 @@
 # keeps fewer than 4 blocks (rule L3, 2 x 2) is a warning. It also writes a sheet: the model as drawn, then in blocks
 # with the 1-block dark outline, one column per heading.
 #   <blender> -b --factory-startup -P tools/asset-pipeline/modelli/blocchi.py -- <model.glb> <out_dir>
-#       [--scale 1.43] [--dist 84] [--height 540] [--heads 8] [--must GUN,ANT]
+#       [--scale 1.43] [--dist 84] [--height 540] [--heads 8] [--must GUN,ANT] [--look TEXTURE]
+# --look: how the sheet's look pass is shaded: MATERIAL (flat material colours, default) or TEXTURE (a model that keeps
+# Meshy's texture; materials without one keep their colour).
 # --scale: the drawing scale the game applies (soldiers 1.1 x 1.3 = 1.43; vehicles 1). --must: name prefixes of the
 # parts that must always be seen, exact names, a trailing * for a prefix (default: GUN, TURRET, HULL, BODY, ANT*).
 import bpy, sys, os, math, json, re
@@ -24,7 +26,7 @@ OUTLINE = (0x16 / 255, 0x12 / 255, 0x0e / 255)
 
 def args():
     a = sys.argv[sys.argv.index('--') + 1:]
-    opt = {'scale': 1.0, 'dist': 84.0, 'height': 540, 'heads': 8, 'must': 'GUN,TURRET,HULL,BODY,ANT*'}
+    opt = {'scale': 1.0, 'dist': 84.0, 'height': 540, 'heads': 8, 'must': 'GUN,TURRET,HULL,BODY,ANT*', 'look': 'MATERIAL'}
     pos = []
     i = 0
     while i < len(a):
@@ -32,7 +34,7 @@ def args():
             opt[a[i][2:]] = a[i + 1]; i += 2
         else:
             pos.append(a[i]); i += 1
-    return pos[0], pos[1], float(opt['scale']), float(opt['dist']), int(opt['height']), int(opt['heads']), opt['must'].split(',')
+    return pos[0], pos[1], float(opt['scale']), float(opt['dist']), int(opt['height']), int(opt['heads']), opt['must'].split(','), opt['look']
 
 
 def block_px(h, dist):
@@ -106,7 +108,7 @@ def srgb(c):
 
 
 def main():
-    glb, out_dir, scale, dist, height, heads, must = args()
+    glb, out_dir, scale, dist, height, heads, must, look_shading = args()
     out_dir = os.path.abspath(out_dir)          # Blender writes a relative render path somewhere else
     os.makedirs(out_dir, exist_ok=True)
     bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -170,7 +172,7 @@ def main():
         im = decode(render(tmp, res, 'MATERIAL'), mcol_out)
         for mn in mats:
             bpy.data.materials[mn].diffuse_color = (*look[mn], 1.0)
-        al = render(tmp, res, 'MATERIAL')
+        al = render(tmp, res, look_shading)
         sp, sm = ip[half::step, half::step], im[half::step, half::step]   # the middle pixel of every block
         for i, p in enumerate(parts):
             stats_p[p].append((int((ip == i).sum()), int((sp == i).sum())))
