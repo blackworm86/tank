@@ -16,7 +16,7 @@
 //! damage, and the scrap (a raider `scrap_infantry`, a camp `scrap_camp` × its tier × `camp_destroy_k`, the sector's
 //! mission `mission_scrap`) repairs it and buys men between sectors. The run is lost when the tank is.
 //!
-//! Not played: the map, the player's route and choices beyond `[run]`'s, the Horde's vehicles, patrols, the
+//! Not played: the map, the player's route and choices beyond `[run]`'s, the Horde's vehicles, the
 //! commander, our trades' specials, upgrades of the tank. A rough model of a run, for the balance's shapes, not a
 //! prediction of a player's.
 
@@ -30,7 +30,7 @@ use crate::{
         sector::{ambush_count, ambush_kinds, camp_men, camp_tier, final_men, sector_tier, tier_men, wave_men, wave_tier},
     },
     content::data::Content,
-    horde::trades::{camp_extras, hunters, squad_kinds, wave_kinds},
+    horde::trades::{camp_extras, hunters, patrol_kinds, squad_kinds, wave_kinds},
 };
 
 /// The doctrine of the bands the run meets: the Horde's own.
@@ -63,6 +63,13 @@ pub struct RunCfg {
     pub sector_s: f32,
     /// The share of a sector's camps we assault (the rest we pass by).
     pub camps_k: f32,
+    /// The share of the sector's roaming patrols (`build.patrol_count` × the sector's share, as the campaign) the
+    /// tank meets on its way, each a meeting fight at `patrol_m`.
+    pub patrols_met: f32,
+    /// See `patrols_met`.
+    pub patrol_m: f32,
+    /// Our men's cover in the last stand, 0-2: the minute of `campaign.final_prep` spent on sandbags and nests.
+    pub final_cover: u8,
     /// The commander assaults a camp only while our men are worth at least `assault_k` x its men (0: always): a man
     /// worth `worth[rank]` common raiders (`worth[0]` Base … `worth[3]` Élite; a recruit at rank 0 worth 1), the tank
     /// `rack_worth` for each round left in its rack.
@@ -79,6 +86,18 @@ pub struct RunCfg {
     pub wave_m: f32,
     /// The sector (from 1) whose start loses, in the runs that try it ([`Loss`]), our biggest squad or all of them.
     pub loss_at: u8,
+}
+
+impl Runs {
+    /// The share of the runs that pass sector `s` (from 0) for the middle player: the mean of the gunner at his best
+    /// and of the gun silent on men; where only one of the two reaches the sector, half of its share (the other's
+    /// runs are all lost before). `None` when neither reaches it.
+    pub fn middle(&self, s: usize) -> Option<f32> {
+        match (self.base.pass(s), self.no_gun.pass(s)) {
+            (None, None) => None,
+            (a, b) => Some((a.unwrap_or(0.0) + b.unwrap_or(0.0)) / 2.0),
+        }
+    }
 }
 
 /// What the run takes from us at the start of `loss_at`, to see what a loss costs.
@@ -140,11 +159,11 @@ pub struct RunReport {
     pub rank_at: [Vec<u8>; 3],
     /// Men of the first squad, all runs.
     pub first_men: u32,
-    /// By sector, by fight (0 camps, 1 ambushes, 2 hunter waves and the last stand): our men fallen and the tank's
-    /// integrity lost (sums over the runs that entered).
-    pub lost_by: Vec<[f32; 3]>,
+    /// By sector, by fight (0 camps, 1 ambushes, 2 hunter waves and the last stand, 3 patrols): our men fallen and
+    /// the tank's integrity lost (sums over the runs that entered).
+    pub lost_by: Vec<[f32; 4]>,
     /// See `lost_by`.
-    pub tank_by: Vec<[f32; 3]>,
+    pub tank_by: Vec<[f32; 4]>,
     /// By sector: the camps met and the camps the commander left alone, too strong for him (sums over the runs that
     /// entered).
     pub camps_met: Vec<f32>,
@@ -180,7 +199,7 @@ impl RunReport {
 pub fn play_runs(bench: &Bench, content: &Content, rc: &RunCfg, seed: u64, loss: Loss, gun: bool) -> RunReport {
     let cat = Catalog::from_content(content);
     let n = usize::from(rc.sectors.max(1));
-    let mut rep = RunReport { runs: rc.runs, entered: vec![0; n], passed: vec![0; n], horde_men: vec![0.0; n], ours_in: vec![0.0; n], ours_out: vec![0.0; n], tank_out: vec![0.0; n], lost_by: vec![[0.0; 3]; n], tank_by: vec![[0.0; 3]; n], camps_met: vec![0.0; n], camps_left: vec![0.0; n], xp_first: vec![Vec::new(); n], ..Default::default() };
+    let mut rep = RunReport { runs: rc.runs, entered: vec![0; n], passed: vec![0; n], horde_men: vec![0.0; n], ours_in: vec![0.0; n], ours_out: vec![0.0; n], tank_out: vec![0.0; n], lost_by: vec![[0.0; 4]; n], tank_by: vec![[0.0; 4]; n], camps_met: vec![0.0; n], camps_left: vec![0.0; n], xp_first: vec![Vec::new(); n], ..Default::default() };
     rep.rank_xp = (1..=3).map(|r| cat.rank_xp.get(&r).copied().unwrap_or(0.0) as f32).collect();
     let cost = |k: &str| content.entry("unit", k).and_then(|e| e.num("cost")).unwrap_or(30.0) as f32;
     let tank_max = bench.cfg.combat.tank_hp;
@@ -223,7 +242,7 @@ pub fn play_runs(bench: &Bench, content: &Content, rc: &RunCfg, seed: u64, loss:
             }
             rep.entered[s] += 1;
             rep.ours_in[s] += squads.iter().map(Vec::len).sum::<usize>() as f32;
-            let fights = sector_bands(&cat, rc, s as u8, s + 1 == n, &mut roll);
+            let fights = sector_bands(&cat, rc, (bench.cfg.build.patrol_count, bench.cfg.mission.roam_men, bench.cfg.mission.roam_men_more), s as u8, s + 1 == n, &mut roll);
             rep.horde_men[s] += fights.iter().map(|f| f.0.kinds.len()).sum::<usize>() as f32;
             let mut camps_taken = 0usize;
             let mut dead = false;
@@ -244,7 +263,7 @@ pub fn play_runs(bench: &Bench, content: &Content, rc: &RunCfg, seed: u64, loss:
                 let fight_seed = mix(seed ^ mix((u64::from(run) << 16) ^ ((s as u64) << 8) ^ k as u64));
                 let o = bench.play(&f, f.kinds.len(), fight_seed);
                 rack.drain(..o.gun_used.min(rack.len()));
-                let kind = if camp.is_some() { 0 } else if matches!(f.mode, Mode::Stand) { 1 } else { 2 };
+                let kind = if camp.is_some() { 0 } else if f.id == PATROL { 3 } else if matches!(f.mode, Mode::Stand) { 1 } else { 2 };
                 rep.lost_by[s][kind] += o.alive.iter().filter(|a| !**a).count() as f32;
                 rep.tank_by[s][kind] += (o.tank_lost - hurt).max(0.0);
                 hurt = o.tank_lost;
@@ -318,9 +337,13 @@ pub fn play_runs(bench: &Bench, content: &Content, rc: &RunCfg, seed: u64, loss:
     rep
 }
 
+/// A patrol's fight, by its id.
+const PATROL: &str = "pattuglia";
+
 /// The bands of sector `col` (from 0) as fights of the bench, each with the camp's tier when it is a camp: its camps
 /// and ambushes, then its hunter waves; in the last sector the last stand's waves.
-fn sector_bands(cat: &Catalog, rc: &RunCfg, col: u8, last: bool, roll: &mut impl FnMut() -> f32) -> Vec<(FightDef, Option<u8>)> {
+/// `roam`: `build.patrol_count` and a patrol's men (`mission.roam_men`, `roam_men_more`).
+fn sector_bands(cat: &Catalog, rc: &RunCfg, roam: (f64, usize, usize), col: u8, last: bool, roll: &mut impl FnMut() -> f32) -> Vec<(FightDef, Option<u8>)> {
     let tier = sector_tier(col);
     let mut out = Vec::new();
     let band = |kinds: Vec<&'static str>, q: u8, mode: Mode, start_m: f32, cover: u8, foe_cover: u8, hunt: bool| FightDef {
@@ -342,7 +365,7 @@ fn sector_bands(cat: &Catalog, rc: &RunCfg, col: u8, last: bool, roll: &mut impl
             let t = (1 + k).min(3) as u8;
             let q = foe_quality(cat, t, DOCTRINE, col, f64::from(roll()));
             let kinds = squad_kinds(q, DOCTRINE, final_men(cat, k), roll);
-            out.push((band(kinds, q, Mode::Hold, rc.wave_m, 1, 0, false), None));
+            out.push((band(kinds, q, Mode::Hold, rc.wave_m, rc.final_cover, 0, false), None));
         }
         return out;
     }
@@ -361,6 +384,23 @@ fn sector_bands(cat: &Catalog, rc: &RunCfg, col: u8, last: bool, roll: &mut impl
         kinds.extend(camp_extras(t, roll));
         out.push((band(kinds, q, Mode::Assault, rc.camp_m, 0, 1, false), Some(t)));
     }
+    // the roaming patrols met on the way (src/systems/mission.rs: `patrol_count` × the sector's share, src/campaign/
+    // region.rs; 2 men and up to 2 more, the tier by the distance from the start, a third of the map each)
+    let share = [0.0, 0.35, 0.7, 1.1][usize::from(enemy.min(3))];
+    for _ in 0..(roam.0 * share).round().max(0.0) as usize {
+        if roll() >= rc.patrols_met {
+            continue;
+        }
+        let t = 1 + ((roll() * 3.0) as u8).min(2);
+        let men = roam.1 + ((roll() * (roam.2 + 1) as f32) as usize).min(roam.2);
+        let r = f64::from(roll());
+        let (kinds, q) = patrol_kinds(t, r, false, men, roll);
+        if !kinds.is_empty() {
+            let mut f = band(kinds, q, Mode::Stand, rc.patrol_m, 0, 0, false);
+            f.id = PATROL.into();
+            out.push((f, None));
+        }
+    }
     for _ in 0..ambush_count(tier, 3, cat.r("tactics.ambush_groups") as usize) {
         out.push((band(ambush_kinds(tier), 2, Mode::Stand, rc.ambush_m, 0, 0, false), None));
     }
@@ -368,7 +408,7 @@ fn sector_bands(cat: &Catalog, rc: &RunCfg, col: u8, last: bool, roll: &mut impl
     let (h, every) = (cat.r("campaign.horde_time") as f32, cat.r("campaign.wave_every").max(1.0) as f32);
     let waves = if rc.sector_s >= h { ((rc.sector_s - h) / every).floor() as u32 + 1 } else { 0 };
     for wn in 1..=waves {
-        let t = wave_tier(col, wn);
+        let t = wave_tier(cat, col, wn);
         let men = tier_men(cat, wave_men(cat, wn) as f64, t).round() as usize;
         let q = foe_quality(cat, t, DOCTRINE, col, f64::from(roll()));
         let r = f64::from(roll());
@@ -396,13 +436,13 @@ pub fn runs_md(r: &Runs, rc: &RunCfg) -> String {
     let finished = b.passed.last().copied().unwrap_or(0);
     let _ = writeln!(s, "\nCorse finite: {:.0}%. Qui il cannoniere manda tutta la rastrelliera sui gruppi più fitti che vede, ogni colpo dove fa di più: il meglio che un giocatore possa fare.\n", finished as f32 * 100.0 / b.runs.max(1) as f32);
     let ng = &r.no_gun;
-    let _ = writeln!(s, "Dove si perde (medie sulle corse entrate): nostri caduti e carro perso, per tende / imboscate / ondate.\n");
-    let _ = writeln!(s, "| Settore | Tende assaltate | Caduti alle tende | alle imboscate | alle ondate | Carro alle tende | alle imboscate | alle ondate |");
-    let _ = writeln!(s, "|---:|---:|---:|---:|---:|---:|---:|---:|");
+    let _ = writeln!(s, "Dove si perde (medie sulle corse entrate): nostri caduti e carro perso, per tende / pattuglie / imboscate / ondate.\n");
+    let _ = writeln!(s, "| Settore | Tende assaltate | Caduti alle tende | alle pattuglie | alle imboscate | alle ondate | Carro alle tende | alle pattuglie | alle imboscate | alle ondate |");
+    let _ = writeln!(s, "|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|");
     for i in 0..b.entered.len() {
         let e = b.entered[i].max(1) as f32;
         let (l, t) = (b.lost_by[i], b.tank_by[i]);
-        let _ = writeln!(s, "| {} | {:.1} di {:.1} | {:.1} | {:.1} | {:.1} | {:.0}% | {:.0}% | {:.0}% |", i + 1, (b.camps_met[i] - b.camps_left[i]) / e, b.camps_met[i] / e, l[0] / e, l[1] / e, l[2] / e, t[0] / e * 100.0, t[1] / e * 100.0, t[2] / e * 100.0);
+        let _ = writeln!(s, "| {} | {:.1} di {:.1} | {:.1} | {:.1} | {:.1} | {:.1} | {:.0}% | {:.0}% | {:.0}% | {:.0}% |", i + 1, (b.camps_met[i] - b.camps_left[i]) / e, b.camps_met[i] / e, l[0] / e, l[3] / e, l[1] / e, l[2] / e, t[0] / e * 100.0, t[3] / e * 100.0, t[1] / e * 100.0, t[2] / e * 100.0);
     }
     let _ = writeln!(s);
     let _ = writeln!(s, "Esperienza degli uomini della prima squadra ancora vivi all'uscita (soglie dei gradi: {}).\n", b.rank_xp.iter().map(|x| format!("{x:.0}")).collect::<Vec<_>>().join(" / "));
@@ -423,6 +463,11 @@ pub fn runs_md(r: &Runs, rc: &RunCfg) -> String {
         let _ = writeln!(s, "| {} | {} | {:.0}% | {:.1} | {:.0}% |", i + 1, ng.entered[i], ng.pass(i).unwrap_or(0.0) * 100.0, ng.ours_out[i] / p, ng.tank_out[i] / p * 100.0);
     }
     let _ = writeln!(s, "\nCorse finite: {:.0}%. La corsa di un giocatore sta tra queste due tabelle: dove, lo dirà la prova del direttore.\n", ng.passed.last().copied().unwrap_or(0) as f32 * 100.0 / ng.runs.max(1) as f32);
+    let _ = writeln!(s, "## Il giocatore medio\n");
+    let _ = writeln!(s, "La media delle due corse, settore per settore: è la curva che il contratto vuole dal 75% al 55%.\n");
+    let _ = writeln!(s, "| Settore | {} |", (1..=b.entered.len()).map(|i| i.to_string()).collect::<Vec<_>>().join(" | "));
+    let _ = writeln!(s, "|---|{}", "---:|".repeat(b.entered.len()));
+    let _ = writeln!(s, "| Passa | {} |\n", (0..b.entered.len()).map(|i| r.middle(i).map_or("—".to_owned(), |v| format!("{:.0}%", v * 100.0))).collect::<Vec<_>>().join(" | "));
     let _ = writeln!(s, "## I gradi della prima squadra\n");
     let _ = writeln!(s, "| Grado | Settore mediano | Uomini che ci arrivano |");
     let _ = writeln!(s, "|---|---:|---:|");

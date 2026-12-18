@@ -192,6 +192,12 @@ Ogni passo: prove automatiche verdi, tabelle prima e dopo, un commit, pubblicazi
   caduta lascia una cassa di colpi. Banco 57 su 57 (`07-corsa`). La curva dei settori e il peso di una squadra
   persa dipendono da come si gioca: la corsa simulata dice che i settori 1-6 sono facili e l'ultima difesa è un muro,
   e lo lascia alla prova del direttore (`design/bilanciamento.md`, «La corsa simulata»).
+- **Curva dei settori tarata sul modello (18 dicembre, deciso dal direttore: «tara prima»):** le pattuglie sono
+  entrate nella corsa simulata. Ondate di cacciatori più grosse (8 uomini la prima, erano 5) che salgono di livello
+  più tardi (settori 4 e 7); ultima difesa di 5 ondate e 45 uomini (erano 6 e 78). Il giocatore medio passa i
+  settori 1-7 al 96, 97, 91, 74, 71, 58, 56%, e l'ultima difesa si vince il 62% delle volte col cannone usato bene
+  (era l'11%). Banco 62 su 62 (`08-curva`). I primi tre settori restano sopra il 75% del contratto. Ora tocca alla
+  prova del direttore.
 
 ## Fuori da questo piano
 

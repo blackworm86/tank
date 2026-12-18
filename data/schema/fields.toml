@@ -896,6 +896,20 @@ max = 15
 step = 1
 desc = "waves in the last stand (the last brings the Chief)"
 
+["rules.campaign.final_size"]
+type = "int"
+min = 1
+max = 20
+step = 1
+desc = "raiders in a last-stand wave before its growth"
+
+["rules.campaign.final_grow"]
+type = "float"
+min = 0
+max = 6
+step = 0.5
+desc = "more raiders each last-stand wave"
+
 ["rules.campaign.front_caught_k"]
 type = "float"
 min = 0.1
@@ -1042,6 +1056,13 @@ min = 0
 max = 5
 step = 0.5
 desc = "more raiders each wave"
+
+["rules.campaign.wave_tier_cols"]
+type = "int"
+min = 1
+max = 8
+step = 1
+desc = "the hunters gain a tier every this many sectors"
 
 ["rules.campaign.wave_size"]
 type = "int"

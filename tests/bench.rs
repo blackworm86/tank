@@ -291,7 +291,7 @@ fn small_run(runs: u32) -> BenchCfg {
     let run = format!(
         "[run]\nruns = {runs}\nsectors = 3\nhull = \"light\"\nstart = [\"rifle\", \"mg\", \"scout\"]\nbuy = [\"rifle\", \"rifle\"]\n\
          recruit = \"recruit\"\nrounds = [\"frag\", \"heat\"]\nrestock = 3\nsector_s = 440.0\ncamps_k = 1.0\nassault_k = 1.5\n\
-         worth = [2.0, 2.4, 2.9, 3.5]\nrack_worth = 0.5\ncamp_m = 40.0\nambush_m = 20.0\nwave_m = 45.0\nloss_at = 2\n"
+         worth = [2.0, 2.4, 2.9, 3.5]\nrack_worth = 0.5\npatrols_met = 0.5\npatrol_m = 30.0\nfinal_cover = 1\ncamp_m = 40.0\nambush_m = 20.0\nwave_m = 45.0\nloss_at = 2\n"
     );
     BenchCfg::parse(&format!("{duels}{run}")).expect("the test's bench file with a run")
 }
