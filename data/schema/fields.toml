@@ -1064,6 +1064,13 @@ max = 8
 step = 1
 desc = "the hunters gain a tier every this many sectors"
 
+["rules.campaign.wave_col_grow"]
+type = "float"
+min = 0
+max = 3
+step = 0.25
+desc = "more raiders in every hunter wave for each sector past the first"
+
 ["rules.campaign.wave_size"]
 type = "int"
 min = 1
@@ -3794,6 +3801,13 @@ min = 0
 max = 0.6
 step = 0.05
 desc = "and one below"
+
+["rules.tactics.foe_q_late_col"]
+type = "int"
+min = 0
+max = 8
+step = 1
+desc = "from this column on every group is one quality better; 0, never"
 
 ["rules.tactics.foe_q_up"]
 type = "float"

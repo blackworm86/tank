@@ -90,13 +90,14 @@ pub struct RunCfg {
 
 impl Runs {
     /// The share of the runs that pass sector `s` (from 0) for the middle player: the mean of the gunner at his best
-    /// and of the gun silent on men; where only one of the two reaches the sector, half of its share (the other's
-    /// runs are all lost before). `None` when neither reaches it.
+    /// and of the gun silent on men. `None` where fewer than a tenth of either's runs enter the sector: the mean of
+    /// a handful of runs says nothing (read the gunner at his best alone there, `corsa_passa`).
     pub fn middle(&self, s: usize) -> Option<f32> {
-        match (self.base.pass(s), self.no_gun.pass(s)) {
-            (None, None) => None,
-            (a, b) => Some((a.unwrap_or(0.0) + b.unwrap_or(0.0)) / 2.0),
+        let enough = |r: &RunReport| r.entered.get(s).is_some_and(|e| *e * 10 >= r.runs);
+        if !enough(&self.base) || !enough(&self.no_gun) {
+            return None;
         }
+        Some((self.base.pass(s)? + self.no_gun.pass(s)?) / 2.0)
     }
 }
 
@@ -409,7 +410,7 @@ fn sector_bands(cat: &Catalog, rc: &RunCfg, roam: (f64, usize, usize), col: u8, 
     let waves = if rc.sector_s >= h { ((rc.sector_s - h) / every).floor() as u32 + 1 } else { 0 };
     for wn in 1..=waves {
         let t = wave_tier(cat, col, wn);
-        let men = tier_men(cat, wave_men(cat, wn) as f64, t).round() as usize;
+        let men = tier_men(cat, wave_men(cat, col, wn) as f64, t).round() as usize;
         let q = foe_quality(cat, t, DOCTRINE, col, f64::from(roll()));
         let r = f64::from(roll());
         let mut kinds = wave_kinds(q, DOCTRINE, men, wn, t, r, roll);
@@ -426,7 +427,7 @@ pub fn runs_md(r: &Runs, rc: &RunCfg) -> String {
     let b = &r.base;
     let mut s = String::new();
     let _ = writeln!(s, "# Banco di prova: la corsa simulata\n");
-    let _ = writeln!(s, "{} corse di {} settori, carro «{}», prima squadra {}; {:.0} s in ogni settore, {:.0}% delle tende assaltate. Ogni tenda, imboscata e ondata è uno scontro del banco contro tutti i nostri uomini e il carro (`src/bench/run.rs`). Non giocati: mappa, percorso, mezzi dell'Orda, pattuglie, comandante, mestieri dei nostri, migliorie del carro.\n", b.runs, rc.sectors, rc.hull, rc.start.join(" + "), rc.sector_s, rc.camps_k * 100.0);
+    let _ = writeln!(s, "{} corse di {} settori, carro «{}», prima squadra {}; {:.0} s in ogni settore, {:.0}% delle tende provate (assaltate solo se le nostre forze bastano). Ogni tenda, pattuglia, imboscata e ondata è uno scontro del banco contro tutti i nostri uomini e il carro (`src/bench/run.rs`). Non giocati: mappa, percorso, mezzi dell'Orda, comandante, mestieri dei nostri, migliorie del carro.\n", b.runs, rc.sectors, rc.hull, rc.start.join(" + "), rc.sector_s, rc.camps_k * 100.0);
     let _ = writeln!(s, "| Settore | Entrate | Passato | Predoni incontrati | Nostri all'ingresso | Nostri all'uscita | Carro perso all'uscita |");
     let _ = writeln!(s, "|---:|---:|---:|---:|---:|---:|---:|");
     for i in 0..b.entered.len() {
@@ -464,7 +465,7 @@ pub fn runs_md(r: &Runs, rc: &RunCfg) -> String {
     }
     let _ = writeln!(s, "\nCorse finite: {:.0}%. La corsa di un giocatore sta tra queste due tabelle: dove, lo dirà la prova del direttore.\n", ng.passed.last().copied().unwrap_or(0) as f32 * 100.0 / ng.runs.max(1) as f32);
     let _ = writeln!(s, "## Il giocatore medio\n");
-    let _ = writeln!(s, "La media delle due corse, settore per settore: è la curva che il contratto vuole dal 75% al 55%.\n");
+    let _ = writeln!(s, "La media delle due corse, settore per settore: è la curva che il contratto vuole dal 75% al 55%. Un trattino dove col cannone muto arriva meno di una corsa su dieci: lì la media non dice niente, e vale la prima tabella.\n");
     let _ = writeln!(s, "| Settore | {} |", (1..=b.entered.len()).map(|i| i.to_string()).collect::<Vec<_>>().join(" | "));
     let _ = writeln!(s, "|---|{}", "---:|".repeat(b.entered.len()));
     let _ = writeln!(s, "| Passa | {} |\n", (0..b.entered.len()).map(|i| r.middle(i).map_or("—".to_owned(), |v| format!("{:.0}%", v * 100.0))).collect::<Vec<_>>().join(" | "));

@@ -26,8 +26,9 @@ pub fn sector_doctrine(f: Option<&str>, holder: Option<&str>) -> &'static str {
 }
 
 /// A group's quality for tier `t` (1-3) under doctrine `doc` in a sector of column `col` (`foeQuality`): the tier,
-/// one more in the campaign's last two columns, one more with `foe_q_up`, one less with `foe_q_down`, the doctrine's
-/// shift, kept within the doctrine's range. `r` is the roll, 0-1.
+/// one more from column `foe_q_late_col` on (the JS: 6, the campaign's last two columns; 0, never: the Horde grows
+/// by number, the director's D-2), one more with `foe_q_up`, one less with `foe_q_down`, the doctrine's shift, kept
+/// within the doctrine's range. `r` is the roll, 0-1.
 pub fn foe_quality(cat: &Catalog, t: u8, doc: &str, col: u8, r: f64) -> u8 {
     let d = cat.doctrines.get(doc).or_else(|| cat.doctrines.get("orda")).copied().unwrap_or_default();
     let roll = if r < cat.r("tactics.foe_q_up") {
@@ -37,7 +38,8 @@ pub fn foe_quality(cat: &Catalog, t: u8, doc: &str, col: u8, r: f64) -> u8 {
     } else {
         0
     };
-    let q = i32::from(t.max(1)) + i32::from(col >= 6) + roll + d.k;
+    let late = cat.r("tactics.foe_q_late_col");
+    let q = i32::from(t.max(1)) + i32::from(late > 0.0 && f64::from(col) >= late) + roll + d.k;
     q.clamp(i32::from(d.min.max(1)), i32::from(d.max.clamp(1, 5))) as u8
 }
 
@@ -98,10 +100,13 @@ mod tests {
 
     #[test]
     fn a_groups_quality_is_its_tier_bent_by_the_doctrine_and_kept_in_its_range() {
-        let c = base();
+        let mut c = base();
         assert_eq!(foe_quality(&c, 1, "orda", 0, 0.5), 1);
         assert_eq!(foe_quality(&c, 1, "orda", 0, 0.1), 2, "foe_q_up");
         assert_eq!(foe_quality(&c, 2, "orda", 0, 0.9), 1, "foe_q_down");
+        assert_eq!(foe_quality(&c, 2, "orda", 6, 0.5), 2, "no better in the last columns unless the data say so");
+        c.rules.insert("tactics.foe_q_late_col".into(), 6.0);
+        assert_eq!(foe_quality(&c, 2, "orda", 5, 0.5), 2);
         assert_eq!(foe_quality(&c, 2, "orda", 6, 0.5), 3, "the last columns: one more");
         assert_eq!(foe_quality(&c, 1, "disertori", 0, 0.5), 3, "the deserters never under 3");
         assert_eq!(foe_quality(&c, 3, "ratti", 7, 0.1), 3, "the rats never over 3");

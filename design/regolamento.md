@@ -1340,7 +1340,7 @@ Il primo uomo è sempre un fuciliere (il capo). Dal secondo, si scorre una riga 
 
 **Dimensione:** la banda è decisa dal chiamante (campo, imboscata, pattuglia, ondata). Il progetto dice da 3 a 8 uomini; il gioco ne fa da 4 a 5 nelle imboscate e fino a 14 nei campi. Non c'è un tetto come quello delle nostre squadre [IN GIOCO].
 
-**Qualità della banda:** tier + (1 se colonna 6 o più) + un tiro (+1 con 25%, −1 con 25%) + la correzione della dottrina, nei limiti della dottrina.
+**Qualità della banda:** tier + un tiro (+1 con 25%, −1 con 25%) + la correzione della dottrina, nei limiti della dottrina. Il prototipo aggiungeva 1 dalla colonna 6: tolto il 18 dicembre (`tactics.foe_q_late_col` = 0), perché l'Orda cresce di numero e il settore 7 sale già di livello.
 
 | Dottrina | Qualità (min–max) | Correzione |
 |---|---|---|
@@ -1414,15 +1414,16 @@ Il codice fa così: l'ondata entra nel punto della strada principale più lontan
 |---|---|
 | Tempo prima dei cacciatori | **420 s** (210 s se il settore è già invaso dal fronte) |
 | Intervallo tra ondate | 45 s |
-| Uomini nell'ondata n | 7 + n: prima 8, poi 9, 10… (nessun tetto), più uomini ai livelli alti (×1,11 e ×1,22) |
-| Livello dell'ondata | (colonna / 3) + 1 + (1 se n > 3); massimo 3: sale al settore 4 e al 7 |
-| Qualità | secondo il livello e la colonna (caso 9.3) |
+| Uomini nell'ondata n | 10 + n + 0,25 × colonna: la prima 11 al settore 1, 12 dal settore 3, 13 dal settore 7; poi una in più a ogni ondata (nessun tetto) |
+| Livello dell'ondata | 1 + (1 se n > 3): non sale lungo la corsa (`wave_tier_cols` = 8), i cacciatori crescono di numero |
+| Qualità | secondo il livello (caso 9.3) |
+| Razzi | il 60% dei cacciatori porta il lanciarazzi: prima i fucilieri, poi la marmaglia; il capo tiene il fucile |
 | Aggiunte per «sapore» | cani (3 + livello) / marmaglia (4 + 2 × livello) / lanciafiamme; mezzi: due moto, camion, buggy (livello 2) o carro rottame (livello 3) |
 | Orologio | corre solo mentre il settore è giocato |
 
 - La banda entra calma e senza contatto, con il compito di caccia verso il rapporto più fresco (meno di 30 s) sulla lavagna; altrimenti su per la strada principale, a punti ogni 20 m. Radio: «L'Orda è entrata nella mappa». «L'Orda ci ha trovati» solo quando un rapporto sul carro arriva alla lavagna.
 
-> **NOTA DEL DESIGNER — la prima ondata.** `wave_size` è la base, a cui si somma una crescita per ondata: con 7 la prima ondata è di 8 uomini.
+> **NOTA DEL DESIGNER — la prima ondata.** `wave_size` è la base, a cui si somma una crescita per ondata: con 10 la prima ondata è di 11 uomini. Il direttore ha chiesto i primi settori più duri (18 dicembre): erano 8.
 
 > **NOTA DEL DESIGNER — ondate senza tetto.** Ogni ondata aggiunge un uomo, all'infinito. Le tappe lunghe diventano impossibili [PARZIALE].
 
@@ -1435,7 +1436,7 @@ Il codice fa così: l'ondata entra nel punto della strada principale più lontan
 | Ondate | 5; l'ultima porta il Capo |
 | Preparazione | 60 s |
 | Intervallo | 70 s; se un'ondata è respinta con più di 12 s rimasti, la prossima arriva in 12 s |
-| Uomini nell'ondata k | 7, 8, 9, 10, 11 (45 in tutto; erano 78 in sei ondate) |
+| Uomini nell'ondata k | 9, 10, 11, 12, 13 (55 in tutto; nel prototipo 78 in sei ondate) |
 | Livello | 2, 3, 3, 3, 3 |
 | Mezzi | un technical dall'ondata 3; il Carro del Capo con l'ultima, a 5 m davanti |
 | Ingresso | dal cancello dell'Orda (uscita della mappa) verso il campo dell'esercito |
@@ -1468,7 +1469,7 @@ Il codice fa così: l'ondata entra nel punto della strada principale più lontan
 | 3–5 | 2 | 3–4 | 3–6 | 2 |
 | 6–7 | 3 | 4 | 6–9 | 2–3 |
 
-Il PV dei fanti cresce di ×1,0 / 1,25 / 1,5; quello dei mezzi di ×1,0 / 1,118 / 1,225 per livello. Il livello del comandante è il livello del settore: satura a colonna 6. Le ultime colonne aggiungono solo una qualità.
+Il PV non cresce più col livello (decisione D-2: l'Orda cresce di numero; nel prototipo ×1,0 / 1,25 / 1,5 per i fanti). Il livello del comandante è il livello del settore: satura a colonna 6. Le ultime colonne non aggiungono più una qualità (caso 9.3).
 
 ---
 

@@ -321,3 +321,13 @@ fn the_simulated_gunner_spends_the_rack_and_without_it_we_lose_more() {
     let worn = |x: &rustline::bench::run::RunReport| x.tank_by[0].iter().sum::<f32>();
     assert!(worn(&r.no_gun) > worn(&r.base), "the gun silent costs the tank: {} against {}", worn(&r.no_gun), worn(&r.base));
 }
+
+#[test]
+fn the_middle_players_rate_is_the_mean_of_the_two_runs_and_blank_where_too_few_arrive() {
+    use rustline::bench::run::{RunReport, Runs};
+    let rep = |entered: [u32; 2], passed: [u32; 2]| RunReport { runs: 100, entered: entered.to_vec(), passed: passed.to_vec(), ..Default::default() };
+    let r = Runs { base: rep([100, 90], [100, 45]), no_gun: rep([100, 9], [50, 9]), ..Default::default() };
+    assert_eq!(r.middle(0), Some(0.75), "the mean of 100% and 50%");
+    assert_eq!(r.middle(1), None, "9 runs of 100 with the gun silent: too few to read a share from");
+    assert_eq!(r.middle(2), None, "no such sector");
+}

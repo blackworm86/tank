@@ -308,7 +308,7 @@ pub enum Measure {
     /// The run: the share of the runs entering `sector` (from 1) that leave it with the tank.
     CorsaPassa,
     /// The run: the share of the runs that pass sector `sector` for the middle player, the mean of the gunner at his
-    /// best and of the gun silent on men.
+    /// best and of the gun silent on men; not measured where fewer than a tenth of either's runs enter the sector.
     CorsaMedia,
     /// The run: the median sector (from 1) a man of the first squad reaches `rank` (1-3) in.
     CorsaGrado,

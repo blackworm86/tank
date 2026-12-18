@@ -298,7 +298,7 @@ Il giocatore simulato fa così:
 Per avere un confine sotto, la stessa corsa si gioca anche col cannone muto sui fanti, solo con la coassiale. La
 corsa di un giocatore vero sta tra le due.
 
-### La curva dei settori (tarata il 18 dicembre)
+### La curva dei settori (prima taratura, 18 dicembre)
 
 Il direttore ha chiesto di tarare la curva sul modello prima di giocare. La misura è il **giocatore medio**: la media
 tra il cannoniere al meglio e il cannone muto.
@@ -338,18 +338,82 @@ L'esperienza viene quasi tutta dai settori sopravvissuti (15 a settore, 8 a tend
 (15 / 40 / 80) un uomo della prima squadra era Élite già al settore 3. **Soglie nuove: 25 / 55 / 110**
 (`data/base/progression.toml`).
 
+### Primi settori più duri (seconda taratura, 18 dicembre)
+
+Il direttore ha chiesto i primi settori più duri, e più leggeri quelli dal quarto in poi perché le corse arrivino in
+fondo. Misura: `production/qa/banco/09-primi-settori/corsa.md`.
+
+| Settore | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 (ultima difesa) |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| Predoni incontrati | 48 | 55 | 57 | 97 | 100 | 92 | 126 | 55 |
+| Prima taratura: cannoniere al meglio | 100% | 100% | 100% | 95% | 88% | 76% | 50% | 62% |
+| Prima taratura: solo coassiale | 92% | 95% | 83% | 53% | 53% | 40% | 62% | (5 corse) |
+| **Ora: cannoniere al meglio** | 100% | 100% | 99% | 92% | 90% | 77% | 56% | 71% |
+| **Ora: solo coassiale** | 70% | 66% | 65% | 50% | 33% | (5 corse) | (2 corse) | (nessuna) |
+| **Ora: giocatore medio** | 85% | 83% | 82% | 71% | 62% | — | — | — |
+
+Il giocatore medio scende dall'85% del primo settore al 62% del quinto senza gradini. Dal sesto settore col cannone
+muto arriva meno di una corsa su dieci: lì la media non dice niente (un trattino) e vale la riga del cannoniere al
+meglio, che scende al 56% del settore 7. Le corse finite col cannoniere al meglio passano dal 20% al 25%; col cannone
+muto nessuna arriva in fondo (prima il 5%).
+
+| Valore | Prima | Ora | Effetto |
+|---|---|---|---|
+| `campaign.wave_size` | 7 | 10 | la prima ondata di cacciatori ha 11 uomini invece di 8, già dal primo settore |
+| `campaign.wave_col_grow` (nuovo) | — | 0,25 | un cacciatore in più ogni quattro settori: 11 al primo, 12 dal terzo, 13 dal settimo |
+| `campaign.wave_tier_cols` | 3 | 8 | i cacciatori non salgono di livello lungo la corsa: crescono di numero (D-2) |
+| `tactics.foe_q_late_col` (nuovo) | 6 | 0 (mai) | tolto il salto di qualità di tutte le bande dal settore 7, che si sommava al livello 3 del settore |
+| `campaign.final_size` | 6 | 8 | ultima difesa: ondate di 9-13 uomini, 55 in tutto (erano 7-11, 45), ma senza il salto di qualità |
+| i razzi dei cacciatori (`src/horde/trades.rs`) | solo ai fucilieri | anche alla marmaglia | una banda di qualità 1 è quasi tutta marmaglia: di 8 cacciatori ne portava il razzo 2, non i 5 della regola (60%) |
+
+Provato e scartato: una sola imboscata al livello 3 invece di due (nessun effetto misurabile sul settore 7 a 200
+corse: 53% contro 52%); tende di livello 2 e 3 con meno uomini (idem); ondate che crescono di un uomo a settore
+(settore 6 al 70%, corse finite 24%).
+
+| Id | Obiettivo | Misurato |
+|---|---|---|
+| P5 | Il primo settore: il giocatore medio lo passa tra otto e nove volte su dieci | 85% |
+| P10 (nuovo) | Il settore 3 non è più facile del primo | 82% |
+| P6 | Il settore 4 si passa sette volte su dieci (giocatore medio) | 71% |
+| P7 | Il settore 6, col cannone usato bene, si passa tre volte su quattro | 77% |
+| P8 | Il settore 7 non è un muro: col cannone usato bene, più di una volta su due | 56% |
+| P9 | L'ultima difesa col cannone usato bene: tra una volta su due e quattro su cinque | 71% |
+
+### La scoperta di questa taratura: la difficoltà sta nelle tende, e le tende si possono saltare
+
+Nel modello il comandante assalta una tenda solo se le nostre forze valgono una volta e mezza i suoi uomini
+(`assault_k` 1,5 in `config/banco.toml`). Cambiando solo questa prudenza, col cannoniere al meglio:
+
+| Il comandante assalta se vale… | Tende assaltate a settore | Corse finite |
+|---|---:|---:|
+| 1,5 volte la tenda (il modello) | circa 1 | 25% |
+| 2 volte la tenda | circa 0,4 | 78% |
+| 3 volte la tenda (non assalta mai) | 0 | 88% |
+
+Dal settore 4 in poi la corsa si perde quasi tutta **dopo** un assalto a una tenda: l'assalto costa uomini (2,5 al
+settore 4, 4,5 al settore 7) e colpi della rastrelliera, e imboscate e cacciatori trovano il carro scoperto. Chi non
+assalta niente e tiene i colpi per l'ondata passa quasi sempre. Due conseguenze:
+
+- **I numeri dell'Orda non bastano a rendere duri i primi settori per chi usa bene il cannone**: il primo settore
+  resta al 100% con qualsiasi ondata provata (fino a 13 cacciatori). Li rende duri per chi il cannone non lo usa.
+- **Nel gioco le tende sono facoltative**: se anche lì conviene saltarle, la corsa è più facile di quanto dicano
+  queste tabelle. È una scelta di regole (una missione che obbliga a prenderne una, un premio che serve davvero), non
+  di numeri: resta al direttore, dopo la prova.
+
 ### Dove la curva non segue il contratto, e cosa resta alla prova del direttore
 
-- **I primi tre settori restano sopra il 75% del contratto** (96, 97, 91%). Con ondate di 9 cacciatori, provate, il
-  primo settore scende solo al 93% e nessuna corsa arriva in fondo: per il 75% al primo settore ne servirebbero di
-  più ancora, contro tre uomini e un carro leggero. La curva parte quindi alta e scende al 56% del settore 7.
-- **Perdere una squadra a metà corsa costa 4 punti** (88% → 84% al settore 5), non i 10-15 del contratto. Senza
-  uomini il giocatore simulato lascia stare le tende, e il carro regge da solo pattuglie, imboscate e ondate. La
-  squadra pesa dove servono uomini: le tende e l'ultima difesa.
+- **Il primo settore è all'85%, non al 75% del contratto.** Per scendere ancora dovrebbe perdere anche chi usa bene
+  il cannone, contro tre uomini e un carro leggero: servirebbe una regola nuova, non un'ondata più grossa.
+- **Chi non usa il cannone sui fanti non finisce la corsa** (0 corse su 100) e perde tre volte su dieci già al primo
+  settore, se aspetta i cacciatori. È il prezzo dei primi settori più duri.
+- **Perdere una squadra a metà corsa costa 1 punto** (90% → 89% al settore 5), non i 10-15 del contratto. Senza
+  uomini il giocatore simulato lascia stare le tende, e il carro regge da solo pattuglie, imboscate e ondate.
 - **L'ultima difesa simulata non ha** il Capo, il suo mezzo e le quattro squadre dell'esercito che arrivano in aiuto.
-  Il regolamento dice che il finale non è mai stato giocato per intero: il 62% è il numero meno sicuro di tutti.
-- **Il salto al settore 4** resta: i predoni passano da 53 a 94 (livello 2 del settore) e le tende di livello 2
-  costano più uomini di tutte le altre.
+  Il regolamento dice che il finale non è mai stato giocato per intero: il 71% è il numero meno sicuro di tutti.
+- **Il salto al settore 4** resta: i predoni passano da 57 a 97 (livello 2 del settore). **Il settore 7** resta il
+  più duro (56%): livello 3 del settore, tende da 17 uomini, due imboscate con lanciarazzi.
+- **Il giocatore simulato resta 440 s in ogni settore** e incontra la prima ondata. Chi esce prima dei 420 s non la
+  vede: per lui i primi settori sono duri quanto prima.
 
 ### Una regola del prototipo che il porting aveva perso
 
@@ -390,9 +454,9 @@ Restano obiettivi del contratto; il passo indicato aggiunge al banco la misura c
 | A pari costo ogni tipo batte almeno uno al 65% e perde con almeno uno al 65%; nessuno sopra il 60% di media | sempre | 3 |
 | Un grado vale circa +15% misurato, più un'abilità del mestiere | — | 6 |
 | Combinazioni (esploratore + cecchino, mitragliere + fucilieri, geniere + mitragliere, carro + anticarro, carro + squadra) | almeno 20 punti in più dello stesso valore senza combinazione | 6 |
-| Perdere una squadra di 4 a metà corsa | il settore dopo cala di 10-15 punti | la prova del direttore (la corsa simulata: 4) |
+| Perdere una squadra di 4 a metà corsa | il settore dopo cala di 10-15 punti | la prova del direttore (la corsa simulata: 1) |
 | Tornare entro 10 punti in tre o quattro settori dopo aver perso tutte le squadre (D-4) | — | la prova del direttore |
-| Passare il settore con l'esercito atteso | dal 75% al primo al 55% all'ottavo (D-2) | tarato sul modello (P5-P9): dal 96% al 56%, ultima difesa 62%; la prova del direttore lo conferma |
+| Passare il settore con l'esercito atteso | dal 75% al primo al 55% all'ottavo (D-2) | tarato sul modello due volte (P5-P10): dall'85% del primo al 56% del settimo, ultima difesa 71%; la prova del direttore lo conferma |
 | Bilancio di forza dell'Orda per settore | da 1,2 a 1,8 volte il valore atteso del nostro esercito | la prova del direttore |
 | Fluidità con 90 predoni sulla mappa, qualità «bassa» sull'iGPU | come oggi con 60 | 7 |
 

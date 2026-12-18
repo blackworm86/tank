@@ -221,9 +221,10 @@ pub fn sector_tier(col: u8) -> u8 {
     (1 + col / 3).min(3)
 }
 
-/// Men in hunter wave `n` (1 the first): `wave_size` and `wave_grow` a wave.
-pub fn wave_men(cat: &super::catalog::Catalog, n: u32) -> usize {
-    (cat.r("campaign.wave_size") + f64::from(n) * cat.r("campaign.wave_grow")).round().max(1.0) as usize
+/// Men in hunter wave `n` (1 the first) of column `col`: `wave_size`, `wave_grow` more a wave and `wave_col_grow`
+/// more a sector (the Horde grows by number along the run, the director's D-2).
+pub fn wave_men(cat: &super::catalog::Catalog, col: u8, n: u32) -> usize {
+    (cat.r("campaign.wave_size") + f64::from(n) * cat.r("campaign.wave_grow") + f64::from(col) * cat.r("campaign.wave_col_grow")).round().max(1.0) as usize
 }
 
 /// The tier of hunter wave `n` in column `col`: one more every `wave_tier_cols` sectors (the JS: 2), one more past
@@ -669,7 +670,7 @@ pub fn step(
             play.wave_n += 1;
             play.wave_t = cat.r("campaign.wave_every") as f32;
             let tier = wave_tier(&cat, node.col, play.wave_n);
-            let n = tier_men(&cat, wave_men(&cat, play.wave_n) as f64, tier).round() as usize;
+            let n = tier_men(&cat, wave_men(&cat, node.col, play.wave_n) as f64, tier).round() as usize;
             // F1, F2 (design/percezione-informazione.md §6.3): from the map's edge on the road behind the player, calm,
             // up the road or to the freshest report on the Horde's board
             let (at, wps) = wave_start(map.side_m(), &road, m.exit, &b.board, b.t, &cfg.ai.perception, &ours_at(&inf, t.pos));
@@ -2453,7 +2454,10 @@ mod tests {
     #[test]
     fn waves_grow_and_harden_and_camps_hold_more_men_by_tier() {
         let c = cat();
-        assert_eq!((wave_men(&c, 1), wave_men(&c, 3)), (5, 7));
+        assert_eq!((wave_men(&c, 0, 1), wave_men(&c, 0, 3), wave_men(&c, 7, 1)), (5, 7, 5), "no growth by sector unless the data say so");
+        let mut wide = c.clone();
+        wide.rules.insert("campaign.wave_col_grow".into(), 0.5);
+        assert_eq!((wave_men(&wide, 0, 1), wave_men(&wide, 2, 1), wave_men(&wide, 7, 1)), (5, 6, 9), "half a man more a sector, rounded");
         assert_eq!((wave_tier(&c, 0, 1), wave_tier(&c, 0, 4), wave_tier(&c, 5, 1), wave_tier(&c, 7, 9)), (1, 2, 3, 3));
         let mut slow = c.clone();
         slow.rules.insert("campaign.wave_tier_cols".into(), 3.0);
