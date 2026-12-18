@@ -42,7 +42,7 @@ TEMPLATES_M = {
             "hull, in a big blocky mantlet. " + _VIEWS_NOTE + " A plain grey 1.8 m human figure stands apart at the far "
             "right, outside the views, for scale.\n\nThe vehicle: {SUBJECT}. An original design, not a copy of any real "
             "vehicle or brand.\n\n" + STYLE_M)},
-    'm-arma': {'name': 'Modelli · arma principale', 'v': 2,
+    'm-arma': {'name': 'Modelli · arma principale', 'v': 3,
         'attach': "Allega la tavola approvata dello scafo che porta l'arma (per un'arma che nessuno scafo mostra, quella del carro leggero): Gemini ne copia stile, scala, colori e culla.",
         'text': (
             "Concept sheet for one original main weapon of an armoured vehicle in a post-apocalyptic real-time tactics "
@@ -54,8 +54,8 @@ TEMPLATES_M = {
             "wide empty space between them, nothing overlapping: orthographic left side view, orthographic top view, "
             "orthographic front view looking into the muzzle, and one three-quarter perspective view from the front left "
             "and above. The barrel points to the right in the side and top views. The proportions of the attached tank: "
-            "the barrel long and straight, several times longer than the mantlet is wide; the mantlet a compact block, "
-            "smaller than the human figure's torso. " + _VIEWS_NOTE + " A plain grey 1.8 m human figure stands apart at "
+            "the barrel long and straight: from the mantlet's face to the muzzle about three times as long as the mantlet "
+            "is wide, longer than the human figure is tall; the mantlet a compact block, smaller than the figure's torso. " + _VIEWS_NOTE + " A plain grey 1.8 m human figure stands apart at "
             "the far right, at the same scale as the weapon.\n\nThe weapon: {SUBJECT}. Real military hardware made from "
             "salvaged parts; an original design, not a copy of any real weapon.\n\n" + STYLE_M)},
     'm-mezzo': {'name': 'Modelli · mezzo (alleati e Orda)', 'v': 1,
@@ -68,7 +68,7 @@ TEMPLATES_M = {
             "turret or weapon mount faces forward, the weapon level. No crew, no passengers. " + _VIEWS_NOTE + " A plain "
             "grey 1.8 m human figure stands apart at the far right, outside the views, for scale.\n\nThe vehicle: "
             "{SUBJECT}. An original design, not a copy of any real vehicle or brand.\n\n" + STYLE_M)},
-    'm-personaggio': {'name': 'Modelli · personaggio', 'v': 1,
+    'm-personaggio': {'name': 'Modelli · personaggio', 'v': 2,
         'attach': "Allega il manichino: Gemini veste il nostro corpo, così il modello si lega allo scheletro del gioco.",
         'text': (
             "Character concept sheet for one original figure of a post-apocalyptic real-time tactics video game, made to "
@@ -78,20 +78,23 @@ TEMPLATES_M = {
             "side with wide empty space between them, in the same order and the same pose as the mannequin: orthographic "
             "front view, orthographic left side view, orthographic back view, and one three-quarter view from the front "
             "left and above - arms straight down and out at about 20 degrees, legs slightly apart, looking straight ahead. "
-            "Empty hands: no weapon in the hands or anywhere on the body, the weapons are made separately. Chunky "
-            "proportions for a game seen from high above: the headgear about 15 percent bigger than real, the pack and the "
-            "role's equipment big and simple. " + _VIEWS_NOTE + "\n\nThe figure: {SUBJECT}.\n\n" + STYLE_M)},
-    'm-armifanti': {'name': 'Modelli · armi dei soldati', 'v': 1,
+            "Empty hands: no weapon in the hands or anywhere on the body, the weapons are made separately. Plain clothes "
+            "in solid colours: no camouflage blotches, no pattern. No pouches, no straps, no buckles, no badges, no "
+            "pockets with flaps: a chest rig is one flat plain plate, a pack is one simple box. Chunky proportions for a "
+            "game seen from high above: the headgear about 15 percent bigger than real, the pack and the role's equipment "
+            "big and simple. " + _VIEWS_NOTE + "\n\nThe figure: {SUBJECT}.\n\n" + STYLE_M)},
+    'm-armifanti': {'name': 'Modelli · armi dei soldati', 'v': 2,
         'attach': "Nessun allegato.",
         'text': (
             "Concept sheet of the hand weapons of the soldiers of a post-apocalyptic real-time tactics video game, made to "
-            "be turned into 3D models. Each weapon alone, in a column from top to bottom with wide empty space between "
-            "them: every weapon in an orthographic left side view, muzzle to the right, with its orthographic top view just "
-            "below it, all at the same scale, and a plain grey 1.8 m human figure on the far left for scale. Chunky "
-            "proportions for a game seen from high above: every weapon about 1.3 times its real length, the body of the "
-            "weapon (receiver and magazine) about twice its real thickness, simple blocky shapes, no small parts. "
-            + _VIEWS_NOTE + "\n\nThe weapons, in this order: {SUBJECT}. Old, worn, repaired by hand; original designs, not "
-            "copies of real weapons.\n\n" + STYLE_M)},
+            "be turned into 3D models. Each weapon alone, in a column from top to bottom: every weapon in an orthographic "
+            "left side view, muzzle to the right, with its orthographic top view below it and a clear empty gap between "
+            "the two views; a wider empty gap before the next weapon. All at the same scale, a plain grey 1.8 m human "
+            "figure on the far left for scale. Chunky proportions for a game seen from high above: every weapon about 1.3 "
+            "times its real length and twice its real thickness - stock, body, magazine and barrel all thick - simple "
+            "blocky shapes, no small parts, no thin rails, no slings. " + _VIEWS_NOTE + "\n\nThe weapons, in this order: "
+            "{SUBJECT}. Old, worn, repaired by hand. Original designs: do not draw an AK-47, an RPG-7, an M1911 or any "
+            "other real weapon you could recognise.\n\n" + STYLE_M)},
     'm-scenografie': {'name': 'Modelli · scenografie', 'v': 1,
         'attach': "Nessun allegato.",
         'text': (
@@ -157,46 +160,84 @@ def studio_templates(today):
             for k, t in TEMPLATES_M.items()}
 
 
-# The pilot (section 14): four Gemini steps, then four Meshy steps that wait for Claude's views.
-PILOT = [('scafo_leggero', 'Carro leggero: la tavola dello scafo con il cannone montato'),
-         ('arma_c75', 'Cannone 75 mm: la tavola dell\'arma'),
-         ('soldato_fuciliere', 'Fuciliere: la tavola del personaggio'),
-         ('armafanti_noi', 'Armi dei nostri soldati: la tavola del kit')]
-MESHY_OF = {'scafo_leggero': 'Carro leggero', 'arma_c75': 'Cannone 75 mm', 'soldato_fuciliere': 'Fuciliere',
-            'armafanti_noi': 'Fucile d\'assalto (dalla tavola delle armi)'}
+# ---- Meshy (section 9.2): the director works in Meshy's Agent, a chat; the Studio gives the exact message to paste ----
+VIEW_EN = {'fronte': 'front view', 'lato': 'left side view', 'retro': 'back view', 'sopra': 'top view',
+           'tre_quarti': 'three-quarter view from the front left and above'}
+OBJECT_EN = {'m-scafo': 'armoured vehicle', 'm-mezzo': 'vehicle', 'm-arma': 'tank gun with its mantlet',
+             'm-personaggio': 'soldier figure', 'm-armifanti': 'hand weapon', 'm-scenografie': 'object'}
+
+
+def meshy_msg(a, views):
+    """The message for Meshy's Agent for catalogue entry `a` and its cut views (names of VIEW_EN, in the order they are
+    attached): one model from all the views, symmetry by faction, A-pose for characters, base colour only, then one
+    remesh to triangles at meshy_polys(a); the Agent must say the credits before it spends them."""
+    person = a['tavola'] == 'm-personaggio'
+    order = ', '.join('image %d = %s' % (i + 1, VIEW_EN[v]) for i, v in enumerate(views))
+    steps = ['Image to 3D with Multi-view, model Meshy 7.5, using all %d images in this order. Do not generate new '
+             'concept images and do not make variants: one model only.' % len(views),
+             'Symmetry: %s.' % ('off, the shape is deliberately uneven' if a['fazione'] == 'orda' else 'on'),
+             'Pose: A-pose.' if person else 'No pose: it is not a character.',
+             'Texture: on, base colour only, PBR off.',
+             'Then remesh that model: topology Triangle, target polycount fixed at %d faces.' % meshy_polys(a),
+             'No rigging, no animation.']
+    return ('Make exactly ONE 3D model from the %d images I attached. They are views of the same %s, drawn at the '
+            'same scale: %s.\n\nDo it like this, and nothing else:\n' % (len(views), OBJECT_EN[a['tavola']], order)
+            + '\n'.join('%d. %s' % (i + 1, t) for i, t in enumerate(steps))
+            + '\n\nBefore you spend any credits, tell me what you will run and how many credits it costs. When the '
+              'remeshed model is ready, tell me, so I can download it as GLB.')
+
+
+# The Studio assets of the views Claude cut from the director's sheets (viste.py), in the order Meshy gets them:
+# the front first. An asset whose sheet is not approved yet has none, and its Meshy step waits.
+VIEWS = {
+    'scafo_leggero': [('fronte', '063f9517a89541551c72ea6b6bd65900'), ('lato', '7ef1c7cf6781b6c3b7842cd14658869a'),
+                      ('retro', '327144d565119713c79706af38075638'), ('tre_quarti', 'fc3c4835ab31f7fd9e055bcd6393253e')],
+    'arma_c75': [('fronte', '1842b82573bf91317d1e9e090fc9bac3'), ('lato', 'fc557bceab51519d7fc80dfa0bb31abd'),
+                 ('sopra', 'd9386a281b294dbe1b102cc20c293464'), ('tre_quarti', '202feffca04a815d64dda6dcaf9f1407')],
+}
+LABEL_IT = {'fronte': 'Fronte', 'lato': 'Lato', 'retro': 'Retro', 'sopra': 'Sopra', 'tre_quarti': 'Tre quarti'}
+# The views each sheet gives Meshy, when it has no cut views yet (the message is written for them).
+SHEET_VIEWS = {'m-scafo': ['fronte', 'lato', 'retro', 'tre_quarti'], 'm-mezzo': ['fronte', 'lato', 'retro', 'tre_quarti'],
+               'm-arma': ['fronte', 'lato', 'sopra', 'tre_quarti'], 'm-personaggio': ['fronte', 'lato', 'retro', 'tre_quarti'],
+               'm-armifanti': ['lato', 'sopra'], 'm-scenografie': ['fronte', 'lato', 'sopra', 'tre_quarti']}
+
+# The pilot (section 14), asset by asset: the Gemini sheet, then the Meshy model. Document ids stay as first made
+# (m01-m04 the sheets, m05-m08 the models); `ord` is the order the director meets them in.
+PILOT = [('scafo_leggero', 'Carro leggero', 'm01', 'm05'), ('arma_c75', 'Cannone 75 mm', 'm02', 'm06'),
+         ('soldato_fuciliere', 'Fuciliere', 'm03', 'm07'), ('armafanti_noi', 'Armi dei soldati', 'm04', 'm08')]
+MESHY_TITLE = {'armafanti_noi': "Fucile d'assalto: il modello in Meshy"}
 NOTES = {'m-scafo': 'Controlla che non ci siano moduli e che il cannone si veda bene. Se Gemini ne fa più di una, carica la migliore.',
          'm-arma': 'Allega la tavola del carro. Controlla che la canna sia lunga come sul carro e che dietro la culla non ci sia uno scudo rotondo.',
-         'm-personaggio': 'Allega il manichino. Se Gemini cambia il corpo o mette un\'arma in mano, rigenera.'}
-
-
-# The order the director meets the steps in: the hull's sheet, the gun's sheet (it copies the hull's), then the hull's
-# Meshy step before the other sheets (the studio shows the steps strictly in `ord` order).
-ORD = {1: 1, 2: 2, 5: 3, 3: 4, 4: 5, 6: 6, 7: 7, 8: 8}
+         'm-personaggio': "Allega il manichino. Se Gemini cambia il corpo, mette un'arma in mano, disegna tasche o macchie mimetiche, rigenera.",
+         'm-armifanti': 'Se Gemini disegna armi vere riconoscibili (AK, RPG...) o armi sottili, rigenera.'}
+MESHY_NOTE = 'Claude prepara le viste dalla tavola che hai caricato: quando sono pronte, questo passo si apre.'
 
 
 def studio_steps():
-    """The director's steps of the pilot, documents modpassi/mNN."""
+    """The director's steps of the pilot, documents modpassi/mNN, asset by asset (one phase per asset)."""
     cat = catalogue()
-    steps, n = {}, 0
-    for k, (i, title) in enumerate(PILOT):
-        n += 1; a = cat[i]
-        steps['modpassi/m%02d' % n] = {
-            'ord': ORD[n], 'title': title, 'tpl': a['tavola'], 'subject': a['soggetto'], 'card': 'mod:' + i, 'ready': True,
-            'attach': [MANNEQUIN] if a['tavola'] == 'm-personaggio' else ([HULL_SHEET] if a['tavola'] == 'm-arma' else []), 'phase': 1, 'phaseName': 'Concept del pilota',
-            'phaseEnd': k == len(PILOT) - 1, 'done': False, 'note': NOTES.get(a['tavola'], '')}
-    for k, (i, _) in enumerate(PILOT):
-        n += 1; a = cat[i]
-        steps['modpassi/m%02d' % n] = {
-            'ord': ORD[n], 'kind': 'meshy', 'title': MESHY_OF[i] + ': il modello in Meshy', 'card': 'mod:' + i, 'ready': False,
-            'attach': [], 'mode': 'Multi-Image to 3D', 'settings': meshy_settings(a), 'phase': 2, 'phaseName': 'Modelli 3D del pilota',
-            'phaseEnd': k == len(PILOT) - 1, 'done': False,
-            'note': 'Claude prepara le viste dalla tavola che hai caricato: quando sono pronte, questo passo si apre.'}
+    steps = {}
+    for k, (i, name, sheet, model) in enumerate(PILOT):
+        a = cat[i]
+        att = [MANNEQUIN] if a['tavola'] == 'm-personaggio' else ([HULL_SHEET] if a['tavola'] == 'm-arma' else [])
+        steps['modpassi/' + sheet] = {
+            'ord': 2 * k + 1, 'title': name + ': la tavola in Gemini', 'tpl': a['tavola'], 'subject': a['soggetto'],
+            'card': 'mod:' + i, 'ready': True, 'attach': att, 'phase': k + 1, 'phaseName': name, 'phaseEnd': False,
+            'done': False, 'note': NOTES.get(a['tavola'], '')}
+        views = VIEWS.get(i)
+        names = [v for v, _ in views] if views else SHEET_VIEWS[a['tavola']]
+        steps['modpassi/' + model] = {
+            'ord': 2 * k + 2, 'kind': 'meshy', 'title': MESHY_TITLE.get(i, name + ': il modello in Meshy'), 'card': 'mod:' + i,
+            'ready': bool(views), 'attach': [{'asset': x, 'label': LABEL_IT[v], 'file': '%d-%s-%s.png' % (n + 1, i, v)}
+                                             for n, (v, x) in enumerate(views or [])],
+            'msg': meshy_msg(a, names), 'phase': k + 1, 'phaseName': name, 'phaseEnd': True, 'done': False,
+            'note': '' if views else MESHY_NOTE}
     return steps
 
 
 if __name__ == '__main__':
     cat = catalogue()
-    for i, _ in PILOT:
+    for i, *_ in PILOT:
         t = TEMPLATES_M[cat[i]['tavola']]
         print('=' * 20, i, '(' + cat[i]['tavola'] + ')'); print(t['text'].replace('{SUBJECT}', cat[i]['soggetto'])); print()
     print(len(cat), 'assets in the catalogue', file=sys.stderr)

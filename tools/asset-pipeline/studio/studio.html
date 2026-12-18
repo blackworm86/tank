@@ -575,7 +575,7 @@ const PROCS = {
   mod: { coll: 'modpassi', btn: 'procbtn-mod', label: 'Modelli · procedura', title: 'Modelli: dal concept al gioco', intro: [
     'Rifacciamo i modelli del gioco: Gemini disegna la tavola, Meshy fa il modello 3D, Claude fa il resto in Blender e lo mette nel gioco.',
     'Ci sono due tipi di passo. Un passo «Gemini»: copia il prompt, apri una chat nuova in Gemini, incollalo, allega le immagini indicate se ci sono, scarica l\'immagine e caricala qui.',
-    'Un passo «Meshy»: scarica le viste che ha preparato Claude, mettile in Meshy (Multi-Image to 3D) con le impostazioni scritte nel passo, scarica il file .glb e caricalo qui.',
+    'Un passo «Meshy»: scarica le viste che ha preparato Claude, copia il messaggio, apri una chat nuova nell\'Agent di Meshy, allega le viste nell\'ordine, incolla il messaggio, scarica il file .glb e mandalo a Claude in chat (lo Studio non può tenere i .glb).',
     'Quando un passo dice di aspettare, scrivi «caricate» nella chat con Claude: Claude guarda quello che hai caricato e prepara il passo dopo.',
     'Se un risultato ti sembra venuto male, va avanti lo stesso: se serve, Claude aggiunge un passo per rifarlo.'] },
   rit: { coll: 'ritpassi', btn: 'procbtn', label: 'Ritratti · procedura', title: 'Ritratti dei soldati', intro: [
@@ -643,11 +643,16 @@ function renderProc() {
       C.append(h('div', { class: 'wait' }, h('b', { text: 'Aspetta Claude. ' }), 'Scrivi «caricate» nella chat con Claude: guarda quello che hai caricato e prepara questo passo. Poi torna qui: il passo compare da solo.'));
     } else {
       let k = 0; const num = () => h('span', { class: 'num', text: String(++k) });
-      if (isGlb(cur)) {
-        C.append(h('div', {}, h('p', { class: 'lbl' }, num(), 'Scarica ' + (att.length > 1 ? 'queste ' + att.length + ' viste' : 'questa vista') + ' preparate da Claude'), attRow(), phone()));
-        C.append(h('div', {}, h('p', { class: 'lbl' }, num(), 'In Meshy: ' + (cur.mode || 'Multi-Image to 3D') + ', carica le viste in quest\'ordine, con queste impostazioni'),
-          h('dl', { class: 'set' }, (cur.settings || []).flatMap(([a, b]) => [h('dt', { text: a }), h('dd', { text: b })]))));
-        C.append(h('div', {}, h('p', { class: 'lbl' }, num(), 'Genera, guarda il modello girandolo: se è venuto male rigenera. Poi scaricalo in formato GLB')));
+      if (isGlb(cur)) {                       // a Meshy step: the views, the message for Meshy's Agent, the GLB back
+        const msg = cur.msg || '', mpre = h('pre', { text: msg });
+        C.append(h('div', {}, h('p', { class: 'lbl' }, num(), att.length > 1 ? 'Scarica le ' + att.length + ' viste preparate da Claude (il numero è l\'ordine)' : 'Scarica la vista preparata da Claude'), attRow(), phone()));
+        C.append(h('div', {}, h('p', { class: 'lbl' }, num(), 'Copia il messaggio per Meshy'),
+          h('button', { class: 'btn pri big', onclick: () => copyText(msg, mpre) }, 'Copia il messaggio'),
+          h('details', { style: 'margin-top:8px' }, h('summary', { class: 'dim' }, 'Leggi il messaggio'), h('div', { class: 'prompt', style: 'margin-top:6px' }, mpre))));
+        C.append(h('div', {}, h('p', { class: 'lbl' }, num(), 'In Meshy: Agent, Nuova chat'),
+          h('p', { style: 'margin:0', text: 'Allega le ' + att.length + ' viste nell\'ordine dei numeri (prima la 1), incolla il messaggio e invia. Prima di spendere crediti l\'Agent chiede conferma: conferma solo se propone un modello solo e un remesh. Se propone altro (immagini nuove, più varianti), scrivigli «no, solo quello che ti ho chiesto».' })));
+        C.append(h('div', {}, h('p', { class: 'lbl' }, num(), 'Scarica il GLB'),
+          h('p', { style: 'margin:0', text: 'Quando c\'è il «Modello remeshato»: aprilo, pulsante di download sopra il modello, formato GLB, scarica. Guardalo prima girandolo: se è sbagliato non rigenerare, manda a Claude una foto e chiedi.' })));
       } else {
         const pre = h('pre', { text });
         C.append(h('div', {}, h('p', { class: 'lbl' }, num(), 'Copia il prompt'),
