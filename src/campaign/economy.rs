@@ -26,6 +26,13 @@ pub fn camp_bonus(cat: &Catalog, tier: u8, how: &str) -> i32 {
     (cat.r("economy.scrap_camp") * f64::from(tier) * k).round() as i32
 }
 
+/// The rounds a camp that falls leaves by its middle (js camps.js `campNeutralize`: `dropAmmo` of six at
+/// `ammo_drop_camp`, twice the chance when captured), for the roll `r` in [0, 1): `ammo_camp_rounds` or none.
+pub fn camp_rounds(cat: &Catalog, how: &str, r: f64) -> u32 {
+    let p = cat.r("tank_weapons.ammo_drop_camp") * if how == "captured" { 2.0 } else { 1.0 };
+    if r < p.min(1.0) { cat.r("tank_weapons.ammo_camp_rounds").round().max(0.0) as u32 } else { 0 }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -41,5 +48,17 @@ mod tests {
         assert_eq!(camp_bonus(&c, 2, "cleared"), 30);
         assert_eq!(camp_bonus(&c, 2, "captured"), 45);
         assert_eq!(camp_bonus(&c, 2, "destroyed"), 18);
+    }
+
+    #[test]
+    fn a_fallen_camp_leaves_rounds_as_the_js() {
+        let mut c = base();
+        for (k, v) in [("tank_weapons.ammo_drop_camp", 0.35), ("tank_weapons.ammo_camp_rounds", 6.0)] {
+            c.rules.insert(k.into(), v);
+        }
+        // cleared or destroyed: six rounds under the chance, none over it; captured: twice the chance
+        assert_eq!((camp_rounds(&c, "cleared", 0.34), camp_rounds(&c, "cleared", 0.36)), (6, 0));
+        assert_eq!((camp_rounds(&c, "destroyed", 0.34), camp_rounds(&c, "destroyed", 0.36)), (6, 0));
+        assert_eq!((camp_rounds(&c, "captured", 0.69), camp_rounds(&c, "captured", 0.71)), (6, 0));
     }
 }

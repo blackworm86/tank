@@ -75,6 +75,8 @@ pub struct Intel {
     pub used: Vec<bool>,
     /// The tactical map was read.
     pub built: bool,
+    /// By camp of the sector: it fell and its crate of rounds was rolled.
+    camp_drop: Vec<bool>,
     smoke_t: f32,
     hear_t: f32,
     mine_t: f32,
@@ -362,6 +364,7 @@ pub fn build_tac(
             Wreck { at: Vec2::from(*w), stripped: false, loot, rounds, scrap: run.cat.r("economy.scrap_wreck").round() as i32 }
         })
         .collect();
+    intel.camp_drop = Vec::new();
     intel.caches = tac.caches.iter().map(|c| Cache { at: Vec2::new(c[0], c[1]), found: false, taken: false }).collect();
     intel.mines = tac.mines.iter().map(|x| Mine { at: Vec2::new(x.x, x.z), anti_tank: x.at, seen: false, dead: false, dis_t: 0.0, go_t: -9.0 }).collect();
     println!(
@@ -564,6 +567,22 @@ pub fn field_step(
                 trim_ammo(&mut g.ammo, cfg.gun.ammo);
             }
             lines.push(("Radio".into(), "Un deposito nascosto: rottami, colpi e roba utile.".into()));
+        }
+    }
+    // ---- the camps fallen: each may leave a crate of rounds by its middle, taken as a wreck's (js camps.js
+    // `campNeutralize`)
+    intel.camp_drop.resize(play.camps.len(), false);
+    for (i, c) in play.camps.iter().enumerate() {
+        let Some(how) = c.how else { continue };
+        if intel.camp_drop[i] {
+            continue;
+        }
+        intel.camp_drop[i] = true;
+        let r = super::dice::Dice::new(run.save.sector_seed() as u32 ^ 0xca3b_5000 ^ i as u32).next();
+        let n = super::economy::camp_rounds(cat, how, r);
+        if n > 0 {
+            intel.wrecks.push(Wreck { at: c.at + Vec2::new(-2.0, -1.0), stripped: true, loot: None, rounds: n, scrap: 0 });
+            lines.push(("Radio".into(), format!("{}: i predoni hanno lasciato una cassa di colpi. Passaci col carro.", super::sector::capital(&c.name))));
         }
     }
     // ---- the wrecks: the tank driven up to one strips it (js economy.js `updateRun`, 3.6 m), and takes what lies

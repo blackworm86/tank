@@ -1300,7 +1300,8 @@ mod tests {
     fn the_rules_read_from_data_match_the_js() {
         let (c, _) = crate::content::data::load(std::path::Path::new("data")).unwrap();
         let r = JobRules::from_content(&c);
-        assert_eq!(r.rank_xp, [15.0, 40.0, 80.0]);
+        // the JS had 15 / 40 / 80; the bench's run moved them so Elite comes at mid-run (D-5, design/bilanciamento.md)
+        assert_eq!(r.rank_xp, [25.0, 55.0, 110.0]);
         assert_eq!(r.options("recruit", 1).len(), 4);
         assert_eq!(r.stage("at"), Some(2));
         assert!(r.xp_keep && r.spec_level == 2);

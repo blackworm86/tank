@@ -20,6 +20,28 @@ duel_quality = 3        # a regular's morale (65): he does not run at his first 
 ours = ["recruit", "rifle", "scout", "mg", "sniper", "medic", "eng", "radio"]
 foes = ["r_rifle", "r_rabble", "r_mg", "r_sniper", "r_rpg", "r_mortar", "r_flame", "r_bomber", "dog"]
 
+# The run simulated (src/bench/run.rs; production/piano-ia-bilanciamento.md steps 6-8): a campaign of `sectors`,
+# each sector's camps, ambushes and hunter waves made as the campaign makes them, each a fight against all our men and
+# the tank; the fallen lost for good, the experience and the scrap carried on.
+[run]
+runs = 100
+sectors = 8
+hull = "light"
+start = ["rifle", "mg", "scout"]     # the hulls' kit (config/game.toml)
+buy = ["rifle", "rifle", "rifle", "rifle"]
+recruit = "recruit"
+rounds = ["frag", "inc", "heat", "ap"]   # the gun on men: the fragmentation first, the armour-piercing last
+restock = 3           # rounds back in the rack between sectors (wrecks, caches); a camp taken leaves its own crate
+sector_s = 440.0      # 7 min 20 s a sector: the camps taken, out with the first hunter wave (campaign.horde_time 420 s)
+camps_k = 1.0         # every camp assaulted
+assault_k = 1.5       # ... while our men and the rack are worth 1.5 x the raiders the camp holds (an assault on cover costs); else it is left
+worth = [2.0, 2.4, 2.9, 3.5]   # a man of ours in raiders, Base to Élite (the contract, design/bilanciamento.md U1-U6)
+rack_worth = 0.5      # a round in the rack, in raiders
+camp_m = 40.0
+ambush_m = 20.0
+wave_m = 45.0
+loss_at = 5           # the losses tried at the start of sector 5, mid-run
+
 # The band's behaviour read on every fight (production/piano-ia-bilanciamento.md, «IA»): seconds to go to ground or
 # head for cover once fired on in the open, to send the manoeuvre to the flank, and of standing idle before a stall.
 [ai]
@@ -743,3 +765,39 @@ hull = "mbt"
 face = "retro"
 min = 4.5
 max = 5.5
+
+# ---- The run (production/piano-ia-bilanciamento.md steps 6-8): read on the simulated run of [run], the gunner at
+# his best. Only what does not hang on how the player plays: the ranks (they come mostly from the sectors survived)
+# and the tank alone. How many runs pass each sector, and what a squad lost costs, hang on which camps the player
+# takes and when he leaves: design/bilanciamento.md, «La corsa», reads them and leaves them to the director's game.
+
+[[target]]
+id = "P1"
+what = "Un uomo della prima squadra diventa Esperto al secondo settore"
+measure = "corsa_grado"
+rank = 1
+min = 2.0
+max = 2.0
+
+[[target]]
+id = "P2"
+what = "Veterano al terzo settore"
+measure = "corsa_grado"
+rank = 2
+min = 3.0
+max = 3.0
+
+[[target]]
+id = "P3"
+what = "Élite a metà corsa, al quarto o quinto settore (D-5)"
+measure = "corsa_grado"
+rank = 3
+min = 4.0
+max = 5.0
+
+[[target]]
+id = "P4"
+what = "Perse tutte le squadre a metà corsa, il carro da solo passa il settore almeno una volta su quattro"
+measure = "corsa_solo_carro"
+min = 0.25
+max = 1.0
