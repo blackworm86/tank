@@ -9,6 +9,9 @@ GROUP = 'Modelli · rifacimento'
 STYLE_V = 1
 # The mannequin sheet (manichino.py), uploaded to the Studio: attached to every m-personaggio prompt.
 MANNEQUIN = {'asset': '061610ad5df8c5a62ffb8e264c96b3df', 'label': 'Manichino', 'file': 'manichino-a.png'}
+# The director's approved light hull sheet (references/concepts/scafo_leggero/scafo_leggero-c01.png), as uploaded to the
+# Studio: attached to the m-arma prompts, whose weapons copy its gun, mantlet and scale.
+HULL_SHEET = {'asset': '4760a28b4862792d6f2d447730119466', 'label': 'Carro leggero approvato', 'file': 'scafo_leggero-c01.png'}
 
 # STILE-M: the old STYLE (stile-v08: wear, rust, palette) plus the shape rules the pixel filter asks for (section 2).
 STYLE_M = (
@@ -39,19 +42,22 @@ TEMPLATES_M = {
             "hull, in a big blocky mantlet. " + _VIEWS_NOTE + " A plain grey 1.8 m human figure stands apart at the far "
             "right, outside the views, for scale.\n\nThe vehicle: {SUBJECT}. An original design, not a copy of any real "
             "vehicle or brand.\n\n" + STYLE_M)},
-    'm-arma': {'name': 'Modelli · arma principale', 'v': 1,
-        'attach': "Nessun allegato.",
+    'm-arma': {'name': 'Modelli · arma principale', 'v': 2,
+        'attach': "Allega la tavola approvata dello scafo che porta l'arma (per un'arma che nessuno scafo mostra, quella del carro leggero): Gemini ne copia stile, scala, colori e culla.",
         'text': (
             "Concept sheet for one original main weapon of an armoured vehicle in a post-apocalyptic real-time tactics "
-            "video game, made to be turned into a 3D model. The weapon alone, without the turret: the barrel, its cradle "
-            "and its mantlet, the armoured block that closes the turret front. Four separate views of the same weapon at "
-            "the same scale with wide empty space between them, nothing overlapping: orthographic left side view, "
-            "orthographic top view, orthographic front view looking into the muzzle, and one three-quarter perspective "
-            "view from the front left and above. The barrel points to the right in the side and top views. Chunky "
-            "proportions for a game seen from high above: the barrel about twice its real thickness, the muzzle device big "
-            "and blocky, the mantlet a big simple armoured block. " + _VIEWS_NOTE + " A plain grey 1.8 m human figure "
-            "stands apart at the far right for scale.\n\nThe weapon: {SUBJECT}. Real military hardware made from salvaged "
-            "parts; an original design, not a copy of any real weapon.\n\n" + STYLE_M)},
+            "video game, made to be turned into a 3D model. The attached image is the approved concept of the tank this "
+            "weapon is mounted on: keep its style, its colours, its scale and the size and place of the mantlet you see "
+            "on it. Draw the weapon alone, taken out of the turret: only what turns up and down with the barrel - the "
+            "mantlet (the armoured block in front of the turret), the barrel and the muzzle device. No turret, no shield, "
+            "no round plate, no disc behind the mantlet. Four separate views of the same weapon at the same scale with "
+            "wide empty space between them, nothing overlapping: orthographic left side view, orthographic top view, "
+            "orthographic front view looking into the muzzle, and one three-quarter perspective view from the front left "
+            "and above. The barrel points to the right in the side and top views. The proportions of the attached tank: "
+            "the barrel long and straight, several times longer than the mantlet is wide; the mantlet a compact block, "
+            "smaller than the human figure's torso. " + _VIEWS_NOTE + " A plain grey 1.8 m human figure stands apart at "
+            "the far right, at the same scale as the weapon.\n\nThe weapon: {SUBJECT}. Real military hardware made from "
+            "salvaged parts; an original design, not a copy of any real weapon.\n\n" + STYLE_M)},
     'm-mezzo': {'name': 'Modelli · mezzo (alleati e Orda)', 'v': 1,
         'attach': "Nessun allegato.",
         'text': (
@@ -151,7 +157,13 @@ PILOT = [('scafo_leggero', 'Carro leggero: la tavola dello scafo con il cannone 
 MESHY_OF = {'scafo_leggero': 'Carro leggero', 'arma_c75': 'Cannone 75 mm', 'soldato_fuciliere': 'Fuciliere',
             'armafanti_noi': 'Fucile d\'assalto (dalla tavola delle armi)'}
 NOTES = {'m-scafo': 'Controlla che non ci siano moduli e che il cannone si veda bene. Se Gemini ne fa più di una, carica la migliore.',
+         'm-arma': 'Allega la tavola del carro. Controlla che la canna sia lunga come sul carro e che dietro la culla non ci sia uno scudo rotondo.',
          'm-personaggio': 'Allega il manichino. Se Gemini cambia il corpo o mette un\'arma in mano, rigenera.'}
+
+
+# The order the director meets the steps in: the hull's Meshy step right after the hull's sheet, so the hull goes on
+# while the other sheets are being remade (the studio shows the steps strictly in `ord` order).
+ORD = {1: 1, 5: 2, 2: 3, 3: 4, 4: 5, 6: 6, 7: 7, 8: 8}
 
 
 def studio_steps():
@@ -161,13 +173,13 @@ def studio_steps():
     for k, (i, title) in enumerate(PILOT):
         n += 1; a = cat[i]
         steps['modpassi/m%02d' % n] = {
-            'ord': n, 'title': title, 'tpl': a['tavola'], 'subject': a['soggetto'], 'card': 'mod:' + i, 'ready': True,
-            'attach': [MANNEQUIN] if a['tavola'] == 'm-personaggio' else [], 'phase': 1, 'phaseName': 'Concept del pilota',
+            'ord': ORD[n], 'title': title, 'tpl': a['tavola'], 'subject': a['soggetto'], 'card': 'mod:' + i, 'ready': True,
+            'attach': [MANNEQUIN] if a['tavola'] == 'm-personaggio' else ([HULL_SHEET] if a['tavola'] == 'm-arma' else []), 'phase': 1, 'phaseName': 'Concept del pilota',
             'phaseEnd': k == len(PILOT) - 1, 'done': False, 'note': NOTES.get(a['tavola'], '')}
     for k, (i, _) in enumerate(PILOT):
         n += 1; a = cat[i]
         steps['modpassi/m%02d' % n] = {
-            'ord': n, 'kind': 'meshy', 'title': MESHY_OF[i] + ': il modello in Meshy', 'card': 'mod:' + i, 'ready': False,
+            'ord': ORD[n], 'kind': 'meshy', 'title': MESHY_OF[i] + ': il modello in Meshy', 'card': 'mod:' + i, 'ready': False,
             'attach': [], 'mode': 'Multi-Image to 3D', 'settings': meshy_settings(a), 'phase': 2, 'phaseName': 'Modelli 3D del pilota',
             'phaseEnd': k == len(PILOT) - 1, 'done': False,
             'note': 'Claude prepara le viste dalla tavola che hai caricato: quando sono pronte, questo passo si apre.'}
