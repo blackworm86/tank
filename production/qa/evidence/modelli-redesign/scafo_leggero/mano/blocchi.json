@@ -1,0 +1,121 @@
+{
+ "model": "scafo_leggero.glb",
+ "dist_m": 84.0,
+ "height_px": 540,
+ "pitch_deg": 42.0,
+ "block_px": 2,
+ "block_m": 0.1784,
+ "block_model_m": 0.1784,
+ "scale": 1.0,
+ "parts": {
+  "GUN": {
+   "blocks_min": 6,
+   "blocks_max": 13,
+   "vanishes_in": 0,
+   "headings": 8,
+   "must": true
+  },
+  "HULL": {
+   "blocks_min": 205,
+   "blocks_max": 234,
+   "vanishes_in": 0,
+   "headings": 8,
+   "must": true
+  },
+  "IDLER.L": {
+   "blocks_min": 1,
+   "blocks_max": 6,
+   "vanishes_in": 0,
+   "headings": 5,
+   "must": false
+  },
+  "IDLER.R": {
+   "blocks_min": 0,
+   "blocks_max": 6,
+   "vanishes_in": 1,
+   "headings": 5,
+   "must": false
+  },
+  "SPROCKET.L": {
+   "blocks_min": 0,
+   "blocks_max": 5,
+   "vanishes_in": 1,
+   "headings": 6,
+   "must": false
+  },
+  "SPROCKET.R": {
+   "blocks_min": 0,
+   "blocks_max": 5,
+   "vanishes_in": 2,
+   "headings": 6,
+   "must": false
+  },
+  "TURRET": {
+   "blocks_min": 88,
+   "blocks_max": 102,
+   "vanishes_in": 0,
+   "headings": 8,
+   "must": true
+  },
+  "WHEEL.L": {
+   "blocks_min": 42,
+   "blocks_max": 57,
+   "vanishes_in": 0,
+   "headings": 3,
+   "must": false
+  },
+  "WHEEL.R": {
+   "blocks_min": 42,
+   "blocks_max": 58,
+   "vanishes_in": 0,
+   "headings": 3,
+   "must": false
+  }
+ },
+ "colours": {
+  "VC.gunmetal": {
+   "blocks_min": 18,
+   "blocks_max": 24,
+   "vanishes_in": 0,
+   "headings": 8,
+   "must": false
+  },
+  "VC.paint": {
+   "blocks_min": 178,
+   "blocks_max": 235,
+   "vanishes_in": 0,
+   "headings": 8,
+   "must": false
+  },
+  "VC.paint2": {
+   "blocks_min": 77,
+   "blocks_max": 99,
+   "vanishes_in": 0,
+   "headings": 8,
+   "must": false
+  },
+  "VC.rubber": {
+   "blocks_min": 0,
+   "blocks_max": 26,
+   "vanishes_in": 1,
+   "headings": 8,
+   "must": false
+  },
+  "VC.verde": {
+   "blocks_min": 10,
+   "blocks_max": 17,
+   "vanishes_in": 0,
+   "headings": 8,
+   "must": false
+  },
+  "VC.wheel": {
+   "blocks_min": 2,
+   "blocks_max": 56,
+   "vanishes_in": 0,
+   "headings": 8,
+   "must": false
+  }
+ },
+ "errors": [],
+ "warnings": []
+}

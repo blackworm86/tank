@@ -262,6 +262,9 @@ pub fn prepare_run(cli: &Cli, root: &Path, content: &Content, config: &mut GameC
     // game opens on (not in the automatic run, nor in the process a new run or a sector started)
     let meta_path = crate::systems::hull::Meta::path(root);
     let mut meta = crate::systems::hull::Meta::load(&meta_path);
+    if cat.r("campaign.all_hulls_open") > 0.5 {
+        meta.open_all(&crate::systems::hull::HULL_IDS);
+    }
     if auto.is_none() {
         let camps = save.carry.as_ref().map_or(0, |c| c.camps);
         let techs = save.carry.as_ref().map_or(0, |c| c.techs);

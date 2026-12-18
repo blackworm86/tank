@@ -1,0 +1,82 @@
+{
+ "model": "soldato_fuciliere.glb",
+ "dist_m": 84.0,
+ "height_px": 540,
+ "pitch_deg": 42.0,
+ "block_px": 2,
+ "block_m": 0.1784,
+ "block_model_m": 0.1248,
+ "scale": 1.43,
+ "parts": {
+  "BODY": {
+   "blocks_min": 34,
+   "blocks_max": 49,
+   "vanishes_in": 0,
+   "headings": 8,
+   "must": true
+  }
+ },
+ "colours": {
+  "VC.boot": {
+   "blocks_min": 3,
+   "blocks_max": 7,
+   "vanishes_in": 0,
+   "headings": 8,
+   "must": false
+  },
+  "VC.gunmetal": {
+   "blocks_min": 1,
+   "blocks_max": 6,
+   "vanishes_in": 0,
+   "headings": 8,
+   "must": false
+  },
+  "VC.helmet": {
+   "blocks_min": 4,
+   "blocks_max": 7,
+   "vanishes_in": 0,
+   "headings": 8,
+   "must": false
+  },
+  "VC.skin": {
+   "blocks_min": 0,
+   "blocks_max": 2,
+   "vanishes_in": 2,
+   "headings": 8,
+   "must": false
+  },
+  "VC.stock": {
+   "blocks_min": 1,
+   "blocks_max": 3,
+   "vanishes_in": 0,
+   "headings": 8,
+   "must": false
+  },
+  "VC.uniform": {
+   "blocks_min": 5,
+   "blocks_max": 11,
+   "vanishes_in": 0,
+   "headings": 8,
+   "must": false
+  },
+  "VC.uniform2": {
+   "blocks_min": 7,
+   "blocks_max": 10,
+   "vanishes_in": 0,
+   "headings": 8,
+   "must": false
+  },
+  "VC.webbing": {
+   "blocks_min": 4,
+   "blocks_max": 11,
+   "vanishes_in": 0,
+   "headings": 8,
+   "must": false
+  }
+ },
+ "errors": [],
+ "warnings": [
+  "colore VC.skin: al più 2 blocchi (servono 4, 2 x 2)",
+  "colore VC.stock: al più 3 blocchi (servono 4, 2 x 2)"
+ ]
+}

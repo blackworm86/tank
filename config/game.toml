@@ -306,7 +306,7 @@ bullet_lift_m = 0.6          # tank.js lineOfFire: a bullet's line ends 0.6 m ov
 [tank_model]
 model = "models/light_cmd.glb"   # V3: the light command hull from Blender (js/assets.js); the boxes below stand in until it is read
 weapon_tag = "WC75"              # js/assets.js WEAPON_TAG: the c75 drawn on the model in place of the plain barrel
-models = { apc = "models/apc_cmd.glb", light = "models/light_cmd.glb", mbt = "models/mbt_cmd.glb" }  # js/assets.js assetFor('hull:<id>')
+models = { apc = "models/apc_cmd.glb", light = "models/scafo_leggero.glb", mbt = "models/mbt_cmd.glb" }  # js/assets.js assetFor('hull:<id>'); light: the hull retopologised by hand over Meshy (2026-12-18, tools/asset-pipeline/modelli/costruisci.py)
 weapon_tags = { ac25 = "WAC25", c105 = "W105", c75 = "WC75", flamer = "WFLAM", gl = "WGL", rl = "WRL", railgun = "WRAIL", laser = "WLAS", howitzer = "WHOW", mlrs = "WMLRS" }  # js/assets.js WEAPON_TAG
 modules = { f_plates = { model = "models/mod_glacis_plates@{hull}.glb", fits = ["glacis"], size = [1.2, 0.6, 0.2] } }  # assets/specs/mod_glacis_plates.json
 looks = []                       # js/modules.js SHOW_UPGRADE_LOOKS false: in play the armour shows its Blender levels

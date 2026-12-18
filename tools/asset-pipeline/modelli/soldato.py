@@ -73,11 +73,12 @@ def a_pose_copy(arm):
     return b
 
 
-def bind(body, arm):
-    """Automatic weights in the A-pose, the body posed back to the game's rest pose, then bound to `arm`."""
+def bind(body, arm, auto=True):
+    """Automatic weights in the A-pose (or, auto False, the body's own vertex groups), the body posed back to the
+    game's rest pose, then bound to `arm`."""
     ap = a_pose_copy(arm)
     deselect(); body.select_set(True); ap.select_set(True); bpy.context.view_layer.objects.active = ap
-    bpy.ops.object.parent_set(type='ARMATURE_AUTO')
+    bpy.ops.object.parent_set(type='ARMATURE_AUTO' if auto else 'ARMATURE')
     groups = len(body.vertex_groups)
     # pose the A-pose copy as the game's rest pose (armature space), parents first
     bpy.ops.object.mode_set(mode='POSE')
@@ -230,10 +231,80 @@ def axis_frame(pts, tip):
     return f, d / np.linalg.norm(d), mid, t.max() - t.min()
 
 
+def palette_mats(o, faction, allowed=None):
+    """A hand-made mesh's materials (VC.<key>, maybe VC.<key>.001 after an import) put back on the palette's own
+    VC.<key> materials."""
+    for sl in o.material_slots:
+        if sl.material and sl.material.name.startswith('VC.'):
+            sl.material = C.colour_mat(sl.material.name.split('.')[1], faction, allowed)
+
+
+# A hand-made body's pieces (their object names, PIECE[.side]) and the bones that may hold them. Bone heat fails on a
+# body of separate closed pieces (it leaves the whole body unweighted), so each piece is weighted by distance to its
+# own bones (piece_weights).
+PIECE_BONES = {'LEG': ('thigh', 'shin'), 'BOOT': ('shin', 'foot'), 'ARM': ('upperarm', 'forearm'), 'HAND': ('hand',),
+               'TORSO': ('hips', 'spine', 'chest'), 'BELT': ('hips', 'spine'), 'VEST': ('spine', 'chest'),
+               'PACK': ('chest',), 'HEAD': ('neck', 'head'), 'HELMET': ('head',)}
+
+
+def piece_weights(meshes, arm):
+    """Each vertex of each piece weighted to the piece's bones (PIECE_BONES) by inverse distance to the bone segments of
+    the A-pose skeleton, to the fourth power: whole inside a bone's length, blended near a joint."""
+    ap = a_pose_copy(arm)
+    seg = {b.name: (np.array(b.head_local), np.array(b.tail_local)) for b in ap.data.bones}
+    bpy.data.objects.remove(ap, do_unlink=True)
+    for o in meshes:
+        bits = o.name.split('.')
+        side = '.' + bits[1] if len(bits) > 1 and bits[1] in ('L', 'R') else ''
+        names = [n + side if n + side in seg else n for n in PIECE_BONES[bits[0]]]
+        P = np.array([tuple(o.matrix_world @ v.co) for v in o.data.vertices])
+        W = []
+        for n in names:
+            a, b = seg[n]
+            t = np.clip((P - a) @ (b - a) / np.dot(b - a, b - a), 0, 1)
+            d = np.linalg.norm(P - (a + np.outer(t, b - a)), axis=1)
+            W.append(1 / (d + 0.01) ** 4)
+        W = np.array(W); W /= W.sum(0)
+        W[W < 0.05] = 0; W /= W.sum(0)
+        for n, w in zip(names, W):
+            g = o.vertex_groups.get(n) or o.vertex_groups.new(name=n)
+            for i in np.nonzero(w)[0]:
+                g.add([int(i)], float(w[i]), 'REPLACE')
+
+
+def hand_made(path, faction, allowed=None, arm=None):
+    """A mesh retopologised by hand over Meshy's model (`mano` in a recipe, design/pipeline-modelli.md 9.3): imported,
+    joined, its palette materials kept, flat. It is already at the budget: no collapse, no painting. With `arm`, a
+    body of named pieces: each piece weighted to its bones before the join (piece_weights)."""
+    keep = set(bpy.data.objects)
+    bpy.ops.import_scene.gltf(filepath=os.path.join(C.ROOT, path))
+    new = [o for o in bpy.data.objects if o not in keep]
+    meshes = [o for o in new if o.type == 'MESH']
+    if arm is not None:
+        piece_weights(meshes, arm)
+    others = [o.name for o in new if o.type != 'MESH']
+    deselect()
+    for o in meshes:
+        o.select_set(True)
+    bpy.context.view_layer.objects.active = meshes[0]
+    bpy.ops.object.parent_clear(type='CLEAR_KEEP_TRANSFORM'); bpy.ops.object.join()
+    o = bpy.context.active_object
+    bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
+    for n in others:
+        if n in bpy.data.objects:
+            bpy.data.objects.remove(bpy.data.objects[n], do_unlink=True)
+    palette_mats(o, faction, allowed)
+    C.flat(o)
+    return o
+
+
 def meshy_weapon(W, old, arm, fx, faction):
     """The hand weapon from Meshy (recipe W, ricette/<arma>.toml), one per LOD: placed on today's rifle `old` (its
     length, its barrel toward the muzzle point `fx`, its magazine down), collapsed to W['triangoli'][0], painted in
-    the palette, every vertex held by hand.R; the far LODs keep today's rifle pieces."""
+    the palette, every vertex held by hand.R; the far LODs keep today's rifle pieces. With `mano` in the recipe the
+    hand-made mesh (in Meshy's frame) takes the place of Meshy's, as it is."""
+    if W.get('mano'):
+        return place_weapon(W, hand_made(W['mano'], faction, W.get('colori')), old, arm, fx, faction, False)
     keep = set(bpy.data.objects)
     bpy.ops.import_scene.gltf(filepath=os.path.join(C.ROOT, W['meshy']))
     new = [o for o in bpy.data.objects if o not in keep]
@@ -251,6 +322,12 @@ def meshy_weapon(W, old, arm, fx, faction):
         if o is not src and o.name in bpy.data.objects:
             bpy.data.objects.remove(o, do_unlink=True)
     C.clean(src, 0.005)
+    return place_weapon(W, src, old, arm, fx, faction, True)
+
+
+def place_weapon(W, src, old, arm, fx, faction, collapse):
+    """The weapon mesh `src` (in Meshy's frame: W['canna'], W['sotto']) laid on today's rifle `old`, then (collapse)
+    reduced to W['triangoli'][0] and painted from its texture, held by hand.R. Today's rifle's far LODs kept."""
     # today's rifle's frame, and Meshy's from the recipe
     op = np.array([tuple(old[0].matrix_world @ v.co) for v in old[0].data.vertices])
     f_o, d_o, m_o, len_o = axis_frame(op, np.array(tuple(fx)))
@@ -267,9 +344,12 @@ def meshy_weapon(W, old, arm, fx, faction):
     for i, target in enumerate(W['triangoli'][:1]):
         o = src.copy(); o.data = src.data.copy(); o.name = 'ARMA_N%d' % i
         bpy.context.scene.collection.objects.link(o)
-        collapse_to(o, target)
         rep = {}
-        C.paint(o, faction, 1e-6, rep, W.get('colori'), W.get('tono', 'sposta'))
+        if collapse:
+            collapse_to(o, target)
+            C.paint(o, faction, 1e-6, rep, W.get('colori'), W.get('tono', 'sposta'))
+        else:
+            rep['colori'] = sorted({m.name for m in o.data.materials})
         while o.data.uv_layers:
             o.data.uv_layers.remove(o.data.uv_layers[0])
         C.flat(o)
@@ -353,6 +433,18 @@ def main():
             W = tomllib.load(f)
         fx = bpy.data.objects['FX.muzzle'].matrix_world.translation
         weapon, report['arma'] = meshy_weapon(W, weapon, arm, fx, R['fazione'])
+    w_tris = [tri_count(o) for o in weapon]
+    report['triangoli_arma'] = w_tris
+    if R.get('mano'):
+        # the body retopologised by hand over Meshy's (2026-12-18): already in the game's frame and the mannequin's
+        # A-pose, at its budget, in the palette's colours, the helmet its own piece. Only weights and the far LODs.
+        body = hand_made(R['mano'], R['fazione'], R.get('colori'), arm)
+        body.name = 'BODY'
+        report['modo'] = 'mano'
+        report['triangoli_corpo'] = tri_count(body)
+        report['gruppi_pesi'] = bind(body, arm, auto=False)
+        lods = [body] + [decimated(body, arm, n, t - w) for n, t, w in zip(('BODY_LOD1', 'BODY_LOD2'), LOD_TRIS[1:], w_tris[1:])]
+        return finish(R, aid, arm, lods, weapon, report, out_dir)
     keep = set(bpy.data.objects)
     # the Meshy body
     bpy.ops.import_scene.gltf(filepath=os.path.join(C.ROOT, R['meshy']))
@@ -374,8 +466,6 @@ def main():
     block = C.BLOCK / MODEL_SCALE
     report['facce_tolte'] = C.clean(body, block / 2)
     report['facce_meshy'] = len(body.data.polygons)
-    w_tris = [tri_count(o) for o in weapon]
-    report['triangoli_arma'] = w_tris
     if R.get('modo', 'intero') == 'intero':
         # Meshy's mesh and texture kept whole (director, 2026-12-18: the reduced, repainted soldier threw away what the
         # sheet and Meshy were paid for). Only the far LODs are reduced; the near one is Meshy's own.
@@ -406,6 +496,12 @@ def main():
         # the far LODs: Meshy's thin parts stop the collapse near 550 triangles, so they are voxel remeshes that take
         # this body's colours and weights (decimated)
         lods = [body] + [decimated(body, arm, n, t - w) for n, t, w in zip(('BODY_LOD1', 'BODY_LOD2'), LOD_TRIS[1:], w_tris[1:])]
+    finish(R, aid, arm, lods, weapon, report, out_dir)
+
+
+def finish(R, aid, arm, lods, weapon, report, out_dir):
+    """The LODs joined with their weapons, parented, the clips as NLA tracks, exported; the poses sheet, the .blend and
+    the report."""
     for o in lods:
         o.parent = arm; o.matrix_parent_inverse = arm.matrix_world.inverted()
     for o, wpn, n in zip(lods, weapon, ('BODY', 'BODY_LOD1', 'BODY_LOD2')):

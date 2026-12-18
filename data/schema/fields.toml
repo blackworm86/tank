@@ -924,6 +924,12 @@ max = 5
 step = 1
 desc = "iteration 159: a faction is weaker by one for every this many sectors the front takes from it"
 
+["rules.campaign.all_hulls_open"]
+type = "int"
+min = 0
+max = 1
+desc = "1: the three hulls open in the title while the models are tried (the director, 2026-12-18); 0: only the achievements open them"
+
 ["rules.campaign.front_spare"]
 type = "int"
 min = 0

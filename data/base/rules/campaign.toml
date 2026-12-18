@@ -3,6 +3,7 @@
 
 # Rules: campaign. From config.js (JS @d96207a); the keys an entry took are listed in data/EXTRACTION.md.
 [campaign]
+all_hulls_open = 1  # the director, 2026-12-18: the three hulls (apc, light, mbt) open in the title while the models are tried; 0 = only the achievements open them
 
 # ---- Campaign, waves and missions (js/campaign.js, js/content/base/missions.js) ----
 horde_time = 420  # seconds on a sector before the Horde's hunters come
