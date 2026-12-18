@@ -25,6 +25,7 @@ BUDGET = {'scafo': 2500, 'arma': 400, 'leggero': 1500, 'medio': 2000, 'pesante':
 BLOCK = 0.18                       # B on vehicles and props (section 2); the soldiers' model takes B / 1.43
 LIFT = 0.025                       # rules M2-M3: the turret's floor this far over the hull's roof
 CLEAR = 0.02                       # rule M2: the least gap between two parts, in every position
+TONE_SIGMA = 10.0                  # paint 'sposta': how far in hue (CIELAB a, b) a colour still takes the whole step
 
 
 def gun_limits():
@@ -98,9 +99,13 @@ def material_colour(m):
 L_WEIGHT = 0.5                     # lightness counts half in the colour distance: Meshy's paint is lighter and greyer
 
 
-def paint(obj, faction, min_area, report, allowed=None):
+def paint(obj, faction, min_area, report, allowed=None, tone='scala'):
     """Every face to the nearest allowed palette colour (CIELAB, lightness weighted by L_WEIGHT); colour islands under
-    min_area m2 folded into their biggest neighbour; one material VC.<key> per colour used."""
+    min_area m2 folded into their biggest neighbour; one material VC.<key> per colour used. The tone match (with
+    `allowed`): 'scala' shifts lightness and scales chroma (vehicles: one main colour and greys); 'sposta' moves every
+    colour by the step from the model's median colour to colori[0], so the gaps between colours stay as Meshy drew them
+    (soldiers: dark browns scaled up would read as skin); 'croma' scales only the chroma (weapons); 'nessuno' compares Meshy's colours as they are (a weapon's
+    grey steel and brown wood are already near the palette's)."""
     keys, lin, lab = palette(faction, allowed)
     tex = base_texture(obj)
     me = obj.data
@@ -120,7 +125,7 @@ def paint(obj, faction, min_area, report, allowed=None):
             c = np.array(material_colour(m))
         cols.append(c)
     flab = lin_to_lab(np.array(cols))
-    if allowed:
+    if allowed and tone != 'nessuno':
         # Meshy paints darker and greyer than the palette: the model's most common colour (area-weighted median of
         # lightness and chroma) is brought onto the recipe's main colour, colori[0]; lightness shifts, chroma scales,
         # hues stay, so a grey stays grey and the green stripe stays green
@@ -129,10 +134,26 @@ def paint(obj, faction, min_area, report, allowed=None):
             o = np.argsort(x); c = np.cumsum(area[o]); return x[o][np.searchsorted(c, c[-1] / 2)]
         chroma = np.hypot(flab[:, 1], flab[:, 2])
         b = lab[0]; cb = math.hypot(b[1], b[2])
-        dl = b[0] - wmed(flab[:, 0]); k = min(4.0, max(0.5, cb / max(1e-3, wmed(chroma))))
-        flab = np.stack([flab[:, 0] + dl, flab[:, 1] * k, flab[:, 2] * k], 1)
-        report['tono'] = {'luce': round(float(dl), 1), 'saturazione_x': round(float(k), 2)}
-    wv = np.array([L_WEIGHT, 1.0, 1.0])
+        dl = b[0] - wmed(flab[:, 0])
+        if tone == 'croma':
+            # lightness kept; chroma scaled so the model's most saturated tenth reaches the most saturated allowed
+            # colour (a weapon: Meshy's wood is a pale brown next to the palette's stock, and would read as steel)
+            k = max(math.hypot(x[1], x[2]) for x in lab) / max(1e-3, float(np.percentile(chroma, 90)))
+            flab = np.stack([flab[:, 0], flab[:, 1] * k, flab[:, 2] * k], 1)
+            report['tono'] = {'saturazione_x': round(float(k), 2)}
+        elif tone == 'sposta':
+            # the hue step is given in full to the colours near the median and fades for the far ones (boots, face),
+            # which Meshy already paints near their palette colour
+            ma, mb = wmed(flab[:, 1]), wmed(flab[:, 2])
+            da, db = b[1] - ma, b[2] - mb
+            near = np.exp(-((flab[:, 1] - ma) ** 2 + (flab[:, 2] - mb) ** 2) / TONE_SIGMA ** 2)
+            flab = np.stack([flab[:, 0] + dl, flab[:, 1] + da * near, flab[:, 2] + db * near], 1)
+            report['tono'] = {'luce': round(float(dl), 1), 'a': round(float(da), 1), 'b': round(float(db), 1)}
+        else:
+            k = min(4.0, max(0.5, cb / max(1e-3, wmed(chroma))))
+            flab = np.stack([flab[:, 0] + dl, flab[:, 1] * k, flab[:, 2] * k], 1)
+            report['tono'] = {'luce': round(float(dl), 1), 'saturazione_x': round(float(k), 2)}
+    wv = np.array([1.0 if tone == 'sposta' else L_WEIGHT, 1.0, 1.0])   # 'sposta' keeps the lightness gaps: they count
     idx = (((flab[:, None, :] - lab[None, :, :]) * wv) ** 2).sum(-1).argmin(1)
     for _ in range(3):                                              # fold the small islands, at most three passes
         seen = np.zeros(len(bm.faces), bool); changed = 0

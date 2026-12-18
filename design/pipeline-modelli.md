@@ -255,8 +255,29 @@ Ogni errore dice parte, posizione e misura, per esempio: «TURRET a 135° tocca 
   - mette lo scheletro alle misure del manichino;
   - lega la pelle con i pesi automatici di Blender, al più 4 ossa per vertice;
   - monta l'arma sull'osso `hand.R`;
-  - cuoce le **18 animazioni** che `soldier.py` calcola già: `idle, walk, run, crouch, crouch_walk, prone, crawl, aim,
-    fire, reload, hit, death_1, death_2, throw, cover_lean_L, cover_lean_R, climb, death_3`.
+  - tiene le **14 clip** dello scheletro di oggi (`soldier.py`): `idle, walk, run, crouch, crouch_walk, prone, crawl,
+    aim, crouch_aim, fire, reload, hit, death_1, death_2`. Altre clip (lancio, sporgersi dal riparo, scavalcare) si
+    aggiungono a `soldier.py` e valgono per tutti.
+
+  **Come lo fa `tools/asset-pipeline/modelli/soldato.py`** (provato sul fuciliere, 2026-12-18; la ricetta è
+  `ricette/<id>.toml`):
+  1. la **forma di Meshy** saldata e portata a 1,79 m, poi ridotta **in due passi**: prima la sola testa a circa 160
+     triangoli, poi il resto del corpo. Con un passo solo la testa, piccola, resta una piramide;
+  2. i **colori pieni della palette**, letti faccia per faccia dalla texture di Meshy. Meshy dipinge la divisa molto più
+     scura della palette e il viso già del colore giusto: i colori vicini alla divisa si spostano per intero sul suo tono,
+     quelli lontani (viso, stivali) quasi niente (`tono = "sposta"`). La texture poi si butta: nel gioco zero memoria;
+  3. le **parti** che Meshy dipinge nel tono della divisa ma che il filtro deve separare prendono un colore dall'osso
+     che le porta: oggi l'elmetto, grigio, dall'osso `head` (`parti = { head = "helmet" }`, regola L4);
+  4. i **pesi** presi in posa A da una copia dello scheletro con le braccia aperte come il manichino, poi il corpo torna
+     alla posa di riposo del gioco;
+  5. i **LOD lontani** rifatti a voxel da 2 cm, con i colori e i pesi del modello vicino: il corpo di Meshy sotto i 560
+     triangoli non si riduce più;
+  6. l'**arma** dal suo modello di Meshy (`arma = "armafanti_noi"`): messa dove sta il fucile di oggi (stessa lunghezza,
+     canna verso il punto di sparo, caricatore in basso), ridotta a 130 triangoli, ferro e legno della palette con la
+     saturazione di Meshy portata a quella della palette (`tono = "croma"`), tutta su `hand.R`.
+
+  La strada «intero» (mesh e texture di Meshy senza riduzione) resta solo per i confronti: sotto il filtro è più scura e
+  meno leggibile, e la texture da 2048 costa circa 20 MB per mestiere.
 
   Perché funzioni, il soldato di Meshy deve avere la corporatura del manichino. Per questo la tavola del personaggio
   allega l'immagine del manichino (sezione 9).
@@ -500,7 +521,7 @@ legge la ricetta (sezione 11) e fa, in ordine:
 ## 10. Budget, per la UHD 770 a qualità bassa
 
 **I triangoli non sono il collo di bottiglia.** Una scena piena pesa circa 110 000 triangoli: 16 dei nostri e 40
-predoni a 800, 15 mezzi a circa 2000, 200 scenografie a 200. La UHD 770 ne regge molti di più.
+predoni a 1200, 15 mezzi a circa 2000, 200 scenografie a 200 (circa 135 000). La UHD 770 ne regge molti di più.
 
 **Contano invece:**
 - **Le chiamate di disegno:** con il filtro acceso le unità si disegnano una per una, senza raggruppare.
@@ -517,14 +538,17 @@ Per questo ogni parte è una mesh sola con un materiale, e i triangoli si ferman
 | Mezzo pesante dell'Orda (carro, semovente) | 2500 | 1100 | 400 | come sopra | ≤ 8 | — | dal gioco |
 | Carro del boss | 3500 | 1500 | 500 | come sopra | ≤ 8 | — | dal gioco |
 | Moto (senza pilota) | 700 | 300 | 120 | `HULL`, gomme | ≤ 6 | — | dal gioco |
-| Soldato, predone, civile | 800 | 360 | 120 | 1 mesh con scheletro | ≤ 6 | 17 | 18 clip, 30 fotogrammi al secondo |
-| Arma del soldato | 120 | 50 | si fonde col corpo | 1 mesh su `hand.R` | ≤ 3 | — | segue la mano |
+| Soldato, predone, civile (arma compresa) | 1200 | 500 | 180 | 1 mesh con scheletro | ≤ 6 | 17 | le 14 clip di oggi, 24 fotogrammi al secondo |
+| Arma del soldato | 130 | il fucile semplice di oggi (76) | quello di oggi (24) | si fonde col corpo, su `hand.R` | ≤ 3 | — | segue la mano |
 | Cane | 500 | 220 | 80 | 1 mesh con scheletro | ≤ 4 | 12 | 6 clip (fermo, passo, corsa, morso, colpito, morte) |
 | Scenografia piccola (barile, balla, sacchi, cassa) | 150 | 60 | — | 1 mesh | ≤ 4 | — | — |
 | Scenografia grande (relitto, cavallo di frisia) | 400 | 150 | 60 | 1 mesh | ≤ 4 | — | — |
 
 **Texture:** nessuna, zero megabyte. Rispetto a oggi:
-- il soldato scende da 1500 a 800 triangoli, perché in 5 × 15 blocchi il resto non si vede;
+- il soldato scende da 1487 a 1200 triangoli. Sotto il filtro 3108 e 800 triangoli danno gli stessi blocchi (prova
+  del 2026-12-18, `production/qa/evidence/modelli-redesign/soldato_fuciliere/confronto-blocchi.png`), ma a 800 il corpo
+  di Meshy perde stivali e mani: la riduzione di Blender si ferma verso 560 triangoli e scioglie le forme sottili.
+  1200 è il primo numero a cui il modello regge anche da vicino, e resta sotto il soldato di oggi;
 - gli scafi restano vicini a oggi.
 
 **Le distanze dei LOD** sono quelle di oggi (`soldier_lod1`, `soldier_lod2` in `data/`). Un mezzo usa il LOD1 dallo

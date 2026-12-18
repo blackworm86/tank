@@ -1,0 +1,445 @@
+# Rustline Commander, models pipeline (design/pipeline-modelli.md, sections 6 and 9.3): a Meshy soldier made into the
+# game's soldier, in Blender, from its recipe (ricette/<id>.toml). It keeps the game's own skeleton and clips, read from
+# the soldier the recipe names (`scheletro`, today's soldier_rifle.glb), so every soldier moves the same.
+#   1. the weapon: from its own Meshy model if the recipe names one (`arma`, meshy_weapon: placed on today's rifle,
+#      130 triangles, palette colours, on hand.R), else today's rifle; the far LODs keep today's rifle pieces;
+#   2. the Meshy body ("palette", the director's choice of 2026-12-18): welded, scaled to the model's height, feet on
+#      the ground, collapsed in two passes (head, then the rest: collapse_soldier), palette colours from its texture
+#      (costruisci.paint "sposta"), the texture dropped, flat faces;
+#   3. weights: the body was drawn in the mannequin's A-pose (the rest pose's arms swung out 16 degrees, manichino.py),
+#      so a copy of the skeleton takes that rest pose, the body takes automatic weights from it, is posed back to the
+#      game's rest pose and bound to the game's skeleton; then the recipe's `parti` (the helmet from the head bone);
+#   4. LOD1 and LOD2 as voxel remeshes with the near body's colours and weights (section 10: 1200, 500, 180 triangles
+#      with the weapon);
+#   5. export assets/models/<id>.glb: the skeleton, BODY, BODY_LOD1, BODY_LOD2 (the names soldier_model.rs looks for),
+#      the clips as NLA tracks (as soldier.py exports them), the root's extras; a sheet of six poses in out/modelli/<id>/.
+# The "intero" way keeps Meshy's mesh and texture whole: for comparisons only (too dark and heavy under the filter).
+#   <blender> -b --factory-startup -P tools/asset-pipeline/modelli/soldato.py -- <recipe.toml>
+import bpy, bmesh, sys, os, math, json, tomllib
+import numpy as np
+from mathutils import Matrix, Vector
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import costruisci as C                                             # noqa: E402
+
+ARM_OUT_DEG = 16.0                 # as manichino.py: the A-pose's arms, out from the rest pose's
+WEAPON_MATS = ('VC.gunmetal', 'VC.stock', 'VC.rust')             # the old soldier's rifle
+LOD_TRIS = (1200, 500, 180)        # with the weapon (the palette way); today's soldier is 1487, 574, 208. 800 left
+                                   # Meshy's body a melted 560 (no boots, no hands): the collapse's floor for it
+LOD_INTERO = (None, 1500, 600)     # the whole way: Meshy's own mesh near, then about a half and a fifth of it
+MODEL_SCALE = 1.43                 # the game draws soldiers this much bigger (section 2): B on the model is B / 1.43
+POSES = [('idle', 0.0), ('walk', 0.25), ('aim', 0.5), ('crouch_walk', 0.25), ('prone', 0.0), ('death_1', 1.0)]
+
+
+def tri_count(o):
+    return sum(len(p.vertices) - 2 for p in o.data.polygons)
+
+
+def deselect():
+    for o in bpy.context.view_layer.objects:
+        o.select_set(False)
+
+
+def take_faces(src, test, name):
+    """The faces of `src` whose material passes `test`, as a new object `name` (weights, parent, modifiers kept)."""
+    o = src.copy(); o.data = src.data.copy(); o.name = name
+    bpy.context.scene.collection.objects.link(o)
+    bm = bmesh.new(); bm.from_mesh(o.data)
+    mats = o.data.materials
+    # only the faces held by the right hand: the old soldier's gunmetal buckle stays behind
+    hand = o.vertex_groups.get('hand.R')
+    dl = bm.verts.layers.deform.active
+    held = lambda f: hand is not None and dl is not None and all(v[dl].get(hand.index, 0.0) > 0.5 for v in f.verts)
+    bmesh.ops.delete(bm, geom=[f for f in bm.faces if not (test(mats[f.material_index].name) and held(f))], context='FACES')
+    C.drop_loose(bm); bm.to_mesh(o.data); bm.free()
+    return o
+
+
+def a_pose_copy(arm):
+    """A copy of the skeleton whose rest pose has the arms swung out like the mannequin's."""
+    b = arm.copy(); b.data = arm.data.copy(); b.name = 'A_POSE'; b.animation_data_clear()
+    bpy.context.scene.collection.objects.link(b)
+    deselect(); bpy.context.view_layer.objects.active = b; b.select_set(True)
+    bpy.ops.object.mode_set(mode='EDIT')
+    eb = b.data.edit_bones
+    for side, sign in (('L', -1), ('R', 1)):                       # as manichino.py
+        pivot = eb['upperarm.' + side].head.copy()
+        rot = Matrix.Rotation(math.radians(ARM_OUT_DEG) * sign, 3, 'Y')
+        for n in ('upperarm', 'forearm', 'hand'):
+            e = eb[n + '.' + side]
+            e.head = pivot + rot @ (e.head - pivot)
+            e.tail = pivot + rot @ (e.tail - pivot)
+    bpy.ops.object.mode_set(mode='OBJECT')
+    return b
+
+
+def bind(body, arm):
+    """Automatic weights in the A-pose, the body posed back to the game's rest pose, then bound to `arm`."""
+    ap = a_pose_copy(arm)
+    deselect(); body.select_set(True); ap.select_set(True); bpy.context.view_layer.objects.active = ap
+    bpy.ops.object.parent_set(type='ARMATURE_AUTO')
+    groups = len(body.vertex_groups)
+    # pose the A-pose copy as the game's rest pose (armature space), parents first
+    bpy.ops.object.mode_set(mode='POSE')
+    for pb in sorted(ap.pose.bones, key=lambda p: len(p.parent_recursive)):
+        pb.matrix = arm.data.bones[pb.name].matrix_local.copy()
+        bpy.context.view_layer.update()
+    bpy.ops.object.mode_set(mode='OBJECT')
+    deselect(); body.select_set(True); bpy.context.view_layer.objects.active = body
+    mod = next(m for m in body.modifiers if m.type == 'ARMATURE')
+    bpy.ops.object.modifier_apply(modifier=mod.name)
+    mw = body.matrix_world.copy(); body.parent = None; body.matrix_world = mw
+    bpy.data.objects.remove(ap, do_unlink=True)
+    body.parent = arm; body.matrix_parent_inverse = arm.matrix_world.inverted()
+    m = body.modifiers.new('Armature', 'ARMATURE'); m.object = arm
+    return groups
+
+
+def collapse_to(o, target, passes=8):
+    """Collapse passes until `o` has at most `target` triangles or stops shrinking. The triangles left."""
+    n = tri_count(o)
+    for _ in range(passes):
+        if n <= target:
+            break
+        d = o.modifiers.new('dec', 'DECIMATE'); d.ratio = target / n
+        deselect(); o.select_set(True); bpy.context.view_layer.objects.active = o
+        bpy.ops.object.modifier_apply(modifier=d.name)
+        m = tri_count(o)
+        if m >= n * 0.98:
+            break
+        n = m
+    return n
+
+
+HEAD_TRIS = 160                    # the head and helmet after the collapse: a round dome, not a pyramid (rule L4)
+
+
+def collapse_soldier(o, target, arm, head_tris):
+    """Meshy's body collapsed in two passes: the head alone (above the neck bone) to `head_tris`, then the rest with the
+    head held. One pass shares the triangles by area, and the small head is left a pyramid of some 30 faces.
+    The head's and the whole's triangles."""
+    neck = arm.data.bones['neck'].head_local.z + 0.02
+    g = o.vertex_groups.new(name='_TESTA')
+    g.add([v.index for v in o.data.vertices if v.co.z > neck], 1.0, 'REPLACE')
+    def head():
+        return sum(len(p.vertices) - 2 for p in o.data.polygons if p.center.z > neck)
+    for invert, goal in ((False, None), (True, target)):
+        n = tri_count(o)
+        cut = head() - head_tris if goal is None else n - goal
+        if cut <= 0:
+            continue
+        d = o.modifiers.new('dec', 'DECIMATE'); d.ratio = max(0.01, 1 - cut / n)
+        d.vertex_group = '_TESTA'; d.invert_vertex_group = invert
+        deselect(); o.select_set(True); bpy.context.view_layer.objects.active = o
+        bpy.ops.object.modifier_apply(modifier=d.name)
+    o.vertex_groups.remove(o.vertex_groups['_TESTA'])          # the group's handle goes stale after an apply
+    return [head(), tri_count(o)]
+
+
+def copy_look(dst, src):
+    """Each face of `dst` takes the material of the nearest face of `src`; its vertices take src's weights (nearest
+    face, interpolated). `src` is a plain rest-pose mesh in the same frame."""
+    from mathutils.bvhtree import BVHTree
+    tree = BVHTree.FromObject(src, bpy.context.evaluated_depsgraph_get())
+    dst.data.materials.clear()
+    for m in src.data.materials:
+        dst.data.materials.append(m)
+    sp = src.data.polygons
+    for p in dst.data.polygons:
+        hit = tree.find_nearest(p.center)
+        p.material_index = sp[hit[2]].material_index if hit[2] is not None else 0
+    for g in src.vertex_groups:
+        dst.vertex_groups.new(name=g.name)
+    t = dst.modifiers.new('wt', 'DATA_TRANSFER'); t.object = src
+    t.use_vert_data = True; t.data_types_verts = {'VGROUP_WEIGHTS'}; t.vert_mapping = 'POLYINTERP_NEAREST'
+    t.layers_vgroup_select_src = 'ALL'; t.layers_vgroup_select_dst = 'NAME'
+    deselect(); dst.select_set(True); bpy.context.view_layer.objects.active = dst
+    bpy.ops.object.modifier_apply(modifier=t.name)
+
+
+VOXEL = 0.02                       # the LODs' remesh, metres: under a sixth of the model's block (B / 1.43)
+VOXEL_ALL = True                   # every LOD from the voxel remesh: Meshy's own mesh collapses into lumps (a pointed
+                                   # helmet, a split face) well before 800 triangles
+
+
+def decimated(src, arm, name, target):
+    """A copy of the full bound body reduced to `target` triangles, bound again to `arm`. The collapse keeps the
+    weights with the vertices; where Meshy's thin parts (fingers, straps) stop it well over the target, the shape is
+    remeshed in voxels, reduced, and takes the colours and weights of the full body (copy_look)."""
+    o = src.copy(); o.data = src.data.copy(); o.name = name
+    bpy.context.scene.collection.objects.link(o)
+    o.modifiers.clear()
+    deselect(); o.select_set(True)
+    if VOXEL_ALL or C.reduce(o, target) > target * 1.1:
+        plain = src.copy(); plain.data = src.data.copy(); plain.modifiers.clear(); plain.parent = None
+        bpy.context.scene.collection.objects.link(plain)
+        plain.matrix_world = src.matrix_world.copy()
+        bpy.data.objects.remove(o, do_unlink=True)
+        o = plain.copy(); o.data = plain.data.copy(); o.name = name; o.vertex_groups.clear()
+        bpy.context.scene.collection.objects.link(o)
+        r = o.modifiers.new('vox', 'REMESH'); r.mode = 'VOXEL'; r.voxel_size = VOXEL
+        deselect(); o.select_set(True); bpy.context.view_layer.objects.active = o
+        bpy.ops.object.modifier_apply(modifier=r.name)
+        collapse_to(o, target)
+        copy_look(o, plain)
+        bpy.data.objects.remove(plain, do_unlink=True)
+    C.flat(o)
+    m = o.modifiers.new('Armature', 'ARMATURE'); m.object = arm
+    return o
+
+
+def paint_parts(body, R):
+    """The recipe's `parti` (bone = colour): the faces held mostly by that bone take that colour, the skin kept. Parts
+    Meshy paints in the uniform's tone but the filter must tell apart (the helmet over the face, rule L4). How many
+    faces each part took."""
+    out = {}
+    me = body.data
+    for bone, key in R.get('parti', {}).items():
+        g = body.vertex_groups.get(bone)
+        if g is None:
+            continue
+        mat = C.colour_mat(key, R['fazione'], R.get('colori'))
+        if mat.name not in [m.name for m in me.materials]:
+            me.materials.append(mat)
+        mi = [m.name for m in me.materials].index(mat.name)
+        w = [0.0] * len(me.vertices)
+        for v in me.vertices:
+            for ge in v.groups:
+                if ge.group == g.index:
+                    w[v.index] = ge.weight
+        n = 0
+        for p in me.polygons:
+            if me.materials[p.material_index].name == 'VC.skin':
+                continue
+            if sum(w[i] for i in p.vertices) / len(p.vertices) > 0.5:
+                p.material_index = mi; n += 1
+        out[bone] = [key, n]
+    return out
+
+
+def axis_frame(pts, tip):
+    """A rifle's frame from its points: the long axis (principal component) signed toward `tip`, the 'down' direction
+    (where the magazine and grip hang: the points' mean off the axis line, square to it), the middle of its extent."""
+    c = pts.mean(0)
+    _, _, vt = np.linalg.svd(pts - c, full_matrices=False)
+    f = vt[0] if np.dot(tip - c, vt[0]) > 0 else -vt[0]
+    t = (pts - c) @ f
+    mid = c + f * (t.min() + t.max()) / 2
+    off = pts - (mid + np.outer((pts - mid) @ f, f))
+    d = off.mean(0); d -= f * np.dot(d, f)
+    return f, d / np.linalg.norm(d), mid, t.max() - t.min()
+
+
+def meshy_weapon(W, old, arm, fx, faction):
+    """The hand weapon from Meshy (recipe W, ricette/<arma>.toml), one per LOD: placed on today's rifle `old` (its
+    length, its barrel toward the muzzle point `fx`, its magazine down), collapsed to W['triangoli'][0], painted in
+    the palette, every vertex held by hand.R; the far LODs keep today's rifle pieces."""
+    keep = set(bpy.data.objects)
+    bpy.ops.import_scene.gltf(filepath=os.path.join(C.ROOT, W['meshy']))
+    new = [o for o in bpy.data.objects if o not in keep]
+    # Meshy's file may carry a stray untextured cube: only the textured meshes are the weapon
+    meshes = [o for o in new if o.type == 'MESH' and any(sl.material and sl.material.use_nodes and any(
+        n.type == 'TEX_IMAGE' for n in sl.material.node_tree.nodes) for sl in o.material_slots)]
+    deselect()
+    for o in meshes:
+        o.select_set(True)
+    bpy.context.view_layer.objects.active = meshes[0]
+    bpy.ops.object.parent_clear(type='CLEAR_KEEP_TRANSFORM'); bpy.ops.object.join()
+    src = bpy.context.active_object
+    bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
+    for o in new:
+        if o is not src and o.name in bpy.data.objects:
+            bpy.data.objects.remove(o, do_unlink=True)
+    C.clean(src, 0.005)
+    # today's rifle's frame, and Meshy's from the recipe
+    op = np.array([tuple(old[0].matrix_world @ v.co) for v in old[0].data.vertices])
+    f_o, d_o, m_o, len_o = axis_frame(op, np.array(tuple(fx)))
+    sp = np.array([tuple(v.co) for v in src.data.vertices])
+    f_n = np.array(W['canna'], float); d_n = np.array(W['sotto'], float)
+    t = sp @ f_n; m_n = sp.mean(0) + f_n * ((t.min() + t.max()) / 2 - sp.mean(0) @ f_n)
+    s = len_o / (t.max() - t.min())
+    A = np.stack([f_n, d_n, np.cross(f_n, d_n)], 1); B = np.stack([f_o, d_o, np.cross(f_o, d_o)], 1)
+    rot = B @ A.T
+    M = Matrix.Translation(Vector(m_o)) @ Matrix([list(r) + [0] for r in rot] + [[0, 0, 0, 1]]) @ Matrix.Scale(s, 4) @ Matrix.Translation(Vector(-m_n))
+    src.data.transform(M)
+    report = {'lunghezza_m': round(float(len_o), 3), 'scala': round(float(s), 4)}
+    out = []
+    for i, target in enumerate(W['triangoli'][:1]):
+        o = src.copy(); o.data = src.data.copy(); o.name = 'ARMA_N%d' % i
+        bpy.context.scene.collection.objects.link(o)
+        collapse_to(o, target)
+        rep = {}
+        C.paint(o, faction, 1e-6, rep, W.get('colori'), W.get('tono', 'sposta'))
+        while o.data.uv_layers:
+            o.data.uv_layers.remove(o.data.uv_layers[0])
+        C.flat(o)
+        g = o.vertex_groups.new(name='hand.R'); g.add(list(range(len(o.data.vertices))), 1.0, 'REPLACE')
+        o.parent = arm; o.matrix_parent_inverse = arm.matrix_world.inverted()
+        m = o.modifiers.new('Armature', 'ARMATURE'); m.object = arm
+        out.append(o)
+        report['lod%d' % i] = [tri_count(o), rep.get('colori')]
+    bpy.data.objects.remove(src, do_unlink=True)
+    # the far LODs keep today's simple rifle, in the same place: Meshy's stops collapsing near 90 triangles, and two
+    # blocks away it reads the same
+    bpy.data.objects.remove(old[0], do_unlink=True)
+    report['lod_lontani'] = 'fucile di oggi'
+    return out + list(old[1:]), report
+
+
+def join(into, other):
+    deselect(); into.select_set(True); other.select_set(True); bpy.context.view_layer.objects.active = into
+    bpy.ops.object.join()
+
+
+def poses_sheet(arm, path):
+    """Six poses side by side, from the front-left three-quarter: the weights' quick look."""
+    sc = bpy.context.scene
+    sc.render.engine = 'BLENDER_WORKBENCH'; sc.display.shading.light = 'STUDIO'; sc.display.shading.color_type = 'TEXTURE'
+    sc.view_settings.view_transform = 'Standard'
+    w, h = 360, 480
+    sc.render.resolution_x, sc.render.resolution_y = w, h
+    cam = bpy.data.cameras.new('CP'); cam.type = 'ORTHO'; cam.ortho_scale = 2.3
+    co = bpy.data.objects.new('CP', cam); sc.collection.objects.link(co); sc.camera = co
+    co.location = (-3.0, -3.0, 2.2); co.rotation_mode = 'QUATERNION'
+    co.rotation_quaternion = (Vector((0, 0, 0.8)) - co.location).to_track_quat('-Z', 'Y')
+    for o in bpy.data.objects:
+        if o.name.startswith('BODY_LOD'):
+            o.hide_render = True
+    ad = arm.animation_data
+    files = []
+    for name, t in POSES:
+        act = bpy.data.actions.get(name)
+        if not act:
+            continue
+        ad.action = act
+        fs, fe = act.frame_range
+        sc.frame_set(int(round(fs + (fe - fs) * t)))
+        f = path.replace('.png', '_%s.png' % name); sc.render.filepath = f
+        bpy.ops.render.render(write_still=True); files.append(f)
+    ad.action = None
+    big = np.ones((h, w * len(files), 4), dtype=np.float32)
+    for i, f in enumerate(files):
+        im = bpy.data.images.load(f)
+        big[:, i * w:(i + 1) * w, :] = np.array(im.pixels[:], dtype=np.float32).reshape(h, w, 4)
+        bpy.data.images.remove(im)
+    out = bpy.data.images.new('sheet', w * len(files), h)
+    out.pixels[:] = big.ravel(); out.filepath_raw = path; out.file_format = 'PNG'; out.save()
+    for f in files:
+        os.remove(f)
+
+
+def main():
+    with open(os.path.abspath(sys.argv[-1]), 'rb') as f:
+        R = tomllib.load(f)
+    aid = R['id']
+    out_dir = os.path.join(C.ROOT, 'tools', 'asset-pipeline', 'out', 'modelli', aid); os.makedirs(out_dir, exist_ok=True)
+    report = {'id': aid, 'ricetta_v': R.get('v', 1)}
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    # the game's skeleton, clips and old rifle
+    bpy.ops.import_scene.gltf(filepath=os.path.join(C.ROOT, R['scheletro']))
+    arm = next(o for o in bpy.data.objects if o.type == 'ARMATURE')
+    old = [bpy.data.objects[n] for n in ('BODY', 'BODY_LOD1', 'BODY_LOD2')]
+    weapon = [take_faces(o, lambda m: m in WEAPON_MATS, 'ARMA_%d' % i) for i, o in enumerate(old)]
+    for o in old:
+        bpy.data.objects.remove(o, do_unlink=True)
+    if R.get('arma'):
+        # the hand weapon from its own Meshy model, in place of today's rifle (read in the rest pose)
+        if arm.animation_data:
+            arm.animation_data.action = None
+        for pb in arm.pose.bones:
+            pb.location = (0, 0, 0); pb.rotation_quaternion = (1, 0, 0, 0); pb.scale = (1, 1, 1)
+        bpy.context.view_layer.update()
+        with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'ricette', R['arma'] + '.toml'), 'rb') as f:
+            W = tomllib.load(f)
+        fx = bpy.data.objects['FX.muzzle'].matrix_world.translation
+        weapon, report['arma'] = meshy_weapon(W, weapon, arm, fx, R['fazione'])
+    keep = set(bpy.data.objects)
+    # the Meshy body
+    bpy.ops.import_scene.gltf(filepath=os.path.join(C.ROOT, R['meshy']))
+    new = [o for o in bpy.data.objects if o not in keep]
+    meshes = [o for o in new if o.type == 'MESH']
+    deselect()
+    for o in meshes:
+        o.select_set(True)
+    bpy.context.view_layer.objects.active = meshes[0]
+    bpy.ops.object.parent_clear(type='CLEAR_KEEP_TRANSFORM')
+    bpy.ops.object.join()
+    body = bpy.context.active_object
+    bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
+    for o in new:
+        if o is not body and o.name in bpy.data.objects:
+            bpy.data.objects.remove(o, do_unlink=True)
+    body.name = 'BODY'
+    report['scala'] = round(float(C.place(body, R)), 4)
+    block = C.BLOCK / MODEL_SCALE
+    report['facce_tolte'] = C.clean(body, block / 2)
+    report['facce_meshy'] = len(body.data.polygons)
+    w_tris = [tri_count(o) for o in weapon]
+    report['triangoli_arma'] = w_tris
+    if R.get('modo', 'intero') == 'intero':
+        # Meshy's mesh and texture kept whole (director, 2026-12-18: the reduced, repainted soldier threw away what the
+        # sheet and Meshy were paid for). Only the far LODs are reduced; the near one is Meshy's own.
+        report['modo'] = 'intero'
+        C.flat(body)
+        report['gruppi_pesi'] = bind(body, arm)
+        lods = [body]
+        for n, t in (('BODY_LOD1', LOD_INTERO[1]), ('BODY_LOD2', LOD_INTERO[2])):
+            o = body.copy(); o.data = body.data.copy(); o.name = n
+            bpy.context.scene.collection.objects.link(o)
+            o.modifiers.clear()
+            collapse_to(o, t)
+            m = o.modifiers.new('Armature', 'ARMATURE'); m.object = arm
+            lods.append(o)
+    else:
+        # the palette way (director, 2026-12-18: Meshy's shape at 800 triangles, the palette's full colours; under the
+        # filter 3108 and 800 triangles give the same blocks, and what reads is the contrast between the parts).
+        # Meshy's own mesh is collapsed straight to the budget (no planar dissolve first: its long slivers collapse into
+        # spikes), then painted face by face from its texture, so the colours follow the reduced faces.
+        report['modo'] = 'palette'
+        report['testa_corpo'] = collapse_soldier(body, LOD_TRIS[0] - w_tris[0], arm, R.get('testa_triangoli', HEAD_TRIS))
+        C.paint(body, R['fazione'], block ** 2 * R.get('isole_k', 1.0), report, R.get('colori'), R.get('tono', 'sposta'))
+        while body.data.uv_layers:                                  # the texture is read; the game draws none
+            body.data.uv_layers.remove(body.data.uv_layers[0])
+        C.flat(body)
+        report['gruppi_pesi'] = bind(body, arm)
+        report['parti'] = paint_parts(body, R)
+        # the far LODs: Meshy's thin parts stop the collapse near 550 triangles, so they are voxel remeshes that take
+        # this body's colours and weights (decimated)
+        lods = [body] + [decimated(body, arm, n, t - w) for n, t, w in zip(('BODY_LOD1', 'BODY_LOD2'), LOD_TRIS[1:], w_tris[1:])]
+    for o in lods:
+        o.parent = arm; o.matrix_parent_inverse = arm.matrix_world.inverted()
+    for o, wpn, n in zip(lods, weapon, ('BODY', 'BODY_LOD1', 'BODY_LOD2')):
+        join(o, wpn)
+        C.flat(o)
+        o.name = n; o.data.name = aid + '_' + n.lower()
+    tris = [tri_count(o) for o in lods]
+    report['triangoli'] = tris
+    # the clips as NLA tracks named as themselves, as soldier.py exports them
+    ad = arm.animation_data or arm.animation_data_create()
+    for tr in list(ad.nla_tracks):
+        ad.nla_tracks.remove(tr)
+    ad.action = None
+    for act in sorted(bpy.data.actions, key=lambda a: a.name):
+        tr = ad.nla_tracks.new(); tr.name = act.name
+        st = tr.strips.new(act.name, int(act.frame_range[0]), act); st.name = act.name
+    for pb in arm.pose.bones:
+        pb.location = (0, 0, 0); pb.rotation_quaternion = (1, 0, 0, 0); pb.scale = (1, 1, 1)
+    arm['budget'] = LOD_TRIS[0]; arm['tris'] = tris[0]; arm['lods'] = json.dumps(tris)
+    report['clip'] = [t.name for t in ad.nla_tracks]
+    dst = os.path.join(C.ROOT, R.get('uscita', 'assets/models/%s.glb' % aid))
+    bpy.ops.export_scene.gltf(filepath=dst, export_format='GLB', export_apply=False, export_extras=True, export_yup=True,
+                              export_cameras=False, export_lights=False, export_skins=True, export_animations=True,
+                              export_animation_mode='NLA_TRACKS', export_force_sampling=True)
+    for tr in ad.nla_tracks:
+        tr.mute = True
+    poses_sheet(arm, os.path.join(out_dir, 'pose.png'))
+    for tr in ad.nla_tracks:
+        tr.mute = False
+    bpy.ops.wm.save_as_mainfile(filepath=os.path.join(out_dir, aid + '.blend'))
+    report['glb'] = os.path.relpath(dst, C.ROOT).replace('\\', '/')
+    with open(os.path.join(out_dir, 'costruisci.json'), 'w', encoding='utf-8') as f:
+        json.dump(report, f, ensure_ascii=False, indent=1)
+    print('SOLDATO', json.dumps(report, ensure_ascii=False))
+
+
+main()

@@ -1,0 +1,16 @@
+# Our assault rifle (catalogo.toml armafanti_noi), from the director's weapons sheet (references/concepts/armafanti_noi/
+# armafanti_noi-c02.png) and Meshy's model (references/meshy/armafanti_noi/, gitignored). Built into each soldier who
+# carries it by soldato.py (the soldier's recipe names it with `arma`): placed where today's rifle is in the right hand,
+# as long as today's, collapsed to the LODs' weapon triangles, painted in the palette, held by hand.R.
+id = "armafanti_noi"
+v = 1
+meshy = "references/meshy/armafanti_noi/armafanti_noi-m01.glb"
+famiglia = "armafanti"
+classe = "armafanti"
+fazione = "noi"
+# Meshy's frame: the barrel along x, the muzzle toward -x, the magazine toward -z
+canna = [-1.0, 0.0, 0.0]
+sotto = [0.0, 0.0, -1.0]
+triangoli = [130]                   # the near LOD (today's rifle: 128); the far LODs keep today's 76 and 24
+tono = "croma"                      # Meshy's wood is a pale brown: its chroma is brought up to the stock's
+colori = ["gunmetal", "stock"]
