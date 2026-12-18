@@ -401,7 +401,7 @@ versione; ogni modifica la aumenta e scrive il perché nel registro dello Studio
 **Il direttore lavora nell'Agent di Meshy** (la chat a sinistra, «Agent»). Lo Studio gli dà, per ogni modello, le viste
 numerate e il **messaggio esatto da incollare** (`prompts.py`, `meshy_msg`): un modello solo, da tutte le viste
 nell'ordine (la prima è il fronte), poi un remesh. Prima di spendere crediti l'Agent dice cosa farà e quanto costa: si
-conferma solo un modello e un remesh. Il pannello Image to 3D (con «Multi-view») fa le stesse cose a mano, ma non si
+conferma solo un modello e un remesh. Il GLB va nella cartella `references/meshy/arrivi/`. Il pannello Image to 3D (con «Multi-view») fa le stesse cose a mano, ma non si
 usa, per non sbagliare impostazioni. Il messaggio chiede queste impostazioni (dalla documentazione di Meshy,
 docs.meshy.ai, letta il 2026-12-18):
 
@@ -545,7 +545,7 @@ zoom normale in su, il LOD2 sulla minimappa e lontano.
 | Palette | `tools/asset-pipeline/modelli/palette.toml` | sì |
 | Concept scelto | `references/concepts/<id>/<id>-cNN.png` | sì |
 | Viste per Meshy | `references/concepts/<id>/<id>-cNN-<vista>.png` | sì |
-| Modello grezzo di Meshy | `references/meshy/<id>/<id>-mNN.glb` | **no** (pesa 5-30 MB). Lo Studio non può tenerlo: la pagina carica solo immagini, video, PDF, font e testo. Il direttore lo manda a Claude in chat |
+| Modello grezzo di Meshy | `references/meshy/<id>/<id>-mNN.glb` | **no** (pesa 5-30 MB). Lo Studio non può tenerlo: la pagina carica solo immagini, video, PDF, font e testo, e la piattaforma vieta di travestire il file. Il direttore lo salva in `references/meshy/arrivi/`; `prendi.py <id>` lo archivia qui |
 | Modello del gioco | `assets/models/<famiglia>_<id>.glb` (per esempio `scafo_leggero.glb`, `arma_c75.glb`, `soldato_fuciliere.glb`, `orda_buggy.glb`, `scena_barile.glb`) | sì |
 | Provenienza | `assets/provenance.toml`: strumento (Gemini, Meshy, Blender), versione del prompt, data | sì |
 | Foto | `production/qa/evidence/modelli-redesign/<id>/` | sì |
@@ -593,7 +593,7 @@ Molti modelli arriveranno con lo sviluppo. Il percorso è sempre lo stesso.
    scheda e i passi del direttore.
 2. **Il direttore fa due passi nello Studio:**
    - il prompt del concept in Gemini, poi carica la tavola;
-   - le viste in Meshy, poi manda il `.glb` a Claude in chat.
+   - le viste in Meshy, poi salva il `.glb` in `references/meshy/arrivi/` e scrive «caricate».
 3. **Claude copia la ricetta di un asset della stessa famiglia** e corregge misure e tagli, guardando il modello.
 4. **`fai.py <id>`, poi `controlla.py <id>`.**
 5. **Una riga di configurazione**, poi le foto in gioco nello Studio.
@@ -628,8 +628,8 @@ Nello Studio asset (https://claude.ai/artifact/B8XShvZ8eVM1p65SJZByY1) c'è un g
 
 **Un passo** è un prompt da copiare più un risultato da caricare. Per ogni asset i passi sono due:
 1. **Concept:** copia il prompt, chat nuova in Gemini, carica la tavola.
-2. **Meshy:** scarica le viste preparate da Claude, mettile in Meshy con le impostazioni scritte nel passo, manda il
-   `.glb` a Claude in chat (lo Studio non accetta i `.glb`).
+2. **Meshy:** scarica le viste preparate da Claude, mettile in Meshy con le impostazioni scritte nel passo, salva il
+   `.glb` nella cartella `references/meshy/arrivi/` del gioco (lo Studio non accetta i `.glb`).
 
 Fra i due passi c'è un'attesa: Claude ritaglia le viste. Il passo 2 compare quando le viste sono pronte, come nei
 ritratti. Dopo il passo 2 Claude mette il modello nel gioco e carica le foto nella scheda, dove il direttore le

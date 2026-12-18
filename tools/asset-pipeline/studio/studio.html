@@ -575,7 +575,7 @@ const PROCS = {
   mod: { coll: 'modpassi', btn: 'procbtn-mod', label: 'Modelli · procedura', title: 'Modelli: dal concept al gioco', intro: [
     'Rifacciamo i modelli del gioco: Gemini disegna la tavola, Meshy fa il modello 3D, Claude fa il resto in Blender e lo mette nel gioco.',
     'Ci sono due tipi di passo. Un passo «Gemini»: copia il prompt, apri una chat nuova in Gemini, incollalo, allega le immagini indicate se ci sono, scarica l\'immagine e caricala qui.',
-    'Un passo «Meshy»: scarica le viste che ha preparato Claude, copia il messaggio, apri una chat nuova nell\'Agent di Meshy, allega le viste nell\'ordine, incolla il messaggio, scarica il file .glb e mandalo a Claude in chat (lo Studio non può tenere i .glb).',
+    'Un passo «Meshy»: scarica le viste che ha preparato Claude, copia il messaggio, apri una chat nuova nell\'Agent di Meshy, allega le viste nell\'ordine, incolla il messaggio, poi salva il file .glb nella cartella arrivi del gioco: Claude lo prende da lì (lo Studio non può tenere i .glb).',
     'Quando un passo dice di aspettare, scrivi «caricate» nella chat con Claude: Claude guarda quello che hai caricato e prepara il passo dopo.',
     'Se un risultato ti sembra venuto male, va avanti lo stesso: se serve, Claude aggiunge un passo per rifarlo.'] },
   rit: { coll: 'ritpassi', btn: 'procbtn', label: 'Ritratti · procedura', title: 'Ritratti dei soldati', intro: [
@@ -652,7 +652,7 @@ function renderProc() {
         C.append(h('div', {}, h('p', { class: 'lbl' }, num(), 'In Meshy: Agent, Nuova chat'),
           h('p', { style: 'margin:0', text: 'Allega le ' + att.length + ' viste nell\'ordine dei numeri (prima la 1), incolla il messaggio e invia. Prima di spendere crediti l\'Agent chiede conferma: conferma solo se propone un modello solo e un remesh. Se propone altro (immagini nuove, più varianti), scrivigli «no, solo quello che ti ho chiesto».' })));
         C.append(h('div', {}, h('p', { class: 'lbl' }, num(), 'Scarica il GLB'),
-          h('p', { style: 'margin:0', text: 'Quando c\'è il «Modello remeshato»: aprilo, pulsante di download sopra il modello, formato GLB, scarica. Guardalo prima girandolo: se è sbagliato non rigenerare, manda a Claude una foto e chiedi.' })));
+          h('p', { style: 'margin:0', text: 'Quando c\'è il «Modello remeshato»: aprilo e guardalo girandolo (se è sbagliato non rigenerare: manda a Claude una foto e chiedi). Poi pulsante di download sopra il modello, formato GLB.' })));
       } else {
         const pre = h('pre', { text });
         C.append(h('div', {}, h('p', { class: 'lbl' }, num(), 'Copia il prompt'),
@@ -661,11 +661,16 @@ function renderProc() {
         C.append(h('div', {}, h('p', { class: 'lbl' }, num(), att.length ? 'Chat nuova in Gemini: incolla il prompt e allega ' + (att.length > 1 ? 'queste ' + att.length + ' immagini, in quest\'ordine' : 'questa immagine') : 'Chat nuova in Gemini: incolla il prompt, senza allegati'),
           att.length ? attRow() : null, att.length ? phone() : null));
       }
-      if (isGlb(cur)) {                       // the Studio cannot keep a .glb (assets take images, video, PDF, fonts, text)
-        C.append(h('div', {}, h('p', { class: 'lbl' }, num(), 'Manda il file .glb a Claude'),
-          h('p', { style: 'margin:0', text: 'Lo Studio non può tenere i file .glb. Allega il file nella chat con Claude Code, dal PC o dal telefono, e scrivi di quale modello è. Claude lo salva, lo costruisce in Blender e mette qui la foto del risultato.' })));
+      if (isGlb(cur)) {                       // the Studio cannot keep a .glb: it goes to the game's inbox folder, Claude takes it
+        const dir = 'C:\\Users\\ricca\\Desktop\\tank\\references\\meshy\\arrivi';
+        const dpre = h('pre', { text: dir });
+        C.append(h('div', {}, h('p', { class: 'lbl' }, num(), 'Salva il GLB nella cartella «arrivi»'),
+          h('p', { style: 'margin:0 0 6px', text: 'Quando il browser chiede dove salvare, scegli questa cartella (copiala e incollala nella barra del percorso). Il nome del file non importa. Se il browser salva da solo in Download, sposta il file qui.' }),
+          h('button', { class: 'btn sm', onclick: () => copyText(dir, dpre) }, 'Copia il percorso'), h('div', { class: 'prompt', style: 'margin-top:6px' }, dpre)));
+        C.append(h('div', {}, h('p', { class: 'lbl' }, num(), 'Avvisa Claude'),
+          h('p', { style: 'margin:0', text: 'Scrivi «caricate» nella chat con Claude Code: prende il file dalla cartella, lo costruisce in Blender e mette qui la foto del risultato. Non serve allegarlo in chat.' })));
         C.append(h('div', {}, h('p', { class: 'lbl' }, num(), 'Avanti'),
-          h('button', { class: 'btn pri big', onclick: () => procSet(cur, { done: true, doneAt: now(), sent: true }, 'Passo ' + n + ' fatto') }, 'L\'ho mandato a Claude, avanti')));
+          h('button', { class: 'btn pri big', onclick: () => procSet(cur, { done: true, doneAt: now(), saved: true }, 'Passo ' + n + ' fatto') }, 'L\'ho salvato, avanti')));
       } else {
       const accept = 'image/png,image/jpeg,image/webp';
       const input = h('input', { type: 'file', accept, id: 'procup', onchange: e => procUpload(cur, e.target.files) });
