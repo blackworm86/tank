@@ -146,4 +146,6 @@ Il passo I non è un passo a parte: ogni arma entra con i suoi livelli e il suo 
 
 ### Stato
 
-- D-I: in corso (2026-12-18).
+- D, E, F: fatti (452d3122, 308b948d).
+- G: fatto (lanciarazzi 6/9/12, filoguidato, a ricerca).
+- H, I: in corso (2026-12-18).

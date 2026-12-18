@@ -422,11 +422,13 @@ Il carro monta un'arma principale, scelta in officina.
 | Obice | tiro indiretto, volo 4 s, errore 4 m, da fermo, su punti visti (al livello 3 anche non visti), scafo fermo 1,5 s | 500 | 500 | 10 | 67 (22) | 60 | 12 | — | 0 | 1,4 |
 | Mortaio da torretta (mortar) | parabola altissima, anche in movimento, su punti visti | 300 | 250 | 4 | 58,5 (30) | 30 | 24 | — | 1,2 | 0,5 |
 | Lancia-mine (minelayer) | un Colpo semina 5 mine nostre in un campo di 6 m (9 al livello 2, 12 al 3); le fa saltare solo il nemico | 340 | 300 a mina | 12 | 48,8 (8) | 80 da sotto | 10 | — | 0 | 0,6 |
-| Lanciarazzi multiplo | salva fino a 12 razzi, ricarica 12 s da fermo | 420 | 183,3 a razzo | 0,16 | 65 (10) | — | 12 per baccello | — | 0 | 0,8 |
+| Lanciarazzi multiplo (mlrs) | salva su 6 punti fermi (9 al livello 2, 12 al 3), ricarica 25 s da vuoto e da fermo | 420 | 200 a razzo, raggio 4 | 0,16 | 58,5 (10) | 40 | 6 a salva | — | 0 | 0,8 |
+| Missile filoguidato (atgm) | segue il mouse fino all'impatto, uno alla volta | 520 | 600 | 12 | 62,5 | 250 | 6 a tappa | — | 0 | 0,5 |
+| Missile a ricerca (seeker) | aggancio tenendo il mirino su un mezzo 2,5 s (2 al livello 2, 1,5 al 3); insegue e scavalca gli ostacoli | 600 | 450 | 10 | 61 | 180 | 8 a tappa | — | 0 | 0,5 |
 
 - Il **cannone 25 mm** è la dotazione dell'APC: non si compra, si cambia gratis una volta acquistata.
 - Le armi si comprano in officina una volta sola; poi si cambiano senza costo [IN GIOCO].
-- Le armi senza colpi contati (lanciafiamme, railgun, laser, lanciarazzi multiplo) non usano colpi. Obice, mortaio e lancia-mine consumano i Colpi della rastrelliera.
+- Le armi senza colpi contati (lanciafiamme, railgun, laser, lanciarazzi multiplo) non usano colpi. I due missili hanno i loro, rifatti a ogni tappa. Obice, mortaio e lancia-mine consumano i Colpi della rastrelliera.
 
 **Livelli delle armi pesanti** (railgun, laser, obice, lanciarazzi multiplo) sono previsti nei dati ma non è chiaro come si ottengano: il sistema standard «cannone» non li copre [PARZIALE].
 

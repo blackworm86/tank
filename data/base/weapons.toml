@@ -498,23 +498,21 @@ source = "design/armi-principali.xlsx PARAMETRI"
 mount = "tank"
 cost = 420
 kind = "salvo"
-damage = 183.3  # salvo_damage
-reload_s = 0.16  # salvo_ripple
-blast_m = 2.3  # salvo_blast
-range_m = 65  # salvo_range
+damage = 200  # the sheet (production/piano-armi.md G): each rocket
+reload_s = 0.16  # salvo_ripple: the gap between rockets; the pod's reload is salvo_reload
+blast_m = 4  # the sheet
+range_m = 58.5  # the sheet's 150 m inside the widest view
 min_range_m = 10  # salvo_min
 spread_k = 0
 barrel_m = 1
-ammo = 0
+ammo = 0  # its own rockets, without end: the pod's reload is the limit
+pen_mm = 40  # the sheet
 weight_k = 0.8  # salvo_weight
 move_k = 1
 speed_k = 0.685714
 g_k = 0.5
-status = "tested"
-source = "JS @d96207a"
-
-# ---- Step E of production/piano-armi.md: the other guns of design/armi-principali.xlsx (PARAMETRI). Their price,
-# weight, spread and calibre the sheet leaves out: proposals, `draft` (da tarare). Speeds the sheet's at a quarter.
+status = "draft"
+source = "design/armi-principali.xlsx PARAMETRI"
 
 [weapon.gat40]
 mount = "tank"
@@ -679,6 +677,46 @@ barrel_m = 1.2
 ammo = 10  # the sheet: 10 Colpi, a field each
 pen_mm = 80  # the sheet: from below
 weight_k = 0.6  # proposal
+move_k = 1
+status = "draft"
+source = "design/armi-principali.xlsx PARAMETRI"
+
+# ---- Step G of production/piano-armi.md: the guided missiles.
+
+[weapon.atgm]
+mount = "tank"
+cost = 520  # proposal (da tarare)
+kind = "wire"
+damage = 600  # the sheet
+reload_s = 12  # the sheet
+blast_m = 1.5  # the sheet
+range_m = 62.5  # the sheet's 200 m inside the widest view
+pen_mm = 250  # the sheet: «perfora qualunque corazza» (the Boss's front is 220)
+spread_k = 0
+barrel_m = 1.6
+ammo = 6  # the sheet: 6 missiles a stage, its own
+speed_k = 0.15  # the sheet's 120 m/s at a quarter
+weight_k = 0.5  # proposal
+move_k = 1
+status = "draft"
+source = "design/armi-principali.xlsx PARAMETRI"
+
+[weapon.seeker]
+mount = "tank"
+cost = 600  # proposal (da tarare)
+kind = "seeker"
+damage = 450  # the sheet
+reload_s = 10  # the sheet
+blast_m = 1.5  # the sheet
+range_m = 61  # the sheet's 180 m inside the widest view
+pen_mm = 180  # the sheet
+spread_k = 0
+barrel_m = 1.6
+ammo = 8  # the sheet: 8 missiles a stage, its own
+speed_k = 0.1875  # the sheet's 150 m/s at a quarter
+lock_s_lv = [2.5, 2.5, 2, 1.5]  # the sheet: the lock in 2.5 / 2.0 / 1.5 s
+turn_lv = [2, 2, 3, 4]  # and more agile at levels 2 and 3 (how hard it turns, a second; proposal)
+weight_k = 0.5  # proposal
 move_k = 1
 status = "draft"
 source = "design/armi-principali.xlsx PARAMETRI"
