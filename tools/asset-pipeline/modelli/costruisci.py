@@ -52,11 +52,17 @@ def lin_to_lab(rgb):
     return np.stack([116 * f[:, 1] - 16, 500 * (f[:, 0] - f[:, 1]), 200 * (f[:, 1] - f[:, 2])], 1)
 
 
-def palette(faction):
-    """The palette keys the faction may use: names, linear colours, Lab."""
+def palette(faction, allowed=None):
+    """The palette keys the asset may use: the recipe's `colori` if given (they must belong to the faction), else all
+    the faction's. Names, linear colours, Lab."""
     with open(os.path.join(HERE, 'palette.toml'), 'rb') as f:
         P = tomllib.load(f)['colore']
     keys = [k for k, v in P.items() if faction in v['fazioni']]
+    if allowed:
+        bad = [k for k in allowed if k not in keys]
+        if bad:
+            sys.exit('colori fuori dalla palette della fazione %s: %s' % (faction, bad))
+        keys = list(allowed)
     hexes = np.array([[int(P[k]['hex'][i:i + 2], 16) / 255 for i in (1, 3, 5)] for k in keys])
     lin = srgb_to_lin(hexes)
     return keys, lin, lin_to_lab(lin)
@@ -73,7 +79,10 @@ def base_texture(obj):
                     if link and link[0].from_node.type == 'TEX_IMAGE' and link[0].from_node.image:
                         img = link[0].from_node.image
                         w, h = img.size
-                        return np.array(img.pixels[:], dtype=np.float32).reshape(h, w, 4)
+                        px = np.array(img.pixels[:], dtype=np.float32).reshape(h, w, 4)
+                        if not img.is_float and img.colorspace_settings.name in ('sRGB', 'sRGB EOTF'):
+                            px[..., :3] = srgb_to_lin(px[..., :3])          # a byte image's pixels are sRGB-encoded
+                        return px
     return None
 
 
@@ -86,10 +95,13 @@ def material_colour(m):
     return [0.5, 0.5, 0.5]
 
 
-def paint(obj, faction, min_area, report):
-    """Every face to the nearest palette colour of the faction; colour islands under min_area m2 folded into their
-    biggest neighbour; one material VC.<key> per colour used."""
-    keys, lin, lab = palette(faction)
+L_WEIGHT = 0.5                     # lightness counts half in the colour distance: Meshy's paint is lighter and greyer
+
+
+def paint(obj, faction, min_area, report, allowed=None):
+    """Every face to the nearest allowed palette colour (CIELAB, lightness weighted by L_WEIGHT); colour islands under
+    min_area m2 folded into their biggest neighbour; one material VC.<key> per colour used."""
+    keys, lin, lab = palette(faction, allowed)
     tex = base_texture(obj)
     me = obj.data
     bm = bmesh.new(); bm.from_mesh(me)
@@ -108,7 +120,20 @@ def paint(obj, faction, min_area, report):
             c = np.array(material_colour(m))
         cols.append(c)
     flab = lin_to_lab(np.array(cols))
-    idx = ((flab[:, None, :] - lab[None, :, :]) ** 2).sum(-1).argmin(1)
+    if allowed:
+        # Meshy paints darker and greyer than the palette: the model's most common colour (area-weighted median of
+        # lightness and chroma) is brought onto the recipe's main colour, colori[0]; lightness shifts, chroma scales,
+        # hues stay, so a grey stays grey and the green stripe stays green
+        area = np.array([f.calc_area() for f in bm.faces])
+        def wmed(x):
+            o = np.argsort(x); c = np.cumsum(area[o]); return x[o][np.searchsorted(c, c[-1] / 2)]
+        chroma = np.hypot(flab[:, 1], flab[:, 2])
+        b = lab[0]; cb = math.hypot(b[1], b[2])
+        dl = b[0] - wmed(flab[:, 0]); k = min(4.0, max(0.5, cb / max(1e-3, wmed(chroma))))
+        flab = np.stack([flab[:, 0] + dl, flab[:, 1] * k, flab[:, 2] * k], 1)
+        report['tono'] = {'luce': round(float(dl), 1), 'saturazione_x': round(float(k), 2)}
+    wv = np.array([L_WEIGHT, 1.0, 1.0])
+    idx = (((flab[:, None, :] - lab[None, :, :]) * wv) ** 2).sum(-1).argmin(1)
     for _ in range(3):                                              # fold the small islands, at most three passes
         seen = np.zeros(len(bm.faces), bool); changed = 0
         for f0 in bm.faces:
@@ -137,16 +162,16 @@ def paint(obj, faction, min_area, report):
     used = sorted(set(int(i) for i in idx))
     me.materials.clear()
     for u in used:
-        me.materials.append(colour_mat(keys[u], faction))
+        me.materials.append(colour_mat(keys[u], faction, allowed))
     for f in bm.faces:
         f.material_index = used.index(int(idx[f.index]))
     bm.to_mesh(me); bm.free()
     report['colori'] = [keys[u] for u in used]
 
 
-def colour_mat(key, faction):
+def colour_mat(key, faction, allowed=None):
     """The material VC.<key> with the palette's colour (the game reads the base colour)."""
-    keys, lin, _ = palette(faction)
+    keys, lin, _ = palette(faction, allowed if allowed and key in allowed else None)
     k = keys.index(key) if key in keys else 0
     name = 'VC.' + keys[k]
     mat = bpy.data.materials.get(name) or bpy.data.materials.new(name)
@@ -231,26 +256,47 @@ def clean(obj, min_size):
 
 
 def reduce(obj, target):
-    """Planar dissolve keeping the colours apart, then collapse to `target` triangles. The triangles left."""
+    """Planar dissolve keeping the colours apart, then collapse to `target` triangles (no symmetry: Meshy's halves are
+    never mirror images, and the mirrored collapse melts them). The triangles left."""
     bm = bmesh.new(); bm.from_mesh(obj.data)
     bmesh.ops.dissolve_limit(bm, angle_limit=math.radians(3), verts=bm.verts, edges=bm.edges, delimit={'MATERIAL'})
     bmesh.ops.triangulate(bm, faces=bm.faces)
     bm.to_mesh(obj.data); bm.free()
     n = len(obj.data.polygons)
+    flat(obj)
     if n > target:
         mod = obj.modifiers.new('dec', 'DECIMATE'); mod.decimate_type = 'COLLAPSE'; mod.ratio = target / n
-        mod.use_symmetry = True; mod.symmetry_axis = 'X'
         bpy.context.view_layer.objects.active = obj
         bpy.ops.object.modifier_apply(modifier=mod.name)
     return len(obj.data.polygons)
 
 
-def cut(obj, co, no):
-    """Bisect the whole mesh by a plane (Blender frame) so the parts separate on a clean edge."""
+def flat(obj):
+    """Flat faces, Meshy's smooth custom normals dropped: the game's models are flat-shaded (section 9.1, STILE-M)."""
+    me = obj.data
+    if me.has_custom_normals:
+        bpy.context.view_layer.objects.active = obj
+        bpy.ops.mesh.customdata_custom_splitnormals_clear()
+    me.polygons.foreach_set('use_smooth', [False] * len(me.polygons))
+
+
+def cut(obj, co, no, where=None):
+    """Bisect the mesh by a plane (Blender frame) so the parts separate on a clean edge; only the faces whose middle
+    passes `where(centre)`, if given."""
     bm = bmesh.new(); bm.from_mesh(obj.data)
-    geom = bm.verts[:] + bm.edges[:] + bm.faces[:]
+    if where:
+        fs = [f for f in bm.faces if where(f.calc_center_median())]
+        geom = list({v for f in fs for v in f.verts}) + list({e for f in fs for e in f.edges}) + fs
+    else:
+        geom = bm.verts[:] + bm.edges[:] + bm.faces[:]
     bmesh.ops.bisect_plane(bm, geom=geom, plane_co=co, plane_no=no, dist=1e-5)
     bm.to_mesh(obj.data); bm.free()
+
+
+def drop_loose(bm):
+    """Vertices and edges no face uses any more (left by a cut or a split): they would count in sizes and pivots."""
+    bmesh.ops.delete(bm, geom=[e for e in bm.edges if not e.link_faces], context='EDGES')
+    bmesh.ops.delete(bm, geom=[v for v in bm.verts if not v.link_faces], context='VERTS')
 
 
 def split(obj, name, test):
@@ -262,8 +308,10 @@ def split(obj, name, test):
         bm.free(); return None
     bm2 = bm.copy(); bm2.faces.ensure_lookup_table()
     bmesh.ops.delete(bm2, geom=[f for f in bm2.faces if f.index not in take], context='FACES')
+    drop_loose(bm2)
     new = bpy.data.meshes.new(name); bm2.to_mesh(new); bm2.free()
     bmesh.ops.delete(bm, geom=[f for f in bm.faces if f.index in take], context='FACES')
+    drop_loose(bm)
     bm.to_mesh(obj.data); bm.free()
     o = bpy.data.objects.new(name, new)
     bpy.context.scene.collection.objects.link(o)
@@ -272,10 +320,29 @@ def split(obj, name, test):
     return o
 
 
-def cap(obj):
-    """Close the open boundaries a cut left (rule M7)."""
+def cap(obj, flat_tol=0.03):
+    """Close the open boundaries a cut left (rule M7), only those that lie flat (within `flat_tol` of their own plane):
+    a crooked one (the running gear's cut, along the guards and down the belly) would be filled by a face across the
+    wheels; it stays open, under the guards, where the camera does not look."""
     bm = bmesh.new(); bm.from_mesh(obj.data)
-    bmesh.ops.holes_fill(bm, edges=bm.edges, sides=0)
+    open_e = [e for e in bm.edges if e.is_boundary]
+    seen, fill = set(), []
+    for e0 in open_e:                                               # boundary loops, by connected open edges
+        if e0 in seen:
+            continue
+        loop, stack = [], [e0]; seen.add(e0)
+        while stack:
+            e = stack.pop(); loop.append(e)
+            for v in e.verts:
+                for e2 in v.link_edges:
+                    if e2.is_boundary and e2 not in seen:
+                        seen.add(e2); stack.append(e2)
+        pts = np.array([v.co[:] for e in loop for v in e.verts])
+        c = pts.mean(0); _, sv, vt = np.linalg.svd(pts - c)
+        if np.abs((pts - c) @ vt[2]).max() <= flat_tol:
+            fill += loop
+    if fill:
+        bmesh.ops.holes_fill(bm, edges=fill, sides=0)
     bmesh.ops.triangulate(bm, faces=bm.faces)
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
     bm.to_mesh(obj.data); bm.free()
@@ -341,26 +408,41 @@ def gun_clearance(gun, tp, mz, report):
                          'mezza_altezza_cm': round(h * 100, 1), 'alzo_largo': round(math.degrees(a), 1)}
 
 
+def drop_running_gear(obj, R):
+    """Step 5 begun before the colours: Meshy's fused running gear goes, below the track guards and outside the
+    belly, so its dark tracks neither weigh on the colours nor take triangles from the budget."""
+    T = R['taglio']
+    fy, inner = T['parafanghi_y'], T['ventre_x']
+    cut(obj, G(0, fy, 0), Vector((0, 0, 1)))
+    cut(obj, G(inner, 0, 0), Vector((1, 0, 0))); cut(obj, G(-inner, 0, 0), Vector((1, 0, 0)))
+    gone = split(obj, '_rodiggio', lambda c: c.z < fy and abs(c.x) > inner)
+    if gone:
+        bpy.data.objects.remove(gone, do_unlink=True)
+
+
 def vehicle_parts(obj, R, report):
     """Steps 5 and 6: the running gear off, the turret and the gun cut out, the kit's running gear on."""
     T = R['taglio']
     ring = T['anello']; ry = ring['y']; rc = G(ring['centro'][0], ry, ring['centro'][1])
-    if 'rodiggio' in R:                                             # below the track guards, outside the belly
-        fy, inner = T['parafanghi_y'], T['ventre_x']
-        cut(obj, G(0, fy, 0), Vector((0, 0, 1)))
-        cut(obj, G(inner, 0, 0), Vector((1, 0, 0))); cut(obj, G(-inner, 0, 0), Vector((1, 0, 0)))
-        gone = split(obj, '_rodiggio', lambda c: c.z < fy and abs(c.x) > inner)
-        if gone:
-            bpy.data.objects.remove(gone, do_unlink=True)
     cut(obj, G(0, ry, 0), Vector((0, 0, 1)))                        # the turret: above the ring, round it
     reach = T.get('torretta_r', ring['raggio'] * 1.7)
     tp = G(*T['orecchioni']); mz = T['mantelletto_z']; br = T.get('canna_r', 0.35)
-    in_turret = lambda c: c.z > ry and (math.hypot(c.x - rc.x, c.y - rc.y) < reach or (c.y < -mz and math.hypot(c.x - tp.x, c.z - tp.z) < br))
+    # the barrel: a box round its axis in front of the mantlet, its sides cut first so no long face crosses them
+    ahead = lambda c: c.y < -mz + 0.05
+    cut(obj, G(0, 0, mz), Vector((0, 1, 0)), lambda c: c.z > ry)     # the mantlet's plane first, then the box's sides
+    for co, no in ((Vector((tp.x + br, 0, 0)), Vector((1, 0, 0))), (Vector((tp.x - br, 0, 0)), Vector((1, 0, 0))),
+                   (Vector((0, 0, tp.z + br)), Vector((0, 0, 1))), (Vector((0, 0, tp.z - br)), Vector((0, 0, 1)))):
+        cut(obj, co, no, ahead)
+    in_barrel = lambda c: c.y < -mz and abs(c.x - tp.x) < br and abs(c.z - tp.z) < br
+    in_turret = lambda c: c.z > ry and (math.hypot(c.x - rc.x, c.y - rc.y) < reach or in_barrel(c))
     tur = split(obj, 'TURRET', in_turret)
     gun = None
     if tur:                                                         # the gun: in front of the mantlet, round its axis
-        cut(tur, G(0, 0, mz), Vector((0, 1, 0)))
-        gun = split(tur, 'GUN', lambda c: c.y < -mz and math.hypot(c.x - tp.x, c.z - tp.z) < br)
+        gun = split(tur, 'GUN', in_barrel)
+        # slivers of the mantlet's face left in front of its plane round the barrel go: capped, they would cross it
+        sliver = split(tur, '_sliver', lambda c: c.y < -mz and abs(c.x - tp.x) < br + 0.45 and abs(c.z - tp.z) < br + 0.25)
+        if sliver:
+            bpy.data.objects.remove(sliver, do_unlink=True)
         cap(tur)
         if gun:
             gun_clearance(gun, tp, mz, report)
@@ -418,14 +500,19 @@ def main():
     obj = join_all()
     report['scala'] = round(float(place(obj, R)), 4)
     report['facce_tolte'] = clean(obj, BLOCK / 2)
+    if 'rodiggio' in R and 'taglio' in R:
+        drop_running_gear(obj, R)
     report['facce_meshy'] = len(obj.data.polygons)
-    paint(obj, R['fazione'], (2 * BLOCK) ** 2 * R.get('isole_k', 1.0), report)
+    paint(obj, R['fazione'], (2 * BLOCK) ** 2 * R.get('isole_k', 1.0), report, R.get('colori'))
     share = 0.8 if 'rodiggio' in R else 1.0                         # the kit's running gear takes the rest
     report['triangoli'] = reduce(obj, int(BUDGET[R['classe']] * share))
     if R['famiglia'] in ('scafo', 'mezzo') and 'taglio' in R:
         vehicle_parts(obj, R, report)
     else:
         obj.name = obj.data.name = R.get('nodo', 'HULL')
+    for o in bpy.data.objects:
+        if o.type == 'MESH':
+            flat(o)
     dst = os.path.join(ROOT, R.get('uscita', 'assets/models/%s.glb' % aid))
     export(dst)
     preview(os.path.join(out_dir, 'anteprima.png'))
@@ -436,4 +523,5 @@ def main():
     print('COSTRUISCI', json.dumps(report, ensure_ascii=False))
 
 
-main()
+if __name__ == "__main__":
+    main()

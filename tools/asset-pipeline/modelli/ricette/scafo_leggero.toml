@@ -1,0 +1,42 @@
+# The player's light hull (catalogo.toml scafo_leggero), from the director's approved sheet
+# (references/concepts/scafo_leggero/scafo_leggero-c01.png) and Meshy's model (references/meshy/scafo_leggero/, gitignored).
+# Coordinates in the game's frame: x left, y up, z forward, metres (design/pipeline-modelli.md section 9.3).
+id = "scafo_leggero"
+v = 1
+meshy = "references/meshy/scafo_leggero/scafo_leggero-m01.glb"
+famiglia = "scafo"
+classe = "scafo"
+fazione = "noi"
+ruota = 90.0                         # Meshy's gun points to +X
+scala_su = "larghezza"
+misura = { larghezza = 2.8 }
+# the colours this model may take (palette.toml): olive paint in two tones, gunmetal, rust, the green stripe; no grey
+# steel, or Meshy's grey-olive paint would turn into it
+colori = ["paint", "paint2", "gunmetal", "rust", "rubber", "verde"]
+# The main gun stays on the hull until the 75 mm weapon has its own model (section 4: then "togli").
+cannone = "tieni"
+
+# Measured with misura.py on the placed model (out/modelli/scafo_leggero/misura/).
+[taglio]
+# the ring's plane just over the engine deck's hump (1.62): the turret's skirt below it, 8 cm, stays on the hull
+anello = { y = 1.64, centro = [0.0, -0.1], raggio = 0.75 }
+torretta_r = 1.6                     # the turret's farthest corners and the mantlet, from the ring's centre
+# rule M8: the mantlet (z 0.95-1.28) stays on the turret, only the barrel turns, from the mantlet's face
+orecchioni = [0.0, 1.91, 1.30]
+mantelletto_z = 1.30
+canna_r = 0.14
+parafanghi_y = 0.98                  # the track guards' underside
+ventre_x = 0.85                      # the lower hull's half width
+
+[rodiggio]
+ruote = 5
+raggio = 0.31
+passo = 0.70
+prima_z = 1.45
+cingolo_x = 1.18
+cingolo_largo = 0.42
+spessore = 0.05
+motrice = [2.11, 0.67, 0.26]         # front, spoked
+tenditore = [-2.03, 0.68, 0.26]
+maglia = 0.2
+corsa = 0.15

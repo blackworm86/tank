@@ -600,17 +600,9 @@ function setProc(kind) {
 }
 async function procUpload(st, files) {
   if (!S.assets) { toast('Per caricare servono i permessi di modifica sullo Studio.'); return; }
-  let f;
-  if (isGlb(st)) {
-    f = [...files].find(x => /\.glb$/i.test(x.name || '') || x.type === 'model/gltf-binary');
-    if (!f) { toast('Serve il file .glb scaricato da Meshy.'); return; }
-    if (f.size > 20 * 1024 * 1024) { toast('Il file è più grande di 20 MB: in Meshy scegli una texture più piccola (1024 o 2048) e scaricalo di nuovo.'); return; }
-    if (f.type !== 'model/gltf-binary') f = new File([f], f.name || 'modello.glb', { type: 'model/gltf-binary' });
-  } else {
-    f = [...files].find(x => /^image\/(png|jpeg|webp)$/.test(x.type)); if (!f) { toast('Serve un\'immagine PNG, JPEG o WebP.'); return; }
-  }
+  const f = [...files].find(x => /^image\/(png|jpeg|webp)$/.test(x.type)); if (!f) { toast('Serve un\'immagine PNG, JPEG o WebP.'); return; }
   try {
-    toast(isGlb(st) ? 'Carico il modello…' : 'Carico l\'immagine…');
+    toast('Carico l\'immagine…');
     const r = await S.assets.upload(f);
     const prev = st.result ? [...(st.prev || []), st.result] : (st.prev || []);
     await S.db.doc(PROCS[S.proc].coll + '/' + st._id).update({ result: r.id, prev, file: f.name || 'file', size: f.size, at: now(), by: S.uid });
@@ -664,10 +656,16 @@ function renderProc() {
         C.append(h('div', {}, h('p', { class: 'lbl' }, num(), att.length ? 'Chat nuova in Gemini: incolla il prompt e allega ' + (att.length > 1 ? 'queste ' + att.length + ' immagini, in quest\'ordine' : 'questa immagine') : 'Chat nuova in Gemini: incolla il prompt, senza allegati'),
           att.length ? attRow() : null, att.length ? phone() : null));
       }
-      const accept = isGlb(cur) ? '.glb,model/gltf-binary' : 'image/png,image/jpeg,image/webp';
+      if (isGlb(cur)) {                       // the Studio cannot keep a .glb (assets take images, video, PDF, fonts, text)
+        C.append(h('div', {}, h('p', { class: 'lbl' }, num(), 'Manda il file .glb a Claude'),
+          h('p', { style: 'margin:0', text: 'Lo Studio non può tenere i file .glb. Allega il file nella chat con Claude Code, dal PC o dal telefono, e scrivi di quale modello è. Claude lo salva, lo costruisce in Blender e mette qui la foto del risultato.' })));
+        C.append(h('div', {}, h('p', { class: 'lbl' }, num(), 'Avanti'),
+          h('button', { class: 'btn pri big', onclick: () => procSet(cur, { done: true, doneAt: now(), sent: true }, 'Passo ' + n + ' fatto') }, 'L\'ho mandato a Claude, avanti')));
+      } else {
+      const accept = 'image/png,image/jpeg,image/webp';
       const input = h('input', { type: 'file', accept, id: 'procup', onchange: e => procUpload(cur, e.target.files) });
-      const what = isGlb(cur) ? 'il file .glb di Meshy' : 'l\'immagine di Gemini';
-      const drop = h('label', { class: 'drop', for: 'procup' }, input, h('b', { text: cur.result ? 'Carica un altro file al posto di questo' : 'Tocca per caricare ' + what }), h('span', { class: 'empty', text: isGlb(cur) ? 'Oppure trascinalo qui. Al massimo 20 MB.' : 'Oppure trascinala o incollala qui. Il PNG scaricato da Gemini, non uno screenshot.' }));
+      const what = 'l\'immagine di Gemini';
+      const drop = h('label', { class: 'drop', for: 'procup' }, input, h('b', { text: cur.result ? 'Carica un altro file al posto di questo' : 'Tocca per caricare ' + what }), h('span', { class: 'empty', text: 'Oppure trascinala o incollala qui. Il PNG scaricato da Gemini, non uno screenshot.' }));
       drop.addEventListener('dragover', e => { e.preventDefault(); drop.classList.add('over'); });
       drop.addEventListener('dragleave', () => drop.classList.remove('over'));
       drop.addEventListener('drop', e => { e.preventDefault(); drop.classList.remove('over'); procUpload(cur, e.dataTransfer.files); });
@@ -675,6 +673,7 @@ function renderProc() {
       C.append(h('div', {}, h('p', { class: 'lbl' }, num(), 'Avanti'),
         h('button', { class: 'btn pri big', disabled: !cur.result, onclick: () => procSet(cur, { done: true, doneAt: now() }, 'Passo ' + n + ' fatto') }, 'Fatto, avanti'),
         cur.result ? null : h('span', { class: 'dim', style: 'margin-left:10px', text: 'prima carica il file' })));
+      }
     }
     P.append(C);
   }

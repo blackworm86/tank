@@ -226,7 +226,7 @@ Il colore lo prende dal modello Meshy.
 | M5 | **Ruote portanti:** sotto i parafanghi c'è almeno la corsa della sospensione più 2 cm (oggi 15 cm, `asset-pipeline.md`); fra due ruote vicine almeno 2 cm |
 | M6 | **Ruote che sterzano:** il passaruota contiene la gomma a tutto sterzo (35°) |
 | M7 | Le parti tagliate si chiudono: niente buchi visti dalla telecamera, nemmeno con la torretta girata |
-| M8 | **Culla del cannone:** la culla (il mantelletto) gira con il cannone, non con la torretta. Il cannone comincia davanti al fronte della torretta, alla distanza che lo script calcola: con la culla alta 2h e l'alzo massimo del gioco a, il retro della culla deve restare 2 cm davanti al fronte. Sul carro di prova (h = 20 cm, a = 35°) la fessura viene di 18 cm, un blocco. Nella tavola: culla bassa e orecchioni vicini al fronte della torretta |
+| M8 | **Culla del cannone:** il mantelletto resta sulla torretta e gira solo la canna, col perno sulla faccia del mantelletto. La canna comincia poco davanti, alla distanza che lo script calcola: con la canna spessa 2h e l'alzo massimo del gioco a, il suo retro resta 2 cm davanti al mantelletto. Sul carro leggero (h ≈ 10 cm, a = 35°) la fessura viene di 12 cm, meno di un blocco. Se girasse anche il mantelletto (h = 20-25 cm) la fessura passerebbe i 15-20 cm |
 
 ### Controllo automatico dei movimenti
 
@@ -541,7 +541,7 @@ zoom normale in su, il LOD2 sulla minimappa e lontano.
 | Palette | `tools/asset-pipeline/modelli/palette.toml` | sì |
 | Concept scelto | `references/concepts/<id>/<id>-cNN.png` | sì |
 | Viste per Meshy | `references/concepts/<id>/<id>-cNN-<vista>.png` | sì |
-| Modello grezzo di Meshy | `references/meshy/<id>/<id>-mNN.glb`, e nello Studio | **no** (pesa 5-30 MB): l'archivio è lo Studio |
+| Modello grezzo di Meshy | `references/meshy/<id>/<id>-mNN.glb` | **no** (pesa 5-30 MB). Lo Studio non può tenerlo: la pagina carica solo immagini, video, PDF, font e testo. Il direttore lo manda a Claude in chat |
 | Modello del gioco | `assets/models/<famiglia>_<id>.glb` (per esempio `scafo_leggero.glb`, `arma_c75.glb`, `soldato_fuciliere.glb`, `orda_buggy.glb`, `scena_barile.glb`) | sì |
 | Provenienza | `assets/provenance.toml`: strumento (Gemini, Meshy, Blender), versione del prompt, data | sì |
 | Foto | `production/qa/evidence/modelli-redesign/<id>/` | sì |
@@ -589,7 +589,7 @@ Molti modelli arriveranno con lo sviluppo. Il percorso è sempre lo stesso.
    scheda e i passi del direttore.
 2. **Il direttore fa due passi nello Studio:**
    - il prompt del concept in Gemini, poi carica la tavola;
-   - le viste in Meshy, poi carica il `.glb`.
+   - le viste in Meshy, poi manda il `.glb` a Claude in chat.
 3. **Claude copia la ricetta di un asset della stessa famiglia** e corregge misure e tagli, guardando il modello.
 4. **`fai.py <id>`, poi `controlla.py <id>`.**
 5. **Una riga di configurazione**, poi le foto in gioco nello Studio.
@@ -624,8 +624,8 @@ Nello Studio asset (https://claude.ai/artifact/B8XShvZ8eVM1p65SJZByY1) c'è un g
 
 **Un passo** è un prompt da copiare più un risultato da caricare. Per ogni asset i passi sono due:
 1. **Concept:** copia il prompt, chat nuova in Gemini, carica la tavola.
-2. **Meshy:** scarica le viste preparate da Claude, mettile in Meshy con le impostazioni scritte nel passo, carica il
-   `.glb`.
+2. **Meshy:** scarica le viste preparate da Claude, mettile in Meshy con le impostazioni scritte nel passo, manda il
+   `.glb` a Claude in chat (lo Studio non accetta i `.glb`).
 
 Fra i due passi c'è un'attesa: Claude ritaglia le viste. Il passo 2 compare quando le viste sono pronte, come nei
 ritratti. Dopo il passo 2 Claude mette il modello nel gioco e carica le foto nella scheda, dove il direttore le
