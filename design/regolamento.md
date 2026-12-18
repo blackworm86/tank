@@ -435,7 +435,7 @@ Il carro monta un'arma principale, scelta in officina.
 
 **Livelli.** Ogni arma cresce con il sistema standard «Arma principale»: ricarica, danno e dispersione con le tre formule (§4.3). In più valgono i livelli 2 e 3 del foglio, scritti arma per arma nella tabella qui sopra e in `design/armi-in-gioco.md` (raffica del 25 mm, gittata del lanciagranate, campo del lancia-mine, razzi della salva, aggancio del missile a ricerca, ricarica del railgun, salti dell'arco). Dove il foglio non dice nulla restano gli effetti di oggi (alette del railgun, radiatori, lente e doppio raggio del laser, obice al livello 3) [IN GIOCO].
 
-**Gittate.** Le gittate oltre i 40 m del foglio sono compresse nella visuale (g = 70 − 30·e^(−(s−40)/115)): 100 m → 52,2, 150 → 58,5, 200 → 62,5 [DA DECIDERE: il direttore può scegliere invece di allargare la visuale].
+**Gittate.** Le gittate oltre i 40 m del foglio sono compresse nella visuale (g = 70 − 30·e^(−(s−40)/115)): 100 m → 52,2, 150 → 58,5, 200 → 62,5, 300 → 67; fino a 40 m restano uguali [DECISO: il direttore, 2026-12-18, «Comprimi le gittate»].
 
 Il limite di «magazzini» per scafo (quante armi si possono tenere) non esiste: il gioco accetta quante armi si vogliono [MANCA].
 
