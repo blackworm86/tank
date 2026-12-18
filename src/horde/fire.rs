@@ -315,7 +315,11 @@ pub fn aim_fire(
                 };
                 // S2: from above it aims better and fires over low cover
                 let dh = from.y - at.y;
-                let p = (hit_chance(cc, w.acc.max(rr.acc * 0.75), d, w.range, v.d.moving, t_moving, plunge(cc, dh, cover), vehicle) * high_aim(cc, dh)).min(1.0);
+                let mut p = (hit_chance(cc, w.acc.max(rr.acc * 0.75), d, w.range, v.d.moving, t_moving, plunge(cc, dh, cover), vehicle) * high_aim(cc, dh)).min(1.0);
+                // the APC's Veicolo di Comando on one of our men near it (hull_ability.rs)
+                if matches!(target, Target::Man(..)) {
+                    p *= b.hull_aid.guard_cover(at.xz(), crate::systems::combat::cover_k(cc, plunge(cc, dh, cover)));
+                }
                 b.foreign.push(ForeignRound { from, target, to: at, hit: roll() < p, damage: w.damage, sup: cfg.ai.sup.mg });
             }
             WKind::Shell => {

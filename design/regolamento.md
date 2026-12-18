@@ -113,11 +113,11 @@ Ogni scafo ha un'abilità propria, sempre attiva (il direttore, 18 dicembre). So
 
 | Scafo | Abilità | Effetto | Valori |
 |---|---|---|---|
-| APC | **Veicolo di Comando** | i nostri soldati entro 15 m dal carro si muovono più in fretta e sono colpiti meno spesso | velocità ×1,25; copertura 50% [DA DECIDERE: come si combina con il riparo, vedi sotto] |
+| APC | **Veicolo di Comando** | i nostri soldati entro 15 m dal carro si muovono più in fretta e sono colpiti meno spesso | velocità ×1,25; copertura 50%: riparo minimo |
 | Leggero | **Torretta Robotizzata** | il cono di dispersione del cannone si stringe più in fretta; l'Orda impiega di più ad avvistare il carro | tempo di mira ×0,75 (1,1 → 0,825 s); contatore d'avvistamento sul carro ×0,75 (fattore del carro 4 → 3, caso 8.3) |
 | Pesante | **Torretta Fortificata** | fermo da almeno 2 s, prende meno danni e la torretta gira più in fretta | danni ×0,75; torretta ×1,3; «fermo» = sotto 0,2 m/s |
 
-- **Veicolo di Comando.** Il bonus vale per ogni nostro uomo a piedi entro 15 m dal centro del carro, in ogni passo; uscito dal raggio, lo perde subito. La velocità si moltiplica con l'andatura, il grado e la formazione.
+- **Veicolo di Comando.** Il bonus vale per ogni nostro uomo a piedi entro 15 m dal centro del carro, in ogni passo; uscito dal raggio, lo perde subito. La velocità si moltiplica con l'andatura, il grado e la formazione. La copertura è un **riparo minimo** (il direttore, 18 dicembre): chi è entro 15 m conta almeno come al riparo ×0,5. All'aperto (×1) e dietro un riparo leggero (×0,65) la probabilità di essere colpito scende a ×0,5; dietro un riparo pesante (×0,35) resta la sua. Vale contro i predoni a piedi e contro le armi dei loro mezzi.
 - **Torretta Robotizzata.** «La velocità di riduzione del cono è ridotta del 25%» si legge come un vantaggio: il tempo che il cono impiega a stringersi scende del 25%, quindi il cerchio si chiude un quarto più in fretta.
 - **Torretta Fortificata.** Lo sconto vale per ogni danno al carro: colpi diretti, schegge, fuoco, mine, lanciafiamme. Il conto dei 2 s riparte appena il carro si muove. La prima volta la radio dice che cosa guadagna.
 
@@ -581,7 +581,7 @@ I sistemi attivi si attivano con il loro tasto, nell'ordine di montaggio. Con du
 | Lanciafumogeni (smoke) | tasto, poi clic sinistro sul punto (destro: annulla) | 2 min | granata fino a 20 m dal carro; nube bianca di raggio 10 m per 15 s; nessuno vede attraverso | [IN GIOCO] |
 | Iniettore NOS (turbo) | 1–4 | 2 min | velocità ×1,5; accelerazione ×2 per 10 s | [IN GIOCO] |
 | Unità medica (medbay) | 1–4: accende e spegne | 2 min da scarica | i soldati entro 15 m dal carro recuperano 5 PV al secondo finché dura la carica di 200 PV [DA TARARE: la capienza è una proposta]; scarica, si spegne e si ricarica; spenta prima, tiene la carica che resta. Una barretta al piede del riquadro mostra la carica | [IN GIOCO] |
-| Lama apripista (blade) | 1–4 | 2 min | per 10 s il carro sfonda alberi, ostacoli ed edifici davanti al muso: ogni 0,15 s toglie i voxel costruiti in una fascia profonda 1,2 m, da un gradino sopra i cingoli fino a 3,5 m; gli ostacoli lì davanti si distruggono interi, gli alberi cadono in avanti; il terreno resta. Montata, tiene anche −25% di danni frontali e +0,5 m di salita [DA DECIDERE: se questi due restano] | [IN GIOCO] |
+| Lama apripista (blade) | 1–4 | 2 min | per 10 s il carro sfonda alberi, ostacoli ed edifici davanti al muso: ogni 0,15 s toglie i voxel costruiti in una fascia profonda 1,2 m, da un gradino sopra i cingoli fino a 3,5 m; gli ostacoli lì davanti si distruggono interi, gli alberi cadono in avanti; il terreno resta. I bonus passivi di prima (−25% di danni frontali, +0,5 m di salita) sono tolti (il direttore, 18 dicembre) | [IN GIOCO] |
 
 > **NOTA DEL DESIGNER — costi dei moduli iniziali.** Unità medica e Lama sono diventate attive ma costano ancora 170 rottami, come i passivi; gli attivi costano 230. Non li ho cambiati: il direttore non ne ha parlato [DA TARARE].
 | Saldatrice automatica (repair) | 1–4 | 60 s | ripara il 35% dello scafo in 4 s (280 PV sul leggero) | [IN GIOCO] |

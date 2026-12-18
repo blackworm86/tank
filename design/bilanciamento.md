@@ -423,6 +423,36 @@ tenda e la radio lo dice; il carro la prende passandoci (`src/campaign/intel.rs`
 `a_fallen_camp_leaves_rounds_as_the_js`). Manca ancora la cassa di 6 colpi lungo la strada principale
 (`ammo_crates`, `ammo_crate_size`): anche lei è nei dati senza codice, e le serve un modello da vedere.
 
+### Abilità degli scafi e moduli iniziali (18 dicembre, decise dal direttore)
+
+Il direttore ha dato a ogni scafo un'abilità e dei moduli iniziali (regolamento §2.1 e §4.10). La corsa simulata li gioca così:
+- **Torretta Fortificata dell'MBT**: il carro degli scontri del banco sta fermo, quindi lo sconto sui danni vale sempre dopo i primi 2 s.
+- **Torretta Robotizzata del leggero**: mira e avvistamento entrano con lo scafo.
+- **Veicolo di Comando dell'APC**: valgono la velocità e il riparo minimo dei nostri entro 15 m.
+- **Unità medica dell'APC**: è accesa dall'inizio e si riaccende appena è pronta.
+
+Il banco non gioca il fumogeno, il NOS e la lama.
+
+Corsa simulata, 100 corse per scafo, «prima» al commit `5db16399`:
+
+| Scafo | Corse finite, cannone usato bene | Corse finite, cannone muto | Giocatore medio, settori 1-5 |
+|---|---|---|---|
+| APC | 19% → 14% | 0% → 0% | 85 80 76 66 57% → 85 80 76 70 57% |
+| Leggero | 25% → 36% | 0% → 0% | 85 83 82 71 62% → 85 81 83 68 66% |
+| MBT | 40% → 50% | 2% → 6% | 90 90 88 83 73% → 96 97 91 89 82% |
+
+- **L'MBT guadagna di più.** Da fermo prende un quarto di danni in meno, e lo scontro del banco è proprio un carro fermo che spara. Nel gioco vale solo quando il giocatore si ferma per tirare, quindi il guadagno reale sarà più basso.
+- **Il leggero guadagna nei settori tardi.** Mira più in fretta e l'Orda lo vede più tardi: col cannone usato bene il settore 7 sale dal 56 al 69% e l'8 dal 71 all'86%.
+- **L'APC nel banco non parte più forte.** La differenza tra 19% e 14% sta dentro il rumore (circa ±4 punti con 100 corse). Le ragioni:
+  - nei settori 1-3 la corsa si perde quando i razzi distruggono il carro, e la copertura dei soldati non li ferma;
+  - negli assalti alle tende i nostri escono dai 15 m e perdono sia la copertura sia l'unità medica;
+  - un uomo colpito più spesso muore che restare ferito, quindi la cura serve poco;
+  - il fumogeno, che nel gioco è la vera difesa dell'APC contro i razzi, il banco non lo gioca.
+  
+  Il vantaggio dell'APC va misurato nella prova del direttore, non qui.
+- La capienza dell'unità medica (200 PV) è una proposta: il banco non la distingue. Va tarata in partita [DA TARARE].
+- Unità medica e lama ora sono attive ma costano ancora 170 rottami, come i passivi [DA TARARE].
+
 ## Il difetto del riparo (corretto)
 
 Il banco ha trovato un difetto del gioco, non del bilanciamento. Chi spara mira a 1,7 m dai piedi del bersaglio

@@ -824,15 +824,20 @@ pub fn hit_chance(c: &CombatCfg, acc: f32, d: f32, range: f32, shooter_moving: b
     if target_moving {
         a *= c.target_moving_k;
     }
-    a *= match cover {
-        2 => c.cover_heavy_k,
-        1 => c.cover_light_k,
-        _ => 1.0,
-    };
+    a *= cover_k(c, cover);
     if vehicle {
         a = (a * c.vs_vehicle_k).min(1.0);
     }
     a
+}
+
+/// The factor cover `cover` (0, 1 light, 2 heavy) puts on the chance of being hit.
+pub fn cover_k(c: &CombatCfg, cover: u8) -> f32 {
+    match cover {
+        2 => c.cover_heavy_k,
+        1 => c.cover_light_k,
+        _ => 1.0,
+    }
 }
 
 /// S2 (design/montagna.md): a shooter's aim `dh` metres over his target (negative: under it), a factor of his hit
@@ -2830,6 +2835,10 @@ impl Battle {
                 // S2: from above he aims better and fires over low cover
                 let dh = eye.y - at.y;
                 let mut p = (hit_chance(c, acc, d, w.range_m, moving, t_moving, plunge(c, dh, cover), vehicle) * high_aim(c, dh)).min(1.0);
+                // the APC's Veicolo di Comando: one of our men near it is at least as covered as its guard (hull_ability.rs)
+                if side == Side::Raider && matches!(target, Target::Man(..)) {
+                    p *= self.hull_aid.guard_cover(at.xz(), cover_k(c, plunge(c, dh, cover)));
+                }
                 // a scoped weapon close in: × the distance over its `near_m` (the sniper's weakness, design/
                 // bilanciamento.md R11-R12)
                 if w.near_m > 0.0 && d < w.near_m {
