@@ -37,6 +37,9 @@ camps_k = 1.0         # every camp assaulted
 assault_k = 1.5       # ... while our men and the rack are worth 1.5 x the raiders the camp holds (an assault on cover costs); else it is left
 worth = [2.0, 2.4, 2.9, 3.5]   # a man of ours in raiders, Base to Élite (the contract, design/bilanciamento.md U1-U6)
 rack_worth = 0.5      # a round in the rack, in raiders
+patrols_met = 0.5     # half of the sector's roaming patrols cross the tank's way
+patrol_m = 30.0
+final_cover = 2       # our men in the last stand: heavy cover, the minute of campaign.final_prep on sandbags and nests
 camp_m = 40.0
 ambush_m = 20.0
 wave_m = 45.0
@@ -801,3 +804,47 @@ what = "Perse tutte le squadre a metà corsa, il carro da solo passa il settore 
 measure = "corsa_solo_carro"
 min = 0.25
 max = 1.0
+
+# The curve of the sectors, for the middle player (the mean of the gunner at his best and of the gun silent): it
+# falls from the first sector to the seventh without a wall. The last stand is read on the gunner at his best alone:
+# the few runs of the silent gun that reach it are its strongest, and would flatter the mean.
+
+[[target]]
+id = "P5"
+what = "Il primo settore si passa quasi sempre"
+measure = "corsa_media"
+sector = 1
+min = 0.85
+max = 1.0
+
+[[target]]
+id = "P6"
+what = "A metà corsa il settore 4 si passa tre volte su quattro"
+measure = "corsa_media"
+sector = 4
+min = 0.62
+max = 0.86
+
+[[target]]
+id = "P7"
+what = "Il settore 6 si passa sei volte su dieci"
+measure = "corsa_media"
+sector = 6
+min = 0.46
+max = 0.70
+
+[[target]]
+id = "P8"
+what = "Il settore 7 non è un muro: si passa più di una volta su due"
+measure = "corsa_media"
+sector = 7
+min = 0.44
+max = 0.68
+
+[[target]]
+id = "P9"
+what = "L'ultima difesa, col cannone usato bene: si vince tra una volta su due e tre su quattro"
+measure = "corsa_passa"
+sector = 8
+min = 0.45
+max = 0.75

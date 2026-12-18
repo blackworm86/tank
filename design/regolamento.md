@@ -1414,15 +1414,15 @@ Il codice fa così: l'ondata entra nel punto della strada principale più lontan
 |---|---|
 | Tempo prima dei cacciatori | **420 s** (210 s se il settore è già invaso dal fronte) |
 | Intervallo tra ondate | 45 s |
-| Uomini nell'ondata n | 4 + n: prima 5, poi 6, 7… (nessun tetto) |
-| Livello dell'ondata | (colonna / 2) + 1 + (1 se n > 3); massimo 3 |
+| Uomini nell'ondata n | 7 + n: prima 8, poi 9, 10… (nessun tetto), più uomini ai livelli alti (×1,11 e ×1,22) |
+| Livello dell'ondata | (colonna / 3) + 1 + (1 se n > 3); massimo 3: sale al settore 4 e al 7 |
 | Qualità | secondo il livello e la colonna (caso 9.3) |
 | Aggiunte per «sapore» | cani (3 + livello) / marmaglia (4 + 2 × livello) / lanciafiamme; mezzi: due moto, camion, buggy (livello 2) o carro rottame (livello 3) |
 | Orologio | corre solo mentre il settore è giocato |
 
 - La banda entra calma e senza contatto, con il compito di caccia verso il rapporto più fresco (meno di 30 s) sulla lavagna; altrimenti su per la strada principale, a punti ogni 20 m. Radio: «L'Orda è entrata nella mappa». «L'Orda ci ha trovati» solo quando un rapporto sul carro arriva alla lavagna.
 
-> **NOTA DEL DESIGNER — la prima ondata.** Il commento nel codice dice «4 nella prima ondata»; il valore è 5 [DA VERIFICARE].
+> **NOTA DEL DESIGNER — la prima ondata.** `wave_size` è la base, a cui si somma una crescita per ondata: con 7 la prima ondata è di 8 uomini.
 
 > **NOTA DEL DESIGNER — ondate senza tetto.** Ogni ondata aggiunge un uomo, all'infinito. Le tappe lunghe diventano impossibili [PARZIALE].
 
@@ -1432,11 +1432,11 @@ Il codice fa così: l'ondata entra nel punto della strada principale più lontan
 
 | Valore | Numero |
 |---|---|
-| Ondate | 6; l'ultima porta il Capo |
+| Ondate | 5; l'ultima porta il Capo |
 | Preparazione | 60 s |
 | Intervallo | 70 s; se un'ondata è respinta con più di 12 s rimasti, la prossima arriva in 12 s |
-| Uomini nell'ondata k | 8, 10, 12, 14, 16, 18 |
-| Livello | 2, 3, 3, 3, 3, 3 |
+| Uomini nell'ondata k | 7, 8, 9, 10, 11 (45 in tutto; erano 78 in sei ondate) |
+| Livello | 2, 3, 3, 3, 3 |
 | Mezzi | un technical dall'ondata 3; il Carro del Capo con l'ultima, a 5 m davanti |
 | Ingresso | dal cancello dell'Orda (uscita della mappa) verso il campo dell'esercito |
 | Vittoria | battute tutte le ondate e il Capo: «L'Orda si ritira» |
@@ -1445,7 +1445,7 @@ Il codice fa così: l'ondata entra nel punto della strada principale più lontan
 - **Squadre:** quattro più quattro durante l'ultima difesa (arriva l'esercito).
 - [MANCA] unità speciali del finale. Il Capo come personaggio con nome e voce [SOLO DOC].
 
-> **NOTA DEL DESIGNER — il Capo.** Il Carro del Capo ha 3000 PV e 220 mm di fronte, e arriva con diciotto uomini e un technical. Un giocatore con il leggero non lo ferisce di fronte. La revisione del 17 dicembre dice che il finale non è mai stato giocato per intero [DA TARARE].
+> **NOTA DEL DESIGNER — il Capo.** Il Carro del Capo ha 3000 PV e 220 mm di fronte, e arriva con undici uomini e un technical. Un giocatore con il leggero non lo ferisce di fronte. La revisione del 17 dicembre dice che il finale non è mai stato giocato per intero [DA TARARE].
 
 ### 9.11 Ricompense dei nemici [IN GIOCO]
 

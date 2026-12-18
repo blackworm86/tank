@@ -307,6 +307,9 @@ pub enum Measure {
     Anticarro,
     /// The run: the share of the runs entering `sector` (from 1) that leave it with the tank.
     CorsaPassa,
+    /// The run: the share of the runs that pass sector `sector` for the middle player, the mean of the gunner at his
+    /// best and of the gun silent on men.
+    CorsaMedia,
     /// The run: the median sector (from 1) a man of the first squad reaches `rank` (1-3) in.
     CorsaGrado,
     /// The run: how much less often sector `run.loss_at` is passed when it starts without our biggest squad.
@@ -338,6 +341,7 @@ impl Measure {
             Measure::CarriColpi => "colpi per mezzo distrutto",
             Measure::Anticarro => "razzi dell'anticarro",
             Measure::CorsaPassa => "settore passato",
+            Measure::CorsaMedia => "settore passato, giocatore medio",
             Measure::CorsaGrado => "settore del grado",
             Measure::CorsaPerdita => "settore passato, in meno",
             Measure::CorsaSoloCarro => "settore passato col solo carro",
@@ -348,7 +352,7 @@ impl Measure {
     fn share(self) -> bool {
         matches!(
             self,
-            Measure::Punteggio | Measure::Bloccate | Measure::CarroPerso | Measure::Migliore | Measure::Peggiore | Measure::Riparo | Measure::Aggira | Measure::Carica | Measure::Stallo | Measure::Carri | Measure::CorsaPassa | Measure::CorsaPerdita | Measure::CorsaSoloCarro
+            Measure::Punteggio | Measure::Bloccate | Measure::CarroPerso | Measure::Migliore | Measure::Peggiore | Measure::Riparo | Measure::Aggira | Measure::Carica | Measure::Stallo | Measure::Carri | Measure::CorsaPassa | Measure::CorsaMedia | Measure::CorsaPerdita | Measure::CorsaSoloCarro
         )
     }
 }
@@ -462,8 +466,8 @@ impl BenchCfg {
             {
                 return what("ha min sopra max");
             }
-            if matches!(t.measure, Measure::CorsaPassa | Measure::CorsaGrado | Measure::CorsaPerdita | Measure::CorsaSoloCarro) {
-                if b.run.is_none() || t.fight.is_some() || (t.measure == Measure::CorsaPassa && t.sector.is_none()) || (t.measure == Measure::CorsaGrado && !(1..=3).contains(&t.rank)) {
+            if matches!(t.measure, Measure::CorsaPassa | Measure::CorsaMedia | Measure::CorsaGrado | Measure::CorsaPerdita | Measure::CorsaSoloCarro) {
+                if b.run.is_none() || t.fight.is_some() || (matches!(t.measure, Measure::CorsaPassa | Measure::CorsaMedia) && t.sector.is_none()) || (t.measure == Measure::CorsaGrado && !(1..=3).contains(&t.rank)) {
                     return what("legge la corsa: vuole [run], nessun fight; corsa_passa vuole sector, corsa_grado rank da 1 a 3");
                 }
                 continue;
@@ -1532,11 +1536,12 @@ pub fn check(t: &TargetDef, rep: &Report) -> Check {
         let ok = value.is_some_and(|v| t.min.is_none_or(|a| v >= a - 1e-6) && t.max.is_none_or(|z| v <= z + 1e-6));
         Check { target: t.clone(), value, note, ok }
     };
-    if matches!(t.measure, Measure::CorsaPassa | Measure::CorsaGrado | Measure::CorsaPerdita | Measure::CorsaSoloCarro) {
+    if matches!(t.measure, Measure::CorsaPassa | Measure::CorsaMedia | Measure::CorsaGrado | Measure::CorsaPerdita | Measure::CorsaSoloCarro) {
         let Some(r) = &rep.runs else { return out(None, "corsa non giocata".into()) };
         let at = usize::from(r.loss_at.max(1)) - 1;
         let v = match t.measure {
             Measure::CorsaPassa => r.base.pass(usize::from(t.sector.unwrap_or(1).max(1)) - 1),
+            Measure::CorsaMedia => r.middle(usize::from(t.sector.unwrap_or(1).max(1)) - 1),
             Measure::CorsaGrado => r.base.rank_sector(t.rank as usize).map(|v| v.0),
             Measure::CorsaPerdita => r.base.pass(at).zip(r.one.pass(at)).map(|(a, b)| a - b),
             _ => r.all.pass(at),
