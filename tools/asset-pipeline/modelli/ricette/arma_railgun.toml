@@ -1,0 +1,11 @@
+# The main weapon arma_railgun (Railgun, catalogo.toml), made by hand in Blender on the standard mount (design/pipeline-modelli.md
+# 4.1, 2026-12-18) from the sheet references/concepts/arma_railgun/arma_railgun-c01.png, its proportions only, scaled to the
+# catalogue's 4.2 m. Two rails with dull copper inner faces (rust, the palette has no copper), four clamps, the capacitor box with one block of fins a side.
+#   <blender> -b --factory-startup -P tools/asset-pipeline/modelli/costruisci.py -- <this file>
+id = "arma_railgun"
+v = 1
+famiglia = "arma"
+classe = "arma"
+fazione = "noi"
+mano = "tools/asset-pipeline/modelli/mano/arma_railgun.glb"
+colori = ["gunmetal", "paint", "paint2", "rust"]

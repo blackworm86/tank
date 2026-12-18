@@ -1,0 +1,11 @@
+# The main weapon arma_laser (Laser, catalogo.toml), made by hand in Blender on the standard mount (design/pipeline-modelli.md
+# 4.1, 2026-12-18) from the sheet references/concepts/arma_laser/arma_laser-c01.png, its proportions only, scaled to the
+# catalogue's 2.2 m. The emitter body, four radiator plates, the lens housing with a dark red lens, a cable along the top.
+#   <blender> -b --factory-startup -P tools/asset-pipeline/modelli/costruisci.py -- <this file>
+id = "arma_laser"
+v = 1
+famiglia = "arma"
+classe = "arma"
+fazione = "noi"
+mano = "tools/asset-pipeline/modelli/mano/arma_laser.glb"
+colori = ["gunmetal", "paint", "paint2", "red"]
