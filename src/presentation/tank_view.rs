@@ -47,6 +47,10 @@ pub struct TankModelCfg {
     /// picks the one shown on the model.
     #[serde(default)]
     pub weapon_tags: std::collections::HashMap<String, String>,
+    /// The main weapons made as assets of their own on the standard mount (design/pipeline-modelli.md 4.1), by weapon
+    /// id: their model (MANT, GUN, FX.muzzle). A hull with the mount (`SOCK.gun.1`) shows the one mounted there.
+    #[serde(default)]
+    pub weapon_models: std::collections::HashMap<String, String>,
     /// The Horde's vehicles' models by kind (js/assets.js RAIDER_ROLE, `raider:<kind>`); a kind without one is drawn as
     /// boxes.
     #[serde(default)]

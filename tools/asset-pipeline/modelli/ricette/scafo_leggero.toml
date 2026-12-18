@@ -16,8 +16,9 @@ misura = { larghezza = 2.8 }
 # the colours this model may take (palette.toml): olive paint in two tones, gunmetal, rust, the green stripe; no grey
 # steel, or Meshy's grey-olive paint would turn into it
 colori = ["paint", "paint2", "gunmetal", "rust", "rubber", "verde"]
-# The main gun stays on the hull until the 75 mm weapon has its own model (section 4: then "togli").
-cannone = "tieni"
+# The main gun is its own asset on the standard mount (section 4.1): the hull keeps GUN as an empty pivot and
+# SOCK.gun.1 on the trunnions, the plate's size in its extras.
+cannone = "togli"
 
 # Measured with misura.py on the placed model (out/modelli/scafo_leggero/misura/).
 [taglio]

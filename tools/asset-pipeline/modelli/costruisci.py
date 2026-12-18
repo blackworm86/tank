@@ -24,6 +24,7 @@ BUDGET = {'scafo': 2500, 'arma': 400, 'leggero': 1500, 'medio': 2000, 'pesante':
           'soldato': 800, 'armafanti': 120, 'cane': 500, 'scena_piccola': 150, 'scena_grande': 400}
 BLOCK = 0.18                       # B on vehicles and props (section 2); the soldiers' model takes B / 1.43
 LIFT = 0.025                       # rules M2-M3: the turret's floor this far over the hull's roof
+MOUNT_PLATE = (0.8, 0.6, 0.35)     # section 4.1: every main weapon's plate, across, up, deep behind the elevation axis
 CLEAR = 0.02                       # rule M2: the least gap between two parts, in every position
 TONE_SIGMA = 10.0                  # paint 'sposta': how far in hue (CIELAB a, b) a colour still takes the whole step
 
@@ -507,8 +508,15 @@ def rig_parts(obj, tur, gun, R, report):
             if R.get('cannone', 'togli') == 'togli':                # section 4: the weapon comes from its own asset;
                 gun.data.clear_geometry()                           # GUN stays as its pivot, SOCK.gun.1 sits on it
                 report.setdefault('cannone', {})['tolto'] = True
+        if gun is None:
+            # no gun on the hull (section 4.1): GUN stays as the empty pivot the weapon's moving part rides on
+            gun = bpy.data.objects.new('GUN', None); bpy.context.scene.collection.objects.link(gun)
+            gun.parent = tur; gun.location = tp + lift - tur.location
         sock = bpy.data.objects.new('SOCK.gun.1', None); bpy.context.scene.collection.objects.link(sock)
-        sock.parent = tur; sock.location = (gun.location.copy() if gun else (tp + lift - tur.location))
+        sock.parent = tur; sock.location = gun.location.copy()
+        sock['size'] = list(MOUNT_PLATE)                            # the plate the weapons bolt on (section 4.1)
+        report['attacco'] = {'sopra_anello_m': round(tp.z - ry, 3), 'davanti_anello_m': round(rc.y - tp.y, 3),
+                             'di_lato_m': round(tp.x - rc.x, 3)}
     if 'rodiggio' in R:
         running_gear(obj, R, R['fazione'])
     report['parti'] = {o.name: len(o.data.polygons) for o in bpy.data.objects if o.type == 'MESH'}
@@ -550,6 +558,48 @@ def hand_made_vehicle(R, report):
     report['triangoli'] = {k: sum(len(p.vertices) - 2 for p in o.data.polygons) for k, o in parts.items()}
     rig_parts(hull, tur, gun, R, report)
     return hull
+
+
+def hand_made_weapon(R, report):
+    """A main weapon made by hand on the standard mount (section 4.1, `mano` in a recipe of famiglia "arma"): pieces
+    named MANT_* (the plate, fixed to the turret) and GUN_* (what elevates) in the mount's frame, the origin on the
+    elevation axis at the plate's front face, front -Y. MANT and GUN both keep their origin on the axis; FX.muzzle
+    goes on the GUN's front; rule M8's gap is kept in front of the plate."""
+    bpy.ops.import_scene.gltf(filepath=os.path.join(ROOT, R['mano']))
+    groups = {}
+    for o in list(bpy.data.objects):
+        if o.type != 'MESH':
+            bpy.data.objects.remove(o, do_unlink=True)
+            continue
+        groups.setdefault(o.name.split('_')[0], []).append(o)
+    parts = {}
+    for key, objs in groups.items():
+        for o in bpy.context.view_layer.objects:
+            o.select_set(False)
+        for o in objs:
+            o.select_set(True)
+        bpy.context.view_layer.objects.active = objs[0]
+        bpy.ops.object.parent_clear(type='CLEAR_KEEP_TRANSFORM')
+        if len(objs) > 1:
+            bpy.ops.object.join()
+        o = bpy.context.active_object
+        bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
+        o.name = o.data.name = key
+        for sl in o.material_slots:
+            if sl.material and sl.material.name.startswith('VC.'):
+                sl.material = colour_mat(sl.material.name.split('.')[1], R['fazione'], R.get('colori'))
+        parts[key] = o
+    gun = parts['GUN']
+    gun_clearance(gun, Vector((0, 0, 0)), 0.0, report)
+    cap(gun)
+    front = min(v.co.y for v in gun.data.vertices)
+    fx = bpy.data.objects.new('FX.muzzle', None); bpy.context.scene.collection.objects.link(fx)
+    fx.parent = gun; fx.location = (0, front, 0)
+    P = [p for o in parts.values() for p in (o.matrix_world @ v.co for v in o.data.vertices)]
+    report['ingombro'] = {'largo_m': round(max(p.x for p in P) - min(p.x for p in P), 3),
+                          'dietro_asse_m': round(max(p.y for p in P), 3), 'davanti_asse_m': round(-front, 3)}
+    report['triangoli'] = {k: sum(len(p.vertices) - 2 for p in o.data.polygons) for k, o in parts.items()}
+    return parts
 
 
 def preview_tracks(R):
@@ -603,7 +653,10 @@ def main():
     report = {'id': aid, 'ricetta_v': R.get('v', 1)}
     bpy.ops.wm.read_factory_settings(use_empty=True)
     if R.get('mano'):
-        hand_made_vehicle(R, report)
+        if R['famiglia'] == 'arma':
+            hand_made_weapon(R, report)
+        else:
+            hand_made_vehicle(R, report)
         for o in bpy.data.objects:
             if o.type == 'MESH':
                 flat(o)
