@@ -111,7 +111,7 @@
 "system.bay.desc" = "Più posti a bordo per portare la fanteria."
 "system.bay.name" = "Vano truppe"
 "system.bay.short" = "Vano truppe"
-"system.blade.desc" = "Attivo: per 10 s il mezzo sfonda alberi, ostacoli ed edifici; si ricarica in 2 minuti. Montata: -25% danni frontali, sale +0.5 m."
+"system.blade.desc" = "Attivo: per 10 s il mezzo sfonda alberi, ostacoli ed edifici; si ricarica in 2 minuti."
 "system.blade.name" = "Lama apripista"
 "system.blade.short" = "Lama"
 "system.cage.desc" = "Passivo: -45% danni da razzi."

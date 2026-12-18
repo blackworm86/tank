@@ -1,8 +1,8 @@
 //! The command vehicles' own abilities (the director, 2026-12-18; design/regolamento.md §2.1 «Abilità degli scafi»),
 //! read from `rules/tank.toml` as `hull_<id>_*`; a hull without a key has none of that ability:
 //! - APC, Veicolo di Comando: our men within `command_m` of the hull walk `command_speed_k` faster
-//!   ([`crate::systems::infantry::Soldier::hull_k`]) and are harder to hit by `command_cover_k`
-//!   ([`HullAid::guard_k`]);
+//!   ([`crate::systems::infantry::Soldier::hull_k`]) and count at least as under cover worth `command_cover_k`
+//!   ([`HullAid::guard_cover`], the director's «riparo minimo»);
 //! - light tank, Torretta Robotizzata: the gun's aim time x `aim_k` (its circle closes a quarter faster) and the
 //!   Horde's spotting of it x `spotted_k`, both put on the values once with the hull ([`crate::systems::hull::apply`]);
 //! - MBT, Torretta Fortificata: once it has stood still `still_s` s, the damage it takes x `still_taken_k` and its
@@ -115,6 +115,14 @@ impl HullAid {
         within_k(self.guard, at)
     }
 
+    /// The Veicolo di Comando's «riparo minimo» (the director, 2026-12-18): the factor that brings the chance of
+    /// hitting one of our men at `at`, under cover worth `cover_k` (1 in the open), down to its guard's when that is
+    /// lower; a man under better cover, or out of its reach, keeps his own (1).
+    pub fn guard_cover(&self, at: Vec2, cover_k: f32) -> f32 {
+        let g = self.guard_k(at);
+        if g < cover_k && cover_k > 0.0 { g / cover_k } else { 1.0 }
+    }
+
     /// The factor on the speed of one of our men at `at`.
     pub fn march_k(&self, at: Vec2) -> f32 {
         within_k(self.march, at)
@@ -211,5 +219,11 @@ mod tests {
         assert_eq!((aid.march_k(Vec2::new(24.0, 0.0)), aid.guard_k(Vec2::new(24.0, 0.0))), (1.25, 0.5));
         assert_eq!((aid.march_k(Vec2::new(26.0, 0.0)), aid.guard_k(Vec2::new(26.0, 0.0))), (1.0, 1.0));
         assert_eq!((aid.taken_k, aid.turret_k), (1.0, 1.0), "standing still does nothing for the APC");
+        // riparo minimo: in the open, x0.5; under light cover (x0.65), brought to 0.5; under heavy (x0.35), his own
+        let near = Vec2::new(20.0, 0.0);
+        assert_eq!(aid.guard_cover(near, 1.0), 0.5);
+        assert!((0.65 * aid.guard_cover(near, 0.65) - 0.5).abs() < 1e-6);
+        assert_eq!(aid.guard_cover(near, 0.35), 1.0);
+        assert_eq!(aid.guard_cover(Vec2::new(30.0, 0.0), 1.0), 1.0, "out of its reach");
     }
 }

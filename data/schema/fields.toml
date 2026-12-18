@@ -5522,20 +5522,6 @@ max = 30
 step = 1
 desc = "TODO: describe"
 
-["rules.upgrades.mod_blade"]
-type = "float"
-min = 0
-max = 0.9
-step = 0.05
-desc = "front damage the dozer blade stops"
-
-["rules.upgrades.mod_blade_climb"]
-type = "float"
-min = 0
-max = 4
-step = 0.1
-desc = "metres more the blade lets the hull climb"
-
 ["rules.upgrades.mod_cage"]
 type = "float"
 min = 0

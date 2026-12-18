@@ -143,16 +143,12 @@ pub struct Catalog {
     pub k: [f32; 9],
     /// `std_armor_hp`: integrity a level of armour adds.
     pub armor_hp: f32,
-    /// `mod_rack_ammo`, `mod_thermal`, `mod_blade_climb`, `mod_skirts`, `mod_blade`: the passive systems.
+    /// `mod_rack_ammo`, `mod_thermal`, `mod_skirts`: the passive systems.
     pub rack_ammo: f32,
     /// See `rack_ammo`.
     pub thermal: f32,
     /// See `rack_ammo`.
-    pub blade_climb: f32,
-    /// See `rack_ammo`.
     pub skirts: f32,
-    /// See `rack_ammo`.
-    pub blade: f32,
     /// `tank_sight`: how far the crew spots enemies.
     pub sight: f32,
     /// `repair_cost`: scrap per integrity point.
@@ -274,9 +270,7 @@ impl Catalog {
             armor_hp: num(c, "upgrades", "std_armor_hp")?,
             rack_ammo: num(c, "upgrades", "mod_rack_ammo")?,
             thermal: num(c, "upgrades", "mod_thermal")?,
-            blade_climb: num(c, "upgrades", "mod_blade_climb")?,
             skirts: num(c, "upgrades", "mod_skirts")?,
-            blade: num(c, "upgrades", "mod_blade")?,
             sight: num(c, "sight", "tank_sight")?,
             repair_cost: num(c, "economy", "repair_cost")?,
             slots: h.num("slots").unwrap_or(3.0) as u32,
@@ -594,10 +588,6 @@ impl Loadout {
         if self.mod_on("thermal") {
             sight *= cat.thermal;
         }
-        if self.mod_on("blade") {
-            s.climb += cat.blade_climb;
-            s.armor[0] *= 1.0 - cat.blade;
-        }
         if self.mod_on("skirts") {
             s.armor[1] *= 1.0 - cat.skirts;
             s.armor[2] *= 1.0 - cat.skirts;
@@ -808,9 +798,7 @@ mod tests {
             armor_hp: 40.0,
             rack_ammo: 1.5,
             thermal: 1.4,
-            blade_climb: 0.5,
             skirts: 0.3,
-            blade: 0.25,
             sight: 50.0,
             repair_cost: 0.5,
             slots: 3,
