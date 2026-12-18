@@ -52,7 +52,7 @@ fn a_wave_enters_calm_from_the_map_edge_on_the_road() {
     let content = load(&PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("data")).expect("data/ loads").0;
     let cat = Catalog::from_content(&content);
     // Act
-    let (at, wps) = wave_start(side, &road, exit, &[], 0.0, &cfg.ai.perception);
+    let (at, wps) = wave_start(side, &road, exit, &[], 0.0, &cfg.ai.perception, &[]);
     let mut inf = Infantry::spawn(&map, &cfg.infantry, &cfg.role, &cfg.pathing, tank_at, 0.0).expect("our squads");
     let mut b = Battle::new(&cfg.combat, 7);
     let (bi, _) = horde_band(&cfg, &cat, &map, &mut inf, &mut b, at, &["r_rifle", "r_rifle"], 2, 1, wps).expect("the band comes down");
@@ -77,9 +77,9 @@ fn a_wave_with_no_report_walks_the_road_and_one_with_a_report_goes_to_it() {
     let keep = cfg.ai.perception.report_keep_s;
     let report = Contact { at: Vec2::new(90.0, 140.0), err_m: 6.0, t: 100.0, seen: true, why: Why::Seen };
     // Act
-    let (at, blind) = wave_start(side, &road, exit, &[], 110.0, &cfg.ai.perception);
-    let (_, told) = wave_start(side, &road, exit, &[report], 110.0, &cfg.ai.perception);
-    let (_, stale) = wave_start(side, &road, exit, &[report], 100.0 + keep + 1.0, &cfg.ai.perception);
+    let (at, blind) = wave_start(side, &road, exit, &[], 110.0, &cfg.ai.perception, &[]);
+    let (_, told) = wave_start(side, &road, exit, &[report], 110.0, &cfg.ai.perception, &[]);
+    let (_, stale) = wave_start(side, &road, exit, &[report], 100.0 + keep + 1.0, &cfg.ai.perception, &[]);
     // Assert: no report, the road from where it entered on; a fresh one, to it; a stale one, the road again
     assert!(blind.len() >= 3, "the road's points: {blind:?}");
     for w in &blind[1..] {
@@ -222,4 +222,27 @@ fn no_band_acts_on_what_it_never_learnt() {
     // Act / Assert: 100 seeds, every contact checked as it is made
     let made: usize = (0..100).map(|s| check_origins(&cfg, s)).sum();
     assert!(made > 50, "the seeds made contacts to check: {made}");
+}
+
+#[test]
+fn a_wave_never_comes_in_within_wave_clear_m_of_our_tank_or_our_men() {
+    // production/piano-ia-bilanciamento.md, «IA»: a wave entering beside the tank still at the road's end
+    // Arrange: our tank on the road's end behind us, a squad of ours on its other end
+    let cfg = shipped_config();
+    let (map, _, road) = sector(&cfg);
+    let side = map.side_m();
+    let exit = *road.last().expect("a road");
+    let (first, _) = wave_start(side, &road, exit, &[], 0.0, &cfg.ai.perception, &[]);
+    let ours = [first, exit];
+    // Act
+    let (at, wps) = wave_start(side, &road, exit, &[], 0.0, &cfg.ai.perception, &ours);
+    // Assert: far from every one of us, still on the map's edge, and its way set
+    // the plan's number (the boundary is the point): the shipped value must keep to it
+    let clear = 60.0_f32;
+    for o in ours {
+        assert!(at.distance(o) >= clear, "the wave comes in {:.0} m from {o}, under {clear} m", at.distance(o));
+    }
+    let edge = at.x.min(at.y).min(side - at.x).min(side - at.y);
+    assert!(edge <= cfg.ai.perception.wave_edge_m, "at the map's edge: {at}, {edge:.1} m in");
+    assert!(wps.len() >= 2, "a way to walk: {wps:?}");
 }

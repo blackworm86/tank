@@ -151,7 +151,7 @@ kind = "bullet"
 range_m = 20.9
 damage = 20  # rifle_damage
 interval_s = 1.4
-accuracy = 0.36
+accuracy = 0.37  # balance step 5 (design/bilanciamento.md): 0.36 -> 0.37, the raiders keep to cover and the squads' break-evens drifted up
 status = "tested"
 source = "JS @d96207a"
 

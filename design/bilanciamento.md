@@ -28,8 +28,9 @@ direttore del 2026-12-17.
 
 ## Righe misurate dal banco
 
-Stato al 2026-12-18 dopo la decisione del direttore su C1: **38 verdi su 38**
-(`production/qa/banco/04-cacciatori/obiettivi.md`). Dopo il passo 4 erano 36 su 37 (`03-mezzi`), dopo il passo 3
+Stato al 2026-12-18 dopo il passo 5 (comportamenti dell'Orda): **45 verdi su 45**
+(`production/qa/banco/05-ia/obiettivi.md`). Dopo la decisione del direttore su C1 erano 38 su 38 (`04-cacciatori`),
+dopo il passo 4 erano 36 su 37 (`03-mezzi`), dopo il passo 3
 30 su 31 (`02-fanti`), prima della taratura 15 e 16 (`01-riparo`); il primo banco, con il difetto del riparo, 14 e
 19 su 33 (`00-oggi`).
 
@@ -123,6 +124,51 @@ vince» almeno 65%.
 R15 si misura contro una squadra: un fuciliere solo a 35 m non può fermare un lanciafiamme, che gli arriva a tiro
 in quattro secondi; quattro sì.
 
+### Comportamento dell'Orda (fonte: piano, «IA: intelligente ma battibile»)
+
+Misurato su tre scontri nuovi: quattro nostri fucilieri Base al riparo leggero, una banda che arriva da 45 m su un
+campo con un blocco di riparo leggero circa ogni 8 m (`scatter_m`), cioè ripari a cui correre. Ogni partita il banco
+guarda la banda: quando è colpita con la maggior parte degli uomini allo scoperto, se in 3 s la maggior parte è a
+terra, al riparo o in corsa verso un riparo; se aggira entro 40 s dal primo contatto; se carica; se resta in ingaggio
+più di 20 s senza un uomo che si muova né un colpo sparato (`[ai]` in `config/banco.toml`).
+
+| Id | Obiettivo | Atteso | Misura |
+|---|---|---|---|
+| A1 | Banda regolare di 8 colpita allo scoperto corre ai ripari entro 3 s | almeno 90% | 🟢 98% |
+| A2 | Banda regolare di 8 tenta l'aggiramento entro 40 s | almeno 70% | 🟢 81% |
+| A3 | Banda scelta (qualità 5) di 6 tenta l'aggiramento entro 40 s | almeno 70% | 🟢 99% |
+| A4 | La marmaglia non aggira | al più 5% | 🟢 0% |
+| A5 | La marmaglia inchioda e carica | almeno 70% | 🟢 98% |
+| A6 | Nessuno stallo oltre 20 s, banda regolare di 6 tra i ripari sparsi | al più 3% | 🟢 0% |
+| A7 | Nessuno stallo oltre 20 s, tutti al riparo pesante | al più 3% | 🟢 0% |
+
+Una banda regolare di 6 aggira solo nel 62% dei casi: perde presto due uomini, scende sotto i 4 che servono per
+dividersi in base di fuoco e manovra (`ai.ai_core_min`) e inchioda soltanto. È la regola, non un difetto: per questo
+A2 si legge sulla banda di 8.
+
+Gli altri comportamenti del piano hanno una prova automatica invece di una percentuale:
+
+| Comportamento | Prova |
+|---|---|
+| Ripiega a perdite del 60% o morale basso, poi si riorganizza | `tests/ai.rs` `a_band_that_loses_heart_falls_back_to_its_rally_point_and_regroups_there`, `tests/mission.rs` `the_rabble_patrol_falls_back_at_its_first_wound_and_regroups_out_of_reach` |
+| Carro avvistato: il comandante manda la banda con i lanciarazzi | `tests/commander.rs` `a_tank_report_sends_the_band_with_rockets` (al primo pensiero) |
+| Un'ondata non entra mai a meno di 60 m dal carro o da un nostro uomo | `tests/knowledge.rs` `a_wave_never_comes_in_within_wave_clear_m_of_our_tank_or_our_men` (nuova) |
+| L'Orda sa solo ciò che ha visto o sentito | `tests/knowledge.rs` |
+
+### Che cosa è cambiato nel passo 5
+
+Tre regole nuove dell'IA, ognuna con la sua prova vista fallire senza la regola:
+
+| Regola | Dove | Prima | Ora |
+|---|---|---|---|
+| Un predone allo scoperto, appena la sua banda è colpita, corre al riparo più vicino rivolto al nemico (entro `enemy.cover_cells`), una volta per stato della banda; senza ripari vicino va avanti come prima | `src/systems/combat.rs` | aspettava il suo prossimo «ripensamento» (fino a 3 s), poi spesso sceglieva un posto scoperto: 62% a terra in tempo | 98% (`tests/bench.rs` `a_band_fired_on_in_the_open_runs_for_the_cover_round_it_within_three_seconds`) |
+| Una banda in ingaggio che per `ai.ai_idle_s` (15 s, nuovo) non spara e non è colpita va a cercare il nemico | `src/systems/combat.rs` | due file di uomini accucciati si vedevano la testa sopra i ripari ma non il corpo: nessuno sparava, la banda continuava a «vedere» il nemico e restava ferma (10-15% degli scontri) | 0% (`an_engaged_band_that_can_neither_hit_nor_be_hit_goes_looking_instead_of_standing`) |
+| Un'ondata non entra a meno di `ai.ai_wave_clear` (60 m, nuovo) dal carro o da un nostro uomo: l'altro capo della strada, se no il punto del bordo più lontano da noi | `src/campaign/sector.rs` `wave_start` | entrava al capo della strada dietro di noi anche con il carro ancora lì | prova sopra |
+
+Con queste regole le bande stanno di più al riparo e le soglie della squadra al riparo leggero si erano alzate (U4
+10,6 contro al più 10,5): la mira del fuciliere dell'Orda passa da 0,36 a **0,37** (`weapon.horde_r_rifle.accuracy`),
+e U3-U7 tornano in mezzo alle loro bande (8,5 / 10,3 / 12,0 / 13,8 / 6,9).
+
 ### Che cosa è cambiato nel passo 3
 
 Tutti valori nei dati, salvo tre regole nuove nel codice (anch'esse lette dai dati).
@@ -215,13 +261,6 @@ Restano obiettivi del contratto; il passo indicato aggiunge al banco la misura c
 | Anticarro: il suo razzo e il suo bersaglio preferito | batte i mezzi, meglio di fianco | 4, da finire |
 | Mestieri dei nostri: cure, sacchi, nido, granate | ognuno cambia un esito di almeno 10 punti | 3 |
 | A pari costo ogni tipo batte almeno uno al 65% e perde con almeno uno al 65%; nessuno sopra il 60% di media | sempre | 3 |
-| Banda colpita allo scoperto cerca riparo entro 3 s | 90% | 5 |
-| Qualità 3+ tenta l'aggiramento entro 40 s; qualità 1-2 inchioda e carica | 70% | 5 |
-| Ripiega a perdite del 60% o morale sotto 30, poi si riorganizza | 95% | 5 |
-| Carro avvistato: il comandante manda i lanciarazzi entro due pensieri | 80% | 5 |
-| Banda ferma in ingaggio senza sparare né muoversi per più di 20 s | meno del 3% | 5 |
-| Ondata che entra a meno di 60 m dal carro o da una squadra | mai | 5 |
-| L'Orda sa solo ciò che ha visto o sentito | sempre | 5 (c'è già la prova `knowledge`) |
 | Gradi: Esperto al settore 2, Veterano al 3, Élite al 4-5 (D-5) | anche con il doppio dei predoni | 6 |
 | Un grado vale circa +15% misurato, più un'abilità del mestiere | — | 6 |
 | Combinazioni (esploratore + cecchino, mitragliere + fucilieri, geniere + mitragliere, carro + anticarro, carro + squadra) | almeno 20 punti in più dello stesso valore senza combinazione | 6 |

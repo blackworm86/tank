@@ -61,6 +61,10 @@ pub struct AiCfg {
     pub lose_s: f32,
     /// See `lose_s`.
     pub search_s: f32,
+    /// An engaged band whose men have neither fired nor been fired on for this long searches too, as if it had lost
+    /// its foe: two lines that see each other's heads over cover and cannot hit a body would stand there for ever
+    /// (production/piano-ia-bilanciamento.md, «IA»: no band engaged and idle for more than 20 s).
+    pub idle_s: f32,
     /// A suspicion with nothing more fades after this long.
     pub suspect_s: f32,
     /// How many men a suspicious band sends to look.
@@ -176,6 +180,9 @@ pub struct PerceptionCfg {
     pub report_keep_s: f32,
     /// A road's end within this of the map's edge is where a wave of hunters comes in, metres (§6.3 F1).
     pub wave_edge_m: f32,
+    /// A wave never comes in this close to our tank or one of our men, metres (production/piano-ia-bilanciamento.md,
+    /// «IA»): another road end, else the edge point farthest from them.
+    pub wave_clear_m: f32,
     /// A wave with no report walks up the road by points this far apart, metres (§6.3 F1).
     pub hunt_step_m: f32,
     /// A bomber homes on a hull he does not see only within his band's contact error plus this, metres (§6.3 F5).
