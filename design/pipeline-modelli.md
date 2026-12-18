@@ -398,13 +398,17 @@ versione; ogni modifica la aumenta e scrive il perché nel registro dello Studio
 
 ### 9.2 Modello in Meshy
 
-Impostazioni da usare. I numeri vengono dalla documentazione pubblica di Meshy 7 e si verificano sul primo modello
-del pilota; se l'interfaccia dice altro, si corregge questa tabella:
+**Il direttore lavora nell'Agent di Meshy** (la chat a sinistra, «Agent»). Lo Studio gli dà, per ogni modello, le viste
+numerate e il **messaggio esatto da incollare** (`prompts.py`, `meshy_msg`): un modello solo, da tutte le viste
+nell'ordine (la prima è il fronte), poi un remesh. Prima di spendere crediti l'Agent dice cosa farà e quanto costa: si
+conferma solo un modello e un remesh. Il pannello Image to 3D (con «Multi-view») fa le stesse cose a mano, ma non si
+usa, per non sbagliare impostazioni. Il messaggio chiede queste impostazioni (dalla documentazione di Meshy,
+docs.meshy.ai, letta il 2026-12-18):
 
 | Voce | Valore |
 |---|---|
-| Modalità | **Multi-Image to 3D** (più immagini), con le 3-4 viste preparate da Claude nell'ordine dato |
-| Modello | l'ultimo disponibile (oggi Meshy 7.x) |
+| Modalità | Image to 3D con **Multi-view**, con le 2-4 viste preparate da Claude nell'ordine dato, la prima è il fronte |
+| Modello | Meshy 7.5 |
 | Simmetria | attiva per mezzi, armi e soldati; spenta per i mezzi e i predoni asimmetrici |
 | Topologia | triangoli |
 | Numero di poligoni | **4 volte il budget della classe** (sezione 10), fra 1000 e 10 000: scafo 10 000, mezzo leggero 6000, soldato 3000, arma principale 1500, arma dei soldati 1000. Blender ha così le forme per tagliare e leggere i colori, poi riduce. Lo Studio scrive il numero giusto in ogni passo |

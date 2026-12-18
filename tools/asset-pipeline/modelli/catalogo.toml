@@ -126,7 +126,7 @@ fazione = "noi"
 stato = "pilota"
 misura = { altezza = 1.79 }
 uso = "[soldier_model] models.rifle"
-soggetto = "a rifleman of our side: faded olive drab fatigues with the sleeves down, a big round steel helmet in faded olive, a simple chest rig in the same olive, a medium square backpack, muddy boots. The silhouette from above: the round helmet and the square pack"
+soggetto = "a rifleman of our side: plain faded olive drab fatigues with the sleeves down, a big round steel helmet in faded olive, one flat plain olive chest plate, a medium square backpack, brown boots. The silhouette from above: the round helmet and the square pack"
 
 [asset.soldato_recluta]
 nome = "Recluta"
@@ -215,7 +215,7 @@ fazione = "noi"
 stato = "pilota"
 misura = { lunghezza = 1.15 }
 uso = "soldier_kit.py WEAPONS"
-soggetto = "(1) an assault rifle with a wooden stock and a big curved magazine; (2) a short carbine; (3) a long scoped sniper rifle with a bipod; (4) a light machine gun with a bipod and a big box magazine; (5) a fat shoulder-fired anti-tank rocket launcher tube with a rocket in it; (6) a pistol"
+soggetto = "(1) a chunky assault rifle with a straight box magazine and a short wooden stock; (2) a short carbine with a folding metal stock; (3) a long bolt-action sniper rifle with a big scope and a bipod; (4) a light machine gun with a bipod and a big drum magazine under it; (5) a fat shoulder-fired anti-tank launcher: a plain thick tube with a big boxy sight and a rocket in its mouth; (6) a blocky pistol"
 
 # ---- The Horde on foot: red clothes, yellow marks, broken silhouettes (section 6) ----------------------------------
 [asset.orda_fuciliere]
