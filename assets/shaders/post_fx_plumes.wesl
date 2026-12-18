@@ -20,7 +20,7 @@ struct PlumeView {
     sun: vec4<f32>,        // direction towards the sun (xyz)
     sun_light: vec4<f32>,  // the sun's light, linear (rgb)
     hemi_sky: vec4<f32>,   // the light from the sky, linear (rgb)
-    count: vec4<f32>,      // how many plumes (x)
+    count: vec4<f32>,      // how many plumes (x); the pixel filter's block side, pixels (y); its grid's shift (zw)
     plumes: array<vec4<f32>, 192>, // three rows a plume (see plume_at)
 };
 @group(0) @binding(0) var depth_tex: texture_depth_2d;
@@ -325,7 +325,7 @@ fn fragment(in: FullscreenVertexOutput) -> @location(0) vec4<f32> {
     let nb = pv.count.y;
     var px = in.position.xy;
     if (nb > 1.5) {
-        px = (floor(in.position.xy / nb) + 0.5) * nb;
+        px = (floor((in.position.xy + pv.count.zw) / nb) + 0.5) * nb - pv.count.zw;
     }
     let uv = px / size;
     let ndc = vec2<f32>(uv.x * 2.0 - 1.0, 1.0 - uv.y * 2.0);

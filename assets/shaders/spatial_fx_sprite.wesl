@@ -26,6 +26,7 @@ struct SpriteParams {
     lit: f32,             // 1: smoke, lit as a volume; 0: flames
     occ: f32,             // how much a flame dims what is behind it
     block: f32,           // the pixel filter's block side, pixels, or 0 with it off
+    shift: vec2<f32>,     // its grid's shift, pixels (pixel_units.rs grid_offset)
 };
 @group(3) @binding(0) var<uniform> p: SpriteParams;
 @group(3) @binding(1) var map: texture_2d<f32>;   // the picture: only its alpha counts
@@ -63,7 +64,7 @@ fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
     let duv_y = dpdy(in.uv);
     let dub_x = dpdx(in.uv_b);
     let dub_y = dpdy(in.uv_b);
-    let mid = (floor(in.position.xy / max(p.block, 1.0)) + 0.5) * max(p.block, 1.0);
+    let mid = (floor((in.position.xy + p.shift) / max(p.block, 1.0)) + 0.5) * max(p.block, 1.0) - p.shift;
     let shift = select(vec2<f32>(0.0), mid - in.position.xy, p.block > 1.5);
     let uv = in.uv + duv_x * shift.x + duv_y * shift.y;
     let uv_b = in.uv_b + dub_x * shift.x + dub_y * shift.y;

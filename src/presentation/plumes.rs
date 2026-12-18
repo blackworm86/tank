@@ -507,7 +507,9 @@ fn feed(
             sun_light: m.params.sun_light,
             hemi_sky: m.params.hemi_sky,
             // with the pixel filter on, the smoke, the fire and the blasts go in its blocks too (y: the side, pixels)
-            count: Vec4::new(n as f32, pixel.and_then(|v| v.blocks()).unwrap_or(0.0), 0.0, 0.0),
+            // (zw: the grid's shift, so its blocks are the units')
+            count: Vec4::new(n as f32, pixel.and_then(|v| v.blocks()).unwrap_or(0.0), 0.0, 0.0)
+                .with_zw(pixel.map_or(Vec2::ZERO, |v| v.shift())),
             plumes: m.params.plumes,
         };
         match view {
