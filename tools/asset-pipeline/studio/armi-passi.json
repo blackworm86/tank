@@ -1,0 +1,678 @@
+{
+ "_about": "Fonte dei passi m20-m52 dello Studio (collezione modpassi: fase 8 tavole costruttive delle armi nuove, fase 9 concept degli effetti delle armi) e del modello m-effetto (config/templates, campo m-effetto). Li possiede la sessione delle armi (production/piano-armi.md); seed.py e prompts.studio_steps() non li scrivono. Per ricaricarli: scrivere ogni passo di `steps` in modpassi/<id> e m-effetto in config/templates in merge, mai sostituendo il documento intero. Copia presa dallo Studio il 2026-12-18.",
+ "template_m_effetto": {
+  "attach": "Nessun allegato: l'effetto è disegnato da zero, sullo sfondo della scena. Chat nuova per ogni effetto.",
+  "log": [
+   {
+    "at": "2026-12-18",
+    "v": 1,
+    "why": "Nuova tavola per gli effetti visivi delle armi (direttore, 2026-12-18; design/piano-armi Passi D-I, «Modelli ed effetti»). Niente STILE-M: sono immagini di effetti, non modelli."
+   }
+  ],
+  "name": "Effetti visivi · concept (proiettile, fumo, fuoco)",
+  "text": "Concept sheet for the visual effects of one weapon in an original post-apocalyptic real-time tactics video game, seen from a high isometric camera on a dark isometric diorama background: a dark muted ground tile with a few rubble pieces at the edge, the rest black-brown. One landscape 16:9 image: on the left, a three-quarter isometric view of the weapon's effect in action, large; on the right, a vertical strip of four small key frames, top to bottom, at the same scale: (1) the muzzle or emitter at the moment of firing, (2) the projectile or beam in flight, (3) the impact, (4) the aftermath. No text, no numbers, no labels, no logos. A tiny grey human figure may stand at the edge for scale only.\n\nThe effect: {SUBJECT}\n\nRendering rules, the same for every effect of this game: projectiles are glowing capsules, a bright core with a soft coloured halo, never thin meshes; the projectile's length and its speed feel are as written above, drawn at a quarter of its real speed so that it stays visible for several frames. Fire, smoke, flames and gas are always volumetric plumes made of overlapping soft puffs, never polygons, never sprites with hard outlines. The image will be read through a pixel filter that turns it into coarse blocks about 18 cm each, so every effect must still read at that size: big simple shapes, strong colour contrast against the dark background, no fine detail, no line thinner than a few pixels of the frame. Muzzle flash of its own size and colour for this weapon. No haze or bloom over the whole frame. Our side: faded olive drab and dark gunmetal; the raiders of the Horde: blood red and yellow.",
+  "v": 1
+ },
+ "steps": [
+  {
+   "id": "m20",
+   "data": {
+    "attach": [
+     {
+      "asset": "4760a28b4862792d6f2d447730119466",
+      "file": "scafo_leggero-c01.png",
+      "label": "Carro leggero approvato"
+     }
+    ],
+    "card": "mod:arma_gat40",
+    "done": false,
+    "note": "Allega la tavola del carro leggero. Controlla: le quattro viste piatte e allineate, la barra di scala, la piastra di attacco rettangolare dietro l'arma, niente torretta. Parti mobili: il gruppo canne (si gira, pezzo a parte) sulla culla; la scatola del nastro resta ferma. Nodi: MANT, GUN, FX.muzzle. Se Gemini disegna un carro intero o un'arma vera riconoscibile, rigenera.",
+    "ord": 20,
+    "phase": 8,
+    "phaseEnd": false,
+    "phaseName": "Armi nuove · tavole costruttive",
+    "prev": [],
+    "ready": true,
+    "subject": "a Super Gatling 40 mm automatic cannon with a belt feed: a fat cluster of six short barrels around one central axis, drawn as a spinning barrel drum with a big flash hider at the front, a box of ammunition belt on the left side of the breech with a long belt chute, a cradle welded from scrap frame bars and spare steel plates; loot of the Horde, welded together and painted over bare scrap in blood red and yellow hand paint, dark gunmetal barrels; noisy, excessive, ugly",
+    "title": "Super Gatling 40 mm: la tavola di costruzione in Gemini",
+    "tpl": "m-arma"
+   }
+  },
+  {
+   "id": "m21",
+   "data": {
+    "attach": [
+     {
+      "asset": "4760a28b4862792d6f2d447730119466",
+      "file": "scafo_leggero-c01.png",
+      "label": "Carro leggero approvato"
+     }
+    ],
+    "card": "mod:arma_c120",
+    "done": false,
+    "note": "Allega la tavola del carro leggero. Controlla: le quattro viste piatte e allineate, la barra di scala, la piastra di attacco rettangolare dietro l'arma, niente torretta. Parti mobili: la canna con il suo manicotto termico (si alza con la culla). Nodi: MANT, GUN, FX.muzzle. Se Gemini disegna un carro intero o un'arma vera riconoscibile, rigenera.",
+    "ord": 21,
+    "phase": 8,
+    "phaseEnd": false,
+    "phaseName": "Armi nuove · tavole costruttive",
+    "prev": [],
+    "ready": true,
+    "subject": "a 120 mm smoothbore tank gun of a modern army tank: a long straight barrel with no rifling, a thick thermal sleeve over most of its length, a slim muzzle end with a small fume extractor ring, a wide flat mantlet with a sight aperture; clean and well made, the modern gun of the Army, still kept running by hand and a little worn; faded olive drab mantlet, dark gunmetal barrel",
+    "title": "Cannone 120 mm a canna liscia: la tavola di costruzione in Gemini",
+    "tpl": "m-arma"
+   }
+  },
+  {
+   "id": "m22",
+   "data": {
+    "attach": [
+     {
+      "asset": "4760a28b4862792d6f2d447730119466",
+      "file": "scafo_leggero-c01.png",
+      "label": "Carro leggero approvato"
+     }
+    ],
+    "card": "mod:arma_twin",
+    "done": false,
+    "note": "Allega la tavola del carro leggero. Controlla: le quattro viste piatte e allineate, la barra di scala, la piastra di attacco rettangolare dietro l'arma, niente torretta. Parti mobili: le due canne, sulla stessa culla, ognuna arretra dopo l'altra (pezzi separati, con un solo gruppo sulla GUN). Nodi: MANT, GUN, FX.muzzle al centro tra le due bocche. Se Gemini disegna un carro intero o un'arma vera riconoscibile, rigenera.",
+    "ord": 22,
+    "phase": 8,
+    "phaseEnd": false,
+    "phaseName": "Armi nuove · tavole costruttive",
+    "prev": [],
+    "ready": true,
+    "subject": "a twin-barrel gun: two identical thick barrels side by side on one cradle, each with a small muzzle brake; a custom-built and showy piece made for a merchant: polished steel plates welded on the cradle, a bright painted trim stripe along the cradle, a neat sight; expensive and vain, painted olive drab with a gold-yellow trim",
+    "title": "Doppia canna: la tavola di costruzione in Gemini",
+    "tpl": "m-arma"
+   }
+  },
+  {
+   "id": "m23",
+   "data": {
+    "attach": [
+     {
+      "asset": "4760a28b4862792d6f2d447730119466",
+      "file": "scafo_leggero-c01.png",
+      "label": "Carro leggero approvato"
+     }
+    ],
+    "card": "mod:arma_drum",
+    "done": false,
+    "note": "Allega la tavola del carro leggero. Controlla: le quattro viste piatte e allineate, la barra di scala, la piastra di attacco rettangolare dietro l'arma, niente torretta. Parti mobili: il tamburo del caricatore (un pezzo a parte, gira sopra la culatta), la canna sulla GUN. Nodi: MANT, GUN, FX.muzzle. Se Gemini disegna un carro intero o un'arma vera riconoscibile, rigenera.",
+    "ord": 23,
+    "phase": 8,
+    "phaseEnd": false,
+    "phaseName": "Armi nuove · tavole costruttive",
+    "prev": [],
+    "ready": true,
+    "subject": "a drum-fed autoloading cannon: a short barrel, a big round drum magazine as a fat cylinder on top of the breech with a hatch on its side, a feed chute from the drum to the breech, a thick chunky loader lever on the side; the organised workshop-built weapon of the Horde: neat, numbered by use and kept clean, painted in blood red and yellow over dark gunmetal",
+    "title": "Caricatore a tamburo: la tavola di costruzione in Gemini",
+    "tpl": "m-arma"
+   }
+  },
+  {
+   "id": "m24",
+   "data": {
+    "attach": [
+     {
+      "asset": "4760a28b4862792d6f2d447730119466",
+      "file": "scafo_leggero-c01.png",
+      "label": "Carro leggero approvato"
+     }
+    ],
+    "card": "mod:arma_hv",
+    "done": false,
+    "note": "Allega la tavola del carro leggero. Controlla: le quattro viste piatte e allineate, la barra di scala, la piastra di attacco rettangolare dietro l'arma, niente torretta. Parti mobili: la canna sulla GUN; il blocco di mira sulla piastra resta fermo. Nodi: MANT, GUN, FX.muzzle. Se Gemini disegna un carro intero o un'arma vera riconoscibile, rigenera.",
+    "ord": 24,
+    "phase": 8,
+    "phaseEnd": false,
+    "phaseName": "Armi nuove · tavole costruttive",
+    "prev": [],
+    "ready": true,
+    "subject": "a high-velocity cannon: a long straight barrel with a slim muzzle, a tall precision sight block on top of the mantlet, a compact breech with a neat vent, clean straight lines; the precision technology of the Desert Rats made from salvaged precision parts; dark gunmetal barrel, a pale dusty grey mantlet, a little rust",
+    "title": "Cannone ad alta velocità: la tavola di costruzione in Gemini",
+    "tpl": "m-arma"
+   }
+  },
+  {
+   "id": "m25",
+   "data": {
+    "attach": [
+     {
+      "asset": "4760a28b4862792d6f2d447730119466",
+      "file": "scafo_leggero-c01.png",
+      "label": "Carro leggero approvato"
+     }
+    ],
+    "card": "mod:arma_mortar",
+    "done": false,
+    "note": "Allega la tavola del carro leggero. Controlla: le quattro viste piatte e allineate, la barra di scala, la piastra di attacco rettangolare dietro l'arma, niente torretta. Parti mobili: il tubo del mortaio con il suo sostegno sulla GUN; la piastra di base e' il MANT. Nodi: MANT, GUN, FX.muzzle sulla bocca del tubo. Se Gemini disegna un carro intero o un'arma vera riconoscibile, rigenera.",
+    "ord": 25,
+    "phase": 8,
+    "phaseEnd": false,
+    "phaseName": "Armi nuove · tavole costruttive",
+    "prev": [],
+    "ready": true,
+    "subject": "a turret mortar: a short fat tube standing up at a steep angle on a stand of welded pipe struts, a flat square baseplate welded to the mantlet as the mount; poor and improvised, made from water pipes and a tractor bracket, patched with mismatched plates, to defend a village; olive drab with rust",
+    "title": "Mortaio da torretta: la tavola di costruzione in Gemini",
+    "tpl": "m-arma"
+   }
+  },
+  {
+   "id": "m26",
+   "data": {
+    "attach": [
+     {
+      "asset": "4760a28b4862792d6f2d447730119466",
+      "file": "scafo_leggero-c01.png",
+      "label": "Carro leggero approvato"
+     }
+    ],
+    "card": "mod:arma_minelayer",
+    "done": false,
+    "note": "Allega la tavola del carro leggero. Controlla: le quattro viste piatte e allineate, la barra di scala, la piastra di attacco rettangolare dietro l'arma, niente torretta. Parti mobili: il coperchio della tramoggia delle mine (pezzo a parte, si apre) e il telaio dei tubi di lancio sulla GUN. Nodi: MANT, GUN, FX.muzzle davanti al telaio. Se Gemini disegna un carro intero o un'arma vera riconoscibile, rigenera.",
+    "ord": 26,
+    "phase": 8,
+    "phaseEnd": false,
+    "phaseName": "Armi nuove · tavole costruttive",
+    "prev": [],
+    "ready": true,
+    "subject": "a mine-laying rack: a flat box hopper on the cradle with five fat round mine pods visible under its hinged lid, a short launch frame in front of it with its tubes angled up; the improvised minelayer of the Deserters, built from spare tank parts, rough welds and mismatched plates; olive drab, dark gunmetal, a little rust",
+    "title": "Lancia-mine: la tavola di costruzione in Gemini",
+    "tpl": "m-arma"
+   }
+  },
+  {
+   "id": "m27",
+   "data": {
+    "attach": [
+     {
+      "asset": "4760a28b4862792d6f2d447730119466",
+      "file": "scafo_leggero-c01.png",
+      "label": "Carro leggero approvato"
+     }
+    ],
+    "card": "mod:arma_atgm",
+    "done": false,
+    "note": "Allega la tavola del carro leggero. Controlla: le quattro viste piatte e allineate, la barra di scala, la piastra di attacco rettangolare dietro l'arma, niente torretta. Parti mobili: il binario di lancio con il missile gia' dentro (tutto sulla GUN); la bobina del filo e' una scatola ferma sul fianco. Il filo e' un effetto, non si modella. Nodi: MANT, GUN, FX.muzzle in punta al binario. Se Gemini disegna un carro intero o un'arma vera riconoscibile, rigenera.",
+    "ord": 27,
+    "phase": 8,
+    "phaseEnd": false,
+    "phaseName": "Armi nuove · tavole costruttive",
+    "prev": [],
+    "ready": true,
+    "subject": "a wire-guided anti-tank missile launcher: a launch rail of two long thick tubes on the cradle, one fat pointed missile loaded in the rail with four stubby fins, a wire spool box on the side of the rail; stolen from the Army and kept in the Army's dark gunmetal, the old stencils painted over in olive; the Deserters' prize",
+    "title": "Missile filoguidato: la tavola di costruzione in Gemini",
+    "tpl": "m-arma"
+   }
+  },
+  {
+   "id": "m28",
+   "data": {
+    "attach": [
+     {
+      "asset": "4760a28b4862792d6f2d447730119466",
+      "file": "scafo_leggero-c01.png",
+      "label": "Carro leggero approvato"
+     }
+    ],
+    "card": "mod:arma_seeker",
+    "done": false,
+    "note": "Allega la tavola del carro leggero. Controlla: le quattro viste piatte e allineate, la barra di scala, la piastra di attacco rettangolare dietro l'arma, niente torretta. Parti mobili: le due tubazioni dei missili e il telaio sulla GUN; la cupola del cercatore e' fissa sul telaio. Nodi: MANT, GUN, FX.muzzle davanti ai tubi. Se Gemini disegna un carro intero o un'arma vera riconoscibile, rigenera.",
+    "ord": 28,
+    "phase": 8,
+    "phaseEnd": false,
+    "phaseName": "Armi nuove · tavole costruttive",
+    "prev": [],
+    "ready": true,
+    "subject": "a seeking missile launcher: a rack of two fat missile tubes on the cradle, a round seeker dome with a dark front window on the front of the rack; the smart guidance of the Desert Rats, a pale dusty grey housing with a dark sensor window, clean and precise, a little worn",
+    "title": "Missile a ricerca: la tavola di costruzione in Gemini",
+    "tpl": "m-arma"
+   }
+  },
+  {
+   "id": "m29",
+   "data": {
+    "attach": [
+     {
+      "asset": "4760a28b4862792d6f2d447730119466",
+      "file": "scafo_leggero-c01.png",
+      "label": "Carro leggero approvato"
+     }
+    ],
+    "card": "mod:arma_arc",
+    "done": false,
+    "note": "Allega la tavola del carro leggero. Controlla: le quattro viste piatte e allineate, la barra di scala, la piastra di attacco rettangolare dietro l'arma, niente torretta. Parti mobili: il supporto degli elettrodi sulla GUN; l'anello della bobina e la scatola dei condensatori sono fissi. Nodi: MANT, GUN, FX.muzzle sulla punta biforcuta degli elettrodi. Se Gemini disegna un carro intero o un'arma vera riconoscibile, rigenera.",
+    "ord": 29,
+    "phase": 8,
+    "phaseEnd": false,
+    "phaseName": "Armi nuove · tavole costruttive",
+    "prev": [],
+    "ready": true,
+    "subject": "an electric arc emitter: a cradle carrying two thick electrodes that end in a forked tip, a big round coil ring fixed around the cradle, a capacitor box on the side; a shiny pre-war piece recovered from the Desert Rats and resold by the Merchants, dark gunmetal with a few dull copper plates, patched and shaped by hand",
+    "title": "Arco elettrico: la tavola di costruzione in Gemini",
+    "tpl": "m-arma"
+   }
+  },
+  {
+   "id": "m30",
+   "data": {
+    "attach": [
+     {
+      "asset": "4760a28b4862792d6f2d447730119466",
+      "file": "scafo_leggero-c01.png",
+      "label": "Carro leggero approvato"
+     }
+    ],
+    "card": "mod:arma_gas",
+    "done": false,
+    "note": "Allega la tavola del carro leggero. Controlla: le quattro viste piatte e allineate, la barra di scala, la piastra di attacco rettangolare dietro l'arma, niente torretta. Parti mobili: il tubo sulla GUN; il contenitore del gas nella culatta e' un pezzo a parte che alza con il tubo. Nodi: MANT, GUN, FX.muzzle. Se Gemini disegna un carro intero o un'arma vera riconoscibile, rigenera.",
+    "ord": 30,
+    "phase": 8,
+    "phaseEnd": false,
+    "phaseName": "Armi nuove · tavole costruttive",
+    "prev": [],
+    "ready": true,
+    "subject": "a gas cannon: a thick smoothbore launcher tube wrapped in bands of rusted metal and cloth, a fat cylinder gas canister as the breech at the back of the tube, a wide flat mantlet with spore-collector plates; the Rust Cult's weapon, grown and assembled by hand, rust-brown, a dull yellow-green painted band on the canister",
+    "title": "Cannone a gas: la tavola di costruzione in Gemini",
+    "tpl": "m-arma"
+   }
+  },
+  {
+   "id": "m31",
+   "data": {
+    "attach": [],
+    "card": "mod:mina_posata",
+    "done": false,
+    "note": "Oggetto poligonale piccolo, senza torretta e senza mantelletto: non è un'arma montata. Controlla: le tre viste piatte allineate, la barra di scala, e che stia piccola accanto all'omino. Lo posa il lancia-mine sul campo.",
+    "ord": 31,
+    "phase": 8,
+    "phaseEnd": true,
+    "phaseName": "Armi nuove · tavole costruttive",
+    "prev": [],
+    "ready": true,
+    "subject": "one anti-tank mine laid on the ground: a low flat round pressure-plate mine about 0.3 m across and 0.1 m high, a fat round top plate with a central fuse cap, a dull olive drab body with a few rust spots; a small chunky prop, not a turret",
+    "title": "Mina posata: la tavola di costruzione in Gemini",
+    "tpl": "m-scenografie"
+   }
+  },
+  {
+   "id": "m32",
+   "data": {
+    "attach": [],
+    "card": "fx:ac25",
+    "done": false,
+    "note": "Controlla: colore e lunghezza del proiettile, lampo di bocca, fumo e fiamme a pennacchi (mai poligoni), e che si legga a blocchi. Se Gemini fa il fumo a poligoni o una linea sottile, rigenera.",
+    "ord": 32,
+    "phase": 9,
+    "phaseEnd": false,
+    "phaseName": "Effetti visivi delle armi · concept",
+    "prev": [],
+    "ready": true,
+    "subject": "the 25 mm autocannon firing a burst of three rounds from its long barrel on the light tank: short bright yellow capsule tracers, quick and close together, a small yellow-white muzzle flash with a short puff of grey smoke, a dusty yellow flash on each impact",
+    "title": "Effetto 25 mm: la tavola concept in Gemini",
+    "tpl": "m-effetto"
+   }
+  },
+  {
+   "id": "m33",
+   "data": {
+    "attach": [],
+    "card": "fx:c75",
+    "done": false,
+    "note": "Controlla: colore e lunghezza del proiettile, lampo di bocca, fumo e fiamme a pennacchi (mai poligoni), e che si legga a blocchi. Se Gemini fa il fumo a poligoni o una linea sottile, rigenera.",
+    "ord": 33,
+    "phase": 9,
+    "phaseEnd": false,
+    "phaseName": "Effetti visivi delle armi · concept",
+    "prev": [],
+    "ready": true,
+    "subject": "the 75 mm tank gun firing one round: a fat glowing orange capsule with a short bright orange tracer, a big orange muzzle flash and a dark grey smoke plume from the muzzle brake, a flattened fire-and-dust impact on the ground with a black smoke plume rising",
+    "title": "Effetto 75 mm: la tavola concept in Gemini",
+    "tpl": "m-effetto"
+   }
+  },
+  {
+   "id": "m34",
+   "data": {
+    "attach": [],
+    "card": "fx:c105",
+    "done": false,
+    "note": "Controlla: colore e lunghezza del proiettile, lampo di bocca, fumo e fiamme a pennacchi (mai poligoni), e che si legga a blocchi. Se Gemini fa il fumo a poligoni o una linea sottile, rigenera.",
+    "ord": 34,
+    "phase": 9,
+    "phaseEnd": false,
+    "phaseName": "Effetti visivi delle armi · concept",
+    "prev": [],
+    "ready": true,
+    "subject": "the 105 mm tank gun firing: a wide orange-red capsule, a little slower-looking, a huge muzzle flash and a dense rolling smoke cloud from the muzzle, a fat impact burst of orange fire and dust with black smoke plumes, and the recoil of the gun shown as a small dust puff under the tracks",
+    "title": "Effetto 105 mm: la tavola concept in Gemini",
+    "tpl": "m-effetto"
+   }
+  },
+  {
+   "id": "m35",
+   "data": {
+    "attach": [],
+    "card": "fx:gl",
+    "done": false,
+    "note": "Controlla: colore e lunghezza del proiettile, lampo di bocca, fumo e fiamme a pennacchi (mai poligoni), e che si legga a blocchi. Se Gemini fa il fumo a poligoni o una linea sottile, rigenera.",
+    "ord": 35,
+    "phase": 9,
+    "phaseEnd": false,
+    "phaseName": "Effetti visivi delle armi · concept",
+    "prev": [],
+    "ready": true,
+    "subject": "the automatic grenade launcher firing a grenade in a high curved arc: a small olive-green glowing capsule with a faint trail of dots, a short grey muzzle puff, and on impact behind cover a grenade burst: an orange fireball plume with a shower of small sparks",
+    "title": "Effetto lanciagranate: la tavola concept in Gemini",
+    "tpl": "m-effetto"
+   }
+  },
+  {
+   "id": "m36",
+   "data": {
+    "attach": [],
+    "card": "fx:rl",
+    "done": false,
+    "note": "Controlla: colore e lunghezza del proiettile, lampo di bocca, fumo e fiamme a pennacchi (mai poligoni), e che si legga a blocchi. Se Gemini fa il fumo a poligoni o una linea sottile, rigenera.",
+    "ord": 36,
+    "phase": 9,
+    "phaseEnd": false,
+    "phaseName": "Effetti visivi delle armi · concept",
+    "prev": [],
+    "ready": true,
+    "subject": "the rocket launcher firing one anti-tank rocket: a pale grey-white glowing capsule with a bright orange exhaust flame at its tail, a trail of thick white-grey smoke plumes behind it, a back-blast cloud from the tube mouth, and an impact with a hard orange flash and a black smoke plume",
+    "title": "Effetto lanciarazzi: la tavola concept in Gemini",
+    "tpl": "m-effetto"
+   }
+  },
+  {
+   "id": "m37",
+   "data": {
+    "attach": [],
+    "card": "fx:gat40",
+    "done": false,
+    "note": "Controlla: colore e lunghezza del proiettile, lampo di bocca, fumo e fiamme a pennacchi (mai poligoni), e che si legga a blocchi. Se Gemini fa il fumo a poligoni o una linea sottile, rigenera.",
+    "ord": 37,
+    "phase": 9,
+    "phaseEnd": false,
+    "phaseName": "Effetti visivi delle armi · concept",
+    "prev": [],
+    "ready": true,
+    "subject": "the Super Gatling 40 mm firing at full rate: a dense stream of short bright yellow-white capsule tracers one after another, a muzzle flash flickering in a ring round the barrel cluster, a light grey smoke puff from the cluster and small dust puffs along the impact line",
+    "title": "Effetto Super Gatling 40 mm: la tavola concept in Gemini",
+    "tpl": "m-effetto"
+   }
+  },
+  {
+   "id": "m38",
+   "data": {
+    "attach": [],
+    "card": "fx:c120",
+    "done": false,
+    "note": "Controlla: colore e lunghezza del proiettile, lampo di bocca, fumo e fiamme a pennacchi (mai poligoni), e che si legga a blocchi. Se Gemini fa il fumo a poligoni o una linea sottile, rigenera.",
+    "ord": 38,
+    "phase": 9,
+    "phaseEnd": false,
+    "phaseName": "Effetti visivi delle armi · concept",
+    "prev": [],
+    "ready": true,
+    "subject": "the 120 mm smoothbore gun firing: a long bright white capsule tracer, a big white-yellow muzzle flash, a heavy smoke plume from the sleeve end, the hull rocking back shown by a dust puff under the tracks, and an impact with a white-orange flash",
+    "title": "Effetto 120 mm: la tavola concept in Gemini",
+    "tpl": "m-effetto"
+   }
+  },
+  {
+   "id": "m39",
+   "data": {
+    "attach": [],
+    "card": "fx:twin",
+    "done": false,
+    "note": "Controlla: colore e lunghezza del proiettile, lampo di bocca, fumo e fiamme a pennacchi (mai poligoni), e che si legga a blocchi. Se Gemini fa il fumo a poligoni o una linea sottile, rigenera.",
+    "ord": 39,
+    "phase": 9,
+    "phaseEnd": false,
+    "phaseName": "Effetti visivi delle armi · concept",
+    "prev": [],
+    "ready": true,
+    "subject": "the twin-barrel gun firing two rounds in quick succession: two short orange-yellow capsule tracers, one just behind the other, two small muzzle flashes side by side, a little grey smoke from each barrel and one small impact per round",
+    "title": "Effetto doppia canna: la tavola concept in Gemini",
+    "tpl": "m-effetto"
+   }
+  },
+  {
+   "id": "m40",
+   "data": {
+    "attach": [],
+    "card": "fx:drum",
+    "done": false,
+    "note": "Controlla: colore e lunghezza del proiettile, lampo di bocca, fumo e fiamme a pennacchi (mai poligoni), e che si legga a blocchi. Se Gemini fa il fumo a poligoni o una linea sottile, rigenera.",
+    "ord": 40,
+    "phase": 9,
+    "phaseEnd": false,
+    "phaseName": "Effetti visivi delle armi · concept",
+    "prev": [],
+    "ready": true,
+    "subject": "the drum-fed cannon firing a burst of six rounds: six small orange capsule tracers close together, a muzzle flash on each shot, a grey smoke plume from the breech side as the drum turns, and small impacts in a spread",
+    "title": "Effetto caricatore a tamburo: la tavola concept in Gemini",
+    "tpl": "m-effetto"
+   }
+  },
+  {
+   "id": "m41",
+   "data": {
+    "attach": [],
+    "card": "fx:hv",
+    "done": false,
+    "note": "Controlla: colore e lunghezza del proiettile, lampo di bocca, fumo e fiamme a pennacchi (mai poligoni), e che si legga a blocchi. Se Gemini fa il fumo a poligoni o una linea sottile, rigenera.",
+    "ord": 41,
+    "phase": 9,
+    "phaseEnd": false,
+    "phaseName": "Effetti visivi delle armi · concept",
+    "prev": [],
+    "ready": true,
+    "subject": "the high-velocity cannon firing at almost instant speed: one very thin light-blue glowing capsule with no arc, a small bright blue-white muzzle flash, a short cloud of pale smoke, and a tight small impact flash with little debris",
+    "title": "Effetto alta velocità: la tavola concept in Gemini",
+    "tpl": "m-effetto"
+   }
+  },
+  {
+   "id": "m42",
+   "data": {
+    "attach": [],
+    "card": "fx:howitzer",
+    "done": false,
+    "note": "Controlla: colore e lunghezza del proiettile, lampo di bocca, fumo e fiamme a pennacchi (mai poligoni), e che si legga a blocchi. Se Gemini fa il fumo a poligoni o una linea sottile, rigenera.",
+    "ord": 42,
+    "phase": 9,
+    "phaseEnd": false,
+    "phaseName": "Effetti visivi delle armi · concept",
+    "prev": [],
+    "ready": true,
+    "subject": "the howitzer firing a heavy shell: a fat slow dark-olive capsule with a dim orange fuse glow, a huge muzzle flash and a tall round smoke plume from the muzzle brake, a long slow high arc; on impact a big black-orange fire plume, a dust crater and a shock ring on the ground",
+    "title": "Effetto obice: la tavola concept in Gemini",
+    "tpl": "m-effetto"
+   }
+  },
+  {
+   "id": "m43",
+   "data": {
+    "attach": [],
+    "card": "fx:mortar",
+    "done": false,
+    "note": "Controlla: colore e lunghezza del proiettile, lampo di bocca, fumo e fiamme a pennacchi (mai poligoni), e che si legga a blocchi. Se Gemini fa il fumo a poligoni o una linea sottile, rigenera.",
+    "ord": 43,
+    "phase": 9,
+    "phaseEnd": false,
+    "phaseName": "Effetti visivi delle armi · concept",
+    "prev": [],
+    "ready": true,
+    "subject": "the turret mortar firing a round up in a very high arc: a small olive-green glowing capsule rising steeply and dropping, a short grey puff from the tube mouth, and a big dusty impact with an orange flash inside a walled courtyard, with a dark smoke plume",
+    "title": "Effetto mortaio: la tavola concept in Gemini",
+    "tpl": "m-effetto"
+   }
+  },
+  {
+   "id": "m44",
+   "data": {
+    "attach": [],
+    "card": "fx:minelayer",
+    "done": false,
+    "note": "Controlla: colore e lunghezza del proiettile, lampo di bocca, fumo e fiamme a pennacchi (mai poligoni), e che si legga a blocchi. Se Gemini fa il fumo a poligoni o una linea sottile, rigenera.",
+    "ord": 44,
+    "phase": 9,
+    "phaseEnd": false,
+    "phaseName": "Effetti visivi delle armi · concept",
+    "prev": [],
+    "ready": true,
+    "subject": "the mine layer: first the canister of five mines flying out of the launcher as a small olive capsule in a tight arc and dropping onto a marked patch of ground; then one mine going off under a raider vehicle: a fat orange-black plume of dust and fire with small smoke plumes, and a few mines left on the ground as flat round markers",
+    "title": "Effetto lancia-mine: la tavola concept in Gemini",
+    "tpl": "m-effetto"
+   }
+  },
+  {
+   "id": "m45",
+   "data": {
+    "attach": [],
+    "card": "fx:mlrs",
+    "done": false,
+    "note": "Controlla: colore e lunghezza del proiettile, lampo di bocca, fumo e fiamme a pennacchi (mai poligoni), e che si legga a blocchi. Se Gemini fa il fumo a poligoni o una linea sottile, rigenera.",
+    "ord": 45,
+    "phase": 9,
+    "phaseEnd": false,
+    "phaseName": "Effetti visivi delle armi · concept",
+    "prev": [],
+    "ready": true,
+    "subject": "the multiple rocket launcher firing a salvo of twelve rockets: twelve pale glowing capsules with orange exhaust flames leaving the pod in a fan, each with a thin trail of white smoke plumes, one big back-blast cloud from the pod, and impacts in a loose grid with small orange flashes and black smoke plumes",
+    "title": "Effetto lanciarazzi multiplo: la tavola concept in Gemini",
+    "tpl": "m-effetto"
+   }
+  },
+  {
+   "id": "m46",
+   "data": {
+    "attach": [],
+    "card": "fx:atgm",
+    "done": false,
+    "note": "Controlla: colore e lunghezza del proiettile, lampo di bocca, fumo e fiamme a pennacchi (mai poligoni), e che si legga a blocchi. Il filo e' una linea di 2 pixel della tavola, non un poligono. Se Gemini fa il fumo a poligoni, rigenera.",
+    "ord": 46,
+    "phase": 9,
+    "phaseEnd": false,
+    "phaseName": "Effetti visivi delle armi · concept",
+    "prev": [],
+    "ready": true,
+    "subject": "the wire-guided anti-tank missile: a pale glowing capsule with a bright white-orange rocket flame at its tail, a thin pale wire line trailing from the launcher to the missile, a grey smoke trail, and a hard flash on the armour impact with a dark puff",
+    "title": "Effetto missile filoguidato, con il filo: la tavola concept in Gemini",
+    "tpl": "m-effetto"
+   }
+  },
+  {
+   "id": "m47",
+   "data": {
+    "attach": [],
+    "card": "fx:seeker",
+    "done": false,
+    "note": "Controlla: colore e lunghezza del proiettile, lampo di bocca, fumo e fiamme a pennacchi (mai poligoni), e che si legga a blocchi. Se Gemini fa il fumo a poligoni o una linea sottile, rigenera.",
+    "ord": 47,
+    "phase": 9,
+    "phaseEnd": false,
+    "phaseName": "Effetti visivi delle armi · concept",
+    "prev": [],
+    "ready": true,
+    "subject": "the seeking missile: a pale capsule with a red-amber seeker light at its nose and an orange tail flame, a curving trail around an obstacle, a lock reticle shown as a slowly closing dashed circle on the target before launch, and an impact with a sharp white-orange flash and a black smoke plume",
+    "title": "Effetto missile a ricerca: la tavola concept in Gemini",
+    "tpl": "m-effetto"
+   }
+  },
+  {
+   "id": "m48",
+   "data": {
+    "attach": [],
+    "card": "fx:railgun",
+    "done": false,
+    "note": "Controlla: colore e lunghezza del proiettile, lampo di bocca, fumo e fiamme a pennacchi (mai poligoni), e che si legga a blocchi. Se Gemini fa il fumo a poligoni o una linea sottile, rigenera.",
+    "ord": 48,
+    "phase": 9,
+    "phaseEnd": false,
+    "phaseName": "Effetti visivi delle armi · concept",
+    "prev": [],
+    "ready": true,
+    "subject": "the railgun fully charged: a bright light-blue beam fired in a straight line through everything, a glowing capsule-shaped core with a light-blue halo, sparks along the rails, a charge glow at the muzzle, and a blue-white impact at the target; the beam passes through an obstacle leaving a small blue flash on its far side",
+    "title": "Effetto railgun: la tavola concept in Gemini",
+    "tpl": "m-effetto"
+   }
+  },
+  {
+   "id": "m49",
+   "data": {
+    "attach": [],
+    "card": "fx:laser",
+    "done": false,
+    "note": "Controlla: colore e lunghezza del proiettile, lampo di bocca, fumo e fiamme a pennacchi (mai poligoni), e che si legga a blocchi. Se Gemini fa il fumo a poligoni o una linea sottile, rigenera.",
+    "ord": 49,
+    "phase": 9,
+    "phaseEnd": false,
+    "phaseName": "Effetti visivi delle armi · concept",
+    "prev": [],
+    "ready": true,
+    "subject": "the combat laser firing a continuous beam: a deep red straight beam, a glowing red spot where it hits, a small red-orange fire on the target, a faint dark-red heat haze plume at the lens, and the radiator plates glowing dull red when hot",
+    "title": "Effetto laser: la tavola concept in Gemini",
+    "tpl": "m-effetto"
+   }
+  },
+  {
+   "id": "m50",
+   "data": {
+    "attach": [],
+    "card": "fx:arc",
+    "done": false,
+    "note": "Controlla: colore e lunghezza del proiettile, lampo di bocca, fumo e fiamme a pennacchi (mai poligoni), e che si legga a blocchi. Se Gemini fa il fumo a poligoni o una linea sottile, rigenera.",
+    "ord": 50,
+    "phase": 9,
+    "phaseEnd": false,
+    "phaseName": "Effetti visivi delle armi · concept",
+    "prev": [],
+    "ready": true,
+    "subject": "the electric arc: a jagged pale blue-white bolt from the emitter's forked tips to the nearest enemy, then hopping to a second and third target as shorter jagged bolts, a burst of sparks at each hit, and a stunned vehicle wrapped in a crackle of pale blue sparks and small plumes while the infantry hit flash white",
+    "title": "Effetto arco elettrico: la tavola concept in Gemini",
+    "tpl": "m-effetto"
+   }
+  },
+  {
+   "id": "m51",
+   "data": {
+    "attach": [],
+    "card": "fx:flamer",
+    "done": false,
+    "note": "Controlla: colore e lunghezza del proiettile, lampo di bocca, fumo e fiamme a pennacchi (mai poligoni), e che si legga a blocchi. Se Gemini fa il fuoco a poligoni, rigenera.",
+    "ord": 51,
+    "phase": 9,
+    "phaseEnd": false,
+    "phaseName": "Effetti visivi delle armi · concept",
+    "prev": [],
+    "ready": true,
+    "subject": "the flamethrower: a continuous stream of orange-yellow fire leaving the nozzle as a tapered cone of flame plumes that grow and fade, a bright pilot flame at the nozzle, a dark smoke plume at the end of the stream, and napalm pools on the ground: a dark orange-red burning puddle with rising flame plumes that last a long time",
+    "title": "Effetto lanciafiamme: la tavola concept in Gemini",
+    "tpl": "m-effetto"
+   }
+  },
+  {
+   "id": "m52",
+   "data": {
+    "attach": [],
+    "card": "fx:gas",
+    "done": false,
+    "note": "Controlla: colore e lunghezza del proiettile, lampo di bocca, fumo e fiamme a pennacchi (mai poligoni), e che si legga a blocchi. Se Gemini fa il fumo a poligoni o una linea sottile, rigenera.",
+    "ord": 52,
+    "phase": 9,
+    "phaseEnd": true,
+    "phaseName": "Effetti visivi delle armi · concept",
+    "prev": [],
+    "ready": true,
+    "subject": "the gas cannon firing a round that bursts in the air into a smoke curtain: a pale yellow-green capsule, a short puff from the tube, then a wide rolling curtain of yellow-green gas plumes spreading over the ground as a dense spore cloud, with a grey smoke curtain beside it for the smoke round; the toxic cloud in pale yellow-green with dark-green plume edges",
+    "title": "Effetto cannone a gas: la tavola concept in Gemini",
+    "tpl": "m-effetto"
+   }
+  }
+ ]
+}
