@@ -149,4 +149,5 @@ Il passo I non è un passo a parte: ogni arma entra con i suoi livelli e il suo 
 - D, E, F: fatti (452d3122, 308b948d).
 - G: fatto (lanciarazzi 6/9/12, filoguidato, a ricerca).
 - H: fatto (railgun 150→900 con la carica, laser 150/s, arco elettrico, lanciafiamme 200/s e 10 s, cannone a gas).
-- I: in corso (2026-12-18).
+- I: fatto. Livelli provati in sandbox (25 mm, lanciagranate, lancia-mine, obice, salva, missile a ricerca, arco) e nei test; effetti nei blocchi F12: traccianti per arma, fulmine dell'arco, nubi di fumo e gas, lampo di bocca per calibro. Foto in production/qa/evidence/armi-d … armi-h.
+- Resta: la scelta del direttore sulle gittate (comprimere o allargare la visuale); i modelli delle armi nuove (sessione modelli-blender-mcp, tavole nello Studio, fasi 8 e 9).
