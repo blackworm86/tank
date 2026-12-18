@@ -87,6 +87,8 @@ pub struct WeaponDef {
     pub lv: Vec<(String, [f32; 4])>,
     /// Its own ways of firing (spin, heat, drum, open aim, twin barrels, tracer: production/piano-armi.md E).
     pub own: crate::systems::gunnery::GunOwn,
+    /// The Colpi it loads (`rounds`, round ids); empty: every round not kept for a weapon (production/piano-armi.md F).
+    pub rounds: Vec<String>,
 }
 
 impl WeaponDef {
@@ -273,6 +275,7 @@ impl Catalog {
                     tracer_r_k: n("tracer_r_k"),
                     rate_k: 0.0,
                 },
+                rounds: e.fields.get("rounds").and_then(|v| v.as_array()).map(|a| a.iter().filter_map(|v| v.as_str().map(str::to_string)).collect()).unwrap_or_default(),
             });
         }
         // The JS's order (js/content/base/arsenal.js registers them so): the cheap guns first.
@@ -616,6 +619,8 @@ impl Loadout {
         if let Some(w) = w {
             let g = self.lvl("gun");
             s.burst = w.at("burst", g).map_or(s.burst, |b| b as u32);
+            // the grenade launcher's range at levels 2 and 3 (range_m_lv)
+            s.range = w.at("range_m", g).unwrap_or(s.range);
             // its own ways of firing, the spin's gaps shortened as the reload is
             let rk = (1.0 - l("gun")).max(0.4);
             s.own = crate::systems::gunnery::GunOwn { rate_k: if rk < 1.0 { rk } else { 0.0 }, ..w.own };
@@ -795,6 +800,22 @@ pub fn scale_ammo(ammo: &mut [u32], max0: u32, max1: u32) {
     trim_ammo(ammo, max1);
 }
 
+/// The racks fitted to the Colpi the weapon loads (production/piano-armi.md F): the rounds of a kind it does not load
+/// go to the first kind it does, and a kind it does not load is not left loaded. `ids` are the racks' round ids;
+/// `only` the ids kept for the weapons that name them; `allowed` the weapon's own list (empty: all but `only`).
+pub fn fit_rounds(ammo: &mut [u32], loaded: &mut usize, ids: &[&str], only: &[&str], allowed: &[String]) {
+    let ok = |i: usize| ids.get(i).is_some_and(|id| if allowed.is_empty() { !only.contains(id) } else { allowed.iter().any(|a| a == id) });
+    let Some(first) = (0..ammo.len()).find(|&i| ok(i)) else { return };
+    for i in 0..ammo.len() {
+        if !ok(i) && ammo[i] > 0 {
+            ammo[first] += std::mem::take(&mut ammo[i]);
+        }
+    }
+    if !ok(*loaded) {
+        *loaded = first;
+    }
+}
+
 /// Scrap for `n` integrity points (`repairCost`).
 pub fn repair_cost(cat: &Catalog, n: f32) -> i32 {
     (n * cat.repair_cost).ceil() as i32
@@ -852,6 +873,7 @@ mod tests {
             range_lvl_m: 0.0,
             lv: Vec::new(),
             own: Default::default(),
+            rounds: Vec::new(),
         };
         let sys =|id: &str, active: bool, cost: i32| SystemDef { id: id.into(), name: id.into(), short: id.into(), desc: String::new(), active, cost, ..Default::default() };
         Catalog {
@@ -949,6 +971,36 @@ mod tests {
         assert_eq!(got, vec![3, 3, 5, 7]);
         assert_eq!(c.weapon("ac25").unwrap().at("burst", 9), Some(7.0), "past the top: the top");
         assert_eq!(c.weapon("c75").unwrap().at("burst", 2), None);
+    }
+
+    #[test]
+    fn the_grenade_launcher_loads_only_frag_and_inc_and_reaches_further_at_levels_2_and_3() {
+        // Arrange: racks of AP, HEAT, FRAG, INC, SMOKE (kept for the gas cannon), the AP loaded
+        let ids = ["ap", "heat", "frag", "inc", "smoke"];
+        let (mut ammo, mut loaded) = (vec![9, 9, 6, 6, 2], 0);
+        let allowed = vec!["frag".to_string(), "inc".to_string()];
+        // Act
+        fit_rounds(&mut ammo, &mut loaded, &ids, &["smoke"], &allowed);
+        // Assert: every round kept, in the kinds it loads, FRAG loaded
+        assert_eq!(ammo, vec![0, 0, 26, 6, 0]);
+        assert_eq!(loaded, 2);
+        // a gun that names none loads all but the gas cannon's
+        let (mut a2, mut l2) = (vec![9, 9, 6, 6, 2], 4);
+        fit_rounds(&mut a2, &mut l2, &ids, &["smoke"], &[]);
+        assert_eq!((a2, l2), (vec![11, 9, 6, 6, 0], 0));
+        // its range at each level (range_m_lv)
+        let mut c = cat();
+        let mut gl = c.weapons[0].clone();
+        gl.id = "gl".into();
+        gl.lv = vec![("range_m".into(), [50.6, 50.6, 53.7, 56.4])];
+        c.weapons.push(gl);
+        let mut l = Loadout::new("gl");
+        let mut got = vec![];
+        for _ in 0..4 {
+            got.push(l.stats(&base(), &c).live.range);
+            l.lv[std_index("gun").unwrap()] += 1;
+        }
+        assert_eq!(got, vec![50.6, 50.6, 53.7, 56.4]);
     }
 
     #[test]

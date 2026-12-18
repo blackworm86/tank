@@ -49,6 +49,10 @@ pub struct ShellDef {
     /// The share of its penetration it loses every 100 m (an AP round's; never under the gun's `ap_falloff_min`).
     #[serde(default)]
     pub pen_drop_k: f32,
+    /// Kept for the weapons that name it in their `rounds` (the gas cannon's smoke and gas: production/piano-armi.md
+    /// H); the others never load it.
+    #[serde(default)]
+    pub only: bool,
 }
 
 /// The usual fuze.
@@ -70,7 +74,7 @@ impl ShellDef {
     ///
     /// ```
     /// use rustline::content::shells::ShellDef;
-    /// let ap = ShellDef { id: "ap".into(), short: "AP".into(), name: "ap".into(), fill: 0.01, frag: 0.0, pierce: true, rack_share: 0.3, fire_k: 0.0, dtype: "ap".into(), damage_k: 1.0, pen_k: 1.0, inf_k: 0.5, pen_drop_k: 0.1, fuze: "impact".into() };
+    /// let ap = ShellDef { id: "ap".into(), short: "AP".into(), name: "ap".into(), fill: 0.01, frag: 0.0, pierce: true, rack_share: 0.3, fire_k: 0.0, dtype: "ap".into(), damage_k: 1.0, pen_k: 1.0, inf_k: 0.5, pen_drop_k: 0.1, fuze: "impact".into(), only: false };
     /// assert_eq!(ap.pen(90.0, 0.0, 0.4), 90.0);
     /// assert!((ap.pen(90.0, 200.0, 0.4) - 72.0).abs() < 1e-3, "-10 % a 100 m");
     /// assert!((ap.pen(90.0, 900.0, 0.4) - 36.0).abs() < 1e-3, "never under 40 %");
@@ -84,7 +88,7 @@ impl ShellDef {
     ///
     /// ```
     /// use rustline::content::shells::ShellDef;
-    /// let frag = ShellDef { id: "frag".into(), short: "FR".into(), name: "frag".into(), fill: 0.15, frag: 1.0, pierce: false, rack_share: 0.2, fire_k: 0.0, dtype: "frag".into(), damage_k: 1.0, pen_k: 0.25, inf_k: 1.5, pen_drop_k: 0.0, fuze: "impact".into() };
+    /// let frag = ShellDef { id: "frag".into(), short: "FR".into(), name: "frag".into(), fill: 0.15, frag: 1.0, pierce: false, rack_share: 0.2, fire_k: 0.0, dtype: "frag".into(), damage_k: 1.0, pen_k: 0.25, inf_k: 1.5, pen_drop_k: 0.0, fuze: "impact".into(), only: false };
     /// assert!((frag.kg(105.0, 15.0) - 2.6).abs() < 0.01, "the 105's FRAG: 2.6 kg");
     /// ```
     pub fn kg(&self, calibre_mm: f32, shell_k: f32) -> f32 {
@@ -96,7 +100,7 @@ impl ShellDef {
 ///
 /// ```
 /// use rustline::content::shells::{rack, ShellDef};
-/// let k = |s: f32| ShellDef { id: "x".into(), short: "X".into(), name: "x".into(), fill: 0.15, frag: 0.0, pierce: false, rack_share: s, fire_k: 0.0, dtype: "he".into(), damage_k: 1.0, pen_k: 1.0, inf_k: 1.0, pen_drop_k: 0.0, fuze: "impact".into() };
+/// let k = |s: f32| ShellDef { id: "x".into(), short: "X".into(), name: "x".into(), fill: 0.15, frag: 0.0, pierce: false, rack_share: s, fire_k: 0.0, dtype: "he".into(), damage_k: 1.0, pen_k: 1.0, inf_k: 1.0, pen_drop_k: 0.0, fuze: "impact".into(), only: false };
 /// assert_eq!(rack(&[k(0.6), k(0.4)], 30), vec![18, 12]);
 /// assert_eq!(rack(&[k(0.6), k(0.4)], 31), vec![19, 12]);
 /// ```

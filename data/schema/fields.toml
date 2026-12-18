@@ -10145,3 +10145,55 @@ type = "float"
 min = 0
 max = 3
 desc = "its tracer's thickness, times the shell's"
+
+["weapon.range_m_lv"]
+type = "list"
+desc = "its range, metres, at each level 0-3 of the Arma principale (the sheet's levels)"
+
+["weapon.rounds"]
+type = "list"
+desc = "the Colpi it loads (round ids); none: every round not kept for a weapon (round.only)"
+
+["weapon.field_r_m_lv"]
+type = "list"
+desc = "the mine layer's field radius, metres, at each level 0-3"
+
+["rules.tank_weapons.mortar_loft"]
+type = "float"
+min = 0
+max = 3
+desc = "the mortar's arc's top, a share of the distance"
+
+["rules.tank_weapons.mortar_apex_min"]
+type = "float"
+min = 0
+max = 100
+desc = "and at least this many metres up"
+
+["rules.tank_weapons.mortar_g"]
+type = "float"
+min = 1
+max = 100
+desc = "the mortar's round's gravity, m/s2"
+
+["rules.tank_weapons.mines_n"]
+type = "int"
+min = 1
+max = 20
+desc = "mines a Colpo of the mine layer lays"
+
+["rules.tank_weapons.mines_hspeed"]
+type = "float"
+min = 1
+max = 200
+desc = "the mine layer's canister's speed over the ground, m/s"
+
+["rules.tank_weapons.mines_g"]
+type = "float"
+min = 1
+max = 100
+desc = "its gravity, m/s2"
+
+["round.only"]
+type = "bool"
+desc = "kept for the weapons that name it in their rounds (the gas cannon's smoke and gas)"

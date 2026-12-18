@@ -2144,7 +2144,7 @@ pub fn cursor_name(enemy: bool, hot: bool, add: bool, aim: Option<&crate::system
 ///
 /// ```
 /// use rustline::{content::shells::ShellDef, presentation::hud::round_tag};
-/// let d = |id: &str, short: &str| ShellDef { id: id.into(), short: short.into(), name: id.into(), fill: 0.1, frag: 0.0, pierce: false, rack_share: 0.2, fire_k: 0.0, dtype: id.into(), damage_k: 1.0, pen_k: 1.0, inf_k: 1.0, pen_drop_k: 0.0, fuze: "impact".into() };
+/// let d = |id: &str, short: &str| ShellDef { id: id.into(), short: short.into(), name: id.into(), fill: 0.1, frag: 0.0, pierce: false, rack_share: 0.2, fire_k: 0.0, dtype: id.into(), damage_k: 1.0, pen_k: 1.0, inf_k: 1.0, pen_drop_k: 0.0, fuze: "impact".into(), only: false };
 /// let shells = [d("he", "HE"), d("ap", "AP"), d("heat", "HEAT"), d("frag", "FRAG")];
 /// assert_eq!((round_tag(&shells, 0).as_str(), round_tag(&shells, 2).as_str(), round_tag(&shells, 3).as_str()), ("HE", "HT", "FR"));
 /// ```

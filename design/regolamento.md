@@ -407,7 +407,7 @@ Il carro monta un'arma principale, scelta in officina.
 | Arma | Tipo | Prezzo (rottami) | Danno | Ricarica (s) | Gittata (min–max, m) | Penetrazione (mm) | Colpi | Calibro (mm) | Dispersione | Peso |
 |---|---|---|---|---|---|---|---|---|---|---|
 | Cannoncino 25 mm (ac25) | autocannone, raffica di 3 (5 al livello 2, 7 al 3) per un Colpo | 0 (serie APC) | 40 a proiettile | 1,0 | 55 | 35 | 60 | 25 | 0,25 | 0 |
-| Lanciagranate | tiro curvo | 180 | 183,3 | 1,1 | 40 (8) | 20 | 36 | 40 | 1,3 | 0,2 |
+| Lanciagranate (gl) | tiro curvo, 4 granate a Colpo, solo FRAG e IN | 180 | 90 a granata | 2,5 | 50,6 (8); 53,7 al livello 2, 56,4 al 3 | 10 | 40 | 40 | 1,3 | 0,2 |
 | **Cannone 75 mm (c75)** | cannone | 280 | 180 | 3,0 (1,5 se il colpo precedente ha colpito) | 55 (5) | **90** | 30 | 75 | 1,0 | 0,7 |
 | Lanciarazzi | razzo HEAT | 380 | 433,3 | 2,6 | 55 | **180** | 14 | 90 | 0,8 | 0,4 |
 | Cannone 105 mm (c105) | cannone; l'AP trapassa il primo uomo, o il mezzo di cui perfora la piastra, e prosegue al 50% | 460 | 300 | 5,0 | 55 | 120 | 20 | 105 | 1,15 | 1,0 |
@@ -419,12 +419,14 @@ Il carro monta un'arma principale, scelta in officina.
 | Lanciafiamme | getto continuo fino al mirino, cono 12° ma al più 3 m per lato, 7 s di carburante (vuoto, riparte a un quarto); dove cade il napalm si spande a 1,5 m e le chiazze colpite di nuovo bruciano 2 s in più (fino a 20 s) e più forti (fino a ×4) | 200 | 250 al secondo | continuo | 30, +5 a livello dell'arma (45 al livello 3) | — | illimitati | — | — | 0,3 |
 | Railgun | carica fino a 1,5 s (×2,3 in movimento); tenuta max 2,5 s; perfora 7 m di solido, 2 m per veicolo | 650 | 900 su ogni unità in linea | 4,5 | 68 | 320 | illimitati | — | 0,3 | 1,2 |
 | Laser | raggio continuo, 87/s, cresce fino a ×3 sullo stesso bersaglio; surriscalda in 4 s | 520 | 86,7/s | 0 | 45 | 45 | illimitati | — | 0 | 0,6 |
-| Obice | tiro indiretto, volo 2,6 s, errore 4 m, scafo fermo 1,5 s | 500 | 566,7 | 5,5 | 70 (22) | — | illimitati | — | 0 | 1,4 |
+| Obice | tiro indiretto, volo 4 s, errore 4 m, da fermo, su punti visti (al livello 3 anche non visti), scafo fermo 1,5 s | 500 | 500 | 10 | 67 (22) | 60 | 12 | — | 0 | 1,4 |
+| Mortaio da torretta (mortar) | parabola altissima, anche in movimento, su punti visti | 300 | 250 | 4 | 58,5 (30) | 30 | 24 | — | 1,2 | 0,5 |
+| Lancia-mine (minelayer) | un Colpo semina 5 mine nostre in un campo di 6 m (9 al livello 2, 12 al 3); le fa saltare solo il nemico | 340 | 300 a mina | 12 | 48,8 (8) | 80 da sotto | 10 | — | 0 | 0,6 |
 | Lanciarazzi multiplo | salva fino a 12 razzi, ricarica 12 s da fermo | 420 | 183,3 a razzo | 0,16 | 65 (10) | — | 12 per baccello | — | 0 | 0,8 |
 
 - Il **cannone 25 mm** è la dotazione dell'APC: non si compra, si cambia gratis una volta acquistata.
 - Le armi si comprano in officina una volta sola; poi si cambiano senza costo [IN GIOCO].
-- Le armi senza colpi contati (lanciafiamme, railgun, laser, obice, lanciarazzi multiplo) non usano colpi.
+- Le armi senza colpi contati (lanciafiamme, railgun, laser, lanciarazzi multiplo) non usano colpi. Obice, mortaio e lancia-mine consumano i Colpi della rastrelliera.
 
 **Livelli delle armi pesanti** (railgun, laser, obice, lanciarazzi multiplo) sono previsti nei dati ma non è chiaro come si ottengano: il sistema standard «cannone» non li copre [PARZIALE].
 

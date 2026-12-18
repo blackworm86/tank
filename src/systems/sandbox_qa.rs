@@ -180,6 +180,7 @@ fn script(scenario: &str, levels: &[i32]) -> Vec<Step> {
         "colpi" => rounds(),
         "armi-d" => guns_d(),
         "armi-e" => guns_e(),
+        "armi-f" => guns_f(),
         "demolizione" => demolition(levels),
         "edifici" => buildings(n_bld),
         _ => first(n_bld),
@@ -372,6 +373,49 @@ fn guns_e() -> Vec<Step> {
     s.push(Fire("carro rottame", "heat", At::Veh("r_tank")));
     s.push(Wait(5.5));
     s.push(Fire("carro rottame", "ap", At::Veh("r_tank")));
+    s.push(Wait(1.0));
+    s
+}
+
+/// `armi-f` (production/piano-armi.md F): the grenade launcher's four grenades a Colpo on a band, the mortar's high
+/// arc, the mine layer's field at level 0 and at level 3, the howitzer at level 3 on a point nobody sees; then the
+/// twin barrel and the high-velocity gun held longer than in `armi-e`, and the 105's AP through a truck.
+fn guns_f() -> Vec<Step> {
+    use Step::*;
+    let mut s = vec![Wait(7.0), Key(KeyCode::F4), Key(KeyCode::F12), View(40.0), Note("passo F: lanciagranate, mortaio, lancia-mine, obice".into())];
+    s.push(Mount("gl"));
+    s.push(Wait(1.5));
+    s.push(Hold(3.0, At::LineToRaider(1.0), Some("f-lanciagranate.png")));
+    s.push(Mount("mortar"));
+    s.push(Wait(1.5));
+    s.push(Hold(4.0, At::Ground(45.0, 0.0), Some("f-mortaio-in-volo.png")));
+    s.push(Wait(3.0));
+    s.push(Shot("f-mortaio-arrivo.png".into()));
+    s.push(Mount("minelayer"));
+    s.push(Wait(1.5));
+    s.push(Hold(1.5, At::Ground(28.0, -6.0), None));
+    s.push(Wait(3.0));
+    s.push(GunLevel(3));
+    s.push(Wait(12.0));
+    s.push(Hold(1.5, At::Ground(34.0, 8.0), None));
+    s.push(Wait(3.0));
+    s.push(Shot("f-campi-minati-livello0-e-3.png".into()));
+    s.push(Mount("howitzer"));
+    s.push(Wait(1.5));
+    s.push(Hold(3.0, At::Ground(62.0, -12.0), Some("f-obice-livello3.png")));
+    s.push(Wait(4.0));
+    s.push(Shot("f-obice-arrivo.png".into()));
+    s.push(GunLevel(0));
+    s.push(Mount("twin"));
+    s.push(Wait(1.5));
+    s.push(Hold(3.0, At::Ground(30.0, 6.0), Some("e-doppia-canna.png")));
+    s.push(Mount("hv"));
+    s.push(Wait(1.5));
+    s.push(Hold(3.0, At::Ground(45.0, -6.0), Some("e-alta-velocita.png")));
+    s.push(Mount("c105"));
+    s.push(FaceVeh("truck"));
+    s.push(Wait(6.0));
+    s.push(Fire("camion", "ap", At::Veh("truck")));
     s.push(Wait(1.0));
     s
 }

@@ -119,7 +119,7 @@ Il direttore, 2026-12-18: «Ricordati di implementare TUTTE le armi del document
 | E | Alta velocità (`hv`) | 220, pen 140, 750 m/s, nessuna caduta, raggio 1 | — | — | — |
 | F | Lanciagranate (`gl`) | 4 granate a Colpo, 90 l'una, raggio 4, ricarica 2,5 s; tiro curvo | gittata 50,6 m | +5 m | +10 m |
 | F | Obice (`howitzer`) | 500, raggio 8, ricarica 10 s, 12 Colpi, volo 4 s, da fermo, colpisce la corazza superiore; solo su punti visti | effetti di oggi al lv 1 e 2 | = | senza linea di vista: qualunque punto |
-| F | Mortaio da torretta (`mortar`) | parabola altissima, 250, raggio 5, ricarica 4 s, gittata minima 30 m → 14 m in gioco, 24 Colpi; colpisce dall'alto | — | — | — |
+| F | Mortaio da torretta (`mortar`) | parabola altissima, 250, raggio 5, ricarica 4 s, gittata minima 30 m (sotto i 40 m resta uguale), 24 Colpi; colpisce dall'alto, anche in movimento, su un punto visto | — | — | — |
 | F | Lancia-mine (`minelayer`) | un Colpo semina 5 mine (300, pen 80, dal basso) in un campo visibile sulla mappa; le mine nostre le fa saltare il nemico; ricarica 12 s, 10 Colpi | raggio 6 m | 9 m | 12 m |
 | G | Lanciarazzi multiplo (`mlrs`) | Maiusc + click segna punti fermi; al rilascio partono insieme; 200, raggio 4, ricarica della salva 25 s; niente più razzi guidati | 6 razzi | 9 | 12 |
 | G | Missile filoguidato (`atgm`) | dopo il lancio segue il cursore; perfora qualunque corazza; 600, ricarica 12 s, 6 a tappa | — | — | — |

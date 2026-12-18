@@ -481,12 +481,18 @@ pub fn apply_loadout(
         (b.coax_bear, b.coax_cool_k) = (st.mg_heat, st.mg_cool);
         b.radio_level = lo.lvl("radio");
     }
+    // the Colpi the weapon loads (production/piano-armi.md F: the grenade launcher's FRAG and INC)
+    let ids: Vec<&str> = cfg.shell.iter().map(|d| d.id.as_str()).collect();
+    let only: Vec<&str> = cfg.shell.iter().filter(|d| d.only).map(|d| d.id.as_str()).collect();
+    let allowed = cat.weapon(&lo.weapon).map(|w| w.rounds.clone()).unwrap_or_default();
     for mut g in &mut guns {
         if lo.weapon != old_weapon {
             loadout::scale_ammo(&mut g.ammo, old_ammo, st.live.ammo);
         } else {
             loadout::trim_ammo(&mut g.ammo, st.live.ammo);
         }
+        let g = &mut *g;
+        loadout::fit_rounds(&mut g.ammo, &mut g.loaded, &ids, &only, &allowed);
     }
     link.applied = Some((st.live, lo.clone()));
 }

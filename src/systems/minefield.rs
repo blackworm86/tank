@@ -62,6 +62,13 @@ pub struct Mine {
     pub seen: bool,
     /// Gone off or made safe.
     pub dead: bool,
+    /// Laid by our mine layer (production/piano-armi.md F): the enemy sets it off, on foot or on wheels, never we;
+    /// its harm and its penetration from below, mm.
+    pub ours: bool,
+    /// See `ours`.
+    pub dmg: f32,
+    /// See `ours`.
+    pub pen: f32,
     clear_t: f32,
     go_t: f32,
 }
@@ -69,7 +76,12 @@ pub struct Mine {
 impl Mine {
     /// A mine already seen and marked at `at`, for the staged scenes of the proof runs (src/presentation/vetrina.rs).
     pub fn seen_at(at: Vec2, anti_tank: bool) -> Self {
-        Self { at, anti_tank, seen: true, dead: false, clear_t: 0.0, go_t: -9.0 }
+        Self { at, anti_tank, seen: true, dead: false, ours: false, dmg: 0.0, pen: 0.0, clear_t: 0.0, go_t: -9.0 }
+    }
+
+    /// One of ours at `at`, laid by the mine layer: `dmg` harm, `pen` mm from below.
+    pub fn ours(at: Vec2, dmg: f32, pen: f32) -> Self {
+        Self { at, anti_tank: false, seen: true, dead: false, ours: true, dmg, pen, clear_t: 0.0, go_t: -9.0 }
     }
 }
 
@@ -88,9 +100,18 @@ pub fn trips(cfg: &MineCfg, anti_tank: bool, hull: bool, d: f32) -> bool {
     if hull { d < cfg.hull_trigger_m } else { !anti_tank && d < cfg.man_trigger_m }
 }
 
+/// What sets off one of our mines at `at`: a Horde vehicle `hull_trigger_m` near (`Some(Some(id))`), else a raider
+/// `man_trigger_m` near (`Some(None)`); our tank and our men never do.
+pub fn foe_trip(cfg: &MineCfg, at: Vec2, raiders: &[Vec2], foes: &[(u32, Vec2)]) -> Option<Option<u32>> {
+    if let Some(&(id, _)) = foes.iter().find(|(_, p)| p.distance(at) < cfg.hull_trigger_m) {
+        return Some(Some(id));
+    }
+    raiders.iter().any(|p| p.distance(at) < cfg.man_trigger_m).then_some(None)
+}
+
 /// The mines read from the map's minefields.
 pub fn from_land(land: &MapLand) -> Vec<Mine> {
-    land.minefields.iter().flat_map(|f| f.mines.iter()).map(|m| Mine { at: m.at, anti_tank: m.anti_tank, seen: false, dead: false, clear_t: 0.0, go_t: -9.0 }).collect()
+    land.minefields.iter().flat_map(|f| f.mines.iter()).map(|m| Mine { at: m.at, anti_tank: m.anti_tank, seen: false, dead: false, ours: false, dmg: 0.0, pen: 0.0, clear_t: 0.0, go_t: -9.0 }).collect()
 }
 
 /// Five times a second: the mines seen, walked to, made safe or set off.
@@ -105,11 +126,14 @@ pub fn mines_step(
     (mut fx, mut debris): (Option<ResMut<Fx>>, Option<ResMut<Debris>>),
     tanks: Query<&Tank>,
 ) {
-    let (Some(land), Some(mut map), Some(mut b), Some(mut inf)) = (land, map, battle, inf) else { return };
-    let key = (map.seed, land.land.n);
-    if state.from != Some(key) {
-        state.mines = from_land(&land);
-        state.from = Some(key);
+    let (Some(mut map), Some(mut b), Some(mut inf)) = (map, battle, inf) else { return };
+    // a new map's fields (the mines we laid on the last one go with it)
+    if let Some(land) = land.as_deref() {
+        let key = (map.seed, land.land.n);
+        if state.from != Some(key) {
+            state.mines = from_land(land);
+            state.from = Some(key);
+        }
     }
     if state.mines.iter().all(|m| m.dead) {
         return;
@@ -136,9 +160,18 @@ pub fn mines_step(
     let now = b.t;
     let mut walks: Vec<((usize, usize), Vec2)> = Vec::new();
     let mut blows: Vec<(usize, bool)> = Vec::new();
+    let mut ours_blow: Vec<(usize, Option<u32>)> = Vec::new();
     let mut lines: Vec<String> = Vec::new();
+    let foes: Vec<(u32, Vec2)> = hulls.as_deref().map(|h| h.marks.iter().filter(|m| m.id < super::hittable::PROP_BASE).map(|m| (m.id, m.pos)).collect()).unwrap_or_default();
     for (mi, mn) in state.mines.iter_mut().enumerate() {
         if mn.dead {
+            continue;
+        }
+        if mn.ours {
+            if let Some(on) = foe_trip(mc, mn.at, &raiders, &foes) {
+                mn.dead = true;
+                ours_blow.push((mi, on));
+            }
             continue;
         }
         if let Some(tp) = tank
@@ -210,6 +243,26 @@ pub fn mines_step(
         }
         lines.push(if by_tank { "Mina! Il carro è saltato su una mina!".into() } else { "Mina antiuomo! Uomo a terra!".into() });
     }
+    // ours: from below on the vehicle over it (its belly), and the blast on the men round it
+    for (mi, on) in ours_blow {
+        let mn = &state.mines[mi];
+        let at = Vec3::new(mn.at.x, ground_y(&map, mn.at) + 0.3, mn.at.y);
+        let mut gone = Vec::new();
+        gunnery::blast_crater(&mut map, &cfg.damage, at, crate::world::damage::kg_for_ground_r(&cfg.damage, mc.ap_crater_m), &mut gone);
+        if let Some(d) = debris.as_deref_mut() {
+            d.spawn(&cfg.debris, &gone, at, map.voxel_m);
+        }
+        if let (Some(h), Some(id)) = (hulls.as_deref_mut(), on) {
+            let own = super::hittable::OwnHit { damage: mn.dmg, pen: mn.pen, dtype: super::armour::DType::He };
+            h.bursts.push(Burst { at, on: Some(id), vel: Vec3::Y * 40.0, range: 0.0, pierce: false, dmg: None, blast: None, horde: false, shot: None, shock: None, own: Some(own) });
+        }
+        map.world.commit(cfg.world.skip_boxes_per_commit);
+        if let Some(f) = fx.as_deref_mut() {
+            f.blast(&cfg.fx, at, mc.ap_r_m);
+        }
+        b.blast(&cfg.ai, &mut inf, at, mc.ap_r_m, mn.dmg, tank.unwrap_or(mn.at));
+        lines.push(if on.is_some() { "Una nostra mina: mezzo nemico colpito da sotto!".into() } else { "Una nostra mina è saltata sotto il nemico.".into() });
+    }
     for l in lines {
         println!("rustline mine: {l}");
         b.say("Radio", &l);
@@ -221,8 +274,15 @@ pub fn draw_mines(state: Res<Mines>, map: Option<Res<VoxelMap>>, mut gizmos: Giz
     let Some(map) = map else { return };
     let flat = Quat::from_rotation_x(std::f32::consts::FRAC_PI_2);
     let red = Color::srgb(1.0, 0.35, 0.25);
+    // ours amber, a dot in a ring (production/piano-armi.md F: «visibile su mappa»)
+    let amber = Color::srgb(1.0, 0.78, 0.2);
     for mn in state.mines.iter().filter(|m| m.seen && !m.dead) {
         let g = Vec3::new(mn.at.x, ground_y(&map, mn.at) + 0.3, mn.at.y);
+        if mn.ours {
+            gizmos.circle(Isometry3d::new(g, flat), 1.0, amber);
+            gizmos.circle(Isometry3d::new(g, flat), 0.3, amber);
+            continue;
+        }
         gizmos.line(g + Vec3::new(-0.8, 0.0, -0.8), g + Vec3::new(0.8, 0.0, 0.8), red);
         gizmos.line(g + Vec3::new(-0.8, 0.0, 0.8), g + Vec3::new(0.8, 0.0, -0.8), red);
         gizmos.circle(Isometry3d::new(g, flat), 1.4, red);
@@ -243,6 +303,19 @@ impl Plugin for MinefieldPlugin {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn one_of_our_mines_goes_off_under_the_enemy_and_never_under_us() {
+        // Arrange: the triggers of a hull and of a man
+        let c = MineCfg { hull_trigger_m: 2.0, man_trigger_m: 0.8, at_dmg: 0.0, at_r_m: 0.0, at_crater_m: 0.0, ap_dmg: 0.0, ap_r_m: 0.0, ap_crater_m: 0.0, spot_m: 0.0, go_m: 0.0, clear_s: 0.0 };
+        let at = Vec2::new(10.0, 10.0);
+        // Act / Assert: a raider vehicle 1.5 m off sets it off on itself; a raider 0.5 m off on foot; nothing farther
+        assert_eq!(foe_trip(&c, at, &[], &[(7, Vec2::new(11.5, 10.0))]), Some(Some(7)));
+        assert_eq!(foe_trip(&c, at, &[Vec2::new(10.5, 10.0)], &[]), Some(None));
+        assert_eq!(foe_trip(&c, at, &[Vec2::new(12.0, 10.0)], &[(7, Vec2::new(14.0, 10.0))]), None);
+        let m = Mine::ours(at, 300.0, 80.0);
+        assert!(m.ours && m.seen && !m.anti_tank && m.dmg == 300.0 && m.pen == 80.0);
+    }
 
     fn cfg() -> MineCfg {
         MineCfg { hull_trigger_m: 2.35, man_trigger_m: 0.9, at_dmg: 467.0, at_r_m: 2.4, at_crater_m: 1.8, ap_dmg: 140.0, ap_r_m: 1.6, ap_crater_m: 1.0, spot_m: 10.0, go_m: 25.0, clear_s: 3.0 }

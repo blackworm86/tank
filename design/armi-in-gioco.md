@@ -36,7 +36,7 @@ cannone 75 mm.
 | Arma | Prezzo | Danno (0 → 3) | Ricarica s (0 → 3) | Gittata m | Penetrazione mm | Colpi | Dispersione / in movimento | Peso | Effetti propri dei livelli |
 |---|---|---|---|---|---|---|---|---|---|
 | **Cannoncino 25 mm** (ac25) | 0 (dotazione APC) | 40 → 45,8 a proiettile | 1,0 → 0,82 | 55 | 35 | 60 (un Colpo a raffica) | 0,25 / ×0,6 | 0 | raffica di 3 ai livelli 0-1, di 5 al 2, di 7 al 3 |
-| **Lanciagranate** (gl) | 180 | 183,3 → 209,7 | 1,10 → 0,90 | 40 (8) | 20 | 36 | 1,3 / ×1,0 | 0,2 | — |
+| **Lanciagranate** (gl) | 180 | 90 → 103 a granata | 2,5 → 2,05 | **50,6 / 50,6 / 53,7 / 56,4** (8) | 10 | 40 (4 granate a Colpo; solo FRAG e IN) | 1,3 / ×1,0 | 0,2 | gittata ai livelli 2 e 3 |
 | **Cannone 75 mm** (c75) | 280 | 180 → 205,9 | 3,0 → 2,46 | 55 (5) | 90 | 30 | 1,0 / ×0,85 | 0,7 | — |
 | **Lanciarazzi** (rl) | 380 | 433,3 → 495,7 | 2,60 → 2,13 | 55 | 180 | 14 | 0,8 / ×1,1 | 0,4 | — |
 | **Cannone 105 mm** (c105) | 460 | 300 → 343,2 | 5,0 → 4,10 | 55 | 120 | 20 | 1,15 / ×1,6 | 1,0 | — |
@@ -48,7 +48,9 @@ cannone 75 mm.
 | **Lanciafiamme** (flamer) | 200 | 250 → 286 al secondo | continuo | **30 / 35 / 40 / 45** | — | illimitati (7 s di carburante) | — | 0,3 | +5 m di gittata a ogni livello |
 | **Railgun** | 650 | 900 → 1029,6 | 4,50 → 3,69 | 68 | 320 | illimitati | 0,3 / ×1,0 | 1,2 | L1: carica in 1,125 s invece di 1,5 · L2: buca 9,8 m di solido invece di 7 · L3: la carica non rallenta in movimento |
 | **Laser** | 520 | 86,7 → 99,2 al secondo (fino a ×3 sullo stesso bersaglio) | continuo | 45 | 45 (× la crescita) | illimitati | — | 0,6 | L1: si surriscalda in 5,6 s invece di 4 · L2: cresce ×1,6 più in fretta e passa il fumo al 48% invece del 30% · L3: due raggi a 0,7 m, ciascuno al 60% (in tutto 120%) |
-| **Obice** (howitzer) | 500 | 566,7 → 648,3 | 5,50 → 3,61 | 70 (22) | — | illimitati | errore 4 m | 1,4 | L1: ricarica ×0,8 · L2: gittata minima 13,2 m invece di 22 · L3: errore 2 m invece di 4 e la traiettoria disegnata |
+| **Obice** (howitzer) | 500 | 500 → 572 | 10 → 6,56 (con il caricatore del livello 1) | 67 (22) | 60 | 12 Colpi della rastrelliera | errore 4 m | 1,4 | L1: ricarica ×0,8 · L2: gittata minima 13,2 m invece di 22 · L3: spara anche dove nessuno vede |
+| **Mortaio da torretta** (mortar) | 300 | 250 → 286 | 4,0 → 3,28 | 58,5 (30) | 30 | 24 Colpi della rastrelliera | come la dispersione del carro | 0,5 | — |
+| **Lancia-mine** (minelayer) | 340 | 300 → 343 a mina | 12 → 9,84 | 48,8 (8) | 80 (da sotto) | 10 Colpi, 5 mine a Colpo | come la dispersione del carro | 0,6 | campo di 6 m ai livelli 0-1, 9 m al 2, 12 m al 3 |
 | **Lanciarazzi multiplo** (mlrs) | 420 | 183,3 → 209,7 a razzo | un razzo ogni 0,16 s | 65 (10) | — | 12 a baccello | errore 2,5 m a razzo | 0,8 | L1: ricarica del baccello 7,8 s invece di 12 · L2: +6 razzi (18) · L3: i razzi segnati su un mezzo lo inseguono |
 
 ### Come funziona ciascuna
@@ -57,8 +59,10 @@ cannone 75 mm.
   proiettili ai livelli 0 e 1 dell'Arma principale, 5 al livello 2, 7 al 3. La raffica segue il cursore, quindi i
   colpi cadono in punti diversi se lo muovi. Il proiettile vola a 225 m/s. È preciso anche in movimento ma perfora
   poco: serve contro fanteria e mezzi leggeri. È la dotazione dell'APC.
-- **Lanciagranate.** Tira a parabola, con la granata lenta (×0,45) e pesante (gravità ×3): passa sopra muri e ripari.
-  Ha una gittata minima di 8 m e perfora pochissimo.
+- **Lanciagranate.** Un Colpo sono 4 granate a 0,2 s, che seguono il cursore. Tira a parabola alta con una granata
+  lenta (30 m/s, gravità ×3): passa sopra muri e ripari. Carica solo FRAG e incendiari: gli altri Colpi della
+  rastrelliera diventano FRAG quando lo monti. Ha una gittata minima di 8 m e perfora pochissimo; ai livelli 2 e 3
+  la gittata cresce (il foglio: +20 m a livello, compressi nella visuale).
 - **Cannone 75 mm.** È il cannone di serie del carro leggero. Se il colpo precedente ha colpito un uomo o un mezzo,
   l'equipaggio ricarica in 1,5 s invece di 3.
 - **Cannone 105 mm.** Ha il colpo più pesante e il raggio d'esplosione più largo (3,5 m); vola a 187 m/s. Il colpo AP
@@ -103,9 +107,20 @@ cannone 75 mm.
   - Il fumo e il fuoco lo attenuano al 30%.
   - Si surriscalda in 4 s di uso continuo e si sblocca quando è sceso al 35%.
 - **Obice.**
-  - Tiro indiretto: il proiettile vola 2,6 s e cade entro 4 m dal punto scelto, a qualunque distanza.
+  - Tiro indiretto: il proiettile vola 4 s e cade entro 4 m dal punto scelto, dall'alto (la corazza del tetto).
+  - Spara solo da fermo e solo su un punto che il carro o una squadra in contatto radio vede; al livello 3 anche
+    dove nessuno vede.
+  - Consuma i Colpi della rastrelliera (12); il tipo caricato ne cambia il danno.
   - Dopo ogni colpo lo scafo resta piantato 1,5 s.
   - Ha una gittata minima di 22 m; sui muri vale 1,8 volte.
+- **Mortaio da torretta.** Parabola altissima: la cima è a 0,9 volte la distanza, almeno 20 m, e il colpo scende quasi
+  dritto dentro cortili, trincee e piazze chiuse. Spara anche in movimento ma solo su un punto visto, mai sotto i 30 m.
+  Consuma i Colpi della rastrelliera (24).
+- **Lancia-mine.** Lancia un contenitore (25 m/s) che dove cade semina 5 mine nostre: una al centro e quattro in
+  cerchio, in un campo di 6 m di raggio (9 m al livello 2, 12 m al livello 3). Le mine sono segnate sul terreno da un
+  cerchio ambra. Le fa saltare un mezzo dell'Orda a 2 m o un predone a 0,8 m, mai il nostro carro o i nostri uomini:
+  300 danni da sotto (penetrazione 80 mm, contro la pancia del mezzo) e l'esplosione sugli uomini vicini. Consuma i
+  Colpi della rastrelliera (10).
 - **Lanciarazzi multiplo.**
   - Con Maiusc si segnano i punti, poi parte una salva: un razzo per segno, uno ogni 0,16 s, su un arco alto.
   - Il baccello si ricarica solo da fermo, in 12 s.

@@ -840,6 +840,9 @@ pub fn shells(c: &Content, ids: &[String]) -> Result<Vec<Value>, Vec<String>> {
         if let Some(d) = r.text("damage_type") {
             t.insert("dtype".into(), Value::String(d.to_owned()));
         }
+        if let Some(o) = r.fields.get("only").and_then(Value::as_bool) {
+            t.insert("only".into(), Value::Boolean(o));
+        }
         if let Some(f) = r.text("fuze") {
             t.insert("fuze".into(), Value::String(f.to_owned()));
         }
