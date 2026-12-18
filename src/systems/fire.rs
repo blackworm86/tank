@@ -85,6 +85,8 @@ pub struct Fire {
     pub hops: u8,
     /// When it was lit.
     pub t0: f32,
+    /// A patch of ground soaked in the flamethrower's fuel: how much bigger it burns than a plain fire (0: plain).
+    pub fuel: f32,
     tick: f32,
 }
 
@@ -152,7 +154,29 @@ impl Fires {
         let life = if hops > 0 { 0.7 + self.roll() * 0.6 } else { 1.0 };
         let tick = self.roll() * cfg.tick_s * 0.6;
         self.keys.insert(k);
-        self.list.push(Fire { at, voxel: None, until: self.t + cfg.ground_s * life, hops, t0: self.t, tick });
+        self.list.push(Fire { at, voxel: None, until: self.t + cfg.ground_s * life, hops, t0: self.t, fuel: 0.0, tick });
+        true
+    }
+
+    /// The flamethrower's fuel splashes on the ground at `x`, `z` (the director 2026-12-18: «le fiamme generate dal
+    /// lanciafiamme sono moderatissime, anche concentrando il flusso in un unico punto»): the patch there catches, or,
+    /// burning already, burns `add_s` seconds longer (never past `max_s` ahead) and `grow` bigger (never past `top`).
+    /// False when there was no room for a new patch.
+    #[allow(clippy::too_many_arguments)]
+    pub fn napalm(&mut self, map: &VoxelMap, cfg: &FireCfg, x: f32, z: f32, add_s: f32, max_s: f32, grow: f32, top: f32) -> bool {
+        let k = key(None, Vec3::new(x, 0.0, z), cfg.ground_patch_m);
+        let now = self.t;
+        if let Some(f) = self.list.iter_mut().find(|f| f.voxel.is_none() && key(None, f.at, cfg.ground_patch_m) == k) {
+            f.until = (f.until.max(now) + add_s).min(now + max_s);
+            f.fuel = (f.fuel + grow).min(top);
+            return true;
+        }
+        if !self.ground(map, cfg, x, z, 0) {
+            return false;
+        }
+        if let Some(f) = self.list.last_mut() {
+            f.fuel = grow.min(top);
+        }
         true
     }
 
@@ -165,7 +189,7 @@ impl Fires {
         }
         self.keys.insert(k);
         let tick = self.roll() * cfg.tick_s;
-        self.list.push(Fire { at, voxel: Some(p), until: f32::INFINITY, hops: 0, t0: self.t, tick });
+        self.list.push(Fire { at, voxel: Some(p), until: f32::INFINITY, hops: 0, t0: self.t, fuel: 0.0, tick });
         true
     }
 

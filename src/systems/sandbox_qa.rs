@@ -104,8 +104,11 @@ enum Step {
     Look(usize, f32),
     /// The game going again after a [`Step::Look`].
     Resume,
-    /// The flamethrower mounted and held on the point for `secs`, then the gun mounted before put back.
-    Flame(f32, At),
+    /// The flamethrower mounted and held on the point for `secs`, then the gun mounted before put back; a photo by
+    /// this name 60% of the way through, the stream lit.
+    Flame(f32, At, Option<&'static str>),
+    /// The Arma principale's level set to this.
+    GunLevel(u32),
     /// The film (`RUSTLINE_PLUME_VIDEO`) rolling or stopped.
     Film(bool),
 }
@@ -152,8 +155,10 @@ pub(super) struct Qa {
     fight_shots: u32,
     tank_dead: bool,
     key_up: Option<KeyCode>,
-    /// The weapon mounted before a [`Step::Flame`].
+    /// The weapon mounted before a [`Step::Flame`], and its photo taken.
     prev_weapon: Option<String>,
+    /// See `prev_weapon`.
+    flame_shot: bool,
     /// Each frame's real duration (ms) once the script is past its first step, for the line at the end.
     frame_ms: Vec<f32>,
 }
@@ -164,6 +169,7 @@ fn script(scenario: &str, levels: &[i32]) -> Vec<Step> {
         "passivi" => passive(),
         "attivi" => active(),
         "fuoco" => fire(),
+        "lanciafiamme" => flamer(),
         "colpi" => rounds(),
         "demolizione" => demolition(levels),
         "edifici" => buildings(n_bld),
@@ -267,9 +273,29 @@ fn fire() -> Vec<Step> {
     s.push(Fire("a terra", "frag", At::Ground(26.0, 7.0)));
     s.push(Fire("a terra", "frag", At::Ground(32.0, -6.0)));
     s.push(Wait(1.0));
-    s.push(Flame(5.0, At::Ground(15.0, 2.0)));
+    s.push(Flame(5.0, At::Ground(15.0, 2.0), None));
     s.push(Wait(6.0));
     s.push(Film(false));
+    s.push(Wait(3.0));
+    s
+}
+
+/// `lanciafiamme` (the director 2026-12-18: the stream «fisso a un punto», «a raffica», its fires «moderatissime», its
+/// range «troppo limitata»): the stream near and far, held on one spot past its fuel, then at level 3.
+fn flamer() -> Vec<Step> {
+    use Step::*;
+    let mut s = vec![Wait(7.0), Key(KeyCode::F4), View(45.0), Note("lanciafiamme: vicino, lontano, su un punto, livello 3".into())];
+    // the tank refills between holds (7 s of fuel, 0.7 s back a second): each photo with the stream lit
+    s.push(Flame(3.0, At::Ground(10.0, 0.0), Some("fiamma-10m.png")));
+    s.push(Wait(6.0));
+    s.push(Flame(3.0, At::Ground(26.0, -4.0), Some("fiamma-26m.png")));
+    s.push(Wait(8.0));
+    s.push(Flame(6.0, At::Ground(18.0, 8.0), Some("fiamma-su-un-punto.png")));
+    s.push(Wait(0.5));
+    s.push(Shot("pozza-dopo.png".into()));
+    s.push(Wait(9.0));
+    s.push(GunLevel(3));
+    s.push(Flame(3.0, At::Ground(42.0, 0.0), Some("fiamma-livello3-42m.png")));
     s.push(Wait(3.0));
     s
 }
@@ -789,7 +815,14 @@ pub(super) fn run(
             }
             advance = true;
         }
-        Step::Flame(secs, ref at) => {
+        Step::GunLevel(n) => {
+            if let (Some(lo), Some(i)) = (lo.as_mut(), crate::systems::loadout::std_index("gun")) {
+                lo.lv[i] = n;
+                println!("rustline qa: arma principale al livello {n}");
+            }
+            advance = true;
+        }
+        Step::Flame(secs, ref at, shot) => {
             if let Some(lo) = lo.as_mut()
                 && lo.weapon != "flamer"
             {
@@ -801,7 +834,18 @@ pub(super) fn run(
             }
             heavy.auto_aim = resolve(at, &tank);
             heavy.auto_hold = qa.t > 1.0;
+            if let Some(name) = shot
+                && !qa.flame_shot
+                && qa.t >= 1.0 + secs * 0.6
+            {
+                use bevy::render::view::screenshot::{Screenshot, save_to_disk};
+                commands.spawn(Screenshot::primary_window()).observe(save_to_disk(dir.join(name)));
+                let fuel = heavy.fuel.unwrap_or(0.0);
+                println!("rustline qa: foto {name} (carburante {fuel:.1} s, vuoto {})", heavy.flame_dry);
+                qa.flame_shot = true;
+            }
             if qa.t >= secs + 1.0 {
+                qa.flame_shot = false;
                 heavy.auto_aim = None;
                 heavy.auto_hold = false;
                 if let (Some(lo), Some(w)) = (lo.as_mut(), qa.prev_weapon.take()) {

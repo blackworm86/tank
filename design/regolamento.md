@@ -411,7 +411,7 @@ Il carro monta un'arma principale, scelta in officina.
 | **Cannone 75 mm (c75)** | cannone | 280 | 366,7 | 2,2 (1,2 se il colpo precedente ha colpito) | 55 (5) | **110** | 30 | 75 | 1,0 | 0,7 |
 | Lanciarazzi | razzo HEAT | 380 | 433,3 | 2,6 | 55 | **180** | 14 | 90 | 0,8 | 0,4 |
 | Cannone 105 mm (c105) | cannone; AP trapassa il primo uomo al 50% | 460 | 623,3 | 3,6 | 60 | 140 | 20 | 105 | 1,15 | 1,0 |
-| Lanciafiamme | getto, 20 m, cono 12°, 7 s di carburante | 200 | 250 al secondo | 0,08 | 20 | — | illimitati | — | — | 0,3 |
+| Lanciafiamme | getto continuo fino al mirino, cono 12° ma al più 3 m per lato, 7 s di carburante (vuoto, riparte a un quarto); dove cade il napalm si spande a 1,5 m e le chiazze colpite di nuovo bruciano 2 s in più (fino a 20 s) e più forti (fino a ×4) | 200 | 250 al secondo | continuo | 30, +5 a livello dell'arma (45 al livello 3) | — | illimitati | — | — | 0,3 |
 | Railgun | carica fino a 1,5 s (×2,3 in movimento); tenuta max 2,5 s; perfora 7 m di solido, 2 m per veicolo | 650 | 900 su ogni unità in linea | 4,5 | 68 | 320 | illimitati | — | 0,3 | 1,2 |
 | Laser | raggio continuo, 87/s, cresce fino a ×3 sullo stesso bersaglio; surriscalda in 4 s | 520 | 86,7/s | 0 | 45 | 45 | illimitati | — | 0 | 0,6 |
 | Obice | tiro indiretto, volo 2,6 s, errore 4 m, scafo fermo 1,5 s | 500 | 566,7 | 5,5 | 70 (22) | — | illimitati | — | 0 | 1,4 |

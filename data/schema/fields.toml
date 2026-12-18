@@ -4833,9 +4833,58 @@ desc = "seconds between the fires the stream lights where it ends"
 ["rules.tank_weapons.flamer_range"]
 type = "int"
 min = 4
-max = 40
+max = 80
 step = 1
-desc = "metres the stream reaches // iteration 112 balance (design/vehicle-modules-v2.md, \"Bilanciamento\"): was 16"
+desc = "metres the stream reaches // iteration 112 balance (design/vehicle-modules-v2.md, \"Bilanciamento\"): was 16; the director 2026-12-18: was 20 (weapon.flamer range_m and range_lvl_m are what plays)"
+
+["rules.tank_weapons.flamer_half_m"]
+type = "float"
+min = 0.5
+max = 10
+step = 0.5
+desc = "but never wider than this either side, metres: a stream, not a fan, however far it reaches"
+
+["rules.tank_weapons.flamer_restart"]
+type = "float"
+min = 0
+max = 1
+step = 0.05
+desc = "an emptied tank fires again only once this share of it is back (no sputtering bursts)"
+
+["rules.tank_weapons.flamer_splash_m"]
+type = "float"
+min = 0
+max = 5
+step = 0.1
+desc = "where the stream comes down the fuel splashes this far round and burns there too, metres"
+
+["rules.tank_weapons.flamer_pool_s"]
+type = "float"
+min = 0
+max = 10
+step = 0.1
+desc = "each splash on a burning pool keeps it alight this many seconds longer ..."
+
+["rules.tank_weapons.flamer_pool_max_s"]
+type = "float"
+min = 1
+max = 60
+step = 1
+desc = "... up to this many seconds ahead"
+
+["rules.tank_weapons.flamer_pool_grow"]
+type = "float"
+min = 0
+max = 2
+step = 0.05
+desc = "and makes it burn bigger by this much (a share of a plain fire) ..."
+
+["rules.tank_weapons.flamer_pool_max"]
+type = "float"
+min = 0
+max = 10
+step = 0.1
+desc = "... up to this much: the stream held on one spot makes a blaze"
 
 ["rules.tank_weapons.flamer_regen"]
 type = "float"
@@ -8017,6 +8066,12 @@ desc = "B6: the reload after a round that struck a man or a vehicle"
 ["weapon.class"]
 type = "string"
 desc = "B2: its family: autocannon, cannon, grenade_launcher, rocket, rifle, mg..."
+
+["weapon.range_lvl_m"]
+type = "float"
+min = 0
+max = 50
+desc = "metres of range more each level of the Arma principale (0: the same at every level)"
 
 ["weapon.range_max_m"]
 type = "float"

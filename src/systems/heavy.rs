@@ -69,19 +69,17 @@ use crate::{
 pub const HEAVY_KINDS: [&str; 5] = ["rail", "laser", "howitzer", "salvo", "flame"];
 /// The heavy kinds ported so far: the others still cannot be mounted.
 pub const PORTED: [&str; 5] = ["rail", "laser", "howitzer", "salvo", "flame"];
-/// js `fireFlame`: the stream leaves the hull this high (m) and is followed from 2 m in steps of 0.5 m, dropping 0.05 m
-/// a metre.
+/// js `fireFlame`: the stream leaves the hull this high (m) and is followed from 2 m in steps of 0.5 m, falling to
+/// `FLAME_DROP` m over the hull's ground where it comes down.
 const FLAME_Y_M: f32 = 1.6;
 /// See [`FLAME_Y_M`].
 const FLAME_FROM_M: f32 = 2.0;
 /// See [`FLAME_Y_M`].
 const FLAME_STEP_M: f32 = 0.5;
 /// See [`FLAME_Y_M`].
-const FLAME_DROP: f32 = 0.05;
-/// js `fireFlame`: the fire lit where the stream ends, its radius (m); an empty tank waits this long (s).
+const FLAME_DROP: f32 = 0.4;
+/// js `fireFlame`: the fire lit where the stream ends, its radius (m).
 const FLAME_IGNITE_R: f32 = 1.6;
-/// See [`FLAME_IGNITE_R`].
-const FLAME_DRY_S: f32 = 0.3;
 /// js `hullStill`: the hull is (nearly) standing still under this speed, m/s.
 const STILL_M_S: f32 = 0.3;
 /// js `fireRail`: the line is followed in steps of this many metres, from the first metre.
@@ -241,6 +239,23 @@ pub struct HeavyCfg {
     pub flamer_wait: f32,
     /// See `flamer_cone`.
     pub flamer_ignite: f32,
+    /// The stream never wider than `flamer_half_m` either side; an emptied tank fires again once `flamer_restart` of
+    /// it is back; the fuel splashes `flamer_splash_m` round where it comes down; each splash keeps a burning pool
+    /// `flamer_pool_s` longer (at most `flamer_pool_max_s` ahead) and `flamer_pool_grow` bigger (at most
+    /// `flamer_pool_max`) (the director 2026-12-18).
+    pub flamer_half_m: f32,
+    /// See `flamer_half_m`.
+    pub flamer_restart: f32,
+    /// See `flamer_half_m`.
+    pub flamer_splash_m: f32,
+    /// See `flamer_half_m`.
+    pub flamer_pool_s: f32,
+    /// See `flamer_half_m`.
+    pub flamer_pool_max_s: f32,
+    /// See `flamer_half_m`.
+    pub flamer_pool_grow: f32,
+    /// See `flamer_half_m`.
+    pub flamer_pool_max: f32,
     /// The howitzer: its strength on walls; seconds in the air; its gravity; landing error (m); seconds in battery
     /// after a shot; level 1 reload times, level 2 least distance times, level 3 scatter times.
     pub how_bld: f32,
@@ -332,6 +347,13 @@ impl HeavyCfg {
             flamer_regen: n("flamer_regen")?,
             flamer_wait: n("flamer_wait")?,
             flamer_ignite: n("flamer_ignite")?,
+            flamer_half_m: n("flamer_half_m")?,
+            flamer_restart: n("flamer_restart")?,
+            flamer_splash_m: n("flamer_splash_m")?,
+            flamer_pool_s: n("flamer_pool_s")?,
+            flamer_pool_max_s: n("flamer_pool_max_s")?,
+            flamer_pool_grow: n("flamer_pool_grow")?,
+            flamer_pool_max: n("flamer_pool_max")?,
             how_bld: n("how_bld")?,
             how_flight: n("how_flight")?,
             how_g: n("how_g")?,
@@ -655,6 +677,8 @@ pub struct Heavy {
     pub fuel: Option<f32>,
     /// See `fuel`.
     pub flame_t: f32,
+    /// The flamethrower's tank ran dry and is not yet back to `flamer_restart` of it.
+    pub flame_dry: bool,
     /// The beams on screen.
     pub beams: Vec<Beam>,
     /// The automatic run's aim (`RUSTLINE_AUTO_HEAVY`): the mouse is put here and the trigger held.
@@ -839,13 +863,15 @@ pub fn rail_trace(m: Vec3, d: Vec3, range: f32, mut power: f32, veh_cost: f32, s
     out
 }
 
-/// How far the flamethrower's stream reaches along `yaw` from the hull at `pos` (js `fireFlame`): the first solid
-/// point from 2 m on, in steps of 0.5 m, the stream dropping as it goes; `range` when none.
+/// How far the flamethrower's stream reaches along `yaw` from the hull at `pos` toward a point `range` metres off
+/// (js `fireFlame`): the first solid point from 2 m on, in steps of 0.5 m, the stream falling from `y` to
+/// [`FLAME_DROP`] over the hull's ground (`y` less [`FLAME_Y_M`]) at `range`; `range` when none.
 pub fn flame_reach(pos: Vec2, y: f32, yaw: f32, range: f32, solid: impl Fn(Vec3) -> bool) -> f32 {
     let (sx, cz) = (yaw.sin(), yaw.cos());
+    let fall = (FLAME_Y_M - FLAME_DROP) / range.max(1.0);
     let mut d = FLAME_FROM_M;
     while d <= range {
-        if solid(Vec3::new(pos.x + sx * d, y - d * FLAME_DROP, pos.y + cz * d)) {
+        if solid(Vec3::new(pos.x + sx * d, y - d * fall, pos.y + cz * d)) {
             return d;
         }
         d += FLAME_STEP_M;
@@ -888,7 +914,8 @@ pub fn hud_line(h: &Heavy, cfg: &HeavyCfg, reload: f32) -> Option<(String, &'sta
         )),
         "flame" => {
             let f = h.fuel.unwrap_or(cfg.flamer_fuel) / cfg.flamer_fuel.max(0.01);
-            Some(("Carburante".into(), if f > 0.05 { "#ffb070" } else { "#ff7a5a" }, Some(f), "#ff8a3a"))
+            let text = if h.flame_dry { "Carburante: serbatoio vuoto" } else { "Carburante" };
+            Some((text.into(), if h.flame_dry || f <= 0.05 { "#ff7a5a" } else { "#ffb070" }, Some(f), "#ff8a3a"))
         }
         "laser" => Some((
             if h.lock { "LASER BLOCCATO" } else { "Calore" }.into(),
@@ -1139,30 +1166,36 @@ pub fn fire_heavy(
         return;
     }
     if kind == "flame" {
-        // the fuel comes back once the stream has rested
+        // the fuel comes back once the stream has rested; an emptied tank waits for `flamer_restart` of it (the
+        // director 2026-12-18: it fired «a raffica, non a getto continuo»)
         let full = hc.flamer_fuel;
         let fuel = *h.fuel.get_or_insert(full);
         if h.t - h.flame_t > hc.flamer_wait {
             h.fuel = Some((fuel + hc.flamer_regen * dt).min(full));
         }
-        if !h.held || sight.aim.is_none() || gun.reload > 0.0 {
+        if h.flame_dry && h.fuel.unwrap_or(full) >= full * hc.flamer_restart {
+            h.flame_dry = false;
+        }
+        if !h.held || h.flame_dry {
             return;
         }
+        let Some(aim) = sight.aim else { return };
         let fuel = h.fuel.unwrap_or(full);
         if fuel <= 0.0 {
-            gun.reload = FLAME_DRY_S;
+            h.flame_dry = true;
             return;
         }
-        let step = cfg.gun.reload_s.max(dt);
+        // a stream, every step: not the gun's reload (the Arma principale's levels keep every gun at 0.3 s or more)
+        let step = dt;
         h.fuel = Some((fuel - step).max(0.0));
         h.flame_t = h.t;
-        gun.reload = step;
         let yaw = tank.turret_yaw;
+        // it comes down at the aim, never past the range (the director: «fisso a un punto davanti al mezzo»)
         let reach = {
             let w = &map.world;
-            flame_reach(tank.pos, tank.vy + FLAME_Y_M, yaw, cfg.gun.range_m, |p| solid_at(w, water, vm, p) == Some(true))
+            flame_reach(tank.pos, tank.vy + FLAME_Y_M, yaw, aim.dist.clamp(FLAME_FROM_M, cfg.gun.range_m), |p| solid_at(w, water, vm, p) == Some(true))
         };
-        let half = hc.flamer_cone.to_radians();
+        let half = hc.flamer_cone.to_radians().min((hc.flamer_half_m / reach.max(1.0)).atan());
         let amt = cfg.gun.damage * step;
         // whoever stands in it burns, ours too, and the men in it keep their heads down
         if let (Some(b), Some(i)) = (battle.as_deref_mut(), inf.as_deref_mut()) {
@@ -1194,6 +1227,14 @@ pub fn fire_heavy(
         let end = Vec3::new(end.x, map.height_at(end.x, end.z) + 0.5, end.z);
         if h.t - h.ign_t > hc.flamer_ignite {
             h.ign_t = h.t;
+            // the fuel splashes round where it comes down and soaks the ground: held on a spot, the pools there
+            // burn longer and bigger (fire.rs `napalm`)
+            let sp = hc.flamer_splash_m;
+            let (a, r) = (h.roll() * std::f32::consts::TAU, h.roll().sqrt() * sp);
+            let (b, q) = (a + std::f32::consts::PI * (0.6 + 0.8 * h.roll()), h.roll().sqrt() * sp);
+            for (x, z) in [(end.x, end.z), (end.x + a.cos() * r, end.z + a.sin() * r), (end.x + b.cos() * q, end.z + b.sin() * q)] {
+                fires.napalm(&map, &cfg.fire, x, z, hc.flamer_pool_s, hc.flamer_pool_max_s, hc.flamer_pool_grow, hc.flamer_pool_max);
+            }
             let (burn, _) = super::fire::burn_tables(&map);
             fires.ignite(&map, &burn, &cfg.fire, end, FLAME_IGNITE_R);
         }
@@ -1570,6 +1611,18 @@ mod tests {
     fn hc() -> HeavyCfg {
         let c = crate::content::data::load("data".as_ref()).unwrap().0;
         HeavyCfg::from_content(&c).unwrap()
+    }
+
+    #[test]
+    fn the_stream_comes_down_at_the_aim_on_flat_ground_however_far() {
+        // Arrange: flat ground at the hull's own level (y 0), the stream leaving 1.6 m over it
+        let ground = |p: Vec3| p.y < 0.0;
+        // Act: aimed at 10 m, and at the 45 m of a level-3 flamethrower
+        let near = flame_reach(Vec2::ZERO, FLAME_Y_M, 0.0, 10.0, ground);
+        let far = flame_reach(Vec2::ZERO, FLAME_Y_M, 0.0, 45.0, ground);
+        // Assert: it reaches the aim, not the ground before it (the director 2026-12-18: «fisso a un punto»)
+        assert_eq!(near, 10.0);
+        assert_eq!(far, 45.0);
     }
 
     #[test]
