@@ -6,10 +6,15 @@
 
 # ---- Advanced systems (js/loadout.js, js/content/base/arsenal.js) ----
 sys_cost = 170  # an advanced system at a garage (active ones x1.35)
-mod_medbay = 2  # hp/s the field hospital gives soldiers near the hull
-smoke_radius = 13  # the tank's smoke launcher: the cloud's radius
-smoke_time = 25  # seconds its cloud lasts
-smoke_launch_range = 40  # metres it throws its grenade (aimed with Shift, iteration 108)
+mod_medbay = 5  # hp/s the Unità medica gives each soldier near the hull while on (the director, 2026-12-18; was 2)
+medbay_radius_m = 15  # how near the hull it heals (the director, 2026-12-18; was 8)
+medbay_charge = 200  # hp it gives in all before it is spent and waits its cooldown (a proposal, to tune)
+smoke_radius = 10  # the tank's smoke launcher: the cloud's radius (the director, 2026-12-18; was 13)
+smoke_time = 15  # seconds its cloud lasts (the director, 2026-12-18; was 25)
+smoke_launch_range = 20  # metres it throws its grenade, picked with the left button (the director, 2026-12-18; was 40)
+turbo_speed_k = 1.5  # the NOS injector: speed x (the director, 2026-12-18; was 1.6)
+turbo_accel_k = 2  # its acceleration x (the JS's)
+turbo_s = 10  # seconds it lasts (the director, 2026-12-18; was 5)
 sys_rocket_range = 60  # the rocket salvo system: how far it reaches
 sys_rocket_scatter = 1.2  # metres each rocket may miss its point by
 mod_rocket_damage = 233  # rocket pod (second weapon)
@@ -17,6 +22,10 @@ mod_cage = 0.45  # rocket damage the cage stops
 mod_skirts = 0.3  # side and rear damage the skirts stop
 mod_blade = 0.25  # front damage the dozer blade stops
 mod_blade_climb = 0.5  # metres more the blade lets the hull climb
+blade_s = 10  # seconds the dozer blade breaks through trees, obstacles and buildings once worked (the director, 2026-12-18)
+blade_every_s = 0.15  # seconds between two of its cuts (the mesh is built again at most this often: the UHD 770)
+blade_reach_m = 1.2  # how deep a band ahead of the nose it clears
+blade_height_m = 3.5  # how high over the tracks it cuts a building
 mod_radar_map = 95  # the search radar: map revealed this far
 mod_radar_blip = 85  # enemies shown as blips this far
 mod_radar_every = 5  # seconds between sweeps

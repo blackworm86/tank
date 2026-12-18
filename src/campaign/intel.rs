@@ -712,7 +712,7 @@ pub fn field_step(
             }
             b.blast(&cfg.ai, &mut inf, at, r, dmg, t.pos);
             if by_tank {
-                b.tank_hp = (b.tank_hp - dmg).max(0.0);
+                b.hurt_tank(dmg);
             }
             lines.push(("Radio".into(), if mn.anti_tank { "Mina! Abbiamo preso una mina!" } else { "Ordigno sulla strada!" }.into()));
         }

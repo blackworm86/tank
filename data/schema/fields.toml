@@ -9886,3 +9886,133 @@ type = "float"
 min = 0
 max = 1
 desc = "[ai_view] ... and this strong farther out (7)"
+
+["hull.start"]
+type = "list"
+desc = "advanced systems mounted free in its slots at a run's start (system ids)"
+
+["rules.upgrades.turbo_speed_k"]
+type = "float"
+min = 1
+max = 3
+step = 0.05
+desc = "the NOS injector: speed x"
+
+["rules.upgrades.turbo_accel_k"]
+type = "float"
+min = 1
+max = 5
+step = 0.1
+desc = "the NOS injector: acceleration x"
+
+["rules.upgrades.turbo_s"]
+type = "float"
+min = 1
+max = 30
+step = 0.5
+desc = "seconds the NOS injector lasts"
+
+["rules.upgrades.medbay_radius_m"]
+type = "float"
+min = 2
+max = 40
+step = 1
+desc = "how near the hull the Unità medica heals, metres"
+
+["rules.upgrades.medbay_charge"]
+type = "float"
+min = 20
+max = 2000
+step = 10
+desc = "hp the Unità medica gives in all before it is spent and waits its cooldown"
+
+["rules.tank.hull_apc_command_m"]
+type = "float"
+min = 0
+max = 40
+step = 1
+desc = "APC, Veicolo di Comando: our men within this of the hull get its bonuses (m)"
+
+["rules.tank.hull_apc_command_speed_k"]
+type = "float"
+min = 1
+max = 2
+step = 0.05
+desc = "Veicolo di Comando: our men's speed x"
+
+["rules.tank.hull_apc_command_cover_k"]
+type = "float"
+min = 0.1
+max = 1
+step = 0.05
+desc = "Veicolo di Comando: the chance a round hits our men x"
+
+["rules.tank.hull_light_aim_k"]
+type = "float"
+min = 0.3
+max = 1
+step = 0.05
+desc = "light tank, Torretta Robotizzata: the gun's aim time x"
+
+["rules.tank.hull_light_spotted_k"]
+type = "float"
+min = 0.3
+max = 1
+step = 0.05
+desc = "Torretta Robotizzata: the Horde's spotting of the hull x"
+
+["rules.tank.hull_mbt_still_s"]
+type = "float"
+min = 0
+max = 10
+step = 0.5
+desc = "MBT, Torretta Fortificata: seconds standing still before it holds"
+
+["rules.tank.hull_mbt_still_taken_k"]
+type = "float"
+min = 0.3
+max = 1
+step = 0.05
+desc = "Torretta Fortificata: damage taken x"
+
+["rules.tank.hull_mbt_still_turret_k"]
+type = "float"
+min = 1
+max = 2
+step = 0.05
+desc = "Torretta Fortificata: turret speed x"
+
+["rules.tank.hull_still_mps"]
+type = "float"
+min = 0.05
+max = 1
+step = 0.05
+desc = "under this speed a hull stands still (m/s)"
+
+["rules.upgrades.blade_s"]
+type = "float"
+min = 1
+max = 30
+step = 0.5
+desc = "seconds the dozer blade breaks through trees, obstacles and buildings once worked"
+
+["rules.upgrades.blade_every_s"]
+type = "float"
+min = 0.05
+max = 1
+step = 0.05
+desc = "seconds between two of the blade's cuts"
+
+["rules.upgrades.blade_reach_m"]
+type = "float"
+min = 0.3
+max = 4
+step = 0.1
+desc = "how deep a band ahead of the nose the blade clears (m)"
+
+["rules.upgrades.blade_height_m"]
+type = "float"
+min = 1
+max = 8
+step = 0.25
+desc = "how high over the tracks the blade cuts a building (m)"

@@ -206,7 +206,7 @@ pub fn mines_step(
         }
         b.blast(&cfg.ai, &mut inf, at, r, dmg, tank.unwrap_or(mn.at));
         if by_tank {
-            b.tank_hp = (b.tank_hp - dmg).max(0.0);
+            b.hurt_tank(dmg);
         }
         lines.push(if by_tank { "Mina! Il carro è saltato su una mina!".into() } else { "Mina antiuomo! Uomo a terra!".into() });
     }

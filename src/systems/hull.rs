@@ -149,6 +149,13 @@ pub fn apply(cfg: &mut GameConfig, c: &Content, id: &str) -> Result<HullDef, Str
     t.swim_slow = h.swim_slow;
     t.swim_draft_m = h.swim_draft_m;
     cfg.combat.tank_hp = hp * h.k_hp;
+    // its own ability's lasting part: the light tank's Torretta Robotizzata aims faster and is spotted slower
+    // (hull_ability.rs; the director, 2026-12-18)
+    let ab = crate::systems::hull_ability::HullAbility::from_content(c, id);
+    cfg.gun.aim_time_s *= ab.aim_k;
+    if let Some(k) = cfg.ai.perception.notice_target_k.last_mut() {
+        *k *= ab.spotted_k;
+    }
     // the hull's own plates: our tank takes the one simple model on them (armour::pass_k, production/piano-armi.md B)
     for (k, face) in ["hull_front", "hull_side", "hull_rear"].into_iter().enumerate() {
         if let Some(mm) = plate_mm(c, &h.armour, face) {

@@ -262,7 +262,7 @@ fn own_step(time: Res<Time>, content: Option<Res<Content>>, mut od: ResMut<OwnDa
         }
     }
     if od.comps.burning(now) && b.tank_hp > 0.0 {
-        b.tank_hp = (b.tank_hp - od.arm.burn_dps * dt).max(0.0);
+        b.hurt_tank(od.arm.burn_dps * dt);
     }
 }
 

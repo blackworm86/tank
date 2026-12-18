@@ -1,9 +1,13 @@
 //! The tank's active systems on keys 1-6 (js/loadout.js `activateSystem`, `sysAiming`, `tankSystems`;
 //! js/content/base/arsenal.js), in the order they sit in their slots (passive ones take no key):
-//! - smoke (Lanciafumogeni): armed with its key, then Shift held and a click lays its point (a new click moves it, the
-//!   right button takes it back) and letting Shift go throws a grenade there, within `smoke_launch_range`: a cloud
-//!   `smoke_radius` wide for `smoke_time` s that nobody sees through ([`crate::systems::combat::sees`]);
-//! - turbo (Iniezione d'azoto): speed x1.6 and acceleration x2 for 5 s;
+//! - smoke (Lanciafumogeni): armed with its key, then a left click throws a grenade there (the right button calls it
+//!   off), within `smoke_launch_range`: a cloud `smoke_radius` wide for `smoke_time` s that nobody sees through
+//!   ([`crate::systems::combat::sees`]); a system without `aim.click` lays its points with Shift held instead;
+//! - turbo (Iniettore NOS): speed `turbo_speed_k` and acceleration `turbo_accel_k` for `turbo_s` s;
+//! - medbay (Unità medica): its key switches it on and off; while on, each of our men within `medbay_radius_m` of the
+//!   hull gets `mod_medbay` hp a second, drawn from a charge of `medbay_charge` hp; spent, it switches off and waits
+//!   its `cooldown_s`, then comes back full;
+//! - blade (Lama apripista): for `blade_s` s the hull breaks through what stands before it ([`crate::systems::blade`]);
 //! - repair (Saldatrice automatica): 35 % of the hull back over 4 s;
 //! - ping (Impulso radar): every raider within 140 m shows through the fog for 6 s;
 //! - salvo (Lanciarazzi a salve): armed like the smoke, up to 4 points; its 4 rockets (`mod_rocket_damage`) fly a
@@ -43,6 +47,20 @@ pub struct ActiveRules {
     pub rocket_dmg: f32,
     /// See `rocket_range`.
     pub rocket_speed: f32,
+    /// The NOS injector: speed and acceleration factors, seconds.
+    pub turbo_speed: f32,
+    /// See `turbo_speed`.
+    pub turbo_accel: f32,
+    /// See `turbo_speed`.
+    pub turbo_s: f32,
+    /// The Unità medica: hp a second to each man, how near the hull, the hp of a full charge.
+    pub medbay_hp_s: f32,
+    /// See `medbay_hp_s`.
+    pub medbay_r: f32,
+    /// See `medbay_hp_s`.
+    pub medbay_charge: f32,
+    /// The dozer blade: seconds it works.
+    pub blade_s: f32,
 }
 
 impl ActiveRules {
@@ -57,6 +75,13 @@ impl ActiveRules {
             rocket_scatter: n("upgrades", "sys_rocket_scatter"),
             rocket_dmg: n("upgrades", "mod_rocket_damage"),
             rocket_speed: n("horde", "rpg_speed") * 1.2,
+            turbo_speed: n("upgrades", "turbo_speed_k"),
+            turbo_accel: n("upgrades", "turbo_accel_k"),
+            turbo_s: n("upgrades", "turbo_s"),
+            medbay_hp_s: n("upgrades", "mod_medbay"),
+            medbay_r: n("upgrades", "medbay_radius_m"),
+            medbay_charge: n("upgrades", "medbay_charge"),
+            blade_s: n("upgrades", "blade_s"),
         }
     }
 
@@ -66,8 +91,6 @@ impl ActiveRules {
     }
 }
 
-/// Turbo: speed and acceleration factors, seconds (arsenal.js `turbo`, loadout.js `tankStats`).
-pub const TURBO: (f32, f32, f32) = (1.6, 2.0, 5.0);
 /// Repair: the hull's share and the seconds it takes.
 pub const REPAIR: (f32, f32) = (0.35, 4.0);
 /// Ping: reach and seconds.
@@ -110,12 +133,18 @@ pub struct Actives {
     pub repair_until: f32,
     /// See `turbo_until`.
     pub ping_until: f32,
+    /// Until when the dozer blade breaks through.
+    pub blade_until: f32,
     /// Where the ping was sent from.
     pub ping_at: Vec2,
     /// The salvo's rockets still to go.
     pub salvo: Option<SalvoQueue>,
     /// The smoke clouds.
     pub clouds: Vec<Cloud>,
+    /// Whether the Unità medica is on, and the hp of its charge given since it was last full.
+    pub medbay_on: bool,
+    /// See `medbay_on`.
+    pub medbay_used: f32,
     /// Whether Shift is held for the armed system (the gun and the coax keep still meanwhile).
     pub shift: bool,
     /// The rules, read when the data are.
@@ -153,6 +182,40 @@ impl Actives {
         }
     }
 
+    /// The share of the Unità medica's charge left (1: full).
+    pub fn medbay_left(&self) -> f32 {
+        if self.rules.medbay_charge <= 0.0 { 0.0 } else { (1.0 - self.medbay_used / self.rules.medbay_charge).clamp(0.0, 1.0) }
+    }
+
+    /// One step of `dt` s of the Unità medica on the men at `men` (position, hp, most hp) round the hull at `at`: those
+    /// hurt within reach heal while the charge lasts; spent, it switches off and waits `cd` s, then is full again.
+    /// True when this step spent it.
+    pub fn medbay_step(&mut self, at: Vec2, men: &mut [(Vec2, &mut f32, f32)], dt: f32, cd: f32) -> bool {
+        if !self.medbay_on {
+            return false;
+        }
+        let r = &self.rules;
+        let reach = r.medbay_r * r.medbay_r;
+        for (p, hp, max) in men.iter_mut() {
+            let left = r.medbay_charge - self.medbay_used;
+            if left <= 0.0 {
+                break;
+            }
+            if **hp > 0.0 && **hp < *max && p.distance_squared(at) < reach {
+                let give = (r.medbay_hp_s * dt).min(*max - **hp).min(left);
+                **hp += give;
+                self.medbay_used += give;
+            }
+        }
+        if self.medbay_used >= r.medbay_charge - 1e-3 {
+            self.medbay_on = false;
+            self.medbay_used = 0.0;
+            self.used("medbay", cd);
+            return true;
+        }
+        false
+    }
+
     /// Whether the turbo runs.
     pub fn turbo(&self) -> bool {
         self.t < self.turbo_until
@@ -161,8 +224,8 @@ impl Actives {
     /// The tank's numbers with the turbo in (`tankStats`).
     pub fn boost(&self, tc: &TankCfg) -> TankCfg {
         let mut out = tc.clone();
-        out.speed_m_s *= TURBO.0;
-        out.accel_m_s2 *= TURBO.1;
+        out.speed_m_s *= self.rules.turbo_speed;
+        out.accel_m_s2 *= self.rules.turbo_accel;
         out
     }
 
@@ -243,6 +306,12 @@ fn active_step(
             b.say("Equipaggio", &format!("{}: pronto tra {} s.", sd.name, w.ceil()));
             continue;
         }
+        if id == "medbay" {
+            a.medbay_on = !a.medbay_on;
+            let left = (a.medbay_left() * 100.0).round();
+            b.say("Equipaggio", &if a.medbay_on { format!("{}: accesa, carica {left}%.", sd.name) } else { format!("{}: spenta, carica {left}%.", sd.name) });
+            continue;
+        }
         if sd.aim_n > 0 {
             if a.armed.as_ref().is_some_and(|x| x.0 == id) {
                 (a.armed, a.pts) = (None, Vec::new());
@@ -250,6 +319,10 @@ fn active_step(
                 continue;
             }
             (a.armed, a.pts) = (Some((id.clone(), sd.aim_n)), Vec::new());
+            if sd.aim_click {
+                b.say("Equipaggio", &format!("{} pronto: clicca il punto entro {:.0} m (destro: annulla).", sd.name, a.rules.reach(&id)));
+                continue;
+            }
             let how = if sd.aim_n > 1 { format!("clicca fino a {} punti", sd.aim_n) } else { "clicca il punto".into() };
             b.say("Equipaggio", &format!("{} pronto: tieni Maiusc, {how} (destro: togli l'ultimo) e rilascia.", sd.name));
             continue;
@@ -257,10 +330,11 @@ fn active_step(
         a.used(&id, sd.cd);
         match id.as_str() {
             "turbo" => {
-                a.turbo_until = a.t + TURBO.2;
+                a.turbo_until = a.t + a.rules.turbo_s;
                 hear(Sfx::at(SfxKind::Cannon, tk.pos));
             }
             "repair" => a.repair_until = a.t + REPAIR.1,
+            "blade" => a.blade_until = a.t + a.rules.blade_s,
             "ping" => {
                 (a.ping_until, a.ping_at) = (a.t + PING.1, tk.pos);
                 hear(Sfx::ui(SfxKind::Radio));
@@ -324,6 +398,18 @@ fn active_step(
     let now = a.t;
     a.clouds.retain(|c| now < c.until);
     if let Some(mut i) = inf {
+        // the Unità medica on our men near the hull
+        if a.medbay_on {
+            let alive_on = alive && lo.mod_on("medbay");
+            if !alive_on {
+                a.medbay_on = false;
+            } else if let Some(sd) = cat.system("medbay") {
+                let mut men: Vec<(Vec2, &mut f32, f32)> = i.squads.iter_mut().filter(|q| q.side == super::infantry::Side::Player).flat_map(|q| q.soldiers.iter_mut()).map(|m| (m.pos, &mut m.hp, m.max_hp)).collect();
+                if a.medbay_step(tk.pos, &mut men, dt, sd.cd) {
+                    b.say("Equipaggio", &format!("{}: carica esaurita, pronta tra {:.0} s.", sd.name, sd.cd));
+                }
+            }
+        }
         let want: Vec<(Vec2, f32)> = a.clouds.iter().map(|c| (c.at, c.r)).collect();
         if i.nav.smokes != want {
             i.nav.smokes = want;
@@ -388,8 +474,6 @@ pub struct PassiveRules {
     pub radar_blip: f32,
     /// See `radar_map`.
     pub radar_every: f32,
-    /// The field hospital: hp a second to our men within `MEDBAY_M` of the hull.
-    pub medbay: f32,
     /// The self-repair kit: hp a second once `autorep_wait` s have passed since the last hit.
     pub autorep: f32,
     /// See `autorep`.
@@ -402,12 +486,9 @@ impl PassiveRules {
     /// Read from `rules.upgrades`.
     pub fn from_content(c: &Content) -> Self {
         let n = |k: &str| c.rule("upgrades", k).and_then(|v| v.as_float().or_else(|| v.as_integer().map(|i| i as f64))).unwrap_or(0.0) as f32;
-        Self { radar_map: n("mod_radar_map"), radar_blip: n("mod_radar_blip"), radar_every: n("mod_radar_every"), medbay: n("mod_medbay"), autorep: n("mod_autorep"), autorep_wait: n("mod_autorep_wait"), cage: n("mod_cage") }
+        Self { radar_map: n("mod_radar_map"), radar_blip: n("mod_radar_blip"), radar_every: n("mod_radar_every"), autorep: n("mod_autorep"), autorep_wait: n("mod_autorep_wait"), cage: n("mod_cage") }
     }
 }
-
-/// How near the hull the field hospital heals, metres (loadout.js: 8 m).
-pub const MEDBAY_M: f32 = 8.0;
 
 /// The passive systems' state: the radar's blips and when they were taken, the hull's last hit.
 #[derive(Resource, Clone, Debug, Default)]
@@ -434,7 +515,7 @@ pub struct Passives {
 type PassiveTouched<'w> = (Option<ResMut<'w, Battle>>, Option<ResMut<'w, Infantry>>, Option<ResMut<'w, Fog>>, Option<ResMut<'w, super::own_damage::OwnDamage>>);
 
 /// Each fixed step (loadout.js `tankSystems`, `radarUpdate`, `exploreUpdate`): the radar's sweep and the map it
-/// explores, the field hospital, the self-repair kit, the cage put on our tank's damage.
+/// explores, the self-repair kit, the cage put on our tank's damage.
 #[allow(clippy::too_many_arguments)]
 fn passive_step(
     time: Res<Time>,
@@ -492,17 +573,6 @@ fn passive_step(
         b.tank_hp = (b.tank_hp + r.autorep * dt).min(b.tank_max);
     }
     p.last_hp = b.tank_hp;
-    // the field hospital: our men near the hull
-    if on("medbay")
-        && let Some(mut i) = inf
-    {
-        let near = MEDBAY_M * MEDBAY_M;
-        for q in i.squads.iter_mut().filter(|q| q.side == super::infantry::Side::Player) {
-            for m in q.soldiers.iter_mut().filter(|m| m.alive() && m.hp < m.max_hp && m.pos.distance_squared(tk.pos) < near) {
-                m.hp = (m.hp + r.medbay * dt).min(m.max_hp);
-            }
-        }
-    }
 }
 
 /// The active systems: keys, aim, effects (keys and aim read in `presentation::heavy_view::active_input`); the
@@ -553,17 +623,47 @@ mod tests {
     #[test]
     fn the_turbo_speeds_the_tank_up() {
         let tc = crate::config::GameConfig::load("config/game.toml".as_ref()).unwrap().tank;
-        let a = Actives { turbo_until: 5.0, ..Default::default() };
+        let c = crate::content::data::load("data".as_ref()).unwrap().0;
+        let a = Actives { turbo_until: 5.0, rules: ActiveRules::from_content(&c), ..Default::default() };
         assert!(a.turbo());
         let s = a.boost(&tc);
-        assert!((s.speed_m_s - tc.speed_m_s * 1.6).abs() < 1e-4 && (s.accel_m_s2 - tc.accel_m_s2 * 2.0).abs() < 1e-4);
+        // the director, 2026-12-18: x1.5 for 10 s
+        assert!((s.speed_m_s - tc.speed_m_s * 1.5).abs() < 1e-4 && (s.accel_m_s2 - tc.accel_m_s2 * 2.0).abs() < 1e-4);
+        assert_eq!(a.rules.turbo_s, 10.0);
     }
 
     #[test]
     fn the_passive_systems_read_their_numbers_from_the_data() {
         let c = crate::content::data::load("data".as_ref()).unwrap().0;
         let r = PassiveRules::from_content(&c);
-        assert!(r.radar_map > r.radar_blip && r.radar_every > 0.0 && r.medbay > 0.0 && r.autorep > 0.0 && r.cage > 0.0 && r.cage < 1.0, "{r:?}");
+        assert!(r.radar_map > r.radar_blip && r.radar_every > 0.0 && r.autorep > 0.0 && r.cage > 0.0 && r.cage < 1.0, "{r:?}");
+    }
+
+    #[test]
+    fn the_medbay_heals_the_hurt_within_reach_till_its_charge_is_spent_then_waits() {
+        let rules = ActiveRules { medbay_hp_s: 5.0, medbay_r: 15.0, medbay_charge: 20.0, ..Default::default() };
+        let mut a = Actives { rules, medbay_on: true, ..Default::default() };
+        let (mut near, mut far, mut whole) = (50.0_f32, 50.0_f32, 100.0_f32);
+        {
+            let mut men = [(Vec2::new(10.0, 0.0), &mut near, 100.0), (Vec2::new(20.0, 0.0), &mut far, 100.0), (Vec2::new(1.0, 0.0), &mut whole, 100.0)];
+            for _ in 0..3 {
+                assert!(!a.medbay_step(Vec2::ZERO, &mut men, 1.0, 120.0));
+            }
+        }
+        assert_eq!((near, far, whole), (65.0, 50.0, 100.0), "5 hp a second within 15 m, none past it, none to the unhurt");
+        assert!((a.medbay_left() - 0.25).abs() < 1e-4);
+        {
+            let mut men = [(Vec2::new(10.0, 0.0), &mut near, 100.0)];
+            assert!(a.medbay_step(Vec2::ZERO, &mut men, 1.0, 120.0), "the last 5 hp spend it");
+        }
+        assert_eq!(near, 70.0);
+        assert!(!a.medbay_on && a.medbay_left() == 1.0, "off, full again for after its wait");
+        assert!((a.wait("medbay") - 120.0).abs() < 1e-4);
+        {
+            let mut men = [(Vec2::new(10.0, 0.0), &mut near, 100.0)];
+            assert!(!a.medbay_step(Vec2::ZERO, &mut men, 1.0, 120.0), "off: it heals nobody");
+        }
+        assert_eq!(near, 70.0);
     }
 
     #[test]
@@ -571,5 +671,9 @@ mod tests {
         let c = crate::content::data::load("data".as_ref()).unwrap().0;
         let r = ActiveRules::from_content(&c);
         assert!(r.smoke_r > 0.0 && r.smoke_s > 0.0 && r.smoke_range > 0.0 && r.rocket_range > 0.0 && r.rocket_dmg > 0.0 && r.rocket_speed > 0.0, "{r:?}");
+        // the director, 2026-12-18
+        assert_eq!((r.smoke_r, r.smoke_s, r.smoke_range), (10.0, 15.0, 20.0));
+        assert_eq!((r.medbay_hp_s, r.medbay_r), (5.0, 15.0));
+        assert!(r.medbay_charge > 0.0);
     }
 }

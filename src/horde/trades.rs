@@ -717,7 +717,7 @@ pub fn step(tr: &mut Trades, r: &Ctx, b: &mut Battle, inf: &mut Infantry, tank: 
                         }
                         let dmg = trade.damage * (1.0 - d / trade.range * 0.4);
                         if o.tank {
-                            b.tank_hp = (b.tank_hp - dmg * tr.rules.flame_veh_k).max(0.0);
+                            b.hurt_tank(dmg * tr.rules.flame_veh_k);
                         } else if !o.hull {
                             b.blast_side(r.ai, inf, Side::Player, o.chest, 0.5, dmg, pos);
                         }

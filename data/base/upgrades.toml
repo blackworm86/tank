@@ -11,6 +11,8 @@ weight_k = 1
 radius_m = 2.5
 kit = ["rifle", "mg", "scout"]
 armour = "apc"
+# advanced systems mounted free in its slots at a run's start (the director, 2026-12-18)
+start = ["medbay", "smoke"]
 # fords (the director, 2026-12-05: "the APC is amphibious and swims slowly in deep water"): proposal
 ford_depth_m = 0.12
 ford_slow = 0.6
@@ -28,6 +30,8 @@ slots = 3
 weight_k = 0.5
 radius_m = 2.4
 armour = "light"
+# advanced systems mounted free in its slots at a run's start (the director, 2026-12-18)
+start = ["turbo"]
 # fords: the JS's one rule (js/water.js, config.js water_deep), unchanged
 ford_depth_m = 0.12
 ford_slow = 0.6
@@ -42,6 +46,8 @@ slots = 2
 weight_k = 0.15
 radius_m = 2.75
 armour = "mbt"
+# advanced systems mounted free in its slots at a run's start (the director, 2026-12-18)
+start = ["blade"]
 # fords (the director, 2026-12-05: "the MBT needs shallow fords or bridges"): proposal
 ford_depth_m = 0.12
 ford_slow = 0.5
@@ -151,6 +157,9 @@ source = "JS @d96207a"
 [system.blade]
 kind = "advanced"
 module = "f_blade"
+# worked with its key: for blade_s s the hull breaks through trees, obstacles and buildings (the director, 2026-12-18)
+active = true
+cooldown_s = 120
 cost = 170  # sys_cost
 status = "tested"
 source = "JS @d96207a"
@@ -164,6 +173,9 @@ source = "JS @d96207a"
 
 [system.medbay]
 kind = "advanced"
+# the Unità medica: switched on with its key, it heals till its charge is spent, then waits (the director, 2026-12-18)
+active = true
+cooldown_s = 120
 cost = 170  # sys_cost
 status = "tested"
 source = "JS @d96207a"
@@ -171,8 +183,9 @@ source = "JS @d96207a"
 [system.smoke]
 kind = "advanced"
 active = true
-cooldown_s = 30
-aim = { n = 1, hit = 1.2, col = 13617341 }
+cooldown_s = 120  # the director, 2026-12-18 (was 30)
+# its point is picked with the left button once armed, no Shift (the director, 2026-12-18)
+aim = { n = 1, hit = 1.2, col = 13617341, click = true }
 cost = 230
 status = "tested"
 source = "JS @d96207a"
@@ -180,7 +193,7 @@ source = "JS @d96207a"
 [system.turbo]
 kind = "advanced"
 active = true
-cooldown_s = 25
+cooldown_s = 120  # the director, 2026-12-18 (was 25)
 cost = 230
 status = "tested"
 source = "JS @d96207a"
