@@ -192,3 +192,6 @@ waveletNoiseTile.bin
 # === Real-place maps (tools/gis-import): large generated packs and the download cache ===
 maps/gis/
 tools/gis-import/cache/
+
+# Raw Meshy downloads (5-30 MB each): the archive is the Studio, design/pipeline-modelli.md section 11
+references/meshy/

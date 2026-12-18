@@ -147,6 +147,10 @@ body.proc .rail, body.proc .main { display: none }
 .proc .att img, .proc .res img { border-radius: 6px; background: var(--panel2); cursor: zoom-in; display: block; object-fit: contain }
 .proc .att img { width: 100%; height: 150px }
 .proc .res img { max-width: 100%; max-height: 300px }
+.procbtn + .procbtn { margin-left: 8px }
+.proc .set { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px 14px; font-size: 15px; margin: 0 }
+.proc .set dt { color: var(--dim) } .proc .set dd { margin: 0; font-weight: 600 }
+.proc .file { display: flex; gap: 10px; align-items: center; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); font-size: 15px }
 .proc .pbar { height: 10px; background: var(--todo); border-radius: 5px; overflow: hidden }
 .proc .pbar i { display: block; height: 100%; background: var(--ok) }
 .proc .wait { border-left: 4px solid var(--warn); background: var(--panel2); padding: 12px 14px; border-radius: 0 8px 8px 0; font-size: 15px }
@@ -173,7 +177,8 @@ body.proc .rail, body.proc .main { display: none }
 <header class="top"><div class="wrap">
   <h1>Studio asset <span>Rustline</span></h1>
   <span class="meta" id="meta">Carico il catalogo…</span>
-  <button class="btn pri procbtn" id="procbtn">Ritratti · procedura</button>
+  <button class="btn pri procbtn" id="procbtn-mod">Modelli · procedura</button>
+  <button class="btn procbtn" id="procbtn">Ritratti · procedura</button>
 </div></header>
 <div class="wrap"><section class="proc" id="proc" hidden aria-live="polite"></section></div>
 <div class="wrap"><nav class="rail" id="rail" aria-label="Fasi della pipeline"></nav></div>
@@ -192,7 +197,10 @@ body.proc .rail, body.proc .main { display: none }
 <script>
 'use strict';
 const PHASES = [['Catalogo', 'scheda e ruolo nel gioco'], ['Concept', 'tavola Gemini scelta'], ['Specifica', 'misure e agganci in metri'], ['Kit a nodi', 'gruppi Geometry Nodes'], ['Build', '.glb e anteprima'], ['Controllo', 'contratto, budget, matrice'], ['In gioco', 'montato per ruolo'], ['Animazione', 'cingoli, scheletro, esplosione']];
-const GROUPS = ['Mezzi del giocatore', 'Alleati', 'Soldati', 'Predoni · fanteria', 'Predoni · mezzi', 'Civili', 'Sistemi', 'Sistemi avanzati', 'Armi', 'Ponti', 'Edifici', 'Interfaccia', 'Ritratti', 'Riferimenti', 'Moduli superati'];
+/** The models pipeline's phases (design/pipeline-modelli.md, section 9), for the cards of the redesign (`pipeline: 'modelli'`). */
+const PHASES_M = [['Scheda', 'voce nel catalogo'], ['Concept', 'tavola Gemini'], ['Viste', 'ritagliate per Meshy'], ['Meshy', 'modello .glb'], ['Blender', 'colori, parti, scheletro, LOD'], ['Controlli', 'budget, blocchi, movimenti'], ['In gioco', 'foto F12 acceso e spento'], ['Revisione', 'approvato dal direttore']];
+const phaseNames = c => (c && c.pipeline === 'modelli' ? PHASES_M : PHASES);
+const GROUPS = ['Modelli · rifacimento', 'Mezzi del giocatore', 'Alleati', 'Soldati', 'Predoni · fanteria', 'Predoni · mezzi', 'Civili', 'Sistemi', 'Sistemi avanzati', 'Armi', 'Ponti', 'Edifici', 'Interfaccia', 'Ritratti', 'Riferimenti', 'Moduli superati'];
 /** Groups closed the first time the Studio opens on a device (old or reference material); then the viewer's choice is kept. */
 const SHUT_FIRST = ['Moduli superati', 'Riferimenti'];
 /** The list's filters: which cards each chip keeps. A phase picked on the rail adds "still to do in that phase". */
@@ -311,7 +319,7 @@ function renderList() {
         h('span', { class: 'nm', text: c.name }),
         h('span', { class: 'badges' }, k.open ? h('span', { class: 'bd hot', title: 'Problemi aperti', text: k.open + ' !' }) : null, k.concepts ? h('span', { class: 'bd', title: 'Concept caricati', text: k.concepts + ' img' }) : null, h('span', { class: 'st ' + c.status, text: c.status })),
         h('span', { class: 'rl', text: (c.roles || []).join(' · ') }),
-        h('span', { class: 'dots' }, (c.phases || []).map((p, i) => h('i', { class: 'dot ' + p, title: i + ' ' + PHASES[i][0] + ': ' + WORD[p] })))));
+        h('span', { class: 'dots' }, (c.phases || []).map((p, i) => h('i', { class: 'dot ' + p, title: i + ' ' + phaseNames(c)[i][0] + ': ' + WORD[p] })))));
     }
   }
 }
@@ -346,7 +354,7 @@ function renderSheet() {
     h('h2', { text: c.name }),
     h('div', { class: 'row' }, h('span', { class: 'st ' + c.status, text: c.status }), h('span', { class: 'mono', text: (c.roles || []).join(' · ') }), h('span', { class: 'mono', title: 'Versione del prompt: stile · tavola · soggetto', text: 'prompt ' + promptVer(c) }),
       c.budget ? h('span', { class: 'mono dim', text: (c.tris ? c.tris + ' / ' : 'budget ') + c.budget + ' triangoli' }) : null),
-    h('div', { class: 'dots', style: 'gap:4px 10px' }, (c.phases || []).map((p, i) => h('span', { class: 'row', style: 'gap:3px', title: WORD[p] }, h('i', { class: 'dot ' + p }), h('span', { class: 'mono dim', style: 'font-size:11px', text: PHASES[i][0] }))))));
+    h('div', { class: 'dots', style: 'gap:4px 10px' }, (c.phases || []).map((p, i) => h('span', { class: 'row', style: 'gap:3px', title: WORD[p] }, h('i', { class: 'dot ' + p }), h('span', { class: 'mono dim', style: 'font-size:11px', text: phaseNames(c)[i][0] }))))));
   if (c.rules) { const R = c.rules; SH.lastChild.append(h('div', { class: 'note rules' },
     h('p', {}, h('span', { class: 'k', text: 'Cosa fa nel gioco' + (R.inGame ? '' : ' (proposta, non ancora nel gioco)') + ': ' }), R.text),
     h('p', { class: 'dim', text: R.common }), h('p', { class: 'dim', text: R.where }))); }
@@ -559,82 +567,126 @@ async function setIssue(c, i, state) {
 }
 
 // ---- start --------------------------------------------------------------------------------------------------------
-// ---- the portraits' procedure: the director's one-step-at-a-time view (documents ritpassi/pNN, design/ritratti.md) --
-const PROC_INTRO = [
-  'Stiamo facendo le facce dei soldati. Gemini disegna i pezzi (facce, espressioni, elmetti, capelli, barbe, segni) e il gioco li combina in tanti soldati diversi.',
-  'Ogni passo è un\'immagine: copia il prompt, apri una chat nuova in Gemini, incollalo e allega le immagini indicate.',
-  'Scarica l\'immagine che fa Gemini, caricala qui sotto e tocca «Fatto, avanti».',
-  'A fine fase, o quando un passo dice di aspettare, scrivi «caricate» nella chat con Claude: Claude mette le immagini nel gioco e prepara i passi dopo.',
-  'Se un risultato ti sembra venuto male, va avanti lo stesso: se serve, Claude aggiunge un passo per rifarlo.'];
-const procSteps = () => [...(S.steps || [])].filter(s => !s.old).sort((a, b) => (a.ord || 0) - (b.ord || 0));
+// ---- the procedures: the director's one-step-at-a-time views. Two of them, each a collection of steps: the portraits
+// (ritpassi/pNN, design/ritratti.md) and the models (modpassi/mNN, design/pipeline-modelli.md). A step is a prompt to
+// copy with the images to attach and one image to upload; a Meshy step (kind 'meshy') gives the views to download, the
+// settings to use and takes the .glb Meshy made.
+const PROCS = {
+  mod: { coll: 'modpassi', btn: 'procbtn-mod', label: 'Modelli · procedura', title: 'Modelli: dal concept al gioco', intro: [
+    'Rifacciamo i modelli del gioco: Gemini disegna la tavola, Meshy fa il modello 3D, Claude fa il resto in Blender e lo mette nel gioco.',
+    'Ci sono due tipi di passo. Un passo «Gemini»: copia il prompt, apri una chat nuova in Gemini, incollalo, allega le immagini indicate se ci sono, scarica l\'immagine e caricala qui.',
+    'Un passo «Meshy»: scarica le viste che ha preparato Claude, mettile in Meshy (Multi-Image to 3D) con le impostazioni scritte nel passo, scarica il file .glb e caricalo qui.',
+    'Quando un passo dice di aspettare, scrivi «caricate» nella chat con Claude: Claude guarda quello che hai caricato e prepara il passo dopo.',
+    'Se un risultato ti sembra venuto male, va avanti lo stesso: se serve, Claude aggiunge un passo per rifarlo.'] },
+  rit: { coll: 'ritpassi', btn: 'procbtn', label: 'Ritratti · procedura', title: 'Ritratti dei soldati', intro: [
+    'Stiamo facendo le facce dei soldati. Gemini disegna i pezzi (facce, espressioni, elmetti, capelli, barbe, segni) e il gioco li combina in tanti soldati diversi.',
+    'Ogni passo è un\'immagine: copia il prompt, apri una chat nuova in Gemini, incollalo e allega le immagini indicate.',
+    'Scarica l\'immagine che fa Gemini, caricala qui sotto e tocca «Fatto, avanti».',
+    'A fine fase, o quando un passo dice di aspettare, scrivi «caricate» nella chat con Claude: Claude mette le immagini nel gioco e prepara i passi dopo.',
+    'Se un risultato ti sembra venuto male, va avanti lo stesso: se serve, Claude aggiunge un passo per rifarlo.'] } };
+S.stepsBy = { mod: [], rit: [] }; S.stepsLoadedBy = { mod: false, rit: false };
+const procSteps = () => [...(S.stepsBy[S.proc] || [])].filter(s => !s.old).sort((a, b) => (a.ord || 0) - (b.ord || 0));
+const isGlb = st => st.kind === 'meshy';
 function procText(st) {
   const t = S.tpl && S.tpl[st.tpl]; if (!t) return '';
   return t.text.split('{SUBJECT}').join(st.subject != null ? st.subject : ((st.part && t.subjects && t.subjects[st.part]) || t.subject || ''));
 }
-function setProc(on) { S.proc = on; store.set('studio.proc', on ? '1' : ''); document.body.classList.toggle('proc', on); $('proc').hidden = !on; $('procbtn').textContent = on ? '← Catalogo degli asset' : 'Ritratti · procedura'; renderProc(); window.scrollTo(0, 0); }
+/** Opens a procedure ('mod', 'rit') or, with the one already open or nothing, goes back to the catalogue. */
+function setProc(kind) {
+  S.proc = kind && PROCS[kind] ? kind : ''; store.set('studio.proc', S.proc || 'none');
+  document.body.classList.toggle('proc', !!S.proc); $('proc').hidden = !S.proc;
+  for (const [k, p] of Object.entries(PROCS)) { const b = $(p.btn); b.textContent = S.proc === k ? '← Catalogo degli asset' : p.label; b.classList.toggle('pri', S.proc ? S.proc === k : k === 'mod'); }
+  renderProc(); window.scrollTo(0, 0);
+}
 async function procUpload(st, files) {
   if (!S.assets) { toast('Per caricare servono i permessi di modifica sullo Studio.'); return; }
-  const f = [...files].find(x => /^image\/(png|jpeg|webp)$/.test(x.type)); if (!f) { toast('Serve un\'immagine PNG, JPEG o WebP.'); return; }
+  let f;
+  if (isGlb(st)) {
+    f = [...files].find(x => /\.glb$/i.test(x.name || '') || x.type === 'model/gltf-binary');
+    if (!f) { toast('Serve il file .glb scaricato da Meshy.'); return; }
+    if (f.size > 20 * 1024 * 1024) { toast('Il file è più grande di 20 MB: in Meshy scegli una texture più piccola (1024 o 2048) e scaricalo di nuovo.'); return; }
+    if (f.type !== 'model/gltf-binary') f = new File([f], f.name || 'modello.glb', { type: 'model/gltf-binary' });
+  } else {
+    f = [...files].find(x => /^image\/(png|jpeg|webp)$/.test(x.type)); if (!f) { toast('Serve un\'immagine PNG, JPEG o WebP.'); return; }
+  }
   try {
-    toast('Carico l\'immagine…');
+    toast(isGlb(st) ? 'Carico il modello…' : 'Carico l\'immagine…');
     const r = await S.assets.upload(f);
     const prev = st.result ? [...(st.prev || []), st.result] : (st.prev || []);
-    await S.db.doc('ritpassi/' + st._id).update({ result: r.id, prev, file: f.name || 'immagine', at: now(), by: S.uid });
-    toast('Caricata. Ora tocca «Fatto, avanti».');
+    await S.db.doc(PROCS[S.proc].coll + '/' + st._id).update({ result: r.id, prev, file: f.name || 'file', size: f.size, at: now(), by: S.uid });
+    toast('Caricato. Ora tocca «Fatto, avanti».');
   } catch (e) { toast('Caricamento non riuscito (' + (e.code || 'errore') + ')'); }
 }
-async function procSet(st, patch, msg) { try { await S.db.doc('ritpassi/' + st._id).update(patch); if (msg) toast(msg); window.scrollTo(0, 0); } catch (e) { toast('Non salvato (' + (e.code || 'errore') + ')'); } }
+async function procSet(st, patch, msg) { try { await S.db.doc(PROCS[S.proc].coll + '/' + st._id).update(patch); if (msg) toast(msg); window.scrollTo(0, 0); } catch (e) { toast('Non salvato (' + (e.code || 'errore') + ')'); } }
+/** What a step's upload shows: the picture, or for a model the file's name, size and a link to download it again. */
+function procResult(st) {
+  if (!st.result) return null;
+  if (isGlb(st)) return h('div', { class: 'file' }, h('b', { text: '✓ Modello caricato' }), h('span', { class: 'dim', text: (st.file || 'modello.glb') + (st.size ? ' · ' + (st.size / 1048576).toFixed(1) + ' MB' : '') }), h('a', { class: 'btn sm', href: blob(st.result), download: st.file || 'modello.glb' }, 'Scarica'));
+  return h('div', { class: 'res', style: 'margin-bottom:10px' }, h('img', { src: blob(st.result), alt: 'Immagine caricata', onclick: () => zoom(blob(st.result)) }));
+}
 function renderProc() {
   const P = $('proc'); if (!S.proc) return; P.replaceChildren();
-  P.append(h('div', { class: 'card intro' }, h('h2', { text: 'Ritratti dei soldati' }), PROC_INTRO.map(t => h('p', { text: t }))));
+  const K = PROCS[S.proc];
+  P.append(h('div', { class: 'card intro' }, h('h2', { text: K.title }), K.intro.map(t => h('p', { text: t }))));
   const all = procSteps();
-  if (!S.stepsLoaded) { P.append(h('p', { class: 'empty', text: 'Carico i passi…' })); return; }
+  if (!S.stepsLoadedBy[S.proc]) { P.append(h('p', { class: 'empty', text: 'Carico i passi…' })); return; }
   if (!all.length) { P.append(h('p', { class: 'empty', text: 'Nessun passo ancora: chiedi a Claude di prepararli.' })); return; }
   const done = all.filter(s => s.done).length, cur = all.find(s => !s.done), n = cur ? all.indexOf(cur) + 1 : all.length;
   P.append(h('div', {}, h('div', { class: 'row', style: 'justify-content:space-between;margin-bottom:6px' }, h('b', { text: cur ? 'Passo ' + n + ' di ' + all.length : 'Tutti i passi sono fatti' }), h('span', { class: 'dim', text: done + ' fatti' })),
     h('div', { class: 'pbar' }, h('i', { style: 'width:' + (done / all.length * 100) + '%' }))));
-  if (!cur) { P.append(h('div', { class: 'card' }, h('p', { style: 'margin:0;font-size:16px', text: 'Finito. Scrivi «caricate» nella chat con Claude: mette le ultime immagini nel gioco.' }))); }
+  if (!cur) { P.append(h('div', { class: 'card' }, h('p', { style: 'margin:0;font-size:16px', text: 'Finito. Scrivi «caricate» nella chat con Claude: mette gli ultimi risultati nel gioco.' }))); }
   else {
     const prev = all[n - 2], ended = prev && prev.done && prev.phaseEnd; // the phase before this step has just ended
     const C = h('div', { class: 'card' },
-      ended ? h('div', { class: 'wait' }, h('b', { text: 'Fase ' + prev.phase + (prev.phaseName ? ' · ' + prev.phaseName : '') + ' finita. ' }), 'Scrivi «caricate» nella chat con Claude: controlla le immagini e le mette nel gioco. Intanto puoi andare avanti.') : null,
+      ended ? h('div', { class: 'wait' }, h('b', { text: 'Fase ' + prev.phase + (prev.phaseName ? ' · ' + prev.phaseName : '') + ' finita. ' }), 'Scrivi «caricate» nella chat con Claude: controlla quello che hai caricato e lo mette nel gioco. Intanto puoi andare avanti.') : null,
       cur.phase ? h('p', { class: 'lbl', style: 'margin:0', text: 'Fase ' + cur.phase + (cur.phaseName ? ' · ' + cur.phaseName : '') }) : null,
       h('h2', { text: 'Passo ' + n + ' · ' + cur.title }), cur.note ? h('p', { class: 'dim', style: 'margin:0', text: cur.note }) : null);
-    const text = procText(cur);
-    if (!cur.ready || !text) {
-      C.append(h('div', { class: 'wait' }, h('b', { text: 'Aspetta Claude. ' }), 'Scrivi «caricate» nella chat con Claude: guarda le immagini che hai caricato e prepara questo passo. Poi torna qui: il passo compare da solo.'));
+    const text = isGlb(cur) ? '' : procText(cur);
+    const att = cur.attach || [];
+    const attRow = () => h('div', { class: 'att' }, att.map((a, i) => h('figure', {}, h('img', { src: blob(a.asset), alt: a.label, onclick: () => zoom(blob(a.asset)) }),
+      h('figcaption', { class: 'row', style: 'justify-content:space-between' }, h('span', { text: (att.length > 1 ? (i + 1) + ' · ' : '') + a.label }),
+        h('a', { class: 'btn sm', href: blob(a.asset), download: a.file || (a.label + '.png') }, 'Scarica')))));
+    const phone = () => h('p', { class: 'dim', style: 'margin:6px 0 0;font-size:12.5px', text: 'Sul telefono: tieni premuta l\'immagine e salvala.' });
+    if (!cur.ready || (!isGlb(cur) && !text)) {
+      C.append(h('div', { class: 'wait' }, h('b', { text: 'Aspetta Claude. ' }), 'Scrivi «caricate» nella chat con Claude: guarda quello che hai caricato e prepara questo passo. Poi torna qui: il passo compare da solo.'));
     } else {
-      const pre = h('pre', { text });
-      C.append(h('div', {}, h('p', { class: 'lbl' }, h('span', { class: 'num', text: '1' }), 'Copia il prompt'),
-        h('button', { class: 'btn pri big', onclick: () => copyText(text, pre) }, 'Copia il prompt'),
-        h('details', { style: 'margin-top:8px' }, h('summary', { class: 'dim' }, 'Leggi il prompt'), h('div', { class: 'prompt', style: 'margin-top:6px' }, pre))));
-      const att = cur.attach || [];
-      C.append(h('div', {}, h('p', { class: 'lbl' }, h('span', { class: 'num', text: '2' }), 'Chat nuova in Gemini: incolla il prompt e allega ' + (att.length > 1 ? 'queste ' + att.length + ' immagini, in quest\'ordine' : 'questa immagine')),
-        h('div', { class: 'att' }, att.map((a, i) => h('figure', {}, h('img', { src: blob(a.asset), alt: a.label, onclick: () => zoom(blob(a.asset)) }),
-          h('figcaption', { class: 'row', style: 'justify-content:space-between' }, h('span', { text: (att.length > 1 ? (i + 1) + ' · ' : '') + a.label }),
-            h('a', { class: 'btn sm', href: blob(a.asset), download: a.file || (a.label + '.png') }, 'Scarica'))))),
-        h('p', { class: 'dim', style: 'margin:6px 0 0;font-size:12.5px', text: 'Sul telefono: tieni premuta l\'immagine e salvala.' })));
-      const input = h('input', { type: 'file', accept: 'image/png,image/jpeg,image/webp', id: 'procup', onchange: e => procUpload(cur, e.target.files) });
-      const drop = h('label', { class: 'drop', for: 'procup' }, input, h('b', { text: cur.result ? 'Carica un\'altra immagine al posto di questa' : 'Tocca per caricare l\'immagine di Gemini' }), h('span', { class: 'empty', text: 'Oppure trascinala o incollala qui. Il PNG scaricato da Gemini, non uno screenshot.' }));
+      let k = 0; const num = () => h('span', { class: 'num', text: String(++k) });
+      if (isGlb(cur)) {
+        C.append(h('div', {}, h('p', { class: 'lbl' }, num(), 'Scarica ' + (att.length > 1 ? 'queste ' + att.length + ' viste' : 'questa vista') + ' preparate da Claude'), attRow(), phone()));
+        C.append(h('div', {}, h('p', { class: 'lbl' }, num(), 'In Meshy: ' + (cur.mode || 'Multi-Image to 3D') + ', carica le viste in quest\'ordine, con queste impostazioni'),
+          h('dl', { class: 'set' }, (cur.settings || []).flatMap(([a, b]) => [h('dt', { text: a }), h('dd', { text: b })]))));
+        C.append(h('div', {}, h('p', { class: 'lbl' }, num(), 'Genera, guarda il modello girandolo: se è venuto male rigenera. Poi scaricalo in formato GLB')));
+      } else {
+        const pre = h('pre', { text });
+        C.append(h('div', {}, h('p', { class: 'lbl' }, num(), 'Copia il prompt'),
+          h('button', { class: 'btn pri big', onclick: () => copyText(text, pre) }, 'Copia il prompt'),
+          h('details', { style: 'margin-top:8px' }, h('summary', { class: 'dim' }, 'Leggi il prompt'), h('div', { class: 'prompt', style: 'margin-top:6px' }, pre))));
+        C.append(h('div', {}, h('p', { class: 'lbl' }, num(), att.length ? 'Chat nuova in Gemini: incolla il prompt e allega ' + (att.length > 1 ? 'queste ' + att.length + ' immagini, in quest\'ordine' : 'questa immagine') : 'Chat nuova in Gemini: incolla il prompt, senza allegati'),
+          att.length ? attRow() : null, att.length ? phone() : null));
+      }
+      const accept = isGlb(cur) ? '.glb,model/gltf-binary' : 'image/png,image/jpeg,image/webp';
+      const input = h('input', { type: 'file', accept, id: 'procup', onchange: e => procUpload(cur, e.target.files) });
+      const what = isGlb(cur) ? 'il file .glb di Meshy' : 'l\'immagine di Gemini';
+      const drop = h('label', { class: 'drop', for: 'procup' }, input, h('b', { text: cur.result ? 'Carica un altro file al posto di questo' : 'Tocca per caricare ' + what }), h('span', { class: 'empty', text: isGlb(cur) ? 'Oppure trascinalo qui. Al massimo 20 MB.' : 'Oppure trascinala o incollala qui. Il PNG scaricato da Gemini, non uno screenshot.' }));
       drop.addEventListener('dragover', e => { e.preventDefault(); drop.classList.add('over'); });
       drop.addEventListener('dragleave', () => drop.classList.remove('over'));
       drop.addEventListener('drop', e => { e.preventDefault(); drop.classList.remove('over'); procUpload(cur, e.dataTransfer.files); });
-      C.append(h('div', {}, h('p', { class: 'lbl' }, h('span', { class: 'num', text: '3' }), 'Carica qui l\'immagine di Gemini'),
-        cur.result ? h('div', { class: 'res', style: 'margin-bottom:10px' }, h('img', { src: blob(cur.result), alt: 'Immagine caricata', onclick: () => zoom(blob(cur.result)) })) : null, drop));
-      C.append(h('div', {}, h('p', { class: 'lbl' }, h('span', { class: 'num', text: '4' }), 'Avanti'),
+      C.append(h('div', {}, h('p', { class: 'lbl' }, num(), 'Carica qui ' + what), procResult(cur), drop));
+      C.append(h('div', {}, h('p', { class: 'lbl' }, num(), 'Avanti'),
         h('button', { class: 'btn pri big', disabled: !cur.result, onclick: () => procSet(cur, { done: true, doneAt: now() }, 'Passo ' + n + ' fatto') }, 'Fatto, avanti'),
-        cur.result ? null : h('span', { class: 'dim', style: 'margin-left:10px', text: 'prima carica l\'immagine' })));
+        cur.result ? null : h('span', { class: 'dim', style: 'margin-left:10px', text: 'prima carica il file' })));
     }
     P.append(C);
   }
   // done steps, then the old ones kept only as history (a step replaced by another, `old`)
-  const past = all.filter(s => s.done), old = (S.steps || []).filter(s => s.old && s.result);
+  const past = all.filter(s => s.done), old = (S.stepsBy[S.proc] || []).filter(s => s.old && s.result);
+  const thumb = s => s.result ? (isGlb(s) ? h('span', { class: 'mono', text: '.glb' }) : h('img', { src: blob(s.result), alt: '', onclick: () => zoom(blob(s.result)) })) : h('span');
   if (past.length || old.length) P.append(h('details', { class: 'card' }, h('summary', {}, 'Passi fatti (' + past.length + ')' + (old.length ? ' e prove vecchie (' + old.length + ')' : '')),
-    h('div', { class: 'past', style: 'margin-top:10px' }, past.map(s => h('div', { class: 'it' }, s.result ? h('img', { src: blob(s.result), alt: '', onclick: () => zoom(blob(s.result)) }) : h('span'),
+    h('div', { class: 'past', style: 'margin-top:10px' }, past.map(s => h('div', { class: 'it' }, thumb(s),
       h('span', { text: (all.indexOf(s) + 1) + ' · ' + s.title }), h('button', { class: 'btn sm', onclick: () => procSet(s, { done: false }, 'Il passo ' + (all.indexOf(s) + 1) + ' torna da fare') }, 'Rifai'))),
-      old.map(s => h('div', { class: 'it' }, h('img', { src: blob(s.result), alt: '', onclick: () => zoom(blob(s.result)) }), h('span', { class: 'dim', text: 'Prova vecchia · ' + s.title }), h('span'))))));
+      old.map(s => h('div', { class: 'it' }, thumb(s), h('span', { class: 'dim', text: 'Prova vecchia · ' + s.title }), h('span'))))));
 }
-$('procbtn').onclick = () => setProc(!S.proc);
+for (const [k, p] of Object.entries(PROCS)) $(p.btn).onclick = () => setProc(S.proc === k ? '' : k);
 
 document.addEventListener('paste', e => {
   if (S.proc) { const st = procSteps().find(x => !x.done), files = [...((e.clipboardData && e.clipboardData.files) || [])]; if (st && st.ready && files.length) { e.preventDefault(); procUpload(st, files); } return; }
@@ -647,7 +699,7 @@ S.tab = store.get('studio.tab') || 'prompt';
 S.show = SHOW.some(x => x[0] === store.get('studio.show')) ? store.get('studio.show') : 'tutti';
 try { const v = JSON.parse(store.get('studio.shut') || 'null'); S.shut = new Set(Array.isArray(v) ? v : SHUT_FIRST); } catch (e) { S.shut = new Set(SHUT_FIRST); }
 renderRail(); renderFilters(); renderList();
-{ const pv = store.get('studio.proc'); if (pv === null || pv === '1') setProc(true); } // the procedure is the first thing the director sees
+{ const pv = store.get('studio.proc'); setProc(pv === null || pv === 'mod' ? 'mod' : pv === '1' || pv === 'rit' ? 'rit' : ''); } // a procedure is the first thing the director sees: the models' unless he chose otherwise
 (async () => {
   const use = n => (window.claude && claude.use ? claude.use(n) : Promise.resolve(null));
   const [db, user, assets] = await Promise.all([use('db'), use('user'), use('assets')]);
@@ -657,7 +709,7 @@ renderRail(); renderFilters(); renderList();
   const late = setTimeout(() => { if (!S.loaded) $('meta').textContent = 'Il database non risponde ancora: i dati potrebbero arrivare tra poco.'; }, 10000);
   db.doc('config/style').onSnapshot(d => { S.style = d.exists ? d.data() : null; renderSheet(); }, () => {});
   db.doc('config/templates').onSnapshot(d => { S.tpl = d.exists ? d.data() : null; renderSheet(); renderProc(); }, () => {});
-  db.collection('ritpassi').onSnapshot(snap => { S.steps = snap.docs.map(d => Object.assign({ _id: d.id }, d.data())); S.stepsLoaded = true; renderProc(); }, e => { S.stepsLoaded = true; toast('Non riesco a leggere i passi (' + e.code + ')'); renderProc(); });
+  for (const [k, p] of Object.entries(PROCS)) db.collection(p.coll).onSnapshot(snap => { S.stepsBy[k] = snap.docs.map(d => Object.assign({ _id: d.id }, d.data())); S.stepsLoadedBy[k] = true; if (S.proc === k) renderProc(); }, e => { S.stepsLoadedBy[k] = true; if (S.proc === k) { toast('Non riesco a leggere i passi (' + e.code + ')'); renderProc(); } });
   db.doc('pipeline/summary').onSnapshot(d => { S.summary = d.exists ? d.data() : null; renderMeta(); }, () => {});
   db.collection('cards').onSnapshot(snap => {
     clearTimeout(late); S.loaded = true; S.cards = new Map(snap.docs.map(d => [d.id, Object.assign({ id: d.id }, d.data())]));

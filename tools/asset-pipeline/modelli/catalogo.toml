@@ -1,0 +1,462 @@
+# Rustline Commander, models pipeline: the catalogue of the polygonal models to redo (design/pipeline-modelli.md,
+# sections 11-12). One table per asset. seed.py turns each into a card of the Studio group "Modelli · rifacimento";
+# the Blender scripts read the size from here. A new model starts as a new table here.
+#
+#   nome      the name the director reads (Italian)
+#   famiglia  scafo, arma, mezzo, soldato, armafanti, scena: the first piece of the id and of the .glb name
+#   classe    the budget row (section 10): scafo, arma, leggero, medio, pesante, boss, moto, soldato, armafanti,
+#             cane, scena_piccola, scena_grande
+#   tavola    the Nano Banana sheet: m-scafo, m-arma, m-mezzo, m-personaggio, m-armifanti, m-scenografie
+#   fazione   noi, orda, neutri: which palette keys it may use (section 8)
+#   misura    the game's size it is scaled to, metres (vehicles: length and width; soldiers: height)
+#   uso       what the game asks for (config line it goes into)
+#   soggetto  the SUBJECT block of the prompt, English
+#   stato     pilota (first through the pipeline), da_fare, futuro (not in the game yet)
+
+# ---- The player's hulls: bare hull, turret, running gear and the main gun mounted; no modules (section 4) ---------
+[asset.scafo_leggero]
+nome = "Carro leggero (scafo)"
+famiglia = "scafo"
+classe = "scafo"
+tavola = "m-scafo"
+fazione = "noi"
+stato = "pilota"
+misura = { lunghezza = 5.6, larghezza = 2.8 }
+uso = "[tank_model] models.light"
+soggetto = "the player's fast light tank, about 5.6 m long and 2.8 m wide: a low hull with a steeply sloped front plate, five large road wheels a side with the drive sprocket at the front and the idler at the back, wide tracks under tall flat track guards, a small angular welded turret set a little behind the middle, a round commander's cupola on the turret roof. Its main gun, mounted in the turret: a 75 mm tank gun with a thick barrel and a big double-baffle muzzle brake, the muzzle well beyond the front of the hull. Faded olive drab, the gun and the mantlet dark gunmetal steel, one broad bright green stripe painted across the turret roof"
+
+[asset.scafo_apc]
+nome = "APC di comando (scafo)"
+famiglia = "scafo"
+classe = "scafo"
+tavola = "m-scafo"
+fazione = "noi"
+stato = "da_fare"
+misura = { lunghezza = 6.3, larghezza = 2.9 }
+uso = "[tank_model] models.apc"
+soggetto = "the player's tracked armoured personnel carrier, about 6.3 m long and 2.9 m wide: a high boxy hull with a sloped front plate, five road wheels a side, a big rear troop door, a small one-man turret offset to the left. Its main gun, mounted in the turret: a 25 mm autocannon with a long thick barrel and a big flash hider, reaching beyond the turret's edge. Faded olive drab, the gun dark gunmetal steel, one broad bright green stripe across the roof"
+
+[asset.scafo_mbt]
+nome = "Carro principale (scafo)"
+famiglia = "scafo"
+classe = "scafo"
+tavola = "m-scafo"
+fazione = "noi"
+stato = "da_fare"
+misura = { lunghezza = 7.8, larghezza = 3.9 }
+uso = "[tank_model] models.mbt"
+soggetto = "the player's main battle tank, about 7.8 m long and 3.9 m wide: a low long hull with a sloped front, six road wheels a side under plain side skirts, a wide low wedge-shaped turret with angled cheeks and a big bustle at the back. Its main gun, mounted in the turret: a long 105 mm gun with a fat bore evacuator halfway along, reaching far beyond the front of the hull. Faded olive drab, the gun dark gunmetal steel, one broad bright green stripe across the turret roof"
+
+# ---- The main weapons: one model each, mounted on any hull at SOCK.gun (section 4) ----------------------------------
+[asset.arma_c75]
+nome = "Cannone 75 mm"
+famiglia = "arma"
+classe = "arma"
+tavola = "m-arma"
+fazione = "noi"
+stato = "pilota"
+misura = { lunghezza = 3.6 }
+uso = "[tank_model] weapons.c75"
+soggetto = "a 75 mm tank gun: a thick barrel with a big double-baffle muzzle brake, a recoil cylinder housing on top of the barrel near the mantlet, a cast rounded mantlet about 1 m wide closing the turret front; the barrel dark gunmetal steel, the mantlet faded olive drab"
+
+[asset.arma_ac25]
+nome = "Cannoncino 25 mm"
+famiglia = "arma"
+classe = "arma"
+tavola = "m-arma"
+fazione = "noi"
+stato = "da_fare"
+misura = { lunghezza = 2.6 }
+uso = "[tank_model] weapons.ac25"
+soggetto = "a 25 mm autocannon: a long barrel with a big flash hider, a box ammunition feed on the left side of the breech, a small square mantlet; dark gunmetal steel, the mantlet faded olive drab"
+
+[asset.arma_c105]
+nome = "Cannone 105 mm"
+famiglia = "arma"
+classe = "arma"
+tavola = "m-arma"
+fazione = "noi"
+stato = "da_fare"
+misura = { lunghezza = 5.4 }
+uso = "[tank_model] weapons.c105"
+soggetto = "a long 105 mm tank gun: a thick barrel with a fat bore evacuator halfway along and no muzzle brake, a wide flat mantlet with a sight aperture; the barrel dark gunmetal steel, the mantlet faded olive drab"
+
+[asset.arma_gl]
+nome = "Lanciagranate a tamburo"
+famiglia = "arma"
+classe = "arma"
+tavola = "m-arma"
+fazione = "noi"
+stato = "da_fare"
+misura = { lunghezza = 1.6 }
+uso = "[tank_model] weapons.gl"
+soggetto = "an automatic drum-fed grenade launcher: a short fat barrel, a big round drum magazine beside the breech, in a big boxy mantlet; dark gunmetal steel and faded olive drab"
+
+[asset.arma_rl]
+nome = "Lanciarazzi a carica cava"
+famiglia = "arma"
+classe = "arma"
+tavola = "m-arma"
+fazione = "noi"
+stato = "da_fare"
+misura = { lunghezza = 1.8 }
+uso = "[tank_model] weapons.rl"
+soggetto = "a turret rocket launcher in place of a gun: a big box pod of four anti-tank rocket tubes on a cradle, armoured doors over the front of the tubes; faded olive drab, the tube mouths dark"
+
+[asset.arma_flamer]
+nome = "Lanciafiamme"
+famiglia = "arma"
+classe = "arma"
+tavola = "m-arma"
+fazione = "noi"
+stato = "da_fare"
+misura = { lunghezza = 2.4 }
+uso = "[tank_model] weapons.flamer"
+soggetto = "a heavy flamethrower in place of a gun: a thick nozzle barrel with an igniter at the tip, two fat fuel pipes back to an armoured fuel tank behind the mantlet; dark gunmetal steel and faded olive drab"
+
+# ---- Our soldiers: one body (the mannequin), the role in headgear, kit, colour and weapon (section 6) ---------------
+[asset.soldato_fuciliere]
+nome = "Fuciliere"
+famiglia = "soldato"
+classe = "soldato"
+tavola = "m-personaggio"
+fazione = "noi"
+stato = "pilota"
+misura = { altezza = 1.79 }
+uso = "[soldier_model] models.rifle"
+soggetto = "a rifleman of our side: faded olive drab fatigues with the sleeves down, a big round steel helmet in faded olive, a simple chest rig in the same olive, a medium square backpack, muddy boots. The silhouette from above: the round helmet and the square pack"
+
+[asset.soldato_recluta]
+nome = "Recluta"
+famiglia = "soldato"
+classe = "soldato"
+tavola = "m-personaggio"
+fazione = "noi"
+stato = "da_fare"
+misura = { altezza = 1.79 }
+uso = "[soldier_model] models.recruit"
+soggetto = "a young recruit of our side: mismatched fatigues, the jacket a light faded canvas grey and the trousers olive, a flat field cap, no helmet, no pack, no vest: the thinnest silhouette of all"
+
+[asset.soldato_esploratore]
+nome = "Esploratore"
+famiglia = "soldato"
+classe = "soldato"
+tavola = "m-personaggio"
+fazione = "noi"
+stato = "da_fare"
+misura = { altezza = 1.79 }
+uso = "[soldier_model] models.scout"
+soggetto = "a scout of our side: olive fatigues, a wide-brimmed khaki boonie hat (a big flat disc seen from above), a khaki light vest over the shoulders, a small low pack, binoculars on the chest"
+
+[asset.soldato_geniere]
+nome = "Geniere"
+famiglia = "soldato"
+classe = "soldato"
+tavola = "m-personaggio"
+fazione = "noi"
+stato = "da_fare"
+misura = { altezza = 1.79 }
+uso = "[soldier_model] models.eng"
+soggetto = "an engineer of our side: olive fatigues, a light bare-steel helmet with a welding visor raised on top, a big light bare-steel tool box carried on the back like a pack, a short shovel strapped across it"
+
+[asset.soldato_medico]
+nome = "Medico"
+famiglia = "soldato"
+classe = "soldato"
+tavola = "m-personaggio"
+fazione = "noi"
+stato = "da_fare"
+misura = { altezza = 1.79 }
+uso = "[soldier_model] models.medic"
+soggetto = "a medic of our side: olive fatigues, an off-white helmet, a big tall off-white medical backpack with one large red cross on its top flap, an off-white armband"
+
+[asset.soldato_mitragliere]
+nome = "Mitragliere"
+famiglia = "soldato"
+classe = "soldato"
+tavola = "m-personaggio"
+fazione = "noi"
+stato = "da_fare"
+misura = { altezza = 1.79 }
+uso = "[soldier_model] models.mg"
+soggetto = "a machine gunner of our side, broad heavy build: olive fatigues, an olive helmet, a big pack, a dark gunmetal ammunition box hanging at the hip and an ammunition belt across the chest"
+
+[asset.soldato_cecchino]
+nome = "Cecchino"
+famiglia = "soldato"
+classe = "soldato"
+tavola = "m-personaggio"
+fazione = "noi"
+stato = "da_fare"
+misura = { altezza = 1.79 }
+uso = "[soldier_model] models.sniper"
+soggetto = "a sniper of our side in a shaggy straw-coloured ghillie suit with a hood: big ragged fringes on the shoulders, the back and the arms that break the outline, a few large olive patches"
+
+[asset.soldato_anticarro]
+nome = "Anticarro"
+famiglia = "soldato"
+classe = "soldato"
+tavola = "m-personaggio"
+fazione = "noi"
+stato = "da_fare"
+misura = { altezza = 1.79 }
+uso = "[soldier_model] models.at"
+soggetto = "an anti-tank soldier of our side: olive fatigues, an olive helmet, a pack carrying two big rockets with light bare-steel warheads sticking up behind the head"
+
+# ---- Our soldiers' weapons: one sheet for all, each weapon a model held in the right hand (section 6) --------------
+[asset.armafanti_noi]
+nome = "Armi dei nostri soldati"
+famiglia = "armafanti"
+classe = "armafanti"
+tavola = "m-armifanti"
+fazione = "noi"
+stato = "pilota"
+misura = { lunghezza = 1.15 }
+uso = "soldier_kit.py WEAPONS"
+soggetto = "(1) an assault rifle with a wooden stock and a big curved magazine; (2) a short carbine; (3) a long scoped sniper rifle with a bipod; (4) a light machine gun with a bipod and a big box magazine; (5) a fat shoulder-fired anti-tank rocket launcher tube with a rocket in it; (6) a pistol"
+
+# ---- The Horde on foot: red clothes, yellow marks, broken silhouettes (section 6) ----------------------------------
+[asset.orda_fuciliere]
+nome = "Predone fuciliere"
+famiglia = "soldato"
+classe = "soldato"
+tavola = "m-personaggio"
+fazione = "orda"
+stato = "da_fare"
+misura = { altezza = 1.79 }
+uso = "[soldier_model] models.r_rifle"
+soggetto = "a raider of the Horde: blood-red shirt and trousers, a leather jacket with scrap-metal plates on one shoulder, a red scarf over the face, a tall yellow mohawk, a big spiked plate on the other shoulder: an asymmetric, broken silhouette"
+
+[asset.orda_mitragliere]
+nome = "Predone mitragliere"
+famiglia = "soldato"
+classe = "soldato"
+tavola = "m-personaggio"
+fazione = "orda"
+stato = "da_fare"
+misura = { altezza = 1.79 }
+uso = "[soldier_model] models.r_mg"
+soggetto = "a big heavy raider of the Horde: blood-red clothes, a grey welded scrap helmet, a big yellow scrap chest plate, chains, spikes on the shoulders"
+
+[asset.orda_lanciarazzi]
+nome = "Predone lanciarazzi"
+famiglia = "soldato"
+classe = "soldato"
+tavola = "m-personaggio"
+fazione = "orda"
+stato = "da_fare"
+misura = { altezza = 1.79 }
+uso = "[soldier_model] models.r_rpg"
+soggetto = "a raider of the Horde: blood-red clothes, a leather cap with big goggles, a red scarf, a sack of rockets with yellow warheads on the back"
+
+[asset.orda_kamikaze]
+nome = "Predone kamikaze"
+famiglia = "soldato"
+classe = "soldato"
+tavola = "m-personaggio"
+fazione = "orda"
+stato = "da_fare"
+misura = { altezza = 1.79 }
+uso = "[soldier_model] models.r_bomber"
+soggetto = "a raider of the Horde strapped with big bright yellow explosive charges on the chest and the back, wires, blood-red rags, bare head"
+
+[asset.orda_lanciafiamme]
+nome = "Predone lanciafiamme"
+famiglia = "soldato"
+classe = "soldato"
+tavola = "m-personaggio"
+fazione = "orda"
+stato = "da_fare"
+misura = { altezza = 1.79 }
+uso = "[soldier_model] models.r_flame"
+soggetto = "a raider of the Horde: blood-red clothes, a gas mask, two big fat fuel tanks painted yellow on the back"
+
+[asset.orda_cecchino]
+nome = "Predone cecchino"
+famiglia = "soldato"
+classe = "soldato"
+tavola = "m-personaggio"
+fazione = "orda"
+stato = "da_fare"
+misura = { altezza = 1.79 }
+uso = "[soldier_model] models.r_sniper"
+soggetto = "a wiry raider sniper of the Horde in a big hooded ragged cloak of stitched sacking over blood-red clothes, a red scarf over the face"
+
+[asset.orda_mortaista]
+nome = "Predone mortaista"
+famiglia = "soldato"
+classe = "soldato"
+tavola = "m-personaggio"
+fazione = "orda"
+stato = "da_fare"
+misura = { altezza = 1.79 }
+uso = "[soldier_model] models.r_mortar"
+soggetto = "a stocky raider mortarman of the Horde: a grey welded helmet, a leather apron over blood-red clothes, a red scarf, a sack of mortar bombs on the back"
+
+[asset.orda_straccione]
+nome = "Predone straccione"
+famiglia = "soldato"
+classe = "soldato"
+tavola = "m-personaggio"
+fazione = "orda"
+stato = "da_fare"
+misura = { altezza = 1.79 }
+uso = "[soldier_model] models.r_rabble"
+soggetto = "a thin ragged raider of the Horde in torn sackcloth and scraps of leather, a big red rag tied round one arm, bare-headed with matted hair"
+
+[asset.orda_cane]
+nome = "Cane dell'Orda"
+famiglia = "soldato"
+classe = "cane"
+tavola = "m-personaggio"
+fazione = "orda"
+stato = "da_fare"
+misura = { lunghezza = 1.1 }
+uso = "da fare nel gioco: il cane con il suo scheletro"
+soggetto = "a lean feral dog with a big spiked red collar, standing on four legs; front, side and back views instead of the A-pose"
+
+# ---- The Horde's vehicles ------------------------------------------------------------------------------------------
+[asset.orda_moto]
+nome = "Moto predoni"
+famiglia = "mezzo"
+classe = "moto"
+tavola = "m-mezzo"
+fazione = "orda"
+stato = "da_fare"
+misura = { lunghezza = 2.3, larghezza = 0.9 }
+uso = "[tank_model] units.bike"
+soggetto = "a stripped raider motorcycle with big chunky tyres, scrap armour plates on the front, a sidebag, red and yellow hand paint, no rider"
+
+[asset.orda_buggy]
+nome = "Buggy predoni"
+famiglia = "mezzo"
+classe = "leggero"
+tavola = "m-mezzo"
+fazione = "orda"
+stato = "da_fare"
+misura = { lunghezza = 3.8, larghezza = 2.1 }
+uso = "[tank_model] units.buggy"
+soggetto = "a light open raider dune buggy with a thick pipe roll cage, oversized tyres, a heavy machine gun on the cage, spikes on the front, red and yellow hand paint over rust"
+
+[asset.orda_tecnica]
+nome = "Tecnica predoni"
+famiglia = "mezzo"
+classe = "leggero"
+tavola = "m-mezzo"
+fazione = "orda"
+stato = "da_fare"
+misura = { lunghezza = 5.2, larghezza = 2.2 }
+uso = "[tank_model] units.technical"
+soggetto = "a rusted pickup truck turned into a raider gun truck: welded plates over the doors and windows, a big heavy machine gun with a shield in the bed, big spikes on the bumper, red and yellow hand paint"
+
+[asset.orda_camion]
+nome = "Camion predoni"
+famiglia = "mezzo"
+classe = "medio"
+tavola = "m-mezzo"
+fazione = "orda"
+stato = "da_fare"
+misura = { lunghezza = 7.5, larghezza = 2.6 }
+uso = "[tank_model] units.truck"
+soggetto = "a big old cargo truck armoured by raiders with scrap plates, grilles over the windows, a troop bed with high sheet-metal walls, red and yellow hand paint"
+
+[asset.orda_carro]
+nome = "Carro predoni"
+famiglia = "mezzo"
+classe = "pesante"
+tavola = "m-mezzo"
+fazione = "orda"
+stato = "da_fare"
+misura = { lunghezza = 6.5, larghezza = 3.2 }
+uso = "[tank_model] units.r_tank"
+soggetto = "an old tank rebuilt by raiders: mismatched welded plates, a scrap-metal skirt, chains, big spikes, a short thick gun, red and yellow hand paint"
+
+[asset.orda_semovente]
+nome = "Semovente predoni"
+famiglia = "mezzo"
+classe = "pesante"
+tavola = "m-mezzo"
+fazione = "orda"
+stato = "da_fare"
+misura = { lunghezza = 6.8, larghezza = 3.1 }
+uso = "[tank_model] units.r_spg"
+soggetto = "a raider self-propelled howitzer on an old tracked chassis: an open-topped scrap gun shield, a big short fat barrel with a large muzzle brake, red and yellow hand paint"
+
+[asset.orda_boss]
+nome = "Carro del boss"
+famiglia = "mezzo"
+classe = "boss"
+tavola = "m-mezzo"
+fazione = "orda"
+stato = "da_fare"
+misura = { lunghezza = 9.0, larghezza = 4.2 }
+uso = "[tank_model] units.boss"
+soggetto = "a huge warlord's heavy tank: seven road wheels a side, a big dozer blade, tall exhaust stacks, a wide turret with a long thick gun, dark red with broad yellow and black stripes and a crude face painted on the front"
+
+# ---- Our transports and allies ---------------------------------------------------------------------------------------
+[asset.alleato_jeep]
+nome = "Jeep"
+famiglia = "mezzo"
+classe = "leggero"
+tavola = "m-mezzo"
+fazione = "noi"
+stato = "da_fare"
+misura = { lunghezza = 3.6, larghezza = 1.8 }
+uso = "[transport] model.jeep"
+soggetto = "an open 4x4 light utility vehicle, a flat grille of horizontal bars, round headlights in guards, a folded windscreen, a thick machine gun on a post at the back, faded olive drab"
+
+[asset.alleato_semicingolato]
+nome = "Semicingolato"
+famiglia = "mezzo"
+classe = "medio"
+tavola = "m-mezzo"
+fazione = "noi"
+stato = "da_fare"
+misura = { lunghezza = 6.2, larghezza = 2.3 }
+uso = "[transport] model.htrack"
+soggetto = "a half-track: big wheels in front, tracks behind, an open armoured troop bed, a heavy machine gun on a ring mount over the cab, faded olive drab"
+
+[asset.alleato_carro]
+nome = "Carro di supporto"
+famiglia = "mezzo"
+classe = "medio"
+tavola = "m-mezzo"
+fazione = "noi"
+stato = "da_fare"
+misura = { lunghezza = 5.0, larghezza = 2.6 }
+uso = "[tank_model] units.ltank"
+soggetto = "a small support tank, four big road wheels a side, a small round turret with a short thick gun, faded olive drab and grey"
+
+[asset.alleato_cacciacarri]
+nome = "Cacciacarri"
+famiglia = "mezzo"
+classe = "medio"
+tavola = "m-mezzo"
+fazione = "noi"
+stato = "da_fare"
+misura = { lunghezza = 6.6, larghezza = 3.0 }
+uso = "[tank_model] units.td"
+soggetto = "a tank destroyer with a low sloped casemate hull and a very long thick gun in a limited-traverse mount, no turret, faded olive drab"
+
+# ---- Props: polygons destroyed whole (section 7) ----------------------------------------------------------------------
+[asset.scena_kit1]
+nome = "Scenografie, primo kit"
+famiglia = "scena"
+classe = "scena_grande"
+tavola = "m-scenografie"
+fazione = "neutri"
+stato = "da_fare"
+misura = { lunghezza = 4.2 }
+uso = "[props_model]: barrel, hay, czech, wreck"
+soggetto = "(1) an oil drum, 0.9 m tall, faded paint and a big rust patch; (2) a round hay bale 1.5 m across; (3) a Czech hedgehog anti-tank obstacle of three crossed steel beams, 1.8 m; (4) a burnt-out small car wreck without wheels, 4 m long; (5) a stack of sandbags; (6) a wooden ammunition crate"
+
+[asset.civile_profugo]
+nome = "Profugo"
+famiglia = "soldato"
+classe = "soldato"
+tavola = "m-personaggio"
+fazione = "neutri"
+stato = "futuro"
+misura = { altezza = 1.79 }
+uso = "nessuno ancora"
+soggetto = "a ragged civilian survivor in layered patched clothes in faded sand and grey, a big bundle on the back, no weapon, no faction colour"
