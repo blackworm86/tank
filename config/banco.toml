@@ -186,20 +186,22 @@ foes_n = [10, 14, 20]
 start_m = 30.0
 
 [[fight]]
-id = "Carro solo contro una banda con lanciarazzi"
+id = "Carro solo contro una squadra di cacciatori di carri"
 ours = []
 tank = true
 quality = 2
 foes_n = [4, 6, 8]
 start_m = 30.0
+hunters = true
 
 [[fight]]
-id = "Carro con una squadra di 4 fucilieri contro una banda con lanciarazzi"
+id = "Carro con una squadra di 4 fucilieri contro una squadra di cacciatori di carri"
 ours = ["rifle", "rifle", "rifle", "rifle"]
 tank = true
 quality = 2
 foes_n = [4, 6, 8]
 start_m = 30.0
+hunters = true
 
 [[fight]]
 id = "Carro fermo a coassiale spenta contro lanciarazzi"
@@ -305,17 +307,25 @@ max = 0.05
 # C: the tank and the men round it
 [[target]]
 id = "C1"
-what = "Il carro da solo contro 6 predoni con lanciarazzi vince al più 4 volte su 10"
-measure = "punteggio"
-fight = "Carro solo contro una banda con lanciarazzi"
+what = "Il carro da solo contro 6 cacciatori di carri perde almeno metà dello scafo"
+measure = "carro_perso"
+fight = "Carro solo contro una squadra di cacciatori di carri"
 foes = 6
-max = 0.40
+min = 0.50
+
+[[target]]
+id = "C3"
+what = "Contro 8 cacciatori il carro da solo viene distrutto almeno una volta su cinque"
+measure = "punteggio"
+fight = "Carro solo contro una squadra di cacciatori di carri"
+foes = 8
+max = 0.80
 
 [[target]]
 id = "C2"
 what = "Con una squadra a fargli schermo vince almeno 3 volte su 4"
 measure = "punteggio"
-fight = "Carro con una squadra di 4 fucilieri contro una banda con lanciarazzi"
+fight = "Carro con una squadra di 4 fucilieri contro una squadra di cacciatori di carri"
 foes = 6
 min = 0.75
 

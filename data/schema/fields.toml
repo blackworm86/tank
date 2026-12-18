@@ -2070,6 +2070,18 @@ min = 0
 max = 10
 desc = "see camp_men_base"
 
+["rules.horde.hunter_rpg"]
+type = "float"
+min = 0
+max = 1
+desc = "the share of a hunter wave's men that carry rockets"
+
+["rules.horde.hunter_steady"]
+type = "float"
+min = 0
+max = 1
+desc = "a hunter wave's men lose this share of the heart a fallen comrade or leader costs"
+
 ["rules.horde.tier_men_k"]
 type = "float"
 min = 0

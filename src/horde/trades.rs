@@ -292,6 +292,29 @@ pub fn squad_kinds(q: u8, doc: &str, n: usize, roll: &mut impl FnMut() -> f32) -
     out
 }
 
+/// A squad sent to hunt our tank (the hunter waves): rifles past the leader become rocket men, from the back, till
+/// `share` of its men carry rockets (`horde.hunter_rpg`; the director, 2026-12-17: the tank alone must fear them).
+///
+/// ```
+/// use rustline::horde::trades::hunters;
+/// let mut k = vec!["r_rifle", "r_mg", "r_rifle", "r_rpg", "r_rifle", "r_rifle"];
+/// hunters(&mut k, 0.5);
+/// assert_eq!(k, ["r_rifle", "r_mg", "r_rifle", "r_rpg", "r_rpg", "r_rpg"]);
+/// ```
+pub fn hunters(kinds: &mut [&'static str], share: f32) {
+    let want = (kinds.len() as f32 * share).round() as usize;
+    let mut have = kinds.iter().filter(|k| **k == "r_rpg").count();
+    for k in kinds.iter_mut().skip(1).rev() {
+        if have >= want {
+            break;
+        }
+        if *k == "r_rifle" {
+            *k = "r_rpg";
+            have += 1;
+        }
+    }
+}
+
 /// The men a camp of tier `tier` adds to its squad (js enemies.js `campExtras`, its vehicles apart): a pack of dogs
 /// half the time, a kamikaze, a sniper, from tier 2 a mortar and most times a flamer.
 pub fn camp_extras(tier: u8, roll: &mut impl FnMut() -> f32) -> Vec<&'static str> {

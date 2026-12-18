@@ -17,6 +17,8 @@ camp_destroy_k = 0.6  # when destroyed, x (no crate: the stores burn)
 camp_men_k = 1.3  # raiders in a camp, times the old count
 camp_men_base = 4  # a camp's raiders: (camp_men_base + camp_men_tier x tier) x camp_men_k, then x tier_men_k's growth
 camp_men_tier = 2
+hunter_rpg = 0.6  # the hunter waves (sent once the Horde finds the tank) carry rockets: this share of their men (the director, 2026-12-17: the tank alone must fear them; design/bilanciamento.md C1)
+hunter_steady = 0.3  # a hunter wave's men lose this share of the heart a fallen comrade or leader costs (design/bilanciamento.md C1)
 tier_men_k = 0.11  # the Horde grows by number, not health (the director's D-2): men x (1 + this x (tier - 1)), camps and waves; at tier 3 x1.22, as many as the old x1.5 health was worth (aimed fire: strength = men squared x health)
 rider_throw_delay = 0.55  # iteration 186: from the rider's throw starting (throw_l) to the bottle leaving his left hand
 truck_unload = 26  # how near the fight an armoured truck drops its men

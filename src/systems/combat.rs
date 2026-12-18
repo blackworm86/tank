@@ -546,6 +546,9 @@ pub struct Band {
     /// The band's target (design/enemy-ai.md §4.3, design/percezione-informazione.md P9): picked by its leader at each
     /// of the doctrine's thoughts ([`band_focus`]); its men fire on it when they see it.
     pub focus: Option<TargetId>,
+    /// How much heart its men lose when one of theirs falls, × (1 all of it): a hunter wave sent after our tank
+    /// takes its losses (`horde.hunter_steady`; the director, 2026-12-17: the tank alone must fear them).
+    pub steady: f32,
     /// It sent a runner since it was last at ease: one an alarm.
     sent: bool,
     /// The men it had lost when it last regrouped: its losses toward `retreat_losses` count from the men it regrouped
@@ -1043,6 +1046,7 @@ impl Battle {
             runner: None,
             focus: None,
             sent: false,
+            steady: 1.0,
             lost_before: 0,
             heard_t: [f32::NEG_INFINITY; NoiseKind::SLOTS],
             charge_said: false,
@@ -1597,15 +1601,16 @@ impl Battle {
         let mc = &ai.morale;
         let (at, side) = (inf.squads[s].soldiers[i].pos, inf.squads[s].side);
         let lead = self.band_of(s).filter(|&b| self.bands[b].leader == i).map(|b| mc.lead * mc.lead_k[usize::from(self.bands[b].quality.clamp(1, 5)) - 1]);
+        let steady: Vec<f32> = (0..inf.squads.len()).map(|qs| self.band_of(qs).map_or(1.0, |b| self.bands[b].steady)).collect();
         for (qs, q) in inf.squads.iter_mut().enumerate() {
             for m in q.soldiers.iter_mut().filter(|m| m.alive() && m.morale_max > 0.0) {
                 if q.side == side {
                     if m.pos.distance(at) <= mc.near_r_m {
-                        m.morale -= mc.death;
+                        m.morale -= mc.death * steady[qs];
                         m.calm = 0.0;
                     }
                     if qs == s && let Some(l) = lead {
-                        m.morale -= l;
+                        m.morale -= l * steady[qs];
                         m.calm = 0.0;
                     }
                 } else if m.pos.distance(at) <= mc.near_r_m {
@@ -1995,7 +2000,8 @@ impl Battle {
             band.morale = bm;
             // its losses since it last regrouped, of the men it regrouped with
             let before = band.lost_before.min(n - alive);
-            let lost = alive > 0 && (n - alive - before) as f32 >= e.retreat_losses * (n - before) as f32;
+            // a steady band (a hunter wave) takes more losses before it falls back: retreat_losses over its `steady`
+            let lost = alive > 0 && (n - alive - before) as f32 >= (e.retreat_losses / band.steady.max(1e-3)).min(1.0) * (n - before) as f32;
             let mut fell_back = false;
             if band.state != BandState::Retreating && alive > 0 && (bm < mc.band_retreat || lost) && squad.soldiers.iter().any(|m| m.morale_max > 0.0) {
                 fell_back = true;

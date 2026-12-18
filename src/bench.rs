@@ -111,6 +111,10 @@ pub struct FightDef {
     /// The tank's coax fires (false: it stands silent, a target only).
     #[serde(default = "yes")]
     pub coax: bool,
+    /// Without `foe`, the band is a hunter wave's: `horde.hunter_rpg` of its men carry rockets
+    /// ([`trades::hunters`]).
+    #[serde(default)]
+    pub hunters: bool,
 }
 
 fn yes() -> bool {
@@ -466,6 +470,10 @@ pub struct Bench<'a> {
     splash_veh: f32,
     /// See [`Report::rockets`].
     rockets: Vec<(String, [f32; 3])>,
+    /// `horde.hunter_rpg` and `hunter_steady`, for the fights of hunters.
+    hunter_rpg: f32,
+    /// See `hunter_rpg`.
+    hunter_steady: f32,
 }
 
 impl<'a> Bench<'a> {
@@ -489,7 +497,7 @@ impl<'a> Bench<'a> {
         }
         let (arm, splash_veh) = (ArmRules::from_content(content), crate::horde::rule(content, "damage", "splash_veh"));
         let rockets = rockets(cfg, content, &arm, bench.target.iter().filter_map(|t| t.hull.clone()))?;
-        let me = Self { cfg, bench, jobs: JobRules::from_content(content), trades: Trades::new(content, &cfg.role), arm, splash_veh, rockets };
+        let me = Self { cfg, bench, jobs: JobRules::from_content(content), trades: Trades::new(content, &cfg.role), arm, splash_veh, rockets, hunter_rpg: crate::horde::rule(content, "horde", "hunter_rpg"), hunter_steady: crate::horde::rule(content, "horde", "hunter_steady") };
         // every target reads a fight there is, a row it has, a type the duels play
         let duels = me.duels();
         for t in &bench.target {
@@ -546,6 +554,7 @@ impl<'a> Bench<'a> {
                                 mode: Mode::Stand,
                                 tank: false,
                                 coax: true,
+                                hunters: false,
                             });
                         }
                     }
@@ -594,7 +603,11 @@ impl<'a> Bench<'a> {
                     s ^= s << 17;
                     (s >> 40) as f32 / (1u64 << 24) as f32
                 };
-                trades::squad_kinds(f.quality, DOCTRINE, n, &mut roll)
+                let mut k = trades::squad_kinds(f.quality, DOCTRINE, n, &mut roll);
+                if f.hunters {
+                    trades::hunters(&mut k, self.hunter_rpg);
+                }
+                k
             }
         };
         let n = kinds.len();
@@ -638,6 +651,10 @@ impl<'a> Bench<'a> {
             _ => vec![foe_at],
         };
         battle.add_band(&cfg.ai, band_s, n, f.quality, wps);
+        if f.hunters {
+            let k = battle.bands.len() - 1;
+            battle.bands[k].steady = self.hunter_steady;
+        }
         let band = &mut battle.bands[0];
         match f.mode {
             Mode::Stand => {
