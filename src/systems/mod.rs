@@ -436,7 +436,7 @@ type DriveExtras<'w> = (
     (Option<Res<'w, crate::horde::Fleet>>, Option<Res<'w, transport::Transports>>),
 );
 /// The heavy weapon mounted and its rules: how its round flies, for the line of fire.
-type DriveHeavy<'w> = (Option<Res<'w, heavy::Heavy>>, Option<Res<'w, heavy::HeavyCfg>>);
+type DriveHeavy<'w> = (Option<Res<'w, heavy::Heavy>>, Option<Res<'w, heavy::HeavyCfg>>, Option<ResMut<'w, crate::presentation::camera::CamShake>>);
 
 /// How the main weapon's round flies (js lineOfFire): the howitzer's and the salvo's lob, a beam straight, a shell
 /// otherwise.
@@ -476,7 +476,7 @@ fn drive_tank(
     blockers: Option<Res<obstacles::Blockers>>,
     mut q: Query<(&mut Tank, &mut TankPrev, &mut Gun, &mut Sight)>,
     (mut own, mut battle, actives, (fleet, tr)): DriveExtras,
-    (heavy, hcfg): DriveHeavy,
+    (heavy, hcfg, mut shake): DriveHeavy,
     mut tut: Local<Tutorial>,
 ) {
     let dt = time.delta_secs();
@@ -513,13 +513,26 @@ fn drive_tank(
     gun.sight_path(&cfg.gun, &map, &tank, controls.mouse, dt, path, Some(cfg.combat.coax_max_m), &mut sight);
     let jammed = controls.trigger && own.as_deref_mut().is_some_and(|o| o.gun_jam_say(battle.as_deref_mut()));
     let mut fired = false;
-    // a burst goes on by itself once begun (B6)
+    // a spinning gun spins and heats while held (the Gatling, production/piano-armi.md E)
+    if gun.hold(&cfg.gun, controls.trigger && !jammed, dt)
+        && let Some(b) = battle.as_deref_mut()
+    {
+        b.say("Equipaggio", "Canne surriscaldate: ferma per qualche secondo!");
+    }
+    // a burst, and a Colpo of several rounds, goes on by itself once begun (B6, E)
     if (controls.trigger || gun.burst_left > 0)
         && !jammed
         && let Some(aim) = sight.aim
         && let Some(shell) = gun.try_fire(&cfg.gun, &map, &tank, &aim)
     {
-        commands.spawn(shell);
+        let o = &cfg.gun.own;
+        commands.spawn((shell, gunnery::Tracer { col: o.tracer, r_k: if o.tracer_r_k > 0.0 { o.tracer_r_k } else { 1.0 } }));
+        // a recoil that shakes the tank (the 120's)
+        if o.shake_k > 0.0
+            && let Some(s) = shake.as_deref_mut()
+        {
+            s.kick(cfg.camera_shake.shake_m * o.shake_k);
+        }
         fired = true;
     }
     if let Some(b) = battle.as_deref_mut() {
@@ -617,12 +630,21 @@ fn fly_shells(
                 {
                     g.reload = g.reload.min(cfg.gun.hit_reload_s);
                 }
-                // an AP round goes through the man and flies on, weaker (B6, the 105's)
-                if man && def.pierce && cfg.gun.overpen_k > 0.0 && shell.dmg_k >= 1.0 {
+                // an AP round goes through the man, or the vehicle whose plate it pierces, and flies on at half its
+                // damage (B6 and the sheet, the 105's: «l'AP continua dopo il primo bersaglio con metà danno»)
+                if def.pierce && cfg.gun.overpen_k > 0.0 && shell.dmg_k >= 1.0 {
                     let d = shell.vel.normalize_or_zero();
-                    shell.pos = at + d * (cfg.infantry.body_r_m * 2.0 + 0.3);
-                    shell.dmg_k = cfg.gun.overpen_k;
-                    continue;
+                    let range = (at.xz() - shell.origin).length();
+                    let body = on_hull
+                        .then(|| hulls.as_deref().and_then(|h| h.bursts.last().and_then(|b| b.on).and_then(|id| h.marks.iter().find(|m| m.id == id)).copied()))
+                        .flatten()
+                        .filter(|mk| crate::systems::hittable::goes_through(mk, def.pen(cfg.gun.pen_mm, range, cfg.gun.ap_falloff_min), shell.vel));
+                    let past = if man { Some(cfg.infantry.body_r_m * 2.0 + 0.3) } else { body.map(|mk| mk.rad * 2.0 + 0.3) };
+                    if let Some(past) = past {
+                        shell.pos = at + d * past;
+                        shell.dmg_k = cfg.gun.overpen_k;
+                        continue;
+                    }
                 }
                 commands.entity(e).despawn();
                 let t0 = Instant::now();

@@ -157,8 +157,9 @@ fn destroyed(w: &World) -> Vec<Destroyed> {
 fn a_shell_on_a_bike_destroys_it_a_wreck_and_a_kill_and_the_chiefs_tank_is_on_the_radio() {
     let (cfg, c) = shipped();
     let mut w = world_with(&cfg, &c, "bike");
-    // a HE round flying +x into the bike's side
-    burst(&mut w, Burst { at: Vec3::new(99.0, 0.9, 100.0), on: Some(4), vel: Vec3::new(300.0, -5.0, 0.0), range: 60.0, pierce: false, dmg: None, blast: None, horde: false, shot: None, shock: None, own: None });
+    // a HE round flying +x into the bike's side, heavy enough to wreck it (the 75 mm of the sheet, 180, takes two:
+    // production/piano-armi.md D; this is the wreck, the kill and the radio, not the gun's numbers)
+    burst(&mut w, Burst { at: Vec3::new(99.0, 0.9, 100.0), on: Some(4), vel: Vec3::new(300.0, -5.0, 0.0), range: 60.0, pierce: false, dmg: Some(400.0), blast: None, horde: false, shot: None, shock: None, own: None });
     let f = w.resource::<Fleet>();
     let h = &f.vehs[0].hit;
     assert!(!h.alive() && h.dead_t.is_some(), "{} hp left", h.hp);

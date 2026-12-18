@@ -1683,7 +1683,7 @@ mod tests {
     fn the_line_bores_its_metres_of_solid_and_strikes_everyone_on_it_once() {
         // a wall 2 m thick at x 10..12, a vehicle at x 20, a man at x 25, all on the line y = 1
         let wall = |p: Vec3| if p.x > 40.0 { None } else { Some((10.0..12.0).contains(&p.x)) };
-        let veh = Mark { id: 9, pos: Vec2::new(20.0, 0.0), y: 0.0, rad: 1.8, top: 2.6, aim: 1.0, moving: false };
+        let veh = Mark { id: 9, pos: Vec2::new(20.0, 0.0), y: 0.0, rad: 1.8, top: 2.6, aim: 1.0, moving: false, mm: [0.0; 3], yaw: 0.0 };
         let man = ManAt { squad: 1, man: 2, at: Vec3::new(25.0, 0.9, 0.0) };
         let t = rail_trace(Vec3::new(0.0, 1.0, 0.0), Vec3::X, 60.0, 7.0, 2.0, wall, &[veh], &[man]);
         assert_eq!(t.bodies.len(), 1, "the vehicle once");

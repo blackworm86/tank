@@ -1,6 +1,7 @@
 # Armi in gioco — tabella completa
 
-Stato al 18 dicembre 2026, dopo la correzione del lanciafiamme. I numeri vengono dai dati del gioco
+Stato al 18 dicembre 2026, dopo la correzione del lanciafiamme e il passo D del piano armi (`production/piano-armi.md`):
+25, 75 e 105 mm con i numeri del foglio. I numeri vengono dai dati del gioco
 (`data/base/weapons.toml`, `data/base/rounds.toml`, `data/base/rules/tank_weapons.toml`,
 `data/base/rules/upgrades.toml`) e sono letti dal codice così come scritti qui. Dove il regolamento
 (`design/regolamento.md`) dice altro, vale questa tabella. Il foglio di progetto `design/armi-principali.xlsx`
@@ -34,11 +35,16 @@ cannone 75 mm.
 
 | Arma | Prezzo | Danno (0 → 3) | Ricarica s (0 → 3) | Gittata m | Penetrazione mm | Colpi | Dispersione / in movimento | Peso | Effetti propri dei livelli |
 |---|---|---|---|---|---|---|---|---|---|
-| **Cannoncino 25 mm** (ac25) | 0 (dotazione APC) | 73,3 → 83,9 | 0,45 → 0,37 | 48 | 30 | 60 | 0,25 / ×0,6 | 0 | — |
+| **Cannoncino 25 mm** (ac25) | 0 (dotazione APC) | 40 → 45,8 a proiettile | 1,0 → 0,82 | 55 | 35 | 60 (un Colpo a raffica) | 0,25 / ×0,6 | 0 | raffica di 3 ai livelli 0-1, di 5 al 2, di 7 al 3 |
 | **Lanciagranate** (gl) | 180 | 183,3 → 209,7 | 1,10 → 0,90 | 40 (8) | 20 | 36 | 1,3 / ×1,0 | 0,2 | — |
-| **Cannone 75 mm** (c75) | 280 | 366,7 → 419,5 | 2,20 → 1,80 | 55 (5) | 110 | 30 | 1,0 / ×0,85 | 0,7 | — |
+| **Cannone 75 mm** (c75) | 280 | 180 → 205,9 | 3,0 → 2,46 | 55 (5) | 90 | 30 | 1,0 / ×0,85 | 0,7 | — |
 | **Lanciarazzi** (rl) | 380 | 433,3 → 495,7 | 2,60 → 2,13 | 55 | 180 | 14 | 0,8 / ×1,1 | 0,4 | — |
-| **Cannone 105 mm** (c105) | 460 | 623,3 → 713,1 | 3,60 → 2,95 | 60 | 140 | 20 | 1,15 / ×1,6 | 1,0 | — |
+| **Cannone 105 mm** (c105) | 460 | 300 → 343,2 | 5,0 → 4,10 | 55 | 120 | 20 | 1,15 / ×1,6 | 1,0 | — |
+| **Super Gatling 40 mm** (gat40) | 360 | 50 → 57,2 a proiettile | da 2 a 10 colpi al secondo (12,2 al livello 3) | 52 | 45 | 30 (5 proiettili a Colpo) | 0,7 / ×0,9 | 0,6 | — |
+| **Doppia canna** (twin) | 480 | 220 → 251,7 a sparo | 7,0 → 5,74 dopo la coppia | 55 | 100 | 24 (2 spari a Colpo) | 1,0 / ×1,0 | 0,9 | — |
+| **Caricatore a tamburo** (drum) | 440 | 200 → 228,8 | 6 colpi a 0,5 s, poi 15 → 12,3 | 55 | 100 | 30 | 1,05 / ×1,0 | 0,9 | — |
+| **Cannone 120 mm liscio** (c120) | 540 | 380 → 434,7 | 6,0 → 4,92 | 58 | 160 | 18 | 0,9 / ×1,4 | 1,1 | — |
+| **Cannone ad alta velocità** (hv) | 560 | 220 → 251,7 | 4,0 → 3,28 | 62 | 140 | 24 | 0,6 / ×1,0 | 0,8 | — |
 | **Lanciafiamme** (flamer) | 200 | 250 → 286 al secondo | continuo | **30 / 35 / 40 / 45** | — | illimitati (7 s di carburante) | — | 0,3 | +5 m di gittata a ogni livello |
 | **Railgun** | 650 | 900 → 1029,6 | 4,50 → 3,69 | 68 | 320 | illimitati | 0,3 / ×1,0 | 1,2 | L1: carica in 1,125 s invece di 1,5 · L2: buca 9,8 m di solido invece di 7 · L3: la carica non rallenta in movimento |
 | **Laser** | 520 | 86,7 → 99,2 al secondo (fino a ×3 sullo stesso bersaglio) | continuo | 45 | 45 (× la crescita) | illimitati | — | 0,6 | L1: si surriscalda in 5,6 s invece di 4 · L2: cresce ×1,6 più in fretta e passa il fumo al 48% invece del 30% · L3: due raggi a 0,7 m, ciascuno al 60% (in tutto 120%) |
@@ -47,16 +53,33 @@ cannone 75 mm.
 
 ### Come funziona ciascuna
 
-- **Cannoncino 25 mm.** Ogni pressione spara una raffica di 3 colpi a 0,12 s l'uno dall'altro. È preciso anche in
-  movimento ma perfora poco: serve contro fanteria e mezzi leggeri. È la dotazione dell'APC.
+- **Cannoncino 25 mm.** Ogni pressione spara una raffica a 0,12 s tra un colpo e l'altro, e consuma un solo Colpo: 3
+  proiettili ai livelli 0 e 1 dell'Arma principale, 5 al livello 2, 7 al 3. La raffica segue il cursore, quindi i
+  colpi cadono in punti diversi se lo muovi. Il proiettile vola a 225 m/s. È preciso anche in movimento ma perfora
+  poco: serve contro fanteria e mezzi leggeri. È la dotazione dell'APC.
 - **Lanciagranate.** Tira a parabola, con la granata lenta (×0,45) e pesante (gravità ×3): passa sopra muri e ripari.
   Ha una gittata minima di 8 m e perfora pochissimo.
-- **Cannone 75 mm.** È il cannone di serie del carro leggero. Se il colpo precedente ha colpito, l'equipaggio ricarica
-  in 1,2 s invece di 2,2.
-- **Cannone 105 mm.** Ha il colpo più pesante e il raggio d'esplosione più largo (3,6 m). Il colpo AP attraversa il
-  primo uomo e colpisce chi sta dietro a metà danno. In movimento è il meno preciso (×1,6).
+- **Cannone 75 mm.** È il cannone di serie del carro leggero. Se il colpo precedente ha colpito un uomo o un mezzo,
+  l'equipaggio ricarica in 1,5 s invece di 3.
+- **Cannone 105 mm.** Ha il colpo più pesante e il raggio d'esplosione più largo (3,5 m); vola a 187 m/s. Il colpo AP
+  attraversa il primo bersaglio e prosegue a metà danno: un uomo sempre, un mezzo solo se ne perfora la piastra che
+  incontra (il fronte di un carro pesante, 160 mm, lo ferma). Il FRAG scava i buchi più grandi, e i piani che restano
+  senza appoggio crollano. In movimento è il meno preciso (×1,6).
 - **Lanciarazzi.** Spara un razzo a carica cava (HEAT) che perfora più di tutti i cannoni, 180 mm. Ha però solo 14
   colpi e un'esplosione piccola (0,9 m).
+- **Super Gatling 40 mm.** Tenendo premuto la cadenza sale da 2 a 10 colpi al secondo in 2 s, e torna giù il doppio
+  più in fretta quando lasci. Cinque proiettili consumano un Colpo. Dopo 6 s di fuoco continuo le canne si
+  surriscaldano e l'arma si ferma per 4 s; a riposo si raffredda di un secondo al secondo. I livelli dell'Arma
+  principale accorciano gli intervalli come la ricarica. Proiettile giallo-bianco sottile, 225 m/s.
+- **Doppia canna.** Un Colpo sono due spari a 0,3 s, uno per canna (a 0,22 m a destra e a sinistra della linea),
+  poi 7 s di ricarica.
+- **Caricatore a tamburo.** Sei colpi a mezzo secondo, poi 15 s per ricaricare il tamburo; il tamburo si svuota anche
+  a colpi singoli. Il livello accorcia la ricarica lunga, non i mezzi secondi.
+- **Cannone 120 mm liscio.** La penetrazione più alta dei cannoni e il proiettile più veloce dopo l'alta velocità
+  (375 m/s, tracciante bianco e lungo). Il rinculo scuote la visuale e la mira si riapre: lo sparo allarga il cerchio
+  quattro volte più di un cannone normale, e il cerchio non si richiude per 1 s.
+- **Cannone ad alta velocità.** Il proiettile vola a 750 m/s e non cade: va dritto al punto. Esplode poco (calibro
+  60 mm, raggio 1 m). Tracciante azzurro sottilissimo.
 - **Lanciafiamme.**
   - Finché tieni premuto spara un getto continuo che cade dove punti, fino alla gittata.
   - Brucia chi sta nel getto, largo al più 3 m per lato, anche dietro i ripari. I nostri si bruciano come i nemici.

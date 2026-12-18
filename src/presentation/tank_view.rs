@@ -492,42 +492,41 @@ pub fn show_shells(
     cfg: Res<GameConfig>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
-    added: Query<Entity, (Added<Shell>, Without<ShellModel>)>,
-    mut shells: Query<(&Shell, &mut Transform), With<ShellModel>>,
-    mut look: Local<Option<(Handle<Mesh>, Handle<StandardMaterial>)>>,
+    added: Query<(Entity, Option<&crate::systems::gunnery::Tracer>), (Added<Shell>, Without<ShellModel>)>,
+    mut shells: Query<(&Shell, Option<&crate::systems::gunnery::Tracer>, &mut Transform), With<ShellModel>>,
+    mut look: Local<Option<Handle<Mesh>>>,
+    mut mats: Local<std::collections::HashMap<u32, Handle<StandardMaterial>>>,
 ) {
     let m = &cfg.tank_model;
     let r = m.shell_radius_m;
-    let (mesh, mat) = look
-        .get_or_insert_with(|| {
-            let glow = rgb(m.shell_color).to_linear() * SHELL_HDR;
-            let mat = StandardMaterial {
-                base_color: Color::LinearRgba(glow.with_alpha(1.0)),
-                unlit: true,
-                fog_enabled: false,
-                specular_transmission: super::pixel_units::PIXEL_TRANSMISSION,
-                ..default()
-            };
-            (meshes.add(Capsule3d::new(r, 1.0)), materials.add(mat))
-        })
-        .clone();
-    for e in &added {
-        commands.entity(e).insert((
-            ShellModel,
-            Mesh3d(mesh.clone()),
-            MeshMaterial3d(mat.clone()),
-            Transform::default(),
-            Visibility::default(),
-            bevy::light::NotShadowCaster,
-        ));
+    let mesh = look.get_or_insert_with(|| meshes.add(Capsule3d::new(r, 1.0))).clone();
+    for (e, tr) in &added {
+        // each weapon's tracer its own colour (production/piano-armi.md, «Modelli ed effetti»); 0: the shell's
+        let col = tr.map_or(0, |t| t.col);
+        let col = if col == 0 { m.shell_color } else { col };
+        let mat = mats
+            .entry(col)
+            .or_insert_with(|| {
+                let glow = rgb(col).to_linear() * SHELL_HDR;
+                materials.add(StandardMaterial {
+                    base_color: Color::LinearRgba(glow.with_alpha(1.0)),
+                    unlit: true,
+                    fog_enabled: false,
+                    specular_transmission: super::pixel_units::PIXEL_TRANSMISSION,
+                    ..default()
+                })
+            })
+            .clone();
+        commands.entity(e).insert((ShellModel, Mesh3d(mesh.clone()), MeshMaterial3d(mat), Transform::default(), Visibility::default(), bevy::light::NotShadowCaster));
     }
-    for (s, mut t) in &mut shells {
+    for (s, tr, mut t) in &mut shells {
+        let k = tr.map_or(1.0, |t| t.r_k);
         let speed = s.vel.length();
         let dir = if speed > 1e-3 { s.vel / speed } else { Vec3::Y };
         let len = (speed * SHELL_STREAK_S).clamp(SHELL_LEN_M.0, SHELL_LEN_M.1);
-        t.translation = s.pos - dir * (len * 0.5 - r);
+        t.translation = s.pos - dir * (len * 0.5 - r * k);
         t.rotation = Quat::from_rotation_arc(Vec3::Y, dir);
-        t.scale = Vec3::new(1.0, len / (1.0 + 2.0 * r), 1.0);
+        t.scale = Vec3::new(k, len / (1.0 + 2.0 * r * k), k);
     }
 }
 

@@ -111,6 +111,11 @@ enum Step {
     GunLevel(u32),
     /// The film (`RUSTLINE_PLUME_VIDEO`) rolling or stopped.
     Film(bool),
+    /// This main weapon mounted (bought if need be) from now on.
+    Mount(&'static str),
+    /// The trigger held on the point for `secs` with the weapon mounted, its own reload running (a gun's or a heavy
+    /// weapon's); a photo by this name 60% of the way through; the rounds fired and the Colpi spent written at the end.
+    Hold(f32, At, Option<&'static str>),
 }
 
 /// The script's state.
@@ -161,6 +166,8 @@ pub(super) struct Qa {
     flame_shot: bool,
     /// Each frame's real duration (ms) once the script is past its first step, for the line at the end.
     frame_ms: Vec<f32>,
+    /// The Colpi in the racks when a [`Step::Hold`] began.
+    ammo0: u32,
 }
 
 fn script(scenario: &str, levels: &[i32]) -> Vec<Step> {
@@ -171,6 +178,8 @@ fn script(scenario: &str, levels: &[i32]) -> Vec<Step> {
         "fuoco" => fire(),
         "lanciafiamme" => flamer(),
         "colpi" => rounds(),
+        "armi-d" => guns_d(),
+        "armi-e" => guns_e(),
         "demolizione" => demolition(levels),
         "edifici" => buildings(n_bld),
         _ => first(n_bld),
@@ -297,6 +306,73 @@ fn flamer() -> Vec<Step> {
     s.push(GunLevel(3));
     s.push(Flame(3.0, At::Ground(42.0, 0.0), Some("fiamma-livello3-42m.png")));
     s.push(Wait(3.0));
+    s
+}
+
+/// `armi-d` (production/piano-armi.md D): the 25 mm's burst at level 0 and at level 3 on a band, the 75 mm held on a
+/// vehicle (its reload halved on target), the 105's AP and FRAG on a vehicle and a house; the last photos in the pixel
+/// filter's blocks.
+fn guns_d() -> Vec<Step> {
+    use Step::*;
+    let mut s = vec![Wait(7.0), Key(KeyCode::F4), View(35.0), Note("passo D: 25, 75 e 105 mm col foglio".into())];
+    s.push(Mount("ac25"));
+    s.push(Hold(1.6, At::LineToRaider(1.0), Some("d-25mm-raffica-livello0.png")));
+    s.push(GunLevel(3));
+    s.push(Wait(1.0));
+    s.push(Hold(1.6, At::LineToRaider(1.0), Some("d-25mm-raffica-livello3.png")));
+    s.push(GunLevel(0));
+    s.push(Mount("c75"));
+    s.push(FaceVeh("truck"));
+    s.push(Wait(3.5));
+    s.push(Hold(7.0, At::Veh("truck"), Some("d-75mm-sul-camion.png")));
+    s.push(Mount("c105"));
+    s.push(FaceVeh("r_tank"));
+    s.push(Wait(5.5));
+    s.push(Fire("carro rottame", "ap", At::Veh("r_tank")));
+    s.push(FaceBld(0, 30.0));
+    s.push(Wait(1.0));
+    s.push(Key(KeyCode::F12));
+    s.push(Shot("d-105-edificio-prima.png".into()));
+    for dx in [-3.0, 0.0, 3.0] {
+        s.push(Fire("edificio", "frag", At::Bld(0, dx, 0.0)));
+    }
+    s.push(Wait(4.0));
+    s.push(Shot("d-105-edificio-dopo.png".into()));
+    s.push(Home);
+    s.push(Wait(1.0));
+    s.push(Fire("squadra", "ap", At::LineToRaider(1.0)));
+    s.push(Wait(1.0));
+    s
+}
+
+/// `armi-e` (production/piano-armi.md E): the Gatling held till it overheats, the 120 mm, the twin barrel, the drum
+/// and the high-velocity gun on the ground in the pixel filter's blocks; then the 105's HEAT and AP on a scrap tank
+/// side by side (the AP goes through it).
+fn guns_e() -> Vec<Step> {
+    use Step::*;
+    let mut s = vec![Wait(7.0), Key(KeyCode::F4), Key(KeyCode::F12), View(32.0), Note("passo E: Gatling, 120, doppia canna, tamburo, alta velocità".into())];
+    s.push(Mount("gat40"));
+    s.push(Hold(8.0, At::Ground(30.0, 4.0), Some("e-gatling.png")));
+    s.push(Wait(1.0));
+    s.push(Mount("c120"));
+    s.push(Wait(1.5));
+    s.push(Hold(1.4, At::Ground(34.0, -4.0), Some("e-120.png")));
+    s.push(Mount("twin"));
+    s.push(Wait(1.5));
+    s.push(Hold(1.6, At::Ground(30.0, 6.0), Some("e-doppia-canna.png")));
+    s.push(Mount("drum"));
+    s.push(Wait(1.5));
+    s.push(Hold(4.0, At::Ground(32.0, 0.0), Some("e-tamburo.png")));
+    s.push(Mount("hv"));
+    s.push(Wait(1.5));
+    s.push(Hold(1.3, At::Ground(45.0, -6.0), Some("e-alta-velocita.png")));
+    s.push(Mount("c105"));
+    s.push(FaceVeh("r_tank"));
+    s.push(Wait(6.0));
+    s.push(Fire("carro rottame", "heat", At::Veh("r_tank")));
+    s.push(Wait(5.5));
+    s.push(Fire("carro rottame", "ap", At::Veh("r_tank")));
+    s.push(Wait(1.0));
     s
 }
 
@@ -821,6 +897,50 @@ pub(super) fn run(
                 println!("rustline qa: arma principale al livello {n}");
             }
             advance = true;
+        }
+        Step::Mount(id) => {
+            if let Some(lo) = lo.as_mut() {
+                lo.weapon = id.into();
+                if !lo.weapons_owned.iter().any(|w| w == id) {
+                    lo.weapons_owned.push(id.into());
+                }
+                println!("rustline qa: {id} montato");
+            }
+            advance = true;
+        }
+        Step::Hold(secs, ref at, shot) => {
+            if first {
+                qa.shots0 = gun.shots;
+                qa.ammo0 = gun.ammo.iter().sum();
+            }
+            qa.mouse = resolve(at, &tank);
+            c.mouse = qa.mouse;
+            let go = qa.t > 1.0 && tank.aligned;
+            if heavy.kind.is_some() {
+                heavy.auto_aim = qa.mouse;
+                heavy.auto_hold = go;
+            } else if go {
+                c.trigger = true;
+            }
+            if let Some(name) = shot
+                && !qa.flame_shot
+                && qa.t >= 1.0 + secs * 0.6
+            {
+                use bevy::render::view::screenshot::{Screenshot, save_to_disk};
+                commands.spawn(Screenshot::primary_window()).observe(save_to_disk(dir.join(name)));
+                println!("rustline qa: foto {name}");
+                qa.flame_shot = true;
+            }
+            if qa.t >= secs + 1.0 {
+                qa.flame_shot = false;
+                heavy.auto_aim = None;
+                heavy.auto_hold = false;
+                qa.mouse = None;
+                let spent = qa.ammo0.saturating_sub(gun.ammo.iter().sum());
+                let w = lo.as_ref().map_or(String::new(), |l| l.weapon.clone());
+                println!("rustline qa: {w} tenuto {secs:.1} s: {} proiettili, {spent} Colpi", gun.shots - qa.shots0);
+                advance = true;
+            }
         }
         Step::Flame(secs, ref at, shot) => {
             if let Some(lo) = lo.as_mut()

@@ -106,6 +106,58 @@ pub struct GunCfg {
     /// ends this far over the point, at a man's chest (js lineOfFire, a bullet's `a.y + 0.6`).
     pub coax_muzzle_m: f32,
     pub bullet_lift_m: f32,
+    /// The main weapon's own ways of firing (production/piano-armi.md E), from its `weapon.<id>`.
+    #[serde(default)]
+    pub own: GunOwn,
+}
+
+/// A main weapon's own ways of firing (production/piano-armi.md E, the sheet's twists), from its `weapon.<id>`; all
+/// zero is a plain gun.
+#[derive(Deserialize, Clone, Copy, Debug, PartialEq, Default)]
+#[serde(default, deny_unknown_fields)]
+pub struct GunOwn {
+    /// Rounds that spend one Colpo (the Gatling's 5; 0 or 1: each round one).
+    pub per_colpo: u32,
+    /// A spinning gun (the Gatling): rounds a second when the trigger is first held, at full spin, and the seconds
+    /// held from one to the other; it spins down twice as fast when let go.
+    pub spin_lo_hz: f32,
+    /// See `spin_lo_hz`.
+    pub spin_hi_hz: f32,
+    /// See `spin_lo_hz`.
+    pub spin_s: f32,
+    /// Seconds of steady fire before it overheats (0: never), and how long it then stays stopped; it cools a second
+    /// a second when not firing.
+    pub heat_s: f32,
+    /// See `heat_s`.
+    pub heat_lock_s: f32,
+    /// A drum: rounds fired `mag_gap_s` apart before the long reload (0: none).
+    pub mag: u32,
+    /// See `mag`.
+    pub mag_gap_s: f32,
+    /// After a shot the aim stays open this long, the shot adding `open_k` times the usual to the spread (the 120's
+    /// recoil); and the camera shakes `shake_k` of its shake.
+    pub open_s: f32,
+    /// See `open_s`.
+    pub open_k: f32,
+    /// See `open_s`.
+    pub shake_k: f32,
+    /// Two barrels this far either side of the line, firing in turn (0: one).
+    pub twin_m: f32,
+    /// Its tracer's colour, 0xRRGGBB (0: the shell's), and thickness (0: the shell's).
+    pub tracer: u32,
+    /// See `tracer`.
+    pub tracer_r_k: f32,
+    /// The Arma principale's factor on the spin's gaps (its reload factor; 0 counts as 1).
+    pub rate_k: f32,
+}
+
+/// A shell's own look: its weapon's tracer (production/piano-armi.md, «Modelli ed effetti»).
+#[derive(Component, Clone, Copy, Debug, PartialEq)]
+pub struct Tracer {
+    /// 0xRRGGBB, 0: the shell's.
+    pub col: u32,
+    /// Its thickness, times the shell's.
+    pub r_k: f32,
 }
 
 /// Where the gun points, along the turret at the mouse's distance.
@@ -264,6 +316,20 @@ pub struct Gun {
     pub shots: u32,
     /// Rounds of the burst still to go (B6): they fire on their own, `burst_gap_s` apart.
     pub burst_left: u32,
+    /// Rounds still to come out of the Colpo begun ([`GunOwn::per_colpo`]).
+    pub colpo_left: u32,
+    /// A spinning gun's spin, 0-1; its seconds of steady fire; the seconds it stays stopped, overheated.
+    pub spin: f32,
+    /// See `spin`.
+    pub heat: f32,
+    /// See `spin`.
+    pub lock: f32,
+    /// Rounds left in the drum ([`GunOwn::mag`]).
+    pub mag_left: u32,
+    /// Seconds the aim stays open after a shot ([`GunOwn::open_s`]).
+    pub open_t: f32,
+    /// The barrel the next round leaves from, of two ([`GunOwn::twin_m`]).
+    pub side: bool,
     rng: LandRng,
 }
 
@@ -404,8 +470,48 @@ impl Gun {
             loaded: 0,
             shots: 0,
             burst_left: 0,
+            colpo_left: 0,
+            spin: 0.0,
+            heat: 0.0,
+            lock: 0.0,
+            mag_left: cfg.own.mag,
+            open_t: 0.0,
+            side: false,
             rng: LandRng::new(seed),
         }
+    }
+
+    /// Each step, with the trigger `held` or not: a spinning gun spins up while held and down when let go, heats
+    /// while it fires and, past `heat_s`, stops `heat_lock_s` (true then: it has just overheated); it cools a second
+    /// a second at rest. A drum emptied by another weapon's numbers is filled.
+    pub fn hold(&mut self, cfg: &GunCfg, held: bool, dt: f32) -> bool {
+        let o = &cfg.own;
+        if self.mag_left > o.mag {
+            self.mag_left = o.mag;
+        }
+        if self.lock > 0.0 {
+            self.lock = (self.lock - dt).max(0.0);
+            self.spin = 0.0;
+            return false;
+        }
+        if o.spin_hi_hz <= 0.0 {
+            self.spin = 0.0;
+            self.heat = 0.0;
+            return false;
+        }
+        let up = dt / o.spin_s.max(0.01);
+        if held {
+            self.spin = (self.spin + up).min(1.0);
+            self.heat += dt;
+            if o.heat_s > 0.0 && self.heat >= o.heat_s {
+                (self.lock, self.heat, self.spin) = (o.heat_lock_s, 0.0, 0.0);
+                return true;
+            }
+        } else {
+            self.spin = (self.spin - 2.0 * up).max(0.0);
+            self.heat = (self.heat - dt).max(0.0);
+        }
+        false
     }
 
     /// One step of the gun's clock: the spread follows the hull's motion and turning, reload and recoil run down.
@@ -419,9 +525,11 @@ impl Gun {
             + cfg.spread_turn * cfg.spread_turret_k * turret;
         if want > self.spread {
             self.spread += (want - self.spread) * (cfg.spread_grow * dt).min(1.0);
-        } else {
+        } else if self.open_t <= 0.0 {
+            // a recoil that shakes the aim (the 120's) keeps it open `open_s` after the shot
             self.spread += (want - self.spread) * (1.0 - (-dt / cfg.aim_time_s).exp());
         }
+        self.open_t = (self.open_t - dt).max(0.0);
         self.reload = (self.reload - dt).max(0.0);
         self.recoil = (self.recoil - cfg.recoil_return * dt).max(0.0);
     }
@@ -498,10 +606,14 @@ impl Gun {
     /// The trigger: a round toward the aim point, scattered within the spread, when the gun is loaded. An empty kind
     /// makes the crew load another; with every rack dry nothing goes.
     pub fn try_fire(&mut self, cfg: &GunCfg, map: &VoxelMap, tank: &Tank, aim: &AimPoint) -> Option<Shell> {
-        if self.reload > 0.0 {
+        let o = &cfg.own;
+        if self.reload > 0.0 || self.lock > 0.0 {
             return None;
         }
-        if self.ammo[self.loaded] == 0 {
+        // a burst's rounds, and a Colpo's of several (the Gatling's 5), go on from the Colpo that began them: the
+        // sheet's «ogni Colpo è una raffica» (piano-armi.md D, E)
+        let new_colpo = self.burst_left == 0 && self.colpo_left == 0;
+        if new_colpo && self.ammo[self.loaded] == 0 {
             match (0..self.ammo.len()).find(|&i| self.ammo[i] > 0) {
                 Some(i) => {
                     self.loaded = i;
@@ -511,7 +623,12 @@ impl Gun {
             }
             return None;
         }
-        self.ammo[self.loaded] -= 1;
+        if new_colpo {
+            self.ammo[self.loaded] -= 1;
+        }
+        if o.per_colpo > 1 {
+            self.colpo_left = if new_colpo { o.per_colpo - 1 } else { self.colpo_left.saturating_sub(1) };
+        }
         // The scatter: a uniform disc stretched into an ellipse along the shot, with the circle's area.
         let r = self.spread * aim.dist;
         let ang = self.rng.next_f64() as f32 * std::f32::consts::TAU;
@@ -521,16 +638,37 @@ impl Gun {
         let (sy, cy) = tank.turret_yaw.sin_cos();
         let (tx, tz) = (aim.p.x + sy * al + cy * ac, aim.p.z + cy * al - sy * ac);
         let ty = if tank.aligned { aim.p.y } else { map.height_at(tx, tz) };
-        let from = muzzle(cfg, tank);
-        let to = Vec3::new(tx, ty, tz);
+        // two barrels fire in turn, each from its own muzzle (the twin barrel)
+        let side = Vec3::new(tank.turret_yaw.cos(), 0.0, -tank.turret_yaw.sin());
+        let from = muzzle(cfg, tank) + side * if o.twin_m > 0.0 { if self.side { o.twin_m } else { -o.twin_m } } else { 0.0 };
+        self.side = !self.side;
+        let to = Vec3::new(tx, ty, tz) + if o.twin_m > 0.0 { from - muzzle(cfg, tank) } else { Vec3::ZERO };
         let (vel, t) = launch_velocity(cfg, from, to);
         // a burst's next round comes on its own after `burst_gap_s`; the last one, the reload (B6)
         if cfg.burst > 1 {
             self.burst_left = if self.burst_left == 0 { cfg.burst - 1 } else { self.burst_left - 1 };
         }
         self.reload = if self.burst_left > 0 { cfg.burst_gap_s } else { cfg.reload_s };
+        // a spinning gun fires as fast as it spins (the Gatling); a drum fires its rounds quick, then reloads long
+        if o.spin_hi_hz > 0.0 {
+            let hz = o.spin_lo_hz + (o.spin_hi_hz - o.spin_lo_hz) * self.spin;
+            // a hair under the gap, so a step of the fixed clock that ends on it fires (10 a second is 6 steps of 60)
+            self.reload = if o.rate_k > 0.0 { o.rate_k } else { 1.0 } / hz.max(0.1) - 1e-4;
+        } else if o.mag > 0 {
+            // a drum just mounted is full
+            if self.mag_left == 0 {
+                self.mag_left = o.mag;
+            }
+            self.mag_left -= 1;
+            if self.mag_left > 0 {
+                self.reload = o.mag_gap_s;
+            } else {
+                self.mag_left = o.mag;
+            }
+        }
         self.recoil = cfg.recoil_kick;
-        self.spread += cfg.spread_fire * cfg.spread_k;
+        self.spread += cfg.spread_fire * cfg.spread_k * if o.open_k > 0.0 { o.open_k } else { 1.0 };
+        self.open_t = o.open_s;
         self.shots += 1;
         Some(Shell {
             pos: from,
@@ -863,6 +1001,116 @@ mod tests {
             gun.tick(&cfg.gun, &cfg.tank, &t, dt);
         }
         assert!(gun.spread > still * 3.0, "moving opens it: {}", gun.spread);
+    }
+
+    #[test]
+    fn a_burst_spends_one_colpo_for_all_its_rounds() {
+        // Arrange: a gun that fires bursts of three (the 25 mm, production/piano-armi.md D)
+        let (mut cfg, m, mut t) = setup();
+        t.aligned = true;
+        (cfg.gun.burst, cfg.gun.burst_gap_s) = (3, 0.12);
+        let mut gun = Gun::new(&cfg.gun, &cfg.shell, 7);
+        let before: u32 = gun.ammo.iter().sum();
+        let aim = AimPoint { p: Vec3::new(32.0, 4.0, 36.0), dist: 16.0, out_of_range: false };
+        // Act: the pull and the two rounds that follow on their own
+        let mut rounds = 0;
+        for _ in 0..3 {
+            if gun.try_fire(&cfg.gun, &m, &t, &aim).is_some() {
+                rounds += 1;
+            }
+            gun.reload = 0.0;
+        }
+        // Assert
+        assert_eq!(rounds, 3);
+        assert_eq!(gun.ammo.iter().sum::<u32>(), before - 1, "one Colpo for the burst");
+        assert_eq!(gun.burst_left, 0);
+    }
+
+    #[test]
+    fn the_gatling_spins_up_while_held_spends_a_colpo_every_five_rounds_and_stops_when_hot() {
+        // Arrange: the sheet's Super Gatling (2 to 10 rounds a second in 2 s, 5 rounds a Colpo, hot after 6 s, 4 s stop)
+        let (mut cfg, m, mut t) = setup();
+        t.aligned = true;
+        cfg.gun.own = GunOwn { per_colpo: 5, spin_lo_hz: 2.0, spin_hi_hz: 10.0, spin_s: 2.0, heat_s: 6.0, heat_lock_s: 4.0, ..Default::default() };
+        let mut gun = Gun::new(&cfg.gun, &cfg.shell, 7);
+        let before: u32 = gun.ammo.iter().sum();
+        let aim = AimPoint { p: Vec3::new(32.0, 4.0, 36.0), dist: 16.0, out_of_range: false };
+        let dt = 1.0 / 60.0;
+        // Act: held for the first second, then the second one, counting the rounds of each
+        let mut per_s = Vec::new();
+        let mut hot_at = None;
+        for s in 0..8 {
+            let mut n = 0;
+            for _ in 0..60 {
+                if gun.hold(&cfg.gun, true, dt) && hot_at.is_none() {
+                    hot_at = Some(s);
+                }
+                gun.tick(&cfg.gun, &cfg.tank, &t, dt);
+                if gun.try_fire(&cfg.gun, &m, &t, &aim).is_some() {
+                    n += 1;
+                }
+            }
+            per_s.push(n);
+        }
+        // Assert: it speeds up, spends a Colpo for 5 rounds, overheats in its sixth second and fires nothing then
+        assert!(per_s[0] < per_s[2] && per_s[2] == 10, "rounds a second {per_s:?}");
+        let rounds: u32 = per_s.iter().sum();
+        assert_eq!(before - gun.ammo.iter().sum::<u32>(), rounds.div_ceil(5), "a Colpo every 5 rounds: {rounds}");
+        assert_eq!(hot_at, Some(5), "hot after 6 s held");
+        assert_eq!(per_s[6], 0, "stopped while hot: {per_s:?}");
+    }
+
+    #[test]
+    fn a_drum_fires_six_quick_then_reloads_long_and_two_barrels_fire_in_turn() {
+        // Arrange: the sheet's drum (6 at 0.5 s, 15 s) and twin barrel (0.22 m either side)
+        let (mut cfg, m, mut t) = setup();
+        t.aligned = true;
+        cfg.gun.reload_s = 15.0;
+        cfg.gun.own = GunOwn { mag: 6, mag_gap_s: 0.5, twin_m: 0.22, ..Default::default() };
+        let mut gun = Gun::new(&cfg.gun, &cfg.shell, 7);
+        let aim = AimPoint { p: Vec3::new(32.0, 4.0, 36.0), dist: 16.0, out_of_range: false };
+        // Act: seven pulls, each as soon as it is loaded
+        let mut gaps = Vec::new();
+        let mut xs = Vec::new();
+        for _ in 0..7 {
+            let s = gun.try_fire(&cfg.gun, &m, &t, &aim).expect("loaded");
+            gaps.push(gun.reload);
+            xs.push(s.pos.x);
+            gun.reload = 0.0;
+        }
+        // Assert
+        assert_eq!(gaps[..6], [0.5, 0.5, 0.5, 0.5, 0.5, 15.0], "{gaps:?}");
+        assert_eq!(gun.mag_left, 5, "the seventh opens a full drum");
+        assert!((xs[0] - xs[1]).abs() > 0.4 && (xs[0] - xs[2]).abs() < 1e-3, "barrels in turn: {xs:?}");
+    }
+
+    #[test]
+    fn the_120s_recoil_keeps_the_aim_open_a_second() {
+        // Arrange: a gun whose shot opens the aim for 1 s, four times the usual
+        let (mut cfg, m, mut t) = setup();
+        t.aligned = true;
+        cfg.gun.own = GunOwn { open_s: 1.0, open_k: 4.0, ..Default::default() };
+        let mut gun = Gun::new(&cfg.gun, &cfg.shell, 7);
+        let dt = 1.0 / 60.0;
+        for _ in 0..600 {
+            gun.tick(&cfg.gun, &cfg.tank, &t, dt);
+        }
+        let still = gun.spread;
+        let aim = AimPoint { p: Vec3::new(32.0, 4.0, 36.0), dist: 16.0, out_of_range: false };
+        // Act
+        gun.try_fire(&cfg.gun, &m, &t, &aim).expect("loaded");
+        let open = gun.spread;
+        for _ in 0..50 {
+            gun.tick(&cfg.gun, &cfg.tank, &t, dt);
+        }
+        let at_08 = gun.spread;
+        for _ in 0..120 {
+            gun.tick(&cfg.gun, &cfg.tank, &t, dt);
+        }
+        // Assert
+        assert!((open - still - 4.0 * cfg.gun.spread_fire * cfg.gun.spread_k).abs() < 1e-4);
+        assert_eq!(at_08, open, "still open 0.8 s after");
+        assert!(gun.spread < open * 0.7, "closing after the second: {} of {open}", gun.spread);
     }
 
     #[test]

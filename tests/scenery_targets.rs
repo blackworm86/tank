@@ -27,7 +27,7 @@ impl Ground for Flat {
 
 /// A body of id `id` standing 12 m east of our squad: a cheval-de-frise is 1.2 m tall and 1.5 m round.
 fn body(id: u32) -> Mark {
-    Mark { id, pos: Vec2::new(62.0, 50.0), y: 1.0, rad: 1.5, top: 1.2, aim: 0.6, moving: false }
+    Mark { id, pos: Vec2::new(62.0, 50.0), y: 1.0, rad: 1.5, top: 1.2, aim: 0.6, moving: false, mm: [0.0; 3], yaw: 0.0 }
 }
 
 /// Our squad of three, weapons ready, at (50, 50), no raider on the map, the tank far off, the bodies `marks` as

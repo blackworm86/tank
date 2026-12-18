@@ -116,7 +116,7 @@ pub fn take_hits(
         .vehs
         .iter()
         .filter(|v| v.hit.alive())
-        .map(|v| Mark { id: v.hit.id, pos: v.d.pos, y: v.y, rad: v.d.rad, top: v.hit.top, aim: plates.get(v.kind).map_or(1.0, |p| p.height * 0.6), moving: v.d.moving && v.d.vs.abs() > 0.5 })
+        .map(|v| Mark { id: v.hit.id, pos: v.d.pos, y: v.y, rad: v.d.rad, top: v.hit.top, aim: plates.get(v.kind).map_or(1.0, |p| p.height * 0.6), moving: v.d.moving && v.d.vs.abs() > 0.5, mm: plates.get(v.kind).map_or([0.0; 3], |p| [p.hull[0][0], p.hull[1][0], p.hull[2][0]]), yaw: v.d.heading })
         .collect();
     hulls.set_marks(|id| id < PROP_BASE, marks);
 }

@@ -112,6 +112,28 @@ pub struct Mark {
     pub aim: f32,
     /// Whether it drives.
     pub moving: bool,
+    /// Its hull's front, side and rear plates, mm (0 for an obstacle), and its heading (forward is (sin, cos)): what
+    /// an AP round meets on the way through (the 105's, production/piano-armi.md D).
+    pub mm: [f32; 3],
+    /// See `mm`.
+    pub yaw: f32,
+}
+
+impl Mark {
+    /// The plate, mm, a round flying along `d` meets: the front within 45° of the nose, the rear within 45° of the
+    /// tail, a side otherwise.
+    pub fn mm_facing(&self, d: Vec3) -> f32 {
+        let fwd = Vec2::new(self.yaw.sin(), self.yaw.cos());
+        let c = fwd.dot(-d.xz().normalize_or_zero());
+        let half = std::f32::consts::FRAC_1_SQRT_2;
+        if c > half {
+            self.mm[0]
+        } else if c < -half {
+            self.mm[2]
+        } else {
+            self.mm[1]
+        }
+    }
 }
 
 /// One of the tank's rounds bursting: on a body (a direct hit) or anywhere (its splash).
@@ -237,7 +259,7 @@ pub fn shell_meets(hulls: Option<&mut Hulls>, cfg: &GameConfig, from: Vec3, shel
     // the Colpo's multipliers on the gun's damage and penetration (the COLPI sheet), its charge's reach on men and
     // vehicles and its blast wave's penetration (production/piano-armi.md C2)
     let kg = def.map(|d| d.kg(cfg.gun.calibre_mm, cfg.damage.charge_shell_k));
-    let dmg = def.map(|d| cfg.gun.damage * d.damage_k);
+    let dmg = def.map(|d| cfg.gun.damage * d.damage_k * shell.dmg_k);
     let blast = def.zip(kg).map(|(d, kg)| crate::world::damage::men_reach_m(&cfg.damage, kg, d.frag));
     let shock = kg.map(|kg| crate::world::damage::shock_pen_mm(&cfg.damage, kg));
     let shot = |p: Vec3| def.map(|d| colpo(d, &cfg.gun, range(p)));
@@ -253,6 +275,12 @@ pub fn shell_meets(hulls: Option<&mut Hulls>, cfg: &GameConfig, from: Vec3, shel
         h.bursts.push(Burst { at: p, on: None, vel: shell.vel, range: range(p), pierce, dmg, blast, horde: false, shot: shot(p), shock, own: None });
     }
     flight
+}
+
+/// Whether a piercing round of `pen` mm flying along `vel` goes through body `m` (its plate on that side is no
+/// thicker): the 105's AP flies on past it (production/piano-armi.md D).
+pub fn goes_through(m: &Mark, pen: f32, vel: Vec3) -> bool {
+    pen >= m.mm_facing(vel)
 }
 
 /// A Colpo's damage type and penetration from the gun `gun` at `range` metres (production/piano-armi.md step C): AP
@@ -458,7 +486,7 @@ pub fn props_take_hits(
         if h.settle(now) {
             dead.write(Destroyed { id: h.id, at: tr.translation, kind: h.armour.clone() });
         } else {
-            marks.push(Mark { id: h.id, pos: tr.translation.xz(), y: tr.translation.y, rad: h.rad, top: h.top, aim: h.top * 0.5, moving: false });
+            marks.push(Mark { id: h.id, pos: tr.translation.xz(), y: tr.translation.y, rad: h.rad, top: h.top, aim: h.top * 0.5, moving: false, mm: [0.0; 3], yaw: 0.0 });
         }
     }
     hulls.set_marks(|id| id >= PROP_BASE, marks);
@@ -514,7 +542,7 @@ mod tests {
     #[test]
     fn a_round_flying_through_a_body_bursts_on_it_and_one_on_the_ground_only_splashes() {
         let cfg = GameConfig::load("config/game.toml".as_ref()).unwrap();
-        let mut h = Hulls { marks: vec![Mark { id: 7, pos: Vec2::new(10.0, 0.0), y: 0.0, rad: 2.0, top: 2.8, aim: 1.0, moving: false }], ..Default::default() };
+        let mut h = Hulls { marks: vec![Mark { id: 7, pos: Vec2::new(10.0, 0.0), y: 0.0, rad: 2.0, top: 2.8, aim: 1.0, moving: false, mm: [0.0; 3], yaw: 0.0 }], ..Default::default() };
         let shell = Shell { pos: Vec3::new(14.0, 1.0, 0.0), vel: Vec3::new(400.0, 0.0, 0.0), origin: Vec2::ZERO, life: 3.0, kind: 0, dmg_k: 1.0 };
         let f = shell_meets(Some(&mut h), &cfg, Vec3::new(4.0, 1.0, 0.0), &shell, Flight::Flying);
         let Flight::Hit(p) = f else { panic!("no burst: {f:?}") };
@@ -530,9 +558,23 @@ mod tests {
     }
 
     #[test]
+    fn an_ap_round_goes_through_a_body_only_where_it_pierces_the_plate_it_meets() {
+        // Arrange: a medium tank of the SCALA sheet (100 / 60 / 30 mm) heading +z; the 105's AP, 120 mm
+        let m = Mark { id: 1, pos: Vec2::ZERO, y: 0.0, rad: 2.0, top: 2.5, aim: 1.0, moving: false, mm: [100.0, 60.0, 30.0], yaw: 0.0 };
+        // Act / Assert: into its nose (flying -z) 100, its side (flying +x) 60, its tail (flying +z) 30
+        assert_eq!(m.mm_facing(Vec3::NEG_Z), 100.0);
+        assert_eq!(m.mm_facing(Vec3::X), 60.0);
+        assert_eq!(m.mm_facing(Vec3::Z), 30.0);
+        assert!(goes_through(&m, 120.0, Vec3::NEG_Z), "120 mm through the 100 mm front");
+        let heavy = Mark { mm: [160.0, 90.0, 40.0], ..m };
+        assert!(!goes_through(&heavy, 120.0, Vec3::NEG_Z), "not through a heavy tank's front");
+        assert!(goes_through(&heavy, 120.0, Vec3::X), "through its side");
+    }
+
+    #[test]
     fn each_owner_sets_only_its_own_marks() {
         let mut h = Hulls::default();
-        let m = |id| Mark { id, pos: Vec2::ZERO, y: 0.0, rad: 1.0, top: 1.0, aim: 0.5, moving: false };
+        let m = |id| Mark { id, pos: Vec2::ZERO, y: 0.0, rad: 1.0, top: 1.0, aim: 0.5, moving: false, mm: [0.0; 3], yaw: 0.0 };
         h.set_marks(|id| id < PROP_BASE, [m(1), m(2)]);
         h.set_marks(|id| id >= PROP_BASE, [m(PROP_BASE)]);
         h.set_marks(|id| id < PROP_BASE, [m(3)]);

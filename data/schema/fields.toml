@@ -8051,6 +8051,10 @@ min = 1
 max = 10
 desc = "B6: rounds a pull of the trigger fires"
 
+["weapon.burst_lv"]
+type = "list"
+desc = "rounds a pull fires at each level 0-3 of the Arma principale (the sheet's levels, production/piano-armi.md D)"
+
 ["weapon.burst_gap_s"]
 type = "float"
 min = 0
@@ -8097,7 +8101,7 @@ desc = "fires while it moves"
 type = "float"
 min = 0
 max = 6
-desc = "TODO: describe"
+desc = "its round's fall, times the factory shell's gravity (0: no drop, the high-velocity gun)"
 
 ["weapon.heavy"]
 type = "bool"
@@ -8180,10 +8184,10 @@ desc = "sound id"
 
 ["weapon.speed_k"]
 type = "float"
-min = 0.2
-max = 1
-step = 0.05
-desc = "hull speed with it mounted"
+min = 0.05
+max = 5
+step = 0.005
+desc = "its round's speed, times the factory shell's (the sheet's m/s at a quarter over 200, production/piano-armi.md D-I)"
 
 ["weapon.spread_k"]
 type = "float"
@@ -10057,3 +10061,87 @@ min = 1
 max = 8
 step = 0.25
 desc = "how high over the tracks the blade cuts a building (m)"
+
+["weapon.per_colpo"]
+type = "int"
+min = 1
+max = 20
+desc = "rounds that spend one Colpo (the Gatling's 5; 0 or 1: each round one)"
+
+["weapon.spin_lo_hz"]
+type = "float"
+min = 0
+max = 30
+desc = "a spinning gun's rounds a second when the trigger is first held (the Gatling)"
+
+["weapon.spin_hi_hz"]
+type = "float"
+min = 0
+max = 30
+desc = "and at full spin"
+
+["weapon.spin_s"]
+type = "float"
+min = 0
+max = 10
+desc = "seconds held from the first rate to the full one"
+
+["weapon.heat_s"]
+type = "float"
+min = 0
+max = 30
+desc = "seconds of steady fire before it overheats and stops (0: never)"
+
+["weapon.heat_lock_s"]
+type = "float"
+min = 0
+max = 30
+desc = "seconds an overheated gun stays stopped"
+
+["weapon.mag"]
+type = "int"
+min = 0
+max = 20
+desc = "rounds in a drum fired mag_gap_s apart before the long reload_s (0: none)"
+
+["weapon.mag_gap_s"]
+type = "float"
+min = 0
+max = 5
+desc = "seconds between a drum's rounds"
+
+["weapon.open_s"]
+type = "float"
+min = 0
+max = 5
+desc = "seconds the aim stays open after a shot (the 120 mm's recoil)"
+
+["weapon.open_k"]
+type = "float"
+min = 0
+max = 10
+desc = "what a shot adds to the spread, times the usual"
+
+["weapon.shake_k"]
+type = "float"
+min = 0
+max = 2
+desc = "the camera's shake on a shot, a share of camera_shake.shake_m"
+
+["weapon.twin_m"]
+type = "float"
+min = 0
+max = 1
+desc = "metres either side of the line its two barrels fire from, in turn"
+
+["weapon.tracer"]
+type = "int"
+min = 0
+max = 16777215
+desc = "its tracer's colour, 0xRRGGBB (0: the shell's of [tank_model])"
+
+["weapon.tracer_r_k"]
+type = "float"
+min = 0
+max = 3
+desc = "its tracer's thickness, times the shell's"
