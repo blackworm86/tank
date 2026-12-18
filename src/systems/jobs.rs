@@ -285,6 +285,8 @@ pub struct TradeRules {
     pub at_blast: f32,
     /// See `at_blast`.
     pub at_speed: f32,
+    /// Its shaped charge's penetration on a vehicle, mm (`weapon.bazooka.pen_mm`, else `damage.pen_heat`): a HEAT round.
+    pub at_pen: f32,
     /// Seconds between two radio calls of a squad's rocket man with no clear shot (`tactics.rocket_block_say`).
     pub at_block_say: f32,
     /// A rocket goes only when its path is clear to within this of the target, metres (`rocket_clear_end`).
@@ -340,6 +342,7 @@ impl TradeRules {
             max_squads: num(c, "campaign", "max_squads").max(1.0) as usize,
             at_blast: c.entry("weapon", "bazooka").and_then(|e| e.num("blast_m")).unwrap_or(1.2) as f32,
             at_speed: num(c, "horde", "rpg_speed").max(5.0),
+            at_pen: c.entry("weapon", "bazooka").and_then(|e| e.num("pen_mm")).map_or_else(|| num(c, "damage", "pen_heat"), |v| v as f32),
             at_block_say: num(c, "tactics", "rocket_block_say"),
             at_clear_end: num(c, "tactics", "rocket_clear_end"),
             eng_build_time: j("eng_build_time"),
@@ -870,6 +873,7 @@ fn at_fire(commands: &mut Commands, cfg: &GameConfig, tr: &TradeRules, inf: &mut
                 column: false,
                 home: None,
                 turn: 0.0,
+                shot: Some((super::armour::DType::Heat, tr.at_pen)),
             });
             m.cool = w.rate_s * (1.0 - m.job.rate_b);
         }
@@ -990,6 +994,7 @@ fn dig_in(commands: &mut Commands, cfg: &GameConfig, tr: &TradeRules, inf: &mut 
                         column: false,
                         home: None,
                         turn: 0.0,
+                        shot: None,
                     });
                 }
                 // standing, without solid cover, a threat in front and the squad holding: a row of sandbags
@@ -1176,7 +1181,7 @@ mod tests {
         use bevy::ecs::system::RunSystemOnce;
         let cfg = crate::config::GameConfig::load(std::path::Path::new("config/game.toml")).unwrap();
         let at = cfg.role.iter().position(|r| r.id == "at").unwrap();
-        let tr = TradeRules { at_blast: 1.2, at_speed: 26.0, ..Default::default() };
+        let tr = TradeRules { at_blast: 1.2, at_speed: 26.0, at_pen: 160.0, ..Default::default() };
         let inf = Infantry { squads: vec![Squad::new(Side::Player, vec![Soldier::new(at, Vec2::new(10.0, 10.0), 0.0, 0.0, 30.0)])], nav: crate::systems::pathing::NavGrid::flat(80, 1.0), selected: None, links: Default::default() };
         let mark = |id: u32, x: f32| Mark { id, pos: Vec2::new(x, 10.0), y: 0.0, rad: 1.5, top: 2.0, aim: 1.0, moving: false };
         let mut hl = Hulls::default();
@@ -1191,6 +1196,8 @@ mod tests {
         let rounds: Vec<HeavyRound> = w.query::<&HeavyRound>().iter(&w).cloned().collect();
         assert_eq!(rounds.len(), 1, "one rocket, at the vehicle within reach, not the barrel");
         assert!((rounds[0].to.x - 30.0).abs() < 1e-3);
+        // a shaped charge: HEAT at its penetration, not a burst the plates shrug off (design/bilanciamento.md, step 4)
+        assert_eq!(rounds[0].shot, Some((crate::systems::armour::DType::Heat, 160.0)), "a HEAT rocket");
         assert!(w.resource::<Infantry>().squads[0].soldiers[0].cool > 5.0, "then he reloads");
         w.run_system_once(f).unwrap();
         assert_eq!(w.query::<&HeavyRound>().iter(&w).count(), 1, "not again while he reloads");

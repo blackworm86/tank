@@ -181,6 +181,11 @@ Ogni passo: prove automatiche verdi, tabelle prima e dopo, un commit, pubblicazi
   banda che per 15 s non spara e non è colpita va a cercare il nemico (stalli da 10-15% a 0); un'ondata non entra a
   meno di 60 m da noi. Mira del predone 0,36 → 0,37. Banco 45 su 45 (`05-ia`). Restano del passo 5 i mezzi con le
   bande e i tempi di reazione per qualità, che chiedono i mezzi nel banco.
+- **Passo 4 finito (18 dicembre):** il banco gioca il duello di carri fermo e conta i razzi dell'anticarro. Carro
+  rottame più duro (2100 punti vita) e col cannone che mira peggio ma colpisce forte lo scafo: il Leggero ne batte uno
+  l'85% delle volte, due insieme il 24%. Il razzo dell'anticarro era uno scoppio qualunque (190 razzi per un carro
+  rottame): ora è una carica cava da 90 mm, 6 razzi di fianco. Il Capo si batte da dietro o col carro migliorato
+  (passi 6-8). Banco 53 su 53 (`06-carri`).
 
 ## Fuori da questo piano
 

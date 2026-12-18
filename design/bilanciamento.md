@@ -28,8 +28,8 @@ direttore del 2026-12-17.
 
 ## Righe misurate dal banco
 
-Stato al 2026-12-18 dopo il passo 5 (comportamenti dell'Orda): **45 verdi su 45**
-(`production/qa/banco/05-ia/obiettivi.md`). Dopo la decisione del direttore su C1 erano 38 su 38 (`04-cacciatori`),
+Stato al 2026-12-18 dopo la fine del passo 4 (duelli di carri, anticarro): **53 verdi su 53**
+(`production/qa/banco/06-carri/obiettivi.md`). Dopo il passo 5 erano 45 su 45 (`05-ia`), dopo la decisione del direttore su C1 erano 38 su 38 (`04-cacciatori`),
 dopo il passo 4 erano 36 su 37 (`03-mezzi`), dopo il passo 3
 30 su 31 (`02-fanti`), prima della taratura 15 e 16 (`01-riparo`); il primo banco, con il difetto del riparo, 14 e
 19 su 33 (`00-oggi`).
@@ -94,6 +94,39 @@ Ogni razzo che colpisce in pieno, contato con le regole del gioco (`own_take`, H
 | MPf | Pesante, fronte | 12 | 🟢 12 | 58 |
 | MPr | Pesante, retro | 5 | 🟢 5 | 5 |
 
+### Mezzi: il nostro carro contro i corazzati dell'Orda, e l'anticarro (fonte: piano)
+
+**Duello di carri** (`[[tank_duel]]`, `tank_duel` in `src/bench.rs`): il nostro carro e i mezzi dell'Orda fermi,
+fronte contro fronte a 35 m, cannone contro cannone, con le regole di danno del gioco (piastre, penetrazione,
+ricarica, dispersione del colpo). Il nostro spara AP col cannone di partenza. Chi carica per primo lo decide il
+caso. Non entrano la guida, lo scafo coperto e gli errori dei serventi: il giocatore che manovra fa meglio.
+
+| Id | Obiettivo | Atteso | Oggi | Prima |
+|---|---|---|---|---|
+| V1 | Leggero contro un carro rottame | 75-95% | 🟢 85% | 100% (2 colpi AP bastavano) |
+| V2 | Leggero contro due carri rottame insieme | 15-40% | 🟢 24% | 100% |
+| V3 | Leggero contro il carro rottame di un signore della guerra (×1,6 la vita) | 50-85% | 🟢 69% | 100% |
+
+Il piano chiedeva 70% contro uno e 30% contro due. Fermi, i due numeri insieme non si ottengono: col cannone la
+forza cresce col quadrato del numero, e un carro rottame che perde 7 volte su 10 da solo, in due vince quasi sempre.
+Si è tenuto il secondo (due carri rottame sono una minaccia vera), e il primo è salito all'85%: un mezzo dell'Orda da
+solo resta meno capace del nostro, come vuole il direttore.
+
+**Razzi del nostro anticarro** (`at_rockets`): quanti razzi a segno distruggono un mezzo, tutti sulla stessa faccia.
+
+| Id | Mezzo, lato | Atteso | Oggi | Prima |
+|---|---|---|---|---|
+| V4 | Carro rottame, fianco | al più 6 | 🟢 6 | 127 |
+| V5 | Carro rottame, fronte | almeno 12: meglio di fianco | 🟢 64 | 190 |
+| V6 | Camion | al più 2 | 🟢 2 | 3 |
+| V7 | Fuoristrada | 1 | 🟢 1 | 2 |
+| V8 | Carro del Capo, retro | 6-12 | 🟢 8 | — |
+
+**Il Capo.** Col cannone di partenza non si buca di fronte né di fianco (220 e 120 mm contro 110), e il duello fermo
+finisce bloccato. Si batte da dietro, con l'anticarro (8 razzi) o con un cannone migliore. L'obiettivo «battibile al
+50-60% col carro atteso al settore 8, in 4-6 minuti» chiede il carro con le sue migliorie, cioè la corsa simulata
+(passi 6-8).
+
 ### Ruoli: forze e debolezze (fonte: piano, tabella dei ruoli)
 
 Duelli uno contro uno, grado Base, 200 partite. «Il nostro soffre» vuol dire punteggio al più 35%; «il nostro
@@ -155,6 +188,19 @@ Gli altri comportamenti del piano hanno una prova automatica invece di una perce
 | Un'ondata non entra mai a meno di 60 m dal carro o da un nostro uomo | `tests/knowledge.rs` `a_wave_never_comes_in_within_wave_clear_m_of_our_tank_or_our_men` (nuova) |
 | L'Orda sa solo ciò che ha visto o sentito | `tests/knowledge.rs` |
 
+### Che cosa è cambiato nella fine del passo 4
+
+| Valore | Prima | Ora | Perché |
+|---|---|---|---|
+| `unit.r_tank.hp` | 1000 | 2100 | V1-V3: due colpi AP del Leggero bastavano |
+| `horde.shell_scatter` (nuovo, era nel codice) | 0,035 | 0,06 | i cannonieri dell'Orda mirano peggio dei nostri: il caso entra nel duello |
+| `horde.shell_hull_k` (nuovo) | — | 4,1 | il colpo del cannone dell'Orda sul nostro scafo vale 4,1 volte il suo danno; lo scoppio sui fanti resta uguale |
+| razzo dell'anticarro | scoppio qualunque (HE, `pen_he`) | carica cava, HEAT | era un difetto: 190 razzi per un carro rottame di fronte |
+| `weapon.bazooka.pen_mm` (nuovo) | — | 90 | V4-V5: buca il fianco e il retro del carro rottame (60 e 30 mm), non il fronte (100) |
+
+La prova del razzo HEAT è in `src/systems/jobs.rs`
+`an_anti_tank_man_fires_a_rocket_at_a_raiders_vehicle_in_reach_and_waits`: fallisce col vecchio razzo.
+
 ### Che cosa è cambiato nel passo 5
 
 Tre regole nuove dell'IA, ognuna con la sua prova vista fallire senza la regola:
@@ -206,8 +252,8 @@ ferma i colpi sbagliati. Da riguardare giocando.
 | `horde.hunter_rpg` (nuovo) | — | 0,6 | C1: i cacciatori del carro portano razzi |
 | `horde.hunter_steady` (nuovo) | — | 0,3 | C1: i cacciatori perdono meno morale e ripiegano più tardi |
 
-`damage.pen_heat` vale anche per il razzo del nostro anticarro, che non ne ha uno suo: contro i mezzi dell'Orda ora
-buca fino a 160 mm.
+(Qui c'era scritto che `damage.pen_heat` valeva anche per il razzo del nostro anticarro: era sbagliato. Il suo razzo
+arrivava sui mezzi come uno scoppio qualunque; corretto nella fine del passo 4, sotto.)
 
 ### L'Orda cresce di numero, non di vita (D-2, primo pezzo del passo 7)
 
@@ -256,9 +302,7 @@ Restano obiettivi del contratto; il passo indicato aggiunge al banco la misura c
 
 | Obiettivo | Atteso | Passo |
 |---|---|---|
-| Carro rottame contro il nostro Leggero, di fronte a 40 m (il banco non gioca ancora il cannone né i mezzi dell'Orda) | vinciamo il 70%; contro due il 30% | 4, da finire |
-| Carro del Capo con l'arma di partenza | battibile: 50-60% con il carro atteso al settore 8, in 4-6 minuti | 4, da finire |
-| Anticarro: il suo razzo e il suo bersaglio preferito | batte i mezzi, meglio di fianco | 4, da finire |
+| Carro del Capo | battibile: 50-60% con il carro atteso al settore 8, in 4-6 minuti | 6-8 (il carro con le sue migliorie) |
 | Mestieri dei nostri: cure, sacchi, nido, granate | ognuno cambia un esito di almeno 10 punti | 3 |
 | A pari costo ogni tipo batte almeno uno al 65% e perde con almeno uno al 65%; nessuno sopra il 60% di media | sempre | 3 |
 | Gradi: Esperto al settore 2, Veterano al 3, Élite al 4-5 (D-5) | anche con il doppio dei predoni | 6 |
@@ -275,7 +319,8 @@ Restano obiettivi del contratto; il passo indicato aggiunge al banco la misura c
 - Il campo è piatto; i ripari sono blocchi di altezza fissa.
 - I nostri eseguono un ordine fisso (fermi, teniamo, assaltiamo) con la loro IA: il banco misura le unità e l'Orda,
   non la bravura di chi gioca.
-- Non gioca ancora i mestieri dei nostri, la loro ricerca del riparo, i mezzi e il cannone del carro.
+- Non gioca ancora i mestieri dei nostri e la loro ricerca del riparo. I mezzi e il cannone li gioca solo nel duello
+  fermo (`tank_duel`) e nel conto dei razzi.
 - Le bombe non fanno crateri.
 
 ## Come si cambia un numero

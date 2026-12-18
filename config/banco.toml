@@ -166,6 +166,46 @@ start_m = 45.0
 mode = "hold"
 scatter_m = 8.0
 
+# ---- Our command vehicle against the Horde's armour, gun to gun (step 4; src/bench.rs tank_duel): both standing,
+# fronts to each other, our starting gun firing AP ----
+
+[[tank_duel]]
+id = "Leggero contro un carro rottame"
+hull = "light"
+kind = "r_tank"
+n = 1
+dist_m = 35.0
+
+[[tank_duel]]
+id = "Leggero contro due carri rottame"
+hull = "light"
+kind = "r_tank"
+n = 2
+dist_m = 35.0
+
+[[tank_duel]]
+id = "Leggero contro il carro rottame di un signore della guerra"
+hull = "light"
+kind = "r_tank"
+n = 1
+hp_k = 1.6
+dist_m = 35.0
+
+[[tank_duel]]
+id = "Pesante contro il carro del Capo"
+hull = "mbt"
+kind = "boss"
+n = 1
+dist_m = 35.0
+
+[[tank_duel]]
+id = "Pesante contro il carro del Capo, a colpi HEAT"
+hull = "mbt"
+kind = "boss"
+n = 1
+dist_m = 35.0
+round = "heat"
+
 # ---- How long a fight lasts ----
 
 [[fight]]
@@ -401,7 +441,75 @@ fight = "Tutti al riparo pesante"
 foes = 8
 max = 0.03
 
+# V: our command vehicle against the Horde's armour, and our anti-tank man (step 4)
+
+[[target]]
+id = "V1"
+what = "Il nostro Leggero batte un carro rottame, di fronte a 35 m"
+measure = "carri"
+duel = "Leggero contro un carro rottame"
+min = 0.75
+max = 0.95
+
+[[target]]
+id = "V2"
+what = "Contro due carri rottame insieme il Leggero perde quasi sempre"
+measure = "carri"
+duel = "Leggero contro due carri rottame"
+min = 0.15
+max = 0.40
+
+[[target]]
+id = "V3"
+what = "Il carro rottame di un signore della guerra è più duro di uno comune"
+measure = "carri"
+duel = "Leggero contro il carro rottame di un signore della guerra"
+min = 0.50
+max = 0.85
+
+[[target]]
+id = "V4"
+what = "L'anticarro distrugge un carro rottame con pochi razzi di fianco"
+measure = "anticarro"
+vehicle = "r_tank"
+face = "fianco"
+max = 6.0
+
+[[target]]
+id = "V5"
+what = "Di fronte il carro rottame regge l'anticarro: meglio di fianco"
+measure = "anticarro"
+vehicle = "r_tank"
+face = "fronte"
+min = 12.0
+
+[[target]]
+id = "V6"
+what = "L'anticarro distrugge un camion con due razzi al più"
+measure = "anticarro"
+vehicle = "truck"
+face = "fronte"
+max = 2.0
+
+[[target]]
+id = "V7"
+what = "L'anticarro distrugge un fuoristrada con un razzo"
+measure = "anticarro"
+vehicle = "buggy"
+face = "fronte"
+max = 1.0
+
+[[target]]
+id = "V8"
+what = "Il Capo si buca col razzo solo da dietro, e con molti"
+measure = "anticarro"
+vehicle = "boss"
+face = "retro"
+min = 6.0
+max = 12.0
+
 # C: the tank and the men round it
+
 [[target]]
 id = "C1"
 what = "Il carro da solo contro 6 cacciatori di carri perde almeno metà dello scafo"
