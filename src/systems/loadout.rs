@@ -279,7 +279,7 @@ impl Catalog {
             });
         }
         // The JS's order (js/content/base/arsenal.js registers them so): the cheap guns first.
-        let order = ["ac25", "gl", "c75", "rl", "c105", "gat40", "twin", "drum", "c120", "hv", "flamer", "railgun", "laser", "howitzer", "mlrs"];
+        let order = ["ac25", "gl", "c75", "rl", "c105", "gat40", "twin", "drum", "c120", "hv", "flamer", "railgun", "laser", "howitzer", "mortar", "minelayer", "mlrs", "atgm", "seeker"];
         weapons.sort_by_key(|w| order.iter().position(|o| *o == w.id).unwrap_or(99));
         let std = STD_IDS
             .iter()

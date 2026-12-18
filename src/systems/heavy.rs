@@ -38,6 +38,11 @@
 //! `mines_n` mines of ours round where it lands, in a field whose radius grows with the level. The howitzer, the
 //! mortar and the mine layer spend the racks' Colpi ([`spend_colpo`]); the howitzer at level 3 fires where nobody sees.
 //!
+//! G, the missiles: the wire-guided one flies where the mouse points, as long as it flies (one at a time, its wire
+//! drawn back to the tank); the seeker locks on the vehicle the left button is held on for its lock time, then flies
+//! to it, climbing over what stands in its way. Both cruise low over the ground, powered (no fall), and strike with a
+//! shaped charge; they carry their own missiles, refilled each stage.
+//!
 //! The gun's own systems are untouched: [`take_trigger`] runs before them and keeps the left button for itself while
 //! a heavy weapon is mounted, [`fire_heavy`] runs after them with the gun's aim point. A hit on a vehicle or an
 //! obstacle goes through [`crate::systems::hittable`] as a [`Burst`] with its own numbers ([`OwnHit`]); a raider takes
@@ -71,9 +76,9 @@ use crate::{
 };
 
 /// The weapon kinds this file fires (js `HEAVY_KINDS`).
-pub const HEAVY_KINDS: [&str; 7] = ["rail", "laser", "howitzer", "salvo", "flame", "mortar", "mines"];
+pub const HEAVY_KINDS: [&str; 9] = ["rail", "laser", "howitzer", "salvo", "flame", "mortar", "mines", "wire", "seeker"];
 /// The heavy kinds ported so far: the others still cannot be mounted.
-pub const PORTED: [&str; 7] = ["rail", "laser", "howitzer", "salvo", "flame", "mortar", "mines"];
+pub const PORTED: [&str; 9] = ["rail", "laser", "howitzer", "salvo", "flame", "mortar", "mines", "wire", "seeker"];
 /// js `fireFlame`: the stream leaves the hull this high (m) and is followed from 2 m in steps of 0.5 m, falling to
 /// `FLAME_DROP` m over the hull's ground where it comes down.
 const FLAME_Y_M: f32 = 1.6;
@@ -170,17 +175,20 @@ const ROUND_EXTRA_S: f32 = 3.0;
 /// A heavy round's trail: a puff about every this many metres of its flight (js projTrail runs each frame).
 const TRAIL_STEP_M: f32 = 1.5;
 
-/// js `fireSalvoRocket`: a mark within this of a raider's vehicle guides its rocket (level 3); the launch's flash, its
-/// smoke 2 m behind the pod, the back-blast's half-angle (radians).
-const SALVO_HOME_M: f32 = 3.5;
-/// See [`SALVO_HOME_M`].
+/// js `fireSalvoRocket`: the launch's flash, its smoke 2 m behind the pod, the back-blast's half-angle (radians).
 const SALVO_MUZZLE: f32 = 0.9;
-/// See [`SALVO_HOME_M`].
+/// See [`SALVO_MUZZLE`].
 const SALVO_SMOKE_BACK_M: f32 = 2.0;
-/// See [`SALVO_HOME_M`].
+/// See [`SALVO_MUZZLE`].
 const SALVO_BACK_ANG: f32 = 0.9;
 /// js `fireSalvoRocket`: a rocket's strength on walls.
 const SALVO_BLD: f32 = 1.2;
+/// The seeker locks on a body whose middle is within its radius and this many metres of the mouse.
+const SEEK_GRACE_M: f32 = 1.5;
+/// A wire's colour and how long each frame's stretch of it stays drawn.
+const WIRE_COL: [f32; 3] = [0.85, 0.85, 0.78];
+/// See `WIRE_COL`.
+const WIRE_LIFE: f32 = 0.05;
 
 /// The heavy weapons' numbers (`rules/tank_weapons.toml`).
 #[derive(Resource, Clone, Debug, Default, PartialEq)]
@@ -315,6 +323,15 @@ pub struct HeavyCfg {
     pub mortar_apex_min: f32,
     /// See `mortar_loft`.
     pub mortar_g: f32,
+    /// The missiles (step G): how hard the wire steers, a second; their height over the ground in flight, metres; the
+    /// share of their speed they climb or dive at; the salvo's pod at level 3 (the sheet: 6, 9, 12).
+    pub wire_turn: f32,
+    /// See `wire_turn`.
+    pub missile_cruise: f32,
+    /// See `wire_turn`.
+    pub missile_climb: f32,
+    /// See `wire_turn`.
+    pub salvo_pod3: f32,
     /// The mine layer: mines a Colpo lays, its canister's speed over the ground and gravity (step F).
     pub mines_n: f32,
     /// See `mines_n`.
@@ -396,6 +413,10 @@ impl HeavyCfg {
             mortar_loft: n("mortar_loft")?,
             mortar_apex_min: n("mortar_apex_min")?,
             mortar_g: n("mortar_g")?,
+            wire_turn: n("wire_turn")?,
+            missile_cruise: n("missile_cruise")?,
+            missile_climb: n("missile_climb")?,
+            salvo_pod3: n("salvo_pod3")?,
             mines_n: n("mines_n")?,
             mines_hspeed: n("mines_hspeed")?,
             mines_g: n("mines_g")?,
@@ -404,9 +425,9 @@ impl HeavyCfg {
         })
     }
 
-    /// Rockets in a full pod (js `updateHeavy`): level 2's second pod adds `salvo_pod2`.
+    /// Rockets in a full pod: the sheet's 6, 9 at level 2 (`salvo_pod2` more), 12 at level 3 (`salvo_pod3` more).
     pub fn pod_max(&self, gun_lvl: u32) -> u32 {
-        (self.salvo_pod + if gun_lvl >= 2 { self.salvo_pod2 } else { 0.0 }) as u32
+        (self.salvo_pod + if gun_lvl >= 2 { self.salvo_pod2 } else { 0.0 } + if gun_lvl >= 3 { self.salvo_pod3 } else { 0.0 }) as u32
     }
 
     /// Seconds to reload an empty pod (js `salvoReload`): level 1's rack makes it quicker.
@@ -605,6 +626,39 @@ pub struct HeavyRound {
     pub shot: Option<(super::armour::DType, f32)>,
     /// A mine layer's canister: the mines it lays where it lands, in place of a burst.
     pub lay: Option<Lay>,
+    /// A wire-guided missile: it steers to where the mouse points while it flies (step G).
+    pub wire: bool,
+}
+
+/// A powered missile's horizontal velocity turned toward `goal` (x, z) at `turn` a second, its speed kept (the
+/// seeker's and the wire's steering, step G).
+pub fn steer(vel: Vec3, pos: Vec3, goal: Vec2, turn: f32, dt: f32) -> Vec3 {
+    let to = (goal - pos.xz()).normalize_or_zero();
+    let hs = vel.xz().length();
+    let k = (turn * dt).min(1.0);
+    let v = vel.xz() + (to * hs - vel.xz()) * k;
+    let v = v.normalize_or_zero() * hs;
+    Vec3::new(v.x, vel.y, v.y)
+}
+
+/// A powered missile's climb, m/s: up hard when something stands `blocked` ahead, else toward `want` metres high,
+/// at most `share` of its `speed` either way.
+pub fn climb(y: f32, want: f32, blocked: bool, speed: f32, share: f32) -> f32 {
+    if blocked { speed * share } else { ((want - y) * 2.0).clamp(-speed * share, speed * share) }
+}
+
+/// The seeker's lock (step G): the left button `held` on body `under` keeps the lock growing on it, another body
+/// starts it again, nothing held or nothing under ends it. Returns the body and seconds locked, and whether the lock
+/// is complete (`lock_s`).
+pub fn seek_step(cur: Option<u32>, t: f32, under: Option<u32>, held: bool, lock_s: f32, dt: f32) -> (Option<u32>, f32, bool) {
+    match (held, under) {
+        (true, Some(id)) if cur == Some(id) => {
+            let t = t + dt;
+            (cur, t, t >= lock_s)
+        }
+        (true, Some(id)) => (Some(id), 0.0, false),
+        _ => (None, 0.0, false),
+    }
 }
 
 /// What a mine layer's canister lays where it lands (step F).
@@ -757,6 +811,19 @@ pub struct Heavy {
     pub flame_dry: bool,
     /// The beams on screen.
     pub beams: Vec<Beam>,
+    /// The missiles left this stage (`None` until first seen: the weapon's `ammo`), a wire-guided one in flight, the
+    /// seeker's body locked and for how long; the mouse's point (step G).
+    pub missiles: Option<u32>,
+    /// See `missiles`.
+    pub wire_on: bool,
+    /// See `missiles`.
+    pub seek: Option<u32>,
+    /// See `missiles`.
+    pub seek_t: f32,
+    /// See `missiles`: the seconds the lock takes at this level.
+    pub seek_need: f32,
+    /// See `missiles`.
+    pub mouse: Option<Vec3>,
     /// The automatic run's aim (`RUSTLINE_AUTO_HEAVY`): the mouse is put here and the trigger held.
     pub auto_aim: Option<Vec3>,
     /// See `auto_aim`.
@@ -993,6 +1060,9 @@ pub fn hud_line(h: &Heavy, cfg: &HeavyCfg, reload: f32) -> Option<(String, &'sta
             let text = if h.flame_dry { "Carburante: serbatoio vuoto" } else { "Carburante" };
             Some((text.into(), if h.flame_dry || f <= 0.05 { "#ff7a5a" } else { "#ffb070" }, Some(f), "#ff8a3a"))
         }
+        "wire" | "seeker" if h.missiles == Some(0) => Some(("Missili finiti".into(), "#e0a070", None, "#e0a070")),
+        "seeker" if h.seek.is_some() => Some(("Aggancio".into(), "#ffe08a", Some((h.seek_t / h.seek_need.max(0.1)).min(1.0)), "#ffe08a")),
+        "wire" | "seeker" => Some((format!("Missili {}", h.missiles.unwrap_or(0)), if reload > 0.0 { "#e0a070" } else { "#b6d77a" }, None, "#b6d77a")),
         "laser" => Some((
             if h.lock { "LASER BLOCCATO" } else { "Calore" }.into(),
             if h.lock { "#ff7a5a" } else { "#ffb070" },
@@ -1039,6 +1109,7 @@ pub fn take_trigger(cat: Option<Res<Catalog>>, lo: Option<Res<Loadout>>, keys: O
     }
     let shift = keys.is_some_and(|k| k.any_pressed([KeyCode::ShiftLeft, KeyCode::ShiftRight]));
     h.held = (controls.trigger && !shift) || h.auto_hold;
+    h.mouse = controls.mouse;
     controls.trigger = false;
 }
 
@@ -1084,7 +1155,7 @@ pub fn fire_heavy(
     let (Some(hc), Some(cat), Some(lo)) = (hcfg, cat, lo) else { return };
     let Some(kind) = h.kind else { return };
     let Ok((tank, mut gun, sight)) = q.single_mut() else { return };
-    if mission.is_some_and(|m| m.outcome != Outcome::Playing) {
+    if mission.as_ref().is_some_and(|m| m.outcome != Outcome::Playing) {
         h.charge = 0.0;
         return;
     }
@@ -1135,18 +1206,13 @@ pub fn fire_heavy(
             let m = Vec3::new(tank.pos.x + tank.turret_yaw.sin() * off, tank.vy + cfg.gun.muzzle_y_m, tank.pos.y + tank.turret_yaw.cos() * off);
             while h.q_t <= 0.0 && !h.queue.is_empty() && h.pod.unwrap_or(0) > 0 {
                 let mk = h.queue.remove(0);
-                // level 3: a mark on a raider's vehicle guides its rocket
-                let home = (lvl >= 3)
-                    .then(|| hulls.as_deref().and_then(|hl| hl.marks.iter().find(|v| v.id < super::hittable::PROP_BASE && v.pos.distance(mk.xz()) < SALVO_HOME_M)).map(|v| (v.id, v.pos, v.y)))
-                    .flatten();
-                let sc = if home.is_some() { 0.0 } else { hc.salvo_scatter };
-                let (ang, rr) = (h.roll() * std::f32::consts::TAU, h.roll().sqrt() * sc);
-                let base = home.map_or(mk.xz(), |(_, p, _)| p);
-                let (tx, tz) = (base.x + ang.cos() * rr, base.y + ang.sin() * rr);
+                // the sheet: the rockets never follow a moving target (the old level-3 guidance is gone)
+                let (ang, rr) = (h.roll() * std::f32::consts::TAU, h.roll().sqrt() * hc.salvo_scatter);
+                let (tx, tz) = (mk.x + ang.cos() * rr, mk.z + ang.sin() * rr);
                 let to = Vec3::new(tx, map.height_at(tx, tz), tz);
                 let (t, g) = hc.salvo_arc((to - m).xz().length());
                 let vel = lob(m, to, t, g);
-                commands.spawn(HeavyRound { lay: None, pos: m, vel, g, dmg: cfg.gun.damage, blast: cfg.gun.blast_m, bld_k: SALVO_BLD, from: m, to, life: t + ROUND_EXTRA_S, ground_k: 1.0, column: false, home: home.map(|(id, _, _)| id), turn: hc.salvo_turn, shot: None });
+                commands.spawn(HeavyRound { wire: false, lay: None, pos: m, vel, g, dmg: cfg.gun.damage, blast: cfg.gun.blast_m, bld_k: SALVO_BLD, from: m, to, life: t + ROUND_EXTRA_S, ground_k: 1.0, column: false, home: None, turn: hc.salvo_turn, shot: None });
                 // the back-blast: our men behind the pod, only with friendly fire on (iteration 170)
                 if hc.friendly_fire
                     && let Some(i) = inf.as_deref_mut()
@@ -1237,7 +1303,7 @@ pub fn fire_heavy(
         let (tx, tz) = (aim.p.x + ang.cos() * rr, aim.p.z + ang.sin() * rr);
         let to = Vec3::new(tx, map.height_at(tx, tz), tz);
         let vel = lob(m, to, hc.how_flight, hc.how_g);
-        commands.spawn(HeavyRound { lay: None, pos: m, vel, g: hc.how_g, dmg, blast: cfg.gun.blast_m, bld_k: hc.how_bld, from: m, to, life: hc.how_flight + ROUND_EXTRA_S, ground_k: HOW_GROUND_K, column: true, home: None, turn: 0.0, shot: None });
+        commands.spawn(HeavyRound { wire: false, lay: None, pos: m, vel, g: hc.how_g, dmg, blast: cfg.gun.blast_m, bld_k: hc.how_bld, from: m, to, life: hc.how_flight + ROUND_EXTRA_S, ground_k: HOW_GROUND_K, column: true, home: None, turn: 0.0, shot: None });
         gun.reload = cfg.gun.reload_s * if lvl >= 1 { hc.how_l1 } else { 1.0 };
         gun.recoil = 1.0;
         h.lock_t = h.t + hc.how_lock;
@@ -1249,6 +1315,66 @@ pub fn fire_heavy(
         }
         if let Some(b) = battle.as_deref_mut() {
             b.hear(NoiseKind::Gun, tank.pos);
+        }
+        return;
+    }
+    if kind == "wire" || kind == "seeker" {
+        // step G: the missiles, their own, refilled each stage
+        if mission.as_ref().is_some_and(|m| m.is_added()) {
+            h.missiles = None;
+        }
+        let w = cat.weapon(&lo.weapon);
+        let left = *h.missiles.get_or_insert(w.map_or(0, |w| w.ammo));
+        let seeker = kind == "seeker";
+        let ready = gun.reload <= 0.0 && left > 0;
+        let home = if seeker {
+            // the body under the mouse, the left button held on it till the lock
+            let under = h.mouse.and_then(|p| {
+                hulls.as_deref().and_then(|hl| {
+                    hl.marks.iter().filter(|m| m.id < super::hittable::PROP_BASE && m.pos.distance(p.xz()) < m.rad + SEEK_GRACE_M).min_by(|a, b| a.pos.distance(p.xz()).total_cmp(&b.pos.distance(p.xz()))).map(|m| m.id)
+                })
+            });
+            let lock_s = w.map_or(2.5, |w| w.at_or("lock_s", lvl, 2.5));
+            h.seek_need = lock_s;
+            let (id, t, done) = seek_step(h.seek, h.seek_t, under, h.held && ready, lock_s, dt);
+            (h.seek, h.seek_t) = (id, t);
+            if !done {
+                return;
+            }
+            id
+        } else {
+            if !(h.held && ready && !h.wire_on) {
+                if h.held && left == 0 && h.t - h.why_t > HOW_SAY_S {
+                    h.why_t = h.t;
+                    if let Some(b) = battle.as_deref_mut() {
+                        b.say("Equipaggio", "Missili finiti per questa tappa.");
+                    }
+                }
+                return;
+            }
+            None
+        };
+        (h.seek, h.seek_t) = (None, 0.0);
+        let Some(aim) = sight.aim else { return };
+        let off = cfg.gun.muzzle_ahead_m + barrel;
+        let m = Vec3::new(tank.pos.x + tank.turret_yaw.sin() * off, tank.vy + cfg.gun.muzzle_y_m, tank.pos.y + tank.turret_yaw.cos() * off);
+        let speed = cfg.gun.shell_speed;
+        let d = (aim.p - m).xz().normalize_or(Vec2::new(tank.turret_yaw.sin(), tank.turret_yaw.cos()));
+        let vel = Vec3::new(d.x, 0.15, d.y).normalize() * speed;
+        let turn = if seeker { w.map_or(2.0, |w| w.at_or("turn", lvl, 2.0)) } else { hc.wire_turn };
+        let life = cfg.gun.range_m / speed.max(1.0) * 1.8 + 1.0;
+        commands.spawn(HeavyRound { wire: !seeker, lay: None, pos: m, vel, g: 0.0, dmg: cfg.gun.damage, blast: cfg.gun.blast_m, bld_k: 1.0, from: m, to: aim.p, life, ground_k: 1.0, column: false, home, turn, shot: Some((DType::Heat, cfg.gun.pen_mm)) });
+        h.missiles = Some(left - 1);
+        h.wire_on = !seeker;
+        gun.reload = cfg.gun.reload_s;
+        gun.recoil = 0.3;
+        fx.muzzle(&cfg.fx, m, SALVO_MUZZLE);
+        hear(SfxKind::Rpg, tank.pos);
+        if let Some(b) = battle.as_deref_mut() {
+            b.hear(NoiseKind::Gun, tank.pos);
+            if seeker {
+                b.say("Equipaggio", "Agganciato: missile in volo.");
+            }
         }
         return;
     }
@@ -1292,7 +1418,7 @@ pub fn fire_heavy(
         let (t, g) = if mines { hc.mines_arc(d) } else { hc.mortar_arc(d) };
         let lay = mines.then(|| Lay { n: hc.mines_n as u32, r: w.map_or(6.0, |w| w.at_or("field_r_m", lvl, 6.0)), dmg: cfg.gun.damage, pen: cfg.gun.pen_mm });
         let dmg = cfg.gun.damage * cfg.shell.get(k).map_or(1.0, |d| d.damage_k);
-        commands.spawn(HeavyRound { lay, pos: m, vel: lob(m, to, t, g), g, dmg, blast: cfg.gun.blast_m, bld_k: 1.0, from: m, to, life: t + ROUND_EXTRA_S, ground_k: 1.0, column: !mines, home: None, turn: 0.0, shot: None });
+        commands.spawn(HeavyRound { wire: false, lay, pos: m, vel: lob(m, to, t, g), g, dmg, blast: cfg.gun.blast_m, bld_k: 1.0, from: m, to, life: t + ROUND_EXTRA_S, ground_k: 1.0, column: !mines, home: None, turn: 0.0, shot: None });
         gun.reload = cfg.gun.reload_s;
         gun.recoil = if mines { 0.3 } else { 0.6 };
         gun.spread += cfg.gun.spread_fire * cfg.gun.spread_k;
@@ -1546,14 +1672,45 @@ pub fn fly_heavy(
     (mut battle, mut inf, mut hulls, _): Foes,
     mut gone: Local<Vec<(IVec3, u8)>>,
     (tanks, mut mines): (Query<&Tank>, Option<ResMut<super::minefield::Mines>>),
+    (mut heavy, hcfg, controls): (ResMut<Heavy>, Option<Res<HeavyCfg>>, Res<PlayerControls>),
     mut q: Query<(Entity, &mut HeavyRound)>,
 ) {
     let dt = time.delta_secs();
     let vm = map.voxel_m;
     let mut burst_any = false;
+    let mut wire_alive = false;
     for (e, mut r) in &mut q {
         r.life -= dt;
-        // a guided rocket steers to the vehicle it was marked on (js combat.js, iteration 105)
+        // a powered missile (step G): the wire's steers to the mouse, the seeker's to its body (below); both cruise
+        // low over the ground and climb over what stands ahead
+        if r.g == 0.0 {
+            let goal = if r.wire {
+                wire_alive = true;
+                controls.mouse.map(|p| p + Vec3::Y)
+            } else {
+                r.home.and_then(|id| hulls.as_deref().and_then(|hl| hl.marks.iter().find(|m| m.id == id)).map(|m| Vec3::new(m.pos.x, m.y + m.aim, m.pos.y)))
+            }
+            .unwrap_or(r.to + Vec3::Y);
+            if r.wire {
+                let (pos, vel, turn) = (r.pos, r.vel, r.turn);
+                r.vel = steer(vel, pos, goal.xz(), turn, dt);
+                if let Ok(t) = tanks.single() {
+                    heavy.beams.push(Beam { a: Vec3::new(t.pos.x, t.vy + 2.0, t.pos.y), b: r.pos, col: WIRE_COL, t: 0.0, life: WIRE_LIFE, rod: None });
+                }
+            }
+            let speed = r.vel.length().max(1.0);
+            let ground = map.height_at(r.pos.x, r.pos.z);
+            let (cruise, share) = hcfg.as_deref().map_or((2.0, 0.6), |c| (c.missile_cruise, c.missile_climb));
+            let near = (goal.xz() - r.pos.xz()).length() < 6.0;
+            let want = if near { goal.y } else { (ground + cruise).max(goal.y.min(ground + cruise * 3.0)) };
+            let ahead = r.pos + Vec3::new(r.vel.x, 0.0, r.vel.z).normalize_or_zero() * 3.0;
+            let av = (ahead / vm).floor().as_ivec3();
+            let blocked = !near && map.world.in_bounds(av.x, av.y, av.z) && map.world.get(av.x, av.y, av.z).0 != 0;
+            let vy = climb(r.pos.y, want, blocked, speed, share);
+            let hz = r.vel.xz().normalize_or_zero() * (speed * speed - vy * vy).max(0.0).sqrt();
+            r.vel = Vec3::new(hz.x, vy, hz.y);
+        }
+        // a guided rocket steers to the vehicle it was marked on (js combat.js, iteration 105), and so the seeker
         if let Some(t) = r.home.and_then(|id| hulls.as_deref().and_then(|hl| hl.marks.iter().find(|m| m.id == id)).map(|m| m.pos)) {
             let to = (t - r.pos.xz()).normalize_or_zero();
             let hs = r.vel.xz().length();
@@ -1640,6 +1797,7 @@ pub fn fly_heavy(
             b.blast(&cfg.ai, i, at, r.blast * c.blast_k, r.dmg * c.he_inf_k, t.pos);
         }
     }
+    heavy.wire_on = wire_alive;
     if burst_any {
         map.world.commit(cfg.world.skip_boxes_per_commit);
     }
@@ -2054,5 +2212,81 @@ mod tests {
         assert_eq!(hud_line(&r, &c, 0.0).unwrap().0, "Fermati per ricaricare");
         h.kind = None;
         assert!(hud_line(&h, &c, 0.0).is_none());
+    }
+
+    #[test]
+    fn the_salvo_holds_six_rockets_then_nine_then_twelve() {
+        let c = hc();
+        // the sheet (production/piano-armi.md G): 6 / 9 / 12, level 1 as level 0
+        assert_eq!([c.pod_max(0), c.pod_max(1), c.pod_max(2), c.pod_max(3)], [6, 6, 9, 12]);
+        assert_eq!(c.salvo_reload, 25.0);
+    }
+
+    #[test]
+    fn a_guided_missile_turns_to_its_goal_and_keeps_its_speed() {
+        // Arrange: flying east at 30 m/s, its goal due north
+        let (mut v, mut p) = (Vec3::new(30.0, 0.0, 0.0), Vec3::ZERO);
+        let goal = Vec2::new(0.0, 100.0);
+        // Act: two seconds at 3 a second
+        for _ in 0..120 {
+            v = steer(v, p, goal, 3.0, 1.0 / 60.0);
+            p += v / 60.0;
+        }
+        // Assert: heading at the goal, the speed unchanged, height untouched
+        let to = (goal - p.xz()).normalize();
+        assert!(v.xz().normalize().dot(to) > 0.99, "{v} {p}");
+        assert!((v.xz().length() - 30.0).abs() < 1e-3);
+        assert_eq!(v.y, 0.0);
+        // a slower turn bends less in the same time
+        let slow = steer(Vec3::new(30.0, 0.0, 0.0), Vec3::ZERO, goal, 1.0, 0.1);
+        let fast = steer(Vec3::new(30.0, 0.0, 0.0), Vec3::ZERO, goal, 4.0, 0.1);
+        assert!(fast.z > slow.z && slow.z > 0.0);
+    }
+
+    #[test]
+    fn a_missile_climbs_over_what_stands_ahead_and_keeps_to_its_cruise_height() {
+        // blocked: up hard at the share of its speed
+        assert_eq!(climb(2.0, 2.0, true, 40.0, 0.6), 24.0);
+        // too high: down, at most the same share
+        assert_eq!(climb(30.0, 2.0, false, 40.0, 0.6), -24.0);
+        // a little low: gently up; on its height: level
+        assert_eq!(climb(1.5, 2.0, false, 40.0, 0.6), 1.0);
+        assert_eq!(climb(2.0, 2.0, false, 40.0, 0.6), 0.0);
+    }
+
+    #[test]
+    fn the_seeker_locks_only_while_held_on_the_same_body_for_its_time() {
+        let (lock, dt) = (1.5, 0.25);
+        let (mut cur, mut t, mut done) = (None, 0.0, false);
+        let mut steps = 0;
+        // held on body 7 until it locks
+        while !done {
+            (cur, t, done) = seek_step(cur, t, Some(7), true, lock, dt);
+            steps += 1;
+            assert!(steps < 20);
+        }
+        assert_eq!(cur, Some(7));
+        assert_eq!(steps, 7, "the first frame takes the body, six quarters of a second lock it");
+        // another body starts again
+        let (c2, t2, d2) = seek_step(Some(7), 1.0, Some(9), true, lock, dt);
+        assert_eq!((c2, t2, d2), (Some(9), 0.0, false));
+        // released, or off every body: no lock
+        assert_eq!(seek_step(Some(7), 1.0, Some(7), false, lock, dt), (None, 0.0, false));
+        assert_eq!(seek_step(Some(7), 1.0, None, true, lock, dt), (None, 0.0, false));
+    }
+
+    #[test]
+    fn the_seeker_locks_faster_and_turns_harder_at_levels_2_and_3() {
+        let content = crate::content::data::load("data".as_ref()).unwrap().0;
+        let c = crate::systems::loadout::Catalog::from_content(&content, "light", "c75").unwrap();
+        let w = c.weapon("seeker").expect("seeker");
+        let at = |f: &str| (0..4).map(|l| w.at(f, l).unwrap()).collect::<Vec<_>>();
+        assert_eq!(at("lock_s"), [2.5, 2.5, 2.0, 1.5], "the sheet");
+        let turn = at("turn");
+        assert!(turn[3] > turn[2] && turn[2] > turn[1]);
+        assert_eq!(w.kind, "seeker");
+        let a = c.weapon("atgm").expect("atgm");
+        assert_eq!(a.kind, "wire");
+        assert!(a.pen_mm >= 220.0, "it pierces any armour, the Boss's front included");
     }
 }

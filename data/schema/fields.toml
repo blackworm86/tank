@@ -10197,3 +10197,35 @@ desc = "its gravity, m/s2"
 ["round.only"]
 type = "bool"
 desc = "kept for the weapons that name it in their rounds (the gas cannon's smoke and gas)"
+
+["weapon.lock_s_lv"]
+type = "list"
+desc = "the seeker's lock, seconds, at each level 0-3"
+
+["weapon.turn_lv"]
+type = "list"
+desc = "how hard a guided missile turns, a second, at each level 0-3"
+
+["rules.tank_weapons.salvo_pod3"]
+type = "float"
+min = 0
+max = 30
+desc = "level 3: rockets the pod adds"
+
+["rules.tank_weapons.wire_turn"]
+type = "float"
+min = 0
+max = 20
+desc = "how hard the wire-guided missile turns to the mouse, a second"
+
+["rules.tank_weapons.missile_cruise"]
+type = "float"
+min = 0
+max = 20
+desc = "metres over the ground the missiles fly"
+
+["rules.tank_weapons.missile_climb"]
+type = "float"
+min = 0
+max = 1
+desc = "the share of their speed the missiles climb or dive at"

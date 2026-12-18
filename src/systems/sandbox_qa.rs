@@ -116,6 +116,11 @@ enum Step {
     /// The trigger held on the point for `secs` with the weapon mounted, its own reload running (a gun's or a heavy
     /// weapon's); a photo by this name 60% of the way through; the rounds fired and the Colpi spent written at the end.
     Hold(f32, At, Option<&'static str>),
+    /// The salvo: Shift held, a left click on each point, Shift let go; a photo by this name a second after, the
+    /// rockets the pod holds written (step G).
+    Salvo(Vec<At>, Option<&'static str>),
+    /// The hit points of the live Horde vehicle of this kind written.
+    Hp(&'static str),
 }
 
 /// The script's state.
@@ -168,6 +173,8 @@ pub(super) struct Qa {
     frame_ms: Vec<f32>,
     /// The Colpi in the racks when a [`Step::Hold`] began.
     ammo0: u32,
+    /// [`Step::Salvo`]: its marks laid.
+    salvo_laid: bool,
 }
 
 fn script(scenario: &str, levels: &[i32]) -> Vec<Step> {
@@ -181,6 +188,7 @@ fn script(scenario: &str, levels: &[i32]) -> Vec<Step> {
         "armi-d" => guns_d(),
         "armi-e" => guns_e(),
         "armi-f" => guns_f(),
+        "armi-g" => guns_g(),
         "demolizione" => demolition(levels),
         "edifici" => buildings(n_bld),
         _ => first(n_bld),
@@ -417,6 +425,37 @@ fn guns_f() -> Vec<Step> {
     s.push(Wait(6.0));
     s.push(Fire("camion", "ap", At::Veh("truck")));
     s.push(Wait(1.0));
+    s
+}
+
+fn guns_g() -> Vec<Step> {
+    use Step::*;
+    let mut s = vec![Wait(7.0), Key(KeyCode::F4), Key(KeyCode::F12), View(40.0), Note("passo G: lanciarazzi, filoguidato, a ricerca".into())];
+    s.push(Mount("mlrs"));
+    s.push(Wait(1.5));
+    let marks = |n: usize| (0..n).map(|i| At::Ground(40.0 + (i / 3) as f32 * 5.0, (i % 3) as f32 * 6.0 - 6.0)).collect::<Vec<_>>();
+    s.push(Salvo(marks(7), Some("g-lanciarazzi-livello0.png")));
+    s.push(GunLevel(3));
+    s.push(Wait(30.0));
+    s.push(Salvo(marks(12), Some("g-lanciarazzi-livello3.png")));
+    s.push(GunLevel(0));
+    s.push(Mount("atgm"));
+    s.push(FaceVeh("truck"));
+    s.push(Wait(3.0));
+    s.push(Hold(4.0, At::Veh("truck"), Some("g-filoguidato.png")));
+    s.push(Wait(2.0));
+    s.push(Hp("truck"));
+    s.push(Mount("seeker"));
+    s.push(FaceVeh("r_tank"));
+    s.push(Wait(3.0));
+    s.push(Hold(5.0, At::Veh("r_tank"), Some("g-ricerca-aggancio.png")));
+    s.push(Wait(2.0));
+    s.push(Hp("r_tank"));
+    s.push(GunLevel(3));
+    s.push(Wait(11.0));
+    s.push(Hold(3.5, At::Veh("r_tank"), Some("g-ricerca-livello3.png")));
+    s.push(Wait(2.0));
+    s.push(Hp("r_tank"));
     s
 }
 
@@ -986,6 +1025,31 @@ pub(super) fn run(
                 advance = true;
             }
         }
+        Step::Salvo(ref ats, shot) => {
+            if qa.t > 1.0 && !qa.salvo_laid {
+                heavy.auto_shift = true;
+                let pts: Vec<Vec3> = ats.iter().filter_map(|a| resolve(a, &tank)).collect();
+                println!("rustline qa: {} bersagli segnati, razzi nel cassone {:?}", pts.len(), heavy.pod);
+                heavy.clicks.extend(pts);
+                qa.salvo_laid = true;
+            } else if qa.salvo_laid && qa.t > 1.6 {
+                heavy.auto_shift = false;
+            }
+            if let Some(name) = shot
+                && !qa.flame_shot
+                && qa.t >= 2.6
+            {
+                use bevy::render::view::screenshot::{Screenshot, save_to_disk};
+                commands.spawn(Screenshot::primary_window()).observe(save_to_disk(dir.join(name)));
+                println!("rustline qa: foto {name}");
+                qa.flame_shot = true;
+            }
+            if qa.t >= 6.0 {
+                println!("rustline qa: salva partita, razzi nel cassone {:?}", heavy.pod);
+                (qa.flame_shot, qa.salvo_laid) = (false, false);
+                advance = true;
+            }
+        }
         Step::Flame(secs, ref at, shot) => {
             if let Some(lo) = lo.as_mut()
                 && lo.weapon != "flamer"
@@ -1075,6 +1139,13 @@ pub(super) fn run(
                 put(&cfg, &map, &mut tank, &mut prev, p, h);
                 look(&mut cams, Vec2::new(cx, cz) - tank.pos);
                 println!("rustline qa:   il carro sul lato {name}, a {:.0} m dal centro (chiesto {p:.0}, messo {:.0})", tank.pos.distance(Vec2::new(cx, cz)), tank.pos);
+            }
+            advance = true;
+        }
+        Step::Hp(k) => {
+            match veh(&fleet, k) {
+                Some((_, _, hp)) => println!("rustline qa: mezzo {k}: {hp:.0} pv"),
+                None => println!("rustline qa: mezzo {k}: distrutto"),
             }
             advance = true;
         }

@@ -51,7 +51,9 @@ cannone 75 mm.
 | **Obice** (howitzer) | 500 | 500 → 572 | 10 → 6,56 (con il caricatore del livello 1) | 67 (22) | 60 | 12 Colpi della rastrelliera | errore 4 m | 1,4 | L1: ricarica ×0,8 · L2: gittata minima 13,2 m invece di 22 · L3: spara anche dove nessuno vede |
 | **Mortaio da torretta** (mortar) | 300 | 250 → 286 | 4,0 → 3,28 | 58,5 (30) | 30 | 24 Colpi della rastrelliera | come la dispersione del carro | 0,5 | — |
 | **Lancia-mine** (minelayer) | 340 | 300 → 343 a mina | 12 → 9,84 | 48,8 (8) | 80 (da sotto) | 10 Colpi, 5 mine a Colpo | come la dispersione del carro | 0,6 | campo di 6 m ai livelli 0-1, 9 m al 2, 12 m al 3 |
-| **Lanciarazzi multiplo** (mlrs) | 420 | 183,3 → 209,7 a razzo | un razzo ogni 0,16 s | 65 (10) | — | 12 a baccello | errore 2,5 m a razzo | 0,8 | L1: ricarica del baccello 7,8 s invece di 12 · L2: +6 razzi (18) · L3: i razzi segnati su un mezzo lo inseguono |
+| **Lanciarazzi multiplo** (mlrs) | 420 | 200 → 228,8 a razzo | un razzo ogni 0,16 s | 58,5 (10) | 40 | 6 a salva | errore 2,5 m a razzo | 0,8 | L1: ricarica della salva 16,25 s invece di 25 · L2: 9 razzi · L3: 12 razzi |
+| **Missile filoguidato** (atgm) | 520 | 600 → 686,4 | 12 → 9,84 | 62,5 | 250 | 6 a tappa, suoi | — | 0,5 | — |
+| **Missile a ricerca** (seeker) | 600 | 450 → 514,8 | 10 → 8,2 | 61 | 180 | 8 a tappa, suoi | — | 0,5 | aggancio 2,5 s ai livelli 0-1, 2,0 s al 2, 1,5 s al 3; più agile al 2 e al 3 |
 
 ### Come funziona ciascuna
 
@@ -122,10 +124,18 @@ cannone 75 mm.
   300 danni da sotto (penetrazione 80 mm, contro la pancia del mezzo) e l'esplosione sugli uomini vicini. Consuma i
   Colpi della rastrelliera (10).
 - **Lanciarazzi multiplo.**
-  - Con Maiusc si segnano i punti, poi parte una salva: un razzo per segno, uno ogni 0,16 s, su un arco alto.
-  - Il baccello si ricarica solo da fermo, in 12 s.
+  - Con Maiusc si segnano fino a 6 punti fermi (9 al livello 2, 12 al 3); al rilascio parte la salva: un razzo per
+    segno, uno ogni 0,16 s, su un arco alto, a 200 m/s. I razzi non inseguono chi si muove.
+  - Ogni razzo fa 200 danni con un'esplosione di 4 m.
+  - La salva si ricarica solo vuota e da fermo, in 25 s (16,25 dal livello 1).
   - Il getto all'indietro colpisce per 33 danni i nostri entro 7 m dietro il carro, solo se il fuoco amico è
     attivo.
+- **Missile filoguidato.** Dopo il lancio vola dove punta il mouse, a 2 m da terra, finché non colpisce: un filo
+  sottile lo lega al carro. Perfora 250 mm, più della fronte del Boss. Uno alla volta: il prossimo parte quando il
+  primo è arrivato, poi la ricarica di 12 s. 6 missili per tappa, suoi, non della rastrelliera.
+- **Missile a ricerca.** Si tiene premuto il tasto sinistro con il mirino su un mezzo: dopo 2,5 s (2 al livello 2,
+  1,5 al 3) è agganciato e il missile parte da solo. Insegue il mezzo, sale sopra muri e alberi e ridiscende. Al
+  livello 2 e 3 vira più stretto. 8 missili per tappa.
 
 ## 3. I colpi dei cannoni
 
