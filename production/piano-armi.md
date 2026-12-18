@@ -91,3 +91,59 @@ Carica W = massa × fill (kg).
 **Le altre armi** (obice, salve, razzi, colpi e mine dell'Orda): finché i passi E-H non danno loro una carica vera, la loro carica è quella che scava nella terra il cratere di oggi, W = r³ × 6 / `charge_a`. Così obbediscono già alla legge dei materiali (meno buco nel cemento che nella terra). Le loro portate sugli uomini restano quelle di oggi fino ai loro passi.
 
 **Aggiornare**: un'arma nuova dichiara calibro (o la carica in kg, per razzi, mortai e mine), danno, penetrazione e Colpi; un potenziamento cambia un numero con un senso (testata migliorata: fill × 1,2; camicia preframmentata: frag × 1,5). I test fissano le regole: FRAG > HEAT > AP sui muri, calibro più grande fa di più, cemento più duro dei mattoni, terra più tenera di tutti.
+
+## Passi D-I: tutte le armi del foglio (2026-12-18)
+
+Il direttore, 2026-12-18: «Ricordati di implementare TUTTE le armi del documento, aggiornando quelle già in gioco e facendo attenzione ai diversi livelli di upgrade!». Fonte: i fogli ARMI e PARAMETRI di `design/armi-principali.xlsx`. Le armi già in gioco prendono i numeri del foglio. Resta solo la correzione del lanciafiamme di oggi (50885eac): getto continuo, 30 m + 5 m a livello, pozze che crescono.
+
+### Regole comuni
+
+- **Numeri.** Danno, proiettili per Colpo, penetrazione, raggio, ricarica e scorta vengono dal foglio. Dove il foglio tace (prezzo, peso, dispersione), il valore è una proposta segnata `da tarare` nei dati.
+- **Gittate.** Il foglio va da 25 a 300 m, ma la visuale più larga mostra circa 72 m (iterazione 109). Proposta: fino a 40 m la gittata resta quella del foglio; oltre, si comprime nella visuale con g = 70 − 30·e^(−(s−40)/115). Così 80 m diventano 49, 100 → 52, 120 → 55, 150 → 58,5, 180 → 61, 200 → 62,5 e 300 → 67. I raggi sul terreno (mine, nubi, salti dell'arco) restano veri. **Lo decide il direttore.**
+- **Velocità.** Il proiettile vola a 0,25 × la velocità del foglio: 75 mm 800 → 200 m/s, come oggi. L'alta velocità fa 750 m/s, il 120 mm 375, i missili 30-37 e il mortaio 30. Così si vedono tutti, e le differenze restano nella stessa proporzione.
+- **Livelli.** Il «Livello 1» del foglio è l'arma come si compra. Il suo livello 2 è il livello 2 dell'Arma principale, il livello 3 è il 3. Le tre formule generali (ricarica, danno, dispersione) valgono sempre. Dove il foglio scrive un livello, vale il foglio; dove lo lascia vuoto, resta l'effetto proprio di oggi. Nei dati ogni numero che cambia col livello è una lista di quattro valori (`lv.<campo> = [l0, l1, l2, l3]`).
+- **Colpi.** Un «Colpo» del foglio è una pressione del grilletto e consuma un Colpo della scorta, anche quando spara più proiettili (raffica del 25 mm, doppia canna, granate, Gatling). Ogni arma dichiara quali Colpi carica (`rounds`). Il lanciagranate carica solo FRAG e INC, il cannone a gas solo Fumo e Gas. Obice, mortaio e lancia-mine consumano Colpi della scorta.
+- **Montaggio.** Ogni arma si compra in officina (K), si monta sul supporto standard dei tre scafi (`design/pipeline-modelli.md` §4.1) e ha il suo `weapon_tags`. Finché il suo modello non esiste, mostra il c75.
+
+### Le armi, livello per livello
+
+| Passo | Arma (id) | Meccanica | Lv 0-1 | Lv 2 | Lv 3 |
+|---|---|---|---|---|---|
+| D | 25 mm (`ac25`) | 40 × 3 proiettili, pen 35, ricarica 1 s, 60 Colpi; la raffica segue il cursore | raffica di 3 | raffica di 5 | raffica di 7 |
+| D | 75 mm (`c75`) | 180, pen 90, raggio 2,5, ricarica 3 s, 30 Colpi | a segno: la successiva in 1,5 s | = | = |
+| D | 105 mm (`c105`) | 300, pen 120, raggio 3,5, ricarica 5 s, 20 Colpi | l'AP passa il primo bersaglio (uomo o mezzo perforato) a metà danno; il FRAG fa crollare i piani | = | = |
+| E | Super Gatling 40 mm (`gat40`) | tieni premuto: la cadenza sale da 2 a 10 proiettili al secondo; 5 proiettili consumano un Colpo; dopo 6 s si surriscalda e si ferma per 4 s. 50 danni, pen 45 | — | — | — |
+| E | 120 mm liscia (`c120`) | 380, pen 160, ricarica 6 s, 375 m/s; dopo lo sparo la mira si riapre per 1 s e il carro sobbalza | — | — | — |
+| E | Doppia canna (`twin`) | 2 colpi a 0,3 s, poi 7 s di ricarica; 220, pen 100 | — | — | — |
+| E | Caricatore a tamburo (`drum`) | 6 colpi a 0,5 s, poi 15 s di ricarica; 200, pen 100 | — | — | — |
+| E | Alta velocità (`hv`) | 220, pen 140, 750 m/s, nessuna caduta, raggio 1 | — | — | — |
+| F | Lanciagranate (`gl`) | 4 granate a Colpo, 90 l'una, raggio 4, ricarica 2,5 s; tiro curvo | gittata 50,6 m | +5 m | +10 m |
+| F | Obice (`howitzer`) | 500, raggio 8, ricarica 10 s, 12 Colpi, volo 4 s, da fermo, colpisce la corazza superiore; solo su punti visti | effetti di oggi al lv 1 e 2 | = | senza linea di vista: qualunque punto |
+| F | Mortaio da torretta (`mortar`) | parabola altissima, 250, raggio 5, ricarica 4 s, gittata minima 30 m → 14 m in gioco, 24 Colpi; colpisce dall'alto | — | — | — |
+| F | Lancia-mine (`minelayer`) | un Colpo semina 5 mine (300, pen 80, dal basso) in un campo visibile sulla mappa; le mine nostre le fa saltare il nemico; ricarica 12 s, 10 Colpi | raggio 6 m | 9 m | 12 m |
+| G | Lanciarazzi multiplo (`mlrs`) | Maiusc + click segna punti fermi; al rilascio partono insieme; 200, raggio 4, ricarica della salva 25 s; niente più razzi guidati | 6 razzi | 9 | 12 |
+| G | Missile filoguidato (`atgm`) | dopo il lancio segue il cursore; perfora qualunque corazza; 600, ricarica 12 s, 6 a tappa | — | — | — |
+| G | Missile a ricerca (`seeker`) | tieni il cursore sul bersaglio fino all'aggancio; il missile lo insegue e scavalca gli ostacoli; 450, pen 180, ricarica 10 s, 8 a tappa | aggancio 2,5 s | 2,0 s, più agile | 1,5 s, più agile |
+| H | Railgun (`railgun`) | si carica da 0 a 3 s: danno da 150 a 900, penetrazione da 80 a 300; −20% per ogni ostacolo attraversato | ricarica 4 s | 3,2 s | 2,5 s |
+| H | Laser (`laser`) | 150 al secondo, pen 10, incendia; dopo 8 s di fuoco si blocca e si raffredda per 10 s | effetti di oggi (radiatori, seconda lente, doppio raggio) | = | = |
+| H | Arco elettrico (`arc`) | un fulmine al bersaglio più vicino al cursore che salta di nemico in nemico; 120 agli uomini, ai mezzi nessun danno ma si spengono per 3 s; ricarica 5 s, gittata 30 m | 3 bersagli entro 8 m | 5 entro 16 m | 7 entro 24 m |
+| H | Lanciafiamme (`flamer`) | 200 al secondo nel getto, 10 s di carburante che torna in 10 s; il resto come oggi | 30 m (35 m al lv 1) | 40 m | 45 m, pozze di napalm come oggi |
+| H | Cannone a gas (`gas`) | il colpo apre una nube di 8 m per 20 s: Fumo (blocca la vista come la granata fumogena) o Gas (+20 di soppressione e 5 danni al secondo a chi ci sta dentro); ricarica 5 s, 20 Colpi | — | — | — |
+
+Il passo I non è un passo a parte: ogni arma entra con i suoi livelli e il suo test di livello. Alla fine I controlla la tabella intera in sandbox.
+
+### Modelli ed effetti
+
+- **Modelli nuovi per il supporto standard** (tavole Gemini → Blender MCP, sessione modelli-blender-mcp): `arma_gat40`, `arma_c120`, `arma_twin`, `arma_drum`, `arma_hv`, `arma_mortar`, `arma_minelayer`, `arma_atgm`, `arma_seeker`, `arma_arc`, `arma_gas`. A parte, la mina posata a terra: un oggetto poligonale piccolo.
+- **Effetti**, tutti dentro i blocchi del filtro F12. Proiettili come capsule luminose del colore e della lunghezza della loro arma:
+  - 25 mm giallo corto; 75 mm arancio; 105 mm arancio largo; Gatling giallo-bianco fitto; 120 mm bianco lungo; alta velocità azzurro sottilissimo; granate e mortaio verde-oliva lenti.
+  - Missili e razzi: corpo chiaro e scia di fumo a pennacchi.
+  - Railgun: azzurro; laser: rosso.
+  - Arco: un fulmine azzurro-bianco spezzato tra i bersagli, con scintille.
+  - Gas: nube giallo-verde a pennacchi; fumo grigio.
+  - Fuoco, fumo e fiamme sempre a pennacchi (`plumes.rs`). Lampi di bocca di misura diversa per ogni arma.
+- **Studio**: un gruppo di passi per le tavole costruttive delle armi nuove, nello stesso formato dei passi 9-19, e un gruppo per le tavole concept degli effetti di tutte le armi, nuove e vecchie.
+
+### Stato
+
+- D-I: in corso (2026-12-18).

@@ -82,9 +82,24 @@ pub struct WeaponDef {
     /// Metres of range more each level of the Arma principale (0: the same at every level; the flamethrower, the
     /// director 2026-12-18).
     pub range_lvl_m: f32,
+    /// Its numbers that change with the level of the Arma principale: each `<field>_lv = [l0, l1, l2, l3]` of its
+    /// entry, by field (production/piano-armi.md D-I: the sheet's level 2 and 3 are the Arma principale's).
+    pub lv: Vec<(String, [f32; 4])>,
+    /// Its own ways of firing (spin, heat, drum, open aim, twin barrels, tracer: production/piano-armi.md E).
+    pub own: crate::systems::gunnery::GunOwn,
 }
 
 impl WeaponDef {
+    /// Its `field` at level `lvl` of the Arma principale (the top one past 3), if it has a `<field>_lv`.
+    pub fn at(&self, field: &str, lvl: u32) -> Option<f32> {
+        self.lv.iter().find(|(f, _)| f == field).map(|(_, v)| v[(lvl as usize).min(3)])
+    }
+
+    /// Its `field` at level `lvl`, else `or`.
+    pub fn at_or(&self, field: &str, lvl: u32, or: f32) -> f32 {
+        self.at(field, lvl).unwrap_or(or)
+    }
+
     /// The port fires the counted-round guns (js/loadout.js `countedGun`) and the heavy weapons ported so far
     /// ([`crate::systems::heavy::PORTED`], the flamethrower among them).
     pub fn ported(&self) -> bool {
@@ -231,10 +246,37 @@ impl Catalog {
                 overpen_k: n("overpen_k"),
                 range_max_m: n("range_max_m"),
                 range_lvl_m: n("range_lvl_m"),
+                lv: e
+                    .fields
+                    .iter()
+                    .filter_map(|(k, v)| {
+                        let f = k.strip_suffix("_lv")?;
+                        let a = v.as_array()?;
+                        let x = |i: usize| a.get(i.min(a.len().saturating_sub(1))).and_then(|v| v.as_float().or_else(|| v.as_integer().map(|i| i as f64))).unwrap_or(0.0) as f32;
+                        Some((f.to_string(), [x(0), x(1), x(2), x(3)]))
+                    })
+                    .collect(),
+                own: crate::systems::gunnery::GunOwn {
+                    per_colpo: n("per_colpo") as u32,
+                    spin_lo_hz: n("spin_lo_hz"),
+                    spin_hi_hz: n("spin_hi_hz"),
+                    spin_s: n("spin_s"),
+                    heat_s: n("heat_s"),
+                    heat_lock_s: n("heat_lock_s"),
+                    mag: n("mag") as u32,
+                    mag_gap_s: n("mag_gap_s"),
+                    open_s: n("open_s"),
+                    open_k: n("open_k"),
+                    shake_k: n("shake_k"),
+                    twin_m: n("twin_m"),
+                    tracer: e.num("tracer").unwrap_or(0.0) as u32,
+                    tracer_r_k: n("tracer_r_k"),
+                    rate_k: 0.0,
+                },
             });
         }
         // The JS's order (js/content/base/arsenal.js registers them so): the cheap guns first.
-        let order = ["ac25", "gl", "c75", "rl", "c105", "flamer", "railgun", "laser", "howitzer", "mlrs"];
+        let order = ["ac25", "gl", "c75", "rl", "c105", "gat40", "twin", "drum", "c120", "hv", "flamer", "railgun", "laser", "howitzer", "mlrs"];
         weapons.sort_by_key(|w| order.iter().position(|o| *o == w.id).unwrap_or(99));
         let std = STD_IDS
             .iter()
@@ -369,6 +411,8 @@ pub struct Base {
     pub coax_rate: f32,
     /// The radio's reach, metres.
     pub radio: f32,
+    /// The main weapon's own ways of firing (production/piano-armi.md E).
+    pub own: crate::systems::gunnery::GunOwn,
     /// Damage taken on the front, side and rear (`armor_front` ...).
     pub armor: [f32; 3],
 }
@@ -404,6 +448,7 @@ impl Base {
             range_max: cfg.gun.range_max_m,
             coax_rate: cfg.combat.coax_rate_s,
             radio: cfg.infantry.radio_range_m,
+            own: cfg.gun.own,
             armor: [cfg.combat.armor_front, cfg.combat.armor_side, cfg.combat.armor_rear],
         }
     }
@@ -434,6 +479,7 @@ impl Base {
         cfg.gun.burst_gap_s = self.burst_gap;
         cfg.gun.hit_reload_s = self.hit_reload;
         cfg.gun.overpen_k = self.overpen;
+        cfg.gun.own = self.own;
         cfg.gun.range_max_m = self.range_max;
         cfg.combat.coax_rate_s = self.coax_rate;
         cfg.infantry.radio_range_m = self.radio;
@@ -565,6 +611,14 @@ impl Loadout {
                 s.speed = (base.speed - dw).max(2.0);
                 s.reverse = (base.reverse - dw * 0.5).max(1.0);
             }
+        }
+        // Its own numbers at this level (the sheet's levels 2 and 3, production/piano-armi.md D-I): the 25 mm's burst.
+        if let Some(w) = w {
+            let g = self.lvl("gun");
+            s.burst = w.at("burst", g).map_or(s.burst, |b| b as u32);
+            // its own ways of firing, the spin's gaps shortened as the reload is
+            let rk = (1.0 - l("gun")).max(0.4);
+            s.own = crate::systems::gunnery::GunOwn { rate_k: if rk < 1.0 { rk } else { 0.0 }, ..w.own };
         }
         // The standard systems' levels.
         s.turret *= 1.0 + l("turret");
@@ -796,8 +850,10 @@ mod tests {
             overpen_k: 0.0,
             range_max_m: 0.0,
             range_lvl_m: 0.0,
+            lv: Vec::new(),
+            own: Default::default(),
         };
-        let sys = |id: &str, active: bool, cost: i32| SystemDef { id: id.into(), name: id.into(), short: id.into(), desc: String::new(), active, cost, ..Default::default() };
+        let sys =|id: &str, active: bool, cost: i32| SystemDef { id: id.into(), name: id.into(), short: id.into(), desc: String::new(), active, cost, ..Default::default() };
         Catalog {
             max_level: 3,
             std_cost: 50.0,
@@ -851,6 +907,7 @@ mod tests {
             range_max: 0.0,
             coax_rate: 0.1,
             radio: 28.0,
+            own: Default::default(),
             armor: [0.5, 0.8, 1.2],
         }
     }
@@ -870,6 +927,28 @@ mod tests {
         assert_eq!(s.live.min_range, 8.0);
         let c75 = Loadout::new("c75").stats(&base(), &c);
         assert_eq!((c75.live.shell_gravity, c75.live.min_range), (14.0, 5.0));
+    }
+
+    #[test]
+    fn the_25mm_bursts_three_then_five_then_seven_with_the_main_weapon() {
+        // Arrange: the 25 mm of the sheet, burst_lv = [3, 3, 5, 7] (production/piano-armi.md D)
+        let mut c = cat();
+        let mut ac = c.weapons[0].clone();
+        (ac.id, ac.burst) = ("ac25".into(), 3);
+        ac.lv = vec![("burst".into(), [3.0, 3.0, 5.0, 7.0])];
+        c.weapons.push(ac);
+        let mut l = Loadout::new("ac25");
+        // Act: the burst at each level of the Arma principale
+        let at = |l: &Loadout| l.stats(&base(), &c).live.burst;
+        let mut got = vec![at(&l)];
+        for _ in 0..3 {
+            l.lv[std_index("gun").unwrap()] += 1;
+            got.push(at(&l));
+        }
+        // Assert
+        assert_eq!(got, vec![3, 3, 5, 7]);
+        assert_eq!(c.weapon("ac25").unwrap().at("burst", 9), Some(7.0), "past the top: the top");
+        assert_eq!(c.weapon("c75").unwrap().at("burst", 2), None);
     }
 
     #[test]

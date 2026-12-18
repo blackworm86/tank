@@ -406,11 +406,16 @@ Il carro monta un'arma principale, scelta in officina.
 
 | Arma | Tipo | Prezzo (rottami) | Danno | Ricarica (s) | Gittata (min–max, m) | Penetrazione (mm) | Colpi | Calibro (mm) | Dispersione | Peso |
 |---|---|---|---|---|---|---|---|---|---|---|
-| Cannoncino 25 mm (ac25) | autocannone, raffica di 3 | 0 (serie APC) | 73,3 | 0,45 | 48 | 30 | 60 | 25 | 0,25 | 0 |
+| Cannoncino 25 mm (ac25) | autocannone, raffica di 3 (5 al livello 2, 7 al 3) per un Colpo | 0 (serie APC) | 40 a proiettile | 1,0 | 55 | 35 | 60 | 25 | 0,25 | 0 |
 | Lanciagranate | tiro curvo | 180 | 183,3 | 1,1 | 40 (8) | 20 | 36 | 40 | 1,3 | 0,2 |
-| **Cannone 75 mm (c75)** | cannone | 280 | 366,7 | 2,2 (1,2 se il colpo precedente ha colpito) | 55 (5) | **110** | 30 | 75 | 1,0 | 0,7 |
+| **Cannone 75 mm (c75)** | cannone | 280 | 180 | 3,0 (1,5 se il colpo precedente ha colpito) | 55 (5) | **90** | 30 | 75 | 1,0 | 0,7 |
 | Lanciarazzi | razzo HEAT | 380 | 433,3 | 2,6 | 55 | **180** | 14 | 90 | 0,8 | 0,4 |
-| Cannone 105 mm (c105) | cannone; AP trapassa il primo uomo al 50% | 460 | 623,3 | 3,6 | 60 | 140 | 20 | 105 | 1,15 | 1,0 |
+| Cannone 105 mm (c105) | cannone; l'AP trapassa il primo uomo, o il mezzo di cui perfora la piastra, e prosegue al 50% | 460 | 300 | 5,0 | 55 | 120 | 20 | 105 | 1,15 | 1,0 |
+| Super Gatling 40 mm (gat40) | tenuta: da 2 a 10 colpi/s in 2 s, 5 proiettili a Colpo; 6 s di fuoco la fermano per 4 s | 360 | 50 a proiettile | da 0,5 a 0,1 | 52 | 45 | 30 | 40 | 0,7 | 0,6 |
+| Doppia canna (twin) | 2 spari a 0,3 s per Colpo, uno per canna | 480 | 220 a sparo | 7,0 | 55 | 100 | 24 | 85 | 1,0 | 0,9 |
+| Caricatore a tamburo (drum) | 6 colpi a 0,5 s, poi ricarica lunga | 440 | 200 | 15 | 55 | 100 | 30 | 80 | 1,05 | 0,9 |
+| Cannone 120 mm liscio (c120) | 375 m/s; lo sparo riapre la mira ×4 e la tiene aperta 1 s, scuote la visuale | 540 | 380 | 6,0 | 58 | 160 | 18 | 120 | 0,9 | 1,1 |
+| Cannone ad alta velocità (hv) | 750 m/s, nessuna caduta, poca esplosione | 560 | 220 | 4,0 | 62 | 140 | 24 | 60 | 0,6 | 0,8 |
 | Lanciafiamme | getto continuo fino al mirino, cono 12° ma al più 3 m per lato, 7 s di carburante (vuoto, riparte a un quarto); dove cade il napalm si spande a 1,5 m e le chiazze colpite di nuovo bruciano 2 s in più (fino a 20 s) e più forti (fino a ×4) | 200 | 250 al secondo | continuo | 30, +5 a livello dell'arma (45 al livello 3) | — | illimitati | — | — | 0,3 |
 | Railgun | carica fino a 1,5 s (×2,3 in movimento); tenuta max 2,5 s; perfora 7 m di solido, 2 m per veicolo | 650 | 900 su ogni unità in linea | 4,5 | 68 | 320 | illimitati | — | 0,3 | 1,2 |
 | Laser | raggio continuo, 87/s, cresce fino a ×3 sullo stesso bersaglio; surriscalda in 4 s | 520 | 86,7/s | 0 | 45 | 45 | illimitati | — | 0 | 0,6 |

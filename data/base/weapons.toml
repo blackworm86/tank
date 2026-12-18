@@ -315,21 +315,24 @@ class = "autocannon"  # B2
 range_max_m = 400  # B2: the round flies on to here before it falls unseen
 cost = 0
 kind = "shell"
-damage = 73.3  # tank_ac_damage
-reload_s = 0.45  # tank_ac_reload
-range_m = 48  # range_ac25
-blast_m = 0.75  # tank_ac_blast
+damage = 40  # the sheet (production/piano-armi.md D): 40 a round, 3 rounds a Colpo
+reload_s = 1  # the sheet: a Colpo a second
+range_m = 55  # the sheet's 120 m inside the widest view (piano-armi.md D-I, «Gittate»)
+blast_m = 0.5  # the sheet
 calibre_mm = 25  # its Colpi's charges (production/piano-armi.md C2)
 spread_k = 0.25
 barrel_m = 1.6
-burst = 3  # B6: a burst of three a pull
+burst = 3  # B6: a burst of three a pull, one Colpo for all of it
+burst_lv = [3, 3, 5, 7]  # the sheet's levels: 5 at level 2, 7 at level 3 of the Arma principale
 burst_gap_s = 0.12  # B6
-ammo = 60  # ammo_ac
-pen_mm = 30  # pen_ac25
+speed_k = 1.125  # the sheet's 900 m/s at a quarter (225 m/s; the 75 mm's 800 is the factory 200)
+ammo = 60  # the sheet: 60 Colpi
+pen_mm = 35  # the sheet
 weight_k = 0
 move_k = 0.6  # ac25_move
-status = "tested"
-source = "JS @d96207a"
+tracer = 0xffe070  # its tracer's colour (production/piano-armi.md, «Modelli ed effetti»)
+status = "draft"
+source = "design/armi-principali.xlsx PARAMETRI"
 
 [weapon.gl]
 mount = "tank"
@@ -351,6 +354,7 @@ weight_k = 0.2  # gl_weight
 move_k = 1  # gl_move
 speed_k = 0.45  # gl_speed_k
 g_k = 3
+tracer = 0xb4c070  # its tracer's colour (production/piano-armi.md, «Modelli ed effetti»)
 status = "tested"
 source = "JS @d96207a"
 
@@ -360,20 +364,21 @@ class = "cannon"  # B2
 range_max_m = 600  # B2: the round flies on to here before it falls unseen
 cost = 280
 kind = "shell"
-damage = 366.7  # cannon_damage
-reload_s = 2.2  # c75_reload
-range_m = 55  # range_c75
-blast_m = 2.1  # cannon_blast
+damage = 180  # the sheet (production/piano-armi.md D)
+reload_s = 3  # the sheet
+range_m = 55  # the sheet's 120 m inside the widest view (piano-armi.md D-I, «Gittate»)
+blast_m = 2.5  # the sheet
 calibre_mm = 75  # its Colpi's charges (production/piano-armi.md C2)
 spread_k = 1
 barrel_m = 2.6
-hit_reload_s = 1.2  # B6: on target, the crew loads again sooner
-ammo = 30  # ammo_c75
-pen_mm = 110  # pen_c75
+hit_reload_s = 1.5  # the sheet: on target, the next one in half the time
+ammo = 30  # the sheet
+pen_mm = 90  # the sheet
 weight_k = 0.7  # c75_weight
 move_k = 0.85  # c75_move
-status = "tested"
-source = "JS @d96207a"
+tracer = 0xffa040  # its tracer's colour (production/piano-armi.md, «Modelli ed effetti»)
+status = "draft"
+source = "design/armi-principali.xlsx PARAMETRI"
 
 [weapon.c105]
 mount = "tank"
@@ -381,20 +386,23 @@ class = "cannon"  # B2
 range_max_m = 800  # B2: the round flies on to here before it falls unseen
 cost = 460
 kind = "shell"
-damage = 623.3
-reload_s = 3.6
-range_m = 60  # range_c105
-blast_m = 3.591
+damage = 300  # the sheet (production/piano-armi.md D)
+reload_s = 5  # the sheet
+range_m = 55  # the sheet's 120 m inside the widest view (piano-armi.md D-I, «Gittate»)
+blast_m = 3.5  # the sheet
 calibre_mm = 105  # its Colpi's charges (production/piano-armi.md C2)
 spread_k = 1.15
 barrel_m = 3.8
-overpen_k = 0.5  # B6: its AP goes through the first man at half damage
-ammo = 20  # ammo_c105
-pen_mm = 140  # pen_c105
+overpen_k = 0.5  # the sheet: its AP goes through the first man, or the vehicle whose plate it pierces, at half damage
+speed_k = 0.9375  # the sheet's 750 m/s at a quarter
+ammo = 20  # the sheet
+pen_mm = 120  # the sheet
 weight_k = 1  # c105_weight
 move_k = 1.6  # c105_move
-status = "tested"
-source = "JS @d96207a"
+tracer = 0xff8030  # its tracer's colour (production/piano-armi.md, «Modelli ed effetti»)
+tracer_r_k = 1.3
+status = "draft"
+source = "design/armi-principali.xlsx PARAMETRI"
 
 [weapon.rl]
 mount = "tank"
@@ -499,6 +507,137 @@ speed_k = 0.685714
 g_k = 0.5
 status = "tested"
 source = "JS @d96207a"
+
+# ---- Step E of production/piano-armi.md: the other guns of design/armi-principali.xlsx (PARAMETRI). Their price,
+# weight, spread and calibre the sheet leaves out: proposals, `draft` (da tarare). Speeds the sheet's at a quarter.
+
+[weapon.gat40]
+mount = "tank"
+class = "autocannon"
+range_max_m = 400
+cost = 360  # proposal (da tarare)
+kind = "shell"
+damage = 50  # the sheet: 50 a round
+reload_s = 2.5  # the sheet's average; it fires by its spin, not by this
+range_m = 52  # the sheet's 100 m inside the widest view
+blast_m = 0.8
+calibre_mm = 40
+spread_k = 0.7  # proposal
+barrel_m = 2.2
+per_colpo = 5  # the sheet: 1 Colpo = 5 rounds
+spin_lo_hz = 2  # the sheet: from 2 to 10 rounds a second, held
+spin_hi_hz = 10
+spin_s = 2  # seconds held to full spin (proposal, da tarare)
+heat_s = 6  # the sheet: overheats after 6 s of fire ...
+heat_lock_s = 4  # ... and stops 4 s
+speed_k = 1.125  # 900 m/s at a quarter
+tracer = 0xfff2a8  # yellow-white, thin and close together
+tracer_r_k = 0.7
+ammo = 30
+pen_mm = 45
+weight_k = 0.6  # proposal
+move_k = 0.9
+status = "draft"
+source = "design/armi-principali.xlsx PARAMETRI"
+
+[weapon.c120]
+mount = "tank"
+class = "cannon"
+range_max_m = 900
+cost = 540  # proposal (da tarare)
+kind = "shell"
+damage = 380
+reload_s = 6
+range_m = 58  # the sheet's 150 m inside the widest view
+blast_m = 3
+calibre_mm = 120
+spread_k = 0.9
+barrel_m = 4.3
+open_s = 1  # the sheet: after the shot the aim opens for 1 s
+open_k = 4  # what the shot adds to the spread, times a gun's
+shake_k = 0.7  # the recoil shakes the tank (a share of the camera's shake)
+speed_k = 1.875  # 1500 m/s at a quarter
+tracer = 0xffffff  # white, long
+tracer_r_k = 1.3
+ammo = 18
+pen_mm = 160
+weight_k = 1.1  # proposal
+move_k = 1.4
+status = "draft"
+source = "design/armi-principali.xlsx PARAMETRI"
+
+[weapon.twin]
+mount = "tank"
+class = "cannon"
+range_max_m = 600
+cost = 480  # proposal (da tarare)
+kind = "shell"
+damage = 220
+reload_s = 7  # the sheet: a long reload after the pair
+range_m = 55
+blast_m = 2.5
+calibre_mm = 85  # proposal
+spread_k = 1
+barrel_m = 3
+burst = 2  # the sheet: 1 Colpo = 2 shots 0.3 s apart
+burst_gap_s = 0.3
+twin_m = 0.22  # the two barrels side by side: each shot from its own
+speed_k = 1
+tracer = 0xffb040
+ammo = 24
+pen_mm = 100
+weight_k = 0.9  # proposal
+move_k = 1
+status = "draft"
+source = "design/armi-principali.xlsx PARAMETRI"
+
+[weapon.drum]
+mount = "tank"
+class = "cannon"
+range_max_m = 600
+cost = 440  # proposal (da tarare)
+kind = "shell"
+damage = 200
+reload_s = 15  # the sheet: 15 s to reload the drum (its 2.9 is the average)
+range_m = 55
+blast_m = 2.5
+calibre_mm = 80  # proposal
+spread_k = 1.05
+barrel_m = 3
+mag = 6  # the sheet: 6 shots ...
+mag_gap_s = 0.5  # ... 0.5 s apart
+speed_k = 1
+tracer = 0xff9030
+ammo = 30
+pen_mm = 100
+weight_k = 0.9  # proposal
+move_k = 1
+status = "draft"
+source = "design/armi-principali.xlsx PARAMETRI"
+
+[weapon.hv]
+mount = "tank"
+class = "cannon"
+range_max_m = 1200
+cost = 560  # proposal (da tarare)
+kind = "shell"
+damage = 220
+reload_s = 4
+range_m = 62  # the sheet's 200 m inside the widest view
+blast_m = 1
+calibre_mm = 60  # proposal: a small charge, «poca esplosione»
+spread_k = 0.6
+barrel_m = 4.6
+speed_k = 3.75  # 3000 m/s at a quarter: almost at once
+g_k = 0  # the sheet: no drop
+tracer = 0x9fe8ff  # pale blue, very thin
+tracer_r_k = 0.55
+ammo = 24
+pen_mm = 140
+weight_k = 0.8  # proposal
+move_k = 1
+status = "draft"
+source = "design/armi-principali.xlsx PARAMETRI"
 
 [weapon.tank_coax]
 mount = "tank"

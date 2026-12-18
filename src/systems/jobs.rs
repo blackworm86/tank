@@ -1183,7 +1183,7 @@ mod tests {
         let at = cfg.role.iter().position(|r| r.id == "at").unwrap();
         let tr = TradeRules { at_blast: 1.2, at_speed: 26.0, at_pen: 160.0, ..Default::default() };
         let inf = Infantry { squads: vec![Squad::new(Side::Player, vec![Soldier::new(at, Vec2::new(10.0, 10.0), 0.0, 0.0, 30.0)])], nav: crate::systems::pathing::NavGrid::flat(80, 1.0), selected: None, links: Default::default() };
-        let mark = |id: u32, x: f32| Mark { id, pos: Vec2::new(x, 10.0), y: 0.0, rad: 1.5, top: 2.0, aim: 1.0, moving: false };
+        let mark = |id: u32, x: f32| Mark { id, pos: Vec2::new(x, 10.0), y: 0.0, rad: 1.5, top: 2.0, aim: 1.0, moving: false, mm: [0.0; 3], yaw: 0.0 };
         let mut hl = Hulls::default();
         hl.marks = vec![mark(super::super::hittable::PROP_BASE + 1, 15.0), mark(3, 30.0), mark(4, 70.0)];
         let mut w = World::new();
@@ -1220,7 +1220,7 @@ mod tests {
         q.only = FireOnly::Vehicles;
         q.sector = Some(Sector { at: Vec2::new(40.0, 40.0), face: 0.0, arc: 60f32.to_radians(), depth: 60.0 });
         let inf = Infantry { squads: vec![q], nav: crate::systems::pathing::NavGrid::flat(80, 1.0), selected: None, links: Default::default() };
-        let mark = |id: u32, z: f32| Mark { id, pos: Vec2::new(40.0, z), y: 0.0, rad: 1.5, top: 2.0, aim: 1.0, moving: false };
+        let mark = |id: u32, z: f32| Mark { id, pos: Vec2::new(40.0, z), y: 0.0, rad: 1.5, top: 2.0, aim: 1.0, moving: false, mm: [0.0; 3], yaw: 0.0 };
         let mut hl = Hulls::default();
         hl.marks = vec![mark(3, 25.0)];
         let mut w = World::new();
@@ -1264,7 +1264,7 @@ mod tests {
         let ai = cfg.role.iter().position(|r| r.id == "at").unwrap();
         let tr = TradeRules { at_blast: 1.2, at_speed: 26.0, at_block_say: 15.0, at_clear_end: 2.0, ..Default::default() };
         let mut hl = Hulls::default();
-        hl.marks = vec![Mark { id: 3, pos: at + Vec2::new(12.0, 0.0), y: g, rad: 1.5, top: 2.0, aim: 1.0, moving: false }];
+        hl.marks = vec![Mark { id: 3, pos: at + Vec2::new(12.0, 0.0), y: g, rad: 1.5, top: 2.0, aim: 1.0, moving: false, mm: [0.0; 3], yaw: 0.0 }];
         // a wall 3 m high across the line, 5 m ahead
         let vm = map.voxel_m;
         let (x0, gy) = (((at.x + 5.0) / vm) as i32, (g / vm).round() as i32);
