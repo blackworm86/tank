@@ -1,5 +1,9 @@
 # Processo degli asset: dall'idea al gioco
 
+> **Dal 2026-12-18 i modelli poligonali si rifanno con [pipeline-modelli.md](pipeline-modelli.md)** (Nano Banana,
+> Meshy, Blender con script, regole del filtro pixel). Di qui restano validi i contratti (nomi dei nodi, agganci, zona
+> libera, scheletro e animazioni dei soldati) e lo Studio.
+
 Deciso il 2026-11-29. Vale per mezzi, moduli, soldati e oggetti animati di Rustline Commander. Le regole d'aspetto (V1-V10, S1-S8) e i prompt sono in `design/models-plan.md`; questo documento dice **come** si produce un asset perché regga aggiunte, rimozioni, upgrade e animazioni.
 
 ## Principio

@@ -300,6 +300,10 @@ def main():
     # their prompts, so the Studio and design/ritratti/prompt-*.md never drift apart
     sys.path.insert(0, os.path.join(HERE, '..', '..', 'ritratti')); import scrivi_prompt as rit
     docs['config/templates'].update(rit.studio_templates(TODAY)); docs.update(rit.studio_docs(TODAY))
+    # the models' redesign (design/pipeline-modelli.md): its sheets, one card per catalogue entry, the pilot's steps,
+    # all from tools/asset-pipeline/modelli/prompts.py
+    sys.path.insert(0, os.path.join(HERE, '..', 'modelli')); import prompts as mod
+    docs['config/templates'].update(mod.studio_templates(TODAY)); docs.update(mod.studio_cards(TODAY)); docs.update(mod.studio_steps())
     for i, n, s in MODS: docs['cards/look:' + i] = card('Moduli superati', 'look:' + i, n, M, s, ['look:' + i], 'mod_glacis_plates' if i == 'f_plates' else None, 400)  # the old looks: replaced by the Sistemi sheets
     for i, n, s in SYSTEMS: docs['cards/sys:' + i] = card('Sistemi', 'sys:' + i, n, P, s, ['sys:%s:%d' % (i, l) for l in (1, 2, 3)], None, 400)
     for i, n, s in ADVANCED:
@@ -315,6 +319,7 @@ def main():
     for i, n, s in RIDERS: docs['cards/soldier:' + i] = card(SOLDIER_GROUP.get(i, 'Soldati'), 'soldier:' + i, n, 'rider', s, ['soldier:' + i], None, 1500)
     for i, n, s in DEPOTS: docs['cards/raider:' + i] = dict(card('Edifici', 'raider:' + i, n, 'kit', s, ['raider:' + i], None, None), status='voxel')
     for path, d in docs.items():
+        os.makedirs(os.path.dirname(os.path.join(OUT, path)), exist_ok=True)
         with open(os.path.join(OUT, path.replace(':', '_') + '.json'), 'w', encoding='utf-8') as f: json.dump(d, f, ensure_ascii=False, indent=1)
     print('studio seed:', len(docs), 'documents ->', os.path.relpath(OUT))
 

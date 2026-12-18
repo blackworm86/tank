@@ -1,0 +1,667 @@
+# Pipeline dei modelli: dal concept al modello animato in gioco
+
+Richiesta del direttore, 2026-12-18:
+
+> «voglio preparare un flusso di lavoro completo, dal concept al modello riggato e animato, per tutti i modelli,
+> usando gemini nano banana per il concepting, Meshy per la modellazione e Blender per quello che rimane.»
+
+Aggiunta del direttore, lo stesso giorno: il mezzo del giocatore è modulare. La sua definizione non mostra più i
+moduli nuovi, ma mostra l'arma principale montata, chiaramente visibile sullo scafo (sezione 4).
+
+**Stato:** bozza, attende l'approvazione del direttore. Scaletta approvata il 2026-12-18.
+
+**Cosa sostituisce.**
+- Sostituisce la decisione del 2026-12-01 «pipeline fatta in casa, senza servizi image-to-3D» (`soldier-procedure.md`).
+- Sostituisce il kit a nodi come fonte delle forme (`asset-pipeline.md` fasi 3-4).
+- **Restano validi:**
+  - i contratti dei nomi e degli agganci di `asset-pipeline.md`;
+  - lo scheletro unico e le animazioni scritte per script dei soldati (`tools/asset-pipeline/soldier.py`);
+  - il kit del rodiggio (`kit.py`);
+  - i confronti di sagoma (`concept_measure.py`, `vehicle_measure.py`);
+  - lo Studio.
+
+**Cosa si rifà:** tutti i modelli poligonali del gioco.
+- Gli scafi del giocatore e le loro armi principali.
+- I mezzi alleati e dell'Orda.
+- I soldati di ogni mestiere, i predoni, il cane, i civili.
+- Le scenografie: relitti, barili, fieno, sacchi, cavalli di frisia.
+
+Terreno, edifici e coperture restano voxel.
+
+---
+
+## 1. Principio
+
+Si fissano le **regole comuni**, non i modelli: scala, nomi delle parti, perni, budget, palette e misure minime per
+il filtro pixel. Un modello che le rispetta entra nel gioco con una riga di configurazione, senza toccare il codice.
+Ogni regola misurabile ha il suo **controllo automatico**: un modello che non lo passa non entra.
+
+Divisione del lavoro:
+
+| Chi | Che cosa |
+|---|---|
+| Direttore | incolla i prompt in Gemini e in Meshy, carica i risultati nello Studio, giudica le foto in gioco |
+| Claude | scrive e aggiorna i prompt, ritaglia le viste, lancia Blender, i controlli, il gioco e le foto |
+| Script | tutto ciò che si ripete: import, scala, colori, riduzione, taglio in parti, scheletro, LOD, controlli, esportazione |
+
+Il direttore non apre Blender: ogni passo di Blender è uno script che legge la **ricetta** dell'asset (sezione 11).
+
+---
+
+## 2. Che cosa si vede col filtro pixel: i numeri
+
+Il filtro (F12, `src/presentation/pixel_units.rs`, `config/game.toml [pixel_units]`) disegna unità, mezzi e
+scenografie a blocchi di N × N pixel. Un blocco copre 12,5 cm alla distanza a cui guarda la telecamera, arrotondato a
+pixel interi, con N fra 2 e 12. Ogni blocco prende il colore del pixel al suo centro: niente sfumature, niente medie.
+Un contorno scuro largo un blocco gira **fuori** dalla sagoma (`#16120e`). Fra due parti della stessa unità il
+contorno compare solo se una sta almeno 0,75 m davanti all'altra.
+
+Alla qualità «bassa» la vista 3D si disegna a metà risoluzione (`ui.quality_scale`), quindi i blocchi crescono. Lato
+del blocco nel mondo, calcolato con la formula del gioco (`block_px`, campo visivo 32°):
+
+| Schermo e qualità | Vicino (35 m) | **Normale (84 m)** | Lontano (160 m) |
+|---|---|---|---|
+| 1080p, alta | 13 cm | 13 cm | 17 cm |
+| **1080p, bassa (PC del direttore, UHD 770)** | 11 cm | **18 cm** | 34 cm |
+| 1080p, minima | 14 cm | 22 cm | 43 cm |
+| 1440p, bassa | 11 cm | 13 cm | 26 cm |
+
+**Il caso di progetto è 1080p, qualità bassa, zoom normale: un blocco = 18 cm.** In questo documento lo chiamiamo
+**B**.
+
+Misurato sulle foto del filtro (`production/qa/evidence/filtro-pixel-unita/partita/`, 1080p alta, zoom normale):
+- un soldato occupa circa **5 × 15 blocchi**, contorno compreso;
+- il fucile non si vede;
+- la canna del carro leggero è spessa 2 blocchi e si legge.
+
+A zoom lontano resta solo la sagoma.
+
+**Il soldato si disegna più grande del vero:**
+- il gioco moltiplica il modello per `model_man_scale` 1,1 e per `fig_scale` 1,3;
+- un metro del modello del soldato diventa quindi 1,43 m sullo schermo;
+- il Fuciliere v2, alto 1,79 m con l'elmetto, si vede alto 2,56 m accanto ai mezzi.
+
+Sul modello del soldato perciò **B vale 12,5 cm**. Sui mezzi B vale 18 cm: si disegnano in metri veri,
+`model_veh_scale` 1. Con l'opzione «Unità grandi» (`fig_big_scale` 1,4) i soldati crescono ancora: le regole valgono
+senza.
+
+**Da confermare nella prova pilota:** si monta nel gioco un righello, barre e fessure da 6, 9, 12, 18, 24 e 36 cm.
+Si fotografa a qualità bassa, 1080p, con lo zoom normale e lontano. Se il righello smentisce la tabella, si correggono
+i numeri di questa sezione.
+
+### Regole di leggibilità (L)
+
+Valgono per ogni modello poligonale. Le misure sono in B: **18 cm sui mezzi e sulle scenografie, 12,5 cm sul modello
+dei soldati**.
+
+| # | Regola | Mezzi / scenografie | Soldati (sul modello) | Controllo |
+|---|---|---|---|---|
+| L1 | **Spessore minimo** di ogni parte che deve vedersi sempre (canna, tubo, arma, antenna, palo). Sotto, sparisce o lampeggia | 1 B = 18 cm | 1 B = 12,5 cm | prova a blocchi |
+| L2 | **Arma principale e tratto di ruolo**: devono leggersi anche a «minima» | 1,5 B = 27 cm | 1,5 B = 19 cm | prova a blocchi |
+| L3 | **Macchia di colore** che deve leggersi (fazione, ruolo, striscia), vista dall'alto | almeno 2 × 2 B = 36 × 36 cm | almeno 2 × 2 B = 25 × 25 cm | isole di colore |
+| L4 | **Sporgenza** che cambia la sagoma (canna oltre lo scafo, tubo in spalla, cresta, spuntoni) | esce di almeno 1 B ed è lunga almeno 2 B | esce di almeno 1 B ed è lunga almeno 2 B | prova a blocchi |
+| L5 | **Fessura fra due parti** che devono leggersi separate (torretta e scafo, ruote, gambe) | almeno 1 B, oppure 0,75 m di dislivello verso la telecamera | almeno 1 B | prova a blocchi |
+| L6 | **Contrasto** fra due colori vicini che devono distinguersi (arma sullo scafo, colore di ruolo sull'uniforme) | differenza di luminosità L* ≥ 15 | differenza di luminosità L* ≥ 15 | palette |
+| L7 | **Niente colore più scuro di L\* 22** sulle superfici esterne: si confonderebbe col contorno | | | palette |
+| L8 | **Niente dettaglio sotto 1 B**: bulloni, cinghie, tasche, saldature, scritte, piccoli cartelli. Non si modellano e non si dipingono: un dettaglio di mezzo blocco appare e scompare quando la telecamera scorre | | | isole di colore, riduzione |
+| L9 | **Il colore va dove guarda la telecamera** (dall'alto, fra 33° e 56°): tetti, spalle, elmetti, zaini, ponti dei mezzi. Una macchia su una parete verticale si vede accorciata | | | lettura della tavola |
+| L10 | **A zoom lontano (2 B = 34 cm) ogni mezzo si riconosce da tre masse e ogni soldato dalla sagoma**. Si guarda nella foto lontana | | | foto in gioco |
+
+**Proporzioni esagerate.** Sono una conseguenza di L1-L4, non un gusto. Si chiedono già nel concept.
+- **Armi dei soldati:**
+  - lunghe 1,3 volte il vero;
+  - corpo dell'arma (castello e caricatore) spesso almeno 1 B;
+  - la canna sottile può sparire.
+- **Copricapi:** più grandi del 15%, sono il tratto più visto dall'alto (L9).
+- **Zaini e casse di ruolo:** almeno 2 × 2 B visti dall'alto.
+- **Canne dei mezzi:**
+  - spesse almeno 1,5 B (27 cm);
+  - freni di bocca e manicotti almeno 2 B;
+  - mantelletto almeno 2 × 2 B.
+- **Ruote e cingoli:** fianco del cingolo alto almeno 2 B, ruote portanti di diametro almeno 3 B.
+- **Antenne:** spesse almeno 1 B. Le stilo sottili e le antenne «a frusta» non si fanno: il gioco può disegnarle a
+  parte, con una linea che non passa dal filtro.
+
+---
+
+## 3. Scala e proporzioni comuni
+
+- **Unità:** metri, Y in alto nel gioco. In Blender si modella col fronte verso −Y e Z in alto; l'esportatore glTF
+  converte.
+- **Mezzi:** metri veri (`model_veh_scale` 1). L'ingombro lo decide il gioco: la ricetta scala il modello alla
+  lunghezza e larghezza del mezzo nel catalogo, non a quelle del concept. Il concept dà le proporzioni.
+- **Soldati:**
+  - modello alto **1,79 m** con l'elmetto, come il Fuciliere v2 di oggi: in gioco resta grande uguale;
+  - **corporatura fissa del manichino**, una sola per tutti i ruoli: spalle, bacino e lunghezze degli arti sono
+    quelle dello scheletro di `soldier.py`;
+  - il ruolo cambia vestiti, copricapo, equipaggiamento e arma, non le ossa;
+  - unica eccezione, la corporatura larga del mitragliere: busto e braccia 1,1 volte.
+- **Coerenza fra modelli:**
+  - **stessa scala:** il controllo confronta l'ingombro con il catalogo, tolleranza ±5%;
+  - **stessa luce:** il gioco;
+  - **stesso STILE** nel prompt;
+  - **stessa palette:** sezione 8.
+- **Nessun modello si scala a occhio:** la ricetta scrive la misura di riferimento.
+
+---
+
+## 4. Il mezzo del giocatore modulare
+
+Decisione del direttore, 2026-12-18.
+
+**La definizione dello scafo non mostra i moduli: mostra l'arma principale montata.**
+
+- **La tavola e il modello di uno scafo (APC, carro leggero, MBT e quelli futuri) contengono:**
+  - scafo;
+  - torretta;
+  - rodiggio;
+  - l'arma principale di serie, montata sul mantelletto;
+  - nient'altro che cambi la sagoma.
+
+  Niente livelli dei sistemi (radio, corazza, motore…), niente sistemi avanzati, niente moduli nuovi. È ammesso solo
+  il carico piatto sui fianchi e sul retro, fuori dalla zona libera del cannone (`asset-pipeline.md`, Zona libera).
+- **L'arma principale è un asset a sé** (famiglia `arma`): un modello per arma, con la sua culla e il suo
+  mantelletto.
+  - Il perno sta agli orecchioni (nodo `GUN`); la bocca è `FX.muzzle`.
+  - Si monta sulla torretta di ogni scafo all'aggancio `SOCK.gun`, la posizione degli orecchioni.
+  - Si cambia in officina senza toccare lo scafo.
+  - Il cannone che si vede nella tavola dello scafo serve a dare la misura e la sagoma; il modello vero dell'arma
+    viene dalla sua tavola.
+- **L'arma si deve vedere chiaramente sullo scafo:**
+  - canna spessa almeno 1,5 B (L2);
+  - mantelletto almeno 2 × 2 B;
+  - colore più scuro dello scafo di almeno 15 di luminosità: acciaio scuro `gunmetal` su oliva (L6);
+  - sul carro leggero e sull'MBT la canna esce oltre il muso dello scafo di almeno 2 B, con la torretta in avanti.
+    Sull'APC il cannoncino esce almeno oltre il bordo della torretta.
+
+  Se un'arma è più corta (lanciagranate, lanciarazzi), la massa del suo mantelletto o del suo contenitore fa da
+  segno: almeno 3 × 2 B visti dall'alto.
+- **I livelli dell'arma non si vedono:** un modello per arma, uguale ai livelli 1, 2 e 3. Se un livello dovrà
+  vedersi, sarà un'arma nuova con la sua tavola.
+- **I moduli non si disegnano sul mezzo.**
+  - Gli agganci (`SOCK.*`) restano nello scafo, misurati, così un giorno un modulo potrà tornare visibile senza
+    rifare lo scafo.
+  - Il gioco smette di mostrare i livelli fatti in Blender (`UPG.*`) quando arriva lo scafo nuovo.
+- **Ogni arma su ogni scafo:** la matrice scafi × armi la calcola il controllo.
+  - Con la torretta girata ogni 5° e il cannone abbassato al minimo dell'arma, si misura quanto il cannone deve alzarsi
+    per passare sopra lo scafo.
+  - Il gioco lo usa come profilo di alzata.
+  - Errore solo se l'alzata supera l'alzo massimo dell'arma, o se la culla tocca la torretta.
+
+---
+
+## 5. Mezzi: parti mobili senza compenetrazioni
+
+### Le parti
+
+Si tengono i nomi del contratto (`asset-pipeline.md`, Contratti):
+
+| Nodo | Movimento | Perno | Da dove viene |
+|---|---|---|---|
+| `HULL` | fermo (beccheggio e rollio li fa il gioco) | a terra, al centro | Meshy, tagliato |
+| `TURRET` | brandeggio, 360° | centro dell'anello | Meshy, tagliato all'altezza dell'anello |
+| `GUN` | alzo, dal minimo al massimo dell'arma | orecchioni | asset dell'arma (sezione 4) |
+| `WHEEL.L.01`…, `SPROCKET.L`, `IDLER.L` | rotazione; le portanti anche su e giù | asse | **kit** (`kit.py`), alle misure della ricetta |
+| `TRACK.SHOE` | maglia del cingolo, la catena la fa il gioco | centro | **kit** |
+| `TYRE.L.01`… (`steer` se sterza) | rotazione e sterzo | asse | Meshy, tagliato, o kit |
+| `ANT.<n>` | flessione | base | kit, spessa 1 B |
+| `SOCK.<tipo>.<n>`, `FX.<nome>` | punti | | ricetta |
+| `DEBRIS.<n>` | si stacca nell'esplosione | centro | Meshy, tagliato (facoltativo) |
+
+**Il rodiggio non viene da Meshy.** Meshy fonde ruote e cingoli in un blocco che non si può animare. La ricetta
+misura sul modello Meshy le ruote e il cingolo (numero, raggio, posizione) e:
+- li taglia via sotto la linea dei parafanghi;
+- li rifà con il kit che ha già fatto i cingoli dell'APC: le maglie girano, le ruote seguono il terreno.
+
+Il colore lo prende dal modello Meshy.
+
+### Regole di movimento (M)
+
+| # | Regola |
+|---|---|
+| M1 | Ogni parte che si muove è una mesh separata, figlia della parte su cui gira, con il perno nel punto vero di rotazione |
+| M2 | **Gioco minimo 2 cm** fra due parti, in ogni posizione del loro movimento. Serve a non compenetrarsi, non a vedersi: con il filtro 2 cm non si vedono |
+| M3 | **Torretta:** il fondo sta 1-2 cm sopra il tetto dello scafo. Dentro il raggio dell'anello più 5 cm, niente dello scafo sale sopra il fondo della torretta |
+| M4 | **Cannone:** vale la zona libera di `asset-pipeline.md`. Dove l'arma lunga non ci sta, il gioco alza il cannone col profilo della matrice (sezione 4) |
+| M5 | **Ruote portanti:** sotto i parafanghi c'è almeno la corsa della sospensione più 2 cm (oggi 15 cm, `asset-pipeline.md`); fra due ruote vicine almeno 2 cm |
+| M6 | **Ruote che sterzano:** il passaruota contiene la gomma a tutto sterzo (35°) |
+| M7 | Le parti tagliate si chiudono: niente buchi visti dalla telecamera, nemmeno con la torretta girata |
+
+### Controllo automatico dei movimenti
+
+`check_moto.py` gira in Blender, senza finestra: ogni coppia di parti si prova in ogni posizione del movimento, con
+un albero di intersezione (`mathutils.bvhtree`) per i contatti e la distanza minima per il gioco.
+- **Torretta:** ogni 5° su 360°.
+- **Cannone:** ogni 2° dal minimo al massimo dell'alzo.
+- **Ruote:** alla corsa massima della sospensione.
+- **Gomme:** a tutto sterzo.
+
+Ogni errore dice parte, posizione e misura, per esempio: «TURRET a 135° tocca HULL.cassetta_sx: 3 cm dentro»,
+«GUN a −8° passa a 0,6 cm da HULL: serve 2 cm». Riprende il controllo a modello completo di `build.py`
+(`level_audit`), che è già provato su due errori messi apposta.
+
+---
+
+## 6. Soldati: scheletro, animazioni e ruoli
+
+### Scheletro e animazioni
+
+- **Uno scheletro unico per tutti, nostri e predoni**, con i nomi del contratto: `hips, spine, chest, neck, head,
+  upperarm.L/R, forearm.L/R, hand.L/R, thigh.L/R, shin.L/R, foot.L/R`.
+- **Niente rig né animazioni di Meshy.** Il soldato arriva da Meshy in posa A e senza arma. Lo script:
+  - mette lo scheletro alle misure del manichino;
+  - lega la pelle con i pesi automatici di Blender, al più 4 ossa per vertice;
+  - monta l'arma sull'osso `hand.R`;
+  - cuoce le **18 animazioni** che `soldier.py` calcola già: `idle, walk, run, crouch, crouch_walk, prone, crawl, aim,
+    fire, reload, hit, death_1, death_2, throw, cover_lean_L, cover_lean_R, climb, death_3`.
+
+  Perché funzioni, il soldato di Meshy deve avere la corporatura del manichino. Per questo la tavola del personaggio
+  allega l'immagine del manichino (sezione 9).
+- **Le armi dei soldati sono asset a sé** (famiglia `armafanti`): fucile d'assalto, carabina, fucile di precisione,
+  mitragliatrice, lanciarazzi, pistola, lanciafiamme, mortaio leggero. Si modellano da una tavola di kit: più armi in
+  fila, ognuna nel riferimento dell'impugnatura come oggi in `WEAPONS` di `soldier_kit.py`.
+- **Le pose dei ruoli:**
+  - le scrive `soldier.py`, con le stesse impugnature;
+  - un'arma col tubo sopra l'impugnatura (il lanciarazzi) finisce sulla spalla da sola;
+  - per un ruolo con una posa propria (il mortaista, il lanciafiamme) si aggiunge una variante delle clip, non un
+    altro scheletro.
+- **Ogni stato si riconosce dalla sola sagoma** (bibbia artistica, sezione 5): in piedi, accucciato, prono, in fuga.
+
+### Ruoli: sagoma e colore
+
+Tre livelli in quest'ordine (bibbia artistica, sezione 5):
+1. il colore di fazione su tutto il corpo;
+2. il **tratto di sagoma** del ruolo;
+3. il **colore di ruolo** su una superficie grande vista dall'alto (L3, L9).
+
+Colori riservati, mai usati come colore di ruolo: il verde nostro come segnale, il rosso e il giallo dell'Orda,
+il ciano, l'arancio del fuoco. Per questo il geniere non ha più l'elmetto giallo dei prompt vecchi.
+
+**I nostri.** Base comune per tutti: uniforme oliva `uniform`, luminosità L* 46.
+
+| Mestiere | Tratto di sagoma, visto dall'alto | Colore di ruolo e dove | Arma |
+|---|---|---|---|
+| **Recluta** | berretto da campo piatto, niente zaino, niente giubbetto: la sagoma più magra | uniforme spaiata grigio tela `canvas` (L* 60) sul busto e sulle spalle | carabina corta |
+| **Fuciliere** | elmetto tondo, zaino quadrato medio | nessuno: l'oliva è la base | fucile d'assalto |
+| **Esploratore** | cappello a tesa larga, un disco di almeno 40 cm, zainetto basso | kaki `khaki` (L* 53) sul cappello e sulle spalle | carabina |
+| **Geniere** | elmetto con visiera da saldatore alzata, cassetta degli attrezzi grande sulla schiena (almeno 50 × 30 cm) | acciaio chiaro `bare` (L* 74) su elmetto e cassetta | carabina |
+| **Medico** | zaino sanitario grande e alto, croce rossa grande sul coperchio (almeno 25 × 25 cm) | bianco `white` (L* 79) su elmetto e zaino | pistola, quasi invisibile: il medico si riconosce disarmato |
+| **Mitragliere** | corporatura larga, zaino grande, mitragliatrice lunga e spessa con nastro | acciaio scuro `gunmetal` (L* 25) su arma e cassetta munizioni | mitragliatrice |
+| **Cecchino** | tuta ghillie col bordo sfrangiato (frange di almeno 1 B), cappuccio | paglia `ghillie` (L* 48) su tutto il corpo | fucile lungo, sporge oltre la testa |
+| **Anticarro** | tubo in spalla lungo 1,2 m, sporge davanti e dietro; due razzi sullo zaino | testate dei razzi `bare` sullo zaino | lanciarazzi |
+
+Il medico bianco e il geniere acciaio chiaro differiscono di sole 5 luminosità: li separa la forma (zaino alto e
+croce contro cassetta e visiera). È una proposta da vedere sulle foto della prova pilota.
+
+**I predoni (Orda).**
+- **Base comune:**
+  - camicia e pantaloni rossi `hshirt` / `hpants`;
+  - pelle `hleather`;
+  - sagoma asimmetrica, spuntoni e piastre di rottame che rompono il contorno (almeno 1 B).
+- **Tratti per ruolo:**
+  - **fuciliere:** cresta gialla;
+  - **mitragliere:** corpo grosso, elmetto saldato grigio, piastra gialla sul petto;
+  - **lanciarazzi:** tubo con testata rossa;
+  - **kamikaze:** cariche gialle legate sul petto e sulla schiena;
+  - **lanciafiamme:** maschera antigas, bombole grandi sulla schiena;
+  - **cecchino:** mantello di sacco col cappuccio, fucile lungo;
+  - **mortaista:** tubo con la piastra sulla spalla, elmetto saldato;
+  - **straccione:** magro, a capo scoperto, stracci;
+  - **motociclista:** posa di guida.
+- **Postura:** scomposta e spavalda, contro quella compatta e chinata dei nostri.
+
+**Le altre fazioni** (Mercanti, Comune, Disertori, Culto, Ratti) entrano con la stessa tabella. La palette e la
+sagoma sono già decise nella bibbia artistica, sezione 5.
+
+---
+
+## 7. Scenografie
+
+- **Oggetti:** relitti d'auto e di camion, barili, balle di fieno, sacchi, casse, cavalli di frisia, cartelli, pali.
+  Sono poligoni che si distruggono interi.
+- **Tavola di kit:** si fanno da una sola tavola con più oggetti in fila (sezione 9). Meshy li fa uno alla volta.
+- **Nessuna parte mobile, nessuno scheletro.** Il relitto annerito lo fa lo shader del gioco.
+- **Variante:** ogni oggetto ha al più 2 varianti di colore dalla stessa mesh. Il gioco ruota e varia per seme.
+- **Nel gioco oggi le scenografie sono scatole fatte in codice** (`src/presentation/props_view.rs`). Alla prima
+  scenografia fatta con questa pipeline il gioco impara a leggerle dal file, per tipo (`[props_model]`), come fa già
+  per i mezzi. Senza file resta la scatola di oggi.
+
+---
+
+## 8. Palette e fazioni
+
+- Una sola palette per tutti i modelli, in un file: `tools/asset-pipeline/modelli/palette.toml`.
+  - Si parte dalle chiavi di oggi (`palette.json` del prototipo) e dai colori della bibbia artistica, sezioni 4 e 5.
+  - Ogni chiave ha esadecimale, luminosità L* e fazione.
+- **Il gioco non usa texture:** prende un colore piatto per materiale e lo mette nei vertici (`vehicle_model.rs`,
+  `merge`). Quindi:
+  - lo script legge la texture di Meshy faccia per faccia;
+  - porta ogni faccia al colore più vicino della palette, nello spazio CIELAB;
+  - le isole di colore più piccole di 2 × 2 B passano al colore vicino (L3, L8).
+
+  La texture non entra nel gioco: zero memoria di texture.
+- **Colori per modello:** al più 8 per un mezzo, 6 per un soldato più la sua arma, 4 per un'arma principale e per
+  una scenografia.
+- **L'usura:** una macchia di ruggine larga almeno 2 × 2 B è un colore della palette (`rust`). L'usura fine resta
+  allo shader del gioco, quando arriverà (`vehicle_model.rs`, «Not yet: weathering»).
+- **Colori riservati:**
+  - la palette dei nostri non usa rosso o giallo saturi;
+  - quella dell'Orda non usa l'oliva;
+  - nessuno usa il ciano;
+  - il controllo legge la fazione nella ricetta e rifiuta un colore di un'altra fazione.
+
+---
+
+## 9. Le fasi
+
+Ogni fase ha un prodotto e un controllo che la chiude.
+
+| # | Fase | Chi | Prodotto | Controllo |
+|---|---|---|---|---|
+| 0 | **Scheda** | Claude | una voce nel catalogo e una scheda nello Studio | la voce ha famiglia, classe di budget, misura di riferimento, uso in gioco |
+| 1 | **Concept** in Nano Banana | direttore | la tavola delle viste | Claude la guarda: viste coerenti, regole L leggibili, niente moduli sullo scafo |
+| 2 | **Viste per Meshy** | Claude | 3-4 immagini ritagliate dalla tavola, sfondo pulito, stessa scala | `concept_measure.py --find` |
+| 3 | **Modello** in Meshy | direttore | un `.glb` con texture | si apre, è uno solo, ha la texture |
+| 4 | **Blender** | script | il `.glb` del gioco | i controlli della fase 5 |
+| 5 | **Controlli** | script | un resoconto | nomi, budget, palette, isole, prova a blocchi, movimenti, scala |
+| 6 | **In gioco** | Claude | una riga di configurazione, foto F12 acceso e spento, zoom normale e lontano | la foto in `production/qa/evidence/modelli-redesign/` |
+| 7 | **Revisione** | direttore | approvato, o problemi segnati sulle foto nello Studio | stato «approvato» nel catalogo |
+
+### 9.1 Concept in Nano Banana
+
+Il prompt è sempre **STILE + TAVOLA + SOGGETTO**, in inglese perché il modello lo segue meglio. Ogni blocco ha la sua
+versione; ogni modifica la aumenta e scrive il perché nel registro dello Studio, come oggi.
+
+- **STILE-M** (nuovo, per il filtro pixel):
+  - lo STILE di oggi (`stile-v08`: usura, ruggine, carico legato, palette);
+  - più le regole di forma: masse grosse e semplici, poche grandi zone di colore piatto, niente dettaglio fine,
+    parti sottili ingrossate, armi e copricapi esagerati, macchie di ruggine grandi.
+- **Le tavole:**
+
+  | Tavola | Per | Viste | Allegato |
+  |---|---|---|---|
+  | `m-scafo` | scafi del giocatore | davanti, lato, dietro, sopra, tre quarti; scafo, torretta e arma di serie, **niente moduli**; figura umana di 1,8 m a parte, fuori dalle viste | nessuno |
+  | `m-arma` | armi principali | lato, davanti, sopra, tre quarti, con culla e mantelletto | nessuno |
+  | `m-mezzo` | mezzi alleati e dell'Orda | come `m-scafo`, con il loro armamento | nessuno |
+  | `m-personaggio` | soldati, predoni, civili | davanti, lato, dietro in posa A, **senza arma in mano**, più un tre quarti | l'immagine del manichino: dà la corporatura e la scala |
+  | `m-armifanti` | armi dei soldati | più armi in fila, lato e sopra | nessuno |
+  | `m-scenografie` | scenografie | più oggetti in fila, ognuno davanti, lato, sopra, tre quarti | nessuno |
+
+- **Gli allegati:**
+  - Lezione di novembre: con un'immagine allegata Gemini la ricopia quasi uguale. Per questo le tavole non
+    allegano niente, tranne il manichino, dove copiare è proprio lo scopo.
+  - Se una tavola esce bene ma un pezzo è troppo sottile, un secondo passo lo corregge: Nano Banana **modifica** la
+    tavola («rendi la canna due volte più spessa, cambia solo questo»).
+
+### 9.2 Modello in Meshy
+
+Impostazioni da usare. I numeri vengono dalla documentazione pubblica di Meshy 7 e si verificano sul primo modello
+del pilota; se l'interfaccia dice altro, si corregge questa tabella:
+
+| Voce | Valore |
+|---|---|
+| Modalità | **Multi-Image to 3D** (più immagini), con le 3-4 viste preparate da Claude nell'ordine dato |
+| Modello | l'ultimo disponibile (oggi Meshy 7.x) |
+| Simmetria | attiva per mezzi, armi e soldati; spenta per i mezzi e i predoni asimmetrici |
+| Topologia | triangoli |
+| Numero di poligoni | 30 000: la riduzione la fa Blender, che sa quali parti tenere |
+| Modalità low poly | **no**: scavalca la topologia e il numero di poligoni |
+| Texture | **sì**, colore base, senza PBR: serve solo a dare i colori |
+| Posa (personaggi) | posa A |
+| Rig e animazioni | **no** |
+| Esporta | **GLB** |
+
+- **Licenza:** sul piano gratuito i modelli potrebbero richiedere l'attribuzione (CC BY); su un piano a pagamento sono
+  del direttore. Da verificare sul suo account prima del primo modello che entra nel gioco.
+- **Text to 3D:** non si usa. Senza la tavola di Nano Banana si perde la coerenza dello stile.
+- **Più tentativi:** se Meshy sbaglia, si rigenera con le stesse viste. Si carica nello Studio il tentativo migliore.
+
+### 9.3 Blender
+
+Un comando per asset, `python tools/asset-pipeline/modelli/fai.py <id>`, lancia Blender senza finestra. Lo script
+legge la ricetta (sezione 11) e fa, in ordine:
+
+1. **Import e misura:**
+   - carica il `.glb` di Meshy;
+   - lo orienta col fronte verso −Y;
+   - lo poggia a terra e lo centra;
+   - lo scala alla misura di riferimento della ricetta.
+2. **Pulizia:** salda i vertici doppi, toglie le isole staccate e piccole, chiude i buchi, rifà le normali.
+3. **Colori:**
+   - porta la texture alla palette, faccia per faccia;
+   - fonde le isole più piccole di 2 × 2 B;
+   - ne fa un materiale per colore (`VC.<chiave>`): il gioco lo legge già così.
+4. **Taglio in parti (mezzi).** La ricetta dice:
+   - il piano dell'anello della torretta (altezza, centro, raggio);
+   - gli orecchioni e l'asse del cannone;
+   - la linea dei parafanghi, sotto cui il rodiggio va via;
+   - le ruote e le gomme da tagliare.
+
+   Lo script taglia, chiude i tagli, mette i perni e rifà il rodiggio col kit. Toglie dallo scafo il cannone di
+   riferimento: l'arma viene dal suo asset.
+5. **Scheletro (soldati):**
+   - ossa alle misure del manichino;
+   - pesi automatici;
+   - l'arma della ricetta su `hand.R`;
+   - le 18 animazioni di `soldier.py`.
+6. **Riduzione al budget:** dissolve le facce piane, poi la riduzione per collasso con la simmetria, parte per parte
+   fino al LOD0. Poi LOD1 e LOD2 dalla stessa mesh, nello stesso file: `*.LOD1`, `*.LOD2`, e per i soldati
+   `BODY_LOD1`, `BODY_LOD2`, come oggi.
+7. **Esporta** il `.glb` con i nodi del contratto e i loro dati (`r`, `steer`, agganci, clip con velocità e
+   `hips_yaw`). Lascia in `tools/asset-pipeline/out/modelli/<id>/`:
+   - un'anteprima `.png`;
+   - le foto a blocchi;
+   - il `.blend` da aprire se serve guardarlo.
+
+### 9.4 Controlli (bloccano)
+
+`controlla.py <id>`:
+
+| Controllo | Che cosa guarda |
+|---|---|
+| Contratto | nodi, genitori, perni, agganci; per i soldati ossa e clip |
+| Budget | triangoli per parte e per LOD, colori, ossa (sezione 10) |
+| Scala | ingombro contro il catalogo, ±5% |
+| Palette | solo chiavi della palette, della fazione giusta (L6, L7) |
+| Isole di colore | nessuna isola visibile dall'alto sotto 2 × 2 B (L3, L8) |
+| **Prova a blocchi** | il modello si rende con la telecamera del gioco (8 direzioni, inclinazione dello zoom normale) a un blocco = B, prendendo il pixel centrale come il filtro. Si confronta con la resa piena: una parte che deve vedersi (L1, L2, L4) e sparisce in più di 2 direzioni su 8 è un errore, per esempio «ANT.1 sparisce in 6 viste su 8: spessa 9 cm, ne servono 18» |
+| Movimenti | `check_moto.py` (sezione 5) e la matrice scafi × armi (sezione 4) |
+| Freschezza | il `.glb` è più recente della ricetta e dello script |
+
+### 9.5 In gioco
+
+- **Una riga di configurazione lega il modello al suo uso:**
+  - `[tank_model] models` per gli scafi;
+  - `[tank_model] weapons` per le armi principali, una riga nuova;
+  - `[tank_model] units` per i mezzi;
+  - `[soldier_model] models` per i soldati;
+  - `[props_model]` per le scenografie.
+
+  Il modello vecchio resta finché non si cambia la riga.
+- **Le foto** si fanno con un comando del gioco, filtro acceso e spento, zoom normale e lontano, a 1080p qualità
+  bassa. Vanno in `production/qa/evidence/modelli-redesign/<id>/`.
+- **Passi di codice, ognuno alla prima volta che serve:**
+  - l'arma principale come asset a sé montato su `SOCK.gun`, e i livelli `UPG.*` spenti, per il carro leggero del
+    pilota;
+  - le scenografie da file, alla prima scenografia;
+  - il cane, con il suo scheletro, quando arriva.
+
+---
+
+## 10. Budget, per la UHD 770 a qualità bassa
+
+**I triangoli non sono il collo di bottiglia.** Una scena piena pesa circa 110 000 triangoli: 16 dei nostri e 40
+predoni a 800, 15 mezzi a circa 2000, 200 scenografie a 200. La UHD 770 ne regge molti di più.
+
+**Contano invece:**
+- **Le chiamate di disegno:** con il filtro acceso le unità si disegnano una per una, senza raggruppare.
+- **Le ossa da animare.**
+
+Per questo ogni parte è una mesh sola con un materiale, e i triangoli si fermano dove il filtro smette di mostrarli.
+
+| Classe | LOD0 | LOD1 | LOD2 | Mesh (chiamate) | Colori | Ossa | Animazioni |
+|---|---|---|---|---|---|---|---|
+| Scafo del giocatore (senza arma) | 2500 | 1100 | 400 | `HULL`, `TURRET` + rodiggio del kit (ruote e maglie in istanze) | ≤ 8 | — | dal gioco: brandeggio, sospensioni, cingoli, antenna |
+| Arma principale | 400 | 180 | 60 | `GUN` | ≤ 4 | — | rinculo dal gioco |
+| Mezzo leggero (jeep, buggy, tecnica) | 1500 | 650 | 250 | `HULL`, `TURRET`/supporto, gomme | ≤ 8 | — | dal gioco |
+| Mezzo medio (semicingolato, camion, carro alleato, cacciacarri) | 2000 | 900 | 300 | come sopra | ≤ 8 | — | dal gioco |
+| Mezzo pesante dell'Orda (carro, semovente) | 2500 | 1100 | 400 | come sopra | ≤ 8 | — | dal gioco |
+| Carro del boss | 3500 | 1500 | 500 | come sopra | ≤ 8 | — | dal gioco |
+| Moto (senza pilota) | 700 | 300 | 120 | `HULL`, gomme | ≤ 6 | — | dal gioco |
+| Soldato, predone, civile | 800 | 360 | 120 | 1 mesh con scheletro | ≤ 6 | 17 | 18 clip, 30 fotogrammi al secondo |
+| Arma del soldato | 120 | 50 | si fonde col corpo | 1 mesh su `hand.R` | ≤ 3 | — | segue la mano |
+| Cane | 500 | 220 | 80 | 1 mesh con scheletro | ≤ 4 | 12 | 6 clip (fermo, passo, corsa, morso, colpito, morte) |
+| Scenografia piccola (barile, balla, sacchi, cassa) | 150 | 60 | — | 1 mesh | ≤ 4 | — | — |
+| Scenografia grande (relitto, cavallo di frisia) | 400 | 150 | 60 | 1 mesh | ≤ 4 | — | — |
+
+**Texture:** nessuna, zero megabyte. Rispetto a oggi:
+- il soldato scende da 1500 a 800 triangoli, perché in 5 × 15 blocchi il resto non si vede;
+- gli scafi restano vicini a oggi.
+
+**Le distanze dei LOD** sono quelle di oggi (`soldier_lod1`, `soldier_lod2` in `data/`). Un mezzo usa il LOD1 dallo
+zoom normale in su, il LOD2 sulla minimappa e lontano.
+
+**Prima di approvare la prima classe** si misura sul PC del direttore la scena peggiore, a qualità bassa: se regge i
+60 fps, i budget restano questi.
+
+---
+
+## 11. Nomi, cartelle e versioni
+
+| Che cosa | Dove | In git |
+|---|---|---|
+| Catalogo: una voce per asset | `tools/asset-pipeline/modelli/catalogo.toml` | sì |
+| Ricetta di un asset | `tools/asset-pipeline/modelli/ricette/<id>.toml` | sì |
+| Script | `tools/asset-pipeline/modelli/*.py`, più `kit.py`, `soldier.py`, `concept_measure.py` riusati | sì |
+| Palette | `tools/asset-pipeline/modelli/palette.toml` | sì |
+| Concept scelto | `references/concepts/<id>/<id>-cNN.png` | sì |
+| Viste per Meshy | `references/concepts/<id>/<id>-cNN-<vista>.png` | sì |
+| Modello grezzo di Meshy | `references/meshy/<id>/<id>-mNN.glb`, e nello Studio | **no** (pesa 5-30 MB): l'archivio è lo Studio |
+| Modello del gioco | `assets/models/<famiglia>_<id>.glb` (per esempio `scafo_leggero.glb`, `arma_c75.glb`, `soldato_fuciliere.glb`, `orda_buggy.glb`, `scena_barile.glb`) | sì |
+| Provenienza | `assets/provenance.toml`: strumento (Gemini, Meshy, Blender), versione del prompt, data | sì |
+| Foto | `production/qa/evidence/modelli-redesign/<id>/` | sì |
+
+**Identificativi** in italiano, minuscolo, senza spazi: `scafo_leggero`, `arma_c75`, `soldato_medico`,
+`orda_tecnica`, `scena_cavallo_frisia`. La famiglia è il primo pezzo.
+
+**Versioni:**
+- **Concept:** `cNN`, e lo Studio lega ogni immagine alla versione del prompt che l'ha prodotta.
+- **Meshy:** `mNN`.
+- **Ricetta:** campo `v`.
+- **Modello del gioco:** non porta il numero nel nome. Il commit e la provenienza dicono da quali `cNN`, `mNN` e `v`
+  viene.
+
+**La ricetta** è un file corto. Esempio:
+
+```toml
+id = "scafo_leggero"
+famiglia = "scafo"
+classe = "scafo"            # riga della tabella del budget
+fazione = "noi"
+meshy = "references/meshy/scafo_leggero/scafo_leggero-m01.glb"
+misura = { lunghezza = 5.6, larghezza = 2.8 }   # dal catalogo del gioco
+v = 1
+
+[taglio]                    # sezione 5
+anello = { y = 1.32, centro = [0.0, -0.4], raggio = 0.92 }
+orecchioni = [0.0, 1.62, 0.55]
+parafanghi_y = 0.95
+
+[rodiggio]                  # rifatto col kit
+ruote = 5
+raggio = 0.32
+passo = 0.86
+motrice = "davanti"
+```
+
+---
+
+## 12. Un modello nuovo, più avanti
+
+Molti modelli arriveranno con lo sviluppo. Il percorso è sempre lo stesso.
+
+1. **Claude aggiunge una voce al catalogo**, con una riga di soggetto, e lancia `seed.py`: nello Studio compaiono la
+   scheda e i passi del direttore.
+2. **Il direttore fa due passi nello Studio:**
+   - il prompt del concept in Gemini, poi carica la tavola;
+   - le viste in Meshy, poi carica il `.glb`.
+3. **Claude copia la ricetta di un asset della stessa famiglia** e corregge misure e tagli, guardando il modello.
+4. **`fai.py <id>`, poi `controlla.py <id>`.**
+5. **Una riga di configurazione**, poi le foto in gioco nello Studio.
+6. **Il direttore approva o segna i problemi sulle foto.**
+
+**Lista di controllo prima di dire «fatto»:**
+- [ ] tavola con tutte le viste, niente moduli sullo scafo, arma principale visibile
+- [ ] viste per Meshy alla stessa scala
+- [ ] grezzo di Meshy nello Studio e in `references/meshy/`
+- [ ] ricetta con misura dal catalogo
+- [ ] controlli verdi, compresa la prova a blocchi
+- [ ] movimenti senza compenetrazioni (mezzi), 18 clip (soldati)
+- [ ] riga di configurazione, il modello vecchio non più usato
+- [ ] foto F12 acceso e spento, zoom normale e lontano, a qualità bassa
+- [ ] provenienza scritta
+- [ ] approvato dal direttore nello Studio
+
+**Una famiglia nuova** (per esempio un drone o un elicottero) è il solo caso che chiede lavoro in più:
+- una tavola nuova;
+- una riga nella tabella del budget;
+- forse un nodo nuovo nel contratto e il suo passo di codice nel gioco.
+
+---
+
+## 13. Lo Studio
+
+Nello Studio asset (https://claude.ai/artifact/B8XShvZ8eVM1p65SJZByY1) c'è un gruppo **«Modelli · rifacimento»**:
+
+- **le tavole fisse:** STILE-M e le sei tavole, versionate;
+- **una scheda per asset:** prompt, concept, viste per Meshy, modello Meshy, foto in gioco, revisione;
+- **la vista «Modelli · procedura»**, lineare come quella dei ritratti.
+
+**Un passo** è un prompt da copiare più un risultato da caricare. Per ogni asset i passi sono due:
+1. **Concept:** copia il prompt, chat nuova in Gemini, carica la tavola.
+2. **Meshy:** scarica le viste preparate da Claude, mettile in Meshy con le impostazioni scritte nel passo, carica il
+   `.glb`.
+
+Fra i due passi c'è un'attesa: Claude ritaglia le viste. Il passo 2 compare quando le viste sono pronte, come nei
+ritratti. Dopo il passo 2 Claude mette il modello nel gioco e carica le foto nella scheda, dove il direttore le
+giudica.
+
+---
+
+## 14. La prova pilota e l'ordine dei prossimi asset
+
+**Pilota.** È la prima volta di ogni passo:
+1. **Carro leggero:** scafo nudo con torretta, cannone 75 mm di serie montato (`scafo_leggero` + `arma_c75`),
+   rodiggio del kit, parti che si muovono senza compenetrazioni.
+2. **Fuciliere** (`soldato_fuciliere`): Meshy, scheletro, 18 clip, arma (`armafanti_fucile`).
+3. **Righello del filtro**, per confermare B (sezione 2).
+
+Prove richieste:
+- foto con F12 acceso e spento in `production/qa/evidence/modelli-redesign/`;
+- resoconto di `check_moto.py`;
+- prova a blocchi.
+
+**Ordine proposto dopo il pilota.** Prima ciò che si vede di più e che il giocatore comanda:
+1. APC e MBT, con le armi di serie (cannoncino 25 mm, cannone 105 mm).
+2. Gli altri 6 mestieri nostri.
+3. Le armi principali in vendita (lanciagranate, lanciarazzi, lanciafiamme; poi railgun, laser, lanciamissili, obice
+   quando entrano nel gioco).
+4. I predoni a piedi (9) e il cane.
+5. I mezzi dell'Orda (7).
+6. I mezzi alleati (jeep, semicingolato, carro leggero, cacciacarri, camion).
+7. Le scenografie (prima barile, fieno, cavallo di frisia, relitto d'auto: quelle già in gioco).
+8. Civili e altre fazioni, quando il gioco li usa.
+
+---
+
+## 15. Da verificare e decisioni aperte
+
+- **B = 18 cm** si conferma col righello in gioco (sezione 2).
+- **Impostazioni di Meshy:** si verificano sul primo modello. La licenza dipende dal piano del direttore.
+- **Corporatura dei soldati da Meshy:** per legarsi allo scheletro deve restare quella del manichino. Si scopre nel
+  pilota se il manichino allegato basta.
+- **Budget sulla UHD 770:** si misurano nella scena peggiore prima di chiudere la prima classe.
+- **Colori di ruolo:** geniere acciaio chiaro contro medico bianco, da giudicare sulle foto.
+- **Moduli:** non si vedono. Gli agganci restano nello scafo nel caso tornino.
+- **Antenne:** sottili come una frusta non passano il filtro. Proposta: spesse 1 B, oppure una linea disegnata a parte
+  dal gioco.
