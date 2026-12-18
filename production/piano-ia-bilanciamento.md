@@ -170,6 +170,9 @@ Ogni passo: prove automatiche verdi, tabelle prima e dopo, un commit, pubblicazi
   5 / 6 / 12 di fronte e 2 / 3 / 5 da dietro, misurati dal banco (36 verdi su 37, `03-mezzi`). Resta rosso C1: il
   carro da solo respinge ancora una banda con lanciarazzi, e va deciso se deve temerla. Da finire: carro rottame,
   Capo e anticarro, che chiedono al banco i mezzi dell'Orda e il cannone.
+- **C1 deciso dal direttore (17 dicembre): il carro da solo deve temere una banda con lanciarazzi.** Fatto con le
+  ondate di cacciatori: 60% di razzieri e più tenaci. Il carro solo perde metà scafo contro 6, muore quasi una volta
+  su tre contro 8; con una squadra vince sempre. Banco 38 su 38 (`04-cacciatori`).
 - **D-2 applicato (17 dicembre):** vita dei predoni uguale a ogni livello, più uomini al suo posto (tende 9 / 13 / 17
   invece di 9 / 11 / 14; ondate ×1,22 al livello 3). Il resto del passo 7, il bilancio di forza per settore, chiede
   la corsa simulata.

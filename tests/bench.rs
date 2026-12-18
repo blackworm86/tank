@@ -36,7 +36,7 @@ fn small(runs: u32) -> BenchCfg {
 /// Riflemen of ours (`ours` of them, Base, behind `cover`) against raider riflemen of a regular band, the two lines
 /// standing `start_m` apart.
 fn riflemen(id: &str, ours: usize, cover: u8, foes_n: &[usize], start_m: f32) -> FightDef {
-    FightDef { id: id.into(), ours: vec!["rifle".into(); ours], rank: 0, cover, foe_cover: 0, foe: Some("r_rifle".into()), quality: 3, foes_n: foes_n.to_vec(), start_m, mode: Mode::Stand, tank: false, coax: true }
+    FightDef { id: id.into(), ours: vec!["rifle".into(); ours], rank: 0, cover, foe_cover: 0, foe: Some("r_rifle".into()), quality: 3, foes_n: foes_n.to_vec(), start_m, mode: Mode::Stand, tank: false, coax: true, hunters: false }
 }
 
 #[test]
@@ -169,7 +169,7 @@ fn the_hordes_rockets_fly_and_wear_our_tank_down() {
     let (cfg, content) = shipped();
     let file = small(1);
     let bench = Bench::new(&cfg, &content, &file).expect("the bench");
-    let f = FightDef { id: "razzi sul carro".into(), ours: Vec::new(), rank: 0, cover: 0, foe_cover: 0, foe: Some("r_rpg".into()), quality: 3, foes_n: vec![3], start_m: 20.0, mode: Mode::Stand, tank: true, coax: false };
+    let f = FightDef { id: "razzi sul carro".into(), ours: Vec::new(), rank: 0, cover: 0, foe_cover: 0, foe: Some("r_rpg".into()), quality: 3, foes_n: vec![3], start_m: 20.0, mode: Mode::Stand, tank: true, coax: false, hunters: false };
     // Act
     let lost: f32 = (0..6).map(|s| bench.play(&f, 3, 40 + s).tank_lost).sum::<f32>() / 6.0;
     // Assert
@@ -182,7 +182,7 @@ fn a_kamikazes_charge_lands_before_the_fight_is_told() {
     let (cfg, content) = shipped();
     let file = small(1);
     let bench = Bench::new(&cfg, &content, &file).expect("the bench");
-    let f = FightDef { id: "kamikaze".into(), ours: vec!["medic".into()], rank: 0, cover: 0, foe_cover: 0, foe: Some("r_bomber".into()), quality: 3, foes_n: vec![1], start_m: 12.0, mode: Mode::Stand, tank: false, coax: true };
+    let f = FightDef { id: "kamikaze".into(), ours: vec!["medic".into()], rank: 0, cover: 0, foe_cover: 0, foe: Some("r_bomber".into()), quality: 3, foes_n: vec![1], start_m: 12.0, mode: Mode::Stand, tank: false, coax: true, hunters: false };
     // Act
     let lost: u32 = (0..20).map(|s| bench.play(&f, 1, 70 + s).ours_lost).sum();
     // Assert: a charge that reaches him kills him (400 against his 100)
@@ -228,9 +228,23 @@ fn a_sniper_close_in_is_no_better_than_a_rifleman() {
     let mut file = small(80);
     file.ours = vec!["rifle".into(), "sniper".into()];
     let bench = Bench::new(&cfg, &content, &file).expect("the bench");
-    let one = |id: &str| FightDef { id: id.into(), ours: vec![id.into()], rank: 0, cover: 0, foe_cover: 0, foe: Some("r_rifle".into()), quality: 3, foes_n: vec![1], start_m: 10.0, mode: Mode::Stand, tank: false, coax: true };
+    let one = |id: &str| FightDef { id: id.into(), ours: vec![id.into()], rank: 0, cover: 0, foe_cover: 0, foe: Some("r_rifle".into()), quality: 3, foes_n: vec![1], start_m: 10.0, mode: Mode::Stand, tank: false, coax: true, hunters: false };
     // Act
     let rows = bench.cells(&[one("sniper"), one("rifle")]);
     // Assert
     assert!(rows[0].score() < rows[1].score(), "the sniper {:.2}, the rifleman {:.2}", rows[0].score(), rows[1].score());
+}
+
+#[test]
+fn hunters_sent_after_the_tank_hurt_it_far_more_than_a_band_of_the_same_size() {
+    // Arrange: our tank alone, its coax on, against six raiders of a band of quality 2, 30 m off: a plain band, then
+    // a hunter wave's (design/bilanciamento.md C1: more rocket men, steadier under losses; the director, 2026-12-17)
+    let (cfg, content) = shipped();
+    let file = small(RUNS);
+    let bench = Bench::new(&cfg, &content, &file).expect("the bench");
+    let band = |hunters: bool| FightDef { id: format!("cacciatori {hunters}"), ours: Vec::new(), rank: 0, cover: 0, foe_cover: 0, foe: None, quality: 2, foes_n: vec![6], start_m: 30.0, mode: Mode::Stand, tank: true, coax: true, hunters };
+    // Act
+    let rows = bench.cells(&[band(false), band(true)]);
+    // Assert
+    assert!(rows[1].tank_lost > rows[0].tank_lost + 0.2, "the tank's hull lost: a plain band {:.2}, hunters {:.2}", rows[0].tank_lost, rows[1].tank_lost);
 }

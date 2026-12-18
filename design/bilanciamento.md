@@ -28,10 +28,10 @@ direttore del 2026-12-17.
 
 ## Righe misurate dal banco
 
-Stato al 2026-12-17 dopo il passo 4 (mezzi e carro): **36 verdi, 1 rosso su 37**
-(`production/qa/banco/03-mezzi/obiettivi.md`). Dopo il passo 3 erano 30 su 31 (`02-fanti`), prima della taratura 15
-e 16 (`01-riparo`); il primo banco, con il difetto del riparo, 14 e 19 su 33 (`00-oggi`). L'unico rosso, C1, aspetta
-una decisione del direttore (sotto).
+Stato al 2026-12-18 dopo la decisione del direttore su C1: **38 verdi su 38**
+(`production/qa/banco/04-cacciatori/obiettivi.md`). Dopo il passo 4 erano 36 su 37 (`03-mezzi`), dopo il passo 3
+30 su 31 (`02-fanti`), prima della taratura 15 e 16 (`01-riparo`); il primo banco, con il difetto del riparo, 14 e
+19 su 33 (`00-oggi`).
 
 ### Uomini (fonte D-1)
 
@@ -58,24 +58,26 @@ pareggi con due servirebbe quattro volte il fuoco per la vita del predone, e all
 | D2 | Forze pari, tutti al riparo pesante | 40-60 s | 🟢 44,0 s | 34,8 s |
 | D3 | Al riparo pesante, partite ferme fino a 90 s | al più 5% | 🟢 1% | 0% (67% col difetto) |
 
-### Carro (fonte D-3 e piano)
+### Carro (fonte D-3 e la decisione del direttore su C1)
+
+Il 17 dicembre il direttore ha deciso: **il carro da solo deve temere una banda con lanciarazzi**. La coassiale a un
+terzo (D-3) non bastava: le bande ripiegavano dopo due o tre caduti e il razziere arrivava a tiro troppo tardi. Ora
+le ondate di cacciatori, che l'Orda manda quando ha trovato il carro, portano il 60% di razzieri
+(`horde.hunter_rpg`) e tengono duro: perdono il 30% del morale di una banda qualunque per un compagno o il capo
+caduto, e ripiegano solo a perdite ben più alte (`horde.hunter_steady` 0,3).
 
 | Id | Obiettivo | Atteso | Oggi |
 |---|---|---|---|
-| C1 | Carro solo contro 6 predoni con lanciarazzi, a 30 m | al più 40% | 🔴 100% |
-| C2 | Lo stesso con una squadra di 4 a fargli schermo | almeno 75% | 🟢 100% |
+| C1 | Il carro da solo contro 6 cacciatori perde almeno metà dello scafo | almeno 50% | 🟢 52% |
+| C3 | Contro 8 cacciatori il carro da solo viene distrutto almeno una volta su cinque | punteggio al più 80% | 🟢 72% (scafo perso: 93%) |
+| C2 | Con una squadra di 4 a fargli schermo, contro 6 cacciatori, vince | almeno 75% | 🟢 100% |
 
-La coassiale ora è a un terzo (D-3): un colpo ogni 0,23 s invece di 0,09, 30 m di gittata invece di 46; col
-calore fa circa 32 danni al secondo continuati. C1 resta rosso per due motivi, misurati:
+C1 prima diceva «vince al più 4 volte su 10» contro una banda qualunque: con 6 razzi necessari di fronte al Leggero,
+una banda di 6 non lo distrugge mai, e la misura giusta di «temere» è lo scafo che perde. La banda qualunque contro
+il carro solo gli toglie il 9% (`tests/bench.rs`, cacciatori contro banda).
 
-- il carro da solo uccide un predone ogni tre secondi, e una banda ripiega al 60% di perdite o prima, per il morale:
-  la banda è **respinta**, e per il banco è una vittoria nostra. Contro 20 fucilieri il carro solo perde il 4%
-  dello scafo;
-- il razziere arriva a tiro (24 m) solo dopo che la coassiale ha già colpito, e al Leggero di fronte ora servono
-  6 razzi (MLf).
-
-C1 contraddice quindi MLf e la regola del morale: **è una decisione del direttore** se il carro da solo deve temere
-una banda di predoni (bande più tenaci contro il carro, o più razzieri) o se va bene che la respinga.
+La coassiale ora è a un terzo (D-3): un colpo ogni 0,23 s invece di 0,09, 30 m di gittata invece di 46; col calore
+fa circa 32 danni al secondo continuati.
 
 ### Mezzi: razzi dell'Orda per distruggere il nostro carro (fonte: piano)
 
@@ -155,6 +157,8 @@ ferma i colpi sbagliati. Da riguardare giocando.
 | `damage.armor_front` / `armor_side` / `armor_rear` | 1 / 1 / 1 | 0,4 / 0,7 / 1 | MAf-MPr: di fronte il carro incassa due volte e mezzo più che da dietro |
 | `damage.pen_heat` | 120 | 160 | MPf: il razzo buca anche il fronte del Pesante (prima 58 razzi) |
 | `tank.hull_apc_hp` / `hull_light_hp` | 0,5 / 0,571 | 0,4 / 0,5 | MAr, MLf: il Pesante vale 1400 punti, l'APC 560, il Leggero 700 |
+| `horde.hunter_rpg` (nuovo) | — | 0,6 | C1: i cacciatori del carro portano razzi |
+| `horde.hunter_steady` (nuovo) | — | 0,3 | C1: i cacciatori perdono meno morale e ripiegano più tardi |
 
 `damage.pen_heat` vale anche per il razzo del nostro anticarro, che non ne ha uno suo: contro i mezzi dell'Orda ora
 buca fino a 160 mm.

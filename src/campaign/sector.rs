@@ -644,9 +644,14 @@ pub fn step(
             // its men and its vehicles (`waveKinds`): a squad of its quality, and by the wave's flavour dogs, bikes,
             // rabble, a truck, a buggy or a scrap tank with a flamer
             let flavour = d.next();
-            let kinds = wave_kinds(q, &run.doc, n, play.wave_n, tier, flavour, &mut || d.next() as f32);
+            let mut kinds = wave_kinds(q, &run.doc, n, play.wave_n, tier, flavour, &mut || d.next() as f32);
+            // they hunt the tank: more of them carry rockets (horde.hunter_rpg, design/bilanciamento.md C1)
+            crate::horde::trades::hunters(&mut kinds, cat.r("horde.hunter_rpg") as f32);
             let band = horde_band(&cfg, &cat, &map, &mut inf, &mut b, at, &kinds, q, tier, wps.clone()).map(|x| x.0);
             play.hunters.extend(band);
+            if let Some(bi) = band {
+                b.bands[bi].steady = cat.r("horde.hunter_steady") as f32;
+            }
             // the hunters' task from the commander (P10): the hunt, toward the report or up the road
             if let (Some(bi), Some(c)) = (band, b.command.as_mut()) {
                 if c.tasks.len() <= bi {
