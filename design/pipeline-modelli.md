@@ -206,7 +206,7 @@ Gli scafi sono quelli di `data/base/units.toml` (`[hull.apc]`, `[hull.light]`, `
 | Asse di alzo (orecchioni, nodo `GUN`) | orizzontale, al **centro della piastra** | tutto quello che sta davanti alla piastra ruota su quest'asse |
 | Ingombro dietro la piastra (culatta dentro la torretta) | **al più 0,6 m** | la torretta più piccola, quella dell'APC |
 | Larghezza massima dell'arma | **1,2 m** | sta davanti al fronte della torretta più stretta |
-| Nodi | `MANT` (la piastra, fissa alla torretta), `GUN` (la parte che alza: canna, culla, contenitore), `FX.muzzle` | regola M8: il mantelletto resta fermo, alza solo la parte davanti |
+| Nodi | `MANT` (la piastra, fissa alla torretta), `GUN` (la parte che alza: canna, culla, contenitore), `FX.muzzle`; facoltativo `PILOT`, un punto vuoto figlio di `GUN` sulla bocca dell'ugello (ricetta: `fiamma_pilota`): lì il gioco accende la fiamma pilota del lanciafiamme, sempre accesa, fatta con lo stesso fuoco a volumi di tutti i fuochi (`plumes.rs`, `[tank_model] pilot_flame`). Il fuoco non si modella mai in poligoni | regola M8: il mantelletto resta fermo, alza solo la parte davanti |
 
 Le armi a contenitore (`rl`, `mlrs`) usano lo stesso attacco: il contenitore sta sulla culla davanti alla piastra e
 alza con lei. Il lanciafiamme tiene il serbatoio sopra la canna, davanti alla piastra, non dietro.

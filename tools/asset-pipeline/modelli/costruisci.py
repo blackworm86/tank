@@ -595,6 +595,12 @@ def hand_made_weapon(R, report):
     front = min(v.co.y for v in gun.data.vertices)
     fx = bpy.data.objects.new('FX.muzzle', None); bpy.context.scene.collection.objects.link(fx)
     fx.parent = gun; fx.location = (0, front, 0)
+    if 'fiamma_pilota' in R:
+        # a flamethrower's pilot flame: an empty PILOT on the GUN at the nozzle's mouth, `giu_m` under its axis; the game
+        # lights a small fire there, made of the same plumes as every fire ([tank_model] pilot_flame, plumes.rs)
+        pilot = bpy.data.objects.new('PILOT', None); bpy.context.scene.collection.objects.link(pilot)
+        pilot.parent = gun; pilot.location = (0, front, -R['fiamma_pilota'].get('giu_m', 0.0))
+        report['fiamma_pilota'] = {'punto': [round(c, 3) for c in pilot.location]}
     P = [p for o in parts.values() for p in (o.matrix_world @ v.co for v in o.data.vertices)]
     report['ingombro'] = {'largo_m': round(max(p.x for p in P) - min(p.x for p in P), 3),
                           'dietro_asse_m': round(max(p.y for p in P), 3), 'davanti_asse_m': round(-front, 3)}

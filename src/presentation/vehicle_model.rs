@@ -57,7 +57,7 @@ pub fn is_contract(name: &str) -> bool {
     let digits = |s: &str, n: Option<usize>| !s.is_empty() && n.is_none_or(|n| s.len() == n) && s.bytes().all(|b| b.is_ascii_digit());
     let word = |s: &str| !s.is_empty() && s.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_');
     match (head, rest.as_slice()) {
-        ("HULL" | "TURRET" | "GUN" | "MODULE" | "MANT", []) => true,
+        ("HULL" | "TURRET" | "GUN" | "MODULE" | "MANT" | "PILOT", []) => true,
         ("WHEEL", [s, n]) => matches!(*s, "L" | "R") && digits(n, Some(2)),
         ("TYRE", [s, n]) => matches!(*s, "L" | "R" | "C") && digits(n, Some(2)),
         ("SPROCKET" | "IDLER", [s]) => matches!(*s, "L" | "R"),
@@ -791,8 +791,27 @@ pub fn mount_weapon(
                 drawn.push(e);
             }
         }
+        // the flamethrower's pilot flame: a point on the GUN at the nozzle, where plumes.rs lights a small fire
+        if let (Some(p), Some(_)) = (w.parts.get("PILOT"), &m.pilot_flame) {
+            let e = commands.spawn((p.at, Visibility::default(), PilotFlame)).id();
+            commands.entity(rig.barrel).add_child(e);
+            drawn.push(e);
+        }
         rig.weapon = Some((id.clone(), drawn));
     }
+}
+
+/// A weapon's pilot flame ([`mount_weapon`]): the point at its nozzle where a small fire always burns (plumes.rs);
+/// it looks along +z, the barrel's way.
+#[derive(Component, Clone, Copy, Debug)]
+pub struct PilotFlame;
+
+/// The pilot flame's flicker at time `t` (s): (length, width) as shares of its rest size. Two waves at unrelated
+/// rates so it never settles into a beat; the length swings by `k`, the width by half of it.
+pub fn pilot_flicker(t: f32, hz: f32, k: f32) -> (f32, f32) {
+    let w = std::f32::consts::TAU * hz * t;
+    let n = 0.6 * w.sin() + 0.4 * (2.37 * w + 1.3).sin();
+    (1.0 + k * n, 1.0 + 0.5 * k * (1.7 * w + 0.4).sin())
 }
 
 /// The loadout on the model (js/modules.js dressTank): each fitted level and weapon shown or hidden by the systems'
@@ -1104,6 +1123,20 @@ fn blast(rig: &mut TankRig, root: &Transform, ground: &dyn Fn(Vec3) -> f32, dt: 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_pilot_flame_flickers_within_its_share_and_never_goes_out() {
+        let k = 0.3;
+        let (mut lo, mut hi) = (f32::MAX, f32::MIN);
+        for i in 0..600 {
+            let (len, wide) = pilot_flicker(i as f32 / 60.0, 6.0, k);
+            assert!(len >= 1.0 - k - 1e-4 && len <= 1.0 + k + 1e-4, "length {len}");
+            assert!(wide >= 1.0 - k / 2.0 - 1e-4 && wide <= 1.0 + k / 2.0 + 1e-4, "width {wide}");
+            (lo, hi) = (lo.min(len), hi.max(len));
+        }
+        assert!(hi - lo > k, "it should visibly flicker: {lo}..{hi}");
+        assert!(is_contract("PILOT"));
+    }
 
     #[test]
     fn a_weapon_without_its_own_model_shows_the_stock_gun_on_the_mount() {

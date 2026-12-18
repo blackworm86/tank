@@ -31,6 +31,24 @@ pub struct ModuleCfg {
     pub size: [f32; 3],
 }
 
+/// `[tank_model] pilot_flame`: the small flame always lit at a flamethrower's nozzle, as on a real one (director,
+/// 2026-12-18): a tongue of fire made of the same plumes as every fire in the game (plumes.rs), at the weapon model's
+/// `PILOT` point, flickering.
+#[derive(Deserialize, Clone, Debug, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct PilotFlameCfg {
+    /// How far the tongue reaches ahead of the nozzle (m).
+    pub length_m: f32,
+    /// Its radius at the nozzle (m).
+    pub radius_m: f32,
+    /// How hot it burns (the plumes' 0 smoke only .. 1.5 white-hot).
+    pub heat: f32,
+    /// How fast it flickers (Hz).
+    pub flicker_hz: f32,
+    /// How much it flickers: its length swings by this share, its width by half.
+    pub flicker_k: f32,
+}
+
 /// `[tank_model]` of config/game.toml: the drawn tank and the sight's colours.
 #[derive(Deserialize, Clone, Debug, PartialEq)]
 #[serde(deny_unknown_fields)]
@@ -51,6 +69,9 @@ pub struct TankModelCfg {
     /// id: their model (MANT, GUN, FX.muzzle). A hull with the mount (`SOCK.gun.1`) shows the one mounted there.
     #[serde(default)]
     pub weapon_models: std::collections::HashMap<String, String>,
+    /// A weapon model's pilot flame (its `PILOT` part, the flamethrower's): always lit, flickering. Absent: not drawn.
+    #[serde(default)]
+    pub pilot_flame: Option<PilotFlameCfg>,
     /// The Horde's vehicles' models by kind (js/assets.js RAIDER_ROLE, `raider:<kind>`); a kind without one is drawn as
     /// boxes.
     #[serde(default)]

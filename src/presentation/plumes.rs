@@ -21,7 +21,7 @@ use bevy::prelude::*;
 use crate::{
     config::GameConfig,
     horde::Fleet,
-    presentation::props_view::FireDrum,
+    presentation::{props_view::FireDrum, vehicle_model::{PilotFlame, pilot_flicker}},
     systems::{
         fire::Fires,
         fx::{BLAST_FIRE_S, Fx, blast_k, blast_life},
@@ -107,6 +107,21 @@ struct Lab {
 fn fire(out: &mut Vec<Plume>, at: Vec3, r: f32, h: f32, heat: f32, smoke_h: f32, albedo: f32, density: f32, wind: Vec2, seed: f32) {
     out.push(Plume { base: at, r, h, ball: false, seg: Vec3::ZERO, heat, albedo, density: density * 0.35, wind: wind * 0.1, seed });
     out.push(Plume { base: at + Vec3::Y * h * 0.6, r: r * 1.1, h: smoke_h, ball: false, seg: Vec3::ZERO, heat: heat * 0.08, albedo, density, wind, seed: seed + 7.0 });
+}
+
+/// A flamethrower's pilot flame at `at`, the nozzle looking along `fwd` (director, 2026-12-18): a small tongue of
+/// fire always lit, made like the jet's stream: three strokes from the nozzle that reach ahead and curl gently up as
+/// the heat rises, white-hot at the nozzle and cooler at the tip, flickering in length and width ([`pilot_flicker`]).
+fn pilot(out: &mut Vec<Plume>, at: Vec3, fwd: Vec3, t: f32, seed: f32, c: &crate::presentation::tank_view::PilotFlameCfg) {
+    let (len, wide) = pilot_flicker(t + seed, c.flicker_hz, c.flicker_k);
+    let (l, r) = (c.length_m * len, c.radius_m * wide);
+    // (ahead, up) of each stroke as shares of the length; its radius and heat as shares of the nozzle's
+    let mut p = at;
+    for (k, (ahead, up, rk, hk)) in [(0.45, 0.03, 1.0, 1.0), (0.33, 0.12, 0.85, 0.85), (0.22, 0.2, 0.65, 0.7)].into_iter().enumerate() {
+        let seg = fwd * l * ahead + Vec3::Y * l * up;
+        out.push(Plume { base: p, r: r * rk, h: 0.0, ball: false, seg, heat: c.heat * hk, albedo: 0.1, density: 0.25, wind: Vec2::ZERO, seed: seed + k as f32 });
+        p += seg;
+    }
 }
 
 /// The flamethrower's jet from `from` toward `to`: a stream of burning fuel along its ballistic arc, strokes from knot
@@ -317,6 +332,7 @@ fn gather(
     fleet: Option<Res<Fleet>>,
     transports: Option<Res<Transports>>,
     drums: Query<&GlobalTransform, With<FireDrum>>,
+    pilots: Query<&GlobalTransform, With<PilotFlame>>,
     rigs: Query<&RtsCamera>,
     mut plumes: ResMut<Plumes>,
     mut linger: Local<Lingering>,
@@ -418,6 +434,16 @@ fn gather(
         let mut out = Vec::new();
         fire(&mut out, q + Vec3::Y * 0.9, 0.35, 1.6, 1.0, 10.0, 0.12, 0.6, wind * 0.5, seed_at(q));
         add(q, out);
+    }
+    // the flamethrowers' pilot flames, always lit at the nozzle
+    if let Some(c) = &cfg.tank_model.pilot_flame {
+        for at in &pilots {
+            let q = at.translation();
+            let fwd = at.affine().transform_vector3(Vec3::Z).normalize_or(Vec3::Z);
+            let mut out = Vec::new();
+            pilot(&mut out, q, fwd, time.elapsed_secs(), 3.0, c); // a fixed seed: the noise must not jump as the tank moves
+            add(q, out);
+        }
     }
     // the fires that went out since last frame leave their smoke to thin away; the wisps age
     let gone: Vec<Wisp> = last
