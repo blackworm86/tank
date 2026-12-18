@@ -161,9 +161,9 @@ NOTES = {'m-scafo': 'Controlla che non ci siano moduli e che il cannone si veda 
          'm-personaggio': 'Allega il manichino. Se Gemini cambia il corpo o mette un\'arma in mano, rigenera.'}
 
 
-# The order the director meets the steps in: the hull's Meshy step right after the hull's sheet, so the hull goes on
-# while the other sheets are being remade (the studio shows the steps strictly in `ord` order).
-ORD = {1: 1, 5: 2, 2: 3, 3: 4, 4: 5, 6: 6, 7: 7, 8: 8}
+# The order the director meets the steps in: the hull's sheet, the gun's sheet (it copies the hull's), then the hull's
+# Meshy step before the other sheets (the studio shows the steps strictly in `ord` order).
+ORD = {1: 1, 2: 2, 5: 3, 3: 4, 4: 5, 6: 6, 7: 7, 8: 8}
 
 
 def studio_steps():
