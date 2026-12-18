@@ -103,4 +103,5 @@ ammo_crates = 1  # crates of rounds lying by the road of each map
 ammo_crate_size = 6
 ammo_drop_wreck = 0.08  # chance a wreck hides a few rounds
 ammo_drop_veh = 0.15  # chance a destroyed raider vehicle leaves rounds
-ammo_drop_camp = 0.35  # chance a cleared camp leaves rounds
+ammo_drop_camp = 0.35  # chance a cleared camp leaves rounds (twice it when captured)
+ammo_camp_rounds = 6  # the rounds a camp leaves (js camps.js: dropAmmo of 6)

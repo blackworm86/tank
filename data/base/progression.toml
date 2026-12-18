@@ -3,19 +3,19 @@
 # Our soldiers' ranks and the Horde bands' qualities. Bonuses per rank: rules/progression.toml (rank_*).
 
 [rank.1]
-xp = 15  # rank_xp_1
-status = "tested"
-source = "JS @d96207a"
+xp = 25  # rank_xp_1 (JS 15); D-5: Elite at mid-run, sectors 4-5 (design/bilanciamento.md, the run)
+status = "draft"
+source = "banco 2026-12-18"
 
 [rank.2]
-xp = 40  # rank_xp_2
-status = "tested"
-source = "JS @d96207a"
+xp = 55  # rank_xp_2 (JS 40); D-5: Elite at mid-run, sectors 4-5 (design/bilanciamento.md, the run)
+status = "draft"
+source = "banco 2026-12-18"
 
 [rank.3]
-xp = 80  # rank_xp_3
-status = "tested"
-source = "JS @d96207a"
+xp = 110  # rank_xp_3 (JS 80); D-5: Elite at mid-run, sectors 4-5 (design/bilanciamento.md, the run)
+status = "draft"
+source = "banco 2026-12-18"
 
 [quality.1]
 training = "rabble"

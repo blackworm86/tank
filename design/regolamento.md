@@ -71,7 +71,7 @@ Le grandezze che il giocatore vede e amministra:
 | PV di ogni soldato | scheda della squadra (barra) | 5.8 |
 | Rottami | moneta, mostrata in officina, caserma e carta | 11.7 |
 | Colpi del cannone | caselle AP, HEAT, FR, IN | 4.6 |
-| Gradi ed esperienza (XP) | pallini sulla scheda, soglie 15 / 40 / 80 | 5.3 |
+| Gradi ed esperienza (XP) | pallini sulla scheda, soglie 25 / 55 / 110 | 5.3 |
 | Soppressione (0–100) | barra sopra l'uomo | 7.3 |
 | Morale (per uomo) | sotto il simbolo (livelli) | 7.4 |
 | Contatore di avvistamento | l'occhio di rilevamento sopra squadre e carro | 8.3 |
@@ -757,10 +757,10 @@ Ogni mestiere ha costo, arma e prestazioni (caso 2.3). Ecco le specialità.
 | Grado | XP necessaria | Bonus (per i non reclute) |
 |---|---|---|
 | Recluta | 0 (si ferma al grado 1) | — |
-| Grado 1 (Base) | 15 | — |
-| Grado 2 (Esperto) | 40 | velocità +6%; mira +10% (tetto 0,97); PV +10%; intervallo tra i colpi −7% |
-| Grado 3 (Veterano) | 80 | — |
-| Elite | oltre 80 (il progetto: grado 3) | velocità +18%; mira +30%; PV +30%; intervallo −21% |
+| Grado 1 (Base) | 25 | — |
+| Grado 2 (Esperto) | 55 | velocità +6%; mira +10% (tetto 0,97); PV +10%; intervallo tra i colpi −7% |
+| Grado 3 (Veterano) | 110 | — |
+| Elite | oltre 110 (il progetto: grado 3) | velocità +18%; mira +30%; PV +30%; intervallo −21% |
 
 *Nota: la tabella riassume il grado 3 come Veterano ed Elite. Nel gioco i gradi visibili sono Base, Esperto, Veterano, Elite, con pallini gialli da 0 a 3 sulla scheda (appendice D).*
 

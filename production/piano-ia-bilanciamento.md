@@ -186,6 +186,12 @@ Ogni passo: prove automatiche verdi, tabelle prima e dopo, un commit, pubblicazi
   l'85% delle volte, due insieme il 24%. Il razzo dell'anticarro era uno scoppio qualunque (190 razzi per un carro
   rottame): ora è una carica cava da 90 mm, 6 razzi di fianco. Il Capo si batte da dietro o col carro migliorato
   (passi 6-8). Banco 53 su 53 (`06-carri`).
+- **Passi 6-8, la corsa simulata (18 dicembre):** il banco gioca 100 corse di 8 settori con le tende, le imboscate
+  e le ondate della campagna. I gradi venivano troppo presto (Élite al settore 3): soglie 15 / 40 / 80 → 25 / 55 /
+  110, ora Esperto al 2, Veterano al 3, Élite al 4 (D-5). Rimessa una regola del JS persa nel porting: una tenda
+  caduta lascia una cassa di colpi. Banco 57 su 57 (`07-corsa`). La curva dei settori e il peso di una squadra
+  persa dipendono da come si gioca: la corsa simulata dice che i settori 1-6 sono facili e l'ultima difesa è un muro,
+  e lo lascia alla prova del direttore (`design/bilanciamento.md`, «La corsa simulata»).
 
 ## Fuori da questo piano
 

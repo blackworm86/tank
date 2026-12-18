@@ -36,7 +36,7 @@ fn small(runs: u32) -> BenchCfg {
 /// Riflemen of ours (`ours` of them, Base, behind `cover`) against raider riflemen of a regular band, the two lines
 /// standing `start_m` apart.
 fn riflemen(id: &str, ours: usize, cover: u8, foes_n: &[usize], start_m: f32) -> FightDef {
-    FightDef { id: id.into(), ours: vec!["rifle".into(); ours], rank: 0, cover, foe_cover: 0, foe: Some("r_rifle".into()), quality: 3, foes_n: foes_n.to_vec(), start_m, mode: Mode::Stand, tank: false, coax: true, hunters: false, scatter_m: 0.0 }
+    FightDef { id: id.into(), ours: vec!["rifle".into(); ours], rank: 0, cover, foe_cover: 0, foe: Some("r_rifle".into()), quality: 3, foes_n: foes_n.to_vec(), start_m, mode: Mode::Stand, tank: false, coax: true, hunters: false, scatter_m: 0.0, ..Default::default() }
 }
 
 #[test]
@@ -169,7 +169,7 @@ fn the_hordes_rockets_fly_and_wear_our_tank_down() {
     let (cfg, content) = shipped();
     let file = small(1);
     let bench = Bench::new(&cfg, &content, &file).expect("the bench");
-    let f = FightDef { id: "razzi sul carro".into(), ours: Vec::new(), rank: 0, cover: 0, foe_cover: 0, foe: Some("r_rpg".into()), quality: 3, foes_n: vec![3], start_m: 20.0, mode: Mode::Stand, tank: true, coax: false, hunters: false, scatter_m: 0.0 };
+    let f = FightDef { id: "razzi sul carro".into(), ours: Vec::new(), rank: 0, cover: 0, foe_cover: 0, foe: Some("r_rpg".into()), quality: 3, foes_n: vec![3], start_m: 20.0, mode: Mode::Stand, tank: true, coax: false, hunters: false, scatter_m: 0.0, ..Default::default() };
     // Act
     let lost: f32 = (0..6).map(|s| bench.play(&f, 3, 40 + s).tank_lost).sum::<f32>() / 6.0;
     // Assert
@@ -182,7 +182,7 @@ fn a_kamikazes_charge_lands_before_the_fight_is_told() {
     let (cfg, content) = shipped();
     let file = small(1);
     let bench = Bench::new(&cfg, &content, &file).expect("the bench");
-    let f = FightDef { id: "kamikaze".into(), ours: vec!["medic".into()], rank: 0, cover: 0, foe_cover: 0, foe: Some("r_bomber".into()), quality: 3, foes_n: vec![1], start_m: 12.0, mode: Mode::Stand, tank: false, coax: true, hunters: false, scatter_m: 0.0 };
+    let f = FightDef { id: "kamikaze".into(), ours: vec!["medic".into()], rank: 0, cover: 0, foe_cover: 0, foe: Some("r_bomber".into()), quality: 3, foes_n: vec![1], start_m: 12.0, mode: Mode::Stand, tank: false, coax: true, hunters: false, scatter_m: 0.0, ..Default::default() };
     // Act
     let lost: u32 = (0..20).map(|s| bench.play(&f, 1, 70 + s).ours_lost).sum();
     // Assert: a charge that reaches him kills him (400 against his 100)
@@ -228,7 +228,7 @@ fn a_sniper_close_in_is_no_better_than_a_rifleman() {
     let mut file = small(80);
     file.ours = vec!["rifle".into(), "sniper".into()];
     let bench = Bench::new(&cfg, &content, &file).expect("the bench");
-    let one = |id: &str| FightDef { id: id.into(), ours: vec![id.into()], rank: 0, cover: 0, foe_cover: 0, foe: Some("r_rifle".into()), quality: 3, foes_n: vec![1], start_m: 10.0, mode: Mode::Stand, tank: false, coax: true, hunters: false, scatter_m: 0.0 };
+    let one = |id: &str| FightDef { id: id.into(), ours: vec![id.into()], rank: 0, cover: 0, foe_cover: 0, foe: Some("r_rifle".into()), quality: 3, foes_n: vec![1], start_m: 10.0, mode: Mode::Stand, tank: false, coax: true, hunters: false, scatter_m: 0.0, ..Default::default() };
     // Act
     let rows = bench.cells(&[one("sniper"), one("rifle")]);
     // Assert
@@ -242,7 +242,7 @@ fn hunters_sent_after_the_tank_hurt_it_far_more_than_a_band_of_the_same_size() {
     let (cfg, content) = shipped();
     let file = small(RUNS);
     let bench = Bench::new(&cfg, &content, &file).expect("the bench");
-    let band = |hunters: bool| FightDef { id: format!("cacciatori {hunters}"), ours: Vec::new(), rank: 0, cover: 0, foe_cover: 0, foe: None, quality: 2, foes_n: vec![6], start_m: 30.0, mode: Mode::Stand, tank: true, coax: true, hunters, scatter_m: 0.0 };
+    let band = |hunters: bool| FightDef { id: format!("cacciatori {hunters}"), ours: Vec::new(), rank: 0, cover: 0, foe_cover: 0, foe: None, quality: 2, foes_n: vec![6], start_m: 30.0, mode: Mode::Stand, tank: true, coax: true, hunters, scatter_m: 0.0, ..Default::default() };
     // Act
     let rows = bench.cells(&[band(false), band(true)]);
     // Assert
@@ -252,7 +252,7 @@ fn hunters_sent_after_the_tank_hurt_it_far_more_than_a_band_of_the_same_size() {
 /// Four riflemen of ours in light cover, holding, and a band of `quality` and `n` men walking at them from 45 m over a
 /// field strewn with light cover, a block about every 8 m (production/piano-ia-bilanciamento.md, «IA»).
 fn among_cover(quality: u8, n: usize) -> FightDef {
-    FightDef { id: format!("tra ripari {quality} {n}"), ours: vec!["rifle".into(); 4], rank: 0, cover: 1, foe_cover: 0, foe: None, quality, foes_n: vec![n], start_m: 45.0, mode: Mode::Hold, tank: false, coax: true, hunters: false, scatter_m: 8.0 }
+    FightDef { id: format!("tra ripari {quality} {n}"), ours: vec!["rifle".into(); 4], rank: 0, cover: 1, foe_cover: 0, foe: None, quality, foes_n: vec![n], start_m: 45.0, mode: Mode::Hold, tank: false, coax: true, hunters: false, scatter_m: 8.0, ..Default::default() }
 }
 
 #[test]
@@ -282,4 +282,42 @@ fn an_engaged_band_that_can_neither_hit_nor_be_hit_goes_looking_instead_of_stand
     // Assert: engaged and idle, no man moving and no round fired, for more than 20 s in under 3 runs in 100
     let share = row.stalled as f32 / row.runs as f32;
     assert!(share < 0.03, "stalled in {:.0}% of the runs", share * 100.0);
+}
+
+/// The small bench file with a short run of `[run]`: `runs` runs of three sectors, the losses tried at the second.
+fn small_run(runs: u32) -> BenchCfg {
+    let duels = "runs = 1\nseed = 7\nstep_hz = 60.0\nmax_s = 90.0\nfield_m = 160\ngap_m = 3.0\nrank_n = 5\ncover_h_m = 1.2\n\
+         duel_m = [15.0]\nduel_cover = [0]\nduel_ranks = [0]\nduel_quality = 3\nours = [\"rifle\"]\nfoes = [\"r_rifle\"]\n";
+    let run = format!(
+        "[run]\nruns = {runs}\nsectors = 3\nhull = \"light\"\nstart = [\"rifle\", \"mg\", \"scout\"]\nbuy = [\"rifle\", \"rifle\"]\n\
+         recruit = \"recruit\"\nrounds = [\"frag\", \"heat\"]\nrestock = 3\nsector_s = 440.0\ncamps_k = 1.0\nassault_k = 1.5\n\
+         worth = [2.0, 2.4, 2.9, 3.5]\nrack_worth = 0.5\ncamp_m = 40.0\nambush_m = 20.0\nwave_m = 45.0\nloss_at = 2\n"
+    );
+    BenchCfg::parse(&format!("{duels}{run}")).expect("the test's bench file with a run")
+}
+
+#[test]
+fn a_simulated_run_is_the_same_on_the_same_seed_and_an_army_lost_enters_the_sector_without_men() {
+    let (cfg, content) = shipped();
+    let file = small_run(4);
+    let bench = Bench::new(&cfg, &content, &file).expect("the bench");
+    let r = bench.runs().expect("the run is played");
+    assert_eq!(Some(&r), bench.runs().as_ref(), "the same seed plays the same runs");
+    assert_eq!(r.base.entered[0], 4, "every run enters the first sector");
+    // the losses come at the start of the second sector: all the squads lost, none of our men enters it
+    let s = 1;
+    assert!(r.base.entered[s] > 0 && r.base.ours_in[s] > 0.0, "as they come, our men enter the second sector");
+    assert!(r.all.entered[s] > 0, "the tank reaches the second sector");
+    assert_eq!(r.all.ours_in[s], 0.0, "with every squad lost, the tank enters alone");
+}
+
+#[test]
+fn the_simulated_gunner_spends_the_rack_and_without_it_we_lose_more() {
+    let (cfg, content) = shipped();
+    let file = small_run(6);
+    let bench = Bench::new(&cfg, &content, &file).expect("the bench");
+    let r = bench.runs().expect("the run is played");
+    // the gun on the Horde's men kills what would hurt the tank: with it silent, the first sector wears the tank more
+    let worn = |x: &rustline::bench::run::RunReport| x.tank_by[0].iter().sum::<f32>();
+    assert!(worn(&r.no_gun) > worn(&r.base), "the gun silent costs the tank: {} against {}", worn(&r.no_gun), worn(&r.base));
 }

@@ -1034,7 +1034,7 @@ pub fn final_line(play: &SectorPlay, cat: &super::catalog::Catalog, horde_t: f64
 }
 
 /// The first letter in capitals.
-fn capital(s: &str) -> String {
+pub(crate) fn capital(s: &str) -> String {
     let mut c = s.chars();
     c.next().map(|f| f.to_uppercase().collect::<String>() + c.as_str()).unwrap_or_default()
 }

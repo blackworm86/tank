@@ -25,6 +25,8 @@ use std::{
 use bevy::math::{Vec2, Vec3, Vec3Swizzles};
 use serde::Deserialize;
 
+pub mod run;
+
 use crate::{
     config::GameConfig,
     content::data::Content,
@@ -77,7 +79,7 @@ impl Mode {
 }
 
 /// One fight of `config/banco.toml`, played against each band size of `foes_n`.
-#[derive(Deserialize, Clone, Debug, PartialEq)]
+#[derive(Deserialize, Clone, Debug, Default, PartialEq)]
 #[serde(deny_unknown_fields)]
 pub struct FightDef {
     /// Its name in the tables.
@@ -119,6 +121,22 @@ pub struct FightDef {
     /// each way (a jittered grid on the run's seed, none on a man): what a band fired on in the open can run to.
     #[serde(default)]
     pub scatter_m: f32,
+    /// Each of our men's level, in the order of `ours`, in place of `rank` (the run's veterans and recruits).
+    #[serde(default)]
+    pub ranks: Vec<u32>,
+    /// The band's trades, one a man, in place of `foe` and the doctrine's (a sector's camp, wave or ambush as the
+    /// campaign makes it); `foes_n` is then their number.
+    #[serde(default)]
+    pub kinds: Vec<String>,
+    /// The share of its integrity our tank has already lost when the fight starts.
+    #[serde(default)]
+    pub tank_hurt: f32,
+    /// With the tank, its gun's rounds on the band, one id of `round.<id>` a round in the order they are fired (the
+    /// rack the run has left): every `gun.reload_s` the gunner sends the next at the thickest knot of raiders he sees
+    /// within `gun.range_m`, scattered as at rest, its burst on men the game's ([`crate::systems::combat::Battle::blast`]).
+    /// Empty: the gun is silent.
+    #[serde(default)]
+    pub gun: Vec<String>,
 }
 
 fn yes() -> bool {
@@ -168,6 +186,9 @@ pub struct BenchCfg {
     /// Our command vehicle against the Horde's armour, gun to gun ([`tank_duel`]).
     #[serde(default)]
     pub tank_duel: Vec<TankDuelDef>,
+    /// The run simulated ([`run`]), if it is played.
+    #[serde(default)]
+    pub run: Option<run::RunCfg>,
     /// The balance's targets the tables are checked against (design/bilanciamento.md).
     #[serde(default)]
     pub target: Vec<TargetDef>,
@@ -284,6 +305,14 @@ pub enum Measure {
     /// Our anti-tank man's rockets that destroy one of the Horde's vehicles of `vehicle`, all on its `face`
     /// ([`at_rockets`]).
     Anticarro,
+    /// The run: the share of the runs entering `sector` (from 1) that leave it with the tank.
+    CorsaPassa,
+    /// The run: the median sector (from 1) a man of the first squad reaches `rank` (1-3) in.
+    CorsaGrado,
+    /// The run: how much less often sector `run.loss_at` is passed when it starts without our biggest squad.
+    CorsaPerdita,
+    /// The run: the share of the runs that pass sector `run.loss_at` with the tank alone, every squad lost.
+    CorsaSoloCarro,
 }
 
 impl Measure {
@@ -308,6 +337,10 @@ impl Measure {
             Measure::CarriDurata => "duello di carri (s)",
             Measure::CarriColpi => "colpi per mezzo distrutto",
             Measure::Anticarro => "razzi dell'anticarro",
+            Measure::CorsaPassa => "settore passato",
+            Measure::CorsaGrado => "settore del grado",
+            Measure::CorsaPerdita => "settore passato, in meno",
+            Measure::CorsaSoloCarro => "settore passato col solo carro",
         }
     }
 
@@ -315,7 +348,7 @@ impl Measure {
     fn share(self) -> bool {
         matches!(
             self,
-            Measure::Punteggio | Measure::Bloccate | Measure::CarroPerso | Measure::Migliore | Measure::Peggiore | Measure::Riparo | Measure::Aggira | Measure::Carica | Measure::Stallo | Measure::Carri
+            Measure::Punteggio | Measure::Bloccate | Measure::CarroPerso | Measure::Migliore | Measure::Peggiore | Measure::Riparo | Measure::Aggira | Measure::Carica | Measure::Stallo | Measure::Carri | Measure::CorsaPassa | Measure::CorsaPerdita | Measure::CorsaSoloCarro
         )
     }
 }
@@ -367,6 +400,9 @@ pub struct TargetDef {
     /// The Horde's vehicle (`unit.<id>`) an `anticarro` target reads, on its `face`.
     #[serde(default)]
     pub vehicle: Option<String>,
+    /// The run's sector (from 1) a `corsa_passa` target reads.
+    #[serde(default)]
+    pub sector: Option<u8>,
 }
 
 /// The faces of our hull a `razzi` target names, in [`own_face`]'s order.
@@ -426,6 +462,12 @@ impl BenchCfg {
             {
                 return what("ha min sopra max");
             }
+            if matches!(t.measure, Measure::CorsaPassa | Measure::CorsaGrado | Measure::CorsaPerdita | Measure::CorsaSoloCarro) {
+                if b.run.is_none() || t.fight.is_some() || (t.measure == Measure::CorsaPassa && t.sector.is_none()) || (t.measure == Measure::CorsaGrado && !(1..=3).contains(&t.rank)) {
+                    return what("legge la corsa: vuole [run], nessun fight; corsa_passa vuole sector, corsa_grado rank da 1 a 3");
+                }
+                continue;
+            }
             if t.measure == Measure::Anticarro {
                 if t.vehicle.is_none() || !t.face.as_deref().is_some_and(|f| FACES.contains(&f)) || t.fight.is_some() {
                     return what("anticarro vuole vehicle e face (fronte, fianco, retro), e nessun fight");
@@ -479,7 +521,7 @@ pub enum End {
 }
 
 /// One run.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Outcome {
     /// How it ended.
     pub end: End,
@@ -503,6 +545,12 @@ pub struct Outcome {
     pub charged: bool,
     /// It stalled.
     pub stalled: bool,
+    /// Each of our men, in the order of `ours`: alive at the end, and the experience his hits and kills gave him.
+    pub alive: Vec<bool>,
+    /// See `alive`.
+    pub xp: Vec<f32>,
+    /// The gun's rounds fired, from the front of [`FightDef::gun`].
+    pub gun_used: usize,
 }
 
 /// One row of a table: a fight against one band size, over all its runs.
@@ -580,6 +628,8 @@ pub struct Report {
     /// Our anti-tank man's rockets that destroy each of the Horde's vehicles the targets name, on its front, side
     /// and rear ([`at_rockets`]).
     pub at_rockets: Vec<(String, [f32; 3])>,
+    /// The run simulated, played three ways ([`run::Runs`]), when `[run]` is there.
+    pub runs: Option<run::Runs>,
 }
 
 /// The band's behaviour watched over one run ([`AiWatch`]).
@@ -668,6 +718,7 @@ fn seed_of(base: u64, id: &str, n: usize, i: u32) -> u64 {
 /// The bench over the game's values and data.
 pub struct Bench<'a> {
     cfg: &'a GameConfig,
+    content: &'a Content,
     bench: &'a BenchCfg,
     jobs: JobRules,
     trades: Trades,
@@ -709,7 +760,7 @@ impl<'a> Bench<'a> {
         let rockets = rockets(cfg, content, &arm, bench.target.iter().filter_map(|t| t.hull.clone()))?;
         let tank_duels = bench.tank_duel.iter().map(|d| tank_duel(cfg, content, &arm, d, bench.runs, bench.seed, bench.max_s).map(|o| (d.id.clone(), o))).collect::<Result<Vec<_>, String>>()?;
         let at_rockets = at_rockets(cfg, content, &arm, bench.target.iter().filter_map(|t| t.vehicle.clone()), bench.runs, bench.seed)?;
-        let me = Self { cfg, bench, jobs: JobRules::from_content(content), trades: Trades::new(content, &cfg.role), arm, splash_veh, rockets, tank_duels, at_rockets, hunter_rpg: crate::horde::rule(content, "horde", "hunter_rpg"), hunter_steady: crate::horde::rule(content, "horde", "hunter_steady") };
+        let me = Self { cfg, content, bench, jobs: JobRules::from_content(content), trades: Trades::new(content, &cfg.role), arm, splash_veh, rockets, tank_duels, at_rockets, hunter_rpg: crate::horde::rule(content, "horde", "hunter_rpg"), hunter_steady: crate::horde::rule(content, "horde", "hunter_steady") };
         // every target reads a fight there is, a row it has, a type the duels play
         let duels = me.duels();
         for t in &bench.target {
@@ -768,6 +819,7 @@ impl<'a> Bench<'a> {
                                 coax: true,
                                 hunters: false,
                                 scatter_m: 0.0,
+                                ..Default::default()
                             });
                         }
                     }
@@ -794,12 +846,13 @@ impl<'a> Bench<'a> {
         for (i, id) in f.ours.iter().enumerate() {
             let pos = cell(Vec2::new(mid + in_line(i, k), our_z));
             let mut m = Soldier::new(self.role(id), pos, GROUND_M, 0.0, cfg.infantry.hp);
-            m.job.rank = f.rank;
-            m.max_hp = cfg.infantry.hp * j.rank_k(id, f.rank, j.rank_hp);
+            let rank = f.ranks.get(i).copied().unwrap_or(f.rank);
+            m.job.rank = rank;
+            m.max_hp = cfg.infantry.hp * j.rank_k(id, rank, j.rank_hp);
             m.hp = m.max_hp;
             // his level's bonuses, as the trades' step gives them each step (crate::systems::jobs)
-            (m.job.speed_b, m.job.acc_b) = (j.rank_k(id, f.rank, j.rank_speed) - 1.0, j.rank_k(id, f.rank, j.rank_acc) - 1.0);
-            m.job.rate_b = if j.stage(id) == Some(0) { 0.0 } else { (f.rank as f32 * j.rank_rate).min(0.9) };
+            (m.job.speed_b, m.job.acc_b) = (j.rank_k(id, rank, j.rank_speed) - 1.0, j.rank_k(id, rank, j.rank_acc) - 1.0);
+            m.job.rate_b = if j.stage(id) == Some(0) { 0.0 } else { (rank as f32 * j.rank_rate).min(0.9) };
             if f.cover > 0 {
                 nav.stamp(pos + Vec2::Y, Vec2::ONE, 0.0, b.cover_h_m, f.cover);
             }
@@ -807,6 +860,7 @@ impl<'a> Bench<'a> {
         }
         // the raiders: ranks of `rank_n` facing -z, the first rank nearest us
         let kinds: Vec<&str> = match &f.foe {
+            _ if !f.kinds.is_empty() => f.kinds.iter().map(String::as_str).collect(),
             Some(id) => vec![id.as_str(); n],
             None => {
                 let mut s = mix(seed) | 1;
@@ -874,6 +928,7 @@ impl<'a> Bench<'a> {
         let mut inf = Infantry { squads, nav, selected: None, links: Default::default() };
         trades::assign(&cfg.role, &mut inf, band_s, &kinds);
         let mut battle = Battle::new(&cfg.combat, seed);
+        battle.tank_hp = battle.tank_max * (1.0 - f.tank_hurt.clamp(0.0, 1.0));
         let mut tank = Tank::spawn(&cfg.tank, &Field(side), side)?;
         (tank.y, tank.speed, tank.heading, tank.turret_yaw) = (GROUND_M, 0.0, 0.0, 0.0);
         // on our line's left, or in the field's corner where nobody sees or hears it
@@ -914,7 +969,7 @@ impl<'a> Bench<'a> {
     /// Plays fight `f` against `n` raiders once, on `seed`.
     pub fn play(&self, f: &FightDef, n: usize, seed: u64) -> Outcome {
         let (cfg, bench) = (self.cfg, self.bench);
-        let none = Outcome { end: End::Draw, secs: 0.0, ours_lost: 0, foes_lost: 0, tank_lost: 0.0, shots: 0, hits: 0, ground: None, flanked: false, charged: false, stalled: false };
+        let none = Outcome { end: End::Draw, secs: 0.0, ours_lost: 0, foes_lost: 0, tank_lost: 0.0, shots: 0, hits: 0, ground: None, flanked: false, charged: false, stalled: false, alive: Vec::new(), xp: Vec::new(), gun_used: 0 };
         let Some((mut inf, mut b, mut tank, our_s, band_s)) = self.stage(f, n, seed) else { return none };
         let r = Rules { combat: &cfg.combat, enemy: &cfg.enemy, ai: &cfg.ai, inf: &cfg.infantry, roles: &cfg.role, pc: &cfg.pathing, tank: &cfg.tank };
         let ctx = Ctx { ai: &cfg.ai, pc: &cfg.pathing, fx: &cfg.fx, eye_m: cfg.combat.eye_m, tank_half_w: cfg.tank.half_width_m, map: None, clear_end: cfg.infantry.garrison.rocket_clear_end };
@@ -925,6 +980,9 @@ impl<'a> Bench<'a> {
         let (ours_n, foes_n) = (our_s.map_or(0, |s| alive(&inf, s)), alive(&inf, band_s));
         let mut t = 0.0;
         let mut watch = Watch::default();
+        let mut xp = vec![0.0f32; f.ours.len()];
+        let (mut gun_used, mut gun_t) = (0usize, 0.0f32);
+        let mut gun_rng = mix(seed ^ 0x6a7);
         let end = loop {
             inf.walk_all(&cfg.infantry, &cfg.role, &cfg.pathing, |_| GROUND_M, dt);
             // the gunner: the turret swings at its own speed to the raider he would pick, and the coax fires once on him
@@ -935,10 +993,26 @@ impl<'a> Bench<'a> {
                 coax = pick.filter(|_| tank.aligned);
             }
             b.step(&r, &mut inf, &tank, coax, dt);
+            // the gun on the band: the next round of the rack at the thickest knot of raiders in sight
+            gun_t -= dt;
+            if f.tank && b.tank_hp > 0.0 && gun_t <= 0.0 && gun_used < f.gun.len() {
+                gun_t = self.fire_gun(&mut b, &mut inf, &tank, band_s, &f.gun[gun_used], &mut gun_rng).map_or(0.5, |()| {
+                    gun_used += 1;
+                    cfg.gun.reload_s
+                });
+            }
             trades::step(&mut tr, &ctx, &mut b, &mut inf, f.tank.then_some(&tank), &mut volley, None, dt);
             self.fly(&mut volley, &mut b, &mut inf, f.tank.then_some(&tank), dt);
             t += dt;
             watch.step(&bench.ai, &cfg.pathing, &b, &inf, band_s, t, !volley.rounds.is_empty());
+            // our men's experience, as the trades' step gives it (crate::systems::jobs): a hit, and a kill on top
+            for h in b.xp.drain(..) {
+                if Some(h.by.0) != our_s || h.by.1 >= xp.len() {
+                    continue;
+                }
+                let (kind, rank) = (f.ours[h.by.1].as_str(), f.ranks.get(h.by.1).copied().unwrap_or(f.rank));
+                xp[h.by.1] += self.jobs.xp_hit * self.jobs.xp_factor(kind, rank, h.foe_hp, false) + if h.kill { self.jobs.kill_xp(kind, rank, h.foe_hp, false) } else { 0.0 };
+            }
             if t >= bench.max_s {
                 break End::Draw;
             }
@@ -969,7 +1043,43 @@ impl<'a> Bench<'a> {
             flanked: watch.flanked,
             charged: watch.charged,
             stalled: watch.stalled,
+            alive: our_s.map_or_else(Vec::new, |s| inf.squads[s].soldiers.iter().map(|m| m.alive()).collect()),
+            xp,
+            gun_used,
         }
+    }
+
+    /// One round of kind `kind` from our tank's gun at the thickest knot of the band's living raiders in sight within
+    /// `gun.range_m` (the raider with most others within the round's reach on men), scattered as `Gun::try_fire` at
+    /// rest, its burst on the raiders round where it lands as the game's (`src/systems/mod.rs`: `men_reach_m` of its
+    /// charge, `gun.damage` × `damage_k` × `inf_k`). `None`: nobody to fire at, or a kind the gun does not load.
+    fn fire_gun(&self, b: &mut Battle, inf: &mut Infantry, tank: &Tank, band_s: usize, kind: &str, rng: &mut u64) -> Option<()> {
+        let cfg = self.cfg;
+        let def = cfg.shell.iter().find(|d| d.id == kind)?;
+        let gun = &cfg.gun;
+        let kg = def.kg(gun.calibre_mm, cfg.damage.charge_shell_k);
+        let reach = crate::world::damage::men_reach_m(&cfg.damage, kg, def.frag);
+        let eye = Vec3::new(tank.pos.x, tank.y + cfg.combat.eye_m + 1.0, tank.pos.y);
+        let men: Vec<Vec2> = inf.squads[band_s].soldiers.iter().filter(|m| m.alive()).map(|m| m.pos).collect();
+        let seen: Vec<Vec2> = men
+            .iter()
+            .copied()
+            .filter(|p| p.distance(tank.pos) <= gun.range_m && crate::systems::combat::sees(&inf.nav, eye, Vec3::new(p.x, GROUND_M + 1.0, p.y)))
+            .collect();
+        let aim = seen.iter().copied().max_by_key(|p| men.iter().filter(|q| q.distance(*p) <= reach).count())?;
+        let mut roll = || {
+            *rng = mix(*rng);
+            (*rng >> 40) as f32 / (1u64 << 24) as f32
+        };
+        let dist = aim.distance(tank.pos);
+        let r = gun.spread_min * gun.spread_k * dist;
+        let (a, rr) = (roll() * std::f32::consts::TAU, roll().sqrt());
+        let k = gun.spread_long.sqrt();
+        let (along, across) = (a.cos() * rr * r * k, a.sin() * rr * r / k);
+        let u = (aim - tank.pos).normalize_or(Vec2::Y);
+        let at = aim + u * along + u.perp() * across;
+        b.blast(&cfg.ai, inf, Vec3::new(at.x, GROUND_M, at.y), reach, gun.damage * def.damage_k * def.inf_k, tank.pos);
+        Some(())
     }
 
     /// The Horde's rounds in the air flown one step over the flat field: each bursts on the ground or a cover block,
@@ -1135,7 +1245,21 @@ impl<'a> Bench<'a> {
 
     /// The duels and the fights of `config/banco.toml`.
     pub fn run(&self) -> Report {
-        Report { duels: self.cells(&self.duels()), fights: self.cells(&self.bench.fight), rockets: self.rockets.clone(), tank_duels: self.tank_duels.clone(), at_rockets: self.at_rockets.clone() }
+        Report { duels: self.cells(&self.duels()), fights: self.cells(&self.bench.fight), rockets: self.rockets.clone(), tank_duels: self.tank_duels.clone(), at_rockets: self.at_rockets.clone(), runs: self.runs() }
+    }
+
+    /// The run of `[run]` played four ways (as it comes, the gun silent, losing a squad, losing all of them) on a bench over the
+    /// config with `run.hull` applied; `None` without `[run]` or with a hull not in `data/`.
+    pub fn runs(&self) -> Option<run::Runs> {
+        let rc = self.bench.run.as_ref()?;
+        let mut cfg = self.cfg.clone();
+        crate::systems::hull::apply(&mut cfg, self.content, &rc.hull).ok()?;
+        let mut file = self.bench.clone();
+        (file.tank_duel, file.target) = (Vec::new(), Vec::new());
+        let b = Bench::new(&cfg, self.content, &file).ok()?;
+        let seed = self.bench.seed;
+        let play = |loss, gun| run::play_runs(&b, self.content, rc, seed, loss, gun);
+        Some(run::Runs { base: play(run::Loss::None, true), no_gun: play(run::Loss::None, false), one: play(run::Loss::One, true), all: play(run::Loss::All, true), loss_at: rc.loss_at })
     }
 
     /// What each target of `config/banco.toml` reads off `rep`, and whether it is in its range.
@@ -1396,8 +1520,8 @@ pub struct Check {
 /// let row = |n: usize, won: u32| Cell { fight: "x".into(), ours: "rifle".into(), rank: 0, cover: 0, foes: "r_rifle".into(), foes_n: n, foe_cover: 0, start_m: 15.0,
 ///     mode: Mode::Stand, runs: 100, won, repelled: 0, lost: 100 - won, draw: 0, secs: 20.0, ours_lost: 0.0, foes_lost: 0.0, tank_lost: 0.0, hit_share: 0.0,
 ///     hit_open: 0, grounded: 0, flanked: 0, charged: 0, stalled: 0 };
-/// let rep = Report { duels: Vec::new(), fights: vec![row(1, 90), row(3, 10)], rockets: Vec::new(), tank_duels: Vec::new(), at_rockets: Vec::new() };
-/// let t = TargetDef { id: "U".into(), what: "w".into(), measure: Measure::Pareggio, fight: Some("x".into()), foes: None, ours: None, foe: None, rank: 0, cover: 0, min: Some(1.8), max: Some(2.2), hull: None, face: None, duel: None, vehicle: None };
+/// let rep = Report { duels: Vec::new(), fights: vec![row(1, 90), row(3, 10)], rockets: Vec::new(), tank_duels: Vec::new(), at_rockets: Vec::new(), runs: None };
+/// let t = TargetDef { id: "U".into(), what: "w".into(), measure: Measure::Pareggio, fight: Some("x".into()), foes: None, ours: None, foe: None, rank: 0, cover: 0, min: Some(1.8), max: Some(2.2), hull: None, face: None, duel: None, vehicle: None, sector: None };
 /// let c = check(&t, &rep);
 /// assert!(c.ok && (c.value.unwrap() - 2.0).abs() < 1e-5);
 /// let t = TargetDef { measure: Measure::Punteggio, foes: Some(3), min: Some(0.4), max: None, ..t };
@@ -1408,6 +1532,17 @@ pub fn check(t: &TargetDef, rep: &Report) -> Check {
         let ok = value.is_some_and(|v| t.min.is_none_or(|a| v >= a - 1e-6) && t.max.is_none_or(|z| v <= z + 1e-6));
         Check { target: t.clone(), value, note, ok }
     };
+    if matches!(t.measure, Measure::CorsaPassa | Measure::CorsaGrado | Measure::CorsaPerdita | Measure::CorsaSoloCarro) {
+        let Some(r) = &rep.runs else { return out(None, "corsa non giocata".into()) };
+        let at = usize::from(r.loss_at.max(1)) - 1;
+        let v = match t.measure {
+            Measure::CorsaPassa => r.base.pass(usize::from(t.sector.unwrap_or(1).max(1)) - 1),
+            Measure::CorsaGrado => r.base.rank_sector(t.rank as usize).map(|v| v.0),
+            Measure::CorsaPerdita => r.base.pass(at).zip(r.one.pass(at)).map(|(a, b)| a - b),
+            _ => r.all.pass(at),
+        };
+        return out(v, if v.is_none() { "nessuna corsa ci arriva".into() } else { String::new() });
+    }
     if t.measure == Measure::Anticarro {
         let face = t.face.as_deref().and_then(|f| FACES.iter().position(|x| *x == f));
         return match (rep.at_rockets.iter().find(|r| Some(&r.0) == t.vehicle.as_ref()), face) {

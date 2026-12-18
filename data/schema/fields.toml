@@ -4703,7 +4703,14 @@ type = "float"
 min = 0
 max = 1
 step = 0.05
-desc = "chance a cleared camp leaves rounds"
+desc = "chance a cleared camp leaves rounds (twice it when captured)"
+
+["rules.tank_weapons.ammo_camp_rounds"]
+type = "int"
+min = 0
+max = 30
+step = 1
+desc = "the rounds a camp that falls leaves by its middle"
 
 ["rules.tank_weapons.ammo_drop_veh"]
 type = "float"

@@ -276,6 +276,67 @@ crescita per settore, al passo 7. Anche i numeri della tenda (4 e 2) ora sono ne
 - **Una banda regolare** (la composizione della dottrina, con mitragliere e lanciarazzi) batte la squadra Base già
   in 6 (36%): la composizione pesa quanto il numero. La crescita dell'Orda (passo 7) parte da qui.
 
+## La corsa simulata (passi 6-8)
+
+`rustline --banco` gioca anche una corsa intera di 8 settori, 100 volte (`[run]` di `config/banco.toml`,
+`src/bench/run.rs`, tabelle in `production/qa/banco/07-corsa/corsa.md`). Ogni settore ha le tende, le imboscate e le
+ondate che la campagna gli darebbe, con le stesse formule (`src/campaign/sector.rs`); ognuna è uno scontro del banco
+contro tutti i nostri uomini e il carro. I caduti sono persi, l'esperienza e i rottami passano al settore dopo; tra un
+settore e l'altro si ripara il carro, si riempiono le squadre di reclute e se ne compra una nuova.
+
+Il giocatore simulato fa così:
+
+- **Cannone:** manda i colpi sui gruppi più fitti che vede, ogni colpo dove fa di più. La rastrelliera è piena solo
+  all'inizio della corsa e si porta da un settore all'altro, come nel gioco. Riprende 3 colpi tra un settore e
+  l'altro (relitti, depositi) e la cassa che lascia una tenda caduta.
+- **Tende:** ne assalta una solo se i suoi uomini e i colpi rimasti valgono almeno 1,5 volte i predoni che la
+  tengono, contando un uomo per quanto vale il suo grado.
+- **Tempo:** esce dal settore con la prima ondata di cacciatori (440 s).
+
+Per avere un confine sotto, la stessa corsa si gioca anche col cannone muto sui fanti, solo con la coassiale. La
+corsa di un giocatore vero sta tra le due.
+
+| Settore | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 (ultima difesa) |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| Predoni incontrati | 36 | 39 | 42 | 76 | 76 | 75 | 107 | 78 |
+| Passa, cannoniere al meglio | 100% | 100% | 100% | 100% | 100% | 100% | 87% | 22% |
+| Passa, solo coassiale | 100% | 100% | 98% | 77% | 85% | 67% | 51% | 5% |
+
+### Cosa è verde (P1-P4)
+
+| Id | Obiettivo | Misurato |
+|---|---|---|
+| P1 | Esperto al settore 2 | 2 |
+| P2 | Veterano al settore 3 | 3 |
+| P3 | Élite a metà corsa, settore 4-5 (D-5) | 4, il 61% degli uomini della prima squadra |
+| P4 | Perse tutte le squadre al settore 5, il carro da solo passa almeno una volta su quattro | 95% |
+
+L'esperienza viene quasi tutta dai settori sopravvissuti (15 a settore, 8 a tenda presa): un uomo della prima squadra
+ha 23, 46, 77, 110, 139 punti alla fine dei settori 1-5. Con le soglie del prototipo (15 / 40 / 80) era Élite già al
+settore 3. **Soglie nuove: 25 / 55 / 110** (`data/base/progression.toml`).
+
+### Cosa non è un obiettivo, e perché
+
+Quanti passano ogni settore e quanto costa perdere una squadra dipendono da quali tende il giocatore assalta e da
+quando esce. Il giocatore simulato non è il direttore, quindi questi numeri sono da leggere, non da tarare.
+
+- **La curva non scende come voluto (75% → 55%).** I settori 1-6 si passano quasi sempre, anche col cannone muto
+  per metà corsa, e l'ultima difesa è un muro: il 77% dello scafo perso là va nelle ondate. La difesa simulata però
+  non ha i 60 s di preparazione (sacchi, nidi, mine), né il Capo e il mezzo dell'ultima ondata.
+- **Perdere una squadra a metà corsa non costa niente nel modello**: il settore 5 si passa al 100% con o senza la
+  squadra più grande, al 95% col solo carro. Senza uomini il giocatore simulato lascia stare le tende e il carro
+  regge da solo le imboscate e le ondate. La squadra pesa nell'ultima difesa, dove servono uomini.
+- **Il salto al settore 4:** i predoni passano da 42 a 76 (livello 2), e le tende di livello 2 costano più uomini
+  di tutte le altre (4,2 caduti al settore 5).
+
+### Una regola del prototipo che il porting aveva perso
+
+Nel JS una tenda caduta lascia una cassa di 6 colpi il 35% delle volte, il 70% se catturata (`camps.js`). Il valore
+c'era (`tank_weapons.ammo_drop_camp`), ma nessun codice Rust lo usava. Ora la cassa resta accanto al centro della
+tenda e la radio lo dice; il carro la prende passandoci (`src/campaign/intel.rs`, `economy::camp_rounds`, prova
+`a_fallen_camp_leaves_rounds_as_the_js`). Manca ancora la cassa di 6 colpi lungo la strada principale
+(`ammo_crates`, `ammo_crate_size`): anche lei è nei dati senza codice, e le serve un modello da vedere.
+
 ## Il difetto del riparo (corretto)
 
 Il banco ha trovato un difetto del gioco, non del bilanciamento. Chi spara mira a 1,7 m dai piedi del bersaglio
@@ -305,13 +366,12 @@ Restano obiettivi del contratto; il passo indicato aggiunge al banco la misura c
 | Carro del Capo | battibile: 50-60% con il carro atteso al settore 8, in 4-6 minuti | 6-8 (il carro con le sue migliorie) |
 | Mestieri dei nostri: cure, sacchi, nido, granate | ognuno cambia un esito di almeno 10 punti | 3 |
 | A pari costo ogni tipo batte almeno uno al 65% e perde con almeno uno al 65%; nessuno sopra il 60% di media | sempre | 3 |
-| Gradi: Esperto al settore 2, Veterano al 3, Élite al 4-5 (D-5) | anche con il doppio dei predoni | 6 |
 | Un grado vale circa +15% misurato, più un'abilità del mestiere | — | 6 |
 | Combinazioni (esploratore + cecchino, mitragliere + fucilieri, geniere + mitragliere, carro + anticarro, carro + squadra) | almeno 20 punti in più dello stesso valore senza combinazione | 6 |
-| Perdere una squadra di 4 a metà corsa | il settore dopo cala di 10-15 punti | 6 |
-| Perdere tutte le squadre | col solo carro almeno il 25%; entro 10 punti in tre o quattro settori (D-4) | 6 |
-| Passare il settore con l'esercito atteso | dal 75% al primo al 55% all'ottavo (D-2) | 7 |
-| Bilancio di forza dell'Orda per settore | da 1,2 a 1,8 volte il valore atteso del nostro esercito | 7 |
+| Perdere una squadra di 4 a metà corsa | il settore dopo cala di 10-15 punti | la prova del direttore (la corsa simulata: 0) |
+| Tornare entro 10 punti in tre o quattro settori dopo aver perso tutte le squadre (D-4) | — | la prova del direttore |
+| Passare il settore con l'esercito atteso | dal 75% al primo al 55% all'ottavo (D-2) | la prova del direttore (la corsa simulata: vedi sopra) |
+| Bilancio di forza dell'Orda per settore | da 1,2 a 1,8 volte il valore atteso del nostro esercito | la prova del direttore |
 | Fluidità con 90 predoni sulla mappa, qualità «bassa» sull'iGPU | come oggi con 60 | 7 |
 
 ## Limiti del banco
@@ -322,6 +382,9 @@ Restano obiettivi del contratto; il passo indicato aggiunge al banco la misura c
 - Non gioca ancora i mestieri dei nostri e la loro ricerca del riparo. I mezzi e il cannone li gioca solo nel duello
   fermo (`tank_duel`) e nel conto dei razzi.
 - Le bombe non fanno crateri.
+- La corsa simulata non gioca la mappa e il percorso, i mezzi dell'Orda, le pattuglie, il comandante, i mestieri dei
+  nostri, le migliorie del carro, la preparazione dell'ultima difesa. Il suo giocatore segue tre regole fisse
+  (cannone, tende, tempo).
 
 ## Come si cambia un numero
 
