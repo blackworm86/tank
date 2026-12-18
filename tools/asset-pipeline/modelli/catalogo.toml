@@ -114,7 +114,53 @@ fazione = "noi"
 stato = "da_fare"
 misura = { lunghezza = 2.4 }
 uso = "[tank_model] weapons.flamer"
-soggetto = "a heavy flamethrower in place of a gun: a thick nozzle barrel with an igniter at the tip, two fat fuel pipes back to an armoured fuel tank behind the mantlet; dark gunmetal steel and faded olive drab"
+soggetto = "a heavy flamethrower in place of a gun: a thick nozzle barrel with an igniter at the tip, an armoured fuel tank as a fat cylinder riding on top of the barrel just in front of the mantlet, two fat fuel pipes from it to the nozzle; dark gunmetal steel and faded olive drab"
+
+# The four heavy weapons of iteration 105 (design/vehicle-modules-v2.md, section F; data/base/weapons.toml):
+# every main weapon goes on every hull (the director, 2026-11-30), on the standard mount (section 4)
+[asset.arma_railgun]
+nome = "Railgun"
+famiglia = "arma"
+classe = "arma"
+tavola = "m-arma"
+fazione = "noi"
+stato = "da_fare"
+misura = { lunghezza = 4.2 }
+uso = "[tank_model] weapons.railgun"
+soggetto = "a heavy railgun in place of a gun: two long thick parallel rails, one above the other with a dark gap between them, held by four chunky square clamps along their length; a fat box of capacitors on the cradle just in front of the mantlet, with big cooling fins on its sides; dark gunmetal steel, the capacitor box faded olive drab, the inside faces of the rails a dull copper"
+
+[asset.arma_laser]
+nome = "Laser"
+famiglia = "arma"
+classe = "arma"
+tavola = "m-arma"
+fazione = "noi"
+stato = "da_fare"
+misura = { lunghezza = 2.2 }
+uso = "[tank_model] weapons.laser"
+soggetto = "a combat laser in place of a gun: a short fat emitter barrel ending in a big round lens housing with a dark glass face, a stack of wide flat radiator plates around the barrel behind the lens, a thick armoured cable run along the top back to the mantlet; dark gunmetal steel and faded olive drab, the lens a deep dark red"
+
+[asset.arma_howitzer]
+nome = "Obice"
+famiglia = "arma"
+classe = "arma"
+tavola = "m-arma"
+fazione = "noi"
+stato = "da_fare"
+misura = { lunghezza = 4.0 }
+uso = "[tank_model] weapons.howitzer"
+soggetto = "a turret howitzer in place of a gun: a very thick barrel with a big boxy multi-baffle muzzle brake, two fat recoil cylinders along the top of the barrel's rear half, a tall square mantlet; dark gunmetal steel and faded olive drab"
+
+[asset.arma_mlrs]
+nome = "Lanciamissili multiplo"
+famiglia = "arma"
+classe = "arma"
+tavola = "m-arma"
+fazione = "noi"
+stato = "da_fare"
+misura = { lunghezza = 2.4 }
+uso = "[tank_model] weapons.mlrs"
+soggetto = "a multiple rocket launcher in place of a gun: one big rectangular box pod of twelve rocket tubes in three rows of four on a cradle, the tube mouths a dark grid on the front face, a flat armoured blast plate under the pod's rear end; faded olive drab, the tube mouths dark gunmetal"
 
 # ---- Our soldiers: one body (the mannequin), the role in headgear, kit, colour and weapon (section 6) ---------------
 [asset.soldato_fuciliere]
