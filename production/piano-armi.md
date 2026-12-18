@@ -148,4 +148,5 @@ Il passo I non è un passo a parte: ogni arma entra con i suoi livelli e il suo 
 
 - D, E, F: fatti (452d3122, 308b948d).
 - G: fatto (lanciarazzi 6/9/12, filoguidato, a ricerca).
-- H, I: in corso (2026-12-18).
+- H: fatto (railgun 150→900 con la carica, laser 150/s, arco elettrico, lanciafiamme 200/s e 10 s, cannone a gas).
+- I: in corso (2026-12-18).

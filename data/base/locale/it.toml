@@ -321,3 +321,7 @@
 "weapon.atgm.desc" = "Dopo il lancio vola dove punta il mouse, finché non colpisce: perfora qualunque corazza. Un missile alla volta, 6 per tappa. Rubato all'Esercito dai Disertori."
 "weapon.seeker.name" = "Missile a ricerca"
 "weapon.seeker.desc" = "Tieni premuto sul mezzo finché non è agganciato (2,5 s; 2 al livello 2, 1,5 al 3): il missile parte da solo, lo insegue e scavalca gli ostacoli. 8 per tappa. Guida intelligente dei Ratti del Deserto."
+"weapon.arc.name" = "Arco elettrico"
+"weapon.arc.desc" = "Un fulmine al nemico più vicino al mirino, entro 30 m, che salta di nemico in nemico: 3 entro 8 m (5 entro 16 m al livello 2, 7 entro 24 m al 3). 120 danni agli uomini; i mezzi non si rompono ma restano spenti 3 s, fermi e senza sparare. Ricarica 5 s, nessun colpo da comprare."
+"weapon.gas.name" = "Cannone a gas"
+"weapon.gas.desc" = "Spara una granata che dove cade apre una nube di 8 m per 20 s. Tab sceglie: fumo, che blocca la vista come la cortina, o gas, che tiene giù e ferisce i predoni dentro (+20 di soppressione e 5 danni al secondo). Ricarica 5 s, consuma i Colpi della rastrelliera."

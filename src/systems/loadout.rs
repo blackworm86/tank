@@ -279,7 +279,7 @@ impl Catalog {
             });
         }
         // The JS's order (js/content/base/arsenal.js registers them so): the cheap guns first.
-        let order = ["ac25", "gl", "c75", "rl", "c105", "gat40", "twin", "drum", "c120", "hv", "flamer", "railgun", "laser", "howitzer", "mortar", "minelayer", "mlrs", "atgm", "seeker"];
+        let order = ["ac25", "gl", "c75", "rl", "c105", "gat40", "twin", "drum", "c120", "hv", "flamer", "railgun", "laser", "howitzer", "mortar", "minelayer", "mlrs", "atgm", "seeker", "arc", "gas"];
         weapons.sort_by_key(|w| order.iter().position(|o| *o == w.id).unwrap_or(99));
         let std = STD_IDS
             .iter()
@@ -633,6 +633,10 @@ impl Loadout {
         s.aim_s *= aim;
         let fire_spread = (1.0 - l("gun") * 0.8).max(0.4);
         s.reload = (s.reload * (1.0 - l("gun")).max(0.4)).max(0.3);
+        // the sheet's reload by level, in place of the formula (the railgun, production/piano-armi.md H)
+        if let Some(r) = w.and_then(|w| w.at("reload_s", self.lvl("gun"))) {
+            s.reload = r;
+        }
         s.damage *= 1.0 + l("gun") * 0.8;
         s.spread_k *= fire_spread;
         let mg_heat = 1.0 + l("coax");

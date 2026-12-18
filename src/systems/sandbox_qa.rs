@@ -121,6 +121,10 @@ enum Step {
     Salvo(Vec<At>, Option<&'static str>),
     /// The hit points of the live Horde vehicle of this kind written.
     Hp(&'static str),
+    /// The gas cannon loads gas (`true`) or smoke, as Tab switches it (step H).
+    GasOn(bool),
+    /// The tank `m` metres from the nearest live raider, facing him.
+    FaceRaider(f32),
 }
 
 /// The script's state.
@@ -189,6 +193,7 @@ fn script(scenario: &str, levels: &[i32]) -> Vec<Step> {
         "armi-e" => guns_e(),
         "armi-f" => guns_f(),
         "armi-g" => guns_g(),
+        "armi-h" => guns_h(),
         "demolizione" => demolition(levels),
         "edifici" => buildings(n_bld),
         _ => first(n_bld),
@@ -431,14 +436,6 @@ fn guns_f() -> Vec<Step> {
 fn guns_g() -> Vec<Step> {
     use Step::*;
     let mut s = vec![Wait(7.0), Key(KeyCode::F4), Key(KeyCode::F12), View(40.0), Note("passo G: lanciarazzi, filoguidato, a ricerca".into())];
-    s.push(Mount("mlrs"));
-    s.push(Wait(1.5));
-    let marks = |n: usize| (0..n).map(|i| At::Ground(40.0 + (i / 3) as f32 * 5.0, (i % 3) as f32 * 6.0 - 6.0)).collect::<Vec<_>>();
-    s.push(Salvo(marks(7), Some("g-lanciarazzi-livello0.png")));
-    s.push(GunLevel(3));
-    s.push(Wait(30.0));
-    s.push(Salvo(marks(12), Some("g-lanciarazzi-livello3.png")));
-    s.push(GunLevel(0));
     s.push(Mount("atgm"));
     s.push(FaceVeh("truck"));
     s.push(Wait(3.0));
@@ -446,16 +443,70 @@ fn guns_g() -> Vec<Step> {
     s.push(Wait(2.0));
     s.push(Hp("truck"));
     s.push(Mount("seeker"));
-    s.push(FaceVeh("r_tank"));
+    s.push(FaceVeh("buggy"));
     s.push(Wait(3.0));
-    s.push(Hold(5.0, At::Veh("r_tank"), Some("g-ricerca-aggancio.png")));
+    s.push(Hold(5.0, At::Veh("buggy"), Some("g-ricerca-aggancio.png")));
     s.push(Wait(2.0));
-    s.push(Hp("r_tank"));
+    s.push(Hp("buggy"));
+    s.push(FaceVeh("r_tank"));
     s.push(GunLevel(3));
     s.push(Wait(11.0));
     s.push(Hold(3.5, At::Veh("r_tank"), Some("g-ricerca-livello3.png")));
     s.push(Wait(2.0));
     s.push(Hp("r_tank"));
+    s.push(Home);
+    s.push(GunLevel(0));
+    s.push(Mount("mlrs"));
+    s.push(Wait(6.0));
+    let marks = |n: usize| (0..n).map(|i| At::Ground(40.0 + (i / 3) as f32 * 5.0, (i % 3) as f32 * 6.0 - 6.0)).collect::<Vec<_>>();
+    s.push(Salvo(marks(7), Some("g-lanciarazzi-livello0.png")));
+    s.push(GunLevel(3));
+    s.push(Wait(30.0));
+    s.push(Salvo(marks(12), Some("g-lanciarazzi-livello3.png")));
+    s.push(Wait(26.0));
+    s.push(Salvo(marks(12), Some("g-lanciarazzi-livello3-pieno.png")));
+    s.push(GunLevel(0));
+    s
+}
+
+fn guns_h() -> Vec<Step> {
+    use Step::*;
+    let mut s = vec![Wait(7.0), Key(KeyCode::F4), Key(KeyCode::F12), View(40.0), Note("passo H: railgun, laser, arco, lanciafiamme, gas".into())];
+    s.push(Mount("railgun"));
+    s.push(FaceVeh("truck"));
+    s.push(Wait(3.0));
+    s.push(Hold(3.5, At::Veh("truck"), Some("h-railgun-carica.png")));
+    s.push(Wait(1.0));
+    s.push(Shot("h-railgun-colpo.png".into()));
+    s.push(Hp("truck"));
+    s.push(Mount("laser"));
+    s.push(Wait(1.5));
+    s.push(Hold(4.0, At::LineToRaider(1.0), Some("h-laser.png")));
+    s.push(Mount("arc"));
+    s.push(FaceRaider(18.0));
+    s.push(Wait(3.0));
+    s.push(Hold(0.25, At::LineToRaider(1.0), Some("h-arco-livello0.png")));
+    s.push(GunLevel(3));
+    s.push(FaceRaider(18.0));
+    s.push(Wait(5.0));
+    s.push(Hold(0.25, At::LineToRaider(1.0), Some("h-arco-livello3.png")));
+    s.push(FaceVeh("buggy"));
+    s.push(Wait(5.0));
+    s.push(Hold(0.25, At::Veh("buggy"), Some("h-arco-sul-mezzo.png")));
+    s.push(GunLevel(0));
+    s.push(Flame(4.0, At::Ground(20.0, 0.0), Some("h-lanciafiamme.png")));
+    s.push(Mount("gas"));
+    s.push(Home);
+    s.push(Wait(1.5));
+    s.push(Hold(1.5, At::Ground(30.0, -8.0), None));
+    s.push(Wait(3.0));
+    s.push(GasOn(true));
+    s.push(FaceRaider(30.0));
+    s.push(Wait(4.0));
+    s.push(Hold(1.5, At::LineToRaider(1.0), None));
+    s.push(Wait(4.0));
+    s.push(Shot("h-gas-fumo-e-gas.png".into()));
+    s.push(Wait(2.0));
     s
 }
 
@@ -998,7 +1049,8 @@ pub(super) fn run(
             }
             qa.mouse = resolve(at, &tank);
             c.mouse = qa.mouse;
-            let go = qa.t > 1.0 && tank.aligned;
+            // the seeker locks by the mouse on the body, whatever the turret does (a player's button never flickers)
+            let go = qa.t > 1.0 && (tank.aligned || heavy.kind == Some("seeker"));
             if heavy.kind.is_some() {
                 heavy.auto_aim = qa.mouse;
                 heavy.auto_hold = go;
@@ -1026,18 +1078,21 @@ pub(super) fn run(
             }
         }
         Step::Salvo(ref ats, shot) => {
-            if qa.t > 1.0 && !qa.salvo_laid {
+            // Shift down first, the clicks a few steps later (the weapon drops clicks made without Shift), then up
+            if qa.t > 1.0 && qa.t <= 1.9 {
                 heavy.auto_shift = true;
+            }
+            if qa.t > 1.3 && !qa.salvo_laid {
                 let pts: Vec<Vec3> = ats.iter().filter_map(|a| resolve(a, &tank)).collect();
                 println!("rustline qa: {} bersagli segnati, razzi nel cassone {:?}", pts.len(), heavy.pod);
                 heavy.clicks.extend(pts);
                 qa.salvo_laid = true;
-            } else if qa.salvo_laid && qa.t > 1.6 {
+            } else if qa.salvo_laid && qa.t > 1.9 {
                 heavy.auto_shift = false;
             }
             if let Some(name) = shot
                 && !qa.flame_shot
-                && qa.t >= 2.6
+                && qa.t >= 2.9
             {
                 use bevy::render::view::screenshot::{Screenshot, save_to_disk};
                 commands.spawn(Screenshot::primary_window()).observe(save_to_disk(dir.join(name)));
@@ -1140,6 +1195,23 @@ pub(super) fn run(
                 look(&mut cams, Vec2::new(cx, cz) - tank.pos);
                 println!("rustline qa:   il carro sul lato {name}, a {:.0} m dal centro (chiesto {p:.0}, messo {:.0})", tank.pos.distance(Vec2::new(cx, cz)), tank.pos);
             }
+            advance = true;
+        }
+        Step::FaceRaider(dm) => {
+            match nearest_raider(&inf, tank.pos) {
+                Some((p, _)) => {
+                    let d = (tank.pos - p).normalize_or(Vec2::NEG_Y);
+                    put(&cfg, &map, &mut tank, &mut prev, p + d * dm, (-d.x).atan2(-d.y));
+                    look(&mut cams, -d);
+                    println!("rustline qa: davanti al predone più vicino, a {dm:.0} m");
+                }
+                None => println!("rustline qa: nessun predone vivo"),
+            }
+            advance = true;
+        }
+        Step::GasOn(on) => {
+            heavy.gas_on = on;
+            println!("rustline qa: cannone a gas carico di {}", if on { "gas" } else { "fumo" });
             advance = true;
         }
         Step::Hp(k) => {
