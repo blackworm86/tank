@@ -622,6 +622,44 @@ def build_cecchino(S):
     limb_fringe(S, 'FRINGE_FARM', 'forearm', (0.45,), 0.06, 0.07, 6, 'ghillie')
     limb_fringe(S, 'FRINGE_LEG', 'thigh', (0.45, 0.95), 0.095, 0.08, 7, 'khaki')
 
+@role
+def build_esploratore(S):
+    """The scout (catalogo.toml soldato_esploratore): olive fatigues, a wide-brimmed khaki boonie hat (a big flat disc
+    seen from above, L9), a khaki light vest over the shoulders, a small low olive pack, gunmetal binoculars on the
+    chest. Numbers read off the calco's sections (S.measure, 2026-12-19): the brim 0.39 across at 1.61, the crown to
+    1.79, the binoculars out to y -0.20 at 1.14..1.30, the pack y 0.15..0.33, z 1.07..1.44."""
+    legs(S)
+    boots(S, [(0.13, 0.0), (-0.145, 0.0), (-0.15, 0.06), (-0.07, 0.11), (-0.04, 0.32), (0.145, 0.32), (0.14, 0.12)],
+          0.155, 0.07)
+    stack('TORSO', [(0.80, 0.196, -0.125, 0.15), (0.90, 0.186, -0.12, 0.155), (1.02, 0.172, -0.118, 0.15),
+                    (1.22, 0.19, -0.118, 0.15), (1.34, 0.205, -0.10, 0.145), (1.43, 0.16, -0.065, 0.11)], 'uniform')
+    stack('BELT', [(0.93, 0.19, -0.127, 0.16), (0.98, 0.186, -0.13, 0.16)], 'webbing')
+    # the light vest: open at the collar, the calco's front at y -0.125 from 1.0 to 1.30
+    stack('VEST', [(1.00, 0.18, -0.132, 0.162), (1.14, 0.188, -0.132, 0.165), (1.27, 0.20, -0.126, 0.165),
+                   (1.36, 0.20, -0.10, 0.157), (1.42, 0.17, -0.075, 0.13)], 'khaki')
+    arms(S)
+    hands(S)
+    stack('HEAD', [(1.40, 0.055, -0.05, 0.06), (1.47, 0.062, -0.07, 0.06), (1.52, 0.08, -0.105, 0.075),
+                   (1.60, 0.092, -0.112, 0.09), (1.67, 0.085, -0.10, 0.09)], 'skin')
+    # the boonie hat: the brim sloping down to its edge, the crown, an olive band
+    stack('HAT_BRIM', [(1.585, 0.20, -0.205, 0.195), (1.62, 0.155, -0.16, 0.15)], 'khaki', n=12)
+    stack('HAT', [(1.60, 0.118, -0.125, 0.115), (1.72, 0.11, -0.115, 0.11), (1.775, 0.09, -0.095, 0.09),
+                  (1.795, 0.05, -0.055, 0.05)], 'khaki')
+    stack('HAT_BAND', [(1.625, 0.121, -0.128, 0.118), (1.655, 0.119, -0.126, 0.116)], 'uniform2')
+    # the binoculars hanging on the chest: two barrels and their bridge
+    for sx in (1, -1):
+        stack('BINO.' + ('L' if sx > 0 else 'R'), [(1.14, 0.034, -0.2, -0.135, 0.05 * sx),
+                                                   (1.27, 0.03, -0.192, -0.135, 0.05 * sx)], 'gunmetal')
+    box('BINO_BRIDGE', (-0.03, -0.185, 1.20), (0.03, -0.145, 1.25), 'gunmetal')
+    strap('BINO_STRAP', [(-0.07, -0.16, 1.26), (-0.09, -0.11, 1.40), (0.0, -0.06, 1.445), (0.09, -0.11, 1.40),
+                         (0.07, -0.16, 1.26)], 0.018, 0.006, 'webbing', normal=(0, -1, 0))
+    # the small low pack
+    prism_x('PACK', [(0.15, 1.07), (0.32, 1.09), (0.335, 1.33), (0.31, 1.43), (0.15, 1.43)], 0.0, 0.15, 'uniform2')
+    prism_x('FLAP', [(0.145, 1.31), (0.338, 1.28), (0.342, 1.44), (0.145, 1.44)], 0.0, 0.135, 'webbing')
+    for sx in (1, -1):
+        strap('STRAP.' + ('L' if sx > 0 else 'R'), [(0.12 * sx, 0.16, 1.38), (0.13 * sx, 0.05, 1.445),
+                                                     (0.13 * sx, -0.09, 1.40), (0.14 * sx, -0.135, 1.30)],
+              0.045, 0.012, 'webbing', normal=(0, 0, 1))
 
 if __name__ == '__main__' and '--' in sys.argv:
     args = sys.argv[sys.argv.index('--') + 1:]
