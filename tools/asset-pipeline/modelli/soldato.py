@@ -312,7 +312,8 @@ PIECE_BONES = {'LEG': ('thigh', 'shin'), 'BOOT': ('shin', 'foot'), 'ARM': ('uppe
                'PACK': ('chest',), 'HEAD': ('neck', 'head'), 'HELMET': ('head',),
                # the roles' own pieces (mano_src/soldati.py)
                'AMMO': ('hips',), 'BANDOLIER': ('spine', 'chest'), 'CRATE': ('chest',),
-               'FLAP': ('chest',), 'STRAP': ('spine', 'chest'), 'ROCKET': ('chest',)}
+               'FLAP': ('chest',), 'STRAP': ('spine', 'chest'), 'ROCKET': ('chest',), 'ARMBAND': ('upperarm',),
+               'CROSS_V': ('chest',), 'CROSS_H': ('chest',), 'CROSS_TV': ('chest',), 'CROSS_TH': ('chest',)}
 
 
 def piece_weights(meshes, arm):
@@ -597,6 +598,7 @@ def main():
             # every clip held on the weapon's own grip points, then the checks: palms on the grips, the barrel on the
             # line of the shot, the gun never upside down
             gun = report['arma'].pop('presa')
+            gun['rinculo'] = R.get('rinculo')                     # a fire clip made from the aim (animazioni.kick_at)
             report['canna'] = [round(float(x), 5) for x in (arm.matrix_world.to_3x3() @ gun['barrel'])]
             AN.hold(arm, gun, set(report.get('mixamo', {})))
             if report.get('mixamo'):

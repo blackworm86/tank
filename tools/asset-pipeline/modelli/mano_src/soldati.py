@@ -468,6 +468,50 @@ def build_anticarro(S):
         rocket("ROCKET." + ("L" if sx > 0 else "R"), 0.12 * sx, 0.225, 1.36, 1.92, r=0.06)
 
 
+def armbands(S, key='white', ts=(0.28, 0.52), k=1.1):
+    """A band round each upper arm (the medic's), a little proud of the sleeve, measured on the calco's arm."""
+    for side, sx in (('L', 1), ('R', -1)):
+        P = S.P[S.P[:, 0] * sx > 0.16]
+        sh, el = S.B['upperarm.' + side][0], S.B['forearm.' + side][0]
+        loft('ARMBAND.' + side, S.bone_rings([sh, el], ts, (0, 1, 0), k=k, follow=0.8, rmax=0.11, P=P), key)
+
+
+@role
+def build_medico(S):
+    """The medic (catalogo.toml soldato_medico): olive fatigues under a plate vest as the anti-tank man's, a white helmet,
+    a white band round each upper arm, a white medical pack with a red cross on its back and on its top, seen from the
+    side and from above (L9). Numbers read off the calco's sections (S.measure, 2026-12-19); head and helmet sizes as
+    the machine gunner's (the calco's helmet 0.29 across, its top at 1.79)."""
+    legs(S)
+    # boots: the calco's sole y -0.15..0.13, the shaft to 0.32 (y -0.034..0.143), the feet at x 0.155
+    boots(S, [(0.13, 0.0), (-0.15, 0.0), (-0.155, 0.06), (-0.075, 0.11), (-0.045, 0.32), (0.145, 0.32), (0.14, 0.12)],
+          0.155, 0.07)
+    stack('TORSO', [(0.80, 0.198, -0.14, 0.15), (0.90, 0.19, -0.133, 0.16), (1.02, 0.172, -0.13, 0.15),
+                    (1.22, 0.19, -0.125, 0.15), (1.34, 0.205, -0.105, 0.145), (1.43, 0.16, -0.065, 0.11)], 'uniform')
+    stack('BELT', [(0.93, 0.19, -0.137, 0.16), (0.98, 0.186, -0.14, 0.16)], 'webbing')
+    # the plate vest: the calco's front at y -0.145 from 1.0 to 1.24, back to -0.10 at 1.36
+    stack('VEST', [(0.985, 0.18, -0.15, 0.163), (1.12, 0.188, -0.15, 0.165), (1.25, 0.20, -0.14, 0.165),
+                   (1.36, 0.20, -0.108, 0.157), (1.42, 0.17, -0.08, 0.13)], 'uniform2')
+    arms(S)
+    armbands(S)
+    hands(S)
+    stack('HEAD', [(1.40, 0.055, -0.05, 0.06), (1.47, 0.062, -0.07, 0.06), (1.52, 0.08, -0.105, 0.075),
+                   (1.60, 0.092, -0.112, 0.09), (1.67, 0.085, -0.10, 0.09)], 'skin')
+    stack('HELMET', [(1.585, 0.152, -0.158, 0.172), (1.62, 0.147, -0.15, 0.165), (1.70, 0.134, -0.14, 0.155),
+                     (1.765, 0.106, -0.112, 0.13), (1.80, 0.05, -0.05, 0.07)], 'white')
+    # the medical pack: the calco's 0.33 across, y 0.15..0.33, z 1.02..1.46
+    prism_x('PACK', [(0.15, 1.02), (0.32, 1.04), (0.33, 1.40), (0.31, 1.46), (0.15, 1.46)], 0.0, 0.16, 'white')
+    # the red cross on its back (0.22 across, arms 0.075 wide) and on its top, where the camera looks down
+    box('CROSS_V', (-0.0375, 0.33, 1.13), (0.0375, 0.34, 1.35), 'red')
+    box('CROSS_H', (-0.11, 0.33, 1.2025), (0.11, 0.34, 1.2775), 'red')
+    box('CROSS_TV', (-0.035, 0.165, 1.46), (0.035, 0.305, 1.47), 'red')
+    box('CROSS_TH', (-0.1, 0.2, 1.46), (0.1, 0.27, 1.47), 'red')
+    for sx in (1, -1):
+        strap('STRAP.' + ('L' if sx > 0 else 'R'), [(0.12 * sx, 0.16, 1.38), (0.13 * sx, 0.05, 1.445),
+                                                     (0.13 * sx, -0.10, 1.40), (0.14 * sx, -0.155, 1.30)],
+              0.045, 0.012, 'webbing', normal=(0, 0, 1))
+
+
 if __name__ == '__main__' and '--' in sys.argv:
     args = sys.argv[sys.argv.index('--') + 1:]
     if args and args[0] == 'export':

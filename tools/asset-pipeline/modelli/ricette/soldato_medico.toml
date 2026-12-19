@@ -1,0 +1,26 @@
+# The medic (catalogo.toml soldato_medico), from the director's sheet (references/concepts/soldato_medico/
+# soldato_medico-c01.png) and Meshy's model (references/meshy/soldato_medico/, gitignored), on the game's skeleton.
+#   <blender> -b --factory-startup -P tools/asset-pipeline/modelli/soldato.py -- <this file>
+id = "soldato_medico"
+v = 1
+meshy = "references/meshy/soldato_medico/soldato_medico-m01.glb"
+# the body by hand over Meshy's model (mano_src/soldati.py build_medico, 2026-12-19), as the machine gunner's
+mano = "tools/asset-pipeline/modelli/mano/soldato_medico.glb"
+# the game's skeleton (the rifleman's bones) with the medic's clips
+scheletro = "assets/models/soldier_medic.glb"
+famiglia = "soldato"
+classe = "soldato"
+fazione = "noi"
+scala_su = "altezza"
+misura = { altezza = 1.79 }
+colori = ["uniform", "uniform2", "skin", "boot", "webbing", "white", "red"]
+arma = "armafanti_pistola"
+# the pistol's clips from motion capture (director 2026-12-19: «non esiste una animazione per fuoco di pistola»: the
+# shot is the aim's first half second with a kick, `rinculo`); the crouched walk and aim, the reload (the game plays
+# none; the old skeleton's bent the wrist 63 degrees), the flinch and the falls are the rifleman's, held on the
+# pistol's grip points (armafanti_pistola.toml presa) by animazioni.py
+animazioni = { cartella = "references/anim/mixamo", clip = { idle = "pistola_fermo.fbx", walk = "pistola_camminata.fbx", run = "pistola_corsa.fbx", aim = "pistola_mira.fbx", fire = "pistola_mira.fbx", crouch = "pistola_accovacciato.fbx", crouch_walk = "fucile_accovacciato_cammina.fbx", crouch_aim = "fucile_accovacciato_mira.fbx", reload = "fucile_ricarica.fbx", hit = "fucile_colpito.fbx", death_1 = "fucile_morte_1.fbx", death_2 = "fucile_morte_2.fbx.fbx" } }
+# the shot: 0.5 s, the muzzle 12 degrees up about the grip and the gun 3 cm back on the second frame, then back
+rinculo = { clip = "fire", secondi = 0.5, gradi = 12.0, indietro_m = 0.03 }
+# the game never lays a soldier down or makes him crawl (director 2026-12-19): those clips leave the model
+senza_clip = ["prone", "crawl"]

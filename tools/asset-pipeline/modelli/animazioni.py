@@ -416,6 +416,19 @@ def densify(arm):
     rest(arm)
 
 
+def kick_at(gun, name, f, f0=1):
+    """The recoil's share (0..1) at frame f of clip `name`, from the soldier's recipe `rinculo` (gun['rinculo']: clip,
+    secondi, gradi, indietro_m): nothing on the first frame, the whole kick on the next (the shot), then back to
+    nothing by an exponential return with a 70 ms time constant, cut to 0 at 80% of the clip. 0 in other clips."""
+    rec = gun.get('rinculo')
+    if not rec or rec.get('clip') != name:
+        return 0.0
+    t = (f - f0) / FPS
+    if t < 0.5 / FPS or t > 0.8 * rec.get('secondi', 0.5):
+        return 0.0
+    return float(np.exp(-max(0.0, t - 1.0 / FPS) / 0.07))
+
+
 def hold(arm, gun, mocap=()):
     """Every clip's frames with the weapon held (see the module's notes). `gun` (place_weapon's 'presa'): the gun's
     rest frame in the armature's space ('barrel', 'down', the points 'destra', 'sinistra', 'calcio' or None, 'new'
@@ -449,6 +462,11 @@ def hold(arm, gun, mocap=()):
                         break
                     turn_chest(arm, Wi @ Vector((0, 0, 1)), -BLADE_STEP_DEG)
                     blade += BLADE_STEP_DEG
+            elif act.name in AIM_CLIPS and act.name in mocap:
+                # a gun without a stock (a pistol): on the line of the shot, its grip where the actor's hand holds it
+                fw = Wi @ Vector(tuple(AIM_FORWARD)); dw = Wi @ Vector((0, 0, -1))
+                R = Matrix((fw, dw, fw.cross(dw))).transposed() @ G0.inverted()
+                D = R.to_4x4(); D.translation = hand_move @ gun['destra'] - R @ gun['destra']
             else:
                 # the gun where the actor's right hand takes it, or where today's rifle was in an old clip; if the
                 # left hand cannot reach its handguard, the gun turned about the right palm toward the left shoulder
@@ -470,6 +488,16 @@ def hold(arm, gun, mocap=()):
                     while not left_reaches(arm, D, gun) and blade < BLADE_MAX_DEG:
                         turn_chest(arm, Wi @ Vector((0, 0, 1)), -BLADE_STEP_DEG)
                         blade += BLADE_STEP_DEG
+            k = kick_at(gun, act.name, f, frames(act)[0])
+            if k > 0.0:
+                # the shot's kick (the recipe's `rinculo`): the muzzle up about the grip and the gun back, both hands
+                # and arms going with it, then back (a fire clip made from the aim, director 2026-12-19)
+                rec = gun['rinculo']
+                fw = (D.to_3x3() @ gun['barrel']).normalized()
+                ax = fw.cross(Wi @ Vector((0, 0, 1))).normalized()
+                P = D @ gun['destra']
+                Rk = Matrix.Rotation(np.radians(rec.get('gradi', 12.0)) * k, 4, ax)
+                D = Matrix.Translation(P - fw * rec.get('indietro_m', 0.03) * k) @ Rk @ Matrix.Translation(-P) @ D
             if act.name in FREE_RIGHT:
                 free_hand(arm, 'R')
             else:
@@ -702,6 +730,8 @@ def aim_report(arm, gun):
         use_clip(arm, act)
         el_w = az_w = 0.0
         for f in frames(act):
+            if kick_at(gun, name, f, frames(act)[0]) > 0.0:
+                continue                                          # the shot's kick: the muzzle leaves the line on purpose
             sc.frame_set(f); bpy.context.view_layer.update()
             b = arm.matrix_world.to_3x3() @ (gun_now(arm).to_3x3() @ f0)
             b.normalize()
@@ -730,5 +760,12 @@ def clips_from(R, root, arm, report):
             raise RuntimeError('animazione mancante: %s (scaricala da Mixamo come dice la lista)' % path)
         _, n = retarget(arm, path, name, in_place=name in ('walk', 'run', 'crouch_walk', 'crawl'))
         done[name] = n
+    rec = R.get('rinculo')
+    if rec and rec.get('clip') in done:
+        # a shot made from an aim clip (Mixamo has no pistol fire: director 2026-12-19): its first `secondi`, the kick
+        # laid on by hold
+        n = int(round(rec.get('secondi', 0.5) * FPS))
+        bpy.data.actions[rec['clip']].frame_range = (1, 1 + n)
+        done[rec['clip']] = n + 1
     report['mixamo'] = done
     return done
