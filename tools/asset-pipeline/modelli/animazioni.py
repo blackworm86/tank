@@ -510,6 +510,23 @@ def _near(weapon, at, ax_f, ax_l, ax_d, reach=0.035):
     return max(abs(v.dot(ax_l)) for v in q), max(v.dot(ax_d) for v in q if abs(v.dot(ax_l)) < 0.05)
 
 
+def _under(weapon, at, ax_l, ax_d):
+    """Under the handguard at `at` (inside it): the half-width across (ax_l) and the depth to its underside (ax_d),
+    by rays from `at` through the gun's own faces, so a bipod or a drum further down does not push the cup off the
+    palm. The cup's floor sits 2 mm under the underside."""
+    from mathutils.bvhtree import BVHTree
+    V = [weapon.matrix_world @ v.co for v in weapon.data.vertices]
+    tree = BVHTree.FromPolygons(V, [list(p.vertices) for p in weapon.data.polygons])
+    hit = tree.ray_cast(at, ax_d, 0.06)
+    down = hit[3] if hit[0] is not None else 0.0
+    mid = at + ax_d * max(0.0, down - 0.008)
+    side = [tree.ray_cast(mid, ax_l * k, 0.06) for k in (1, -1)]
+    hw = max((h[3] for h in side if h[0] is not None), default=0.0)
+    if hw < 0.008:
+        hw = _near(weapon, at, ax_d.cross(ax_l), ax_l, ax_d, 0.03)[0]
+    return hw, down + 0.002
+
+
 def fists(arm, gun, weapon, faction):
     """The two fists as one mesh (the palette's skin), shaped round the gun at rest and held rigid by their hands:
     the right a ring round the grip (the grip passes through it), the left a cup under the handguard (its fingers up
@@ -532,8 +549,8 @@ def fists(arm, gun, weapon, faction):
         _tube(bm, f0, l0, d0, (0.042, max(hw, 0.017) + 0.014), (0.03, max(hw, 0.017) + 0.002), -0.045, 0.045,
               gun['sinistra'] + l0 * 0.004)
     else:
-        hw, low = _near(weapon, gun['sinistra'], f0, l0, d0)
-        t = 0.013; b = low + 0.002
+        hw, b = _under(weapon, gun['sinistra'], l0, d0)
+        t = 0.013
         U = [(-(hw + t), b - 0.022), (-(hw + 0.002), b - 0.022), (-(hw + 0.002), b), (hw + 0.002, b),
              (hw + 0.002, b - 0.018), (hw + t, b - 0.018), (hw + t, b + 0.026), (-(hw + t), b + 0.026)]
         _prism(bm, U, l0, d0, f0, -0.042, 0.042, gun['sinistra'])

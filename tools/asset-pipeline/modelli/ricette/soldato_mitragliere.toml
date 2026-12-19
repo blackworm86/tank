@@ -19,3 +19,6 @@ arma = "armafanti_mitragliatrice"
 # the gun keeps its own length (1.15 m: today's is 1.29); its grip, 0.32 m from the butt on its Meshy calco, under the
 # hand where today's grip is: the muzzle 0.07 m behind today's
 arma_avanti = -0.07
+# the rifleman's clips from motion capture (director 2026-12-19: «Mixamo»; Mixamo has no heavy machine gun clips),
+# held on the machine gun's own grip points (armafanti_mitragliatrice.toml presa) by animazioni.py
+animazioni = { cartella = "references/anim/mixamo", clip = { idle = "fuciliere_fermo.fbx", walk = "fuciliere_camminata.fbx", aim = "fuciliere_mira.fbx", fire = "fuciliere_fuoco.fbx" } }
