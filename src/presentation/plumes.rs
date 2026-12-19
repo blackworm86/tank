@@ -8,7 +8,7 @@
 //! ([`Fx::blasts`]), the flamethrower's stream ([`Fx::jets`]) and the fire drums; the nearest to the camera's focus
 //! are kept up to [`MAX_PLUMES`]. The sparks, flashes and dust stay particles (fx_view.rs).
 //!
-//! `RUSTLINE_PLUME_LAB=fusto|napalm|getto|mezzo|fienile|esplosioni|peggiore` lays the plumes of one case where the
+//! `RUSTLINE_PLUME_LAB=fusto|napalm|getto|mezzo|gas|fumo|fienile|esplosioni|peggiore` lays the plumes of one case where the
 //! camera looks instead, to see and measure them alone. `RUSTLINE_PLUME_VIDEO=<folder>` films the run (the lab or
 //! the game) frame by frame; `RUSTLINE_PLUME_VIDEO_WARM` and `RUSTLINE_PLUME_VIDEO_FRAMES` set the frames skipped
 //! before and the frames filmed, `RUSTLINE_PLUME_VIDEO_STEP` the game's seconds a frame (1/30 by default; more makes a
@@ -37,6 +37,15 @@ use super::{
 };
 use crate::world::VoxelMap;
 
+/// The flamethrower's stream: its billows of burning fuel (two fewer at the «bassa» quality and under, for the iGPU) and
+/// how many times a second each rolls from nozzle to end.
+const JET_BILLOWS: usize = 6;
+/// See [`JET_BILLOWS`].
+const JET_BILLOW_HZ: f32 = 1.4;
+/// A plume's albedo from 2 up is gas: the shader tints it the sheet's yellow-green, its whiteness the rest (m52).
+const GAS_ALBEDO: f32 = 2.55;
+/// The gas cannon's cloud: the billows round its middle (fewer at the «bassa» quality and under).
+const GAS_BILLOWS: usize = 6;
 /// Seconds of the wind's drift a smoke column's top shows (`[fx] wind` is metres a second).
 const WIND_DRIFT_S: f32 = 6.0;
 /// A ground fire's or napalm's smoke, and a burning building's or wood's (0 black, 1 white).
@@ -128,7 +137,7 @@ fn pilot(out: &mut Vec<Plume>, at: Vec3, fwd: Vec3, t: f32, seed: f32, c: &crate
 /// to knot, thin and white-hot at the nozzle, wider, cooler and smokier as it flies; a pool burning where it lands.
 /// The fuel's flow is the noise running along each stroke (post_fx_plumes.wesl). The further it is thrown the longer
 /// it flies and so the higher it arcs and the wider it spreads (the director 2026-12-18: at 26 m it read as a beam).
-fn jet(out: &mut Vec<Plume>, from: Vec3, to: Vec3, t: f32, seed: f32) {
+fn jet(out: &mut Vec<Plume>, from: Vec3, to: Vec3, t: f32, seed: f32, billows: usize) {
     let d = (to - from).xz().length();
     let flight = 0.55 + d * 0.025;
     let spread = 1.0 + d / 30.0;
@@ -148,7 +157,7 @@ fn jet(out: &mut Vec<Plume>, from: Vec3, to: Vec3, t: f32, seed: f32) {
         let a = at(f0);
         out.push(Plume {
             base: a,
-            r: 0.18 + 0.85 * age * spread,
+            r: 0.2 + 1.05 * age * spread,
             h: 0.0,
             ball: false,
             seg: at(f1) - a,
@@ -159,7 +168,61 @@ fn jet(out: &mut Vec<Plume>, from: Vec3, to: Vec3, t: f32, seed: f32) {
             seed: seed + k as f32,
         });
     }
+    // the billows of the Studio's sheet (m51): balls of burning fuel rolling out along the stream, small and white-hot
+    // at the nozzle, swelling, cooling and darkening as they fly, so the stream reads as fire and not as a beam
+    for k in 0..billows {
+        let f = (t * JET_BILLOW_HZ + k as f32 / billows.max(1) as f32 + seed * 0.13).fract();
+        let p = at(f) + Vec3::Y * 0.35 * f * spread;
+        out.push(Plume {
+            base: p,
+            r: (0.35 + 1.4 * f) * spread,
+            h: 0.0,
+            ball: true,
+            seg: Vec3::ZERO,
+            heat: 1.5 - 0.6 * f,
+            albedo: 0.08,
+            density: 0.35 + 0.6 * f,
+            wind: Vec2::ZERO,
+            seed: seed + 40.0 + k as f32,
+        });
+    }
+    // and the oily black smoke the burning fuel throws up over the last third of its flight
+    for k in 0..2 {
+        let f = 0.7 + 0.15 * k as f32;
+        let p = at(f) + Vec3::Y * (1.6 + 1.2 * k as f32) * spread;
+        out.push(Plume { base: p, r: (1.1 + 0.4 * k as f32) * spread, h: 0.0, ball: true, seg: Vec3::ZERO, heat: 0.05, albedo: 0.05, density: 0.9, wind: Vec2::ZERO, seed: seed + 60.0 + k as f32 });
+    }
     fire(out, to, 1.6, 1.4, 1.1, 12.0, 0.08, 1.0, Vec2::new(2.0, 1.0), seed + 20.0);
+}
+
+/// A gas cannon's cloud (the Studio's sheet m52) `age` seconds into its `life`, `r` metres wide on the ground at `at`:
+/// low wide billows, yellow-green for gas ([`GAS_ALBEDO`], tinted in post_fx_plumes.wesl) with grey ones round its
+/// edge, or all grey for smoke; it swells in its first second and a half, drifts a little with the wind and thins
+/// away over its last four. `n` billows round the middle.
+#[allow(clippy::too_many_arguments)]
+fn gas_cloud(out: &mut Vec<Plume>, at: Vec3, r: f32, age: f32, life: f32, gas: bool, wind: Vec2, n: usize, seed: f32) {
+    let grow = (age / 1.5).clamp(0.15, 1.0);
+    let fade = ((life - age) / 4.0).clamp(0.0, 1.0);
+    if fade <= 0.0 {
+        return;
+    }
+    let drift = wind * (age * 0.04).min(1.0);
+    let mid = at + Vec3::new(drift.x, 0.0, drift.y);
+    let (core, edge) = if gas { (GAS_ALBEDO, 0.6) } else { (0.78, 0.7) };
+    let ball = |base: Vec3, rr: f32, albedo: f32, density: f32, sd: f32| Plume { base, r: rr, h: 0.0, ball: true, seg: Vec3::ZERO, heat: 0.0, albedo, density, wind: Vec2::ZERO, seed: sd };
+    out.push(ball(mid + Vec3::Y * (0.9 + 0.3 * grow), r * 0.5 * grow, core, 0.75 * fade, seed));
+    for k in 0..n {
+        let a = seed * 1.9 + k as f32 / n as f32 * std::f32::consts::TAU;
+        let q = mid + Vec3::new(a.cos(), 0.0, a.sin()) * r * 0.55 * grow + Vec3::Y * (0.7 + 0.25 * ((k % 2) as f32));
+        let albedo = if k % 3 == 2 { edge } else { core };
+        out.push(ball(q, r * 0.42 * grow, albedo, 0.6 * fade, seed + 1.0 + k as f32));
+    }
+}
+
+/// A pool of napalm burning on the ground (the Studio's sheet m51): a low carpet of flame `r` metres wide, glowing
+/// orange over the scorched ground, under the fire's own column.
+fn pool(out: &mut Vec<Plume>, at: Vec3, r: f32, heat: f32, seed: f32) {
+    out.push(Plume { base: at - Vec3::Y * 0.1, r, h: 0.35, ball: false, seg: Vec3::ZERO, heat, albedo: 0.1, density: 0.55, wind: Vec2::ZERO, seed });
 }
 
 /// An explosion `age` seconds old of size `k` (`fx::blast_k`), living `life` seconds: a fireball swelling, rising and
@@ -272,14 +335,19 @@ fn lab_plumes(case: &str, at: Vec3, t: f32, g: &dyn Fn(Vec2) -> f32) -> Vec<Plum
         Vec3::new(q.x, g(q), q.y)
     };
     let barrel = |out: &mut Vec<Plume>, q: Vec3, s: f32| fire(out, q + Vec3::Y * 0.9, 0.35, 1.6, 1.0, 10.0, 0.12, 0.6, Vec2::new(1.5, 0.8), s);
-    let napalm = |out: &mut Vec<Plume>, q: Vec3, s: f32| fire(out, q, 2.2, 1.8, 1.15, 20.0, 0.06, 1.1, Vec2::new(3.0, 1.5), s);
+    let napalm = |out: &mut Vec<Plume>, q: Vec3, s: f32| {
+        fire(out, q, 2.2, 1.8, 1.15, 20.0, 0.06, 1.1, Vec2::new(3.0, 1.5), s);
+        pool(out, q, 2.6, 1.0, s + 3.0);
+    };
     let vehicle = |out: &mut Vec<Plume>, q: Vec3, s: f32| fire(out, q + Vec3::Y * 1.2, 1.3, 2.8, 0.95, 26.0, 0.05, 1.3, Vec2::new(5.0, 2.0), s);
     let barn = |out: &mut Vec<Plume>, q: Vec3, s: f32| fire(out, q, 2.4, 3.5, 0.85, 22.0, 0.85, 0.8, Vec2::new(4.0, 2.0), s);
     match case {
         "fusto" => barrel(&mut out, p(4.0, 0.0), 1.0),
         "napalm" => napalm(&mut out, p(4.0, 2.0), 2.0),
-        "getto" => jet(&mut out, p(-7.0, -3.0) + Vec3::Y * 1.4, p(6.0, 3.0), t, 3.0),
+        "getto" => jet(&mut out, p(-7.0, -3.0) + Vec3::Y * 1.4, p(6.0, 3.0), t, 3.0, JET_BILLOWS),
         "mezzo" => vehicle(&mut out, p(4.0, -2.0), 4.0),
+        "gas" => gas_cloud(&mut out, p(4.0, 0.0), 8.0, 6.0, 20.0, true, Vec2::new(2.0, 1.0), GAS_BILLOWS, 6.0),
+        "fumo" => gas_cloud(&mut out, p(4.0, 0.0), 8.0, 6.0, 20.0, false, Vec2::new(2.0, 1.0), GAS_BILLOWS, 7.0),
         "fienile" => barn(&mut out, p(5.0, 3.0), 5.0),
         "nessuno" => {}
         "esplosioni" => {
@@ -302,7 +370,7 @@ fn lab_plumes(case: &str, at: Vec3, t: f32, g: &dyn Fn(Vec2) -> f32) -> Vec<Plum
                 blast(&mut out, p(-3.0 + k as f32 * 5.0, -4.0 + k as f32 * 2.0), age, 30.0 + k as f32, 1.0, crate::systems::fx::blast_life(2.2), Vec2::ZERO);
             }
             let mut j = Vec::new();
-            jet(&mut j, p(-6.0, 2.0) + Vec3::Y * 1.4, p(4.0, 7.0), t, 40.0);
+            jet(&mut j, p(-6.0, 2.0) + Vec3::Y * 1.4, p(4.0, 7.0), t, 40.0, JET_BILLOWS);
             let room = MAX_PLUMES.saturating_sub(out.len());
             out.extend(j.into_iter().take(room));
         }
@@ -339,8 +407,13 @@ fn gather(
     rigs: Query<&RtsCamera>,
     mut plumes: ResMut<Plumes>,
     mut linger: Local<Lingering>,
+    quality: Option<Res<super::quality::Quality>>,
+    heavy: Option<Res<crate::systems::heavy::Heavy>>,
 ) {
     let look = rigs.single().map_or(Vec2::ZERO, |r| r.focus);
+    // the «bassa» quality and under (the director's UHD 770): fewer billows
+    let light = quality.as_deref().and_then(|q| q.applied).is_some_and(|l| l <= 1);
+    let billows = if light { JET_BILLOWS - 2 } else { JET_BILLOWS };
     let wind = Vec2::from(cfg.fx.wind) * WIND_DRIFT_S;
     let dt = time.delta_secs();
     let mut sources: Vec<Source> = Vec::new();
@@ -361,8 +434,8 @@ fn gather(
     // the fires on the map, gathered
     if let Some(f) = fires.as_deref() {
         let cs = cfg.fx.fire_cluster_m.max(0.5);
-        // (cell, sum of places by weight, weight, how many, how many on a voxel)
-        let mut groups: Vec<((i32, i32), Vec3, f32, f32, f32)> = Vec::new();
+        // (cell, sum of places by weight, weight, how many, how many on a voxel, napalm's sum)
+        let mut groups: Vec<((i32, i32), Vec3, f32, f32, f32, f32)> = Vec::new();
         for (fire, (at, life)) in f.list.iter().zip(Fx::fire_lives(&f.list, f.t)) {
             if life <= 0.05 {
                 continue;
@@ -377,16 +450,20 @@ fn gather(
                     g.2 += life;
                     g.3 += 1.0;
                     g.4 += wood;
+                    g.5 += fire.fuel;
                 }
-                None => groups.push((key, at * life, life, 1.0, wood)),
+                None => groups.push((key, at * life, life, 1.0, wood, fire.fuel)),
             }
         }
-        for (key, sum, w, n, wood) in groups {
+        for (key, sum, w, n, wood, fuel) in groups {
             let at = sum / w;
             let s = w.sqrt();
             let mut out = Vec::new();
             let albedo = FIRE_SMOKE_DARK + (FIRE_SMOKE_GREY - FIRE_SMOKE_DARK) * (wood / n);
             fire(&mut out, at - Vec3::Y * 0.2, (0.45 + 0.4 * s).min(2.6), (1.2 + 0.7 * s).min(4.0), (w / n).min(1.3), (8.0 + 5.0 * s).min(26.0), albedo, 0.7 + 0.15 * s.min(3.0), wind, seed_at(at));
+            if fuel > 0.0 {
+                pool(&mut out, at, (0.9 + 0.55 * s).min(3.2), (0.7 + 0.15 * fuel / n).min(1.2), seed_at(at) + 3.0);
+            }
             keep((0, key.0, key.1), &out);
             add(at, out);
         }
@@ -427,10 +504,20 @@ fn gather(
             blast(&mut out, b.at, fx.t - b.t, seed_at(b.at), blast_k(b.r), blast_life(b.r), Vec2::from(cfg.fx.wind));
             add(b.at, out);
         }
+        // the gas cannon's clouds, of gas and of smoke
+        if let Some(h) = heavy.as_deref() {
+            let n = if light { GAS_BILLOWS / 2 } else { GAS_BILLOWS };
+            for c in &h.gas {
+                let at = Vec3::new(c.at.x, c.y, c.at.y);
+                let mut out = Vec::new();
+                gas_cloud(&mut out, at, c.r, h.t - c.born, c.until - c.born, c.gas, wind, n, seed_at(at));
+                add(at, out);
+            }
+        }
         // the flamethrowers' streams
         for j in &fx.jets {
             let mut out = Vec::new();
-            jet(&mut out, j.from, j.to, time.elapsed_secs(), seed_at(j.from));
+            jet(&mut out, j.from, j.to, time.elapsed_secs(), seed_at(j.from), billows);
             add(j.from, out);
         }
     }
@@ -711,7 +798,7 @@ mod tests {
 
     #[test]
     fn every_case_fits_the_shader() {
-        for case in ["fusto", "napalm", "getto", "mezzo", "fienile", "esplosioni", "peggiore"] {
+        for case in ["fusto", "napalm", "getto", "mezzo", "gas", "fumo", "fienile", "esplosioni", "peggiore"] {
             for t in [0.0, 1.3, 2.9] {
                 let v = lab_plumes(case, Vec3::ZERO, t, &|_| 0.0);
                 assert!(!v.is_empty() && v.len() <= MAX_PLUMES, "{case}: {}", v.len());

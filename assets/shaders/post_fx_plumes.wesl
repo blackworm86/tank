@@ -42,6 +42,11 @@ const MAX_PLUMES: u32 = 64u;
 const FIRE_GLOW: f32 = 4.5;        // the flames' light a metre at heat 1
 const SMOKE_BLACK: vec3<f32> = vec3<f32>(0.03, 0.028, 0.026);
 const SMOKE_WHITE: vec3<f32> = vec3<f32>(0.8, 0.8, 0.78);
+// The gas cannon's gas (the Studio's sheet m52): a plume whose albedo is GAS_ALBEDO_FROM or more is gas, its whiteness
+// the rest, its smoke tinted this sickly yellow-green and glowing faintly of its own (plumes.rs GAS_ALBEDO).
+const GAS_ALBEDO_FROM: f32 = 2.0;
+const GAS_TINT: vec3<f32> = vec3<f32>(0.78, 1.0, 0.32);
+const GAS_GLOW: vec3<f32> = vec3<f32>(0.09, 0.16, 0.02);
 const FIRE_UNDER: vec3<f32> = vec3<f32>(1.0, 0.42, 0.1);
 const HASH_PY: u32 = 2246822519u;
 
@@ -274,6 +279,7 @@ fn plumes_march(ro_m: vec3<f32>, rd: vec3<f32>, t_end: f32, frag_xy: vec2<f32>) 
         var lit = 0.0;
         var white = 0.0;
         var under = 0.0;
+        var gas = 0.0;
         for (var j = 0u; j < m; j++) {
             if (tt < span[j].x || tt > span[j].y) {
                 continue;
@@ -287,15 +293,18 @@ fn plumes_march(ro_m: vec3<f32>, rd: vec3<f32>, t_end: f32, frag_xy: vec2<f32>) 
             dens += v.x;
             temp = max(temp, v.y);
             lit += v.x * exp(-PLUME_EXT * pv.plumes[i * 3u + 2u].z * 0.45 * v.z);
-            white += v.x * row.w;
+            // gas: the tint's share, and its own whiteness (step() and not a branch)
+            let is_gas = step(GAS_ALBEDO_FROM, row.w);
+            white += v.x * (row.w - GAS_ALBEDO_FROM * is_gas);
+            gas += v.x * is_gas;
             under += v.x * min(row.z, 1.0) * (1.0 - v.w);
         }
         if (dens > 1.0e-4 || temp > 1.0e-3) {
             let w = 1.0 / max(dens, 1.0e-4);
-            let smoke = mix(SMOKE_BLACK, SMOKE_WHITE, white * w);
+            let smoke = mix(SMOKE_BLACK, SMOKE_WHITE, white * w) * mix(vec3<f32>(1.0), GAS_TINT, gas * w);
             let l = pv.sun_light.rgb * max(pv.sun.y, 0.0) * 1.6 * (lit * w) + pv.hemi_sky.rgb * mix(0.3, 0.9, white * w) + FIRE_UNDER * min(under * w, 1.0) * 0.9;
             let st = exp(-dens * PLUME_EXT * ds);
-            light += tr * (smoke * l * (1.0 - st) + blackbody(temp) * temp * FIRE_GLOW * ds);
+            light += tr * (smoke * l * (1.0 - st) + GAS_GLOW * (gas * w) * (1.0 - st) + blackbody(temp) * temp * FIRE_GLOW * ds);
             tr *= st * exp(-temp * 0.25 * ds);
             if (tr < 0.02) {
                 break;

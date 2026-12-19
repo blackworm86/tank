@@ -170,7 +170,25 @@ pub enum Trail {
     Grenade,
     /// A howitzer's or a mortar's shell.
     Howitzer,
+    /// The gas cannon's gas round (sheet m50): a thin glowing green wisp and green sparks.
+    Gas,
 }
+
+/// The gun's muzzle (sheets m32-m44): its forward tongues' spacing, times the muzzle's size, metres, and colour; the
+/// smoke ring's puffs and radius, times the muzzle's size.
+const MUZZLE_TONGUE_M: f32 = 0.45;
+/// See [`MUZZLE_TONGUE_M`].
+const COL_MUZZLE: u32 = 0xff_d070;
+/// See [`MUZZLE_TONGUE_M`].
+const MUZZLE_RING_PUFFS: usize = 8;
+/// See [`MUZZLE_TONGUE_M`].
+const MUZZLE_RING_R: f32 = 0.35;
+/// A big high-explosive burst's black column, puffs; then its crater's smoke, puffs one every so many seconds.
+const HE_BLACK_PUFFS: usize = 4;
+/// See [`HE_BLACK_PUFFS`].
+const HE_CRATER_PUFFS: usize = 5;
+/// See [`HE_BLACK_PUFFS`].
+const HE_CRATER_EVERY_S: f32 = 0.9;
 
 /// ROUND_COL of js/systems/combat.js: each type's burst.
 const COL_HE: u32 = 0xffa040;
@@ -390,6 +408,24 @@ impl Fx {
         self.smoke(cfg, at, 0.0, 0.9, s * 0.7, 1.2, 0xb8ab9c, 0.0);
     }
 
+    /// The gun's shot along `dir` (flat, unit) at `at`, a muzzle of size `s` (sheets m32-m44, on top of
+    /// [`Self::muzzle`]): the flash thrown forward in two smaller tongues, and a ring of smoke round the muzzle,
+    /// across the barrel, that spreads as it fades.
+    pub fn muzzle_ring(&mut self, cfg: &FxCfg, at: Vec3, dir: Vec2, s: f32) {
+        let fwd = Vec3::new(dir.x, 0.0, dir.y);
+        for k in 1..=2 {
+            let p = at + fwd * s * MUZZLE_TONGUE_M * k as f32;
+            self.push(cfg, Puff { kind: Kind::Flash, at: p, t: 0.0, life: 0.07, s: s * (0.5 - 0.15 * k as f32), rise: 0.0, col: COL_MUZZLE, heat: 0.0, v: Vec2::ZERO });
+        }
+        let side = Vec3::new(dir.y, 0.0, -dir.x);
+        for i in 0..MUZZLE_RING_PUFFS {
+            let a = i as f32 / MUZZLE_RING_PUFFS as f32 * std::f32::consts::TAU;
+            let off = (side * a.cos() + Vec3::Y * a.sin()) * s * MUZZLE_RING_R;
+            let (life, size) = (0.8 + self.roll() * 0.4, s * 0.32);
+            self.push(cfg, Puff { kind: Kind::Smoke, at: at + fwd * s * 0.4 + off, t: 0.0, life, s: size, rise: 0.4, col: 0xc8_bfb2, heat: 0.0, v: Vec2::new(off.x, off.z) * 2.0 });
+        }
+    }
+
     /// A shell bursts at `at` with a blast of `r` metres (js/systems/combat.js blastFx): its fireball and its smoke
     /// are a mark the plumes draw (presentation/plumes.rs); here only its spray of sparks.
     pub fn blast(&mut self, cfg: &FxCfg, at: Vec3, r: f32) {
@@ -464,6 +500,16 @@ impl Fx {
                 self.smoke(cfg, at + Vec3::new(a.cos() * d, 0.2, a.sin() * d), t, life, 0.45 + r * 0.2, rise, ground, 0.0);
             }
             self.flash(cfg, at + Vec3::Y * 0.4, 0.1, r * 1.1, COL_HE);
+            // sheets m32-m44: a black column out of the burst, then the crater smokes a while
+            for i in 0..HE_BLACK_PUFFS {
+                let p = at + Vec3::new(self.half() * r * 0.5, 0.4 + i as f32 * 0.5, self.half() * r * 0.5);
+                let life = 2.0 + self.roll() * 0.8;
+                self.smoke(cfg, p, -(i as f32) * 0.06, life, 0.5 + r * 0.3, 3.0 + r * 1.5, 0x2a_2622, 0.0);
+            }
+            for i in 0..HE_CRATER_PUFFS {
+                let p = at + Vec3::new(self.half() * r * 0.6, 0.1, self.half() * r * 0.6);
+                self.smoke(cfg, p, -(1.0 + i as f32 * HE_CRATER_EVERY_S), 2.2, 0.3 + r * 0.15, 1.6, 0x6a_645c, 0.0);
+            }
         }
     }
 
@@ -557,6 +603,12 @@ impl Fx {
             Trail::Canister => puff(self, 0.6, 0.32, 1.2, 0.5, 0xe8e6e0),
             Trail::Grenade => puff(self, 0.3, 0.16, 0.6, 0.2, 0x8a8478),
             Trail::Howitzer => puff(self, 0.12, 0.22, 0.5, 0.2, 0x9a948a),
+            Trail::Gas => {
+                puff(self, 0.6, 0.2, 0.8, 0.25, 0x9a_d050);
+                if self.roll() < 0.35 {
+                    self.push(cfg, Puff { kind: Kind::Ember, at, t: 0.0, life: 0.3, s: 0.07, rise: 0.2, col: 0xa8_ff4a, heat: 0.0, v: Vec2::ZERO });
+                }
+            }
             Trail::Shell => {}
         }
         if frag && trail != Trail::Grenade {

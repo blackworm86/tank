@@ -116,7 +116,27 @@ const MAN_HIT_R: f32 = 0.35;
 /// js `fireRail`: the rod's colours and look (iteration 110): electric blue, fading over a second.
 const RAIL_COL: [f32; 3] = [0.55, 0.85, 1.0];
 /// See [`RAIL_COL`]: the glow, the halo and the core, the rod's width factor, its life.
-const RAIL_ROD: Rod = Rod { w: 1.0, gc: 0x2a8cff, hc: 0x4fb8ff, cc: 0xeef8ff, rw: 0.8 };
+const RAIL_ROD: Rod = Rod { w: 1.0, gc: 0x2a8cff, hc: 0x4fb8ff, cc: 0xf4fbff, rw: 1.35 };
+/// The railgun's charge on its rails (sheet m46): arcs jumping between the two rails, from the turret's middle out to
+/// the muzzle, this far either side of the barrel's line, metres; up to this many a step at a full charge, living
+/// this long, seconds; a blue glow at the muzzle this big at a full charge.
+const RAIL_CHARGE_GAP_M: f32 = 0.16;
+/// See [`RAIL_CHARGE_GAP_M`].
+const RAIL_CHARGE_ARCS: f32 = 5.0;
+/// See [`RAIL_CHARGE_GAP_M`].
+const RAIL_CHARGE_LIFE: f32 = 0.12;
+/// See [`RAIL_CHARGE_GAP_M`].
+const RAIL_CHARGE_GLOW: f32 = 0.9;
+/// The small arcs' rod (the charge's on the rails, the stun's on a vehicle): thin, with a blue glow, to be seen at the
+/// game's distance where a line of one pixel is lost.
+const SPARK_ROD: Rod = Rod { w: 0.7, gc: 0x2a8cff, hc: 0x4fb8ff, cc: 0xeef8ff, rw: 0.4 };
+/// The holes it bores glow blue a while (life, size, colour), and white smoke hangs along its line, a puff every
+/// this many metres (life, size, rise, colour).
+const RAIL_HOLE: (f32, f32, u32) = (1.4, 1.1, 0x5a_c0ff);
+/// See [`RAIL_HOLE`].
+const RAIL_SMOKE_EVERY_M: f32 = 2.5;
+/// See [`RAIL_HOLE`].
+const RAIL_SMOKE: (f32, f32, f32, u32) = (1.8, 0.45, 0.8, 0xe6_ecf0);
 /// See [`RAIL_COL`].
 const RAIL_LIFE: f32 = 1.0;
 /// js `fireRail`: the crackling arcs along the rod: at most 14 stretches, one every 4 m, three jagged pieces each,
@@ -139,10 +159,27 @@ const BOLT_JAG_M: f32 = 0.6;
 const BOLT_LIFE: f32 = 0.35;
 /// See [`BOLT_COL`].
 const BOLT_FLASH: (f32, f32) = (0.2, 1.1);
-/// The gas cannon's clouds: smoke grey as the systems' curtain, gas a sickly yellow-green.
+/// The arc's look (sheet m52): forks off each bolt, this many at most, this long, metres; the flash at the muzzle
+/// (life, size); a man it strikes glows (life, size, colour); a vehicle it stuns crackles with small arcs over its
+/// body while stunned, this many a step at most.
+const BOLT_FORKS: usize = 3;
+/// See [`BOLT_FORKS`].
+const BOLT_FORK_M: f32 = 1.6;
+/// See [`BOLT_FORKS`].
+const BOLT_MUZZLE: (f32, f32) = (0.12, 1.3);
+/// See [`BOLT_FORKS`].
+const BOLT_MAN_GLOW: (f32, f32, u32) = (0.45, 1.0, 0xbf_e4ff);
+/// See [`BOLT_FORKS`].
+const STUN_ARCS: f32 = 1.6;
+/// The gas cannon's bursts: smoke grey as the systems' curtain, gas the sheet's glowing green; the flash's life and
+/// size, and its sparks.
 const SMOKE_COL: u32 = 0xcf_c8bd;
 /// See [`SMOKE_COL`].
-const GAS_COL: u32 = 0xb5_c25e;
+const GAS_COL: u32 = 0xa8_ff4a;
+/// See [`SMOKE_COL`].
+const GAS_FLASH: (f32, f32) = (0.25, 2.4);
+/// See [`SMOKE_COL`].
+const GAS_SPARKS: usize = 10;
 /// js `fireRail`: the flashes at the muzzle and at the end (life, size, colour).
 const RAIL_FLASH: [(f32, f32); 2] = [(0.18, 1.6), (0.22, 1.2)];
 /// See [`RAIL_FLASH`].
@@ -163,7 +200,19 @@ const LASER_COL: [f32; 3] = [1.0, 0.12, 0.04];
 /// See [`LASER_LIFE`].
 const LASER_DIM_COL: [f32; 3] = [0.6, 0.12, 0.06];
 /// See [`LASER_LIFE`].
-const LASER_ROD: Rod = Rod { w: 1.0, gc: 0xff1a08, hc: 0xff3018, cc: 0xffd0b0, rw: 1.0 };
+const LASER_ROD: Rod = Rod { w: 1.0, gc: 0xff1a08, hc: 0xff3018, cc: 0xfff4ec, rw: 1.0 };
+/// The laser's radiator (sheet m45, node `FX.heat`; until the model brings the node, this far behind the turret's
+/// middle and this high over the muzzle, metres): it glows from this heat up, 0-1, and smokes when locked.
+const LASER_HEAT_BACK_M: f32 = 1.1;
+/// See [`LASER_HEAT_BACK_M`].
+const LASER_HEAT_UP_M: f32 = 0.25;
+/// See [`LASER_HEAT_BACK_M`].
+const LASER_GLOW_FROM: f32 = 0.45;
+/// The radiator's glow: its flash's life, size at full heat and colour; its smoke's chance a step while locked
+/// (and a tenth of it while only hot), life, size, rise and colour.
+const LASER_GLOW: (f32, f32, u32) = (0.08, 0.7, 0xff_4a1a);
+/// See [`LASER_GLOW`].
+const LASER_VENT: (f32, f32, f32, f32, u32) = (0.55, 1.4, 0.45, 2.2, 0x5a_5450);
 /// js `laserBeam`: a cut is a blast of 0.6 m, fire, 40 damage, 0.35 m into the cell.
 const LASER_CUT_R: f32 = 0.6;
 /// See [`LASER_CUT_R`].
@@ -204,6 +253,28 @@ const SEEK_GRACE_M: f32 = 1.5;
 const WIRE_COL: [f32; 3] = [0.85, 0.85, 0.78];
 /// See `WIRE_COL`.
 const WIRE_LIFE: f32 = 0.05;
+/// The wire-guided missile's wire (sheet m48): a point laid every this many metres of its flight; each point sinks to
+/// the ground over this many seconds, the wire waving this far sideways, metres; once the missile is gone the wire
+/// stays on the ground this many seconds, fading.
+const WIRE_STEP_M: f32 = 1.2;
+/// See [`WIRE_STEP_M`].
+const WIRE_SAG_S: f32 = 1.6;
+/// See [`WIRE_STEP_M`].
+const WIRE_WAVE_M: f32 = 0.14;
+/// See [`WIRE_STEP_M`].
+const WIRE_STAY_S: f32 = 6.0;
+/// A guided missile's motor (sheets m48-m49): its glow each step (life, size, colour), behind its nose this far,
+/// metres.
+const MOTOR_GLOW: (f32, f32, u32) = (0.05, 0.45, 0xff_c060);
+/// See [`MOTOR_GLOW`].
+const MOTOR_BACK_M: f32 = 0.8;
+/// The launch's white back puff (node `FX.exhaust`; until the model brings it, this far behind the muzzle along the
+/// barrel, metres): this many puffs, their life, size, rise and colour.
+const EXHAUST_BACK_M: f32 = 2.2;
+/// See [`EXHAUST_BACK_M`].
+const EXHAUST_PUFFS: usize = 4;
+/// See [`EXHAUST_BACK_M`].
+const EXHAUST: (f32, f32, f32, u32) = (1.6, 1.0, 1.2, 0xf0_eee8);
 
 /// The heavy weapons' numbers (`rules/tank_weapons.toml`).
 #[derive(Resource, Clone, Debug, Default, PartialEq)]
@@ -697,6 +768,12 @@ pub struct GasCloud {
     pub r: f32,
     /// See the type.
     pub until: f32,
+    /// When it opened (the heavy weapons' clock) and the ground's height there, for its look (plumes.rs).
+    pub born: f32,
+    /// See `born`.
+    pub y: f32,
+    /// Gas, that hurts and pins down; else smoke, only seen (its sight-blocking cloud is the systems' one).
+    pub gas: bool,
 }
 
 /// A powered missile's horizontal velocity turned toward `goal` (x, z) at `turn` a second, its speed kept (the
@@ -885,6 +962,13 @@ pub struct Heavy {
     pub missiles: Option<u32>,
     /// See `missiles`.
     pub wire_on: bool,
+    /// The wire-guided missile's wire: its points as laid (where, the ground's height under it, when, by `t`), and
+    /// seconds since its missile was gone.
+    pub wire_pts: Vec<(Vec3, f32, f32)>,
+    /// See `wire_pts`.
+    pub wire_cut: f32,
+    /// The vehicles the arc stunned, by id, and until when (by `t`): arcs run over them till then.
+    pub stunned: Vec<(u32, f32)>,
     /// See `missiles`: each missile weapon's own count this stage, by its id.
     pub missile_racks: Vec<(String, u32)>,
     /// See `missiles`.
@@ -1273,6 +1357,16 @@ pub fn fire_heavy(
         h.missile_racks.clear();
     }
     let (Some(hc), Some(cat), Some(lo)) = (hcfg, cat, lo) else { return };
+    // the gas clouds on the ground, whatever is mounted now: who stands in the gas is pinned down and hurt (step H)
+    let now = h.t;
+    h.gas.retain(|c| now < c.until);
+    if h.gas.iter().any(|c| c.gas)
+        && let (Some(b), Some(i)) = (battle.as_deref_mut(), inf.as_deref_mut())
+    {
+        for c in h.gas.iter().filter(|c| c.gas) {
+            b.gassed(&cfg.ai, i, c.at, c.r, hc.gas_sup * dt, hc.gas_dps * dt);
+        }
+    }
     let Some(kind) = h.kind else { return };
     let Ok((tank, mut gun, sight)) = q.single_mut() else { return };
     if mission.as_ref().is_some_and(|m| m.outcome != Outcome::Playing) {
@@ -1361,6 +1455,8 @@ pub fn fire_heavy(
                 if fx.puffs.len() < cfg.fx.max {
                     fx.puffs.push(smoke);
                 }
+                let back = Vec3::new(tank.turret_yaw.sin(), 0.0, tank.turret_yaw.cos());
+                exhaust_look(&mut h, &cfg, &mut fx, m, back);
                 fx.muzzle(&cfg.fx, m, SALVO_MUZZLE);
                 hear(SfxKind::Rpg, tank.pos);
                 gun.recoil = 0.3;
@@ -1495,9 +1591,14 @@ pub fn fire_heavy(
             r.1 = left - 1;
         }
         h.wire_on = !seeker;
+        if !seeker {
+            h.wire_pts.clear();
+        }
         gun.reload = cfg.gun.reload_s;
         gun.recoil = 0.3;
         fx.muzzle(&cfg.fx, m, SALVO_MUZZLE);
+        let back = Vec3::new(tank.turret_yaw.sin(), 0.0, tank.turret_yaw.cos());
+        exhaust_look(&mut h, &cfg, &mut fx, m, back);
         hear(SfxKind::Rpg, tank.pos);
         if let Some(b) = battle.as_deref_mut() {
             b.hear(NoiseKind::Gun, tank.pos);
@@ -1507,17 +1608,7 @@ pub fn fire_heavy(
         }
         return;
     }
-    // the gas clouds on the ground: who stands in them is pinned down and hurt (step H)
     h.colpi = gun.ammo.iter().sum();
-    let now = h.t;
-    h.gas.retain(|c| now < c.until);
-    if !h.gas.is_empty()
-        && let (Some(b), Some(i)) = (battle.as_deref_mut(), inf.as_deref_mut())
-    {
-        for c in &h.gas {
-            b.gassed(&cfg.ai, i, c.at, c.r, hc.gas_sup * dt, hc.gas_dps * dt);
-        }
-    }
     if kind == "mortar" || kind == "mines" || kind == "gas" {
         // step F: the mortar's very high arc on a point seen, on the move too; the mine layer's canister anywhere in
         // range, laying its field where it lands
@@ -1665,6 +1756,8 @@ pub fn fire_heavy(
         {
             b.say("Equipaggio", "Laser surriscaldato: aspetta che si raffreddi.");
         }
+        let heat_at = Vec3::new(tank.pos.x - tank.turret_yaw.sin() * LASER_HEAT_BACK_M, tank.vy + cfg.gun.muzzle_y_m + LASER_HEAT_UP_M, tank.pos.y - tank.turret_yaw.cos() * LASER_HEAT_BACK_M);
+        radiator_look(&mut h, &cfg, &mut fx, heat_at);
         let Some(aim) = sight.aim.filter(|_| st.fire) else { return };
         let off = cfg.gun.muzzle_ahead_m + barrel;
         let m0 = Vec3::new(tank.pos.x + tank.turret_yaw.sin() * off, tank.vy + cfg.gun.muzzle_y_m, tank.pos.y + tank.turret_yaw.cos() * off);
@@ -1762,15 +1855,20 @@ pub fn fire_heavy(
         let off = cfg.gun.muzzle_ahead_m + barrel;
         let m = Vec3::new(tank.pos.x + tank.turret_yaw.sin() * off, tank.vy + cfg.gun.muzzle_y_m, tank.pos.y + tank.turret_yaw.cos() * off);
         let mut from = m;
+        fx.flash(&cfg.fx, m, BOLT_MUZZLE.0, BOLT_MUZZLE.1, RAIL_FLASH_COL);
         for &i in &chain {
             let at = pts[i];
             bolt_look(&mut h, &cfg, &mut fx, from, at);
             if i < men.len() {
+                fx.flash(&cfg.fx, at, BOLT_MAN_GLOW.0, BOLT_MAN_GLOW.1, BOLT_MAN_GLOW.2);
                 if let (Some(b), Some(inf)) = (battle.as_deref_mut(), inf.as_deref_mut()) {
                     b.blast(&cfg.ai, inf, at, MAN_HIT_R, cfg.gun.damage, tank.pos);
                 }
             } else if let Some(hl) = hulls.as_deref_mut() {
                 let own = OwnHit { damage: 0.0, pen: 0.0, dtype: DType::He, stun_s: hc.arc_stun_s };
+                let (id, until) = (marks[i - men.len()].id, h.t + hc.arc_stun_s);
+                h.stunned.retain(|s| s.0 != id);
+                h.stunned.push((id, until));
                 hl.bursts.push(Burst { at, on: Some(marks[i - men.len()].id), vel: (at - from).normalize_or(Vec3::Z), range: (at - from).length(), pierce: false, dmg: None, blast: None, horde: false, shot: None, shock: None, own: Some(own) });
             }
             from = at;
@@ -1788,7 +1886,13 @@ pub fn fire_heavy(
     }
     let held = h.held;
     match h.rail_step(held, gun.reload <= 0.0, hc.rail_charge_s(lvl, still), hc.rail_hold, hc.rail_min, sight.aim.is_some(), dt) {
-        RailStep::Wait => {}
+        RailStep::Wait => {
+            if held && h.charge > 0.0 {
+                let off = cfg.gun.muzzle_ahead_m + barrel;
+                let (fwd, y) = (Vec3::new(tank.turret_yaw.sin(), 0.0, tank.turret_yaw.cos()), tank.vy + cfg.gun.muzzle_y_m);
+                charge_look(&mut h, &cfg, &mut fx, Vec3::new(tank.pos.x, y, tank.pos.y), fwd, off);
+            }
+        }
         RailStep::Overheat => {
             gun.reload = cfg.gun.reload_s * 0.5;
             if let Some(b) = battle.as_deref_mut() {
@@ -1849,7 +1953,7 @@ pub fn fire_heavy(
                 b.hear(NoiseKind::Gun, tank.pos);
             }
             let end = m + d * tr.end;
-            rail_look(&mut h, &cfg, &mut fx, m, end);
+            rail_look(&mut h, &cfg, &mut fx, m, end, &tr.bores);
             gun.reload = cfg.gun.reload_s;
             gun.recoil = 1.0;
             gun.spread += cfg.gun.spread_fire * cfg.gun.spread_k;
@@ -1876,6 +1980,7 @@ pub fn fly_heavy(
     let vm = map.voxel_m;
     let mut burst_any = false;
     let mut wire_alive = false;
+    let mut wire_head = None;
     for (e, mut r) in &mut q {
         r.life -= dt;
         // a powered missile (step G): the wire's steers to the mouse, the seeker's to its body (below); both cruise
@@ -1892,7 +1997,17 @@ pub fn fly_heavy(
                 let (pos, vel, turn) = (r.pos, r.vel, r.turn);
                 r.vel = steer(vel, pos, goal.xz(), turn, dt);
                 if let Ok(t) = tanks.single() {
-                    heavy.beams.push(Beam { a: Vec3::new(t.pos.x, t.vy + 2.0, t.pos.y), b: r.pos, col: WIRE_COL, t: 0.0, life: WIRE_LIFE, rod: None });
+                    let spool = Vec3::new(t.pos.x, t.vy + 2.0, t.pos.y);
+                    let now = heavy.t;
+                    if heavy.wire_pts.is_empty() {
+                        heavy.wire_pts.push((spool, map.height_at(spool.x, spool.z), now));
+                    }
+                    // the wire runs out of the tank: its first point where the launcher is now
+                    heavy.wire_pts[0].0 = spool;
+                    if heavy.wire_pts.last().is_some_and(|w| w.0.distance(r.pos) > WIRE_STEP_M) {
+                        heavy.wire_pts.push((r.pos, map.height_at(r.pos.x, r.pos.z), now));
+                    }
+                    wire_head = Some(r.pos);
                 }
             }
             let speed = r.vel.length().max(1.0);
@@ -1945,7 +2060,18 @@ pub fn fly_heavy(
         // its trail (js projTrail): a pale one off a salvo's rocket, a thin one off a howitzer's shell, a puff every
         // metre or so of the way it flew this frame
         if r.pos != from {
-            let kind = if r.column { super::fx::Trail::Howitzer } else { super::fx::Trail::Salvo };
+            let guided = r.g == 0.0;
+            let kind = match (r.cloud, r.column) {
+                (Some(true), _) => super::fx::Trail::Gas,
+                (_, true) => super::fx::Trail::Howitzer,
+                _ if guided => super::fx::Trail::Rocket,
+                _ => super::fx::Trail::Salvo,
+            };
+            // a missile's or a rocket's motor glows behind it
+            if r.cloud.is_none() && !r.column && r.lay.is_none() {
+                let tail = r.pos - r.vel.normalize_or_zero() * MOTOR_BACK_M;
+                fx.flash(&cfg.fx, tail, MOTOR_GLOW.0, MOTOR_GLOW.1, MOTOR_GLOW.2);
+            }
             let n = (from.distance(r.pos) / TRAIL_STEP_M).ceil().clamp(1.0, 8.0) as usize;
             for k in 1..=n {
                 fx.trail(&cfg.fx, from.lerp(r.pos, k as f32 / n as f32), kind, false, false);
@@ -1962,14 +2088,13 @@ pub fn fly_heavy(
         if let Some(is_gas) = r.cloud {
             if let Some(c) = hcfg.as_deref() {
                 let at2 = at.xz();
-                if is_gas {
-                    let until = heavy.t + c.gas_s;
-                    heavy.gas.push(GasCloud { at: at2, r: c.gas_r, until });
-                } else if let Some(a) = actives.as_deref_mut() {
+                let (born, until) = (heavy.t, heavy.t + c.gas_s);
+                heavy.gas.push(GasCloud { at: at2, r: c.gas_r, until, born, y: at.y, gas: is_gas });
+                if !is_gas && let Some(a) = actives.as_deref_mut() {
                     let until = a.t + c.gas_s;
                     a.clouds.push(super::active::Cloud { at: at2, r: c.gas_r, until });
                 }
-                cloud_look(&mut heavy, &mut fx, at, c.gas_r, c.gas_s, is_gas);
+                cloud_burst(&mut heavy, &cfg, &mut fx, at, is_gas);
             }
             if let Some(b) = battle.as_deref_mut() {
                 b.say("Equipaggio", if is_gas { "Nube di gas a terra." } else { "Cortina di fumo a terra." });
@@ -2013,6 +2138,11 @@ pub fn fly_heavy(
         }
     }
     heavy.wire_on = wire_alive;
+    wire_look(&mut heavy, wire_head, dt);
+    if !heavy.stunned.is_empty() {
+        let hl = hulls.as_deref();
+        stun_look(&mut heavy, |id| hl.and_then(|hl| hl.marks.iter().find(|m| m.id == id)).map(|m| (Vec3::new(m.pos.x, m.y, m.pos.y), m.rad, m.top)));
+    }
     if burst_any {
         map.world.commit(cfg.world.skip_boxes_per_commit);
     }
@@ -2083,6 +2213,22 @@ fn laser_look(h: &mut Heavy, hc: &HeavyCfg, cfg: &GameConfig, fx: &mut Fx, (m, b
     }
 }
 
+/// The laser's radiator this step (sheet m45): it glows red as the laser heats past [`LASER_GLOW_FROM`], and smokes
+/// thick while locked, thin while only hot.
+fn radiator_look(h: &mut Heavy, cfg: &GameConfig, fx: &mut Fx, at: Vec3) {
+    use super::fx::{Kind, Puff};
+    let hot = ((h.heat - LASER_GLOW_FROM) / (1.0 - LASER_GLOW_FROM)).clamp(0.0, 1.0);
+    if hot > 0.0 && h.roll() < 0.5 {
+        fx.flash(&cfg.fx, at, LASER_GLOW.0, LASER_GLOW.1 * hot, LASER_GLOW.2);
+    }
+    let (chance, life, s, rise, col) = LASER_VENT;
+    let chance = if h.lock { chance } else { chance * 0.1 * hot };
+    if h.roll() < chance && fx.puffs.len() < cfg.fx.max {
+        let v = Vec2::new(h.roll() - 0.5, h.roll() - 0.5) * 0.6;
+        fx.puffs.push(Puff { kind: Kind::Smoke, at, t: 0.0, life: life * (0.8 + h.roll() * 0.4), s, rise, col, heat: 0.4 * hot, v });
+    }
+}
+
 /// The stream's look this step (js `napalmEmit`): the stream from the nozzle to where it comes down, drawn as a
 /// burning jet by the plumes (presentation/plumes.rs), and now and then a spark off it.
 fn flame_look(h: &mut Heavy, cfg: &GameConfig, fx: &mut Fx, m: Vec3, end: Vec3, yaw: f32) {
@@ -2096,16 +2242,15 @@ fn flame_look(h: &mut Heavy, cfg: &GameConfig, fx: &mut Fx, m: Vec3, end: Vec3, 
     }
 }
 
-/// A gas cannon's cloud where it lands (production/piano-armi.md H): billows of smoke, grey, or yellow-green for gas,
-/// rising slowly over its life, as the systems' smoke curtain.
-fn cloud_look(h: &mut Heavy, fx: &mut Fx, at: Vec3, r: f32, life: f32, gas: bool) {
-    let k = (22.0 * (r / 4.5).powf(1.4)).round() as usize;
+/// A gas cannon's shell bursting (the Studio's sheet m52): a flash, green for gas and pale for smoke, and a spray of
+/// sparks of its colour; the cloud itself is plumes (plumes.rs, from [`Heavy::gas`]).
+fn cloud_burst(h: &mut Heavy, cfg: &GameConfig, fx: &mut Fx, at: Vec3, gas: bool) {
     let col = if gas { GAS_COL } else { SMOKE_COL };
-    for _ in 0..k {
-        let (an, q, hh) = (h.roll() * std::f32::consts::TAU, h.roll().sqrt() * r * 0.9, h.roll() * r * 0.35);
-        let p = Vec3::new(at.x + an.cos() * q, at.y + 0.6 + hh, at.z + an.sin() * q);
-        let t = -h.roll() * life * 0.4;
-        fx.puffs.push(super::fx::Puff { kind: super::fx::Kind::Smoke, at: p, t, life: life * 0.6, s: 1.9 + r * 0.17, rise: 0.4 + r * 0.08, col, heat: 0.0, v: Vec2::ZERO });
+    fx.flash(&cfg.fx, at + Vec3::Y * 0.8, GAS_FLASH.0, GAS_FLASH.1, col);
+    for _ in 0..GAS_SPARKS {
+        let a = h.roll() * std::f32::consts::TAU;
+        let v = Vec2::new(a.cos(), a.sin()) * (3.0 + h.roll() * 5.0);
+        fx.puffs.push(super::fx::Puff { kind: super::fx::Kind::Ember, at: at + Vec3::Y * 0.6, t: 0.0, life: 0.35 + h.roll() * 0.3, s: 0.1, rise: 1.5 + h.roll() * 2.0, col, heat: 0.0, v });
     }
 }
 
@@ -2124,13 +2269,64 @@ fn bolt_look(h: &mut Heavy, cfg: &GameConfig, fx: &mut Fx, a: Vec3, b: Vec3) {
             p = q;
         }
     }
+    // forks: short jagged arms thrown off the bolt's way
+    let way = b - a;
+    let side = way.cross(Vec3::Y).normalize_or(Vec3::X);
+    for _ in 0..BOLT_FORKS {
+        if h.roll() < 0.3 {
+            continue;
+        }
+        let mut p = a + way * (0.2 + 0.7 * h.roll());
+        let out = (side * (h.roll() - 0.5) * 2.0 + way.normalize_or_zero() * 0.6 + Vec3::Y * (h.roll() - 0.4)).normalize_or(Vec3::Y);
+        for k in 1..=3 {
+            let q = p + out * BOLT_FORK_M / 3.0 + Vec3::new(h.roll() - 0.5, h.roll() - 0.5, h.roll() - 0.5) * BOLT_JAG_M * 0.5;
+            h.beams.push(Beam { a: p, b: q, col: ARC_COL, t: 0.0, life: BOLT_LIFE * 0.5 / k as f32 + 0.05, rod: None });
+            p = q;
+        }
+    }
     fx.flash(&cfg.fx, b, BOLT_FLASH.0, BOLT_FLASH.1, RAIL_FLASH_COL);
+}
+
+/// Each step: small arcs crackle over the vehicles the arc stunned (sheet m52), from one point of the body to another
+/// in two jagged pieces, until the stun ends; `body` gives a vehicle's ground point, radius and height by its id.
+fn stun_look(h: &mut Heavy, body: impl Fn(u32) -> Option<(Vec3, f32, f32)>) {
+    let now = h.t;
+    h.stunned.retain(|s| s.1 > now);
+    let ids: Vec<u32> = h.stunned.iter().map(|s| s.0).collect();
+    for id in ids {
+        let Some((c, rad, top)) = body(id) else { continue };
+        let n = (STUN_ARCS * h.roll() + 0.3).floor() as usize;
+        for _ in 0..n {
+            let on = |h: &mut Heavy| {
+                let a = h.roll() * std::f32::consts::TAU;
+                c + Vec3::new(a.cos() * rad * 0.8, top * (0.3 + 0.7 * h.roll()), a.sin() * rad * 0.8)
+            };
+            let (p, q) = (on(h), on(h));
+            let mid = p.lerp(q, 0.5) + Vec3::new(h.roll() - 0.5, h.roll(), h.roll() - 0.5) * 0.5;
+            let life = 0.06 + h.roll() * 0.08;
+            h.beams.push(Beam { a: p, b: mid, col: ARC_COL, t: 0.0, life, rod: Some(SPARK_ROD) });
+            h.beams.push(Beam { a: mid, b: q, col: BOLT_COL, t: 0.0, life, rod: Some(SPARK_ROD) });
+        }
+    }
 }
 
 /// The railgun's look (js `fireRail`, iteration 110): an electric blue rod fading over a second, arcs crackling
 /// along it, a flash at each end.
-fn rail_look(h: &mut Heavy, cfg: &GameConfig, fx: &mut Fx, m: Vec3, b: Vec3) {
+fn rail_look(h: &mut Heavy, cfg: &GameConfig, fx: &mut Fx, m: Vec3, b: Vec3, bores: &[Vec3]) {
+    use super::fx::{Kind, Puff};
     h.beams.push(Beam { a: m, b, col: RAIL_COL, t: 0.0, life: RAIL_LIFE, rod: Some(RAIL_ROD) });
+    for &p in bores {
+        fx.flash(&cfg.fx, p, RAIL_HOLE.0, RAIL_HOLE.1, RAIL_HOLE.2);
+    }
+    let (life, size, rise, col) = RAIL_SMOKE;
+    let n = ((b - m).length() / RAIL_SMOKE_EVERY_M) as usize;
+    for i in 0..n {
+        if fx.puffs.len() >= cfg.fx.max {
+            break;
+        }
+        let at = m.lerp(b, (i as f32 + h.roll()) / n.max(1) as f32);
+        fx.puffs.push(Puff { kind: Kind::Smoke, at, t: -h.roll() * 0.15, life: life * (0.7 + h.roll() * 0.6), s: size, rise, col, heat: 0.0, v: Vec2::ZERO });
+    }
     let n = (((b - m).length() / ARC_EVERY_M).ceil() as usize).min(ARC_MAX);
     for i in 0..n {
         let mut p = m.lerp(b, i as f32 / n as f32);
@@ -2145,6 +2341,69 @@ fn rail_look(h: &mut Heavy, cfg: &GameConfig, fx: &mut Fx, m: Vec3, b: Vec3) {
     }
     fx.flash(&cfg.fx, m, RAIL_FLASH[0].0, RAIL_FLASH[0].1, RAIL_FLASH_COL);
     fx.flash(&cfg.fx, b, RAIL_FLASH[1].0, RAIL_FLASH[1].1, RAIL_FLASH_COL);
+}
+
+/// The railgun charging this step (sheet m46): blue arcs jump between its two rails, more and longer as the charge
+/// grows, and the muzzle glows. `c` is the turret's middle at the muzzle's height, `fwd` the barrel's way, `off` the
+/// muzzle's distance (until the model's `FX.muzzle` node is read).
+fn charge_look(h: &mut Heavy, cfg: &GameConfig, fx: &mut Fx, c: Vec3, fwd: Vec3, off: f32) {
+    let side = Vec3::new(fwd.z, 0.0, -fwd.x) * RAIL_CHARGE_GAP_M;
+    let n = (RAIL_CHARGE_ARCS * h.charge + h.roll()).floor() as usize;
+    for _ in 0..n {
+        // an arc somewhere along the rails' outer two thirds, in two jagged pieces from one rail to the other
+        let at = c + fwd * off * (0.35 + 0.65 * h.roll());
+        let mid = at + fwd * (h.roll() - 0.5) * 0.3 + Vec3::Y * (h.roll() - 0.3) * 0.15;
+        let life = RAIL_CHARGE_LIFE * (0.6 + h.charge);
+        h.beams.push(Beam { a: at - side, b: mid, col: ARC_COL, t: 0.0, life, rod: Some(SPARK_ROD) });
+        let end = at + side + fwd * (h.roll() - 0.5) * 0.2;
+        h.beams.push(Beam { a: mid, b: end, col: ARC_COL, t: 0.0, life, rod: Some(SPARK_ROD) });
+    }
+    if h.roll() < 0.5 {
+        fx.flash(&cfg.fx, c + fwd * off, 0.06, RAIL_CHARGE_GLOW * h.charge, RAIL_FLASH_COL);
+    }
+}
+
+/// A launch's white back puff (node `FX.exhaust`): puffs spread behind the launcher, `back` the barrel's way.
+fn exhaust_look(h: &mut Heavy, cfg: &GameConfig, fx: &mut Fx, m: Vec3, back: Vec3) {
+    use super::fx::{Kind, Puff};
+    let (life, s, rise, col) = EXHAUST;
+    for i in 0..EXHAUST_PUFFS {
+        if fx.puffs.len() >= cfg.fx.max {
+            break;
+        }
+        let side = Vec3::new(back.z, 0.0, -back.x) * (h.roll() - 0.5) * 1.6;
+        let at = m - back * (EXHAUST_BACK_M * (0.5 + i as f32 * 0.4)) + side;
+        fx.puffs.push(Puff { kind: Kind::Smoke, at, t: -(i as f32) * 0.04, life: life * (0.8 + h.roll() * 0.4), s: s * (0.8 + h.roll() * 0.5), rise, col, heat: 0.0, v: Vec2::ZERO });
+    }
+}
+
+/// The wire-guided missile's wire this step (sheet m48): a thin white line through the points it laid, each sinking
+/// to the ground as it ages and waving a little, out to the missile while it flies; once it is gone the wire lies on
+/// the ground and fades over [`WIRE_STAY_S`].
+fn wire_look(h: &mut Heavy, head: Option<Vec3>, dt: f32) {
+    if h.wire_pts.is_empty() {
+        return;
+    }
+    h.wire_cut = if head.is_some() { 0.0 } else { h.wire_cut + dt };
+    if h.wire_cut > WIRE_STAY_S {
+        h.wire_pts.clear();
+        return;
+    }
+    let fade = 1.0 - h.wire_cut / WIRE_STAY_S;
+    let col = WIRE_COL.map(|c| c * fade);
+    let now = h.t;
+    let at = |i: usize, (p, ground, born): (Vec3, f32, f32)| {
+        let f = ((now - born) / WIRE_SAG_S).clamp(0.0, 1.0);
+        let wave = Vec3::new((i as f32 * 1.7 + born * 3.0).sin(), 0.0, (i as f32 * 1.3 + born * 2.0).cos()) * WIRE_WAVE_M;
+        Vec3::new(p.x, p.y + (ground + 0.06 - p.y) * f * f, p.z) + wave * f
+    };
+    let mut pts: Vec<Vec3> = h.wire_pts.iter().enumerate().map(|(i, &w)| if i == 0 { w.0 } else { at(i, w) }).collect();
+    if let Some(p) = head {
+        pts.push(p);
+    }
+    for w in pts.windows(2) {
+        h.beams.push(Beam { a: w[0], b: w[1], col, t: 0.0, life: WIRE_LIFE, rod: None });
+    }
 }
 
 /// The heavy weapons: their numbers, their state, the trigger taken before the gun and the shot after it.
