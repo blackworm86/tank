@@ -297,12 +297,26 @@ WEAPONS_SHEET = {'asset': '8a93894c1aa3205824e38e1d1e640e43', 'label': 'Armi dei
 RIFLEMAN_REF = (". The second attached image is our approved rifleman: the same body, the same style, the same faded "
                 "olive, the same level of detail and the same four views; only the role's headgear, equipment and "
                 "colours change")
+# From the third soldier on (2026-12-19) the approved machine gunner (m61) is attached too.
+MG_SHEET = {'asset': '239a8e99ae8366a761c5af997eb72161', 'label': 'Mitragliere approvato', 'file': 'soldato_mitragliere-c01.png'}
+MG_REF = (". The second and third attached images are our approved rifleman and machine gunner: the same body, the "
+          "same style, the same faded olive, the same level of detail and the same four views; only the role's "
+          "headgear, equipment and colours change")
 SOLDIER_NOTE = {
-    'm-personaggio': "Allega il manichino e la tavola del fuciliere. Se Gemini cambia il corpo, mette un'arma in mano, "
+    'm-personaggio': "Allega il manichino e le tavole approvate. Se Gemini cambia il corpo, mette un'arma in mano, "
                      "disegna tasche o macchie mimetiche, o il tratto del ruolo non si vede bene dall'alto, rigenera.",
     'm-armifanti': "Allega la tavola delle armi approvata. Se Gemini disegna armi vere riconoscibili o armi sottili, rigenera."}
 # The weapons' views cut from the approved sheets (references/concepts/armafanti_noi*/viste), side then top.
 _W = lambda side, top: [('lato', side), ('sopra', top)]
+# The seven roles (the radio operator dropped 2026-12-19): catalogue entry, sheet step, Meshy step.
+SOLDIER_ROLES = [('soldato_mitragliere', 61, 62), ('soldato_anticarro', 63, 64), ('soldato_medico', 65, 66),
+                 ('soldato_geniere', 67, 68), ('soldato_cecchino', 69, 70), ('soldato_esploratore', 71, 72),
+                 ('soldato_recluta', 73, 74)]
+# The soldiers' views cut from their approved sheets (references/concepts/<id>/viste), in Meshy's order.
+SOLDIER_VIEWS = {
+    'soldato_mitragliere': [('fronte', '7baaffc9ab690c2423224f0f41ef07d3'), ('lato', '882f1b46b99d1e1a5d10a0b0cf57c839'),
+                            ('retro', '215f9b824a0e0126f10a3d0f1c69f6ec'), ('tre_quarti', 'c47c14c9f4a63b2a0ade2945226e9f6f')],
+}
 SOLDIER_STEPS = [
     ('Armi dei soldati · Meshy', [
         ('meshy', 'armafanti_noi', 'Carabina (geniere): il modello in Meshy', ['lato', 'sopra'],
@@ -320,11 +334,12 @@ SOLDIER_STEPS = [
          _W('70b8dfefef1c06a525703bd77cc76257', '2fcbd6fd86a36c7e6a763c05524305f0')),
         ('meshy', 'armafanti_noi_b', "Fucile dell'esploratore: il modello in Meshy", ['lato', 'sopra'],
          _W('8067be3c4fcc2cfacc2ab1928ed25010', '97024296c62eb6f424d7f8d7554e9d01'))]),
-    ('Soldati · tavole e Meshy', [x for i in ('soldato_mitragliere', 'soldato_anticarro', 'soldato_medico',
-                                              'soldato_geniere', 'soldato_cecchino', 'soldato_esploratore',
-                                              'soldato_recluta')
-                                  for x in (('sheet', i, [MANNEQUIN, RIFLEMAN_SHEET]),
-                                            ('meshy', i, None, SHEET_VIEWS['m-personaggio'], None))]),
+    # all the soldiers' sheets in a row, then all their Meshy steps (director 2026-12-19: every concept at once); the
+    # step ids stay those first written (sheet m61, m63... Meshy m62, m64...), the order comes from `ord`
+    ('Soldati · tavole in Gemini', [('sheet', i, [MANNEQUIN, RIFLEMAN_SHEET] + ([] if i == 'soldato_mitragliere' else [MG_SHEET]), sid)
+                                    for i, sid, _ in SOLDIER_ROLES]),
+    ('Soldati · modelli in Meshy', [('meshy', i, None, SHEET_VIEWS['m-personaggio'], SOLDIER_VIEWS.get(i), mid)
+                                    for i, _, mid in SOLDIER_ROLES]),
 ]
 
 
@@ -371,8 +386,9 @@ def studio_steps():
         ph += 1
         for j, item in enumerate(items):
             n += 1
+            sid = item[-1] if isinstance(item[-1], int) else n     # an explicit step id, or the running number
             if item[0] == 'meshy':
-                _, i, title, views, ready = item
+                i, title, views, ready = item[1:5]
                 title = title or cat[i]['nome'] + ': il modello in Meshy'
                 stem = title.split(':')[0].split(' (')[0].lower().replace(' ', '_').replace("'", '')
                 d = {'kind': 'meshy', 'title': title, 'card': 'mod:' + i,
@@ -381,13 +397,13 @@ def studio_steps():
                                 for k, (v, x) in enumerate(ready or [])],
                      'msg': meshy_msg(cat[i], views), 'done': False, 'note': '' if ready else MESHY_NOTE}
             else:
-                _, i, att = item
+                i, att = item[1:3]
                 a = cat[i]
+                ref = (MG_REF if MG_SHEET in att else RIFLEMAN_REF) if a['tavola'] == 'm-personaggio' else ''
                 d = {'title': a['nome'] + ': la tavola in Gemini', 'tpl': a['tavola'], 'card': 'mod:' + i, 'ready': True,
-                     'subject': a['soggetto'] + (RIFLEMAN_REF if a['tavola'] == 'm-personaggio' else ''),
-                     'attach': att, 'done': False, 'note': SOLDIER_NOTE[a['tavola']]}
+                     'subject': a['soggetto'] + ref, 'attach': att, 'done': False, 'note': SOLDIER_NOTE[a['tavola']]}
             d.update(ord=n, phase=ph, phaseName=group, phaseEnd=j == len(items) - 1)
-            steps['modpassi/m%02d' % n] = d
+            steps['modpassi/m%02d' % sid] = d
     return steps
 
 
