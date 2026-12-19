@@ -216,8 +216,8 @@ rettangolare, grande quanto la piastra. Lo scafo dichiara nella ricetta, e il co
 
 | Quota | APC | Carro leggero | MBT |
 |---|---|---|---|
-| Asse di alzo sopra il piano dell'anello della torretta | 0,43 m | 0,27 m (+ 2,5 cm di sollevamento, M2-M3) | 0,41 m |
-| Asse di alzo davanti al centro dell'anello | 1,00 m | 1,40 m | 2,30 m (la punta del cuneo) |
+| Asse di alzo sopra il piano dell'anello della torretta | 0,43 m | 0,31 m (dal 2026-12-19, misurato sulle viste della tavola) | 0,41 m |
+| Asse di alzo davanti al centro dell'anello | 1,00 m | 1,03 m (la faccia stretta della torretta a sei lati) | 2,30 m (la punta del cuneo) |
 | Spostamento laterale dell'aggancio | 0 (la tavola dell'APC disegna la torretta al centro: vale la tavola) | 0 (misurato) | 0 |
 | Spazio per la culatta dietro l'asse | almeno 0,6 m | almeno 0,6 m | almeno 0,6 m |
 
