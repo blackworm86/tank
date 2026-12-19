@@ -192,7 +192,8 @@ pub fn read_controls(
     // button is up (js `state.menuBlock`).
     // A press on the interface (the panel, the cards, the radio: hud.rs `Paint::solid`) is the interface's: neither the
     // cannon nor the coax fires till both buttons are up (the director, 2026-12-08).
-    let on_button = on_formation_button(form.as_ref().and_then(|f| f.button), window.cursor_position(), window.width(), window.height()) || paint.over_ui();
+    let (pw, ph) = (window.physical_width() as f32, window.physical_height() as f32);
+    let on_button = on_formation_button(form.as_ref().and_then(|f| f.button), window.physical_cursor_position(), pw, ph) || paint.over_ui();
     if buttons.any_just_pressed([MouseButton::Left, MouseButton::Right]) && on_button {
         *block = true;
     }
@@ -720,7 +721,7 @@ pub fn show_heavy_rounds(
     }
 }
 
-/// Whether the cursor, in logical window pixels in a window `win_w` by `win_h`, is on the tank formation's button, whose
+/// Whether the cursor, in the window's physical pixels in a window `win_w` by `win_h` of them, is on the tank formation's button, whose
 /// rectangle hud.rs keeps in the canvas' logical pixels, where it shows on the screen.
 pub fn on_formation_button(button: Option<Rect>, cursor: Option<Vec2>, win_w: f32, win_h: f32) -> bool {
     button.zip(cursor).is_some_and(|(r, p)| r.contains(super::paint::to_logical(win_w, win_h, p)))

@@ -20,21 +20,29 @@ pub const LOGICAL_H: f32 = 720.0;
 /// See [`LOGICAL_H`].
 pub const LOGICAL_W: f32 = 1280.0;
 
-/// Window pixels per logical pixel for a window `win_w` by `win_h`: the drawing whole on screen, 1280 x 720 at least
-/// (the director, 2026-12-17: the interface's four blocks keep to the screen's edges at any shape of window).
+/// Screen pixels per pixel of the drawing for a window `win_w` by `win_h` screen pixels: the largest whole number that
+/// keeps all of 1280 x 720 on screen (the director, 2026-12-19: «L'ingrandimento deve essere sempre intero»; every
+/// pixel of the drawing the same size), the spare room given to the four blocks' layout (the director, 2026-12-17:
+/// they keep to the screen's edges at any shape of window). A window smaller than 1280 x 720 shrinks the drawing to
+/// fit, the one case a whole number cannot cover.
 ///
 /// ```
 /// use rustline::presentation::paint::canvas_scale;
-/// assert_eq!(canvas_scale(1920.0, 1080.0), 1.5);
-/// assert_eq!(canvas_scale(1920.0, 1200.0), 1.5); // 16:10: 1280 x 800
-/// assert_eq!(canvas_scale(2560.0, 1080.0), 1.5); // 21:9: 1706 x 720
+/// assert_eq!(canvas_scale(1280.0, 720.0), 1.0);
+/// assert_eq!(canvas_scale(1920.0, 1080.0), 1.0); // the canvas 1920 x 1080
+/// assert_eq!(canvas_scale(2560.0, 1440.0), 2.0);
+/// assert_eq!(canvas_scale(3440.0, 1440.0), 2.0); // 21:9: 1720 x 720
+/// assert_eq!(canvas_scale(3840.0, 2160.0), 3.0);
+/// assert_eq!(canvas_scale(640.0, 360.0), 0.5);
 /// ```
 pub fn canvas_scale(win_w: f32, win_h: f32) -> f32 {
-    (win_w / LOGICAL_W).min(win_h / LOGICAL_H).max(0.1)
+    let fit = (win_w / LOGICAL_W).min(win_h / LOGICAL_H);
+    // a hair under a whole number (a window's size read back as 2559.9999) is still that number
+    if fit >= 1.0 { (fit + 1e-4).floor() } else { fit.max(0.1) }
 }
 
-/// A point in logical window pixels (the cursor's) in the canvas' logical pixels, for a window `win_w` by `win_h`: the
-/// unit of every rectangle the HUD draws and keeps.
+/// A point in a window `win_w` by `win_h` (the cursor's, in the window's physical pixels, as the sizes) in the canvas'
+/// logical pixels: the unit of every rectangle the HUD draws and keeps.
 pub fn to_logical(win_w: f32, win_h: f32, at: Vec2) -> Vec2 {
     at / canvas_scale(win_w, win_h)
 }
@@ -173,8 +181,8 @@ struct Layer {
 /// ```
 /// use rustline::presentation::paint::{Align, Paint};
 /// let mut p = Paint::default();
-/// p.begin(1920.0, 1080.0, None, false);
-/// assert_eq!(p.w, 1280.0);
+/// p.begin(2560.0, 1440.0, None, false);
+/// assert_eq!((p.w, p.scale), (1280.0, 2.0));
 /// p.panel(14.0, 14.0, 230.0, 106.0);
 /// p.text("APC", 24.0, 29.0, 12.0, bevy::color::Color::WHITE, Align::Left);
 /// assert_eq!(p.shape_count(), 3);
@@ -187,8 +195,10 @@ pub struct Paint {
     pub w: f32,
     /// See [`Paint::w`].
     pub h: f32,
-    /// Window pixels per logical pixel.
+    /// Window pixels per logical pixel: [`canvas_scale`]'s whole number of screen pixels over [`Paint::dpi`].
     pub scale: f32,
+    /// Screen pixels per window pixel (Windows' zoom: 1.25 at 125 %), set before [`Paint::begin`]; 0 is 1.
+    pub dpi: f32,
     /// The least width of a line or a dash, in logical pixels (0: as each caller asks; the interface's `line_px`).
     pub min_lw: f32,
     /// The mouse in logical pixels (off screen: far away).
@@ -235,10 +245,13 @@ impl Paint {
     /// Starts a frame: the window's size in logical window pixels, the cursor there, and whether the left button went
     /// down this frame. The shapes of the frame before are dropped.
     pub fn begin(&mut self, win_w: f32, win_h: f32, cursor: Option<Vec2>, click: bool) {
-        self.scale = canvas_scale(win_w, win_h);
+        // the whole number counted in the screen's own pixels, so a zoomed Windows keeps them even too
+        let dpi = if self.dpi > 0.0 { self.dpi } else { 1.0 };
+        self.scale = canvas_scale(win_w * dpi, win_h * dpi) / dpi;
         self.w = win_w / self.scale;
         self.h = win_h / self.scale;
-        self.mouse_raw = cursor.map_or(Vec2::splat(-1e6), |c| to_logical(win_w, win_h, c));
+        let scale = self.scale;
+        self.mouse_raw = cursor.map_or(Vec2::splat(-1e6), |c| c / scale);
         self.zone = Zone::Screen;
         self.off = Vec2::ZERO;
         self.mouse = self.mouse_raw;
@@ -306,22 +319,27 @@ impl Paint {
     /// use bevy::math::Vec2;
     /// use rustline::presentation::paint::{Paint, Zone};
     /// let mut p = Paint::default();
-    /// p.begin(2560.0, 1080.0, None, false); // 21:9, the canvas 1706.7 wide
+    /// p.begin(3440.0, 1440.0, None, false); // 21:9 at 2x, the canvas 1720 x 720
     /// assert_eq!(p.zone_off(Zone::Tank), Vec2::ZERO);
-    /// assert!((p.zone_off(Zone::View).x - 426.67).abs() < 0.01);
+    /// assert_eq!(p.zone_off(Zone::View), Vec2::new(440.0, 0.0));
     /// assert_eq!(p.zone_off(Zone::Radio), Vec2::ZERO); // it grows instead: radio_extra
-    /// assert_eq!(p.radio_extra(), 427.0);
-    /// p.begin(1920.0, 1200.0, None, false); // 16:10, the canvas 800 high
+    /// assert_eq!(p.radio_extra(), 440.0);
+    /// p.begin(2560.0, 1600.0, None, false); // 16:10 at 2x, the canvas 800 high
     /// assert_eq!(p.zone_off(Zone::Squads), Vec2::new(0.0, 80.0));
     /// assert_eq!(p.zone_off(Zone::View), Vec2::ZERO);
+    /// p.begin(1920.0, 1080.0, None, false); // 1x: the canvas 1920 x 1080
+    /// assert_eq!(p.zone_off(Zone::View), Vec2::new(640.0, 0.0));
+    /// assert_eq!(p.zone_off(Zone::Squads), Vec2::new(0.0, 360.0));
+    /// assert_eq!(p.zone_off(Zone::Middle), Vec2::new(320.0, 180.0));
     /// ```
     pub fn zone_off(&self, z: Zone) -> Vec2 {
-        let (ex, ey) = ((self.w - LOGICAL_W).max(0.0), (self.h - LOGICAL_H).max(0.0));
+        // whole pixels of the drawing: a block half a pixel over would draw its pixels uneven
+        let (ex, ey) = ((self.w - LOGICAL_W).max(0.0).floor(), (self.h - LOGICAL_H).max(0.0).floor());
         match z {
             Zone::Screen | Zone::Tank | Zone::Radio => Vec2::ZERO,
             Zone::View => Vec2::new(ex, 0.0),
             Zone::Squads => Vec2::new(0.0, ey),
-            Zone::Middle => Vec2::new(ex / 2.0, ey / 2.0),
+            Zone::Middle => Vec2::new((ex / 2.0).floor(), (ey / 2.0).floor()),
         }
     }
 
@@ -526,7 +544,7 @@ impl Paint {
 
     /// How much wider than drawn the radio is: all the width the canvas has over 1280 (paint.rs [`Zone::Radio`]).
     pub fn radio_extra(&self) -> f32 {
-        (self.w - LOGICAL_W).max(0.0).round()
+        (self.w - LOGICAL_W).max(0.0).floor()
     }
 
     /// A picture of the interface v01 by name (a card's part, a sheet), `w` x `h` with its corner at (x, y), from the
@@ -1035,6 +1053,7 @@ pub fn begin_paint(
     let Ok(win) = windows.single() else { return };
     paint.now = real.elapsed_secs();
     paint.linger_s = lay.map_or(1.0, |l| l.l.hover_delay_s);
+    paint.dpi = win.scale_factor();
     paint.begin(win.width(), win.height(), win.cursor_position(), buttons.just_pressed(MouseButton::Left));
 }
 
@@ -1268,13 +1287,39 @@ mod tests {
     #[test]
     fn the_canvas_is_1280_by_720_at_least_and_grows_with_the_window() {
         let mut p = Paint::default();
-        p.begin(1920.0, 1080.0, Some(Vec2::new(150.0, 30.0)), true);
-        assert_eq!((p.w, p.h, p.scale), (1280.0, 720.0, 1.5));
+        p.begin(2560.0, 1440.0, Some(Vec2::new(200.0, 40.0)), true);
+        assert_eq!((p.w, p.h, p.scale), (1280.0, 720.0, 2.0));
         assert_eq!(p.mouse, Vec2::new(100.0, 20.0));
-        p.begin(2560.0, 1080.0, None, false);
-        assert!((p.w - 1706.67).abs() < 0.01);
-        p.begin(1024.0, 768.0, None, false); // 4:3: 1280 x 960
+        p.begin(1920.0, 1080.0, None, false); // 1x, not 1.5x: the room over 1280 x 720 is the layout's
+        assert_eq!((p.w, p.h, p.scale), (1920.0, 1080.0, 1.0));
+        p.begin(3440.0, 1440.0, None, false);
+        assert_eq!((p.w, p.h), (1720.0, 720.0));
+        p.begin(1024.0, 768.0, None, false); // smaller than the drawing: shrunk to fit, 4:3: 1280 x 960
         assert_eq!((p.w, p.h), (1280.0, 960.0));
+    }
+
+    #[test]
+    fn the_scale_is_a_whole_number_of_screen_pixels_under_a_zoomed_windows() {
+        // Arrange: a 1920 x 1080 screen at Windows' 150 %: the window 1280 x 720 of its own pixels
+        let mut p = Paint { dpi: 1.5, ..Paint::default() };
+        // Act
+        p.begin(1280.0, 720.0, Some(Vec2::new(150.0, 30.0)), false);
+        // Assert: one screen pixel a pixel of the drawing, the canvas 1920 x 1080, the mouse in its pixels
+        assert_eq!(p.scale * p.dpi, 1.0);
+        assert_eq!((p.w, p.h), (1920.0, 1080.0));
+        assert_eq!(p.mouse, Vec2::new(225.0, 45.0));
+    }
+
+    #[test]
+    fn the_blocks_sit_on_whole_pixels_of_the_drawing() {
+        // Arrange: 2561 screen pixels at 2x: the canvas 1280.5 wide
+        let mut p = Paint::default();
+        // Act
+        p.begin(2561.0, 1441.0, None, false);
+        // Assert
+        assert_eq!(p.zone_off(Zone::View), Vec2::ZERO);
+        assert_eq!(p.zone_off(Zone::Middle), Vec2::ZERO);
+        assert_eq!(p.radio_extra(), 0.0);
     }
 
     #[test]

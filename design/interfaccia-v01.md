@@ -195,8 +195,9 @@ in quattro blocchi, ciascuno al suo posto nel disegno da 1280 × 720 e tenuto al
 - **Squadre e ordini**, in basso a sinistra: pausa tattica, pulsanti di tutti, blocchi delle squadre.
 - La mappa grande sta al centro dello schermo.
 
-La tela mostra sempre almeno 1280 × 720: in una finestra più larga del 16:9 cresce in larghezza (21:9: 1707 × 720), in
-una più stretta cresce in altezza (16:10: 1280 × 800; 4:3: 1280 × 960). Niente più colonne vuote a destra né pezzi
+La tela mostra sempre almeno 1280 × 720 e, con la scala intera, quanto avanza: in una finestra più larga cresce in
+larghezza (3440 × 1440: 1720 × 720), in una più stretta in altezza (2560 × 1600: 1280 × 800), a 1920 × 1080 in
+tutte e due (1920 × 1080). Niente più colonne vuote a destra né pezzi
 fuori schermo. I menu a tutto schermo (pausa, officina, campagna) restano in alto a sinistra della tela.
 
 **Formazione e andatura del carro sulla riga dei moduli** (stesso bozzetto): i due pulsanti salgono sulla riga dei
@@ -204,10 +205,14 @@ moduli attivi (y 94); i loro stati si aprono subito sotto. I moduli attivi hanno
 a destra con le munizioni, per scafi futuri con fino a sei moduli. Il disegno `Interface_3.aseprite` non ha ancora
 questa riga: `tools/ui-import/importa.py` la sposta dopo l'importazione finché il disegno non la porta.
 
-**Scala**: l'interfaccia **riempie lo schermo** (il direttore, 2026-12-14): la tela di 1280 × 720 si ingrandisce con
-l'altezza della finestra, a 1920 × 1080 di 1,5 volte. Alcuni pixel del disegno escono larghi 1 e altri 2, scelta
-accettata; i pezzi affiancati non lasciano righe vuote e il testo resta netto (il carattere di Aseprite è su una griglia
-di 7 px: 21 px sono 3 × 7). Prova: `production/qa/evidence/interfaccia-v01/menu-ordini-1920x1080.png`.
+**Scala sempre intera** (il direttore, 2026-12-19: «L'ingrandimento deve essere sempre intero (1×, 2×, 3×…), e lo
+spazio in più riempito dal layout»; prima, dal 2026-12-14, la tela si ingrandiva con la finestra, 1,5 volte a
+1920 × 1080, con pixel larghi 1 e 2). Regola: il più grande numero intero che fa stare tutto il disegno di
+1280 × 720, contato nei pixel veri dello schermo (anche con lo zoom di Windows al 125 o 150 %): 1× fino a 2559 × 1439,
+2× da 2560 × 1440, 3× da 3840 × 2160. Lo spazio in più va ai quattro blocchi (sotto): blocchi agli angoli, radio
+allungata per colonne ripetute, mai il disegno stirato. Solo una finestra più piccola di 1280 × 720 rimpicciolisce il
+disegno per farlo stare. Esempi: 1920 × 1080 → 1×, tela 1920 × 1080; 3440 × 1440 → 2×, tela 1720 × 720. Prove:
+`production/qa/evidence/scala-intera/`.
 
 ## 6. Interfaccia v03 (`Interface_3.aseprite`, 15 dicembre 2026)
 
