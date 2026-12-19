@@ -152,3 +152,17 @@ Il passo I non è un passo a parte: ogni arma entra con i suoi livelli e il suo 
 - I: fatto. Livelli provati in sandbox (25 mm, lanciagranate, lancia-mine, obice, salva, missile a ricerca, arco) e nei test; effetti nei blocchi F12: traccianti per arma, fulmine dell'arco, nubi di fumo e gas, lampo di bocca per calibro. Foto in production/qa/evidence/armi-d … armi-h.
 - Gittate: compresse nella visuale, decisione del direttore del 2026-12-18 («Comprimi le gittate»).
 - Resta: i modelli delle armi nuove (sessione modelli-blender-mcp, tavole nello Studio, fasi 8 e 9).
+
+### Effetti delle armi rifatti (dopo l'approvazione degli scafi)
+
+Nodi concordati con la sessione dei modelli (2026-12-19). Sono punti vuoti figli di `GUN` sull'attacco standard:
+- `FX.muzzle`, al centro della bocca, con l'asse +Z lungo la canna verso fuori;
+- `FX.muzzle.2`, la seconda bocca delle armi a due canne;
+- `FX.launch.1…N`, uno per tubo, numerati da sinistra a destra e dall'alto in basso; il modello ha sempre il massimo dei tubi e il gioco ne usa una parte;
+- `FX.exhaust`, dietro i tubi;
+- `FX.wire`, l'uscita del filo del filoguidato;
+- `PILOT`, la fiamma pilota del lanciafiamme;
+- `FX.heat`, il radiatore del laser;
+- `FX.tail`, in coda ai proiettili poligonali, con l'asse lungo il volo verso dietro.
+
+Il fuoco non si modella mai in poligoni: lo disegnano i pennacchi di `plumes.rs`. Gli effetti seguono le tavole della fase 9 dello Studio (m32-m52), in quest'ordine: lanciafiamme, gas, laser, railgun, missili e razzi, arco, cannoni.
