@@ -254,6 +254,9 @@ pub struct Transports {
     pub arm: Option<super::armour::ArmRules>,
     /// The fight's seconds at the last drive (a wreck's age).
     pub now: f32,
+    /// Each transport's pose before the last fixed step, by id: its place, heading and height, for the drawing between
+    /// two steps (as the Horde's [`Fleet::prev`]).
+    pub prev: HashMap<u32, (Vec2, f32, f32)>,
     next: u32,
     /// The content read ([`Transports::read`]): the rules of boarding the tank hold with no transport too.
     loaded: bool,
@@ -845,8 +848,9 @@ pub fn read_bay(cat: Option<Res<super::loadout::Catalog>>, lo: Option<Res<super:
     }
 }
 
-/// Each frame of play: each transport drives to its squad's point; overlapping hulls ease apart and the men on foot
-/// get out from under them; the riders and the men in the tank are put where they ride.
+/// Each fixed step of play: each transport drives to its squad's point; overlapping hulls ease apart and the men on
+/// foot get out from under them; the riders and the men in the tank are put where they ride. In the fixed step, as
+/// the tank and the Horde's hulls: driven each frame they took another way at each frame rate.
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
 pub fn drive_all(
     time: Res<Time>,
@@ -861,6 +865,9 @@ pub fn drive_all(
 ) {
     let (Some(map), Some(mut inf), Some(c)) = (map, inf, content) else { return };
     let tank = tanks.single().ok();
+    // the pose before this step, for the drawing
+    let prev = tr.list.iter().map(|t| (t.d.id, (t.d.pos, t.d.heading, t.vy))).collect();
+    tr.prev = prev;
     if !tr.list.is_empty() {
         let w = World { map: &map, blockers: blockers.as_deref(), fleet: fleet.as_deref(), c: &c, form: form.as_deref(), tank };
         let now = battle.as_ref().map_or(time.elapsed_secs(), |b| b.t);
@@ -1186,9 +1193,12 @@ impl Plugin for TransportPlugin {
         if !app.is_plugin_added::<super::hittable::HittablePlugin>() {
             app.add_plugins(super::hittable::HittablePlugin);
         }
-        app.init_resource::<Transports>().init_resource::<VehTasks>().add_systems(
-            Update,
-            ((read_bay, spawn_asked, give_vehicles, drive_all, keep_rides, fire_all).chain().before(HitSet::Relay), take_hits.in_set(HitSet::Take)).run_if(resource_exists::<Infantry>),
-        );
+        // the set-downs, the bay and the orders as they come (in the pause too); the drive, the rides and the guns in
+        // the fixed step, as the tank and the Horde's hulls, after the fight (it marks the transports for the
+        // raiders' fire next step), before the rounds fly
+        app.init_resource::<Transports>()
+            .init_resource::<VehTasks>()
+            .add_systems(Update, ((read_bay, spawn_asked, give_vehicles).chain().before(HitSet::Relay), take_hits.in_set(HitSet::Take)).run_if(resource_exists::<Infantry>))
+            .add_systems(FixedUpdate, (drive_all, keep_rides, fire_all).chain().after(super::PlaySet::Combat).before(super::PlaySet::Shells).run_if(resource_exists::<Infantry>));
     }
 }

@@ -118,8 +118,8 @@ pub fn spawn_models(mut commands: Commands, cfg: Res<GameConfig>, tr: Res<Transp
     }
 }
 
-/// Each frame: each model where its transport is, tilted, its gun's post on its bearing, its tyres rolled; a wreck
-/// charred, sunk and listing until it is gone.
+/// Each frame: each model where its transport is between the last two fixed steps (it drives in the fixed step),
+/// tilted, its gun's post on its bearing, its tyres rolled; a wreck charred, sunk and listing until it is gone.
 #[allow(clippy::type_complexity, clippy::too_many_arguments)]
 pub fn pose_models(
     mut commands: Commands,
@@ -131,7 +131,9 @@ pub fn pose_models(
     children: Query<&Children>,
     paints: Query<Entity, With<TransportPaint>>,
     (ramps, map): (Option<Res<super::ramps::RampField>>, Option<Res<crate::world::VoxelMap>>),
+    fixed: Option<Res<Time<Fixed>>>,
 ) {
+    let a = fixed.map_or(1.0, |f| f.overstep_fraction());
     for (root, mut m, mut at, mut vis) in &mut roots {
         let Some(t) = tr.by_id(m.id) else {
             *vis = Visibility::Hidden;
@@ -148,18 +150,22 @@ pub fn pose_models(
             (true, true) => 0.12,
             (true, false) => -0.12,
         };
+        let (pos, heading, vy) = match tr.prev.get(&t.d.id) {
+            Some(&(p, h, y)) if p.distance(t.d.pos) < 3.0 => (p.lerp(t.d.pos, a), h + crate::systems::tank::ang_diff(h, t.d.heading) * a, y + (t.vy - y) * a),
+            _ => (t.d.pos, t.d.heading, t.vy),
+        };
         // it rides the blend of the columns' tops; drawn on the ramps where the ground is (super::ramps)
-        let over = ramps.as_deref().zip(map.as_deref()).map_or(0.0, |(f, m)| f.over_blend_m(m, t.d.pos));
-        at.translation = Vec3::new(t.d.pos.x, t.vy + over - if wreck { 0.15 } else { 0.0 }, t.d.pos.y);
-        at.rotation = Quat::from_rotation_y(t.d.heading) * Quat::from_rotation_x(t.pitch) * Quat::from_rotation_z(t.roll + list);
+        let over = ramps.as_deref().zip(map.as_deref()).map_or(0.0, |(f, m)| f.over_blend_m(m, pos));
+        at.translation = Vec3::new(pos.x, vy + over - if wreck { 0.15 } else { 0.0 }, pos.y);
+        at.rotation = Quat::from_rotation_y(heading) * Quat::from_rotation_x(t.pitch) * Quat::from_rotation_z(t.roll + list);
         if let Ok(mut tt) = frames.get_mut(m.turret) {
-            tt.rotation = Quat::from_rotation_y(t.turret_yaw - t.d.heading);
+            tt.rotation = Quat::from_rotation_y(t.turret_yaw - heading);
         }
         // the tyres roll with the way it goes, backward when it backs
-        let step = t.d.pos - m.last;
-        let fwd = Vec2::new(t.d.heading.sin(), t.d.heading.cos());
+        let step = pos - m.last;
+        let fwd = Vec2::new(heading.sin(), heading.cos());
         m.rolled += step.length() * step.dot(fwd).signum();
-        m.last = t.d.pos;
+        m.last = pos;
         for &(e, rest, r) in &m.tyres {
             if let Ok(mut tt) = painted.get_mut(e) {
                 tt.rotation = rest.rotation * Quat::from_rotation_x(m.rolled / r.max(0.1));
