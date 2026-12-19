@@ -1,0 +1,25 @@
+# The recruit (catalogo.toml soldato_recluta), from the director's sheet (references/concepts/soldato_recluta/
+# soldato_recluta-c01.png) and Meshy's model (references/meshy/soldato_recluta/, gitignored), on the game's skeleton.
+#   <blender> -b --factory-startup -P tools/asset-pipeline/modelli/soldato.py -- <this file>
+id = "soldato_recluta"
+v = 1
+meshy = "references/meshy/soldato_recluta/soldato_recluta-m01.glb"
+# the body by hand over Meshy's model (mano_src/soldati.py build_recluta, 2026-12-19), as the machine gunner's
+mano = "tools/asset-pipeline/modelli/mano/soldato_recluta.glb"
+# the game's skeleton (the rifleman's bones) with the recruit's clips
+scheletro = "assets/models/soldier_recruit.glb"
+famiglia = "soldato"
+classe = "soldato"
+fazione = "noi"
+scala_su = "altezza"
+misura = { altezza = 1.79 }
+colori = ["uniform", "uniform2", "skin", "boot", "bare"]
+arma = "armafanti_recluta"
+# the rifle keeps its own length as drawn on its sheet: fitted to today's recruit's short gun it came out 0.37 m long
+# and his hands met at his shoulder (the wrists bent 63 degrees, the left elbow 168)
+arma_avanti = 0.0
+# the rifleman's clips from motion capture (director 2026-12-19: Mixamo), held on the recruit's rifle's own grip points
+# (armafanti_recluta.toml presa) by animazioni.py
+animazioni = { cartella = "references/anim/mixamo", clip = { idle = "fuciliere_fermo.fbx", walk = "fuciliere_camminata.fbx", aim = "fuciliere_mira.fbx", fire = "fuciliere_fuoco.fbx", run = "fucile_corsa.fbx", crouch = "fucile_accovacciato.fbx", crouch_walk = "fucile_accovacciato_cammina.fbx", crouch_aim = "fucile_accovacciato_mira.fbx", reload = "fucile_ricarica.fbx", hit = "fucile_colpito.fbx", death_1 = "fucile_morte_1.fbx", death_2 = "fucile_morte_2.fbx.fbx" } }
+# the game never lays a soldier down or makes him crawl (director 2026-12-19): those clips leave the model
+senza_clip = ["prone", "crawl"]

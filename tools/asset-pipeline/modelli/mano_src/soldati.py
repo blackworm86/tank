@@ -661,6 +661,30 @@ def build_esploratore(S):
                                                      (0.13 * sx, -0.09, 1.40), (0.14 * sx, -0.135, 1.30)],
               0.045, 0.012, 'webbing', normal=(0, 0, 1))
 
+@role
+def build_recluta(S):
+    """The recruit (catalogo.toml soldato_recluta): mismatched fatigues, the jacket a light faded grey (bare, the
+    palette's lightest grey) worn loose to the hips, olive trousers, a flat olive field cap with a short peak, his hair
+    showing under it; no helmet, no pack, no vest: the thinnest silhouette of all. Numbers read off the calco's
+    sections (S.measure, 2026-12-19): the jacket 0.42 across at its hem (0.84), the cap's crown 0.22 across, flat at
+    1.79, its peak out to y -0.176 at 1.645."""
+    legs(S)
+    boots(S, [(0.13, 0.0), (-0.145, 0.0), (-0.15, 0.06), (-0.07, 0.11), (-0.04, 0.32), (0.145, 0.32), (0.14, 0.12)],
+          0.155, 0.07)
+    stack('TORSO', [(0.80, 0.205, -0.135, 0.18), (0.90, 0.198, -0.131, 0.177), (1.02, 0.183, -0.13, 0.166),
+                    (1.20, 0.192, -0.126, 0.172), (1.32, 0.205, -0.098, 0.168), (1.43, 0.16, -0.055, 0.12)], 'bare')
+    # the olive undershirt's collar showing at the jacket's open neck
+    prism_y('COLLAR', [(-0.05, 1.36), (0.05, 1.36), (0.035, 1.43), (-0.035, 1.43)], -0.075, 0.012, 'uniform2')
+    arms(S, key='bare')
+    hands(S)
+    stack('HEAD', [(1.40, 0.055, -0.05, 0.06), (1.47, 0.062, -0.07, 0.06), (1.52, 0.08, -0.105, 0.075),
+                   (1.60, 0.092, -0.112, 0.09), (1.67, 0.085, -0.10, 0.09)], 'skin')
+    # the hair under the cap at the back and sides
+    stack('HAIR', [(1.56, 0.088, -0.03, 0.10), (1.65, 0.098, -0.06, 0.112)], 'boot')
+    # the field cap: a flat-topped crown, a short olive peak
+    stack('CAP', [(1.635, 0.11, -0.11, 0.135), (1.72, 0.108, -0.105, 0.14), (1.79, 0.103, -0.095, 0.13)], 'uniform')
+    prism_x('CAP_PEAK', [(-0.10, 1.64), (-0.178, 1.632), (-0.178, 1.646), (-0.10, 1.666)], 0.0, 0.09, 'uniform2')
+
 if __name__ == '__main__' and '--' in sys.argv:
     args = sys.argv[sys.argv.index('--') + 1:]
     if args and args[0] == 'export':
