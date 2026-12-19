@@ -33,7 +33,7 @@ use crate::{
 };
 
 /// The soft shoulder's shader.
-const SHOULDER_SHADER: &str = "shaders/post_fx_shoulder.wesl";
+const SHOULDER_SHADER: &str = "embedded://rustline/shaders/post_fx_shoulder.wesl";
 /// How far the bloom spreads: Bevy's bloom has eight mips from 512 px down, the JS's five from half the screen
 /// down (to a 32nd); Bevy fades a mip's share from full at this fraction of the chain to none at twice it, so 0.4 keeps
 /// the first four whole, weakens the fifth and sixth and drops the last two (bevy_post_process bloom

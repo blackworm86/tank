@@ -49,6 +49,7 @@ pub mod intercept_run;
 pub mod v01;
 pub mod v03;
 pub mod portrait;
+pub mod shaders;
 
 use std::{fmt::Write as _, fs};
 
@@ -106,6 +107,8 @@ pub struct PresentationPlugin;
 
 impl Plugin for PresentationPlugin {
     fn build(&self, app: &mut App) {
+        // The shaders built into the program, before the materials that load them (shaders.rs says why).
+        shaders::embed(app);
         if !app.is_plugin_added::<FrameTimeDiagnosticsPlugin>() {
             app.add_plugins(FrameTimeDiagnosticsPlugin::default());
         }

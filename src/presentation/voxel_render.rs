@@ -46,7 +46,7 @@ use crate::{
 };
 
 /// The shader, under assets/. A file of the code, not a tuning value.
-pub const VOXEL_SHADER: &str = "shaders/voxel_env_world.wesl";
+pub const VOXEL_SHADER: &str = "embedded://rustline/shaders/voxel_env_world.wesl";
 
 /// The renderer's values, from `[render]` in config/game.toml.
 #[derive(Deserialize, Clone, Debug, PartialEq)]

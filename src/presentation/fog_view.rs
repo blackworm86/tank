@@ -43,7 +43,7 @@ pub const SEEN: u8 = 2;
 const TEXEL: [u8; 3] = [0, 128, 255];
 
 /// The map meshes' shader.
-const FOG_MESH_SHADER: &str = "shaders/spatial_map_fog.wesl";
+const FOG_MESH_SHADER: &str = "embedded://rustline/shaders/spatial_map_fog.wesl";
 
 /// The fog's look (`rules/sight.toml`).
 #[derive(Clone, Copy, Debug, PartialEq)]

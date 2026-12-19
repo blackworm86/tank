@@ -27,7 +27,7 @@ use bevy::{
 };
 
 /// The pass's shader.
-const PLUME_SHADER: &str = "shaders/post_fx_plumes.wesl";
+const PLUME_SHADER: &str = "embedded://rustline/shaders/post_fx_plumes.wesl";
 
 /// What the pass needs of the view and the plumes this frame, on the camera (post_fx_plumes.wesl `PlumeView`, same order).
 #[derive(Component, ExtractComponent, Clone, Copy, ShaderType)]

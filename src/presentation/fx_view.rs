@@ -28,7 +28,7 @@ use crate::{
 };
 
 /// The sprites' shader.
-const SPRITE_SHADER: &str = "shaders/spatial_fx_sprite.wesl";
+const SPRITE_SHADER: &str = "embedded://rustline/shaders/spatial_fx_sprite.wesl";
 /// js/particles.js pfxTexture: the pictures are 128 pixels a side.
 const PICTURE_PX: u32 = 128;
 /// js/particles.js pfxTexture(true): the puff's blobs.

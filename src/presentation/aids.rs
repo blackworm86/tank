@@ -156,7 +156,7 @@ pub struct AidsCfg {
 }
 
 /// The twins' shader.
-const XRAY_SHADER: &str = "shaders/spatial_unit_xray.wesl";
+const XRAY_SHADER: &str = "embedded://rustline/shaders/spatial_unit_xray.wesl";
 /// A twin's values (the shader's `XrayParams`).
 #[derive(Clone, Copy, Debug, Default, ShaderType)]
 pub struct XrayParams {
@@ -218,7 +218,7 @@ impl Material for XrayMaterial {
 }
 
 /// The smoke twins' shader.
-const SMOKE_XRAY_SHADER: &str = "shaders/spatial_unit_smoke_xray.wesl";
+const SMOKE_XRAY_SHADER: &str = "embedded://rustline/shaders/spatial_unit_smoke_xray.wesl";
 /// A smoke twin's values (the shader's `SmokeXrayParams`).
 #[derive(Clone, Copy, Debug, ShaderType)]
 pub struct SmokeXrayParams {
