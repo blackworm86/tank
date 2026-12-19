@@ -231,6 +231,68 @@ def axis_frame(pts, tip):
     return f, d / np.linalg.norm(d), mid, t.max() - t.min()
 
 
+UPRIGHT_CLIPS = ('idle', 'walk', 'run', 'crouch', 'crouch_walk', 'aim', 'crouch_aim', 'fire', 'reload', 'prone')
+
+
+def hand_rotation(arm, clip, t=0.5, bone='hand.R'):
+    """The rotation (3x3, world) that takes the hand bone from the rest pose to `clip` at fraction t of its frames."""
+    act = bpy.data.actions.get(clip)
+    if act is None:
+        return None
+    ad = arm.animation_data or arm.animation_data_create()
+    keep = ad.action
+    mutes = [(tr, tr.mute) for tr in ad.nla_tracks]
+    for tr, _ in mutes:
+        tr.mute = True
+    ad.action = act
+    f0, f1 = act.frame_range
+    bpy.context.scene.frame_set(int(round(f0 + (f1 - f0) * t)))
+    bpy.context.view_layer.update()
+    pb = arm.pose.bones[bone]
+    d = arm.matrix_world.to_3x3() @ (pb.matrix.to_3x3() @ pb.bone.matrix_local.to_3x3().inverted()) @ arm.matrix_world.to_3x3().inverted()
+    ad.action = keep
+    for tr, m in mutes:
+        tr.mute = m
+    for b in arm.pose.bones:
+        b.location = (0, 0, 0); b.rotation_quaternion = (1, 0, 0, 0); b.scale = (1, 1, 1)
+    bpy.context.view_layer.update()
+    return np.array(d)
+
+
+def aim_down(arm, f_o, d_o):
+    """The weapon's 'down' in the rest pose, taken from the aim clip (director 2026-12-19: the machine gun was held
+    upside down, its bipod up): the direction square to the barrel that the aim pose turns straight toward the ground.
+    Today's weapon's own 'down' (its points' mean off the axis) flips when only some of its pieces are read."""
+    R = hand_rotation(arm, 'aim')
+    if R is None:
+        return d_o
+    f_aim = R @ f_o
+    down = np.array([0.0, 0.0, -1.0]) - f_aim * np.dot(np.array([0.0, 0.0, -1.0]), f_aim)
+    down /= np.linalg.norm(down)
+    d = R.T @ down
+    return d - f_o * np.dot(d, f_o)
+
+
+def upright_report(arm, d_o, f_o):
+    """How far the weapon's 'down' points at the ground in each clip (world z of the unit vector, -1 straight down), at
+    five moments; an error if it points up in a clip where the gun is held (UPRIGHT_CLIPS)."""
+    rep, bad = {}, []
+    for clip in UPRIGHT_CLIPS:
+        zs = []
+        for t in (0.0, 0.25, 0.5, 0.75, 1.0):
+            R = hand_rotation(arm, clip, t)
+            if R is None:
+                continue
+            zs.append(float((R @ d_o)[2]))
+        if zs:
+            rep[clip] = [round(min(zs), 2), round(max(zs), 2)]
+            if max(zs) > 0.0:
+                bad.append(clip)
+    if bad:
+        raise RuntimeError('arma capovolta nelle clip %s: il sotto dell arma punta in alto (%s)' % (bad, rep))
+    return rep
+
+
 def palette_mats(o, faction, allowed=None):
     """A hand-made mesh's materials (VC.<key>, maybe VC.<key>.001 after an import) put back on the palette's own
     VC.<key> materials."""
@@ -246,7 +308,7 @@ PIECE_BONES = {'LEG': ('thigh', 'shin'), 'BOOT': ('shin', 'foot'), 'ARM': ('uppe
                'TORSO': ('hips', 'spine', 'chest'), 'BELT': ('hips', 'spine'), 'VEST': ('spine', 'chest'),
                'PACK': ('chest',), 'HEAD': ('neck', 'head'), 'HELMET': ('head',),
                # the roles' own pieces (mano_src/soldati.py)
-               'AMMO': ('hips',), 'BANDOLIER': ('spine', 'chest')}
+               'AMMO': ('hips',), 'BANDOLIER': ('spine', 'chest'), 'CRATE': ('chest',)}
 
 
 def piece_weights(meshes, arm):
@@ -336,6 +398,8 @@ def place_weapon(W, src, old, arm, fx, faction, collapse, own=None):
     # today's rifle's frame, and Meshy's from the recipe
     op = np.array([tuple(old[0].matrix_world @ v.co) for v in old[0].data.vertices])
     f_o, d_o, m_o, len_o = axis_frame(op, np.array(tuple(fx)))
+    d_o = aim_down(arm, f_o, d_o)
+    d_o /= np.linalg.norm(d_o)
     sp = np.array([tuple(v.co) for v in src.data.vertices])
     f_n = np.array(W['canna'], float); d_n = np.array(W['sotto'], float)
     t = sp @ f_n; m_n = sp.mean(0) + f_n * ((t.min() + t.max()) / 2 - sp.mean(0) @ f_n)
@@ -356,6 +420,8 @@ def place_weapon(W, src, old, arm, fx, faction, collapse, own=None):
         report = {'lunghezza_m': round(float(t.max() - t.min()), 3), 'scala': 1.0, 'lunghezza_oggi_m': round(float(len_o), 3),
                   'bocca': [round(float(x), 4) for x in tip_o]}
     src.data.transform(M)
+    # the check that stops a weapon mounted upside down: its 'down' toward the ground in every clip it is held in
+    report['sotto_z'] = upright_report(arm, d_o, f_o)
     out = []
     for i, target in enumerate(W['triangoli'][:1]):
         o = src.copy(); o.data = src.data.copy(); o.name = 'ARMA_N%d' % i

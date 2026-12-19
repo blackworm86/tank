@@ -259,6 +259,51 @@ def strap(name, path, w, t, key, normal=(0, -1.0, 0)):
     return loft(name, rings, key, n=4)
 
 
+def body_out(p, lo=1.0, hi=1.25, y0=0.02):
+    """The body's outward direction at p: away from the spine's line (x 0, y y0) at p's height held between lo and hi,
+    so over the shoulders it turns up."""
+    q = np.array(p, float) - np.array([0.0, y0, min(max(p[2], lo), hi)])
+    return q / np.linalg.norm(q)
+
+
+def cartridge_belt(name, path, n, length, w, t, key='brass', link='gunmetal', normal=body_out, link_w=0.03):
+    """A belt of rounds along a polyline: a dark link strap with n cartridges standing across it, each `length` long
+    across the belt, `w` wide along it, `t` out from the body (`normal`, a direction or a function of the point: a belt
+    the filter reads as brass, not a flat ribbon). One object, two materials."""
+    nrm_at = normal if callable(normal) else (lambda p, n0=np.array(normal, float) / np.linalg.norm(normal): n0)
+    pts = [np.array(p, float) for p in path]
+    seg = np.cumsum([0] + [np.linalg.norm(b - a) for a, b in zip(pts, pts[1:])])
+    o, me = new_obj(name)
+    bm = bmesh.new()
+
+    def frame(s):
+        i = min(np.searchsorted(seg, s, side='right') - 1, len(pts) - 2)
+        f = (s - seg[i]) / (seg[i + 1] - seg[i]); p = pts[i] + (pts[i + 1] - pts[i]) * f
+        d = pts[i + 1] - pts[i]; d /= np.linalg.norm(d)
+        u = np.cross(nrm_at(p), d); u /= np.linalg.norm(u)
+        return p, d, u, np.cross(d, u)
+
+    # a cuboid's faces: the two ends along the belt, the two edges across it, the side on the body, the side out
+    ENDS, EDGE_IN, EDGE_OUT, BACK, OUT = ((0, 1, 3, 2), (4, 6, 7, 5)), (0, 4, 5, 1), (2, 3, 7, 6), (0, 2, 6, 4), (1, 5, 7, 3)
+
+    def cuboid(c, ax, mi, faces):
+        vs = [bm.verts.new(tuple(c + sx * ax[0] + sy * ax[1] + sz * ax[2]))
+              for sx in (-1, 1) for sy in (-1, 1) for sz in (-1, 1)]
+        for q in faces:
+            f = bm.faces.new([vs[k] for k in q]); f.material_index = mi
+    # the link strap: short boxes chained along the path, on the body side of the cartridges
+    for a, b in zip(pts, pts[1:]):
+        c = (a + b) / 2; d = b - a; L = np.linalg.norm(d); d /= L
+        u = np.cross(nrm_at(c), d); u /= np.linalg.norm(u); v = np.cross(d, u)
+        cuboid(c + u * (length / 2 - link_w / 2), (d * L / 2, u * link_w / 2, v * t * 0.35), 1, (OUT, EDGE_OUT))
+    for k in range(n):
+        p, d, u, v = frame(seg[-1] * (k + 0.5) / n)
+        cuboid(p, (d * w / 2, u * length / 2, v * t / 2), 0, ENDS + (EDGE_IN, EDGE_OUT, OUT))
+    bm.to_mesh(me); bm.free()
+    me.materials.append(C.colour_mat(key, 'noi')); me.materials.append(C.colour_mat(link, 'noi'))
+    return o
+
+
 # ---- helpers ---------------------------------------------------------------------------------------------------------
 def a_pose(arm):
     """A copy of the skeleton whose rest pose has the arms swung out like the mannequin's (soldato.py a_pose_copy)."""
@@ -350,16 +395,22 @@ def build_mitragliere(S):
     # head and helmet: the calco's helmet 0.28 across, its brim at 1.56
     stack('HEAD', [(1.40, 0.055, -0.05, 0.06), (1.47, 0.062, -0.07, 0.06), (1.52, 0.08, -0.105, 0.075),
                    (1.60, 0.092, -0.112, 0.09), (1.67, 0.085, -0.10, 0.09)], 'skin')
+    # the helmet olive as on the sheet (director 2026-12-19), the uniform's darker tone
     stack('HELMET', [(1.585, 0.152, -0.158, 0.172), (1.62, 0.147, -0.15, 0.165), (1.70, 0.134, -0.14, 0.155),
-                     (1.765, 0.106, -0.112, 0.13), (1.80, 0.05, -0.05, 0.07)], 'helmet')
+                     (1.765, 0.106, -0.112, 0.13), (1.80, 0.05, -0.05, 0.07)], 'uniform2')
     # the big pack: the calco's 0.30 across, y 0.21..0.32, z 1.04..1.42, set on the back
     prism_x('PACK', [(0.13, 1.00), (0.32, 1.03), (0.335, 1.33), (0.30, 1.44), (0.13, 1.44)], 0.0, 0.165, 'webbing')
     # the ammunition box at the left hip: the calco's x 0.19..0.28, y -0.11..0.22, z 0.77..1.0; made thicker so its top
     # reads as a gunmetal patch (L3)
     box('AMMO', (0.19, -0.10, 0.75), (0.33, 0.20, 1.00), 'gunmetal')
-    # the belt of rounds from the right shoulder over the chest to the left hip (brass), 1 B wide (L1)
-    strap('BANDOLIER', [(-0.15, -0.09, 1.44), (-0.12, -0.165, 1.33), (0.0, -0.172, 1.18), (0.12, -0.16, 1.05),
-                        (0.2, -0.13, 0.98)], 0.125, 0.05, 'brass')
+    # the belt of rounds from the right shoulder over the chest to the left hip: brass cartridges standing on a dark
+    # link strap (director 2026-12-19: the rounds must show, not a flat yellow band), 0.13 across so the filter keeps it
+    # it runs over the right shoulder's top, where the camera looks (L9), and the cartridges stand close (brass most of
+    # the belt) so the filter's blocks keep it
+    cartridge_belt('BANDOLIER', [(-0.15, 0.10, 1.40), (-0.155, 0.0, 1.445), (-0.14, -0.125, 1.40), (-0.11, -0.168, 1.31),
+                                 (0.0, -0.172, 1.18), (0.12, -0.162, 1.05), (0.2, -0.135, 0.98)], 15, 0.15, 0.038, 0.045)
+    # the role's mark seen from above (L9): a second gunmetal ammunition box strapped on top of the pack
+    box('CRATE', (-0.13, 0.15, 1.44), (0.13, 0.32, 1.56), 'gunmetal')
 
 
 if __name__ == '__main__' and '--' in sys.argv:

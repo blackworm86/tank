@@ -9,8 +9,8 @@
  "scale": 1.43,
  "parts": {
   "BODY": {
-   "blocks_min": 39,
-   "blocks_max": 54,
+   "blocks_min": 41,
+   "blocks_max": 55,
    "vanishes_in": 0,
    "headings": 8,
    "must": true
@@ -19,28 +19,21 @@
  "colours": {
   "VC.boot": {
    "blocks_min": 6,
-   "blocks_max": 8,
+   "blocks_max": 9,
    "vanishes_in": 0,
    "headings": 8,
    "must": false
   },
   "VC.brass": {
    "blocks_min": 0,
-   "blocks_max": 2,
+   "blocks_max": 4,
    "vanishes_in": 2,
    "headings": 8,
    "must": false
   },
   "VC.gunmetal": {
-   "blocks_min": 4,
-   "blocks_max": 12,
-   "vanishes_in": 0,
-   "headings": 8,
-   "must": false
-  },
-  "VC.helmet": {
-   "blocks_min": 4,
-   "blocks_max": 6,
+   "blocks_min": 7,
+   "blocks_max": 16,
    "vanishes_in": 0,
    "headings": 8,
    "must": false
@@ -48,8 +41,8 @@
   "VC.paint": {
    "blocks_min": 0,
    "blocks_max": 1,
-   "vanishes_in": 4,
-   "headings": 6,
+   "vanishes_in": 6,
+   "headings": 7,
    "must": false
   },
   "VC.skin": {
@@ -60,29 +53,29 @@
    "must": false
   },
   "VC.stock": {
-   "blocks_min": 1,
+   "blocks_min": 0,
    "blocks_max": 2,
-   "vanishes_in": 0,
+   "vanishes_in": 2,
    "headings": 8,
    "must": false
   },
   "VC.uniform": {
-   "blocks_min": 7,
+   "blocks_min": 6,
    "blocks_max": 13,
    "vanishes_in": 0,
    "headings": 8,
    "must": false
   },
   "VC.uniform2": {
-   "blocks_min": 5,
-   "blocks_max": 10,
+   "blocks_min": 9,
+   "blocks_max": 16,
    "vanishes_in": 0,
    "headings": 8,
    "must": false
   },
   "VC.webbing": {
-   "blocks_min": 2,
-   "blocks_max": 11,
+   "blocks_min": 1,
+   "blocks_max": 10,
    "vanishes_in": 0,
    "headings": 8,
    "must": false
@@ -90,7 +83,6 @@
  },
  "errors": [],
  "warnings": [
-  "colore VC.brass: al più 2 blocchi (servono 4, 2 x 2)",
   "colore VC.paint: al più 1 blocchi (servono 4, 2 x 2)",
   "colore VC.skin: al più 2 blocchi (servono 4, 2 x 2)",
   "colore VC.stock: al più 2 blocchi (servono 4, 2 x 2)"
