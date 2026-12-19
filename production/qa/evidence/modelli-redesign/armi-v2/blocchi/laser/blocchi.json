@@ -1,0 +1,67 @@
+{
+ "model": "arma_laser.glb",
+ "dist_m": 84.0,
+ "height_px": 540,
+ "pitch_deg": 42.0,
+ "block_px": 2,
+ "block_m": 0.1784,
+ "block_model_m": 0.1784,
+ "scale": 1.0,
+ "parts": {
+  "GUN": {
+   "blocks_min": 10,
+   "blocks_max": 24,
+   "vanishes_in": 0,
+   "headings": 8,
+   "must": true
+  },
+  "MANT": {
+   "blocks_min": 19,
+   "blocks_max": 28,
+   "vanishes_in": 0,
+   "headings": 8,
+   "must": false
+  }
+ },
+ "colours": {
+  "VC.gunmetal": {
+   "blocks_min": 11,
+   "blocks_max": 19,
+   "vanishes_in": 0,
+   "headings": 8,
+   "must": false
+  },
+  "VC.paint": {
+   "blocks_min": 15,
+   "blocks_max": 23,
+   "vanishes_in": 0,
+   "headings": 8,
+   "must": false
+  },
+  "VC.paint2": {
+   "blocks_min": 0,
+   "blocks_max": 5,
+   "vanishes_in": 1,
+   "headings": 8,
+   "must": false
+  },
+  "VC.red": {
+   "blocks_min": 1,
+   "blocks_max": 2,
+   "vanishes_in": 0,
+   "headings": 3,
+   "must": false
+  },
+  "VC.rust": {
+   "blocks_min": 2,
+   "blocks_max": 5,
+   "vanishes_in": 0,
+   "headings": 8,
+   "must": false
+  }
+ },
+ "errors": [],
+ "warnings": [
+  "colore VC.red: al più 2 blocchi (servono 4, 2 x 2)"
+ ]
+}

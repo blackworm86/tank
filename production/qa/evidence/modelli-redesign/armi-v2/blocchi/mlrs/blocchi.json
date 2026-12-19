@@ -1,0 +1,72 @@
+{
+ "model": "arma_mlrs.glb",
+ "dist_m": 84.0,
+ "height_px": 540,
+ "pitch_deg": 42.0,
+ "block_px": 2,
+ "block_m": 0.1784,
+ "block_model_m": 0.1784,
+ "scale": 1.0,
+ "parts": {
+  "GUN": {
+   "blocks_min": 14,
+   "blocks_max": 49,
+   "vanishes_in": 0,
+   "headings": 8,
+   "must": true
+  },
+  "MANT": {
+   "blocks_min": 12,
+   "blocks_max": 23,
+   "vanishes_in": 0,
+   "headings": 8,
+   "must": false
+  }
+ },
+ "colours": {
+  "VC.gunmetal": {
+   "blocks_min": 0,
+   "blocks_max": 6,
+   "vanishes_in": 1,
+   "headings": 8,
+   "must": false
+  },
+  "VC.paint": {
+   "blocks_min": 17,
+   "blocks_max": 45,
+   "vanishes_in": 0,
+   "headings": 8,
+   "must": false
+  },
+  "VC.paint2": {
+   "blocks_min": 9,
+   "blocks_max": 18,
+   "vanishes_in": 0,
+   "headings": 8,
+   "must": false
+  },
+  "VC.rubber": {
+   "blocks_min": 0,
+   "blocks_max": 4,
+   "vanishes_in": 1,
+   "headings": 3,
+   "must": false
+  },
+  "VC.rust": {
+   "blocks_min": 0,
+   "blocks_max": 4,
+   "vanishes_in": 1,
+   "headings": 8,
+   "must": false
+  },
+  "VC.steel": {
+   "blocks_min": 0,
+   "blocks_max": 4,
+   "vanishes_in": 1,
+   "headings": 8,
+   "must": false
+  }
+ },
+ "errors": [],
+ "warnings": []
+}

@@ -87,6 +87,35 @@ class Model:
         bmesh.ops.transform(bm, matrix=Matrix.Translation(centre) @ rot, verts=bm.verts)
         return self.add(name, bm, key)
 
+    def lathe(self, name, profile, key, centre=(0.0, 0.0), sides=12):
+        """A body of revolution along Y (a barrel, a sleeve, a muzzle brake) round the line x, z = `centre`: `profile`
+        is (y, r) stations in order; two stations at the same y make a step. Ends closed."""
+        bm = bmesh.new()
+        rings = []
+        for y, r in profile:
+            rings.append([bm.verts.new((centre[0] + r * math.cos(2 * math.pi * i / sides), y,
+                                        centre[1] + r * math.sin(2 * math.pi * i / sides))) for i in range(sides)])
+        for a, b in zip(rings, rings[1:]):
+            for i in range(sides):
+                j = (i + 1) % sides
+                bm.faces.new((a[i], a[j], b[j], b[i]))
+        bm.faces.new(rings[0][::-1]); bm.faces.new(rings[-1])
+        bmesh.ops.remove_doubles(bm, verts=bm.verts[:], dist=1e-5)
+        bmesh.ops.recalc_face_normals(bm, faces=bm.faces[:])
+        return self.add(name, bm, key)
+
+    def empty(self, name, at, rot=(0.0, 0.0, 0.0)):
+        """A named empty (an effect's point, FX.* or PILOT) at `at`, turned `rot` degrees (X, Y, Z); exported with the
+        pieces. Its -Y is the way the effect goes out, as the model's front."""
+        old = bpy.data.objects.get(name)
+        if old is not None:
+            bpy.data.objects.remove(old, do_unlink=True)
+        o = bpy.data.objects.new(name, None)
+        o.location = at; o.rotation_euler = [math.radians(a) for a in rot]
+        o.empty_display_size = 0.1
+        self.c.objects.link(o); self.objs.append(o)
+        return o
+
     def camo(self, objs, patches, base='paint', cell=2 * B):
         """The camouflage: the faces of `base` colour cut into cells of `cell` metres along X, Y and Z, and each cell
         whose middle lies in a patch takes that patch's colour. `patches`: (key, centre, radius), metres."""
@@ -131,7 +160,7 @@ def patches(seed, n, lo, hi, keys, r=(0.45, 0.8)):
 
 
 def tris(objs):
-    return sum(sum(len(p.vertices) - 2 for p in o.data.polygons) for o in objs)
+    return sum(sum(len(p.vertices) - 2 for p in o.data.polygons) for o in objs if o.type == 'MESH')
 
 
 def export(model, path):

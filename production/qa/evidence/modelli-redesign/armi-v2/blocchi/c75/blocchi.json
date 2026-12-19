@@ -1,0 +1,46 @@
+{
+ "model": "arma_c75.glb",
+ "dist_m": 84.0,
+ "height_px": 540,
+ "pitch_deg": 42.0,
+ "block_px": 2,
+ "block_m": 0.1784,
+ "block_model_m": 0.1784,
+ "scale": 1.0,
+ "parts": {
+  "GUN": {
+   "blocks_min": 6,
+   "blocks_max": 14,
+   "vanishes_in": 0,
+   "headings": 8,
+   "must": true
+  },
+  "MANT": {
+   "blocks_min": 12,
+   "blocks_max": 20,
+   "vanishes_in": 0,
+   "headings": 8,
+   "must": false
+  }
+ },
+ "colours": {
+  "VC.gunmetal": {
+   "blocks_min": 22,
+   "blocks_max": 29,
+   "vanishes_in": 0,
+   "headings": 8,
+   "must": false
+  },
+  "VC.rubber": {
+   "blocks_min": 0,
+   "blocks_max": 2,
+   "vanishes_in": 3,
+   "headings": 7,
+   "must": false
+  }
+ },
+ "errors": [],
+ "warnings": [
+  "colore VC.rubber: al più 2 blocchi (servono 4, 2 x 2)"
+ ]
+}

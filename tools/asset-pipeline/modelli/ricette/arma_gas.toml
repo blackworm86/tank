@@ -1,0 +1,12 @@
+# The main weapon arma_gas (gas cannon, data/base/weapons.toml weapon.gas), made by hand in Blender on the standard mount
+# (design/pipeline-modelli.md 4.1) by mano_src/armi.py (2026-12-19), on its construction sheet
+# references/concepts/arma_gas/arma_gas-c01.png (Studio step of phase 8), measured by the plate (profilo.py), with the
+# effects' points (FX.*, PILOT) drawn in the model (production/piano-armi.md).  Loot of the Horde: its palette.
+#   <blender> -b --factory-startup -P tools/asset-pipeline/modelli/costruisci.py -- <this file>
+id = "arma_gas"
+v = 1
+famiglia = "arma"
+classe = "arma"
+fazione = "orda"
+mano = "tools/asset-pipeline/modelli/mano/arma_gas.glb"
+colori = ["rred", "ryel", "rgrey", "rolive", "rbrown", "gunmetal", "steel", "rust", "rubber", "canvas"]

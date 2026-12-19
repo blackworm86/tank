@@ -7,5 +7,7 @@ v = 1
 famiglia = "arma"
 classe = "arma"
 fazione = "noi"
+# rebuilt 2026-12-19 by mano_src/armi.py on its construction sheet, measured by the plate (profilo.py), with the
+# effects' points (FX.*, PILOT) drawn in the model
 mano = "tools/asset-pipeline/modelli/mano/arma_howitzer.glb"
-colori = ["gunmetal", "steel", "paint2"]
+colori = ["paint", "paint2", "gunmetal", "steel", "rust", "rubber", "glass", "red"]

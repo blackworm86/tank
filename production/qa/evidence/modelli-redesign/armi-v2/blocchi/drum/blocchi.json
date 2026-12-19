@@ -1,0 +1,67 @@
+{
+ "model": "arma_drum.glb",
+ "dist_m": 84.0,
+ "height_px": 540,
+ "pitch_deg": 42.0,
+ "block_px": 2,
+ "block_m": 0.1784,
+ "block_model_m": 0.1784,
+ "scale": 1.0,
+ "parts": {
+  "GUN": {
+   "blocks_min": 13,
+   "blocks_max": 24,
+   "vanishes_in": 0,
+   "headings": 8,
+   "must": true
+  },
+  "MANT": {
+   "blocks_min": 13,
+   "blocks_max": 20,
+   "vanishes_in": 0,
+   "headings": 8,
+   "must": false
+  }
+ },
+ "colours": {
+  "VC.gunmetal": {
+   "blocks_min": 2,
+   "blocks_max": 12,
+   "vanishes_in": 0,
+   "headings": 8,
+   "must": false
+  },
+  "VC.rgrey": {
+   "blocks_min": 5,
+   "blocks_max": 20,
+   "vanishes_in": 0,
+   "headings": 8,
+   "must": false
+  },
+  "VC.rred": {
+   "blocks_min": 9,
+   "blocks_max": 15,
+   "vanishes_in": 0,
+   "headings": 8,
+   "must": false
+  },
+  "VC.rust": {
+   "blocks_min": 0,
+   "blocks_max": 0,
+   "vanishes_in": 2,
+   "headings": 2,
+   "must": false
+  },
+  "VC.ryel": {
+   "blocks_min": 0,
+   "blocks_max": 5,
+   "vanishes_in": 1,
+   "headings": 8,
+   "must": false
+  }
+ },
+ "errors": [],
+ "warnings": [
+  "colore VC.rust: al più 0 blocchi (servono 4, 2 x 2)"
+ ]
+}

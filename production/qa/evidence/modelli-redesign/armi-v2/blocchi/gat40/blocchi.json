@@ -1,0 +1,75 @@
+{
+ "model": "arma_gat40.glb",
+ "dist_m": 84.0,
+ "height_px": 540,
+ "pitch_deg": 42.0,
+ "block_px": 2,
+ "block_m": 0.1784,
+ "block_model_m": 0.1784,
+ "scale": 1.0,
+ "parts": {
+  "GUN": {
+   "blocks_min": 14,
+   "blocks_max": 27,
+   "vanishes_in": 0,
+   "headings": 8,
+   "must": true
+  },
+  "MANT": {
+   "blocks_min": 13,
+   "blocks_max": 20,
+   "vanishes_in": 0,
+   "headings": 8,
+   "must": false
+  }
+ },
+ "colours": {
+  "VC.gunmetal": {
+   "blocks_min": 0,
+   "blocks_max": 14,
+   "vanishes_in": 1,
+   "headings": 8,
+   "must": false
+  },
+  "VC.rgrey": {
+   "blocks_min": 14,
+   "blocks_max": 27,
+   "vanishes_in": 0,
+   "headings": 8,
+   "must": false
+  },
+  "VC.rolive": {
+   "blocks_min": 1,
+   "blocks_max": 4,
+   "vanishes_in": 0,
+   "headings": 7,
+   "must": false
+  },
+  "VC.rred": {
+   "blocks_min": 3,
+   "blocks_max": 12,
+   "vanishes_in": 0,
+   "headings": 8,
+   "must": false
+  },
+  "VC.rubber": {
+   "blocks_min": 0,
+   "blocks_max": 1,
+   "vanishes_in": 1,
+   "headings": 3,
+   "must": false
+  },
+  "VC.ryel": {
+   "blocks_min": 0,
+   "blocks_max": 3,
+   "vanishes_in": 1,
+   "headings": 8,
+   "must": false
+  }
+ },
+ "errors": [],
+ "warnings": [
+  "colore VC.rubber: al più 1 blocchi (servono 4, 2 x 2)",
+  "colore VC.ryel: al più 3 blocchi (servono 4, 2 x 2)"
+ ]
+}
