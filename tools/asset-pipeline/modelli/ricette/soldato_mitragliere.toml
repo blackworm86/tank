@@ -21,4 +21,6 @@ arma = "armafanti_mitragliatrice"
 arma_avanti = -0.07
 # the rifleman's clips from motion capture (director 2026-12-19: «Mixamo»; Mixamo has no heavy machine gun clips),
 # held on the machine gun's own grip points (armafanti_mitragliatrice.toml presa) by animazioni.py
-animazioni = { cartella = "references/anim/mixamo", clip = { idle = "fuciliere_fermo.fbx", walk = "fuciliere_camminata.fbx", aim = "fuciliere_mira.fbx", fire = "fuciliere_fuoco.fbx" } }
+animazioni = { cartella = "references/anim/mixamo", clip = { idle = "fuciliere_fermo.fbx", walk = "fuciliere_camminata.fbx", aim = "fuciliere_mira.fbx", fire = "fuciliere_fuoco.fbx", run = "fucile_corsa.fbx", crouch = "fucile_accovacciato.fbx", crouch_walk = "fucile_accovacciato_cammina.fbx", crouch_aim = "fucile_accovacciato_mira.fbx", reload = "fucile_ricarica.fbx", hit = "fucile_colpito.fbx", death_1 = "fucile_morte_1.fbx", death_2 = "fucile_morte_2.fbx.fbx" } }
+# the game never lays a soldier down or makes him crawl (director 2026-12-19): those clips leave the model
+senza_clip = ["prone", "crawl"]

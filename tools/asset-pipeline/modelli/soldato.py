@@ -231,6 +231,9 @@ def axis_frame(pts, tip):
     return f, d / np.linalg.norm(d), mid, t.max() - t.min()
 
 
+# a reload rolls the gun on its side to change the magazine (the Mixamo clip, 2026-12-19): its underside may rise a
+# little past level, never toward upside down
+UPRIGHT_SLACK = {'reload': 0.35}
 UPRIGHT_CLIPS = ('idle', 'walk', 'run', 'crouch', 'crouch_walk', 'aim', 'crouch_aim', 'fire', 'reload', 'prone')
 
 
@@ -286,7 +289,7 @@ def upright_report(arm, d_o, f_o):
             zs.append(float((R @ d_o)[2]))
         if zs:
             rep[clip] = [round(min(zs), 2), round(max(zs), 2)]
-            if max(zs) > 0.0:
+            if max(zs) > UPRIGHT_SLACK.get(clip, 0.0):
                 bad.append(clip)
     if bad:
         raise RuntimeError('arma capovolta nelle clip %s: il sotto dell arma punta in alto (%s)' % (bad, rep))
@@ -559,6 +562,17 @@ def main():
         # the clips from motion capture (animazioni.py): the recipe's Mixamo files in place of the clips of their names
         import animazioni as AN
         AN.clips_from(R, C.ROOT, arm, report)
+    if R.get('senza_clip'):
+        # clips the game never plays, taken off the model (director 2026-12-19: «nel gioco nessun soldato striscia o si
+        # sdraia»): the action, its track and its numbers in the `anims` extra
+        info = json.loads(arm['anims']) if 'anims' in arm else {}
+        for n in R['senza_clip']:
+            if n in bpy.data.actions:
+                bpy.data.actions.remove(bpy.data.actions[n])
+            info.pop(n, None)
+        if 'anims' in arm:
+            arm['anims'] = json.dumps(info)
+        report['clip_tolte'] = list(R['senza_clip'])
     if R.get('arma'):
         # the hand weapon from its own Meshy model, in place of today's rifle (read in the rest pose)
         if arm.animation_data:

@@ -184,7 +184,7 @@ def clip_meta(arm, name):
         fw = R @ Vector((0.0, -1.0, 0.0)); up = R @ Vector((0.0, 0.0, 1.0))
         yaws.append(float(np.degrees(np.arctan2(fw.x, -fw.y))))
         fh = Vector((fw.x, fw.y, 0.0)).normalized()
-        pitches.append(float(np.degrees(np.arctan2(-up.dot(fh), up.z))))
+        pitches.append(float(np.degrees(np.arctan2(up.dot(fh), up.z))))       # + forward, as soldier.py
         feet = [arm.pose.bones[n].tail.copy() for n in ('foot.L', 'foot.R')]
         if prev is not None:
             low = min(range(2), key=lambda i: feet[i].z)

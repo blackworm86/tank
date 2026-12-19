@@ -26,5 +26,7 @@ parti = { head = "helmet" }
 # the hand weapon from its own Meshy model (ricette/armafanti_noi.toml), in place of today's rifle
 arma = "armafanti_noi"
 # the clips from motion capture (director 2026-12-19: «Mixamo»), held on the rifle by animazioni.py; the files are the
-# director's Mixamo downloads, kept out of git (references/anim/mixamo/); the other clips stay the procedural ones
-animazioni = { cartella = "references/anim/mixamo", clip = { idle = "fuciliere_fermo.fbx", walk = "fuciliere_camminata.fbx", aim = "fuciliere_mira.fbx", fire = "fuciliere_fuoco.fbx" } }
+# director's Mixamo downloads, kept out of git (references/anim/mixamo/); every clip the game plays comes from Mixamo
+animazioni = { cartella = "references/anim/mixamo", clip = { idle = "fuciliere_fermo.fbx", walk = "fuciliere_camminata.fbx", aim = "fuciliere_mira.fbx", fire = "fuciliere_fuoco.fbx", run = "fucile_corsa.fbx", crouch = "fucile_accovacciato.fbx", crouch_walk = "fucile_accovacciato_cammina.fbx", crouch_aim = "fucile_accovacciato_mira.fbx", reload = "fucile_ricarica.fbx", hit = "fucile_colpito.fbx", death_1 = "fucile_morte_1.fbx", death_2 = "fucile_morte_2.fbx.fbx" } }
+# the game never lays a soldier down or makes him crawl (director 2026-12-19): those clips leave the model
+senza_clip = ["prone", "crawl"]
