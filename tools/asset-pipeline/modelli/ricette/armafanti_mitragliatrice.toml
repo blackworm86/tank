@@ -4,7 +4,8 @@
 id = "armafanti_mitragliatrice"
 v = 1
 meshy = "references/meshy/armafanti_mitragliatrice/armafanti_mitragliatrice-m01.glb"
-# drawn by hand on the sheet views (mano_src/armifanti.py, 2026-12-19), in Meshy's frame: used as it is, no collapse
+# by hand over Meshy's model (mano_src/armifanti_calco.py, director 2026-12-19: «Rifalle sul Meshy»), in Meshy's frame
+# at its own length: used as it is, no collapse
 mano = "tools/asset-pipeline/modelli/mano/armafanti_mitragliatrice.glb"
 famiglia = "armafanti"
 classe = "armafanti"
