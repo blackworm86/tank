@@ -16,3 +16,7 @@ sotto = [0.0, 0.0, -1.0]
 triangoli = [130]                   # the near LOD (today's rifle: 128); the far LODs keep today's 76 and 24
 tono = "croma"                      # Meshy's wood is a pale brown: its chroma is brought up to the stock's
 colori = ["gunmetal", "stock"]
+
+# where the hands hold it and where it meets the shoulder, in this model's own frame (metres, as `mano` is;
+# soldato.py lays the right hand on `destra`, the left on `sinistra`, the shoulder on `calcio`). 2026-12-19
+presa = { destra = [0.35, 0, -0.08], sinistra = [-0.3, 0, 0.05], calcio = [0.95, 0, 0.07] }

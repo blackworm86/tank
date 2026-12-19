@@ -362,13 +362,13 @@ def hand_made(path, faction, allowed=None, arm=None):
     return o
 
 
-def meshy_weapon(W, old, arm, fx, faction, own=None):
+def meshy_weapon(W, old, arm, fx, faction, own=None, palm=None):
     """The hand weapon from Meshy (recipe W, ricette/<arma>.toml), one per LOD: placed on today's rifle `old` (its
     length, its barrel toward the muzzle point `fx`, its magazine down), collapsed to W['triangoli'][0], painted in
     the palette, every vertex held by hand.R; the far LODs keep today's rifle pieces. With `mano` in the recipe the
     hand-made mesh (in Meshy's frame) takes the place of Meshy's, as it is."""
     if W.get('mano'):
-        return place_weapon(W, hand_made(W['mano'], faction, W.get('colori')), old, arm, fx, faction, False, own)
+        return place_weapon(W, hand_made(W['mano'], faction, W.get('colori')), old, arm, fx, faction, False, own, palm)
     keep = set(bpy.data.objects)
     bpy.ops.import_scene.gltf(filepath=os.path.join(C.ROOT, W['meshy']))
     new = [o for o in bpy.data.objects if o not in keep]
@@ -389,12 +389,15 @@ def meshy_weapon(W, old, arm, fx, faction, own=None):
     return place_weapon(W, src, old, arm, fx, faction, True)
 
 
-def place_weapon(W, src, old, arm, fx, faction, collapse, own=None):
+def place_weapon(W, src, old, arm, fx, faction, collapse, own=None, palm=None):
     """The weapon mesh `src` (in Meshy's frame: W['canna'], W['sotto']) laid on today's rifle `old`, then (collapse)
     reduced to W['triangoli'][0] and painted from its texture, held by hand.R. Today's rifle's far LODs kept.
     With `own` (metres, the soldier recipe's `arma_avanti`) the weapon keeps its own length, as drawn on its sheet, and
     its muzzle goes to today's muzzle point moved `own` along the barrel (the grip under the hand): the report's
-    'bocca' is the new muzzle point, where FX.muzzle goes."""
+    'bocca' is the new muzzle point, where FX.muzzle goes.
+    With `palm` (the right palm at rest, animazioni.py) and the recipe's `presa`, the weapon's grip point goes into the
+    palm instead, its axes as today's rifle's; the report's 'presa' is its rest frame for animazioni.hold, and the
+    upright check waits until the clips are held."""
     # today's rifle's frame, and Meshy's from the recipe
     op = np.array([tuple(old[0].matrix_world @ v.co) for v in old[0].data.vertices])
     f_o, d_o, m_o, len_o = axis_frame(op, np.array(tuple(fx)))
@@ -406,7 +409,32 @@ def place_weapon(W, src, old, arm, fx, faction, collapse, own=None):
     s = len_o / (t.max() - t.min())
     A = np.stack([f_n, d_n, np.cross(f_n, d_n)], 1); B = np.stack([f_o, d_o, np.cross(f_o, d_o)], 1)
     rot = B @ A.T
-    if own is None:
+    if palm is not None and W.get('presa'):
+        # held as a hand holds a grip (animazioni.new_rest), its grip point in the palm; today's rifle's frame kept as
+        # the gun's pose in the old clips ('old')
+        import animazioni as AN
+        sc_ = 1.0 if own is not None else s
+        Rn, palm0 = AN.new_rest(arm)                                # armature space
+        Aw = arm.matrix_world; Aw3 = Aw.to_3x3(); Ai = Aw.inverted()
+        Rc = Matrix([list(r) for r in A])                           # Meshy's axes (barrel, down, across) as columns
+        rot_new = (Aw3 @ Rn) @ Rc.transposed()                      # the mesh is in world space
+        g = Vector(tuple(W['presa']['destra']))
+        M = Matrix.Translation(Aw @ palm0) @ rot_new.to_4x4() @ Matrix.Scale(sc_, 4) @ Matrix.Translation(-g)
+        tip_n = m_n + f_n * (t.max() - t.min()) / 2
+        if own is None:
+            M_old = Matrix.Translation(Vector(m_o)) @ Matrix([list(r) + [0] for r in rot] + [[0, 0, 0, 1]]) @ Matrix.Scale(s, 4) @ Matrix.Translation(Vector(-m_n))
+        else:
+            fxa = np.array(tuple(fx)); line = m_o + f_o * np.dot(fxa - m_o, f_o)
+            M_old = Matrix.Translation(Vector(line + f_o * own)) @ Matrix([list(r) + [0] for r in rot] + [[0, 0, 0, 1]]) @ Matrix.Translation(Vector(-tip_n))
+        old_pose = (Ai.to_3x3() @ Matrix([list(r) for r in B])).to_4x4(); old_pose.translation = Ai @ (M_old @ g)
+        new_pose = Rn.to_4x4(); new_pose.translation = Ai @ palm0
+        pts = {k: (Ai @ (M @ Vector(tuple(W['presa'][k]))) if k in W['presa'] else None) for k in ('destra', 'sinistra', 'calcio')}
+        report = {'lunghezza_m': round(float((t.max() - t.min()) * sc_), 3), 'scala': round(float(sc_), 4),
+                  'bocca': [round(float(x), 4) for x in (M @ Vector(tuple(tip_n)))],
+                  'presa': {'barrel': Rn.col[0].copy(), 'down': Rn.col[1].copy(), 'new': new_pose, 'old': old_pose,
+                            'pugno': bool(W['presa'].get('sinistra_pugno')), **pts}}
+        f_o = np.array(tuple(Rn.col[0])); d_o = np.array(tuple(Rn.col[1]))
+    elif own is None:
         M = Matrix.Translation(Vector(m_o)) @ Matrix([list(r) + [0] for r in rot] + [[0, 0, 0, 1]]) @ Matrix.Scale(s, 4) @ Matrix.Translation(Vector(-m_n))
         report = {'lunghezza_m': round(float(len_o), 3), 'scala': round(float(s), 4)}
     else:
@@ -421,7 +449,9 @@ def place_weapon(W, src, old, arm, fx, faction, collapse, own=None):
                   'bocca': [round(float(x), 4) for x in tip_o]}
     src.data.transform(M)
     # the check that stops a weapon mounted upside down: its 'down' toward the ground in every clip it is held in
-    report['sotto_z'] = upright_report(arm, d_o, f_o)
+    if 'presa' not in report:
+        report['sotto_z'] = upright_report(arm, d_o, f_o)
+    report['_assi'] = (f_o, d_o)
     out = []
     for i, target in enumerate(W['triangoli'][:1]):
         o = src.copy(); o.data = src.data.copy(); o.name = 'ARMA_N%d' % i
@@ -446,6 +476,21 @@ def place_weapon(W, src, old, arm, fx, faction, collapse, own=None):
     bpy.data.objects.remove(old[0], do_unlink=True)
     report['lod_lontani'] = 'fucile di oggi'
     return out + list(old[1:]), report
+
+
+def drop_hands(body):
+    """The faces held wholly by a hand bone (the mitts), taken off the body; how many."""
+    import bmesh
+    gi = {body.vertex_groups[n].index for n in ('hand.L', 'hand.R') if n in body.vertex_groups}
+    me = body.data
+    hand_v = {v.index for v in me.vertices if any(g.group in gi and g.weight > 0.99 for g in v.groups)}
+    bm = bmesh.new(); bm.from_mesh(me); bm.verts.ensure_lookup_table()
+    faces = [f for f in bm.faces if all(v.index in hand_v for v in f.verts)]
+    n = len(faces)
+    bmesh.ops.delete(bm, geom=faces, context='FACES_ONLY')
+    bmesh.ops.delete(bm, geom=[v for v in bm.verts if not v.link_faces], context='VERTS')
+    bm.to_mesh(me); bm.free()
+    return n
 
 
 def join(into, other):
@@ -504,6 +549,11 @@ def main():
     weapon = [take_faces(o, lambda m: m in WEAPON_MATS, 'ARMA_%d' % i) for i, o in enumerate(old)]
     for o in old:
         bpy.data.objects.remove(o, do_unlink=True)
+    anim = R.get('animazioni') is not None
+    if anim:
+        # the clips from motion capture (animazioni.py): the recipe's Mixamo files in place of the clips of their names
+        import animazioni as AN
+        AN.clips_from(R, C.ROOT, arm, report)
     if R.get('arma'):
         # the hand weapon from its own Meshy model, in place of today's rifle (read in the rest pose)
         if arm.animation_data:
@@ -514,7 +564,31 @@ def main():
         with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'ricette', R['arma'] + '.toml'), 'rb') as f:
             W = tomllib.load(f)
         fx = bpy.data.objects['FX.muzzle'].matrix_world.translation
-        weapon, report['arma'] = meshy_weapon(W, weapon, arm, fx, R['fazione'], R.get('arma_avanti'))
+        palm = (arm.matrix_world @ AN.palm_world(arm, 'R')) if anim else None
+        weapon, report['arma'] = meshy_weapon(W, weapon, arm, fx, R['fazione'], R.get('arma_avanti'), palm)
+        f_o, d_o = report['arma'].pop('_assi')
+        if anim and 'presa' in report['arma']:
+            # every clip held on the weapon's own grip points, then the checks: palms on the grips, the barrel on the
+            # line of the shot, the gun never upside down
+            gun = report['arma'].pop('presa')
+            report['canna'] = [round(float(x), 5) for x in (arm.matrix_world.to_3x3() @ gun['barrel'])]
+            AN.hold(arm, gun, set(report.get('mixamo', {})))
+            if report.get('mixamo'):
+                # the Mixamo clips' numbers for the game (loop, speed, frames, the hips' turn and tilt), as soldier.py's
+                info = json.loads(arm['anims'])
+                for n in report['mixamo']:
+                    info[n] = AN.clip_meta(arm, n)
+                arm['anims'] = json.dumps(info)
+                report['clip_mixamo'] = {n: info[n] for n in report['mixamo']}
+            report['prese'] = AN.grip_report(arm, gun)
+            report['mira'] = AN.aim_report(arm, gun)
+            report['arma']['sotto_z'] = upright_report(arm, d_o, f_o)
+            # the fists shaped round this gun, in place of the body's mitts (joined with the gun into the near body)
+            pugni = AN.fists(arm, gun, weapon[0], R['fazione'])
+            report['pugni_mm_dentro'] = AN.fist_report(arm, gun, weapon[0], pugni)
+            report['pugni_triangoli'] = tri_count(pugni)
+            join(weapon[0], pugni)
+            weapon[0].name = 'ARMA_N0'
         if 'bocca' in report['arma']:
             # the shot leaves from the new muzzle: FX.muzzle moved there, its parent bone kept
             e = bpy.data.objects['FX.muzzle']
@@ -530,6 +604,8 @@ def main():
         report['triangoli_corpo'] = tri_count(body)
         report['gruppi_pesi'] = bind(body, arm, auto=False)
         lods = [body] + [decimated(body, arm, n, t - w) for n, t, w in zip(('BODY_LOD1', 'BODY_LOD2'), LOD_TRIS[1:], w_tris[1:])]
+        if anim and 'pugni_triangoli' in report:
+            report['mani_tolte'] = drop_hands(body)                 # the near body's mitts: the fists take their place
         return finish(R, aid, arm, lods, weapon, report, out_dir)
     keep = set(bpy.data.objects)
     # the Meshy body
