@@ -124,13 +124,21 @@ fn high_explosive_throws_a_ring_of_dust_of_the_grounds_colour_round_the_burst() 
     let mut fx = Fx::new(7);
     // Act
     fx.impact(&cfg.fx, at, Vec2::X, Round::He, 2.0, ground);
-    // Assert: ten puffs of dirt between 0.9 and 1.5 radii, and a flash in the HE's colour.
-    let ring: Vec<_> = fx.puffs.iter().filter(|p| p.kind == Kind::Smoke).collect();
+    // Assert: ten puffs of dirt between 0.9 and 1.5 radii, and a flash in the HE's colour; the rest of the smoke is
+    // the burst's black column and its crater's smoke (the Studio's sheets m32-m44), and nothing else.
+    let smoke: Vec<_> = fx.puffs.iter().filter(|p| p.kind == Kind::Smoke).collect();
+    let ring: Vec<_> = smoke.iter().filter(|p| p.col == ground).collect();
     assert_eq!(ring.len(), (10.0 * cfg.fx.he_ring).round() as usize);
     for p in &ring {
         let d = (p.at - at).xz().length();
-        assert!(p.col == ground && d >= 2.0 * 0.9 * cfg.fx.he_ring - 1e-4 && d <= 2.0 * 1.5 * cfg.fx.he_ring + 1e-4, "{p:?}");
+        assert!(d >= 2.0 * 0.9 * cfg.fx.he_ring - 1e-4 && d <= 2.0 * 1.5 * cfg.fx.he_ring + 1e-4, "{p:?}");
     }
+    let column = smoke.iter().filter(|p| p.col == fx::HE_BLACK_COL).count();
+    let crater: Vec<_> = smoke.iter().filter(|p| p.col == fx::HE_CRATER_COL).collect();
+    assert_eq!(column, fx::HE_BLACK_PUFFS, "the black column");
+    assert_eq!(crater.len(), fx::HE_CRATER_PUFFS, "the crater's smoke");
+    assert!(crater.iter().all(|p| p.t <= -1.0), "the crater smokes after the burst: {crater:?}");
+    assert_eq!(smoke.len(), ring.len() + column + crater.len(), "no other smoke");
     assert_eq!(fx.puffs.iter().filter(|p| p.kind == Kind::Flash && p.col == 0xffa040).count(), 1);
     // Act: a small burst, and the AP and incendiary rounds, throw no ring.
     for (round, r) in [(Round::He, 0.5), (Round::Ap, 2.0), (Round::Fire, 2.0)] {

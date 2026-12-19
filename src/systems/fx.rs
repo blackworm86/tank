@@ -184,11 +184,15 @@ const MUZZLE_RING_PUFFS: usize = 8;
 /// See [`MUZZLE_TONGUE_M`].
 const MUZZLE_RING_R: f32 = 0.35;
 /// A big high-explosive burst's black column, puffs; then its crater's smoke, puffs one every so many seconds.
-const HE_BLACK_PUFFS: usize = 4;
+pub const HE_BLACK_PUFFS: usize = 4;
 /// See [`HE_BLACK_PUFFS`].
-const HE_CRATER_PUFFS: usize = 5;
+pub const HE_CRATER_PUFFS: usize = 5;
 /// See [`HE_BLACK_PUFFS`].
-const HE_CRATER_EVERY_S: f32 = 0.9;
+pub const HE_CRATER_EVERY_S: f32 = 0.9;
+/// See [`HE_BLACK_PUFFS`]: the column's colour and the crater smoke's.
+pub const HE_BLACK_COL: u32 = 0x2a_2622;
+/// See [`HE_BLACK_PUFFS`].
+pub const HE_CRATER_COL: u32 = 0x6a_645c;
 
 /// ROUND_COL of js/systems/combat.js: each type's burst.
 const COL_HE: u32 = 0xffa040;
@@ -504,11 +508,11 @@ impl Fx {
             for i in 0..HE_BLACK_PUFFS {
                 let p = at + Vec3::new(self.half() * r * 0.5, 0.4 + i as f32 * 0.5, self.half() * r * 0.5);
                 let life = 2.0 + self.roll() * 0.8;
-                self.smoke(cfg, p, -(i as f32) * 0.06, life, 0.5 + r * 0.3, 3.0 + r * 1.5, 0x2a_2622, 0.0);
+                self.smoke(cfg, p, -(i as f32) * 0.06, life, 0.5 + r * 0.3, 3.0 + r * 1.5, HE_BLACK_COL, 0.0);
             }
             for i in 0..HE_CRATER_PUFFS {
                 let p = at + Vec3::new(self.half() * r * 0.6, 0.1, self.half() * r * 0.6);
-                self.smoke(cfg, p, -(1.0 + i as f32 * HE_CRATER_EVERY_S), 2.2, 0.3 + r * 0.15, 1.6, 0x6a_645c, 0.0);
+                self.smoke(cfg, p, -(1.0 + i as f32 * HE_CRATER_EVERY_S), 2.2, 0.3 + r * 0.15, 1.6, HE_CRATER_COL, 0.0);
             }
         }
     }
