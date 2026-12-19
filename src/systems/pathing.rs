@@ -15,7 +15,7 @@ use std::{cell::RefCell, cmp::Ordering, collections::BinaryHeap};
 use bevy::prelude::*;
 use serde::Deserialize;
 
-use crate::world::VoxelMap;
+use crate::world::{VoxelMap, brickmap::VoxelKind};
 
 /// The pather's rules, `[pathing]` in config/game.toml.
 #[derive(Deserialize, Clone, Debug, PartialEq)]
@@ -191,15 +191,37 @@ impl NavGrid {
                 if let Some(d) = self.dune.get_mut(i) {
                     *d = m == map.ids.dune && map.ids.dune != map.ids.sand;
                 }
-                self.made[i] = if !map.world.is_built(m) {
-                    TOP_GROUND
-                } else if map.materials.get(m).is_some_and(|d| d.soft >= cfg.soft_min) {
-                    TOP_SOFT
-                } else {
-                    TOP_HARD
-                };
+                self.made[i] = if !map.world.is_built(m) { TOP_GROUND } else { Self::standing_cover(map, cfg, at, t, m) };
             }
         }
+    }
+
+    /// What a built column covers as, [`TOP_SOFT`] or [`TOP_HARD`]: what rises from the natural ground under it to
+    /// `cover_min_m` over that ground, the part a man crouches behind (design/regolamento.md: a material of hardness
+    /// 0.5 or less is light cover), hard when its hard voxels outnumber the soft ones: a brick wall under a tiled roof
+    /// is hard, a wooden shed on its slab soft. A column with nothing built in that band (a deck over a river) covers as
+    /// its top voxel `top_mat` (`top` the column's height in voxels).
+    fn standing_cover(map: &VoxelMap, cfg: &PathCfg, (x, z): (usize, usize), top: u16, top_mat: u8) -> u8 {
+        let soft = |m: u8| map.materials.get(m).is_some_and(|d| d.soft >= cfg.soft_min);
+        let (x, z) = (x as i32, z as i32);
+        let mut y = i32::from(top) - 1;
+        while y >= 0 && map.world.kind(map.world.get(x, y, z).0) != VoxelKind::Natural {
+            y -= 1;
+        }
+        let band = (cfg.cover_min_m / map.voxel_m).round().max(1.0) as i32;
+        let (mut hard_n, mut soft_n) = (0, 0);
+        for yy in y + 1..=(y + band).min(i32::from(top) - 1) {
+            let m = map.world.get(x, yy, z).0;
+            if map.world.is_built(m) {
+                if soft(m) {
+                    soft_n += 1;
+                } else {
+                    hard_n += 1;
+                }
+            }
+        }
+        let soft_col = if hard_n + soft_n == 0 { soft(top_mat) } else { soft_n >= hard_n };
+        if soft_col { TOP_SOFT } else { TOP_HARD }
     }
 
     /// Reads again the cells over every column of the world's cells a commit changed since the grid last looked;
@@ -307,14 +329,26 @@ impl NavGrid {
     }
 
     /// Up to `count` spots with cover within `radius` cells of `at` (metres), best first by distance less
-    /// `cover_score_k` a point of cover, at least `gap_m` apart: the cell's centre and its cover.
+    /// `cover_score_k` a point of cover, at least `gap_m` apart: the cell's centre and its cover. Only spots a man at
+    /// `at` walks to (the steps of [`Self::find_path`], within the square searched): never the roof of the house the
+    /// cover is by.
     pub fn cover_spots(&self, at: Vec2, threat: Option<Vec2>, radius: i32, gap_m: f32, count: usize, cfg: &PathCfg) -> Vec<(Vec2, u8)> {
         let Some(c) = self.cell_at(at) else { return Vec::new() };
+        // the square walked over: the radius, and with a hull to shelter behind within 8 m the spots behind it (its
+        // radius and the spots' 2.2 m beside it past that)
+        let shelter = self.hulls.iter().any(|v| v.shelter && v.pos.distance(at) <= 8.0);
+        let rw = if shelter { radius.max((12.0 / self.cell_m).ceil() as i32) } else { radius };
+        let start = if self.standable(c, cfg) { Some(c) } else { self.nearest_standable(c, radius, cfg) };
+        let reach = start.map_or_else(Vec::new, |s| self.walked_within(s, c, rw, cfg));
+        let walked = |q: IVec2| {
+            let d = q - c;
+            d.x.abs() <= rw && d.y.abs() <= rw && reach.get((d.x + rw) as usize + (2 * rw + 1) as usize * (d.y + rw) as usize).copied().unwrap_or(false)
+        };
         let mut all: Vec<(f32, Vec2, u8)> = Vec::new();
         for dz in -radius..=radius {
             for dx in -radius..=radius {
                 let q = c + IVec2::new(dx, dz);
-                if !self.standable(q, cfg) {
+                if !self.standable(q, cfg) || !walked(q) {
                     continue;
                 }
                 let cover = self.cover_at(q, threat, cfg);
@@ -339,7 +373,7 @@ impl NavGrid {
             for o in [0.0, 1.1, -1.1, 2.2, -2.2] {
                 let s = v.pos + b * r + side * o;
                 let Some(q) = self.cell_at(s) else { continue };
-                if !self.standable(q, cfg) || self.perch(q) || self.water[self.idx(q)] > cfg.ford_m {
+                if !self.standable(q, cfg) || !walked(q) || self.perch(q) || self.water[self.idx(q)] > cfg.ford_m {
                     continue;
                 }
                 if ground(v.pos).is_none_or(|g| (self.top[self.idx(q)] - g).abs() > 1.0) {
@@ -360,6 +394,32 @@ impl NavGrid {
             }
         }
         out
+    }
+
+    /// The cells within `r` cells of `c` a man standing in `start` walks to without leaving that square (the steps
+    /// of [`Self::find_path`], no climbing): true at `(dx + r) + (2r + 1)(dz + r)`, `dx`, `dz` from `c`.
+    fn walked_within(&self, start: IVec2, c: IVec2, r: i32, cfg: &PathCfg) -> Vec<bool> {
+        let w = (2 * r + 1) as usize;
+        let at = |q: IVec2| {
+            let d = q - c;
+            (d.x.abs() <= r && d.y.abs() <= r).then(|| (d.x + r) as usize + w * (d.y + r) as usize)
+        };
+        let mut seen = vec![false; w * w];
+        let Some(k) = at(start) else { return seen };
+        seen[k] = true;
+        let mut todo = vec![start];
+        while let Some(a) = todo.pop() {
+            for d in NEIGHBOURS {
+                let b = a + d;
+                let Some(k) = at(b) else { continue };
+                if seen[k] || self.step(a, b, cfg).is_none() || !self.diagonal_ok(a, d, cfg) {
+                    continue;
+                }
+                seen[k] = true;
+                todo.push(b);
+            }
+        }
+        seen
     }
 
     /// The cell under (x, z) metres, `None` off the grid.
@@ -746,6 +806,28 @@ mod tests {
         let mut c = flat();
         wall(&mut c, 10, 5, 8, 11.0);
         assert_eq!(c.cover_at(IVec2::new(9, 6), None, &cfg()), 0, "beside a rock face 10 m high: none, as the JS");
+    }
+
+    #[test]
+    fn cover_spots_are_never_on_a_roof_no_man_walks_up_to() {
+        // a house 8 m over the ground, light along its eaves; its roof rises a metre to a ridge, so the roof cells
+        // beside the ridge have heavy cover a man could only have up there
+        let mut g = flat();
+        for z in 9..14 {
+            for x in 6..15 {
+                let i = (x + 20 * z) as usize;
+                (g.top[i], g.made[i]) = (if z == 11 { 10.0 } else { 9.0 }, if z == 11 { TOP_HARD } else { TOP_SOFT });
+            }
+        }
+        let at = Vec2::new(10.5, 7.0);
+
+        let spots = g.cover_spots(at, None, 5, 1.4, 8, &cfg());
+
+        assert!(!spots.is_empty(), "the ground at the eaves' foot covers");
+        for (p, _) in &spots {
+            assert!(g.top_at(g.cell_at(*p).unwrap()) < 2.0, "a spot on the roof, out of reach: {p}");
+            assert!(g.search(at, *p, &cfg()).is_some_and(|(_, reached)| reached), "walked to: {p}");
+        }
     }
 
     #[test]
