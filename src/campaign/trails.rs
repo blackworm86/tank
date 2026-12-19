@@ -301,7 +301,7 @@ pub fn step(mut run: ResMut<CampaignRun>, play: Res<SectorPlay>, mut st: ResMut<
     let mut dice = st.dice.unwrap_or_else(|| Dice::new(13));
     match reward.as_str() {
         "colonel" => {
-            let kinds: Vec<String> = ["radio", "mg", "rifle", "rifle"].iter().map(|k| (*k).to_owned()).collect();
+            let kinds: Vec<String> = ["rifle", "mg", "rifle", "rifle"].iter().map(|k| (*k).to_owned()).collect();
             let at = t.pos - Vec2::splat(4.0);
             let left = join(&r.cfg, &run, &mut inf, &map, &mut r.link, &mut b, &kinds, "Scorta del colonnello", at, 0, 2);
             r.scrap.0 += 60 + left as i32;

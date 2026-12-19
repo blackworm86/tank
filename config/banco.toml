@@ -17,7 +17,7 @@ duel_cover = [0, 2]
 duel_ranks = [0, 3]
 duel_quality = 3        # a regular's morale (65): he does not run at his first wound as the rabble does
 # the anti-tank man is left out: his rocket is his trade's, which the bench does not play yet
-ours = ["recruit", "rifle", "scout", "mg", "sniper", "medic", "eng", "radio"]
+ours = ["recruit", "rifle", "scout", "mg", "sniper", "medic", "eng"]
 foes = ["r_rifle", "r_rabble", "r_mg", "r_sniper", "r_rpg", "r_mortar", "r_flame", "r_bomber", "dog"]
 
 # The run simulated (src/bench/run.rs; production/piano-ia-bilanciamento.md steps 6-8): a campaign of `sectors`,

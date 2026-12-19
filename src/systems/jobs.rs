@@ -378,7 +378,7 @@ pub fn compo_block(t: &TradeRules, kinds: &[String], name: impl Fn(&str) -> Stri
     if n("sniper") > 1 {
         return Some("Un solo cecchino per squadra.".into());
     }
-    for k in ["medic", "eng", "radio", "at"] {
+    for k in ["medic", "eng", "at"] {
         if n(k) > t.spec_max {
             return Some(format!("Al massimo {} {} per squadra.", t.spec_max, name(k).to_lowercase()));
         }
@@ -1060,9 +1060,9 @@ mod tests {
         j("recruit", 0, &["rifle", "scout", "medic", "eng"]);
         j("rifle", 1, &["mg"]);
         j("scout", 1, &["sniper"]);
-        j("medic", 1, &["radio"]);
+        j("medic", 1, &[]);
         j("eng", 1, &["at"]);
-        for k in ["mg", "sniper", "radio", "at"] {
+        for k in ["mg", "sniper", "at"] {
             j(k, 2, &[]);
         }
         JobRules { tree, rank_xp: [15.0, 40.0, 80.0], spec_level: 2, xp_kill: 10.0, xp_hit: 1.0, xp_ref_hp: 26.0, xp_falloff: 0.25, xp_keep: true, rank_hp: 0.1, ..Default::default() }
@@ -1080,7 +1080,7 @@ mod tests {
         assert!(r.set_job(&mut kind, &mut st, "medic"));
         // 120 XP, 15 of them the threshold: 105 carried, past 80: Élite at once
         assert_eq!((kind.as_str(), st.rank), ("medic", 3));
-        assert_eq!(r.options(&kind, st.rank), ["radio".to_owned()]);
+        assert!(r.options(&kind, st.rank).is_empty(), "the medic has no further Job (the radio operator is gone)");
     }
 
     #[test]
