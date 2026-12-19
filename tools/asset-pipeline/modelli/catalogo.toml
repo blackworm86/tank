@@ -251,6 +251,17 @@ misura = { altezza = 1.79 }
 uso = "[soldier_model] models.at"
 soggetto = "an anti-tank soldier of our side: olive fatigues, an olive helmet, a pack carrying two big rockets with light bare-steel warheads sticking up behind the head"
 
+[asset.soldato_radio]
+nome = "Radiotelegrafista"
+famiglia = "soldato"
+classe = "soldato"
+tavola = "m-personaggio"
+fazione = "noi"
+stato = "da_fare"
+misura = { altezza = 1.79 }
+uso = "[soldier_model] models.radio"
+soggetto = "a radio operator of our side: olive fatigues, an olive helmet, a big tall boxy field radio in plain mid grey carried on the back instead of a pack, a thick black whip antenna rising from it well above the head, drawn three times its real thickness, a chunky handset clipped on the shoulder"
+
 # ---- Our soldiers' weapons: one sheet for all, each weapon a model held in the right hand (section 6) --------------
 [asset.armafanti_noi]
 nome = "Armi dei nostri soldati"
@@ -262,6 +273,17 @@ stato = "pilota"
 misura = { lunghezza = 1.15 }
 uso = "soldier_kit.py WEAPONS"
 soggetto = "(1) a chunky assault rifle with a straight box magazine and a short wooden stock; (2) a short carbine with a folding metal stock; (3) a long bolt-action sniper rifle with a big scope and a bipod; (4) a light machine gun with a bipod and a big drum magazine under it; (5) a fat shoulder-fired anti-tank launcher: a plain thick tube with a big boxy sight and a rocket in its mouth; (6) a blocky pistol"
+
+[asset.armafanti_noi_b]
+nome = "Armi della recluta e dell'esploratore"
+famiglia = "armafanti"
+classe = "armafanti"
+tavola = "m-armifanti"
+fazione = "noi"
+stato = "da_fare"
+misura = { lunghezza = 1.15 }
+uso = "data/base/weapons.toml weapon.recruit, weapon.scout"
+soggetto = "(1) the recruit's rifle: an old, cheap bolt-action rifle with a long plain wooden stock, a short fixed magazine and no scope, the plainest and most worn weapon of all; (2) the scout's rifle: a light semi-automatic rifle, shorter than the assault rifle, with a short thick scope on top and a slim curved magazine. The attached image is our approved sheet of soldiers' weapons: draw these two in exactly its style, colours, scale and level of detail, as if they were rows 7 and 8 of it"
 
 # ---- The Horde on foot: red clothes, yellow marks, broken silhouettes (section 6) ----------------------------------
 [asset.orda_fuciliere]
