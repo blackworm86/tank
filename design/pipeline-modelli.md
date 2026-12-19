@@ -750,9 +750,15 @@ nello Studio, dopo gli otto del pilota: 9 APC, 10 MBT, 11-19 le armi degli scafi
   - 58: la tavola in Gemini delle due armi che mancano, il fucile della recluta e quello dell'esploratore, con la tavola
     del passo 4 allegata;
   - 59-60: i loro modelli in Meshy.
-- **fase 11, «Soldati · tavole e Meshy»:** per ognuno dei sette ruoli una tavola in Gemini (manichino e fuciliere
-  approvato allegati) e un passo Meshy. Ordine: mitragliere, anticarro, medico, geniere, cecchino, esploratore,
-  recluta (passi 61-74). Il radiotelegrafista non c'è più (direttore, 2026-12-19): i suoi passi 75-76 sono tolti.
+- **fase 11, «Soldati · tavole in Gemini»:** le tavole dei sette ruoli tutte di fila, senza aspettare Claude fra una
+  e l'altra (direttore, 2026-12-19). Ordine: mitragliere, anticarro, medico, geniere, cecchino, esploratore, recluta
+  (passi 61, 63, 65, 67, 69, 71, 73). Allegati: il manichino, il fuciliere approvato e, dal secondo ruolo, il
+  mitragliere approvato. La tavola delle armi no: i soldati vanno a mani vuote, e un'arma allegata invita Gemini a
+  metterla in mano.
+- **fase 12, «Soldati · modelli in Meshy»:** i sette passi Meshy (62, 64 … 74). Si aprono quando le tavole sono
+  caricate: un solo «caricate» e Claude le ritaglia tutte insieme. Gli id dei passi restano quelli della prima
+  scrittura; l'ordine nello Studio viene da `ord`.
+- Il radiotelegrafista non c'è più (direttore, 2026-12-19): i suoi passi 75-76 sono tolti.
 
 Le armi dei soldati in Meshy vanno **senza texture**: i colori li dà la tavola, e il modello serve solo come forma
 sotto la ritopologia a mano in Blender. I soldati tengono la texture del colore base, che separa pelle, stoffa e
