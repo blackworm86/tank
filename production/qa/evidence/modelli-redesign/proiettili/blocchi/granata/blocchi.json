@@ -1,0 +1,65 @@
+{
+ "model": "proj_granata.glb",
+ "dist_m": 84.0,
+ "height_px": 540,
+ "pitch_deg": 42.0,
+ "block_px": 2,
+ "block_m": 0.1784,
+ "block_model_m": 0.1784,
+ "scale": 1.0,
+ "parts": {
+  "BODY_band": {
+   "blocks_min": 0,
+   "blocks_max": 0,
+   "vanishes_in": 8,
+   "headings": 8,
+   "must": true
+  },
+  "BODY_drive": {
+   "blocks_min": 0,
+   "blocks_max": 1,
+   "vanishes_in": 5,
+   "headings": 8,
+   "must": true
+  },
+  "BODY_shell": {
+   "blocks_min": 1,
+   "blocks_max": 2,
+   "vanishes_in": 0,
+   "headings": 8,
+   "must": true
+  }
+ },
+ "colours": {
+  "VC.brass": {
+   "blocks_min": 0,
+   "blocks_max": 1,
+   "vanishes_in": 5,
+   "headings": 8,
+   "must": false
+  },
+  "VC.paint": {
+   "blocks_min": 1,
+   "blocks_max": 2,
+   "vanishes_in": 0,
+   "headings": 8,
+   "must": false
+  },
+  "VC.yel": {
+   "blocks_min": 0,
+   "blocks_max": 0,
+   "vanishes_in": 8,
+   "headings": 8,
+   "must": false
+  }
+ },
+ "errors": [
+  "BODY_band sparisce in 8 viste su 8",
+  "BODY_drive sparisce in 5 viste su 8"
+ ],
+ "warnings": [
+  "colore VC.brass: al più 1 blocchi (servono 4, 2 x 2)",
+  "colore VC.paint: al più 2 blocchi (servono 4, 2 x 2)",
+  "colore VC.yel: al più 0 blocchi (servono 4, 2 x 2)"
+ ]
+}
