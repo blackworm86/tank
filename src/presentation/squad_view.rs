@@ -1438,6 +1438,10 @@ pub struct SquadRun {
     /// The clock starts again on the next frame, once the orders given in the pause are in (the fixed steps run before
     /// `Update` reads them, so a start in the same frame would give some runs a step without them).
     go: bool,
+    /// The fixed clock when every man of the first squad had stood still: the clock stops there and runs one step
+    /// more, then the cover is read, once the march has given each his cover where he stands (the soldiers' sense may
+    /// stop a man after the march's step).
+    arrived: Option<std::time::Duration>,
 }
 
 /// `--squad`: pause, pick the squad, order it to cover by the house, screenshot the orders, let time run, screenshot
@@ -1464,14 +1468,14 @@ pub fn drive_squad_run(
     mut commands: Commands,
     mut exit: MessageWriter<AppExit>,
     mut st: Local<SquadRun>,
-    (mut menu, mut tasks, mut follow, mut form, tanks, mut trs, fixed): (
+    (mut menu, mut tasks, mut follow, mut form, tanks, mut trs, mut fixed): (
         ResMut<super::ordermenu::OrderMenu>,
         ResMut<SquadTasks>,
         ResMut<super::ordermenu::Following>,
         ResMut<TankFormation>,
         Query<&Tank>,
         Option<ResMut<Transports>>,
-        Res<Time<Fixed>>,
+        ResMut<Time<Fixed>>,
     ),
 ) {
     use bevy::render::view::screenshot::{Screenshot, save_to_disk};
@@ -1531,7 +1535,14 @@ pub fn drive_squad_run(
         3 => {
             let men = &inf.squads[0].soldiers;
             let g = fixed.elapsed_secs() - st.g0;
-            if men.iter().all(|m| m.path.is_empty()) || g > r.timeout_s {
+            if st.arrived.is_none() && (men.iter().all(|m| m.path.is_empty()) || g > r.timeout_s) {
+                // exactly one step more, the game's clock stopped: the next frame runs it whatever its length
+                st.arrived = Some(fixed.elapsed());
+                vt.pause();
+                let step = fixed.timestep();
+                fixed.accumulate_overstep(step);
+            }
+            if st.arrived.is_some_and(|at| fixed.elapsed() > at) {
                 shot(&mut commands, "porting-p4-cover.png");
                 let crouched = men.iter().filter(|m| m.alive() && m.crouch && m.cover > 0).count();
                 for (i, m) in men.iter().enumerate() {
@@ -1549,8 +1560,7 @@ pub fn drive_squad_run(
                 println!("rustline squadra: arrivati in {g:.1} s, {crouched} al coperto");
                 println!("{}", crate::core::summary_line("squad", &stats.summary(), cfg.measure.budget_ms));
                 st.pass = crouched >= 2;
-                // the clock stops while the pace squads are made and sent
-                vt.pause();
+                // the clock stays stopped while the pace squads are made and sent
                 st.phase = 30;
             }
         }
