@@ -301,7 +301,7 @@ SOLDIER_NOTE = {
     'm-personaggio': "Allega il manichino e la tavola del fuciliere. Se Gemini cambia il corpo, mette un'arma in mano, "
                      "disegna tasche o macchie mimetiche, o il tratto del ruolo non si vede bene dall'alto, rigenera.",
     'm-armifanti': "Allega la tavola delle armi approvata. Se Gemini disegna armi vere riconoscibili o armi sottili, rigenera."}
-# The views of the weapons already on the approved sheet (references/concepts/armafanti_noi/viste), side then top.
+# The weapons' views cut from the approved sheets (references/concepts/armafanti_noi*/viste), side then top.
 _W = lambda side, top: [('lato', side), ('sopra', top)]
 SOLDIER_STEPS = [
     ('Armi dei soldati · Meshy', [
@@ -316,8 +316,10 @@ SOLDIER_STEPS = [
         ('meshy', 'armafanti_noi', 'Pistola (medico): il modello in Meshy', ['lato', 'sopra'],
          _W('1f90bb659f448c70cb63dc20d4bf6ddf', 'c9a7d6c86ece4b03483770d859e3cf55')),
         ('sheet', 'armafanti_noi_b', [WEAPONS_SHEET]),
-        ('meshy', 'armafanti_noi_b', "Fucile della recluta: il modello in Meshy", ['lato', 'sopra'], None),
-        ('meshy', 'armafanti_noi_b', "Fucile dell'esploratore: il modello in Meshy", ['lato', 'sopra'], None)]),
+        ('meshy', 'armafanti_noi_b', "Fucile della recluta: il modello in Meshy", ['lato', 'sopra'],
+         _W('70b8dfefef1c06a525703bd77cc76257', '2fcbd6fd86a36c7e6a763c05524305f0')),
+        ('meshy', 'armafanti_noi_b', "Fucile dell'esploratore: il modello in Meshy", ['lato', 'sopra'],
+         _W('8067be3c4fcc2cfacc2ab1928ed25010', '97024296c62eb6f424d7f8d7554e9d01'))]),
     ('Soldati · tavole e Meshy', [x for i in ('soldato_mitragliere', 'soldato_anticarro', 'soldato_medico',
                                               'soldato_geniere', 'soldato_cecchino', 'soldato_esploratore',
                                               'soldato_recluta', 'soldato_radio')
