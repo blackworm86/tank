@@ -305,7 +305,7 @@ SOLDIER_NOTE = {
 _W = lambda side, top: [('lato', side), ('sopra', top)]
 SOLDIER_STEPS = [
     ('Armi dei soldati · Meshy', [
-        ('meshy', 'armafanti_noi', 'Carabina (geniere, radiotelegrafista): il modello in Meshy', ['lato', 'sopra'],
+        ('meshy', 'armafanti_noi', 'Carabina (geniere): il modello in Meshy', ['lato', 'sopra'],
          _W('32fc8f0d9a54b029c056b1ca29eb1248', 'db324be0221d09b41e55eab5e4e274be')),
         ('meshy', 'armafanti_noi', 'Fucile di precisione (cecchino): il modello in Meshy', ['lato', 'sopra'],
          _W('e4e401090cad1e73ff6ba16d669f2790', '14b0f51ef00163fce72e9b64f512e255')),
@@ -322,7 +322,7 @@ SOLDIER_STEPS = [
          _W('8067be3c4fcc2cfacc2ab1928ed25010', '97024296c62eb6f424d7f8d7554e9d01'))]),
     ('Soldati · tavole e Meshy', [x for i in ('soldato_mitragliere', 'soldato_anticarro', 'soldato_medico',
                                               'soldato_geniere', 'soldato_cecchino', 'soldato_esploratore',
-                                              'soldato_recluta', 'soldato_radio')
+                                              'soldato_recluta')
                                   for x in (('sheet', i, [MANNEQUIN, RIFLEMAN_SHEET]),
                                             ('meshy', i, None, SHEET_VIEWS['m-personaggio'], None))]),
 ]

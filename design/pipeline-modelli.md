@@ -353,7 +353,6 @@ il ciano, l'arancio del fuoco. Per questo il geniere non ha più l'elmetto giall
 | **Mitragliere** | corporatura larga, zaino grande, mitragliatrice lunga e spessa con nastro | acciaio scuro `gunmetal` (L* 25) su arma e cassetta munizioni | mitragliatrice |
 | **Cecchino** | tuta ghillie col bordo sfrangiato (frange di almeno 1 B), cappuccio | paglia `ghillie` (L* 48) su tutto il corpo | fucile lungo, sporge oltre la testa |
 | **Anticarro** | tubo in spalla lungo 1,2 m, sporge davanti e dietro; due razzi sullo zaino | testate dei razzi `bare` sullo zaino | lanciarazzi |
-| **Radiotelegrafista** | radio alta e squadrata al posto dello zaino, antenna a frusta spessa (almeno 1 B) ben sopra la testa | grigio `grey` (L* 46) sulla radio: lo separa la forma, l'antenna | carabina |
 
 Il medico bianco e il geniere acciaio chiaro differiscono di sole 5 luminosità: li separa la forma (zaino alto e
 croce contro cassetta e visiera). È una proposta da vedere sulle foto della prova pilota.
@@ -744,22 +743,22 @@ nello Studio, dopo gli otto del pilota: 9 APC, 10 MBT, 11-19 le armi degli scafi
 `tools/asset-pipeline/studio/armi-passi.json`. `prompts.py` scrive solo i suoi passi, uno per uno: non svuota mai
 `modpassi` né `config/templates`.
 
-**Soldati e armi dei soldati su Meshy (dal 2026-12-19), passi 53-76:**
+**Soldati e armi dei soldati su Meshy (dal 2026-12-19), passi 53-74:**
 - **fase 10, «Armi dei soldati · Meshy»:**
   - 53-57: il modello in Meshy di carabina, fucile di precisione, mitragliatrice, lanciarazzi e pistola. Le loro viste
     sono già ritagliate dalla tavola approvata del passo 4, quindi i passi sono pronti subito;
   - 58: la tavola in Gemini delle due armi che mancano, il fucile della recluta e quello dell'esploratore, con la tavola
     del passo 4 allegata;
   - 59-60: i loro modelli in Meshy.
-- **fase 11, «Soldati · tavole e Meshy»:** per ognuno degli otto ruoli una tavola in Gemini (manichino e fuciliere
+- **fase 11, «Soldati · tavole e Meshy»:** per ognuno dei sette ruoli una tavola in Gemini (manichino e fuciliere
   approvato allegati) e un passo Meshy. Ordine: mitragliere, anticarro, medico, geniere, cecchino, esploratore,
-  recluta, radiotelegrafista (passi 61-76).
+  recluta (passi 61-74). Il radiotelegrafista non c'è più (direttore, 2026-12-19): i suoi passi 75-76 sono tolti.
 
 Le armi dei soldati in Meshy vanno **senza texture**: i colori li dà la tavola, e il modello serve solo come forma
 sotto la ritopologia a mano in Blender. I soldati tengono la texture del colore base, che separa pelle, stoffa e
 stivali. Costo indicativo nell'app di Meshy (docs.meshy.ai, letto il 2026-12-19): circa 20-25 crediti per un
-modello, 10 in più con la texture, remesh gratuito. In tutto circa 140-175 crediti per le 7 armi e 240-280 per gli
-8 soldati. Prima di spendere, l'Agent dice il costo esatto.
+modello, 10 in più con la texture, remesh gratuito. In tutto circa 140-175 crediti per le 7 armi e 210-245 per i
+7 soldati. Prima di spendere, l'Agent dice il costo esatto.
 
 ---
 

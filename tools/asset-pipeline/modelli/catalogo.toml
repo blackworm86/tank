@@ -251,17 +251,6 @@ misura = { altezza = 1.79 }
 uso = "[soldier_model] models.at"
 soggetto = "an anti-tank soldier of our side: olive fatigues, an olive helmet, a pack carrying two big rockets with light bare-steel warheads sticking up behind the head"
 
-[asset.soldato_radio]
-nome = "Radiotelegrafista"
-famiglia = "soldato"
-classe = "soldato"
-tavola = "m-personaggio"
-fazione = "noi"
-stato = "da_fare"
-misura = { altezza = 1.79 }
-uso = "[soldier_model] models.radio"
-soggetto = "a radio operator of our side: olive fatigues, an olive helmet, a big tall boxy field radio in plain mid grey carried on the back instead of a pack, a thick black whip antenna rising from it well above the head, drawn three times its real thickness, a chunky handset clipped on the shoulder"
-
 # ---- Our soldiers' weapons: one sheet for all, each weapon a model held in the right hand (section 6) --------------
 [asset.armafanti_noi]
 nome = "Armi dei nostri soldati"
