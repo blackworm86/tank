@@ -1,7 +1,8 @@
-# The player's APC hull (catalogo.toml scafo_apc), modelled by hand in Blender (2026-12-18) on the Studio's sheet
-# references/concepts/scafo_apc/scafo_apc-c01.png: proportions only, scaled to 6.3 m long and 2.9 m wide (the sheet's
-# width scaled with the length came out 3.2: narrowed to the catalogue's 2.9; the side rails stand 5 cm proud).
-# The turret sits in the middle as the sheet draws it (the catalogue's text says offset left: the sheet wins).
+# The player's APC hull (catalogo.toml scafo_apc), modelled by hand in Blender (2026-12-19, mano_src/scafo_apc.py) on
+# the Studio's sheet references/concepts/scafo_apc/scafo_apc-c01.png, measured view by view: 6.3 m long between the
+# fenders' tips, 2.9 m wide over the skirts. The turret, a regular octagon in plan 1.8 m across, stands 0.30 m left of
+# the middle, as the sheet draws it and the catalogue's text says (the director, 2026-12-19: «la torretta decentrata
+# del APC», «guardala dall'alto, non è un esagono schiacciato»).
 # Coordinates in the game's frame: x left, y up, z forward, metres (design/pipeline-modelli.md section 9.3).
 id = "scafo_apc"
 v = 1
@@ -10,30 +11,31 @@ famiglia = "scafo"
 classe = "scafo"
 fazione = "noi"
 misura = { lunghezza = 6.3, larghezza = 2.9 }
-colori = ["paint", "paint2", "gunmetal", "rubber", "verde"]
-# the main weapon is its own asset on the standard mount (section 4.1): the turret's flat front face, 0.83 m wide,
+colori = ["paint", "paint2", "gunmetal", "rubber", "verde", "rust", "steel", "wheel", "white", "red", "glass"]
+# the main weapon is its own asset on the standard mount (section 4.1): the turret's front face, 0.75 m wide at its foot,
 # carries the plate; the hull keeps GUN as an empty pivot and SOCK.gun.1 on the axis
 cannone = "togli"
 
 [taglio]
-anello = { y = 2.55, centro = [0.0, -0.29], raggio = 0.8 }   # the turret's floor on the roof
+anello = { y = 2.61, centro = [0.30, -0.19], raggio = 0.85 }   # the turret's floor on its ring collar, off to the left
 torretta_r = 1.1
-orecchioni = [0.0, 2.98, 0.71]       # the elevation axis on the turret's front face, 0.43 m above the ring
-mantelletto_z = 0.71
+orecchioni = [0.30, 2.93, 0.60]      # the elevation axis on the turret's front face, 0.32 m above the ring
+mantelletto_z = 0.60
 
 [rodiggio]
-# five road wheels, the sprocket in front and the idler at the back, as on the sheet
+# five road wheels, the sprocket in front and the idler at the back, measured on the sheet's side view
+kit = 2
 colore_ruote = "rubber"
 mozzo = 0.62
-colore_mozzo = "wheel"
+colore_mozzo = "paint"
 ruote = 5
-raggio = 0.33
-passo = 1.0
-prima_z = 2.0
+raggio = 0.37
+passo = 0.89
+prima_z = 1.84
 cingolo_x = 1.2
 cingolo_largo = 0.5
 spessore = 0.05
-motrice = [2.85, 0.75, 0.27]
-tenditore = [-2.85, 0.70, 0.27]
+motrice = [2.70, 0.74, 0.30]
+tenditore = [-2.55, 0.74, 0.27]
 maglia = 0.2
 corsa = 0.15
