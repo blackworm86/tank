@@ -244,7 +244,9 @@ def palette_mats(o, faction, allowed=None):
 # own bones (piece_weights).
 PIECE_BONES = {'LEG': ('thigh', 'shin'), 'BOOT': ('shin', 'foot'), 'ARM': ('upperarm', 'forearm'), 'HAND': ('hand',),
                'TORSO': ('hips', 'spine', 'chest'), 'BELT': ('hips', 'spine'), 'VEST': ('spine', 'chest'),
-               'PACK': ('chest',), 'HEAD': ('neck', 'head'), 'HELMET': ('head',)}
+               'PACK': ('chest',), 'HEAD': ('neck', 'head'), 'HELMET': ('head',),
+               # the roles' own pieces (mano_src/soldati.py)
+               'AMMO': ('hips',), 'BANDOLIER': ('spine', 'chest')}
 
 
 def piece_weights(meshes, arm):
@@ -298,13 +300,13 @@ def hand_made(path, faction, allowed=None, arm=None):
     return o
 
 
-def meshy_weapon(W, old, arm, fx, faction):
+def meshy_weapon(W, old, arm, fx, faction, own=None):
     """The hand weapon from Meshy (recipe W, ricette/<arma>.toml), one per LOD: placed on today's rifle `old` (its
     length, its barrel toward the muzzle point `fx`, its magazine down), collapsed to W['triangoli'][0], painted in
     the palette, every vertex held by hand.R; the far LODs keep today's rifle pieces. With `mano` in the recipe the
     hand-made mesh (in Meshy's frame) takes the place of Meshy's, as it is."""
     if W.get('mano'):
-        return place_weapon(W, hand_made(W['mano'], faction, W.get('colori')), old, arm, fx, faction, False)
+        return place_weapon(W, hand_made(W['mano'], faction, W.get('colori')), old, arm, fx, faction, False, own)
     keep = set(bpy.data.objects)
     bpy.ops.import_scene.gltf(filepath=os.path.join(C.ROOT, W['meshy']))
     new = [o for o in bpy.data.objects if o not in keep]
@@ -325,9 +327,12 @@ def meshy_weapon(W, old, arm, fx, faction):
     return place_weapon(W, src, old, arm, fx, faction, True)
 
 
-def place_weapon(W, src, old, arm, fx, faction, collapse):
+def place_weapon(W, src, old, arm, fx, faction, collapse, own=None):
     """The weapon mesh `src` (in Meshy's frame: W['canna'], W['sotto']) laid on today's rifle `old`, then (collapse)
-    reduced to W['triangoli'][0] and painted from its texture, held by hand.R. Today's rifle's far LODs kept."""
+    reduced to W['triangoli'][0] and painted from its texture, held by hand.R. Today's rifle's far LODs kept.
+    With `own` (metres, the soldier recipe's `arma_avanti`) the weapon keeps its own length, as drawn on its sheet, and
+    its muzzle goes to today's muzzle point moved `own` along the barrel (the grip under the hand): the report's
+    'bocca' is the new muzzle point, where FX.muzzle goes."""
     # today's rifle's frame, and Meshy's from the recipe
     op = np.array([tuple(old[0].matrix_world @ v.co) for v in old[0].data.vertices])
     f_o, d_o, m_o, len_o = axis_frame(op, np.array(tuple(fx)))
@@ -337,9 +342,20 @@ def place_weapon(W, src, old, arm, fx, faction, collapse):
     s = len_o / (t.max() - t.min())
     A = np.stack([f_n, d_n, np.cross(f_n, d_n)], 1); B = np.stack([f_o, d_o, np.cross(f_o, d_o)], 1)
     rot = B @ A.T
-    M = Matrix.Translation(Vector(m_o)) @ Matrix([list(r) + [0] for r in rot] + [[0, 0, 0, 1]]) @ Matrix.Scale(s, 4) @ Matrix.Translation(Vector(-m_n))
+    if own is None:
+        M = Matrix.Translation(Vector(m_o)) @ Matrix([list(r) + [0] for r in rot] + [[0, 0, 0, 1]]) @ Matrix.Scale(s, 4) @ Matrix.Translation(Vector(-m_n))
+        report = {'lunghezza_m': round(float(len_o), 3), 'scala': round(float(s), 4)}
+    else:
+        # its own length: the muzzle end of its axis line onto today's muzzle point, moved `own` along the barrel; the
+        # axis line through today's weapon's middle, so the gun keeps today's height and side in the hand
+        tip_n = m_n + f_n * (t.max() - t.min()) / 2
+        fxa = np.array(tuple(fx))
+        line = m_o + f_o * np.dot(fxa - m_o, f_o)                 # today's muzzle point brought onto today's axis
+        tip_o = line + f_o * own
+        M = Matrix.Translation(Vector(tip_o)) @ Matrix([list(r) + [0] for r in rot] + [[0, 0, 0, 1]]) @ Matrix.Translation(Vector(-tip_n))
+        report = {'lunghezza_m': round(float(t.max() - t.min()), 3), 'scala': 1.0, 'lunghezza_oggi_m': round(float(len_o), 3),
+                  'bocca': [round(float(x), 4) for x in tip_o]}
     src.data.transform(M)
-    report = {'lunghezza_m': round(float(len_o), 3), 'scala': round(float(s), 4)}
     out = []
     for i, target in enumerate(W['triangoli'][:1]):
         o = src.copy(); o.data = src.data.copy(); o.name = 'ARMA_N%d' % i
@@ -432,7 +448,11 @@ def main():
         with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'ricette', R['arma'] + '.toml'), 'rb') as f:
             W = tomllib.load(f)
         fx = bpy.data.objects['FX.muzzle'].matrix_world.translation
-        weapon, report['arma'] = meshy_weapon(W, weapon, arm, fx, R['fazione'])
+        weapon, report['arma'] = meshy_weapon(W, weapon, arm, fx, R['fazione'], R.get('arma_avanti'))
+        if 'bocca' in report['arma']:
+            # the shot leaves from the new muzzle: FX.muzzle moved there, its parent bone kept
+            e = bpy.data.objects['FX.muzzle']
+            mw = e.matrix_world.copy(); mw.translation = Vector(report['arma']['bocca']); e.matrix_world = mw
     w_tris = [tri_count(o) for o in weapon]
     report['triangoli_arma'] = w_tris
     if R.get('mano'):
