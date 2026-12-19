@@ -1,0 +1,102 @@
+{
+ "model": "proj_razzo.glb",
+ "dist_m": 84.0,
+ "height_px": 540,
+ "pitch_deg": 42.0,
+ "block_px": 2,
+ "block_m": 0.1784,
+ "block_model_m": 0.1784,
+ "scale": 1.0,
+ "parts": {
+  "BODY_band": {
+   "blocks_min": 0,
+   "blocks_max": 1,
+   "vanishes_in": 5,
+   "headings": 8,
+   "must": true
+  },
+  "BODY_fin0": {
+   "blocks_min": 0,
+   "blocks_max": 1,
+   "vanishes_in": 4,
+   "headings": 8,
+   "must": true
+  },
+  "BODY_fin1": {
+   "blocks_min": 0,
+   "blocks_max": 1,
+   "vanishes_in": 4,
+   "headings": 8,
+   "must": true
+  },
+  "BODY_fin2": {
+   "blocks_min": 0,
+   "blocks_max": 1,
+   "vanishes_in": 5,
+   "headings": 6,
+   "must": true
+  },
+  "BODY_fin3": {
+   "blocks_min": 0,
+   "blocks_max": 1,
+   "vanishes_in": 5,
+   "headings": 6,
+   "must": true
+  },
+  "BODY_motor": {
+   "blocks_min": 0,
+   "blocks_max": 2,
+   "vanishes_in": 2,
+   "headings": 8,
+   "must": true
+  },
+  "BODY_nose": {
+   "blocks_min": 0,
+   "blocks_max": 2,
+   "vanishes_in": 2,
+   "headings": 8,
+   "must": true
+  },
+  "BODY_tube": {
+   "blocks_min": 2,
+   "blocks_max": 8,
+   "vanishes_in": 0,
+   "headings": 8,
+   "must": true
+  }
+ },
+ "colours": {
+  "VC.grey": {
+   "blocks_min": 0,
+   "blocks_max": 3,
+   "vanishes_in": 2,
+   "headings": 8,
+   "must": false
+  },
+  "VC.gunmetal": {
+   "blocks_min": 0,
+   "blocks_max": 2,
+   "vanishes_in": 2,
+   "headings": 8,
+   "must": false
+  },
+  "VC.white": {
+   "blocks_min": 3,
+   "blocks_max": 8,
+   "vanishes_in": 0,
+   "headings": 8,
+   "must": false
+  }
+ },
+ "errors": [
+  "BODY_band sparisce in 5 viste su 8",
+  "BODY_fin0 sparisce in 4 viste su 8",
+  "BODY_fin1 sparisce in 4 viste su 8",
+  "BODY_fin2 sparisce in 5 viste su 6",
+  "BODY_fin3 sparisce in 5 viste su 6"
+ ],
+ "warnings": [
+  "colore VC.grey: al più 3 blocchi (servono 4, 2 x 2)",
+  "colore VC.gunmetal: al più 2 blocchi (servono 4, 2 x 2)"
+ ]
+}

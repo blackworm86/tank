@@ -1,0 +1,80 @@
+{
+ "model": "proj_freccia.glb",
+ "dist_m": 84.0,
+ "height_px": 540,
+ "pitch_deg": 42.0,
+ "block_px": 2,
+ "block_m": 0.1784,
+ "block_model_m": 0.1784,
+ "scale": 1.0,
+ "parts": {
+  "BODY_band": {
+   "blocks_min": 0,
+   "blocks_max": 1,
+   "vanishes_in": 7,
+   "headings": 8,
+   "must": true
+  },
+  "BODY_fin0": {
+   "blocks_min": 0,
+   "blocks_max": 1,
+   "vanishes_in": 5,
+   "headings": 8,
+   "must": true
+  },
+  "BODY_fin1": {
+   "blocks_min": 0,
+   "blocks_max": 1,
+   "vanishes_in": 5,
+   "headings": 8,
+   "must": true
+  },
+  "BODY_fin2": {
+   "blocks_min": 0,
+   "blocks_max": 1,
+   "vanishes_in": 4,
+   "headings": 6,
+   "must": true
+  },
+  "BODY_fin3": {
+   "blocks_min": 0,
+   "blocks_max": 1,
+   "vanishes_in": 4,
+   "headings": 6,
+   "must": true
+  },
+  "BODY_rod": {
+   "blocks_min": 3,
+   "blocks_max": 5,
+   "vanishes_in": 0,
+   "headings": 8,
+   "must": true
+  }
+ },
+ "colours": {
+  "VC.gunmetal": {
+   "blocks_min": 0,
+   "blocks_max": 3,
+   "vanishes_in": 2,
+   "headings": 8,
+   "must": false
+  },
+  "VC.steel": {
+   "blocks_min": 3,
+   "blocks_max": 5,
+   "vanishes_in": 0,
+   "headings": 8,
+   "must": false
+  }
+ },
+ "errors": [
+  "BODY_band sparisce in 7 viste su 8",
+  "BODY_fin0 sparisce in 5 viste su 8",
+  "BODY_fin1 sparisce in 5 viste su 8",
+  "BODY_fin2 sparisce in 4 viste su 6",
+  "BODY_fin3 sparisce in 4 viste su 6"
+ ],
+ "warnings": [
+  "colore VC.gunmetal: al più 3 blocchi (servono 4, 2 x 2)"
+ ]
+}
