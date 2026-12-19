@@ -531,6 +531,57 @@ pub fn show_shells(
 }
 
 
+/// A heavy weapon's round given its body (production/piano-armi.md, effects).
+#[derive(Component)]
+pub struct HeavyRoundModel;
+
+/// What a heavy round looks like in flight, by what it carries (the Studio's sheets m42-m52): its glowing body's
+/// colour (sRGB), radius and length, metres. Gas: the sheet's glowing green capsule; a missile or a rocket: a pale
+/// body (its motor and trail are plumes and puffs); a shell lobbed by the howitzer, the mortar or the mine layer: a
+/// small dull-hot slug.
+pub fn round_look(r: &crate::systems::heavy::HeavyRound) -> (u32, f32, f32) {
+    if r.cloud.is_some() {
+        (0xa8_ff4a, 0.16, 0.55)
+    } else if r.wire || r.home.is_some() || (!r.column && r.lay.is_none()) {
+        (0xf2_eee4, 0.12, 0.8)
+    } else {
+        (0xff_9a40, 0.11, 0.35)
+    }
+}
+
+/// Each frame: a heavy round in the air gets its body, a capsule of its [`round_look`], laid along its flight and in
+/// the pixel filter's blocks as the shells are.
+pub fn show_heavy_rounds(
+    mut commands: Commands,
+    mut meshes: ResMut<Assets<Mesh>>,
+    mut materials: ResMut<Assets<StandardMaterial>>,
+    added: Query<(Entity, &crate::systems::heavy::HeavyRound), Without<HeavyRoundModel>>,
+    mut rounds: Query<(&crate::systems::heavy::HeavyRound, &mut Transform), With<HeavyRoundModel>>,
+    mut look: Local<Option<Handle<Mesh>>>,
+    mut mats: Local<std::collections::HashMap<u32, Handle<StandardMaterial>>>,
+) {
+    let mesh = look.get_or_insert_with(|| meshes.add(Capsule3d::new(0.5, 1.0))).clone();
+    for (e, r) in &added {
+        let (col, _, _) = round_look(r);
+        let mat = mats
+            .entry(col)
+            .or_insert_with(|| {
+                let glow = rgb(col).to_linear() * SHELL_HDR;
+                materials.add(StandardMaterial { base_color: Color::LinearRgba(glow.with_alpha(1.0)), unlit: true, fog_enabled: false, specular_transmission: super::pixel_units::PIXEL_TRANSMISSION, ..default() })
+            })
+            .clone();
+        commands.entity(e).insert((HeavyRoundModel, Mesh3d(mesh.clone()), MeshMaterial3d(mat), Transform::from_translation(r.pos), Visibility::default(), bevy::light::NotShadowCaster));
+    }
+    for (r, mut t) in &mut rounds {
+        let (_, rad, len) = round_look(r);
+        let dir = r.vel.normalize_or(Vec3::Y);
+        t.translation = r.pos - dir * len * 0.5;
+        t.rotation = Quat::from_rotation_arc(Vec3::Y, dir);
+        // the capsule is 0.5 m round and 2 m long: its radius and its length scaled to the look
+        t.scale = Vec3::new(rad * 2.0, len / 2.0, rad * 2.0);
+    }
+}
+
 /// Whether the cursor, in logical window pixels in a window `win_w` by `win_h`, is on the tank formation's button, whose
 /// rectangle hud.rs keeps in the canvas' logical pixels, where it shows on the screen.
 pub fn on_formation_button(button: Option<Rect>, cursor: Option<Vec2>, win_w: f32, win_h: f32) -> bool {

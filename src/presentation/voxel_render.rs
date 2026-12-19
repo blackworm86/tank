@@ -981,6 +981,30 @@ pub fn scorch_blasts(mut blasts: MessageReader<crate::systems::Blast>, scorch: O
     }
 }
 
+/// Main world, every frame: a patch of ground set alight burns the ground under it once (the Studio's sheet m51: the
+/// napalm leaves black ground), wider where the flamethrower's fuel soaked it.
+pub fn scorch_fires(fires: Option<Res<crate::systems::fire::Fires>>, scorch: Option<ResMut<crate::world::scorch::Scorch>>, uploads: Res<UploadQueue>, mut seen: Local<std::collections::HashSet<(i32, i32)>>) {
+    let (Some(fires), Some(mut scorch)) = (fires, scorch) else { return };
+    if fires.list.is_empty() {
+        seen.clear();
+        return;
+    }
+    for f in fires.list.iter().filter(|f| f.voxel.is_none()) {
+        let key = ((f.at.x * 2.0).floor() as i32, (f.at.z * 2.0).floor() as i32);
+        if seen.insert(key) {
+            scorch.burn(f.at.xz() / FOOT_M, if f.fuel > 0.0 { SCORCH_NAPALM_M } else { SCORCH_FIRE_M } / FOOT_M);
+        }
+    }
+    if let Some(rows) = scorch.take_rows() {
+        uploads.lock().scorch_rows.push_back(rows);
+    }
+}
+
+/// [`scorch_fires`]: the radius a napalm patch and a plain ground fire burn, metres.
+const SCORCH_NAPALM_M: f32 = 0.7;
+/// See [`SCORCH_NAPALM_M`].
+const SCORCH_FIRE_M: f32 = 0.2;
+
 /// Main world, every frame: the treads marked since the last frame go to the queue, and every half second the shader is
 /// told the game's clock, so the marks fade (design/deserto.md D3).
 pub fn feed_marks(

@@ -155,13 +155,46 @@ pub fn salvo_input(
     }
 }
 
+/// The seeker's lock ring: this far outside the body, metres; this many dashes; turning this fast, radians a second.
+const SEEK_RING_OUT_M: f32 = 0.8;
+/// See [`SEEK_RING_OUT_M`].
+const SEEK_DASHES: usize = 12;
+/// See [`SEEK_RING_OUT_M`].
+const SEEK_RING_SPIN: f32 = 1.2;
+
 /// Each frame: the salvo's marks laid and queued (rings on the ground, js `state.marks`); an armed active system's
 /// points, the smoke's with the cloud it will make (js `aim.cloud`), the rockets' with how far they may miss.
-pub fn draw_marks(heavy: Res<Heavy>, actives: Option<Res<crate::systems::active::Actives>>, controls: Res<crate::systems::PlayerControls>, tanks: Query<&Tank>, mut gizmos: Gizmos) {
+pub fn draw_marks(
+    heavy: Res<Heavy>,
+    actives: Option<Res<crate::systems::active::Actives>>,
+    controls: Res<crate::systems::PlayerControls>,
+    tanks: Query<&Tank>,
+    hulls: Option<Res<crate::systems::hittable::Hulls>>,
+    mut gizmos: Gizmos,
+) {
     let flat = |p: Vec3| Isometry3d::new(p + Vec3::Y * 0.15, Quat::from_rotation_x(-std::f32::consts::FRAC_PI_2));
     for &p in heavy.marks.iter().chain(heavy.queue.iter()) {
         gizmos.circle(flat(p), 1.0, Color::srgb(1.0, 0.69, 0.25)).resolution(32);
         gizmos.circle(flat(p), 0.25, Color::srgb(1.0, 0.69, 0.25)).resolution(12);
+    }
+    // the seeker's lock (sheet m49): a dashed orange ring round the body it is locking, its dashes lit as the lock
+    // grows and turning; whole and bright once locked
+    if let (Some(id), Some(hl)) = (heavy.seek, hulls.as_deref())
+        && let Some(m) = hl.marks.iter().find(|m| m.id == id)
+    {
+        let k = (heavy.seek_t / heavy.seek_need.max(0.1)).min(1.0);
+        let (c, r) = (Vec3::new(m.pos.x, m.y + 0.2, m.pos.y), m.rad + SEEK_RING_OUT_M);
+        let spin = heavy.t * SEEK_RING_SPIN;
+        let at = |a: f32| c + Vec3::new(a.cos(), 0.0, a.sin()) * r;
+        let step = std::f32::consts::TAU / SEEK_DASHES as f32;
+        for i in 0..SEEK_DASHES {
+            let lit = (i as f32 + 0.5) / SEEK_DASHES as f32 <= k;
+            let col = Color::srgb(1.0, 0.63, 0.19).with_alpha(if lit { 1.0 } else { 0.3 });
+            let a0 = spin + i as f32 * step;
+            let a1 = a0 + step * if k >= 1.0 { 0.95 } else { 0.55 };
+            gizmos.line(at(a0), at((a0 + a1) * 0.5), col);
+            gizmos.line(at((a0 + a1) * 0.5), at(a1), col);
+        }
     }
     let Some(a) = actives else { return };
     let Some((id, _)) = &a.armed else { return };
@@ -461,7 +494,7 @@ pub fn auto_heavy(
             heavy.auto_hold = heavy.kind != Some("rail");
             *st = (4, now, battle.as_ref().map_or(0, |b| b.kills));
         }
-        4 if heavy.beams.iter().any(|b| b.rod.is_some() && (b.t > 0.05 || heavy.kind != Some("rail"))) => {
+        4 if heavy.beams.iter().any(|b| b.rod.is_some_and(|r| r.rw >= 0.5) && (b.t > 0.05 || heavy.kind != Some("rail"))) => {
             // the shot is on screen: hold the world still for the picture
             vt.pause();
             *st = (5, now, st.2);

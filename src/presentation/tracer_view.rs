@@ -172,7 +172,9 @@ pub fn catch_rounds(
     let tank = tanks.iter().next();
     if let Some((t, gun)) = tank {
         if streaks.shots.is_some_and(|n| gun.shots > n) {
-            fx.muzzle(&cfg.fx, muzzle(&cfg.gun, t), muzzle_size(cfg.gun.calibre_mm));
+            let (at, size) = (muzzle(&cfg.gun, t), muzzle_size(cfg.gun.calibre_mm));
+            fx.muzzle(&cfg.fx, at, size);
+            fx.muzzle_ring(&cfg.fx, at, Vec2::new(t.turret_yaw.sin(), t.turret_yaw.cos()), size);
         }
         streaks.shots = Some(gun.shots);
     }

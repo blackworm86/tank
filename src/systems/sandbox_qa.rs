@@ -196,6 +196,13 @@ fn script(scenario: &str, levels: &[i32]) -> Vec<Step> {
         "armi-f" => guns_f(),
         "armi-g" => guns_g(),
         "armi-h" => guns_h(),
+        "armi-fx-1" => fx_flamer(),
+        "armi-fx-2" => fx_gas(),
+        "armi-fx-3" => fx_laser(),
+        "armi-fx-4" => fx_rail(),
+        "armi-fx-5" => fx_missiles(),
+        "armi-fx-6" => fx_arc(),
+        "armi-fx-7" => fx_guns(),
         "coassiale" => coax_look(),
         "demolizione" => demolition(levels),
         "edifici" => buildings(n_bld),
@@ -535,6 +542,181 @@ fn guns_h() -> Vec<Step> {
     s.push(Wait(4.0));
     s.push(Shot("h-gas-fumo-e-gas.png".into()));
     s.push(Wait(2.0));
+    s
+}
+
+/// The flamethrower's look on the Studio's sheet m51 (production/piano-armi.md, effects 1): the stream on the ground
+/// and on a vehicle, the pools, the burnt ground, with the pixel filter on and off.
+fn fx_flamer() -> Vec<Step> {
+    use Step::*;
+    let mut s = vec![Wait(7.0), Key(KeyCode::F4), Key(KeyCode::F12), View(24.0), Note("effetti 1: lanciafiamme".into())];
+    s.push(Home);
+    s.push(Wait(2.0));
+    s.push(Flame(3.0, At::Ground(14.0, 0.0), Some("fx1-getto-f12.png")));
+    s.push(Flame(2.0, At::Ground(16.0, 3.0), None));
+    s.push(Wait(1.0));
+    s.push(Shot("fx1-pozze-f12.png".into()));
+    s.push(Key(KeyCode::F12));
+    s.push(Flame(3.0, At::Ground(14.0, -2.0), Some("fx1-getto-senza-filtro.png")));
+    s.push(Wait(1.0));
+    s.push(Shot("fx1-pozze-senza-filtro.png".into()));
+    s.push(Key(KeyCode::F12));
+    s.push(Wait(26.0));
+    s.push(Shot("fx1-terra-bruciata-f12.png".into()));
+    s.push(Wait(1.0));
+    s
+}
+
+/// Effects 2: the gas cannon's round in flight, its smoke cloud, then its gas cloud (sheet m50), with the pixel filter
+/// on and off.
+fn fx_gas() -> Vec<Step> {
+    use Step::*;
+    let mut s = vec![Wait(7.0), Key(KeyCode::F4), Key(KeyCode::F12), View(26.0), Note("effetti 2: gas".into())];
+    s.push(Mount("gas"));
+    s.push(Home);
+    s.push(Wait(2.0));
+    s.push(GasOn(false));
+    s.push(Hold(1.25, At::Ground(20.0, -3.0), Some("fx2-fumo-scia-f12.png")));
+    s.push(Wait(3.0));
+    s.push(Shot("fx2-fumo-f12.png".into()));
+    s.push(GasOn(true));
+    s.push(Wait(2.0));
+    s.push(Hold(0.55, At::Ground(19.0, -1.0), Some("fx2-proiettile-gas-f12.png")));
+    s.push(Wait(3.0));
+    s.push(Shot("fx2-gas-f12.png".into()));
+    s.push(Key(KeyCode::F12));
+    s.push(Wait(0.5));
+    s.push(Shot("fx2-gas-senza-filtro.png".into()));
+    s.push(Key(KeyCode::F12));
+    s.push(Wait(8.0));
+    s.push(Shot("fx2-gas-deriva-f12.png".into()));
+    s.push(Wait(1.0));
+    s
+}
+
+/// Effects 3: the laser's beam with its white core, sparks and smoke where it burns (sheet m45), with the pixel filter
+/// on and off; then held until hot, its radiator glowing, and locked, its radiator smoking.
+fn fx_laser() -> Vec<Step> {
+    use Step::*;
+    let mut s = vec![Wait(7.0), Key(KeyCode::F4), Key(KeyCode::F12), View(24.0), Note("effetti 3: laser".into())];
+    s.push(Mount("laser"));
+    s.push(Home);
+    s.push(Wait(2.0));
+    s.push(Hold(3.0, At::Ground(16.0, -3.0), Some("fx3-raggio-f12.png")));
+    s.push(Key(KeyCode::F12));
+    s.push(Hold(1.6, At::Ground(16.0, 2.0), Some("fx3-raggio-senza-filtro.png")));
+    s.push(Key(KeyCode::F12));
+    s.push(Hold(4.0, At::Ground(18.0, 0.0), Some("fx3-radiatore-rovente-f12.png")));
+    s.push(Hold(2.0, At::Ground(18.0, 0.0), None));
+    s.push(Wait(1.0));
+    s.push(Shot("fx3-surriscaldato-f12.png".into()));
+    s.push(Wait(1.0));
+    s
+}
+
+/// Effects 4: the railgun charging, arcs on its rails (sheet m46), then its shot through a building: the thick beam,
+/// the glowing holes, the white smoke; with the pixel filter on and off.
+fn fx_rail() -> Vec<Step> {
+    use Step::*;
+    let mut s = vec![Wait(7.0), Key(KeyCode::F4), Key(KeyCode::F12), View(24.0), Note("effetti 4: railgun".into())];
+    s.push(Mount("railgun"));
+    s.push(Home);
+    s.push(Wait(2.0));
+    s.push(Hold(3.5, At::Ground(22.0, 6.0), Some("fx4-carica-f12.png")));
+    s.push(Wait(0.15));
+    s.push(Shot("fx4-colpo-f12.png".into()));
+    s.push(Wait(1.0));
+    s.push(Shot("fx4-fori-fumo-f12.png".into()));
+    s.push(Key(KeyCode::F12));
+    s.push(Wait(3.0));
+    s.push(Hold(3.5, At::Ground(22.0, 9.0), Some("fx4-carica-senza-filtro.png")));
+    s.push(Wait(0.15));
+    s.push(Shot("fx4-colpo-senza-filtro.png".into()));
+    s.push(Key(KeyCode::F12));
+    s.push(Wait(1.0));
+    s
+}
+
+/// Effects 5: the wire-guided missile with its motor, trail and wire left on the ground (sheet m48); the seeker's
+/// lock ring and missile (m49), with the pixel filter on and off; the rocket salvo's launch cloud and trails (m47).
+fn fx_missiles() -> Vec<Step> {
+    use Step::*;
+    let mut s = vec![Wait(7.0), Key(KeyCode::F4), Key(KeyCode::F12), View(32.0), Note("effetti 5: missili e razzi".into())];
+    s.push(Mount("atgm"));
+    s.push(FaceVeh("truck"));
+    s.push(Wait(3.0));
+    s.push(Hold(4.0, At::Veh("truck"), Some("fx5-filoguidato-f12.png")));
+    s.push(Wait(1.5));
+    s.push(Shot("fx5-filo-a-terra-f12.png".into()));
+    s.push(Mount("seeker"));
+    s.push(FaceVeh("buggy"));
+    s.push(Wait(3.0));
+    s.push(Hold(2.2, At::Veh("buggy"), Some("fx5-aggancio-f12.png")));
+    s.push(Hold(4.5, At::Veh("buggy"), Some("fx5-ricerca-f12.png")));
+    s.push(Key(KeyCode::F12));
+    s.push(Wait(3.0));
+    s.push(Hold(4.5, At::Veh("buggy"), Some("fx5-ricerca-senza-filtro.png")));
+    s.push(Key(KeyCode::F12));
+    s.push(Home);
+    s.push(Mount("mlrs"));
+    s.push(Wait(6.0));
+    let marks = (0..7).map(|i| At::Ground(36.0 + (i / 3) as f32 * 5.0, (i % 3) as f32 * 6.0 - 6.0)).collect::<Vec<_>>();
+    s.push(Salvo(marks, Some("fx5-salva-f12.png")));
+    s.push(Wait(1.0));
+    s.push(Shot("fx5-salva-nube-f12.png".into()));
+    s.push(Wait(1.0));
+    s
+}
+
+/// Effects 6: the arc's bolts with their forks and the struck men glowing, then on a vehicle, arcs running over it
+/// while it stands stunned (sheet m52); with the pixel filter on and off.
+fn fx_arc() -> Vec<Step> {
+    use Step::*;
+    let mut s = vec![Wait(7.0), Key(KeyCode::F4), Key(KeyCode::F12), View(26.0), Note("effetti 6: arco".into())];
+    s.push(Mount("arc"));
+    s.push(GunLevel(3));
+    s.push(FaceRaider(16.0));
+    s.push(Wait(4.0));
+    s.push(Hold(0.25, At::LineToRaider(1.0), Some("fx6-arco-uomini-f12.png")));
+    s.push(FaceVeh("buggy"));
+    s.push(Wait(5.0));
+    s.push(Hold(0.25, At::Veh("buggy"), Some("fx6-arco-mezzo-f12.png")));
+    s.push(Wait(1.2));
+    s.push(Shot("fx6-mezzo-stordito-f12.png".into()));
+    s.push(Key(KeyCode::F12));
+    s.push(Wait(0.3));
+    s.push(Shot("fx6-mezzo-stordito-senza-filtro.png".into()));
+    s.push(Wait(3.0));
+    s.push(Hold(0.25, At::Veh("buggy"), Some("fx6-arco-mezzo-senza-filtro.png")));
+    s.push(Key(KeyCode::F12));
+    s.push(GunLevel(0));
+    s.push(Wait(1.0));
+    s
+}
+
+/// Effects 7: the other guns (sheets m32-m44): the 105 mm's high explosive, its burst with the black column, its
+/// crater smoking; its muzzle's flash and smoke ring; the 25 mm's burst; with the pixel filter on and off.
+fn fx_guns() -> Vec<Step> {
+    use Step::*;
+    let mut s = vec![Wait(7.0), Key(KeyCode::F4), Key(KeyCode::F12), View(30.0), Note("effetti 7: gli altri cannoni".into())];
+    s.push(Mount("c105"));
+    s.push(Home);
+    s.push(Wait(2.0));
+    s.push(Fire("105 mm", "he", At::Ground(14.0, -4.0)));
+    s.push(Shot("fx7-scoppio-f12.png".into()));
+    s.push(Wait(1.5));
+    s.push(Shot("fx7-cratere-fuma-f12.png".into()));
+    s.push(Hold(0.3, At::Ground(15.0, 1.0), Some("fx7-bocca-f12.png")));
+    s.push(Wait(1.5));
+    s.push(Key(KeyCode::F12));
+    s.push(Fire("105 mm", "he", At::Ground(13.0, 3.0)));
+    s.push(Shot("fx7-scoppio-senza-filtro.png".into()));
+    s.push(Hold(0.3, At::Ground(16.0, -2.0), Some("fx7-bocca-senza-filtro.png")));
+    s.push(Key(KeyCode::F12));
+    s.push(Mount("ac25"));
+    s.push(Wait(1.0));
+    s.push(Hold(1.6, At::Ground(16.0, 0.0), Some("fx7-25mm-raffica-f12.png")));
+    s.push(Wait(1.0));
     s
 }
 

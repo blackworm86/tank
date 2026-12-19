@@ -166,3 +166,12 @@ Nodi concordati con la sessione dei modelli (2026-12-19). Sono punti vuoti figli
 - `FX.tail`, in coda ai proiettili poligonali, con l'asse lungo il volo verso dietro.
 
 Il fuoco non si modella mai in poligoni: lo disegnano i pennacchi di `plumes.rs`. Gli effetti seguono le tavole della fase 9 dello Studio (m32-m52), in quest'ordine: lanciafiamme, gas, laser, railgun, missili e razzi, arco, cannoni.
+
+Fatti il 2026-12-19, foto in `production/qa/evidence/armi-fx-1` … `armi-fx-7` (filtro F12 acceso e spento, qualità «bassa»). Finché i modelli non portano i nodi, i punti restano quelli di oggi (bocca fissa davanti alla torretta, radiatore e scarico dietro); la lettura dei nodi `FX.*` subentrerà con i modelli.
+1. Lanciafiamme: getto di pennacchi che rotolano, fumo nero in coda, pozze di napalm a terra, terra bruciata sotto i fuochi.
+2. Gas: proiettile a capsula verde luminosa con scia verde, scoppio con lampo e scintille verdi, nube giallo-verde bassa con il bordo grigio che deriva; il fumo ha la stessa nube, grigia.
+3. Laser: raggio rosso con nucleo bianco, scintille e fumo dove brucia; il radiatore si arroventa scaldandosi e fuma quando si blocca.
+4. Railgun: archi blu tra le rotaie durante la carica, bagliore alla bocca, raggio spesso blu-bianco, fori che restano accesi di blu, fumo bianco lungo la linea.
+5. Missili e razzi: corpo chiaro col motore acceso, scia che resta, sbuffo bianco al lancio; il filo del filoguidato ondeggia e resta a terra 6 s; anello arancione tratteggiato dell'aggancio; nube bianca al lancio della salva.
+6. Arco: lampo alla bocca, scariche ramificate, uomini colpiti che si illuminano, archi che corrono sui mezzi storditi per tutta la durata dello stordimento.
+7. Cannoni: bocca con due lingue di fuoco in avanti e un anello di fumo, colpo a capsula luminosa (già c'era), scoppio esplosivo con colonna nera e cratere che fuma qualche secondo.
