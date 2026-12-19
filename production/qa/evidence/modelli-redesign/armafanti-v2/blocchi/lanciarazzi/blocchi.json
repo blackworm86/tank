@@ -1,0 +1,91 @@
+{
+ "model": "armafanti_lanciarazzi.glb",
+ "dist_m": 84.0,
+ "height_px": 540,
+ "pitch_deg": 42.0,
+ "block_px": 2,
+ "block_m": 0.1784,
+ "block_model_m": 0.1248,
+ "scale": 1.43,
+ "parts": {
+  "P_01_venturi": {
+   "blocks_min": 0,
+   "blocks_max": 2,
+   "vanishes_in": 2,
+   "headings": 8,
+   "must": true
+  },
+  "P_02_tube": {
+   "blocks_min": 0,
+   "blocks_max": 4,
+   "vanishes_in": 2,
+   "headings": 8,
+   "must": true
+  },
+  "P_03_optic": {
+   "blocks_min": 1,
+   "blocks_max": 2,
+   "vanishes_in": 0,
+   "headings": 8,
+   "must": true
+  },
+  "P_04_grip": {
+   "blocks_min": 0,
+   "blocks_max": 1,
+   "vanishes_in": 5,
+   "headings": 6,
+   "must": true
+  },
+  "P_05_front_grip": {
+   "blocks_min": 0,
+   "blocks_max": 1,
+   "vanishes_in": 2,
+   "headings": 6,
+   "must": true
+  },
+  "P_06_ring": {
+   "blocks_min": 0,
+   "blocks_max": 1,
+   "vanishes_in": 5,
+   "headings": 8,
+   "must": true
+  },
+  "P_07_warhead": {
+   "blocks_min": 1,
+   "blocks_max": 2,
+   "vanishes_in": 0,
+   "headings": 8,
+   "must": true
+  }
+ },
+ "colours": {
+  "VC.gunmetal": {
+   "blocks_min": 2,
+   "blocks_max": 5,
+   "vanishes_in": 0,
+   "headings": 8,
+   "must": false
+  },
+  "VC.paint": {
+   "blocks_min": 2,
+   "blocks_max": 5,
+   "vanishes_in": 0,
+   "headings": 8,
+   "must": false
+  },
+  "VC.stock": {
+   "blocks_min": 0,
+   "blocks_max": 2,
+   "vanishes_in": 2,
+   "headings": 6,
+   "must": false
+  }
+ },
+ "errors": [
+  "P_04_grip sparisce in 5 viste su 6",
+  "P_06_ring sparisce in 5 viste su 8"
+ ],
+ "warnings": [
+  "colore VC.stock: al più 2 blocchi (servono 4, 2 x 2)"
+ ]
+}

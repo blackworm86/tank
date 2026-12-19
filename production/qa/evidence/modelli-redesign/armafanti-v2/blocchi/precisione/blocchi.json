@@ -1,0 +1,67 @@
+{
+ "model": "armafanti_precisione.glb",
+ "dist_m": 84.0,
+ "height_px": 540,
+ "pitch_deg": 42.0,
+ "block_px": 2,
+ "block_m": 0.1784,
+ "block_model_m": 0.1248,
+ "scale": 1.43,
+ "parts": {
+  "P_01_stock": {
+   "blocks_min": 0,
+   "blocks_max": 4,
+   "vanishes_in": 2,
+   "headings": 8,
+   "must": true
+  },
+  "P_02_metal": {
+   "blocks_min": 0,
+   "blocks_max": 3,
+   "vanishes_in": 2,
+   "headings": 8,
+   "must": true
+  },
+  "P_03_mag": {
+   "blocks_min": 0,
+   "blocks_max": 1,
+   "vanishes_in": 4,
+   "headings": 6,
+   "must": true
+  },
+  "P_04_scope": {
+   "blocks_min": 0,
+   "blocks_max": 3,
+   "vanishes_in": 2,
+   "headings": 8,
+   "must": true
+  },
+  "P_05_bipod": {
+   "blocks_min": 0,
+   "blocks_max": 1,
+   "vanishes_in": 2,
+   "headings": 8,
+   "must": true
+  }
+ },
+ "colours": {
+  "VC.gunmetal": {
+   "blocks_min": 0,
+   "blocks_max": 6,
+   "vanishes_in": 2,
+   "headings": 8,
+   "must": false
+  },
+  "VC.stock": {
+   "blocks_min": 0,
+   "blocks_max": 4,
+   "vanishes_in": 2,
+   "headings": 8,
+   "must": false
+  }
+ },
+ "errors": [
+  "P_03_mag sparisce in 4 viste su 6"
+ ],
+ "warnings": []
+}

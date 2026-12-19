@@ -1,0 +1,16 @@
+# Our soldiers' weapon "recluta" (catalogo.toml armafanti_noi_b), from its sheet views (references/concepts/armafanti_noi_b/viste/) and Meshy's
+# model (references/meshy/armafanti_recluta/, gitignored). Built into each soldier who carries it by soldato.py (the
+# soldier's recipe names it with `arma`): laid on that soldier's weapon of today, at its length, held by hand.R.
+id = "armafanti_recluta"
+v = 1
+meshy = "references/meshy/armafanti_recluta/armafanti_recluta-m01.glb"
+# drawn by hand on the sheet views (mano_src/armifanti.py, 2026-12-19), in Meshy's frame: used as it is, no collapse
+mano = "tools/asset-pipeline/modelli/mano/armafanti_recluta.glb"
+famiglia = "armafanti"
+classe = "armafanti"
+fazione = "noi"
+# Meshy's frame: the barrel along x, the muzzle toward -x, the magazine toward -z
+canna = [-1.0, 0.0, 0.0]
+sotto = [0.0, 0.0, -1.0]
+triangoli = [130]
+colori = ["gunmetal", "stock"]
