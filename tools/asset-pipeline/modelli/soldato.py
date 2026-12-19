@@ -311,7 +311,8 @@ PIECE_BONES = {'LEG': ('thigh', 'shin'), 'BOOT': ('shin', 'foot'), 'ARM': ('uppe
                'TORSO': ('hips', 'spine', 'chest'), 'BELT': ('hips', 'spine'), 'VEST': ('spine', 'chest'),
                'PACK': ('chest',), 'HEAD': ('neck', 'head'), 'HELMET': ('head',),
                # the roles' own pieces (mano_src/soldati.py)
-               'AMMO': ('hips',), 'BANDOLIER': ('spine', 'chest'), 'CRATE': ('chest',)}
+               'AMMO': ('hips',), 'BANDOLIER': ('spine', 'chest'), 'CRATE': ('chest',),
+               'FLAP': ('chest',), 'STRAP': ('spine', 'chest'), 'ROCKET': ('chest',)}
 
 
 def piece_weights(meshes, arm):
@@ -437,10 +438,16 @@ def place_weapon(W, src, old, arm, fx, faction, collapse, own=None, palm=None):
         pts = {k: (Ai @ (M @ Vector(tuple(W['presa'][k]))) if k in W['presa'] else None) for k in ('destra', 'sinistra', 'calcio')}
         pts['impugnatura'] = pts['destra']                          # the grip's middle, where the right fist closes
         pts['destra'] = pts['destra'] - Rn.col[2] * AN.PALM_TO_GRIP_M   # the right palm, on its right side
+        if W['presa'].get('sinistra_pugno'):
+            # a front grip held in a fist as the right: its middle where the fist closes, the left palm on its left side
+            pts['impugnatura_sinistra'] = pts['sinistra']
+            pts['sinistra'] = pts['sinistra'] + Rn.col[2] * AN.PALM_TO_GRIP_M
         report = {'lunghezza_m': round(float((t.max() - t.min()) * sc_), 3), 'scala': round(float(sc_), 4),
                   'bocca': [round(float(x), 4) for x in (M @ Vector(tuple(tip_n)))],
                   'presa': {'barrel': Rn.col[0].copy(), 'down': Rn.col[1].copy(), 'new': new_pose, 'old': old_pose,
-                            'pugno': bool(W['presa'].get('sinistra_pugno')), **pts}}
+                            'pugno': bool(W['presa'].get('sinistra_pugno')),
+                            'spalla': Vector(tuple(W['presa']['spalla'])) if 'spalla' in W['presa'] else None,
+                            'dita_sinistra': W['presa'].get('dita_sinistra'), **pts}}
         f_o = np.array(tuple(Rn.col[0])); d_o = np.array(tuple(Rn.col[1]))
     elif own is None:
         M = Matrix.Translation(Vector(m_o)) @ Matrix([list(r) + [0] for r in rot] + [[0, 0, 0, 1]]) @ Matrix.Scale(s, 4) @ Matrix.Translation(Vector(-m_n))

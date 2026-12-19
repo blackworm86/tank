@@ -17,4 +17,9 @@ colori = ["gunmetal", "stock", "paint"]
 
 # where the hands hold it and where it meets the shoulder, in this model's own frame (metres, as `mano` is;
 # soldato.py lays the right hand on `destra`, the left on `sinistra`, the shoulder on `calcio`). 2026-12-19
-presa = { destra = [0.035, 0, -0.08], sinistra = [-0.175, 0, -0.065], calcio = [0.23, 0, -0.026], sinistra_pugno = true }
+# `calcio` here is the tube's underside where it lies on the shoulder; `spalla` lays it on top of the right shoulder,
+# out and forward of the joint (metres from the shoulder joint, the soldier's frame: outward -x, front -y, up +z), as a
+# launcher is shouldered, not in the pocket as a rifle's stock (animazioni.py SHOULDER_OFFSET): the right forearm then
+# comes from below and outside, its wrist bent 50 degrees, not 70. `dita_sinistra`: the left fingers round the front
+# grip 15 degrees down from the tube's line (the right hand's 30 bent the left wrist 76 degrees in the aim). 2026-12-19
+presa = { destra = [0.035, 0, -0.08], sinistra = [-0.175, 0, -0.065], calcio = [0.23, 0, -0.026], sinistra_pugno = true, spalla = [-0.07, -0.08, 0.04], dita_sinistra = 15 }

@@ -363,7 +363,9 @@ def left_pose(arm, gun):
     toward the gun's right side and forward; on a front grip (`sinistra_pugno`), a fist round it as the right hand's."""
     f0, d0, l0 = gun['barrel'], gun['down'], gun['barrel'].cross(gun['down'])
     if gun.get('pugno'):
-        a = np.radians(KNUCKLE_DEG)
+        # the fingers round a front grip turned down from the barrel's line as the right hand's, or by the gun's own
+        # `dita_sinistra` (presa; negative: up, the wrist under the grip, as on a launcher held on the shoulder)
+        a = np.radians(gun.get('dita_sinistra') if gun.get('dita_sinistra') is not None else KNUCKLE_DEG)
         R = hand_rot(arm, 'L', f0 * np.cos(a) + d0 * np.sin(a), -l0)
     else:
         R = hand_rot(arm, 'L', -l0 + f0 * FINGERS_FWD, -d0)
@@ -436,7 +438,9 @@ def hold(arm, gun, mocap=()):
                 R = Matrix((fw, dw, fw.cross(dw))).transposed() @ G0.inverted()
                 blade = 0.0
                 while True:
-                    shoulder = arm.pose.bones['upperarm.R'].head + Wi @ SHOULDER_OFFSET
+                    # a launcher's `spalla` (presa): its tube laid on top of the shoulder, not a stock in its pocket
+                    off = gun.get('spalla') or SHOULDER_OFFSET
+                    shoulder = arm.pose.bones['upperarm.R'].head + Wi @ off
                     D = R.to_4x4(); D.translation = shoulder - R @ gun['calcio']   # the gun's move from rest
                     if act.name in FREE_LEFT or left_reaches(arm, D, gun) or blade >= BLADE_MAX_DEG:
                         break
@@ -510,6 +514,20 @@ def _near(weapon, at, ax_f, ax_l, ax_d, reach=0.035):
     return max(abs(v.dot(ax_l)) for v in q), max(v.dot(ax_d) for v in q if abs(v.dot(ax_l)) < 0.05)
 
 
+def _above(weapon, at, ax_l, ax_d, most):
+    """How far a fist may rise over the grip point `at` before it meets the gun's body (a launcher's tube over its
+    front grip): the distance up (against ax_d) to the gun's faces less 3 mm, at most `most`."""
+    from mathutils.bvhtree import BVHTree
+    V = [weapon.matrix_world @ v.co for v in weapon.data.vertices]
+    tree = BVHTree.FromPolygons(V, [list(p.vertices) for p in weapon.data.polygons])
+    best = most
+    for k in (-1, 0, 1):                          # the middle and the fist's two sides across the gun
+        hit = tree.ray_cast(at + ax_l * 0.03 * k, -ax_d, most + 0.01)
+        if hit[0] is not None:
+            best = min(best, hit[3] - 0.003)
+    return max(best, 0.01)
+
+
 def _under(weapon, at, ax_l, ax_d):
     """Under the handguard at `at` (inside it): the half-width across (ax_l) and the depth to its underside (ax_d),
     by rays from `at` through the gun's own faces, so a bipod or a drum further down does not push the cup off the
@@ -545,9 +563,10 @@ def fists(arm, gun, weapon, faction):
     nr = len(bm.verts)
     # the left, in the gun's rest frame first
     if gun.get('pugno'):
-        hw, _ = _near(weapon, gun['sinistra'], f0, l0, d0, 0.03)
-        _tube(bm, f0, l0, d0, (0.042, max(hw, 0.017) + 0.014), (0.03, max(hw, 0.017) + 0.002), -0.045, 0.045,
-              gun['sinistra'] + l0 * 0.004)
+        gl = gun.get('impugnatura_sinistra', gun['sinistra'])
+        hw, _ = _near(weapon, gl, f0, l0, d0, 0.03)
+        _tube(bm, f0, l0, d0, (0.042, max(hw, 0.017) + 0.014), (0.03, max(hw, 0.017) + 0.002),
+              -_above(weapon, gl, l0, d0, 0.045), 0.045, gl + l0 * 0.004)
     else:
         hw, b = _under(weapon, gun['sinistra'], l0, d0)
         t = 0.013
@@ -589,15 +608,17 @@ def fist_report(arm, gun, weapon, pugni, tol=0.003):
     tree = BVHTree.FromPolygons(V, [list(p.vertices) for p in weapon.data.polygons])
     gR = pugni.vertex_groups['hand.R'].index
     QL = gun['QL']; HL0i = arm.data.bones['hand.L'].matrix_local.inverted()
-    worst = 0.0
+    worst, side = 0.0, {'R': 0.0, 'L': 0.0}
     for v in pugni.data.vertices:
         right = any(g.group == gR and g.weight > 0.5 for g in v.groups)
         p = v.co if right else QL @ (HL0i @ v.co)
         loc, n, _, dist = tree.find_nearest(p)
         if loc is not None and (p - loc).dot(n) < 0:
             worst = max(worst, dist)
+            k = 'R' if right else 'L'; side[k] = max(side[k], dist)
     if worst > tol:
-        raise RuntimeError('pugno dentro l arma: %.1f mm sotto la superficie' % (worst * 1000))
+        raise RuntimeError('pugno dentro l arma: %.1f mm sotto la superficie (destro %.1f, sinistro %.1f)'
+                           % (worst * 1000, side['R'] * 1000, side['L'] * 1000))
     return round(worst * 1000, 1)
 
 

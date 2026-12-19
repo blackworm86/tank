@@ -413,6 +413,61 @@ def build_mitragliere(S):
     box('CRATE', (-0.13, 0.15, 1.44), (0.13, 0.32, 1.56), 'gunmetal')
 
 
+def rocket(name, x, y, z0, z1, r=0.042):
+    """A spare rocket standing in the pack: a gunmetal tail tube with four fins from z0, a bare-steel ogive warhead
+    (its widest ring at 30% up the head) ending in a point at z1 (catalogo.toml: «light bare-steel warheads»)."""
+    zt = z0 + (z1 - z0) * 0.45                                         # where the tube meets the warhead
+    stack(name + '_TUBE', [(z0, 0.02, y - 0.02, y + 0.02, x), (zt, 0.02, y - 0.02, y + 0.02, x)], 'gunmetal')
+    for k, (dx, dy) in enumerate(((1, 0), (0, 1), (-1, 0), (0, -1))):
+        a, b = 0.018, 0.05
+        prof = [(0, z0), (b, z0), (b * 0.5, z0 + 0.09), (0, z0 + 0.11)]
+        if dx:
+            prism_y('%s_FIN%d' % (name, k), [(x + dx * (a + p), q) for p, q in prof], y, 0.004, 'gunmetal')
+        else:
+            prism_x('%s_FIN%d' % (name, k), [(y + dy * (a + p), q) for p, q in prof], x, 0.004, 'gunmetal')
+    h = z1 - zt
+    stack(name + '_HEAD', [(zt, r * 0.75, y - r * 0.75, y + r * 0.75, x), (zt + h * 0.3, r, y - r, y + r, x),
+                           (zt + h * 0.7, r * 0.7, y - r * 0.7, y + r * 0.7, x), (z1, 0.004, y - 0.004, y + 0.004, x)],
+          'bare')
+
+
+@role
+def build_anticarro(S):
+    """The anti-tank soldier (catalogo.toml soldato_anticarro): olive fatigues, an olive helmet, a plate vest over the
+    jacket, a pack with two spare rockets whose bare-steel warheads stand up beside the head, the role's mark from the
+    side and from above (L9). Numbers read off the calco's sections (S.measure, 2026-12-19); the head and the helmet are
+    the machine gunner's (the same skeleton, the calco's helmet 2 cm lower)."""
+    legs(S)
+    # boots: the calco's sole y -0.144..0.13, the shaft to 0.32 (y -0.026..0.145), the feet at x 0.156
+    boots(S, [(0.13, 0.0), (-0.145, 0.0), (-0.15, 0.06), (-0.07, 0.11), (-0.04, 0.32), (0.145, 0.32), (0.14, 0.12)],
+          0.155, 0.07)
+    # the trunk: the jacket's skirt flares to 0.20 at 0.82, the waist 0.17 at 1.0, the chest 0.20 under the vest
+    stack('TORSO', [(0.80, 0.196, -0.128, 0.15), (0.90, 0.186, -0.121, 0.155), (1.02, 0.172, -0.12, 0.15),
+                    (1.22, 0.19, -0.12, 0.15), (1.34, 0.205, -0.10, 0.145), (1.43, 0.16, -0.065, 0.11)], 'uniform')
+    stack('BELT', [(0.93, 0.19, -0.127, 0.16), (0.98, 0.186, -0.13, 0.16)], 'webbing')
+    # the plate vest: the calco's front at y -0.132 from 0.98 to 1.26, falling back to -0.07 at the collar
+    stack('VEST', [(0.985, 0.18, -0.137, 0.163), (1.12, 0.188, -0.137, 0.165), (1.26, 0.20, -0.133, 0.165),
+                   (1.36, 0.20, -0.105, 0.157), (1.42, 0.17, -0.08, 0.13)], 'uniform2')
+    arms(S)
+    hands(S)
+    stack('HEAD', [(1.40, 0.055, -0.05, 0.06), (1.47, 0.062, -0.07, 0.06), (1.52, 0.08, -0.105, 0.075),
+                   (1.60, 0.092, -0.112, 0.09), (1.67, 0.085, -0.10, 0.09)], 'skin')
+    stack('HELMET', [(1.585, 0.152, -0.158, 0.172), (1.62, 0.147, -0.15, 0.165), (1.70, 0.134, -0.14, 0.155),
+                     (1.765, 0.106, -0.112, 0.13), (1.80, 0.05, -0.05, 0.07)], 'uniform2')
+    # the pack: the calco's 0.30 across, y 0.17..0.31, z 1.03..1.42, its flap over the top
+    prism_x('PACK', [(0.15, 1.01), (0.305, 1.03), (0.32, 1.30), (0.31, 1.42), (0.15, 1.42)], 0.0, 0.15, 'webbing')
+    prism_x('FLAP', [(0.145, 1.30), (0.325, 1.27), (0.33, 1.43), (0.145, 1.43)], 0.0, 0.135, 'uniform2')
+    # the straps from the pack over the shoulders down to the vest
+    for sx in (1, -1):
+        strap('STRAP.' + ('L' if sx > 0 else 'R'), [(0.12 * sx, 0.16, 1.38), (0.13 * sx, 0.05, 1.445),
+                                                     (0.13 * sx, -0.09, 1.40), (0.14 * sx, -0.14, 1.30)],
+              0.045, 0.012, 'webbing', normal=(0, 0, 1))
+    # two spare rockets, the calco's x +-0.11 at y 0.216, out of the pack's top; their warheads 0.12 wide and up to
+    # 1.92 so the filter keeps two light points beside the helmet, from the side and from above
+    for sx in (1, -1):
+        rocket("ROCKET." + ("L" if sx > 0 else "R"), 0.12 * sx, 0.225, 1.36, 1.92, r=0.06)
+
+
 if __name__ == '__main__' and '--' in sys.argv:
     args = sys.argv[sys.argv.index('--') + 1:]
     if args and args[0] == 'export':

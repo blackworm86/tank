@@ -1,0 +1,23 @@
+# The anti-tank soldier (catalogo.toml soldato_anticarro), from the director's sheet (references/concepts/soldato_anticarro/
+# soldato_anticarro-c01.png) and Meshy's model (references/meshy/soldato_anticarro/, gitignored), on the game's skeleton.
+#   <blender> -b --factory-startup -P tools/asset-pipeline/modelli/soldato.py -- <this file>
+id = "soldato_anticarro"
+v = 1
+meshy = "references/meshy/soldato_anticarro/soldato_anticarro-m01.glb"
+# the body by hand over Meshy's model (mano_src/soldati.py build_anticarro, 2026-12-19), as the machine gunner's
+mano = "tools/asset-pipeline/modelli/mano/soldato_anticarro.glb"
+# the game's skeleton (the rifleman's bones) with the launcher's clips
+scheletro = "assets/models/soldier_at.glb"
+famiglia = "soldato"
+classe = "soldato"
+fazione = "noi"
+scala_su = "altezza"
+misura = { altezza = 1.79 }
+colori = ["uniform", "uniform2", "helmet", "skin", "boot", "webbing", "gunmetal", "bare"]
+arma = "armafanti_lanciarazzi"
+# the rifleman's clips from motion capture (director 2026-12-19: Mixamo has no launcher clips: «il lanciarazzi usa mira e
+# fuoco del fucile col tubo in spalla»), held on the launcher's own grip points and its shoulder rest
+# (armafanti_lanciarazzi.toml presa: calcio on the shoulder, the left fist under the tube) by animazioni.py
+animazioni = { cartella = "references/anim/mixamo", clip = { idle = "fuciliere_fermo.fbx", walk = "fuciliere_camminata.fbx", aim = "fuciliere_mira.fbx", fire = "fuciliere_fuoco.fbx", run = "fucile_corsa.fbx", crouch = "fucile_accovacciato.fbx", crouch_walk = "fucile_accovacciato_cammina.fbx", crouch_aim = "fucile_accovacciato_mira.fbx", reload = "fucile_ricarica.fbx", hit = "fucile_colpito.fbx", death_1 = "fucile_morte_1.fbx", death_2 = "fucile_morte_2.fbx.fbx" } }
+# the game never lays a soldier down or makes him crawl (director 2026-12-19): those clips leave the model
+senza_clip = ["prone", "crawl"]
