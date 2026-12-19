@@ -23,11 +23,11 @@ cannone = "togli"
 # Measured with misura.py on the placed model (out/modelli/scafo_leggero/misura/).
 [taglio]
 # the ring's plane just over the engine deck's hump (1.62): the turret's skirt below it, 8 cm, stays on the hull
-anello = { y = 1.64, centro = [0.0, -0.13], raggio = 0.75 }
+anello = { y = 1.60, centro = [0.0, -0.15], raggio = 0.75 }
 torretta_r = 1.4                     # the turret's farthest corners and the mantlet, from the ring's centre
 # the elevation axis on the turret's front face (the sheet's views, 2026-12-19); the weapon brings its own mantlet
-orecchioni = [0.0, 1.95, 0.90]
-mantelletto_z = 0.90
+orecchioni = [0.0, 1.95, 0.85]
+mantelletto_z = 0.85
 canna_r = 0.14
 parafanghi_y = 0.98                  # the track guards' underside
 ventre_x = 0.85                      # the lower hull's half width
