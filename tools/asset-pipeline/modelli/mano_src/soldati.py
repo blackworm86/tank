@@ -1,0 +1,372 @@
+"""Our soldiers' bodies by hand over their Meshy models (2026-12-19), as the approved rifleman was made (9c458690):
+Meshy's model is the tracing (calco), scaled to 1.79 m and grounded like the rifleman's; the game's skeleton in the
+mannequin's A-pose (arms out 16 degrees) gives the limbs' lines; each piece is an 8-sided loft whose rings are measured
+on the calco across the bone (`bone_rings`), or a ring stack / side prism with numbers read off the calco
+(`measure`). The role's sheet (references/concepts/soldato_<role>/) only checks. Pieces are named for their bones
+(soldato.py piece_weights), coloured with the palette's VC.<key> materials, flat, in the game's frame (front -Y).
+
+In the live Blender (MCP): exec this file with sys.argv = ['blender'], then
+    S = Soldier('mitragliere').load(); S.measure([...]); ROLES['mitragliere'](S); S.export()
+Headless:
+    <blender> -b --factory-startup -P tools/asset-pipeline/modelli/mano_src/soldati.py -- export <role ...>
+writes tools/asset-pipeline/modelli/mano/soldato_<role>.glb; soldato.py then binds it (recipe `mano`)."""
+import os, sys, math, glob, tomllib
+import numpy as np
+import bpy, bmesh
+from mathutils import Matrix
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+MODELLI = os.path.dirname(HERE)
+sys.path.insert(0, MODELLI)
+import costruisci as C                                             # noqa: E402
+
+ROOT = C.ROOT
+ARM_OUT_DEG = 16.0                  # soldato.py ARM_OUT_DEG: the mannequin's A-pose
+K8 = 1 / math.cos(math.pi / 8)      # an 8-sided ring's corner radius for a given flat half-width
+
+
+class Soldier:
+    """One role: its calco, the skeleton in A-pose, the pieces built so far (collection SOLDATO)."""
+
+    def __init__(self, role, skeleton='assets/models/soldier_rifle.glb'):
+        self.role, self.id = role, 'soldato_' + role
+        self.skeleton = skeleton
+        with open(os.path.join(MODELLI, 'ricette', 'soldato_fuciliere.toml'), 'rb') as f:
+            self.R = tomllib.load(f)                               # misura and scala_su: the rifleman's, 1.79 m
+
+    # ---- the calco and the bones --------------------------------------------------------------------------------
+    def meshy_path(self):
+        g = sorted(glob.glob(os.path.join(ROOT, 'references', 'meshy', self.id, '*.glb')))
+        if not g:
+            raise FileNotFoundError('no Meshy model in references/meshy/%s/' % self.id)
+        return g[-1]
+
+    def load(self):
+        """The calco, the A-pose skeleton and the point samples the sections are measured on."""
+        cs = col('CALCO')
+        keep = set(bpy.data.objects)
+        bpy.ops.import_scene.gltf(filepath=os.path.join(ROOT, self.skeleton))
+        new = [o for o in bpy.data.objects if o not in keep]
+        arm = next(o for o in new if o.type == 'ARMATURE')
+        for o in new:
+            if o is not arm:
+                bpy.data.objects.remove(o, do_unlink=True)
+        for c in list(arm.users_collection):
+            c.objects.unlink(arm)
+        cs.objects.link(arm)
+        arm.animation_data_clear()
+        a = a_pose(arm)
+        self.B = {b.name: (np.array(b.head_local), np.array(b.tail_local)) for b in a.data.bones}
+        bpy.data.objects.remove(arm, do_unlink=True)
+        a.hide_viewport = True
+        keep = set(bpy.data.objects)
+        bpy.ops.import_scene.gltf(filepath=self.meshy_path())
+        new = [o for o in bpy.data.objects if o not in keep]
+        ms = [o for o in new if o.type == 'MESH']
+        deselect()
+        for o in ms:
+            o.select_set(True)
+        bpy.context.view_layer.objects.active = ms[0]
+        bpy.ops.object.parent_clear(type='CLEAR_KEEP_TRANSFORM')
+        if len(ms) > 1:
+            bpy.ops.object.join()
+        src = bpy.context.active_object
+        bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
+        for o in new:
+            if o.name in bpy.data.objects and o is not src:
+                bpy.data.objects.remove(o, do_unlink=True)
+        for c in list(src.users_collection):
+            c.objects.unlink(src)
+        cs.objects.link(src)
+        self.scale = C.place(src, self.R)
+        src.name = 'CALCO_' + self.role
+        src.hide_select = True
+        self.calco = src
+        self.P = surface_points(src)
+        col('SOLDATO')
+        return self
+
+    def section(self, p, d, u, slab=0.025, rmax=0.2, P=None):
+        """The calco's section at p, square to d: centre offset and half extents along u and v = d x u."""
+        P = self.P if P is None else P
+        d = d / np.linalg.norm(d); u = u - d * np.dot(u, d); u /= np.linalg.norm(u); v = np.cross(d, u)
+        q = P - p
+        m = (np.abs(q @ d) < slab) & (np.linalg.norm(q - np.outer(q @ d, d), axis=1) < rmax)
+        if m.sum() < 3:
+            return None
+        a = q[m] @ u; b = q[m] @ v
+        return (a.min() + a.max()) / 2, (b.min() + b.max()) / 2, (a.max() - a.min()) / 2, (b.max() - b.min()) / 2, u, v
+
+    def bone_rings(self, pts, ts, u0, k=1.0, slab=0.012, rmax=0.15, follow=0.0, minr=0.02, P=None):
+        """Rings along the polyline pts at parameters ts (0..1): the centre on the line, pulled toward the calco's
+        section centre by `follow`; radii from the calco times k."""
+        pts = [np.array(p, float) for p in pts]
+        L = np.cumsum([0] + [np.linalg.norm(b - a) for a, b in zip(pts, pts[1:])]); L /= L[-1]
+        out = []
+        for t in ts:
+            i = min(np.searchsorted(L, t, side='right') - 1, len(pts) - 2)
+            f = (t - L[i]) / (L[i + 1] - L[i]); p = pts[i] + (pts[i + 1] - pts[i]) * f
+            s = self.section(p, pts[i + 1] - pts[i], np.array(u0, float), slab, rmax, P)
+            if s is None:
+                print('no section at', round(t, 3))
+                continue
+            cu, cv, ru, rv, u, v = s
+            out.append((p + (u * cu + v * cv) * follow, u, v, max(ru * k, minr), max(rv * k, minr)))
+        return out
+
+    def measure(self, zs, xmax=0.22, xmin=0.0, slab=0.012, side=0):
+        """The calco across x (half width) and y (front, back) at heights zs, inside xmin <= |x| < xmax (side +1 or
+        -1: only that side): for the trunk's rings. Printed and returned as (z, half_x, y_front, y_back, x_centre)."""
+        out = []
+        for z in zs:
+            x = self.P[:, 0]
+            m = (np.abs(self.P[:, 2] - z) < slab) & (np.abs(x) < xmax) & (np.abs(x) >= xmin)
+            if side:
+                m &= x * side > 0
+            q = self.P[m]
+            if len(q) < 3:
+                print('z %.3f: nothing' % z); continue
+            r = (round(z, 3), round((q[:, 0].max() - q[:, 0].min()) / 2, 3), round(q[:, 1].min(), 3),
+                 round(q[:, 1].max(), 3), round((q[:, 0].max() + q[:, 0].min()) / 2, 3))
+            print('z %.3f  half-x %.3f  y %.3f..%.3f  x0 %.3f' % r)
+            out.append(r)
+        return out
+
+    def tris(self):
+        return sum(sum(len(p.vertices) - 2 for p in o.data.polygons) for o in col('SOLDATO').objects)
+
+    def export(self):
+        """The pieces, flat, as tools/asset-pipeline/modelli/mano/soldato_<role>.glb (soldato.py weights them)."""
+        deselect()
+        for o in col('SOLDATO').objects:
+            for p in o.data.polygons:
+                p.use_smooth = False
+            o.select_set(True)
+        path = os.path.join(MODELLI, 'mano', self.id + '.glb')
+        bpy.ops.export_scene.gltf(filepath=path, export_format='GLB', use_selection=True, export_cameras=False,
+                                  export_lights=False)
+        print('SOLDATI', self.id, self.tris(), 'triangles ->', os.path.relpath(path, ROOT))
+        return path
+
+
+# ---- pieces ---------------------------------------------------------------------------------------------------------
+def clear():
+    """An empty scene, without reloading the file (which loses the context the glTF importer needs)."""
+    for o in list(bpy.data.objects):
+        bpy.data.objects.remove(o, do_unlink=True)
+    for c in list(bpy.data.collections):
+        bpy.data.collections.remove(c)
+    for blocks in (bpy.data.meshes, bpy.data.armatures, bpy.data.actions):
+        for b in list(blocks):
+            if b.users == 0:
+                blocks.remove(b)
+
+
+def col(n):
+    c = bpy.data.collections.get(n) or bpy.data.collections.new(n)
+    if c.name not in bpy.context.scene.collection.children:
+        bpy.context.scene.collection.children.link(c)
+    return c
+
+
+def deselect():
+    for o in bpy.context.view_layer.objects:
+        if o is not None:
+            o.select_set(False)
+
+
+def new_obj(name):
+    if name in bpy.data.objects:
+        bpy.data.objects.remove(bpy.data.objects[name], do_unlink=True)
+    me = bpy.data.meshes.new(name); o = bpy.data.objects.new(name, me); col('SOLDATO').objects.link(o)
+    return o, me
+
+
+def finish(o, me, bm, key):
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    bm.to_mesh(me); bm.free()
+    me.materials.append(C.colour_mat(key, 'noi'))
+    return o
+
+
+def loft(name, rings, key, n=8, caps=(True, True)):
+    """rings [(centre, u, v, ru, rv)] -> a closed tube of n sides with flat caps."""
+    o, me = new_obj(name)
+    bm = bmesh.new(); R = []
+    for c, u, v, ru, rv in rings:
+        R.append([bm.verts.new(tuple(np.asarray(c) + u * ru * math.cos(2 * math.pi * (k + 0.5) / n)
+                                     + v * rv * math.sin(2 * math.pi * (k + 0.5) / n))) for k in range(n)])
+    for a, b in zip(R, R[1:]):
+        for k in range(n):
+            bm.faces.new([a[k], a[(k + 1) % n], b[(k + 1) % n], b[k]])
+    if caps[0]:
+        bm.faces.new(list(reversed(R[0])))
+    if caps[1]:
+        bm.faces.new(R[-1])
+    return finish(o, me, bm, key)
+
+
+EX, EY, EZ = np.array([1., 0, 0]), np.array([0, 1., 0]), np.array([0, 0, 1.])
+
+
+def ring(z, xh, yf, yb, x0=0.0):
+    """A horizontal 8-sided ring whose flats touch x = x0 +- xh and y = yf, yb."""
+    return (np.array([x0, (yf + yb) / 2, z]), EX, EY, xh * K8, (yb - yf) / 2 * K8)
+
+
+def stack(name, rows, key, n=8):
+    """A trunk-like loft of horizontal rings: rows [(z, half_x, y_front, y_back[, x0])]."""
+    return loft(name, [ring(*r) for r in rows], key, n)
+
+
+def prism_x(name, prof, x0, w, key):
+    """A side profile [(y, z)] extruded across x from x0 - w to x0 + w."""
+    return prism(name, [(x0 - w, y, z) for y, z in prof], [(x0 + w, y, z) for y, z in prof], key)
+
+
+def prism_y(name, prof, y0, w, key):
+    """A front profile [(x, z)] extruded along y from y0 - w to y0 + w."""
+    return prism(name, [(x, y0 - w, z) for x, z in prof], [(x, y0 + w, z) for x, z in prof], key)
+
+
+def prism(name, A, Bv, key):
+    o, me = new_obj(name)
+    bm = bmesh.new(); n = len(A)
+    a = [bm.verts.new(p) for p in A]; b = [bm.verts.new(p) for p in Bv]
+    bm.faces.new(a); bm.faces.new(list(reversed(b)))
+    for i in range(n):
+        j = (i + 1) % n
+        bm.faces.new([a[i], a[j], b[j], b[i]])
+    return finish(o, me, bm, key)
+
+
+def box(name, lo, hi, key):
+    (x0, y0, z0), (x1, y1, z1) = lo, hi
+    return prism_x(name, [(y0, z0), (y1, z0), (y1, z1), (y0, z1)], (x0 + x1) / 2, (x1 - x0) / 2, key)
+
+
+def strap(name, path, w, t, key, normal=(0, -1.0, 0)):
+    """A flat band of width w and thickness t along a polyline (a bandolier, a sling): its width lies square to
+    `normal` (default facing -y: the band lies on the chest)."""
+    nrm = np.array(normal, float)
+    pts = [np.array(p, float) for p in path]
+    rings = []
+    for i, p in enumerate(pts):
+        d = pts[min(i + 1, len(pts) - 1)] - pts[max(i - 1, 0)]; d /= np.linalg.norm(d)
+        u = np.cross(nrm, d); u /= np.linalg.norm(u)                 # across the band
+        v = np.cross(d, u)                                             # its thickness
+        rings.append((p, u, v, w / 2 * math.sqrt(2), t / 2 * math.sqrt(2)))
+    return loft(name, rings, key, n=4)
+
+
+# ---- helpers ---------------------------------------------------------------------------------------------------------
+def a_pose(arm):
+    """A copy of the skeleton whose rest pose has the arms swung out like the mannequin's (soldato.py a_pose_copy)."""
+    b = arm.copy(); b.data = arm.data.copy(); b.name = 'A_POSE'; b.animation_data_clear()
+    col('CALCO').objects.link(b)
+    deselect(); bpy.context.view_layer.objects.active = b; b.select_set(True)
+    bpy.ops.object.mode_set(mode='EDIT')
+    eb = b.data.edit_bones
+    for side, sign in (('L', -1), ('R', 1)):
+        pivot = eb['upperarm.' + side].head.copy()
+        rot = Matrix.Rotation(math.radians(ARM_OUT_DEG) * sign, 3, 'Y')
+        for n in ('upperarm', 'forearm', 'hand'):
+            e = eb[n + '.' + side]
+            e.head = pivot + rot @ (e.head - pivot); e.tail = pivot + rot @ (e.tail - pivot)
+    bpy.ops.object.mode_set(mode='OBJECT')
+    return b
+
+
+def surface_points(o, n=200000):
+    """Points spread evenly over the mesh's surface (its vertices alone leave holes in big flat faces)."""
+    me = o.data; me.calc_loop_triangles()
+    V = np.array([tuple(v.co) for v in me.vertices]); T = np.array([tuple(t.vertices) for t in me.loop_triangles])
+    A = V[T]
+    area = np.linalg.norm(np.cross(A[:, 1] - A[:, 0], A[:, 2] - A[:, 0]), axis=1) / 2
+    rng = np.random.default_rng(1)
+    idx = rng.choice(len(T), n, p=area / area.sum())
+    r1 = np.sqrt(rng.random(n)); r2 = rng.random(n)
+    return A[idx, 0] * (1 - r1)[:, None] + A[idx, 1] * (r1 * (1 - r2))[:, None] + A[idx, 2] * (r1 * r2)[:, None]
+
+
+# ---- the roles: each measured on its calco ----------------------------------------------------------------------------
+ROLES = {}
+
+
+def role(fn):
+    ROLES[fn.__name__.replace('build_', '')] = fn
+    return fn
+
+
+def legs(S, key='uniform2', ts=(0.0, 0.25, 0.42, 0.5, 0.6, 0.8, 1.0), follow=0.5, k=1.0):
+    """The trouser legs on the thigh and shin, measured on each side's half of the calco (the rifleman's way)."""
+    for side, sx in (('L', 1), ('R', -1)):
+        P = S.P[(S.P[:, 0] * sx > 0.012) & (np.abs(S.P[:, 0]) < 0.3)]
+        hip, knee, ank = S.B['thigh.' + side][0], S.B['shin.' + side][0], S.B['shin.' + side][1]
+        pts = [hip + (knee - hip) * 0.1, knee, knee + (ank - knee) * 0.7]
+        loft('LEG.' + side, S.bone_rings(pts, ts, (1, 0, 0), k=k, follow=follow, rmax=0.16, P=P), key)
+
+
+def arms(S, key='uniform', ts=(0.08, 0.25, 0.45, 0.52, 0.65, 0.85, 1.0), follow=0.8, k=1.0, xmin=0.16):
+    """The sleeves on the upper arm and forearm, measured on the calco's arm (outside |x| > xmin)."""
+    for side, sx in (('L', 1), ('R', -1)):
+        P = S.P[S.P[:, 0] * sx > xmin]
+        sh, el, wr = S.B['upperarm.' + side][0], S.B['forearm.' + side][0], S.B['forearm.' + side][1]
+        loft('ARM.' + side, S.bone_rings([sh, el, wr], ts, (0, 1, 0), k=k, follow=follow, rmax=0.11, P=P), key)
+
+
+def hands(S, rings=((0.0, 0.045, 0.038), (0.06, 0.056, 0.036), (0.115, 0.052, 0.032), (0.15, 0.04, 0.026)),
+          wrist_x=0.383, wrist_z=0.87):
+    """The hands: 6-sided mitts down the hand bone from the wrist (the rifleman's sizes)."""
+    for side, sx in (('L', 1), ('R', -1)):
+        wr, tip = S.B['hand.' + side]
+        d = (tip - wr) / np.linalg.norm(tip - wr)
+        v = EX * sx; v = v - d * np.dot(v, d); v /= np.linalg.norm(v)
+        u = np.cross(d, v)
+        c0 = np.array([wrist_x * sx, 0.008, wrist_z])
+        loft('HAND.' + side, [(c0 + d * t, u, v, ru, rv) for t, ru, rv in rings], 'skin', n=6)
+
+
+def boots(S, prof, x0, w, key='boot'):
+    for side, sx in (('L', 1), ('R', -1)):
+        prism_x('BOOT.' + side, prof, x0 * sx, w, key)
+
+
+@role
+def build_mitragliere(S):
+    """The machine gunner (catalogo.toml soldato_mitragliere): broad, a big pack, the ammunition belt from the right
+    shoulder to the left hip, the gunmetal ammunition box at the left hip (pipeline 6: gunmetal on the weapon and the
+    box). Numbers read off the calco's sections (S.measure, 2026-12-19)."""
+    legs(S)
+    # boots: the calco's sole runs y -0.15..0.14, its shaft to 0.30; the feet stand at x 0.16 (the bones at 0.10)
+    boots(S, [(0.145, 0.0), (-0.155, 0.0), (-0.16, 0.06), (-0.075, 0.11), (-0.05, 0.30), (0.15, 0.30), (0.15, 0.12)],
+          0.15, 0.068)
+    # the trunk: broad (the calco 0.40 across at the chest against the rifleman's 0.38), the jacket to the hips
+    stack('TORSO', [(0.80, 0.195, -0.135, 0.15), (0.92, 0.19, -0.13, 0.15), (1.05, 0.19, -0.145, 0.16),
+                    (1.22, 0.205, -0.155, 0.165), (1.34, 0.215, -0.135, 0.15), (1.43, 0.16, -0.075, 0.11)], 'uniform')
+    stack('BELT', [(0.93, 0.198, -0.14, 0.158), (0.99, 0.197, -0.145, 0.162)], 'webbing')
+    arms(S)
+    hands(S)
+    # head and helmet: the calco's helmet 0.28 across, its brim at 1.56
+    stack('HEAD', [(1.40, 0.055, -0.05, 0.06), (1.47, 0.062, -0.07, 0.06), (1.52, 0.08, -0.105, 0.075),
+                   (1.60, 0.092, -0.112, 0.09), (1.67, 0.085, -0.10, 0.09)], 'skin')
+    stack('HELMET', [(1.585, 0.152, -0.158, 0.172), (1.62, 0.147, -0.15, 0.165), (1.70, 0.134, -0.14, 0.155),
+                     (1.765, 0.106, -0.112, 0.13), (1.80, 0.05, -0.05, 0.07)], 'helmet')
+    # the big pack: the calco's 0.30 across, y 0.21..0.32, z 1.04..1.42, set on the back
+    prism_x('PACK', [(0.13, 1.00), (0.32, 1.03), (0.335, 1.33), (0.30, 1.44), (0.13, 1.44)], 0.0, 0.165, 'webbing')
+    # the ammunition box at the left hip: the calco's x 0.19..0.28, y -0.11..0.22, z 0.77..1.0; made thicker so its top
+    # reads as a gunmetal patch (L3)
+    box('AMMO', (0.19, -0.10, 0.75), (0.33, 0.20, 1.00), 'gunmetal')
+    # the belt of rounds from the right shoulder over the chest to the left hip (brass), 1 B wide (L1)
+    strap('BANDOLIER', [(-0.15, -0.09, 1.44), (-0.12, -0.165, 1.33), (0.0, -0.172, 1.18), (0.12, -0.16, 1.05),
+                        (0.2, -0.13, 0.98)], 0.125, 0.05, 'brass')
+
+
+if __name__ == '__main__' and '--' in sys.argv:
+    args = sys.argv[sys.argv.index('--') + 1:]
+    if args and args[0] == 'export':
+        for r in args[1:]:
+            clear()
+            S = Soldier(r).load()
+            ROLES[r](S)
+            S.export()
