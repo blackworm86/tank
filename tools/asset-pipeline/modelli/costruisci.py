@@ -399,6 +399,57 @@ def cylinder(name, centre, r, w, sides, mat, parent, hub=None, hub_mat=None):
     return o
 
 
+def wheel_kit(name, centre, r, w, kind, mats, parent):
+    """A wheel of the running gear, read at a few blocks across (2026-12-19): a road wheel is a dark tyre, a painted
+    disc and a dark hub cap, three rings that survive the pixel filter; a sprocket is a painted toothed disc (12 broad
+    teeth) with a dark hub; an idler a painted disc with a dark rim and hub. Across the vehicle (X), origin on the axle.
+    `mats`: tyre, paint, dark."""
+    tyre, paint, dark = mats
+    bm = bmesh.new()
+
+    def disc(rr, depth, mi, segs=12, star=0):
+        n0 = len(bm.faces)
+        if star:
+            vs = []
+            for k in range(star * 2):
+                a = math.pi * k / star
+                q = rr if k % 2 == 0 else rr * 0.84
+                vs.append(bm.verts.new((q * math.cos(a), q * math.sin(a), -depth / 2)))
+            f = bm.faces.new(vs)
+            ext = bmesh.ops.extrude_face_region(bm, geom=[f])
+            bmesh.ops.translate(bm, vec=(0, 0, depth), verts=[v for v in ext['geom'] if isinstance(v, bmesh.types.BMVert)])
+        else:
+            bmesh.ops.create_cone(bm, cap_ends=True, segments=segs, radius1=rr, radius2=rr, depth=depth)
+        bm.faces.ensure_lookup_table()
+        for f in bm.faces[n0:]:
+            f.material_index = mi
+    if kind == 'road':
+        disc(r, w, 0); disc(r * 0.82, w + 0.04, 1, 10); disc(r * 0.26, w + 0.10, 2, 8)
+    elif kind == 'sprocket':
+        disc(r, w * 0.8, 1, star=12); disc(r * 0.55, w * 0.8 + 0.04, 1, 8); disc(r * 0.26, w * 0.8 + 0.10, 2, 8)
+    else:
+        disc(r, w, 2, 12); disc(r * 0.82, w + 0.04, 1, 10); disc(r * 0.26, w + 0.10, 2, 8)
+    # the colours by where each face lies (the axle along Z here): the faces standing out of the tyre's sides are
+    # the painted disc, those standing out furthest near the axle the dark hub cap; the rest the tread
+    half = (w * 0.8 if kind == 'sprocket' else w) / 2
+    for f in bm.faces:
+        c = f.calc_center_median(); rad = math.hypot(c.x, c.y)
+        if abs(c.z) > half + 0.035 and rad < r * 0.27:
+            f.material_index = 2
+        elif abs(c.z) > half + 0.005 or kind == 'sprocket':
+            f.material_index = 1
+        else:
+            f.material_index = 0 if kind == 'road' else 2
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces[:])
+    bmesh.ops.rotate(bm, verts=bm.verts, cent=(0, 0, 0), matrix=Matrix.Rotation(math.pi / 2, 3, 'Y'))
+    me = bpy.data.meshes.new(name); bm.to_mesh(me); bm.free()
+    for mt in (tyre, paint, dark):
+        me.materials.append(mt)
+    o = bpy.data.objects.new(name, me); bpy.context.scene.collection.objects.link(o)
+    o.parent = parent; o.location = centre - parent.location
+    return o
+
+
 def running_gear(hull, R, faction):
     """Road wheels, sprockets, idlers and one track shoe from the recipe; the HULL's `running` extra (game frame)."""
     rg = R['rodiggio']
@@ -409,17 +460,34 @@ def running_gear(hull, R, faction):
     n, r, pitch, z0 = rg['ruote'], rg['raggio'], rg['passo'], rg['prima_z']
     tx, tw, th = rg['cingolo_x'], rg['cingolo_largo'], rg.get('spessore', 0.08)
     wy = r + th
+    kit = rg.get('kit') == 2                     # the detailed wheels and two-tone shoes (wheel_kit, 2026-12-19)
+    mats = (wheel, hub_mat or wheel, colour_mat('gunmetal', faction))
     for side, sx in (('L', 1), ('R', -1)):
         for i in range(n):
-            cylinder('WHEEL.%s.%02d' % (side, i + 1), G(sx * tx, wy, z0 - i * pitch), r, tw * 0.8, 12, wheel, hull,
-                     hub, hub_mat)
+            at = G(sx * tx, wy, z0 - i * pitch)
+            if kit:
+                wheel_kit('WHEEL.%s.%02d' % (side, i + 1), at, r, tw * 0.8, 'road', mats, hull)
+            else:
+                cylinder('WHEEL.%s.%02d' % (side, i + 1), at, r, tw * 0.8, 12, wheel, hull, hub, hub_mat)
         for nm, key in (('SPROCKET', 'motrice'), ('IDLER', 'tenditore')):
             z, y, rr = rg[key]
-            cylinder('%s.%s' % (nm, side), G(sx * tx, y, z), rr, tw * 0.7, 10, wheel, hull, hub, hub_mat)
+            if kit:
+                wheel_kit('%s.%s' % (nm, side), G(sx * tx, y, z), rr, tw * 0.7, nm.lower(), mats, hull)
+            else:
+                cylinder('%s.%s' % (nm, side), G(sx * tx, y, z), rr, tw * 0.7, 10, wheel, hull, hub, hub_mat)
     shoe_len = rg.get('maglia', 0.2)
     bm = bmesh.new(); bmesh.ops.create_cube(bm, size=1.0)
     bmesh.ops.scale(bm, vec=(tw, shoe_len * 0.9, th), verts=bm.verts)
+    if kit:
+        # two tones along the shoe, the same thickness: the laid track shows its links as stripes, a block apart
+        bmesh.ops.bisect_plane(bm, geom=bm.verts[:] + bm.edges[:] + bm.faces[:], plane_co=(0, shoe_len * 0.15, 0),
+                               plane_no=(0, 1, 0))
+        for f in bm.faces:
+            if f.calc_center_median().y > shoe_len * 0.15:
+                f.material_index = 1
     me = bpy.data.meshes.new('TRACK.SHOE'); bm.to_mesh(me); bm.free(); me.materials.append(track)
+    if kit:
+        me.materials.append(colour_mat('steel', faction))
     shoe = bpy.data.objects.new('TRACK.SHOE', me); bpy.context.scene.collection.objects.link(shoe)
     hull['running'] = {'wheelR': r, 'trackX': tx, 'sprocket': list(rg['motrice']), 'idler': list(rg['tenditore']),
                        'shoe': shoe_len, 'thick': th, 'travel': rg.get('corsa', 0.15)}
