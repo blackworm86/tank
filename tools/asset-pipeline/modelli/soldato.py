@@ -313,7 +313,9 @@ PIECE_BONES = {'LEG': ('thigh', 'shin'), 'BOOT': ('shin', 'foot'), 'ARM': ('uppe
                # the roles' own pieces (mano_src/soldati.py)
                'AMMO': ('hips',), 'BANDOLIER': ('spine', 'chest'), 'CRATE': ('chest',),
                'FLAP': ('chest',), 'STRAP': ('spine', 'chest'), 'ROCKET': ('chest',), 'ARMBAND': ('upperarm',),
-               'CROSS_V': ('chest',), 'CROSS_H': ('chest',), 'CROSS_TV': ('chest',), 'CROSS_TH': ('chest',)}
+               'CROSS_V': ('chest',), 'CROSS_H': ('chest',), 'CROSS_TV': ('chest',), 'CROSS_TH': ('chest',),
+               'VISOR': ('head',), 'VISOR_GLASS': ('head',), 'SHOVEL_GRIP': ('chest',), 'SHOVEL_HAFT': ('chest',),
+               'SHOVEL_BLADE': ('chest',), 'HANDLE': ('chest',)}
 
 
 def piece_weights(meshes, arm):

@@ -511,6 +511,44 @@ def build_medico(S):
                                                      (0.13 * sx, -0.10, 1.40), (0.14 * sx, -0.155, 1.30)],
               0.045, 0.012, 'webbing', normal=(0, 0, 1))
 
+@role
+def build_geniere(S):
+    """The engineer (catalogo.toml soldato_geniere): olive fatigues under the plate vest, a light bare-steel helmet with
+    a welding visor raised on its front, a big light bare-steel tool box on the back as a pack, a short shovel strapped
+    across it (a darker steel blade, a wooden haft), seen from the side and from above (L9). Numbers read off the calco's
+    sections (S.measure, 2026-12-19): the visor stands out to y -0.205 at 1.64..1.74, the box 0.33 across, y 0.15..0.35,
+    z 1.0..1.46."""
+    legs(S)
+    boots(S, [(0.13, 0.0), (-0.145, 0.0), (-0.15, 0.06), (-0.07, 0.11), (-0.04, 0.32), (0.145, 0.32), (0.14, 0.12)],
+          0.155, 0.07)
+    stack('TORSO', [(0.80, 0.196, -0.13, 0.15), (0.90, 0.188, -0.125, 0.155), (1.02, 0.172, -0.125, 0.15),
+                    (1.22, 0.19, -0.122, 0.15), (1.34, 0.205, -0.10, 0.145), (1.43, 0.16, -0.065, 0.11)], 'uniform')
+    stack('BELT', [(0.93, 0.19, -0.132, 0.16), (0.98, 0.186, -0.135, 0.16)], 'webbing')
+    stack('VEST', [(0.985, 0.18, -0.142, 0.163), (1.12, 0.188, -0.142, 0.165), (1.25, 0.20, -0.132, 0.165),
+                   (1.36, 0.20, -0.08, 0.157), (1.42, 0.17, -0.065, 0.13)], 'uniform2')
+    arms(S)
+    hands(S)
+    stack('HEAD', [(1.40, 0.055, -0.05, 0.06), (1.47, 0.062, -0.07, 0.06), (1.52, 0.08, -0.105, 0.075),
+                   (1.60, 0.092, -0.112, 0.09), (1.67, 0.085, -0.10, 0.09)], 'skin')
+    stack('HELMET', [(1.585, 0.152, -0.158, 0.172), (1.62, 0.147, -0.15, 0.165), (1.70, 0.134, -0.14, 0.155),
+                     (1.765, 0.106, -0.112, 0.13), (1.80, 0.05, -0.05, 0.07)], 'bare')
+    # the welding visor raised on the helmet's front: a dark plate tipped up, its window a dark glass strip
+    prism_x('VISOR', [(-0.14, 1.63), (-0.20, 1.655), (-0.215, 1.745), (-0.15, 1.75)], 0.0, 0.1, 'gunmetal')
+    prism_x('VISOR_GLASS', [(-0.203, 1.675), (-0.218, 1.677), (-0.226, 1.725), (-0.211, 1.723)], 0.0, 0.06, 'glass')
+    # the tool box on the back
+    prism_x('PACK', [(0.15, 1.00), (0.335, 1.00), (0.35, 1.06), (0.35, 1.46), (0.15, 1.46)], 0.0, 0.165, 'bare')
+    # the shovel across the box's back: the blade low on his right, the haft up past the box's top on his left, its
+    # grip over the box where the camera looks down (L9); the box's dark carrying handle beside it
+    box('SHOVEL_GRIP', (0.07, 0.35, 1.475), (0.16, 0.38, 1.51), 'wood')
+    strap('SHOVEL_HAFT', [(0.115, 0.364, 1.49), (-0.02, 0.364, 1.29)], 0.034, 0.024, 'wood', normal=(0, 1, 0))
+    prism_y('SHOVEL_BLADE', [(-0.005, 1.325), (0.035, 1.295), (-0.04, 1.16), (-0.095, 1.13), (-0.11, 1.19),
+                             (-0.06, 1.27)], 0.36, 0.008, 'steel')
+    box('HANDLE', (-0.09, 0.225, 1.46), (0.05, 0.265, 1.485), 'gunmetal')
+    for sx in (1, -1):
+        strap('STRAP.' + ('L' if sx > 0 else 'R'), [(0.12 * sx, 0.16, 1.38), (0.13 * sx, 0.05, 1.445),
+                                                     (0.13 * sx, -0.09, 1.40), (0.14 * sx, -0.145, 1.30)],
+              0.045, 0.012, 'webbing', normal=(0, 0, 1))
+
 
 if __name__ == '__main__' and '--' in sys.argv:
     args = sys.argv[sys.argv.index('--') + 1:]

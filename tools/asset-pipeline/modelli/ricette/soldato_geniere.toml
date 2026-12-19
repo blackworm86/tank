@@ -1,0 +1,25 @@
+# The engineer (catalogo.toml soldato_geniere), from the director's sheet (references/concepts/soldato_geniere/
+# soldato_geniere-c01.png) and Meshy's model (references/meshy/soldato_geniere/, gitignored), on the game's skeleton.
+#   <blender> -b --factory-startup -P tools/asset-pipeline/modelli/soldato.py -- <this file>
+id = "soldato_geniere"
+v = 1
+meshy = "references/meshy/soldato_geniere/soldato_geniere-m01.glb"
+# the body by hand over Meshy's model (mano_src/soldati.py build_geniere, 2026-12-19), as the machine gunner's
+mano = "tools/asset-pipeline/modelli/mano/soldato_geniere.glb"
+# the game's skeleton (the rifleman's bones) with the engineer's clips
+scheletro = "assets/models/soldier_engineer.glb"
+famiglia = "soldato"
+classe = "soldato"
+fazione = "noi"
+scala_su = "altezza"
+misura = { altezza = 1.79 }
+colori = ["uniform", "uniform2", "skin", "boot", "webbing", "bare", "steel", "gunmetal", "glass", "wood"]
+arma = "armafanti_carabina"
+# the carbine keeps its own length as drawn on its sheet: fitted to today's engineer's short gun it came out 0.37 m long
+# and his hands met at his shoulder (the wrists bent 65 degrees in the aim)
+arma_avanti = 0.0
+# the rifleman's clips from motion capture (director 2026-12-19: «non ci sono animazioni per il geniere»: he uses the
+# rifle's), held on the carbine's own grip points (armafanti_carabina.toml presa) by animazioni.py
+animazioni = { cartella = "references/anim/mixamo", clip = { idle = "fuciliere_fermo.fbx", walk = "fuciliere_camminata.fbx", aim = "fuciliere_mira.fbx", fire = "fuciliere_fuoco.fbx", run = "fucile_corsa.fbx", crouch = "fucile_accovacciato.fbx", crouch_walk = "fucile_accovacciato_cammina.fbx", crouch_aim = "fucile_accovacciato_mira.fbx", reload = "fucile_ricarica.fbx", hit = "fucile_colpito.fbx", death_1 = "fucile_morte_1.fbx", death_2 = "fucile_morte_2.fbx.fbx" } }
+# the game never lays a soldier down or makes him crawl (director 2026-12-19): those clips leave the model
+senza_clip = ["prone", "crawl"]
