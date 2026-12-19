@@ -17,4 +17,8 @@ colori = ["gunmetal", "stock"]
 
 # where the hands hold it and where it meets the shoulder, in this model's own frame (metres, as `mano` is;
 # soldato.py lays the right hand on `destra`, the left on `sinistra`, the shoulder on `calcio`). 2026-12-19
-presa = { destra = [0.37, 0, -0.04], sinistra = [0.005, 0, -0.025], calcio = [0.625, 0, -0.05] }
+# `sinistra` on the gun's own axis (the drawing runs y -0.046..0.024): at y 0 the cup's lip went 8 mm into the stock.
+# `spalla`: its short pull (0.29 m from the heel to the grip, the rifle's 0.35) set 9 cm forward of the shoulder joint
+# and 2 cm out, in the shoulder's pocket (animazioni.py SHOULDER_OFFSET): the right wrist bent 56 degrees in the
+# crouched aim, not 64. 2026-12-19
+presa = { destra = [0.37, 0, -0.04], sinistra = [0.005, -0.011, -0.025], calcio = [0.625, 0, -0.05], spalla = [-0.02, -0.09, -0.035] }

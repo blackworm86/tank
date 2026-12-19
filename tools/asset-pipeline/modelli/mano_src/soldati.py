@@ -549,6 +549,79 @@ def build_geniere(S):
                                                      (0.13 * sx, -0.09, 1.40), (0.14 * sx, -0.145, 1.30)],
               0.045, 0.012, 'webbing', normal=(0, 0, 1))
 
+def fringe(name, c, u, v, ru, rv, down, n, length, w, key, out=0.035, t=0.008, phase=0.0):
+    """A ghillie suit's ragged fringe: n thin triangular tabs round the ring (centre c, axes u, v, radii ru, rv), each
+    hanging `length` along `down` and leaning `out` away from the ring, `w` wide at its root; lengths vary by a fixed
+    pattern so the edge is ragged (one object)."""
+    o, me = new_obj(name)
+    bm = bmesh.new()
+    c, u, v, down = (np.asarray(x, float) for x in (c, u, v, down))
+    for k in range(n):
+        a = 2 * math.pi * (k + phase) / n
+        p = c + u * ru * math.cos(a) + v * rv * math.sin(a)
+        nrm = u * math.cos(a) / max(ru, 1e-3) + v * math.sin(a) / max(rv, 1e-3); nrm /= np.linalg.norm(nrm)
+        tan = np.cross(down, nrm); tan /= np.linalg.norm(tan)
+        L = length * (0.7, 1.0, 0.85, 1.15, 0.75)[k % 5]
+        tip = p + down * L + nrm * out
+        tri = [p - tan * w / 2, p + tan * w / 2, tip + tan * w * 0.1]
+        A = [bm.verts.new(tuple(q - nrm * t / 2)) for q in tri]
+        B = [bm.verts.new(tuple(q + nrm * t / 2)) for q in tri]
+        bm.faces.new(A); bm.faces.new(list(reversed(B)))
+        for i in range(3):
+            j = (i + 1) % 3
+            bm.faces.new([A[i], A[j], B[j], B[i]])
+    return finish(o, me, bm, key)
+
+
+def limb_fringe(S, name, bone, ts, radius, length, n, key, w=0.05):
+    """Fringes round a limb at fractions ts down the bone (both sides), hanging toward the bone's end."""
+    for side in ('L', 'R'):
+        h, tl = S.B[bone + '.' + side]
+        d = (tl - h) / np.linalg.norm(tl - h)
+        u = np.cross(d, EZ if abs(d[2]) < 0.9 else EX); u /= np.linalg.norm(u); v = np.cross(d, u)
+        for i, tt in enumerate(ts):
+            fringe('%s%d.%s' % (name, i, side), h + (tl - h) * tt, u, v, radius, radius,
+                   d * 0.6 + np.array([0, 0, -0.4]), n, length, w, key, out=0.02, phase=0.5 * i)
+
+
+@role
+def build_cecchino(S):
+    """The sniper (catalogo.toml soldato_cecchino): a straw-coloured ghillie suit (canvas, the palette's lightest
+    straw; the hood and some fringes khaki) with a hood, big ragged
+    fringes on the shoulders, the back, the hips, the arms and the legs that break the outline, a few large olive
+    patches (on the shoulders, seen from above, L9), olive boots. Numbers read off the calco's sections (S.measure,
+    2026-12-19): the suit 0.46 across at the chest and deep to y 0.23 at the back, the hood hanging back to y 0.2."""
+    legs(S, key='canvas', k=1.06)
+    boots(S, [(0.13, 0.0), (-0.155, 0.0), (-0.16, 0.06), (-0.075, 0.11), (-0.05, 0.32), (0.155, 0.32), (0.14, 0.12)],
+          0.155, 0.075, key='ghillie2')
+    stack('TORSO', [(0.76, 0.222, -0.15, 0.2), (0.90, 0.214, -0.15, 0.209), (1.05, 0.212, -0.145, 0.222),
+                    (1.22, 0.216, -0.147, 0.228), (1.34, 0.216, -0.11, 0.215), (1.44, 0.18, -0.077, 0.18)], 'canvas')
+    arms(S, key='canvas', k=1.12)
+    hands(S)
+    stack('HEAD', [(1.40, 0.055, -0.05, 0.06), (1.47, 0.062, -0.07, 0.06), (1.52, 0.08, -0.105, 0.075),
+                   (1.60, 0.092, -0.112, 0.09), (1.67, 0.085, -0.10, 0.09)], 'skin')
+    # the hood: open in front of the face (its front at y -0.085 where the face stands out to -0.11), its peak over
+    # the brow, hanging back to y 0.2
+    stack('HOOD', [(1.43, 0.18, -0.07, 0.19), (1.50, 0.165, -0.085, 0.205), (1.60, 0.155, -0.088, 0.195),
+                   (1.67, 0.142, -0.12, 0.172), (1.73, 0.118, -0.125, 0.15), (1.79, 0.045, -0.05, 0.07)], 'khaki')
+    # the olive patches: on each shoulder's top (seen from above), on the chest, the back and the knees
+    for sx, side in ((1, 'L'), (-1, 'R')):
+        box('PATCH_SH.' + side, (min(0.11 * sx, 0.21 * sx), -0.07, 1.40), (max(0.11 * sx, 0.21 * sx), 0.10, 1.452),
+            'uniform2')
+        box('PATCH_KNEE.' + side, (min(0.07 * sx, 0.17 * sx), -0.105, 0.47), (max(0.07 * sx, 0.17 * sx), -0.085, 0.58),
+            'uniform2')
+    box('PATCH_CHEST', (0.03, -0.158, 1.10), (0.15, -0.146, 1.22), 'uniform2')
+    box('PATCH_BACK', (-0.06, 0.224, 1.12), (0.13, 0.236, 1.30), 'uniform2')
+    # the ragged fringes: at the jacket's hem, round the waist, the yoke over the shoulders and the hood's edge
+    fringe('FRINGE_HEM', (0, 0.025, 0.80), EX, EY, 0.232, 0.19, (0, 0, -1), 16, 0.09, 0.06, 'khaki')
+    fringe('FRINGE_MID', (0, 0.035, 1.06), EX, EY, 0.225, 0.195, (0, 0, -1), 14, 0.08, 0.06, 'ghillie', phase=0.5)
+    fringe('FRINGE_TOP', (0, 0.05, 1.36), EX, EY, 0.225, 0.175, (0, 0, -1), 16, 0.10, 0.07, 'khaki', out=0.045)
+    fringe('FRINGE_HOOD', (0, 0.06, 1.62), EX, EY, 0.158, 0.15, (0, 0, -1), 10, 0.07, 0.05, 'ghillie', out=0.03,
+           phase=0.3)
+    limb_fringe(S, 'FRINGE_ARM', 'upperarm', (0.35, 0.8), 0.07, 0.08, 6, 'khaki')
+    limb_fringe(S, 'FRINGE_FARM', 'forearm', (0.45,), 0.06, 0.07, 6, 'ghillie')
+    limb_fringe(S, 'FRINGE_LEG', 'thigh', (0.45, 0.95), 0.095, 0.08, 7, 'khaki')
+
 
 if __name__ == '__main__' and '--' in sys.argv:
     args = sys.argv[sys.argv.index('--') + 1:]

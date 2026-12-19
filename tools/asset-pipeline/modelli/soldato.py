@@ -315,7 +315,12 @@ PIECE_BONES = {'LEG': ('thigh', 'shin'), 'BOOT': ('shin', 'foot'), 'ARM': ('uppe
                'FLAP': ('chest',), 'STRAP': ('spine', 'chest'), 'ROCKET': ('chest',), 'ARMBAND': ('upperarm',),
                'CROSS_V': ('chest',), 'CROSS_H': ('chest',), 'CROSS_TV': ('chest',), 'CROSS_TH': ('chest',),
                'VISOR': ('head',), 'VISOR_GLASS': ('head',), 'SHOVEL_GRIP': ('chest',), 'SHOVEL_HAFT': ('chest',),
-               'SHOVEL_BLADE': ('chest',), 'HANDLE': ('chest',)}
+               'SHOVEL_BLADE': ('chest',), 'HANDLE': ('chest',),
+               'HOOD': ('neck', 'head'), 'PATCH_SH': ('chest', 'upperarm'), 'PATCH_KNEE': ('thigh', 'shin'),
+               'PATCH_CHEST': ('chest',), 'PATCH_BACK': ('chest',), 'FRINGE_HEM': ('hips', 'spine'),
+               'FRINGE_MID': ('spine', 'chest'), 'FRINGE_TOP': ('chest',), 'FRINGE_HOOD': ('neck', 'head'),
+               'FRINGE_ARM0': ('upperarm',), 'FRINGE_ARM1': ('upperarm', 'forearm'), 'FRINGE_FARM0': ('forearm',),
+               'FRINGE_LEG0': ('thigh',), 'FRINGE_LEG1': ('thigh', 'shin')}
 
 
 def piece_weights(meshes, arm):
