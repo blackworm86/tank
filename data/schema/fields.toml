@@ -2015,6 +2015,69 @@ max = 1
 step = 0.02
 desc = "how thick a puff of smoke is"
 
+["rules.fire.fx_coax_burst"]
+type = "int"
+min = 1
+max = 6
+step = 1
+desc = "each coax round drawn as this many bullets over its interval (the damage stays one round's)"
+
+["rules.fire.fx_coax_jitter_m"]
+type = "float"
+min = 0
+max = 1.5
+step = 0.05
+desc = "how far round the round's end the drawn bullets land, metres"
+
+["rules.fire.fx_coax_speed"]
+type = "float"
+min = 40
+max = 800
+step = 10
+desc = "how fast a coax tracer flies on screen, m/s (the hit is at once)"
+
+["rules.fire.fx_coax_fade_s"]
+type = "float"
+min = 0.02
+max = 0.5
+step = 0.01
+desc = "seconds a coax tracer takes to fade where it struck"
+
+["rules.fire.fx_coax_len_m"]
+type = "float"
+min = 0.5
+max = 8
+step = 0.1
+desc = "a coax tracer's shortest streak, metres"
+
+["rules.fire.fx_coax_px"]
+type = "float"
+min = 1
+max = 12
+step = 0.5
+desc = "a coax tracer's glow, pixels wide"
+
+["rules.fire.fx_coax_ball"]
+type = "float"
+min = 0
+max = 1
+step = 0.05
+desc = "a coax round that is not a tracer round, its brightness against one that is"
+
+["rules.fire.fx_coax_spark_m"]
+type = "float"
+min = 0.05
+max = 1.5
+step = 0.05
+desc = "the spark where a coax round strikes a man or a hull, metres"
+
+["rules.fire.fx_coax_spark_s"]
+type = "float"
+min = 0.02
+max = 0.4
+step = 0.01
+desc = "the coax spark's life, seconds"
+
 ["rules.fire.fx_tracer_hdr"]
 type = "float"
 min = 1

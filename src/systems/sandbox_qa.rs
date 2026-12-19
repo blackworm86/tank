@@ -111,6 +111,8 @@ enum Step {
     GunLevel(u32),
     /// The film (`RUSTLINE_PLUME_VIDEO`) rolling or stopped.
     Film(bool),
+    /// The tank screen's choice of the main weapon opened (the workshop must be open: K in the sandbox).
+    PickWeapon,
     /// This main weapon mounted (bought if need be) from now on.
     Mount(&'static str),
     /// The trigger held on the point for `secs` with the weapon mounted, its own reload running (a gun's or a heavy
@@ -194,6 +196,7 @@ fn script(scenario: &str, levels: &[i32]) -> Vec<Step> {
         "armi-f" => guns_f(),
         "armi-g" => guns_g(),
         "armi-h" => guns_h(),
+        "coassiale" => coax_look(),
         "demolizione" => demolition(levels),
         "edifici" => buildings(n_bld),
         _ => first(n_bld),
@@ -261,6 +264,31 @@ fn first(n_bld: usize) -> Vec<Step> {
     s.push(Wait(15.0));
     s.push(Shot("qa-attivi.png".into()));
     s.push(Wait(2.0));
+    s
+}
+
+/// The coax's tracers and the workshop's list of main weapons (the director, 2026-12-19: «i suoi proiettili sono
+/// difficili da vedere», «hai eliminato delle armi»): the coax on the ground and on a raider, with the pixel filter
+/// off and on, a photo right after each burst while its tracers still fly; then the workshop's choice of the weapon.
+fn coax_look() -> Vec<Step> {
+    use Step::*;
+    let mut s = vec![Wait(7.0), Key(KeyCode::F4), Note("coassiale: traccianti, poi l'officina".into())];
+    s.push(Coax("terreno 18 m avanti", At::Ground(18.0, 5.0), 2.0));
+    s.push(Shot("coassiale-terreno.png".into()));
+    s.push(Coax("cursore su un predone", At::LineToRaider(1.0), 2.0));
+    s.push(Shot("coassiale-predone.png".into()));
+    s.push(Key(KeyCode::F12));
+    s.push(Coax("terreno 18 m avanti", At::Ground(18.0, 5.0), 2.0));
+    s.push(Shot("coassiale-terreno-pixel.png".into()));
+    s.push(Coax("cursore su un predone", At::LineToRaider(1.0), 2.0));
+    s.push(Shot("coassiale-predone-pixel.png".into()));
+    s.push(Key(KeyCode::F12));
+    s.push(Key(KeyCode::KeyK));
+    s.push(Wait(1.0));
+    s.push(PickWeapon);
+    s.push(Wait(0.5));
+    s.push(Shot("officina-armi.png".into()));
+    s.push(Wait(0.5));
     s
 }
 
@@ -904,10 +932,11 @@ pub(super) fn run(
     mut cams: Query<&mut RtsCamera>,
     mut vt: ResMut<Time<Virtual>>,
     mut exit: MessageWriter<AppExit>,
-    (mut lo, mut heavy, mut film): (
+    (mut lo, mut heavy, mut film, mut ui): (
         Option<ResMut<crate::systems::loadout::Loadout>>,
         ResMut<super::heavy::Heavy>,
         Option<ResMut<crate::presentation::plumes::FilmGate>>,
+        Option<ResMut<crate::presentation::interface::UiState>>,
     ),
 ) {
     let Some(dir) = std::env::var_os("RUSTLINE_SANDBOX_QA").map(std::path::PathBuf::from) else { return };
@@ -1022,6 +1051,12 @@ pub(super) fn run(
         Step::Film(on) => {
             if let Some(f) = film.as_mut() {
                 f.0 = on;
+            }
+            advance = true;
+        }
+        Step::PickWeapon => {
+            if let Some(u) = ui.as_mut() {
+                u.pick = Some(crate::presentation::interface::Pick::Weapon);
             }
             advance = true;
         }

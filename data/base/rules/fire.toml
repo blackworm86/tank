@@ -38,6 +38,16 @@ fx_tracer_len = 0.22  # the glowing streak's length, share of the path (at least
 fx_tracer_min_m = 1.4  # the streak's shortest length, metres
 fx_tracer_px = 3.5  # the glow's width in pixels at any zoom (the white-hot core is 35 % of it)
 fx_tracer_hdr = 2.6  # how much brighter than white a tracer burns (it blooms)
+# the director, 2026-12-19: «i proiettili della coassiale sono difficili da vedere (si vedono solo pochi traccianti)»
+fx_coax_speed = 120  # how fast a coax tracer flies on screen, m/s (the hit is at once; only the picture is slower)
+fx_coax_fade_s = 0.1  # seconds a coax tracer takes to fade where it struck
+fx_coax_len_m = 2.6  # a coax tracer's shortest streak, metres
+fx_coax_px = 6  # a coax tracer's glow, pixels wide
+fx_coax_ball = 0.85  # a coax round that is not a tracer round, its brightness against one that is
+fx_coax_spark_m = 0.4  # the spark where a coax round strikes a man or a hull, metres
+fx_coax_spark_s = 0.1  # its life, seconds
+fx_coax_burst = 3  # each coax round (one every 0.23 s) drawn as this many bullets over its interval; the damage stays one round's
+fx_coax_jitter_m = 0.35  # how far round the round's end the drawn bullets land, metres
 fx_round_glow = 2.4  # the same for a shell's body and its streak
 fx_round_px = 5  # a shell's streak never thinner than this, pixels
 fx_bullet_puff = 1  # chance a bullet that strikes the ground or a wall throws a puff of that material (stone sparks)
