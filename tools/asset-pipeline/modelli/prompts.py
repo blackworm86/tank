@@ -313,9 +313,16 @@ SOLDIER_ROLES = [('soldato_mitragliere', 61, 62), ('soldato_anticarro', 63, 64),
                  ('soldato_geniere', 67, 68), ('soldato_cecchino', 69, 70), ('soldato_esploratore', 71, 72),
                  ('soldato_recluta', 73, 74)]
 # The soldiers' views cut from their approved sheets (references/concepts/<id>/viste), in Meshy's order.
+_V4 = lambda f, l, r, t: [('fronte', f), ('lato', l), ('retro', r), ('tre_quarti', t)]
 SOLDIER_VIEWS = {
     'soldato_mitragliere': [('fronte', '7baaffc9ab690c2423224f0f41ef07d3'), ('lato', '882f1b46b99d1e1a5d10a0b0cf57c839'),
                             ('retro', '215f9b824a0e0126f10a3d0f1c69f6ec'), ('tre_quarti', 'c47c14c9f4a63b2a0ade2945226e9f6f')],
+    'soldato_anticarro': _V4('3378ff5f74625c4d48067f435409c23b', '9bd9ffbabe764ba27814b30809ebaaa4', 'ce4bfbabb7f82ea8f4454a2f96ede85f', 'c72bdc2228068079c4320edc2ac942c0'),
+    'soldato_medico': _V4('5fc7274a6bcd1694e15c31d68f7fbf88', '1307f779e08ed6075a201bb07e55a46a', 'a7225968bfbbee54ef59ff8f4a91d308', '858fd76bfd7956857b8c79ee6a8fbafd'),
+    'soldato_geniere': _V4('72400b081961ee19deed0262f3899d1b', '778f7c677785eddc47f8b978dcd3e822', '59bdd7ec7cd28c863fbbc75e9a6dcd34', '6b12a9c9a492533569529c7cf7cbd64d'),
+    'soldato_cecchino': _V4('e14053a643ceee845f5279ca61454a1a', '85ff879b7326545fc964fbc194208239', 'f11d5b7b84d2f757f26089ead381eda7', 'db8c4b98099fa4e948eb3accfaa8e295'),
+    'soldato_esploratore': _V4('7bc66feed3322191046f78c6759fba0e', '4be72cc42e492511b53dcb7372a436fa', 'bde1c6831046faa959e191f237e0949e', '24364841e0f0f3aaeee45f418de4a8e9'),
+    'soldato_recluta': _V4('1150b5cd4b6b00dd33c5ace13a8d5b21', '0473d5f94e5b608c1d8da12c69af2992', '0c3e46e2208b11d247779dc3aeb4fea5', 'c18f3c0bbece5e304f058a94684ca12f'),
 }
 SOLDIER_STEPS = [
     ('Armi dei soldati · Meshy', [
