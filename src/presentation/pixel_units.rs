@@ -73,7 +73,7 @@ use super::{
 use crate::config::GameConfig;
 
 /// The composite pass's shader.
-const PIXEL_SHADER: &str = "shaders/post_fx_pixel_units.wesl";
+const PIXEL_SHADER: &str = "embedded://rustline/shaders/post_fx_pixel_units.wesl";
 
 /// The light a pixelated prop's, tree's or bush's material lets through: none to see, enough for Bevy to draw it in the
 /// transmissive pass with the units (the same trace as aids.rs `UNIT_TRANSMISSION`).
