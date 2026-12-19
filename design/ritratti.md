@@ -147,7 +147,11 @@ primo. Durate e soglie stanno in `config/ritratti.toml`. Il simbolo del caduto l
 - **Codice e strumenti**: `src/presentation/portrait.rs`, `config/ritratti.toml`, il kit in `assets/ui/ritratti/`
   scritto da `tools/ritratti/kit.py`; `fogli.py taglia` ricava teste, pezzi ed espressioni dalle immagini di Gemini.
 - **Vista di sviluppo**: `rustline --ritratti <file.png>` scrive un foglio di 48 soldati e uno con tutte le facce;
-  `RUSTLINE_DETAIL=1` apre la scheda allargata della prima scheda, per le foto. Foto in
+  `RUSTLINE_DETAIL=1` apre la scheda allargata della prima scheda, per le foto. In una partita vera:
+  `RUSTLINE_SANDBOX_QA=<cartella> RUSTLINE_SANDBOX_QA_SCENARIO=ritratti` riempie la sandbox di quattro squadre di
+  quattro, fa combattere e fotografa ogni 1,5 s (provato il 19 dicembre a 1280 × 720 e 1920 × 1080: facce, ferite,
+  barbe e caduti cambiano come devono; a 1920 × 1080 l'interfaccia è ingrandita 1,5 volte e i pixel non sono tutti
+  uguali, come nel resto dell'interfaccia). Foto in
   `production/qa/evidence/ritratti/`.
 
 ## 9. La procedura (approvata il 16 dicembre, barbe separate e due crani lo stesso giorno)
