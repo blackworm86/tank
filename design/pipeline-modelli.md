@@ -300,7 +300,8 @@ Ogni errore dice parte, posizione e misura, per esempio: «TURRET a 135° tocca 
     aggiungono a `soldier.py` e valgono per tutti.
 
   **Come lo fa `tools/asset-pipeline/modelli/soldato.py`** (provato sul fuciliere, 2026-12-18; la ricetta è
-  `ricette/<id>.toml`):
+  `ricette/<id>.toml`). Dal 2026-12-19 i soldati si fanno a mano sul calco con le clip Mixamo (sezione 6.1); questa
+  strada resta per i confronti:
   1. la **forma di Meshy** saldata e portata a 1,79 m, poi ridotta **in due passi**: prima la sola testa a circa 160
      triangoli, poi il resto del corpo. Con un passo solo la testa, piccola, resta una piramide;
   2. i **colori pieni della palette**, letti faccia per faccia dalla texture di Meshy. Meshy dipinge la divisa molto più
@@ -330,6 +331,158 @@ Ogni errore dice parte, posizione e misura, per esempio: «TURRET a 135° tocca 
   - per un ruolo con una posa propria (il mortaista, il lanciafiamme) si aggiunge una variante delle clip, non un
     altro scheletro.
 - **Ogni stato si riconosce dalla sola sagoma** (bibbia artistica, sezione 5): in piedi, accucciato, prono, in fuga.
+
+### 6.1 Il soldato fatto a mano, passo per passo (approvato dal direttore il 2026-12-19)
+
+Gli otto soldati nostri (fuciliere, mitragliere, anticarro, medico, geniere, cecchino, esploratore, recluta) sono fatti
+così. Il direttore ha scelto di tenerli fatti a mano invece di usare direttamente i modelli Meshy: «No, teniamo quelli
+fatti a mano». Questa sezione sostituisce la strada «palette» descritta sopra (forma di Meshy ridotta e colorata), che
+resta solo per i confronti. Un soldato nuovo si fa ripetendo questi passi, nell'ordine.
+
+**1. Il calco.**
+- Il calco è il modello Meshy del ruolo, in `references/meshy/soldato_<ruolo>/` (fuori da git).
+- Se il GLB c'è, si usa quello: non si ridisegna mai dalla sola tavola.
+- Se non c'è, non si genera niente su Meshy senza l'accordo del direttore: ogni modello gli costa crediti.
+- La tavola (`references/concepts/soldato_<ruolo>/`) serve solo per controllare.
+
+**2. Il corpo, a mano** (`tools/asset-pipeline/modelli/mano_src/soldati.py`).
+- Ogni ruolo ha una funzione `build_<ruolo>(S)` con il decoratore `@role`.
+- `Soldier('<ruolo>').load()` carica:
+  - il calco, portato a 1,79 m e poggiato a terra;
+  - lo scheletro del gioco in posa A (braccia aperte di 16°), che dà le linee degli arti.
+- Gli strumenti:
+  - `measure` e `section` per leggere le misure sul calco;
+  - `stack` per una pila di anelli a 8 lati;
+  - `prism_x`, `prism_y` e `box` per prismi e scatole;
+  - `strap` per le cinghie e `loft` per i tubi;
+  - `legs`, `arms`, `hands` e `boots` per le parti comuni.
+- **Il nome di ogni pezzo decide le sue ossa.** Il prefisso prima del punto deve stare in `PIECE_BONES` di `soldato.py`
+  (per esempio `'HAT_BRIM': ('head',)`). Un nome nuovo va aggiunto lì, se no la costruzione si ferma con un `KeyError`.
+  Il suffisso `.L` o `.R` sceglie le ossa del lato.
+- I colori sono solo le chiavi della palette (materiali `VC.<chiave>`), piatti. Il fronte guarda verso −Y.
+- I triangoli: da 800 a 1900 (recluta 832, cecchino 1860).
+- Nel Blender aperto (MCP) si esegue il file con `sys.argv = ['blender']` e si guarda il risultato con `look`. Senza
+  finestra:
+  `<blender> -b --factory-startup -P tools/asset-pipeline/modelli/mano_src/soldati.py -- export <ruolo>`.
+  Il risultato va in `tools/asset-pipeline/modelli/mano/soldato_<ruolo>.glb`.
+- Se Blender MCP non si collega, Claude apre Blender da sé: l'addon avvia il suo server.
+
+**3. L'arma, a mano sul suo Meshy** (`mano_src/armifanti_calco.py`).
+- Si ricalca il modello Meshy dell'arma. La tavola serve solo per controllare.
+- Ogni arma resta fra 72 e 200 triangoli.
+- La ricetta `ricette/armafanti_<arma>.toml` dà la lunghezza, i colori e i **punti di presa** (punto 6).
+- Le sette armi della fanteria sono già ricalcate (7025166b).
+
+**4. La ricetta del soldato** (`ricette/soldato_<ruolo>.toml`). Le chiavi:
+
+| Chiave | Che cosa fa |
+|---|---|
+| `mano` | il corpo fatto a mano (`tools/asset-pipeline/modelli/mano/soldato_<ruolo>.glb`) |
+| `scheletro` | il vecchio modello del ruolo, da cui si prende lo scheletro |
+| `colori` | le chiavi della palette usate, la prima è la base |
+| `arma` | la ricetta dell'arma (`armafanti_<arma>`) |
+| `arma_avanti` | **`0.0` per ogni arma corta o lunga diversa dal vecchio fucile**: l'arma tiene la lunghezza del suo disegno. Senza questa chiave l'arma viene scalata alla lunghezza della vecchia, e la carabina, l'arma dell'esploratore e il fucile della recluta erano finiti a 0,37 m. Il mitragliere usa `-0.07` |
+| `animazioni` | la cartella delle clip Mixamo e il file di ogni clip (punto 5) |
+| `rinculo` | una clip di fuoco fatta da una clip di mira: `{ clip = "fire", secondi = 0.5, gradi = 12.0, indietro_m = 0.03 }` (il medico) |
+| `senza_clip` | `["prone", "crawl"]`: nel gioco nessun soldato si sdraia o striscia |
+
+Si costruisce con:
+`<blender> -b --factory-startup -P tools/asset-pipeline/modelli/soldato.py -- tools/asset-pipeline/modelli/ricette/soldato_<ruolo>.toml`.
+Il risultato va in `assets/models/soldato_<ruolo>.glb`. Il gioco lo legge dalla riga
+`models = { rifle = …, mg = …, sniper = …, at = …, medic = …, eng = …, scout = …, recruit = … }` di `config/game.toml`:
+si cambia solo la voce del ruolo.
+
+**5. Le clip Mixamo.**
+- I file sono gli scaricamenti del direttore, in `references/anim/mixamo/`.
+- Restano fuori da git: i termini di Adobe permettono di usarle in un gioco venduto, non di passarle così come sono.
+- Non si rinominano, nemmeno `fucile_morte_2.fbx.fbx`.
+- Non esistono clip per sparare con la pistola o con il lanciarazzi, né clip per il geniere.
+
+| Clip del gioco | Fucile (fuciliere, mitragliere, anticarro, geniere, cecchino, esploratore, recluta) | Pistola (medico) |
+|---|---|---|
+| `idle` | `fuciliere_fermo.fbx` | `pistola_fermo.fbx` |
+| `walk` | `fuciliere_camminata.fbx` | `pistola_camminata.fbx` |
+| `run` | `fucile_corsa.fbx` | `pistola_corsa.fbx` |
+| `aim` | `fuciliere_mira.fbx` | `pistola_mira.fbx` |
+| `fire` | `fuciliere_fuoco.fbx` | `pistola_mira.fbx` con il `rinculo` |
+| `crouch` | `fucile_accovacciato.fbx` | `pistola_accovacciato.fbx` |
+| `crouch_walk` | `fucile_accovacciato_cammina.fbx` | uguale al fucile |
+| `crouch_aim` | `fucile_accovacciato_mira.fbx` | uguale al fucile |
+| `reload` | `fucile_ricarica.fbx` | uguale al fucile |
+| `hit` | `fucile_colpito.fbx` | uguale al fucile |
+| `death_1`, `death_2` | `fucile_morte_1.fbx`, `fucile_morte_2.fbx.fbx` | uguali al fucile |
+
+- **Anticarro:** usa le clip del fucile. Il tubo va sulla spalla con le chiavi `spalla` e `dita_sinistra` della sua
+  presa.
+- **Geniere:** usa le clip del fucile.
+- **Altri file:** `medico_cura.fbx` per ora non è usato, perché il gioco non ha una clip di cura. Nemmeno
+  `Firing Rifle.fbx` e `riserva_camminata.fbx` sono usati.
+- **Canna in alto:** in tre clip (accovacciato fermo, corsa, momento della ricarica) la canna punta in alto come nella
+  clip Mixamo. Il direttore ha detto di lasciarla così.
+
+**6. I punti di presa** (`presa` nella ricetta dell'arma).
+- Le coordinate sono nel riferimento dell'arma, in metri: x verso la bocca (+) o il calcio (−), y di lato, z in alto.
+- Le misure si prendono sul disegno dell'arma, **sull'asse della canna**. Se y non è 0 sull'asse, le mani entrano
+  nell'arma (il fucile di precisione e quello dell'esploratore partivano da y −0,011 e −0,012).
+
+| Chiave | Che cosa è |
+|---|---|
+| `destra` | il centro dell'impugnatura, dove si chiude il pugno destro (il palmo va 28 mm a destra, `PALM_TO_GRIP_M`) |
+| `sinistra` | dove la mano sinistra regge l'arma, di solito sotto il paramano |
+| `calcio` | il tallone del calcio, che nelle clip di mira va sulla spalla destra |
+| `spalla` | dove sta il calcio rispetto alla spalla: [x verso l'esterno = −x, avanti = −y, su = +z]. Di base è (0, −0,035, −0,035) (`SHOULDER_OFFSET`). Le armi con un calcio corto (carabina, precisione, esploratore, recluta) vogliono il calcio 8-9 cm più avanti, se no il polso destro si piega oltre 60°. Il lanciarazzi usa [−0,07, −0,08, 0,04] |
+| `sinistra_pugno` | la sinistra chiusa a pugno su un'impugnatura anteriore (il lanciarazzi), invece della mano aperta sotto il paramano |
+| `dita_sinistra` | di quanti gradi girano le dita della sinistra su un'impugnatura anteriore: di base 30, il lanciarazzi 15 |
+
+**7. I pugni.**
+- La mano destra si chiude a pugno sull'impugnatura.
+- La sinistra si chiude a coppa sotto il paramano, oppure a pugno con `sinistra_pugno`. Con `sinistra_pugno` il palmo
+  sta sul fianco sinistro dell'impugnatura e l'anello si ferma 3 mm sotto l'arma.
+- Nessun vertice di un pugno può entrare nell'arma più di 3 mm (`fist_report`).
+- Se un pugno entra, si sposta il punto `sinistra`, di pochi millimetri in z: la recluta è passata da 0,025 a 0,015.
+  Se si scende sotto il fondo del paramano, la coppa perde la misura.
+
+**8. I controlli automatici.** Fermano la costruzione e scrivono il valore peggiore di ogni clip:
+
+| Controllo | Soglia |
+|---|---|
+| Presa | ogni palmo a non più di 15 mm dal suo punto (`GRIP_TOL_M`) |
+| Polso | la mano attaccata all'avambraccio (stacco ≤ 3 mm); piega ≤ 60° (`WRIST_MAX_DEG`); torsione rimasta al polso ≤ 30° |
+| Gomito | piegato in avanti sul suo cardine, non al contrario, ≤ 155° (`ELBOW_MAX_DEG`) |
+| Mira | la canna sulla linea di tiro entro 3° nelle clip di mira e di fuoco (`AIM_TOL_DEG`); i fotogrammi del rinculo non contano |
+| Arma dritta | l'arma mai capovolta nelle clip in cui è tenuta (`upright_report`); la ricarica può girarla su un fianco (`UPRIGHT_SLACK`) |
+| Pugni | nessun pugno dentro l'arma oltre 3 mm |
+
+Valori raggiunti dagli otto soldati: polsi fino a 59°, gomiti fino a 146°, mira 0°, pugni a 2 mm.
+
+**9. La velocità delle clip.**
+- Il gioco va a 24 fotogrammi al secondo (`FPS` in `animazioni.py`), le clip Mixamo a 30.
+- L'import di un FBX rimette la scena a 30. Per questo `retarget` rimette `scene.render.fps = 24` dopo ogni import.
+  Senza questa riga le clip uscivano 1,25 volte più veloci del dovuto.
+- Il controllo: la camminata del fuciliere dura 1,29 s, uguale ai metadati del file.
+
+**10. Le foto, obbligatorie per ogni soldato**, in `production/qa/evidence/modelli-redesign/soldato_<ruolo>/`:
+- `mano/confronto-tavola.png`: il corpo nelle quattro viste, sotto la tavola;
+- `mixamo/mani.png`: le mani sull'arma, due viste per clip;
+- `mixamo/gioco-filtro-acceso.png` e `mixamo/gioco-filtro-spento.png`: la squadra nel gioco (`rustline --squad <cartella>`
+  con una config temporanea che dà al fuciliere il modello nuovo);
+- `mixamo/vicino-filtro-acceso.png` e `mixamo/vicino-filtro-spento.png`: un ritaglio ingrandito.
+
+Il soldato deve riconoscersi dalla forma e dal colore con il filtro acceso (sezione 6, Ruoli).
+
+**11. Errori di oggi, da non ripetere.**
+- Ridisegnare un soldato o un'arma dalla sola tavola quando il GLB di Meshy c'è già: crediti sprecati.
+- Un pezzo con un nome nuovo non aggiunto a `PIECE_BONES`.
+- Un'arma corta senza `arma_avanti = 0.0`: finisce lunga 0,37 m.
+- Un'arma col calcio corto senza `spalla` portata avanti: il polso destro si piega fra 60° e 66°.
+- Punti di presa fuori dall'asse della canna: la coppa della sinistra entra nell'arma.
+- Il lanciarazzi tenuto come un fucile: polsi fra 65° e 80°. Servono `spalla`, `dita_sinistra` e `sinistra_pugno`.
+- Clip esportate a 30 fotogrammi al secondo (punto 9).
+- Una ricarica con il polso a 63° (la vecchia ricarica del medico): si usa `fucile_ricarica.fbx`.
+- Il colore principale troppo scuro (il primo cecchino, verde scuro): con il filtro sparisce. Il cecchino è passato alla
+  tela `canvas`.
+- Il percorso di uscita di `mani.py` relativo: le foto finiscono nella cartella sbagliata. Si passa sempre un percorso
+  assoluto.
 
 ### Ruoli: sagoma e colore
 
