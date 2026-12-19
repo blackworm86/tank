@@ -650,7 +650,7 @@ fn drive_fx_run(
                 let a = i as f32 * 2.4;
                 let at = st.bank.xz() + Vec2::new(a.cos(), a.sin()) * (3.0 + (i % 4) as f32);
                 let to = Vec3::new(at.x, map.height_at(at.x, at.y), at.y);
-                streaks.list.push(tracer_view::Streak { from, to, col: tracer_view::SIDE_COL[0], t: 0.0 });
+                streaks.list.push(tracer_view::Streak::new(&cfg.fx, from, to, tracer_view::SIDE_COL[0], 0.0));
                 if let Some(s) = crate::systems::fx::struck_at(&map, &cfg.fx, to, (to - from).normalize_or_zero()) {
                     fx.bullet_puff(&cfg.fx, to, s);
                     n += 1;

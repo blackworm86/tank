@@ -51,6 +51,37 @@ pub struct FxCfg {
     pub tracer_px: f32,
     /// How much brighter than white a tracer burns, so it blooms (fx_tracer_hdr).
     pub tracer_hdr: f32,
+    /// The coax's tracers (the director, 2026-12-19: «i suoi proiettili sono difficili da vedere»): how fast they fly
+    /// on screen, metres a second (fx_coax_speed; the hit is the battle's, at once: only the picture is slower).
+    #[serde(default = "coax_speed")]
+    pub coax_speed: f32,
+    /// Seconds a coax tracer takes to fade where it struck (fx_coax_fade_s).
+    #[serde(default = "coax_fade_s")]
+    pub coax_fade_s: f32,
+    /// A coax tracer's shortest streak, metres (fx_coax_len_m).
+    #[serde(default = "coax_len_m")]
+    pub coax_len_m: f32,
+    /// A coax tracer's glow, pixels wide (fx_coax_px).
+    #[serde(default = "coax_px")]
+    pub coax_px: f32,
+    /// A coax round that is not a tracer round, its brightness against one that is (fx_coax_ball).
+    #[serde(default = "coax_ball")]
+    pub coax_ball: f32,
+    /// The spark where a coax round strikes a man or a hull: its size, metres, and its life, seconds
+    /// (fx_coax_spark_m, fx_coax_spark_s).
+    #[serde(default = "coax_spark_m")]
+    pub coax_spark_m: f32,
+    /// See `coax_spark_m`.
+    #[serde(default = "coax_spark_s")]
+    pub coax_spark_s: f32,
+    /// Each coax round the battle fires is drawn as this many bullets, spread over its interval (fx_coax_burst; the
+    /// coax fires a round every 0.23 s since 2026-12-17: one streak a round left the screen almost empty). The hit
+    /// and the damage stay the battle's, one a round.
+    #[serde(default = "coax_burst")]
+    pub coax_burst: u32,
+    /// How far round the round's end the drawn bullets land, metres (fx_coax_jitter_m).
+    #[serde(default = "coax_jitter_m")]
+    pub coax_jitter_m: f32,
     /// The flickering light a fire or a blast throws on the ground and the models (fire_light).
     pub fire_light: f32,
     /// How much a flame dims what is behind it, so it still reads on pale sand (fx_fire_occlude; 0: pure glow).
@@ -67,6 +98,35 @@ pub struct FxCfg {
     pub puff_soft: Vec<String>,
     /// The spray of a round in the water, times (js fx_water: 0 still throws the JS's six drops).
     pub water: f32,
+}
+
+// The coax tracers' defaults, the same as data/base/rules/fire.toml (a config without them keeps this look).
+fn coax_speed() -> f32 {
+    120.0
+}
+fn coax_fade_s() -> f32 {
+    0.1
+}
+fn coax_len_m() -> f32 {
+    2.6
+}
+fn coax_px() -> f32 {
+    6.0
+}
+fn coax_ball() -> f32 {
+    0.85
+}
+fn coax_spark_m() -> f32 {
+    0.4
+}
+fn coax_spark_s() -> f32 {
+    0.1
+}
+fn coax_burst() -> u32 {
+    3
+}
+fn coax_jitter_m() -> f32 {
+    0.35
 }
 
 /// What a bullet struck, for its puff (js/systems/combat.js bulletPuff).
@@ -731,6 +791,15 @@ mod tests {
             tracer_min_m: 1.4,
             tracer_px: 3.5,
             tracer_hdr: 2.6,
+            coax_speed: coax_speed(),
+            coax_fade_s: coax_fade_s(),
+            coax_len_m: coax_len_m(),
+            coax_px: coax_px(),
+            coax_ball: coax_ball(),
+            coax_spark_m: coax_spark_m(),
+            coax_spark_s: coax_spark_s(),
+            coax_burst: coax_burst(),
+            coax_jitter_m: coax_jitter_m(),
             fire_light: 30.0,
             fire_occlude: 0.35,
             bullet_puff: 1.0,

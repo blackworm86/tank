@@ -413,14 +413,17 @@ fn draw_pick(p: &mut Paint, c: &mut PanelCtx, hot: &mut Option<String>, cc: (f32
         }
     }
     let many = items.len() > 10;
-    let iw = ((cw - 38.0) / 2.0).floor();
     let ih = if many { 40.0 } else { 52.0 };
     let gap = if many { 6.0 } else { 8.0 };
     let rows = (((main_b - cy - 44.0) / (ih + gap)).floor() as usize).max(1);
+    // as many columns as it takes to show every item: 21 main weapons do not fit in two (the director, 2026-12-19:
+    // «ho visto che hai eliminato delle armi dal gioco»)
+    let cols = items.len().div_ceil(rows).max(2);
+    let iw = ((cw - 28.0 - 10.0 * (cols - 1) as f32) / cols as f32).floor();
     let mut chosen = None;
-    for (i, it) in items.iter().take(rows * 2).enumerate() {
-        let x = cx + 14.0 + (i % 2) as f32 * (iw + 10.0);
-        let y = cy + 38.0 + (i / 2) as f32 * (ih + gap);
+    for (i, it) in items.iter().enumerate() {
+        let x = cx + 14.0 + (i % cols) as f32 * (iw + 10.0);
+        let y = cy + 38.0 + (i / cols) as f32 * (ih + gap);
         if p.button(x, y, iw, ih, "", ButtonOpts::default().off(it.off).active(it.active)) {
             chosen = Some(i);
         }

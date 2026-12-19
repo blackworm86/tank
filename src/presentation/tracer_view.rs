@@ -56,8 +56,6 @@ pub fn coax_color(lvl: u32, heat: f32) -> [f32; 3] {
     let hk = (heat - 0.5).max(0.0) * 2.0;
     [c[0], c[1] * (1.0 - hk * 0.45), c[2] * (1.0 - hk * 0.7)]
 }
-/// A round that is not a tracer, its brightness against a tracer's: every round is drawn, the tracers burn brighter.
-const COAX_BALL: f32 = 0.55;
 /// The spark where a round strikes a man or a hull: its life, seconds, its size, metres, and its tint.
 const HIT_SPARK_S: f32 = 0.07;
 /// See [`HIT_SPARK_S`].
@@ -90,6 +88,42 @@ pub struct Streak {
     pub col: [f32; 3],
     /// Seconds since it was fired.
     pub t: f32,
+    /// Seconds its head takes to fly the path, and its whole life on screen (the flight, then the fade).
+    pub flight: f32,
+    /// See `flight`.
+    pub life: f32,
+    /// Its glow's width, pixels, and its shortest streak, metres.
+    pub px: f32,
+    /// See `px`.
+    pub min_m: f32,
+    /// What it throws where it lands, once its head gets there (the coax's: its picture is slower than its hit).
+    pub land: Option<Land>,
+}
+
+/// What a round throws where it lands.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Land {
+    /// A puff of what it struck.
+    Puff(Vec3, crate::systems::fx::Struck),
+    /// A spark on a man or a hull: at, life, size.
+    Spark(Vec3, f32, f32),
+    /// A splash in the water.
+    Splash(Vec3),
+}
+
+impl Streak {
+    /// A round's streak as every gun's: its head flies the path in the first 1/2.2 of `fx_tracer_life`.
+    pub fn new(cfg: &FxCfg, from: Vec3, to: Vec3, col: [f32; 3], t: f32) -> Self {
+        let life = cfg.tracer_life.max(1e-3);
+        Self { from, to, col, t, flight: life / HEAD_SHARE, life, px: cfg.tracer_px, min_m: cfg.tracer_min_m, land: None }
+    }
+
+    /// The coax's: slower on screen (`fx_coax_speed`), wider and longer, and what it throws where it lands kept
+    /// until its head gets there.
+    pub fn coax(cfg: &FxCfg, from: Vec3, to: Vec3, col: [f32; 3], land: Option<Land>) -> Self {
+        let flight = (from.distance(to) / cfg.coax_speed.max(1.0)).max(0.02);
+        Self { from, to, col, t: 0.0, flight, life: flight + cfg.coax_fade_s.max(0.01), px: cfg.coax_px, min_m: cfg.coax_len_m, land }
+    }
 }
 
 /// The streaks on screen and what the catch remembers between steps.
@@ -109,10 +143,9 @@ pub fn rod(cfg: &FxCfg, s: &Streak) -> Option<(Vec3, Vec3, f32, f32)> {
     if l < 0.05 {
         return None;
     }
-    let life = cfg.tracer_life.max(1e-3);
-    let h = (s.t / life * HEAD_SHARE).min(1.0);
-    let len = (h * l).min(cfg.tracer_min_m.max(cfg.tracer_len * l));
-    let fade = if h < 1.0 { 1.0 } else { ((1.0 - s.t / life) / (1.0 - 1.0 / HEAD_SHARE)).max(0.0) };
+    let h = (s.t / s.flight.max(1e-3)).min(1.0);
+    let len = (h * l).min(s.min_m.max(cfg.tracer_len * l));
+    let fade = if h < 1.0 { 1.0 } else { ((s.life - s.t) / (s.life - s.flight).max(1e-3)).max(0.0) };
     if len < 0.02 || fade <= 0.0 {
         return None;
     }
@@ -147,47 +180,88 @@ pub fn catch_rounds(
     let lvl = lo.as_deref().map_or(0, |l| l.lvl("coax")).min(3);
     let look = &COAX_LOOK[lvl as usize];
     for tr in b.tracers.iter().filter(|t| t.age == 0.0) {
-        // one that ends in the water splashes it, the coax's too (js combat.js:238, tank.js:297)
-        if let Some(wl) = map.as_deref().and_then(|m| crate::systems::fx::water_at(m, tr.to)) {
-            fx.bullet_splash(&cfg.fx, Vec3::new(tr.to.x, wl, tr.to.z));
-        }
         let coax = tr.side == Side::Player && tr.by == crate::systems::combat::COAX_BY;
         // where it struck the ground or a wall, a puff of what it struck (V4c, js tracer: bulletPuff); on a man or a
-        // hull, a spark: every round shows where it landed, the coax's too (the director, 2026-12-17: «il feedback è
-        // insoddisfacente»)
+        // hull, a spark; in the water a splash (js combat.js:238, tank.js:297): every round shows where it landed,
+        // the coax's too (the director, 2026-12-17: «il feedback è insoddisfacente»), the coax's once its tracer
+        // gets there, with a bigger spark (2026-12-19)
         let dir = (tr.to - tr.from).normalize_or_zero();
-        match map.as_deref().map(|m| (struck_at(m, &cfg.fx, tr.to, dir), crate::systems::fx::water_at(m, tr.to).is_some())) {
-            Some((Some(s), _)) => fx.bullet_puff(&cfg.fx, tr.to, s),
-            Some((None, false)) => fx.flash(&cfg.fx, tr.to - dir * 0.1, HIT_SPARK_S, HIT_SPARK_M, HIT_SPARK_COL),
-            _ => {}
-        }
-        let col = if coax {
-            streaks.coax_n += 1;
-            let n = streaks.coax_n;
-            fx.flash(&cfg.fx, tr.from, COAX_FLASH_S, look.flash * (0.8 + 0.4 * (n as f32 * 0.618_034).fract()), 0);
-            // every round drawn; the tracer rounds (one in `n`) burn brighter
+        let (spark_s, spark_m) = if coax { (cfg.fx.coax_spark_s, cfg.fx.coax_spark_m) } else { (HIT_SPARK_S, HIT_SPARK_M) };
+        let land = map.as_deref().and_then(|m| match (crate::systems::fx::water_at(m, tr.to), struck_at(m, &cfg.fx, tr.to, dir)) {
+            (Some(wl), _) => Some(Land::Splash(Vec3::new(tr.to.x, wl, tr.to.z))),
+            (None, Some(s)) => Some(Land::Puff(tr.to, s)),
+            (None, None) => Some(Land::Spark(tr.to - dir * 0.1, spark_s, spark_m)),
+        });
+        if coax {
+            // one round of the battle drawn as `fx_coax_burst` bullets over its interval, each landing a little
+            // apart (the hit and the damage are the round's, once): every bullet drawn, the tracer ones (one in
+            // `n`) brighter
+            let burst = cfg.fx.coax_burst.max(1);
+            let gap = cfg.combat.coax_rate_s / burst as f32;
             let c = coax_color(lvl, b.coax_heat);
-            if n.is_multiple_of(look.n) { c } else { c.map(|v| v * COAX_BALL) }
-        } else {
-            SIDE_COL[match tr.side {
+            for k in 0..burst {
+                streaks.coax_n += 1;
+                let n = streaks.coax_n;
+                if k == 0 {
+                    fx.flash(&cfg.fx, tr.from, COAX_FLASH_S, look.flash * (0.8 + 0.4 * (n as f32 * 0.618_034).fract()), 0);
+                }
+                let col = if n.is_multiple_of(look.n) { c } else { c.map(|v| v * cfg.fx.coax_ball) };
+                let a = n as f32 * 2.399_963;
+                let r = if k == 0 { 0.0 } else { cfg.fx.coax_jitter_m * (n as f32 * 0.618_034).fract().sqrt() };
+                let off = Vec3::new(a.cos() * r, 0.0, a.sin() * r);
+                let land_k = land.map(|l| match l {
+                    Land::Puff(p, s) => Land::Puff(p + off, s),
+                    Land::Spark(p, life, size) => Land::Spark(p + off * 0.5, life, size),
+                    Land::Splash(p) => Land::Splash(p + off),
+                });
+                let mut s = Streak::coax(&cfg.fx, tr.from, tr.to + off, col, land_k);
+                s.t = -(k as f32) * gap;
+                if streaks.list.len() >= MAX_STREAKS {
+                    streaks.list.remove(0);
+                }
+                streaks.list.push(s);
+            }
+            continue;
+        }
+        let streak = {
+            if let Some(l) = land {
+                throw(&mut fx, &cfg.fx, l);
+            }
+            let col = SIDE_COL[match tr.side {
                 Side::Player => 0,
                 Side::Raider => 1,
-            }]
+            }];
+            Streak::new(&cfg.fx, tr.from, tr.to, col, 0.0)
         };
         if streaks.list.len() >= MAX_STREAKS {
             streaks.list.remove(0);
         }
-        streaks.list.push(Streak { from: tr.from, to: tr.to, col, t: 0.0 });
+        streaks.list.push(streak);
     }
 }
 
-/// Each frame: the streaks age and the spent ones go.
-pub fn age_streaks(cfg: Res<GameConfig>, time: Res<Time>, mut streaks: ResMut<Streaks>) {
-    let (dt, life) = (time.delta_secs(), cfg.fx.tracer_life);
+/// What a round throws where it lands, into the effects.
+fn throw(fx: &mut Fx, cfg: &FxCfg, l: Land) {
+    match l {
+        Land::Puff(at, s) => fx.bullet_puff(cfg, at, s),
+        Land::Spark(at, life, size) => fx.flash(cfg, at, life, size, HIT_SPARK_COL),
+        Land::Splash(at) => fx.bullet_splash(cfg, at),
+    }
+}
+
+/// Each frame: the streaks age, the ones whose head got where they struck throw what they kept there, the spent ones
+/// go.
+pub fn age_streaks(cfg: Res<GameConfig>, time: Res<Time>, mut streaks: ResMut<Streaks>, mut fx: ResMut<Fx>) {
+    let dt = time.delta_secs();
     for s in &mut streaks.list {
         s.t += dt;
+        if s.t >= s.flight
+            && let Some(l) = s.land.take()
+        {
+            throw(&mut fx, &cfg.fx, l);
+        }
     }
-    streaks.list.retain(|s| s.t < life);
+    streaks.list.retain(|s| s.t < s.life);
 }
 
 /// Marks the two meshes of the rods.
@@ -288,7 +362,7 @@ pub fn draw_tracers(
     for s in &streaks.list {
         let Some((mid, u, len, fade)) = rod(f, s) else { continue };
         let dist = mid.distance(eye);
-        let w = dist * ppx * f.tracer_px * 0.5;
+        let w = dist * ppx * s.px * 0.5;
         let c = s.col;
         if block_m.is_none() {
             ribbon(&mut gp, mid, u, len, w, eye, right);
@@ -336,7 +410,7 @@ pub fn tracer_shot(
                 let from = at - right * 9.0 + up * (k - 4.0) * 0.55;
                 let to = at + right * 9.0 + up * (k - 4.0) * 0.35;
                 let col = [SIDE_COL[0], SIDE_COL[1], COAX_LOOK[0].col][i % 3];
-                streaks.list.push(Streak { from, to, col, t: life * (0.12 + 0.05 * k) });
+                streaks.list.push(Streak::new(&cfg.fx, from, to, col, life * (0.12 + 0.05 * k)));
             }
             fx.muzzle(&cfg.fx, at - right * 5.0 - up * 2.5, GUN_MUZZLE);
             *step = 1;
@@ -371,7 +445,7 @@ water = 1.0",
     #[test]
     fn a_tracer_flies_its_path_then_fades_where_it_struck() {
         let c = cfg();
-        let at = |t: f32| rod(&c, &Streak { from: Vec3::ZERO, to: Vec3::Z * 50.0, col: [1.0; 3], t });
+        let at = |t: f32| rod(&c, &Streak::new(&c, Vec3::ZERO, Vec3::Z * 50.0, [1.0; 3], t));
         // Born: nothing yet. A quarter into the flight: the head at 12.5 m, 11 m of streak behind it, full bright.
         assert!(at(0.0).is_none());
         let (mid, _, len, fade) = at(0.24 / 2.2 * 0.25).expect("flying");
@@ -386,8 +460,24 @@ water = 1.0",
     #[test]
     fn a_short_shot_keeps_the_shortest_streak() {
         let c = cfg();
-        let (_, _, len, _) = rod(&c, &Streak { from: Vec3::ZERO, to: Vec3::X * 3.0, col: [1.0; 3], t: 0.2 }).expect("drawn");
+        let (_, _, len, _) = rod(&c, &Streak::new(&c, Vec3::ZERO, Vec3::X * 3.0, [1.0; 3], 0.2)).expect("drawn");
         assert!((len - 1.4).abs() < 1e-3, "0.22 x 3 m is under the 1.4 m floor: {len}");
+    }
+
+    #[test]
+    fn a_coax_tracer_flies_slower_and_lands_its_puff_when_it_gets_there() {
+        let c = cfg();
+        let spark = Land::Spark(Vec3::Z * 48.0, 0.1, 0.4);
+        let s = Streak::coax(&c, Vec3::ZERO, Vec3::Z * 48.0, [1.0; 3], Some(spark));
+        // 48 m at 120 m/s: 0.4 s of flight, then 0.1 s of fade; a gun's round flies it in 0.11 s
+        assert!((s.flight - 0.4).abs() < 1e-4 && (s.life - 0.5).abs() < 1e-4, "{} {}", s.flight, s.life);
+        assert!(s.flight > Streak::new(&c, Vec3::ZERO, Vec3::Z * 48.0, [1.0; 3], 0.0).flight);
+        // halfway the head is at 24 m, the streak its shortest 2.6 m or 22 % of the path (10.6 m) at most
+        let (mid, _, len, fade) = rod(&c, &Streak { t: 0.2, ..s }).expect("flying");
+        assert!(fade == 1.0 && (mid.z + len / 2.0 - 24.0).abs() < 1e-3, "{mid} {len}");
+        assert!(rod(&c, &Streak { t: 0.5, ..s }).is_none(), "gone at the end of its life");
+        assert!(rod(&c, &Streak { t: -0.05, ..s }).is_none(), "a bullet of the burst not fired yet is not drawn");
+        assert_eq!(s.land, Some(spark), "kept till the head gets there");
     }
 
     #[test]
