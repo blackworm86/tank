@@ -216,9 +216,9 @@ rettangolare, grande quanto la piastra. Lo scafo dichiara nella ricetta, e il co
 
 | Quota | APC | Carro leggero | MBT |
 |---|---|---|---|
-| Asse di alzo sopra il piano dell'anello della torretta | 0,43 m | 0,35 m (dal 2026-12-19, sagoma della torretta sovrapposta alle viste della tavola) | 0,41 m |
-| Asse di alzo davanti al centro dell'anello | 1,00 m | 1,00 m (la faccia anteriore con lo smusso basso) | 2,30 m (la punta del cuneo) |
-| Spostamento laterale dell'aggancio | 0 (la tavola dell'APC disegna la torretta al centro: vale la tavola) | 0 (misurato) | 0 |
+| Asse di alzo sopra il piano dell'anello della torretta | 0,32 m (dal 2026-12-19, misurato sulle viste della tavola) | 0,35 m (dal 2026-12-19, sagoma della torretta sovrapposta alle viste della tavola) | 0,41 m |
+| Asse di alzo davanti al centro dell'anello | 0,79 m (la faccia anteriore dell'ottagono) | 1,00 m (la faccia anteriore con lo smusso basso) | 2,30 m (la punta del cuneo) |
+| Spostamento laterale dell'aggancio | 0 sull'anello; l'anello sta 0,30 m a sinistra del centro dello scafo (la torretta decentrata, il direttore 2026-12-19) | 0 (misurato) | 0 |
 | Spazio per la culatta dietro l'asse | almeno 0,6 m | almeno 0,6 m | almeno 0,6 m |
 
 Le quote si scrivono quando lo scafo è modellato (carro leggero: 2026-12-18, `costruisci.py` le scrive in
