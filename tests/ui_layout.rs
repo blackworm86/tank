@@ -25,6 +25,20 @@ fn the_shipped_layout_reads() {
 }
 
 #[test]
+fn the_closed_radio_always_shows_between_the_top_blocks() {
+    // Arrange: the shipped layout (the director, 2026-12-17: the radio always between the two top blocks)
+    let l = Layout::parse(DEFAULT_JSON).unwrap();
+    // Act
+    let none_yet = l.radio_shown(false, None, 30.0);
+    let long_after = l.radio_shown(false, Some(5.0), 600.0);
+    let open = l.radio_shown(true, None, 30.0);
+    // Assert
+    assert_eq!(none_yet, 1.0, "closed, before any message: the box with its tab");
+    assert_eq!(long_after, 1.0, "closed, ten minutes after the last message");
+    assert_eq!(open, 1.0);
+}
+
+#[test]
 fn a_saved_change_is_taken_and_a_broken_one_is_not() {
     let path = std::env::temp_dir().join(format!("rustline-ui-layout-{}.json", std::process::id()));
     write(&path, DEFAULT_JSON, 1);

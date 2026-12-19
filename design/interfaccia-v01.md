@@ -184,7 +184,9 @@ in quattro blocchi, ciascuno al suo posto nel disegno da 1280 × 720 e tenuto al
 - **Vista, mappa e impostazioni**, in alto a destra: coni, rotazioni, impostazioni, minimappa e le righe
   dell'obiettivo.
 - **Radio**, fra i due blocchi in alto: parte dove la disegna il direttore e si allarga di tutta la larghezza in più
-  (il direttore: «Deve allargarsi»). Si allungano solo le sue colonne tutte uguali (da 6 a 544 dei 570 px del
+  (il direttore: «Deve allargarsi»). Chiusa resta **sempre** a schermo, anche senza messaggi: dal 15 al 19 dicembre
+  spariva alla sola linguetta 12 s dopo l'ultimo messaggio (prova di leggibilità), e in alto restava un vuoto
+  (`radio_hide_s` in `config/interfaccia.json`, ora 0: non sparisce mai). Si allungano solo le sue colonne tutte uguali (da 6 a 544 dei 570 px del
   disegno, `RADIO_ALIKE`); gli angoli e la linguetta restano come disegnati, e le righe dei messaggi si allungano
   con lei. Un test controlla che quelle colonne restino uguali se il disegno cambia.
   **Per il direttore, se ridisegna la radio**: la colonna che si ripete è una qualsiasi fra la 6 e la 543 (contando da

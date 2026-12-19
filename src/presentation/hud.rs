@@ -1745,15 +1745,15 @@ pub fn draw_cards_and_log(
     // The radio (interface v01): at the top, closed the last line, open the last lines that fit; the tab under its
     // right end opens and closes it. The caller in their squad's colour, the message 6 px after the colon, as drawn;
     // a line older than 8 s fades.
-    // Closed, it fades to its tab alone radio_hide_s after the last message (so the empty box does not hide the
-    // field); under the drawing's half-black inside a second half-black, the lines readable over any ground.
+    // Closed, it stays (radio_hide_s 0, the director's four blocks: always between the two top ones); under the
+    // drawing's half-black inside a second half-black, the lines readable over any ground.
     // between the two top blocks, all the spare width its own (the director, 2026-12-17): its alike columns drawn longer
     p.zone(Zone::Radio);
     let ex = p.radio_extra();
     let rv = &super::v01::layout().slots.radio;
     let open = ui.radio_open;
     let now = real.elapsed_secs();
-    let shown = if open { 1.0 } else { log.0.last().map_or(0.0, |m| (lay.l.radio_hide_s + 1.0 - (now - m.t)).clamp(0.0, 1.0)) };
+    let shown = lay.l.radio_shown(open, log.0.last().map(|m| m.t), now);
     let name = if open { "RADIO_EXP" } else { "RADIO" };
     let [px0, py0, pw0, ph0] = if open { rv.panel_open } else { rv.panel };
     let pw0 = pw0 + ex;

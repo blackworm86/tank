@@ -220,8 +220,9 @@ pub struct Layout {
     /// Seconds the mouse rests on a thing before its tooltip, the other states of its button or a soldier's detail
     /// card open (the director, 2026-12-15: "almeno un secondo").
     pub hover_delay_s: f32,
-    /// Seconds the closed radio stays after its last message, then it fades in a second to its tab alone, so that the
-    /// empty box does not hide the field (legibility test of 2026-12-15); open (R or the tab) it always shows.
+    /// Seconds the closed radio stays after its last message, then it fades in a second to its tab alone (legibility
+    /// test of 2026-12-15); 0, as shipped, it never fades: the director's four blocks (2026-12-17) keep the radio
+    /// always between the two top ones. Open (R or the tab) it always shows.
     pub radio_hide_s: f32,
     /// The least width, in the drawing's pixels (1280x720), of every line drawn over the field: the 3D marks on the
     /// ground (gizmos) and the 2D strokes (sight, fans, minimap); 0 keeps each line its own width. The director chose 4
@@ -372,6 +373,15 @@ impl Layout {
     pub fn cards_y(&self, systems: bool) -> f32 {
         let t = &self.tank;
         if systems { self.card.panel.y.max(t.systems.y + t.systems.h + self.card.panel.gap) } else { self.card.panel.y }
+    }
+
+    /// How much of the radio's box shows (1 all, 0 its tab alone): open, always; closed, `last` the time of its last
+    /// message (None: none yet) and `now` the clock's.
+    pub fn radio_shown(&self, open: bool, last: Option<f32>, now: f32) -> f32 {
+        if open || self.radio_hide_s <= 0.0 {
+            return 1.0;
+        }
+        last.map_or(0.0, |t| (self.radio_hide_s + 1.0 - (now - t)).clamp(0.0, 1.0))
     }
 }
 

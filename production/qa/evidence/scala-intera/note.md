@@ -26,3 +26,14 @@ Windows); sotto 1280 × 720 il disegno si rimpicciolisce.
   vuoto a destra non si è riprodotto a nessuna misura provata.
 - Non toccato: la finestra degli eventi e gli schermi della campagna sono disegnati nei pixel della finestra, non
   sulla tela: a 2× restano grandi la metà dell'interfaccia.
+
+## La radio sempre a schermo (stesso giorno, controllo del coordinamento)
+
+- Nelle foto `--hud` di sopra la radio non c'era: chiusa, dal 15 dicembre spariva alla sola linguetta 12 s dopo
+  l'ultimo messaggio, e senza messaggi non compariva mai (`radio_hide_s`, prova di leggibilità del 15). Si vedeva solo
+  nelle foto di partita con messaggi (`dopo-partita-settore-*`). In alto fra carro e vista restava un vuoto: lungo la
+  fascia a destra del blocco del carro, fino alla linguetta.
+- Ora resta sempre, chiusa, con la linguetta ▼ (`radio_hide_s` 0; test `the_closed_radio_always_shows_between_the_top_blocks`,
+  visto fallire con la regola vecchia).
+- `radio-hud-*.png` (partita di prova, nessun messaggio ancora) e `radio-partita-settore-*.png` (campagna vera) a
+  1920 × 1080 (1×) e 2560 × 1440 (2×).
