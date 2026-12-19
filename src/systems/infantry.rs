@@ -721,11 +721,11 @@ impl Infantry {
     pub fn spawn(map: &VoxelMap, cfg: &InfantryCfg, roles: &[RoleDef], pc: &PathCfg, tank_pos: Vec2, heading: f32) -> Result<Self, String> {
         let nav = NavGrid::from_map(map, pc);
         let back = tank_pos - Vec2::new(heading.sin(), heading.cos()) * cfg.spawn_behind_m;
-        let ref_y = ground_ref(&nav, map, back);
+        let ref_y = ground_ref(&nav, pc, map, back);
         let mut soldiers: Vec<Soldier> = Vec::new();
         for (i, id) in cfg.squad.iter().enumerate() {
             let role = roles.iter().position(|r| &r.id == id).ok_or_else(|| format!("il ruolo {id} non c'è tra i [[role]]"))?;
-            let pos = spot_near(&nav, pc, map, back, ref_y, i, cfg, &soldiers).unwrap_or(back);
+            let pos = spot_near(&nav, pc, map, back, ref_y, i, cfg, &soldiers).unwrap_or_else(|| dry_near(&nav, pc, back).unwrap_or(back));
             let mut man = Soldier::new(role, pos, ground_y(map, pos), heading, cfg.hp);
             // his face by his squad, place and role: the same every run (the campaign's men by their names instead)
             man.face = crate::presentation::portrait::face_seed(&[1, i as u64, role as u64]);
@@ -753,10 +753,10 @@ impl Infantry {
         side: Side,
     ) -> Result<usize, String> {
         let r = roles.iter().position(|d| d.id == role).ok_or_else(|| format!("il ruolo {role} non c'è tra i [[role]]"))?;
-        let ref_y = ground_ref(&self.nav, map, centre);
+        let ref_y = ground_ref(&self.nav, pc, map, centre);
         let mut soldiers: Vec<Soldier> = Vec::new();
         for i in 0..n {
-            let pos = spot_near(&self.nav, pc, map, centre, ref_y, i, cfg, &soldiers).unwrap_or(centre);
+            let pos = spot_near(&self.nav, pc, map, centre, ref_y, i, cfg, &soldiers).unwrap_or_else(|| dry_near(&self.nav, pc, centre).unwrap_or(centre));
             let mut man = Soldier::new(r, pos, ground_y(map, pos), 0.0, hp);
             man.face = crate::presentation::portrait::face_seed(&[self.squads.len() as u64 + 1, i as u64, r as u64]);
             soldiers.push(man);
@@ -1276,28 +1276,41 @@ fn spot_near(nav: &NavGrid, pc: &PathCfg, map: &VoxelMap, at: Vec2, ref_y: f32, 
 }
 
 /// The height men called up round `at` stand at (js spotNear): the ground there, or for a centre on something built
-/// (a roof, a wall's top) the top of the nearest bare ground within 12 cells, so that no man is put on the roof.
-fn ground_ref(nav: &NavGrid, map: &VoxelMap, at: Vec2) -> f32 {
+/// (a roof, a wall's top) or in water deeper than a ford (a river's bed) the top of the nearest dry bare ground within
+/// 12 cells, so that no man is put on the roof, and the men are sought on the bank, not on the bed.
+fn ground_ref(nav: &NavGrid, pc: &PathCfg, map: &VoxelMap, at: Vec2) -> f32 {
     let here = ground_y(map, at);
     let Some(c) = nav.cell_at(at) else { return here };
-    let idx = |q: IVec2| q.x as usize + nav.n[0] * q.y as usize;
-    if nav.made[idx(c)] == TOP_GROUND {
+    let i = nav.idx_of(c);
+    if nav.made[i] == TOP_GROUND && nav.water[i] <= pc.ford_m {
         return here;
     }
-    let mut best: Option<(i32, f32)> = None;
+    dry_cell(nav, pc, c).map_or(here, |q| nav.top_at(q))
+}
+
+/// The nearest cell to `c` within 12 cells a man stands in dry, on bare ground (not built, no water past a ford).
+fn dry_cell(nav: &NavGrid, pc: &PathCfg, c: IVec2) -> Option<IVec2> {
+    let mut best: Option<(i32, IVec2)> = None;
     for dz in -12..=12 {
         for dx in -12..=12 {
             let q = c + IVec2::new(dx, dz);
             let d = dx * dx + dz * dz;
-            if q.x < 0 || q.y < 0 || q.x as usize >= nav.n[0] || q.y as usize >= nav.n[1] || nav.made[idx(q)] != TOP_GROUND {
+            if best.is_some_and(|(bd, _)| d >= bd) || !nav.standable(q, pc) {
                 continue;
             }
-            if best.is_none_or(|(bd, _)| d < bd) {
-                best = Some((d, nav.top[idx(q)]));
+            let i = nav.idx_of(q);
+            if nav.made[i] == TOP_GROUND && nav.water[i] <= pc.ford_m {
+                best = Some((d, q));
             }
         }
     }
-    best.map_or(here, |(_, y)| y)
+    best.map(|(_, q)| q)
+}
+
+/// Where a man called up round `at` stands when no ring round it has room ([`spot_near`]): the middle of the nearest
+/// dry bare cell, never the bed of the river `at` may lie in.
+fn dry_near(nav: &NavGrid, pc: &PathCfg, at: Vec2) -> Option<Vec2> {
+    dry_cell(nav, pc, nav.cell_at(at)?).map(|q| nav.centre(q))
 }
 
 /// Where `n` men given an order of `kind` at `at` will stand, and each spot's cover (0 for a spot without): on a cover
