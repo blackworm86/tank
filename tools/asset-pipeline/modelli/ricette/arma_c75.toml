@@ -9,8 +9,10 @@ fazione = "noi"
 nodo = "GUN"
 # made by hand on the standard mount (design/pipeline-modelli.md 4.1, 2026-12-18): MANT (the plate) and GUN (collar,
 # barrel, brake) in the mount's frame, from the sheet arma_c75-c02.png; Meshy's model and the lines below are no longer used
+# rebuilt 2026-12-19 by mano_src/armi.py on its construction sheet, measured by the plate (profilo.py), with the
+# effects' points (FX.*, PILOT) drawn in the model
 mano = "tools/asset-pipeline/modelli/mano/arma_c75.glb"
 ruota = 90.0                         # Meshy's muzzle points to +X
 scala_su = "larghezza"
 misura = { larghezza = 0.93 }        # the mantlet as wide as on the light hull (scafo_leggero, x -0.48..0.45)
-colori = ["gunmetal", "steel", "rust"]
+colori = ["paint", "paint2", "gunmetal", "steel", "rust", "rubber", "glass", "red"]

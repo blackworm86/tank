@@ -14,7 +14,7 @@
 # (skeleton, weights, the 18 clips of soldier.py) is written when the first Meshy soldier arrives.
 # Coordinates in the recipe are the game's: x to the vehicle's left, y up, z forward, metres.
 #   <blender> -b --factory-startup -P tools/asset-pipeline/modelli/costruisci.py -- <recipe.toml>
-import bpy, bmesh, sys, os, math, json, tomllib
+import bpy, bmesh, sys, os, math, json, re, tomllib
 import numpy as np
 from mathutils import Vector, Matrix
 
@@ -632,18 +632,23 @@ def hand_made_weapon(R, report):
     """A main weapon made by hand on the standard mount (section 4.1, `mano` in a recipe of famiglia "arma"): pieces
     named MANT_* (the plate, fixed to the turret) and GUN_* (what elevates) in the mount's frame, the origin on the
     elevation axis at the plate's front face, front -Y. MANT and GUN both keep their origin on the axis; FX.muzzle
-    goes on the GUN's front; rule M8's gap is kept in front of the plate."""
+    goes on the GUN's front; rule M8's gap is kept in front of the plate. Empties drawn in the model and named FX.* or
+    PILOT (the effects' points agreed with the weapons session, production/piano-armi.md: FX.muzzle, FX.muzzle.2,
+    FX.launch.N, FX.exhaust, FX.wire, FX.heat) are kept as children of GUN where they stand; a drawn FX.muzzle or
+    PILOT replaces the one placed by rule."""
     bpy.ops.import_scene.gltf(filepath=os.path.join(ROOT, R['mano']))
-    groups = {}
+    groups, drawn = {}, {}
     for o in list(bpy.data.objects):
         if o.type != 'MESH':
+            nm = re.sub(r'\.\d{3}$', '', o.name)                 # without Blender's .001 of a clash
+            if o.type == 'EMPTY' and (nm.startswith('FX.') or nm == 'PILOT'):
+                drawn[nm] = o.matrix_world.copy()
             bpy.data.objects.remove(o, do_unlink=True)
             continue
         groups.setdefault(o.name.split('_')[0], []).append(o)
     parts = {}
     for key, objs in groups.items():
-        for o in bpy.context.view_layer.objects:
-            o.select_set(False)
+        bpy.ops.object.select_all(action='DESELECT')
         for o in objs:
             o.select_set(True)
         bpy.context.view_layer.objects.active = objs[0]
@@ -661,9 +666,15 @@ def hand_made_weapon(R, report):
     gun_clearance(gun, Vector((0, 0, 0)), 0.0, report)
     cap(gun)
     front = min(v.co.y for v in gun.data.vertices)
-    fx = bpy.data.objects.new('FX.muzzle', None); bpy.context.scene.collection.objects.link(fx)
-    fx.parent = gun; fx.location = (0, front, 0)
-    if 'fiamma_pilota' in R:
+    for nm, mw in drawn.items():
+        e = bpy.data.objects.new(nm, None); bpy.context.scene.collection.objects.link(e)
+        e.parent = gun; e.matrix_world = mw
+    if drawn:
+        report['nodi_fx'] = {nm: [round(c, 3) for c in mw.translation] for nm, mw in sorted(drawn.items())}
+    if 'FX.muzzle' not in drawn:
+        fx = bpy.data.objects.new('FX.muzzle', None); bpy.context.scene.collection.objects.link(fx)
+        fx.parent = gun; fx.location = (0, front, 0)
+    if 'fiamma_pilota' in R and 'PILOT' not in drawn:
         # a flamethrower's pilot flame: an empty PILOT on the GUN at the nozzle's mouth, `giu_m` under its axis; the game
         # lights a small fire there, made of the same plumes as every fire ([tank_model] pilot_flame, plumes.rs)
         pilot = bpy.data.objects.new('PILOT', None); bpy.context.scene.collection.objects.link(pilot)

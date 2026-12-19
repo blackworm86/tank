@@ -1,0 +1,12 @@
+# The main weapon arma_twin (double barrel, data/base/weapons.toml weapon.twin), made by hand in Blender on the standard mount
+# (design/pipeline-modelli.md 4.1) by mano_src/armi.py (2026-12-19), on its construction sheet
+# references/concepts/arma_twin/arma_twin-c01.png (Studio step of phase 8), measured by the plate (profilo.py), with the
+# effects' points (FX.*, PILOT) drawn in the model (production/piano-armi.md).
+#   <blender> -b --factory-startup -P tools/asset-pipeline/modelli/costruisci.py -- <this file>
+id = "arma_twin"
+v = 1
+famiglia = "arma"
+classe = "arma"
+fazione = "noi"
+mano = "tools/asset-pipeline/modelli/mano/arma_twin.glb"
+colori = ["paint", "paint2", "gunmetal", "steel", "rust", "rubber", "glass", "red", "grey", "yel", "brass"]

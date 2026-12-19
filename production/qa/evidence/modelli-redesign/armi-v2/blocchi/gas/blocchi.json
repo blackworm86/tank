@@ -1,0 +1,68 @@
+{
+ "model": "arma_gas.glb",
+ "dist_m": 84.0,
+ "height_px": 540,
+ "pitch_deg": 42.0,
+ "block_px": 2,
+ "block_m": 0.1784,
+ "block_model_m": 0.1784,
+ "scale": 1.0,
+ "parts": {
+  "GUN": {
+   "blocks_min": 14,
+   "blocks_max": 26,
+   "vanishes_in": 0,
+   "headings": 8,
+   "must": true
+  },
+  "MANT": {
+   "blocks_min": 18,
+   "blocks_max": 24,
+   "vanishes_in": 0,
+   "headings": 8,
+   "must": false
+  }
+ },
+ "colours": {
+  "VC.canvas": {
+   "blocks_min": 2,
+   "blocks_max": 9,
+   "vanishes_in": 0,
+   "headings": 8,
+   "must": false
+  },
+  "VC.gunmetal": {
+   "blocks_min": 0,
+   "blocks_max": 2,
+   "vanishes_in": 2,
+   "headings": 5,
+   "must": false
+  },
+  "VC.rbrown": {
+   "blocks_min": 17,
+   "blocks_max": 27,
+   "vanishes_in": 0,
+   "headings": 8,
+   "must": false
+  },
+  "VC.rust": {
+   "blocks_min": 10,
+   "blocks_max": 19,
+   "vanishes_in": 0,
+   "headings": 8,
+   "must": false
+  },
+  "VC.ryel": {
+   "blocks_min": 1,
+   "blocks_max": 3,
+   "vanishes_in": 0,
+   "headings": 8,
+   "must": false
+  }
+ },
+ "errors": [],
+ "warnings": [
+  "colore VC.gunmetal: al più 2 blocchi (servono 4, 2 x 2)",
+  "colore VC.ryel: al più 3 blocchi (servono 4, 2 x 2)"
+ ]
+}
