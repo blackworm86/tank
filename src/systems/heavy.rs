@@ -2048,15 +2048,24 @@ pub fn fly_heavy(
     mut gone: Local<Vec<(IVec3, u8)>>,
     (tanks, mut mines): (Query<&Tank>, Option<ResMut<super::minefield::Mines>>),
     (mut heavy, hcfg, controls, mut actives): (ResMut<Heavy>, Option<Res<HeavyCfg>>, Res<PlayerControls>, Option<ResMut<super::active::Actives>>),
-    mut q: Query<(Entity, &mut HeavyRound)>,
+    mut q: Query<(Entity, &mut HeavyRound, Option<&mut super::infantry::FiredBy>)>,
 ) {
     let dt = time.delta_secs();
     let vm = map.voxel_m;
     let mut burst_any = false;
     let mut wire_alive = false;
     let mut wire_head = None;
-    for (e, mut r) in &mut q {
+    for (e, mut r, mut by) in &mut q {
         r.life -= dt;
+        // a man's rocket leaving his hands: drawn from his tube's muzzle, the gap to its flight closing; none of its
+        // trail while still in them (crate::horde::fire::Show)
+        if let Some(b) = by.as_deref_mut()
+            && !b.show.held
+        {
+            b.show.off *= 1.0 - (dt / crate::horde::fire::SHOW_CLOSE_S).min(1.0);
+        }
+        let drawn = by.as_deref().map_or(Vec3::ZERO, |b| b.show.off);
+        let in_hands = by.as_deref().is_some_and(|b| b.show.held);
         // a powered missile (step G): the wire's steers to the mouse, the seeker's to its body (below); both cruise
         // low over the ground and climb over what stands ahead
         if r.g == 0.0 {
@@ -2133,7 +2142,7 @@ pub fn fly_heavy(
         }
         // its trail (js projTrail): a pale one off a salvo's rocket, a thin one off a howitzer's shell, a puff every
         // metre or so of the way it flew this frame
-        if r.pos != from {
+        if r.pos != from && !in_hands {
             let guided = r.g == 0.0;
             let kind = match (r.cloud, r.column) {
                 (Some(true), _) => super::fx::Trail::Gas,
@@ -2143,12 +2152,12 @@ pub fn fly_heavy(
             };
             // a missile's or a rocket's motor glows behind it
             if r.cloud.is_none() && !r.column && r.lay.is_none() {
-                let tail = r.pos - r.vel.normalize_or_zero() * MOTOR_BACK_M;
+                let tail = r.pos + drawn - r.vel.normalize_or_zero() * MOTOR_BACK_M;
                 fx.flash(&cfg.fx, tail, MOTOR_GLOW.0, MOTOR_GLOW.1, MOTOR_GLOW.2);
             }
             let n = (from.distance(r.pos) / TRAIL_STEP_M).ceil().clamp(1.0, 8.0) as usize;
             for k in 1..=n {
-                fx.trail(&cfg.fx, from.lerp(r.pos, k as f32 / n as f32), kind, false, false);
+                fx.trail(&cfg.fx, from.lerp(r.pos, k as f32 / n as f32) + drawn, kind, false, false);
             }
         }
         let Some((at, on)) = hit else {

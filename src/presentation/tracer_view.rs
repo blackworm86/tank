@@ -135,6 +135,16 @@ pub struct Streaks {
     shots: Option<u32>,
 }
 
+impl Streaks {
+    /// A streak on screen, the oldest one going past [`MAX_STREAKS`].
+    pub fn push(&mut self, s: Streak) {
+        if self.list.len() >= MAX_STREAKS {
+            self.list.remove(0);
+        }
+        self.list.push(s);
+    }
+}
+
 /// A rod this frame: its middle, its direction, its length and its fade (js/view.js), or `None` when there is
 /// nothing to draw (too short, or faded out).
 pub fn rod(cfg: &FxCfg, s: &Streak) -> Option<(Vec3, Vec3, f32, f32)> {
@@ -169,8 +179,10 @@ pub fn catch_rounds(
     map: Option<Res<crate::world::VoxelMap>>,
     lo: Option<Res<crate::systems::loadout::Loadout>>,
     heavy: Option<Res<crate::systems::heavy::Heavy>>,
+    (mut held, clock): (Option<ResMut<super::soldier_model::HeldShots>>, Res<Time<Virtual>>),
 ) {
     let tank = tanks.iter().next();
+    let now = clock.elapsed_secs();
     if let Some((t, gun)) = tank {
         if streaks.shots.is_some_and(|n| gun.shots > n) {
             // out of the model's muzzle (FX.muzzle, a twin's two in turn), else the fixed one
@@ -235,20 +247,22 @@ pub fn catch_rounds(
             }
             continue;
         }
-        let streak = {
-            if let Some(l) = land {
-                throw(&mut fx, &cfg.fx, l);
-            }
-            let col = SIDE_COL[match tr.side {
-                Side::Player => 0,
-                Side::Raider => 1,
-            }];
-            Streak::new(&cfg.fx, tr.from, tr.to, col, 0.0)
-        };
-        if streaks.list.len() >= MAX_STREAKS {
-            streaks.list.remove(0);
+        let col = SIDE_COL[match tr.side {
+            Side::Player => 0,
+            Side::Raider => 1,
+        }];
+        // a man's round waits for his fire frame and leaves his weapon's muzzle (soldier_model::release_shots), what
+        // it throws where it lands with its streak's head; a vehicle's gunner's, the men aboard's, at once
+        if tr.by.0 != usize::MAX
+            && let Some(h) = held.as_deref_mut()
+        {
+            h.list.push(super::soldier_model::HeldShot { by: tr.by, from: tr.from, to: tr.to, what: super::soldier_model::Held::Tracer(col, land), since: now, out_at: None });
+            continue;
         }
-        streaks.list.push(streak);
+        if let Some(l) = land {
+            throw(&mut fx, &cfg.fx, l);
+        }
+        streaks.push(Streak::new(&cfg.fx, tr.from, tr.to, col, 0.0));
     }
 }
 

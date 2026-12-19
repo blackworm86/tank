@@ -155,8 +155,28 @@ pub struct Volley {
     pub art_said: f32,
     /// The fuel depots that went up, by their vehicle's id ([`burst_inert`]).
     pub gone_up: Vec<u32>,
+    /// The rounds a man fired since the drawing last looked, by id: who (squad, man) and what at (the drawing takes
+    /// them: it turns him to it and lets the round leave his weapon's muzzle, src/presentation/soldier_model.rs).
+    pub by_man: Vec<(u32, (usize, usize), Vec3)>,
+    /// How such a round is drawn while it leaves his hands, by id ([`Show`]).
+    pub show: std::collections::HashMap<u32, Show>,
     next: u32,
 }
+
+/// How a round a man fired is drawn while it leaves his hands (the director, 2026-12-19: «i proiettili non partono
+/// dalla loro arma»): `held` till his fire frame comes, not drawn and leaving no trail; then drawn `off` away from
+/// where it flies (out of his weapon's muzzle), the gap closing in [`SHOW_CLOSE_S`]. Only the drawing: the round flies
+/// and strikes where the rules say.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Show {
+    /// Not yet out of his weapon.
+    pub held: bool,
+    /// Where it is drawn minus where it is, metres.
+    pub off: Vec3,
+}
+
+/// Seconds the gap between a round drawn out of a man's muzzle and its flight takes to close (about 1/e of it each).
+pub const SHOW_CLOSE_S: f32 = 0.12;
 
 impl Volley {
     /// A round into the air, with its id.
@@ -164,6 +184,23 @@ impl Volley {
         self.next += 1;
         r.id = self.next;
         self.rounds.push(r);
+    }
+
+    /// A round a man fired at `to`: held in his hands till the drawing lets it out of his muzzle ([`Show`]).
+    pub fn shoot_by(&mut self, r: Round, by: (usize, usize), to: Vec3) {
+        self.shoot(r);
+        let id = self.next;
+        self.by_man.push((id, by, to));
+        self.show.insert(id, Show { held: true, off: Vec3::ZERO });
+    }
+
+    /// Where round `r` is drawn: off its flight while it leaves a man's hands, `None` while still in them.
+    pub fn drawn_at(&self, r: &Round) -> Option<Vec3> {
+        match self.show.get(&r.id) {
+            Some(s) if s.held => None,
+            Some(s) => Some(r.pos + s.off),
+            None => Some(r.pos),
+        }
     }
 }
 
@@ -392,15 +429,27 @@ pub fn fly_rounds(
     // where, the round, the hull it struck, on our tank, the man of ours it struck (B5)
     let mut bursts: Vec<(Vec3, Round, Option<u32>, bool, Option<(usize, usize)>)> = Vec::new();
     let carriers = b.carriers.clone();
-    volley.rounds.retain_mut(|r| {
-        // what it leaves in flight (js combat.js projTrail): a rocket's thick trail, a mortar's or a howitzer's wisp
+    // a round leaving a man's hands: the gap to its flight closes (the drawing's, [`Show`])
+    let close = (dt / SHOW_CLOSE_S).min(1.0);
+    for s in volley.show.values_mut().filter(|s| !s.held) {
+        s.off *= 1.0 - close;
+    }
+    let Volley { rounds, show, by_man, .. } = &mut *volley;
+    rounds.retain_mut(|r| {
+        // what it leaves in flight (js combat.js projTrail): a rocket's thick trail, a mortar's or a howitzer's wisp;
+        // none while it is still in a man's hands, from where it is drawn once out
         let trail = match r.kind {
             WKind::Rocket => Some(crate::systems::fx::Trail::Rocket),
             WKind::Mortar | WKind::Howitzer => Some(crate::systems::fx::Trail::Howitzer),
             _ => None,
         };
-        if let (Some(tr), Some(f)) = (trail, fx.as_deref_mut()) {
-            f.trail(&cfg.fx, r.pos, tr, false, false);
+        let drawn = match show.get(&r.id) {
+            Some(s) if s.held => None,
+            Some(s) => Some(r.pos + s.off),
+            None => Some(r.pos),
+        };
+        if let (Some(tr), Some(f), Some(at)) = (trail, fx.as_deref_mut(), drawn) {
+            f.trail(&cfg.fx, at, tr, false, false);
         }
         let sp = r.vel.length();
         let n = (sp * dt / 0.2).ceil().max(1.0) as usize;
@@ -451,6 +500,9 @@ pub fn fly_rounds(
         r.life -= dt;
         r.life > 0.0
     });
+    // the drawing's marks of the rounds gone
+    show.retain(|id, _| rounds.iter().any(|r| r.id == *id));
+    by_man.retain(|(id, ..)| show.contains_key(id));
     for (at, r, on, on_tank, man) in bursts {
         // a man struck takes the round itself, before its burst (B5: as the tank's rounds do)
         if let Some((ms, mi)) = man {

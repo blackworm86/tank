@@ -676,13 +676,12 @@ pub fn step(tr: &mut Trades, r: &Ctx, b: &mut Battle, inf: &mut Infantry, tank: 
                         continue;
                     }
                     let (vel, tt) = launch(from, aim, tr.rules.rpg_speed, 3.0);
-                    volley.shoot(Round { id: 0, pos: from, vel, g: 3.0, kind: WKind::Rocket, damage: trade.damage, blast: trade.blast, origin: from, life: tt + 2.0 });
+                    // drawn out of his tube's muzzle at his fire frame, its flash and its back-blast with it
+                    // (src/presentation/soldier_model.rs); the rocket flies from `from` all the same
+                    volley.shoot_by(Round { id: 0, pos: from, vel, g: 3.0, kind: WKind::Rocket, damage: trade.damage, blast: trade.blast, origin: from, life: tt + 2.0 }, (s, i), aim);
                     man.cool = trade.interval * jitter;
                     tr.fired[1] += 1;
                     tr.sounds.push((SfxKind::Rpg, pos));
-                    if let Some(x) = fx.as_deref_mut() {
-                        x.muzzle(r.fx, from, 0.6);
-                    }
                     println!("rustline orda: un razziere spara a {:.0} m{}", f.at.distance(pos), if f.hull { ", sul carro" } else { "" });
                 }
                 Arm::Mortar => {
@@ -695,12 +694,9 @@ pub fn step(tr: &mut Trades, r: &Ctx, b: &mut Battle, inf: &mut Infantry, tank: 
                     let from = Vec3::new(pos.x, y + 0.6, pos.y);
                     let dd = to.distance(pos);
                     let (vel, tt) = launch(from, Vec3::new(to.x, ty, to.y), dd / (2.4 + dd / 25.0), 14.0);
-                    volley.shoot(Round { id: 0, pos: from, vel, g: 14.0, kind: WKind::Mortar, damage: trade.damage, blast: trade.blast, origin: from, life: tt + 2.0 });
+                    volley.shoot_by(Round { id: 0, pos: from, vel, g: 14.0, kind: WKind::Mortar, damage: trade.damage, blast: trade.blast, origin: from, life: tt + 2.0 }, (s, i), Vec3::new(to.x, ty, to.y));
                     tr.fired[2] += 1;
                     tr.sounds.push((SfxKind::Mortar, pos));
-                    if let Some(x) = fx.as_deref_mut() {
-                        x.muzzle(r.fx, from, 0.5);
-                    }
                     println!("rustline orda: un mortaio tira a {dd:.0} m");
                 }
                 Arm::Flame => {

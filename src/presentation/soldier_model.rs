@@ -5,8 +5,15 @@
 //! them: each clip twice in one animation graph, once masked to the legs and once to the torso, cross-faded over
 //! `fade_s`. What he plays comes from his state each frame (soldierAnimate): dead, moving (walk, run, or the crouched
 //! walk), crouched, aiming after a shot (the torso aims while the legs walk), idle. The torso turns and tilts toward
-//! where his shot went (the tracer that starts at him), eased at `soldier_twist_rate`; standing aimed, each shot plays
-//! the `fire` clip on the torso; the faces are drawn flat, as three's flatShading draws them.
+//! where his shot went, eased at `soldier_twist_rate`, and standing his whole figure turns to it too
+//! (`body_turn_rate`); the faces are drawn flat, as three's flatShading draws them.
+//!
+//! His shot (the director, 2026-12-19: «i proiettili non partono dalla loro arma; a volte il proiettile parte dalla
+//! schiena, oppure parte prima che l'animazione del soldato dello sparo cominci»): what the battle fired, his round's
+//! tracer, his rocket or his bomb, is held ([`HeldShots`]) till he is turned and aimed ([`pose_ready`], at most
+//! `shot_hold_s`); then his `fire` clip plays from its start and at its shot frame the round shows out of his weapon's
+//! muzzle (`FX.muzzle`, where it is drawn in that frame: [`release_shots`]), a rocket with its back-blast behind his
+//! tube. Only the drawing: the rules fired it, and it struck, when they said.
 //!
 //! A difference from the JS: the shot is the `fire` clip played on the torso, not laid additively over the aim (the
 //! clip is the aim with the kick, so it looks the same standing; kneeling, no kick). Not yet: every other frame far
@@ -53,8 +60,17 @@ pub struct SoldierModelCfg {
     pub twist_rate: f32,
     pub tilt_sign: f32,
     pub tilt_lean: f32,
-    /// A tracer starting this close (m, on the ground) to a man is his shot: its end is his target.
-    pub tracer_match_m: f32,
+    /// Radians a second his whole figure turns, standing, toward what he aims at (the torso alone reaches only
+    /// `TWIST_MAX`: a target behind him had the shot leave his back, the director 2026-12-19).
+    pub body_turn_rate: f32,
+    /// The frame of the `fire` clip his round leaves the muzzle in, when the model's clip does not say (`shot`).
+    pub shot_frame: f32,
+    /// The longest a shot he fired waits, seconds, for his pose (turned, the weapon raised) before it shows anyway.
+    pub shot_hold_s: f32,
+    /// Radians from the line of the shot within which his figure and his torso count as on it (the pose is ready).
+    pub ready_rad: f32,
+    /// A rocket's back-blast this far behind his tube's muzzle, figure metres (scaled with him).
+    pub tube_back_m: f32,
 }
 
 // js/soldiers.js soldierAnimate's own numbers.
@@ -91,6 +107,9 @@ pub struct ClipMeta {
     pub frames: f32,
     #[serde(default)]
     pub fps: f32,
+    /// The frame the round leaves the muzzle in (the `fire` clip; 0: the model does not say).
+    #[serde(default)]
+    pub shot: f32,
 }
 
 impl ClipMeta {
@@ -98,6 +117,68 @@ impl ClipMeta {
     pub fn seconds(&self) -> f32 {
         if self.fps > 0.0 { self.frames / self.fps } else { 0.0 }
     }
+
+    /// Seconds from the clip's start to the frame its round leaves the muzzle: its own `shot` frame, else
+    /// `default_frame`, at its fps (24 when it does not say).
+    pub fn shot_s(&self, default_frame: f32) -> f32 {
+        let f = if self.shot > 0.0 { self.shot } else { default_frame };
+        f / if self.fps > 0.0 { self.fps } else { 24.0 }
+    }
+}
+
+/// How far his whole figure turns from his heading toward a target at `to` (his torso does the rest): the turn from
+/// his heading to its bearing, radians.
+pub fn body_turn(heading: f32, from: Vec3, to: Vec3) -> f32 {
+    let d = to.xz() - from.xz();
+    if d.length_squared() < 1e-6 { 0.0 } else { crate::systems::tank::ang_diff(heading, d.x.atan2(d.y)) }
+}
+
+/// Whether his pose is ready for the shot (the director, 2026-12-19: «prima il soldato si gira verso il bersaglio e
+/// va in posa di mira, poi spara»): his figure and his torso within `ready_rad` of where they turn to, the aiming
+/// clip faded in past `AIM_IN`.
+pub fn pose_ready(face: f32, face_want: f32, tw: f32, tw_want: f32, aim_weight: f32, ready_rad: f32) -> bool {
+    crate::systems::tank::ang_diff(face, face_want).abs() <= ready_rad && (tw - tw_want).abs() <= ready_rad && aim_weight >= AIM_IN
+}
+
+/// The aiming clip's weight from which his weapon counts as raised.
+pub const AIM_IN: f32 = 0.85;
+
+/// A shot of a man waiting for his fire frame (the director, 2026-12-19: «i proiettili non partono dalla loro arma»):
+/// what the battle fired, held till his figure is turned and aimed and his `fire` clip gets to the frame the round
+/// leaves it, then let out of his weapon's muzzle (`FX.muzzle`, read in the frame: [`release_shots`]). Only the
+/// drawing: the round flew and struck as the rules say.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct HeldShot {
+    /// Who fired: (squad, man).
+    pub by: (usize, usize),
+    /// The battle's line: from his eye (or his rocket's start) to where it went.
+    pub from: Vec3,
+    /// See `from`.
+    pub to: Vec3,
+    /// What shows when it is let out.
+    pub what: Held,
+    /// When it was fired, game seconds (the drawing's clock).
+    pub since: f32,
+    /// When it leaves his muzzle: set once his pose is ready (or he waited `shot_hold_s`), his fire frame then.
+    pub out_at: Option<f32>,
+}
+
+/// What a held shot shows.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Held {
+    /// A rifle's or a machine gun's round: its streak in its side's colour, what it throws where it lands.
+    Tracer([f32; 3], Option<super::tracer_view::Land>),
+    /// A round of the Horde's volley by its id (a rocket, a mortar's bomb): it shows out of his muzzle.
+    Volley(u32, crate::horde::fire::WKind),
+    /// One of our men's rockets, its entity.
+    Rocket(Entity),
+}
+
+/// The shots waiting for their men's fire frames.
+#[derive(Resource, Default, Debug)]
+pub struct HeldShots {
+    /// Oldest first.
+    pub list: Vec<HeldShot>,
 }
 
 /// The torso's turn and tilt toward a target (js/soldiers.js soldierAnimate): the turn from his heading to the target,
@@ -216,6 +297,13 @@ pub struct SoldierRig {
     pub applied: [Quat; 2],
     /// Until when the torso plays his shot.
     pub fire_until: f32,
+    /// His model's scene root (turned with his figure) and his weapon's muzzle (`FX.muzzle`).
+    pub fig: Option<Entity>,
+    pub muzzle: Option<Entity>,
+    /// How far his whole figure is turned from his heading now, eased toward his target standing (`body_turn_rate`).
+    pub face: f32,
+    /// Whether his pose is ready for a shot this frame ([`pose_ready`]).
+    pub ready: bool,
 }
 
 /// Reads the soldiers' models and animates them.
@@ -224,9 +312,10 @@ pub struct SoldierModelPlugin;
 impl Plugin for SoldierModelPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<SoldierModels>()
+            .init_resource::<HeldShots>()
             .add_systems(
                 Update,
-                (load_soldier_models, fit_soldier_models, rig_soldiers, animate_soldiers)
+                (load_soldier_models, fit_soldier_models, rig_soldiers, take_rounds, animate_soldiers)
                     .chain()
                     .after(super::squad_view::draw_soldiers)
                     .run_if(resource_exists::<Infantry>),
@@ -236,6 +325,7 @@ impl Plugin for SoldierModelPlugin {
                 (
                     unwind_twist.before(bevy::app::AnimationSystems),
                     apply_twist.after(bevy::app::AnimationSystems).before(bevy::transform::TransformSystems::Propagate),
+                    release_shots.after(bevy::transform::TransformSystems::Propagate),
                 ),
             );
     }
@@ -306,6 +396,7 @@ pub fn rig_soldiers(
     players: Query<(), With<AnimationPlayer>>,
     bones: Query<(&Name, Option<&AnimationTargetId>)>,
     mut vis: Query<&mut Visibility>,
+    figs: Query<(), With<FigRoot>>,
 ) {
     for (e, fitted) in &men {
         let Some(player) = kids.iter_descendants(e).find(|d| players.contains(*d)) else { continue };
@@ -344,6 +435,10 @@ pub fn rig_soldiers(
             el: 0.0,
             applied: [Quat::IDENTITY; 2],
             fire_until: f32::NEG_INFINITY,
+            fig: kids.iter_descendants(e).find(|d| figs.contains(*d)),
+            muzzle: body("FX.muzzle"),
+            face: 0.0,
+            ready: false,
         });
     }
 }
@@ -387,11 +482,12 @@ pub fn animate_soldiers(
     time: Res<Time>,
     fixed: Res<Time<Fixed>>,
     models: Res<SoldierModels>,
-    battle: Option<Res<crate::systems::combat::Battle>>,
+    mut held: ResMut<HeldShots>,
     cams: Query<&GlobalTransform, With<Camera3d>>,
     mut men: Query<(&SoldierModel, &SoldierFitted, &mut SoldierRig, &GlobalTransform)>,
     mut players: Query<&mut AnimationPlayer>,
     mut vis: Query<&mut Visibility, Without<SoldierModel>>,
+    mut figs: Query<&mut Transform, (With<FigRoot>, Without<SoldierModel>)>,
 ) {
     let c = &cfg.soldier_model;
     let cam = cams.iter().next().map(|g| g.translation());
@@ -414,19 +510,20 @@ pub fn animate_soldiers(
                 rig.lod = lod;
             }
         }
+        // His shot waiting for his pose (the oldest he has not let out): what it went at is his target, and he
+        // aims from the moment he fired. A shot the battle shows nothing of (a flame, a bite) plays at once.
+        let me = (key.0, key.1);
+        let waiting = held.list.iter().position(|h| h.by == me && h.out_at.is_none());
         let shot = m.cool > rig.cool + 0.05;
-        if shot {
+        rig.cool = m.cool;
+        if let Some(k) = waiting {
+            let h = held.list[k];
+            rig.target = Some((h.from, h.to));
+            rig.shot_t = now;
+        } else if shot {
             rig.shot_t = now;
         }
-        rig.cool = m.cool;
-        // His shot's tracer, a new one starting at him: where it ends is his target.
-        if let Some(b) = battle.as_deref() {
-            for t in b.tracers.iter().filter(|t| t.age < step * 1.5) {
-                if Vec2::new(t.from.x - m.pos.x, t.from.z - m.pos.y).length() < c.tracer_match_m {
-                    rig.target = Some((t.from, t.to));
-                }
-            }
-        }
+        let bare = shot && waiting.is_none() && !held.list.iter().any(|h| h.by == me);
         let pose = Pose {
             alive: m.alive(),
             // a rider goes where his vehicle goes: he sits, he does not walk (phase 6, slice 4)
@@ -439,21 +536,42 @@ pub fn animate_soldiers(
         // The torso toward the target: on the move only within AIM_MOVE_MAX, else he does not aim at all rather than
         // whip the torso round (js/soldiers.js soldierAnimate).
         let meta_of = |n: &str| kit.meta.get(n).copied().unwrap_or_default();
-        let (mut tw, mut el) = (0.0, 0.0);
+        let (mut tw, mut el, mut face) = (0.0, 0.0, 0.0);
         if pose.alive
             && (up == "aim" || up == "crouch_aim")
             && let Some((from, to)) = rig.target
         {
-            let (t, e) = torso_aim(m.heading, from, to, &meta_of(lo), &meta_of(up), c.tilt_lean);
+            // standing, his whole figure turns to it (the torso alone reaches only TWIST_MAX: a target behind him
+            // had his shot leave his back); the torso aims from where the figure turns to, so both get there together
+            if pose.speed <= c.moving_mps {
+                face = body_turn(m.heading, from, to);
+            }
+            let (t, e) = torso_aim(m.heading + face, from, to, &meta_of(lo), &meta_of(up), c.tilt_lean);
             if pose.speed > c.moving_mps && lo != up && t.abs() >= AIM_MOVE_MAX {
                 up = lo;
             } else {
                 (tw, el) = (t, e);
             }
         }
-        // The shot: standing aimed, the torso plays the clip of a shot once (the JS lays it over the pose, additive).
-        if shot && up == "aim" && kit.nodes.contains_key("fire") {
-            rig.fire_until = now + meta_of("fire").seconds();
+        // His waiting shot: once his pose is ready (turned and aimed, last frame's), or he has waited
+        // `shot_hold_s`, or he died, the clip of his shot starts and the round leaves at its shot frame.
+        let mut again = false;
+        let fire_meta = meta_of("fire");
+        if let Some(k) = waiting {
+            let h = &mut held.list[k];
+            if rig.ready || !pose.alive || now - h.since >= c.shot_hold_s {
+                h.out_at = Some(now + fire_meta.shot_s(c.shot_frame));
+                if up == "aim" && kit.nodes.contains_key("fire") {
+                    rig.fire_until = now + fire_meta.seconds();
+                    again = true;
+                }
+            }
+        }
+        // A shot the battle shows nothing of: standing aimed, the torso plays the clip of a shot once (the JS lays it
+        // over the pose, additive).
+        if bare && up == "aim" && kit.nodes.contains_key("fire") {
+            rig.fire_until = now + fire_meta.seconds();
+            again = true;
         }
         if up == "aim" && now < rig.fire_until {
             up = "fire";
@@ -461,6 +579,13 @@ pub fn animate_soldiers(
         let k = c.twist_rate * dt;
         rig.tw += (tw - rig.tw).clamp(-k, k);
         rig.el += (el - rig.el).clamp(-k, k);
+        let kf = c.body_turn_rate * dt;
+        rig.face += crate::systems::tank::ang_diff(rig.face, face).clamp(-kf, kf);
+        if let Some(f) = rig.fig
+            && let Ok(mut t) = figs.get_mut(f)
+        {
+            t.rotation = Quat::from_rotation_y(rig.face);
+        }
         let Ok(mut player) = players.get_mut(rig.player) else { continue };
         let want: Vec<AnimationNodeIndex> = [kit.nodes.get(lo).map(|n| n.0), kit.nodes.get(up).map(|n| n.1)].into_iter().flatten().collect();
         // A clip starting: from its beginning, looping or held at its end; on the torso the same clip as the legs
@@ -486,6 +611,11 @@ pub fn animate_soldiers(
                 } else {
                     rig.up = name;
                 }
+            } else if layer == 1 && again && name == "fire"
+                && let Some(a) = player.animation_mut(node)
+            {
+                // the next shot of a burst: the clip of the shot from its start again
+                a.replay();
             }
         }
         // The legs' pace from his ground speed (a gait made for walk m/s played faster when he goes faster).
@@ -511,7 +641,114 @@ pub fn animate_soldiers(
             player.stop(node);
             rig.weights.remove(&node);
         }
+        // his pose for the next frame's shot: turned, his torso on the line, an aiming clip faded in
+        let aim_w: f32 = ["aim", "crouch_aim", "fire"].iter().filter_map(|n| kit.nodes.get(*n)).filter_map(|n| rig.weights.get(&n.1)).sum();
+        rig.ready = pose.alive && rig.target.is_some() && pose_ready(rig.face, face, rig.tw, tw, aim_w, c.ready_rad);
     }
+}
+
+/// The rockets and bombs our men and the Horde's fired since the last frame, held for their men's fire frames: the
+/// Horde's by their volley's id (`Volley::by_man`), ours by their entity (`FiredBy`).
+pub fn take_rounds(
+    time: Res<Time>,
+    mut held: ResMut<HeldShots>,
+    volley: Option<ResMut<crate::horde::fire::Volley>>,
+    ours: Query<(Entity, &crate::systems::infantry::FiredBy, &crate::systems::heavy::HeavyRound), Added<crate::systems::infantry::FiredBy>>,
+) {
+    let now = time.elapsed_secs();
+    if let Some(mut v) = volley {
+        let fired: Vec<(u32, (usize, usize), Vec3)> = v.by_man.drain(..).collect();
+        for (id, by, to) in fired {
+            if let Some(r) = v.rounds.iter().find(|r| r.id == id) {
+                held.list.push(HeldShot { by, from: r.origin, to, what: Held::Volley(id, r.kind), since: now, out_at: None });
+            }
+        }
+    }
+    for (e, f, r) in &ours {
+        held.list.push(HeldShot { by: f.by, from: r.from, to: f.to, what: Held::Rocket(e), since: now, out_at: None });
+    }
+}
+
+/// A man's round's flash at his muzzle: life (s) and size (m); a rocket's flash and its back-blast as the battle's
+/// rockets have them.
+const MAN_FLASH_S: f32 = 0.06;
+/// See [`MAN_FLASH_S`].
+const MAN_FLASH_M: f32 = 0.3;
+/// See [`MAN_FLASH_S`].
+const ROCKET_FLASH: f32 = 0.6;
+/// See [`MAN_FLASH_S`].
+const ROCKET_BACK: f32 = 0.8;
+/// A held shot whose man never got to his fire frame (gone, his rig never made) shows this long past `shot_hold_s`.
+const HELD_LAST_S: f32 = 0.5;
+
+/// Where each held shot leaves, once its man's fire frame comes (after the frame's transforms, so his weapon's muzzle
+/// is where it is drawn): out of `FX.muzzle` toward what it went at, a tracer's streak in its side's colour, a
+/// rocket's body (the gap to its flight closing, `crate::horde::fire::Show`), a flash there and, behind a rocket's
+/// tube, its back-blast. A man with no model (his boxes) lets it out at once from the battle's own point.
+#[allow(clippy::too_many_arguments)]
+pub fn release_shots(
+    cfg: Res<GameConfig>,
+    time: Res<Time>,
+    mut held: ResMut<HeldShots>,
+    rigs: Query<(&SoldierModel, &SoldierRig)>,
+    places: Query<&GlobalTransform>,
+    mut streaks: ResMut<super::tracer_view::Streaks>,
+    mut fx: ResMut<crate::systems::fx::Fx>,
+    mut volley: Option<ResMut<crate::horde::fire::Volley>>,
+    mut ours: Query<(&crate::systems::heavy::HeavyRound, &mut crate::systems::infantry::FiredBy)>,
+) {
+    if held.list.is_empty() {
+        return;
+    }
+    let c = &cfg.soldier_model;
+    let now = time.elapsed_secs();
+    let men: HashMap<(usize, usize), &SoldierRig> = rigs.iter().map(|(k, r)| ((k.0, k.1), r)).collect();
+    let mut keep = Vec::with_capacity(held.list.len());
+    for h in held.list.drain(..) {
+        let rig = men.get(&h.by);
+        let due = match rig {
+            None => true,
+            Some(_) => h.out_at.is_some_and(|t| now >= t) || now - h.since >= c.shot_hold_s + HELD_LAST_S,
+        };
+        if !due {
+            keep.push(h);
+            continue;
+        }
+        let at = rig.and_then(|r| r.muzzle).and_then(|m| places.get(m).ok()).map_or(h.from, |g| g.translation());
+        let scale = rig.and_then(|r| r.fig).and_then(|f| places.get(f).ok()).map_or(1.0, |g| g.scale().x);
+        let dir = (h.to - at).normalize_or(Vec3::Z);
+        let rocket = |pos: Vec3, show: &mut crate::horde::fire::Show, fx: &mut crate::systems::fx::Fx| {
+            *show = crate::horde::fire::Show { held: false, off: at - pos };
+            fx.muzzle(&cfg.fx, at, ROCKET_FLASH);
+            fx.muzzle(&cfg.fx, at - dir * c.tube_back_m * scale, ROCKET_BACK);
+        };
+        match h.what {
+            Held::Tracer(col, land) => {
+                let mut s = super::tracer_view::Streak::new(&cfg.fx, at, h.to, col, 0.0);
+                s.land = land;
+                streaks.push(s);
+                fx.flash(&cfg.fx, at, MAN_FLASH_S, MAN_FLASH_M, 0);
+            }
+            Held::Volley(id, kind) => {
+                if let Some(v) = volley.as_deref_mut() {
+                    let pos = v.rounds.iter().find(|r| r.id == id).map(|r| r.pos);
+                    match (pos, v.show.get_mut(&id)) {
+                        (Some(pos), Some(show)) if kind == crate::horde::fire::WKind::Rocket => rocket(pos, show, &mut fx),
+                        (Some(pos), Some(show)) => {
+                            *show = crate::horde::fire::Show { held: false, off: at - pos };
+                            fx.muzzle(&cfg.fx, at, MAN_FLASH_M * 1.6);
+                        }
+                        _ => fx.muzzle(&cfg.fx, at, MAN_FLASH_M * 1.6),
+                    }
+                }
+            }
+            Held::Rocket(e) => match ours.get_mut(e) {
+                Ok((r, mut f)) => rocket(r.pos, &mut f.show, &mut fx),
+                Err(_) => fx.muzzle(&cfg.fx, at, ROCKET_FLASH),
+            },
+        }
+    }
+    held.list = keep;
 }
 
 /// Before the clips write the bones: the turn put on the torso last frame taken off, so a bone the clip leaves alone
@@ -626,6 +863,35 @@ mod tests {
         let idle = ClipMeta { hips_yaw: -12.0, ..ClipMeta::default() };
         let (tw, _) = torso_aim(0.0, Vec3::ZERO, Vec3::new(0.0, 0.0, 10.0), &idle, &aim, 1.0);
         assert!((tw - 12f32.to_radians()).abs() < 1e-4, "{tw}");
+    }
+
+    #[test]
+    fn standing_his_figure_turns_all_the_way_to_a_target_behind_him() {
+        // Facing +z, a target right behind him: half a turn; one to his +x side: a quarter, toward +x.
+        let behind = body_turn(0.0, Vec3::ZERO, Vec3::new(0.0, 0.0, -10.0));
+        assert!((behind.abs() - std::f32::consts::PI).abs() < 1e-4, "{behind}");
+        let side = body_turn(0.0, Vec3::ZERO, Vec3::new(10.0, 0.0, 0.0));
+        assert!((side - std::f32::consts::FRAC_PI_2).abs() < 1e-4, "{side}");
+        // a target on his own feet: no turn
+        assert_eq!(body_turn(1.0, Vec3::ONE, Vec3::ONE), 0.0);
+    }
+
+    #[test]
+    fn his_pose_is_ready_only_turned_aimed_and_with_the_weapon_raised() {
+        assert!(pose_ready(3.1, 3.14, 0.1, 0.05, 0.9, 0.15));
+        assert!(pose_ready(-3.1, 3.1, 0.0, 0.0, 1.0, 0.15), "across the back of the circle it is 0.08 rad");
+        assert!(!pose_ready(2.5, 3.14, 0.0, 0.0, 1.0, 0.15), "still turning");
+        assert!(!pose_ready(3.14, 3.14, 0.5, 0.0, 1.0, 0.15), "the torso still off the line");
+        assert!(!pose_ready(3.14, 3.14, 0.0, 0.0, AIM_IN - 0.1, 0.15), "the weapon not yet raised");
+    }
+
+    #[test]
+    fn the_round_leaves_at_the_clips_own_shot_frame_or_the_default_one() {
+        let fire = ClipMeta { frames: 6.0, fps: 24.0, ..ClipMeta::default() };
+        assert!((fire.shot_s(2.0) - 2.0 / 24.0).abs() < 1e-6);
+        let own = ClipMeta { shot: 3.0, ..fire };
+        assert!((own.shot_s(2.0) - 3.0 / 24.0).abs() < 1e-6);
+        assert!((ClipMeta::default().shot_s(2.0) - 2.0 / 24.0).abs() < 1e-6, "no fps: 24");
     }
 
     #[test]

@@ -603,6 +603,9 @@ pub struct RoundBody;
 /// The streak behind a polygonal round is this much thinner than a bare shell's, so the body reads.
 const STREAK_THIN: f32 = 0.55;
 
+/// The weapon whose polygonal round a man's rocket takes (`[tank_model] projectile_models`): the rocket launcher's.
+pub const MAN_ROCKET: &str = "rl";
+
 /// The body of weapon `weapon`'s round: its projectile model's merged `BODY_*` pieces, once read; `None` for a weapon
 /// without one or a model still loading.
 pub fn round_body(
@@ -661,9 +664,9 @@ pub fn show_heavy_rounds(
     mut commands: Commands,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
-    added: Query<(Entity, &crate::systems::heavy::HeavyRound), Without<HeavyRoundModel>>,
+    added: Query<(Entity, &crate::systems::heavy::HeavyRound, Has<crate::systems::infantry::FiredBy>), Without<HeavyRoundModel>>,
     mut rounds: Query<(&crate::systems::heavy::HeavyRound, &mut Transform,
-            Has<RoundBody>,), With<HeavyRoundModel>>,
+            Has<RoundBody>, Option<&crate::systems::infantry::FiredBy>, &mut Visibility), With<HeavyRoundModel>>,
     (cfg, lo, models): (
         Res<GameConfig>,
         Option<Res<crate::systems::loadout::Loadout>>,
@@ -677,9 +680,11 @@ pub fn show_heavy_rounds(
     let body = lo
         .as_deref()
         .and_then(|l| round_body(&cfg.tank_model, &models, &l.weapon));
-    for (e, r) in &added {
+    // a man's rocket is his bazooka's, not the tank's weapon's round
+    let man_body = round_body(&cfg.tank_model, &models, MAN_ROCKET);
+    for (e, r, by_man) in &added {
         // the weapon's polygonal round, when its model is read
-        if let Some(b) = body.clone() {
+        if let Some(b) = if by_man { man_body.clone() } else { body.clone() } {
             let bm = body_mat
                 .get_or_insert_with(|| materials.add(round_material()))
                 .clone();
@@ -704,9 +709,16 @@ pub fn show_heavy_rounds(
             .clone();
         commands.entity(e).insert((HeavyRoundModel, Mesh3d(mesh.clone()), MeshMaterial3d(mat), Transform::from_translation(r.pos), Visibility::default(), bevy::light::NotShadowCaster));
     }
-    for (r, mut t, has_body) in &mut rounds {
+    for (r, mut t, has_body, by, mut vis) in &mut rounds {
+        // a man's rocket: not drawn while still in his hands, then out of his tube's muzzle (FiredBy)
+        let held = by.is_some_and(|b| b.show.held);
+        let shown = if held { Visibility::Hidden } else { Visibility::Inherited };
+        if *vis != shown {
+            *vis = shown;
+        }
+        let pos = r.pos + by.map_or(Vec3::ZERO, |b| b.show.off);
         if has_body {
-            *t = Transform::from_translation(r.pos).with_rotation(Quat::from_rotation_arc(
+            *t = Transform::from_translation(pos).with_rotation(Quat::from_rotation_arc(
                 Vec3::Z,
                 r.vel.normalize_or(Vec3::Z),
             ));
@@ -714,7 +726,7 @@ pub fn show_heavy_rounds(
         }
         let (_, rad, len) = round_look(r);
         let dir = r.vel.normalize_or(Vec3::Y);
-        t.translation = r.pos - dir * len * 0.5;
+        t.translation = pos - dir * len * 0.5;
         t.rotation = Quat::from_rotation_arc(Vec3::Y, dir);
         // the capsule is 0.5 m round and 2 m long: its radius and its length scaled to the look
         t.scale = Vec3::new(rad * 2.0, len / 2.0, rad * 2.0);

@@ -832,7 +832,7 @@ fn at_fire(commands: &mut Commands, cfg: &GameConfig, tr: &TradeRules, inf: &mut
     for (s, q) in squads.iter_mut().enumerate().filter(|(_, q)| q.side == Side::Player) {
         // lying in wait for vehicles (the anti-tank's special, design/orders.md table 3): only at one in its sector
         let sector = q.sector.filter(|_| q.only == super::infantry::FireOnly::Vehicles && q.stops.is_empty());
-        for m in q.soldiers.iter_mut().filter(|m| m.role == role && m.alive() && m.on_field() && m.cool <= 0.0 && !m.moving()) {
+        for (mi, m) in q.soldiers.iter_mut().enumerate().filter(|(_, m)| m.role == role && m.alive() && m.on_field() && m.cool <= 0.0 && !m.moving()) {
             let eye = Vec3::new(m.pos.x, m.y + 1.5, m.pos.y);
             let Some(t) = hl
                 .marks
@@ -859,7 +859,9 @@ fn at_fire(commands: &mut Commands, cfg: &GameConfig, tr: &TradeRules, inf: &mut
                 continue;
             }
             let flight = (t.distance(from) / tr.at_speed).max(0.1);
-            commands.spawn(super::heavy::HeavyRound {
+            // held in his hands till the drawing lets it out of his tube at his fire frame (FiredBy)
+            let by = super::infantry::FiredBy { by: (s, mi), to: t, show: crate::horde::fire::Show { held: true, off: Vec3::ZERO } };
+            commands.spawn((by, super::heavy::HeavyRound {
                 cloud: None,
                 wire: false,
                 lay: None,
@@ -877,7 +879,7 @@ fn at_fire(commands: &mut Commands, cfg: &GameConfig, tr: &TradeRules, inf: &mut
                 home: None,
                 turn: 0.0,
                 shot: Some((super::armour::DType::Heat, tr.at_pen)),
-            });
+            }));
             m.cool = w.rate_s * (1.0 - m.job.rate_b);
         }
     }

@@ -133,6 +133,14 @@ enum Step {
     GasOn(bool),
     /// The tank `m` metres from the nearest live raider, facing him.
     FaceRaider(f32),
+    /// Our man (squad, man) given this trade (`at`) by turning it as the squads' panel does.
+    Trade(usize, usize, &'static str),
+    /// The camera held on the nearest live man of this role (`r_rpg`, `mg`), of either side, `dist` metres off and
+    /// looking across the line from him to the tank, from now on.
+    Spot(&'static str, f32),
+    /// A band of the Horde of these trades set down `ahead` metres in front of the tank and `right` to its right,
+    /// already fighting it (as `RUSTLINE_AUTO_TRADES` sets its band down).
+    Band(&'static [&'static str], f32, f32),
 }
 
 /// The script's state.
@@ -212,6 +220,7 @@ fn script(scenario: &str, levels: &[i32]) -> Vec<Step> {
         "armi-fx-5" => fx_missiles(),
         "armi-fx-6" => fx_arc(),
         "armi-fx-7" => fx_guns(),
+        "fanteria-colpi" => infantry_shots(),
         "coassiale" => coax_look(),
         "demolizione" => demolition(levels),
         "edifici" => buildings(n_bld),
@@ -729,6 +738,62 @@ fn fx_guns() -> Vec<Step> {
     s
 }
 
+/// The men's shots out of their weapons (the director, 2026-12-19: «i proiettili non partono dalla loro arma»): the
+/// tank at the start, our four squads behind it (an anti-tank man in two), a band of the Horde fighting it 22 m ahead
+/// (two rocket men, a rifle, a machine gun), the pixel filter on, the camera on a rocket man; the enemies let act and a
+/// photo every 0.2 s while both sides fire.
+fn infantry_shots() -> Vec<Step> {
+    use Step::*;
+    vec![
+        Wait(7.0),
+        Home,
+        Wait(1.0),
+        Squads,
+        Trade(0, 3, "at"),
+        Trade(1, 3, "at"),
+        Wait(1.0),
+        Key(KeyCode::F4),
+        Key(KeyCode::F12),
+        Band(&["r_rpg", "r_rifle", "r_mg", "r_rpg"], 20.0, -4.0),
+        Wait(0.5),
+        Spot("r_rpg", 12.0),
+        Note("colpi della fanteria: banda dell'Orda a 22 m (due razzieri, fuciliere, mitragliere), nostre squadre dietro il carro, filtro acceso".into()),
+        ShotEvery(0.2),
+        Key(KeyCode::F5),
+        Watch(10.0),
+        Note("il nostro mitragliere".into()),
+        Spot("mg", 12.0),
+        Watch(5.0),
+        Note("il nostro fuciliere".into()),
+        Spot("rifle", 12.0),
+        Watch(5.0),
+        Note("il fuciliere dell'Orda".into()),
+        Spot("r_rifle", 12.0),
+        Watch(4.0),
+        Wait(0.5),
+    ]
+}
+
+/// The camera held on a man of a role ([`Step::Spot`]): the role's id and the camera's distance.
+#[derive(Resource, Default)]
+pub(super) struct QaSpot(Option<(&'static str, f32)>);
+
+/// Each frame, after the camera followed the tank: its focus on the nearest live man of [`QaSpot`]'s role, of either
+/// side, looking across the line from him to the tank (his weapon seen from its side).
+pub(super) fn spot_camera(spot: Res<QaSpot>, cfg: Res<GameConfig>, inf: Option<Res<Infantry>>, tanks: Query<&Tank>, mut cams: Query<&mut RtsCamera>) {
+    let (Some((id, dist)), Some(inf), Ok(tank)) = (spot.0, inf, tanks.single()) else { return };
+    let role = cfg.role.iter().position(|r| r.id == id);
+    let Some(m) = inf.squads.iter().flat_map(|q| q.soldiers.iter().filter(|m| m.alive() && m.afoot() && Some(m.role) == role)).min_by(|a, b| a.pos.distance(tank.pos).total_cmp(&b.pos.distance(tank.pos))) else { return };
+    let line = (tank.pos - m.pos).normalize_or(Vec2::Y);
+    for mut cam in cams.iter_mut() {
+        cam.focus = m.pos;
+        cam.focus_y = m.y + 1.0;
+        cam.dist = dist.clamp(cfg.camera.dist_min_m, cfg.camera.dist_max_m);
+        cam.yaw = (-line.y).atan2(line.x);
+        cam.yaw_target = cam.yaw;
+    }
+}
+
 fn passive() -> Vec<Step> {
     use Step::*;
     let mut s = vec![Wait(7.0), View(70.0), Note("nemici fermi; scafo leggero, 75 mm".into()), Shot("pas-inizio.png".into())];
@@ -1215,7 +1280,8 @@ pub(super) fn run(
         if qa.shot_t >= if qa.shot_every > 0.0 { qa.shot_every } else { 10.0 } {
             use bevy::render::view::screenshot::{Screenshot, save_to_disk};
             qa.shot_t = 0.0;
-            let name = format!("att-{:03.0}s.png", qa.clock);
+            // a photo more than once a second: its tenths in the name too
+            let name = if qa.shot_every > 0.0 && qa.shot_every < 1.0 { format!("att-{:05.1}s.png", qa.clock) } else { format!("att-{:03.0}s.png", qa.clock) };
             commands.spawn(Screenshot::primary_window()).observe(save_to_disk(dir.join(&name)));
             println!("rustline qa: foto {name}");
         }
@@ -1462,6 +1528,58 @@ pub(super) fn run(
                 look(&mut cams, Vec2::new(cx, cz) - tank.pos);
                 println!("rustline qa:   il carro sul lato {name}, a {:.0} m dal centro (chiesto {p:.0}, messo {:.0})", tank.pos.distance(Vec2::new(cx, cz)), tank.pos);
             }
+            advance = true;
+        }
+        Step::Band(kinds, ahead, right) => {
+            let fwd = Vec2::new(tank.heading.sin(), tank.heading.cos());
+            let at = tank.pos + fwd * ahead + Vec2::new(-fwd.y, fwd.x) * -right;
+            let tp = tank.pos;
+            commands.queue(move |w: &mut World| {
+                w.resource_scope(|w, mut inf: Mut<Infantry>| {
+                    w.resource_scope(|w, mut b: Mut<Battle>| {
+                        let (cfg, map) = (w.resource::<GameConfig>(), w.resource::<VoxelMap>());
+                        match inf.spawn_band(map, &cfg.infantry, &cfg.role, &cfg.pathing, at, &cfg.enemy.role, kinds.len(), cfg.enemy.hp, Side::Raider) {
+                            Ok(s) => {
+                                crate::horde::trades::assign(&cfg.role, &mut inf, s, kinds);
+                                b.add_band(&cfg.ai, s, kinds.len(), 3, vec![at, tp]);
+                                let t = b.t;
+                                if let Some(band) = b.bands.last_mut() {
+                                    band.state = crate::systems::ai::BandState::Engaged;
+                                    band.contact = Some(crate::systems::ai::Contact { at: tp, err_m: 0.0, t, seen: true, why: crate::systems::ai::Why::Order });
+                                }
+                                println!("rustline qa: una banda di {} a {ahead:.0} m davanti al carro", kinds.len());
+                            }
+                            Err(e) => println!("rustline qa: la banda non scende, {e}"),
+                        }
+                    });
+                });
+            });
+            advance = true;
+        }
+        Step::Spot(id, dist) => {
+            commands.insert_resource(QaSpot(Some((id, dist))));
+            println!("rustline qa: la telecamera su {id}");
+            advance = true;
+        }
+        Step::Trade(s, m, id) => {
+            commands.queue(move |w: &mut World| {
+                if !w.contains_resource::<Infantry>() {
+                    return;
+                }
+                w.resource_scope(|w, mut inf: Mut<Infantry>| {
+                    let (cfg, map) = (w.resource::<GameConfig>(), w.resource::<VoxelMap>());
+                    let ours = inf.ours();
+                    let Some(&sq) = ours.get(s) else { return };
+                    let want = cfg.role.iter().position(|r| r.id == id);
+                    for _ in 0..12 {
+                        if inf.squads[sq].soldiers.get(m).is_none_or(|x| Some(x.role) == want) {
+                            break;
+                        }
+                        let _ = super::sandbox::edit_squads(&mut inf, cfg, map, super::sandbox::SquadEdit::Trade(sq, m), Vec2::ZERO, 0.0);
+                    }
+                    println!("rustline qa: squadra {s} uomo {m}: {}", inf.squads[sq].soldiers.get(m).map_or("?", |x| cfg.role[x.role].id.as_str()));
+                });
+            });
             advance = true;
         }
         Step::FaceRaider(dm) => {

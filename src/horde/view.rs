@@ -130,10 +130,12 @@ pub fn sync(
 pub fn rounds(volley: Res<super::fire::Volley>, mut gizmos: Gizmos) {
     use super::fire::WKind;
     for r in &volley.rounds {
+        // a man's round from his weapon's muzzle, once out of his hands (super::fire::Show)
+        let Some(at) = volley.drawn_at(r) else { continue };
         let col = if r.kind == WKind::Molotov { Color::srgb(1.0, 0.55, 0.15) } else { Color::srgb(1.0, 0.3, 0.2) };
-        let back = r.pos - r.vel.normalize_or_zero() * 1.2;
-        gizmos.line(back, r.pos, col);
-        gizmos.sphere(Isometry3d::from_translation(r.pos), 0.12, col);
+        let back = at - r.vel.normalize_or_zero() * 1.2;
+        gizmos.line(back, at, col);
+        gizmos.sphere(Isometry3d::from_translation(at), 0.12, col);
     }
     let flat = Quat::from_rotation_x(std::f32::consts::FRAC_PI_2);
     for &(at, t0, t1) in &volley.rings {

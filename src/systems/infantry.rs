@@ -690,6 +690,19 @@ pub enum OrderMark {
     },
 }
 
+/// A round one of our men fired (the anti-tank man's rocket, crate::systems::jobs): who (squad, man), what at, and
+/// how it is drawn while it leaves his hands ([`crate::horde::fire::Show`]: held till his fire frame, then out of his
+/// tube's muzzle, src/presentation/soldier_model.rs). Only the drawing: it flies as the rules say.
+#[derive(Component, Clone, Copy, Debug, PartialEq)]
+pub struct FiredBy {
+    /// Who fired it: (squad, man) in [`Infantry::squads`].
+    pub by: (usize, usize),
+    /// What he fired at.
+    pub to: Vec3,
+    /// See the type.
+    pub show: crate::horde::fire::Show,
+}
+
 /// The infantry on the map: the squads, the grid they walk on, the squad the player has selected.
 #[derive(Resource, Clone, Debug)]
 pub struct Infantry {
