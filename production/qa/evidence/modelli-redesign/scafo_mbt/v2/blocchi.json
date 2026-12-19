@@ -1,0 +1,142 @@
+{
+ "model": "scafo_mbt.glb",
+ "dist_m": 84.0,
+ "height_px": 540,
+ "pitch_deg": 42.0,
+ "block_px": 2,
+ "block_m": 0.1784,
+ "block_model_m": 0.1784,
+ "scale": 1.0,
+ "parts": {
+  "HULL": {
+   "blocks_min": 457,
+   "blocks_max": 502,
+   "vanishes_in": 0,
+   "headings": 8,
+   "must": false
+  },
+  "IDLER.L": {
+   "blocks_min": 1,
+   "blocks_max": 3,
+   "vanishes_in": 0,
+   "headings": 4,
+   "must": false
+  },
+  "IDLER.R": {
+   "blocks_min": 0,
+   "blocks_max": 3,
+   "vanishes_in": 1,
+   "headings": 4,
+   "must": false
+  },
+  "SPROCKET.L": {
+   "blocks_min": 0,
+   "blocks_max": 1,
+   "vanishes_in": 1,
+   "headings": 2,
+   "must": false
+  },
+  "SPROCKET.R": {
+   "blocks_min": 0,
+   "blocks_max": 1,
+   "vanishes_in": 1,
+   "headings": 2,
+   "must": false
+  },
+  "TURRET": {
+   "blocks_min": 275,
+   "blocks_max": 319,
+   "vanishes_in": 0,
+   "headings": 8,
+   "must": false
+  },
+  "WHEEL.L": {
+   "blocks_min": 42,
+   "blocks_max": 74,
+   "vanishes_in": 0,
+   "headings": 3,
+   "must": false
+  },
+  "WHEEL.R": {
+   "blocks_min": 40,
+   "blocks_max": 77,
+   "vanishes_in": 0,
+   "headings": 3,
+   "must": false
+  }
+ },
+ "colours": {
+  "VC.canvas2": {
+   "blocks_min": 7,
+   "blocks_max": 14,
+   "vanishes_in": 0,
+   "headings": 8,
+   "must": false
+  },
+  "VC.glass": {
+   "blocks_min": 2,
+   "blocks_max": 11,
+   "vanishes_in": 0,
+   "headings": 8,
+   "must": false
+  },
+  "VC.gunmetal": {
+   "blocks_min": 26,
+   "blocks_max": 92,
+   "vanishes_in": 0,
+   "headings": 8,
+   "must": false
+  },
+  "VC.paint": {
+   "blocks_min": 280,
+   "blocks_max": 366,
+   "vanishes_in": 0,
+   "headings": 8,
+   "must": false
+  },
+  "VC.paint2": {
+   "blocks_min": 270,
+   "blocks_max": 354,
+   "vanishes_in": 0,
+   "headings": 8,
+   "must": false
+  },
+  "VC.red": {
+   "blocks_min": 0,
+   "blocks_max": 4,
+   "vanishes_in": 1,
+   "headings": 5,
+   "must": false
+  },
+  "VC.rubber": {
+   "blocks_min": 15,
+   "blocks_max": 28,
+   "vanishes_in": 0,
+   "headings": 6,
+   "must": false
+  },
+  "VC.rust": {
+   "blocks_min": 29,
+   "blocks_max": 86,
+   "vanishes_in": 0,
+   "headings": 8,
+   "must": false
+  },
+  "VC.verde": {
+   "blocks_min": 32,
+   "blocks_max": 41,
+   "vanishes_in": 0,
+   "headings": 8,
+   "must": false
+  },
+  "VC.white": {
+   "blocks_min": 0,
+   "blocks_max": 5,
+   "vanishes_in": 3,
+   "headings": 7,
+   "must": false
+  }
+ },
+ "errors": [],
+ "warnings": []
+}
