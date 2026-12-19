@@ -16,6 +16,6 @@ scala_su = "altezza"
 misura = { altezza = 1.79 }
 colori = ["uniform", "uniform2", "helmet", "skin", "boot", "webbing", "gunmetal", "brass"]
 arma = "armafanti_mitragliatrice"
-# the gun keeps its sheet's length (1.15 m: today's is 1.29); its grip, 0.34 m from the butt, under the hand where
-# today's grip is (0.39 m from today's butt): the muzzle 0.09 m behind today's
-arma_avanti = -0.09
+# the gun keeps its own length (1.15 m: today's is 1.29); its grip, 0.32 m from the butt on its Meshy calco, under the
+# hand where today's grip is: the muzzle 0.07 m behind today's
+arma_avanti = -0.07
