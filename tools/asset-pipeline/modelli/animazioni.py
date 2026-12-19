@@ -159,6 +159,9 @@ def retarget(arm, fbx, name, in_place=True):
     for a in new_acts:
         if a.name in bpy.data.actions:
             bpy.data.actions.remove(a)
+    # the FBX importer set the scene to the file's rate (Mixamo's 30): back to the game's, or the glTF export times our
+    # FPS-frame keys at 30 a second and every clip plays 1.25 times too fast against its `anims` numbers
+    sc.render.fps, sc.render.fps_base = FPS, 1.0
     rest(arm)
     return act, n_frames + 1
 
