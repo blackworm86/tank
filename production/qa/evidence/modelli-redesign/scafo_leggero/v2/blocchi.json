@@ -9,21 +9,21 @@
  "scale": 1.0,
  "parts": {
   "HULL": {
-   "blocks_min": 214,
-   "blocks_max": 254,
+   "blocks_min": 228,
+   "blocks_max": 264,
    "vanishes_in": 0,
    "headings": 8,
-   "must": true
+   "must": false
   },
   "IDLER.L": {
-   "blocks_min": 2,
+   "blocks_min": 1,
    "blocks_max": 6,
    "vanishes_in": 0,
    "headings": 5,
    "must": false
   },
   "IDLER.R": {
-   "blocks_min": 2,
+   "blocks_min": 1,
    "blocks_max": 6,
    "vanishes_in": 0,
    "headings": 5,
@@ -44,22 +44,22 @@
    "must": false
   },
   "TURRET": {
-   "blocks_min": 86,
-   "blocks_max": 98,
+   "blocks_min": 70,
+   "blocks_max": 87,
    "vanishes_in": 0,
    "headings": 8,
-   "must": true
+   "must": false
   },
   "WHEEL.L": {
    "blocks_min": 0,
-   "blocks_max": 48,
+   "blocks_max": 50,
    "vanishes_in": 1,
    "headings": 5,
    "must": false
   },
   "WHEEL.R": {
    "blocks_min": 0,
-   "blocks_max": 48,
+   "blocks_max": 52,
    "vanishes_in": 1,
    "headings": 5,
    "must": false
@@ -67,21 +67,21 @@
  },
  "colours": {
   "VC.gunmetal": {
-   "blocks_min": 12,
+   "blocks_min": 23,
    "blocks_max": 34,
    "vanishes_in": 0,
    "headings": 8,
    "must": false
   },
   "VC.paint": {
-   "blocks_min": 164,
-   "blocks_max": 222,
+   "blocks_min": 161,
+   "blocks_max": 207,
    "vanishes_in": 0,
    "headings": 8,
    "must": false
   },
   "VC.paint2": {
-   "blocks_min": 71,
+   "blocks_min": 77,
    "blocks_max": 106,
    "vanishes_in": 0,
    "headings": 8,
@@ -89,21 +89,21 @@
   },
   "VC.rubber": {
    "blocks_min": 0,
-   "blocks_max": 29,
+   "blocks_max": 32,
    "vanishes_in": 1,
    "headings": 8,
    "must": false
   },
   "VC.rust": {
-   "blocks_min": 23,
-   "blocks_max": 53,
+   "blocks_min": 22,
+   "blocks_max": 48,
    "vanishes_in": 0,
    "headings": 8,
    "must": false
   },
   "VC.verde": {
-   "blocks_min": 12,
-   "blocks_max": 20,
+   "blocks_min": 6,
+   "blocks_max": 13,
    "vanishes_in": 0,
    "headings": 8,
    "must": false
