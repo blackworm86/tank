@@ -122,11 +122,9 @@ fn main() -> ExitCode {
     } else {
         None
     };
-    // The `--ai` run plays on the world `[ai_run] seed` names (0: the usual one), so its proof can be repeated.
-    let wanted = if matches!(mode, RunMode::Ai { .. }) && config.ai_run.seed != 0 { config.ai_run.seed } else { config.sim.seed };
-    // The `--fx` run too, on `[fx_run] seed`: its checks (the crater floods, the leg burns) must not depend on chance.
-    let wanted = if matches!(mode, RunMode::Fx { .. }) && config.fx_run.seed != 0 { config.fx_run.seed } else { wanted };
-    let mut seed = GameSeed::resolve(wanted, clock_seed());
+    // The `--ai`, `--fx` and `--squad` runs play on the world their `seed` names (0: the usual one), so their proof can
+    // be repeated: their checks (the crater floods, the leg burns, the men crouch by the house) must not depend on chance.
+    let mut seed = GameSeed::resolve(rustline::core::wanted_seed(&mode, &config), clock_seed());
     // The campaign (--run, --campaign): the run's sector decides the seed (porting P7-P8).
     let campaign = match rustline::campaign::prepare_run(&cli, &root, &content, &mut config, &mut seed) {
         Ok(c) => c,

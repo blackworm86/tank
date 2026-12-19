@@ -1413,6 +1413,11 @@ pub struct SquadRunCfg {
     pub cam_dist_m: f32,
     /// See `cam_dist_m`.
     pub cam_yaw_deg: f32,
+    /// The world the run plays on, so it plays the same every time (0: a fresh one, as `[sim] seed`); its checks
+    /// (men in cover by the house, the paces in their order, the rides) were set on this world's ground. A values file
+    /// without it plays a fresh world.
+    #[serde(default)]
+    pub seed: u64,
 }
 
 /// Where the squad run is.
@@ -1430,6 +1435,9 @@ pub struct SquadRun {
     paces: Vec<(usize, Vec2)>,
     shot_of: usize,
     n_before: usize,
+    /// The clock starts again on the next frame, once the orders given in the pause are in (the fixed steps run before
+    /// `Update` reads them, so a start in the same frame would give some runs a step without them).
+    go: bool,
 }
 
 /// `--squad`: pause, pick the squad, order it to cover by the house, screenshot the orders, let time run, screenshot
@@ -1438,7 +1446,8 @@ pub struct SquadRun {
 /// (slice 2); every squad on "Seguimi" round the tank, Protezione then Colonna, and a squad marching as one body (slice
 /// 3); the first squad given a jeep and the second a half-track, the first climbing on its jeep and the third into the
 /// tank, the jeep driving its riders off, then all getting off (slice 4); exit (an error if fewer than two crouch in
-/// cover, or nobody rode).
+/// cover, or nobody rode). Game time is counted in fixed steps and stands still until the order, so the run plays the
+/// same on its world (`[squad_run] seed`) whatever the frame rate, while frames come at least as often as steps.
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
 pub fn drive_squad_run(
     mode: Res<RunMode>,
@@ -1455,18 +1464,28 @@ pub fn drive_squad_run(
     mut commands: Commands,
     mut exit: MessageWriter<AppExit>,
     mut st: Local<SquadRun>,
-    (mut menu, mut tasks, mut follow, mut form, tanks, mut trs): (
+    (mut menu, mut tasks, mut follow, mut form, tanks, mut trs, fixed): (
         ResMut<super::ordermenu::OrderMenu>,
         ResMut<SquadTasks>,
         ResMut<super::ordermenu::Following>,
         ResMut<TankFormation>,
         Query<&Tank>,
         Option<ResMut<Transports>>,
+        Res<Time<Fixed>>,
     ),
 ) {
     use bevy::render::view::screenshot::{Screenshot, save_to_disk};
     let RunMode::Squad { dir, exit_after } = &*mode else { return };
+    // The game's clock stands still until the order: the steps run while the window starts would hang on how fast
+    // its first frames draw, and the patrols would stand elsewhere at the order each time.
+    if st.phase == 0 && !vt.is_paused() {
+        vt.pause();
+    }
     let (Some(map), Some(mut inf)) = (map, inf) else { return };
+    if std::mem::take(&mut st.go) {
+        vt.unpause();
+        st.g0 = fixed.elapsed_secs();
+    }
     let r = &cfg.squad_run;
     let Some(z) = map.zones.iter().find(|z| z.name == r.focus_zone) else {
         eprintln!("rustline squadra: manca la zona {:?}", r.focus_zone);
@@ -1506,13 +1525,12 @@ pub fn drive_squad_run(
             st.phase = 2;
         }
         2 if t >= st.t0 + r.resume_after_s => {
-            vt.unpause();
-            st.g0 = vt.elapsed_secs();
+            st.go = true;
             st.phase = 3;
         }
         3 => {
             let men = &inf.squads[0].soldiers;
-            let g = vt.elapsed_secs() - st.g0;
+            let g = fixed.elapsed_secs() - st.g0;
             if men.iter().all(|m| m.path.is_empty()) || g > r.timeout_s {
                 shot(&mut commands, "porting-p4-cover.png");
                 let crouched = men.iter().filter(|m| m.alive() && m.crouch && m.cover > 0).count();
@@ -1531,6 +1549,8 @@ pub fn drive_squad_run(
                 println!("rustline squadra: arrivati in {g:.1} s, {crouched} al coperto");
                 println!("{}", crate::core::summary_line("squad", &stats.summary(), cfg.measure.budget_ms));
                 st.pass = crouched >= 2;
+                // the clock stops while the pace squads are made and sent
+                vt.pause();
                 st.phase = 30;
             }
         }
@@ -1622,11 +1642,10 @@ pub fn drive_squad_run(
                 follow.set(s, true);
                 tasks.0.push(TaskRequest { squad: s, cmd: Command::Follow });
             }
-            vt.unpause();
-            st.g0 = vt.elapsed_secs();
+            st.go = true;
             st.phase = 12;
         }
-        12 | 15 if vt.elapsed_secs() - st.g0 >= FORM_RUN_S => {
+        12 | 15 if fixed.elapsed_secs() - st.g0 >= FORM_RUN_S => {
             vt.pause();
             st.t0 = t;
             st.phase += 1;
@@ -1647,8 +1666,7 @@ pub fn drive_squad_run(
         }
         14 if t >= st.t0 + 0.5 => {
             form.cycle();
-            vt.unpause();
-            st.g0 = vt.elapsed_secs();
+            st.go = true;
             st.phase = 15;
         }
         17 if t >= st.t0 + 0.5 => {
@@ -1658,15 +1676,14 @@ pub fn drive_squad_run(
                 tasks.0.push(TaskRequest { squad: a, cmd: Command::Ground { kind: OrderKind::Move, at: tk.pos + ahead * FORM_MARCH_M, face: None, quiet: false, append: false } });
                 inf.pick(Some(a), false);
             }
-            vt.unpause();
-            st.g0 = vt.elapsed_secs();
+            st.go = true;
             st.phase = 18;
         }
         18 => {
             if let Some(p) = inf.ours().first().and_then(|&a| inf.squads[a].soldiers.iter().find(|m| m.alive())).map(|m| m.pos) {
                 st.focus = Some(p);
             }
-            if vt.elapsed_secs() - st.g0 >= FORM_MARCH_S {
+            if fixed.elapsed_secs() - st.g0 >= FORM_MARCH_S {
                 vt.pause();
                 st.t0 = t;
                 st.phase = 19;
@@ -1707,8 +1724,7 @@ pub fn drive_squad_run(
                 }
                 inf.pick(Some(a), false);
                 st.focus = Some(at);
-                vt.unpause();
-                st.g0 = vt.elapsed_secs();
+                st.go = true;
                 st.phase = 22;
             }
         }
@@ -1717,7 +1733,7 @@ pub fn drive_squad_run(
             let on = |s: usize| matches!(inf.squads[s].task, crate::systems::orders::Task::Ride { done: true, .. });
             let inside = |s: usize| matches!(inf.squads[s].task, crate::systems::orders::Task::Inside | crate::systems::orders::Task::Free);
             let done = ours.first().is_some_and(|&a| on(a)) && ours.get(2).is_none_or(|&c| inside(c) && !inf.squads[c].soldiers.iter().any(|m| m.afoot() && m.moving()));
-            if done || vt.elapsed_secs() - st.g0 >= RIDE_BOARD_S {
+            if done || fixed.elapsed_secs() - st.g0 >= RIDE_BOARD_S {
                 vt.pause();
                 st.t0 = t;
                 st.phase = 23;
@@ -1736,15 +1752,14 @@ pub fn drive_squad_run(
                 let to = tk.pos + Vec2::new(tk.heading.sin(), tk.heading.cos()) * RIDE_DRIVE_M;
                 tasks.0.push(TaskRequest { squad: a, cmd: Command::Ground { kind: OrderKind::Move, at: to, face: None, quiet: false, append: false } });
             }
-            vt.unpause();
-            st.g0 = vt.elapsed_secs();
+            st.go = true;
             st.phase = 24;
         }
         24 => {
             if let Some(p) = inf.ours().first().and_then(|&a| trs.as_ref().and_then(|tr| tr.of_squad(a))).map(|t| t.d.pos) {
                 st.focus = Some(p);
             }
-            if vt.elapsed_secs() - st.g0 >= RIDE_DRIVE_S {
+            if fixed.elapsed_secs() - st.g0 >= RIDE_DRIVE_S {
                 vt.pause();
                 st.t0 = t;
                 st.phase = 25;
@@ -1761,11 +1776,10 @@ pub fn drive_squad_run(
             for s in inf.ours() {
                 tasks.0.push(TaskRequest { squad: s, cmd: Command::Unload });
             }
-            vt.unpause();
-            st.g0 = vt.elapsed_secs();
+            st.go = true;
             st.phase = 26;
         }
-        26 if vt.elapsed_secs() - st.g0 >= RIDE_OFF_S => {
+        26 if fixed.elapsed_secs() - st.g0 >= RIDE_OFF_S => {
             // the shot looks at squad 1's men on the ground
             if let Some(p) = inf.ours().first().and_then(|&a| inf.squads[a].soldiers.iter().find(|m| m.alive()).map(|m| m.pos)) {
                 st.focus = Some(p);
@@ -1802,12 +1816,11 @@ pub fn drive_squad_run(
                         Err(e) => eprintln!("rustline squadra: {e}"),
                     }
                 }
-                vt.unpause();
-                st.g0 = vt.elapsed_secs();
+                st.go = true;
                 st.phase = 31;
             }
         }
-        31 if vt.elapsed_secs() - st.g0 >= PACE_RUN_S => {
+        31 if fixed.elapsed_secs() - st.g0 >= PACE_RUN_S => {
             vt.pause();
             st.shot_of = 0;
             st.phase = 32;

@@ -17,6 +17,18 @@ use crate::config::GameConfig;
 #[derive(Resource, Debug, Clone, Copy, PartialEq, Eq)]
 pub struct GameSeed(pub u64);
 
+/// The seed a run asks for before the clock is read: the pinned world of a run whose checks were set on one (`[ai_run]`,
+/// `[fx_run]`, `[squad_run]` seed), else `[sim] seed` (0: a fresh one, see [`GameSeed::resolve`]).
+pub fn wanted_seed(mode: &RunMode, cfg: &GameConfig) -> u64 {
+    let pinned = match mode {
+        RunMode::Ai { .. } => cfg.ai_run.seed,
+        RunMode::Fx { .. } => cfg.fx_run.seed,
+        RunMode::Squad { .. } => cfg.squad_run.seed,
+        _ => 0,
+    };
+    if pinned != 0 { pinned } else { cfg.sim.seed }
+}
+
 impl GameSeed {
     /// The seed from the values file, or `fresh` when the file says 0 (a new seed each run, as `seed` in the JS
     /// prototype's config.js). Never 0.

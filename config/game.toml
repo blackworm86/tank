@@ -1391,6 +1391,7 @@ focus_zone = "casa di mattoni"
 off_wall_m = 2.0             # the order: 2 m off the middle of the house's north wall
 cam_dist_m = 30.0
 cam_yaw_deg = 180.0          # the camera north of the house, looking south at the wall the men crouch behind
+seed = 1163254693            # the world the run's checks were set on (0: a fresh one each run, and the run fails by chance)
 
 # ---- P5: the raider's rifle (js/content/base/raiders.js r_rifle "Predone") ------------------------------------------
 
