@@ -14,3 +14,7 @@ canna = [-1.0, 0.0, 0.0]
 sotto = [0.0, 0.0, -1.0]
 triangoli = [130]
 colori = ["gunmetal", "stock"]
+
+# where the hands hold it and where it meets the shoulder, in this model's own frame (metres, as `mano` is;
+# soldato.py lays the right hand on `destra`, the left on `sinistra`, the shoulder on `calcio`). 2026-12-19
+presa = { destra = [0.32, 0, -0.025], sinistra = [-0.06, 0, 0.025], calcio = [0.6, 0, -0.045] }

@@ -195,3 +195,6 @@ tools/gis-import/cache/
 
 # Raw Meshy downloads (5-30 MB each): the archive is the Studio, design/pipeline-modelli.md section 11
 references/meshy/
+
+# Mixamo clips as downloaded: Adobe lets them ship inside the game, not be handed on as they are
+references/anim/mixamo/
