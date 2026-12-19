@@ -16,6 +16,8 @@
 //! - `colpi`: the pixel filter on (F12), the coax on the ground and on a raider, the cannon's three rounds on the
 //!   ground, then their smoke left to thin away: the rounds, their strikes and the smoke in blocks (filmed with
 //!   `RUSTLINE_PLUME_VIDEO`);
+//! - `ritratti`: our squads filled to four of four men, the enemies let act and the tank fighting, a photo every
+//!   1.5 s: the soldiers' portraits in a real fight (their faces, wounds and beards; production/qa/evidence/ritratti);
 //! - `demolizione`: the 105's FRAG on each building till nothing stands over its ground floor, the tank moving
 //!   round it: the houses of the sandbox's procedural map nearest its start, one of each typology (masonry or frame,
 //!   by storeys), the tallest first.
@@ -104,6 +106,10 @@ enum Step {
     Look(usize, f32),
     /// The game going again after a [`Step::Look`].
     Resume,
+    /// Our squads filled to [`super::sandbox::MAX_SQUADS`] of [`super::sandbox::MAX_MEN`] men, behind the tank.
+    Squads,
+    /// The field photographed every `secs` while watched (10 s unless set).
+    ShotEvery(f32),
     /// The flamethrower mounted and held on the point for `secs`, then the gun mounted before put back; a photo by
     /// this name 60% of the way through, the stream lit.
     Flame(f32, At, Option<&'static str>),
@@ -164,6 +170,8 @@ pub(super) struct Qa {
     watch: bool,
     log_t: f32,
     shot_t: f32,
+    /// The photos' interval while watched; 0: 10 s.
+    shot_every: f32,
     men_at: HashMap<(usize, usize), Vec2>,
     veh_at: HashMap<u32, Vec2>,
     enemy_tracers: u32,
@@ -188,6 +196,7 @@ fn script(scenario: &str, levels: &[i32]) -> Vec<Step> {
     match scenario {
         "passivi" => passive(),
         "attivi" => active(),
+        "ritratti" => portraits(),
         "fuoco" => fire(),
         "lanciafiamme" => flamer(),
         "colpi" => rounds(),
@@ -800,6 +809,25 @@ fn active() -> Vec<Step> {
     ]
 }
 
+/// The portraits in a fight (see the module's doc): four squads of four, the enemies acting, a photo every 1.5 s.
+fn portraits() -> Vec<Step> {
+    use Step::*;
+    vec![
+        Wait(7.0),
+        Squads,
+        Wait(2.0),
+        View(70.0),
+        ShotEvery(1.5),
+        Note("ritratti: quattro squadre di quattro, nemici attivi".into()),
+        Key(KeyCode::F5),
+        Watch(40.0),
+        Note("il carro combatte".into()),
+        Fight(50.0),
+        Watch(10.0),
+        Wait(1.0),
+    ]
+}
+
 /// Every kind of wall brought down (see the module's doc): the pack's index, the shots at most.
 fn demolition(levels: &[i32]) -> Vec<Step> {
     use Step::*;
@@ -1184,7 +1212,7 @@ pub(super) fn run(
             qa.log_t = 0.0;
             log_field(&mut qa, &inf, &fleet, &tank, &battle, &cfg);
         }
-        if qa.shot_t >= 10.0 {
+        if qa.shot_t >= if qa.shot_every > 0.0 { qa.shot_every } else { 10.0 } {
             use bevy::render::view::screenshot::{Screenshot, save_to_disk};
             qa.shot_t = 0.0;
             let name = format!("att-{:03.0}s.png", qa.clock);
@@ -1230,6 +1258,28 @@ pub(super) fn run(
     let mut advance = false;
     match step {
         Step::Wait(s) => advance = qa.t >= s,
+        Step::ShotEvery(s) => {
+            qa.shot_every = s;
+            advance = true;
+        }
+        Step::Squads => {
+            let (at, heading) = (tank.pos, tank.heading);
+            commands.queue(move |w: &mut World| {
+                if !w.contains_resource::<Infantry>() {
+                    return;
+                }
+                w.resource_scope(|w, mut inf: Mut<Infantry>| {
+                    let (cfg, map) = (w.resource::<GameConfig>(), w.resource::<VoxelMap>());
+                    use super::sandbox::{MAX_MEN, MAX_SQUADS, SquadEdit, edit_squads};
+                    while inf.ours().len() < MAX_SQUADS && edit_squads(&mut inf, cfg, map, SquadEdit::NewSquad, at, heading).is_ok() {}
+                    for s in inf.ours() {
+                        while inf.squads[s].soldiers.len() < MAX_MEN && edit_squads(&mut inf, cfg, map, SquadEdit::AddMan(s), at, heading).is_ok() {}
+                    }
+                    println!("rustline qa: squadre nostre {}", inf.ours().len());
+                });
+            });
+            advance = true;
+        }
         Step::Film(on) => {
             if let Some(f) = film.as_mut() {
                 f.0 = on;
