@@ -1,6 +1,6 @@
-# Our soldiers' weapon "carabina" (catalogo.toml armafanti_noi), from its sheet views (references/concepts/armafanti_noi/viste/) and Meshy's
-# model (references/meshy/armafanti_carabina/, gitignored). Built into each soldier who carries it by soldato.py (the
-# soldier's recipe names it with `arma`): laid on that soldier's weapon of today, at its length, held by hand.R.
+# Our soldiers' weapon "carabina" (catalogo.toml armafanti_noi), traced by hand in armifanti_calco.py over Meshy's model
+# (references/meshy/armafanti_carabina/, gitignored); the sheet views (references/concepts/armafanti_noi/viste/) only check it.
+# Built into each soldier who carries it by soldato.py (the soldier's recipe names it with `arma`), held by hand.R.
 id = "armafanti_carabina"
 v = 1
 meshy = "references/meshy/armafanti_carabina/armafanti_carabina-m01.glb"

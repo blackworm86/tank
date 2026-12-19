@@ -1,6 +1,6 @@
-# Our soldiers' weapon "recluta" (catalogo.toml armafanti_noi_b), from its sheet views (references/concepts/armafanti_noi_b/viste/) and Meshy's
-# model (references/meshy/armafanti_recluta/, gitignored). Built into each soldier who carries it by soldato.py (the
-# soldier's recipe names it with `arma`): laid on that soldier's weapon of today, at its length, held by hand.R.
+# Our soldiers' weapon "recluta" (catalogo.toml armafanti_noi_b), traced by hand in armifanti_calco.py over Meshy's model
+# (references/meshy/armafanti_recluta/, gitignored); the sheet views (references/concepts/armafanti_noi_b/viste/) only check it.
+# Built into each soldier who carries it by soldato.py (the soldier's recipe names it with `arma`), held by hand.R.
 id = "armafanti_recluta"
 v = 1
 meshy = "references/meshy/armafanti_recluta/armafanti_recluta-m01.glb"
