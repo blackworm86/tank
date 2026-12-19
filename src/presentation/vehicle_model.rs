@@ -22,8 +22,8 @@ use std::{
 
 use bevy::{
     asset::RenderAssetUsages,
-    gltf::{Gltf, GltfMaterial, GltfMesh, GltfNode},
     camera::primitives::Aabb,
+    gltf::{Gltf, GltfMaterial, GltfMesh, GltfNode},
     mesh::{PrimitiveTopology, VertexAttributeValues},
     prelude::*,
 };
@@ -31,8 +31,9 @@ use serde::Deserialize;
 
 use crate::{
     config::GameConfig,
-    systems::tank::Tank,
+    
     presentation::tank_view::{BarrelModel, BarrelRest, GunModel, StandIn, TankModel, TurretModel},
+    systems::tank::Tank,
 };
 
 /// Reads the tank's model and swaps it in for the stand-in boxes.
@@ -44,7 +45,10 @@ impl Plugin for VehicleModelPlugin {
             .add_systems(Update, (load_vehicle_models, build_vehicle_models, fit_tank_model).chain())
             .add_systems(Update, (dress_tank, mount_looks, mount_weapon).after(fit_tank_model))
             .add_systems(Update, rig_tank.after(fit_tank_model).after(super::tank_view::pose_tank_model))
-            .add_systems(Update, mark_mounts.after(fit_tank_model));
+            .add_systems(Update, mark_mounts.after(fit_tank_model))
+            .add_systems(
+                PostUpdate,
+                track_fx_nodes.after(bevy::transform::TransformSystems::Propagate),);
     }
 }
 
@@ -232,6 +236,9 @@ pub struct VehicleParts {
     pub running: Option<Running>,
     pub shoe_half: f32,
     pub sockets: Vec<Socket>,
+    /// The effect points (`FX.*` empties, production/piano-armi.md): by name, the contract node they ride on and their
+    /// place in it.
+    pub fx: Vec<(String, Option<String>, Transform)>,
 }
 
 /// The models asked for, by asset path, and the ones read; the material every vehicle part is drawn with.
@@ -247,7 +254,8 @@ pub struct VehicleModels {
 pub fn load_vehicle_models(cfg: Res<GameConfig>, server: Res<AssetServer>, mut models: ResMut<VehicleModels>) {
     let m = &cfg.tank_model;
     let looks = m.looks.iter().filter_map(|l| m.modules.get(l)).map(|md| module_path(&md.model, &m.model));
-    for path in std::iter::once(m.model.clone()).chain(looks).chain(m.weapon_models.values().cloned()) {
+    for path in std::iter::once(m.model.clone()).chain(looks).chain(m.weapon_models.values().cloned())
+        .chain(m.projectile_models.values().cloned()) {
         if !path.is_empty() && !models.asked.contains_key(&path) {
             models.asked.insert(path.clone(), server.load(path.clone()));
         }
@@ -339,9 +347,24 @@ fn read_parts(gltf: &Gltf, nodes: &Assets<GltfNode>, gmeshes: &Assets<GltfMesh>,
         None
     };
     let mut pieces: HashMap<usize, Vec<(Vec<Vec3>, Mat4, LinearRgba)>> = HashMap::new();
+    // a projectile's pieces (BODY_*, under no contract node): one body in the model's frame
+    let mut body: Vec<(Vec<Vec3>, Mat4, LinearRgba)> = Vec::new();
     for n in &all {
         let Some(mesh) = n.mesh.as_ref().and_then(|h| gmeshes.get(h)) else { continue };
-        let Some(owner) = above(n.index, true) else { continue };
+        let Some(owner) = above(n.index, true) else {
+            if n.name.starts_with("BODY") {
+                for p in &mesh.primitives {
+                    let Some(m) = meshes.get(&p.mesh) else { continue;
+                    };
+                    let c = p
+                        .material
+                        .as_ref()
+                        .and_then(|h| gmats.get(h))
+                        .map_or(LinearRgba::WHITE, |g| g.base_color.to_linear());
+                    body.push((corners(m), world[&n.index], c));
+                }
+            }
+            continue; };
         let rel = world[&owner].inverse() * world[&n.index];
         for p in &mesh.primitives {
             let Some(m) = meshes.get(&p.mesh) else { continue };
@@ -350,6 +373,16 @@ fn read_parts(gltf: &Gltf, nodes: &Assets<GltfNode>, gmeshes: &Assets<GltfMesh>,
         }
     }
     let mut out = VehicleParts::default();
+    if !body.is_empty() {
+        out.parts.insert(
+            "BODY".to_string(),
+            Part {
+                mesh: Some(meshes.add(merge(&body))),
+                at: Transform::IDENTITY,
+                parent: None,
+            },
+        );
+    }
     for n in &all {
         let Some(kind) = socket_kind(&n.name) else { continue };
         let up = above(n.index, false);
@@ -358,6 +391,18 @@ fn read_parts(gltf: &Gltf, nodes: &Assets<GltfNode>, gmeshes: &Assets<GltfMesh>,
         out.sockets.push(Socket { name: n.name.clone(), kind, owner: up.and_then(|u| by_index.get(&u)).map(|u| u.name.clone()), at, size });
     }
     out.sockets.sort_by(|a, b| a.name.cmp(&b.name));
+    for n in all.iter().filter(|n| n.name.starts_with("FX.")) {
+        let up = above(n.index, false);
+        let at = Transform::from_matrix(
+            up.map_or(Mat4::IDENTITY, |u| world[&u].inverse()) * world[&n.index],
+        );
+        out.fx.push((
+            n.name.clone(),
+            up.and_then(|u| by_index.get(&u)).map(|u| u.name.clone()),
+            at,
+        ));
+    }
+    out.fx.sort_by(|a, b| a.0.cmp(&b.0));
     for n in all.iter().filter(|n| is_contract(&n.name)) {
         let up = above(n.index, false);
         let at = Transform::from_matrix(up.map_or(Mat4::IDENTITY, |u| world[&u].inverse()) * world[&n.index]);
@@ -797,7 +842,56 @@ pub fn mount_weapon(
             commands.entity(rig.barrel).add_child(e);
             drawn.push(e);
         }
+        // the effect points: on the gun's frame (or the plate's), where the weapons' effects start (heavy.rs FxPoints)
+        for (name, owner, at) in &w.fx {
+            let (frame, at) = if owner.as_deref() == Some("MANT") {
+                (rig.turret, sock.at * *at)
+            } else {
+                (rig.barrel, *at)
+            };
+            let e = commands
+                .spawn((at, Visibility::default(), FxNode(name.clone())))
+                .id();
+            commands.entity(frame).add_child(e);
+            drawn.push(e);
+        }
         rig.weapon = Some((id.clone(), drawn));
+    }
+}
+
+/// An effect point of the mounted weapon's model ([`mount_weapon`]): its `FX.*` name.
+#[derive(Component, Clone, Debug)]
+pub struct FxNode(pub String);
+
+/// Each frame, once the places are worked out: the mounted weapon's effect points in the world, each with the way
+/// it looks (its +z, the barrel's way), for the weapons' effects (heavy.rs FxPoints). None while the weapon has no
+/// model with points: the effects keep their fixed points.
+pub fn track_fx_nodes(
+    rigs: Query<&TankRig>,
+    nodes: Query<(&FxNode, &GlobalTransform)>,
+    heavy: Option<ResMut<crate::systems::heavy::Heavy>>,
+) {
+    let Some(mut heavy) = heavy else { return };
+    let weapon = rigs
+        .iter()
+        .find_map(|r| r.weapon.as_ref().map(|(k, _)| k.clone()))
+        .unwrap_or_default();
+    let at: Vec<(String, Vec3, Vec3)> = nodes
+        .iter()
+        .map(|(n, g)| (n.0.clone(), g.translation(), g.rotation() * Vec3::Z))
+        .collect();
+    if heavy.fx_points.weapon != weapon && !at.is_empty() {
+        let names: Vec<String> = at
+            .iter()
+            .map(|p| format!("{} verso ({:.2}, {:.2}, {:.2})", p.0, p.2.x, p.2.y, p.2.z))
+            .collect();
+        println!(
+            "rustline armi: punti degli effetti di {weapon}: {}",
+            names.join(", ")
+        );
+    }
+    if heavy.fx_points.weapon != weapon || heavy.fx_points.at != at {
+        heavy.fx_points = crate::systems::heavy::FxPoints { weapon, at };
     }
 }
 
@@ -1282,7 +1376,8 @@ mod tests {
         parts.insert("TURRET".to_string(), part(Transform::from_translation(ring), Some("HULL")));
         parts.insert("GUN".to_string(), part(Transform::from_xyz(0.0, 0.3, 1.2), Some("TURRET")));
         let mut models = VehicleModels::default();
-        models.built.insert("t.glb".into(), VehicleParts { parts, running: None, shoe_half: 0.0, sockets: vec![] });
+        models.built.insert("t.glb".into(), VehicleParts { parts, running: None, shoe_half: 0.0, sockets: vec![],
+                fx: vec![], });
         models.material = Some(Handle::default());
         world.insert_resource(cfg);
         world.insert_resource(models);

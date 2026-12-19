@@ -69,6 +69,10 @@ pub struct TankModelCfg {
     /// id: their model (MANT, GUN, FX.muzzle). A hull with the mount (`SOCK.gun.1`) shows the one mounted there.
     #[serde(default)]
     pub weapon_models: std::collections::HashMap<String, String>,
+    /// The polygonal rounds by weapon id (the Studio's phase 9 sheets): their model, its pieces `BODY_*` merged into
+    /// one body, the nose along +z, drawn at scale 1. A weapon without one keeps its glowing capsule.
+    #[serde(default)]
+    pub projectile_models: std::collections::HashMap<String, String>,
     /// A weapon model's pilot flame (its `PILOT` part, the flamethrower's): always lit, flickering. Absent: not drawn.
     #[serde(default)]
     pub pilot_flame: Option<PilotFlameCfg>,
@@ -493,13 +497,26 @@ pub fn show_shells(
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
     added: Query<(Entity, Option<&crate::systems::gunnery::Tracer>), (Added<Shell>, Without<ShellModel>)>,
-    mut shells: Query<(&Shell, Option<&crate::systems::gunnery::Tracer>, &mut Transform), With<ShellModel>>,
+    mut shells: Query<(&Shell, Option<&crate::systems::gunnery::Tracer>, &mut Transform,
+            Has<RoundBody>,),
+        ( With<ShellModel>, Without<ShellStreak>),
+    >,
+    mut streaks: Query<(&ChildOf, &mut Transform), (With<ShellStreak>, Without<ShellModel>)>,
+    flying: Query<(&Shell, Option<&crate::systems::gunnery::Tracer>)>,
+    (lo, models): (
+        Option<Res<crate::systems::loadout::Loadout>>,
+        Res<super::vehicle_model::VehicleModels>,
+    ),
     mut look: Local<Option<Handle<Mesh>>>,
     mut mats: Local<std::collections::HashMap<u32, Handle<StandardMaterial>>>,
+    mut body_mat: Local<Option< Handle<StandardMaterial>>>,
 ) {
     let m = &cfg.tank_model;
     let r = m.shell_radius_m;
     let mesh = look.get_or_insert_with(|| meshes.add(Capsule3d::new(r, 1.0))).clone();
+    let body = lo
+        .as_deref()
+        .and_then(|l| round_body(m, &models, &l.weapon));
     for (e, tr) in &added {
         // each weapon's tracer its own colour (production/piano-armi.md, «Modelli ed effetti»); 0: the shell's
         let col = tr.map_or(0, |t| t.col);
@@ -517,9 +534,53 @@ pub fn show_shells(
                 })
             })
             .clone();
-        commands.entity(e).insert((ShellModel, Mesh3d(mesh.clone()), MeshMaterial3d(mat), Transform::default(), Visibility::default(), bevy::light::NotShadowCaster));
+        // the weapon's polygonal round at the head (only the tank's own shells, the tracer-less ones and the
+        // tracers of the weapon mounted), its glowing streak behind it
+        if let Some(b) = body.clone() {
+            let bm = body_mat
+                .get_or_insert_with(|| materials.add(round_material()))
+                .clone();
+            commands
+                .entity(e)
+                .insert((
+                    ShellModel,
+                    RoundBody,
+                    Mesh3d(b),
+                    MeshMaterial3d(bm),
+                    Transform::default(),
+                    Visibility::default(),
+                    bevy::light::NotShadowCaster,
+                ))
+                .with_child((
+                    ShellStreak,
+                    Mesh3d(mesh.clone()),
+                    MeshMaterial3d(mat),
+                    Transform::default(),
+                    bevy::light::NotShadowCaster,
+                ));
+            continue;
+        }
+        commands.entity(e).insert((ShellModel, Mesh3d(mesh.clone()), MeshMaterial3d(mat), Transform::default(), Visibility::default(), bevy::light::NotShadowCaster,
+        ));
     }
-    for (s, tr, mut t) in &mut shells {
+    for (c, mut t) in &mut streaks {
+        let Ok((s, tr)) = flying.get(c.parent()) else {
+            continue;
+        };
+        let k = tr.map_or(1.0, |t| t.r_k) * STREAK_THIN;
+        let len = (s.vel.length() * SHELL_STREAK_S).clamp(SHELL_LEN_M.0, SHELL_LEN_M.1);
+        // in the body's frame (its nose along +z): the capsule (along its y) laid back along -z behind the nose
+        *t = Transform::from_xyz(0.0, 0.0, -len * 0.5)
+            .with_rotation(Quat::from_rotation_arc(Vec3::Y, Vec3::NEG_Z))
+            .with_scale(Vec3::new(k, len / (1.0 + 2.0 * r * k), k));
+    }
+    for (s, tr, mut t, has_body) in &mut shells {
+        if has_body {
+            let dir = s.vel.normalize_or(Vec3::Z);
+            *t = Transform::from_translation(s.pos)
+                .with_rotation(Quat::from_rotation_arc(Vec3::Z, dir));
+            continue;
+        }
         let k = tr.map_or(1.0, |t| t.r_k);
         let speed = s.vel.length();
         let dir = if speed > 1e-3 { s.vel / speed } else { Vec3::Y };
@@ -529,6 +590,50 @@ pub fn show_shells(
         t.scale = Vec3::new(k, len / (1.0 + 2.0 * r * k), k);
     }
 }
+
+/// A shell's glowing streak behind its polygonal body ([`show_shells`]).
+#[derive(Component)]
+pub struct ShellStreak;
+
+/// A round drawn as its weapon's polygonal model ([`round_body`]).
+#[derive(Component)]
+pub struct RoundBody;
+
+/// The streak behind a polygonal round is this much thinner than a bare shell's, so the body reads.
+const STREAK_THIN: f32 = 0.55;
+
+/// The body of weapon `weapon`'s round: its projectile model's merged `BODY_*` pieces, once read; `None` for a weapon
+/// without one or a model still loading.
+pub fn round_body(
+    m: &TankModelCfg,
+    models: &super::vehicle_model::VehicleModels,
+    weapon: &str,
+) -> Option<Handle<Mesh>> {
+    m.projectile_models
+        .get(weapon)
+        .and_then(|p| models.built.get(p))
+        .and_then(|v| v.parts.get("BODY"))
+        .and_then(|b| b.mesh.clone())
+}
+
+/// The polygonal rounds' material: the colour in the vertices as the vehicles', unlit a little so they read in flight,
+/// and in the pixel filter's blocks as the shells.
+fn round_material() -> StandardMaterial {
+    StandardMaterial {
+        base_color: Color::WHITE,
+        perceptual_roughness: 1.0,
+        metallic: 0.0,
+        reflectance: 0.0,
+        double_sided: true,
+        cull_mode: None,
+        emissive: LinearRgba::rgb(ROUND_GLOW, ROUND_GLOW, ROUND_GLOW),
+        specular_transmission: super::pixel_units::PIXEL_TRANSMISSION,
+        ..default()
+    }
+}
+
+/// How much a polygonal round lights itself (its emissive, linear), so it reads in shade and at dusk.
+const ROUND_GLOW: f32 = 0.15;
 
 
 /// A heavy weapon's round given its body (production/piano-armi.md, effects).
@@ -556,12 +661,38 @@ pub fn show_heavy_rounds(
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
     added: Query<(Entity, &crate::systems::heavy::HeavyRound), Without<HeavyRoundModel>>,
-    mut rounds: Query<(&crate::systems::heavy::HeavyRound, &mut Transform), With<HeavyRoundModel>>,
+    mut rounds: Query<(&crate::systems::heavy::HeavyRound, &mut Transform,
+            Has<RoundBody>,), With<HeavyRoundModel>>,
+    (cfg, lo, models): (
+        Res<GameConfig>,
+        Option<Res<crate::systems::loadout::Loadout>>,
+        Res<super::vehicle_model::VehicleModels>,
+    ),
     mut look: Local<Option<Handle<Mesh>>>,
     mut mats: Local<std::collections::HashMap<u32, Handle<StandardMaterial>>>,
+    mut body_mat: Local<Option< Handle<StandardMaterial>>>,
 ) {
     let mesh = look.get_or_insert_with(|| meshes.add(Capsule3d::new(0.5, 1.0))).clone();
+    let body = lo
+        .as_deref()
+        .and_then(|l| round_body(&cfg.tank_model, &models, &l.weapon));
     for (e, r) in &added {
+        // the weapon's polygonal round, when its model is read
+        if let Some(b) = body.clone() {
+            let bm = body_mat
+                .get_or_insert_with(|| materials.add(round_material()))
+                .clone();
+            commands.entity(e).insert((
+                HeavyRoundModel,
+                RoundBody,
+                Mesh3d(b),
+                MeshMaterial3d(bm),
+                Transform::from_translation(r.pos),
+                Visibility::default(),
+                bevy::light::NotShadowCaster,
+            ));
+            continue;
+        }
         let (col, _, _) = round_look(r);
         let mat = mats
             .entry(col)
@@ -572,7 +703,14 @@ pub fn show_heavy_rounds(
             .clone();
         commands.entity(e).insert((HeavyRoundModel, Mesh3d(mesh.clone()), MeshMaterial3d(mat), Transform::from_translation(r.pos), Visibility::default(), bevy::light::NotShadowCaster));
     }
-    for (r, mut t) in &mut rounds {
+    for (r, mut t, has_body) in &mut rounds {
+        if has_body {
+            *t = Transform::from_translation(r.pos).with_rotation(Quat::from_rotation_arc(
+                Vec3::Z,
+                r.vel.normalize_or(Vec3::Z),
+            ));
+            continue;
+        }
         let (_, rad, len) = round_look(r);
         let dir = r.vel.normalize_or(Vec3::Y);
         t.translation = r.pos - dir * len * 0.5;
