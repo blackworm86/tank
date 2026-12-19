@@ -168,11 +168,21 @@ pub fn catch_rounds(
     mut fx: ResMut<Fx>,
     map: Option<Res<crate::world::VoxelMap>>,
     lo: Option<Res<crate::systems::loadout::Loadout>>,
+    heavy: Option<Res<crate::systems::heavy::Heavy>>,
 ) {
     let tank = tanks.iter().next();
     if let Some((t, gun)) = tank {
         if streaks.shots.is_some_and(|n| gun.shots > n) {
-            let (at, size) = (muzzle(&cfg.gun, t), muzzle_size(cfg.gun.calibre_mm));
+            // out of the model's muzzle (FX.muzzle, a twin's two in turn), else the fixed one
+            let fixed = muzzle(&cfg.gun, t);
+            let at = match (&heavy, &lo) {
+                (Some(h), Some(l)) => {
+                    h.fx_points
+                        .nth(&l.weapon, "FX.muzzle", gun.shots as usize, fixed)
+                }
+                _ => fixed,
+            };
+            let size = muzzle_size(cfg.gun.calibre_mm);
             fx.muzzle(&cfg.fx, at, size);
             fx.muzzle_ring(&cfg.fx, at, Vec2::new(t.turret_yaw.sin(), t.turret_yaw.cos()), size);
         }

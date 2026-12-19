@@ -117,8 +117,8 @@ const MAN_HIT_R: f32 = 0.35;
 const RAIL_COL: [f32; 3] = [0.55, 0.85, 1.0];
 /// See [`RAIL_COL`]: the glow, the halo and the core, the rod's width factor, its life.
 const RAIL_ROD: Rod = Rod { w: 1.0, gc: 0x2a8cff, hc: 0x4fb8ff, cc: 0xf4fbff, rw: 1.35 };
-/// The railgun's charge on its rails (sheet m46): arcs jumping between the two rails, from the turret's middle out to
-/// the muzzle, this far either side of the barrel's line, metres; up to this many a step at a full charge, living
+/// The railgun's charge on its rails (sheet m46): arcs jumping between the two rails (the model's two muzzles; without
+/// them this far either side of the barrel's line, metres), from the turret out to the muzzle; up to this many a step at a full charge, living
 /// this long, seconds; a blue glow at the muzzle this big at a full charge.
 const RAIL_CHARGE_GAP_M: f32 = 0.16;
 /// See [`RAIL_CHARGE_GAP_M`].
@@ -127,6 +127,8 @@ const RAIL_CHARGE_ARCS: f32 = 5.0;
 const RAIL_CHARGE_LIFE: f32 = 0.12;
 /// See [`RAIL_CHARGE_GAP_M`].
 const RAIL_CHARGE_GLOW: f32 = 0.9;
+/// See [`RAIL_CHARGE_GAP_M`]: how far an arc bows out of the rails' plane, metres.
+const RAIL_CHARGE_BOW_M: f32 = 0.5;
 /// The small arcs' rod (the charge's on the rails, the stun's on a vehicle): thin, with a blue glow, to be seen at the
 /// game's distance where a line of one pixel is lost.
 const SPARK_ROD: Rod = Rod { w: 0.7, gc: 0x2a8cff, hc: 0x4fb8ff, cc: 0xeef8ff, rw: 0.4 };
@@ -201,8 +203,8 @@ const LASER_COL: [f32; 3] = [1.0, 0.12, 0.04];
 const LASER_DIM_COL: [f32; 3] = [0.6, 0.12, 0.06];
 /// See [`LASER_LIFE`].
 const LASER_ROD: Rod = Rod { w: 1.0, gc: 0xff1a08, hc: 0xff3018, cc: 0xfff4ec, rw: 1.0 };
-/// The laser's radiator (sheet m45, node `FX.heat`; until the model brings the node, this far behind the turret's
-/// middle and this high over the muzzle, metres): it glows from this heat up, 0-1, and smokes when locked.
+/// The laser's radiator (sheet m45, node `FX.heat`; without it, this far behind the turret's middle and this high
+/// over the muzzle, metres): it glows from this heat up, 0-1, and smokes when locked.
 const LASER_HEAT_BACK_M: f32 = 1.1;
 /// See [`LASER_HEAT_BACK_M`].
 const LASER_HEAT_UP_M: f32 = 0.25;
@@ -268,8 +270,8 @@ const WIRE_STAY_S: f32 = 6.0;
 const MOTOR_GLOW: (f32, f32, u32) = (0.05, 0.45, 0xff_c060);
 /// See [`MOTOR_GLOW`].
 const MOTOR_BACK_M: f32 = 0.8;
-/// The launch's white back puff (node `FX.exhaust`; until the model brings it, this far behind the muzzle along the
-/// barrel, metres): this many puffs, their life, size, rise and colour.
+/// The launch's white back puff (from node `FX.exhaust`, or without it from half this far behind the muzzle, and
+/// spread back over this far, metres): this many puffs, their life, size, rise and colour.
 const EXHAUST_BACK_M: f32 = 2.2;
 /// See [`EXHAUST_BACK_M`].
 const EXHAUST_PUFFS: usize = 4;
@@ -617,6 +619,55 @@ pub struct Rod {
     pub cc: u32,
     /// Its width factor.
     pub rw: f32,
+}
+
+/// The mounted weapon's effect points: its model's `FX.*` nodes (production/piano-armi.md) in the world, metres,
+/// each with the way it looks (the barrel's way), written each frame by the presentation. Empty, or of another
+/// weapon, while the mounted one has no model with points: the effects then keep their fixed points.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct FxPoints {
+    /// The weapon whose model they are.
+    pub weapon: String,
+    /// The points by name: where, and the way they look.
+    pub at: Vec<(String, Vec3, Vec3)>,
+}
+
+impl FxPoints {
+    /// The point named `name` (`FX.exhaust`, `FX.wire`, `FX.heat`), whatever weapon is mounted.
+    pub fn get(&self, name: &str) -> Option<(Vec3, Vec3)> {
+        self.at.iter().find(|p| p.0 == name).map(|p| (p.1, p.2))
+    }
+
+    /// The numbered points `base`, `base.2`, `base.3` … of `weapon` in order (`FX.muzzle`, `FX.launch.1` …), none if
+    /// another weapon's.
+    pub fn numbered(&self, weapon: &str, base: &str) -> Vec<(Vec3, Vec3)> {
+        if self.weapon != weapon {
+            return Vec::new();
+        }
+        let mut v: Vec<(u32, Vec3, Vec3)> = self
+            .at
+            .iter()
+            .filter_map(|(n, p, d)| {
+                let rest = n.strip_prefix(base)?;
+                let k = if rest.is_empty() { 1 } else { rest.strip_prefix('.')?.parse().ok()? };
+                Some((k, *p, *d))
+            })
+            .collect();
+        v.sort_by_key(|x| x.0);
+        v.into_iter().map(|x| (x.1, x.2)).collect()
+    }
+
+    /// Point `i` of the numbered points `base` of `weapon`, taking turns; else `fixed`.
+    pub fn nth(&self, weapon: &str, base: &str, i: usize, fixed: Vec3) -> Vec3 {
+        let v = self.numbered(weapon, base);
+        if v.is_empty() { fixed } else { v[i % v.len()].0 }
+    }
+
+    /// The middle of the numbered points `base` of `weapon` (a two-railed or two-barrelled gun's line); else `fixed`.
+    pub fn mid(&self, weapon: &str, base: &str, fixed: Vec3) -> Vec3 {
+        let v = self.numbered(weapon, base);
+        if v.is_empty() { fixed } else { v.iter().map(|x| x.0).sum::<Vec3>() / v.len() as f32 }
+    }
 }
 
 /// A beam drawn whole from end to end for its life, fading (js `beamFx`, a tracer with `beam` set).
@@ -969,6 +1020,8 @@ pub struct Heavy {
     pub wire_cut: f32,
     /// The vehicles the arc stunned, by id, and until when (by `t`): arcs run over them till then.
     pub stunned: Vec<(u32, f32)>,
+    /// The mounted weapon's effect points, from its model (presentation/vehicle_model.rs track_fx_nodes).
+    pub fx_points: FxPoints,
     /// See `missiles`: each missile weapon's own count this stage, by its id.
     pub missile_racks: Vec<(String, u32)>,
     /// See `missiles`.
@@ -1417,8 +1470,10 @@ pub fn fire_heavy(
         if !h.queue.is_empty() {
             h.q_t -= dt;
             let off = cfg.gun.muzzle_ahead_m + barrel;
-            let m = Vec3::new(tank.pos.x + tank.turret_yaw.sin() * off, tank.vy + cfg.gun.muzzle_y_m, tank.pos.y + tank.turret_yaw.cos() * off);
+            let m0 = Vec3::new(tank.pos.x + tank.turret_yaw.sin() * off, tank.vy + cfg.gun.muzzle_y_m, tank.pos.y + tank.turret_yaw.cos() * off);
             while h.q_t <= 0.0 && !h.queue.is_empty() && h.pod.unwrap_or(0) > 0 {
+                // each rocket from its own tube (the model's FX.launch.N), the pod emptied in turn
+                let m = h.fx_points.nth(&lo.weapon, "FX.launch", h.pod.unwrap_or(0) as usize, m0);
                 let mk = h.queue.remove(0);
                 // the sheet: the rockets never follow a moving target (the old level-3 guidance is gone)
                 let (ang, rr) = (h.roll() * std::f32::consts::TAU, h.roll().sqrt() * hc.salvo_scatter);
@@ -1456,7 +1511,8 @@ pub fn fire_heavy(
                     fx.puffs.push(smoke);
                 }
                 let back = Vec3::new(tank.turret_yaw.sin(), 0.0, tank.turret_yaw.cos());
-                exhaust_look(&mut h, &cfg, &mut fx, m, back);
+                let from = h.fx_points.get("FX.exhaust").filter(|_| h.fx_points.weapon == lo.weapon).map_or(m - back * EXHAUST_BACK_M * 0.5, |e| e.0);
+                exhaust_look(&mut h, &cfg, &mut fx, from, back);
                 fx.muzzle(&cfg.fx, m, SALVO_MUZZLE);
                 hear(SfxKind::Rpg, tank.pos);
                 gun.recoil = 0.3;
@@ -1514,6 +1570,7 @@ pub fn fire_heavy(
         let dmg = cfg.gun.damage * cfg.shell.get(k).map_or(1.0, |d| d.damage_k);
         let off = cfg.gun.muzzle_ahead_m + barrel;
         let m = Vec3::new(tank.pos.x + tank.turret_yaw.sin() * off, tank.vy + cfg.gun.muzzle_y_m, tank.pos.y + tank.turret_yaw.cos() * off);
+        let m = h.fx_points.nth(&lo.weapon, "FX.muzzle", 0, m);
         let sc = hc.how_scatter_m(lvl);
         let (ang, rr) = (h.roll() * std::f32::consts::TAU, h.roll().sqrt() * sc);
         let (tx, tz) = (aim.p.x + ang.cos() * rr, aim.p.z + ang.sin() * rr);
@@ -1580,6 +1637,8 @@ pub fn fire_heavy(
         let Some(aim) = sight.aim else { return };
         let off = cfg.gun.muzzle_ahead_m + barrel;
         let m = Vec3::new(tank.pos.x + tank.turret_yaw.sin() * off, tank.vy + cfg.gun.muzzle_y_m, tank.pos.y + tank.turret_yaw.cos() * off);
+        // from its tube (the model's FX.launch.N), the tubes in turn
+        let m = h.fx_points.nth(&lo.weapon, "FX.launch", left as usize, m);
         let speed = cfg.gun.shell_speed;
         let d = (aim.p - m).xz().normalize_or(Vec2::new(tank.turret_yaw.sin(), tank.turret_yaw.cos()));
         let vel = Vec3::new(d.x, 0.15, d.y).normalize() * speed;
@@ -1598,7 +1657,8 @@ pub fn fire_heavy(
         gun.recoil = 0.3;
         fx.muzzle(&cfg.fx, m, SALVO_MUZZLE);
         let back = Vec3::new(tank.turret_yaw.sin(), 0.0, tank.turret_yaw.cos());
-        exhaust_look(&mut h, &cfg, &mut fx, m, back);
+        let from = h.fx_points.get("FX.exhaust").filter(|_| h.fx_points.weapon == lo.weapon).map_or(m - back * EXHAUST_BACK_M * 0.5, |e| e.0);
+        exhaust_look(&mut h, &cfg, &mut fx, from, back);
         hear(SfxKind::Rpg, tank.pos);
         if let Some(b) = battle.as_deref_mut() {
             b.hear(NoiseKind::Gun, tank.pos);
@@ -1641,6 +1701,8 @@ pub fn fire_heavy(
         };
         let off = cfg.gun.muzzle_ahead_m + barrel;
         let m = Vec3::new(tank.pos.x + tank.turret_yaw.sin() * off, tank.vy + cfg.gun.muzzle_y_m, tank.pos.y + tank.turret_yaw.cos() * off);
+        // the mine layer's tubes in turn (FX.launch.N), the mortar's and the gas cannon's muzzle (FX.muzzle)
+        let m = if mines { h.fx_points.nth(&lo.weapon, "FX.launch", gun.shots as usize, m) } else { h.fx_points.nth(&lo.weapon, "FX.muzzle", 0, m) };
         // the gun's own scatter, as a shell's
         let r = gun.spread * aim.dist;
         let (ang, rr) = (h.roll() * std::f32::consts::TAU, h.roll().sqrt() * r);
@@ -1742,6 +1804,7 @@ pub fn fire_heavy(
         }
         let off = cfg.gun.muzzle_ahead_m + barrel;
         let m = Vec3::new(tank.pos.x + yaw.sin() * off, tank.vy + cfg.gun.muzzle_y_m, tank.pos.y + yaw.cos() * off);
+        let m = h.fx_points.nth(&lo.weapon, "FX.muzzle", 0, m);
         flame_look(&mut h, &cfg, &mut fx, m, end, yaw);
         if let Some(b) = battle.as_deref_mut() {
             b.hear(NoiseKind::Gun, tank.pos);
@@ -1757,11 +1820,14 @@ pub fn fire_heavy(
             b.say("Equipaggio", "Laser surriscaldato: aspetta che si raffreddi.");
         }
         let heat_at = Vec3::new(tank.pos.x - tank.turret_yaw.sin() * LASER_HEAT_BACK_M, tank.vy + cfg.gun.muzzle_y_m + LASER_HEAT_UP_M, tank.pos.y - tank.turret_yaw.cos() * LASER_HEAT_BACK_M);
+        let heat_at = h.fx_points.get("FX.heat").filter(|_| h.fx_points.weapon == lo.weapon).map_or(heat_at, |p| p.0);
         radiator_look(&mut h, &cfg, &mut fx, heat_at);
         let Some(aim) = sight.aim.filter(|_| st.fire) else { return };
         let off = cfg.gun.muzzle_ahead_m + barrel;
         let m0 = Vec3::new(tank.pos.x + tank.turret_yaw.sin() * off, tank.vy + cfg.gun.muzzle_y_m, tank.pos.y + tank.turret_yaw.cos() * off);
         let d = (aim.p + Vec3::Y * AIM_UP_M - m0).normalize_or(Vec3::Z);
+        // the beam drawn out of the model's muzzle (FX.muzzle), traced from the fixed one
+        let look0 = h.fx_points.nth(&lo.weapon, "FX.muzzle", 0, m0);
         let side = Vec3::new(tank.turret_yaw.cos(), 0.0, -tank.turret_yaw.sin());
         let offs: &[f32] = if lvl >= 3 { &[-0.5, 0.5] } else { &[0.0] };
         let share = if offs.len() > 1 { LASER_TWIN_SHARE } else { 1.0 };
@@ -1822,7 +1888,7 @@ pub fn fire_heavy(
                 let (burn, _) = super::fire::burn_tables(&map);
                 fires.ignite(&map, &burn, &cfg.fire, b, LASER_IGNITE_R);
             }
-            laser_look(&mut h, &hc, &cfg, &mut fx, (m, b, d), tgt.is_some(), solid, dim, att);
+            laser_look(&mut h, &hc, &cfg, &mut fx, (look0 + (m - m0), b, d), tgt.is_some(), solid, dim, att);
         }
         if cut_any {
             map.world.commit(cfg.world.skip_boxes_per_commit);
@@ -1854,6 +1920,7 @@ pub fn fire_heavy(
         }
         let off = cfg.gun.muzzle_ahead_m + barrel;
         let m = Vec3::new(tank.pos.x + tank.turret_yaw.sin() * off, tank.vy + cfg.gun.muzzle_y_m, tank.pos.y + tank.turret_yaw.cos() * off);
+        let m = h.fx_points.nth(&lo.weapon, "FX.muzzle", gun.shots as usize, m);
         let mut from = m;
         fx.flash(&cfg.fx, m, BOLT_MUZZLE.0, BOLT_MUZZLE.1, RAIL_FLASH_COL);
         for &i in &chain {
@@ -1890,7 +1957,13 @@ pub fn fire_heavy(
             if held && h.charge > 0.0 {
                 let off = cfg.gun.muzzle_ahead_m + barrel;
                 let (fwd, y) = (Vec3::new(tank.turret_yaw.sin(), 0.0, tank.turret_yaw.cos()), tank.vy + cfg.gun.muzzle_y_m);
-                charge_look(&mut h, &cfg, &mut fx, Vec3::new(tank.pos.x, y, tank.pos.y), fwd, off);
+                // the two rails' muzzles (FX.muzzle, FX.muzzle.2): the arcs jump between them, back along the barrel
+                let rails = h.fx_points.numbered(&lo.weapon, "FX.muzzle");
+                let (c, side, fwd) = match rails.as_slice() {
+                    [a, b, ..] => ((a.0 + b.0) * 0.5 - a.1 * off, (b.0 - a.0) * 0.5, a.1),
+                    _ => (Vec3::new(tank.pos.x, y, tank.pos.y), Vec3::new(fwd.z, 0.0, -fwd.x) * RAIL_CHARGE_GAP_M, fwd),
+                };
+                charge_look(&mut h, &cfg, &mut fx, c, fwd, off, side);
             }
         }
         RailStep::Overheat => {
@@ -1953,7 +2026,8 @@ pub fn fire_heavy(
                 b.hear(NoiseKind::Gun, tank.pos);
             }
             let end = m + d * tr.end;
-            rail_look(&mut h, &cfg, &mut fx, m, end, &tr.bores);
+            let look = h.fx_points.mid(&lo.weapon, "FX.muzzle", m);
+            rail_look(&mut h, &cfg, &mut fx, look, end, &tr.bores);
             gun.reload = cfg.gun.reload_s;
             gun.recoil = 1.0;
             gun.spread += cfg.gun.spread_fire * cfg.gun.spread_k;
@@ -1997,7 +2071,7 @@ pub fn fly_heavy(
                 let (pos, vel, turn) = (r.pos, r.vel, r.turn);
                 r.vel = steer(vel, pos, goal.xz(), turn, dt);
                 if let Ok(t) = tanks.single() {
-                    let spool = Vec3::new(t.pos.x, t.vy + 2.0, t.pos.y);
+                    let spool = heavy.fx_points.get("FX.wire").map_or(Vec3::new(t.pos.x, t.vy + 2.0, t.pos.y), |w| w.0);
                     let now = heavy.t;
                     if heavy.wire_pts.is_empty() {
                         heavy.wire_pts.push((spool, map.height_at(spool.x, spool.z), now));
@@ -2344,15 +2418,16 @@ fn rail_look(h: &mut Heavy, cfg: &GameConfig, fx: &mut Fx, m: Vec3, b: Vec3, bor
 }
 
 /// The railgun charging this step (sheet m46): blue arcs jump between its two rails, more and longer as the charge
-/// grows, and the muzzle glows. `c` is the turret's middle at the muzzle's height, `fwd` the barrel's way, `off` the
-/// muzzle's distance (until the model's `FX.muzzle` node is read).
-fn charge_look(h: &mut Heavy, cfg: &GameConfig, fx: &mut Fx, c: Vec3, fwd: Vec3, off: f32) {
-    let side = Vec3::new(fwd.z, 0.0, -fwd.x) * RAIL_CHARGE_GAP_M;
+/// grows, and the muzzle glows. `c` is the rails' back at the turret, `fwd` the barrel's way, `off` the muzzle's
+/// distance, `side` half the way from one rail to the other.
+fn charge_look(h: &mut Heavy, cfg: &GameConfig, fx: &mut Fx, c: Vec3, fwd: Vec3, off: f32, side: Vec3) {
     let n = (RAIL_CHARGE_ARCS * h.charge + h.roll()).floor() as usize;
     for _ in 0..n {
         // an arc somewhere along the rails' outer two thirds, in two jagged pieces from one rail to the other
         let at = c + fwd * off * (0.35 + 0.65 * h.roll());
-        let mid = at + fwd * (h.roll() - 0.5) * 0.3 + Vec3::Y * (h.roll() - 0.3) * 0.15;
+        // the arc bows out of the rails' plane, so it reads however the rails stand (side by side or one over the other)
+        let bow = fwd.cross(side).normalize_or(Vec3::Y) * (h.roll() - 0.5) * RAIL_CHARGE_BOW_M;
+        let mid = at + fwd * (h.roll() - 0.5) * 0.3 + bow;
         let life = RAIL_CHARGE_LIFE * (0.6 + h.charge);
         h.beams.push(Beam { a: at - side, b: mid, col: ARC_COL, t: 0.0, life, rod: Some(SPARK_ROD) });
         let end = at + side + fwd * (h.roll() - 0.5) * 0.2;
@@ -2363,8 +2438,8 @@ fn charge_look(h: &mut Heavy, cfg: &GameConfig, fx: &mut Fx, c: Vec3, fwd: Vec3,
     }
 }
 
-/// A launch's white back puff (node `FX.exhaust`): puffs spread behind the launcher, `back` the barrel's way.
-fn exhaust_look(h: &mut Heavy, cfg: &GameConfig, fx: &mut Fx, m: Vec3, back: Vec3) {
+/// A launch's white back puff (node `FX.exhaust`): puffs spread back from `from`, `back` the barrel's way.
+fn exhaust_look(h: &mut Heavy, cfg: &GameConfig, fx: &mut Fx, from: Vec3, back: Vec3) {
     use super::fx::{Kind, Puff};
     let (life, s, rise, col) = EXHAUST;
     for i in 0..EXHAUST_PUFFS {
@@ -2372,7 +2447,7 @@ fn exhaust_look(h: &mut Heavy, cfg: &GameConfig, fx: &mut Fx, m: Vec3, back: Vec
             break;
         }
         let side = Vec3::new(back.z, 0.0, -back.x) * (h.roll() - 0.5) * 1.6;
-        let at = m - back * (EXHAUST_BACK_M * (0.5 + i as f32 * 0.4)) + side;
+        let at = from - back * (EXHAUST_BACK_M * i as f32 * 0.4) + side;
         fx.puffs.push(Puff { kind: Kind::Smoke, at, t: -(i as f32) * 0.04, life: life * (0.8 + h.roll() * 0.4), s: s * (0.8 + h.roll() * 0.5), rise, col, heat: 0.0, v: Vec2::ZERO });
     }
 }
@@ -2422,6 +2497,28 @@ impl Plugin for HeavyPlugin {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_effect_points_come_in_order_and_only_for_their_weapon() {
+        let p = FxPoints {
+            weapon: "mlrs".into(),
+            at: vec![
+                ("FX.launch.10".into(), Vec3::X * 10.0, Vec3::Z),
+                ("FX.launch.2".into(), Vec3::X * 2.0, Vec3::Z),
+                ("FX.launch.1".into(), Vec3::X, Vec3::Z),
+                ("FX.exhaust".into(), Vec3::Y, Vec3::Z),
+                ("FX.launcher".into(), Vec3::Y * 9.0, Vec3::Z),
+            ],
+        };
+        let l: Vec<f32> = p.numbered("mlrs", "FX.launch").iter().map(|x| x.0.x).collect();
+        assert_eq!(l, vec![1.0, 2.0, 10.0], "by number, not by name; FX.launcher is not one");
+        assert!(p.numbered("rl", "FX.launch").is_empty(), "another weapon's points are not taken");
+        assert_eq!(p.nth("mlrs", "FX.launch", 4, Vec3::ZERO), Vec3::X * 2.0, "the tubes in turn");
+        assert_eq!(p.nth("mlrs", "FX.muzzle", 0, Vec3::NEG_ONE), Vec3::NEG_ONE, "none: the fixed point");
+        assert_eq!(p.get("FX.exhaust").map(|e| e.0), Some(Vec3::Y));
+        let twin = FxPoints { weapon: "twin".into(), at: vec![("FX.muzzle".into(), Vec3::X, Vec3::Z), ("FX.muzzle.2".into(), -Vec3::X, Vec3::Z)] };
+        assert_eq!(twin.mid("twin", "FX.muzzle", Vec3::ONE), Vec3::ZERO);
+    }
 
     fn hc() -> HeavyCfg {
         let c = crate::content::data::load("data".as_ref()).unwrap().0;
