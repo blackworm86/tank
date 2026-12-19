@@ -19,11 +19,19 @@ import bpy
 from mathutils import Matrix, Vector
 
 FPS = 24                                   # the game's clips (tools/asset-pipeline/soldier.py FPS)
-PALM = 0.55                                # the palm's middle along the hand bone, from the wrist (share of its length)
+PALM_M = 0.075        # the palm's middle along the hand bone, from the wrist (m): the middle of the body's own mitt, which
+                      # reaches 0-0.15 m down a hand bone 0.29 m long (director 2026-12-19, «Correggi le mani»: at 55% of
+                      # the bone the fists floated 10 cm past the forearm)
+PALM_TO_GRIP_M = 0.028  # the right palm's middle from the grip's middle, toward the gun's right: half a grip and the palm
+WRIST_GAP_M = 0.003   # the hand's head on the forearm's tail
+WRIST_MAX_DEG = 60.0  # the hand's bend from the forearm's line (flexion, extension and deviation together)
+ELBOW_MAX_DEG = 155.0 # the elbow's bend
+SWIVEL_STEP_DEG = 10.0
 GRIP_TOL_M = 0.015
 AIM_TOL_DEG = 3.0
 AIM_FORWARD = np.array([0.0, -1.0, 0.0])   # the model's forward in Blender (-y)
 AIM_CLIPS = ('aim', 'crouch_aim', 'fire', 'prone')
+FREE_RIGHT = ('hit', 'death_1', 'death_2', 'death_3')   # hit or falling, the right hand keeps the gun as it goes, the wrist straight
 FREE_LEFT = ('reload', 'hit', 'death_1', 'death_2', 'death_3', 'throw', 'crawl')   # the left hand leaves the gun (crawling, it pulls)
 SHOULDER_OFFSET = Vector((0.0, -0.035, -0.035))     # the stock's heel from the shoulder joint: a little forward and down
 BLADE_STEP_DEG, BLADE_MAX_DEG = 5.0, 50.0
@@ -68,8 +76,7 @@ def frames(act):
 
 
 def palm_local(arm, side):
-    b = arm.data.bones['hand.' + side]
-    return Vector((0.0, b.length * PALM, 0.0))
+    return Vector((0.0, PALM_M, 0.0))
 
 
 def palm_world(arm, side):
@@ -216,19 +223,103 @@ def two_bone(arm, upper, lower, target, pole_hint=None):
     bpy.context.view_layer.update()
 
 
+def _rest3(arm, n):
+    return arm.data.bones[n].matrix_local.to_3x3()
+
+
+def flex_axis(arm, side):
+    """The upper arm's own direction (bone space) its forearm bends toward: forward at rest, the arms down."""
+    U = _rest3(arm, 'upperarm.' + side)
+    y = U.col[1].normalized(); f = Vector((0.0, -1.0, 0.0)); f = (f - y * f.dot(y)).normalized()
+    return U.inverted() @ f
+
+
+def implied_forearm(arm, side, rot):
+    """The forearm's direction a hand turned to `rot` sits on with a straight wrist (armature space)."""
+    rel = _rest3(arm, 'forearm.' + side).inverted() @ _rest3(arm, 'hand.' + side)
+    return (rot @ rel.inverted() @ Vector((0.0, 1.0, 0.0))).normalized()
+
+
+def elbow_for(arm, side, wrist, rot):
+    """The elbow for a wrist at `wrist` and a hand turned to `rot`: on the circle the two bones allow, the point that
+    keeps the wrist straightest (its bend from the hand's own forearm line), staying near where the clip had it and
+    never above the shoulder or behind the back."""
+    ua, fa = arm.pose.bones['upperarm.' + side], arm.pose.bones['forearm.' + side]
+    S = ua.head.copy(); l1, l2 = ua.length, fa.length
+    d = wrist - S; dist = max(1e-4, min(d.length, l1 + l2 - 1e-4)); dn = d.normalized()
+    ca = max(-1.0, min(1.0, (l1 * l1 + dist * dist - l2 * l2) / (2 * l1 * dist)))
+    C = S + dn * (l1 * ca); r = l1 * (1 - ca * ca) ** 0.5
+    p = fa.head - C; p = p - dn * p.dot(dn)
+    if p.length < 1e-6:
+        p = Vector((0, 0, -1)) - dn * (-dn.z)
+    u1 = p.normalized(); u2 = dn.cross(u1)
+    W = S + dn * dist
+    want = implied_forearm(arm, side, rot)
+    best = None
+    for k in range(int(360 / SWIVEL_STEP_DEG)):
+        a = np.radians(k * SWIVEL_STEP_DEG)
+        E = C + (u1 * np.cos(a) + u2 * np.sin(a)) * r
+        bend = np.degrees((W - E).angle(want, 0.0))
+        away = min(k, int(360 / SWIVEL_STEP_DEG) - k) * SWIVEL_STEP_DEG
+        pen = max(0.0, E.z - (S.z + 0.05)) * 800 + max(0.0, E.y - (S.y + 0.12)) * 800
+        score = bend + 0.1 * away + pen
+        if best is None or score < best[0]:
+            best = (score, E)
+    return best[1], W
+
+
+def set_arm(arm, side, E, W, rot):
+    """The arm on `side` laid on the elbow E and wrist W, the hand turned to `rot`: the upper arm rolled so its elbow
+    bends forward on its own hinge, the forearm rolled so the hand carries no twist of its own (the forearm turns,
+    the wrist only bends)."""
+    ua, fa, hd = (arm.pose.bones[n + side] for n in ('upperarm.', 'forearm.', 'hand.'))
+    for pb in (ua, fa, hd):                 # a bone's scale is never keyed: a drift left here would grow frame by frame
+        pb.scale = (1.0, 1.0, 1.0)
+    bpy.context.view_layer.update()
+    S = ua.head.copy()
+    R = rot_between(ua.tail - ua.head, E - S).to_4x4()
+    ua.matrix = Matrix.Translation(S) @ R @ Matrix.Translation(-S) @ ua.matrix.copy()
+    bpy.context.view_layer.update()
+    u = (E - S).normalized(); want = (W - E) - u * (W - E).dot(u)
+    if want.length > 1e-4:
+        got = ua.matrix.to_3x3() @ flex_axis(arm, side); got = got - u * got.dot(u)
+        ang = got.normalized().angle(want.normalized(), 0.0)
+        if got.cross(want).dot(u) < 0:
+            ang = -ang
+        Rr = Matrix.Rotation(ang, 4, u)
+        ua.matrix = Matrix.Translation(S) @ Rr @ Matrix.Translation(-S) @ ua.matrix.copy()
+        bpy.context.view_layer.update()
+    h = fa.head.copy()
+    R2 = rot_between(fa.tail - fa.head, W - h).to_4x4()
+    fa.matrix = Matrix.Translation(h) @ R2 @ Matrix.Translation(-h) @ fa.matrix.copy()
+    bpy.context.view_layer.update()
+    rel = _rest3(arm, 'forearm.' + side).inverted() @ _rest3(arm, 'hand.' + side)
+    F = fa.matrix.to_3x3()
+    Q = F.inverted() @ rot @ rel.inverted()                         # the hand's turn left over, in the forearm's frame
+    best = min(range(72), key=lambda k: (Matrix.Rotation(-np.radians(5 * k), 3, 'Y') @ Q).to_quaternion().angle)
+    ax = (W - h).normalized()
+    Rt = Matrix.Rotation(np.radians(5 * best), 4, ax)
+    fa.matrix = Matrix.Translation(h) @ Rt @ Matrix.Translation(-h) @ fa.matrix.copy()
+    bpy.context.view_layer.update()
+    M = rot.to_4x4(); M.translation = hd.head.copy()
+    hd.matrix = M
+    for pb in (ua, fa, hd):
+        pb.scale = (1.0, 1.0, 1.0); pb.location = (0.0, 0.0, 0.0)
+    bpy.context.view_layer.update()
+
+
 def place_hand(arm, side, rot, palm_at):
     """The arm on `side` reaching so the hand, turned to `rot` (armature space 3x3), has its palm at `palm_at`."""
     wrist = palm_at - rot @ palm_local(arm, side)
-    hd = arm.pose.bones['hand.' + side]
-    for _ in range(4):                       # the hand's head may sit off the forearm's tail: aim again by the miss
-        two_bone(arm, 'upperarm.' + side, 'forearm.' + side, wrist)
-        M = rot.to_4x4(); M.translation = hd.head.copy()
-        hd.matrix = M
-        bpy.context.view_layer.update()
-        miss = palm_at - palm_world(arm, side)
-        if miss.length < 1e-4:
-            break
-        wrist = wrist + miss
+    E, W = elbow_for(arm, side, wrist, rot)
+    set_arm(arm, side, E, W, rot)
+
+
+def free_hand(arm, side):
+    """A hand off the gun (reloading, falling, crawling): the arm where the clip has it, the wrist straight, a fist."""
+    fa, hd = arm.pose.bones['forearm.' + side], arm.pose.bones['hand.' + side]
+    rel = _rest3(arm, 'forearm.' + side).inverted() @ _rest3(arm, 'hand.' + side)
+    set_arm(arm, side, fa.head.copy(), fa.tail.copy(), fa.matrix.to_3x3() @ rel)
 
 
 KNUCKLE_DEG = 30.0       # the right hand's knuckles turned down round the grip from the barrel's line
@@ -297,6 +388,8 @@ def turn_chest(arm, axis, deg):
     bpy.context.view_layer.update()
     N = neck.to_4x4(); N.translation = nk.matrix.translation.copy()
     nk.matrix = N
+    for pb in (ch, nk):
+        pb.scale = (1.0, 1.0, 1.0)
     bpy.context.view_layer.update()
 
 
@@ -370,9 +463,14 @@ def hold(arm, gun, mocap=()):
                     while not left_reaches(arm, D, gun) and blade < BLADE_MAX_DEG:
                         turn_chest(arm, Wi @ Vector((0, 0, 1)), -BLADE_STEP_DEG)
                         blade += BLADE_STEP_DEG
-            place_hand(arm, 'R', (D @ hand_r0).to_3x3(), D @ gun['destra'])
+            if act.name in FREE_RIGHT:
+                free_hand(arm, 'R')
+            else:
+                place_hand(arm, 'R', (D @ hand_r0).to_3x3(), D @ gun['destra'])
             if act.name not in FREE_LEFT:
                 place_hand(arm, 'L', (D @ gun['QL']).to_3x3(), D @ gun['sinistra'])
+            else:
+                free_hand(arm, 'L')
             key(arm, ['chest', 'neck', 'upperarm.R', 'forearm.R', 'hand.R', 'upperarm.L', 'forearm.L', 'hand.L'], f)
     rest(arm)
 
@@ -423,9 +521,10 @@ def fists(arm, gun, weapon, faction):
     me = bpy.data.meshes.new('PUGNI'); o = bpy.data.objects.new('PUGNI', me); bpy.context.scene.collection.objects.link(o)
     bm = bmesh.new()
     # the right: a ring round the grip, its back of the hand a little thicker on the gun's right side
-    hw, _ = _near(weapon, gun['destra'], f0, l0, d0, 0.03)
+    g = gun.get('impugnatura', gun['destra'])
+    hw, _ = _near(weapon, g, f0, l0, d0, 0.03)
     _tube(bm, f0, l0, d0, (0.042, max(hw, 0.017) + 0.014), (0.03, max(hw, 0.017) + 0.002), -0.045, 0.045,
-          gun['destra'] - l0 * 0.004)
+          g - l0 * 0.004)
     nr = len(bm.verts)
     # the left, in the gun's rest frame first
     if gun.get('pugno'):
@@ -435,18 +534,31 @@ def fists(arm, gun, weapon, faction):
     else:
         hw, low = _near(weapon, gun['sinistra'], f0, l0, d0)
         t = 0.013; b = low + 0.002
-        U = [(-(hw + t), b - 0.055), (-(hw + 0.002), b - 0.055), (-(hw + 0.002), b), (hw + 0.002, b),
-             (hw + 0.002, b - 0.04), (hw + t, b - 0.04), (hw + t, b + 0.024), (-(hw + t), b + 0.024)]
+        U = [(-(hw + t), b - 0.022), (-(hw + 0.002), b - 0.022), (-(hw + 0.002), b), (hw + 0.002, b),
+             (hw + 0.002, b - 0.018), (hw + t, b - 0.018), (hw + t, b + 0.026), (-(hw + t), b + 0.026)]
         _prism(bm, U, l0, d0, f0, -0.042, 0.042, gun['sinistra'])
     # the left moved into its hand's rest place
     QLi = gun['QL'].inverted(); HL0 = arm.data.bones['hand.L'].matrix_local
     for v in list(bm.verts)[nr:]:
         v.co = HL0 @ (QLi @ v.co)
+    # the back of each hand, from the wrist (under the sleeve's end) to the fist: the fists close round the gun, the
+    # wrist sits PALM_M behind the palm, and without it a fist floats off its forearm (director 2026-12-19)
+    sides = {}
+    for side in 'RL':
+        H = arm.data.bones['hand.' + side].matrix_local
+        pa = palm_axis(arm, side); wa = Vector((0.0, 1.0, 0.0)).cross(pa)
+        n0 = len(bm.verts)
+        corners = [bm.verts.new(H @ (Vector((0.0, y, 0.0)) + pa * t + wa * w))
+                   for y in (-0.015, PALM_M) for t in (-0.032, -0.006) for w in (-0.034, 0.034)]
+        for q in ((0, 1, 3, 2), (4, 6, 7, 5), (0, 4, 5, 1), (2, 3, 7, 6), (0, 2, 6, 4), (1, 5, 7, 3)):
+            bm.faces.new([corners[i] for i in q])
+        sides[side] = list(range(n0, len(bm.verts)))
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
     bm.to_mesh(me); bm.free()
     me.materials.append(C.colour_mat('skin', faction))
     gR = o.vertex_groups.new(name='hand.R'); gL = o.vertex_groups.new(name='hand.L')
-    gR.add(list(range(nr)), 1.0, 'REPLACE'); gL.add(list(range(nr, len(me.vertices))), 1.0, 'REPLACE')
+    gR.add(list(range(nr)) + sides['R'], 1.0, 'REPLACE')
+    gL.add([i for i in range(nr, len(me.vertices)) if i not in sides['R']], 1.0, 'REPLACE')
     o.parent = arm; o.matrix_parent_inverse = arm.matrix_world.inverted()
     m = o.modifiers.new('Armature', 'ARMATURE'); m.object = arm
     return o
@@ -497,6 +609,42 @@ def grip_report(arm, gun):
     rest(arm)
     if bad:
         raise RuntimeError('mani fuori dall arma nelle clip %s (destra, sinistra, metri: %s)' % (bad, rep))
+    return rep
+
+
+def wrist_report(arm):
+    """Every frame of every clip: each hand on its forearm's end (WRIST_GAP_M), its bend from the forearm's line within
+    WRIST_MAX_DEG, the forearm carrying the hand's twist (none left at the wrist), each elbow bending forward on its own
+    hinge and no further than ELBOW_MAX_DEG; an error otherwise. Returns the worst of each, per clip."""
+    sc = bpy.context.scene
+    rep, bad = {}, []
+    for act in sorted(bpy.data.actions, key=lambda a: a.name):
+        use_clip(arm, act)
+        w = [0.0, 0.0, 0.0, 0.0]                                     # gap mm, wrist deg, twist deg, elbow deg
+        back = False
+        for f in frames(act):
+            sc.frame_set(f); bpy.context.view_layer.update()
+            for side in 'LR':
+                ua, fa, hd = (arm.pose.bones[n + side] for n in ('upperarm.', 'forearm.', 'hand.'))
+                rel = _rest3(arm, 'forearm.' + side).inverted() @ _rest3(arm, 'hand.' + side)
+                Q = fa.matrix.to_3x3().inverted() @ hd.matrix.to_3x3() @ rel.inverted()
+                q = Q.to_quaternion()
+                tw = abs(np.degrees(2 * np.arctan2(q.y, q.w)))
+                tw = min(tw, 360 - tw)
+                bend = np.degrees((fa.tail - fa.head).angle(implied_forearm(arm, side, hd.matrix.to_3x3()), 0.0))
+                u = (ua.tail - ua.head).normalized(); v = (fa.tail - fa.head).normalized()
+                el = np.degrees(u.angle(v, 0.0))
+                if el > 15:
+                    hinge = ua.matrix.to_3x3() @ flex_axis(arm, side)
+                    back = back or (v - u * v.dot(u)).normalized().dot(hinge) < 0.5
+                w = [max(w[0], (hd.head - fa.tail).length * 1000), max(w[1], bend), max(w[2], tw), max(w[3], el)]
+        rep[act.name] = [round(x, 1) for x in w] + (['gomito al contrario'] if back else [])
+        if w[0] > WRIST_GAP_M * 1000 or w[1] > WRIST_MAX_DEG or w[2] > 30 or w[3] > ELBOW_MAX_DEG or back:
+            bad.append(act.name)
+    rest(arm)
+    if bad:
+        raise RuntimeError('mani staccate o polsi e gomiti impossibili nelle clip %s (polso mm, piega polso, torsione '
+                           'polso, piega gomito: %s)' % (bad, {k: rep[k] for k in bad}))
     return rep
 
 

@@ -202,7 +202,9 @@ pub struct SoldierRig {
     pub weights: HashMap<AnimationNodeIndex, f32>,
     pub cool: f32,
     pub shot_t: f32,
-    /// The spine's and the chest's bones, turned toward the target on top of the clip.
+    /// The hips (read: the frame the torso's turn is laid in), the spine's and the chest's bones, turned toward the
+    /// target on top of the clip.
+    pub hips: Option<Entity>,
     pub spine: Option<Entity>,
     pub chest: Option<Entity>,
     /// Where his last shot went (a tracer from him), and when.
@@ -334,6 +336,7 @@ pub fn rig_soldiers(
             weights: HashMap::new(),
             cool: 0.0,
             shot_t: f32::NEG_INFINITY,
+            hips: body("hips"),
             spine: body("spine"),
             chest: body("chest"),
             target: None,
@@ -519,29 +522,39 @@ pub fn unwind_twist(mut rigs: Query<&mut SoldierRig>, mut bones: Query<&mut Tran
             if let Some(b) = b
                 && let Ok(mut t) = bones.get_mut(b)
             {
-                t.rotation *= rig.applied[i].inverse();
+                t.rotation = rig.applied[i].inverse() * t.rotation;
             }
         }
         rig.applied = [Quat::IDENTITY; 2];
     }
 }
 
+/// The turns put on the spine and the chest (each laid before its bone's own rotation, `local = d * local`) so that,
+/// in the model's frame (y up, facing +z), the spine turns `tw * SPINE_SHARE` round the vertical and the chest, with
+/// the arms and the gun on it, turns `tw` round the vertical and tilts `el` up (director 2026-12-19: the gun on the
+/// line of the shot). In the bones' own frames, as the JS did, a torso leaning into the aim turned the barrel on a cone:
+/// a target to the side lifted it by up to 28 degrees. `rh`, `rs`: the hips' and the spine's rotations from the clip.
+pub fn twist_deltas(rh: Quat, rs: Quat, tw: f32, el: f32, tilt_sign: f32) -> [Quat; 2] {
+    let qs = Quat::from_rotation_y(tw * SPINE_SHARE);
+    let qt = Quat::from_rotation_y(tw) * Quat::from_rotation_x(-el * tilt_sign);
+    let rhs = rh * rs;
+    [rh.inverse() * qs * rh, rhs.inverse() * qs.inverse() * qt * rhs]
+}
+
 /// After the clips: the torso turned toward the target, the spine a share of the turn and the chest the rest, the
-/// chest tilted to the target's height (js/soldiers.js soldierAnimate).
+/// chest tilted to the target's height (js/soldiers.js soldierAnimate), in the model's frame (`twist_deltas`).
 pub fn apply_twist(cfg: Res<GameConfig>, mut rigs: Query<&mut SoldierRig>, mut bones: Query<&mut Transform, Without<SoldierRig>>) {
     for mut rig in &mut rigs {
         if rig.tw == 0.0 && rig.el == 0.0 {
             continue;
         }
-        let q = [
-            Quat::from_rotation_y(rig.tw * SPINE_SHARE),
-            Quat::from_rotation_y(rig.tw * (1.0 - SPINE_SHARE)) * Quat::from_rotation_x(-rig.el * cfg.soldier_model.tilt_sign),
-        ];
+        let rot = |b: Option<Entity>| b.and_then(|b| bones.get(b).ok()).map(|t| t.rotation).unwrap_or(Quat::IDENTITY);
+        let q = twist_deltas(rot(rig.hips), rot(rig.spine), rig.tw, rig.el, cfg.soldier_model.tilt_sign);
         for (i, b) in [rig.spine, rig.chest].into_iter().enumerate() {
             if let Some(b) = b
                 && let Ok(mut t) = bones.get_mut(b)
             {
-                t.rotation *= q[i];
+                t.rotation = q[i] * t.rotation;
                 rig.applied[i] = q[i];
             }
         }
@@ -580,6 +593,21 @@ mod tests {
         let dead = |death| pick_clips(&Pose { alive: false, speed: 2.0, crouch: false, aiming: true, death }, &m, 0.2);
         assert_eq!(dead(0), ("death_1", "death_1"));
         assert_eq!(dead(1), ("death_2", "death_2"));
+    }
+
+    #[test]
+    fn the_gun_on_the_chest_points_down_the_line_of_the_shot_however_the_torso_leans() {
+        // A torso leaning into the aim (the hips pitched 32 degrees, the spine turned a little) and a gun level and
+        // straight ahead in the clip: turned 80 degrees to his left and tilted 20 up, the barrel points exactly there.
+        let (rh, rs, rc) = (Quat::from_rotation_x(-32f32.to_radians()) * Quat::from_rotation_y(0.05), Quat::from_rotation_x(0.1), Quat::from_rotation_x(0.12));
+        let barrel_in_chest = (rh * rs * rc).inverse() * Vec3::Z;
+        let (tw, el) = (80f32.to_radians(), 20f32.to_radians());
+        let [ds, dc] = twist_deltas(rh, rs, tw, el, 1.0);
+        let b = rh * (ds * rs) * (dc * rc) * barrel_in_chest;
+        let want = Vec3::new(tw.sin() * el.cos(), el.sin(), tw.cos() * el.cos());
+        assert!(b.angle_between(want).to_degrees() < 0.1, "barrel {b:?}, wanted {want:?}");
+        // and taken off again (unwind_twist), the clip's own pose comes back
+        assert!((ds.inverse() * (ds * rs)).angle_between(rs) < 1e-3 && (dc.inverse() * (dc * rc)).angle_between(rc) < 1e-3);
     }
 
     #[test]

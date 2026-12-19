@@ -419,7 +419,10 @@ def place_weapon(W, src, old, arm, fx, faction, collapse, own=None, palm=None):
         Rc = Matrix([list(r) for r in A])                           # Meshy's axes (barrel, down, across) as columns
         rot_new = (Aw3 @ Rn) @ Rc.transposed()                      # the mesh is in world space
         g = Vector(tuple(W['presa']['destra']))
-        M = Matrix.Translation(Aw @ palm0) @ rot_new.to_4x4() @ Matrix.Scale(sc_, 4) @ Matrix.Translation(-g)
+        # the palm against the grip's right side: the grip's middle on the gun's left of the palm (the forearm then
+        # runs along the stock's right side, where a shooter's arm is, not inside the stock)
+        grip0 = palm0 + Rn.col[2] * AN.PALM_TO_GRIP_M
+        M = Matrix.Translation(Aw @ grip0) @ rot_new.to_4x4() @ Matrix.Scale(sc_, 4) @ Matrix.Translation(-g)
         tip_n = m_n + f_n * (t.max() - t.min()) / 2
         if own is None:
             M_old = Matrix.Translation(Vector(m_o)) @ Matrix([list(r) + [0] for r in rot] + [[0, 0, 0, 1]]) @ Matrix.Scale(s, 4) @ Matrix.Translation(Vector(-m_n))
@@ -427,8 +430,10 @@ def place_weapon(W, src, old, arm, fx, faction, collapse, own=None, palm=None):
             fxa = np.array(tuple(fx)); line = m_o + f_o * np.dot(fxa - m_o, f_o)
             M_old = Matrix.Translation(Vector(line + f_o * own)) @ Matrix([list(r) + [0] for r in rot] + [[0, 0, 0, 1]]) @ Matrix.Translation(Vector(-tip_n))
         old_pose = (Ai.to_3x3() @ Matrix([list(r) for r in B])).to_4x4(); old_pose.translation = Ai @ (M_old @ g)
-        new_pose = Rn.to_4x4(); new_pose.translation = Ai @ palm0
+        new_pose = Rn.to_4x4(); new_pose.translation = grip0.copy()      # the grip's middle, as old_pose's
         pts = {k: (Ai @ (M @ Vector(tuple(W['presa'][k]))) if k in W['presa'] else None) for k in ('destra', 'sinistra', 'calcio')}
+        pts['impugnatura'] = pts['destra']                          # the grip's middle, where the right fist closes
+        pts['destra'] = pts['destra'] - Rn.col[2] * AN.PALM_TO_GRIP_M   # the right palm, on its right side
         report = {'lunghezza_m': round(float((t.max() - t.min()) * sc_), 3), 'scala': round(float(sc_), 4),
                   'bocca': [round(float(x), 4) for x in (M @ Vector(tuple(tip_n)))],
                   'presa': {'barrel': Rn.col[0].copy(), 'down': Rn.col[1].copy(), 'new': new_pose, 'old': old_pose,
@@ -581,6 +586,7 @@ def main():
                 arm['anims'] = json.dumps(info)
                 report['clip_mixamo'] = {n: info[n] for n in report['mixamo']}
             report['prese'] = AN.grip_report(arm, gun)
+            report['polsi'] = AN.wrist_report(arm)
             report['mira'] = AN.aim_report(arm, gun)
             report['arma']['sotto_z'] = upright_report(arm, d_o, f_o)
             # the fists shaped round this gun, in place of the body's mitts (joined with the gun into the near body)
