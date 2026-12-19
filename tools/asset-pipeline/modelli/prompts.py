@@ -162,6 +162,12 @@ def meshy_polys(a):
     return int(min(10000, max(1000, round(n / 500) * 500)))
 
 
+def textured(a):
+    """Meshy textures soldiers only (their colour zones help the retopology); a hand weapon's colours come from its
+    sheet, and the mesh alone saves the texture's credits (section 9.2)."""
+    return a['tavola'] != 'm-armifanti'
+
+
 def meshy_settings(a):
     """The settings list a Meshy step shows the director (section 9.2), for catalogue entry `a`: the polygons follow
     the class's budget; the pose (characters) and the symmetry (the Horde's broken shapes) follow the entry."""
@@ -169,8 +175,8 @@ def meshy_settings(a):
     sym = 'spenta (sagoma asimmetrica)' if a['fazione'] == 'orda' else 'attiva'
     rows = [['Modello', 'il più recente (Meshy 7)'], ['Simmetria', sym], ['Topologia', 'triangoli'],
             ['Numero di poligoni', '{:,}'.format(meshy_polys(a)).replace(',', ' ')], ['Low poly', 'no'],
-            ['Texture', 'sì, solo colore base: PBR spento'],
-            ['Dimensione texture', '1024']]
+            ['Texture', 'sì, solo colore base: PBR spento' if textured(a) else 'no: i colori vengono dalla tavola'],
+            ['Dimensione texture', '1024' if textured(a) else '-']]
     if person:
         rows.append(['Posa', 'posa A'])
     rows += [['Rig e animazioni', 'no'], ['Formato da scaricare', 'GLB']]
@@ -225,7 +231,8 @@ def meshy_msg(a, views):
              'concept images and do not make variants: one model only.' % len(views),
              'Symmetry: %s.' % ('off, the shape is deliberately uneven' if a['fazione'] == 'orda' else 'on'),
              'Pose: A-pose.' if person else 'No pose: it is not a character.',
-             'Texture: on, base colour only, PBR off.',
+             'Texture: on, base colour only, PBR off.' if textured(a) else
+             'Texture: off, mesh only: the colours come from my drawings.',
              'Then remesh that model: topology Triangle, target polycount Custom, exactly %d faces. Not one of the '
              'presets (3K, 10K, 30K): the custom number.' % meshy_polys(a),
              'No rigging, no animation.']
@@ -280,6 +287,45 @@ BLUEPRINT_NOTE = {
                'un\'arma vera riconoscibile, rigenera.')}
 
 
+# ---- Soldiers and their weapons on Meshy (section 9.2, from 2026-12-19) ----------------------------------------------
+# Step numbers and order from 53, phases from 10: m20-m52 and phases 8-9 are the weapons session's.
+FIRST_NEW, FIRST_PHASE = 53, 10
+# The approved rifleman and weapons sheets (m03, m04 in the Studio): attached to every new soldier and weapon sheet so
+# the whole set keeps one style.
+RIFLEMAN_SHEET = {'asset': '7ac9735038e007a23fda718464d2df58', 'label': 'Fuciliere approvato', 'file': 'soldato_fuciliere-c02.png'}
+WEAPONS_SHEET = {'asset': '8a93894c1aa3205824e38e1d1e640e43', 'label': 'Armi dei soldati approvate', 'file': 'armafanti_noi-c02.png'}
+RIFLEMAN_REF = (". The second attached image is our approved rifleman: the same body, the same style, the same faded "
+                "olive, the same level of detail and the same four views; only the role's headgear, equipment and "
+                "colours change")
+SOLDIER_NOTE = {
+    'm-personaggio': "Allega il manichino e la tavola del fuciliere. Se Gemini cambia il corpo, mette un'arma in mano, "
+                     "disegna tasche o macchie mimetiche, o il tratto del ruolo non si vede bene dall'alto, rigenera.",
+    'm-armifanti': "Allega la tavola delle armi approvata. Se Gemini disegna armi vere riconoscibili o armi sottili, rigenera."}
+# The views of the weapons already on the approved sheet (references/concepts/armafanti_noi/viste), side then top.
+_W = lambda side, top: [('lato', side), ('sopra', top)]
+SOLDIER_STEPS = [
+    ('Armi dei soldati · Meshy', [
+        ('meshy', 'armafanti_noi', 'Carabina (geniere, radiotelegrafista): il modello in Meshy', ['lato', 'sopra'],
+         _W('32fc8f0d9a54b029c056b1ca29eb1248', 'db324be0221d09b41e55eab5e4e274be')),
+        ('meshy', 'armafanti_noi', 'Fucile di precisione (cecchino): il modello in Meshy', ['lato', 'sopra'],
+         _W('e4e401090cad1e73ff6ba16d669f2790', '14b0f51ef00163fce72e9b64f512e255')),
+        ('meshy', 'armafanti_noi', 'Mitragliatrice (mitragliere): il modello in Meshy', ['lato', 'sopra'],
+         _W('2df8339f4e943423b2497a404571fb1e', '00d250b2d180fa6f92ed9e264079fd01')),
+        ('meshy', 'armafanti_noi', 'Lanciarazzi (anticarro): il modello in Meshy', ['lato', 'sopra'],
+         _W('a89a61443160cb098950815d414f1a83', '897af2c15356b0943bf8b5f75e1077ef')),
+        ('meshy', 'armafanti_noi', 'Pistola (medico): il modello in Meshy', ['lato', 'sopra'],
+         _W('1f90bb659f448c70cb63dc20d4bf6ddf', 'c9a7d6c86ece4b03483770d859e3cf55')),
+        ('sheet', 'armafanti_noi_b', [WEAPONS_SHEET]),
+        ('meshy', 'armafanti_noi_b', "Fucile della recluta: il modello in Meshy", ['lato', 'sopra'], None),
+        ('meshy', 'armafanti_noi_b', "Fucile dell'esploratore: il modello in Meshy", ['lato', 'sopra'], None)]),
+    ('Soldati · tavole e Meshy', [x for i in ('soldato_mitragliere', 'soldato_anticarro', 'soldato_medico',
+                                              'soldato_geniere', 'soldato_cecchino', 'soldato_esploratore',
+                                              'soldato_recluta', 'soldato_radio')
+                                  for x in (('sheet', i, [MANNEQUIN, RIFLEMAN_SHEET]),
+                                            ('meshy', i, None, SHEET_VIEWS['m-personaggio'], None))]),
+]
+
+
 def studio_steps():
     """The director's steps of the pilot, documents modpassi/mNN, asset by asset (one phase per asset).
 
@@ -316,6 +362,30 @@ def studio_steps():
                 'subject': a['soggetto'], 'card': 'mod:' + i, 'ready': True, 'attach': [HULL_SHEET], 'phase': ph,
                 'phaseName': group, 'phaseEnd': j == len(items) - 1, 'done': False,
                 'note': BLUEPRINT_NOTE[a['tavola']]}
+    # soldiers and their weapons on Meshy (from 2026-12-19): steps m53 on, phases 10 on, after the weapons session's
+    # m20-m52 (phases 8-9, tools/asset-pipeline/studio/armi-passi.json)
+    n, ph = FIRST_NEW - 1, FIRST_PHASE - 1
+    for group, items in SOLDIER_STEPS:
+        ph += 1
+        for j, item in enumerate(items):
+            n += 1
+            if item[0] == 'meshy':
+                _, i, title, views, ready = item
+                title = title or cat[i]['nome'] + ': il modello in Meshy'
+                stem = title.split(':')[0].split(' (')[0].lower().replace(' ', '_').replace("'", '')
+                d = {'kind': 'meshy', 'title': title, 'card': 'mod:' + i,
+                     'ready': bool(ready),
+                     'attach': [{'asset': x, 'label': LABEL_IT[v], 'file': '%d-%s-%s.png' % (k + 1, stem, v)}
+                                for k, (v, x) in enumerate(ready or [])],
+                     'msg': meshy_msg(cat[i], views), 'done': False, 'note': '' if ready else MESHY_NOTE}
+            else:
+                _, i, att = item
+                a = cat[i]
+                d = {'title': a['nome'] + ': la tavola in Gemini', 'tpl': a['tavola'], 'card': 'mod:' + i, 'ready': True,
+                     'subject': a['soggetto'] + (RIFLEMAN_REF if a['tavola'] == 'm-personaggio' else ''),
+                     'attach': att, 'done': False, 'note': SOLDIER_NOTE[a['tavola']]}
+            d.update(ord=n, phase=ph, phaseName=group, phaseEnd=j == len(items) - 1)
+            steps['modpassi/m%02d' % n] = d
     return steps
 
 
