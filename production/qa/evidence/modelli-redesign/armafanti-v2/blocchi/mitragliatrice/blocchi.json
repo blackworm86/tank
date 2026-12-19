@@ -1,0 +1,92 @@
+{
+ "model": "armafanti_mitragliatrice.glb",
+ "dist_m": 84.0,
+ "height_px": 540,
+ "pitch_deg": 42.0,
+ "block_px": 2,
+ "block_m": 0.1784,
+ "block_model_m": 0.1248,
+ "scale": 1.43,
+ "parts": {
+  "P_01_stock": {
+   "blocks_min": 0,
+   "blocks_max": 4,
+   "vanishes_in": 2,
+   "headings": 8,
+   "must": true
+  },
+  "P_02_metal": {
+   "blocks_min": 0,
+   "blocks_max": 7,
+   "vanishes_in": 2,
+   "headings": 8,
+   "must": true
+  },
+  "P_03_grip": {
+   "blocks_min": 0,
+   "blocks_max": 1,
+   "vanishes_in": 2,
+   "headings": 6,
+   "must": true
+  },
+  "P_04_drum": {
+   "blocks_min": 0,
+   "blocks_max": 2,
+   "vanishes_in": 1,
+   "headings": 8,
+   "must": true
+  },
+  "P_05_handle": {
+   "blocks_min": 0,
+   "blocks_max": 0,
+   "vanishes_in": 8,
+   "headings": 8,
+   "must": true
+  },
+  "P_06_handguard": {
+   "blocks_min": 0,
+   "blocks_max": 1,
+   "vanishes_in": 6,
+   "headings": 8,
+   "must": true
+  },
+  "P_07_bipod": {
+   "blocks_min": 0,
+   "blocks_max": 1,
+   "vanishes_in": 4,
+   "headings": 8,
+   "must": true
+  }
+ },
+ "colours": {
+  "VC.gunmetal": {
+   "blocks_min": 2,
+   "blocks_max": 8,
+   "vanishes_in": 0,
+   "headings": 8,
+   "must": false
+  },
+  "VC.paint": {
+   "blocks_min": 0,
+   "blocks_max": 4,
+   "vanishes_in": 2,
+   "headings": 8,
+   "must": false
+  },
+  "VC.stock": {
+   "blocks_min": 0,
+   "blocks_max": 2,
+   "vanishes_in": 4,
+   "headings": 8,
+   "must": false
+  }
+ },
+ "errors": [
+  "P_05_handle sparisce in 8 viste su 8",
+  "P_06_handguard sparisce in 6 viste su 8",
+  "P_07_bipod sparisce in 4 viste su 8"
+ ],
+ "warnings": [
+  "colore VC.stock: al più 2 blocchi (servono 4, 2 x 2)"
+ ]
+}

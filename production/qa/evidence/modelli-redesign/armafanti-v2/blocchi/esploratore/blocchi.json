@@ -1,0 +1,69 @@
+{
+ "model": "armafanti_esploratore.glb",
+ "dist_m": 84.0,
+ "height_px": 540,
+ "pitch_deg": 42.0,
+ "block_px": 2,
+ "block_m": 0.1784,
+ "block_model_m": 0.1248,
+ "scale": 1.43,
+ "parts": {
+  "P_01_butt": {
+   "blocks_min": 0,
+   "blocks_max": 1,
+   "vanishes_in": 7,
+   "headings": 8,
+   "must": true
+  },
+  "P_02_stock": {
+   "blocks_min": 0,
+   "blocks_max": 5,
+   "vanishes_in": 2,
+   "headings": 8,
+   "must": true
+  },
+  "P_03_metal": {
+   "blocks_min": 0,
+   "blocks_max": 3,
+   "vanishes_in": 3,
+   "headings": 8,
+   "must": true
+  },
+  "P_04_scope": {
+   "blocks_min": 0,
+   "blocks_max": 2,
+   "vanishes_in": 2,
+   "headings": 8,
+   "must": true
+  },
+  "P_05_mag": {
+   "blocks_min": 0,
+   "blocks_max": 0,
+   "vanishes_in": 6,
+   "headings": 6,
+   "must": true
+  }
+ },
+ "colours": {
+  "VC.gunmetal": {
+   "blocks_min": 0,
+   "blocks_max": 4,
+   "vanishes_in": 2,
+   "headings": 8,
+   "must": false
+  },
+  "VC.paint": {
+   "blocks_min": 0,
+   "blocks_max": 5,
+   "vanishes_in": 2,
+   "headings": 8,
+   "must": false
+  }
+ },
+ "errors": [
+  "P_01_butt sparisce in 7 viste su 8",
+  "P_03_metal sparisce in 3 viste su 8",
+  "P_05_mag sparisce in 6 viste su 6"
+ ],
+ "warnings": []
+}

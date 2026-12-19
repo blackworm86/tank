@@ -1,0 +1,73 @@
+{
+ "model": "armafanti_pistola.glb",
+ "dist_m": 84.0,
+ "height_px": 540,
+ "pitch_deg": 42.0,
+ "block_px": 2,
+ "block_m": 0.1784,
+ "block_model_m": 0.1248,
+ "scale": 1.43,
+ "parts": {
+  "P_01_slide": {
+   "blocks_min": 0,
+   "blocks_max": 1,
+   "vanishes_in": 6,
+   "headings": 8,
+   "must": true
+  },
+  "P_02_frame": {
+   "blocks_min": 0,
+   "blocks_max": 0,
+   "vanishes_in": 8,
+   "headings": 8,
+   "must": true
+  },
+  "P_03_guard": {
+   "blocks_min": 1,
+   "blocks_max": 1,
+   "vanishes_in": 0,
+   "headings": 6,
+   "must": true
+  },
+  "P_04_grip": {
+   "blocks_min": 0,
+   "blocks_max": 0,
+   "vanishes_in": 7,
+   "headings": 7,
+   "must": true
+  },
+  "P_05_panel": {
+   "blocks_min": 0,
+   "blocks_max": 0,
+   "vanishes_in": 6,
+   "headings": 6,
+   "must": true
+  }
+ },
+ "colours": {
+  "VC.gunmetal": {
+   "blocks_min": 1,
+   "blocks_max": 1,
+   "vanishes_in": 0,
+   "headings": 8,
+   "must": false
+  },
+  "VC.stock": {
+   "blocks_min": 0,
+   "blocks_max": 0,
+   "vanishes_in": 6,
+   "headings": 6,
+   "must": false
+  }
+ },
+ "errors": [
+  "P_01_slide sparisce in 6 viste su 8",
+  "P_02_frame sparisce in 8 viste su 8",
+  "P_04_grip sparisce in 7 viste su 7",
+  "P_05_panel sparisce in 6 viste su 6"
+ ],
+ "warnings": [
+  "colore VC.gunmetal: al più 1 blocchi (servono 4, 2 x 2)",
+  "colore VC.stock: al più 0 blocchi (servono 4, 2 x 2)"
+ ]
+}
