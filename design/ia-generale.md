@@ -1,0 +1,738 @@
+# Il generale dell'Orda
+
+**Stato:** approvato dal direttore il 2026-12-20, con le decisioni da Q1 a Q12 (§8). Restano da confermare Q13 e Q14,
+che passano al design delle fazioni, Q15 (serve al passo G5) e Q16 (serve al passo G4): fino a parere contrario vale il
+consiglio scritto. Il build segue il piano del §9.
+**Supera:** `design/percezione-informazione.md` §8 (il comandante di oggi) e `design/regolamento.md` §8.7, §9.4, §9.9;
+cambia il §9.11 (le ondate non pagano, §4.3).
+**Tiene:** tutta la percezione (coni, contatore, rapporti, intercettazioni, posto radio): il generale continua a sapere
+solo ciò che gli viene riferito. I riferimenti a file e righe valgono al commit `561f80d1`.
+
+Il direttore, 2026-12-20: «non c'è ancora una ai generale ben sviluppata per i nemici. Vedo ancora nemici che
+attaccano in massa, o si raggruppano in "cluster" che non fanno nulla, e il "generale" nemico non da comandi
+intelligenti. Inoltre mancano le basi nemiche, FOB, prigioni da liberare, radio da distruggere, e diversi task che il
+nemico porta avanti di tappa in tappa».
+
+Vincoli già decisi: i soldati e i mezzi nemici valgono meno dei nostri e la loro forza è il numero; il nemico è
+intelligente ma non imbattibile. Il terzo vincolo, «il gioco deve reggersi anche senza fazioni», è caduto il 2026-12-20: il
+direttore vuole cominciare a mostrare le altre fazioni (§5).
+
+---
+
+## 1. Diagnosi
+
+### 1.1 Come ho misurato
+
+Una sonda temporanea ha fatto giocare l'Orda su **36 tappe a moduli vere**: quattro aspetti della campagna (verde,
+deserto, montagna, città), tre semi (3, 1955, 77), tre livelli del comandante (1, 2, 3). Per ogni tappa: le bande della
+missione, i campi come li mette `campaign::sector::setup`, il comandante schierato, dieci minuti di gioco a passi di
+`Battle::step`, quattro ondate dal minuto 7.
+
+Limiti da tenere presenti:
+
+- **Il giocatore della sonda è finto.** Carro e uomini non muoiono, sparano solo fucili e coassiale (niente cannone), il
+  carro risale la strada a 1,5 m/s e si ferma quando una banda combatte entro 45 m. Gli scontri quindi non finiscono: i
+  picchi di predoni attorno al carro sono un tetto, non la media di una partita.
+- **Niente mezzi dell'Orda**, niente dottrine di fazione.
+- **Non ho guardato il gioco a finestra.** Il banco `--banco` non serve a questa diagnosi: gioca scontri singoli su un
+  campo piatto, senza luoghi e senza comandante.
+
+La sonda e il suo registro stanno nella cartella delle note condivise, sotto `ia-generale/`; non sono nel repo.
+
+### 1.2 I difetti
+
+| # | Difetto | Misura | Causa nel codice |
+|---|---|---|---|
+| D1 | **Bande enormi che si muovono come un blocco.** Un campo è una banda sola, un'ondata pure | In tutte le 36 tappe la banda più grande ha 18-23 uomini; le ondate ne hanno 11-14. Le nostre squadre ne hanno 4 | `src/campaign/sector.rs:500-502` (un `horde_band` per campo), `:673-684` (uno per ondata) |
+| D2 | **La carica è di tutti insieme.** Una banda di qualità 1-2 manda ogni uomo alla carica dopo 9 s | Fino a 37 uomini in carica nello stesso istante; tra 9 e 32 in 34 tappe su 36. Il banco lo conferma (A5: carica nel 98% dei casi) | `src/systems/combat.rs:2521-2528` |
+| D3 | **Nessuno decide quanti vanno.** Ogni banda che sente uno sparo va a vedere, ingaggia e insegue fino a tre volte il suo guinzaglio. Il comandante aggiunge una banda a ogni pensiero, senza contare chi c'è già | Fino a 10 bande in scontro insieme; fino a 70 predoni entro 35 m dal carro al livello 3, 39 al livello 1 | udito 40-90 m in `data/base/rules/ai.toml`; inseguimento ×3 in `src/systems/ai.rs:32`; regole 1 e 2 in `src/systems/command.rs:354-374` |
+| D4 | **Arrivati, si fermano.** La banda senza un punto d'aggiramento resta a «inchiodare» per sempre: non assalta, non ripiega, non dà il cambio | Verde, seme 3, livello 3: 71 uomini di 7 bande entro 25 m dal carro, 69 fermi, al minuto 5; uguale al minuto 8 | `src/systems/combat.rs:2576` («inchioda (nessun aggiramento)») |
+| D5 | **Gli ammassi di bande ferme.** Riserva, guardia del posto radio e capi delle pattuglie stanno sullo stesso punto esatto | In 25 tappe su 36 almeno tre bande calme entro 10 m l'una dall'altra; fino a 6 bande, o 85 uomini in 5 bande, per 8-10 minuti su 10 | `src/systems/command.rs:295-309` (riserva e pattuglie sugli stessi luoghi), `src/systems/combat.rs:1452-1457` (un solo punto per tutti) |
+| D6 | **Il generale quasi non parla.** Il livello è quello del settore: 1 nelle prime tre colonne, cioè riserva zero e un ordine ogni 12 s. E può comandare solo riserve e pattuglie | Livello 1: zero ordini in 9 tappe su 12 (al massimo 2). Livello 2: da 0 a 5, zero in 5 su 12. Livello 3: da 3 a 14. In città, zero ordini in tutte le tappe ai livelli 1 e 2 | `src/campaign/sector.rs:483`; `free()` in `src/systems/command.rs:315-317`; aggirare e seconda linea solo dal livello 3, `:394` |
+| D7 | **Ordini senza criterio.** Vale la prima regola che si applica; nessun controllo sulla forza di chi riceve l'ordine | «Aggira» dato a bande di 2 e 3 uomini; «caccia» a un presidio di 22 uomini, che lascia il campo | `src/systems/command.rs:353-427` |
+| D8 | **I campi si svuotano.** La tappa a moduli ha di solito un solo sito «campo»; gli altri campi nascono lungo la via e il comandante non li conosce come luoghi. I loro presidi restano senza luogo, diventano riserva e partono | Nelle due tappe guardate banda per banda, quattro «rinforza» su cinque sono andati a un presidio di 17-23 uomini | `src/campaign/sector.rs:495-496`, `src/horde/command.rs:34-38` |
+| D9 | **Caccia e rinforzo arrivano e restano lì.** Un solo punto di arrivo, nessun seguito | Bande in caccia, rinforzo o aggiramento calme e ferme fino al 47% del loro tempo; oltre il 20% in 11 tappe su 36 | `src/systems/combat.rs:1467-1478` |
+| D10 | **Le ondate non sono comandabili.** Ricevono la via all'ingresso e la percorrono in tondo; il compito «caccia» non è tra quelli che il generale può cambiare | Regola letta nel codice | `src/campaign/sector.rs:676`, `:694`; `src/systems/command.rs:315-317` |
+| D11 | **La città confonde il generale.** Ogni gruppo di tre case è un «villaggio» da proteggere | 41-44 luoghi «villaggio» per tappa di città: tutte le bande finiscono di guardia a isolati qualunque | `src/horde/command.rs:63-75` |
+| D12 | **Nessuna memoria tra le tappe.** La campagna conserva solo il fronte e la reputazione | Nessun campo dell'Orda nel salvataggio | `src/campaign/region.rs:149-179` |
+
+Due cose da verificare al primo passo del build, non dimostrate: una pattuglia di 11 uomini è rimasta sullo stesso punto
+per sei minuti con un solo uomo in moto (forse `src/systems/combat.rs:2136-2146`); gli avamposti amici contano come
+campi dell'Orda (`src/horde/command.rs:35`).
+
+Una cosa che **non** è un difetto: le bande vicine che ignorano uno scontro sono poche (mediana 5% del tempo). Il
+problema è il contrario: ci vanno tutte.
+
+---
+
+## 2. Il generale nella tappa
+
+### 2.1 Le forze: bande piccole con specialisti
+
+Deciso dal direttore il 2026-12-20: «Bande piccole con specialisti».
+
+- **Una banda ha da 4 a 6 uomini** (`gen_band_min` 4, `gen_band_max` 6): un capo fuciliere, **uno specialista**, e
+  fucilieri o marmaglia secondo la qualità. I predoni in mappa restano gli stessi di oggi.
+- **Lo specialista dà il ruolo alla banda.** Un campo o un'ondata uniscono bande di ruoli diversi, e il generale dà i
+  compiti secondo il ruolo.
+- **Caduto lo specialista, la banda perde il ruolo** e diventa una banda di fucilieri. È il bersaglio che il giocatore
+  sceglie: il cecchino lo marca, come oggi marca il radiofonista.
+- **Il generale comanda gruppi**: da una a tre bande con un solo compito e un nome («Gruppo Corvo»).
+- **Ogni banda ferma ha il suo posto di sosta**, a 15 m o più dalle altre (`gen_rest_gap_m`). Mai due bande sullo stesso
+  punto.
+- **Ogni campo è un luogo**, anche quello nato lungo la via. Una sua banda non lo lascia finché il campo sta in piedi.
+- **In città** un luogo è un isolato sul viale o un incrocio, non ogni gruppo di case: al massimo `gen_town_max` 6.
+
+#### I ruoli
+
+| Banda | Specialista | C'è già? | Il generale la manda a | Non la manda mai a |
+|---|---|---|---|---|
+| **Anticarro** | lanciarazzi (2 nelle ondate di cacciatori) | sì | cacciare il carro, tendere l'agguato sulla strada, sbarrare una strettoia | inseguire la fanteria |
+| **Base di fuoco** | mitragliere | sì | fissare, tenere un luogo, coprire una strettoia | aggirare, assaltare |
+| **Tiratori** | tiratore scelto | sì | fare la vedetta sulle alture, coprire da lontano, colpire i nostri specialisti | assaltare |
+| **Mortaio** | mortaista | sì, ma oggi solo dentro i campi, a 5 m da una casa | appoggiare da dietro un luogo tenuto, sul punto che un rapporto gli dà | entrare in contatto |
+| **Assalto** | lanciafiamme | sì | stanare da case e ripari, assaltare dopo che una base di fuoco ha fissato | tenere da lontano |
+| **Branco** | kamikaze o cani, con la marmaglia | sì | rompere una linea, correre sul carro fermo | tenere un luogo |
+| **Genieri** | geniere | **no**: regole al §2.9, modello da fare | minare e sbarrare la strada davanti al giocatore, far saltare un ponte, aprire i nostri ripari, costruire nidi e l'avamposto | combattere in linea |
+| **Fucilieri** | nessuno (banda che ha perso lo specialista) | sì | pattugliare, tenere, fare numero in un assalto | — |
+
+Che cosa c'è e che cosa manca:
+
+- **Ci sono come unità** (`design/regolamento.md` §2.5): fuciliere, mitragliere, lanciarazzi, cecchino, mortaista,
+  lanciafiamme, kamikaze, marmaglia, cane.
+- **Manca il geniere dell'Orda**: l'unità e il modello. Il direttore lo vuole subito (2026-12-20): le regole sono al
+  §2.9. Esistono già i pezzi su cui lavora: le mine della mappa (`src/systems/minefield.rs`), i ricci di ferro, i ponti
+  che si distruggono, la carica e i sacchi del nostro geniere.
+- **Manca il ruolo di banda.** Oggi gli specialisti sono mescolati in una banda sola, per riga di qualità
+  (`src/horde/trades.rs:261-267`); mortaista e cecchino entrano solo come aggiunte dei campi (`:333-348`). Del ruolo il
+  comandante legge una cosa sola: se la banda ha un'arma anticarro (`src/systems/command.rs:131`).
+- **Manca il compito «Appoggia»** per il mortaio: tirare su un punto riferito senza muoversi.
+- **Mancano i segni**: l'icona del ruolo sulla scheda della banda, e il ruolo nelle intercettazioni («Gruppo Corvo,
+  anticarro»).
+
+#### Chi riceve quale compito
+
+| Compito | Ruolo preferito | Se manca |
+|---|---|---|
+| Caccia al carro | anticarro | branco con kamikaze; mai una banda senza armi contro il carro |
+| Fissa | base di fuoco | tiratori, poi fucilieri |
+| Aggira, assalta | assalto, branco | fucilieri |
+| Vedetta | tiratori | fucilieri |
+| Appoggia | mortaio | nessuno |
+| Taglia, sbarra | genieri, anticarro | base di fuoco |
+| Tieni, proteggi | base di fuoco | qualunque, tranne branco e mortaio |
+
+Un attacco sceglie il gruppo dal bersaglio: contro il carro, base di fuoco più anticarro; contro fanteria in una casa,
+base di fuoco più assalto; contro fanteria allo scoperto, base di fuoco più mortaio.
+
+#### Come si compongono campi, ondate e pattuglie
+
+| Che cosa | Livello 1 | Livello 2 | Livello 3 |
+|---|---|---|---|
+| Campo | 2 bande: base di fuoco, anticarro | 3 bande: più assalto o tiratori | 3-4 bande: più mortaio |
+| Ondata di cacciatori | 2 bande: anticarro, base di fuoco | 3 bande: più una seconda anticarro | 3 bande: più assalto o branco |
+| Pattuglia | 1 banda: fucilieri o branco | 1 banda: tiratori o base di fuoco | 1 banda di qualunque ruolo |
+| Agguato | 1 gruppo: anticarro e base di fuoco | uguale | uguale, più tiratori |
+
+**Da ritarare sul banco:** oggi il 60% dei cacciatori di un'ondata porta il lanciarazzi (`horde.hunter_rpg`). Con le
+bande a ruoli i lanciarazzi di un'ondata scendono a circa uno su quattro. Gli obiettivi C1 e C3 del banco diranno se
+servono tre lanciarazzi per banda anticarro.
+
+### 2.2 Il quadro: che cosa legge a ogni pensiero
+
+Dalla sola lavagna dei rapporti, come oggi:
+
+- **Forza nota del giocatore:** le squadre diverse riferite negli ultimi 60 s, per 4 uomini; il carro vale 4 (§2.3).
+- **Asse:** la direzione degli ultimi contatti, prolungata fino all'obiettivo dell'Orda più vicino o all'uscita.
+- **Allerta della tappa**, che cambia che cosa è permesso:
+
+| Allerta | Quando | Che cosa fa il generale |
+|---|---|---|
+| Quiete | nessun rapporto | pattuglie, vedette, agguati; le riserve ai posti di sosta |
+| Allarme | un rapporto | un gruppo va a guardare; gli altri tengono |
+| Battaglia | contatto presso un luogo tenuto, o il carro riferito | un attacco coordinato alla volta (due dal livello 4), più un blocco davanti al giocatore |
+| Crisi | perso il 40% degli uomini, o minacciato il posto radio | seconda linea, tutto sugli obiettivi che restano |
+
+### 2.3 Il bilancio delle forze
+
+È la regola contro l'attacco in massa.
+
+Deciso dal direttore il 2026-12-20: «Farei un tetto dinamico, da 2 a 4 nemici per uomo».
+
+- **Tetto d'impegno:** in uno scontro il generale tiene al massimo *tetto* predoni per ogni nostro uomo noto. Il tetto
+  va da 2 a 4. Gli uomini noti sono quelli del §2.2: 4 per ogni squadra riferita, 4 per il carro.
+- **Perché si parte da 2:** sul banco un nostro fuciliere Base al riparo vale 2 predoni, un Élite 3,5. A 2 lo scontro è
+  alla pari con le reclute; a 4 lo è con i veterani dietro un buon riparo.
+
+**Che cosa fa salire il tetto.** Confermato dal direttore il 2026-12-20: alla domanda se il tetto cambia anche dentro la
+tappa o solo con livello e pressione, «Anche nella tappa».
+
+| Che cosa | Quanto | Perché |
+|---|---|---|
+| Il livello del generale | +0,25 per livello oltre il primo (`gen_commit_level`) | l'Orda cresce di numero lungo la corsa, mentre i nostri salgono di grado |
+| La pressione dell'Orda (§3.2) | +0,2 per punto (`gen_commit_press`) | chi lascia fare le operazioni trova attacchi più grossi |
+| L'Orda difende un suo obiettivo (base, posto radio, deposito, prigione entro 40 m dallo scontro) | +0,5 (`gen_commit_defend`) | per ciò che conta spende di più |
+| Ogni attacco respinto in questa tappa | +0,5 (`gen_commit_repulse`) | dopo la pausa torna con più uomini: lo scontro cresce a ondate, con il respiro in mezzo |
+
+`tetto = 2 + 0,25 × (livello − 1) + 0,2 × pressione + 0,5 se difende + 0,5 × attacchi respinti`, mai sotto 2, mai
+sopra 4. I primi due termini valgono per tutta la tappa e arrivano a 4 solo con livello 5 e pressione 5; gli altri due
+cambiano dentro la tappa.
+
+| Esempio | Tetto | Contro carro e due squadre note (12 uomini) |
+|---|---|---|
+| Livello 1, pressione 0 | 2,0 | 24 predoni, cioè 4-5 bande |
+| Livello 3, pressione 2 | 2,9 | 35 |
+| Lo stesso, vicino alla base dell'Orda | 3,4 | 41, ridotti a 40 |
+| Livello 5, pressione 5 | 4,0 | 48, ridotti a 40 |
+| Livello 1, una sola squadra nota | 2,0 | 8 predoni: due bande |
+
+- **Il carro vale 4 uomini** nel conto (`gen_tank_men`), non 8: contro il carro contano i lanciarazzi, non il numero. Su
+  un carro solo vanno le bande anticarro e una base di fuoco, entro il tetto.
+- **Mai più di 40 predoni in uno scontro** (`gen_commit_men_max`), qualunque sia il tetto: oltre non si legge più nulla.
+- **Si contano bande intere:** il generale aggiunge bande finché restano nel tetto; una va sempre.
+- **Il tempo passato nella tappa non alza il tetto.** Lo fanno già l'orologio e le ondate: due orologi sarebbero una
+  punizione doppia per chi gioca con calma.
+- **Chi è in più non si ammassa:** blocca la strettoia successiva, aggira, o resta in riserva.
+- **Una banda non va da sola a uno scontro che sente.** Riferisce e aspetta l'ordine. Fanno eccezione chi è colpito e chi
+  ha il contatto entro `gen_join_m` 25 m. L'inseguimento a tre volte il guinzaglio resta solo ai gruppi in caccia.
+
+### 2.4 L'attacco coordinato, e come finisce
+
+Un attacco ha tre parti, date a bande diverse dello stesso gruppo:
+
+1. **Fissa:** una banda al riparo, a 0,8 della sua gittata, tiene il giocatore sotto il fuoco.
+2. **Aggira:** una banda di almeno 4 uomini gira per la via più coperta. Parte quando la prima è in posizione. Senza una
+   via coperta non parte: va a bloccare.
+3. **Taglia** (dal livello 3): una banda sulla strettoia tra il giocatore e l'uscita.
+
+L'assalto parte quando il bersaglio è soppresso, o dopo `gen_assault_s` 25 s, e non con tutti: carica la banda che ha
+aggirato, la base di fuoco resta dov'è.
+
+**Come finisce** (il nemico non è imbattibile). Deciso dal direttore il 2026-12-20: «Ripiega verso una struttura
+amica; se non c'è nessuna struttura rimasta, si arrende».
+
+- **Attacco respinto:** perso il 40% del gruppo (`gen_break_loss`), il gruppo rompe il contatto. Vale lo stesso per una
+  banda che il morale manda in ritirata (regola di oggi: morale sotto 30, o perdite del 60%).
+- **Dove va:** alla **struttura dell'Orda in piedi più vicina** (§4.1), scegliendo prima quelle senza un nostro contatto
+  entro 40 m. Non più al «punto di passaggio più lontano» di oggi.
+- **Che cosa fa lì:** si riordina in 15 s, come oggi. Le bande rimaste sotto i 3 uomini si fondono in una. Poi si unisce
+  a chi difende la struttura; il generale può rimandarla fuori solo dopo `gen_rally_s` 30 s.
+- **Se la struttura cade mentre ci va**, va alla successiva.
+- **Se nella tappa non resta nessuna struttura dell'Orda, si arrende** (§2.5). Le bande di ondata no: tornano al bordo
+  ed escono dalla mappa (§2.5).
+- **La pausa resta:** dopo un attacco respinto il generale non ne lancia un altro contro lo stesso gruppo nostro per
+  `gen_lull_s` 40 s. È il respiro del giocatore mentre la banda ripiega. Non ferma le ondate dell'orologio, né i
+  difensori di una struttura che il giocatore va ad attaccare.
+- **Stallo:** un gruppo che fissa da più di `gen_stall_s` 30 s senza che niente cambi riceve un ordine nuovo. Nessuna
+  banda resta in un compito finito.
+- **Caccia senza preda:** arrivata sul punto e trovato nessuno, la banda cerca per 20 s sui due luoghi vicini, poi torna
+  in riserva.
+
+Che cosa ne viene per il giocatore: chi ripiega gli mostra dove sono le strutture; ogni struttura presa toglie un punto
+di raccolta; l'ultima diventa il ridotto dove si radunano i resti. Tolta anche quella, la tappa si può ripulire.
+
+### 2.5 La resa
+
+Oggi non esiste (`design/regolamento.md` §7.4 e §9.7: [MANCA]).
+
+**Quando una banda si arrende:**
+
+- deve ripiegare e nella tappa non c'è più nessuna struttura dell'Orda in piedi;
+- oppure è in rotta e uno dei nostri la raggiunge entro `surrender_near_m` 7 m per 6 s. È la regola che il progetto
+  aveva già approvato e mai costruito.
+
+**Chi non si arrende mai:** le bande di qualità 5, i kamikaze, i cani (scappano dalla mappa), i capi con un nome, gli
+uomini di ondata (vedi sotto).
+
+**Come si vede:** gli uomini gettano l'arma e alzano le mani, fermi dove sono, con un segno bianco sopra la banda. I
+nostri non sparano più su di loro. Alla radio: «Si arrendono!».
+
+**Prenderli in consegna:** uno dei nostri uomini, o il carro, entro `surrender_take_m` 6 m per `surrender_take_s` 4 s.
+Presi, vanno al bordo della mappa e ne escono: nessuna scorta da fare.
+
+**Che cosa ottiene il giocatore da una banda presa** (deciso dal direttore il 2026-12-20: «Senza reclute»):
+
+| Che cosa | Quanto |
+|---|---|
+| Rottami | 2 per uomo, 5 per lo specialista (un predone ucciso ne dà 1) |
+| Esperienza | la stessa di un'uccisione, alla squadra che li prende |
+| Un'informazione | la prima che manca, in quest'ordine: dov'è il posto radio; le strutture dell'Orda non ancora viste; un'operazione dell'Orda sulla carta (§3.1); da dove e quando entra la prossima ondata |
+
+Niente reclute: le reclute vengono dai prigionieri liberati (§4), e così restano due premi diversi.
+
+**Se il giocatore li ignora** (deciso dal direttore il 2026-12-20: «Scappano»): restano a mani alzate per `surrender_wait_s` 45 s. Poi, se nessuno dei
+nostri è entro `surrender_watch_m` 30 m, scappano disarmati al bordo più vicino ed escono dalla mappa. Nessun premio,
+nessuna punizione.
+
+**Chi spara sugli arresi:** per il resto della tappa nessuna banda si arrende più.
+
+**Le ondate non si arrendono.** Deciso dal direttore il 2026-12-20: «Escono dal bordo, le ondate dell'orda servono a
+mantenere la pressione sul giocatore, se sconfiggerle dà ricompense invoglia il giocatore a rimanere, e questo non deve
+succedere (come in FTL, quando si viene raggiunti dai Ribelli le battaglie non danno ricompense)».
+
+- Le ondate entrano anche quando nella tappa non resta nessuna struttura.
+- **Respinta, con una struttura in piedi:** ripiega lì come le altre bande (§2.4). Resta una banda di ondata e non paga
+  nulla (§4.3).
+- **Respinta, senza strutture in piedi:** torna al bordo da cui è entrata ed esce dalla mappa. Se su quella via c'è uno
+  dei nostri entro 40 m, va al bordo più vicino che ne è libero.
+- **In rotta e raggiunta dai nostri:** non vale la regola dei 7 m. Continua a scappare verso il bordo.
+- Chi è uscito non torna. L'ondata successiva entra al suo tempo, come se niente fosse.
+
+### 2.6 Riserva, rinforzi, seconda linea
+
+- **Riserva dal livello 1:** almeno una banda, dietro l'obiettivo che vale di più.
+- **Le ondate sono i rinforzi del generale.** Entrano dal bordo come oggi, a 60 m o più da noi, e ricevono un compito
+  all'ingresso: rinforzare una struttura, cacciare, tagliare l'uscita. Il generale può cambiarlo.
+- **Seconda linea** dal livello 2, non più dal 3: sono le strutture in piedi più vicine all'uscita.
+
+### 2.7 I livelli
+
+Cinque livelli lungo le otto colonne, non tre: colonne 0-1 livello 1; 2-3 livello 2; 4-5 livello 3; 6 livello 4; 7 e
+la battaglia finale livello 5.
+
+| Livello | Pensa ogni | Attacchi insieme | Sa fare |
+|---|---|---|---|
+| 1 | 10 s | 1 | fissare e assaltare di fronte; riserva di una banda |
+| 2 | 8 s | 1 | più l'aggiramento e la seconda linea |
+| 3 | 6 s | 1 | più il taglio verso l'uscita |
+| 4 | 4 s | 2 | più il contrattacco sul posto radio e sui campi presi |
+| 5 | 3 s | 2 | più la finta: un gruppo si fa vedere, l'attacco vero arriva dall'altro lato |
+
+Un generale di livello basso è lento e prevedibile, non sciocco.
+
+### 2.8 Che cosa legge il giocatore
+
+- **Le intercettazioni dicono il piano**, per gruppo: «Gruppo Corvo: fissate il carro al guado. Gruppo Chiodo: aggirate
+  da nord». Con la radio potenziata, anche dove.
+- **Il posto radio distrutto** toglie il coordinamento, come oggi: ogni gruppo tiene l'ultimo compito.
+- **La ritirata si sente:** «Ripiegano verso il campo». Chi ripiega lascia la sagoma dell'ultima posizione nota, che
+  indica la direzione della struttura.
+- **La resa si vede:** mani alzate e segno bianco (§2.5).
+- **Le ondate si riconoscono:** le loro bande e i loro mezzi portano il segno dei cacciatori, e la radio lo dice alla
+  prima che entra: «Cacciatori dell'Orda: da loro non si ricava niente. Verso l'uscita» (§4.3).
+
+### 2.9 Il geniere dell'Orda
+
+Deciso dal direttore il 2026-12-20: entra subito, con le bande piccole. Finché il modello non c'è usa un modello
+provvisorio dell'Orda, con il segno del ruolo sulla scheda della banda.
+
+**Chi è.** Un predone con zaino, mine e cariche; arma leggera (carabina), 90 PV come il fuciliere. Non combatte in
+linea: lavora, e i fucilieri della sua banda lo coprono. **Caduto lui, il lavoro in corso è perso** e la banda torna
+una banda di fucilieri.
+
+**Quanti.** Una banda di genieri per tappa con probabilità 0,5 al livello 1; una al livello 2; una o due dal livello 3.
+Nelle ondate solo con pressione 3 o più.
+
+**I suoi cinque lavori:**
+
+| Lavoro | Che cosa fa | Tempo | Limiti | Come si contrasta |
+|---|---|---|---|---|
+| **Mina** | una mina anticarro sulla strada o sul guado, davanti al giocatore lungo l'asse stimato; è la mina che c'è già (467 danni allo scafo) | 12 s | ne porta 2; al massimo 4 per tappa; mai a meno di 40 m da un nostro uomo noto | esploratore e geniere nostri la vedono a 12 e 10 m e il geniere la toglie in 3 s, come oggi; il carro a passo d'uomo vede la terra smossa a 6 m |
+| **Sbarramento** | due ricci di ferro su una strettoia della strada: il carro non passa, gli uomini sì | 20 s | uno per geniere | cannone, lama dello scafo, o un'altra via; di solito lo copre una banda anticarro |
+| **Ponte** | una carica su un ponte della via del giocatore; lo fa saltare quando i nostri sono riferiti entro 80 m | 25 s | solo dove ci sono ponti (in campagna oggi ci sono guadi: lì mina il guado); **mai con il carro sopra** | fermarlo mentre lavora; dopo, il guado o un'altra via |
+| **Carica sui ripari** (dal livello 3) | una carica contro il muro o il nido dove stanno i nostri: esplode dopo 10 s, come la nostra | 6 s a 2 m dal muro | una per geniere | la miccia si sente e la radio avvisa: «Carica sul muro!»; uscire, o abbatterlo prima |
+| **Costruisce** | un nido di sacchi per la base di fuoco su un luogo tenuto; il cantiere dell'avamposto (§3.1) avanza solo con un geniere vivo sul posto | 8 s il nido | — | uccidere i genieri ferma il cantiere senza assaltare tutta la base |
+
+**Quando il generale lo usa:**
+
+| Allerta | Compito ai genieri |
+|---|---|
+| Quiete | nidi sui luoghi tenuti; mine sulle strettoie della strada maestra |
+| Allarme | mina e sbarramento sulla via stimata del giocatore, due luoghi più avanti |
+| Battaglia | «Taglia»: sbarra la strettoia tra il giocatore e l'uscita; dal livello 3, la carica sui ripari |
+| Crisi | mina l'accesso all'ultima struttura; fa saltare il ponte |
+
+**Che cosa legge il giocatore:** il geniere al lavoro è in ginocchio e fermo, facile da riconoscere e da colpire; le
+intercettazioni lo dicono («Gruppo Chiodo, genieri: minate il guado»); un geniere visto al lavoro lascia il segno della
+mina sul punto. I predoni conoscono le proprie mine e non le fanno scattare, come oggi.
+
+---
+
+## 3. Il generale di tappa in tappa
+
+### 3.1 Le operazioni
+
+Deciso dal direttore il 2026-12-20: le sei operazioni entrano tutte nel primo giro di lavoro.
+
+L'Orda ha un piano di campagna. A ogni mossa del giocatore sulla carta avvia o porta avanti **operazioni** sui settori
+davanti a lui, entro due mosse. Ogni operazione ha un settore, una durata in mosse e un effetto. Il giocatore la
+incontra nella tappa come obiettivo, e ciò che fa cambia le tappe dopo.
+
+| Operazione | Dura | Se riesce | Nella tappa | Se il giocatore la ferma |
+|---|---|---|---|---|
+| **Avamposto in costruzione (FOB)** | 2 mosse | il settore e i vicini hanno una base: un campo in più e +1 al livello del generale | cantiere difeso da 2 bande; finito, è una base | niente base; il fronte ritarda di una mossa |
+| **Convoglio di prigionieri** | 2 mosse, un settore per mossa | i prigionieri spariscono dietro il fronte | camion scortato sulla strada, da fermare senza distruggerlo | 2 reclute, o uno specialista se la scorta è presa di sorpresa |
+| **Convoglio di rifornimenti** | 2 mosse | le ondate dei due settori dopo hanno il 20% di razzi in più | camion e scorta sulla strada | rottami e colpi; niente bonus |
+| **Rinforzo del fronte** | 1 mossa | un settore presidiato: +50% di pattuglie | più pattuglie, niente obiettivo | si evita cambiando strada |
+| **Caccia al carro** | finché vive | un gruppo con un capo che ha nome segue il giocatore: la prima ondata arriva 120 s prima | il capo entra con la prima ondata | ucciso il capo, la caccia finisce e le ondate tornano al loro tempo |
+| **Ponte radio** | fisso | i settori vicini si coordinano: ondate 60 s prima | un posto radio con antenna alta | per due tappe le ondate arrivano 120 s dopo |
+
+**Sulla carta si vedono solo le operazioni scoperte** (deciso dal direttore il 2026-12-20). Prima non c'è nessun segno,
+nemmeno generico. Un'operazione si scopre così:
+
+- un'intercettazione radio nella tappa, con il ponte radio o il posto radio nella portata;
+- un esploratore che vede il cantiere, il convoglio o il capo dei cacciatori;
+- una banda arresa o un prigioniero liberato che parla (§2.5, §4.2);
+- il posto radio preso;
+- un insediamento amico, o i Mercanti a pagamento (§5.4).
+
+Scoperta, mostra sul suo settore che cos'è e quante mosse mancano. La pressione sale e scende anche per le operazioni che
+il giocatore non ha mai visto: se ne accorge dall'orologio.
+
+### 3.2 La pressione
+
+Deciso dal direttore il 2026-12-20: l'orologio dell'Orda lo muovono le operazioni.
+
+Un numero solo, da 0 a 5, tiene il conto: sale di uno per ogni operazione riuscita, scende di uno per ogni operazione
+fermata o base distrutta. Muove l'orologio dell'Orda: i cacciatori arrivano a `420 − 40 × pressione` secondi, e ogni
+ondata ha `pressione` uomini in più. Un posto radio distrutto nella tappa prima aggiunge 90 s. Chi ignora l'Orda la trova più forte; chi la colpisce guadagna tempo.
+
+### 3.3 Senza carta e senza fazioni
+
+Le operazioni sono una lista nel salvataggio (tipo, settore, mosse rimaste). Vivono sui nodi della carta di oggi; in una
+corsa a tappe in fila valgono lo stesso, contando le tappe al posto delle mosse. Non dipendono dalle fazioni.
+
+---
+
+## 4. Gli obiettivi nelle tappe
+
+Deciso dal direttore il 2026-12-20: «Diversi obiettivi sbloccabili per tappa, anche legati a fazioni». Ogni tappa ha la
+sua missione, come oggi, più **da due a quattro obiettivi nascosti** che si sbloccano giocando (§4.2). Quelli dell'Orda
+sono luoghi che il generale conosce e difende; quelli delle fazioni sono al §5.4.
+
+| Obiettivo | Oggi | Com'è fatto | Chi lo difende | Il giocatore ottiene | Il nemico perde |
+|---|---|---|---|---|---|
+| **Campo** | c'è: bunker, anello di presa di 9 m, missione «campo» | com'è | guardia e presidio (2 bande), più la torre | 15 × livello rottami, colpi | una riserva |
+| **Base (FOB)** | manca | recinto, due torri, tende, parco mezzi, deposito, antenna | 3 bande e un mezzo; da qui partono riserva e contrattacchi | 60 rottami, un sistema possibile, il fronte ritarda di una mossa | i rinforzi dentro la tappa; +120 s alle ondate |
+| **Prigione** | in parte: la missione «soccorso» è un campo che cade e dà 2 reclute | gabbia dentro un campo o una base, prigionieri visibili | il presidio; con l'allarme da più di 90 s i prigionieri vengono portati via | 2 reclute; da una base, anche uno specialista con grado | niente di materiale |
+| **Posto radio** | c'è in ogni tappa, ma è un deposito con un altro nome | baracca con antenna, visibile da lontano | la sua guardia (1 banda); dal livello 4 un contrattacco | il generale tace per la tappa; nella tappa dopo le ondate arrivano 90 s più tardi | il coordinamento e le intercettazioni |
+| **Deposito** | solo nella missione «sabotaggio» e in una pista | fusti e casse, in una base o da solo | 1 banda | preso: colpi e rottami; fatto saltare: meno mezzi nelle ondate dopo | carburante e razzi |
+| **Convoglio** | manca | camion e scorta sulla strada | 2 bande e moto | vedi §3.1 | l'operazione |
+| **Posto di blocco** | c'è come luogo solo nelle mappe vecchie | sbarramento sulla strettoia | 1 banda | la strada libera | una strettoia |
+| **Signore della guerra** | c'è: missione «caccia» | mezzo con scorta | la scorta | 25 rottami. Il capo della «caccia al carro» entra invece con un'ondata: niente bottino, ma ucciso ferma la caccia (§4.3) | il capo |
+
+Servono modelli nuovi per base, gabbia, antenna e camion dei prigionieri, e lotti nuovi in `config/modules.toml`.
+
+### 4.1 Le strutture come punti di raccolta
+
+Sono **strutture dell'Orda**: base, campo, posto radio, deposito, prigione. Una struttura è **in piedi** finché non è
+presa o distrutta: il campo con l'anello di presa o con il bunker sotto il 45% dei muri, come oggi; le altre quando il
+loro edificio o mezzo è distrutto, o quando non resta nessun difensore e uno dei nostri è dentro.
+
+- Chi ripiega va alla struttura in piedi più vicina (§2.4) e ne diventa un difensore.
+- Ogni struttura tolta è un punto di raccolta in meno; tolta l'ultima, chi è respinto si arrende (§2.5).
+- Posto di blocco, convoglio e signore della guerra non sono strutture: nessuno ci ripiega.
+- Le bande di ondata ci ripiegano come le altre, ma senza strutture in piedi escono dal bordo invece di arrendersi
+  (§2.5).
+
+---
+
+### 4.2 Gli obiettivi sbloccabili
+
+**Quanti:** oltre alla missione, 2 obiettivi nascosti nelle tappe di livello 1, 3 al livello 2, 4 al livello 3
+(`obj_hidden`). Vengono da tre fonti: le strutture e le operazioni dell'Orda nella tappa, la fazione che tiene il
+settore o confina con esso (uno al massimo, due nei suoi settori), i ritrovamenti (cassa, relitto, sopravvissuti).
+L'orologio dell'Orda non lascia il tempo di farli tutti: il giocatore sceglie.
+
+**Tre stati:**
+
+| Stato | Che cosa vede il giocatore |
+|---|---|
+| Nascosto | niente |
+| Voce | un «?» sulla mappa con una zona larga 40 m, senza dire che cos'è |
+| Scoperto | il segno esatto, il nome e il premio, nella lista sotto la minimappa |
+
+**Come si sbloccano:**
+
+| Che cosa fa il giocatore | Che cosa sblocca |
+|---|---|
+| Uno dei nostri lo vede | quell'obiettivo, scoperto |
+| Intercetta un ordine che nomina un luogo | una voce con la radio di base; scoperto con la radio potenziata |
+| Prende in consegna una banda arresa (§2.5) | un obiettivo dell'Orda, scoperto |
+| Libera un prigioniero | un obiettivo scoperto: prima i depositi e le casse, che i prigionieri hanno visto riempire |
+| Distrugge o prende il posto radio | tutte le strutture dell'Orda della tappa, scoperte |
+| Tiene un'altura con un esploratore per 10 s | una voce per ogni obiettivo entro 80 m |
+| Parla con un insediamento | uno scoperto: gratis dagli amici, 15 rottami dai neutrali, niente dagli ostili |
+
+Un obiettivo ne può aprire un altro: il prigioniero liberato indica il deposito, il deposito dà le cariche per la base.
+
+**Che cosa danno**, oltre a ciò che dice la tabella del §4:
+
+| Premio | Da dove viene |
+|---|---|
+| Rottami e colpi | depositi, casse, convogli di rifornimenti |
+| Uomini | prigioni e convogli di prigionieri (reclute, specialisti), fazioni amiche |
+| Informazioni | posto radio, arresi, insediamenti: operazioni dell'Orda sulla carta, obiettivi della tappa dopo |
+| Tempo | posto radio e ponte radio (ondate più tardi), base distrutta (il fronte ritarda) |
+| Pressione dell'Orda −1 | ogni operazione fermata, ogni base distrutta |
+| Reputazione, offerte | gli obiettivi delle fazioni (§5.4) |
+
+### 4.3 Le ondate non pagano
+
+Deciso dal direttore il 2026-12-20 (§8 Q12): le ondate servono solo a spingere il giocatore verso l'uscita. **Da un uomo
+o da un mezzo di ondata non si ricava niente:** né rottami, né esperienza, né informazioni, né bottino. Bande, campi e
+strutture della tappa continuano a dare i loro premi (§4, §2.5).
+
+**Che cosa danno oggi, e che cosa va tolto.** Oggi il gioco non distingue: un uomo di ondata paga come uno della tappa.
+
+| Oggi | Dove | Dopo, per le ondate |
+|---|---|---|
+| 1 rottame per ogni predone ucciso | `pay_kills`, `src/campaign/mod.rs:671-675`: paga `b.kills − run.kills_paid` senza guardare chi è caduto | niente |
+| Il relitto di un mezzo distrutto: 8 rottami da recuperare, 15% tre colpi, 6% un sistema. Le ondate portano moto, camion, buggy e carro di rottami | `vehicle_wrecks`, `src/campaign/intel.rs:398-429`; i mezzi di ondata nascono in `src/campaign/sector.rs:696-698` | il relitto resta sul terreno come riparo, ma è vuoto e non è segnato sulla mappa |
+| Esperienza: 10 per uccisione (×3 per un mezzo), 1 per colpo andato a segno | `XpHit`, `src/systems/combat.rs:3149`, pagata in `src/systems/jobs.rs:610` | niente, né per il colpo né per l'uccisione |
+| Le uccisioni contano per gli incarichi «uccidi N predoni» | `src/campaign/encounters.rs:340-349`, sul conto unico `b.kills` (`src/horde/hit.rs:94` per i mezzi) | non contano: altrimenti l'incarico si farebbe aspettando le ondate |
+| Il banco conta i rottami di tutti i caduti | `src/bench/run.rs:283` | i caduti di ondata fuori dal conto |
+| Morale: +4 alla squadra che uccide | `jobs.mor_kill` | **resta**: è una regola dello scontro, non un premio da raccogliere |
+| Resa: rottami, esperienza, un'informazione (§2.5) | regola nuova | mai: le ondate non si arrendono |
+
+Le uccisioni di ondata restano nel conto di fine corsa, che è solo una statistica.
+
+**Come si riconosce un uomo di ondata.** Il segno si mette alla nascita, sull'uomo e sul mezzo, non sulla banda: oggi le
+bande di ondata sono già elencate in `play.hunters` (`src/campaign/sector.rs:685`), ma le bande si fondono (§2.4) e il
+segno deve seguire l'uomo.
+
+**I casi di confine** (proposta, §8 Q16):
+
+| Caso | Regola proposta |
+|---|---|
+| Un'ondata riceve dal generale un altro compito, o ripiega in un campo e lo difende | resta di ondata per tutta la tappa: i suoi uomini non pagano |
+| Un campo o una base cadono con uomini di ondata dentro | la struttura paga il suo premio intero; gli uomini di ondata dentro non pagano |
+| Una banda di ondata si fonde con i resti di una banda della tappa | ogni uomo tiene il suo segno: pagano solo quelli della tappa |
+| I rinforzi che il generale manda da una base o da un campo della tappa | sono bande della tappa: pagano |
+| Le bande in più dell'operazione «rinforzo del fronte» (§3.1) | sono nella tappa dall'inizio: pagano |
+| I convogli (§3.1) | sono obiettivi, non ondate: pagano il loro premio anche se entrano dal bordo |
+| Il capo della «caccia al carro», che entra con la prima ondata | niente rottami e niente esperienza; ucciso, la caccia finisce lo stesso e la pressione scende di 1. Il signore della guerra della missione «caccia» è della tappa e paga i suoi 25 rottami |
+| Le ondate dell'ultima resistenza | sono la missione, e il giocatore non può andarsene: pagano come oggi |
+| Le intercettazioni degli ordini dati alle ondate | restano: dicono da dove arriva la minaccia e aiutano ad andarsene |
+
+---
+
+## 5. Le fazioni
+
+Questa sezione dà i ganci con il generale e con gli obiettivi. Identità, unità, veicoli ed edifici vanno decisi con il
+direttore in un documento proprio, `design/fazioni.md` (§9).
+
+### 5.1 Che cosa c'è oggi
+
+| Che cosa | Nei dati e nelle regole | In gioco si vede |
+|---|---|---|
+| Cinque fazioni | Mercanti, Coloni dei Pozzi, Disertori della 4ª Divisione, Culto della Ruggine, Ratti di Ferro (`data/base/factions.toml`, `locale/it.toml`) | un colore sulla carta e una riga alla radio entrando nel settore |
+| Reputazione | da −100 a +100 per tutta la corsa; un terzo passa agli alleati e contro i nemici (`src/campaign/factions.rs`) | prezzi, e una finestra di dialogo |
+| Politica | zone, forza, insediamenti fiorenti o in crisi, espansione, guerra (`territory.rs`; regolamento §11.3) | le notizie sulla carta |
+| Insediamento | un punto di incontro, sul borgo che la mappa ha già o lungo la strada | **figure dei nostri soldati o dei predoni ricolorate** (`figure = "rifle"`, `"medic"`, `"r_rpg"`…) |
+| Uomini armati | bande con una dottrina: Ratti qualità 1-3 con marmaglia e cani, Culto con kamikaze e lanciafiamme, Disertori qualità 3-5, Coloni e Mercanti come milizia | **gli stessi modelli dell'Orda** |
+| Incontri e lavori | 21 schede; lavoro per una fazione +45 rottami; pedaggio dei disertori 40 | finestre di testo |
+| Unità, veicoli, edifici propri | **nessuno** | **nessuno** |
+
+In breve: le fazioni esistono come regole e testo, non come cose sul campo.
+
+**Due elenchi che non coincidono.** Le idee del direttore del 10 dicembre (`design/nemici.md` §6) parlano di Esercito,
+Orda, Popoli Liberi, Mercanti del Wasteland, Ratti del Deserto, Culto della Ruggine e Disertori. I dati vengono dal
+prototipo e dicono altro in due punti: i «Coloni dei Pozzi» sono i Popoli Liberi con un altro nome; i «Ratti di Ferro»
+sono recuperatori con marmaglia e cani, mentre i Ratti del Deserto del direttore sono scienziati in enclavi con
+tecnologie quasi miracolose. Va scelto (§8 Q13).
+
+### 5.2 Proposta di identità
+
+Seguo le idee del 10 dicembre.
+
+| Fazione | Ruolo nella corsa | Con l'Orda | Con il giocatore | Offre |
+|---|---|---|---|---|
+| **Popoli Liberi** (oggi «Coloni») | i borghi attorno ai pozzi: riposo, cure, uomini | la subiscono: razzie, prigionieri, borghi occupati | amici se li difendi; non perdonano chi tratta con i Mercanti a loro danno | reclute, cure, riparo, notizie sulle tappe |
+| **Mercanti del Wasteland** | la strada maestra: negozi in viaggio | pagano il pedaggio all'Orda finché conviene; i loro convogli sono preda | tutto ha un prezzo; amici di chi protegge i carichi | colpi, armi, mezzi, riparazioni, informazioni in vendita |
+| **Disertori** | posti di blocco nei passi | cacciati dall'Orda e dall'Esercito | imprevedibili: pedaggio, accordo o agguato | veterani già formati; un accordo contro una base dell'Orda |
+| **Culto della Ruggine** | deserto e terre bruciate: santuari | la tollera, odia le sue macchine | il carro è ciò che odia: ostile di partenza | poteri per i soldati, armi senza tecnologia |
+| **Ratti del Deserto** | poche enclavi difesissime | la tengono fuori con la tecnologia | freddi; trattano con chi porta reperti | armi a energia (railgun, laser, arco: già nel gioco come armi del carro), scafi rari |
+| **Esercito** | piccole pattuglie; il campo finale | la combatte | può unirsi, o prenderti per un disertore | veterani, rifornimenti, mezzi militari |
+
+### 5.3 Unità, veicoli, edifici
+
+Gli edifici sono **lotti a voxel** in `config/modules.toml`, come tutto il costruito; i modelli servono per soldati,
+veicoli e oggetti di scena.
+
+| Fazione | Unità | Veicoli | Edifici (lotti) e oggetti |
+|---|---|---|---|
+| Popoli Liberi | miliziano con fucile da caccia; guaritrice | furgone agricolo con cassone | borgo con pozzo e torre dell'acqua, palizzata con cancello, orti e serre, infermeria |
+| Mercanti | guardia di carovana; mercante (non combatte) | autotreno corazzato, che è il negozio; blindo di scorta | mercato sotto tettoie e container, sbarra del pedaggio |
+| Disertori | i nostri otto mestieri con le insegne strappate (modelli che ci sono) | jeep e semicingolato dell'Esercito (ci sono) | posto di blocco con garitta e sacchi, tende militari |
+| Culto della Ruggine | zelota con lama e bottiglie; profeta, che dà coraggio ai suoi e paura ai nostri; il kamikaze c'è | nessuno: rifiuta le macchine | santuario di rottami con totem, pira, recinto |
+| Ratti del Deserto | tecnico in tuta con carabina a energia; torretta automatica | rover corazzato a sei ruote con laser | enclave a bunker con cupola e antenne, serra, generatore |
+| Esercito | pattuglia (modelli che ci sono) | jeep, cacciacarri (ci sono) | avamposto (il sito esiste), campo finale |
+
+**Modelli nuovi da passare alla pipeline** (Studio per le tavole, Meshy come calco dei soldati, Blender per tutti):
+
+- **Soldati, 7:** miliziano, guaritrice, guardia di carovana, mercante, zelota, profeta, tecnico dei Ratti.
+- **Veicoli, 4:** furgone agricolo, autotreno corazzato, blindo di scorta, rover dei Ratti.
+- **Oggetti, circa 10:** torretta automatica, pozzo e torre dell'acqua, sbarra, totem, pira, cupola con antenne,
+  generatore, container, insegne e bandiere delle cinque fazioni.
+- **Lotti a voxel, circa 12:** due o tre per fazione.
+- **Già fatti, da ricolorare:** disertori ed Esercito.
+
+Con i modelli che servono al generale (base, gabbia, antenna, cantiere, camion dei convogli, posa «mani alzate») sono
+circa 27 modelli e 12 lotti.
+
+### 5.4 Come si legano agli obiettivi e alle operazioni
+
+**Obiettivi di fazione nella tappa** (entrano tra gli obiettivi nascosti del §4.2):
+
+| Fazione | Obiettivo | Il giocatore ottiene | Se lo ignora |
+|---|---|---|---|
+| Popoli Liberi | **Borgo sotto attacco:** respingere la razzia dell'Orda per 120 s (la regola c'è: 150 s prima della crisi) | reputazione, cure, una recluta | il borgo va in crisi; tra due mosse è una base dell'Orda |
+| Mercanti | **Scorta alla carovana:** l'autotreno attraversa la tappa sulla strada, l'Orda gli tende l'agguato | rottami, uno sconto, un'informazione | il carico va all'Orda: un convoglio di rifornimenti riuscito |
+| Disertori | **Il posto di blocco:** pagare 40 rottami, combattere, o accordarsi | con l'accordo, una banda di veterani attacca con te una struttura dell'Orda della tappa | restano dove sono |
+| Culto | **Il santuario:** consegnare un sistema del carro alla pira, o passare lontano | un potere per una squadra; la reputazione con i Ratti scende | un agguato lungo la via |
+| Ratti del Deserto | **Il reperto:** prendere un prototipo da un relitto prima dell'Orda | un'arma a energia a prezzo d'amico | lo prende l'Orda: la prossima ondata ha un mezzo in più |
+| Esercito | **La pattuglia dispersa:** raggiungerla prima dei cacciatori | una squadra veterana fino al campo | nessuna |
+
+**Le operazioni dell'Orda colpiscono le fazioni:**
+
+- **I prigionieri dei convogli sono gente delle fazioni.** Liberarli dà reclute e reputazione con la loro fazione.
+- **I rifornimenti sono rubati ai Mercanti.** Riportarli vale più che tenerli, se si vuole la loro amicizia.
+- **La base in costruzione sorge su un borgo occupato**, quando ce n'è uno nel settore.
+- **Operazione nuova, «Assedio a un insediamento»** (2 mosse): riuscita, il borgo diventa una base dell'Orda e la
+  fazione perde un punto di forza. È la «crisi» del regolamento §11.3 resa visibile.
+
+**Le fazioni rispondono:**
+
+- **Notizie:** gli amici dicono quali operazioni l'Orda ha in corso nei settori vicini; i Mercanti le vendono.
+- **Accordi per rallentare l'Orda** (già deciso in `design/nemici.md` §1, mai costruito): i Disertori sabotano
+  un'operazione per 60 rottami, pressione −1; i Popoli Liberi nascondono il carro, +120 s all'orologio nella loro tappa.
+- **Uomini in campo:** una fazione amica che tiene il settore mette una banda sua accanto al giocatore quando l'Orda
+  entra.
+
+---
+
+## 6. Numeri da tarare
+
+Tutti in `data/base/rules/ai.toml`, collegati in `src/content/rules_map.rs`. Sono valori di partenza.
+
+| Chiave | Valore | Che cosa regola |
+|---|---|---|
+| `gen_band_min`, `gen_band_max` | 4, 6 | uomini per banda |
+| `gen_spec_per_band` | 1 | specialisti per banda |
+| `gen_at_per_band` | 1 (2 nelle ondate) | lanciarazzi per banda anticarro |
+| `gen_rest_gap_m` | 15 | distanza tra due bande ferme |
+| `gen_town_max` | 6 | luoghi «abitato» per tappa |
+| `gen_commit_min`, `gen_commit_top` | 2,0 e 4,0 | il tetto d'impegno, predoni per ogni nostro uomo noto |
+| `gen_commit_level` | 0,25 | quanto sale per livello del generale |
+| `gen_commit_press` | 0,2 | quanto sale per punto di pressione |
+| `gen_commit_defend`, `gen_commit_defend_m` | 0,5 e 40 | quanto sale vicino a un obiettivo dell'Orda, ed entro quanti metri |
+| `gen_commit_repulse` | 0,5 | quanto sale per ogni attacco respinto nella tappa |
+| `gen_tank_men` | 4 | quanti uomini vale il carro nel conto |
+| `gen_commit_men_max` | 40 | predoni in uno scontro, al massimo |
+| `gen_join_m` | 25 | entro questa distanza una banda entra nello scontro da sola |
+| `gen_flank_min` | 4 | uomini minimi per aggirare |
+| `gen_assault_s` | 25 | attesa prima dell'assalto |
+| `gen_break_loss` | 0,4 | perdite che rompono un attacco |
+| `gen_lull_s` | 40 | pausa dopo un attacco respinto |
+| `gen_rally_s` | 30 | attesa alla struttura prima di un nuovo ordine |
+| `gen_merge_under` | 3 | sotto questi uomini una banda si fonde con un'altra |
+| `surrender_near_m`, `surrender_near_s` | 7 e 6 | resa di una banda in rotta raggiunta dai nostri |
+| `surrender_take_m`, `surrender_take_s` | 6 e 4 | per prendere in consegna gli arresi |
+| `surrender_wait_s`, `surrender_watch_m` | 45 e 30 | quanto aspettano, e fin dove li teniamo d'occhio |
+| `surrender_scrap`, `surrender_scrap_spec` | 2 e 5 | rottami per uomo e per specialista |
+| `surrender_never_quality` | 5 | da questa qualità non ci si arrende |
+| `wave_pays` | no | se uomini e mezzi di ondata danno rottami, esperienza e relitti (in `economy.toml`) |
+| `wave_exit_clear_m` | 40 | un'ondata che esce evita il bordo con uno dei nostri entro questa distanza |
+| `eng_bands` | 0,5 / 1 / 1-2 / 1-2 / 2 | bande di genieri per tappa, per livello |
+| `eng_mine_s`, `eng_mines`, `eng_mines_stage` | 12, 2, 4 | tempo per una mina, mine per geniere, mine per tappa |
+| `eng_mine_clear_m` | 40 | mai una mina più vicino di così a un nostro uomo noto |
+| `eng_mine_seen_slow_m` | 6 | il carro a passo d'uomo vede la terra smossa |
+| `eng_block_s` | 20 | tempo per uno sbarramento |
+| `eng_bridge_s`, `eng_bridge_blow_m` | 25, 80 | tempo per la carica sul ponte; distanza dei nostri a cui salta |
+| `eng_breach_s`, `eng_breach_fuse_s`, `eng_breach_level` | 6, 10, 3 | carica sui ripari: posa, miccia, livello minimo |
+| `eng_nest_s` | 8 | tempo per un nido di sacchi |
+| `gen_stall_s` | 30 | stallo che chiede un ordine nuovo |
+| `gen_think_s` | 10, 8, 6, 4, 3 | pensiero, per livello |
+| `gen_attacks` | 1, 1, 1, 2, 2 | attacchi insieme, per livello |
+| `radio_cut_next_s` | 90 | ritardo delle ondate nella tappa dopo un posto radio distrutto |
+| `obj_hidden` | 2, 3, 4 | obiettivi nascosti per tappa, per livello |
+| `obj_rumour_m` | 40 | larghezza della zona di una voce |
+| `obj_tell_scrap` | 15 | prezzo di un obiettivo da un insediamento neutrale |
+| `ops_reach` | 2 | mosse davanti al giocatore |
+| `ops_per_move` | 1 | operazioni avviate per mossa |
+| `ops_pressure_s` | 40 | secondi tolti all'orologio per punto di pressione |
+| `ops_pressure_men` | 1 | uomini in più per ondata per punto di pressione |
+
+---
+
+## 7. Come si misura
+
+La sonda diventa uno scenario del banco («tappa»), con questi obiettivi su 36 tappe:
+
+| Obiettivo | Oggi | Dopo |
+|---|---|---|
+| Uomini per banda, al massimo | 23 | 6 |
+| Uomini in carica nello stesso istante, al massimo | 37 | 6 |
+| Predoni entro 35 m dal carro, al massimo, livello 1 (12 uomini noti, pressione 0) | 39 | 24 |
+| Predoni entro 35 m dal carro, al massimo, livello 3 (12 uomini noti, pressione 0) | 70 | 30 |
+| Predoni in uno scontro oltre il tetto del momento, più una banda di tolleranza | nessuna regola | mai |
+| Tappe con tre o più bande calme entro 10 m | 25 su 36 | 0 |
+| Ordini per tappa con contatto, livello 1 | 0 in 9 tappe su 12 | almeno 4 in ogni tappa |
+| Bande in caccia o rinforzo ferme oltre 20 s | fino al 47% del tempo | 0 |
+| Secondi senza attacchi dopo un attacco respinto | non misurato | almeno 30 |
+| Bande respinte che raggiungono una struttura in piedi | nessuna regola | almeno 9 su 10 |
+| Bande della tappa respinte che si arrendono quando non restano strutture | 0 | tutte, tranne chi non si arrende mai |
+| Bande di ondata respinte, senza strutture in piedi, che escono dal bordo | nessuna regola | tutte |
+| Bande di ondata che si arrendono | nessuna regola | mai |
+| Rottami, esperienza, relitti da recuperare e uccisioni d'incarico da uomini e mezzi di ondata | come gli altri | 0 |
+| Premi di bande, campi e strutture della tappa, con un'ondata sulla mappa | — | uguali a oggi |
+| «Aggira» a bande sotto i 4 uomini | visto | mai |
+| Bande con uno specialista alla nascita | nessuna regola | tutte |
+| Compiti dati al ruolo preferito, quando una banda di quel ruolo è libera | nessuna regola | sempre |
+| Mine posate a meno di 40 m da un nostro uomo noto | nessuna regola | mai |
+| Ponti fatti saltare con il carro sopra | nessuna regola | mai |
+| Lavori del geniere interrotti quando cade | nessuna regola | tutti |
+
+Poi la prova del direttore, giocando.
+
+---
+
+## 8. Decisioni del direttore
+
+| # | Domanda | Opzioni | Consiglio |
+|---|---|---|---|
+| Q1 | Come sono fatte le bande | **Deciso il 2026-12-20: «Bande piccole con specialisti».** Bande da 4-6 uomini, ognuna con il suo specialista che le dà il ruolo (§2.1) | — |
+| Q2 | Tetto d'impegno | **Deciso il 2026-12-20: «un tetto dinamico, da 2 a 4 nemici per uomo».** Che cosa lo fa salire, **confermato il 2026-12-20: «Anche nella tappa»**: il livello e la pressione per tutta la tappa; dentro la tappa la difesa di un obiettivo dell'Orda e gli attacchi respinti (§2.3) | — |
+| Q3 | Dopo un attacco respinto | **Deciso il 2026-12-20: «Ripiega verso una struttura amica; se non c'è nessuna struttura rimasta, si arrende»** (§2.4, §2.5, §4.1). La pausa di 40 s resta, salvo parere contrario | — |
+| Q4 | Orologio dell'Orda | **Deciso il 2026-12-20: «Operazioni».** L'orologio lo muove la pressione: più in fretta quando le operazioni dell'Orda riescono, più piano quando il giocatore le ferma (§3.2) | — |
+| Q5 | Quali operazioni per prime | **Deciso il 2026-12-20: «Tutte e sei subito».** Base in costruzione, convoglio di prigionieri, convoglio di rifornimenti, rinforzo del fronte, caccia al carro, ponte radio (§3.1) | — |
+| Q6 | Posto radio distrutto | **Deciso il 2026-12-20: «Anche nella tappa dopo».** Nella tappa: niente ordini e niente intercettazioni, come oggi. Nella tappa successiva: le ondate arrivano 90 s più tardi (`radio_cut_next_s`), oltre a ciò che dice la pressione | — |
+| Q7 | Obiettivi facoltativi | **Deciso il 2026-12-20: «Diversi obiettivi sbloccabili per tappa, anche legati a fazioni».** Da due a quattro nascosti per tappa, sbloccati giocando (§4.2); gli obiettivi di fazione al §5.4. Il vincolo «senza fazioni» cade | — |
+| Q8 | Le operazioni sulla carta | **Deciso il 2026-12-20: «Solo se scoperte».** Un'operazione compare sulla carta solo dopo che il giocatore l'ha scoperta (§3.1); prima non c'è nessun segno | — |
+| Q9 | Il geniere dell'Orda | **Deciso il 2026-12-20: «Subito».** Entra con le bande piccole (passo G1), con un modello provvisorio finché quello vero non c'è; regole al §2.9 | — |
+| Q10 | Che cosa dà una banda arresa | **Deciso il 2026-12-20: «Senza reclute».** Rottami, esperienza e un'informazione (§2.5) | — |
+| Q11 | Gli arresi ignorati | **Deciso il 2026-12-20: «Scappano».** Dopo 45 s senza nessuno dei nostri vicino lasciano la mappa, disarmati, e non danno più nulla (§2.5) | — |
+| Q12 | Le ondate quando non restano strutture | **Deciso il 2026-12-20: «Escono dal bordo, le ondate dell'orda servono a mantenere la pressione sul giocatore, se sconfiggerle dà ricompense invoglia il giocatore a rimanere, e questo non deve succedere».** Due regole: l'ondata respinta senza strutture esce dal bordo e non si arrende (§2.5); le ondate non danno nessun premio (§4.3) | — |
+| Q13 | I Ratti | (a) i «Ratti del Deserto» del 10 dicembre: scienziati in enclavi, armi a energia; i recuperatori con marmaglia e cani dei dati passano ai margini dell'Orda; (b) restano i «Ratti di Ferro» recuperatori dei dati | **(a)**: è l'idea più recente, e le armi a energia sono già nel gioco |
+| Q14 | Quali fazioni mostrare per prime | (a) Popoli Liberi e Mercanti, poi Disertori, poi Culto e Ratti; (b) tutte insieme | **(a)**: danno subito «borgo sotto attacco» e «scorta alla carovana»; i Disertori costano poco perché i modelli ci sono |
+| Q15 | Il posto radio preso senza distruggerlo | (a) è una scelta: distrutto zittisce il generale e ritarda le ondate dopo; preso intatto scopre tutti gli obiettivi nascosti della tappa e un'operazione sulla carta, ma il generale continua a parlare; (b) preso o distrutto è lo stesso | **(a)** |
+| Q16 | I casi di confine delle ondate che non pagano (§4.3) | (a) la tabella del §4.3: il segno segue l'uomo per tutta la tappa; le strutture pagano sempre; il capo della caccia al carro non dà bottino ma la sua morte ferma la caccia; le ondate dell'ultima resistenza pagano come oggi; (b) altro | **(a)** |
+
+---
+
+## 9. Piano di build (dopo l'approvazione)
+
+| Passo | Che cosa | Modello e impegno |
+|---|---|---|
+| G0 | La sonda nel banco come scenario «tappa», con gli obiettivi del §7 (oggi rossi) | Sonnet 5.5, medio |
+| G1 | Bande piccole con specialisti e ruoli, composizione di campi, ondate e pattuglie, posti di sosta, ogni campo un luogo, luoghi di città; il geniere dell'Orda come unità, con il modello provvisorio; le due verifiche del §1.2 | Opus 5.5, alto |
+| G2 | Il quadro, l'allerta, il bilancio delle forze, i gruppi, i compiti dati per ruolo, «Appoggia»; il generale può cambiare ogni compito | Opus 5.5, alto |
+| G2b | I lavori del geniere: mina, sbarramento, nido, carica sui ripari, ponte; la terra smossa vista dal carro lento | Opus 5.5, alto |
+| M | Il modello del geniere dell'Orda, dalla sessione Modelli (Studio, Meshy come base, Blender a mano, Mixamo); non blocca G1-G2b | — |
+| G3 | Attacco coordinato, ripiegamento sulle strutture, resa, pausa, stallo, caccia senza preda; servono una posa «mani alzate» e il segno bianco | Opus 5.5, alto |
+| G4 | Livelli su otto colonne, ondate comandate, intercettazioni del piano; le ondate non pagano (§4.3: il segno alla nascita, rottami, relitti, esperienza, incarichi, banco) ed escono dal bordo quando non restano strutture; aggiornare `design/regolamento.md` §9.11 | Sonnet 5.5, alto |
+| G5 | Obiettivi fissi: base, prigione, deposito, posto radio con antenna (lotti e regole); le strutture come punti di raccolta | Opus 5.5, alto; i modelli dalla sessione Blender |
+| G5b | Obiettivi sbloccabili: i tre stati, i modi di sbloccarli, la lista sotto la minimappa, i «?» sulla mappa | Sonnet 5.5, alto |
+| G6 | L'ossatura delle operazioni: la lista nel salvataggio, la pressione che muove orologio e tetto, i segni sulla carta | Opus 5.5, alto |
+| G6b | Le operazioni senza obiettivo nuovo nella tappa: rinforzo del fronte, caccia al carro (capo con nome, prima ondata anticipata) | Sonnet 5.5, alto |
+| G6c | Le operazioni con un obiettivo nella tappa: base in costruzione (cantiere), ponte radio (antenna alta), convoglio di prigionieri e convoglio di rifornimenti (camion e scorta in moto sulla strada) | Opus 5.5, alto; servono i modelli di cantiere, antenna e camion |
+| G7 | Taratura sul banco, poi la prova del direttore | Sonnet 5.5, medio |
+| F | **Le fazioni, in una sessione a parte:** prima `design/fazioni.md` con il direttore, poi le tavole e i modelli, poi il build una fazione alla volta | design: Opus 5.5, alto; tavole e prompt: Sonnet 5.5, medio; build: Opus 5.5, alto per la prima fazione, Sonnet 5.5, alto per le altre |
+
+G1-G4 non dipendono da G5-G6c: si possono giocare e giudicare prima. G6b non aspetta modelli; G6c sì, e il convoglio è
+l'unica cosa del tutto nuova: un obiettivo che si muove.
+
+Le fazioni non stanno in questo piano: sono un lavoro grande quanto il generale. Il loro design può partire subito, in
+parallelo, perché non tocca codice; il build viene dopo G1-G4, quando il generale sa usare gruppi e obiettivi. I ganci
+del §5.4 (obiettivi di fazione, assedio, accordi) entrano con G5b e G6.
