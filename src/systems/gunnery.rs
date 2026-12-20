@@ -424,6 +424,162 @@ pub fn coax_muzzle(cfg: &GunCfg, tank: &Tank) -> Vec3 {
     }
 }
 
+/// A man as he is drawn, for the cursor (the director, 2026-12-20: with «unità grandi» the coax «non colpisce nulla»):
+/// his feet, metres, and the upright cylinder his figure fills on screen, his body ([`InfantryCfg::body_r_m`],
+/// `body_h_m`, crouched `crouch_k`) times the size he is drawn at (`draw_k`: world.fig_scale, times the settings'
+/// aids.fig_big_scale with «unità grandi»).
+///
+/// [`InfantryCfg::body_r_m`]: crate::systems::infantry::InfantryCfg::body_r_m
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct DrawnMan {
+    /// Where his feet are, metres.
+    pub feet: Vec3,
+    /// His figure's height on screen, metres.
+    pub h: f32,
+    /// His figure's half-width on screen, metres.
+    pub r: f32,
+}
+
+impl DrawnMan {
+    /// The man `m` drawn `draw_k` times his body.
+    pub fn of(ic: &crate::systems::infantry::InfantryCfg, m: &crate::systems::infantry::Soldier, draw_k: f32) -> Self {
+        let h = ic.body_h_m * if m.crouch { ic.crouch_k } else { 1.0 };
+        Self { feet: Vec3::new(m.pos.x, m.y, m.pos.y), h: h * draw_k, r: ic.body_r_m * draw_k }
+    }
+}
+
+/// The first of `men` whose drawn figure the camera's ray (`origin`, `dir` a unit vector) meets nearer than `until`
+/// metres (the ground or wall it meets first, so a man behind a wall is not picked through it), pure.
+///
+/// ```
+/// use bevy::math::Vec3;
+/// use rustline::systems::gunnery::{DrawnMan, man_under_ray};
+/// let man = DrawnMan { feet: Vec3::new(10.0, 0.0, 0.0), h: 2.3, r: 0.5 };
+/// // looking down at 45 degrees through his chest
+/// let dir = Vec3::new(0.0, -1.0, 1.0).normalize();
+/// let origin = Vec3::new(10.0, 1.5, 0.0) - dir * 50.0;
+/// assert_eq!(man_under_ray(origin, dir, 100.0, &[man]), Some(0));
+/// // a wall the ray meets first hides him
+/// assert_eq!(man_under_ray(origin, dir, 40.0, &[man]), None);
+/// ```
+pub fn man_under_ray(origin: Vec3, dir: Vec3, until: f32, men: &[DrawnMan]) -> Option<usize> {
+    let flat = dir.xz();
+    let a = flat.length_squared();
+    men.iter()
+        .enumerate()
+        .filter_map(|(i, m)| {
+            let o = origin.xz() - m.feet.xz();
+            let (b, c) = (o.dot(flat), o.length_squared() - m.r * m.r);
+            // the ray meets the upright cylinder between t0 and t1 (looking straight down: over it all the way)
+            let (t0, t1) = if a < 1e-9 {
+                if c > 0.0 {
+                    return None;
+                }
+                (f32::NEG_INFINITY, f32::INFINITY)
+            } else {
+                let disc = b * b - a * c;
+                if disc < 0.0 {
+                    return None;
+                }
+                let s = disc.sqrt();
+                ((-b - s) / a, (-b + s) / a)
+            };
+            // ... and its slab from his feet to his head
+            let (lo, hi) = (m.feet.y, m.feet.y + m.h);
+            let (u0, u1) = if dir.y.abs() < 1e-6 {
+                if origin.y < lo || origin.y > hi {
+                    return None;
+                }
+                (f32::NEG_INFINITY, f32::INFINITY)
+            } else {
+                let (ua, ub) = ((lo - origin.y) / dir.y, (hi - origin.y) / dir.y);
+                (ua.min(ub), ua.max(ub))
+            };
+            let (t_in, t_out) = (t0.max(u0).max(0.0), t1.min(u1));
+            (t_in <= t_out && t_in < until).then_some((t_in, i))
+        })
+        .min_by(|x, y| x.0.total_cmp(&y.0))
+        .map(|(_, i)| i)
+}
+
+/// What the cursor aims the tank's weapons at (pure): the feet of the man whose drawn figure the camera's ray meets
+/// before `ground` (the voxel the ray meets first, if any), so the turret, the gun and the coax lay on the man under
+/// the cursor at whatever size he is drawn; else `ground`. A figure drawn over the ground behind it was read as that
+/// ground, 2-4 m past the man and to his side seen down the camera's pitch.
+/// With `snap_m` over 0 (the coax held: combat.coax_snap_m), a cursor on the ground within that of a man's feet is on
+/// him too, so the turret lays on him and not on the ground beside him.
+///
+/// ```
+/// use bevy::math::Vec3;
+/// use rustline::systems::gunnery::{DrawnMan, cursor_aim};
+/// let man = DrawnMan { feet: Vec3::new(10.0, 0.0, 0.0), h: 3.3, r: 0.7 };
+/// let dir = Vec3::new(0.0, -1.0, 1.0).normalize();
+/// // the cursor on his drawn chest: the ground behind him is 2.3 m past his feet, the aim is his feet
+/// let ground = Vec3::new(10.0, 0.0, 2.3);
+/// assert_eq!(cursor_aim(Vec3::new(10.0, 2.3, 0.0) - dir * 50.0, dir, Some(ground), &[man], 0.0), Some(man.feet));
+/// // the cursor on the ground a metre off him: the ground, or his feet with the coax's snap
+/// let off = Vec3::new(11.0, 0.0, 0.0);
+/// let o = off - dir * 50.0;
+/// assert_eq!(cursor_aim(o, dir, Some(off), &[man], 0.0), Some(off));
+/// assert_eq!(cursor_aim(o, dir, Some(off), &[man], 1.5), Some(man.feet));
+/// ```
+pub fn cursor_aim(origin: Vec3, dir: Vec3, ground: Option<Vec3>, men: &[DrawnMan], snap_m: f32) -> Option<Vec3> {
+    let until = ground.map_or(f32::INFINITY, |g| (g - origin).length() + 1e-3);
+    if let Some(i) = man_under_ray(origin, dir, until, men) {
+        return Some(men[i].feet);
+    }
+    let g = ground?;
+    let near = men.iter().map(|m| (m.feet.xz().distance(g.xz()), m.feet)).filter(|(d, _)| *d <= snap_m).min_by(|a, b| a.0.total_cmp(&b.0));
+    Some(near.map_or(g, |(_, f)| f))
+}
+
+/// Whether the coax fires this step (pure): held, and the turret's line passing within `within_m` (half a man's body,
+/// infantry.body_r_m / 2, so the cone's scatter still lands on him) of `at`, the point it is laid on ([`coax_lay`]). The coax fires along the turret's line; while
+/// the turret swung toward a new mark its rounds flew wherever the line swept, the cursor and the ring on the man (the
+/// director, 2026-12-20: «impreciso da usare»): it waits, at most the swing's time (tank.turret_deg_s).
+///
+/// ```
+/// use bevy::math::{Vec2, Vec3};
+/// use rustline::systems::gunnery::coax_fires;
+/// use rustline::systems::tank::{Ground, Tank};
+/// struct Flat;
+/// impl Ground for Flat {
+///     fn sample(&self, _: f32, _: f32) -> Option<(f32, f32)> { Some((0.0, 0.0)) }
+/// }
+/// let cfg = rustline::config::GameConfig::load(concat!(env!("CARGO_MANIFEST_DIR"), "/config/game.toml").as_ref()).unwrap();
+/// let mut t = Tank::new(&cfg.tank, &Flat, Vec2::ZERO, 0.0);
+/// let at = Vec3::new(t.pivot().x, 1.3, t.pivot().y + 20.0);
+/// assert!(coax_fires(true, &t, Some(at), 0.4));
+/// t.turret_yaw = 0.05; // a metre off at 20 m
+/// assert!(!coax_fires(true, &t, Some(at), 0.4));
+/// assert!(!coax_fires(false, &t, Some(at), 0.4));
+/// ```
+pub fn coax_fires(held: bool, tank: &Tank, at: Option<Vec3>, within_m: f32) -> bool {
+    held && at.is_some_and(|p| {
+        let off = p.xz() - tank.pivot();
+        let want = off.x.atan2(off.y);
+        let miss = off.length() * crate::systems::tank::ang_diff(tank.turret_yaw, want).abs().min(std::f32::consts::FRAC_PI_2).sin();
+        miss <= within_m
+    })
+}
+
+/// Where the coax is laid for the point `at` the tank aims at (pure): the body of the nearest raider alive and out in
+/// the open within `coax_snap_m` of it, at `aim_body_k` of his height crouched, inside his body whether he stands or
+/// crouches (at his eyes, 1.5 m, the rounds flew over a crouched man 1.17 m tall; and a man the fight finds standing
+/// may crouch in the same step, before the round flies, as the sandbox showed: design/bilanciamento.md, the cover
+/// defect); else `at`.
+pub fn coax_lay(c: &crate::systems::combat::CombatCfg, ic: &crate::systems::infantry::InfantryCfg, inf: &crate::systems::infantry::Infantry, at: Vec3) -> Vec3 {
+    inf.squads
+        .iter()
+        .filter(|q| q.side == crate::systems::infantry::Side::Raider)
+        .flat_map(|q| q.soldiers.iter())
+        .filter(|m| m.alive() && !m.inside())
+        .map(|m| (m.pos.distance(at.xz()), m))
+        .filter(|(d, _)| *d <= c.coax_snap_m)
+        .min_by(|a, b| a.0.total_cmp(&b.0))
+        .map_or(at, |(_, m)| Vec3::new(m.pos.x, m.y + ic.body_h_m * ic.crouch_k * c.aim_body_k, m.pos.y))
+}
+
 /// The line of fire from `m` to `to` for a round flying `path` (js lineOfFire), into `out`.
 pub fn path_into(cfg: &GunCfg, map: &VoxelMap, tank: &Tank, m: Vec3, to: Vec3, path: Path, out: &mut LineOfFire) {
     let (g, t_all, to) = match path {

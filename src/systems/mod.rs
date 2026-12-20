@@ -356,9 +356,11 @@ fn fight(
     }
     *gun_heard = gun.shots;
     // the coax fires only while the right button is held, laid on the mouse (the director, 2026-12-11: no fire of
-    // its own at any level)
+    // its own at any level), once the turret is laid on it (gunnery::coax_fires), on the man there as he stands or
+    // crouches (gunnery::coax_lay)
     battle.coax_auto = None;
-    let coax = if controls.coax { controls.mouse.map(|p| crate::systems::combat::coax_mark(&cfg.combat, &inf, p)) } else { None };
+    let lay = controls.mouse.map(|p| crate::systems::gunnery::coax_lay(&cfg.combat, &cfg.infantry, &inf, p));
+    let coax = lay.filter(|_| crate::systems::gunnery::coax_fires(controls.coax, tank, lay, cfg.infantry.body_r_m * 0.5));
     battle.coax_from = Some(crate::systems::gunnery::coax_muzzle(&cfg.gun, tank));
     battle.step(&rules, &mut inf, tank, coax, dt);
     mission.update(&battle, tank.pos, leave, dt);

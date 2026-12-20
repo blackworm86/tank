@@ -18,6 +18,10 @@
 //!   `RUSTLINE_PLUME_VIDEO`);
 //! - `ritratti`: our squads filled to four of four men, the enemies let act and the tank fighting, a photo every
 //!   1.5 s: the soldiers' portraits in a real fight (their faces, wounds and beards; production/qa/evidence/ritratti);
+//! - `puntamento`: the pixel filter on, the camera at an angle to the line of fire, the cursor put on the nearest
+//!   raider's figure as it is drawn (its screen pixel read by the controls as the mouse's, the same pick), the coax
+//!   held 10, 20 and 35 m off, without and with «unità grandi»: rounds fired, rounds on the man, a frame sequence of
+//!   each burst (the director, 2026-12-20: «usando lo zoom dei soldati, non colpisce nulla»);
 //! - `demolizione`: the 105's FRAG on each building till nothing stands over its ground floor, the tank moving
 //!   round it: the houses of the sandbox's procedural map nearest its start, one of each typology (masonry or frame,
 //!   by storeys), the tallest first.
@@ -141,6 +145,16 @@ enum Step {
     /// A band of the Horde of these trades set down `ahead` metres in front of the tank and `right` to its right,
     /// already fighting it (as `RUSTLINE_AUTO_TRADES` sets its band down).
     Band(&'static [&'static str], f32, f32),
+    /// The settings' men's size: «unità grandi» (`true`) or «nessuno zoom».
+    Big(bool),
+    /// One raider held still `d` metres off on open ground, the tank turned to him (the first bearing from it whose
+    /// ground is flat 3 m either side of the line, with nobody else near it and the camera's line to him clear), too
+    /// tough to fall in a burst, the cursor on him at once: the target of [`Step::CursorCoax`].
+    Lone(f32),
+    /// The coax held for `secs` with the cursor on the screen over the nearest raider's figure as drawn, at this share
+    /// of its height (the controls' own pick, [`crate::presentation::reticle::ScriptCursor`]), the camera this many
+    /// degrees off the line of fire; a frame every 0.12 s from 0.3 s, named after the tag; the rounds and those on him.
+    CursorCoax(&'static str, f32, f32, f32, &'static str),
 }
 
 /// The script's state.
@@ -191,6 +205,16 @@ pub(super) struct Qa {
     prev_weapon: Option<String>,
     /// See `prev_weapon`.
     flame_shot: bool,
+    /// [`Step::Big`]'s choice; [`Step::CursorCoax`]'s rounds, those on the man, its frames and the next frame's time.
+    big: bool,
+    cur_shots: u32,
+    cur_hits: u32,
+    cur_any: u32,
+    cur_n: u32,
+    cur_t: f32,
+    /// [`Step::Lone`]'s man, where he was set down; the coax tracers already counted.
+    lone: Option<Vec2>,
+    cur_seen: Vec<(Vec3, Vec3)>,
     /// Each frame's real duration (ms) once the script is past its first step, for the line at the end.
     frame_ms: Vec<f32>,
     /// The Colpi in the racks when a [`Step::Hold`] began.
@@ -222,6 +246,7 @@ fn script(scenario: &str, levels: &[i32]) -> Vec<Step> {
         "armi-fx-7" => fx_guns(),
         "fanteria-colpi" => infantry_shots(),
         "coassiale" => coax_look(),
+        "puntamento" => aiming(),
         "demolizione" => demolition(levels),
         "edifici" => buildings(n_bld),
         _ => first(n_bld),
@@ -313,6 +338,27 @@ fn coax_look() -> Vec<Step> {
     s.push(PickWeapon);
     s.push(Wait(0.5));
     s.push(Shot("officina-armi.png".into()));
+    s.push(Wait(0.5));
+    s
+}
+
+/// The coax with the cursor on the man as drawn (see the module's doc).
+fn aiming() -> Vec<Step> {
+    use Step::*;
+    let mut s = vec![Wait(7.0), Key(KeyCode::F4), Key(KeyCode::F12), Note("puntamento: coassiale col cursore sul predone disegnato, filtro pixel".into())];
+    for (big, tag) in [(false, "nessuno-zoom"), (true, "unita-grandi")] {
+        s.push(Big(big));
+        for (d, dt) in [(10.0, "10m"), (20.0, "20m"), (35.0, "35m")] {
+            s.push(Home);
+            s.push(Lone(d));
+            s.push(Wait(4.0));
+            let name: &'static str = Box::leak(format!("{tag}-{dt}").into_boxed_str());
+            s.push(CursorCoax(name, 0.6, 1.5, 70.0, name));
+            // the coax cools between bursts (it locks hot)
+            s.push(Wait(5.0));
+        }
+    }
+    s.push(Big(false));
     s.push(Wait(0.5));
     s
 }
@@ -1583,6 +1629,151 @@ pub(super) fn run(
                     println!("rustline qa: squadra {s} uomo {m}: {}", inf.squads[sq].soldiers.get(m).map_or("?", |x| cfg.role[x.role].id.as_str()));
                 });
             });
+            advance = true;
+        }
+        Step::Big(on) => {
+            qa.big = on;
+            commands.queue(move |w: &mut World| {
+                if let Some(mut f) = w.get_resource_mut::<crate::presentation::aids::BigFigures>() {
+                    f.0 = Some(on);
+                }
+            });
+            println!("rustline qa: fanteria {}", if on { "unità grandi" } else { "nessuno zoom" });
+            advance = true;
+        }
+        Step::CursorCoax(what, frac, secs, off_deg, tag) => {
+            use crate::presentation::reticle::ScriptCursor;
+            if first {
+                qa.target = nearest_man(&inf, qa.lone.unwrap_or(tank.pos)).map(|(s, i, _, _)| (s, i));
+                qa.cur_seen.clear();
+                (qa.cur_shots, qa.cur_hits, qa.cur_any, qa.cur_n, qa.cur_t) = (0, 0, 0, 0, 0.3);
+                qa.mouse = None;
+                if qa.target.is_none() {
+                    println!("rustline qa: puntamento, {what}: nessun predone vivo");
+                    advance = true;
+                }
+            } else if let Some((s, i)) = qa.target {
+                // a man fallen: the next one nearest
+                if !inf.squads[s].soldiers[i].alive()
+                    && let Some((s2, i2, _, _)) = nearest_man(&inf, qa.lone.unwrap_or(tank.pos))
+                {
+                    qa.target = Some((s2, i2));
+                }
+                let (s, i) = qa.target.unwrap_or((s, i));
+                let man = &inf.squads[s].soldiers[i];
+                let k = cfg.soldier_model.fig_scale * if qa.big { cfg.aids.fig_big_scale } else { 1.0 };
+                let drawn = crate::systems::gunnery::DrawnMan::of(&cfg.infantry, man, k);
+                let on = drawn.feet + Vec3::Y * drawn.h * frac;
+                commands.insert_resource(ScriptCursor(Some(on)));
+                c.coax = true;
+                // the camera as a player holds it: near, off the line of fire, on the tank and the man
+                let line = man.pos - tank.pos;
+                for mut cam in cams.iter_mut() {
+                    cam.focus = tank.pos.lerp(man.pos, 0.6);
+                    cam.focus_y = tank.vy;
+                    cam.dist = cfg.camera.dist_min_m;
+                    cam.yaw = line.x.atan2(line.y) + std::f32::consts::PI + off_deg.to_radians();
+                    cam.yaw_target = cam.yaw;
+                }
+                // the coax's new rounds, and those that ended in the body of the man under the cursor
+                let ic = &cfg.infantry;
+                let body = |m: &super::infantry::Soldier, p: Vec3| {
+                    let h = ic.body_h_m * if m.crouch { ic.crouch_k } else { 1.0 };
+                    p.xz().distance(m.pos) <= ic.body_r_m + 0.05 && p.y >= m.y - 0.05 && p.y <= m.y + h + 0.05
+                };
+                let raiders: Vec<_> = inf.squads.iter().filter(|q| q.side == Side::Raider).flat_map(|q| q.soldiers.iter()).collect();
+                // a tracer stays new (age 0) till a fixed step ages it: each counted once
+                let fresh: Vec<(Vec3, Vec3)> = battle.tracers.iter().filter(|t| t.side == Side::Player && t.by == crate::systems::combat::COAX_BY && t.age == 0.0).map(|t| (t.from, t.to)).collect();
+                let seen = std::mem::replace(&mut qa.cur_seen, fresh.clone());
+                for t in fresh.iter().filter(|t| !seen.contains(t)).map(|&(from, to)| crate::systems::combat::Tracer { from, to, side: Side::Player, by: crate::systems::combat::COAX_BY, age: 0.0 }) {
+                    let t = &t;
+                    qa.cur_shots += 1;
+                    qa.cur_hits += u32::from(body(man, t.to));
+                    qa.cur_any += u32::from(raiders.iter().any(|m| body(m, t.to)));
+                }
+                if qa.t >= qa.cur_t && qa.cur_n < 8 {
+                    use bevy::render::view::screenshot::{Screenshot, save_to_disk};
+                    qa.cur_n += 1;
+                    qa.cur_t += 0.12;
+                    let name = format!("{tag}-{:02}.png", qa.cur_n);
+                    commands.spawn(Screenshot::primary_window()).observe(save_to_disk(dir.join(&name)));
+                }
+                if qa.t >= secs {
+                    let d = man.pos.distance(tank.pos);
+                    println!(
+                        "rustline qa: puntamento, {what}: predone a {d:.0} m, {} colpi, {} sul predone sotto il cursore ({:.0}%), {} su un predone, mira a {:?} m dai suoi piedi, calore {:.2}, {} foto",
+                        qa.cur_shots,
+                        qa.cur_hits,
+                        100.0 * qa.cur_hits as f32 / qa.cur_shots.max(1) as f32,
+                        qa.cur_any,
+                        c.mouse.map(|m| (m - Vec3::new(man.pos.x, man.y, man.pos.y)).length()),
+                        battle.coax_heat,
+                        qa.cur_n
+                    );
+                    commands.insert_resource(ScriptCursor(None));
+                    qa.target = None;
+                    advance = true;
+                }
+            }
+        }
+        Step::Lone(d) => {
+            let g0 = map.height_at(tank.pos.x, tank.pos.y);
+            // the camera's line to him, as Step::CursorCoax holds it (70 degrees off the line of fire, near pitch)
+            let pitch = cfg.camera.pitch_near_deg.to_radians();
+            let seen = |at: Vec2, yaw: f32| {
+                let back = Vec3::new(yaw.sin() * pitch.cos(), pitch.sin(), yaw.cos() * pitch.cos());
+                let chest = Vec3::new(at.x, g0 + 1.4, at.y);
+                (1..80).all(|k| {
+                    let p = chest + back * (k as f32 * 0.5);
+                    map.height_at(p.x, p.z) < p.y
+                })
+            };
+            let flat = |a: f32| {
+                let (f, r) = (Vec2::new(a.sin(), a.cos()), Vec2::new(a.cos(), -a.sin()));
+                (2..=(d as i32 + 6)).all(|k| [-3.0, 0.0, 3.0].iter().all(|o| {
+                    let p = tank.pos + f * k as f32 + r * *o;
+                    (map.height_at(p.x, p.y) - g0).abs() < 0.5
+                })) && seen(tank.pos + f * d, a + std::f32::consts::PI + 70f32.to_radians())
+                    // nobody else within 3 m of the line, nor behind him
+                    && inf.squads.iter().flat_map(|q| q.soldiers.iter()).filter(|m| m.alive()).all(|m| {
+                        let o = m.pos - tank.pos;
+                        let along = o.dot(f);
+                        along < 0.0 || along > d + 15.0 || o.dot(r).abs() > 3.0
+                    })
+            };
+            match (0..36).map(|i| tank.heading + (i as f32 * 10.0).to_radians()).find(|a| flat(*a)) {
+                Some(a) => {
+                    let at = tank.pos + Vec2::new(a.sin(), a.cos()) * d;
+                    let p0 = tank.pos;
+                    put(&cfg, &map, &mut tank, &mut prev, p0, a);
+                    let old = qa.lone.replace(at);
+                    // the cursor on him at once, so the turret is laid when the coax is held
+                    let k = cfg.soldier_model.fig_scale * if qa.big { cfg.aids.fig_big_scale } else { 1.0 };
+                    commands.insert_resource(crate::presentation::reticle::ScriptCursor(Some(Vec3::new(at.x, map.height_at(at.x, at.y) + cfg.infantry.body_h_m * k * 0.6, at.y))));
+                    commands.queue(move |w: &mut World| {
+                        w.resource_scope(|w, mut inf: Mut<Infantry>| {
+                            // the last one goes, out of this one's line
+                            if let Some(o) = old
+                                && let Some(m) = inf.squads.iter_mut().filter(|q| q.side == Side::Raider).flat_map(|q| q.soldiers.iter_mut()).filter(|m| m.alive() && m.pos.distance(o) < 2.0).min_by(|a, b| a.pos.distance(o).total_cmp(&b.pos.distance(o)))
+                            {
+                                m.hp = 0.0;
+                            }
+                            w.resource_scope(|w, mut b: Mut<Battle>| {
+                                let (cfg, map) = (w.resource::<GameConfig>(), w.resource::<VoxelMap>());
+                                match inf.spawn_band(map, &cfg.infantry, &cfg.role, &cfg.pathing, at, &cfg.enemy.role, 1, 1.0e5, Side::Raider) {
+                                    Ok(s) => {
+                                        crate::horde::trades::assign(&cfg.role, &mut inf, s, &["r_rifle"]);
+                                        b.add_band(&cfg.ai, s, 1, 1, vec![at]);
+                                        println!("rustline qa: un predone fermo a {d:.0} m su terreno libero");
+                                    }
+                                    Err(e) => println!("rustline qa: il predone non scende, {e}"),
+                                }
+                            });
+                        });
+                    });
+                }
+                None => println!("rustline qa: nessun terreno libero a {d:.0} m dal carro"),
+            }
             advance = true;
         }
         Step::FaceRaider(dm) => {

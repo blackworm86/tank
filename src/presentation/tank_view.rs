@@ -13,7 +13,9 @@ use crate::{
     core::RunMode,
     systems::{
         PlayerControls, TankPrev,
-        gunnery::{Gun, Shell},
+        fog::Fog,
+        gunnery::{DrawnMan, Gun, Shell, cursor_aim},
+        infantry::{Infantry, Side},
         tank::Tank,
     },
     world::{MapLand, VoxelMap, damage::ray_hit},
@@ -144,7 +146,9 @@ pub fn rgb(hex: u32) -> Color {
 /// Keys and mouse into the controls: W/S, A/D, Caps Lock the pace, the left button the trigger, Tab the round, the
 /// right button the coax (neither while Shift is held, the multi-target aim) and Enter to leave by the exit (outside the tactical pause, where the right button gives
 /// orders), and the point under the mouse, found by marching the camera's ray through the voxels (js/view.js
-/// pickWorld).
+/// pickWorld). A raider the player sees whose figure, at the size it is drawn, the ray meets first is the point: his
+/// feet ([`cursor_aim`]; the director, 2026-12-20: the coax «non colpisce nulla» with «unità grandi»), so every weapon
+/// lays on the man under the cursor; with the coax held a cursor within `coax_snap_m` of his feet is on him too.
 #[allow(clippy::too_many_arguments)]
 pub fn read_controls(
     cfg: Res<GameConfig>,
@@ -158,6 +162,7 @@ pub fn read_controls(
     vt: Res<Time<Virtual>>,
     mut c: ResMut<PlayerControls>,
     (form, mut block, ask, paint): (Option<Res<crate::systems::formation::TankFormation>>, Local<bool>, Option<ResMut<super::interface::LeaveAsk>>, Res<super::paint::Paint>),
+    (inf, fog, big, script): (Option<Res<Infantry>>, Option<Res<Fog>>, Option<Res<super::aids::BigFigures>>, Option<Res<super::reticle::ScriptCursor>>),
 ) {
     if !matches!(*mode, RunMode::Play) {
         return;
@@ -202,13 +207,38 @@ pub fn read_controls(
     }
     c.trigger = !shift && buttons.pressed(MouseButton::Left) && !*block;
     c.coax = c.coax && !*block;
-    let Some(cursor) = window.cursor_position() else { return };
+    // an automatic run's cursor (reticle::ScriptCursor, the sandbox's player): the screen's pixel over its world point,
+    // then the same ray as the mouse's
+    let cursor = match script.as_deref().and_then(|s| s.0) {
+        Some(w) => camera.world_to_viewport(at, w).ok(),
+        None => window.cursor_position(),
+    };
+    let Some(cursor) = cursor else { return };
     let Ok(ray) = camera.viewport_to_world(at, cursor) else { return };
     let vm = map.voxel_m;
-    let hit = ray_hit(&map.world, ray.origin / vm, *ray.direction, cfg.tank_model.pick_max_m / vm, |_| true);
-    if let Some((_, p)) = hit {
-        c.mouse = Some(p * vm);
+    let hit = ray_hit(&map.world, ray.origin / vm, *ray.direction, cfg.tank_model.pick_max_m / vm, |_| true).map(|(_, p)| p * vm);
+    // the men as drawn, in the field and not in the tactical pause (its orders read the ground)
+    let men = match inf.as_deref().filter(|_| !vt.is_paused()) {
+        Some(inf) => drawn_raiders(&cfg, inf, fog.as_deref(), big.and_then(|b| b.0).unwrap_or(cfg.aids.fig_big)),
+        None => Vec::new(),
+    };
+    let snap = if c.coax { cfg.combat.coax_snap_m } else { 0.0 };
+    if let Some(p) = cursor_aim(ray.origin, *ray.direction, hit, &men, snap) {
+        c.mouse = Some(p);
     }
+}
+
+/// The raiders the player can aim at as they are drawn ([`DrawnMan`]): alive, afoot and out of the buildings, where
+/// the fog shows them; drawn `world.fig_scale` times their body, more with «unità grandi» (`big`).
+pub fn drawn_raiders(cfg: &GameConfig, inf: &Infantry, fog: Option<&Fog>, big: bool) -> Vec<DrawnMan> {
+    let k = cfg.soldier_model.fig_scale * if big { cfg.aids.fig_big_scale } else { 1.0 };
+    inf.squads
+        .iter()
+        .filter(|q| q.side == Side::Raider)
+        .flat_map(|q| q.soldiers.iter())
+        .filter(|m| m.alive() && m.afoot() && !m.inside() && fog.is_none_or(|f| f.seen_at(m.pos)))
+        .map(|m| DrawnMan::of(&cfg.infantry, m, k))
+        .collect()
 }
 
 /// The automatic runs: the mouse `script_aim_m` ahead of the tank, `script_aim_deg` off its heading, on the ground;
