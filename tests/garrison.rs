@@ -207,6 +207,53 @@ fn a_trained_raider_pinning_takes_a_free_house_near_him_and_leaves_it_when_his_t
     assert!(inf.squads[s].soldiers[0].held.is_none() && bl.list[b].occ.is_empty(), "out of the house");
 }
 
+#[test]
+fn a_band_lodged_in_wait_comes_out_of_its_house_when_the_general_sends_it_on_a_round() {
+    // Arrange: a band of two lying in wait at a house, lodged in it before the fight (U-S1)
+    let (cfg, map, land) = setup();
+    let mut bl = Buildings::new(&map, &land.buildings, &cfg.infantry.garrison);
+    let b = house(&cfg, &map, &bl);
+    let mut inf = squad_by(&cfg, &map, &bl, b);
+    let (out, centre) = (bl.list[b].out, bl.list[b].centre());
+    let away = (out - centre).normalize_or(Vec2::Y);
+    let s = inf.spawn_band(&map, &cfg.infantry, &cfg.role, &cfg.pathing, out + away * 2.0, "rifle", 2, cfg.infantry.hp, Side::Raider).expect("two raiders");
+    let mut battle = Battle::new(&cfg.combat, 7);
+    battle.add_band(&cfg.ai, s, 2, 1, vec![centre]);
+    battle.bands[0].post = rustline::systems::ai::Post::Ambush;
+    garrison::house_ambushes(&mut inf, &mut bl, &map, &cfg, &mut battle);
+    assert!(inf.squads[s].soldiers.iter().all(|m| m.held.map(|h| h.b) == Some(b)), "both lodged in the house");
+    // Act: the general gives the band a round far from the house (design/ia-generale.md §2.1), then a check
+    let round = vec![out + away * 60.0, out + away * 60.0 + away.perp() * 40.0];
+    (battle.bands[0].post, battle.bands[0].wps) = (rustline::systems::ai::Post::Patrol, round);
+    run(&cfg, &map, &mut inf, &mut bl, &mut battle, 1.5, |_| false);
+    // Assert: nobody stays behind in the house
+    assert!(inf.squads[s].soldiers.iter().all(|m| m.held.is_none()) && bl.list[b].occ.is_empty(), "out of the house");
+}
+
+#[test]
+fn men_born_inside_a_house_whose_band_was_sent_on_before_its_first_step_come_out_by_its_door() {
+    // Arrange: a band of two born in wait inside a house; the general gives it a round before the houses' first step
+    let (cfg, map, land) = setup();
+    let mut bl = Buildings::new(&map, &land.buildings, &cfg.infantry.garrison);
+    let b = house(&cfg, &map, &bl);
+    let mut inf = squad_by(&cfg, &map, &bl, b);
+    let (out, centre) = (bl.list[b].out, bl.list[b].centre());
+    let away = (out - centre).normalize_or(Vec2::Y);
+    let s = inf.spawn_band(&map, &cfg.infantry, &cfg.role, &cfg.pathing, out + away * 2.0, "rifle", 2, cfg.infantry.hp, Side::Raider).expect("two raiders");
+    for m in &mut inf.squads[s].soldiers {
+        (m.pos, m.prev) = (centre, centre);
+    }
+    let mut battle = Battle::new(&cfg.combat, 7);
+    battle.add_band(&cfg.ai, s, 2, 1, vec![out + away * 60.0, out + away * 60.0 + away.perp() * 40.0]);
+    assert_eq!(battle.bands[0].post, rustline::systems::ai::Post::Patrol, "on a round, not in wait");
+    // Act: a check of the houses
+    run(&cfg, &map, &mut inf, &mut bl, &mut battle, 1.5, |_| false);
+    // Assert: nobody is left walled in: each stands outside the house, free to walk
+    for m in &inf.squads[s].soldiers {
+        assert!(m.held.is_none() && bl.at(m.pos) != Some(b), "out of the house: at {} (centre {centre})", m.pos);
+    }
+}
+
 /// A raider rifleman put at `at` as squad `inf.squads.len()`.
 fn raider_at(cfg: &GameConfig, map: &VoxelMap, inf: &mut Infantry, at: Vec2) -> usize {
     let role = cfg.role.iter().position(|r| r.id == "r_rifle").expect("r_rifle");

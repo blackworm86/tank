@@ -9957,6 +9957,52 @@ min = 0
 max = 50
 desc = "the heights marked on a stage, the highest first"
 
+["rules.ai.gen_band_max"]
+type = "int"
+min = 2
+max = 30
+desc = "the general: the men of a band, at most"
+
+["rules.ai.gen_at_per_band"]
+type = "int"
+min = 1
+max = 6
+desc = "the rocket men of an anti-tank band"
+
+["rules.ai.gen_at_per_wave_band"]
+type = "int"
+min = 1
+max = 6
+desc = "the rocket men of an anti-tank band in a wave of hunters"
+
+["rules.ai.gen_rest_gap_m"]
+type = "float"
+min = 0
+max = 100
+desc = "two bands at rest stand this far apart or more, metres"
+
+["rules.ai.gen_round_wait_s"]
+type = "float"
+min = 1
+max = 600
+desc = "a band at ease whose leader has stood this long on a waypoint walks on, seconds"
+
+["rules.ai.gen_town_max"]
+type = "int"
+min = 0
+max = 50
+desc = "the villages and blocks marked on a stage, those worth most first"
+
+["rules.ai.eng_bands"]
+type = "list"
+desc = "the bands of engineers on a stage, by the commander's level"
+
+["rules.ai.eng_men"]
+type = "int"
+min = 2
+max = 12
+desc = "the men of a band of engineers"
+
 ["rules.ai.cmd_intercept_m"]
 type = "float"
 min = 0

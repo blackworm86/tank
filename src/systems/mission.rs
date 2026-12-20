@@ -11,7 +11,10 @@
 //! The JS's sectors have many sites, groups and mission kinds; the vertical slice has one patrol of raiders on the way
 //! to the exit, placed by `[mission]`.
 
-use crate::horde::trades::{assign, patrol_kinds, squad_kinds};
+use crate::horde::{
+    bands::{form, role_of},
+    trades::{assign, patrol_kinds, squad_kinds},
+};
 use bevy::prelude::*;
 use serde::Deserialize;
 
@@ -142,7 +145,7 @@ pub struct Setup<'a> {
 
 /// The nearest dry cell a man stands in to `p` (metres), within `r` cells; its centre. Dry: no more water than a ford's
 /// edge (`ford_m`), so the exit and the patrol are never in a river.
-fn standable_near(nav: &NavGrid, pc: &PathCfg, p: Vec2, r: i32) -> Option<Vec2> {
+pub fn standable_near(nav: &NavGrid, pc: &PathCfg, p: Vec2, r: i32) -> Option<Vec2> {
     let c = nav.cell_at(p.clamp(Vec2::ZERO, Vec2::new(nav.n[0] as f32, nav.n[1] as f32) * nav.cell_m - 0.01))?;
     let dry = |q: IVec2| nav.standable(q, pc) && nav.water[q.x as usize + nav.n[0] * q.y as usize] <= pc.ford_m;
     let mut best: Option<(i32, IVec2)> = None;
@@ -206,6 +209,7 @@ pub fn start(map: &VoxelMap, inf: &mut Infantry, tank_pos: Vec2, s: &Setup, seed
     assign(s.roles, inf, squad, &kinds);
     let mut battle = Battle::new(s.combat, seed);
     battle.add_band(s.ai, squad, m.patrol_n, m.patrol_quality, wps);
+    battle.bands[0].role = role_of(&kinds);
     // The other bands, each on its round beside the way to the exit.
     let way = (exit - tank_pos).normalize_or(Vec2::Y);
     for bc in &m.band {
@@ -216,6 +220,9 @@ pub fn start(map: &VoxelMap, inf: &mut Infantry, tank_pos: Vec2, s: &Setup, seed
         let kinds = squad_kinds(bc.quality, "orda", bc.men, &mut roll);
         assign(s.roles, inf, squad, &kinds);
         battle.add_band(s.ai, squad, bc.men, bc.quality, wps);
+        if let Some(b) = battle.bands.last_mut() {
+            b.role = role_of(&kinds);
+        }
     }
     // C-S4: a band lying in wait on each of the stage's ambush posts (an anti-tank team behind a hedgerow's bank by
     // its gate), facing what it watches
@@ -227,6 +234,7 @@ pub fn start(map: &VoxelMap, inf: &mut Infantry, tank_pos: Vec2, s: &Setup, seed
         battle.add_band(s.ai, squad, ambush_kinds.len(), m.ambush_quality, vec![p]);
         if let Some(b) = battle.bands.last_mut() {
             b.post = super::ai::Post::Ambush;
+            b.role = role_of(&ambush_kinds);
         }
         for man in &mut inf.squads[squad].soldiers {
             man.heading = a[2];
@@ -257,14 +265,24 @@ pub fn start(map: &VoxelMap, inf: &mut Infantry, tank_pos: Vec2, s: &Setup, seed
             let wps = round(inf, p, m.patrol_r_m);
             let r = f64::from(roll());
             let (kinds, q) = patrol_kinds(tier, r, false, men, &mut roll);
-            let band = if kinds.is_empty() {
-                None
-            } else {
-                let squad = inf.spawn_band(map, s.inf, s.roles, s.pc, p, &s.enemy.role, kinds.len(), s.enemy.hp, Side::Raider)?;
-                assign(s.roles, inf, squad, &kinds);
-                battle.add_band(s.ai, squad, kinds.len(), q, wps.clone());
-                Some(battle.bands.len() - 1)
-            };
+            // a mob too large for one band is parted (design/ia-generale.md §2.1): each band on the same round, the
+            // later ones half a turn along it; the patrol's vehicles go with the first
+            let mut band = None;
+            let k = &s.ai.command;
+            for (j, f) in form(&kinds, &[], k.band_max as usize, k.at_per_band as usize).iter().enumerate() {
+                let mut way = wps.clone();
+                if j > 0 && !way.is_empty() {
+                    let n = way.len();
+                    way.rotate_left((j * n / 2).max(1) % n);
+                }
+                let from = if j == 0 { p } else { way.first().copied().unwrap_or(p) };
+                let squad = inf.spawn_band(map, s.inf, s.roles, s.pc, from, &s.enemy.role, f.kinds.len(), s.enemy.hp, Side::Raider)?;
+                assign(s.roles, inf, squad, &f.kinds);
+                battle.add_band(s.ai, squad, f.kinds.len(), q, way);
+                let bi = battle.bands.len() - 1;
+                battle.bands[bi].role = f.role;
+                band.get_or_insert(bi);
+            }
             for kind in crate::horde::patrol_vehicles(tier, r, false).0 {
                 vehicles.push(PatrolVehicle { kind, at: p, tier, band, wps: wps.clone() });
             }

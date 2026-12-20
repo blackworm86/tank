@@ -432,7 +432,7 @@ fn focus(w: &mut World) {
 fn commander(w: &mut World) {
     let r = rules(&w.cfg);
     let start = w.tank.pos;
-    let marked = places(&w.cfg, &w.land, &w.map, &w.inf.nav, start, w.exit);
+    let marked = places(&w.cfg, &w.land, &w.map, &w.inf.nav, start, w.exit, &[]);
     let kinds: std::collections::BTreeSet<String> = marked.iter().map(|p| format!("{:?}", p.kind)).collect();
     println!("luoghi: {} {kinds:?}", marked.len());
     assert!(marked.len() >= 3, "the map's places: {}", marked.len());

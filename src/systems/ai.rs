@@ -277,6 +277,24 @@ pub struct CommandCfg {
     pub tgt_alone_k: f32,
     /// The trades that can beat a hull: a band with none of them takes the tank `tgt_hull_k` later (P9).
     pub tgt_hull_roles: Vec<String>,
+    /// The men of a band, at most (design/ia-generale.md §2.1: small bands, each with its specialist).
+    pub band_max: u32,
+    /// The rocket men of an anti-tank band, and of one in a wave of hunters.
+    pub at_per_band: u32,
+    /// See `at_per_band`.
+    pub at_per_wave_band: u32,
+    /// Two bands at rest stand this far apart or more, metres: never two on one spot.
+    pub rest_gap_m: f32,
+    /// The villages and blocks marked on a stage, those worth most first.
+    pub town_max: u32,
+    /// The bands of engineers on a stage, by the commander's level: the whole part, and one more with the rest as
+    /// its chance.
+    pub eng_bands: [f32; 5],
+    /// The men of a band of engineers.
+    pub eng_men: u32,
+    /// A band at ease half of whose men have stood this long on a waypoint of its round walks on without the men who
+    /// have not come, seconds.
+    pub round_wait_s: f32,
 }
 
 /// The doctrine, `[ai.doctrine]` (design/enemy-ai.md §6 and §7.2, A4; js/systems/bandai.js and js/tactics.js @d96207a).

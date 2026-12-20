@@ -31,7 +31,7 @@ use serde::Deserialize;
 
 use super::{
     armour,
-    command::{self as cmdr, BandView, Command, Order, OrderVia},
+    command::{self as cmdr, BandRole, BandView, Command, Order, OrderVia},
     ai::{AiCfg, BandState, Contact, Errand, Report, TargetKind, Via, Why, FlankPoint, Noise, NoiseKind, Part, Phase, Post, SupLevel, band_morale, cores, flank_bearings, flank_score, gaze, in_view, lead_wait, leashed, look_of, notice_rate, notice_step, timed, to_world, wedge_slot},
     infantry::{Core, FireOnly, Infantry, InfantryCfg, Pace, RoleDef, Roe, Side, claim_spot},
     orders::{self, Task},
@@ -560,6 +560,12 @@ pub struct Band {
     /// How much heart its men lose when one of theirs falls, × (1 all of it): a hunter wave sent after our tank
     /// takes its losses (`horde.hunter_steady`; the director, 2026-12-17: the tank alone must fear them).
     pub steady: f32,
+    /// The role it was made with (design/ia-generale.md §2.1); [`Battle::band_role`] says what is left of it.
+    pub role: BandRole,
+    /// When fewer than half its men last stood by the waypoint it walks to: once half of them have stood there
+    /// `round_wait_s`, the band walks on without the men who have not come (design/ia-generale.md §1.2: a patrol stood
+    /// six minutes on one spot).
+    wp_t: f32,
     /// It sent a runner since it was last at ease: one an alarm.
     sent: bool,
     /// The men it had lost when it last regrouped: its losses toward `retreat_losses` count from the men it regrouped
@@ -1075,6 +1081,8 @@ impl Battle {
             radio: None,
             runner: None,
             focus: None,
+            role: BandRole::default(),
+            wp_t: 0.0,
             sent: false,
             steady: 1.0,
             lost_before: 0,
@@ -1443,6 +1451,11 @@ impl Battle {
         let k = &r.ai.command;
         let at = |p: usize| cmd.places.get(p).map(|x| x.at);
         let from = self.rep(inf, b);
+        // its own post of rest by the place, clear of the other bands' (design/ia-generale.md §2.1)
+        let rest = match task {
+            T::Hold(p) | T::Guard(p) | T::Block(p) | T::Watch(p) | T::Reserve(p) | T::Reinforce(p) => at(p).map(|at| self.rest_post(r, inf, b, at)),
+            _ => None,
+        };
         let band = &mut self.bands[b];
         band.target = None;
         band.wp = 0;
@@ -1451,9 +1464,10 @@ impl Battle {
         match task {
             T::Hold(p) | T::Guard(p) | T::Block(p) | T::Watch(p) | T::Reserve(p) => {
                 let Some(at) = at(p) else { return };
-                let own_camp = band.post == Post::Camp && band.wps.first().is_some_and(|w| w.distance(at) <= k.break_m * 0.5);
+                // a camp's band keeps its camp and its post there, the garrison on the ring and the others round it
+                let own_camp = band.post == Post::Camp && band.wps.first().is_some_and(|w| w.distance(at) <= k.break_m * 2.0);
                 if !own_camp {
-                    (band.post, band.wps) = (Post::Fort, vec![at]);
+                    (band.post, band.wps) = (Post::Fort, vec![rest.unwrap_or(at)]);
                 }
             }
             T::Ambush(p) => {
@@ -1466,7 +1480,7 @@ impl Battle {
             }
             T::Reinforce(p) => {
                 let Some(at) = at(p) else { return };
-                (band.post, band.wps) = (Post::Free, vec![at]);
+                (band.post, band.wps) = (Post::Free, vec![rest.unwrap_or(at)]);
             }
             T::Hunt(c) => {
                 (band.post, band.wps) = (Post::Free, vec![c]);
@@ -1489,6 +1503,42 @@ impl Battle {
         }
     }
 
+    /// What is left of band `b`'s role (design/ia-generale.md §2.1): the role it was made with while one of its
+    /// specialists lives; a band of riflemen after.
+    pub fn band_role(&self, roles: &[crate::systems::infantry::RoleDef], inf: &Infantry, b: usize) -> BandRole {
+        let Some(band) = self.bands.get(b) else { return BandRole::Rifles };
+        let spec = band.role.specialists();
+        let lives = inf.squads.get(band.squad).is_some_and(|q| q.soldiers.iter().any(|m| m.alive() && roles.get(m.role).is_some_and(|d| spec.contains(&d.id.as_str()))));
+        if lives { band.role } else { BandRole::Rifles }
+    }
+
+    /// A post of rest for band `b` by `at` (§2.1): `at` itself, else the nearest point of the rings round it
+    /// (`rest_gap_m` apart) a man can stand on, `rest_gap_m` or more from every other band's post of rest. Never two
+    /// bands on one spot.
+    pub fn rest_post(&self, r: &Rules, inf: &Infantry, b: usize, at: Vec2) -> Vec2 {
+        let gap = r.ai.command.rest_gap_m;
+        if gap <= 0.0 {
+            return at;
+        }
+        let taken: Vec<Vec2> = self
+            .bands
+            .iter()
+            .enumerate()
+            .filter(|(o, band)| *o != b && matches!(band.post, Post::Fort | Post::Camp | Post::Ambush | Post::Free) && inf.squads.get(band.squad).is_some_and(|q| q.soldiers.iter().any(|m| m.alive())))
+            .filter_map(|(_, band)| band.wps.first().copied())
+            .collect();
+        let nav = &inf.nav;
+        let ok = |p: Vec2| taken.iter().all(|t| t.distance(p) >= gap) && nav.cell_at(p).is_some_and(|c| nav.standable(c, r.pc));
+        if ok(at) {
+            return at;
+        }
+        (1..=3)
+            .flat_map(|ring| (0..ring * 8).map(move |i| (ring, i)))
+            .map(|(ring, i)| at + Vec2::from_angle(i as f32 * std::f32::consts::TAU / (ring * 8) as f32) * gap * ring as f32)
+            .find(|p| ok(*p))
+            .unwrap_or(at)
+    }
+
     /// What the commander knows of band `b` (§8.1): where it is, how many, whether it can beat a hull, whether it
     /// fights, falls back, or waits for an order.
     fn band_view(&self, r: &Rules, inf: &Infantry, b: usize, cmd: &Command) -> BandView {
@@ -1502,6 +1552,8 @@ impl Battle {
             engaged: (band.state == BandState::Engaged).then_some(band.since),
             broken: band.state == BandState::Retreating || band.routed,
             waiting: cmd.orders.iter().any(|o| o.band == b),
+            role: self.band_role(r.roles, inf, b),
+            bound: band.post == Post::Camp,
         }
     }
 
@@ -2137,8 +2189,17 @@ impl Battle {
                 let wp = band.wps[band.wp];
                 let men = || inf.squads[s].soldiers.iter().filter(|m| m.alive());
                 let still = men().all(|m| !m.moving());
-                if still && men().all(|m| m.pos.distance(wp) < reach) && band.target.is_some() {
+                // half its men or more on the waypoint for `round_wait_s`: the band walks on, whoever has not come
+                if men().filter(|m| m.pos.distance(wp) < reach).count() * 2 < men().count() {
+                    band.wp_t = self.t;
+                }
+                let waited = band.wps.len() > 1 && self.t - band.wp_t.max(band.since) >= r.ai.command.round_wait_s;
+                if (waited || still && men().all(|m| m.pos.distance(wp) < reach)) && band.target.is_some() {
                     band.wp = (band.wp + 1) % band.wps.len();
+                    band.wp_t = self.t;
+                    if waited {
+                        band.target = None;
+                    }
                 } else if still && band.target.is_some_and(|t| t.distance(wp) < 1.0) {
                     // Someone left his place (a dive): the band is sent again.
                     band.target = None;

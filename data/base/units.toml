@@ -267,6 +267,16 @@ code_hooks = ["think", "spot", "onKill"]
 status = "tested"
 source = "JS @d96207a"
 
+[unit.r_eng]
+color = 0x8a7a2e  # the Horde's engineer (design/ia-generale.md §2.9): a raider with a pack, mines and charges
+team = "horde"
+vehicle = false
+weapon = "horde_r_rifle"  # a light weapon: he works, his band's riflemen cover him
+hp = 90  # raider_hp, as the rifleman
+speed_mps = 3.864
+status = "draft"
+source = "design/ia-generale.md §2.9"
+
 [unit.r_rabble]
 color = 0x84705c  # porting: the soldier's colour in the Rust port
 team = "horde"

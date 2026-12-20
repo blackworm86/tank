@@ -22,18 +22,29 @@ use crate::{
 
 use super::{Fleet, Spawn};
 
+/// A camp this near a camp site is that site's camp, metres.
+const CAMP_SAME_M: f32 = 12.0;
+
 /// The radio post's title: what the stage's Horde structure is called, and how its fall is told.
 pub const RADIO_TITLE: &str = "POSTO RADIO";
 
 /// The places marked on a stage (§8.2), each worth more the nearer it lies to the road from `start` to `exit`, each
-/// looking toward the start (an ambush, along its own bearing).
-pub fn places(cfg: &GameConfig, land: &MapLand, map: &VoxelMap, nav: &NavGrid, start: Vec2, exit: Vec2) -> Vec<Place> {
+/// looking toward the start (an ambush, along its own bearing). `camps` are the camps the stage really has, those
+/// born by the way too (design/ia-generale.md §2.1: every camp is a place); the villages, `town_max` of them at most,
+/// those worth most.
+pub fn places(cfg: &GameConfig, land: &MapLand, map: &VoxelMap, nav: &NavGrid, start: Vec2, exit: Vec2, camps: &[Vec2]) -> Vec<Place> {
     let k = &cfg.ai.command;
     let mut out: Vec<(PlaceKind, Vec2, Option<f32>)> = Vec::new();
     let centre = |x: i32, z: i32| Vec2::new(x as f32 + 0.5, z as f32 + 0.5);
     for s in &land.sites {
-        if matches!(s.kind, SiteKind::Camp | SiteKind::Outpost) {
+        // a raider camp; a friendly outpost is no place of the Horde's (design/ia-generale.md §1.2)
+        if s.kind == SiteKind::Camp {
             out.push((PlaceKind::Camp, centre(s.x, s.z), None));
+        }
+    }
+    for &c in camps {
+        if !out.iter().any(|o| o.0 == PlaceKind::Camp && o.1.distance(c) < CAMP_SAME_M) {
+            out.push((PlaceKind::Camp, c, None));
         }
     }
     for a in &land.ambushes {
@@ -63,6 +74,7 @@ pub fn places(cfg: &GameConfig, land: &MapLand, map: &VoxelMap, nav: &NavGrid, s
     // the villages: `town_min` buildings or more within `town_r_m` of one
     let blds: Vec<Vec2> = land.buildings.iter().map(|b| Vec2::new(b.x0 as f32 + b.w as f32 * 0.5, b.z0 as f32 + b.d as f32 * 0.5)).collect();
     let mut taken = vec![false; blds.len()];
+    let mut towns: Vec<Vec2> = Vec::new();
     for i in 0..blds.len() {
         if taken[i] {
             continue;
@@ -70,9 +82,13 @@ pub fn places(cfg: &GameConfig, land: &MapLand, map: &VoxelMap, nav: &NavGrid, s
         let near: Vec<usize> = (0..blds.len()).filter(|&j| !taken[j] && blds[j].distance(blds[i]) <= k.town_r_m).collect();
         if near.len() >= k.town_min as usize {
             near.iter().for_each(|&j| taken[j] = true);
-            out.push((PlaceKind::Town, near.iter().map(|&j| blds[j]).sum::<Vec2>() / near.len() as f32, None));
+            towns.push(near.iter().map(|&j| blds[j]).sum::<Vec2>() / near.len() as f32);
         }
     }
+    // a city is all blocks: only those worth most are places, the blocks by the road
+    towns.sort_by(|a, b| worth(*b, start, exit, k.value_m).total_cmp(&worth(*a, start, exit, k.value_m)));
+    towns.truncate(k.town_max as usize);
+    out.extend(towns.into_iter().map(|p| (PlaceKind::Town, p, None)));
     // the heights: open ground `rise_m` over the ring `rise_ring_m` round it, the highest first, `rises_max` of them
     let ground = |p: Vec2| nav.cell_at(p).filter(|&c| nav.made[nav.idx_of(c)] == TOP_GROUND && nav.bld_at(c) == 0).map(|c| nav.top_at(c));
     let step = k.rise_ring_m * 0.5;
@@ -140,12 +156,13 @@ pub fn deploy_commander(
         return;
     }
     let (Some(map), Some(mut inf), Some(mut b), Some(m)) = (map, inf, battle, mission) else { return };
-    if b.command.is_some() || (campaign.is_some() && !play.is_some_and(|p| p.ready)) {
+    if b.command.is_some() || (campaign.is_some() && !play.as_ref().is_some_and(|p| p.ready)) {
         return;
     }
     let site = |l: &MapLand| l.sites.iter().find(|s| s.kind == SiteKind::Start).map(|s| Vec2::new(s.x as f32 + 0.5, s.z as f32 + 0.5));
     let start = start.map(|s| s.0).or_else(|| land.as_deref().and_then(site)).unwrap_or(m.patrol);
-    let places = land.as_deref().map_or(Vec::new(), |l| places(&cfg, l, &map, &inf.nav, start, m.exit));
+    let camps: Vec<Vec2> = play.as_ref().map_or(Vec::new(), |p| p.camps.iter().map(|c| c.at).collect());
+    let places = land.as_deref().map_or(Vec::new(), |l| places(&cfg, l, &map, &inf.nav, start, m.exit, &camps));
     if let Some(at) = take_command(&cfg, &mut b, &mut inf, places, start, m.exit) {
         let tier = b.cmd_level.max(1);
         fleet.ask(Spawn { kind: "depot".into(), at, spread: 0.0, tier, band: None, wps: vec![at], alert: None, hp_k: 1.0, title: Some(RADIO_TITLE.into()) });

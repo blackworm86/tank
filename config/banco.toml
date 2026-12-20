@@ -880,6 +880,8 @@ near_m = 35.0
 stack_m = 10.0
 stack_bands = 3
 flank_min = 4               # ai gen_flank_min
+stuck_s = 120.0             # a patrol at ease this long within ...
+stuck_m = 5.0               # ... this far of one spot is stuck on its round
 
 # The general's targets (design/ia-generale.md §7). Those of the fall back, the surrender, the engineer and the waves
 # come with the steps that build them.
@@ -932,4 +934,16 @@ max = 20
 id = "T8"
 what = "Nessun «aggira» a bande sotto i 4 uomini"
 measure = "aggira_pochi"
+max = 0
+
+[[stage.target]]
+id = "T9"
+what = "Ogni banda di un campo o di un'ondata nasce con il suo specialista"
+measure = "senza_specialista"
+max = 0
+
+[[stage.target]]
+id = "T10"
+what = "Nessuna pattuglia resta bloccata sul suo giro"
+measure = "pattuglie_ferme"
 max = 0

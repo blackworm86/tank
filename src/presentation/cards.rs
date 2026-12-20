@@ -941,12 +941,14 @@ pub struct BandCard {
     pub radio: bool,
     /// Its task: the commander's (P10), else what the band does in words (F3's), else its state.
     pub task: String,
+    /// Its role, what is left of it (design/ia-generale.md §2.1): its specialist fallen, a band of riflemen.
+    pub role: crate::systems::command::BandRole,
 }
 
 /// Band `k`'s card as it stands (see [`BandCard`]).
 pub fn band_card(roles: &[crate::systems::infantry::RoleDef], b: &Battle, inf: &Infantry, k: usize) -> BandCard {
     use crate::systems::ai::BandState;
-    let Some(band) = b.bands.get(k) else { return BandCard { men: 0, arms: Vec::new(), radio: false, task: String::new() } };
+    let Some(band) = b.bands.get(k) else { return BandCard { men: 0, arms: Vec::new(), radio: false, task: String::new(), role: Default::default() } };
     let men: Vec<&crate::systems::infantry::Soldier> = inf.squads.get(band.squad).map(|q| q.soldiers.iter().filter(|m| m.alive()).collect()).unwrap_or_default();
     let mut arms: Vec<(String, usize)> = Vec::new();
     for m in &men {
@@ -969,7 +971,7 @@ pub fn band_card(roles: &[crate::systems::infantry::RoleDef], b: &Battle, inf: &
         }
         .to_owned(),
     };
-    BandCard { men: men.len(), arms, radio, task }
+    BandCard { men: men.len(), arms, radio, task, role: b.band_role(roles, inf, k) }
 }
 
 /// Which of `pts` (the open cards' places on the screen) lies nearest `to` (the pointer): the one card shown.
@@ -1026,7 +1028,7 @@ pub fn draw_band_cards(
     if let Some(&(k, p)) = nearest_to(&pts, paint.mouse).and_then(|j| open.get(j)) {
         let c = band_card(&cfg.role, &b, &inf, k);
         let arms = c.arms.iter().map(|(n, k)| if *k > 1 { format!("{n} x{k}") } else { n.clone() }).collect::<Vec<_>>().join(", ");
-        let lines = [format!("BANDA · {} uomini", c.men), arms, format!("radio: {}", if c.radio { "sì" } else { "no" }), format!("compito: {}", c.task)];
+        let lines = [format!("BANDA · {} · {} uomini", c.role.name(), c.men), arms, format!("radio: {}", if c.radio { "sì" } else { "no" }), format!("compito: {}", c.task)];
         let (size, lh, pad) = (14.0, 16.0, 6.0);
         let w = lines.iter().map(|l| Paint::measure_px(l, size)).fold(0.0, f32::max) + pad * 2.0;
         let hgt = lh * lines.len() as f32 + pad * 2.0;

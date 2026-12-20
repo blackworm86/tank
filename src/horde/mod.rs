@@ -20,6 +20,7 @@
 //! armoured truck lets its men down near the fight, the scrap tank and the self-propelled gun keep their standoff
 //! and take a hull-down spot behind a crest ([`crate::systems::hulldown`]).
 
+pub mod bands;
 pub mod command;
 pub mod drive;
 pub mod fire;

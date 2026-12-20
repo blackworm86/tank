@@ -60,6 +60,19 @@ Due cose da verificare al primo passo del build, non dimostrate: una pattuglia d
 per sei minuti con un solo uomo in moto (forse `src/systems/combat.rs:2136-2146`); gli avamposti amici contano come
 campi dell'Orda (`src/horde/command.rs:35`).
 
+**Verificate tutte e due al passo G1 (2026-12-20), e corrette.**
+
+- **La pattuglia ferma: vera, con tre cause.** Il giro avanzava solo quando *tutti* gli uomini erano fermi sul punto:
+  bastava un uomo rimasto indietro per fermare la banda per sempre. Ora, con metà dei suoi sul punto, la banda aspetta
+  `gen_round_wait_s` e riparte senza chi non arriva. Poi, in città: una banda nata in agguato dentro un palazzo riceveva
+  dal generale un altro compito prima del primo passo dei presidi, non veniva mai alloggiata nel palazzo e due uomini
+  restavano murati. Ora chi nasce dentro un edificio ne è occupante e ne esce dalla porta quando la banda è mandata
+  altrove (`src/systems/garrison.rs`). Infine, il generale dava giri di pattuglia tra due luoghi a 4 m l'uno
+  dall'altro: ora l'altro capo del giro è il primo luogo ad almeno `gen_rest_gap_m`. Sul banco: da 7 pattuglie
+  bloccate in 36 tappe a 0 (T10).
+- **Gli avamposti amici contati come campi dell'Orda: vero.** Ora è un luogo «campo» solo un sito campo o il centro di
+  un campo vero della tappa (`src/horde/command.rs`).
+
 Una cosa che **non** è un difetto: le bande vicine che ignorano uno scontro sono poche (mediana 5% del tempo). Il
 problema è il contrario: ci vanno tutte.
 
@@ -352,7 +365,8 @@ mina sul punto. I predoni conoscono le proprie mine e non le fanno scattare, com
 
 ### 3.1 Le operazioni
 
-Deciso dal direttore il 2026-12-20: le sei operazioni entrano tutte nel primo giro di lavoro.
+Deciso dal direttore il 2026-12-20: le sei operazioni entrano tutte nel primo giro di lavoro. Lo stesso giorno ha
+approvato una settima, l'«Assedio a un insediamento», che entra quando arrivano le fazioni (vedi sotto).
 
 L'Orda ha un piano di campagna. A ogni mossa del giocatore sulla carta avvia o porta avanti **operazioni** sui settori
 davanti a lui, entro due mosse. Ogni operazione ha un settore, una durata in mosse e un effetto. Il giocatore la
@@ -366,6 +380,17 @@ incontra nella tappa come obiettivo, e ciò che fa cambia le tappe dopo.
 | **Rinforzo del fronte** | 1 mossa | un settore presidiato: +50% di pattuglie | più pattuglie, niente obiettivo | si evita cambiando strada |
 | **Caccia al carro** | finché vive | un gruppo con un capo che ha nome segue il giocatore: la prima ondata arriva 120 s prima | il capo entra con la prima ondata | ucciso il capo, la caccia finisce e le ondate tornano al loro tempo |
 | **Ponte radio** | fisso | i settori vicini si coordinano: ondate 60 s prima | un posto radio con antenna alta | per due tappe le ondate arrivano 120 s dopo |
+| **Assedio a un insediamento** (con le fazioni) | 2 mosse | il borgo di una fazione diventa una base dell'Orda (regole della base, §4); la fazione perde un punto di forza; l'insediamento passa a «occupato» | il borgo è sotto attacco: 2 bande dell'Orda e un mezzo contro i difensori della fazione | il borgo torna tranquillo; reputazione +20 con la sua fazione; pressione −1 |
+
+**L'assedio è un gancio, da riempire con le fazioni.** Approvato dal direttore il 2026-12-20 (`design/fazioni.md` §4.2,
+decisione D7), con due regole che lo reggono: **fazioni e Orda si combattono quando si vedono**, e **un insediamento
+attaccato si difende**. Per il generale vale come le altre sei: sta nella lista del salvataggio, si scopre come le
+altre, muove la pressione come le altre, e parte su un settore entro due mosse che ha un insediamento di una fazione,
+meglio se già in crisi. Sostituisce la «crisi» del regolamento §11.3: un insediamento non cade più da solo, lo prende
+l'Orda con un assedio che si può fermare. Il borgo preso è il luogo dove sorge l'«Avamposto in costruzione», se il
+generale ne avvia uno in quel settore. Borghi, milizie, difensori e reputazione sono di `design/fazioni.md`; qui resta
+solo ciò che fa il generale: il tipo nella lista (G6, senza effetti finché non ci sono le fazioni) e le due bande con
+il mezzo che attaccano il borgo, comandate come un attacco coordinato (§2.4).
 
 **Sulla carta si vedono solo le operazioni scoperte** (deciso dal direttore il 2026-12-20). Prima non c'è nessun segno,
 nemmeno generico. Un'operazione si scopre così:
@@ -390,7 +415,8 @@ ondata ha `pressione` uomini in più. Un posto radio distrutto nella tappa prima
 ### 3.3 Senza carta e senza fazioni
 
 Le operazioni sono una lista nel salvataggio (tipo, settore, mosse rimaste). Vivono sui nodi della carta di oggi; in una
-corsa a tappe in fila valgono lo stesso, contando le tappe al posto delle mosse. Non dipendono dalle fazioni.
+corsa a tappe in fila valgono lo stesso, contando le tappe al posto delle mosse. Le prime sei non dipendono dalle
+fazioni; l'assedio sì, e senza fazioni non parte.
 
 ---
 
@@ -610,9 +636,10 @@ Tutti in `data/base/rules/ai.toml`, collegati in `src/content/rules_map.rs`. Son
 |---|---|---|
 | `gen_band_min`, `gen_band_max` | 4, 6 | uomini per banda |
 | `gen_spec_per_band` | 1 | specialisti per banda |
-| `gen_at_per_band` | 1 (2 nelle ondate) | lanciarazzi per banda anticarro |
+| `gen_at_per_band`, `gen_at_per_wave_band` | 1 e 2 | lanciarazzi per banda anticarro, nei campi e nelle ondate |
 | `gen_rest_gap_m` | 15 | distanza tra due bande ferme |
 | `gen_town_max` | 6 | luoghi «abitato» per tappa |
+| `gen_round_wait_s` | 20 | una pattuglia con metà dei suoi sul punto del giro riparte dopo questa attesa, senza chi non arriva |
 | `gen_commit_min`, `gen_commit_top` | 2,0 e 4,0 | il tetto d'impegno, predoni per ogni nostro uomo noto |
 | `gen_commit_level` | 0,25 | quanto sale per livello del generale |
 | `gen_commit_press` | 0,2 | quanto sale per punto di pressione |
@@ -634,7 +661,7 @@ Tutti in `data/base/rules/ai.toml`, collegati in `src/content/rules_map.rs`. Son
 | `surrender_never_quality` | 5 | da questa qualità non ci si arrende |
 | `wave_pays` | no | se uomini e mezzi di ondata danno rottami, esperienza e relitti (in `economy.toml`) |
 | `wave_exit_clear_m` | 40 | un'ondata che esce evita il bordo con uno dei nostri entro questa distanza |
-| `eng_bands` | 0,5 / 1 / 1-2 / 1-2 / 2 | bande di genieri per tappa, per livello |
+| `eng_bands`, `eng_men` | 0,5 / 1 / 1-2 / 1-2 / 2, e 4 | bande di genieri per tappa, per livello; uomini per banda (uno è il geniere) |
 | `eng_mine_s`, `eng_mines`, `eng_mines_stage` | 12, 2, 4 | tempo per una mina, mine per geniere, mine per tappa |
 | `eng_mine_clear_m` | 40 | mai una mina più vicino di così a un nostro uomo noto |
 | `eng_mine_seen_slow_m` | 6 | il carro a passo d'uomo vede la terra smossa |
@@ -659,8 +686,9 @@ Tutti in `data/base/rules/ai.toml`, collegati in `src/content/rules_map.rs`. Son
 ## 7. Come si misura
 
 La sonda è uno scenario del banco (`src/bench/stage.rs`, `[stage]` in `config/banco.toml`, `rustline --banco-tappa
-<cartella>`), con questi obiettivi su 36 tappe. Le righe da T1 a T8 del banco sono le prime otto misurabili oggi; le
-altre entrano con il passo che le costruisce.
+<cartella>`), con questi obiettivi su 36 tappe. Le righe da T1 a T10 del banco sono le prime dieci misurabili oggi; le
+altre entrano con il passo che le costruisce. Dal passo G1 il banco fa girare anche i presidi degli edifici, come il
+gioco: le bande in agguato nei palazzi vi entrano e ne escono dalla porta.
 
 | Obiettivo | Oggi | Dopo |
 |---|---|---|
@@ -681,6 +709,7 @@ altre entrano con il passo che le costruisce.
 | Premi di bande, campi e strutture della tappa, con un'ondata sulla mappa | — | uguali a oggi |
 | «Aggira» a bande sotto i 4 uomini | 6 ordini in 36 tappe | mai |
 | Bande con uno specialista alla nascita | nessuna regola | tutte |
+| Pattuglie calme ferme sullo stesso punto del giro per 120 s | 7 in 36 tappe (con le bande piccole, prima delle correzioni di G1) | 0 |
 | Compiti dati al ruolo preferito, quando una banda di quel ruolo è libera | nessuna regola | sempre |
 | Mine posate a meno di 40 m da un nostro uomo noto | nessuna regola | mai |
 | Ponti fatti saltare con il carro sopra | nessuna regola | mai |
@@ -726,10 +755,11 @@ Poi la prova del direttore, giocando.
 | G4 | Livelli su otto colonne, ondate comandate, intercettazioni del piano; le ondate non pagano (§4.3: il segno alla nascita, rottami, relitti, esperienza, incarichi, banco) ed escono dal bordo quando non restano strutture; aggiornare `design/regolamento.md` §9.11 | Sonnet 5.5, alto |
 | G5 | Obiettivi fissi: base, prigione, deposito, posto radio con antenna (lotti e regole); le strutture come punti di raccolta | Opus 5.5, alto; i modelli dalla sessione Blender |
 | G5b | Obiettivi sbloccabili: i tre stati, i modi di sbloccarli, la lista sotto la minimappa, i «?» sulla mappa | Sonnet 5.5, alto |
-| G6 | L'ossatura delle operazioni: la lista nel salvataggio, la pressione che muove orologio e tetto, i segni sulla carta | Opus 5.5, alto |
+| G6 | L'ossatura delle operazioni: la lista nel salvataggio, la pressione che muove orologio e tetto, i segni sulla carta; il tipo «Assedio a un insediamento» è nella lista ma non parte finché non ci sono le fazioni | Opus 5.5, alto |
 | G6b | Le operazioni senza obiettivo nuovo nella tappa: rinforzo del fronte, caccia al carro (capo con nome, prima ondata anticipata) | Sonnet 5.5, alto |
 | G6c | Le operazioni con un obiettivo nella tappa: base in costruzione (cantiere), ponte radio (antenna alta), convoglio di prigionieri e convoglio di rifornimenti (camion e scorta in moto sulla strada) | Opus 5.5, alto; servono i modelli di cantiere, antenna e camion |
 | G7 | Taratura sul banco, poi la prova del direttore | Sonnet 5.5, medio |
+| G6d | **Gancio, con le fazioni:** l'«Assedio a un insediamento» (§3.1): il generale lo avvia sui settori con un insediamento, due bande e un mezzo attaccano il borgo che si difende, riuscito ne fa una base. Si costruisce con il passo F3 di `design/fazioni.md`, non prima | Opus 5.5, alto |
 | F | **Le fazioni, in una sessione a parte:** prima `design/fazioni.md` con il direttore, poi le tavole e i modelli, poi il build una fazione alla volta | design: Opus 5.5, alto; tavole e prompt: Sonnet 5.5, medio; build: Opus 5.5, alto per la prima fazione, Sonnet 5.5, alto per le altre |
 
 G1-G4 non dipendono da G5-G6c: si possono giocare e giudicare prima. G6b non aspetta modelli; G6c sì, e il convoglio è

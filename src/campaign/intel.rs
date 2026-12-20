@@ -175,7 +175,7 @@ pub fn step(
         intel.smoke_t = cat.r("world.camp_smoke_t").max(0.1) as f32;
         if let Some(mut fx) = fx {
             for c in play.camps.iter().filter(|c| c.how.is_none()) {
-                let alive = b.bands.get(c.band).and_then(|band| inf.squads.get(band.squad)).is_some_and(|q| q.soldiers.iter().any(|x| x.alive()));
+                let alive = c.bands.iter().filter_map(|&k| b.bands.get(k)).filter_map(|band| inf.squads.get(band.squad)).any(|q| q.soldiers.iter().any(|x| x.alive()));
                 if !alive || fx.puffs.len() >= cfg.fx.max {
                     continue;
                 }
@@ -212,7 +212,7 @@ pub fn step(
             continue;
         }
         let c = ms.iter().sum::<Vec2>() / ms.len() as f32;
-        let camp = play.camps.iter().any(|k| k.band == bi);
+        let camp = play.camps.iter().any(|k| k.bands.contains(&bi));
         let ambush = band.post == crate::systems::ai::Post::Ambush;
         let reach = |scout: bool| if ambush { hear_ambush(hear, scout_k, scout) } else { hear_range(hear, scout_k, camp, scout) };
         let Some(who) = eyes.iter().find(|e| e.0.distance(c) < reach(e.1)) else { continue };
@@ -521,7 +521,7 @@ pub fn field_step(
             }
         }
         for (bi, band) in b.bands.iter().enumerate() {
-            if band.state != BandState::Calm || play.camps.iter().any(|c| c.band == bi) {
+            if band.state != BandState::Calm || play.camps.iter().any(|c| c.bands.contains(&bi)) {
                 continue;
             }
             // a hidden post shows only to a scout's eye (js intel.js overlookStep)

@@ -17,7 +17,10 @@
 //! - **Hunters**: past the Horde's clock, a wave every `wave_every` seconds, `wave_size` + `wave_grow` a wave, from
 //!   58-72 m off, alerted on the tank.
 
-use crate::horde::trades::{camp_extras, squad_kinds, wave_kinds};
+use crate::horde::{
+    bands::{Group, engineer_bands, engineers, form, wanted},
+    trades::{camp_extras, squad_kinds, wave_kinds},
+};
 use bevy::prelude::*;
 
 use super::{
@@ -63,8 +66,10 @@ pub struct CampSite {
     pub at: Vec2,
     /// Its tier, 1-3.
     pub tier: u8,
-    /// Its band in [`Battle::bands`].
+    /// Its garrison in [`Battle::bands`]: the band on its ring.
     pub band: usize,
+    /// All its bands, the garrison first (design/ia-generale.md §2.1: a camp is two to four small bands).
+    pub bands: Vec<usize>,
     /// The capture bar, 0-1, and how it stands.
     pub cap: f32,
     /// See `cap`.
@@ -265,6 +270,24 @@ pub fn cap_step(cat: &super::catalog::Catalog, cap: f32, us: usize, them: usize,
 pub(super) fn along(a: Vec2, b: Vec2, k: f32, side: f32, map_m: f32) -> Vec2 {
     let d = (b - a).normalize_or_zero();
     (a + (b - a) * k + Vec2::new(d.y, -d.x) * side).clamp(Vec2::splat(8.0), Vec2::splat(map_m - 8.0))
+}
+
+/// The way `wps` of a wave's band `j` (design/ia-generale.md §2.1: never two bands on one spot): the first band's is the
+/// road's; the others go beside it, `gap_m` apart, alternately left and right, each point on the nearest ground a man
+/// stands on within `LANE_SNAP` cells of its lane, else on the road's own point.
+pub fn wave_lane(nav: &crate::systems::pathing::NavGrid, pc: &crate::systems::pathing::PathCfg, wps: &[Vec2], j: usize, gap_m: f32) -> Vec<Vec2> {
+    /// Cells searched for standable ground round a lane's point.
+    const LANE_SNAP: i32 = 4;
+    let off = gap_m * j.div_ceil(2) as f32 * if j % 2 == 0 { 1.0 } else { -1.0 };
+    if off == 0.0 {
+        return wps.to_vec();
+    }
+    (0..wps.len())
+        .map(|i| {
+            let way = (wps[(i + 1).min(wps.len() - 1)] - wps[i.saturating_sub(1)]).normalize_or_zero();
+            crate::systems::mission::standable_near(nav, pc, wps[i] + Vec2::new(-way.y, way.x) * off, LANE_SNAP).unwrap_or(wps[i])
+        })
+        .collect()
 }
 
 /// A band of the Horde set down round `centre`: a raider of each trade of `kinds` (`crate::horde::trades`), of quality
@@ -484,6 +507,7 @@ pub fn setup(
     // the camps: on the map's camp sites, each round its bunker (js run.js, world.js wgSites), the nearest the start
     // first; with none, along the way to the exit, off to alternate sides
     let n = if node.fin { 0 } else { spec.camps as usize };
+    let rules = crate::systems::combat::Rules { combat: &cfg.combat, enemy: &cfg.enemy, ai: &cfg.ai, inf: &cfg.infantry, roles: &cfg.role, pc: &cfg.pathing, tank: &cfg.tank };
     let mut sites: Vec<Site> = land.as_ref().map(|l| l.sites.iter().filter(|s| s.kind == SiteKind::Camp).copied().collect()).unwrap_or_default();
     // nearest the start first (js world.js:253), so the grade climbs on the way
     sites.sort_by(|a, b| Vec2::new(a.x as f32, a.z as f32).distance(t.pos).total_cmp(&Vec2::new(b.x as f32, b.z as f32).distance(t.pos)));
@@ -499,8 +523,23 @@ pub fn setup(
         // its men (`squadKinds` of its quality, a machine gun on its tower from tier 2, `campExtras`)
         let mut kinds = squad_kinds(q, &run.doc, camp_men(cat, tier), &mut || d.next() as f32);
         kinds.extend(camp_extras(tier, &mut || d.next() as f32));
-        let Some((band, s)) = horde_band(&cfg, cat, &map, &mut inf, &mut b, centre, &kinds, q, tier, vec![centre]) else { continue };
-        // each man on a post of the camp's ring, the i x 3rd (js run.js:43), or the nearest he can stand on along its
+        // parted into small bands, each with its specialist (design/ia-generale.md §2.1): the first is the garrison, on
+        // the camp's ring; the others stand on their own posts of rest round it, and all of them hold the camp
+        let gen_k = &cfg.ai.command;
+        let formed = form(&kinds, &wanted(Group::Camp, tier, d.next() as f32), gen_k.band_max as usize, gen_k.at_per_band as usize);
+        let mut bands: Vec<(usize, usize)> = Vec::new();
+        for f in &formed {
+            let at = if bands.is_empty() { centre } else { b.rest_post(&rules, &inf, usize::MAX, centre) };
+            let Some((band, s)) = horde_band(&cfg, cat, &map, &mut inf, &mut b, at, &f.kinds, q, tier, vec![at]) else { continue };
+            b.bands[band].role = f.role;
+            b.bands[band].post = crate::systems::ai::Post::Camp;
+            if !bands.is_empty() {
+                b.bands[band].homes = inf.squads[s].soldiers.iter().map(|x| x.pos).collect();
+            }
+            bands.push((band, s));
+        }
+        let Some(&(band, s)) = bands.first() else { continue };
+        // each man of the garrison on a post of the camp's ring, the i x 3rd (js run.js:43), or the nearest he can stand on along its
         // ray (a wall or a ditch where the ring runs), never on another's; his own post, to guard
         let spots = camp_spots(centre);
         let mut homes: Vec<Vec2> = Vec::new();
@@ -535,10 +574,23 @@ pub fn setup(
         let at = alive.iter().sum::<Vec2>() / alive.len().max(1) as f32;
         const NAMES: [&str; 8] = ["Teschio", "Ruggine", "Corvo", "Lamiera", "Cenere", "Chiodo", "Sciacallo", "Fango"];
         let name = format!("il campo {}", NAMES[i % NAMES.len()]);
-        play.camps.push(CampSite { at, tier, band, cap: 0.0, st: Cap::Idle, how: None, name, said_t: -99.0, bunker });
+        play.camps.push(CampSite { at, tier, band, bands: bands.iter().map(|x| x.0).collect(), cap: 0.0, st: Cap::Idle, how: None, name, said_t: -99.0, bunker });
         // its vehicles (`campExtras`): bikes or a buggy from tier 2, a scrap tank or a truck and a gun from tier 3
         for (kind, spread) in crate::horde::camp_vehicles(tier, || d.next()) {
             fleet.ask(crate::horde::Spawn { kind: kind.into(), at: centre, spread, tier, band: Some(band), wps: vec![centre], alert: None, hp_k: 1.0, title: None });
+        }
+    }
+    // the engineers (design/ia-generale.md §2.9): a band or two by the commander's level, on a post of rest by the camp
+    // farthest from the start, else by the way to the exit; no work of their own yet, they fight as riflemen
+    if !node.fin {
+        for _ in 0..engineer_bands(cfg.ai.command.eng_bands[usize::from(tier.clamp(1, 5)) - 1], d.next() as f32) {
+            let by = play.camps.last().map_or_else(|| along(t.pos, m.exit, 0.7, 0.0, side_m), |c| c.at);
+            let at = b.rest_post(&rules, &inf, usize::MAX, by);
+            let q = foe_quality(cat, tier, &run.doc, node.col, d.next());
+            if let Some((band, _)) = horde_band(&cfg, cat, &map, &mut inf, &mut b, at, &engineers(cfg.ai.command.eng_men as usize), q, tier, vec![at]) {
+                b.bands[band].role = crate::systems::command::BandRole::Engineers;
+                b.bands[band].post = crate::systems::ai::Post::Fort;
+            }
         }
     }
     // the roaming patrols' vehicles (`patrolKinds`: a bike gang, a scrap tank with its riflemen)
@@ -681,17 +733,27 @@ pub fn step(
             let mut kinds = wave_kinds(q, &run.doc, n, play.wave_n, tier, flavour, &mut || d.next() as f32);
             // they hunt the tank: more of them carry rockets (horde.hunter_rpg, design/bilanciamento.md C1)
             crate::horde::trades::hunters(&mut kinds, cat.r("horde.hunter_rpg") as f32);
-            let band = horde_band(&cfg, &cat, &map, &mut inf, &mut b, at, &kinds, q, tier, wps.clone()).map(|x| x.0);
-            play.hunters.extend(band);
-            if let Some(bi) = band {
+            // parted into small bands, the anti-tank band first (design/ia-generale.md §2.1), side by side where they
+            // come in
+            let gen_k = &cfg.ai.command;
+            let formed = form(&kinds, &wanted(Group::Wave, tier, d.next() as f32), gen_k.band_max as usize, gen_k.at_per_wave_band as usize);
+            let mut band = None;
+            for (j, f) in formed.iter().enumerate() {
+                let lane = wave_lane(&inf.nav, &cfg.pathing, &wps, j, gen_k.rest_gap_m);
+                let from = wave_lane(&inf.nav, &cfg.pathing, &[at, wps.iter().copied().find(|w| w.distance(at) > 2.0).unwrap_or(m.exit)], j, gen_k.rest_gap_m)[0];
+                let hunt = lane.last().copied().unwrap_or(at);
+                let Some((bi, _)) = horde_band(&cfg, &cat, &map, &mut inf, &mut b, from, &f.kinds, q, tier, lane) else { continue };
+                b.bands[bi].role = f.role;
                 b.bands[bi].steady = cat.r("horde.hunter_steady") as f32;
-            }
-            // the hunters' task from the commander (P10): the hunt, toward the report or up the road
-            if let (Some(bi), Some(c)) = (band, b.command.as_mut()) {
-                if c.tasks.len() <= bi {
-                    c.tasks.resize(bi + 1, None);
+                play.hunters.push(bi);
+                band.get_or_insert(bi);
+                // the hunters' task from the commander (P10): the hunt, toward the report or up the road
+                if let Some(c) = b.command.as_mut() {
+                    if c.tasks.len() <= bi {
+                        c.tasks.resize(bi + 1, None);
+                    }
+                    c.tasks[bi] = Some(crate::systems::command::Task::Hunt(hunt));
                 }
-                c.tasks[bi] = Some(crate::systems::command::Task::Hunt(wps.last().copied().unwrap_or(at)));
             }
             for kind in crate::horde::wave_vehicles(play.wave_n, tier, flavour) {
                 fleet.ask(crate::horde::Spawn { kind: kind.into(), at, spread: 12.0, tier, band, wps: wps.clone(), alert: None, hp_k: 1.0, title: None });
@@ -718,8 +780,11 @@ pub fn step(
             if c.how.is_some() {
                 continue;
             }
-            let Some(band) = b.bands.get(c.band) else { continue };
-            let theirs = &inf.squads[band.squad].soldiers;
+            // the men of all its bands: the garrison on its ring and the bands round it
+            let theirs: Vec<&crate::systems::infantry::Soldier> = c.bands.iter().filter_map(|&k| b.bands.get(k)).filter_map(|band| inf.squads.get(band.squad)).flat_map(|q| q.soldiers.iter()).collect();
+            if theirs.is_empty() {
+                continue;
+            }
             // its bunker down under camp_destroy_frac of its walls: destroyed (js camps.js campStep)
             let how = if c.bunker.as_ref().is_some_and(|k| k.fallen(&map, cat.r("horde.camp_destroy_frac"))) {
                 Some("destroyed")
@@ -757,12 +822,18 @@ pub fn step(
                     _ => "ripulito!",
                 };
                 b.say("Radio", &format!("{} {what} +{bonus} rottami. Spendili all'officina, all'uscita dal settore.", capital(&c.name)));
-                let squad = b.bands[c.band].squad;
-                if inf.squads[squad].soldiers.iter().any(|x| x.alive()) {
-                    for x in inf.squads[squad].soldiers.iter_mut().filter(|x| x.alive()) {
-                        x.morale = 0.0;
+                let mut fled = false;
+                for &k in &c.bands {
+                    let squad = b.bands[k].squad;
+                    if inf.squads[squad].soldiers.iter().any(|x| x.alive()) {
+                        for x in inf.squads[squad].soldiers.iter_mut().filter(|x| x.alive()) {
+                            x.morale = 0.0;
+                        }
+                        b.bands[k].state = BandState::Retreating;
+                        fled = true;
                     }
-                    b.bands[c.band].state = BandState::Retreating;
+                }
+                if fled {
                     b.say("Radio", "I predoni rimasti scappano!");
                 }
                 println!("rustline campagna: {} {what} +{bonus} rottami", c.name);
@@ -1229,7 +1300,7 @@ pub fn auto_fleet_b(
         commands.spawn(Screenshot::primary_window()).observe(save_to_disk(path.clone()));
         println!("rustline campagna: screenshot {}", path.display());
     };
-    let camp_bands: Vec<usize> = play.camps.iter().map(|c| c.band).collect();
+    let camp_bands: Vec<usize> = play.camps.iter().flat_map(|c| c.bands.iter().copied()).collect();
     match st.0 {
         0 if now > 4.0 => {
             for v in &fleet.vehs {

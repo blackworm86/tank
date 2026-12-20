@@ -1082,6 +1082,9 @@ fn raiders(inf: &mut Infantry, bl: &mut Buildings, map: &VoxelMap, cfg: &GameCon
         }
         let known = band.contact.map(|k| k.at);
         let leaving = band.routed || band.state == BandState::Retreating;
+        // the general sent the band elsewhere (design/ia-generale.md §2.1): calm, on a round or at a post away from
+        // here, nobody stays behind in the house it was lodged in
+        let sent_to = (band.state == BandState::Calm).then(|| band.wps.get(band.wp).copied()).flatten();
         for i in 0..inf.squads[s].soldiers.len() {
             let m = &inf.squads[s].soldiers[i];
             if !m.afoot() {
@@ -1090,7 +1093,8 @@ fn raiders(inf: &mut Infantry, bl: &mut Buildings, map: &VoxelMap, cfg: &GameCon
             let range = cfg.role.get(m.role).map_or(20.0, |r| r.range_m);
             if m.held.is_some() {
                 let far = known.is_some_and(|k| k.distance(m.pos) > range * 1.4) && !matches!(band.post, Post::Camp | Post::Fort);
-                if leaving || far {
+                let sent = sent_to.is_some_and(|w| band.post == Post::Patrol && band.wps.len() > 1 || w.distance(m.pos) > ai.command.rest_gap_m);
+                if leaving || far || sent {
                     exit(inf, bl, pc, ic, (s, i), i % 6);
                 }
                 continue;
@@ -1196,25 +1200,28 @@ pub fn tick(inf: &mut Infantry, bl: &mut Buildings, map: &VoxelMap, fires: Optio
 }
 
 /// U-S1 (design/citta.md): a raider band lying in wait at a post in a building (a palazzo on the avenue) goes in at
-/// once, before the fight, as many as the building takes; once per band.
+/// once, before the fight, as many as the building takes; once per band. A band the general gave another task before
+/// its first step (design/ia-generale.md §1.2) is no longer in wait, but its men born inside a building's walls are
+/// in it all the same, and come out by its door when the band is sent on ([`raiders`]): nobody is left walled in.
 pub fn house_ambushes(inf: &mut Infantry, bl: &mut Buildings, map: &VoxelMap, cfg: &GameConfig, battle: &mut Battle) {
     for k in 0..battle.bands.len() {
         let band = &battle.bands[k];
-        if band.housed || band.post != Post::Ambush {
+        if band.housed {
             continue;
         }
-        let (s, p) = (band.squad, band.wps.first().copied());
+        let (s, post) = (band.squad, (band.post == Post::Ambush).then(|| band.wps.first().copied()).flatten());
         battle.bands[k].housed = true;
-        let Some(b) = p.and_then(|p| bl.near(p, 3.0)) else { continue };
-        if bl.list[b].ruined || inf.squads.get(s).is_none_or(|q| q.side != Side::Raider) {
+        if inf.squads.get(s).is_none_or(|q| q.side != Side::Raider) {
             continue;
         }
+        let lodge = post.and_then(|p| bl.near(p, 3.0));
         for i in 0..inf.squads[s].soldiers.len() {
-            if bl.list[b].occ.len() >= bl.list[b].cap {
-                break;
-            }
             let m = &inf.squads[s].soldiers[i];
-            if m.afoot() && m.held.is_none() {
+            if !m.afoot() || m.held.is_some() {
+                continue;
+            }
+            let Some(b) = lodge.or_else(|| bl.at(m.pos)) else { continue };
+            if !bl.list[b].ruined && bl.list[b].occ.len() < bl.list[b].cap {
                 enter(inf, bl, map, cfg, battle, b, (s, i));
             }
         }

@@ -23,9 +23,10 @@ use bevy::math::Vec2;
 use serde::Deserialize;
 
 use crate::{
-    campaign::sector::wave_start,
+    campaign::sector::{wave_lane, wave_start},
     config::GameConfig,
     horde::{
+        bands::{Group, engineer_bands, engineers, form, wanted},
         command::{places, take_command},
         trades::{assign, camp_extras, hunters, squad_kinds},
     },
@@ -33,7 +34,8 @@ use crate::{
         ai::{BandState, Part, Post},
         bushes::Bushes,
         combat::{Battle, Rules},
-        command::Task,
+        command::{BandRole, Task},
+        garrison::{self, Buildings},
         infantry::{Infantry, OrderKind, Side, ground_y},
         mission::{self, Places, Setup},
         start_pose,
@@ -76,6 +78,10 @@ pub enum StageMeasure {
     FermiMaxS,
     /// The orders to flank given to bands of fewer than `flank_min` men.
     AggiraPochi,
+    /// The bands of a camp or a wave born without a specialist.
+    SenzaSpecialista,
+    /// The patrols at ease that stood `stuck_s` on one spot of a round of two points or more.
+    PattuglieFerme,
 }
 
 impl StageMeasure {
@@ -89,6 +95,8 @@ impl StageMeasure {
             Self::OrdiniMin => "ordini, la tappa che ne ha meno",
             Self::FermiMaxS => "secondi fermi in caccia o rinforzo",
             Self::AggiraPochi => "«aggira» a bande piccole",
+            Self::SenzaSpecialista => "bande di campo o d'ondata senza specialista",
+            Self::PattuglieFerme => "pattuglie bloccate sul giro",
         }
     }
 }
@@ -157,6 +165,10 @@ pub struct StageCfg {
     pub stack_bands: usize,
     /// A band of fewer men than this is too small to flank.
     pub flank_min: usize,
+    /// A patrol at ease whose middle stays within `stuck_m` metres for this many seconds is stuck on its round.
+    pub stuck_s: f32,
+    /// See `stuck_s`.
+    pub stuck_m: f32,
     /// The targets.
     #[serde(default)]
     pub target: Vec<StageTarget>,
@@ -249,6 +261,10 @@ pub struct StagePlay {
     pub idle_max_s: f32,
     /// The orders to flank given to bands too small for it.
     pub flank_small: usize,
+    /// The bands of a camp or a wave born without a specialist.
+    pub plain_born: usize,
+    /// The patrols that stood stuck on their round.
+    pub stuck: usize,
     /// The bands deployed that never moved nor fought.
     pub never: usize,
     /// The waves that came in.
@@ -325,6 +341,9 @@ pub fn play_stage(cfg: &GameConfig, mc: &ModCfg, sc: &StageCfg, look: &str, seed
     let (at, heading) = start_pose(&cfg.tank, Some(&land), map.side_m());
     let mut tank = Tank::spawn_near(&cfg.tank, &map, at, heading).ok_or_else(|| format!("{look} {seed}: il carro non trova posto"))?;
     let mut inf = Infantry::spawn(&map, &cfg.infantry, &cfg.role, &cfg.pathing, tank.pos, tank.heading).map_err(|e| format!("{look} {seed}: {e}"))?;
+    // the houses as the game has them: a band in wait in a palazzo is lodged in it and comes out by its door
+    let mut houses = Buildings::new(&map, &land.buildings, &cfg.infantry.garrison);
+    houses.mark(&mut inf.nav);
     let s = Setup { mission: &cfg.mission, enemy: &cfg.enemy, combat: &cfg.combat, inf: &cfg.infantry, roles: &cfg.role, pc: &cfg.pathing, ai: &cfg.ai };
     let centre = |s: &Site| Vec2::new(s.x as f32 + 0.5, s.z as f32 + 0.5);
     let li = usize::from(level) - 1;
@@ -342,6 +361,9 @@ pub fn play_stage(cfg: &GameConfig, mc: &ModCfg, sc: &StageCfg, look: &str, seed
     let mut sites: Vec<Vec2> = land.sites.iter().filter(|s| s.kind == SiteKind::Camp).map(centre).collect();
     sites.sort_by(|a, c| a.distance(tank.pos).total_cmp(&c.distance(tank.pos)));
     let n_camps = usize::from(level) + 1;
+    let gen_k = &cfg.ai.command;
+    let r = Rules { combat: &cfg.combat, enemy: &cfg.enemy, ai: &cfg.ai, inf: &cfg.infantry, roles: &cfg.role, pc: &cfg.pathing, tank: &cfg.tank };
+    let (mut camps, mut plain_born): (Vec<Vec2>, usize) = (Vec::new(), 0);
     for i in 0..n_camps {
         let ct = (level + (i * 2 / n_camps) as u8).min(3);
         let k = 0.35 + 0.5 * (i as f32 + 0.5) / n_camps as f32;
@@ -350,19 +372,36 @@ pub fn play_stage(cfg: &GameConfig, mc: &ModCfg, sc: &StageCfg, look: &str, seed
         let at = sites.get(i).copied().unwrap_or_else(|| (tank.pos + (m.exit - tank.pos) * k + Vec2::new(dir.y, -dir.x) * side).clamp(Vec2::splat(8.0), Vec2::splat(map.side_m() - 8.0)));
         let mut kinds = squad_kinds(ct, DOCTRINE, sc.camp_men[usize::from(ct) - 1], &mut || d.next());
         kinds.extend(camp_extras(ct, &mut || d.next()));
-        let Ok(sq) = inf.spawn_band(&map, &cfg.infantry, &cfg.role, &cfg.pathing, at, &cfg.enemy.role, kinds.len(), cfg.enemy.hp, Side::Raider) else { continue };
+        // parted into small bands as the campaign parts them: the garrison on the camp, the others round it
+        let mut first = true;
+        for f in form(&kinds, &wanted(Group::Camp, ct, d.next()), gen_k.band_max as usize, gen_k.at_per_band as usize) {
+            let post = if first { at } else { b.rest_post(&r, &inf, usize::MAX, at) };
+            let Ok(sq) = inf.spawn_band(&map, &cfg.infantry, &cfg.role, &cfg.pathing, post, &cfg.enemy.role, f.kinds.len(), cfg.enemy.hp, Side::Raider) else { continue };
+            assign(&cfg.role, &mut inf, sq, &f.kinds);
+            b.add_band(&cfg.ai, sq, f.kinds.len(), ct, vec![post]);
+            let bi = b.bands.len() - 1;
+            (b.bands[bi].post, b.bands[bi].role) = (Post::Camp, f.role);
+            b.bands[bi].homes = inf.squads[sq].soldiers.iter().map(|x| x.pos).collect();
+            plain_born += usize::from(f.role == BandRole::Rifles);
+            first = false;
+        }
+        camps.push(at);
+    }
+    // the engineers, by the commander's level, on a post of rest by the last camp
+    for _ in 0..engineer_bands(gen_k.eng_bands[li], d.next()) {
+        let post = b.rest_post(&r, &inf, usize::MAX, camps.last().copied().unwrap_or(m.exit));
+        let kinds = engineers(gen_k.eng_men as usize);
+        let Ok(sq) = inf.spawn_band(&map, &cfg.infantry, &cfg.role, &cfg.pathing, post, &cfg.enemy.role, kinds.len(), cfg.enemy.hp, Side::Raider) else { continue };
         assign(&cfg.role, &mut inf, sq, &kinds);
-        b.add_band(&cfg.ai, sq, kinds.len(), ct, vec![at]);
+        b.add_band(&cfg.ai, sq, kinds.len(), level, vec![post]);
         let bi = b.bands.len() - 1;
-        b.bands[bi].post = Post::Camp;
-        b.bands[bi].homes = inf.squads[sq].soldiers.iter().map(|x| x.pos).collect();
+        (b.bands[bi].post, b.bands[bi].role) = (Post::Fort, BandRole::Engineers);
     }
     b.set_level(&cfg.ai, &inf, level);
     let start = tank.pos;
-    let marked = places(cfg, &land, &map, &inf.nav, start, m.exit);
+    let marked = places(cfg, &land, &map, &inf.nav, start, m.exit, &camps);
     let n_places = marked.len();
     take_command(cfg, &mut b, &mut inf, marked, start, m.exit);
-    let r = Rules { combat: &cfg.combat, enemy: &cfg.enemy, ai: &cfg.ai, inf: &cfg.infantry, roles: &cfg.role, pc: &cfg.pathing, tank: &cfg.tank };
     let base: Vec<Option<Task>> = b.command.as_ref().map(|c| c.tasks.clone()).unwrap_or_default();
     let sizes: Vec<usize> = (0..b.bands.len()).filter_map(|k| band_at(&inf, &b, k)).map(|x| x.1).collect();
     let road: Vec<Vec2> = land.roads.main.iter().map(|c| Vec2::new(c[0] as f32 + 0.5, c[1] as f32 + 0.5)).collect();
@@ -388,6 +427,8 @@ pub fn play_stage(cfg: &GameConfig, mc: &ModCfg, sc: &StageCfg, look: &str, seed
         idle: 0.0,
         idle_max_s: 0.0,
         flank_small: 0,
+        plain_born,
+        stuck: 0,
         never: 0,
         waves: 0,
         alive: 0,
@@ -396,6 +437,8 @@ pub fn play_stage(cfg: &GameConfig, mc: &ModCfg, sc: &StageCfg, look: &str, seed
     let mut seen_orders: Vec<(usize, &'static str, i64)> = Vec::new();
     let (mut spect_bs, mut alive_bs, mut sent_bs, mut sent_idle_bs) = (0.0f32, 0.0f32, 0.0f32, 0.0f32);
     let (mut engaged_ever, mut moved_ever, mut idle_run): (Vec<bool>, Vec<bool>, Vec<f32>) = (Vec::new(), Vec::new(), Vec::new());
+    // each patrol's anchor: where its middle was when it last moved, since when, and whether it has been counted stuck
+    let mut anchors: Vec<(Vec2, f32, bool)> = Vec::new();
     let (mut next_sample, mut next_follow) = (0.0f32, 0.0f32);
     while t < sc.run_s {
         // the player cannot die; the tank goes up the road while no band fights near it, the squads behind it
@@ -437,22 +480,30 @@ pub fn play_stage(cfg: &GameConfig, mc: &ModCfg, sc: &StageCfg, look: &str, seed
             let n = sc.wave_men + out.waves as usize;
             let mut kinds = squad_kinds(1, DOCTRINE, n, &mut || d.next());
             hunters(&mut kinds, sc.wave_rpg);
-            if let Ok(sq) = inf.spawn_band(&map, &cfg.infantry, &cfg.role, &cfg.pathing, at, &cfg.enemy.role, n, cfg.enemy.hp, Side::Raider) {
-                assign(&cfg.role, &mut inf, sq, &kinds);
-                b.add_band(&cfg.ai, sq, n, 1, wps.clone());
+            // parted into small bands as the campaign parts them, side by side where they come in
+            for (j, f) in form(&kinds, &wanted(Group::Wave, level, d.next()), gen_k.band_max as usize, gen_k.at_per_wave_band as usize).iter().enumerate() {
+                let lane = wave_lane(&inf.nav, &cfg.pathing, &wps, j, gen_k.rest_gap_m);
+                let from = wave_lane(&inf.nav, &cfg.pathing, &[at, wps.iter().copied().find(|w| w.distance(at) > 2.0).unwrap_or(m.exit)], j, gen_k.rest_gap_m)[0];
+                let Ok(sq) = inf.spawn_band(&map, &cfg.infantry, &cfg.role, &cfg.pathing, from, &cfg.enemy.role, f.kinds.len(), cfg.enemy.hp, Side::Raider) else { continue };
+                assign(&cfg.role, &mut inf, sq, &f.kinds);
+                let hunt = lane.last().copied().unwrap_or(at);
+                b.add_band(&cfg.ai, sq, f.kinds.len(), 1, lane);
                 let bi = b.bands.len() - 1;
+                b.bands[bi].role = f.role;
                 if let Some(c) = b.command.as_mut() {
                     if c.tasks.len() <= bi {
                         c.tasks.resize(bi + 1, None);
                     }
-                    c.tasks[bi] = Some(Task::Hunt(wps.last().copied().unwrap_or(at)));
+                    c.tasks[bi] = Some(Task::Hunt(hunt));
                 }
-                out.band_max = out.band_max.max(n);
+                out.band_max = out.band_max.max(f.kinds.len());
+                out.plain_born += usize::from(f.role == BandRole::Rifles);
             }
         }
         inf.walk_all(&cfg.infantry, &cfg.role, &cfg.pathing, |p| ground_y(&map, p), dt);
         let coax = b.coax_target(&r, &inf, &tank, ALL_ROUND_DEG);
         b.step(&r, &mut inf, &tank, coax, dt);
+        garrison::tick(&mut inf, &mut houses, &map, None, cfg, &mut b, dt);
         t += dt;
         // the orders that set off
         if let Some(c) = b.command.as_ref() {
@@ -476,6 +527,7 @@ pub fn play_stage(cfg: &GameConfig, mc: &ModCfg, sc: &StageCfg, look: &str, seed
         engaged_ever.resize(n, false);
         moved_ever.resize(n, false);
         idle_run.resize(n, 0.0);
+        anchors.resize(n, (Vec2::ZERO, t, false));
         let views: Vec<Option<(Vec2, usize, usize)>> = (0..n).map(|k| band_at(&inf, &b, k)).collect();
         let engaged = (0..n).filter(|&k| views[k].is_some() && b.bands[k].state == BandState::Engaged).count();
         let near = inf.squads.iter().filter(|q| q.side == Side::Raider).flat_map(|q| q.soldiers.iter()).filter(|x| x.alive() && x.pos.distance(tank.pos) < sc.near_m).count();
@@ -499,6 +551,16 @@ pub fn play_stage(cfg: &GameConfig, mc: &ModCfg, sc: &StageCfg, look: &str, seed
                 if still && at.distance(tank.pos) < SPECTATOR_M {
                     spect_bs += 1.0;
                 }
+            }
+            // a patrol at ease on a round of two points or more that does not leave its spot
+            let a = &mut anchors[k];
+            if b.bands[k].state == BandState::Calm && b.bands[k].post == Post::Patrol && b.bands[k].wps.len() >= 2 && at.distance(a.0) <= sc.stuck_m {
+                if !a.2 && t - a.1 >= sc.stuck_s {
+                    a.2 = true;
+                    out.stuck += 1;
+                }
+            } else {
+                (a.0, a.1) = (at, t);
             }
             let sent = matches!(tasks.get(k).copied().flatten(), Some(Task::Hunt(_) | Task::Reinforce(_) | Task::Flank(..)));
             if sent {
@@ -572,7 +634,7 @@ pub fn play_stages(cfg: &GameConfig, mc: &ModCfg, sc: &StageCfg) -> StageReport 
 /// use rustline::bench::stage::{check, StageMeasure, StagePlay, StageReport, StageTarget};
 /// let play = |level: u8, near: usize| StagePlay { look: "verde".into(), seed: 3, level, side_m: 200.0, places: 9, bands: 5, men: 60, band_max: 20,
 ///     orders: [("caccia", 2)].into(), first_fight: Some(40.0), fight_s: 90.0, engaged_max: 3, near_max: near, charge_max: 12, stack: (3, 40),
-///     stacked_s: 100.0, spectators: 0.2, idle: 0.3, idle_max_s: 50.0, flank_small: 0, never: 1, waves: 4, alive: 30 };
+///     stacked_s: 100.0, spectators: 0.2, idle: 0.3, idle_max_s: 50.0, flank_small: 0, plain_born: 0, stuck: 0, never: 1, waves: 4, alive: 30 };
 /// let rep = StageReport { plays: vec![play(1, 39), play(3, 70)], failed: Vec::new() };
 /// let t = StageTarget { id: "G3".into(), what: "w".into(), measure: StageMeasure::ViciniMax, level: Some(1), min: None, max: Some(24.0) };
 /// let c = check(&t, &rep, 3);
@@ -592,6 +654,8 @@ pub fn check(t: &StageTarget, rep: &StageReport, stack_bands: usize) -> StageChe
         StageMeasure::FermiMaxS => top(&|p| p.idle_max_s),
         StageMeasure::Ammassi => (!plays.is_empty()).then(|| (plays.iter().filter(|p| p.stack.0 >= stack_bands).count() as f32, format!("su {}", plays.len()))),
         StageMeasure::AggiraPochi => (!plays.is_empty()).then(|| (plays.iter().map(|p| p.flank_small).sum::<usize>() as f32, format!("su {} tappe", plays.len()))),
+        StageMeasure::SenzaSpecialista => (!plays.is_empty()).then(|| (plays.iter().map(|p| p.plain_born).sum::<usize>() as f32, format!("su {} tappe", plays.len()))),
+        StageMeasure::PattuglieFerme => (!plays.is_empty()).then(|| (plays.iter().map(|p| p.stuck).sum::<usize>() as f32, format!("su {} tappe", plays.len()))),
         StageMeasure::OrdiniMin => {
             let met: Vec<&&StagePlay> = plays.iter().filter(|p| p.first_fight.is_some()).collect();
             let none = met.iter().filter(|p| p.orders_n() == 0).count();
@@ -644,15 +708,15 @@ pub fn stage_md(sc: &StageCfg, rep: &StageReport) -> String {
     let _ = writeln!(s, "\n## Le tappe\n");
     let _ = writeln!(
         s,
-        "| Aspetto | Seme | Liv. | Bande | Predoni | Banda più grande | Ordini | Primo scontro s | Bande in scontro | Entro {} m | In carica | Ammasso: bande, uomini | Ammasso s | Spettatrici | Mandate e ferme | Ferme al più s | Aggira a pochi | Mai mosse | Vivi alla fine |",
+        "| Aspetto | Seme | Liv. | Bande | Predoni | Banda più grande | Ordini | Primo scontro s | Bande in scontro | Entro {} m | In carica | Ammasso: bande, uomini | Ammasso s | Spettatrici | Mandate e ferme | Ferme al più s | Aggira a pochi | Senza specialista | Pattuglie bloccate | Mai mosse | Vivi alla fine |",
         num(sc.near_m)
     );
-    let _ = writeln!(s, "|---|---:|---:|---:|---:|---:|---|---:|---:|---:|---:|---|---:|---:|---:|---:|---:|---:|---:|");
+    let _ = writeln!(s, "|---|---:|---:|---:|---:|---:|---|---:|---:|---:|---:|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|");
     for p in &rep.plays {
         let orders = if p.orders.is_empty() { "0".to_owned() } else { format!("{} ({})", p.orders_n(), p.orders.iter().map(|(k, n)| format!("{k} {n}")).collect::<Vec<_>>().join(", ")) };
         let _ = writeln!(
             s,
-            "| {} | {} | {} | {} | {} | {} | {orders} | {} | {} | {} | {} | {}, {} | {} | {:.0}% | {:.0}% | {} | {} | {} | {} |",
+            "| {} | {} | {} | {} | {} | {} | {orders} | {} | {} | {} | {} | {}, {} | {} | {:.0}% | {:.0}% | {} | {} | {} | {} | {} | {} |",
             p.look,
             p.seed,
             p.level,
@@ -670,6 +734,8 @@ pub fn stage_md(sc: &StageCfg, rep: &StageReport) -> String {
             p.idle * 100.0,
             num(p.idle_max_s),
             p.flank_small,
+            p.plain_born,
+            p.stuck,
             p.never,
             p.alive
         );

@@ -165,7 +165,10 @@ fn a_report_near_a_held_place_sends_the_nearest_reserve() {
     run(&cfg, &mut inf, &mut b, &tank, first_order(&cfg));
     assert_eq!(task(&b, 1), Some(Task::Reinforce(0)), "the nearest reserve goes to help");
     assert_eq!(task(&b, 2), Some(Task::Reserve(2)), "the farther one stays");
-    assert_eq!(b.bands[1].wps.first(), Some(&places[0].at), "on its way to the place held");
+    // to a post of its own by the place held, clear of the band that holds it (design/ia-generale.md §2.1)
+    let (gap, post) = (cfg.ai.command.rest_gap_m, b.bands[1].wps[0]);
+    assert!(post.distance(places[0].at) <= gap * 3.0, "on its way to the place held: {post}");
+    assert!(post.distance(b.bands[0].wps[0]) >= gap - 0.01, "never two bands on one spot: {post}");
 }
 
 #[test]

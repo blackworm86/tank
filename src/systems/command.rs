@@ -120,6 +120,70 @@ impl Task {
     }
 }
 
+/// A band's role (design/ia-generale.md §2.1): what its specialist makes it good for. With him fallen it is a band of
+/// riflemen again.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum BandRole {
+    /// *Fucilieri*: no specialist; they patrol, hold, make the number in an assault.
+    #[default]
+    Rifles,
+    /// *Anticarro*: rocket men; they hunt the tank, lie in wait on the road, bar a narrow.
+    AntiTank,
+    /// *Base di fuoco*: a machine gunner; they fix, hold a place, cover a narrow.
+    FireBase,
+    /// *Tiratori*: a marksman; they watch from the heights and cover from afar.
+    Marksmen,
+    /// *Mortaio*: a mortar man; they support from behind a place held.
+    Mortar,
+    /// *Assalto*: a flamer; they clear houses and cover, and assault once a fire base has fixed.
+    Assault,
+    /// *Branco*: kamikazes or dogs with the rabble; they break a line and run at the tank.
+    Pack,
+    /// *Genieri*: an engineer; they mine and bar the road, blow a bridge, open our cover, build (§2.9).
+    Engineers,
+}
+
+impl BandRole {
+    /// Its name on the band's card and in an intercepted message.
+    ///
+    /// ```
+    /// use rustline::systems::command::BandRole;
+    /// assert_eq!((BandRole::FireBase.name(), BandRole::Rifles.name()), ("base di fuoco", "fucilieri"));
+    /// ```
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Rifles => "fucilieri",
+            Self::AntiTank => "anticarro",
+            Self::FireBase => "base di fuoco",
+            Self::Marksmen => "tiratori",
+            Self::Mortar => "mortaio",
+            Self::Assault => "assalto",
+            Self::Pack => "branco",
+            Self::Engineers => "genieri",
+        }
+    }
+
+    /// The trades that give it (`unit.<id>`): one of them alive keeps the band's role. None for the riflemen.
+    ///
+    /// ```
+    /// use rustline::systems::command::BandRole;
+    /// assert_eq!(BandRole::AntiTank.specialists(), ["r_rpg"]);
+    /// assert!(BandRole::Rifles.specialists().is_empty());
+    /// ```
+    pub fn specialists(self) -> &'static [&'static str] {
+        match self {
+            Self::Rifles => &[],
+            Self::AntiTank => &["r_rpg"],
+            Self::FireBase => &["r_mg"],
+            Self::Marksmen => &["r_sniper"],
+            Self::Mortar => &["r_mortar"],
+            Self::Assault => &["r_flame"],
+            Self::Pack => &["r_bomber", "dog"],
+            Self::Engineers => &["r_eng"],
+        }
+    }
+}
+
 /// What the commander knows of one of its bands when it thinks.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct BandView {
@@ -135,6 +199,10 @@ pub struct BandView {
     pub broken: bool,
     /// Whether an order is on its way to it.
     pub waiting: bool,
+    /// Its role, what is left of it (design/ia-generale.md §2.1).
+    pub role: BandRole,
+    /// Whether it belongs to a camp: it holds that camp and is not sent elsewhere while the camp stands.
+    pub bound: bool,
 }
 
 /// An order on its way (§8.4): to which band, what, when it arrives (`f32::INFINITY` while a runner carries it).
@@ -259,7 +327,16 @@ pub fn radio_place(places: &[Place], start: Vec2, exit: Vec2) -> Option<usize> {
 pub fn deploy(cfg: &CommandCfg, level: u8, places: &[Place], radio_post: Option<usize>, bands: &[BandView]) -> Vec<Option<Task>> {
     let l = lv(level);
     let mut tasks: Vec<Option<Task>> = vec![None; bands.len()];
-    let alive: Vec<usize> = (0..bands.len()).filter(|&b| bands[b].alive > 0).collect();
+    // a camp's bands hold their camp (design/ia-generale.md §2.1): the camp nearest each; the rest are dealt out
+    let camps: Vec<usize> = (0..places.len()).filter(|&i| places[i].kind == PlaceKind::Camp).collect();
+    let mut held = vec![false; places.len()];
+    for b in (0..bands.len()).filter(|&b| bands[b].alive > 0 && bands[b].bound) {
+        if let Some(&p) = camps.iter().min_by(|&&x, &&y| places[x].at.distance(bands[b].at).total_cmp(&places[y].at.distance(bands[b].at))) {
+            tasks[b] = Some(Task::Hold(p));
+            held[p] = true;
+        }
+    }
+    let alive: Vec<usize> = (0..bands.len()).filter(|&b| bands[b].alive > 0 && tasks[b].is_none()).collect();
     let reserve_n = (alive.len() as f32 * cfg.reserve[l]).round() as usize;
     let mut free = alive.len().saturating_sub(reserve_n);
     let take = |tasks: &[Option<Task>], at: Vec2, free: &mut usize| -> Option<usize> {
@@ -276,6 +353,7 @@ pub fn deploy(cfg: &CommandCfg, level: u8, places: &[Place], radio_post: Option<
     };
     let of = |k: PlaceKind| by_value((0..places.len()).filter(|&i| places[i].kind == k && Some(i) != radio_post).collect());
     if let Some(p) = radio_post
+        && !held[p]
         && let Some(b) = take(&tasks, places[p].at, &mut free)
     {
         tasks[b] = Some(Task::Guard(p));
@@ -287,15 +365,20 @@ pub fn deploy(cfg: &CommandCfg, level: u8, places: &[Place], radio_post: Option<
     let steps: [(Vec<usize>, fn(usize) -> Task); 5] = [(of(PlaceKind::Camp), Task::Hold), (ambush, Task::Ambush), (of(PlaceKind::Rise), Task::Watch), (road, Task::Block), (guard, Task::Guard)];
     for (list, task) in steps {
         for p in list {
+            if held[p] {
+                continue;
+            }
             let Some(b) = take(&tasks, places[p].at, &mut free) else { break };
             tasks[b] = Some(task(p));
         }
     }
-    // patrols between the places worth most, two by two along the list and round again
+    // patrols between the places worth most, two by two along the list and round again; a round's other end is the
+    // next place a round's length away (`rest_gap_m`): two places a few metres apart are one spot, not a round
     let all = by_value((0..places.len()).collect());
     let mut k = 0;
     while all.len() >= 2 {
-        let (a, c) = (all[k % all.len()], all[(k + 1) % all.len()]);
+        let a = all[k % all.len()];
+        let c = (1..all.len()).map(|j| all[(k + j) % all.len()]).find(|&c| places[c].at.distance(places[a].at) >= cfg.rest_gap_m).unwrap_or(all[(k + 1) % all.len()]);
         let Some(b) = take(&tasks, places[a].at, &mut free) else { break };
         tasks[b] = Some(Task::Patrol(a, c));
         k += 1;
