@@ -150,7 +150,7 @@ fn the_shipped_config_carries_the_perception_and_command_sections_of_the_design(
     assert_eq!((p.hit_err_m, p.sniper_dir_err_deg, p.sniper_quiet_m), (12.0, 20.0, 30.0));
     assert_eq!((p.sniper_sight_m, p.veh_sight_m, p.high_max_m), (55.0, 38.0, 12.0));
     assert_eq!(k.radio_share, [0.25, 0.40, 0.55, 0.70, 0.85]);
-    assert_eq!(k.think_s, [12.0, 9.0, 6.0, 4.0, 3.0]);
+    assert_eq!(k.think_s, [10.0, 8.0, 6.0, 4.0, 3.0], "design/ia-generale.md 2.7");
     assert_eq!(k.orders, [1, 2, 3, 4, 5]);
     assert_eq!(k.reserve, [0.0, 0.15, 0.20, 0.25, 0.30]);
     assert_eq!(k.checkin_s, [0.0, 0.0, 60.0, 45.0, 30.0]);

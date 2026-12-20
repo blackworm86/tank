@@ -199,7 +199,8 @@ fn two_reports_send_a_band_to_block_the_next_chokepoint_toward_the_exit() {
     ];
     // two reserves: the one nearer the first report goes to look at it (design/ia-generale.md §2.2, the alarm)
     let bands = [(Vec2::new(100.0, 180.0), 2, false, true), (Vec2::new(60.0, 140.0), 2, false, true)];
-    let (mut inf, mut b, tank) = world(&cfg, &bands, 2, places);
+    // from level 3 (design/ia-generale.md §2.7)
+    let (mut inf, mut b, tank) = world(&cfg, &bands, 3, places);
     set_tasks(&cfg, &mut inf, &mut b, &[Task::Reserve(3), Task::Reserve(3)]);
     run(&cfg, &mut inf, &mut b, &tank, 0.1);
     report(&mut b, Vec2::new(60.0, 100.0));
@@ -207,7 +208,7 @@ fn two_reports_send_a_band_to_block_the_next_chokepoint_toward_the_exit() {
     assert_eq!(task(&b, 1), Some(Task::Hunt(Vec2::new(60.0, 100.0))), "one band goes to look");
     assert_eq!(task(&b, 0), Some(Task::Reserve(3)), "one report gives no way");
     report(&mut b, Vec2::new(80.0, 100.0));
-    run(&cfg, &mut inf, &mut b, &tank, cfg.ai.command.think_s[1] + cfg.ai.perception.order_s + 0.5);
+    run(&cfg, &mut inf, &mut b, &tank, cfg.ai.command.think_s[2] + cfg.ai.perception.order_s + 0.5);
     assert_eq!(task(&b, 0), Some(Task::Block(1)), "the next narrow ahead of the player, not the one behind nor the farther");
 }
 

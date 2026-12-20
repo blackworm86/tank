@@ -501,9 +501,9 @@ pub fn setup(
     let mut d = Dice::new(run.save.sector_seed() as u32 ^ 0x5ec7_0c1e);
     let side_m = map.side_m();
     let tier = sector_tier(node.col);
-    // the Horde's commander's level (design/percezione-informazione.md §8.5): the sector's tier, 5 for the last battle;
+    // the Horde's commander's level (design/ia-generale.md §2.7): by the column, 5 for the last battle;
     // the share of its bands with a radio (P7)
-    b.set_level(&cfg.ai, &inf, if node.fin { 5 } else { tier });
+    b.set_level(&cfg.ai, &inf, crate::systems::command::level_for(&cfg.ai.command, node.col, node.fin));
     // the camps: on the map's camp sites, each round its bunker (js run.js, world.js wgSites), the nearest the start
     // first; with none, along the way to the exit, off to alternate sides
     let n = if node.fin { 0 } else { spec.camps as usize };
@@ -745,17 +745,12 @@ pub fn step(
                 let Some((bi, _)) = horde_band(&cfg, &cat, &map, &mut inf, &mut b, from, &f.kinds, q, tier, lane) else { continue };
                 b.bands[bi].role = f.role;
                 b.bands[bi].steady = cat.r("horde.hunter_steady") as f32;
-                // a wave of the clock: it never surrenders (design/ia-generale.md §2.5)
-                b.bands[bi].wave = true;
                 play.hunters.push(bi);
                 band.get_or_insert(bi);
-                // the hunters' task from the commander (P10): the hunt, toward the report or up the road
-                if let Some(c) = b.command.as_mut() {
-                    if c.tasks.len() <= bi {
-                        c.tasks.resize(bi + 1, None);
-                    }
-                    c.tasks[bi] = Some(crate::systems::command::Task::Hunt(hunt));
-                }
+                // a wave of the clock, and its task from the commander as it comes in (design/ia-generale.md §2.6):
+                // the hunt toward the report or up the road, a structure to reinforce, the way out to bar
+                let rules = crate::systems::combat::Rules { combat: &cfg.combat, enemy: &cfg.enemy, ai: &cfg.ai, inf: &cfg.infantry, roles: &cfg.role, pc: &cfg.pathing, tank: &cfg.tank };
+                b.wave_enters(&rules, &inf, bi, hunt);
             }
             for kind in crate::horde::wave_vehicles(play.wave_n, tier, flavour) {
                 fleet.ask(crate::horde::Spawn { kind: kind.into(), at, spread: 12.0, tier, band, wps: wps.clone(), alert: None, hp_k: 1.0, title: None });

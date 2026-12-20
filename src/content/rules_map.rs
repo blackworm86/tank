@@ -291,6 +291,11 @@ pub const LINKS: &[(&str, Src)] = &[
     ("ai.command.surrender_wait_s", Rule("ai.gen_surrender_wait_s")),
     ("ai.command.surrender_watch_m", Rule("ai.gen_surrender_watch_m")),
     ("ai.command.surrender_q_max", Rule("ai.gen_surrender_q_max")),
+    // the levels and the waves (§2.7, §2.5)
+    ("ai.command.level_cols", Rule("ai.gen_level_cols")),
+    ("ai.command.attacks", Rule("ai.gen_attacks")),
+    ("ai.command.wave_exit_clear_m", Rule("ai.gen_wave_exit_clear_m")),
+    ("ai.command.stuck_m", Rule("ai.gen_stuck_m")),
     ("ai.command.intercept_m", Rule("ai.cmd_intercept_m")),
     ("ai.command.intercept_scout_m", Rule("ai.cmd_intercept_scout_m")),
     ("ai.command.intercept_err_m", Rule("ai.cmd_intercept_err")),

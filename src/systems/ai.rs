@@ -366,6 +366,14 @@ pub struct CommandCfg {
     pub surrender_watch_m: f32,
     /// Bands of a quality above this never surrender.
     pub surrender_q_max: u8,
+    /// The commander's level by the campaign's column, 0 to 7 (design/ia-generale.md §2.7).
+    pub level_cols: [u8; 8],
+    /// The fights the commander attacks at once, by level.
+    pub attacks: [u32; 5],
+    /// A wave that leaves the map avoids a way out with one of ours within this of it, metres (§2.5).
+    pub wave_exit_clear_m: f32,
+    /// A band sent to a fight that has not moved this far in `search_s`, unengaged, is called back, metres (§2.4).
+    pub stuck_m: f32,
 }
 
 /// The doctrine, `[ai.doctrine]` (design/enemy-ai.md §6 and §7.2, A4; js/systems/bandai.js and js/tactics.js @d96207a).

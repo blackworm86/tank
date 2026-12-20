@@ -287,9 +287,12 @@ di raccolta; l'ultima diventa il ridotto dove si radunano i resti. Tolta anche q
 - **La pausa** vale entro `gen_fight_m` dal punto dell'attacco respinto: per `gen_lull_s` nessuna banda va lì a
   cercare, a dare la caccia al carro o ad aggirare. Rinforzi a un luogo attaccato e sbarramenti sì.
 - **Caccia senza preda:** una banda mandata a un punto, arrivata entro `gen_arrive_m` e senza nessuno da combattere
-  per `gen_search_s`, torna al compito dello schieramento. Le bande di ondata tengono la loro caccia fino a G4.
-- **Senza strutture in piedi** la banda della tappa si arrende (§2.5, passo G3c). Per le ondate vale ancora la regola
-  di prima (il punto più lontano): l'uscita dal bordo arriva con G4. La fusione delle bande sotto i 3 uomini è
+  per `gen_search_s`, torna al compito dello schieramento. Dal passo G4a ci torna da sé, senza aspettare un ordine (il
+  capobanda sa da dove è venuto), anche se il rapporto che l'ha mandata non è ancora vecchio; lo stesso vale per una
+  banda mandata a uno scontro che in `gen_search_s` non si è mossa di `gen_stuck_m` (non trova la via). Chi rinforza
+  un luogo è «arrivato» quando sta ai posti di sosta attorno al luogo. Vale anche per le ondate.
+- **Senza strutture in piedi** la banda della tappa si arrende (§2.5, passo G3c) e la banda di ondata esce dal bordo
+  (§2.5, passo G4a). La fusione delle bande sotto i 3 uomini è
   rimandata.
 
 **Come è costruito (passo G3b: l'attacco in parti).**
@@ -306,9 +309,8 @@ di raccolta; l'ultima diventa il ridotto dove si radunano i resti. Tolta anche q
 - **Una carica già partita non si richiama:** quella banda tiene il turno finché combatte; poi tocca alla successiva.
 - **Mai la banda di un campo:** tiene il campo. Le bande addestrate (qualità 3 e più) non caricano: fanno il loro
   fissa-e-aggira interno, come prima.
-- **Le ondate dell'orologio caricano ancora per conto loro.** Non sono schierate dal generale e non contano nel suo
-  tetto: tenute a fissare si accumulavano attorno al carro (43 predoni entro 35 m al livello 1). Entrano nel turno con
-  le ondate comandate, G4.
+- **Le ondate dell'orologio** fino a G3c caricavano per conto loro. Dal passo G4a sono comandate (§2.6): hanno un
+  compito dal generale, contano nel suo tetto ed entrano nel turno dell'assalto come le bande della tappa.
 - **Stallo:** un gruppo con una banda che combatte da `gen_stall_s` 30 s e con gli stessi uomini da altrettanto
   riceve un «aggira», a ogni livello: una banda fresca di almeno `gen_flank_min` uomini che resti nel tetto, altrimenti
   la più grande del gruppo stesso. Uno per scontro; poi il gruppo aspetta altri 30 s.
@@ -403,6 +405,27 @@ succedere (come in FTL, quando si viene raggiunti dai Ribelli le battaglie non d
   all'ingresso: rinforzare una struttura, cacciare, tagliare l'uscita. Il generale può cambiarlo.
 - **Seconda linea** dal livello 2, non più dal 3: sono le strutture in piedi più vicine all'uscita.
 
+**Come è costruito (passo G4a: le ondate comandate).**
+
+- **All'ingresso** ogni banda di ondata riceve subito il suo compito dal generale, in quest'ordine:
+  1. una struttura dell'Orda in piedi con un nostro avvistato entro `cmd_break_m`: la rinforza, se quello scontro ha
+     posto sotto il tetto del momento;
+  2. altrimenti la caccia (verso il rapporto più fresco, o lungo la strada), se quello scontro ha posto sotto il tetto,
+     se è uno degli attacchi che il livello permette insieme (§2.7) e se non è nella pausa dopo un attacco respinto;
+  3. altrimenti, dal livello 3, sbarra la strettoia più vicina all'uscita che nessuno sbarra ancora; se no aspetta di
+     riserva alla struttura in piedi più vicina al punto da cui è entrata, fuori dallo scontro. Aspetta dunque alle
+     spalle del giocatore, che va verso l'uscita: le ondate spingono da dietro. Senza un luogo dove aspettare, caccia.
+- **Dopo**, è una banda del generale come le altre: può ricevere un altro compito, conta nel tetto, carica solo quando
+  tocca a lei (§2.4). La calma la riporta di riserva alla struttura più vicina al suo ingresso.
+- **Battuta con una struttura dove ripiegare:** ci ripiega e ci resta a tenerla, come le altre (§2.4). Resta di ondata.
+- **Battuta senza un rifugio** (nessuna struttura in piedi, o nessuna lontana dal nemico da cui scappa): torna al
+  punto del bordo da cui è entrata e sparisce dalla mappa. Se sulla via c'è uno dei nostri o il carro entro
+  `gen_wave_exit_clear_m`, prende il bordo più vicino con la via libera; se non ce n'è, quello più lontano da noi. Chi
+  esce non è un'uccisione e non torna. Alla radio, se la vediamo: «I cacciatori lasciano il campo.»
+- **Senza un generale** sulla tappa le ondate fanno come prima.
+- **Non ancora costruito (G4b):** le ondate che non pagano, il loro segno e la frase alla prima che entra, le
+  intercettazioni del piano con il nome del gruppo.
+
 ### 2.7 I livelli
 
 Cinque livelli lungo le otto colonne, non tre: colonne 0-1 livello 1; 2-3 livello 2; 4-5 livello 3; 6 livello 4; 7 e
@@ -417,6 +440,14 @@ la battaglia finale livello 5.
 | 5 | 3 s | 2 | più la finta: un gruppo si fa vedere, l'attacco vero arriva dall'altro lato |
 
 Un generale di livello basso è lento e prevedibile, non sciocco.
+
+**Come è costruito (passo G4a).** Il livello viene dalla colonna (`gen_level_cols`), 5 nella battaglia finale; prima la
+campagna usava solo 1, 2, 3 e 5. «Pensa ogni» è `cmd_think_s`. «Attacchi insieme» è `gen_attacks`: il generale non
+apre uno scontro nuovo (caccia o allarme) se i suoi gruppi sono già a tanti scontri quanti il livello ne permette;
+mandare un'altra banda a uno scontro già aperto si può sempre, e così rinforzare un luogo attaccato. L'aggiramento e la
+seconda linea partono dal livello 2 (c'erano già); lo sbarramento verso l'uscita ora parte dal livello 3. Il
+contrattacco sui campi presi (livello 4) e la finta (livello 5) non sono ancora costruiti: servono gli obiettivi che si
+prendono e si perdono, e arrivano con G5. Il banco prova i livelli 1, 2 e 3.
 
 ### 2.8 Che cosa legge il giocatore
 
@@ -775,7 +806,11 @@ Tutti in `data/base/rules/ai.toml`, collegati in `src/content/rules_map.rs`. Son
 | `scrap_surrender`, `scrap_surrender_spec` | 2 e 5 | rottami per uomo e per specialista (in `economy.toml`) |
 | `gen_surrender_q_max` | 4 | fino a questa qualità ci si arrende: la 5 mai |
 | `wave_pays` | no | se uomini e mezzi di ondata danno rottami, esperienza e relitti (in `economy.toml`) |
-| `wave_exit_clear_m` | 40 | un'ondata che esce evita il bordo con uno dei nostri entro questa distanza |
+| `gen_wave_exit_clear_m` | 40 | un'ondata che esce evita la via con uno dei nostri entro questa distanza |
+| `gen_level_cols` | 1, 1, 2, 2, 3, 3, 4, 5 | il livello del generale per colonna della campagna; la battaglia finale è 5 |
+| `cmd_think_s` | 10, 8, 6, 4, 3 | ogni quanti secondi pensa, per livello |
+| `gen_attacks` | 1, 1, 1, 2, 2 | scontri che attacca insieme, per livello |
+| `gen_stuck_m` | 5 | una banda mandata a uno scontro che in `gen_search_s` non si è mossa di tanto torna al suo compito |
 | `eng_bands`, `eng_men` | 0,5 / 1 / 1-2 / 1-2 / 2, e 4 | bande di genieri per tappa, per livello; uomini per banda (uno è il geniere) |
 | `eng_mine_s`, `eng_mines`, `eng_mines_stage` | 12, 2, 4 | tempo per una mina, mine per geniere, mine per tappa |
 | `eng_mine_clear_m` | 40 | mai una mina più vicino di così a un nostro uomo noto |
@@ -811,7 +846,14 @@ momento. Dal passo G3b T13 legge i predoni che il generale ha mandato allo scont
 momento (il più alto dell'ultimo minuto) e una banda di tolleranza, e T14 gli uomini delle bande della tappa in carica
 nello stesso istante; T2 conta anche le ondate dell'orologio, che fino a G4 caricano per conto loro. Dal passo G3c
 la tabella ha la colonna «Rese: tappa, ondata» e T15 legge le bande di ondata che si arrendono (mai); la resa delle
-bande della tappa senza strutture la provano i test, perché il banco non abbatte le strutture.
+bande della tappa senza strutture la provano i test, perché il banco non abbatte le strutture. Dal passo G4a le ondate
+sono comandate: T2 (uomini in carica insieme, ondate comprese) scende da 20 a 6 e T4 (predoni entro 35 m al livello 3)
+da 38 a 30, tutti e due verdi; T7 (la sosta più lunga di una banda mandata fuori) da 40 a 33 s. T3 (livello 1) sale da
+27 a 33 in una sola tappa, dove il carro si ferma accanto all'unico campo e si sommano i suoi difensori, le bande che
+fissano e le ondate in riserva lì accanto; nelle altre tappe di livello 1 scende (27→18, 23→21, 21→17) e T13 resta a
+zero: nessuno è mandato oltre il tetto del momento. La tabella ha la colonna «Ondate uscite dal bordo»: sul banco resta
+a zero, perché le strutture restano in piedi e le ondate battute ci ripiegano; l'uscita la provano i test e la prova
+in gioco.
 
 | Obiettivo | Oggi | Dopo |
 |---|---|---|
@@ -876,7 +918,8 @@ Poi la prova del direttore, giocando.
 | G2b | I lavori del geniere: mina, sbarramento, nido, carica sui ripari, ponte; la terra smossa vista dal carro lento | Opus 5.5, alto |
 | M | Il modello del geniere dell'Orda, dalla sessione Modelli (Studio, Meshy come base, Blender a mano, Mixamo); non blocca G1-G2b | — |
 | G3 | Attacco coordinato, ripiegamento sulle strutture, resa, pausa, stallo, caccia senza preda; servono una posa «mani alzate» e il segno bianco | Opus 5.5, alto |
-| G4 | Livelli su otto colonne, ondate comandate, intercettazioni del piano; le ondate non pagano (§4.3: il segno alla nascita, rottami, relitti, esperienza, incarichi, banco) ed escono dal bordo quando non restano strutture; aggiornare `design/regolamento.md` §9.11 | Sonnet 5.5, alto |
+| G4a (fatto) | Livelli su otto colonne, attacchi insieme per livello, ondate comandate che battute senza rifugio escono dal bordo; chi è mandato e non si muove torna al suo compito | — |
+| G4b | Intercettazioni del piano; le ondate non pagano (§4.3: il segno alla nascita, rottami, relitti, esperienza, incarichi, banco), il loro segno e la frase alla prima che entra; aggiornare `design/regolamento.md` §9.11 | Sonnet 5.5, alto |
 | G5 | Obiettivi fissi: base, prigione, deposito, posto radio con antenna (lotti e regole); le strutture come punti di raccolta | Opus 5.5, alto; i modelli dalla sessione Blender |
 | G5b | Obiettivi sbloccabili: i tre stati, i modi di sbloccarli, la lista sotto la minimappa, i «?» sulla mappa | Sonnet 5.5, alto |
 | G6 | L'ossatura delle operazioni: la lista nel salvataggio, la pressione che muove orologio e tetto, i segni sulla carta; il tipo «Assedio a un insediamento» è nella lista ma non parte finché non ci sono le fazioni | Opus 5.5, alto |

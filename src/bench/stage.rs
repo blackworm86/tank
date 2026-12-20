@@ -296,6 +296,8 @@ pub struct StagePlay {
     pub over_cap: usize,
     /// The bands that surrendered (design/ia-generale.md §2.5): of the stage, and of the clock's waves (never).
     pub gave_up: (usize, usize),
+    /// The bands of the clock's waves that, beaten with no structure to fall back on, left the map by its edge (§2.5).
+    pub wave_out: usize,
     /// The bands deployed that never moved nor fought.
     pub never: usize,
     /// The waves that came in.
@@ -466,6 +468,7 @@ pub fn play_stage(cfg: &GameConfig, mc: &ModCfg, sc: &StageCfg, look: &str, seed
         lull_min_s: None,
         over_cap: 0,
         gave_up: (0, 0),
+        wave_out: 0,
         never: 0,
         waves: 0,
         alive: 0,
@@ -533,13 +536,7 @@ pub fn play_stage(cfg: &GameConfig, mc: &ModCfg, sc: &StageCfg, look: &str, seed
                 b.add_band(&cfg.ai, sq, f.kinds.len(), 1, lane);
                 let bi = b.bands.len() - 1;
                 b.bands[bi].role = f.role;
-                b.bands[bi].wave = true;
-                if let Some(c) = b.command.as_mut() {
-                    if c.tasks.len() <= bi {
-                        c.tasks.resize(bi + 1, None);
-                    }
-                    c.tasks[bi] = Some(Task::Hunt(hunt));
-                }
+                b.wave_enters(&r, &inf, bi, hunt);
                 out.band_max = out.band_max.max(f.kinds.len());
                 out.plain_born += usize::from(f.role == BandRole::Rifles);
             }
@@ -691,6 +688,7 @@ pub fn play_stage(cfg: &GameConfig, mc: &ModCfg, sc: &StageCfg, look: &str, seed
     out.alive = (0..b.bands.len()).filter_map(|k| band_at(&inf, &b, k)).map(|x| x.1).sum();
     let surrendered = |wave: bool| (0..gave_up.len()).filter(|&k| gave_up[k] && b.bands.get(k).is_some_and(|x| x.wave == wave)).count();
     out.gave_up = (surrendered(false), surrendered(true));
+    out.wave_out = b.bands.iter().filter(|x| x.wave && x.leaving.is_some()).count();
     out.never = (0..base.len()).filter(|&k| base[k].is_some() && !engaged_ever.get(k).copied().unwrap_or(false) && !moved_ever.get(k).copied().unwrap_or(false)).count();
     out.spectators = spect_bs / alive_bs.max(1.0);
     out.idle = sent_idle_bs / sent_bs.max(1.0);
@@ -734,7 +732,7 @@ pub fn play_stages(cfg: &GameConfig, mc: &ModCfg, sc: &StageCfg) -> StageReport 
 /// let play = |level: u8, near: usize| StagePlay { look: "verde".into(), seed: 3, level, side_m: 200.0, places: 9, bands: 5, men: 60, band_max: 20,
 ///     orders: [("caccia", 2)].into(), first_fight: Some(40.0), fight_s: 90.0, engaged_max: 3, near_max: near, charge_max: 12, charge_stage_max: 6, stack: (3, 40),
 ///     stacked_s: 100.0, spectators: 0.2, idle: 0.3, idle_max_s: 50.0, flank_small: 0, plain_born: 0, stuck: 0, repulsed: 1, retreats: (4, 4),
-///     lull_min_s: Some(45.0), over_cap: 0, gave_up: (1, 0), never: 1, waves: 4, alive: 30 };
+///     lull_min_s: Some(45.0), over_cap: 0, gave_up: (1, 0), wave_out: 2, never: 1, waves: 4, alive: 30 };
 /// let rep = StageReport { plays: vec![play(1, 39), play(3, 70)], failed: Vec::new() };
 /// let t = StageTarget { id: "G3".into(), what: "w".into(), measure: StageMeasure::ViciniMax, level: Some(1), min: None, max: Some(24.0) };
 /// let c = check(&t, &rep, 3);
@@ -816,15 +814,15 @@ pub fn stage_md(sc: &StageCfg, rep: &StageReport) -> String {
     let _ = writeln!(s, "\n## Le tappe\n");
     let _ = writeln!(
         s,
-        "| Aspetto | Seme | Liv. | Bande | Predoni | Banda più grande | Ordini | Primo scontro s | Bande in scontro | Entro {} m | In carica | In carica, bande della tappa | Ammasso: bande, uomini | Ammasso s | Spettatrici | Mandate e ferme | Ferme al più s | Aggira a pochi | Senza specialista | Pattuglie bloccate | Attacchi respinti | Ritirate: finite, a una struttura | Pausa più corta s | Oltre il tetto | Rese: tappa, ondata | Mai mosse | Vivi alla fine |",
+        "| Aspetto | Seme | Liv. | Bande | Predoni | Banda più grande | Ordini | Primo scontro s | Bande in scontro | Entro {} m | In carica | In carica, bande della tappa | Ammasso: bande, uomini | Ammasso s | Spettatrici | Mandate e ferme | Ferme al più s | Aggira a pochi | Senza specialista | Pattuglie bloccate | Attacchi respinti | Ritirate: finite, a una struttura | Pausa più corta s | Oltre il tetto | Rese: tappa, ondata | Ondate uscite dal bordo | Mai mosse | Vivi alla fine |",
         num(sc.near_m)
     );
-    let _ = writeln!(s, "|---|---:|---:|---:|---:|---:|---|---:|---:|---:|---:|---:|---|---:|---:|---:|---:|---:|---:|---:|---:|---|---:|---:|---|---:|---:|");
+    let _ = writeln!(s, "|---|---:|---:|---:|---:|---:|---|---:|---:|---:|---:|---:|---|---:|---:|---:|---:|---:|---:|---:|---:|---|---:|---:|---|---:|---:|---:|");
     for p in &rep.plays {
         let orders = if p.orders.is_empty() { "0".to_owned() } else { format!("{} ({})", p.orders_n(), p.orders.iter().map(|(k, n)| format!("{k} {n}")).collect::<Vec<_>>().join(", ")) };
         let _ = writeln!(
             s,
-            "| {} | {} | {} | {} | {} | {} | {orders} | {} | {} | {} | {} | {} | {}, {} | {} | {:.0}% | {:.0}% | {} | {} | {} | {} | {} | {}, {} | {} | {} | {}, {} | {} | {} |",
+            "| {} | {} | {} | {} | {} | {} | {orders} | {} | {} | {} | {} | {} | {}, {} | {} | {:.0}% | {:.0}% | {} | {} | {} | {} | {} | {}, {} | {} | {} | {}, {} | {} | {} | {} |",
             p.look,
             p.seed,
             p.level,
@@ -852,6 +850,7 @@ pub fn stage_md(sc: &StageCfg, rep: &StageReport) -> String {
             p.over_cap,
             p.gave_up.0,
             p.gave_up.1,
+            p.wave_out,
             p.never,
             p.alive
         );

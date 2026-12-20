@@ -5,7 +5,9 @@
 //! men in five of every band killed, and once a band falls back, `-seconda-linea.png`; the radio post destroyed and a
 //! report more on the board, and if no order leaves, `-posto-radio.png`; every structure of the Horde taken, a band
 //! that loses heart with one of ours beside it, and once it has its hands up, `-resa.png`, then the band taken
-//! (design/ia-generale.md §2.5, step G3c). A frame every half second goes to
+//! (design/ia-generale.md §2.5, step G3c); a band that comes in by the road's far end with a wave of the clock, has its
+//! task from the general, loses heart with no structure to fall back on and goes back to the edge, `-ondata-esce.png`,
+//! then gone from the map and no kill (§2.5, §2.6, step G4a). A frame every half second goes to
 //! `<prefix>-fotogrammi/` (the minute's film). The verdict in the log, the exit code 1 if a step failed. Our men and
 //! the tank are kept alive and our squads hold their fire.
 
@@ -54,8 +56,12 @@ pub struct CommandRun {
     seen: Option<f32>,
     frame_t: f32,
     frames: u32,
-    /// The verdict of each step: deployed, the reserve sent, the fallback, the post cut and silent, the surrender.
-    ok: [bool; 5],
+    /// The verdict of each step: deployed, the reserve sent, the fallback, the post cut and silent, the surrender,
+    /// the wave that leaves.
+    ok: [bool; 6],
+    /// The band of the wave's scene, and the kills counted when it came in.
+    wave: Option<usize>,
+    kills0: u32,
     /// The band of the surrender's scene, and whether its photo is taken.
     band: Option<usize>,
     shot: bool,
@@ -275,10 +281,48 @@ pub fn drive_command_run(
                     b.taken,
                     st.frames
                 );
-                (st.step, st.t) = (6, now);
+                // the wave: four men come in by the road's far end (our men are at its start), sent up the road
+                let r = crate::systems::combat::Rules { combat: &cfg.combat, enemy: &cfg.enemy, ai: &cfg.ai, inf: &cfg.infantry, roles: &cfg.role, pc: &cfg.pathing, tank: &cfg.tank };
+                let (start, up) = b.command.as_ref().map_or((Vec2::ZERO, Vec2::ZERO), |c| (c.exit, c.exit + (c.start - c.exit).normalize_or_zero() * 40.0));
+                st.wave = inf.spawn_band(&map, &cfg.infantry, &cfg.role, &cfg.pathing, start, &cfg.enemy.role, 4, cfg.enemy.hp, Side::Raider).ok().map(|s| {
+                    b.add_band(&cfg.ai, s, 4, 2, vec![start]);
+                    let bi = b.bands.len() - 1;
+                    b.wave_enters(&r, &inf, bi, up);
+                    bi
+                });
+                st.kills0 = b.kills;
+                println!("rustline p10: entra un'ondata: banda {:?}, compito {:?}", st.wave, st.wave.map(|bi| b.bands[bi].task));
+                (st.step, st.t, st.seen, st.shot) = (6, now, None, false);
             }
         }
-        6 if now - st.t > 1.5 => {
+        // the wave: it walks in, loses heart with no structure of the Horde standing, goes back to the edge and is gone
+        6 => {
+            let lead = st.wave.and_then(|bi| b.rep(&inf, bi));
+            if let (Some(bi), Some(at)) = (st.wave, lead) {
+                look(&mut held, at, 30.0);
+                let squad = b.bands[bi].squad;
+                if now - st.t > 6.0 && b.bands[bi].leaving.is_none() {
+                    inf.squads[squad].soldiers.iter_mut().for_each(|m| m.morale = m.morale.min(cfg.ai.morale.band_retreat - 5.0));
+                }
+                if let Some((out, _)) = b.bands[bi].leaving
+                    && st.seen.is_none()
+                {
+                    st.seen = Some(now);
+                    println!("rustline p10: l'ondata lascia la mappa da {out:?} dopo {:.1} s", now - st.t);
+                }
+                if !st.shot && st.seen.is_some_and(|s| now - s > 1.5) {
+                    st.shot = true;
+                    shot(&mut commands, format!("{}-ondata-esce.png", path.display()));
+                }
+            }
+            let gone = st.seen.is_some() && st.wave.is_some_and(|bi| inf.squads[b.bands[bi].squad].soldiers.iter().all(|m| !m.alive()));
+            if gone || now - st.t > 90.0 || st.wave.is_none() {
+                st.ok[5] = gone && st.shot && b.kills == st.kills0;
+                println!("rustline p10: verdetto ondata {} (lascia {}, sparita {gone}, uccisioni {} da {})", st.ok[5], st.seen.is_some(), b.kills, st.kills0);
+                (st.step, st.t) = (7, now);
+            }
+        }
+        7 if now - st.t > 1.5 => {
             st.step = 9;
             exit.write(if st.ok.iter().all(|&k| k) { AppExit::Success } else { AppExit::from_code(1) });
         }

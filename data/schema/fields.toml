@@ -10290,6 +10290,26 @@ min = 1
 max = 5
 desc = "bands of a quality above this never surrender"
 
+["rules.ai.gen_level_cols"]
+type = "list"
+desc = "the commander's level by the campaign's column (2.7); the last battle is 5"
+
+["rules.ai.gen_attacks"]
+type = "list"
+desc = "the fights it attacks at once, by level (2.7)"
+
+["rules.ai.gen_stuck_m"]
+type = "float"
+min = 0
+max = 100
+desc = "a band sent to a fight that has not moved this far in gen_search_s, unengaged, is called back, metres (2.4)"
+
+["rules.ai.gen_wave_exit_clear_m"]
+type = "float"
+min = 0
+max = 300
+desc = "a wave that leaves the map avoids a way out with one of ours within this of it, metres (2.5)"
+
 ["rules.ai.gen_support_s"]
 type = "float"
 min = 1

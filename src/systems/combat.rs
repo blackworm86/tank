@@ -578,6 +578,11 @@ pub struct Band {
     task_t: f32,
     /// It came in with the Horde's clock (a wave of hunters): it never surrenders (§2.5).
     pub wave: bool,
+    /// Where a wave's band came in, on the map's edge ([`Battle::wave_enters`]).
+    pub entry: Option<Vec2>,
+    /// A wave's band beaten with no structure of the Horde to fall back on (§2.5): it walks to this point on the
+    /// map's edge and leaves the map; since when (fight seconds).
+    pub leaving: Option<(Vec2, f32)>,
     /// It has surrendered (§2.5).
     pub yielded: Option<Yielded>,
     /// How long one of ours has been upon it while it runs routed, seconds: at `surrender_near_s` it gives up.
@@ -655,6 +660,14 @@ pub struct Yielded {
     hp: f32,
 }
 
+impl Yielded {
+    /// A band that gave up at `since`, its men's health then `hp`, none of ours by it yet and not leaving (the
+    /// showcase stages one: presentation/vetrina.rs).
+    pub fn new(since: f32, hp: f32) -> Self {
+        Self { since, held_s: 0.0, leaving: None, hp }
+    }
+}
+
 /// A band of ours' taking (§2.5): how many men gave themselves up, and how many of them were specialists. The
 /// campaign pays for them.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -670,6 +683,8 @@ pub struct Taken {
 const LEAVE_IN_M: f32 = 1.5;
 const LEAVE_REACH_M: f32 = 3.0;
 const LEAVE_MAX_S: f32 = 120.0;
+/// A wave's way out is the ground a man can stand on within this many cells of the point on the edge.
+const LEAVE_SNAP_CELLS: i32 = 10;
 /// A round that lands on a man this soon after he raised his hands was in the air already, seconds: it does not count
 /// as shooting at men who had surrendered.
 const YIELD_GRACE_S: f32 = 1.5;
@@ -1153,6 +1168,8 @@ impl Battle {
             fix: false,
             task_t: f32::NEG_INFINITY,
             wave: false,
+            entry: None,
+            leaving: None,
             yielded: None,
             reached_s: 0.0,
             support: None,
@@ -1642,6 +1659,90 @@ impl Battle {
     /// Whether band `b` may surrender at all (design/ia-generale.md §2.5): on a stage with a general, while nobody has
     /// shot at men with their hands up; never a wave of the clock, a band of a quality past `surrender_q_max`, nor
     /// one with a bomber or a dog.
+    /// Band `b` comes in with a wave of the Horde's clock (design/ia-generale.md §2.6): marked a wave's (it never
+    /// surrenders, §2.5), where it stands remembered as its way out, and with a commander on the stage it has its
+    /// task from him at once ([`cmdr::wave_task`]; `hunt` is where its hunt would take it), under the cap and the
+    /// assault's turn like the stage's bands; the calm brings it back in reserve ([`cmdr::wave_base`]). With no
+    /// commander it keeps the way it was made with.
+    pub fn wave_enters(&mut self, r: &Rules, inf: &Infantry, b: usize, hunt: Vec2) {
+        if b >= self.bands.len() {
+            return;
+        }
+        let entry = self.rep(inf, b);
+        (self.bands[b].wave, self.bands[b].entry) = (true, entry);
+        let Some(mut cmd) = self.command.take() else { return };
+        let n = self.bands.len();
+        if cmd.tasks.len() < n {
+            cmd.tasks.resize(n, None);
+        }
+        if cmd.base.len() < n {
+            cmd.base.resize(n, None);
+        }
+        let views: Vec<cmdr::BandView> = (0..n).map(|k| self.band_view(r, inf, k, &cmd)).collect();
+        let task = cmdr::wave_task(&r.ai.command, &cmd, &self.board, &self.hull_board, &views, b, hunt, self.t);
+        self.apply_with(r, inf, b, task, &mut cmd);
+        cmd.base[b] = Some(cmdr::wave_base(&cmd, views[b].at));
+        match task {
+            cmdr::Task::Hunt(at) => cmd.join(&r.ai.command, b, at, views[b].alive),
+            cmdr::Task::Reinforce(p) => {
+                if let Some(at) = cmd.places.get(p).map(|x| x.at) {
+                    cmd.join(&r.ai.command, b, at, views[b].alive);
+                }
+            }
+            _ => {}
+        }
+        self.command = Some(cmd);
+    }
+
+    /// Where band `b`, a wave's, leaves the map (design/ia-generale.md §2.5): the point it came in by; with one of
+    /// ours (or the tank at `tank`) within `wave_exit_clear_m` of that way, the nearest edge whose way is free of
+    /// them; with none free, the edge farthest from them.
+    fn way_out(&self, r: &Rules, inf: &Infantry, tank: Option<Vec2>, b: usize) -> Vec2 {
+        let side = inf.nav.n[0] as f32 * inf.nav.cell_m;
+        let from = self.rep(inf, b).unwrap_or(Vec2::splat(side * 0.5));
+        let clear = r.ai.command.wave_exit_clear_m;
+        let ours: Vec<Vec2> = inf.squads.iter().filter(|q| q.side == Side::Player).flat_map(|q| &q.soldiers).filter(|m| m.alive() && m.on_field()).map(|m| m.pos).chain(tank).collect();
+        // one of ours on the way: ahead of the band and within `clear` of its line
+        let barred = |to: Vec2| ours.iter().any(|o| (*o - from).dot(to - from) > 0.0 && seg_dist(from, to, *o) <= clear);
+        if let Some(e) = self.bands[b].entry.filter(|e| !barred(*e)) {
+            return e;
+        }
+        let edges = [Vec2::new(LEAVE_IN_M, from.y), Vec2::new(side - LEAVE_IN_M, from.y), Vec2::new(from.x, LEAVE_IN_M), Vec2::new(from.x, side - LEAVE_IN_M)];
+        let far = |p: Vec2| ours.iter().map(|o| o.distance(p)).fold(f32::INFINITY, f32::min);
+        let out = edges
+            .iter()
+            .copied()
+            .filter(|e| !barred(*e))
+            .min_by(|x, y| x.distance(from).total_cmp(&y.distance(from)))
+            .or_else(|| edges.iter().copied().max_by(|x, y| far(*x).total_cmp(&far(*y))))
+            .unwrap_or(from);
+        // ground a man can stand on by that point of the edge
+        crate::systems::mission::standable_near(&inf.nav, r.pc, out, LEAVE_SNAP_CELLS).unwrap_or(out)
+    }
+
+    /// A wave's band that leaves the map, a step on (§2.5); `true` while it does, and then it does nothing else. Its
+    /// men walk to the point on the edge; one who is there, or who has not made it in `LEAVE_MAX_S`, is gone: no
+    /// body, no kill, and he does not come back.
+    fn leave_step(&mut self, r: &Rules, inf: &mut Infantry, b: usize) -> bool {
+        let Some((out, since)) = self.bands[b].leaving else { return false };
+        let late = self.t - since > LEAVE_MAX_S;
+        let s = self.bands[b].squad;
+        let Infantry { squads, nav, .. } = &mut *inf;
+        let side = nav.n[0] as f32 * nav.cell_m;
+        let Some(q) = squads.get_mut(s) else { return true };
+        for m in q.soldiers.iter_mut().filter(|m| m.alive()) {
+            // at the point, or at the map's edge anywhere
+            let rim = m.pos.x.min(m.pos.y).min(side - m.pos.x).min(side - m.pos.y);
+            if m.pos.distance(out) <= LEAVE_REACH_M || rim <= LEAVE_IN_M + LEAVE_REACH_M || late {
+                (m.hp, m.dead_s, m.dest) = (0.0, f32::MAX, None);
+                m.path.clear();
+            } else if m.dest.is_none_or(|d| d.distance(out) > LEAVE_REACH_M) {
+                m.go_to(nav, r.pc, out);
+            }
+        }
+        true
+    }
+
     fn may_yield(&self, r: &Rules, inf: &Infantry, b: usize) -> bool {
         let band = &self.bands[b];
         let never = BandRole::Pack.specialists();
@@ -1928,8 +2029,14 @@ impl Battle {
             let hulls = std::mem::take(&mut self.hull_board);
             let orders = cmdr::decide(&r.ai.command, &mut cmd, &board, &hulls, &views, men, t);
             (self.board, self.hull_board) = (board, hulls);
+            let own = std::mem::take(&mut cmd.own);
             for (b, task) in orders {
-                self.send(r, inf, &mut cmd, b, task);
+                if own.contains(&b) {
+                    // its task done, it goes back on its own: no order to wait for (§2.4)
+                    self.apply_with(r, inf, b, task, &mut cmd);
+                } else {
+                    self.send(r, inf, &mut cmd, b, task);
+                }
             }
         }
         self.command = Some(cmd);
@@ -2384,7 +2491,7 @@ impl Battle {
         due.truncate(r.ai.thinks);
         for b in 0..self.bands.len() {
             // a band that has surrendered does nothing else (design/ia-generale.md §2.5)
-            if self.yield_step(r, inf, tank, tank_alive, b, dt) {
+            if self.yield_step(r, inf, tank, tank_alive, b, dt) || self.leave_step(r, inf, b) {
                 continue;
             }
             let s = self.bands[b].squad;
@@ -2434,6 +2541,24 @@ impl Battle {
                 if let Some((_, at)) = to {
                     band.rally = Some(at);
                 }
+            }
+            // §2.5: a wave with no structure of the Horde to fall back on goes back to the edge it came in by and
+            // leaves the map
+            if self.bands[b].wave && self.bands[b].state == BandState::Retreating && self.bands[b].rally_at.is_none() && self.command.is_some() {
+                let out = self.way_out(r, inf, tank_alive.then_some(tank.pos), b);
+                let t = self.t;
+                let band = &mut self.bands[b];
+                (band.leaving, band.target, band.plan, band.task) = (Some((out, t)), None, None, "lascia la mappa");
+                if let Some(c) = self.command.as_mut() {
+                    if let Some(task) = c.tasks.get_mut(b) {
+                        *task = None;
+                    }
+                    c.leave(b);
+                }
+                if self.band_seen(r, inf, tank, tank_alive, b) {
+                    self.say("Radio", "I cacciatori lasciano il campo.");
+                }
+                continue;
             }
             if fell_back && self.band_seen(r, inf, tank, tank_alive, b) {
                 let text = if self.bands[b].routed { "Sono in rotta!" } else { "Ripiegano!" };

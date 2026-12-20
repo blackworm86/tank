@@ -321,7 +321,8 @@ fn while_a_band_sent_round_is_on_its_way_the_bands_that_fight_fix_and_wait_for_i
 
 #[test]
 fn a_flank_that_does_not_come_is_waited_for_no_longer_than_the_assault_and_the_stall() {
-    // Arrange: the band sent round never gets there (its men are set back where they were at every step)
+    // Arrange: the band sent round walks about far off and never gets there (one that stood still would be called
+    // back after `search_s`, design/ia-generale.md §2.4)
     let cfg = shipped_config();
     let k = &cfg.ai.command;
     let (mut inf, mut b, tank, far) = two_bands_and_a_flank_on_its_way(&cfg);
@@ -334,7 +335,7 @@ fn a_flank_that_does_not_come_is_waited_for_no_longer_than_the_assault_and_the_s
         let (ever, _) = fight(&cfg, &mut inf, &mut b, &tank, 0.5);
         t += 0.5;
         for m in &mut inf.squads[3].soldiers {
-            m.pos = far;
+            m.pos = far + Vec2::from_angle(t * 0.1) * 10.0;
         }
         if charged_at.is_none() && ever[0] {
             charged_at = Some(t);

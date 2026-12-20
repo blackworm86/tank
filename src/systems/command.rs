@@ -486,6 +486,12 @@ pub struct Command {
     /// Each band sent to a point, once it has arrived and stands unengaged: the point and since when (§2.4, the hunt
     /// without prey).
     pub arrived: Vec<Option<(Vec2, f32)>>,
+    /// Each band sent to a fight: where it stood, unengaged, at the thought it was last seen to move `stuck_m`, and
+    /// when (§2.4: a band sent that does not move is called back).
+    pub stood: Vec<(Vec2, f32)>,
+    /// The bands that at the last thought went back to their deployment's task on their own, their task done (§2.4):
+    /// their leader knows it, no order has to reach them.
+    pub own: Vec<usize>,
 }
 
 impl Command {
@@ -500,6 +506,11 @@ impl Command {
             g.bands.retain(|&x| x != b);
         }
         self.groups.retain(|g| !g.bands.is_empty());
+    }
+
+    /// The fights its groups are at (§2.7): where each group with a band alive and not falling back was sent.
+    pub fn fights(&self, bands: &[BandView]) -> Vec<Vec2> {
+        self.groups.iter().filter(|g| g.bands.iter().any(|&b| bands.get(b).is_some_and(|v| v.alive > 0 && !v.broken))).map(|g| g.at).collect()
     }
 
     /// Band `b` of `men` men is sent to the fight at `at`: it joins the group already sent there (within `fight_m`)
@@ -588,6 +599,82 @@ pub fn worth(at: Vec2, start: Vec2, exit: Vec2, value_m: f32) -> f32 {
     let k = if d.length_squared() > 0.0 { ((at - start).dot(d) / d.length_squared()).clamp(0.0, 1.0) } else { 0.0 };
     let off = at.distance(start + d * k);
     (-off / value_m.max(1.0)).exp()
+}
+
+/// The rings of posts of rest round a place (`rest_gap_m` apart): a band that reinforces a place has arrived once it
+/// stands within them.
+pub const REST_RINGS: f32 = 3.0;
+
+/// The commander's level in column `col` of the campaign (design/ia-generale.md §2.7): `level_cols`, and 5 for the
+/// last battle.
+pub fn level_for(cfg: &CommandCfg, col: u8, fin: bool) -> u8 {
+    if fin { 5 } else { cfg.level_cols[(col as usize).min(cfg.level_cols.len() - 1)].clamp(1, 5) }
+}
+
+/// The task the commander gives band `b` of a wave as it comes in (design/ia-generale.md §2.6), `hunt` being where
+/// its hunt would take it (the freshest report, or up the road):
+///
+/// 1. a structure of the Horde standing with a report within `break_m` of it, while the fight there has room under
+///    the cap of the moment: the wave reinforces it;
+/// 2. else the hunt, while that fight has room under the cap of the moment, is one of the `attacks` the level allows
+///    at once, and is not in the pause after an attack repulsed;
+/// 3. else, from level 3, it bars the narrow nearest the exit nobody bars yet; else it waits in reserve at the
+///    structure standing nearest where it came in and out of that fight (behind us, who go toward the exit: the
+///    waves push that way); with nothing to wait at, it hunts.
+pub fn wave_task(cfg: &CommandCfg, cmd: &Command, board: &[Contact], hulls: &[Contact], bands: &[BandView], b: usize, hunt: Vec2, t: f32) -> Task {
+    let Some(me) = bands.get(b) else { return Task::Hunt(hunt) };
+    let live: Vec<Vec2> = board.iter().chain(hulls).filter(|c| t - c.t <= cfg.known_s).map(|c| c.at).collect();
+    let sent = |k: usize| cmd.orders.iter().find(|o| o.band == k).map(|o| o.task).or_else(|| cmd.tasks.get(k).copied().flatten());
+    let aim = |tk: Option<Task>| match tk {
+        Some(Task::Hunt(p) | Task::Flank(p, _)) => Some(p),
+        Some(Task::Reinforce(p)) => cmd.places.get(p).map(|x| x.at),
+        _ => None,
+    };
+    // whether the fight at `at` has room for this band under the cap of the moment; one band always goes
+    let room = |at: Vec2| {
+        let committed: usize = (0..bands.len())
+            .filter(|&k| k != b && bands[k].alive > 0 && !bands[k].broken)
+            .filter(|&k| bands[k].engaged.is_some() && bands[k].at.distance(at) <= cfg.fight_m || aim(sent(k)).is_some_and(|p| p.distance(at) <= cfg.fight_m))
+            .map(|k| bands[k].alive)
+            .sum();
+        let defending = cmd.places.iter().enumerate().any(|(i, p)| (matches!(p.kind, PlaceKind::Camp | PlaceKind::Depot) || Some(i) == cmd.radio_post) && p.at.distance(at) <= cfg.commit_defend_m);
+        let cap = commit_men(cfg, commit_cap(cfg, cmd.level, cmd.pressure, defending, cmd.repulsed), cmd.picture.known_men.max(cfg.squad_men as usize));
+        committed == 0 || committed + me.alive <= cap
+    };
+    let attacked = (0..cmd.places.len())
+        .filter(|&p| cmd.standing(p) && live.iter().any(|c| c.distance(cmd.places[p].at) <= cfg.break_m) && room(cmd.places[p].at))
+        .min_by(|&x, &y| cmd.places[x].at.distance(me.at).total_cmp(&cmd.places[y].at.distance(me.at)));
+    if let Some(p) = attacked {
+        return Task::Reinforce(p);
+    }
+    let fights = cmd.fights(bands);
+    let one_more = fights.iter().any(|q| q.distance(hunt) <= cfg.fight_m) || fights.len() < cfg.attacks[lv(cmd.level)] as usize;
+    let lulled = cmd.lulls.iter().any(|l| l.0.distance(hunt) <= cfg.fight_m);
+    if room(hunt) && one_more && !lulled {
+        return Task::Hunt(hunt);
+    }
+    if cmd.level >= 3 {
+        let barred = |p: usize| (0..bands.len()).any(|k| sent(k) == Some(Task::Block(p)));
+        let narrow = (0..cmd.places.len())
+            .filter(|&p| matches!(cmd.places[p].kind, PlaceKind::Choke | PlaceKind::Checkpoint) && !barred(p))
+            .min_by(|&x, &y| cmd.places[x].at.distance(cmd.exit).total_cmp(&cmd.places[y].at.distance(cmd.exit)));
+        if let Some(p) = narrow {
+            return Task::Block(p);
+        }
+    }
+    (0..cmd.places.len())
+        .filter(|&p| cmd.standing(p) && cmd.places[p].at.distance(hunt) > cfg.fight_m)
+        .min_by(|&x, &y| cmd.places[x].at.distance(me.at).total_cmp(&cmd.places[y].at.distance(me.at)))
+        .map_or(Task::Hunt(hunt), Task::Reserve)
+}
+
+/// Where the calm brings back a wave's band that came in at `from` (§2.6): in reserve at the structure of the Horde
+/// standing nearest that point, behind us who go toward the exit; with none standing, the exit itself.
+pub fn wave_base(cmd: &Command, from: Vec2) -> Task {
+    (0..cmd.places.len())
+        .filter(|&p| cmd.standing(p))
+        .min_by(|&x, &y| cmd.places[x].at.distance(from).total_cmp(&cmd.places[y].at.distance(from)))
+        .map_or(Task::Hunt(cmd.exit), Task::Reserve)
 }
 
 /// The places of the second line (§8.4 rule 5): the share `share` of them nearest the exit, at least one.
@@ -809,12 +896,38 @@ pub fn decide(cfg: &CommandCfg, cmd: &mut Command, board: &[Contact], hulls: &[C
             Some(Task::Reinforce(p)) => cmd.places.get(p).map(|x| x.at),
             _ => None,
         };
-        let there = aim.filter(|p| v.alive > 0 && v.engaged.is_none() && !v.broken && v.at.distance(*p) <= cfg.arrive_m);
+        // who reinforces a place stands at his post of rest by it, up to `REST_RINGS` rings of `rest_gap_m` out
+        let reach = if matches!(cmd.tasks.get(b).copied().flatten(), Some(Task::Reinforce(_))) { cfg.arrive_m.max(REST_RINGS * cfg.rest_gap_m + cfg.rest_gap_m) } else { cfg.arrive_m };
+        let there = aim.filter(|p| v.alive > 0 && v.engaged.is_none() && !v.broken && v.at.distance(*p) <= reach);
         cmd.arrived[b] = there.map(|p| (p, cmd.arrived[b].filter(|a| a.0 == p).map_or(t, |a| a.1)));
+        // sent, unengaged and not there yet: since when it has not moved
+        if cmd.stood.len() <= b {
+            cmd.stood.resize(b + 1, (v.at, t));
+        }
+        if aim.is_none() || there.is_some() || v.alive == 0 || v.engaged.is_some() || v.broken || v.waiting || v.at.distance(cmd.stood[b].0) > cfg.stuck_m {
+            cmd.stood[b] = (v.at, t);
+        }
     }
-    let done: Vec<usize> = (0..bands.len()).filter(|&b| cmd.arrived[b].is_some_and(|a| t - a.1 >= cfg.search_s) && cmd.base.get(b).copied().flatten().is_some()).collect();
+    // a task done: arrived and nobody there for `search_s`, or sent and not moved for as long (no way there)
+    let done: Vec<usize> = (0..bands.len())
+        .filter(|&b| (cmd.arrived[b].is_some_and(|a| t - a.1 >= cfg.search_s) || t - cmd.stood[b].1 >= cfg.search_s) && !bands[b].waiting && cmd.base.get(b).copied().flatten().is_some())
+        .collect();
     let lulls = cmd.lulls.clone();
     let lulled = |p: Vec2| lulls.iter().any(|l| l.0.distance(p) <= cfg.fight_m);
+    // §2.7: the fights it attacks at once are `attacks` of its level; a band more for a fight it is at already always
+    let fights0 = cmd.fights(bands);
+    let attacks = cfg.attacks[lv(cmd.level)] as usize;
+    let may_attack = |out: &[(usize, Task)], at: Vec2| {
+        let mut f = fights0.clone();
+        for o in out {
+            if let Task::Hunt(p) | Task::Flank(p, _) = o.1
+                && !f.iter().any(|q| q.distance(p) <= cfg.fight_m)
+            {
+                f.push(p);
+            }
+        }
+        f.iter().any(|q| q.distance(at) <= cfg.fight_m) || f.len() < attacks
+    };
     let (places, tasks, orders, radio_post) = (&cmd.places, &cmd.tasks, &cmd.orders, cmd.radio_post);
     let (level, pressure, repulsed, exit, trail) = (cmd.level, cmd.pressure, cmd.repulsed, cmd.exit, cmd.trail.clone());
     let task = |b: usize| tasks.get(b).copied().flatten();
@@ -899,6 +1012,9 @@ pub fn decide(cfg: &CommandCfg, cmd: &mut Command, board: &[Contact], hulls: &[C
     }
     // 2. The tank reported: a band with a weapon for it hunts it, and a fire base goes with it.
     for c in fresh_hull.iter().filter(|c| !lulled(c.at)) {
+        if !may_attack(&out, c.at) {
+            continue;
+        }
         if let Some(b) = pick(&out, Job::HuntTank, c.at, true, &|b| fits(&out, c.at, b)) {
             out.push((b, Task::Hunt(c.at)));
         }
@@ -917,6 +1033,7 @@ pub fn decide(cfg: &CommandCfg, cmd: &mut Command, board: &[Contact], hulls: &[C
     if pic.alert != Alert::Crisis {
         for c in fresh.iter().filter(|c| !lulled(c.at)) {
             if committed(&out, c.at) == 0
+                && may_attack(&out, c.at)
                 && let Some(b) = pick(&out, Job::Look, c.at, false, &|_| true)
             {
                 out.push((b, Task::Hunt(c.at)));
@@ -935,9 +1052,9 @@ pub fn decide(cfg: &CommandCfg, cmd: &mut Command, board: &[Contact], hulls: &[C
             out.push((b, Task::Support(c.at)));
         }
     }
-    if any_fresh && let [a, b] = trail[..] {
-        // 5. A barrage: two contacts in turn give the player's way; a band bars the next narrow ahead of him toward
-        //    the exit.
+    if level >= 3 && any_fresh && let [a, b] = trail[..] {
+        // 5. A barrage, from level 3 (§2.7): two contacts in turn give the player's way; a band bars the next narrow
+        //    ahead of him toward the exit.
         let way = (b - a).normalize_or_zero();
         let to_exit = (exit - b).normalize_or_zero();
         let ahead = |p: Vec2| (p - b).dot(way) > 0.0 && (p - b).dot(to_exit) > 0.0;
@@ -1009,12 +1126,15 @@ pub fn decide(cfg: &CommandCfg, cmd: &mut Command, board: &[Contact], hulls: &[C
     }
     // the bands repulsed are told whatever the level's orders; the rest within them
     out.truncate(broke.len() + max);
-    // 8. A task done: arrived where it was sent, nobody there for `search_s`; back to its deployment's task.
+    // 8. A task done: arrived where it was sent and nobody there for `search_s`, though the report is not old yet, or
+    //    sent and not moved for as long; back to its deployment's task, on its own (`own`).
+    let mut own = Vec::new();
     for b in done {
         if !out.iter().any(|o| o.0 == b)
-            && tier(b).is_some()
             && let Some(base) = cmd.base.get(b).copied().flatten()
+            && task(b) != Some(base)
         {
+            own.push(b);
             out.push((b, base));
         }
     }
@@ -1026,5 +1146,6 @@ pub fn decide(cfg: &CommandCfg, cmd: &mut Command, board: &[Contact], hulls: &[C
             None => cmd.leave(b),
         }
     }
+    cmd.own = own;
     out
 }
