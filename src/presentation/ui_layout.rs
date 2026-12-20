@@ -240,6 +240,9 @@ pub struct Layout {
     pub hit: Bx,
     /// See `hit`.
     pub hit_s: f32,
+    /// The marks on each unit over the field: its icons over its figure, its health bar under it
+    /// ([`super::unit_marks`]; the director, 2026-12-20).
+    pub marks: super::unit_marks::MarksCfg,
 }
 
 /// The colours, parsed.

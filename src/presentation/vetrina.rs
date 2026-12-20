@@ -43,7 +43,7 @@ use crate::{
     systems::{
         PlayerControls,
         ai::{BandState, Contact, Errand, Report, Via, Why},
-        combat::{Battle, Notice, TargetId},
+        combat::{Battle, Notice, TargetId, Yielded},
         infantry::{Infantry, OrderKind, OrderMark, Posture, Side, ground_y},
         minefield::Mines,
         mission::Mission,
@@ -75,6 +75,8 @@ pub struct VetrinaRun {
     /// The bands put down: suspicious (its radio man sending), searching (its runner on his way), engaged (it notices
     /// us), retreating, the lost one's.
     bands: Vec<usize>,
+    /// The band that has surrendered.
+    yielded: Option<usize>,
 }
 
 /// The game's pointer where the showcase wants it: after the paint begins, before the pointer is drawn.
@@ -197,7 +199,7 @@ pub fn drive_vetrina(
     mut commands: Commands,
     mut exit: MessageWriter<AppExit>,
     mut st: Local<VetrinaRun>,
-    (mut menu, mut screen): (ResMut<crate::presentation::ordermenu::OrderMenu>, ResMut<crate::presentation::interface::Screen>),
+    (mut menu, mut screen, mut fig): (ResMut<crate::presentation::ordermenu::OrderMenu>, ResMut<crate::presentation::interface::Screen>, ResMut<crate::presentation::aids::BigFigures>),
 ) {
     if !on() || st.step == 9 {
         return;
@@ -316,6 +318,22 @@ pub fn drive_vetrina(
         ) {
             b.add_band(&cfg.ai, s, 1, 1, vec![lost]);
             bands.push(b.bands.len() - 1);
+        }
+        // a band of three that has surrendered, in the open between the four and our squad (the white flag and the
+        // taking's bar)
+        let yc = at + fwd * 9.0 - side * 9.0;
+        if let Ok(s) = inf.spawn_band(&map, &cfg.infantry, &cfg.role, &cfg.pathing, yc, &cfg.enemy.role, 3, cfg.enemy.hp, Side::Raider) {
+            b.add_band(&cfg.ai, s, 3, 3, vec![yc]);
+            let bi = b.bands.len() - 1;
+            b.bands[bi].radio = None;
+            for (i, m) in inf.squads[s].soldiers.iter_mut().enumerate() {
+                let p = yc + side * (i as f32 * 1.6 - 1.6);
+                (m.pos, m.prev, m.y, m.heading, m.yielded) = (p, p, gy(p), face + std::f32::consts::PI, true);
+                m.path.clear();
+            }
+            st.yielded = Some(bi);
+        } else {
+            eprintln!("rustline vetrina: nessun posto per la banda arresa");
         }
         st.bands = bands;
         b.raiders_still = true;
@@ -438,13 +456,24 @@ pub fn drive_vetrina(
             by: (s, 0),
         });
     }
+    // the band that gave up, half taken; the tank hurt, for its bar
+    if let Some(bi) = st.yielded {
+        let take = cfg.ai.command.surrender_take_s;
+        let band = &mut b.bands[bi];
+        band.state = BandState::Retreating;
+        let mut y = Yielded::new(t, 0.0);
+        y.held_s = take * 0.5;
+        band.yielded = Some(y);
+    }
+    b.tank_hp = b.tank_max * 0.7;
     // a man shaken and hurt, another hurt, a raider hurt
     if let Some(m) = inf.squads[ours0].soldiers.last_mut() {
         m.morale = cfg.ai.morale.shaken * 0.5;
         m.hp = m.max_hp * 0.55;
     }
+    // tended: his health rising all the time (in_cura shows while it rises, unit_marks.rs `Healing`)
     if let Some(m) = inf.squads[ours0].soldiers.get_mut(1) {
-        m.hp = m.max_hp * 0.7;
+        m.hp = m.max_hp * (0.6 + 0.1 * now.fract());
     }
     if let Some(&bi) = st.bands.get(3)
         && let Some(m) = inf
@@ -596,8 +625,35 @@ pub fn drive_vetrina(
                 (st.t, st.step) = (now, 7);
             }
         }
+        // the marks on each unit (the director, 2026-12-20: icons over the head, the health bar under the feet, ours
+        // and the tank's too), the tactical pause: near with «unità grandi», far, near without, near on the tank
         7 if now - st.t > 1.0 => {
             *screen = crate::presentation::interface::Screen::Play;
+            (st.t, st.step) = (now, 10);
+        }
+        10..=13 => {
+            let (name, dist, big) = match st.step {
+                10 => ("segni-vicino-grandi.png", cfg.camera.dist_min_m, true),
+                11 => ("segni-lontano-grandi.png", cfg.camera.dist_max_m, true),
+                12 => ("segni-vicino-normali.png", cfg.camera.dist_min_m, false),
+                _ => ("segni-carro-vicino.png", cfg.camera.dist_min_m, true),
+            };
+            let f = if st.step == 13 { tank.pos + side * 4.0 } else { at + fwd * 3.0 - side * 5.0 };
+            fig.0 = Some(big);
+            view.arrow = None;
+            view.marker = None;
+            for mut rig in &mut rigs {
+                (rig.focus, rig.dist) = (f, dist);
+                rig.focus_y = gy(f);
+                rig.yaw = (-fwd).x.atan2((-fwd).y);
+                rig.yaw_target = rig.yaw;
+            }
+            if now - st.t > 1.5 {
+                shot(&mut commands, name);
+                (st.t, st.step) = (now, st.step + 1);
+            }
+        }
+        14 if now - st.t > 1.0 => {
             println!(
                 "rustline vetrina: fatta, l'uscita a {:.0} m dalla scena",
                 mission.exit.distance(at)

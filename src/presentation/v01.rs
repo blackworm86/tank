@@ -344,6 +344,46 @@ pub const SPRITES: [&str; 29] = [
     "COVER_2",
 ];
 
+/// The 16 x 16 icons of the units' rows (design/icone-unita-16.md, first draft 2026-12-20, retouched by the director),
+/// each its own picture in `ui/v01/icone16/`, named `icone16/<name>` among the art: the types (a black square, a white
+/// sign), then the states (a coloured sign edged black); the radio's and the eye's frames one file each.
+pub const ICONS16: [&str; 34] = [
+    "lanciafiamme",
+    "mortaio",
+    "kamikaze",
+    "cane",
+    "capo",
+    "moto",
+    "buggy",
+    "tecnica",
+    "camion_corazzato",
+    "carro_rottami",
+    "semovente",
+    "carro_capo",
+    "jeep",
+    "camion",
+    "semicingolato",
+    "guaritrice",
+    "mercante",
+    "lettore",
+    "allerta",
+    "indaga",
+    "indaga_cerca",
+    "inchiodato",
+    "ritirata",
+    "radio_0",
+    "radio_1",
+    "radio_2",
+    "radio_3",
+    "occhio_0",
+    "occhio_1",
+    "occhio_2",
+    "occhio_3",
+    "occhio_4",
+    "resa",
+    "in_cura",
+];
+
 /// Loads every piece and sprite, sampled pixel by pixel (a pixel of the drawing stays one block at any scale).
 pub fn load_art(assets: &AssetServer) -> HashMap<String, Handle<Image>> {
     layout()
@@ -352,6 +392,7 @@ pub fn load_art(assets: &AssetServer) -> HashMap<String, Handle<Image>> {
         .map(String::as_str)
         .chain(SPRITES)
         .map(str::to_owned)
+        .chain(ICONS16.iter().map(|n| format!("icone16/{n}")))
         .chain(layout().buttons.keys().flat_map(|k| {
             let frame = k.starts_with("SQ_").then(|| format!("{k}_FRAME"));
             std::iter::once(k.clone()).chain(frame)

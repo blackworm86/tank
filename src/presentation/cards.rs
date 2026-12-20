@@ -995,22 +995,24 @@ pub fn draw_band_cards(
     cams: Query<(&Camera, &GlobalTransform), With<Camera3d>>,
     mut paint: ResMut<Paint>,
     mut minimarks: Option<ResMut<super::minimap::MiniMarks>>,
+    (fig_size, vols): (Option<Res<super::aids::BigFigures>>, Option<Res<super::unit_marks::Volumes>>),
 ) {
     let (Some(recon), Some(b), Some(inf)) = (recon, battle, inf) else { return };
     let Ok((cam, gt)) = cams.single() else { return };
+    let mk = super::unit_marks::Marker::new(cam, gt, paint.scale, &cfg, vols.as_deref(), fig_size.as_deref(), 0.0);
     let all = super::interface::SeenMen::default();
     let seen = seen.as_deref().unwrap_or(&all);
     let scale = paint.scale;
-    // the marks: corners round the man, at his chest
+    // the marks: corners round the man's figure as drawn, 3 px off it
     for &(s, i) in &recon.marked {
         let Some(m) = inf.squads.get(s).and_then(|q| q.soldiers.get(i)).filter(|m| m.alive() && seen.sees(s, i)) else { continue };
         if let Some(mk) = minimarks.as_mut() {
             mk.next.push(super::minimap::MiniMark::Ring { at: m.pos, r: 4.0, col: MARK_COL });
         }
-        let Some(p) = super::interface::to_screen(cam, gt, Vec3::new(m.pos.x, m.y + 1.0, m.pos.y), scale) else { continue };
-        let (h, k) = (16.0, 7.0);
+        let Some(fr) = mk.man(s, i, m).map(|f| f.rect()) else { continue };
+        let (p, hw, k) = (fr.center(), fr.half_size() + Vec2::splat(3.0), 7.0);
         for (sx, sy) in [(-1.0f32, -1.0f32), (1.0, -1.0), (-1.0, 1.0), (1.0, 1.0)] {
-            let c = Vec2::new(p.x + sx * h, p.y + sy * h);
+            let c = Vec2::new(p.x + sx * hw.x, p.y + sy * hw.y);
             paint.line(c.x, c.y, c.x - sx * k, c.y, MARK_COL, 2.0);
             paint.line(c.x, c.y, c.x, c.y - sy * k, MARK_COL, 2.0);
         }

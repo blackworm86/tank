@@ -316,8 +316,8 @@ Scelta del direttore sul punto 7 della revisione di giocabilità (`production/qa
   (l'uomo più soppresso; viola chiaro soppressa, viola inchiodata), come le barre delle schede. Fuori portata radio il
   segno è grigio. È disegnato dal codice nella tavolozza finché il direttore non lo disegna (misure in `sign` di
   `config/interfaccia.json`).
-- **Icone del ruolo, barre della salute e scudi di copertura** dei nostri: solo per la squadra scelta; in pausa tattica
-  icone e scudi per tutti, e le barre dei feriti. Lo scudo della squadra scelta sta a sinistra del suo segno.
+- **Icone del ruolo e scudi di copertura** dei nostri: solo per la squadra scelta; in pausa tattica per tutti. Lo
+  scudo della squadra scelta sta a sinistra del suo segno. Le barre della salute dal 20 dicembre sono di tutti (sotto).
 - **Occhio dell'avvistamento**: sopra una squadra sta a destra del segno; sopra il carro come prima.
 - **Schede delle bande**: una alla volta, quella della banda più vicina al mouse; mai sopra la radio o la minimappa.
 - **Obiettivo**: il riquadro sotto la radio non c'è più. Sotto la minimappa, nel carattere pixel, due righe: il tempo
@@ -325,3 +325,50 @@ Scelta del direttore sul punto 7 della revisione di giocabilità (`production/qa
   incarichi). Misure in `objective`.
 - **Direzione del colpo subito**: oltre al bordo rosso, un cuneo rosso sul bordo del campo dalla parte di chi ha
   sparato, per 1,5 s del combattimento (`hit`, `hit_s`).
+
+### Segni sulle unità: sopra la testa, la barra sotto i piedi (20 dicembre 2026)
+
+Il direttore: «le icone del tipo e di status (rotta, resa ecc) devono stare tutte SOPRA la testa del soldato, in modo
+da mostrare completamente il modello; sposta invece la barra della vita SOTTO al modello. La barra della vita si deve
+vedere anche sotto ai soldati amici, e al carro del giocatore».
+
+- **La figura sullo schermo** di ogni unità è il riquadro che il suo modello disegnato occupa, misurato a ogni
+  fotogramma. Per un uomo: il cilindro del suo corpo per la scala a cui è disegnato (1,8 m × 1,3, × 1,4 con «unità
+  grandi»; accucciato i due terzi), lo stesso del puntatore, alto quanto arriva il suo modello in posa se è di più (il
+  fucile alzato). Per i mezzi dell'Orda e il carro: le righe e le colonne che raggiungono i riquadri dei pezzi del
+  modello (cingoli, scafo, torretta, cannone, antenne), ognuno girato col suo pezzo. Prima i segni stavano a un'altezza
+  fissa (2,5-2,6 m sui piedi) e con «unità grandi» coprivano la testa.
+- **Sopra la figura, una riga** (il direttore: «Le icone devono essere disegnate a destra dell'icona del tipo di
+  unità, in una riga»), `gap` (2 px) sopra il suo punto più alto. La prima icona è centrata sulla testa e non si sposta
+  quando uno stato compare o sparisce; le altre seguono a destra, a passo fisso di 18 px (icona 16 + `icon_gap` 2).
+  Tutto in pixel della tela, quindi moltiplicato per la scala intera dell'interfaccia. Al più `row_max` = 4 icone
+  (il tipo e tre stati); in più si lasciano le meno importanti. L'ordine, da sinistra: tipo, resa, stato della banda
+  («?», «!», ritirata, inchiodato), scosso («!» arancio), radio, copertura (lo scudo con la barretta verso il nemico, in
+  pausa tattica). Per un predone senza icona del tipo la prima icona è il suo primo stato: il segno della banda o la
+  bandiera sopra il capo banda, la radio a destra se il capo è il radiofonista. Tutte le icone della riga sono le 16 × 16
+  del direttore (`assets/ui/v01/icone16/`, `design/icone-unita-16.md`). Le stellette del grado restano
+  sopra l'icona del tipo; il segno della squadra (numero e barre) sopra la riga del capo, con lo scudo della squadra a
+  sinistra e l'occhio a destra. Sopra il carro l'occhio dell'avvistamento; sopra un mezzo il nome del signore della
+  guerra; sopra i protetti (profughi, miliziani amici) il pallino verde.
+- **Sotto la figura**, `gap` sotto il suo punto più basso, la barra della salute, per tutti: i nostri sempre, i
+  protetti (anche i miliziani delle fazioni), i predoni e i mezzi dell'Orda quando li vediamo (non solo se feriti), il
+  capo con la barra lunga, il carro del giocatore. Verde i nostri e il carro, rossa l'Orda. Sotto la barra del capo
+  di una banda arresa, mentre uno dei nostri la prende in consegna, la barra bianca della presa (4 s), a parte. Misure
+  in `marks` di `config/interfaccia.json`: uomo 22 × 4, mezzo 36 × 4, capo 80 × 7, carro 48 × 5, presa 22 × 4 (almeno
+  4 px, la linea minima).
+- **Le icone 16 × 16 collegate** (il direttore, 20 dicembre: «Comincia a implementarle, le sistemerò poi io»). Tipo:
+  lanciafiamme, mortaio, kamikaze e cane per i predoni di quei mestieri; moto, buggy, tecnica, camion corazzato, carro
+  di rottami, semovente e carro del capo per i mezzi dell'Orda (un mezzo col titolo di signore della guerra prende
+  «capo»); jeep e semicingolato per i nostri trasporti; guaritrice, mercante e lettore per i civili delle fazioni
+  (coloni, mercanti, ratti). I nostri otto ruoli e i predoni dello stesso mestiere restano sulle celle di `Units_Small`;
+  il carro del giocatore non ha icona. «camion» è pronta ma non c'è ancora un nostro camion (`truck` è dell'Orda).
+  Stati: `allerta` («!» della banda ingaggiata), `indaga` e `indaga_cerca` («?» giallo e rosso), `inchiodato`,
+  `ritirata` (girata verso dove fugge), `resa` (la bandiera), `radio_0`-`radio_3` (fermo a 0, le onde girano mentre
+  trasmette), `occhio_0`-`occhio_4` (l'avvistamento, rosso a 100), `in_cura` (la croce verde mentre la salute di un
+  uomo sale: medico, guaritrice, infermeria). Nessuna icona per «fuori portata radio» né per la fazione. Lo scosso
+  resta il «!» arancio disegnato a pixel finché non c'è la sua icona. I tipi dei predoni solo in pausa tattica, come i
+  nostri; quelli dei mezzi e dei trasporti sempre.
+- **Il riquadro dei segnati** (ricognizione) gira intorno alla figura, 3 px fuori.
+- La prova è `tests/unit_marks.rs` (la camera del gioco ai due capi dello zoom, con e senza «unità grandi», l'uomo in
+  piedi e accucciato, un mezzo, il capo e il carro con il cannone girato, in cinque punti dello schermo; ogni icona caricata è un PNG 16 × 16 sul disco); le foto in
+  `production/qa/evidence/segni-unita/`.

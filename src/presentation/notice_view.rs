@@ -1,6 +1,6 @@
 //! Being seen, made readable (design/percezione-informazione.md §7, step P5).
 //!
-//! - **Being noticed**: over each squad of ours and over the tank, the director's eye (Eye_Detection, 32 px) showing
+//! - **Being noticed**: over each squad of ours and over the tank, the director's eye (occhio_0-4, 16 px) showing
 //!   the highest of the bands' counters on it ([`noticed`]): shut, then a step wider every 25 % ([`eye_frame`]); at
 //!   100 it turns red and a sound plays once.
 //! - **From where**: an arc of `notice_arc_deg` round it, toward the man noticing it, whether he is seen or not.
@@ -123,11 +123,20 @@ pub enum RadioMark {
     Runner { at: Vec3, to: Vec2 },
 }
 
+/// How high over a man's feet a [`RadioMark`]'s point stands, metres: his body's height (the marks drawn over his
+/// figure find his feet again from it, [`radio_feet`]).
+pub const RADIO_HEAD_M: f32 = 1.8;
+
+/// The feet of the man a [`RadioMark`]'s point `at` stands over.
+pub fn radio_feet(at: Vec3) -> Vec3 {
+    at - Vec3::Y * RADIO_HEAD_M
+}
+
 /// The radios' marks over the raiders our eyes see (§6.2, P7): each living radio man's antenna, the wave of the report
 /// he sends filled by its time (`report_s` a report); each runner's mark toward his radio.
 pub fn radio_marks(b: &Battle, inf: &Infantry, seen: &SeenMen, report_s: f32) -> Vec<RadioMark> {
     let man = |k: usize, i: usize| b.bands.get(k).and_then(|band| inf.squads.get(band.squad)).and_then(|q| q.soldiers.get(i)).filter(|m| m.alive());
-    let head = |m: &crate::systems::infantry::Soldier| Vec3::new(m.pos.x, m.y + 1.8, m.pos.y);
+    let head = |m: &crate::systems::infantry::Soldier| Vec3::new(m.pos.x, m.y + RADIO_HEAD_M, m.pos.y);
     let mut out = Vec::new();
     for (k, band) in b.bands.iter().enumerate() {
         if let Some(i) = band.radio
@@ -297,10 +306,6 @@ fn facing(right: Vec3, up: Vec3) -> Quat {
     Quat::from_mat3(&Mat3::from_cols(right, up, right.cross(up)))
 }
 
-/// How far above the point over the head the eye's cell starts: its lowest drawn row (28 of 32, wide open) plus a
-/// 10 px gap, so it clears the role icon and its frame under it.
-const EYE_FOOT_PX: f32 = 38.0;
-
 /// Which frame of the director's eye (0 shut … 4 wide open) shows a counter at `m` (0-1): a step every 25 %.
 pub fn eye_frame(m: f32) -> usize {
     ((m * 4.0).floor() as i32).clamp(0, 4) as usize
@@ -323,9 +328,11 @@ pub fn draw_notice(
     (mut gizmos, mut paint): (Gizmos, ResMut<crate::presentation::paint::Paint>),
     (vt, screen, mission): (Res<Time<Virtual>>, Res<crate::presentation::interface::Screen>, Option<Res<crate::systems::mission::Mission>>),
     mut watch: ResMut<NoticeWatch>,
+    (fig_size, vols): (Option<Res<crate::presentation::aids::BigFigures>>, Option<Res<crate::presentation::unit_marks::Volumes>>),
 ) {
     let (Some(b), Some(inf)) = (battle, inf) else { return };
     let Ok((camera, cam)) = cams.single() else { return };
+    let fm = crate::presentation::unit_marks::Marker::new(camera, cam, paint.scale, &cfg, vols.as_deref(), fig_size.as_deref(), lay.l.marks.gap);
     let (right, up) = (cam.right().as_vec3(), cam.up().as_vec3());
     let (v, ai, pal) = (&cfg.ai_view, &cfg.ai, &lay.pal);
     let flat = Quat::from_rotation_x(std::f32::consts::FRAC_PI_2);
@@ -335,13 +342,13 @@ pub fn draw_notice(
     let mut over: Vec<(TargetId, Vec2, Vec3)> = Vec::new();
     for (si, q) in inf.squads.iter().enumerate().filter(|(_, q)| q.side == Side::Player) {
         if let Some(m) = q.soldiers.iter().find(|m| m.afoot()) {
-            over.push((TargetId::Squad(si), m.pos, Vec3::new(m.pos.x, m.y + v.symbol_y_m, m.pos.y)));
+            over.push((TargetId::Squad(si), m.pos, Vec3::new(m.pos.x, m.y, m.pos.y)));
         }
     }
     if let Ok(t) = tanks.single()
         && b.tank_hp > 0.0
     {
-        over.push((TargetId::Tank, t.pos, Vec3::new(t.pos.x, t.y + v.symbol_y_m + 1.0, t.pos.y)));
+        over.push((TargetId::Tank, t.pos, Vec3::new(t.pos.x, t.y, t.pos.y)));
     }
     let mut watched: Vec<(usize, usize)> = Vec::new();
     for &(t, pos, at) in &over {
@@ -362,22 +369,23 @@ pub fn draw_notice(
         if full && !was {
             sfx.write(Sfx::ui(SfxKind::Spotted));
         }
-        // the eye: the director's drawing (Eye_Detection, five 32 px frames, shut to wide open), its drawn foot on the
-        // point over the head so it clears the role icons under it; it opens a step every 25 %, and turns red at 100
-        // over a squad it stands beside the squad's sign, right of its suppression bar, so the two never overlap
-        let f = eye_frame(m) as f32 * 32.0;
+        // the eye: the director's 16 x 16 icon (occhio_0 shut … occhio_4 wide open, design/icone-unita-16.md), its foot
+        // on the point over the head; it opens a step every 25 %, and turns red at 100; over a squad it stands beside
+        // the squad's sign, right of its suppression bar, so the two never overlap
+        let eye = ["occhio_0", "occhio_1", "occhio_2", "occhio_3", "occhio_4"][eye_frame(m)];
         let tint = if full { pal.spotted } else { Color::WHITE };
         let cell = match t {
-            TargetId::Squad(s) => inf.squads.get(s).and_then(crate::presentation::hud::sign_anchor).and_then(|a| crate::presentation::interface::to_screen(camera, cam, a, paint.scale)).map(|p| {
+            TargetId::Squad(s) => inf.squads.get(s).and_then(crate::presentation::hud::sign_man).and_then(|(mi, m)| fm.man(s, mi, m)).map(|f| {
                 let sg = &lay.l.sign;
                 let lifted = cmd || inf.selected == Some(s);
-                let r = crate::presentation::hud::sign_box(p, sg, lifted);
-                Vec2::new(r.max.x + sg.gap + sg.step + 3.0, r.center().y - 16.0)
+                let r = crate::presentation::hud::sign_box(f.head(fm.gap), sg, lifted);
+                Vec2::new(r.max.x + sg.gap + sg.step + 3.0, r.center().y - 8.0)
             }),
-            TargetId::Tank => crate::presentation::interface::to_screen(camera, cam, at, paint.scale).map(|sp| Vec2::new(sp.x - 16.0, sp.y - EYE_FOOT_PX)),
+            // over the tank's model as drawn (unit_marks.rs)
+            TargetId::Tank => fm.tank(at, cfg.tank.half_length_m).map(|f| f.head(fm.gap)).map(|sp| Vec2::new(sp.x - 8.0, sp.y - 16.0)),
         };
         if let Some(c) = cell {
-            paint.v01_sprite("Eye_Detection", Some(Rect::new(f, 0.0, f + 32.0, 32.0)), c.x, c.y, 32.0, 32.0, tint);
+            paint.v01_sprite(&format!("icone16/{eye}"), None, c.x, c.y, 16.0, 16.0, tint);
         }
         // the arc toward the watcher, on the ground round the squad
         if let Some(g) = mk.arc {
@@ -410,8 +418,10 @@ pub fn draw_notice(
             RadioMark::Runner { at, to } => {
                 let d = (to - at.xz()).normalize_or(Vec2::Y);
                 let (f, s) = (Vec3::new(d.x, 0.0, d.y) * 0.35, Vec3::new(-d.y, 0.0, d.x) * 0.3);
+                // over his figure as drawn, not through it (the director, 2026-12-20)
+                let top = radio_feet(at) + Vec3::Y * fm.man_h();
                 for k in 0..2 {
-                    let c = at + Vec3::Y * 0.3 + f * k as f32;
+                    let c = top + Vec3::Y * 0.3 + f * k as f32;
                     gizmos.line(c - f * 0.5 + s, c + f * 0.5, pal.notice);
                     gizmos.line(c - f * 0.5 - s, c + f * 0.5, pal.notice);
                 }

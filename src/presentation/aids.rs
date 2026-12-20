@@ -1554,6 +1554,7 @@ pub fn draw_cover_shields(
     mut seen: Local<std::collections::HashMap<(usize, usize), CoverSeen>>,
     mut paint: ResMut<Paint>,
     lay: Res<super::ui_layout::UiLayout>,
+    (fig_size, vols, heal): (Option<Res<BigFigures>>, Option<Res<super::unit_marks::Volumes>>, Option<Res<super::unit_marks::Healing>>),
 ) {
     let Some(inf) = inf else { return };
     if !cfg.aids.cover_shields || screen.is_some_and(|s| *s != Screen::Play) {
@@ -1574,6 +1575,7 @@ pub fn draw_cover_shields(
     }
     let p = &mut *paint;
     let sc = p.scale;
+    let mk = super::unit_marks::Marker::new(cam, gt, sc, &cfg, vols.as_deref(), fig_size.as_deref(), lay.l.marks.gap);
     let shown = |m: &crate::systems::infantry::Soldier| m.alive() && m.afoot() && m.held.is_none();
     let cmd = orders_on(&vt);
     for (s, q) in inf.squads.iter().enumerate().filter(|(_, q)| q.side == Side::Player && !q.ward) {
@@ -1583,10 +1585,15 @@ pub fn draw_cover_shields(
         }
         if cmd {
             for (i, m) in men {
-                let Some(at) = super::interface::to_screen(cam, gt, Vec3::new(m.pos.x, m.y + 2.5, m.pos.y), sc) else { continue };
+                // its slot in his row over his figure as drawn, right of his type's icon and his states (the row:
+                // hud.rs `draw_world_marks`, unit_marks.rs `man_row`)
+                let mc = &lay.l.marks;
+                let row = super::unit_marks::man_row(m, cfg.ai.morale.shaken, heal.as_deref().is_some_and(|h| h.on(s, i, real.elapsed_secs())), true, mc.row_max);
+                let Some(k) = row.iter().position(|s| *s == super::unit_marks::Status::Cover) else { continue };
+                let Some(slot) = mk.man(s, i, m).map(|f| f.row(mk.gap, mc.icon_gap, &vec![mc.icon; row.len()])[k]) else { continue };
                 let drop = seen.get(&(s, i)).and_then(|e| e.drop_t);
                 let th = threat_from(&inf, m.pos, cfg.aids.threat_man_m);
-                cover_shield(p, (cam, gt, sc), (at.x + 17.0, at.y + 1.0), m.cover, th.map(|d| (m.pos, m.y, d)), (blink_on(drop), now), &lay.pal);
+                cover_shield(p, (cam, gt, sc), (slot.center().x, slot.center().y), m.cover, th.map(|d| (m.pos, m.y, d)), (blink_on(drop), now), &lay.pal);
             }
             continue;
         }
@@ -1602,7 +1609,7 @@ pub fn draw_cover_shields(
         let c = men.iter().map(|(_, m)| m.pos).sum::<Vec2>() / n;
         let top = men.iter().map(|(_, m)| m.y).fold(f32::MIN, f32::max);
         let sg = &lay.l.sign;
-        let Some(r) = super::hud::sign_anchor(q).and_then(|a| super::interface::to_screen(cam, gt, a, sc)).map(|pt| super::hud::sign_box(pt, sg, true)) else { continue };
+        let Some(r) = super::hud::sign_man(q).and_then(|(i, m)| mk.man(s, i, m)).map(|f| super::hud::sign_box(f.head(mk.gap), sg, true)) else { continue };
         let at = Vec2::new(r.min.x - sg.gap - sg.step - 3.0 - SHIELD_HALF, r.center().y);
         let drop = men.iter().filter_map(|(i, _)| seen.get(&(s, *i)).and_then(|e| e.drop_t)).fold(None, |a: Option<f32>, t| Some(a.map_or(t, |a| a.max(t))));
         let th = threat_from(&inf, c, cfg.aids.threat_man_m);

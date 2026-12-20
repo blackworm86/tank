@@ -63,6 +63,7 @@
   "objective": { "gap": 6, "w": 380, "size": 14, "step": 16, "pad": 6 },
   "hit": { "x": 56, "y": 104, "pad": 176, "size": 40 },
   "hit_s": 1.5,
+  "marks": { "gap": 2, "man_bar": { "w": 22, "h": 4 }, "veh_bar": { "w": 36, "h": 4 }, "big_bar": { "w": 80, "h": 7 }, "tank_bar": { "w": 48, "h": 5 }, "take_bar": { "w": 22, "h": 4 }, "icon": 16, "icon_gap": 2, "row_max": 4 },
   "tooltip": { "pad": 5, "size": 14, "h": 22, "gap": 8, "w": 380 },
   "radio": { "x": 286, "y": 634, "w": 712, "h": 76, "size": 7, "pad": 12, "step": 12 }
 }

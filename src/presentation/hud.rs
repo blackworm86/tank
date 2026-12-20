@@ -593,10 +593,6 @@ pub fn part_icon(p: &mut Paint, slot: &str, x: f32, y: f32, s: f32) {
     }
 }
 
-/// How high over a man's feet his icon's foot stands, metres (0.7 over a standing man's 1.8): the squad's sign stands
-/// there too, over its leader.
-pub const SIGN_OVER_FEET_M: f32 = 0.7 + 1.8;
-
 /// A squad's state on its sign over the field (design/loop.md §11: "morale e soppressione si mostrano sulla squadra,
 /// con un'icona e una barra").
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -627,14 +623,14 @@ pub fn sign_state(q: &crate::systems::infantry::Squad, shaken_at: f32, sup: &cra
     Some(SignState { morale, shaken, sup: (worst / 100.0).clamp(0.0, 1.0), suppressed: worst >= sup.suppressed, pinned: worst >= sup.pinned })
 }
 
-/// Where a squad's sign stands over the field: the point over its leader's head, his icon's foot (the first man on his
-/// feet; `None` when all are aboard or dead, as the director's eye).
-pub fn sign_anchor(q: &crate::systems::infantry::Squad) -> Option<Vec3> {
-    q.soldiers.iter().find(|m| m.afoot()).map(|m| Vec3::new(m.pos.x, m.y + SIGN_OVER_FEET_M, m.pos.y))
+/// The man a squad's sign stands over, with his place: its first man on his feet (`None` when all are aboard or dead,
+/// as the director's eye). The sign's foot is the point over his figure ([`super::unit_marks::Figure::head`]).
+pub fn sign_man(q: &crate::systems::infantry::Squad) -> Option<(usize, &crate::systems::infantry::Soldier)> {
+    q.soldiers.iter().enumerate().find(|(_, m)| m.afoot())
 }
 
-/// The sign's number box on the screen, its foot on `p` ([`sign_anchor`] on the screen), lifted `b.pad` when the men's
-/// own icons show under it (`lifted`).
+/// The sign's number box on the screen, its foot on `p` (the point over [`sign_man`]'s figure), lifted `b.pad` when
+/// the men's own icons show under it (`lifted`).
 pub fn sign_box(p: Vec2, b: &super::ui_layout::Bx, lifted: bool) -> Rect {
     let foot = p.y.round() - if lifted { b.pad } else { 0.0 };
     let x0 = p.x.round() - (b.w * 0.5).round();
@@ -681,9 +677,10 @@ pub fn hit_wedge(dir: Vec2, field: Rect, size: f32) -> Option<[Vec2; 3]> {
     Some([tip, back + side, back - side])
 }
 
-/// Over the world: the squads' signs, the men's icons of the squad chosen (of all in the tactical pause), the hurt men's
-/// bars, the floating texts, the command mode's tint and frame, and the red edge when the tank is hit (js/hud.js
-/// `drawHUD`, first part).
+/// Over the world: the squads' signs, the men's icons of the squad chosen (of all in the tactical pause), every unit's
+/// health bar, the floating texts, the command mode's tint and frame, and the red edge when the tank is hit (js/hud.js
+/// `drawHUD`, first part). The icons stand over each figure as drawn, the bars under it (unit_marks.rs; the director,
+/// 2026-12-20: «SOPRA la testa … la barra della vita SOTTO al modello», ours and the tank's too).
 #[allow(clippy::too_many_arguments)]
 pub fn draw_world_marks(
     mut paint: ResMut<Paint>,
@@ -701,6 +698,13 @@ pub fn draw_world_marks(
     tanks: Query<&Tank>,
     cams: Query<(&Camera, &GlobalTransform), With<Camera3d>>,
     mut seen: Local<Vec<Vec<bool>>>,
+    (fig_size, vols, heal, enc, trs): (
+        Option<Res<super::aids::BigFigures>>,
+        Option<Res<super::unit_marks::Volumes>>,
+        Option<Res<super::unit_marks::Healing>>,
+        Option<Res<crate::campaign::encounters::Encounters>>,
+        Option<Res<crate::systems::transport::Transports>>,
+    ),
 ) -> Result<(), String> {
     if *screen != Screen::Play {
         return Ok(());
@@ -710,21 +714,27 @@ pub fn draw_world_marks(
     let (w, h) = (paint.w, paint.h);
     let cmd = command_mode(&vt, *screen, mission.as_deref());
     let tank = tanks.single().ok();
+    let mk = super::unit_marks::Marker::new(cam, gt, s, &cfg, vols.as_deref(), fig_size.as_deref(), lay.l.marks.gap);
+    let gap = mk.gap;
+    let mb = lay.l.marks;
+    let now = real.elapsed_secs();
+    let tended = |si: usize, mi: usize| heal.as_deref().is_some_and(|h| h.on(si, mi, now));
     if let Some(inf) = &inf {
         seen_men(&cfg, content.as_deref(), cat.as_deref(), lo.as_deref(), inf, fog.as_deref(), tank, &mut seen);
         // The men's own icons show over the squad chosen, and over every squad in the tactical pause; the other squads
         // wear one sign each (the director, 2026-12-17: fewer signs in a fight).
         let icons_on = |si: usize| cmd || inf.selected == Some(si);
-        let icon_box = |m: &crate::systems::infantry::Soldier| to_screen(cam, gt, Vec3::new(m.pos.x, m.y + SIGN_OVER_FEET_M, m.pos.y), s).map(|p| Rect::new(p.x.round() - 8.0, p.y.round() - 16.0, p.x.round() + 8.0, p.y.round()));
+        // the type's icon: the first of the man's row over his figure (super::unit_marks::Figure::row)
+        let icon_box = |si: usize, mi: usize, m: &crate::systems::infantry::Soldier| mk.man(si, mi, m).map(|f| f.over(gap, mb.icon, mb.icon, 0.0));
         // all our symbols and signs, every squad's: one over another's is see-through whatever squad they are in
         let mut all_icons: Vec<Rect> = inf
             .squads
             .iter()
             .enumerate()
             .filter(|(si, q)| q.side == Side::Player && !q.ward && icons_on(*si))
-            .flat_map(|(_, q)| q.soldiers.iter())
-            .filter(|m| m.alive())
-            .filter_map(icon_box)
+            .flat_map(|(si, q)| q.soldiers.iter().enumerate().map(move |(mi, m)| (si, mi, m)))
+            .filter(|(_, _, m)| m.alive())
+            .filter_map(|(si, mi, m)| icon_box(si, mi, m))
             .collect();
         let sign_cfg = lay.l.sign;
         let signs: Vec<(usize, Rect)> = inf
@@ -732,7 +742,7 @@ pub fn draw_world_marks(
             .iter()
             .enumerate()
             .filter(|(_, q)| q.side == Side::Player && !q.ward)
-            .filter_map(|(si, q)| sign_anchor(q).and_then(|a| to_screen(cam, gt, a, s)).map(|p| (si, sign_box(p, &sign_cfg, icons_on(si)))))
+            .filter_map(|(si, q)| sign_man(q).and_then(|(mi, m)| mk.man(si, mi, m)).map(|f| (si, sign_box(f.head(gap), &sign_cfg, icons_on(si)))))
             .collect();
         all_icons.extend(signs.iter().map(|(_, r)| *r));
         paint.marks.extend(all_icons.iter().copied());
@@ -744,6 +754,15 @@ pub fn draw_world_marks(
             let col = if heard { lay.pal.squad(k - 1) } else { hex("#8a7a68") };
             draw_sign(&mut paint, r, &sign_cfg, col, inf.selected == Some(si), k, st, &lay.pal);
         }
+        // every man's figure on the screen, for the symbols that lie over one
+        let figures: Vec<Rect> = inf
+            .squads
+            .iter()
+            .enumerate()
+            .flat_map(|(qi, q)| q.soldiers.iter().enumerate().map(move |(mi, m)| (qi, mi, m)))
+            .filter(|(_, _, m)| m.alive() && m.afoot())
+            .filter_map(|(qi, mi, m)| mk.man(qi, mi, m).map(|f| f.rect()))
+            .collect();
         for (si, sq) in inf.squads.iter().enumerate() {
             if sq.side == Side::Player && !sq.ward && !icons_on(si) {
                 continue;
@@ -751,74 +770,142 @@ pub fn draw_world_marks(
             if sq.side != Side::Player {
                 continue;
             }
-            // the refugees we escort: a green dot over each (js missions.js escort `tags`)
+            // the wards over their figures: a faction's people who do not fight their type's icon (the healer, the
+            // merchant, the reader), a faction's militia its trade's (no icon for the faction: its clothes say it),
+            // the green cross while one is tended; the refugees we escort a green dot (js missions.js escort `tags`)
             if sq.ward {
-                for m in sq.soldiers.iter().filter(|m| m.alive()) {
-                    if let Some(p) = to_screen(cam, gt, Vec3::new(m.pos.x, m.y + 2.6, m.pos.y), s) {
-                        paint.circle(p.x, p.y, 3.0, Some(hex("#c8f07a")), None);
+                let person = enc.as_deref().and_then(|e| e.people.iter().find(|(s, _)| *s == si)).and_then(|(_, f)| super::unit_marks::person_icon(f));
+                for (mi, m) in sq.soldiers.iter().enumerate().filter(|(_, m)| m.alive() && m.afoot()) {
+                    let Some(f) = mk.man(si, mi, m) else { continue };
+                    let ty = person.or_else(|| sq.faction.as_ref().and_then(|_| cfg.role.get(m.role)).and_then(|r| super::unit_marks::type_icon(&r.id)));
+                    let Some(ty) = ty else {
+                        let p = f.head(gap);
+                        paint.circle(p.x, p.y - 3.0, 3.0, Some(hex("#c8f07a")), None);
+                        continue;
+                    };
+                    let row = super::unit_marks::row_of(&[super::unit_marks::Status::Type].into_iter().chain(tended(si, mi).then_some(super::unit_marks::Status::Healing)).collect::<Vec<_>>(), mb.row_max);
+                    let rects = f.row(gap, mb.icon_gap, &vec![mb.icon; row.len()]);
+                    super::unit_marks::draw_type(&mut paint, ty, rects[0], Color::WHITE);
+                    if let Some(r) = rects.get(1) {
+                        super::unit_marks::draw_icon(&mut paint, "in_cura", *r);
                     }
                 }
                 continue;
             }
-            // the director's 16 px symbol (Units_Small, interface v01) over his head, its foot above it so it never
-            // covers him, see-through where it lies over another man or another symbol
-            let heads: Vec<Vec2> = inf
-                .squads
+            // each man's row over his figure as drawn, so it never covers him (the director, 2026-12-20: the type's icon
+            // first, its states in a row on its right): the director's 16 px symbol (Units_Small, interface v01),
+            // see-through where it lies over another man's figure or another symbol; «!» when he is shaken; his cover
+            // shield last (aids.rs `draw_cover_shields` draws it in its slot)
+            let icons: Vec<(usize, Vec<Rect>, Vec<super::unit_marks::Status>)> = sq
+                .soldiers
                 .iter()
-                .flat_map(|q| q.soldiers.iter())
-                .filter(|m| m.alive())
-                .filter_map(|m| to_screen(cam, gt, Vec3::new(m.pos.x, m.y + 1.0, m.pos.y), s))
+                .enumerate()
+                .filter(|(_, m)| m.alive())
+                .filter_map(|(j, m)| {
+                    let row = super::unit_marks::man_row(m, cfg.ai.morale.shaken, tended(si, j), cmd && cfg.aids.cover_shields && m.afoot() && m.held.is_none(), mb.row_max);
+                    let rects = mk.man(si, j, m)?.row(gap, mb.icon_gap, &vec![mb.icon; row.len()]);
+                    Some((j, rects, row))
+                })
                 .collect();
-            let icons: Vec<(usize, Rect)> = sq.soldiers.iter().enumerate().filter(|(_, m)| m.alive()).filter_map(|(j, m)| icon_box(m).map(|r| (j, r))).collect();
-            for &(j, r) in &icons {
+            for (j, rects, row) in &icons {
+                let (j, r) = (*j, rects[0]);
                 let m = &sq.soldiers[j];
                 let role = cfg.role.get(m.role).map_or("rifle", |r| r.id.as_str());
-                let over = all_icons.iter().filter(|q| **q != r).any(|q| !r.intersect(*q).is_empty()) || heads.iter().any(|hp| r.contains(*hp));
+                let over = all_icons.iter().filter(|q| **q != r).any(|q| !r.intersect(*q).is_empty()) || figures.iter().any(|f| !r.intersect(*f).is_empty());
                 let tint = Color::WHITE.with_alpha(if over { 0.35 } else { 1.0 });
-                match super::v01::role_cell(role) {
-                    Some(cell) => paint.v01_sprite("Units_Small", Some(Rect::new(cell as f32 * 16.0, 0.0, cell as f32 * 16.0 + 16.0, 16.0)), r.min.x, r.min.y, 16.0, 16.0, tint),
+                match super::unit_marks::type_icon(role) {
+                    Some(t) => super::unit_marks::draw_type(&mut paint, t, r, tint),
                     None => unit_icon(&mut paint, role, r.center().x, r.center().y, 13.0, alpha(hex("#a8d870"), 0.9), alpha(sq_color(inf.number(si) - 1), 0.9), false),
                 }
+                if let Some(k) = row.iter().position(|s| *s == super::unit_marks::Status::Healing) {
+                    super::unit_marks::draw_icon(&mut paint, "in_cura", rects[k]);
+                }
                 rank_pips(&mut paint, r.center().x, r.min.y - 3.0, soldier_rank(run.as_deref(), link.as_deref(), si, j), 0.85);
-                if m.morale < cfg.ai.morale.shaken {
-                    paint.text("!", r.max.x + 3.0, r.center().y, 11.0, hex("#f0a040"), Align::Center);
+                // «!» in its slot, in pixels as the director's state icons are drawn (design/icone-unita-16.md: a 2 px
+                // stem and a 2 x 2 dot, a black edge), orange, a stand-in till his 16 px icon
+                if let Some(k) = row.iter().position(|s| *s == super::unit_marks::Status::Shaken) {
+                    let (x, y) = (rects[k].center().x.round() - 1.0, rects[k].min.y + 2.0);
+                    let (ink, edge) = (hex("#f0a040"), Color::BLACK);
+                    paint.fill_rect(x - 1.0, y - 1.0, 4.0, 10.0, edge);
+                    paint.fill_rect(x - 1.0, y + 10.0, 4.0, 4.0, edge);
+                    paint.fill_rect(x, y, 2.0, 8.0, ink);
+                    paint.fill_rect(x, y + 11.0, 2.0, 2.0, ink);
                 }
             }
         }
-        // Bars over units: hurt or selected; a raider only while seen.
+        // The Horde's men in the tactical pause, as ours: each one seen his type's icon, the first of his row (his
+        // band's sign and his radio follow it: ai_view.rs `draw_ai`)
+        if cmd {
+            for (si, sq) in inf.squads.iter().enumerate().filter(|(_, q)| q.side == Side::Raider) {
+                for (mi, m) in sq.soldiers.iter().enumerate() {
+                    if !m.alive() || !m.afoot() || m.inside() || !seen.get(si).and_then(|v| v.get(mi)).copied().unwrap_or(true) {
+                        continue;
+                    }
+                    let Some(t) = cfg.role.get(m.role).and_then(|r| super::unit_marks::type_icon(&r.id)) else { continue };
+                    if let Some(f) = mk.man(si, mi, m) {
+                        super::unit_marks::draw_type(&mut paint, t, f.over(gap, mb.icon, mb.icon, 0.0), Color::WHITE);
+                    }
+                }
+            }
+        }
+        // Every man's health bar under his figure (the director, 2026-12-20: ours too): ours, the wards (refugees, a
+        // friendly militia) and every raider while seen, each on his feet and out of the buildings.
         for (si, sq) in inf.squads.iter().enumerate() {
-            let selected = inf.selected == Some(si);
             for (mi, m) in sq.soldiers.iter().enumerate() {
-                if !m.alive() || !seen.get(si).and_then(|v| v.get(mi)).copied().unwrap_or(true) {
+                if !m.alive() || !m.afoot() || m.inside() || !seen.get(si).and_then(|v| v.get(mi)).copied().unwrap_or(true) {
                     continue;
                 }
-                // ours: the squad chosen's men, and the hurt ones in the tactical pause; a raider seen, once hurt
-                let hurt = m.hp < m.max_hp - 0.5;
-                let shown = if sq.side == Side::Player { selected || (cmd && hurt) } else { hurt };
-                if !shown {
-                    continue;
-                }
-                let Some(p) = to_screen(cam, gt, Vec3::new(m.pos.x, m.y + 2.6, m.pos.y), s) else { continue };
+                let Some(r) = mk.man(si, mi, m).map(|f| f.bar(gap, mb.man_bar.w, mb.man_bar.h)) else { continue };
                 let col = if sq.side == Side::Raider { hex("#e0503a") } else { hex("#8fd86a") };
-                paint.bar(p.x - 11.0, p.y, 22.0, 4.0, m.hp / m.max_hp, col, None);
+                paint.bar(r.min.x, r.min.y, r.width(), r.height(), m.hp / m.max_hp.max(1e-3), col, None);
             }
         }
-        // Bars over the Horde's vehicles (P15 (e), hud.js): a hurt one's, 36 px; the Chief's long bar, 80 px, once his
-        // band is alert; a warlord's name over his.
+        // The Horde's vehicles' bars under them (P15 (e), hud.js), each seen: the Chief's long one; a warlord's name
+        // over his.
         if let Some(fleet) = &fleet {
             for v in fleet.vehs.iter().filter(|v| v.hit.alive() && seen_vehs.as_deref().is_none_or(|sv| sv.shows(v.d.id))) {
-                let big = fleet.defs.get(v.kind).is_some_and(|d| d.has("big_bar"));
-                let alert = v.band.and_then(|bi| battle.as_ref().and_then(|b| b.bands.get(bi))).is_some_and(|b| b.state != crate::systems::ai::BandState::Calm) || v.foe.is_some();
-                if !(v.hit.hp < v.hit.max_hp - 0.5 || (big && alert) || v.title.is_some()) {
-                    continue;
+                let def = fleet.defs.get(v.kind);
+                let big = def.is_some_and(|d| d.has("big_bar"));
+                let feet = Vec3::new(v.d.pos.x, v.y, v.d.pos.y);
+                let Some(f) = mk.veh(v.d.id, feet, def.map_or(1.5, |d| d.rad)) else { continue };
+                let b = if big { mb.big_bar } else { mb.veh_bar };
+                let r = f.bar(gap, b.w, b.h);
+                paint.bar(r.min.x, r.min.y, r.width(), r.height(), v.hit.hp / v.hit.max_hp.max(1e-3), hex("#e0503a"), None);
+                // its type's icon over it (a warlord's the crown, «capo»: design/icone-unita-16.md 5), his name over
+                // the icon
+                let ty = if v.title.is_some() { Some(super::unit_marks::TypeIcon::Icon("capo")) } else { def.and_then(|d| super::unit_marks::type_icon(&d.id)) };
+                if let Some(ty) = ty {
+                    super::unit_marks::draw_type(&mut paint, ty, f.over(gap, mb.icon, mb.icon, 0.0), Color::WHITE);
                 }
-                let Some(p) = to_screen(cam, gt, Vec3::new(v.d.pos.x, v.y + 3.6, v.d.pos.y), s) else { continue };
-                let w = if big { 80.0 } else { 36.0 };
-                paint.bar(p.x - w / 2.0, p.y, w, if big { 7.0 } else { 4.0 }, v.hit.hp / v.hit.max_hp, hex("#e0503a"), None);
                 if let Some(t) = &v.title {
-                    paint.text(t.to_uppercase(), p.x, p.y - 8.0, 12.0, hex("#ff8a6a"), Align::Center);
+                    let p = f.head(gap);
+                    paint.text(t.to_uppercase(), p.x, p.y - mb.icon - 8.0, 12.0, hex("#ff8a6a"), Align::Center);
                 }
             }
+        }
+    }
+    // Our transports: their type's icon over them, their bar under them, green.
+    if let Some(trs) = trs.as_deref() {
+        for v in trs.list.iter().filter(|v| v.hit.alive()) {
+            let def = trs.defs.get(v.kind);
+            let feet = Vec3::new(v.d.pos.x, v.y, v.d.pos.y);
+            let Some(f) = mk.transport(v.d.id, feet, def.map_or(2.0, |d| d.rad)) else { continue };
+            if let Some(ty) = def.and_then(|d| super::unit_marks::type_icon(&d.id)) {
+                super::unit_marks::draw_type(&mut paint, ty, f.over(gap, mb.icon, mb.icon, 0.0), Color::WHITE);
+            }
+            let r = f.bar(gap, mb.veh_bar.w, mb.veh_bar.h);
+            paint.bar(r.min.x, r.min.y, r.width(), r.height(), v.hit.hp / v.hit.max_hp.max(1e-3), hex("#8fd86a"), None);
+        }
+    }
+    // Our tank's bar under it (the director, 2026-12-20: «e al carro del giocatore»); no icon over it (design/
+    // icone-unita-16.md 6).
+    if let (Some(b), Some(t)) = (battle.as_deref(), tank)
+        && b.tank_hp > 0.0
+    {
+        let feet = Vec3::new(t.pos.x, t.y, t.pos.y);
+        if let Some(f) = mk.tank(feet, cfg.tank.half_length_m) {
+            let r = f.bar(gap, mb.tank_bar.w, mb.tank_bar.h);
+            paint.bar(r.min.x, r.min.y, r.width(), r.height(), b.tank_hp / b.tank_max.max(1e-3), hex("#8fd86a"), None);
         }
     }
     for f in &floats.0 {

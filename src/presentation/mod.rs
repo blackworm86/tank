@@ -50,6 +50,7 @@ pub mod v01;
 pub mod v03;
 pub mod portrait;
 pub mod shaders;
+pub mod unit_marks;
 
 use std::{fmt::Write as _, fs};
 
@@ -213,6 +214,14 @@ impl Plugin for PresentationPlugin {
         app.add_plugins(cards::CardsPlugin);
         app.add_plugins(sound::SoundPlugin);
         app.add_plugins(camera::ShakePlugin);
+        // the marks on each unit stand clear of its model as drawn (unit_marks.rs; the director, 2026-12-20)
+        app.init_resource::<unit_marks::Volumes>().init_resource::<unit_marks::Healing>().add_systems(Update, unit_marks::track_healing).add_systems(
+            PostUpdate,
+            unit_marks::measure_volumes
+                .after(bevy::transform::TransformSystems::Propagate)
+                .after(bevy::camera::visibility::VisibilitySystems::CalculateBounds)
+                .after(bevy::camera::visibility::VisibilitySystems::VisibilityPropagate),
+        );
         app.add_systems(Last, map_view::drive_map_run)
             .add_systems(Update, (map_view::destroy_for_closeup, map_view::blow_span_for_closeup, map_view::scorch_for_closeup, map_view::fire_for_closeup, map_view::garrison_for_closeup, map_view::shoot_loading))
             .add_systems(PostUpdate, (map_view::place_map_camera, map_view::hide_ui_for_t12, tank_view::slope_shot_hide).before(bevy::transform::TransformSystems::Propagate))

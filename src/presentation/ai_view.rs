@@ -25,7 +25,8 @@ use crate::{
 #[derive(Deserialize, Clone, Debug, PartialEq)]
 #[serde(deny_unknown_fields)]
 pub struct AiViewCfg {
-    /// The symbol's height over the leader's feet and its size, metres.
+    /// The symbol's height over the leader's feet and its size, metres: no longer read since the signs stand over
+    /// each figure as drawn (unit_marks.rs, 2026-12-20); kept for the config files running games still read.
     pub symbol_y_m: f32,
     /// See `symbol_y_m`.
     pub symbol_m: f32,
@@ -136,62 +137,48 @@ pub fn toggle_ai_debug(keys: Res<ButtonInput<KeyCode>>, mut debug: ResMut<AiDebu
     }
 }
 
-/// A band's sign, the director's sprite (interface v01, design/interfaccia-v01.md), 32 px, its foot on the point
-/// over the leader's head: «?» yellow suspicious, the same red searching (and a shot heard), «!» engaged, the arrow
-/// retreating turned toward where he flees, the red arrow down when he is pinned; nothing calm.
-fn band_sprite(p: &mut crate::presentation::paint::Paint, camera: &Camera, cam: &GlobalTransform, state: BandState, lead: &crate::systems::infantry::Soldier, top: Vec3, pinned: f32) {
-    let Some(at) = crate::presentation::interface::to_screen(camera, cam, top, p.scale) else { return };
-    let red = Color::srgb(1.0, 0.25, 0.2);
-    let (name, tint, rot) = if state != BandState::Calm && lead.sup >= pinned {
-        ("Enemy_Pinned", Color::WHITE, 0.0)
-    } else {
-        match state {
-            BandState::Calm => return,
-            BandState::Suspicious => ("Enemy_Investigate", Color::WHITE, 0.0),
-            BandState::Searching => ("Enemy_Investigate", red, 0.0),
-            BandState::Engaged => ("Enemy_Alert", Color::WHITE, 0.0),
-            BandState::Retreating => {
-                // the drawn arrow points left; turned to the screen's way from him to the end of his path
-                let rot = lead
-                    .path
-                    .back()
-                    .filter(|to| to.distance(lead.pos) > 0.5)
-                    .and_then(|to| {
-                        let far = crate::presentation::interface::to_screen(camera, cam, Vec3::new(to.x, top.y, to.y), p.scale)?;
-                        let d = far - at;
-                        (d.length() > 1.0).then(|| d.y.atan2(d.x) - std::f32::consts::PI)
-                    })
-                    .unwrap_or(0.0);
-                ("Enemy_Retreat", Color::WHITE, rot)
-            }
-        }
-    };
-    // the yellow «?» tinted red: its yellow to the red (the director: «può essere colorato di rosso»)
-    let tint = if name == "Enemy_Investigate" && tint != Color::WHITE { Color::srgb(1.0, 0.27, 0.27) } else { tint };
-    if rot == 0.0 {
-        p.v01_sprite(name, None, at.x - 16.0, at.y - 32.0, 32.0, 32.0, tint);
-    } else {
-        p.v01_sprite_turned(name, at.x - 16.0, at.y - 32.0, 32.0, 32.0, tint, rot);
+/// A band's sign, the director's 16 x 16 icon (design/icone-unita-16.md): `indaga` («?» yellow) suspicious,
+/// `indaga_cerca` (the same red) searching (and a shot heard), `allerta` («!») engaged, `ritirata` retreating turned
+/// toward where he flees, `inchiodato` when he is pinned; the white flag, `resa`, once the band surrendered and while it
+/// is led away; nothing calm. The icon's name and its turn, radians.
+fn band_icon(p: &crate::presentation::paint::Paint, camera: &Camera, cam: &GlobalTransform, band: &crate::systems::combat::Band, lead: &crate::systems::infantry::Soldier, pinned: f32) -> Option<(&'static str, f32)> {
+    if band.yielded.is_some_and(|y| y.leaving != Some(false)) {
+        return Some(("resa", 0.0));
     }
+    let state = band.state;
+    if state != BandState::Calm && lead.sup >= pinned {
+        return Some(("inchiodato", 0.0));
+    }
+    Some(match state {
+        BandState::Calm => return None,
+        BandState::Suspicious => ("indaga", 0.0),
+        BandState::Searching => ("indaga_cerca", 0.0),
+        BandState::Engaged => ("allerta", 0.0),
+        BandState::Retreating => {
+            // the drawn arrow points left; turned to the screen's way from him to the end of his path
+            let rot = lead
+                .path
+                .back()
+                .filter(|to| to.distance(lead.pos) > 0.5)
+                .and_then(|to| {
+                    let y = lead.y + 1.0;
+                    let far = crate::presentation::interface::to_screen(camera, cam, Vec3::new(to.x, y, to.y), p.scale)?;
+                    let here = crate::presentation::interface::to_screen(camera, cam, Vec3::new(lead.pos.x, y, lead.pos.y), p.scale)?;
+                    let d = far - here;
+                    (d.length() > 1.0).then(|| d.y.atan2(d.x) - std::f32::consts::PI)
+                })
+                .unwrap_or(0.0);
+            ("ritirata", rot)
+        }
+    })
 }
 
-/// The sign of a band that has surrendered (design/ia-generale.md §2.5): a white flag on its pole in the 32 px box of
-/// the band signs, its foot on the point over the leader's head; under it, while one of ours stands by, how much of
-/// the taking time has passed (`taking`, 0-1).
-fn white_flag(p: &mut crate::presentation::paint::Paint, camera: &Camera, cam: &GlobalTransform, top: Vec3, taking: Option<f32>) {
-    let Some(at) = crate::presentation::interface::to_screen(camera, cam, top, p.scale) else { return };
-    let (x, y) = (at.x.round(), at.y.round());
-    let dark = Color::srgb(0.1, 0.1, 0.12);
-    // the pole, then the cloth with its dark edge and a fold
-    p.fill_rect(x - 8.0, y - 28.0, 4.0, 28.0, dark);
-    p.fill_rect(x - 7.0, y - 27.0, 2.0, 26.0, Color::srgb(0.75, 0.72, 0.65));
-    p.fill_rect(x - 4.0, y - 28.0, 18.0, 14.0, dark);
-    p.fill_rect(x - 4.0, y - 27.0, 17.0, 12.0, Color::WHITE);
-    p.fill_rect(x + 3.0, y - 27.0, 2.0, 12.0, Color::srgb(0.82, 0.84, 0.88));
-    if let Some(k) = taking.filter(|k| *k > 0.0) {
-        p.fill_rect(x - 9.0, y + 2.0, 24.0, 4.0, dark);
-        p.fill_rect(x - 8.0, y + 3.0, (22.0 * k.clamp(0.0, 1.0)).round(), 2.0, Color::WHITE);
-    }
+/// While one of ours stands by a band that surrendered, how much of the taking time has passed (`k`, 0-1): a white bar
+/// on a dark ground in `r`, under its leader's health bar (the director, 2026-12-20: «una barra a parte, bianca, sotto
+/// la barra della salute»).
+fn taking_bar(p: &mut crate::presentation::paint::Paint, r: Rect, k: f32) {
+    p.fill_rect(r.min.x - 1.0, r.min.y - 1.0, r.width() + 2.0, r.height() + 2.0, Color::srgb(0.1, 0.1, 0.12));
+    p.fill_rect(r.min.x, r.min.y, (r.width() * k.clamp(0.0, 1.0)).round(), r.height(), Color::WHITE);
 }
 
 /// Each band's symbol over its leader (its first living man) and the fan of its blind fire, while one of its men is
@@ -208,9 +195,12 @@ pub fn draw_ai(
     cams: Query<(&Camera, &GlobalTransform), With<Camera3d>>,
     mut gizmos: Gizmos,
     (mut paint, real): (ResMut<crate::presentation::paint::Paint>, Res<Time<Real>>),
+    (fig_size, lay, vols): (Option<Res<crate::presentation::aids::BigFigures>>, Res<crate::presentation::ui_layout::UiLayout>, Option<Res<crate::presentation::unit_marks::Volumes>>),
+    (vt, screen, mission): (Res<Time<Virtual>>, Option<Res<crate::presentation::interface::Screen>>, Option<Res<crate::systems::mission::Mission>>),
 ) {
     let (Some(b), Some(inf)) = (battle, inf) else { return };
     let Ok((camera, cam)) = cams.single() else { return };
+    let mk = crate::presentation::unit_marks::Marker::new(camera, cam, paint.scale, &cfg, vols.as_deref(), fig_size.as_deref(), lay.l.marks.gap);
     let (right, up) = (cam.right().as_vec3(), cam.up().as_vec3());
     // With F3 (the JS drew them only in its debug view): over every man under fire, ours and theirs (§9), his meter,
     // yellow suppressed, red pinned.
@@ -225,7 +215,7 @@ pub fn draw_ai(
         gizmos.line(a, a + right * cfg.ai_view.bar_m * (m.sup / 100.0), col);
         gizmos.line(a + up * 0.03, a + up * 0.03 + right * cfg.ai_view.bar_m * (m.sup / 100.0), col);
     }
-    let (v, ai) = (&cfg.ai_view, &cfg.ai);
+    let ai = &cfg.ai;
     let flat = Quat::from_rotation_x(std::f32::consts::FRAC_PI_2);
     let ground = |p: Vec2| crate::systems::infantry::ground_y(&map, p) + 0.12;
     let ring = |g: &mut Gizmos, c: Vec2, y: f32, r: f32, col: Color| {
@@ -233,29 +223,71 @@ pub fn draw_ai(
     };
     let all = crate::presentation::interface::SeenMen::default();
     let seen = seen.as_deref().unwrap_or(&all);
-    // the radio men seen (P7): the director's sign beside the head, a dot while he only carries the radio, its waves
-    // going round (a frame each 100 ms, as drawn) while he sends
-    for mk in crate::presentation::notice_view::radio_marks(&b, &inf, seen, ai.perception.report_s) {
-        if let crate::presentation::notice_view::RadioMark::Antenna { at, progress } = mk
-            && let Some(pt) = crate::presentation::interface::to_screen(camera, cam, at + Vec3::Y * 0.4, paint.scale)
-        {
-            let frame = if progress.is_some() { (real.elapsed_secs() * 10.0) as u32 % 4 } else { 0 };
-            let src = Rect::new(frame as f32 * 32.0, 0.0, (frame + 1) as f32 * 32.0, 32.0);
-            paint.v01_sprite("Enemy_Radio", Some(src), pt.x + 4.0, pt.y - 32.0, 32.0, 32.0, Color::WHITE);
-        }
+    // each band's leader and whether his sign shows (seen, and not calm or surrendered)
+    let lead_of = |k: usize, band: &crate::systems::combat::Band| -> Option<(usize, usize, bool)> {
+        let squad = inf.squads.get(band.squad)?;
+        let i = squad.soldiers.get(band.leader).filter(|m| m.alive()).map(|_| band.leader).or_else(|| squad.soldiers.iter().position(|m| m.alive()))?;
+        let shows = crate::presentation::notice_view::band_draw(crate::presentation::notice_view::band_seen(&b, &inf, seen, k), false, debug.0).symbol;
+        let sign = band.state != BandState::Calm || band.yielded.is_some_and(|y| y.leaving != Some(false));
+        Some((band.squad, i, shows && sign))
+    };
+    let signed: Vec<(usize, usize)> = b.bands.iter().enumerate().filter_map(|(k, band)| lead_of(k, band)).filter(|l| l.2).map(|l| (l.0, l.1)).collect();
+    // a raider's row over his figure (the director, 2026-12-20: the states in a row, right of the type): his type's icon
+    // first in the tactical pause (hud.rs `draw_world_marks` draws it), his band's sign when he leads it, his radio
+    let mc = &lay.l.marks;
+    let cmd = screen.as_deref().is_some_and(|sc| crate::presentation::hud::command_mode(&vt, *sc, mission.as_deref()));
+    let typed = |m: &crate::systems::infantry::Soldier| cmd && cfg.role.get(m.role).and_then(|r| crate::presentation::unit_marks::type_icon(&r.id)).is_some();
+    let slot = |f: crate::presentation::unit_marks::Figure, row: &[crate::presentation::unit_marks::Status], of: crate::presentation::unit_marks::Status| -> Option<Rect> {
+        let k = row.iter().position(|s| *s == of)?;
+        f.row(mk.gap, mc.icon_gap, &vec![mc.icon; row.len()]).get(k).copied()
+    };
+    // the radio men seen (P7): `radio_0` while he only carries the radio, its waves going round (radio_0-3, a frame
+    // each 100 ms) while he sends
+    let mut radio_men: Vec<(usize, usize)> = Vec::new();
+    for rm in crate::presentation::notice_view::radio_marks(&b, &inf, seen, ai.perception.report_s) {
+        let crate::presentation::notice_view::RadioMark::Antenna { at, progress } = rm else { continue };
+        let feet = crate::presentation::notice_view::radio_feet(at);
+        let man = inf.squads.iter().enumerate().filter(|(_, q)| q.side == Side::Raider).find_map(|(si, q)| q.soldiers.iter().position(|m| m.alive() && m.pos.distance(feet.xz()) < 0.01).map(|mi| (si, mi)));
+        let (fig, row) = match man {
+            Some((si, mi)) => {
+                radio_men.push((si, mi));
+                let m = &inf.squads[si].soldiers[mi];
+                let band = signed.contains(&(si, mi)).then_some(crate::presentation::unit_marks::Status::Band);
+                (mk.man(si, mi, m), crate::presentation::unit_marks::raider_row(typed(m), band, true, mc.row_max))
+            }
+            None => (mk.volume(crate::presentation::unit_marks::Volume::upright(feet, mk.man_h(), mk.ic.body_r_m * mk.k), feet), vec![crate::presentation::unit_marks::Status::Radio]),
+        };
+        let Some(r) = fig.and_then(|f| slot(f, &row, crate::presentation::unit_marks::Status::Radio)) else { continue };
+        let frame = if progress.is_some() { (real.elapsed_secs() * 10.0) as u32 % 4 } else { 0 };
+        crate::presentation::unit_marks::draw_icon(&mut paint, ["radio_0", "radio_1", "radio_2", "radio_3"][frame as usize], r);
     }
     for (k, band) in b.bands.iter().enumerate() {
         let Some(squad) = inf.squads.get(band.squad) else { continue };
-        let Some(lead) = squad.soldiers.get(band.leader).filter(|m| m.alive()).or_else(|| squad.soldiers.iter().find(|m| m.alive())) else { continue };
+        let Some((lead_i, lead)) = squad.soldiers.get(band.leader).filter(|m| m.alive()).map(|m| (band.leader, m)).or_else(|| squad.soldiers.iter().enumerate().find(|(_, m)| m.alive())) else { continue };
         let shows = crate::presentation::notice_view::band_draw(crate::presentation::notice_view::band_seen(&b, &inf, seen, k), false, debug.0);
-        let top = Vec3::new(lead.pos.x, lead.y + v.symbol_y_m, lead.pos.y);
-        if shows.symbol {
-            match band.yielded {
-                // hands up, or led away: the white flag; ignored and running off, the arrow of who flees again
-                Some(y) if y.leaving != Some(false) => {
-                    white_flag(&mut paint, camera, cam, top, y.leaving.is_none().then(|| y.held_s / ai.command.surrender_take_s.max(0.01)));
+        // the band's sign in the leader's row, over his figure as drawn, right of his type's icon (the director,
+        // 2026-12-20: every sign over the head, in a row); while one of ours takes a band that surrendered, the
+        // taking's white bar under the leader's health bar
+        if shows.symbol
+            && let Some(f) = mk.man(band.squad, lead_i, lead)
+            && let Some((name, rot)) = band_icon(&paint, camera, cam, band, lead, ai.sup.pinned)
+        {
+            use crate::presentation::unit_marks::Status;
+            let of = if name == "resa" { Status::Yielded } else { Status::Band };
+            let row = crate::presentation::unit_marks::raider_row(typed(lead), Some(of), radio_men.contains(&(band.squad, lead_i)), mc.row_max);
+            if let Some(r) = slot(f, &row, of) {
+                if rot == 0.0 {
+                    crate::presentation::unit_marks::draw_icon(&mut paint, name, r);
+                } else {
+                    paint.v01_sprite_turned(&format!("icone16/{name}"), r.min.x, r.min.y, r.width(), r.height(), Color::WHITE, rot);
                 }
-                _ => band_sprite(&mut paint, camera, cam, band.state, lead, top, ai.sup.pinned),
+            }
+            if let Some(y) = band.yielded
+                && y.leaving.is_none()
+                && y.held_s > 0.0
+            {
+                let health = f.bar(mc.gap, mc.man_bar.w, mc.man_bar.h);
+                taking_bar(&mut paint, mc.take_under(health), y.held_s / ai.command.surrender_take_s.max(0.01));
             }
         }
         // A4 (§9): the manoeuvre's way to its flank point, a red dashed arrow, once our men have seen it move (always
