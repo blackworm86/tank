@@ -167,8 +167,14 @@ fn draw_weapon_col(p: &mut Paint, c: &mut PanelCtx, hot: &mut Option<String>, l:
         p.text("Questa arma non usa colpi contati.", lx, y + 30.0, 13.0, hc::DIM, Align::Left);
         return;
     }
-    p.text(format!("{tot} / {am}"), lx + lw, y + 8.0, 14.0, hex("#ffe08a"), Align::Right);
-    p.bar(lx, y + 18.0, lw, 6.0, tot as f32 / am as f32, hex("#ffe08a"), None);
+    // the director's trial (no round limit): the kinds it loads, nothing to count or buy
+    let counted = c.cat.counted;
+    if counted {
+        p.text(format!("{tot} / {am}"), lx + lw, y + 8.0, 14.0, hex("#ffe08a"), Align::Right);
+        p.bar(lx, y + 18.0, lw, 6.0, tot as f32 / am as f32, hex("#ffe08a"), None);
+    } else {
+        p.text("senza limite, a ricarica", lx + lw, y + 8.0, 13.0, hc::DIM, Align::Right);
+    }
     y += 30.0;
     let room = am.saturating_sub(tot);
     let n = c.shells.len().max(1);
@@ -183,8 +189,10 @@ fn draw_weapon_col(p: &mut Paint, c: &mut PanelCtx, hot: &mut Option<String>, l:
         p.rrect(lx, yy, lw, rh - 4.0, 4.0, Some(if loaded { rgba(255, 224, 138, 0.12) } else if h2 { rgba(120, 70, 40, 0.4) } else { rgba(0, 0, 0, 0.3) }), Some(if loaded { hex("#ffe08a") } else { hex("#5a4030") }));
         // the same two letters as the round's box in the game (round_tag: AP, HE, FR, IN), then its name
         p.text(format!("{}  {}", super::hud::round_tag(c.shells, k), sh.name), lx + 10.0, yy + 12.0, 14.0, hc::TEXT, Align::Left);
-        p.text(c.ammo.get(k).copied().unwrap_or(0).to_string(), lx + lw - 10.0, yy + 12.0, 15.0, hex("#ffe08a"), Align::Right);
-        if c.live {
+        if counted {
+            p.text(c.ammo.get(k).copied().unwrap_or(0).to_string(), lx + lw - 10.0, yy + 12.0, 15.0, hex("#ffe08a"), Align::Right);
+        }
+        if c.live && counted {
             let off = (room == 0 || *c.scrap < cost) && !c.ui.sandbox;
             let n5 = room.min(5);
             for (bx, bw, label, n) in [(lx + 8.0, 96.0, format!("+5 ({})", n5 as i32 * cost), 5), (lx + 110.0, lw - 118.0, format!("Riempi ({})", room as i32 * cost), 0)] {
@@ -491,12 +499,13 @@ fn draw_detail(p: &mut Paint, c: &PanelCtx, it: Option<&str>, x: f32, y: f32, w:
                 desc = w0.desc.clone();
                 if w0.ported() {
                     let min = if w0.min_m > 0.0 { format!("{:.0}-", w0.min_m) } else { String::new() };
+                    // the director's trial (no round limit): its own cadence, no rounds to carry
+                    let (reload, colpi) = if c.cat.counted { (w0.reload_s, format!(" · {} colpi", w0.ammo)) } else { (w0.reload_s * w0.free_reload_k, String::new()) };
                     lines.push(format!(
-                        "Danno {:.0} · ricarica {:.1} s · gittata {min}{:.0} m · {} colpi{}",
+                        "Danno {:.0} · ricarica {:.1} s · gittata {min}{:.0} m{colpi}{}",
                         w0.damage,
-                        w0.reload_s,
+                        reload,
                         w0.range_m,
-                        w0.ammo,
                         if w0.weight_k > 0.0 { " · pesa (meno velocità)" } else { "" }
                     ));
                     lines.push(format!("In movimento: dispersione x{}", w0.move_k));
@@ -522,7 +531,7 @@ fn draw_detail(p: &mut Paint, c: &PanelCtx, it: Option<&str>, x: f32, y: f32, w:
                     ""
                 };
                 lines.push(format!("{}{extra}", colpo_line(c, sh)));
-                foot = format!("Un colpo: {} rottami. In marcia Tab cambia il tipo caricato.", c.cat.round_cost(&sh.id));
+                foot = if c.cat.counted { format!("Un colpo: {} rottami. In marcia Tab cambia il tipo caricato.", c.cat.round_cost(&sh.id)) } else { "In marcia Tab cambia il tipo caricato.".into() };
             }
         }
         Some(s) if s.starts_with("sys:") => {

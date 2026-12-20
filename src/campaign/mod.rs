@@ -583,7 +583,10 @@ fn restore_tank(
     if link.applied.as_ref().is_none_or(|a| a.1 != *lo) {
         return;
     }
-    if let Some(mut g) = guns.iter_mut().next() {
+    // the director's trial (no round limit): the racks stay full, whatever the save carried
+    if cfg.gun.counted()
+        && let Some(mut g) = guns.iter_mut().next()
+    {
         for (k, a) in g.ammo.iter_mut().enumerate() {
             *a = c.ammo.get(k).copied().unwrap_or(0);
         }

@@ -407,7 +407,9 @@ pub fn watch_events(
             }
             if g.loaded != l0 && tot > 0 {
                 let name = cfg.shell.get(g.loaded).map_or(String::new(), |s| s.name.to_lowercase());
-                log.say("Equipaggio", &format!("Carico {name} ({}).", g.ammo.get(g.loaded).copied().unwrap_or(0)), hex("#ffe08a"), now);
+                // the director's trial (no round limit): the kind only, no count
+                let line = if cfg.gun.counted() { format!("Carico {name} ({}).", g.ammo.get(g.loaded).copied().unwrap_or(0)) } else { format!("Carico {name}.") };
+                log.say("Equipaggio", &line, hex("#ffe08a"), now);
             }
         }
         watch.ammo = Some((tot, g.loaded));
@@ -1070,9 +1072,14 @@ pub fn draw_panels(
                 p.ink_text(tag, off.tag[0], off.tag[1], col, Align::Left);
                 off
             };
-            p.ink_text(n.to_string(), slot.num[0] + slot.num[2] - 1.0, slot.num[1], num_col, Align::Right);
+            // the director's trial (no round limit): the box says the kind, no count
             let [cx, cy, cw, ch] = slot.frame;
-            p.command(cx, cy, cw, ch, format!("{}: {} colpi. Clic per caricarlo, Tab per il successivo", sh.name, n));
+            if cfg.gun.counted() {
+                p.ink_text(n.to_string(), slot.num[0] + slot.num[2] - 1.0, slot.num[1], num_col, Align::Right);
+                p.command(cx, cy, cw, ch, format!("{}: {} colpi. Clic per caricarlo, Tab per il successivo", sh.name, n));
+            } else {
+                p.command(cx, cy, cw, ch, format!("{}. Clic per caricarlo, Tab per il successivo", sh.name));
+            }
             if p.hover(cx, cy, cw, ch) && p.click {
                 p.click = false;
                 controls.pick = Some(i);

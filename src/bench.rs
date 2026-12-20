@@ -1009,6 +1009,9 @@ impl<'a> Bench<'a> {
         let mut xp = vec![0.0f32; f.ours.len()];
         let (mut gun_used, mut gun_t) = (0usize, 0.0f32);
         let mut gun_rng = mix(seed ^ 0x6a7);
+        // the director's trial (no round limit): the factory gun's reload times its `free_reload_k`, as in the game
+        let gun_reload = cfg.gun.reload_s
+            * if cfg.gun.counted() { 1.0 } else { self.content.entry("weapon", crate::systems::hull::CONFIG_WEAPON).and_then(|e| e.num("free_reload_k")).map_or(1.0, |k| k as f32) };
         // the hull's own ability (the tank stands still: long enough for the Torretta Fortificata) and its Unità medica
         let mut med = self.hull.as_ref().and_then(|h| h.1.clone()).map(|(rules, cd)| {
             let mut a = crate::systems::active::Actives::default();
@@ -1051,10 +1054,12 @@ impl<'a> Bench<'a> {
             b.step(&r, &mut inf, &tank, coax, dt);
             // the gun on the band: the next round of the rack at the thickest knot of raiders in sight
             gun_t -= dt;
-            if f.tank && b.tank_hp > 0.0 && gun_t <= 0.0 && gun_used < f.gun.len() {
-                gun_t = self.fire_gun(&mut b, &mut inf, &tank, band_s, &f.gun[gun_used], &mut gun_rng).map_or(0.5, |()| {
+            // the director's trial (no round limit): the rack's kinds again and again, only the reload between them
+            let free = !cfg.gun.counted();
+            if f.tank && b.tank_hp > 0.0 && gun_t <= 0.0 && !f.gun.is_empty() && (free || gun_used < f.gun.len()) {
+                gun_t = self.fire_gun(&mut b, &mut inf, &tank, band_s, &f.gun[gun_used % f.gun.len()], &mut gun_rng).map_or(0.5, |()| {
                     gun_used += 1;
-                    cfg.gun.reload_s
+                    gun_reload
                 });
             }
             trades::step(&mut tr, &ctx, &mut b, &mut inf, f.tank.then_some(&tank), &mut volley, None, dt);

@@ -872,10 +872,13 @@ pub struct Lay {
 }
 
 /// One Colpo out of the racks for a heavy weapon that fires them (the howitzer, the mortar, the mine layer: the
-/// sheet's «Colpi»): the kind loaded, else any with some left, which is loaded then; `None` with every rack dry.
-pub fn spend_colpo(ammo: &mut [u32], loaded: &mut usize) -> Option<usize> {
+/// sheet's «Colpi»): the kind loaded, else any with some left, which is loaded then; `None` with every rack dry. Not
+/// `counted` (the director's trial, `rules.tank_weapons.ammo_limited` 0): the same kind, the racks left as they are.
+pub fn spend_colpo(ammo: &mut [u32], loaded: &mut usize, counted: bool) -> Option<usize> {
     let i = if ammo.get(*loaded).is_some_and(|&n| n > 0) { *loaded } else { (0..ammo.len()).find(|&i| ammo[i] > 0)? };
-    ammo[i] -= 1;
+    if counted {
+        ammo[i] -= 1;
+    }
     *loaded = i;
     Some(i)
 }
@@ -1038,6 +1041,8 @@ pub struct Heavy {
     pub gas: Vec<GasCloud>,
     /// The Colpi left in the racks, for the gas cannon's line.
     pub colpi: u32,
+    /// The director's trial (`rules.tank_weapons.ammo_limited` 0): no round counted, the HUD lines show none.
+    pub free: bool,
     /// The automatic run's aim (`RUSTLINE_AUTO_HEAVY`): the mouse is put here and the trigger held.
     pub auto_aim: Option<Vec3>,
     /// See `auto_aim`.
@@ -1312,9 +1317,16 @@ pub fn hud_line(h: &Heavy, cfg: &HeavyCfg, reload: f32) -> Option<(String, &'sta
             Some((text.into(), if h.flame_dry || f <= 0.05 { "#ff7a5a" } else { "#ffb070" }, Some(f), "#ff8a3a"))
         }
         "arc" => Some((if reload > 0.0 { "Batterie in ricarica".into() } else { "Arco pronto".into() }, if reload > 0.0 { "#8fd8ff" } else { "#eef8ff" }, None, "#8fd8ff")),
-        "gas" => Some((format!("{} · Colpi {} · Tab: {}", if h.gas_on { "Gas" } else { "Fumo" }, h.colpi, if h.gas_on { "fumo" } else { "gas" }), if h.gas_on { "#c8d46a" } else { "#d8d2c8" }, None, "#c8d46a")),
+        "gas" => Some((
+            if h.free { format!("{} · Tab: {}", if h.gas_on { "Gas" } else { "Fumo" }, if h.gas_on { "fumo" } else { "gas" }) } else { format!("{} · Colpi {} · Tab: {}", if h.gas_on { "Gas" } else { "Fumo" }, h.colpi, if h.gas_on { "fumo" } else { "gas" }) },
+            if h.gas_on { "#c8d46a" } else { "#d8d2c8" },
+            None,
+            "#c8d46a",
+        )),
         "wire" | "seeker" if h.missiles == Some(0) => Some(("Missili finiti".into(), "#e0a070", None, "#e0a070")),
         "seeker" if h.seek.is_some() => Some(("Aggancio".into(), "#ffe08a", Some((h.seek_t / h.seek_need.max(0.1)).min(1.0)), "#ffe08a")),
+        // the director's trial (no round limit): the missiles are not counted, only their reload
+        "wire" | "seeker" if h.free => Some((if reload > 0.0 { "Missile in ricarica" } else { "Missile pronto" }.into(), if reload > 0.0 { "#e0a070" } else { "#b6d77a" }, None, "#b6d77a")),
         "wire" | "seeker" => Some((format!("Missili {}", h.missiles.unwrap_or(0)), if reload > 0.0 { "#e0a070" } else { "#b6d77a" }, None, "#b6d77a")),
         "laser" => Some((
             if h.lock { "LASER BLOCCATO" } else { "Calore" }.into(),
@@ -1405,6 +1417,7 @@ pub fn fire_heavy(
     }
     h.beams.retain(|b| b.t < b.life);
     h.t += dt;
+    h.free = !cfg.gun.counted();
     // a new stage: the missiles of every missile weapon back in full (step G)
     if mission.as_ref().is_some_and(|m| m.is_added()) {
         h.missile_racks.clear();
@@ -1560,7 +1573,7 @@ pub fn fire_heavy(
         let Some(aim) = sight.aim else { return };
         // a Colpo from the racks (the sheet: 12)
         let g = &mut *gun;
-        let Some(k) = spend_colpo(&mut g.ammo, &mut g.loaded) else {
+        let Some(k) = spend_colpo(&mut g.ammo, &mut g.loaded, cfg.gun.counted()) else {
             gun.reload = cfg.gun.dry_reload_s;
             if let Some(b) = battle.as_deref_mut() {
                 b.say("Equipaggio", "Colpi finiti.");
@@ -1603,7 +1616,10 @@ pub fn fire_heavy(
                 n
             }
         };
-        h.missiles = Some(left);
+        // the director's trial: with no round limit the missiles are never spent, each waits for its reload
+        let free = h.free;
+        let left = if free { left.max(1) } else { left };
+        h.missiles = if free { None } else { Some(left) };
         let seeker = kind == "seeker";
         let ready = gun.reload <= 0.0 && left > 0;
         let home = if seeker {
@@ -1638,16 +1654,20 @@ pub fn fire_heavy(
         let off = cfg.gun.muzzle_ahead_m + barrel;
         let m = Vec3::new(tank.pos.x + tank.turret_yaw.sin() * off, tank.vy + cfg.gun.muzzle_y_m, tank.pos.y + tank.turret_yaw.cos() * off);
         // from its tube (the model's FX.launch.N), the tubes in turn
-        let m = h.fx_points.nth(&lo.weapon, "FX.launch", left as usize, m);
+        let m = h.fx_points.nth(&lo.weapon, "FX.launch", if free { gun.shots as usize } else { left as usize }, m);
         let speed = cfg.gun.shell_speed;
         let d = (aim.p - m).xz().normalize_or(Vec2::new(tank.turret_yaw.sin(), tank.turret_yaw.cos()));
         let vel = Vec3::new(d.x, 0.15, d.y).normalize() * speed;
         let turn = if seeker { w.map_or(2.0, |w| w.at_or("turn", lvl, 2.0)) } else { hc.wire_turn };
         let life = cfg.gun.range_m / speed.max(1.0) * 1.8 + 1.0;
         commands.spawn(HeavyRound { cloud: None, wire: !seeker, lay: None, pos: m, vel, g: 0.0, dmg: cfg.gun.damage, blast: cfg.gun.blast_m, bld_k: 1.0, from: m, to: aim.p, life, ground_k: 1.0, column: false, home, turn, shot: Some((DType::Heat, cfg.gun.pen_mm)) });
-        h.missiles = Some(left - 1);
-        if let Some(r) = h.missile_racks.iter_mut().find(|(id, _)| *id == lo.weapon) {
-            r.1 = left - 1;
+        if free {
+            gun.shots += 1;
+        } else {
+            h.missiles = Some(left - 1);
+            if let Some(r) = h.missile_racks.iter_mut().find(|(id, _)| *id == lo.weapon) {
+                r.1 = left - 1;
+            }
         }
         h.wire_on = !seeker;
         if !seeker {
@@ -1692,7 +1712,7 @@ pub fn fire_heavy(
         }
         let Some(aim) = sight.aim else { return };
         let g = &mut *gun;
-        let Some(k) = spend_colpo(&mut g.ammo, &mut g.loaded) else {
+        let Some(k) = spend_colpo(&mut g.ammo, &mut g.loaded, cfg.gun.counted()) else {
             gun.reload = cfg.gun.dry_reload_s;
             if let Some(b) = battle.as_deref_mut() {
                 b.say("Equipaggio", "Colpi finiti.");
@@ -2756,11 +2776,22 @@ mod tests {
         // Arrange: racks of AP 1, FRAG 2, the AP loaded
         let (mut ammo, mut loaded) = (vec![1, 0, 2], 0);
         // Act / Assert
-        assert_eq!(spend_colpo(&mut ammo, &mut loaded), Some(0));
-        assert_eq!(spend_colpo(&mut ammo, &mut loaded), Some(2), "the AP spent: the FRAG");
+        assert_eq!(spend_colpo(&mut ammo, &mut loaded, true), Some(0));
+        assert_eq!(spend_colpo(&mut ammo, &mut loaded, true), Some(2), "the AP spent: the FRAG");
         assert_eq!(loaded, 2);
-        assert_eq!(spend_colpo(&mut ammo, &mut loaded), Some(2));
-        assert_eq!(spend_colpo(&mut ammo, &mut loaded), None, "every rack dry");
+        assert_eq!(spend_colpo(&mut ammo, &mut loaded, true), Some(2));
+        assert_eq!(spend_colpo(&mut ammo, &mut loaded, true), None, "every rack dry");
+    }
+
+    #[test]
+    fn with_no_round_limit_a_heavy_weapon_fires_its_colpo_and_keeps_the_racks() {
+        // Arrange: the director's trial (rules.tank_weapons.ammo_limited 0), racks of AP 1, FRAG 2, the AP loaded
+        let (mut ammo, mut loaded) = (vec![1, 0, 2], 0);
+        // Act: more Colpi than the racks hold
+        let kinds: Vec<_> = (0..10).map(|_| spend_colpo(&mut ammo, &mut loaded, false)).collect();
+        // Assert: always the AP, the racks as they were
+        assert!(kinds.iter().all(|k| *k == Some(0)), "{kinds:?}");
+        assert_eq!(ammo, vec![1, 0, 2]);
     }
 
     #[test]
@@ -2811,6 +2842,20 @@ mod tests {
             let why = how_blocked(Some(&aim), 22.0, 67.0, true, |_| lvl >= 3 || false);
             assert_eq!(why, if lvl >= 3 { None } else { Some(Why::Blind) }, "level {lvl}");
         }
+    }
+
+    #[test]
+    fn with_no_round_limit_the_hud_counts_no_missiles_and_no_colpi() {
+        // Arrange: the director's trial (rules.tank_weapons.ammo_limited 0) and the counted racks as before
+        let c = hc();
+        let free = Heavy { kind: Some("wire"), free: true, ..Default::default() };
+        let counted = Heavy { kind: Some("wire"), missiles: Some(4), ..Default::default() };
+        let gas = Heavy { kind: Some("gas"), free: true, colpi: 12, ..Default::default() };
+        // Act / Assert
+        assert_eq!(hud_line(&free, &c, 0.0).unwrap().0, "Missile pronto");
+        assert_eq!(hud_line(&free, &c, 2.0).unwrap().0, "Missile in ricarica");
+        assert_eq!(hud_line(&counted, &c, 0.0).unwrap().0, "Missili 4");
+        assert!(!hud_line(&gas, &c, 0.0).unwrap().0.contains("Colpi"));
     }
 
     #[test]

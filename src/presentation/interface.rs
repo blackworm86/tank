@@ -491,6 +491,9 @@ pub fn apply_loadout(
     for mut g in &mut guns {
         if st.live.ammo == 0 {
             // no Colpi of its own: the racks wait, untouched, for the next weapon that fires them
+        } else if !cat.counted {
+            // the director's trial (no round limit): every kind the weapon loads, always there
+            g.ammo = crate::content::shells::rack(&cfg.shell, st.live.ammo);
         } else if lo.weapon != old_weapon {
             let from = if old_ammo > 0 { old_ammo } else { link.rack_max.unwrap_or(link.base.ammo) };
             loadout::scale_ammo(&mut g.ammo, from, st.live.ammo);

@@ -430,7 +430,34 @@ Il carro monta un'arma principale, scelta in officina.
 
 - Il **cannone 25 mm** è la dotazione dell'APC: non si compra, si cambia gratis una volta acquistata.
 - Le armi si comprano in officina una volta sola; poi si cambiano senza costo [IN GIOCO].
-- Le armi senza colpi contati (lanciafiamme, railgun, laser, arco elettrico, lanciarazzi multiplo) non usano colpi. I due missili hanno i loro, rifatti a ogni tappa. Obice, mortaio, lancia-mine e cannone a gas consumano i Colpi della rastrelliera.
+- Le armi senza colpi contati (lanciafiamme, railgun, laser, arco elettrico, lanciarazzi multiplo) non usano colpi. I due missili hanno i loro, rifatti a ogni tappa. Obice, mortaio, lancia-mine e cannone a gas consumano i Colpi della rastrelliera. *Questo vale solo con il limite di colpi acceso: vedi la prova qui sotto.*
+
+#### Prova: armi senza limite di colpi [IN GIOCO] [DA TARARE]
+
+Il direttore, 20 dicembre: «Vorrei provare a togliere il limite di proiettili alle armi. Lo gestiremo con diversi cooldown». Di base **nessuna arma del carro conta i colpi**: cannoni, armi pesanti e missili sparano quanto vogliono, e li frena solo la loro cadenza. La coassiale resta com'era, frenata dal calore (4.8). Le armi dei soldati non hanno mai avuto munizioni: sparano a tempo di ricarica.
+
+- **L'interruttore.** `rules.tank_weapons.ammo_limited` in `data/base/rules/tank_weapons.toml`: **0** (di base) è la prova; **1** riaccende il limite com'era prima, con rastrelliere, acquisto e recupero.
+- **La cadenza al posto dei colpi.** Ogni arma tiene la sua ricarica, le sue raffiche, il tamburo del caricatore e il calore della Gatling, e cresce con l'«Arma principale» come prima. Le armi pesanti diventano più lente: la ricarica si moltiplica per `free_reload_k` dell'arma (`data/base/weapons.toml`). Per cambiare il valore a ogni livello basta la lista `free_reload_k_lv`, quattro valori dal livello 0 al 3.
+
+| Arma | Ricarica con il limite (s) | × senza limite | Ricarica senza limite (s), livello 0 |
+|---|---|---|---|
+| 25 mm, lanciagranate, 75 mm, tamburo, Gatling | 1,0 · 2,5 · 3,0 · 15 · a giri | ×1 | uguale |
+| Lanciarazzi | 2,6 | ×1,25 | 3,25 |
+| Cannone 105 mm | 5,0 | ×1,15 | 5,75 |
+| Cannone 120 mm | 6,0 | ×1,15 | 6,9 |
+| Doppia canna | 7,0 | ×1,15 | 8,05 |
+| Alta velocità | 4,0 | ×1,1 | 4,4 |
+| Mortaio | 4 | ×1,25 | 5 |
+| Cannone a gas | 5 | ×1,25 | 6,25 |
+| Obice | 10 | ×1,5 | 15 |
+| Lancia-mine | 12 | ×1,5 | 18 |
+| Missile filoguidato | 12 | ×1,5 | 18 |
+| Missile a ricerca | 10 | ×1,5 | 15 |
+
+- Il moltiplicatore vale anche sulla ricarica breve dopo un colpo a segno (il 75 mm: 1,5 s).
+- **Cosa cambia intorno.** Le caselle dei colpi restano: Tab e il clic scelgono il tipo, ma il numero non si vede più. L'officina scrive «senza limite, a ricarica» e non vende colpi. La «Rastrelliera extra» sparisce da officina, bottino e insediamenti. I depositi nascosti, le casse dei campi e i relitti non danno più colpi. Gli insediamenti non offrono colpi da comprare. I missili non si contano più: la riga dice «Missile pronto» o «Missile in ricarica». I prezzi dei colpi restano nei dati, intatti.
+- **Niente è cancellato.** Con l'interruttore a 1 torna tutto come prima: rastrelliere, conti, acquisti, recuperi, rack extra e testi delle armi. Le descrizioni senza colpi stanno in `weapon.<id>.desc_free` (`data/base/locale/it.toml`).
+- **Il banco.** Il confronto prima e dopo è in `production/qa/evidence/senza-limite/banco.md`.
 - Tutte le venti armi del foglio del direttore (`design/armi-principali.xlsx`, 2026-12-10) sono in gioco, con i loro numeri e i loro livelli (production/piano-armi.md, passi D-H) [IN GIOCO].
 
 **Livelli.** Ogni arma cresce con il sistema standard «Arma principale»: ricarica, danno e dispersione con le tre formule (§4.3). In più valgono i livelli 2 e 3 del foglio, scritti arma per arma nella tabella qui sopra e in `design/armi-in-gioco.md` (raffica del 25 mm, gittata del lanciagranate, campo del lancia-mine, razzi della salva, aggancio del missile a ricerca, ricarica del railgun, salti dell'arco). Dove il foglio non dice nulla restano gli effetti di oggi (alette del railgun, radiatori, lente e doppio raggio del laser, obice al livello 3) [IN GIOCO].
@@ -473,6 +500,8 @@ Il cerchio di dispersione davanti al mirino cresce con il movimento del carro e 
 
 Ogni arma con colpi contati ha una **rastrelliera**: la scorta che il carro porta. Il giocatore ne sceglie il tipo con Tab o con un clic sulla casella.
 
+*Con la prova senza limite (di base, 4.4) la rastrelliera dice solo quali tipi l'arma carica: non si svuota, non si compra e non si raccoglie. Quote, costi e recuperi qui sotto valgono con `ammo_limited` = 1.*
+
 | Colpo | Quota della rastrelliera | Costo (rottami a colpo) | Danno (×) | Penetrazione (×) | Perdita di penetrazione ogni 100 m | Danno agli uomini (×) | Quota di carica | Schegge | Spoletta | Tipo di danno |
 |---|---|---|---|---|---|---|---|---|---|---|
 | **AP** (perforante) | 30% | 7 | 1,0 | 1,0 | 10% (min. 40% della penetrazione) | 0,5 | 1% | 0 | ritardata: scoppia in fondo al tunnel | ap |
@@ -487,7 +516,7 @@ Ogni arma con colpi contati ha una **rastrelliera**: la scorta che il carro port
 - Il **rack extra** (sistema avanzato) moltiplica i colpi per 1,5: 30 diventano 45.
 - Cambiare colpo col Tab costa 0,8 s. Se il tipo scelto è vuoto, l'equipaggio ne carica un altro: 1,0 s. Se tutte le scorte sono finite, il cannone va «a secco» per 0,4 s.
 - **Acquisto:** in officina, a rottami, a colpo (5 per il HE, 7 per gli altri). Le rastrelliere piene non costano nulla [IN GIOCO].
-- **Recupero colpi:** le casse di munizioni (una per mappa, 6 colpi); l'8% dai relitti; il 15% da un mezzo nemico distrutto; il 35% da un campo ripulito [IN GIOCO].
+- **Recupero colpi:** le casse di munizioni (una per mappa, 6 colpi); l'8% dai relitti; il 15% da un mezzo nemico distrutto; il 35% da un campo ripulito [MANCA]. Nella campagna queste probabilità valgono 0: il catalogo della campagna non legge l'area `tank_weapons`, quindi nessun relitto, mezzo o campo lascia colpi (verificato nel codice, 20 dicembre). Il deposito nascosto (+6) e il deposito della pista funzionano.
 
 > **NOTA DEL DESIGNER — due casse o una.** Il regolamento dice una cassa per mappa, con 6 colpi (caso 4.6). I documenti dicono anche due casse nascoste per mappa, da 45 rottami e 6 colpi. Le due voci sono in contraddizione (appendice D).
 
@@ -581,7 +610,7 @@ L'officina mostra solo **due** sistemi alla volta, sempre i primi due del catalo
 | Corazza reattiva (era) | «annulla i primi 3 colpi pesanti di ogni settore» | nessun effetto | [MANCA]: acquistabile, nessun codice lo legge |
 | Visore termico (thermal) | vista ×1,4 | 50 → 70 m | [IN GIOCO] |
 | Kit autoriparante (autorep) | +1,5 PV al secondo dopo 6 s senza danni | — | [IN GIOCO] |
-| Rastrelliera extra (rack) | colpi trasportati ×1,5 | 30 → 45 (cannone 75) | [IN GIOCO] |
+| Rastrelliera extra (rack) | colpi trasportati ×1,5 | 30 → 45 (cannone 75) | [IN GIOCO] solo con il limite di colpi acceso; nella prova senza limite è nascosta (4.4) |
 | Radar di scoperta (radar) | mostra la mappa fino a 95 m; punti nemici entro 85 m ogni 5 s | — | [IN GIOCO] |
 
 #### Attivi (tasti 1–4)
@@ -1976,6 +2005,7 @@ Ogni caso [MANCA] e [SOLO DOC] del regolamento, raggruppato per sezione.
 | 33 | Il livello 2 del sorteggio dei mestieri: fucilieri dal livello 2 | 9.3 | composizione «dura» per le squadre dei predoni |
 | 34 | Il fuoco: 14 PV al secondo, o 47 nel dato | 4.11, 7.7 | il dato da 47 non viene letto |
 | 35 | La coassiale e il fuoco amico spenti | 4.8, 7.8 | scelta del direttore: da confermare |
+| 36 | Armi senza limite di colpi: cadenze `free_reload_k` (armi pesanti ×1,25–×1,5) | 4.4 | punto di partenza mai giocato. Al banco il 75 mm vince ogni corsa anche a 9 s di ricarica: P7–P9 rossi per troppa facilità (`production/qa/evidence/senza-limite/banco.md`) |
 
 ---
 

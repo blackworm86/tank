@@ -248,6 +248,7 @@ fn script(scenario: &str, levels: &[i32]) -> Vec<Step> {
         "armi-fx-6" => fx_arc(),
         "armi-fx-7" => fx_guns(),
         "fanteria-colpi" => infantry_shots(),
+        "senza-limite" => no_round_limit(),
         "tracce" => tread_fade(),
         "morti" => deaths(),
         "coassiale" => coax_look(),
@@ -570,6 +571,38 @@ fn guns_g() -> Vec<Step> {
     s.push(Wait(26.0));
     s.push(Salvo(marks(12), Some("g-lanciarazzi-livello3-pieno.png")));
     s.push(GunLevel(0));
+    s
+}
+
+/// The director's trial (2026-12-20, «togliere il limite di proiettili alle armi»): a band met by the 75 mm, the
+/// gun then held a long while on the ground (more rounds than its rack), the howitzer's and the wire-guided's HUD
+/// lines, the workshop's rounds; all with the pixel filter on.
+fn no_round_limit() -> Vec<Step> {
+    use Step::*;
+    // the pixel filter on from the start since the director's 2026-12-20 ([pixel] on): no F12 here
+    let mut s = vec![Wait(7.0), Home, Wait(1.0), Key(KeyCode::F4), View(30.0), Note("senza limite di colpi: scontro col 75 mm, filtro acceso".into())];
+    s.push(Band(&["r_rifle", "r_mg", "r_rifle", "r_rifle", "r_mg", "r_rifle"], 22.0, -3.0));
+    s.push(Wait(0.5));
+    s.push(Spot("r_mg", 20.0));
+    s.push(Hold(10.0, At::LineToRaider(1.0), Some("senza-limite-scontro.png")));
+    s.push(Shot("senza-limite-pannello.png".into()));
+    s.push(Note("il 75 mm tenuto 120 s: più colpi della sua rastrelliera di 30".into()));
+    s.push(Hold(120.0, At::Ground(30.0, 0.0), None));
+    s.push(Shot("senza-limite-pannello-dopo.png".into()));
+    s.push(Mount("atgm"));
+    s.push(Wait(2.0));
+    s.push(Shot("senza-limite-filoguidato.png".into()));
+    // the howitzer at level 3 fires where nobody sees: its slower reload, never out of Colpi
+    s.push(Mount("howitzer"));
+    s.push(GunLevel(3));
+    s.push(Wait(2.0));
+    s.push(Hold(50.0, At::Ground(30.0, 0.0), Some("senza-limite-obice.png")));
+    s.push(GunLevel(0));
+    s.push(Mount("c75"));
+    s.push(Key(KeyCode::KeyK));
+    s.push(Wait(1.0));
+    s.push(Shot("senza-limite-officina.png".into()));
+    s.push(Wait(0.5));
     s
 }
 

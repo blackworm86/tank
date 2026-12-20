@@ -106,6 +106,10 @@ salvo_back_dmg = 33  # damage it does to your own soldiers there
 salvo_reveal = 60
 salvo_l1 = 0.65  # level 1 (reload rack): reload x
 salvo_turn = 2.2  # unused since step G: the sheet's rockets never follow a moving target
+# the director, 2026-12-20: «Vorrei provare a togliere il limite di proiettili alle armi. Lo gestiremo con diversi
+# cooldown». 0: no weapon of the tank counts its rounds, each fires on its own reload (weapon.<id>.free_reload_k);
+# 1: the racks count them again, as before the trial (buying, loot and refills come back with them)
+ammo_limited = 0
 ammo_crates = 1  # crates of rounds lying by the road of each map
 ammo_crate_size = 6
 ammo_drop_wreck = 0.08  # chance a wreck hides a few rounds

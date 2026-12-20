@@ -813,6 +813,10 @@ pub fn window(s: &Scheda, sv: &mut Sv, p: &mut Npc) -> Window {
         if traitor && ch.effetti.iter().any(|e| e.as_array().and_then(|a| a.first()).and_then(Value::as_str) == Some("incarico")) {
             continue;
         }
+        // the director's trial (no round limit): rounds to buy or take have no use, the choice is not offered
+        if !sv.cat.counted() && ch.effetti.iter().any(|e| e.as_array().and_then(|a| a.first()).and_then(Value::as_str) == Some("colpi")) {
+            continue;
+        }
         let c = Ctx { s, f: ctx.f.clone(), costo: cost(ch.costo.as_ref(), sv, &ctx), vars: BTreeMap::new() };
         let label = format!("{}{}", fmt(&ch.testo, sv, &c), risk(ch, sv, &c, p));
         let can = all(&ch.richiede, sv, &c, p) && sv.scrap >= c.costo;
@@ -968,6 +972,25 @@ mod tests {
     }
 
     #[test]
+    fn with_no_round_limit_a_settlement_offers_no_rounds_to_buy() {
+        // Arrange: the data as shipped (the director's trial, tank_weapons.ammo_limited 0), the merchants' stalls
+        let c = cat();
+        assert!(!c.counted());
+        let mut camp = Camp::new(&c, 11);
+        camp.nodes[1].faction = Some("mercanti".into());
+        (camp.nodes[1].road, camp.nodes[1].st) = (false, None);
+        camp.rep.insert("mercanti".into(), 0);
+        let mut s = sv(&c, &mut camp);
+        let mut p = Npc { fac: Some("mercanti".into()), settle: true, ..Npc::default() };
+        let sch = settlement_scheda(&c, &mut s, &mut p).unwrap().clone();
+        // Act
+        let w = window(&sch, &mut s, &mut p);
+        // Assert: the other choices stay, none of rounds
+        assert!(!w.choices.is_empty());
+        assert!(w.choices.iter().all(|ch| !ch.label.contains("colpi")), "{:?}", w.choices.iter().map(|c| &c.label).collect::<Vec<_>>());
+    }
+
+    #[test]
     fn the_schede_are_read_from_data_in_the_js_order() {
         let c = cat();
         assert_eq!(c.schede.len(), 21);
@@ -980,7 +1003,8 @@ mod tests {
 
     #[test]
     fn a_settlement_window_shows_its_choices_with_the_factions_prices() {
-        let c = cat();
+        let mut c = cat();
+        c.rules.insert("tank_weapons.ammo_limited".into(), 1.0); // the racks counted, as before the director's trial
         let mut camp = Camp::new(&c, 11);
         camp.nodes[1].faction = Some("mercanti".into());
         camp.nodes[1].road = false;

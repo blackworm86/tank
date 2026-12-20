@@ -263,7 +263,10 @@ pub fn play_runs(bench: &Bench, content: &Content, rc: &RunCfg, seed: u64, loss:
                 f.gun = rack.clone();
                 let fight_seed = mix(seed ^ mix((u64::from(run) << 16) ^ ((s as u64) << 8) ^ k as u64));
                 let o = bench.play(&f, f.kinds.len(), fight_seed);
-                rack.drain(..o.gun_used.min(rack.len()));
+                // the director's trial (no round limit): the rack is never spent
+                if bench.cfg.gun.counted() {
+                    rack.drain(..o.gun_used.min(rack.len()));
+                }
                 let kind = if camp.is_some() { 0 } else if f.id == PATROL { 3 } else if matches!(f.mode, Mode::Stand) { 1 } else { 2 };
                 rep.lost_by[s][kind] += o.alive.iter().filter(|a| !**a).count() as f32;
                 rep.tank_by[s][kind] += (o.tank_lost - hurt).max(0.0);

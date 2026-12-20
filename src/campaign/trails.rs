@@ -318,7 +318,8 @@ pub fn step(mut run: ResMut<CampaignRun>, play: Res<SectorPlay>, mut st: ResMut<
             }
             let sys = give_system(&mut r, false, &mut dice);
             r.scrap.0 += 80;
-            b.say("Pista", &format!("La mappa porta a un deposito dell'esercito: riparazioni, rastrelliere piene, 80 rottami{}.", sys.map(|s| format!(" e {s}")).unwrap_or_default()));
+            let racks = if r.cfg.gun.counted() { "rastrelliere piene, " } else { "" };
+            b.say("Pista", &format!("La mappa porta a un deposito dell'esercito: riparazioni, {racks}80 rottami{}.", sys.map(|s| format!(" e {s}")).unwrap_or_default()));
         }
         "butcher" => {
             r.scrap.0 += 140;

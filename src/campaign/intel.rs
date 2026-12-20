@@ -360,7 +360,8 @@ pub fn build_tac(
         .iter()
         .map(|w| {
             let loot = (d.next() < p_loot && !pool.is_empty()).then(|| pool.remove(d.below(pool.len())));
-            let rounds = if d.next() < p_ammo { 4 } else { 0 };
+            // the director's trial (no round limit): no rounds hidden
+            let rounds = if d.next() < p_ammo && run.cat.counted() { 4 } else { 0 };
             Wreck { at: Vec2::from(*w), stripped: false, loot, rounds, scrap: run.cat.r("economy.scrap_wreck").round() as i32 }
         })
         .collect();
@@ -419,7 +420,7 @@ pub fn vehicle_wrecks(
             _ => Vec::new(),
         };
         let loot = (roll(1) < p_loot && !pool.is_empty()).then(|| pool[((roll(2) * pool.len() as f64) as usize).min(pool.len() - 1)].clone());
-        let rounds = if roll(3) < p_ammo { 3 } else { 0 };
+        let rounds = if roll(3) < p_ammo && run.cat.counted() { 3 } else { 0 };
         let scrap = run.cat.r("economy.scrap_vehicle").round() as i32;
         let has_loot = loot.is_some();
         intel.wrecks.push(Wreck { at: Vec2::new(d.at.x, d.at.z), stripped: false, loot, rounds, scrap });
@@ -560,13 +561,16 @@ pub fn field_step(
             c.found = true;
             scrap.0 += cat.r("world.cache_scrap").round() as i32;
             sfx.0.push(crate::presentation::sound::SfxKind::Coin); // js economy.js:15
-            for mut g in &mut guns {
-                if let Some(a) = g.ammo.get_mut(1) {
-                    *a += 6;
+            // the director's trial (no round limit): the racks need nothing
+            if cfg.gun.counted() {
+                for mut g in &mut guns {
+                    if let Some(a) = g.ammo.get_mut(1) {
+                        *a += 6;
+                    }
+                    trim_ammo(&mut g.ammo, cfg.gun.ammo);
                 }
-                trim_ammo(&mut g.ammo, cfg.gun.ammo);
             }
-            lines.push(("Radio".into(), "Un deposito nascosto: rottami, colpi e roba utile.".into()));
+            lines.push(("Radio".into(), if cfg.gun.counted() { "Un deposito nascosto: rottami, colpi e roba utile." } else { "Un deposito nascosto: rottami e roba utile." }.into()));
         }
     }
     // ---- the camps fallen: each may leave a crate of rounds by its middle, taken as a wreck's (js camps.js

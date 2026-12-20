@@ -69,6 +69,8 @@ pub const LINKS: &[(&str, Src)] = &[
     ("combat.cover_pass_m", Rule("combat.cover_pass_m")),
     ("combat.dmg_spread", Rule("combat.dmg_spread")),
     ("combat.tank_body_r_m", Rule("combat.tank_body_r_m")),
+    // the director's trial, 2026-12-20: the tank's weapons without a round limit (0), or counted as before (1)
+    ("gun.ammo_limited", Rule("tank_weapons.ammo_limited")),
     ("combat.mg_heat_time", Rule("tank_weapons.mg_heat_time")),
     ("combat.mg_cool", Rule("tank_weapons.mg_cool")),
     ("combat.mg_cool_wait", Rule("tank_weapons.mg_cool_wait")),

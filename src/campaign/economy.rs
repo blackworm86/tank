@@ -29,6 +29,10 @@ pub fn camp_bonus(cat: &Catalog, tier: u8, how: &str) -> i32 {
 /// The rounds a camp that falls leaves by its middle (js camps.js `campNeutralize`: `dropAmmo` of six at
 /// `ammo_drop_camp`, twice the chance when captured), for the roll `r` in [0, 1): `ammo_camp_rounds` or none.
 pub fn camp_rounds(cat: &Catalog, how: &str, r: f64) -> u32 {
+    // the director's trial (no round limit): no crate of rounds to leave
+    if !cat.counted() {
+        return 0;
+    }
     let p = cat.r("tank_weapons.ammo_drop_camp") * if how == "captured" { 2.0 } else { 1.0 };
     if r < p.min(1.0) { cat.r("tank_weapons.ammo_camp_rounds").round().max(0.0) as u32 } else { 0 }
 }

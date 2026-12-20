@@ -120,6 +120,11 @@ impl Catalog {
                 rules.insert(format!("{area}.{k}"), n);
             }
         }
+        // the director's trial (2026-12-20): the round limit's switch, alone of its area (the campaign reads no other
+        // `tank_weapons` rule: its `ammo_drop_*` are 0 here, as they were before the trial)
+        if let Some(v) = c.rule("tank_weapons", "ammo_limited").and_then(|v| v.as_integer().map(|i| i as f64).or_else(|| v.as_float())) {
+            rules.insert("tank_weapons.ammo_limited".into(), v);
+        }
         let ids = |kind: &str| c.of_kind(kind).map(|(id, _)| id.clone()).collect::<Vec<_>>();
         let geos: Vec<Geo> = c
             .of_kind("geo")
@@ -214,6 +219,12 @@ impl Catalog {
     /// The rule `area.key`; a missing one reads 0 and is reported by [`Catalog::missing`].
     pub fn r(&self, key: &str) -> f64 {
         self.rules.get(key).copied().unwrap_or(0.0)
+    }
+
+    /// True when the tank's weapons count their rounds (`tank_weapons.ammo_limited` 1, as before the director's trial
+    /// of 2026-12-20); a catalogue without the rule (a test's) counts them, as before.
+    pub fn counted(&self) -> bool {
+        self.rules.get("tank_weapons.ammo_limited").is_none_or(|v| *v > 0.0)
     }
 
     /// The text `key`, or the key itself when the language has none.

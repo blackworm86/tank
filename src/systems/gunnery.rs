@@ -64,6 +64,9 @@ pub struct GunCfg {
     pub muzzle_y_m: f32,
     /// Rounds in a full rack.
     pub ammo: u32,
+    /// The director's trial (2026-12-20, `rules.tank_weapons.ammo_limited`): 1, the racks count the rounds; 0, no
+    /// weapon of the tank spends any, each fires on its own reload. Read it with [`GunCfg::counted`].
+    pub ammo_limited: u32,
     /// The shell: speed (m/s) and gravity (m/s²) of its arc; a flight step of at most `substep_m`; it lives the
     /// flight's time plus `life_extra_s`.
     pub shell_speed: f32,
@@ -109,6 +112,13 @@ pub struct GunCfg {
     /// The main weapon's own ways of firing (production/piano-armi.md E), from its `weapon.<id>`.
     #[serde(default)]
     pub own: GunOwn,
+}
+
+impl GunCfg {
+    /// True when the tank's weapons count their rounds (`rules.tank_weapons.ammo_limited` 1, as before the trial).
+    pub fn counted(&self) -> bool {
+        self.ammo_limited > 0
+    }
 }
 
 /// A main weapon's own ways of firing (production/piano-armi.md E, the sheet's twists), from its `weapon.<id>`; all
@@ -779,7 +789,8 @@ impl Gun {
             }
             return None;
         }
-        if new_colpo {
+        // the director's trial: with no round limit the racks only say which kinds it loads
+        if new_colpo && cfg.counted() {
             self.ammo[self.loaded] -= 1;
         }
         if o.per_colpo > 1 {
@@ -1165,6 +1176,7 @@ mod tests {
         let (mut cfg, m, mut t) = setup();
         t.aligned = true;
         (cfg.gun.burst, cfg.gun.burst_gap_s) = (3, 0.12);
+        cfg.gun.ammo_limited = 1; // the racks counted, as before the director's trial
         let mut gun = Gun::new(&cfg.gun, &cfg.shell, 7);
         let before: u32 = gun.ammo.iter().sum();
         let aim = AimPoint { p: Vec3::new(32.0, 4.0, 36.0), dist: 16.0, out_of_range: false };
@@ -1188,6 +1200,7 @@ mod tests {
         let (mut cfg, m, mut t) = setup();
         t.aligned = true;
         cfg.gun.own = GunOwn { per_colpo: 5, spin_lo_hz: 2.0, spin_hi_hz: 10.0, spin_s: 2.0, heat_s: 6.0, heat_lock_s: 4.0, ..Default::default() };
+        cfg.gun.ammo_limited = 1; // the racks counted, as before the director's trial
         let mut gun = Gun::new(&cfg.gun, &cfg.shell, 7);
         let before: u32 = gun.ammo.iter().sum();
         let aim = AimPoint { p: Vec3::new(32.0, 4.0, 36.0), dist: 16.0, out_of_range: false };
@@ -1267,6 +1280,29 @@ mod tests {
         assert!((open - still - 4.0 * cfg.gun.spread_fire * cfg.gun.spread_k).abs() < 1e-4);
         assert_eq!(at_08, open, "still open 0.8 s after");
         assert!(gun.spread < open * 0.7, "closing after the second: {} of {open}", gun.spread);
+    }
+
+    #[test]
+    fn with_no_round_limit_the_gun_fires_on_its_reload_and_never_runs_dry() {
+        // Arrange: the data's switch as shipped (the director's trial, 2026-12-20: off), a gun with 30 rounds
+        let (cfg, m, mut t) = setup();
+        t.aligned = true;
+        assert!(!cfg.gun.counted(), "rules.tank_weapons.ammo_limited ships at 0");
+        let mut gun = Gun::new(&cfg.gun, &cfg.shell, 7);
+        let racks = gun.ammo.clone();
+        let aim = AimPoint { p: Vec3::new(32.0, 4.0, 36.0), dist: 16.0, out_of_range: false };
+        // Act: three racks' worth of pulls, each after the reload
+        let mut shots = 0;
+        for _ in 0..cfg.gun.ammo * 3 {
+            if gun.try_fire(&cfg.gun, &m, &t, &aim).is_some() {
+                shots += 1;
+            }
+            assert!(gun.reload > 0.0, "every round waits for the reload");
+            gun.reload = 0.0;
+        }
+        // Assert: every pull fired, the racks as full as at the start
+        assert_eq!(shots, cfg.gun.ammo * 3);
+        assert_eq!(gun.ammo, racks);
     }
 
     #[test]

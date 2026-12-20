@@ -75,6 +75,9 @@ pub struct WeaponDef {
     pub burst_gap_s: f32,
     /// See `burst`.
     pub hit_reload_s: f32,
+    /// The director's trial (2026-12-20): with no round limit its reload times this (1: as it is), the heavy weapons
+    /// slower; `free_reload_k_lv` sets it level by level.
+    pub free_reload_k: f32,
     /// See `burst`.
     pub overpen_k: f32,
     /// B2: how far its round flies before it falls unseen, metres (0: the flight's time plus the usual margin).
@@ -195,6 +198,9 @@ pub struct Catalog {
     pub systems: Vec<SystemDef>,
     /// Scrap per round, by round id.
     pub round_cost: Vec<(String, i32)>,
+    /// `rules.tank_weapons.ammo_limited` 1: the racks count the rounds; 0 (the director's trial, 2026-12-20): no
+    /// limit, each weapon on its reload times its `free_reload_k`, the rack system with nothing to do.
+    pub counted: bool,
 }
 
 fn num(c: &Content, area: &str, key: &str) -> Result<f32, String> {
@@ -216,6 +222,8 @@ impl Catalog {
             k[i] = num(c, "upgrades", &format!("std_{id}_k"))?;
         }
         let h = c.entry("hull", hull).ok_or_else(|| format!("data/: manca hull.{hull}"))?;
+        // the director's trial (2026-12-20): with no round limit a weapon's text says no Colpi (`desc_free`)
+        let counted = num(c, "tank_weapons", "ammo_limited")? > 0.0;
         let mut weapons = Vec::new();
         for (id, e) in c.of_kind("weapon") {
             if e.text("mount") != Some("tank") || id == "tank_coax" {
@@ -225,7 +233,7 @@ impl Catalog {
             weapons.push(WeaponDef {
                 id: id.clone(),
                 name: text(c, &format!("weapon.{id}.name")),
-                desc: text(c, &format!("weapon.{id}.desc")),
+                desc: c.text(&format!("weapon.{id}.desc_free")).filter(|_| !counted).map_or_else(|| text(c, &format!("weapon.{id}.desc")), str::to_string),
                 kind: e.text("kind").unwrap_or("shell").to_string(),
                 cost: n("cost") as i32,
                 damage: n("damage"),
@@ -245,6 +253,7 @@ impl Catalog {
                 burst: e.num("burst").map_or(1, |v| v as u32),
                 burst_gap_s: n("burst_gap_s"),
                 hit_reload_s: n("hit_reload_s"),
+                free_reload_k: e.num("free_reload_k").map_or(1.0, |v| v as f32),
                 overpen_k: n("overpen_k"),
                 range_max_m: n("range_max_m"),
                 range_lvl_m: n("range_lvl_m"),
@@ -311,6 +320,11 @@ impl Catalog {
             })
             .collect();
         systems.sort_by_key(|s| order.iter().position(|o| *o == s.id).unwrap_or(99));
+        // with no round limit the extra rack has nothing to carry: out of the shops, the loot and the workshop (kept in
+        // the data, back with `ammo_limited` 1)
+        if !counted {
+            systems.retain(|s| s.id != "rack");
+        }
         let round_cost = c.of_kind("round").map(|(id, e)| (id.clone(), e.num("cost").unwrap_or(5.0) as i32)).collect();
         Ok(Self {
             max_level: num(c, "upgrades", "std_max_level")? as u32,
@@ -333,6 +347,7 @@ impl Catalog {
             std,
             systems,
             round_cost,
+            counted,
         })
     }
 
@@ -637,6 +652,14 @@ impl Loadout {
         if let Some(r) = w.and_then(|w| w.at("reload_s", self.lvl("gun"))) {
             s.reload = r;
         }
+        // the director's trial (no round limit): each weapon's own cadence in place of its rounds
+        if !cat.counted
+            && let Some(w) = w
+        {
+            let k = w.at_or("free_reload_k", self.lvl("gun"), w.free_reload_k);
+            s.reload *= k;
+            s.hit_reload *= k;
+        }
         s.damage *= 1.0 + l("gun") * 0.8;
         s.spread_k *= fire_spread;
         let mg_heat = 1.0 + l("coax");
@@ -872,6 +895,7 @@ mod tests {
             burst: 1,
             burst_gap_s: 0.0,
             hit_reload_s: 0.0,
+            free_reload_k: 1.0,
             overpen_k: 0.0,
             range_max_m: 0.0,
             range_lvl_m: 0.0,
@@ -901,6 +925,7 @@ mod tests {
             std: STD_IDS.iter().map(|id| StdDef { id: id.to_string(), name: id.to_string(), short: id.to_string(), desc: String::new(), icon: id.to_string() }).collect(),
             systems: vec![sys("skirts", false, 170), sys("rack", false, 170), sys("smoke", true, 230), sys("turbo", true, 230)],
             round_cost: vec![("he".into(), 5), ("ap".into(), 7), ("inc".into(), 7)],
+            counted: true,
         }
     }
 
