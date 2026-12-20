@@ -425,16 +425,28 @@ pub fn tint_faction_men(
         }
         let Some(f) = inf.squads.get(key.0).and_then(|q| q.faction.as_deref()) else { continue };
         let Some(col) = run.cat.colours.get(&format!("faction.{f}")).and_then(|h| u32::from_str_radix(h.trim_start_matches('#'), 16).ok()) else { continue };
+        // F1 (design/fazioni.md 5): the faction's own clothes, a colour for each material (none: our own, the army's),
+        // else its colour shaded on `faction_mats`
+        let wear = run.cat.wear.get(f);
         let mut seen = false;
         for d in kids.iter_descendants(e) {
             let Ok((name, mut mm)) = meshes.get_mut(d) else { continue };
             seen = true;
-            let Some(&shade) = k.get(name.0.as_str()) else { continue };
+            let (rgb, shade) = match wear {
+                Some(w) => match w.get(name.0.as_str()) {
+                    Some(&c) => (c, 1.0),
+                    None => continue,
+                },
+                None => match k.get(name.0.as_str()) {
+                    Some(&shade) => (col, shade),
+                    None => continue,
+                },
+            };
             let h = made
                 .entry((f.to_owned(), name.0.clone()))
                 .or_insert_with(|| {
                     let mut m = materials.get(mm.0.id()).cloned().unwrap_or_default();
-                    let c = super::tank_view::rgb(col).to_srgba();
+                    let c = super::tank_view::rgb(rgb).to_srgba();
                     m.base_color = Color::srgb(c.red * shade, c.green * shade, c.blue * shade);
                     materials.add(m)
                 })

@@ -83,9 +83,12 @@ pub struct Encounters {
     pub hits: Vec<(Rect, usize)>,
     /// The deserters' barrier pole is up: the toll is paid (js `sbarra`).
     pub barrier_up: bool,
-    /// A settlement's armed men and healer on the field (design/fazioni.md 4.4, step F0): their squad, their faction.
-    /// They turn on the tank when its standing with them falls to hostile ([`take_stance`]).
+    /// A faction's armed men on the field (design/fazioni.md 4.4, steps F0-F1): their squad, their faction. They turn
+    /// on the tank when its standing with them falls to hostile ([`take_stance`]).
     pub militia: Vec<(usize, String)>,
+    /// A faction's people who do not fight (F1: the healer, the merchant, the reader): their squad, their faction
+    /// ([`civil_stance`]).
+    pub people: Vec<(usize, String)>,
     /// The automatic look at a settlement (`RUSTLINE_AUTO_FAC`): the Horde's band sent at it, if any, the militia's
     /// shots counted, the next report's time.
     pub probe: Option<(Option<usize>, u32, f32)>,
@@ -115,6 +118,16 @@ pub fn faction_attack(cfg: &GameConfig, run: &CampaignRun, inf: &mut Infantry, m
     // its men of its doctrine's trades (`squadKinds`: the Rats' rabble and dogs, the Cult's kamikazes and flamers)
     let kinds = squad_kinds(q, fdoc, men, &mut || dice.next() as f32);
     crate::horde::trades::assign(&cfg.role, inf, s, &kinds);
+    // F1 (design/fazioni.md 3): a faction with men of its own sends them, in its clothes (the cult keeps its
+    // doctrine's zealots, kamikazes and flamers, the Horde's own trades)
+    if let Some((own, _)) = cat.militia.get(f).filter(|(m, _)| !m.is_empty() && f != "culto") {
+        for (k, x) in inf.squads[s].soldiers.iter_mut().enumerate() {
+            if let Some(r) = cfg.role.iter().position(|d| d.id == own[k % own.len()]) {
+                x.role = r;
+            }
+        }
+    }
+    inf.squads[s].faction = Some(f.to_owned());
     // a faction's own training (`FACTION_TRAIN`): the deserters were soldiers, the cult are zealots
     let own = match f {
         "disertori" => Some("regular"),
@@ -167,25 +180,41 @@ pub fn take_stance(ai: &crate::systems::ai::AiCfg, inf: &mut Infantry, b: &mut B
         Stance::Friend | Stance::Neutral => {
             q.ward = true;
             q.num = 0;
+            q.ally = st == Stance::Friend;
             q.posture = if st == Stance::Friend { Posture::Free } else { Posture::Return };
             None
         }
         Stance::Hostile => {
             let alive: Vec<Vec2> = q.soldiers.iter().filter(|m| m.alive()).map(|m| m.pos).collect();
             let at = alive.iter().copied().sum::<Vec2>() / alive.len().max(1) as f32;
-            (q.side, q.ward, q.posture) = (Side::Raider, false, Posture::Free);
+            (q.side, q.ward, q.posture, q.ally) = (Side::Raider, false, Posture::Free, false);
             b.add_band(ai, s, alive.len(), 2, vec![at]);
             Some(b.bands.len() - 1)
         }
     }
 }
 
-/// A settlement's armed men round `at` (design/fazioni.md 3.1, F0): `faction.<f>.militia` and one more for each step of
-/// its fortification `fort` (`militia_fort_k`), in squads of four at most, and its healer by itself; our models in the
-/// faction's colours, standing as `st` says. Returns their squads and, hostile, their bands.
+/// One of a faction's people who do not fight (design/fazioni.md 3, F1: the healer, the merchant, the reader) takes
+/// stance `st`: never firing; friendly or neutral a ward of the player's side, its healer helping our men only friendly
+/// ([`crate::systems::jobs`]); hostile on the raiders' side with no band, so that the tank may fire at them.
+pub fn civil_stance(inf: &mut Infantry, s: usize, st: Stance) {
+    let Some(q) = inf.squads.get_mut(s) else { return };
+    if st == Stance::Hostile {
+        (q.side, q.ward, q.ally) = (Side::Raider, false, false);
+    } else {
+        (q.ward, q.num, q.ally) = (true, 0, st == Stance::Friend);
+    }
+    q.posture = Posture::Hold;
+}
+
+/// A faction's men round `at` (design/fazioni.md 3, F0-F1): its armed men (`faction.<f>.militia`) and one more for each
+/// step of its fortification `fort` (`militia_fort_k`), in squads of four at most, and each of its people who do not
+/// fight (`.civil`) by himself; our models in the faction's clothes, standing as `st` says. With `perch` (a tower's top,
+/// metres) its lookout, the first sniper, stands up there alone. Returns the armed squads, the people's squads and,
+/// hostile, the armed squads' bands.
 #[allow(clippy::too_many_arguments)]
-pub fn militia(cfg: &GameConfig, cat: &super::catalog::Catalog, inf: &mut Infantry, map: &VoxelMap, b: &mut Battle, f: &str, at: Vec2, fort: u8, st: Stance) -> (Vec<usize>, Vec<usize>) {
-    let Some((men, healer)) = cat.militia.get(f) else { return (Vec::new(), Vec::new()) };
+pub fn militia(cfg: &GameConfig, cat: &super::catalog::Catalog, inf: &mut Infantry, map: &VoxelMap, b: &mut Battle, f: &str, at: Vec2, fort: u8, st: Stance, perch: Option<Vec3>) -> (Vec<usize>, Vec<usize>, Vec<usize>) {
+    let Some((men, civil)) = cat.militia.get(f) else { return (Vec::new(), Vec::new(), Vec::new()) };
     let mut roles = men.clone();
     if let Some(first) = men.first() {
         for _ in 0..u32::from(fort) * cat.r("factions.militia_fort_k").max(0.0) as u32 {
@@ -193,16 +222,27 @@ pub fn militia(cfg: &GameConfig, cat: &super::catalog::Catalog, inf: &mut Infant
         }
     }
     let short = cat.t(&format!("faction.{f}.short"));
-    let mut groups: Vec<(Vec<String>, String, Vec2)> = roles.chunks(4).enumerate().map(|(k, c)| (c.to_vec(), format!("Milizia ({short})"), at + Vec2::new(-4.0 + 8.0 * k as f32, -3.0))).collect();
-    if let Some(h) = healer {
-        groups.push((vec![h.clone()], format!("Guaritrice ({short})"), at + Vec2::new(1.5, 1.5)));
+    let name = |k: &str, or: &str| {
+        let key = format!("faction.{f}.{k}");
+        let t = cat.t(&key);
+        format!("{} ({short})", if t == key { or.to_owned() } else { t })
+    };
+    // (armed, roles, name, spot, perch)
+    let mut groups: Vec<(bool, Vec<String>, String, Vec2, Option<Vec3>)> = Vec::new();
+    if let Some(top) = perch
+        && let Some(i) = roles.iter().position(|r| r == "sniper")
+    {
+        roles.remove(i);
+        groups.push((true, vec!["sniper".into()], name("lookout", "Vedetta"), Vec2::new(top.x, top.z), Some(top)));
     }
-    let (mut squads, mut bands) = (Vec::new(), Vec::new());
-    for (roles, name, p) in groups {
+    groups.extend(roles.chunks(4).enumerate().map(|(k, c)| (true, c.to_vec(), name("militia", "Milizia"), at + Vec2::new(-4.0 + 8.0 * k as f32, -3.0), None)));
+    groups.extend(civil.iter().enumerate().map(|(k, c)| (false, vec![c.clone()], name("civil", "Civile"), at + Vec2::new(1.5 + 2.5 * k as f32, 1.5), None)));
+    let (mut squads, mut people, mut bands) = (Vec::new(), Vec::new(), Vec::new());
+    for (armed, roles, name, p, top) in groups {
         let s = match inf.spawn_band(map, &cfg.infantry, &cfg.role, &cfg.pathing, p, &roles[0], roles.len(), cfg.infantry.hp, Side::Player) {
             Ok(s) => s,
             Err(e) => {
-                eprintln!("rustline campagna: la milizia dei {f} non scende, {e}");
+                eprintln!("rustline campagna: gli uomini dei {f} non scendono, {e}");
                 continue;
             }
         };
@@ -211,12 +251,22 @@ pub fn militia(cfg: &GameConfig, cat: &super::catalog::Catalog, inf: &mut Infant
                 x.role = r;
             }
         }
+        // the lookout up on the tower's deck, where he waits (design/fazioni.md 3.1, fortification 2)
+        if let (Some(top), Some(x)) = (top, inf.squads[s].soldiers.first_mut()) {
+            (x.pos, x.prev, x.y, x.hold, x.dest) = (Vec2::new(top.x, top.z), Vec2::new(top.x, top.z), top.y, true, None);
+            x.path.clear();
+        }
         let q = &mut inf.squads[s];
         (q.name, q.named, q.faction, q.ward, q.num) = (name, true, Some(f.to_owned()), true, 0);
-        bands.extend(take_stance(&cfg.ai, inf, b, s, st));
-        squads.push(s);
+        if armed {
+            bands.extend(take_stance(&cfg.ai, inf, b, s, st));
+            squads.push(s);
+        } else {
+            civil_stance(inf, s, st);
+            people.push(s);
+        }
     }
-    (squads, bands)
+    (squads, people, bands)
 }
 
 /// What the schede see of the sector, without the map: the campaign, the catalog, the dice. The caller fills in the
@@ -299,13 +349,21 @@ pub fn setup(
         // the deserters stop the tank at their checkpoint from 12 m
         let r = (f == "disertori" && settle.is_some()).then_some(12.0);
         enc.npcs.push(Npc { at: pos, fac: Some(f.clone()), settle: true, done: host, hostile: host, stato: node.st.clone(), kind: "rifle".into(), n: if f == "disertori" { 3 } else { 2 }, r, ..Npc::default() });
-        // F0 (design/fazioni.md 3.1, 4.4): the village's militia and healer in its square, by the tank's standing
+        // F0-F1 (design/fazioni.md 3, 4.4): the settlement's armed men and people on its place, by the tank's standing;
+        // the window opens by its people, the first of them (or its armed men)
         if settle.is_some() && cat.militia.contains_key(&f) {
             let fort = super::settle_fort(&cat, super::territory::fac_str(run.camp(), &f));
             let st = stance(&cat, run.camp(), &f);
-            let (squads, bands) = militia(&cfg, &cat, &mut inf, &map, &mut b, &f, pos, fort, st);
-            println!("rustline campagna: milizia dei {f}, {} squadre, {:?} (fortificazione {fort})", squads.len(), st);
+            let perch = settle.and_then(|s| s.perch).map(|[x, y, z]| Vec3::new(x as f32, y as f32, z as f32) / 10.0);
+            let (squads, people, bands) = militia(&cfg, &cat, &mut inf, &map, &mut b, &f, pos, fort, st, perch);
+            println!("rustline campagna: milizia dei {f}, {} squadre e {} civili, {:?} (fortificazione {fort}{})", squads.len(), people.len(), st, if perch.is_some() { ", vedetta sulla torre" } else { "" });
+            if let Some(at) = people.first().or(squads.first()).and_then(|&s| inf.squads[s].soldiers.first()).map(|m| m.pos)
+                && let Some(p) = enc.npcs.last_mut()
+            {
+                p.at = at;
+            }
             enc.militia.extend(squads.into_iter().map(|s| (s, f.clone())));
+            enc.people.extend(people.into_iter().map(|s| (s, f.clone())));
             enc.groups.extend(bands.into_iter().map(|bi| (bi, f.clone(), false)));
         }
         // the automatic look at a settlement (`RUSTLINE_AUTO_FAC`, design/fazioni.md F0's photos): the tank on its alley
@@ -317,7 +375,16 @@ pub fn setup(
             // (away from the start: the game camera looks up the map, so the village stands ahead of the tank on screen)
             let off = -if d.x.abs() > d.y.abs() { Vec2::new(d.x.signum(), 0.0) } else { Vec2::new(0.0, d.y.signum()) };
             t.pos = mid + off * 20.0;
-            t.heading = (-off.x).atan2(-off.y);
+            // (the others' places, F1, have no alleys: the tank beside the place on open ground, the place up the
+            // screen from it)
+            if f != "coloni" {
+                let open = |q: Vec2| inf.nav.cell_at(q).is_some_and(|c| inf.nav.standable(c, &cfg.pathing) && inf.nav.made[inf.nav.idx_of(c)] == crate::systems::pathing::TOP_GROUND);
+                // (the camera's start yaw puts the screen's top toward -x +z: the tank on the other side)
+                let u = Vec2::new(0.707, -0.707);
+                let off = [(0.0, 14.0), (0.35, 14.0), (-0.35, 14.0), (0.0, 19.0), (0.6, 17.0), (-0.6, 17.0)].map(|(a, r)| Vec2::from_angle(a).rotate(u) * r).into_iter().find(|&o| open(pos + o)).unwrap_or(u * 14.0);
+                t.pos = pos + off;
+            }
+            t.heading = if f == "coloni" { (-off.x).atan2(-off.y) } else { (pos.x - t.pos.x).atan2(pos.y - t.pos.y) };
             (t.turret_yaw, t.speed) = (t.heading, 0.0);
             if let Some(p) = enc.npcs.last_mut() {
                 (p.seen, p.done) = (true, true);
@@ -339,6 +406,29 @@ pub fn setup(
             join(&cfg, &run, &mut inf, &map, &mut link, &mut b, &["recruit".into(), "recruit".into()], &format!("Volontari ({short})"), pos, 0, 0);
             b.say(&short, "Le cose vanno bene, grazie a voi: due dei nostri vengono con voi.");
         }
+    }
+    // F1 (design/fazioni.md 3.6): a patrol of a faction that roams (the army) on the road, in its share of the sectors
+    for (f, p) in cat.rovers.clone() {
+        // (`RUSTLINE_AUTO_PATROL`: always, for the look at it)
+        let p = if std::env::var_os("RUSTLINE_AUTO_PATROL").is_some() { 1.0 } else { p };
+        if node.fin || dice.next() >= p {
+            continue;
+        }
+        let side = if dice.next() < 0.5 { 6.0 } else { -6.0 };
+        let at = along(start, exit, 0.55 + dice.next() as f32 * 0.15, side, side_m);
+        // (the look at it: by the settlement the camera watches, if there is one)
+        let at = match enc.npcs.iter().find(|p| p.settle).filter(|_| std::env::var_os("RUSTLINE_AUTO_PATROL").is_some()) {
+            Some(p) => p.at + Vec2::new(9.0, -9.0),
+            None => at,
+        };
+        let st = stance(&cat, run.camp(), &f);
+        let (squads, _, bands) = militia(&cfg, &cat, &mut inf, &map, &mut b, &f, at, 0, st, None);
+        println!("rustline campagna: pattuglia ({}) sulla strada ({:.0} {:.0}), {} squadre, {:?}", cat.t(&format!("faction.{f}.short")), at.x, at.y, squads.len(), st);
+        if !squads.is_empty() {
+            b.say("Radio", &format!("{} sulla strada.", cat.t(&format!("faction.{f}.sign"))));
+        }
+        enc.militia.extend(squads.into_iter().map(|s| (s, f.clone())));
+        enc.groups.extend(bands.into_iter().map(|bi| (bi, f.clone(), false)));
     }
     enc.dice = Some(dice);
     println!(
@@ -444,6 +534,11 @@ pub fn step(
         {
             enc.groups.push((bi, f.clone(), false));
             b.say(&cat.t(&format!("faction.{f}.short")), "Ci avete traditi! Fuori dal borgo!");
+        }
+    }
+    for (s, f) in enc.people.clone() {
+        if stance(&cat, run.camp(), &f) == Stance::Hostile && inf.squads.get(s).is_some_and(|q| q.side == Side::Player) {
+            civil_stance(&mut inf, s, Stance::Hostile);
         }
     }
     // a settlement to talk to again, while something is left to do there (iteration 156)

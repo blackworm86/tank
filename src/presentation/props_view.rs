@@ -224,7 +224,8 @@ pub fn painting(tex: &str) -> (u32, u32, &'static str) {
         "hotel" => (0x3a1e2a, 0xffd8a0, "HOTEL"),
         "market" => (0x2a1e10, 0xffd36a, "MERCATO"),
         "toll" => (0xe8e0cc, 0xa62f28, "ALT 4"),
-        "ratti" => (0x1e1e1e, 0xd0c0b0, "RATTI"),
+        // the Desert Rats' board in their palette (design/fazioni.md 2, F1): grey sheet metal, pink letters
+        "ratti" => (0x7c7f84, 0xd47fa3, "RATTI"),
         "village" => (0xe8e0cc, 0x3a5a2a, "I POZZI"),
         // F0 (design/fazioni.md 3.1): the Free Peoples' well-village, its board in their blue (data/base/factions.toml)
         "borgo" => (0x2e63b8, 0xf3efe6, "POPOLI LIBERI"),

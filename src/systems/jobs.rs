@@ -592,7 +592,9 @@ fn jobs_step(
         if let Some(m) = inf.squads.get(man.0).and_then(|q| q.soldiers.get(man.1)) {
             floats.0.push((Vec3::new(m.pos.x, m.y + 2.4, m.pos.y), "salvato dal medico".into(), 0x7fe07a));
         }
-        b.say(&squad, "Medico! ...È vivo, lo rimettiamo in piedi!");
+        if !inf.squads.get(man.0).is_some_and(|q| q.ward) {
+            b.say(&squad, "Medico! ...È vivo, lo rimettiamo in piedi!");
+        }
         let n = jobs.rules.xp_save;
         give(&jobs, &cfg, &mut inf, Some(&mut b), &mut floats, by, n);
     }
@@ -716,7 +718,10 @@ fn jobs_step(
     for (s, i, at) in heals {
         let mut bag = inf.squads[s].soldiers[i].job.med.unwrap_or(tr.medic_power);
         let mut healed = 0.0;
-        for q in inf.squads.iter_mut().filter(|q| q.side == Side::Player) {
+        // a settlement's healer (a ward) tends her own people, and ours only when they stand as friends
+        // (design/fazioni.md 3.1)
+        let (ward, own, ally) = (inf.squads[s].ward, inf.squads[s].faction.clone(), inf.squads[s].ally);
+        for q in inf.squads.iter_mut().filter(|q| q.side == Side::Player && (!ward || (own.is_some() && q.faction == own) || (ally && !q.ward))) {
             for o in q.soldiers.iter_mut().filter(|o| o.alive() && !o.inside() && o.hp < o.max_hp && o.pos.distance(at) <= tr.medic_radius) {
                 let h = (o.max_hp - o.hp).min(tr.medic_heal * dt).min(bag);
                 o.hp += h;

@@ -20,6 +20,9 @@ pub struct SettlePlace {
     pub at: [i32; 2],
     /// The barrier pole's foot on the road, in tenths of a metre: the deserters' checkpoint only.
     pub barrier: Option<[i32; 2]>,
+    /// The lookout's place up its water tower, tenths of a metre (x, y, z): the Free Peoples' village walled and
+    /// manned (fortification 2, design/fazioni.md 3.1) only.
+    pub perch: Option<[i32; 3]>,
 }
 
 /// A prop on the ground at `g` (js `addProp(kind, x, g, z, { ay: g - 1, crush })`).
@@ -73,7 +76,7 @@ pub fn build(p: &mut Plot, rm: &[[i32; 2]], faction: Option<&str>, ruins: bool) 
         _ => return None,
     };
     p.keep_area(a.x, a.z, w, d, 3);
-    Some(SettlePlace { at: tenths(at.0, at.1), barrier: None })
+    Some(SettlePlace { at: tenths(at.0, at.1), barrier: None, perch: None })
 }
 
 /// The ruins of a destroyed settlement (js `buildRuins`, iteration 159).
@@ -107,7 +110,7 @@ fn build_ruins(p: &mut Plot, rm: &[[i32; 2]]) -> Option<SettlePlace> {
         p.props.push(prop(PropKind::Fire, f64::from(x) + 2.5 + f64::from(k) * 4.0, g, f64::from(z) + 4.5 + f64::from(k % 2) * 3.0, false, None));
     }
     p.keep_area(x, z, 14, 12, 3);
-    Some(SettlePlace { at: tenths(f64::from(x + 7), f64::from(z + 6)), barrier: None })
+    Some(SettlePlace { at: tenths(f64::from(x + 7), f64::from(z + 6)), barrier: None, perch: None })
 }
 
 /// The merchants' market: striped stalls of canvas on posts, a lorry with its load, crates, the sign.
@@ -271,5 +274,5 @@ fn build_checkpoint(p: &mut Plot, rm: &[[i32; 2]]) -> Option<SettlePlace> {
     sign.anchor = [sx, -1, sz];
     sign.sign = Some(Sign { tex: "toll", w: 2.8, h: 1.1 });
     p.props.push(sign);
-    Some(SettlePlace { at: tenths(ax + 0.5 + px * (off - 1.0), az + 0.5 + pz * (off - 1.0)), barrier: Some(tenths(ax + 0.5, az + 0.5)) })
+    Some(SettlePlace { at: tenths(ax + 0.5 + px * (off - 1.0), az + 0.5 + pz * (off - 1.0)), barrier: Some(tenths(ax + 0.5, az + 0.5)), perch: None })
 }

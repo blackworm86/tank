@@ -81,11 +81,26 @@ desc = "design/fazioni.md 2.1: its enemies; a change of standing passes a third,
 
 ["faction.militia"]
 type = "list"
-desc = "design/fazioni.md 3.1: the roles of its settlement's armed men (F0 stand-ins: our models in its colours)"
+desc = "design/fazioni.md 3: the roles of its armed men, at its settlement or on patrol (F0-F1 stand-ins on models we have)"
 
-["faction.healer"]
-type = "string"
-desc = "design/fazioni.md 3.1: the role of the healer in its settlement's square"
+["faction.civil"]
+type = "list"
+desc = "design/fazioni.md 3: the roles of its people who do not fight (held fire): the healer, the merchant, the reader"
+
+["faction.wear"]
+type = "table"
+desc = "design/fazioni.md 5: its men's clothes, a model material's name to its colour (the F0-F1 stand-ins)"
+
+["faction.roams"]
+type = "bool"
+desc = "design/fazioni.md 3.6: no zone on the region's map (the army): it travels the roads"
+
+["faction.patrol_p"]
+type = "float"
+min = 0
+max = 1
+step = 0.05
+desc = "design/fazioni.md 3.6: a patrol of this faction on the road in this share of the sectors"
 
 ["formation.colour"]
 type = "string"

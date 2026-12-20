@@ -7,6 +7,9 @@ colour = "#5E3F94"  # design/art/art-bible.md section 5, design/fazioni.md secti
 figure = "rifle"
 ui_colour = "#A58AD6"  # its names and bars on the dark panels
 foes = ["coloni"]  # design/fazioni.md 2.1 (D5): the rule of the third passes only between these
+militia = ["rifle", "rifle", "mg"]  # design/fazioni.md 3.2: caravan guards and an escort gunner; the merchant unarmed (the F0-F1 stand-ins, on models we have)
+civil = ["recruit"]  # design/fazioni.md 3: its people who do not fight (held fire)
+wear = { "VC.uniform" = "#5E3F94", "VC.uniform2" = "#33204F", "VC.khaki" = "#5E3F94", "VC.paint" = "#33204F", "VC.helmet" = "#F3EFE6", "VC.webbing" = "#F3EFE6", "VC.bare" = "#F3EFE6" }  # design/fazioni.md 5: its men's clothes, these materials of the models in these colours
 status = "tested"
 source = "JS @d96207a"
 
@@ -15,8 +18,9 @@ colour = "#2E63B8"  # design/art/art-bible.md section 5, design/fazioni.md secti
 figure = "medic"
 ui_colour = "#9AAEE6"  # its names and bars on the dark panels
 foes = ["mercanti"]  # design/fazioni.md 2.1 (D5): the rule of the third passes only between these
-militia = ["recruit", "recruit", "sniper"]  # design/fazioni.md 3.1: militiamen and a lookout, our models in its colours (F0 stand-ins)
-healer = "medic"  # ... and the healer in the square
+militia = ["recruit", "recruit", "sniper"]  # design/fazioni.md 3.1: militiamen and a lookout; the healer unarmed (the F0-F1 stand-ins, on models we have)
+civil = ["medic"]  # design/fazioni.md 3: its people who do not fight (held fire)
+wear = { "VC.uniform" = "#2E63B8", "VC.uniform2" = "#23498A", "VC.khaki" = "#2E63B8", "VC.ghillie" = "#2E63B8", "VC.ghillie2" = "#23498A", "VC.canvas" = "#4A3324", "VC.webbing" = "#4A3324", "VC.bare" = "#4A3324" }  # design/fazioni.md 5: its men's clothes, these materials of the models in these colours
 status = "tested"
 source = "JS @d96207a"
 
@@ -25,6 +29,9 @@ colour = "#222327"  # design/art/art-bible.md section 5, design/fazioni.md secti
 figure = "mg"
 ui_colour = "#EEEDE8"  # its names and bars on the dark panels
 foes = ["esercito"]  # design/fazioni.md 2.1 (D5): the rule of the third passes only between these
+militia = ["rifle", "mg", "at"]  # design/fazioni.md 3.3: our trades in black, white bandoliers (the F0-F1 stand-ins, on models we have)
+civil = []  # design/fazioni.md 3: its people who do not fight (held fire)
+wear = { "VC.uniform" = "#222327", "VC.uniform2" = "#18191C", "VC.khaki" = "#222327", "VC.paint" = "#3B4A63", "VC.webbing" = "#EEEDE8", "VC.bare" = "#3B4A63" }  # design/fazioni.md 5: its men's clothes, these materials of the models in these colours
 status = "tested"
 source = "JS @d96207a"
 
@@ -33,6 +40,9 @@ colour = "#E2D8C0"  # design/art/art-bible.md section 5, design/fazioni.md secti
 figure = "r_rpg"
 ui_colour = "#E2D8C0"  # its names and bars on the dark panels
 foes = ["ratti"]  # design/fazioni.md 2.1 (D5): the rule of the third passes only between these
+militia = ["r_rifle", "r_rifle", "r_flame"]  # design/fazioni.md 3.4: zealots and a flamer in bone and pitch (the F0-F1 stand-ins, on models we have)
+civil = []  # design/fazioni.md 3: its people who do not fight (held fire)
+wear = { "VC.hshirt" = "#E2D8C0", "VC.hpants" = "#C9BFA6", "VC.rred" = "#1D1719", "VC.red" = "#1D1719", "VC.yel" = "#8A4A2B" }  # design/fazioni.md 5: its men's clothes, these materials of the models in these colours
 status = "tested"
 source = "JS @d96207a"
 
@@ -41,8 +51,24 @@ colour = "#D47FA3"  # design/art/art-bible.md section 5, design/fazioni.md secti
 figure = "r_rifle"
 ui_colour = "#D47FA3"  # its names and bars on the dark panels
 foes = ["culto"]  # design/fazioni.md 2.1 (D5): the rule of the third passes only between these
+militia = ["scout", "scout", "mg"]  # design/fazioni.md 3.5: technicians and a guardian in grey, pink on helmet and pack; the reader unarmed (the F0-F1 stand-ins, on models we have)
+civil = ["scout"]  # design/fazioni.md 3: its people who do not fight (held fire)
+wear = { "VC.uniform" = "#7C7F84", "VC.uniform2" = "#5E6166", "VC.khaki" = "#7C7F84", "VC.helmet" = "#D47FA3", "VC.webbing" = "#D47FA3", "VC.paint" = "#D47FA3" }  # design/fazioni.md 5: its men's clothes, these materials of the models in these colours
 status = "tested"
 source = "JS @d96207a"
+
+[faction.esercito]
+colour = "#5E7A3A"  # design/fazioni.md 2: our green
+ui_colour = "#8FD86A"
+figure = "rifle"
+roams = true  # no zone on the region's map: its patrols travel the roads (3.6)
+foes = ["disertori"]  # design/fazioni.md 2.1 (D5)
+militia = ["rifle", "rifle", "mg", "at"]  # 3.6: a patrol of our own trades
+civil = []
+wear = {}  # our own uniforms
+patrol_p = 0.3  # a patrol on the road in this share of the sectors (F1; F8 gives it its jobs)
+status = "draft"
+source = "design/fazioni.md 3.6, step F1"
 
 [doctrine.orda]
 quality_min = 1

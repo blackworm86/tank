@@ -1993,7 +1993,8 @@ impl Battle {
         for s in 0..inf.squads.len() {
             let q = &inf.squads[s];
             let alive: Vec<_> = q.soldiers.iter().filter(|m| m.alive()).collect();
-            if q.side != Side::Player || alive.is_empty() {
+            // (a ward, the refugees or a settlement's men, is not on our radio: design/fazioni.md 4.4)
+            if q.side != Side::Player || q.ward || alive.is_empty() {
                 continue;
             }
             let mean = alive.iter().map(|m| m.sup).sum::<f32>() / alive.len() as f32;

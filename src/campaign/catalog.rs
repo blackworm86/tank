@@ -61,8 +61,14 @@ pub struct Catalog {
     /// Each faction's enemies (`faction.<id>.foes`, design/fazioni.md 2.1): the rule of the third passes only between
     /// them.
     pub foes: BTreeMap<String, Vec<String>>,
-    /// Each faction's settlement's armed men and healer (`faction.<id>.militia`, `.healer`), roles by id.
-    pub militia: BTreeMap<String, (Vec<String>, Option<String>)>,
+    /// Each faction's armed men and its people who do not fight (`faction.<id>.militia`, `.civil`, design/fazioni.md
+    /// 3), roles by id.
+    pub militia: BTreeMap<String, (Vec<String>, Vec<String>)>,
+    /// Each faction's men's clothes (`faction.<id>.wear`, design/fazioni.md 5): a model material's name to its colour.
+    pub wear: BTreeMap<String, BTreeMap<String, u32>>,
+    /// The factions with no zone that travel the roads (`faction.<id>.roams`, the army, design/fazioni.md 3.6) and the
+    /// share of the sectors where one of their patrols is on the road (`.patrol_p`).
+    pub rovers: BTreeMap<String, f64>,
     /// A unit's cost in scrap (`unit.<id>.cost`).
     pub costs: BTreeMap<String, f64>,
     /// The units that are vehicles (`unit.<id>.vehicle`).
@@ -150,12 +156,14 @@ impl Catalog {
                 exit_only: e.fields.get("exit_only").and_then(toml::Value::as_bool).unwrap_or(false),
             })
             .collect();
-        let mut factions = ids("faction");
+        // a faction that roams has no zone on the region's map (design/fazioni.md 3.6): it is not one of the region's
+        let roams = |e: &crate::content::data::Entry| e.fields.get("roams").and_then(toml::Value::as_bool) == Some(true);
+        let mut factions: Vec<String> = c.of_kind("faction").filter(|(_, e)| !roams(e)).map(|(id, _)| id.clone()).collect();
         if FACTION_ORDER.iter().all(|f| factions.iter().any(|g| g == f)) {
             factions.sort_by_key(|f| FACTION_ORDER.iter().position(|o| o == f).unwrap_or(usize::MAX));
         }
         let mut colours = BTreeMap::new();
-        let (mut foes, mut militia) = (BTreeMap::new(), BTreeMap::new());
+        let (mut foes, mut militia, mut wear, mut rovers) = (BTreeMap::new(), BTreeMap::new(), BTreeMap::new(), BTreeMap::new());
         let list = |e: &crate::content::data::Entry, k: &str| e.fields.get(k).and_then(toml::Value::as_array).map(|a| a.iter().filter_map(|v| v.as_str().map(str::to_owned)).collect::<Vec<_>>());
         for (id, e) in c.of_kind("faction") {
             if let Some(col) = e.text("colour") {
@@ -166,7 +174,14 @@ impl Catalog {
             }
             foes.insert(id.clone(), list(e, "foes").unwrap_or_default());
             if let Some(men) = list(e, "militia") {
-                militia.insert(id.clone(), (men, e.text("healer").map(str::to_owned)));
+                militia.insert(id.clone(), (men, list(e, "civil").unwrap_or_default()));
+            }
+            if let Some(t) = e.fields.get("wear").and_then(toml::Value::as_table) {
+                let hex = |v: &toml::Value| v.as_str().and_then(|s| u32::from_str_radix(s.trim_start_matches('#'), 16).ok());
+                wear.insert(id.clone(), t.iter().filter_map(|(m, v)| Some((m.clone(), hex(v)?))).collect::<BTreeMap<_, _>>());
+            }
+            if roams(e) {
+                rovers.insert(id.clone(), e.num("patrol_p").unwrap_or(0.0));
             }
         }
         let costs = c.of_kind("unit").filter_map(|(id, e)| e.num("cost").map(|v| (id.clone(), v))).collect();
@@ -212,6 +227,8 @@ impl Catalog {
             colours,
             foes,
             militia,
+            wear,
+            rovers,
             costs,
         }
     }
@@ -348,7 +365,11 @@ pub(crate) mod tests {
         // the enemies and the Free Peoples' militia too (design/fazioni.md 2.1, 3.1)
         assert_eq!(c.foes["coloni"], vec!["mercanti".to_owned()]);
         assert_eq!(c.foes["disertori"], vec!["esercito".to_owned()]);
-        assert_eq!(c.militia["coloni"].1.as_deref(), Some("medic"));
+        assert_eq!(c.militia["coloni"].1, vec!["medic".to_owned()]);
+        // the army roams (3.6): not one of the region's, but its patrol, colours and enemies are there
+        assert!(!c.factions.iter().any(|f| f == "esercito") && c.rovers.contains_key("esercito"));
+        assert_eq!(c.foes["esercito"], vec!["disertori".to_owned()]);
+        assert_eq!(c.wear["coloni"]["VC.uniform"], 0x2E63B8);
         assert_eq!(c.colours["faction.coloni"], "#2E63B8");
         assert!(c.missing(&["jobs.mor_train_regular", "jobs.mor_rank_up", "tactics.foe_q_up", "factions.rep_friend"]).is_empty());
         // the lands come from data/base/lands.toml in the JS's order, with their names and the hills' pair

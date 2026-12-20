@@ -647,6 +647,9 @@ pub struct Squad {
     /// the Horde's. Friendly or neutral, it is a [`ward`](Self::ward) of the player's side (not ours to command);
     /// hostile, a band of the raiders' side. `None`: ours or the Horde's.
     pub faction: Option<String>,
+    /// A local faction's men who stand as the player's friends (design/fazioni.md 3.1): their healer tends our men
+    /// too; a neutral one tends only her own.
+    pub ally: bool,
 }
 
 impl Squad {
@@ -679,6 +682,7 @@ impl Squad {
             only: FireOnly::Any,
             area: None,
             faction: None,
+            ally: false,
         }
     }
 }

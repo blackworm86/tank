@@ -204,17 +204,29 @@ pub fn prepare_run(cli: &Cli, root: &Path, content: &Content, config: &mut GameC
         save.camp.cur = n;
         println!("rustline campagna: prova, RUSTLINE_AUTO_COL: si gioca il settore {n} della colonna {col}");
     }
-    // a test of a faction's settlement (design/fazioni.md F0): the automatic run's second launch plays the first sector
-    // faction RUSTLINE_AUTO_FAC holds, its standing RUSTLINE_AUTO_REP if given
+    // a test of a faction's settlement (design/fazioni.md F0): the automatic run's second launch plays the earliest
+    // sector faction RUSTLINE_AUTO_FAC holds (the fewest camps), its standing RUSTLINE_AUTO_REP if given
     if auto.is_some()
         && resumed
         && let Ok(f) = std::env::var("RUSTLINE_AUTO_FAC")
-        && let Some(n) = save.camp.nodes.iter().position(|n| n.faction.as_deref() == Some(f.as_str()) && !n.fin && n.st.as_deref() != Some("distrutto"))
+        && let Some(n) = {
+            // (the RUSTLINE_AUTO_NTH-th of them by column, if given)
+            let mut ns: Vec<usize> = (0..save.camp.nodes.len()).filter(|&i| { let n = &save.camp.nodes[i]; n.faction.as_deref() == Some(f.as_str()) && !n.fin && n.st.as_deref() != Some("distrutto") }).collect();
+            ns.sort_by_key(|&i| save.camp.nodes[i].col);
+            let k = std::env::var("RUSTLINE_AUTO_NTH").ok().and_then(|v| v.parse::<usize>().ok()).unwrap_or(0);
+            ns.get(k.min(ns.len().saturating_sub(1))).copied()
+        }
     {
         save.node = n;
         save.camp.cur = n;
         if let Some(r) = std::env::var("RUSTLINE_AUTO_REP").ok().and_then(|v| v.parse::<i32>().ok()) {
             save.camp.rep.insert(f.clone(), r);
+        }
+        // its strength RUSTLINE_AUTO_STR if given (F1: the walled, manned village with its lookout)
+        if let Some(n) = std::env::var("RUSTLINE_AUTO_STR").ok().and_then(|v| v.parse::<i32>().ok())
+            && let Some(x) = save.camp.fac.get_mut(&f)
+        {
+            x.str = n;
         }
         println!("rustline campagna: prova, RUSTLINE_AUTO_FAC: si gioca il settore {n} dei {f} (reputazione {})", save.camp.rep.get(&f).copied().unwrap_or(0));
     }
@@ -429,27 +441,28 @@ pub fn settle_fort(cat: &Catalog, strength: i32) -> u8 {
 
 /// Faction `f`, `strength` strong, holds the sector of stage `c` (its look forced): when it has a settlement on the field
 /// (`faction.<f>.militia`) and the look's grammar builds a village round a square, the stage builds it always, the
-/// countryside's in its «Campi e fiume» impianto, the desert's in its oasis; walled by its strength
-/// (`factions.fort_str_1`, `fort_str_2`). The mountain and the city have no such village yet: the people stand by the
-/// road there, as before.
+/// Free Peoples' countryside village in its «Campi e fiume» impianto, the desert's in its oasis, walled by its strength
+/// (`factions.fort_str_1`, `fort_str_2`); the others' places (F1: the market, the checkpoint, the shrine, the enclave)
+/// and the mountain's and the city's villages by the settlement builder. A faction that roams has none.
 pub fn settle_stage(c: &mut crate::world::modular::ModCfg, cat: &Catalog, f: &str, strength: i32) -> bool {
-    if !cat.militia.contains_key(f) {
+    if !cat.militia.contains_key(f) || cat.rovers.contains_key(f) {
         return false;
     }
+    // the Free Peoples' well village wants fields or an oasis round it (F0); the other places, and the mountain's and
+    // the city's villages, stand on any look (F1: the settlement builder after the dressings)
     let grammar = c.force_look.as_ref().and_then(|id| c.looks.iter().find(|l| &l.id == id)).and_then(|l| l.grammar.clone());
     match grammar.as_deref() {
-        Some("campagna") => {
+        Some("campagna") if f == "coloni" => {
             if let Some(b) = c.campagna.as_mut() {
                 b.force_layout = Some(crate::world::bocage::FIELDS);
             }
         }
-        Some("deserto") => {
+        Some("deserto") if f == "coloni" => {
             if let Some(d) = c.desert.as_mut() {
                 d.force_layout = Some(crate::world::desert::OASIS);
             }
         }
-        None => {}
-        Some(_) => return false,
+        _ => {}
     }
     c.settle = Some(f.to_owned());
     c.settle_fort = settle_fort(cat, strength);
@@ -1008,8 +1021,11 @@ mod tests {
         let mut d = on("deserto");
         assert!(settle_stage(&mut d, &cat, "coloni", 3));
         assert_eq!(d.desert.as_ref().and_then(|b| b.force_layout), Some(crate::world::desert::OASIS));
-        assert!(!settle_stage(&mut on("montagna"), &cat, "coloni", 3), "no village in the mountain yet");
-        assert!(!settle_stage(&mut on("verde"), &cat, "mercanti", 3), "the merchants' market comes with F1");
+        // F1: the mountain's village and the merchants' market too, never the army's (it roams)
+        assert!(settle_stage(&mut on("montagna"), &cat, "coloni", 3));
+        let mut m = on("verde");
+        assert!(settle_stage(&mut m, &cat, "mercanti", 3) && m.campagna.as_ref().is_none_or(|b| b.force_layout.is_none()));
+        assert!(!settle_stage(&mut on("verde"), &cat, "esercito", 3));
         assert_eq!([1, 2, 3, 4, 5].map(|k| settle_fort(&cat, k)), [0, 0, 1, 1, 2]);
     }
 
@@ -1054,8 +1070,10 @@ mod tests {
         // Act, assert
         assert_eq!(take_stance(&cfg.ai, &mut inf, &mut b, 0, Stance::Friend), None);
         assert!(inf.squads[0].ward && inf.squads[0].posture == Posture::Free && inf.squads[0].side == Side::Player);
+        assert!(inf.squads[0].ally, "friends: their healer tends our men too (F1)");
         take_stance(&cfg.ai, &mut inf, &mut b, 0, Stance::Neutral);
         assert_eq!(inf.squads[0].posture, Posture::Return, "neutral: only back at who fires");
+        assert!(!inf.squads[0].ally, "neutral: their healer tends only their own");
         assert!(inf.ours().is_empty(), "never one of ours to command");
         let bands = b.bands.len();
         let bi = take_stance(&cfg.ai, &mut inf, &mut b, 0, Stance::Hostile);
@@ -1064,6 +1082,26 @@ mod tests {
         assert_eq!(b.bands[bands].squad, 0);
         assert_eq!(take_stance(&cfg.ai, &mut inf, &mut b, 0, Stance::Friend), None);
         assert_eq!(inf.squads[0].side, Side::Raider, "once hostile, hostile for the sector");
+    }
+
+    /// Step F1 (design/fazioni.md 3): a faction's people who do not fight never fire; friends or neutral a ward (the
+    /// healer helping ours only as friends), hostile on the raiders' side with no band of their own.
+    #[test]
+    fn a_factions_people_never_fire_and_join_no_band() {
+        use crate::systems::{infantry::{Posture, Side, Soldier, Squad}, pathing::NavGrid};
+        use encounters::{Stance, civil_stance};
+        // Arrange
+        let man = Soldier::new(0, Vec2::new(2.0, 2.5), 1.0, 0.0, 30.0);
+        let mut inf = crate::systems::infantry::Infantry { squads: vec![Squad::new(Side::Player, vec![man])], nav: NavGrid::flat(12, 1.0), selected: None, links: Default::default() };
+        // Act, assert
+        for (st, ally) in [(Stance::Friend, true), (Stance::Neutral, false)] {
+            civil_stance(&mut inf, 0, st);
+            let q = &inf.squads[0];
+            assert!(q.ward && q.ally == ally && q.posture == Posture::Hold && q.side == Side::Player, "{st:?}");
+        }
+        civil_stance(&mut inf, 0, Stance::Hostile);
+        let q = &inf.squads[0];
+        assert!(q.side == Side::Raider && !q.ward && !q.ally && q.posture == Posture::Hold);
     }
 
     #[test]
