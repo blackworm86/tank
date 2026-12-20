@@ -82,6 +82,11 @@ pub enum StageMeasure {
     SenzaSpecialista,
     /// The patrols at ease that stood `stuck_s` on one spot of a round of two points or more.
     PattuglieFerme,
+    /// Of the retreats that ended while a structure of the Horde stood, the share that ended within `rally_m` of one.
+    RitirateAStruttura,
+    /// The shortest time from an attack repulsed to the next band the general sent to hunt or flank at that fight,
+    /// seconds.
+    PausaMinS,
 }
 
 impl StageMeasure {
@@ -97,6 +102,8 @@ impl StageMeasure {
             Self::AggiraPochi => "«aggira» a bande piccole",
             Self::SenzaSpecialista => "bande di campo o d'ondata senza specialista",
             Self::PattuglieFerme => "pattuglie bloccate sul giro",
+            Self::RitirateAStruttura => "ritirate finite a una struttura in piedi, la parte",
+            Self::PausaMinS => "secondi senza attacchi dopo un attacco respinto, la pausa più corta",
         }
     }
 }
@@ -169,6 +176,8 @@ pub struct StageCfg {
     pub stuck_s: f32,
     /// See `stuck_s`.
     pub stuck_m: f32,
+    /// A retreat ends at a structure of the Horde when the band regroups within this distance of it, metres.
+    pub rally_m: f32,
     /// The targets.
     #[serde(default)]
     pub target: Vec<StageTarget>,
@@ -265,6 +274,12 @@ pub struct StagePlay {
     pub plain_born: usize,
     /// The patrols that stood stuck on their round.
     pub stuck: usize,
+    /// The attacks of the general's groups that were repulsed.
+    pub repulsed: u32,
+    /// The retreats that ended while a structure of the Horde stood, and those of them that ended by one.
+    pub retreats: (usize, usize),
+    /// The shortest time from an attack repulsed to the next band sent to hunt or flank at that fight, seconds.
+    pub lull_min_s: Option<f32>,
     /// The bands deployed that never moved nor fought.
     pub never: usize,
     /// The waves that came in.
@@ -429,6 +444,9 @@ pub fn play_stage(cfg: &GameConfig, mc: &ModCfg, sc: &StageCfg, look: &str, seed
         flank_small: 0,
         plain_born,
         stuck: 0,
+        repulsed: 0,
+        retreats: (0, 0),
+        lull_min_s: None,
         never: 0,
         waves: 0,
         alive: 0,
@@ -439,6 +457,9 @@ pub fn play_stage(cfg: &GameConfig, mc: &ModCfg, sc: &StageCfg, look: &str, seed
     let (mut engaged_ever, mut moved_ever, mut idle_run): (Vec<bool>, Vec<bool>, Vec<f32>) = (Vec::new(), Vec::new(), Vec::new());
     // each patrol's anchor: where its middle was when it last moved, since when, and whether it has been counted stuck
     let mut anchors: Vec<(Vec2, f32, bool)> = Vec::new();
+    // who was falling back at the last sample; the fights an attack was repulsed at, and when
+    let mut falling: Vec<bool> = Vec::new();
+    let mut repulses: Vec<(Vec2, f32)> = Vec::new();
     let (mut next_sample, mut next_follow) = (0.0f32, 0.0f32);
     while t < sc.run_s {
         // the player cannot die; the tank goes up the road while no band fights near it, the squads behind it
@@ -507,11 +528,25 @@ pub fn play_stage(cfg: &GameConfig, mc: &ModCfg, sc: &StageCfg, look: &str, seed
         t += dt;
         // the orders that set off
         if let Some(c) = b.command.as_ref() {
+            // an attack repulsed: where, and when
+            if c.repulsed > out.repulsed {
+                out.repulsed = c.repulsed;
+                if let Some(l) = c.lulls.last() {
+                    repulses.push((l.0, t));
+                }
+            }
             for o in &c.orders {
                 let key = (o.band, o.task.name(), if o.due_t.is_finite() { (o.due_t * 10.0) as i64 } else { -1 - o.band as i64 });
                 if !seen_orders.contains(&key) {
                     seen_orders.push(key);
                     *out.orders.entry(o.task.name()).or_default() += 1;
+                    // the next band sent against a fight where an attack was repulsed: how long after
+                    if let Task::Hunt(p) | Task::Flank(p, _) = o.task
+                        && let Some(k) = repulses.iter().position(|x| x.0.distance(p) <= gen_k.fight_m)
+                    {
+                        let gap = t - repulses.remove(k).1;
+                        out.lull_min_s = Some(out.lull_min_s.map_or(gap, |x| x.min(gap)));
+                    }
                     if matches!(o.task, Task::Flank(..)) && band_at(&inf, &b, o.band).is_some_and(|x| x.1 < sc.flank_min) {
                         out.flank_small += 1;
                     }
@@ -528,6 +563,7 @@ pub fn play_stage(cfg: &GameConfig, mc: &ModCfg, sc: &StageCfg, look: &str, seed
         moved_ever.resize(n, false);
         idle_run.resize(n, 0.0);
         anchors.resize(n, (Vec2::ZERO, t, false));
+        falling.resize(n, false);
         let views: Vec<Option<(Vec2, usize, usize)>> = (0..n).map(|k| band_at(&inf, &b, k)).collect();
         let engaged = (0..n).filter(|&k| views[k].is_some() && b.bands[k].state == BandState::Engaged).count();
         let near = inf.squads.iter().filter(|q| q.side == Side::Raider).flat_map(|q| q.soldiers.iter()).filter(|x| x.alive() && x.pos.distance(tank.pos) < sc.near_m).count();
@@ -544,6 +580,18 @@ pub fn play_stage(cfg: &GameConfig, mc: &ModCfg, sc: &StageCfg, look: &str, seed
         for k in 0..n {
             let Some((at, _, moving)) = views[k] else { continue };
             engaged_ever[k] |= b.bands[k].state == BandState::Engaged;
+            // a retreat that ends: by a structure of the Horde, when one stands?
+            let falls = b.bands[k].state == BandState::Retreating;
+            if falling[k] && !falls
+                && let Some(c) = b.command.as_ref()
+            {
+                let standing: Vec<Vec2> = (0..c.places.len()).filter(|&p| c.standing(p)).map(|p| c.places[p].at).collect();
+                if !standing.is_empty() {
+                    out.retreats.0 += 1;
+                    out.retreats.1 += usize::from(standing.iter().any(|s| s.distance(at) <= sc.rally_m));
+                }
+            }
+            falling[k] = falls;
             moved_ever[k] |= k >= start0.len() || start0[k].is_some_and(|p| p.distance(at) > MOVED_M);
             let still = b.bands[k].state == BandState::Calm && moving == 0;
             if engaged > 0 {
@@ -634,7 +682,8 @@ pub fn play_stages(cfg: &GameConfig, mc: &ModCfg, sc: &StageCfg) -> StageReport 
 /// use rustline::bench::stage::{check, StageMeasure, StagePlay, StageReport, StageTarget};
 /// let play = |level: u8, near: usize| StagePlay { look: "verde".into(), seed: 3, level, side_m: 200.0, places: 9, bands: 5, men: 60, band_max: 20,
 ///     orders: [("caccia", 2)].into(), first_fight: Some(40.0), fight_s: 90.0, engaged_max: 3, near_max: near, charge_max: 12, stack: (3, 40),
-///     stacked_s: 100.0, spectators: 0.2, idle: 0.3, idle_max_s: 50.0, flank_small: 0, plain_born: 0, stuck: 0, never: 1, waves: 4, alive: 30 };
+///     stacked_s: 100.0, spectators: 0.2, idle: 0.3, idle_max_s: 50.0, flank_small: 0, plain_born: 0, stuck: 0, repulsed: 1, retreats: (4, 4),
+///     lull_min_s: Some(45.0), never: 1, waves: 4, alive: 30 };
 /// let rep = StageReport { plays: vec![play(1, 39), play(3, 70)], failed: Vec::new() };
 /// let t = StageTarget { id: "G3".into(), what: "w".into(), measure: StageMeasure::ViciniMax, level: Some(1), min: None, max: Some(24.0) };
 /// let c = check(&t, &rep, 3);
@@ -656,6 +705,11 @@ pub fn check(t: &StageTarget, rep: &StageReport, stack_bands: usize) -> StageChe
         StageMeasure::AggiraPochi => (!plays.is_empty()).then(|| (plays.iter().map(|p| p.flank_small).sum::<usize>() as f32, format!("su {} tappe", plays.len()))),
         StageMeasure::SenzaSpecialista => (!plays.is_empty()).then(|| (plays.iter().map(|p| p.plain_born).sum::<usize>() as f32, format!("su {} tappe", plays.len()))),
         StageMeasure::PattuglieFerme => (!plays.is_empty()).then(|| (plays.iter().map(|p| p.stuck).sum::<usize>() as f32, format!("su {} tappe", plays.len()))),
+        StageMeasure::RitirateAStruttura => {
+            let (ended, home) = plays.iter().fold((0, 0), |a, p| (a.0 + p.retreats.0, a.1 + p.retreats.1));
+            (ended > 0).then(|| (home as f32 / ended as f32, format!("{home} su {ended} ritirate")))
+        }
+        StageMeasure::PausaMinS => plays.iter().filter_map(|p| p.lull_min_s.map(|s| (s, p.label()))).min_by(|a, b| a.0.total_cmp(&b.0)),
         StageMeasure::OrdiniMin => {
             let met: Vec<&&StagePlay> = plays.iter().filter(|p| p.first_fight.is_some()).collect();
             let none = met.iter().filter(|p| p.orders_n() == 0).count();
@@ -708,15 +762,15 @@ pub fn stage_md(sc: &StageCfg, rep: &StageReport) -> String {
     let _ = writeln!(s, "\n## Le tappe\n");
     let _ = writeln!(
         s,
-        "| Aspetto | Seme | Liv. | Bande | Predoni | Banda più grande | Ordini | Primo scontro s | Bande in scontro | Entro {} m | In carica | Ammasso: bande, uomini | Ammasso s | Spettatrici | Mandate e ferme | Ferme al più s | Aggira a pochi | Senza specialista | Pattuglie bloccate | Mai mosse | Vivi alla fine |",
+        "| Aspetto | Seme | Liv. | Bande | Predoni | Banda più grande | Ordini | Primo scontro s | Bande in scontro | Entro {} m | In carica | Ammasso: bande, uomini | Ammasso s | Spettatrici | Mandate e ferme | Ferme al più s | Aggira a pochi | Senza specialista | Pattuglie bloccate | Attacchi respinti | Ritirate: finite, a una struttura | Pausa più corta s | Mai mosse | Vivi alla fine |",
         num(sc.near_m)
     );
-    let _ = writeln!(s, "|---|---:|---:|---:|---:|---:|---|---:|---:|---:|---:|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|");
+    let _ = writeln!(s, "|---|---:|---:|---:|---:|---:|---|---:|---:|---:|---:|---|---:|---:|---:|---:|---:|---:|---:|---:|---|---:|---:|---:|");
     for p in &rep.plays {
         let orders = if p.orders.is_empty() { "0".to_owned() } else { format!("{} ({})", p.orders_n(), p.orders.iter().map(|(k, n)| format!("{k} {n}")).collect::<Vec<_>>().join(", ")) };
         let _ = writeln!(
             s,
-            "| {} | {} | {} | {} | {} | {} | {orders} | {} | {} | {} | {} | {}, {} | {} | {:.0}% | {:.0}% | {} | {} | {} | {} | {} | {} |",
+            "| {} | {} | {} | {} | {} | {} | {orders} | {} | {} | {} | {} | {}, {} | {} | {:.0}% | {:.0}% | {} | {} | {} | {} | {} | {}, {} | {} | {} | {} |",
             p.look,
             p.seed,
             p.level,
@@ -736,6 +790,10 @@ pub fn stage_md(sc: &StageCfg, rep: &StageReport) -> String {
             p.flank_small,
             p.plain_born,
             p.stuck,
+            p.repulsed,
+            p.retreats.0,
+            p.retreats.1,
+            p.lull_min_s.map_or_else(|| "—".to_owned(), |s| format!("{s:.0}")),
             p.never,
             p.alive
         );

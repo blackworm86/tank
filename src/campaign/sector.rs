@@ -813,6 +813,8 @@ pub fn step(
                 // the camp falls (`campNeutralize`)
                 play.camps[i].how = Some(how);
                 play.camps_taken += 1;
+                // no longer a place the Horde falls back on (design/ia-generale.md §4.1)
+                b.structure_down(c.at, crate::horde::command::CAMP_SAME_M);
                 let bonus = camp_bonus(&cat, c.tier, how);
                 scrap.0 += bonus;
                 play.xp += cat.r("progression.xp_camp") * if how == "captured" { 1.5 } else { 1.0 };

@@ -173,7 +173,7 @@ drag_boost_px = 20.0         # ... faster with a faster drag (twice at 20 px a f
 # assets/shaders/post_fx_pixel_units.wesl): the units drawn in blocks of N x N screen pixels with a dark outline, the
 # voxels at full resolution. F12 turns it on and off (design/tasti.md).
 [pixel_units]
-on = false                   # off at the start: F12 turns it on
+on = true                    # on at the start (the director, 2026-12-20: "di default siano accesi filtro pixel, zoom soldati"); F12 turns it off
 pixel_m = 0.125              # a block is half a 25 cm voxel at the distance the camera looks at: units at the voxels' scale
 min_px = 2                   # N = round(screen pixels per 12.5 cm), never under 2 (far zoom: 160 m at 1080p gives 1.5) ...
 max_px = 12                  # ... nor over 12 (near zoom: 35 m at 1080p gives 7)
@@ -1393,7 +1393,7 @@ radio_ring_alpha = 0.6       # view.js R3.radio: the radio rings on the ground, 
 radio_ring_alpha_cmd = 1.0   # ... and while orders are given
 radio_dash_m = 1.2           # view.js LineDashedMaterial dashSize 1.4 / gapSize 0.9: a dash and a gap, metres along the ring
 radio_lift_m = 0.35          # view.js ringPoints lift over the ground
-fig_big = false              # the director, 2026-12-17: the settings' (Esc) two states for the men's size, "Nessuno zoom" (false) or "Unità grandi" (true); this is the start's
+fig_big = true               # on at the start since the director, 2026-12-20; the director, 2026-12-17: the settings' (Esc) two states for the men's size, "Nessuno zoom" (false) or "Unità grandi" (true); this is the start's
 fig_big_scale = 1.4          # "Unità grandi": the men drawn this much larger than their base size (data/ world.fig_scale), the same at every zoom; only the drawing
 site_markers = true          # config.js site_markers: the places' floating labels (CAMPO PREDONI, USCITA) over the map once explored
 site_marker_h_m = 12.0       # biomes.js updatePropsView: 8 + 4 m over the ground at the default zoom

@@ -265,6 +265,32 @@ amica; se non c'è nessuna struttura rimasta, si arrende».
 Che cosa ne viene per il giocatore: chi ripiega gli mostra dove sono le strutture; ogni struttura presa toglie un punto
 di raccolta; l'ultima diventa il ridotto dove si radunano i resti. Tolta anche quella, la tappa si può ripulire.
 
+**Come è costruito (passo G3a: come finisce un attacco).**
+
+- **Il gruppo conta i suoi uomini alla partenza.** Quando ai suoi restano il 60% o meno (chi ripiega per il morale
+  conta come perso), le sue bande ricevono «ripiega» sulla struttura in piedi più vicina, anche se combattono e oltre
+  gli ordini del livello. Il generale segna un attacco respinto: il suo tetto sale (§2.3).
+- **Sono strutture** i campi, i depositi e il posto radio finché parla. Un campo preso, distrutto o ripulito non lo è
+  più. Base e prigione entrano con G5.
+- **Chi ripiega per il morale** va alla stessa struttura, non più al punto più lontano del suo giro. Ognuno ha il suo
+  posto di sosta lì attorno, così due bande non si ammucchiano. Se la struttura cade mentre ci va, prende la
+  successiva.
+- **Una struttura vicina al nemico da cui si scappa non è un rifugio.** La banda scarta le strutture entro
+  `gen_rally_clear_m` dal suo contatto, e attorno a quella scelta prende un posto di sosta dal lato lontano. Senza
+  questa regola, sul banco le ondate battute «ripiegavano» sul campo che il carro stava attaccando e restavano nello
+  scontro (45 predoni entro 35 m dal carro, contro i 34 di prima). Se per lei non resta nessun rifugio, vale la regola
+  di prima fino a G3c.
+- **La banda di un campo** ripiega dentro il suo campo finché è in piedi: è la sua difesa. Caduto il campo, va alla
+  struttura successiva come le altre.
+- **Riordinata,** la banda ha per compito «tieni» quella struttura, e ci torna anche quando torna la calma. Per
+  `gen_rally_s` il generale non la manda altrove.
+- **La pausa** vale entro `gen_fight_m` dal punto dell'attacco respinto: per `gen_lull_s` nessuna banda va lì a
+  cercare, a dare la caccia al carro o ad aggirare. Rinforzi a un luogo attaccato e sbarramenti sì.
+- **Caccia senza preda:** una banda mandata a un punto, arrivata entro `gen_arrive_m` e senza nessuno da combattere
+  per `gen_search_s`, torna al compito dello schieramento. Le bande di ondata tengono la loro caccia fino a G4.
+- **Senza strutture in piedi** vale ancora la regola di prima (il punto più lontano): la resa arriva con G3c, l'uscita
+  dal bordo delle ondate con G4. La fusione delle bande sotto i 3 uomini è rimandata.
+
 ### 2.5 La resa
 
 Oggi non esiste (`design/regolamento.md` §7.4 e §9.7: [MANCA]).
@@ -681,6 +707,8 @@ Tutti in `data/base/rules/ai.toml`, collegati in `src/content/rules_map.rs`. Son
 | `gen_break_loss` | 0,4 | perdite che rompono un attacco |
 | `gen_lull_s` | 40 | pausa dopo un attacco respinto |
 | `gen_rally_s` | 30 | attesa alla struttura prima di un nuovo ordine |
+| `gen_rally_clear_m` | 40 | chi ripiega sceglie prima una struttura senza un nostro noto entro questa distanza |
+| `gen_search_s`, `gen_arrive_m` | 20, 25 | caccia senza preda: quanto cerca la banda arrivata sul punto, e quanto vicino è «arrivata» |
 | `gen_merge_under` | 3 | sotto questi uomini una banda si fonde con un'altra |
 | `surrender_near_m`, `surrender_near_s` | 7 e 6 | resa di una banda in rotta raggiunta dai nostri |
 | `surrender_take_m`, `surrender_take_s` | 6 e 4 | per prendere in consegna gli arresi |
@@ -716,7 +744,11 @@ Tutti in `data/base/rules/ai.toml`, collegati in `src/content/rules_map.rs`. Son
 La sonda è uno scenario del banco (`src/bench/stage.rs`, `[stage]` in `config/banco.toml`, `rustline --banco-tappa
 <cartella>`), con questi obiettivi su 36 tappe. Le righe da T1 a T10 del banco sono le prime dieci misurabili oggi; le
 altre entrano con il passo che le costruisce. Dal passo G1 il banco fa girare anche i presidi degli edifici, come il
-gioco: le bande in agguato nei palazzi vi entrano e ne escono dalla porta.
+gioco: le bande in agguato nei palazzi vi entrano e ne escono dalla porta. Dal passo G3a ci sono T11 (ritirate finite
+entro i posti di sosta di una struttura in piedi, 50 m) e T12 (la pausa più corta dopo un attacco respinto). T3 e T4
+leggono il tetto a riposo: dopo ogni attacco respinto il tetto sale di 0,5 per decisione del direttore, quindi nelle
+tappe con più attacchi respinti i predoni vicini al carro possono superare quei due valori restando nel tetto del
+momento. La misura «oltre il tetto del momento» entra con G3b.
 
 | Obiettivo | Oggi | Dopo |
 |---|---|---|

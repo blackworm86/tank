@@ -270,6 +270,13 @@ pub const LINKS: &[(&str, Src)] = &[
     ("ai.command.support_min_m", Rule("ai.gen_support_min_m")),
     ("ai.command.support_max_m", Rule("ai.gen_support_max_m")),
     ("ai.command.support_s", Rule("ai.gen_support_s")),
+    // how an attack ends (design/ia-generale.md §2.4)
+    ("ai.command.break_loss", Rule("ai.gen_break_loss")),
+    ("ai.command.lull_s", Rule("ai.gen_lull_s")),
+    ("ai.command.rally_s", Rule("ai.gen_rally_s")),
+    ("ai.command.rally_clear_m", Rule("ai.gen_rally_clear_m")),
+    ("ai.command.search_s", Rule("ai.gen_search_s")),
+    ("ai.command.arrive_m", Rule("ai.gen_arrive_m")),
     ("ai.command.intercept_m", Rule("ai.cmd_intercept_m")),
     ("ai.command.intercept_scout_m", Rule("ai.cmd_intercept_scout_m")),
     ("ai.command.intercept_err_m", Rule("ai.cmd_intercept_err")),

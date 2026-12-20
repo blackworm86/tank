@@ -376,6 +376,8 @@ pub struct Group {
     pub at: Vec2,
     /// Its bands.
     pub bands: Vec<usize>,
+    /// The men its bands had when they were sent: past `break_loss` of them lost, its attack is repulsed (§2.4).
+    pub men0: usize,
 }
 
 /// The groups' names, in the order they are given and round again.
@@ -472,6 +474,13 @@ pub struct Command {
     pub groups: Vec<Group>,
     /// See `groups`.
     pub named: usize,
+    /// The places that are structures no longer standing (a camp taken or destroyed), by place index (§4.1).
+    pub down: Vec<bool>,
+    /// The fights it leaves alone after an attack repulsed there (§2.4): where, and until when (fight seconds).
+    pub lulls: Vec<(Vec2, f32)>,
+    /// Each band sent to a point, once it has arrived and stands unengaged: the point and since when (§2.4, the hunt
+    /// without prey).
+    pub arrived: Vec<Option<(Vec2, f32)>>,
 }
 
 impl Command {
@@ -488,15 +497,56 @@ impl Command {
         self.groups.retain(|g| !g.bands.is_empty());
     }
 
-    /// Band `b` is sent to the fight at `at`: it joins the group already sent there (within `fight_m`) that has room,
-    /// else it is a group of its own under the next name.
-    pub fn join(&mut self, cfg: &CommandCfg, b: usize, at: Vec2) {
+    /// Band `b` of `men` men is sent to the fight at `at`: it joins the group already sent there (within `fight_m`)
+    /// that has room, else it is a group of its own under the next name.
+    pub fn join(&mut self, cfg: &CommandCfg, b: usize, at: Vec2, men: usize) {
         self.leave(b);
         if let Some(g) = self.groups.iter_mut().find(|g| g.at.distance(at) <= cfg.fight_m && g.bands.len() < cfg.group_max as usize) {
             g.bands.push(b);
+            g.men0 += men;
         } else {
-            self.groups.push(Group { name: GROUP_NAMES[self.named % GROUP_NAMES.len()], at, bands: vec![b] });
+            self.groups.push(Group { name: GROUP_NAMES[self.named % GROUP_NAMES.len()], at, bands: vec![b], men0: men });
             self.named += 1;
+        }
+    }
+
+    /// Whether place `p` is a structure of the Horde still standing (design/ia-generale.md §4.1): a camp or a depot
+    /// not taken nor destroyed, the radio post while it speaks.
+    pub fn standing(&self, p: usize) -> bool {
+        let Some(place) = self.places.get(p) else { return false };
+        (matches!(place.kind, PlaceKind::Camp | PlaceKind::Depot) || Some(p) == self.radio_post) && !self.lost(p)
+    }
+
+    /// Whether place `p` is a structure lost: a camp or a depot taken or destroyed ([`Command::structure_down`]), the
+    /// radio post once it is cut.
+    pub fn lost(&self, p: usize) -> bool {
+        self.down.get(p).copied().unwrap_or(false) || (Some(p) == self.radio_post && self.cut)
+    }
+
+    /// The structures a band at `from` may fall back on (§2.4), the best first: those standing with none of `threats`
+    /// (our men it knows of) within `rally_clear_m`, the nearest first; then those with a threat by them, the nearest
+    /// first. Never one within `rally_clear_m` of `fleeing`, the foe the band breaks contact with: that is no refuge.
+    pub fn rally_places(&self, cfg: &CommandCfg, from: Vec2, threats: &[Vec2], fleeing: Option<Vec2>) -> Vec<usize> {
+        let clear = |p: usize| threats.iter().all(|t| t.distance(self.places[p].at) > cfg.rally_clear_m);
+        let mut out: Vec<usize> = (0..self.places.len()).filter(|&p| self.standing(p) && fleeing.is_none_or(|f| f.distance(self.places[p].at) > cfg.rally_clear_m)).collect();
+        out.sort_by(|&a, &b| clear(b).cmp(&clear(a)).then(self.places[a].at.distance(from).total_cmp(&self.places[b].at.distance(from))));
+        out
+    }
+
+    /// The structure a band at `from` falls back on: the first of [`Command::rally_places`]. `None`: none left for it.
+    pub fn rally_place(&self, cfg: &CommandCfg, from: Vec2, threats: &[Vec2], fleeing: Option<Vec2>) -> Option<usize> {
+        self.rally_places(cfg, from, threats, fleeing).first().copied()
+    }
+
+    /// The structure at `at` (a camp's centre) is taken or destroyed: nobody falls back on it any more (§4.1).
+    pub fn structure_down(&mut self, at: Vec2, within_m: f32) {
+        if self.down.len() < self.places.len() {
+            self.down.resize(self.places.len(), false);
+        }
+        for p in 0..self.places.len() {
+            if matches!(self.places[p].kind, PlaceKind::Camp | PlaceKind::Depot) && self.places[p].at.distance(at) <= within_m {
+                self.down[p] = true;
+            }
         }
     }
 }
@@ -643,14 +693,19 @@ pub fn free(view: &BandView, task: Option<Task>) -> bool {
 /// ([`picture`], kept in [`Command::picture`]) and gives at most the level's `orders` orders, in this order:
 ///
 /// 0. the crisis: past `fallback_loss` of its men lost, once a stage, every band before the second line falls back to
-///    it (one order to all, not capped; from level 2);
+///    it (one order to all, not capped; from level 2); and an attack repulsed (§2.4): a group that has lost
+///    `break_loss` of the men it was sent with breaks contact and falls back on the nearest structure standing
+///    ([`Command::rally_place`]), the general leaves that fight alone for `lull_s`, and its cap rises (not capped);
 /// 1. a breach: a contact within `break_m` of a place held, a band goes to help hold it;
 /// 2. the tank reported: a band with a weapon for it hunts it, and a fire base goes with the hunters to fix;
 /// 3. a report of our infantry nobody is on: one band goes to look (the alarm);
 /// 4. a mortar band within its reach of a contact seen supports on it, from where it stands;
 /// 5. two reports in turn give the player's way: a band bars the next narrow ahead of him;
 /// 6. a band engaged for `flank_after_s`: a band of `flank_min` men or more goes round the contact (from level 2);
-/// 7. calm: no report for `calm_s`, the bands at ease go back to their deployment.
+/// 7. calm: no report for `calm_s`, the bands at ease go back to their deployment;
+/// 8. a task done (§2.4, the hunt without prey): a band sent to a point, arrived within `arrive_m` of it and
+///    unengaged for `search_s`, goes back to its deployment's task (not capped; a band the deployment gave no task,
+///    a wave's, keeps its hunt).
 ///
 /// **Who goes** ([`role_rank`]): the band of the role the job prefers, a band free (in reserve, on patrol, or sent
 /// to a fight that is over) before one that holds a place, the nearest among equals; a band that holds is taken only
@@ -699,6 +754,45 @@ pub fn decide(cfg: &CommandCfg, cmd: &mut Command, board: &[Contact], hulls: &[C
         }
         return out;
     }
+    // An attack repulsed: the group breaks contact and falls back on a structure; a lull on that fight; the cap rises.
+    cmd.lulls.retain(|l| t < l.1);
+    let mut broke: Vec<(usize, Task)> = Vec::new();
+    let mut k = 0;
+    while k < cmd.groups.len() {
+        let g = &cmd.groups[k];
+        let left: usize = g.bands.iter().filter_map(|&b| bands.get(b)).filter(|v| !v.broken).map(|v| v.alive).sum();
+        if g.men0 > 0 && left as f32 <= g.men0 as f32 * (1.0 - cfg.break_loss) {
+            let threats: Vec<Vec2> = board.iter().chain(hulls).filter(|c| t - c.t <= cfg.known_s).map(|c| c.at).collect();
+            for &b in &g.bands {
+                if let Some(v) = bands.get(b).filter(|v| v.alive > 0 && !v.broken)
+                    && let Some(p) = cmd.rally_place(cfg, v.at, &threats, Some(g.at))
+                {
+                    broke.push((b, Task::FallBack(p)));
+                }
+            }
+            cmd.lulls.push((g.at, t + cfg.lull_s));
+            cmd.repulsed += 1;
+            cmd.groups.remove(k);
+        } else {
+            k += 1;
+        }
+    }
+    // the bands that arrived where they were sent and stand unengaged: since when
+    if cmd.arrived.len() < bands.len() {
+        cmd.arrived.resize(bands.len(), None);
+    }
+    for (b, v) in bands.iter().enumerate() {
+        let aim = match cmd.tasks.get(b).copied().flatten() {
+            Some(Task::Hunt(p) | Task::Flank(p, _)) => Some(p),
+            Some(Task::Reinforce(p)) => cmd.places.get(p).map(|x| x.at),
+            _ => None,
+        };
+        let there = aim.filter(|p| v.alive > 0 && v.engaged.is_none() && !v.broken && v.at.distance(*p) <= cfg.arrive_m);
+        cmd.arrived[b] = there.map(|p| (p, cmd.arrived[b].filter(|a| a.0 == p).map_or(t, |a| a.1)));
+    }
+    let done: Vec<usize> = (0..bands.len()).filter(|&b| cmd.arrived[b].is_some_and(|a| t - a.1 >= cfg.search_s) && cmd.base.get(b).copied().flatten().is_some()).collect();
+    let lulls = cmd.lulls.clone();
+    let lulled = |p: Vec2| lulls.iter().any(|l| l.0.distance(p) <= cfg.fight_m);
     let (places, tasks, orders, radio_post) = (&cmd.places, &cmd.tasks, &cmd.orders, cmd.radio_post);
     let (level, pressure, repulsed, exit, trail) = (cmd.level, cmd.pressure, cmd.repulsed, cmd.exit, cmd.trail.clone());
     let task = |b: usize| tasks.get(b).copied().flatten();
@@ -759,7 +853,7 @@ pub fn decide(cfg: &CommandCfg, cmd: &mut Command, board: &[Contact], hulls: &[C
         let c = committed(out, at);
         c == 0 || c + bands[b].alive <= cap_men(at)
     };
-    let mut out: Vec<(usize, Task)> = Vec::new();
+    let mut out: Vec<(usize, Task)> = broke.clone();
     // 1. A breach: a contact within `break_m` of a place held; a band goes to help hold it.
     for c in &fresh {
         let held = (0..bands.len())
@@ -775,7 +869,7 @@ pub fn decide(cfg: &CommandCfg, cmd: &mut Command, board: &[Contact], hulls: &[C
         }
     }
     // 2. The tank reported: a band with a weapon for it hunts it, and a fire base goes with it.
-    for c in &fresh_hull {
+    for c in fresh_hull.iter().filter(|c| !lulled(c.at)) {
         if let Some(b) = pick(&out, Job::HuntTank, c.at, true, &|b| fits(&out, c.at, b)) {
             out.push((b, Task::Hunt(c.at)));
         }
@@ -792,7 +886,7 @@ pub fn decide(cfg: &CommandCfg, cmd: &mut Command, board: &[Contact], hulls: &[C
     }
     // 3. The alarm: a report of our infantry nobody is on; one band goes to look. Not in a crisis.
     if pic.alert != Alert::Crisis {
-        for c in &fresh {
+        for c in fresh.iter().filter(|c| !lulled(c.at)) {
             if committed(&out, c.at) == 0
                 && let Some(b) = pick(&out, Job::Look, c.at, false, &|_| true)
             {
@@ -836,6 +930,9 @@ pub fn decide(cfg: &CommandCfg, cmd: &mut Command, board: &[Contact], hulls: &[C
                 continue;
             }
             let Some(c) = board.iter().chain(hulls).min_by(|x, y| x.at.distance(v.at).total_cmp(&y.at.distance(v.at))) else { continue };
+            if lulled(c.at) {
+                continue;
+            }
             let flanked = |p: Vec2| p.distance(c.at) < cfg.break_m;
             if (0..bands.len()).any(|k| matches!(sent(&out, k), Some(Task::Flank(p, _)) if flanked(p))) {
                 continue;
@@ -867,12 +964,22 @@ pub fn decide(cfg: &CommandCfg, cmd: &mut Command, board: &[Contact], hulls: &[C
         }
         return out;
     }
-    out.truncate(max);
+    // the bands repulsed are told whatever the level's orders; the rest within them
+    out.truncate(broke.len() + max);
+    // 8. A task done: arrived where it was sent, nobody there for `search_s`; back to its deployment's task.
+    for b in done {
+        if !out.iter().any(|o| o.0 == b)
+            && tier(b).is_some()
+            && let Some(base) = cmd.base.get(b).copied().flatten()
+        {
+            out.push((b, base));
+        }
+    }
     // the bands sent to a fight make its group, the others leave theirs
-    let moves: Vec<(usize, Option<Vec2>)> = out.iter().map(|&(b, tk)| (b, aim(Some(tk)))).collect();
-    for (b, at) in moves {
+    let moves: Vec<(usize, Option<Vec2>, usize)> = out.iter().map(|&(b, tk)| (b, aim(Some(tk)), bands[b].alive)).collect();
+    for (b, at, men) in moves {
         match at {
-            Some(at) => cmd.join(cfg, b, at),
+            Some(at) => cmd.join(cfg, b, at, men),
             None => cmd.leave(b),
         }
     }

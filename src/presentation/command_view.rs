@@ -153,6 +153,8 @@ pub fn draw_command(
     // its picture at the last thought (design/ia-generale.md §2.2-2.3): the alert, our men it knows of, the cap, its groups
     let p = &c.picture;
     let groups = if c.groups.is_empty() { String::new() } else { format!(" · gruppi: {}", c.groups.iter().map(|g| format!("{} {}", g.name, g.bands.len())).collect::<Vec<_>>().join(", ")) };
-    let picture = format!("allerta: {} · noti {} uomini · tetto {:.1} · al più {} predoni per scontro{groups}", p.alert.name(), p.known_men, p.cap, p.cap_men);
+    // the attacks repulsed on this stage, and the fights it leaves alone for now (§2.4)
+    let repulsed = if c.repulsed == 0 { String::new() } else { format!(" · respinti {}, in pausa {}", c.repulsed, c.lulls.len()) };
+    let picture = format!("allerta: {} · noti {} uomini · tetto {:.1} · al più {} predoni per scontro{repulsed}{groups}", p.alert.name(), p.known_men, p.cap, p.cap_men);
     paint.text_b(picture, w * 0.5, h - 86.0, 12.0, hex("#ffe14a"), Align::Center);
 }

@@ -10148,6 +10148,42 @@ min = 1
 max = 500
 desc = "... and this from it, metres (the mortar's reach)"
 
+["rules.ai.gen_break_loss"]
+type = "float"
+min = 0
+max = 1
+desc = "an attack is repulsed (2.4): its group has lost this share of the men it was sent with"
+
+["rules.ai.gen_lull_s"]
+type = "float"
+min = 0
+max = 600
+desc = "after an attack repulsed the general sends nobody against the same fight for this long, seconds"
+
+["rules.ai.gen_rally_s"]
+type = "float"
+min = 0
+max = 600
+desc = "a band regrouped at a structure is not sent out again before this long, seconds"
+
+["rules.ai.gen_rally_clear_m"]
+type = "float"
+min = 0
+max = 300
+desc = "a band falls back first on a structure with none of ours known within this, metres"
+
+["rules.ai.gen_search_s"]
+type = "float"
+min = 0
+max = 600
+desc = "a band sent to a point that finds nobody there looks for this long, then goes back to its task (2.4), seconds"
+
+["rules.ai.gen_arrive_m"]
+type = "float"
+min = 1
+max = 200
+desc = "... and it has arrived within this of the point, metres"
+
 ["rules.ai.gen_support_s"]
 type = "float"
 min = 1

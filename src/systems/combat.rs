@@ -577,6 +577,12 @@ pub struct Band {
     /// The men it had lost when it last regrouped: its losses toward `retreat_losses` count from the men it regrouped
     /// with (a band past them fell back again the moment it regrouped, and again, for ever).
     lost_before: usize,
+    /// When it last regrouped (fight seconds): the general sends it out again only `rally_s` after (design/
+    /// ia-generale.md §2.4).
+    regroup_t: f32,
+    /// The commander's place it falls back on, when that is a structure of the Horde or the place it was ordered
+    /// back to (§2.4): fallen on its way, the band takes the next one standing.
+    rally_at: Option<usize>,
     /// When the band last heard each kind of noise (gun, coax, engine): at most once every half second (js bandai.js
     /// `bandNoise`, `heardT`).
     heard_t: [f32; NoiseKind::SLOTS],
@@ -1094,6 +1100,8 @@ impl Battle {
             sent: false,
             steady: 1.0,
             lost_before: 0,
+            regroup_t: f32::NEG_INFINITY,
+            rally_at: None,
             heard_t: [f32::NEG_INFINITY; NoiseKind::SLOTS],
             charge_said: false,
             doctrine_t: 0.0,
@@ -1462,6 +1470,8 @@ impl Battle {
         // its own post of rest by the place, clear of the other bands' (design/ia-generale.md §2.1)
         let rest = match task {
             T::Hold(p) | T::Guard(p) | T::Block(p) | T::Watch(p) | T::Reserve(p) | T::Reinforce(p) => at(p).map(|at| self.rest_post(r, inf, b, at)),
+            // told back: on the side of the place away from the foe it knows of
+            T::FallBack(p) => at(p).map(|at| self.rest_post_clear(r, inf, b, at, self.bands[b].contact.map(|c| (c.at, k.rally_clear_m)))),
             _ => None,
         };
         let band = &mut self.bands[b];
@@ -1509,7 +1519,9 @@ impl Battle {
             }
             T::FallBack(p) => {
                 let Some(at) = at(p) else { return };
-                (band.post, band.wps, band.rally) = (Post::Fort, vec![at], Some(at));
+                // its own post by the place, as for a rest: the bands told back to one place do not stand in a heap
+                let at = rest.unwrap_or(at);
+                (band.post, band.wps, band.rally, band.rally_at) = (Post::Fort, vec![at], Some(at), Some(p));
                 if band.state != BandState::Retreating {
                     (band.state, band.since, band.plan) = (BandState::Retreating, t, None);
                 }
@@ -1533,6 +1545,12 @@ impl Battle {
     /// (`rest_gap_m` apart) a man can stand on, `rest_gap_m` or more from every other band's post of rest. Never two
     /// bands on one spot.
     pub fn rest_post(&self, r: &Rules, inf: &Infantry, b: usize, at: Vec2) -> Vec2 {
+        self.rest_post_clear(r, inf, b, at, None)
+    }
+
+    /// [`Battle::rest_post`], on a point farther than `avoid.1` metres from `avoid.0` (the foe a band falls back
+    /// from, design/ia-generale.md §2.4); with no such point free, `at` itself.
+    fn rest_post_clear(&self, r: &Rules, inf: &Infantry, b: usize, at: Vec2, avoid: Option<(Vec2, f32)>) -> Vec2 {
         let gap = r.ai.command.rest_gap_m;
         if gap <= 0.0 {
             return at;
@@ -1541,11 +1559,16 @@ impl Battle {
             .bands
             .iter()
             .enumerate()
-            .filter(|(o, band)| *o != b && matches!(band.post, Post::Fort | Post::Camp | Post::Ambush | Post::Free) && inf.squads.get(band.squad).is_some_and(|q| q.soldiers.iter().any(|m| m.alive())))
-            .filter_map(|(_, band)| band.wps.first().copied())
+            .filter(|(o, band)| {
+                *o != b
+                    && (band.state == BandState::Retreating || matches!(band.post, Post::Fort | Post::Camp | Post::Ambush | Post::Free))
+                    && inf.squads.get(band.squad).is_some_and(|q| q.soldiers.iter().any(|m| m.alive()))
+            })
+            // a band falling back will stand on its rally point
+            .filter_map(|(_, band)| if band.state == BandState::Retreating { band.rally } else { band.wps.first().copied() })
             .collect();
         let nav = &inf.nav;
-        let ok = |p: Vec2| taken.iter().all(|t| t.distance(p) >= gap) && nav.cell_at(p).is_some_and(|c| nav.standable(c, r.pc));
+        let ok = |p: Vec2| taken.iter().all(|t| t.distance(p) >= gap) && avoid.is_none_or(|(f, d)| p.distance(f) > d) && nav.cell_at(p).is_some_and(|c| nav.standable(c, r.pc));
         if ok(at) {
             return at;
         }
@@ -1556,9 +1579,41 @@ impl Battle {
             .unwrap_or(at)
     }
 
+    /// Where band `b` falls back (design/ia-generale.md §2.4): the Horde's nearest structure standing, first those
+    /// with none of our men known within `rally_clear_m` ([`Command::rally_place`]), and the band's own post of rest
+    /// by it; never a structure within `rally_clear_m` of the foe it runs from. `None` with no commander, with no
+    /// structure left for it, and for a camp's own band while its camp stands (it falls back into its camp, as it
+    /// always did).
+    fn structure_rally(&self, r: &Rules, inf: &Infantry, b: usize) -> Option<(usize, Vec2)> {
+        let cmd = self.command.as_ref()?;
+        let band = self.bands.get(b)?;
+        let k = &r.ai.command;
+        let home = band.post == Post::Camp && band.wps.first().is_some_and(|w| (0..cmd.places.len()).any(|p| cmd.standing(p) && cmd.places[p].at.distance(*w) <= k.break_m * 2.0));
+        if home {
+            return None;
+        }
+        let from = self.rep(inf, b)?;
+        // what the commander knows of, and what the band itself is running from
+        let threats: Vec<Vec2> = self.board.iter().chain(&self.hull_board).filter(|c| self.t - c.t <= k.known_s).map(|c| c.at).collect();
+        let foe = band.contact.map(|c| c.at);
+        // the first structure with a post of rest for it clear of the foe it runs from
+        cmd.rally_places(k, from, &threats, foe).into_iter().find_map(|p| {
+            let at = self.rest_post_clear(r, inf, b, cmd.places[p].at, foe.map(|f| (f, k.rally_clear_m)));
+            foe.is_none_or(|f| at.distance(f) > k.rally_clear_m).then_some((p, at))
+        })
+    }
+
+    /// The Horde's structure at `at` is taken or destroyed (a camp fallen, design/ia-generale.md §4.1): nobody falls
+    /// back on it any more, and who was on his way there takes the next one standing.
+    pub fn structure_down(&mut self, at: Vec2, within_m: f32) {
+        if let Some(cmd) = self.command.as_mut() {
+            cmd.structure_down(at, within_m);
+        }
+    }
+
     /// What the commander knows of band `b` (§8.1): where it is, how many, whether it can beat a hull, whether it
-    /// fights, falls back, or waits for an order.
-    fn band_view(&self, r: &Rules, inf: &Infantry, b: usize, cmd: &Command) -> BandView {
+    /// fights, falls back (or regrouped less than `rally_s` ago, §2.4), or waits for an order.
+    pub fn band_view(&self, r: &Rules, inf: &Infantry, b: usize, cmd: &Command) -> BandView {
         let band = &self.bands[b];
         let men: Vec<&crate::systems::infantry::Soldier> = inf.squads.get(band.squad).map(|q| q.soldiers.iter().filter(|m| m.alive()).collect()).unwrap_or_default();
         let at = if men.is_empty() { band.wps.first().copied().unwrap_or_default() } else { men.iter().map(|m| m.pos).sum::<Vec2>() / men.len() as f32 };
@@ -1567,7 +1622,7 @@ impl Battle {
             alive: men.len(),
             anti_tank: men.iter().any(|m| r.roles.get(m.role).is_some_and(|d| r.ai.command.tgt_hull_roles.iter().any(|h| *h == d.id))),
             engaged: (band.state == BandState::Engaged).then_some(band.since),
-            broken: band.state == BandState::Retreating || band.routed,
+            broken: band.state == BandState::Retreating || band.routed || self.t - band.regroup_t < r.ai.command.rally_s,
             waiting: cmd.orders.iter().any(|o| o.band == b),
             role: self.band_role(r.roles, inf, b),
             bound: band.post == Post::Camp,
@@ -2154,6 +2209,17 @@ impl Battle {
                 };
             }
             band.routed &= band.state == BandState::Retreating;
+            // §2.4: it falls back on the Horde's nearest structure standing, and on the next one if that one falls on
+            // its way; with none left it keeps the rally point above
+            let seek = self.bands[b].state == BandState::Retreating && self.command.as_ref().is_some_and(|c| self.bands[b].rally_at.is_none_or(|p| c.lost(p)));
+            if fell_back || seek {
+                let to = self.structure_rally(r, inf, b);
+                let band = &mut self.bands[b];
+                band.rally_at = to.map(|x| x.0);
+                if let Some((_, at)) = to {
+                    band.rally = Some(at);
+                }
+            }
             if fell_back && self.band_seen(r, inf, tank, tank_alive, b) {
                 let text = if self.bands[b].routed { "Sono in rotta!" } else { "Ripiegano!" };
                 self.say("Radio", text);
@@ -2248,6 +2314,7 @@ impl Battle {
                     }
                     band.routed = false;
                     band.lost_before = inf.squads[s].soldiers.iter().filter(|m| !m.alive()).count();
+                    band.regroup_t = self.t;
                     band.post = Post::Fort;
                     band.wps = vec![rp];
                     band.wp = 0;
@@ -2255,6 +2322,22 @@ impl Battle {
                     goal = None;
                     regrouped = true;
                 }
+            }
+            if regrouped
+                && let Some(p) = self.bands[b].rally_at.take()
+                && let Some(cmd) = self.command.as_mut()
+                && cmd.standing(p)
+            {
+                // it joins the structure's defenders (§2.4): that is its task now, and where the calm brings it back
+                if cmd.tasks.len() <= b {
+                    cmd.tasks.resize(b + 1, None);
+                }
+                if cmd.base.len() <= b {
+                    cmd.base.resize(b + 1, None);
+                }
+                (cmd.tasks[b], cmd.base[b]) = (Some(cmdr::Task::Hold(p)), Some(cmdr::Task::Hold(p)));
+                cmd.leave(b);
+                self.bands[b].task = cmdr::Task::Hold(p).name();
             }
             if regrouped && self.band_seen(r, inf, tank, tank_alive, b) {
                 self.say("Radio", "I predoni si riorganizzano e tengono la posizione.");

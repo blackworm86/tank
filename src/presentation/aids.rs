@@ -1158,7 +1158,7 @@ mod tests {
         assert_eq!(super::figure_scale(base, false, big_scale), base);
         assert!((super::figure_scale(base, true, big_scale) - base * big_scale).abs() < 1e-6);
         assert!(big_scale > 1.0, "the large men are larger");
-        assert!(!aids["fig_big"].as_bool().unwrap(), "the game starts with no zoom");
+        assert!(aids["fig_big"].as_bool().unwrap(), "the game starts with the large men (the director, 2026-12-20)");
         assert!(!aids.contains_key("fig_far") && !aids.contains_key("fig_far_max") && !aids.contains_key("fig_far_steps"), "the growth with the zoom is gone");
     }
 

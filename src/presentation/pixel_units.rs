@@ -946,10 +946,10 @@ mod tests {
     }
 
     #[test]
-    fn the_shipped_values_hold_and_start_off() {
+    fn the_shipped_values_hold_and_start_on() {
         let c = cfg();
         assert!(c.check().is_ok());
-        assert!(!c.on, "the prototype starts off: F12 turns it on");
+        assert!(c.on, "the filter starts on (the director, 2026-12-20): F12 turns it off");
         assert!((c.pixel_m - 0.125).abs() < 1e-6, "half a 25 cm voxel");
         assert!(c.buildings, "the director, 2026-12-17: what is built goes in blocks with the units");
         assert!(c.anchor, "the blocks stay on the ground while the camera pans");

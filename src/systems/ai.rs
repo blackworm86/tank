@@ -333,6 +333,18 @@ pub struct CommandCfg {
     pub support_max_m: f32,
     /// See `support_min_m`.
     pub support_s: f32,
+    /// An attack is repulsed when its group has lost this share of the men it was sent with (design/ia-generale.md §2.4).
+    pub break_loss: f32,
+    /// After an attack repulsed the general sends nobody to the same fight for this long, seconds: the player's breath.
+    pub lull_s: f32,
+    /// A band regrouped at a structure is not sent out again before this long, seconds.
+    pub rally_s: f32,
+    /// A band falls back first on a structure with none of ours known within this, metres.
+    pub rally_clear_m: f32,
+    /// A band sent to a point and arrived, finding nobody, looks about for this long, then goes back to its task, seconds (§2.4).
+    pub search_s: f32,
+    /// A band sent to a point has arrived within this of it, metres.
+    pub arrive_m: f32,
 }
 
 /// The doctrine, `[ai.doctrine]` (design/enemy-ai.md §6 and §7.2, A4; js/systems/bandai.js and js/tactics.js @d96207a).

@@ -23,7 +23,7 @@ use crate::{
 use super::{Fleet, Spawn};
 
 /// A camp this near a camp site is that site's camp, metres.
-const CAMP_SAME_M: f32 = 12.0;
+pub const CAMP_SAME_M: f32 = 12.0;
 
 /// The radio post's title: what the stage's Horde structure is called, and how its fall is told.
 pub const RADIO_TITLE: &str = "POSTO RADIO";

@@ -882,6 +882,7 @@ stack_bands = 3
 flank_min = 4               # ai gen_flank_min
 stuck_s = 120.0             # a patrol at ease this long within ...
 stuck_m = 5.0               # ... this far of one spot is stuck on its round
+rally_m = 50.0              # a band that regroups within this of a structure of the Horde fell back on it: its posts of rest lie on three rings of ai gen_rest_gap_m round it
 
 # The general's targets (design/ia-generale.md §7). Those of the fall back, the surrender, the engineer and the waves
 # come with the steps that build them.
@@ -947,3 +948,15 @@ id = "T10"
 what = "Nessuna pattuglia resta bloccata sul suo giro"
 measure = "pattuglie_ferme"
 max = 0
+
+[[stage.target]]
+id = "T11"
+what = "Chi ripiega finisce a una struttura dell'Orda in piedi"
+measure = "ritirate_a_struttura"
+min = 0.9
+
+[[stage.target]]
+id = "T12"
+what = "Dopo un attacco respinto il generale lascia respirare quello scontro"
+measure = "pausa_min_s"
+min = 30
