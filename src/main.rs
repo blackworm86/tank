@@ -66,8 +66,9 @@ fn main() -> ExitCode {
 {r}", data_dir.display()), interactive),
     };
     // --banco: the balance bench (src/bench.rs), the fights of config/banco.toml played without opening the window
-    if let Some(dir) = &cli.bench {
-        return bench_tables(&config, &content, &config_path.with_file_name("banco.toml"), dir);
+    // --banco-tappa: its stages alone (src/bench/stage.rs)
+    if let Some((dir, stage_only)) = cli.bench.as_ref().map(|d| (d, false)).or(cli.bench_stage.as_ref().map(|d| (d, true))) {
+        return bench_tables(&config, &content, &config_path.with_file_name("banco.toml"), dir, stage_only);
     }
     let reload_s = config.data.reload_s;
     let mode = RunMode::from_cli(&cli, &config.run);
@@ -269,22 +270,51 @@ fn fail(message: &str, interactive: bool) -> ExitCode {
 }
 
 /// Plays the fights of the bench file at `file` (config/banco.toml) and writes `duelli.md`, `scontri.md`,
-/// `obiettivi.md` (the balance's targets, green or red), `banco.csv` and, with its `[run]`, `corsa.md` into `dir`.
-fn bench_tables(config: &GameConfig, content: &data::Content, file: &Path, dir: &Path) -> ExitCode {
-    use rustline::bench::{Bench, BenchCfg};
+/// `obiettivi.md` (the balance's targets, green or red), `banco.csv` and, with its `[run]`, `corsa.md` into `dir`; with
+/// its `[stage]`, `tappa.md` too (the Horde on whole stages, `rustline::bench::stage`), and that alone with
+/// `stage_only`.
+fn bench_tables(config: &GameConfig, content: &data::Content, file: &Path, dir: &Path, stage_only: bool) -> ExitCode {
+    use rustline::bench::{Bench, BenchCfg, stage};
     let started = std::time::Instant::now();
     let cfg = match BenchCfg::load(file) {
         Ok(c) => c,
         Err(e) => return fail(&e, false),
     };
-    let bench = match Bench::new(config, content, &cfg) {
-        Ok(b) => b,
-        Err(e) => return fail(&e, false),
-    };
-    let rep = bench.run();
-    let mut files = vec![("duelli.md", bench.duels_md(&rep)), ("scontri.md", bench.fights_md(&rep)), ("obiettivi.md", bench.targets_md(&rep)), ("banco.csv", bench.csv(&rep))];
-    if let (Some(r), Some(rc)) = (&rep.runs, &cfg.run) {
-        files.push(("corsa.md", rustline::bench::run::runs_md(r, rc)));
+    let mut files: Vec<(&str, String)> = Vec::new();
+    let (mut green, mut all) = (0, 0);
+    if !stage_only {
+        let bench = match Bench::new(config, content, &cfg) {
+            Ok(b) => b,
+            Err(e) => return fail(&e, false),
+        };
+        let rep = bench.run();
+        files.extend([("duelli.md", bench.duels_md(&rep)), ("scontri.md", bench.fights_md(&rep)), ("obiettivi.md", bench.targets_md(&rep)), ("banco.csv", bench.csv(&rep))]);
+        if let (Some(r), Some(rc)) = (&rep.runs, &cfg.run) {
+            files.push(("corsa.md", rustline::bench::run::runs_md(r, rc)));
+        }
+        let games = (rep.duels.len() + rep.fights.len()) as u32 * cfg.runs;
+        let checks = bench.checks(&rep);
+        green += checks.iter().filter(|c| c.ok).count();
+        all += checks.len();
+        println!("rustline banco: {} duelli e {} righe di scontri, {games} partite in {:.0} s", rep.duels.len(), rep.fights.len(), started.elapsed().as_secs_f32());
+    }
+    match &cfg.stage {
+        Some(sc) => {
+            let stage_started = std::time::Instant::now();
+            let mc = match rustline::world::modular::load_cfg(&file.with_file_name("modules.toml")) {
+                Ok(c) => c,
+                Err(e) => return fail(&e, false),
+            };
+            let rep = stage::play_stages(config, &mc, sc);
+            let checks = stage::checks(sc, &rep);
+            let ok = checks.iter().filter(|c| c.ok).count();
+            green += ok;
+            all += checks.len();
+            files.push(("tappa.md", stage::stage_md(sc, &rep)));
+            println!("rustline banco: {} tappe in {:.0} s ({} non nate), obiettivi della tappa {ok} verdi, {} rossi", rep.plays.len(), stage_started.elapsed().as_secs_f32(), rep.failed.len(), checks.len() - ok);
+        }
+        None if stage_only => return fail(&format!("{} non ha [stage]", file.display()), false),
+        None => {}
     }
     if let Err(e) = std::fs::create_dir_all(dir) {
         return fail(&format!("non riesco a creare {}: {e}", dir.display()), false);
@@ -294,11 +324,7 @@ fn bench_tables(config: &GameConfig, content: &data::Content, file: &Path, dir: 
             return fail(&format!("non riesco a scrivere {}: {e}", dir.join(name).display()), false);
         }
     }
-    let games = (rep.duels.len() + rep.fights.len()) as u32 * cfg.runs;
-    let checks = bench.checks(&rep);
-    let green = checks.iter().filter(|c| c.ok).count();
-    println!("rustline banco: {} duelli e {} righe di scontri, {games} partite in {:.0} s, in {}", rep.duels.len(), rep.fights.len(), started.elapsed().as_secs_f32(), dir.display());
-    println!("rustline banco: obiettivi {green} verdi, {} rossi su {}", checks.len() - green, checks.len());
+    println!("rustline banco: obiettivi {green} verdi, {} rossi su {all}, tabelle in {}", all - green, dir.display());
     ExitCode::SUCCESS
 }
 

@@ -48,7 +48,7 @@ La sonda e il suo registro stanno nella cartella delle note condivise, sotto `ia
 | D3 | **Nessuno decide quanti vanno.** Ogni banda che sente uno sparo va a vedere, ingaggia e insegue fino a tre volte il suo guinzaglio. Il comandante aggiunge una banda a ogni pensiero, senza contare chi c'è già | Fino a 10 bande in scontro insieme; fino a 70 predoni entro 35 m dal carro al livello 3, 39 al livello 1 | udito 40-90 m in `data/base/rules/ai.toml`; inseguimento ×3 in `src/systems/ai.rs:32`; regole 1 e 2 in `src/systems/command.rs:354-374` |
 | D4 | **Arrivati, si fermano.** La banda senza un punto d'aggiramento resta a «inchiodare» per sempre: non assalta, non ripiega, non dà il cambio | Verde, seme 3, livello 3: 71 uomini di 7 bande entro 25 m dal carro, 69 fermi, al minuto 5; uguale al minuto 8 | `src/systems/combat.rs:2576` («inchioda (nessun aggiramento)») |
 | D5 | **Gli ammassi di bande ferme.** Riserva, guardia del posto radio e capi delle pattuglie stanno sullo stesso punto esatto | In 25 tappe su 36 almeno tre bande calme entro 10 m l'una dall'altra; fino a 6 bande, o 85 uomini in 5 bande, per 8-10 minuti su 10 | `src/systems/command.rs:295-309` (riserva e pattuglie sugli stessi luoghi), `src/systems/combat.rs:1452-1457` (un solo punto per tutti) |
-| D6 | **Il generale quasi non parla.** Il livello è quello del settore: 1 nelle prime tre colonne, cioè riserva zero e un ordine ogni 12 s. E può comandare solo riserve e pattuglie | Livello 1: zero ordini in 9 tappe su 12 (al massimo 2). Livello 2: da 0 a 5, zero in 5 su 12. Livello 3: da 3 a 14. In città, zero ordini in tutte le tappe ai livelli 1 e 2 | `src/campaign/sector.rs:483`; `free()` in `src/systems/command.rs:315-317`; aggirare e seconda linea solo dal livello 3, `:394` |
+| D6 | **Il generale quasi non parla.** Il livello è quello del settore: 1 nelle prime tre colonne, cioè riserva zero e un ordine ogni 12 s. E può comandare solo riserve e pattuglie | Livello 1: zero ordini in 10 tappe su 12 (al massimo 2). Livello 2: da 0 a 5, zero in 5 su 12. Livello 3: da 3 a 14. In città, zero ordini in tutte le tappe ai livelli 1 e 2 | `src/campaign/sector.rs:483`; `free()` in `src/systems/command.rs:315-317`; aggirare e seconda linea solo dal livello 3, `:394` |
 | D7 | **Ordini senza criterio.** Vale la prima regola che si applica; nessun controllo sulla forza di chi riceve l'ordine | «Aggira» dato a bande di 2 e 3 uomini; «caccia» a un presidio di 22 uomini, che lascia il campo | `src/systems/command.rs:353-427` |
 | D8 | **I campi si svuotano.** La tappa a moduli ha di solito un solo sito «campo»; gli altri campi nascono lungo la via e il comandante non li conosce come luoghi. I loro presidi restano senza luogo, diventano riserva e partono | Nelle due tappe guardate banda per banda, quattro «rinforza» su cinque sono andati a un presidio di 17-23 uomini | `src/campaign/sector.rs:495-496`, `src/horde/command.rs:34-38` |
 | D9 | **Caccia e rinforzo arrivano e restano lì.** Un solo punto di arrivo, nessun seguito | Bande in caccia, rinforzo o aggiramento calme e ferme fino al 47% del loro tempo; oltre il 20% in 11 tappe su 36 | `src/systems/combat.rs:1467-1478` |
@@ -658,7 +658,9 @@ Tutti in `data/base/rules/ai.toml`, collegati in `src/content/rules_map.rs`. Son
 
 ## 7. Come si misura
 
-La sonda diventa uno scenario del banco («tappa»), con questi obiettivi su 36 tappe:
+La sonda è uno scenario del banco (`src/bench/stage.rs`, `[stage]` in `config/banco.toml`, `rustline --banco-tappa
+<cartella>`), con questi obiettivi su 36 tappe. Le righe da T1 a T8 del banco sono le prime otto misurabili oggi; le
+altre entrano con il passo che le costruisce.
 
 | Obiettivo | Oggi | Dopo |
 |---|---|---|
@@ -668,8 +670,8 @@ La sonda diventa uno scenario del banco («tappa»), con questi obiettivi su 36 
 | Predoni entro 35 m dal carro, al massimo, livello 3 (12 uomini noti, pressione 0) | 70 | 30 |
 | Predoni in uno scontro oltre il tetto del momento, più una banda di tolleranza | nessuna regola | mai |
 | Tappe con tre o più bande calme entro 10 m | 25 su 36 | 0 |
-| Ordini per tappa con contatto, livello 1 | 0 in 9 tappe su 12 | almeno 4 in ogni tappa |
-| Bande in caccia o rinforzo ferme oltre 20 s | fino al 47% del tempo | 0 |
+| Ordini per tappa con contatto, livello 1 | 0 in 10 tappe su 12 | almeno 4 in ogni tappa |
+| La sosta più lunga di una banda mandata in caccia, rinforzo o aggiramento | 491 s (ferme fino al 47% del tempo) | al più 20 s |
 | Secondi senza attacchi dopo un attacco respinto | non misurato | almeno 30 |
 | Bande respinte che raggiungono una struttura in piedi | nessuna regola | almeno 9 su 10 |
 | Bande della tappa respinte che si arrendono quando non restano strutture | 0 | tutte, tranne chi non si arrende mai |
@@ -677,7 +679,7 @@ La sonda diventa uno scenario del banco («tappa»), con questi obiettivi su 36 
 | Bande di ondata che si arrendono | nessuna regola | mai |
 | Rottami, esperienza, relitti da recuperare e uccisioni d'incarico da uomini e mezzi di ondata | come gli altri | 0 |
 | Premi di bande, campi e strutture della tappa, con un'ondata sulla mappa | — | uguali a oggi |
-| «Aggira» a bande sotto i 4 uomini | visto | mai |
+| «Aggira» a bande sotto i 4 uomini | 6 ordini in 36 tappe | mai |
 | Bande con uno specialista alla nascita | nessuna regola | tutte |
 | Compiti dati al ruolo preferito, quando una banda di quel ruolo è libera | nessuna regola | sempre |
 | Mine posate a meno di 40 m da un nostro uomo noto | nessuna regola | mai |

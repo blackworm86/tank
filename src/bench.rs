@@ -26,6 +26,7 @@ use bevy::math::{Vec2, Vec3, Vec3Swizzles};
 use serde::Deserialize;
 
 pub mod run;
+pub mod stage;
 
 use crate::{
     config::GameConfig,
@@ -189,6 +190,9 @@ pub struct BenchCfg {
     /// The run simulated ([`run`]), if it is played.
     #[serde(default)]
     pub run: Option<run::RunCfg>,
+    /// The stages the Horde plays whole ([`stage`]), if they are played.
+    #[serde(default)]
+    pub stage: Option<stage::StageCfg>,
     /// The balance's targets the tables are checked against (design/bilanciamento.md).
     #[serde(default)]
     pub target: Vec<TargetDef>,
@@ -455,6 +459,9 @@ impl BenchCfg {
         }
         if b.fight.iter().any(|f| f.foes_n.is_empty() || f.foes_n.contains(&0) || (f.ours.is_empty() && !f.tank)) {
             return bad("ogni [[fight]] vuole foes_n (da 1 in su) e qualcuno dei nostri, o il carro");
+        }
+        if let Some(s) = &b.stage {
+            s.check()?;
         }
         for t in &b.target {
             let what = |m: &str| Err(format!("banco: l'obiettivo {} {m}", t.id));

@@ -856,3 +856,80 @@ measure = "corsa_passa"
 sector = 8
 min = 0.45
 max = 0.80
+
+# ---- The stage (src/bench/stage.rs; design/ia-generale.md §7): the Horde plays whole stages of modules against a
+# scripted player who cannot die (the tank up the main road, halting while a band fights near it; the squads behind),
+# and the table reads how it moves and what its general orders. `rustline --banco-tappa <folder>` plays these alone.
+[stage]
+looks = ["verde", "deserto", "montagna", "citta"]
+seeds = [3, 1955, 77]
+levels = [1, 2, 3]          # the commander's level: the sector's
+run_s = 600.0
+step_hz = 30.0
+wave_s = 420.0              # campaign.horde_time
+wave_every_s = 45.0         # campaign.wave_every
+wave_men = 10               # plus one a wave
+wave_rpg = 0.6              # horde.hunter_rpg
+camp_men = [9, 11, 14]      # a camp's men, by its level
+patrol_k = [0.35, 0.7, 1.1] # the share of the map's patrols, by the sector's level
+tank_mps = 1.5
+halt_m = 45.0
+follow_every_s = 5.0
+follow_m = 8.0
+near_m = 35.0
+stack_m = 10.0
+stack_bands = 3
+flank_min = 4               # ai gen_flank_min
+
+# The general's targets (design/ia-generale.md §7). Those of the fall back, the surrender, the engineer and the waves
+# come with the steps that build them.
+[[stage.target]]
+id = "T1"
+what = "Le bande sono piccole: mai più di 6 uomini"
+measure = "banda_max"
+max = 6
+
+[[stage.target]]
+id = "T2"
+what = "Non carica più di una banda alla volta"
+measure = "carica_max"
+max = 6
+
+[[stage.target]]
+id = "T3"
+what = "Al livello 1 il generale tiene il tetto: 2 predoni per uomo noto"
+measure = "vicini_max"
+level = 1
+max = 24
+
+[[stage.target]]
+id = "T4"
+what = "Al livello 3 il tetto sale a 2,5"
+measure = "vicini_max"
+level = 3
+max = 30
+
+[[stage.target]]
+id = "T5"
+what = "Nessun ammasso di bande ferme"
+measure = "ammassi"
+max = 0
+
+[[stage.target]]
+id = "T6"
+what = "Anche al livello 1 il generale comanda: almeno 4 ordini in ogni tappa con contatto"
+measure = "ordini_min"
+level = 1
+min = 4
+
+[[stage.target]]
+id = "T7"
+what = "Chi è mandato a cacciare o rinforzare non resta fermo"
+measure = "fermi_max_s"
+max = 20
+
+[[stage.target]]
+id = "T8"
+what = "Nessun «aggira» a bande sotto i 4 uomini"
+measure = "aggira_pochi"
+max = 0

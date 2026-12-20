@@ -74,6 +74,9 @@ pub struct Cli {
     /// `--banco <folder>`: plays the fights of config/banco.toml again and again without a window and writes their
     /// tables into the folder (the balance bench, `crate::bench`), then exits.
     pub bench: Option<PathBuf>,
+    /// `--banco-tappa <folder>`: plays only the bench's stages (`[stage]` of config/banco.toml, `crate::bench::stage`)
+    /// and writes `tappa.md` into the folder, then exits.
+    pub bench_stage: Option<PathBuf>,
 }
 
 /// `--map <dir>` and the picks of the map: `--biome <id>`, `--layout <id>`, `--geo <id>[,<id>]`, `--shape <id>`,
@@ -107,11 +110,11 @@ impl MapArgs {
 
 impl Cli {
     /// How to call the game.
-    pub const USAGE: &'static str = "usage: rustline [--config <file>] [--smoke | --shot <file.png> | --collapse <folder> [--case <name>] | --squad <folder> | --mission <folder> | --fx <folder> | --ai <folder> | --map <folder> | --run | --test | --sandbox | --campaign <folder> | --hud <folder> | --aids <folder> | --sight <folder>] [--moduli] [--biome <id>] [--layout <id>] [--geo <id>[,<id>]] [--shape <id>] [--type <id>] [--size <m>] [--seed <n>] [--quality <0-3>] [--hull <apc|light|mbt>] [--ritratti <file.png>] [--banco <folder>]";
+    pub const USAGE: &'static str = "usage: rustline [--config <file>] [--smoke | --shot <file.png> | --collapse <folder> [--case <name>] | --squad <folder> | --mission <folder> | --fx <folder> | --ai <folder> | --map <folder> | --run | --test | --sandbox | --campaign <folder> | --hud <folder> | --aids <folder> | --sight <folder>] [--moduli] [--biome <id>] [--layout <id>] [--geo <id>[,<id>]] [--shape <id>] [--type <id>] [--size <m>] [--seed <n>] [--quality <0-3>] [--hull <apc|light|mbt>] [--ritratti <file.png>] [--banco <folder>] [--banco-tappa <folder>]";
 
     /// Reads the arguments after the program name.
     pub fn parse(args: &[String]) -> Result<Self, String> {
-        let mut cli = Cli { config_path: None, smoke: false, shot: None, collapse: None, case: None, squad: None, mission: None, fx: None, ai: None, map: MapArgs::default(), run: false, test: false, sandbox: false, campaign: None, hud: None, aids: None, sight: None, gis: None, quality: None, hull: None, moduli: false, portraits: None, bench: None };
+        let mut cli = Cli { config_path: None, smoke: false, shot: None, collapse: None, case: None, squad: None, mission: None, fx: None, ai: None, map: MapArgs::default(), run: false, test: false, sandbox: false, campaign: None, hud: None, aids: None, sight: None, gis: None, quality: None, hull: None, moduli: false, portraits: None, bench: None, bench_stage: None };
         let mut it = args.iter();
         while let Some(a) = it.next() {
             match a.as_str() {
@@ -138,6 +141,7 @@ impl Cli {
                 "--moduli" => cli.moduli = true,
                 "--ritratti" => cli.portraits = Some(it.next().ok_or("--ritratti needs a file")?.into()),
                 "--banco" => cli.bench = Some(it.next().ok_or("--banco needs a folder")?.into()),
+                "--banco-tappa" => cli.bench_stage = Some(it.next().ok_or("--banco-tappa needs a folder")?.into()),
                 "--gis" => cli.gis = Some(it.next().ok_or("--gis needs a folder")?.into()),
                 "--campaign" => cli.campaign = Some(it.next().ok_or("--campaign needs a folder")?.into()),
                 "--hud" => cli.hud = Some(it.next().ok_or("--hud needs a folder")?.into()),
