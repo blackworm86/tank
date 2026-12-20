@@ -5,41 +5,41 @@
 | Settore | Entrate | Passato | Predoni incontrati | Nostri all'ingresso | Nostri all'uscita | Carro perso all'uscita |
 |---:|---:|---:|---:|---:|---:|---:|
 | 1 | 100 | 100% | 48.4 | 3.0 | 3.0 | 0% |
-| 2 | 100 | 100% | 54.2 | 4.0 | 4.0 | 0% |
-| 3 | 100 | 100% | 56.8 | 8.0 | 8.0 | 0% |
-| 4 | 100 | 100% | 97.4 | 9.6 | 9.5 | 0% |
-| 5 | 100 | 100% | 96.4 | 13.4 | 13.4 | 0% |
-| 6 | 100 | 100% | 91.8 | 16.0 | 16.0 | 0% |
-| 7 | 100 | 100% | 131.5 | 16.0 | 15.9 | 0% |
-| 8 | 100 | 100% | 55.0 | 16.0 | 16.0 | 0% |
+| 2 | 100 | 93% | 54.5 | 4.0 | 4.0 | 11% |
+| 3 | 93 | 86% | 56.9 | 7.3 | 4.8 | 19% |
+| 4 | 80 | 74% | 95.7 | 5.5 | 3.3 | 23% |
+| 5 | 59 | 81% | 98.1 | 3.9 | 4.2 | 20% |
+| 6 | 48 | 79% | 93.6 | 4.9 | 4.8 | 15% |
+| 7 | 38 | 55% | 130.5 | 5.8 | 6.9 | 36% |
+| 8 | 21 | 52% | 55.0 | 7.1 | 8.3 | 39% |
 
-Corse finite: 100%. Qui il cannoniere manda tutta la rastrelliera sui gruppi più fitti che vede, ogni colpo dove fa di più: il meglio che un giocatore possa fare.
+Corse finite: 11%. Qui il cannoniere manda tutta la rastrelliera sui gruppi più fitti che vede, ogni colpo dove fa di più: il meglio che un giocatore possa fare.
 
 Dove si perde (medie sulle corse entrate): nostri caduti e carro perso, per tende / pattuglie / imboscate / ondate.
 
 | Settore | Tende assaltate | Caduti alle tende | alle pattuglie | alle imboscate | alle ondate | Carro alle tende | alle pattuglie | alle imboscate | alle ondate |
 |---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
 | 1 | 1.0 di 2.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0% | 0% | 0% | 0% |
-| 2 | 1.4 di 2.3 | 0.0 | 0.0 | 0.0 | 0.0 | 0% | 0% | 0% | 0% |
-| 3 | 2.3 di 2.4 | 0.0 | 0.0 | 0.0 | 0.0 | 0% | 0% | 0% | 0% |
-| 4 | 2.8 di 3.2 | 0.0 | 0.0 | 0.0 | 0.0 | 0% | 0% | 0% | 0% |
-| 5 | 3.2 di 3.2 | 0.1 | 0.0 | 0.0 | 0.0 | 0% | 0% | 0% | 0% |
-| 6 | 3.0 di 3.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0% | 0% | 0% | 0% |
-| 7 | 3.9 di 3.9 | 0.1 | 0.0 | 0.0 | 0.0 | 0% | 0% | 0% | 0% |
-| 8 | 0.0 di 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0% | 0% | 0% | 0% |
+| 2 | 1.4 di 2.3 | 0.0 | 0.0 | 0.0 | 0.0 | 0% | 0% | 0% | 17% |
+| 3 | 1.8 di 2.4 | 2.9 | 0.0 | 0.0 | 0.1 | 0% | 0% | 0% | 25% |
+| 4 | 0.6 di 3.2 | 2.6 | 0.0 | 0.0 | 0.2 | 0% | 0% | 9% | 22% |
+| 5 | 0.3 di 3.2 | 0.3 | 0.0 | 0.0 | 0.0 | 0% | 0% | 6% | 16% |
+| 6 | 0.4 di 3.1 | 0.8 | 0.0 | 0.0 | 0.0 | 0% | 0% | 5% | 15% |
+| 7 | 0.2 di 3.9 | 1.2 | 0.0 | 0.0 | 0.3 | 0% | 1% | 29% | 25% |
+| 8 | 0.0 di 0.0 | 0.0 | 0.0 | 0.0 | 0.2 | 0% | 0% | 0% | 46% |
 
 Esperienza degli uomini della prima squadra ancora vivi all'uscita (soglie dei gradi: 25 / 55 / 110).
 
 | Settore | Uomini | Esperienza: quarto basso | mediana | quarto alto |
 |---:|---:|---:|---:|---:|
 | 1 | 300 | 23 | 23 | 23 |
-| 2 | 300 | 46 | 46 | 54 |
-| 3 | 300 | 77 | 85 | 85 |
-| 4 | 298 | 116 | 124 | 124 |
-| 5 | 295 | 155 | 163 | 167 |
-| 6 | 295 | 194 | 202 | 210 |
-| 7 | 290 | 241 | 249 | 254 |
-| 8 | 290 | 256 | 264 | 269 |
+| 2 | 279 | 46 | 47 | 55 |
+| 3 | 151 | 77 | 79 | 86 |
+| 4 | 67 | 94 | 100 | 109 |
+| 5 | 61 | 110 | 116 | 124 |
+| 6 | 52 | 125 | 134 | 141 |
+| 7 | 42 | 140 | 146 | 155 |
+| 8 | 20 | 154 | 161 | 173 |
 
 ## Col cannone muto sui fanti (solo coassiale)
 
@@ -62,20 +62,20 @@ La media delle due corse, settore per settore: è la curva che il contratto vuol
 
 | Settore | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
-| Passa | 85% | 82% | 82% | 74% | 79% | — | — | — |
+| Passa | 85% | 79% | 75% | 61% | 69% | — | — | — |
 
 ## I gradi della prima squadra
 
 | Grado | Settore mediano | Uomini che ci arrivano |
 |---|---:|---:|
-| Esperto | 2 | 100% |
-| Veterano | 3 | 100% |
-| Élite | 4 | 99% |
+| Esperto | 2 | 93% |
+| Veterano | 3 | 59% |
+| Élite | 5 | 21% |
 
 ## Perdite all'inizio del settore 5
 
 | Come entra | Settore passato | Corse finite |
 |---|---:|---:|
-| con tutte le squadre | 100% | 100% |
-| senza la squadra più grande | 100% | 100% |
-| col solo carro | 100% | 100% |
+| con tutte le squadre | 81% | 11% |
+| senza la squadra più grande | 76% | 11% |
+| col solo carro | 76% | 0% |

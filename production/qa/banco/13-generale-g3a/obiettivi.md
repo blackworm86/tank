@@ -2,7 +2,7 @@
 
 Gli obiettivi di `design/bilanciamento.md` che il banco misura, letti da queste tabelle (200 partite per riga, seme 1955; errore di circa 7 punti).
 
-**54 verdi, 9 rossi su 63.**
+**56 verdi, 7 rossi su 63.**
 
 | | Id | Obiettivo | Misura | Valore | Atteso |
 |---|---|---|---|---:|---|
@@ -61,11 +61,11 @@ Gli obiettivi di `design/bilanciamento.md` che il banco misura, letti da queste 
 | 🟢 | MPr | Razzi dell'Orda per distruggere il Pesante da dietro: 5 | razzi | 5,0 | 4,5 – 5,5 |
 | 🟢 | P1 | Un uomo della prima squadra diventa Esperto al secondo settore | settore del grado | 2,0 | 2,0 – 2,0 |
 | 🟢 | P2 | Veterano al terzo settore | settore del grado | 3,0 | 3,0 – 3,0 |
-| 🟢 | P3 | Élite a metà corsa, al quarto o quinto settore (D-5) | settore del grado | 4,0 | 4,0 – 5,0 |
-| 🟢 | P4 | Perse tutte le squadre a metà corsa, il carro da solo passa il settore almeno una volta su quattro | settore passato col solo carro | 100% | 25% – 100% |
+| 🟢 | P3 | Élite a metà corsa, al quarto o quinto settore (D-5) | settore del grado | 5,0 | 4,0 – 5,0 |
+| 🟢 | P4 | Perse tutte le squadre a metà corsa, il carro da solo passa il settore almeno una volta su quattro | settore passato col solo carro | 76% | 25% – 100% |
 | 🟢 | P5 | Il primo settore: il giocatore medio lo passa tra otto e nove volte su dieci (il direttore, 18 dicembre: primi settori più duri) | settore passato, giocatore medio | 85% | 78% – 90% |
-| 🟢 | P10 | Il settore 3 non è più facile del primo: tra tre volte su quattro e nove su dieci | settore passato, giocatore medio | 82% | 74% – 88% |
-| 🟢 | P6 | A metà corsa il settore 4 si passa sette volte su dieci | settore passato, giocatore medio | 74% | 62% – 80% |
-| 🔴 | P7 | Il settore 6, col cannone usato bene, si passa tre volte su quattro | settore passato | 100% | 65% – 88% |
-| 🔴 | P8 | Il settore 7 non è un muro: col cannone usato bene si passa più di una volta su due | settore passato | 100% | 45% – 70% |
-| 🔴 | P9 | L'ultima difesa, col cannone usato bene: si vince tra una volta su due e quattro su cinque | settore passato | 100% | 45% – 80% |
+| 🟢 | P10 | Il settore 3 non è più facile del primo: tra tre volte su quattro e nove su dieci | settore passato, giocatore medio | 75% | 74% – 88% |
+| 🔴 | P6 | A metà corsa il settore 4 si passa sette volte su dieci | settore passato, giocatore medio | 61% | 62% – 80% |
+| 🟢 | P7 | Il settore 6, col cannone usato bene, si passa tre volte su quattro | settore passato | 79% | 65% – 88% |
+| 🟢 | P8 | Il settore 7 non è un muro: col cannone usato bene si passa più di una volta su due | settore passato | 55% | 45% – 70% |
+| 🟢 | P9 | L'ultima difesa, col cannone usato bene: si vince tra una volta su due e quattro su cinque | settore passato | 52% | 45% – 80% |
