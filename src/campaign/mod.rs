@@ -270,7 +270,7 @@ pub fn prepare_run(cli: &Cli, root: &Path, content: &Content, config: &mut GameC
     config.sim.seed = seed.0;
     let node = &save.camp.nodes[save.node];
     // the last stand: `final_prep` seconds to set up before the first wave
-    let mut horde_t = if node.fin { cat.r("campaign.final_prep") } else { cat.r("campaign.horde_time") * if node.caught { cat.r("campaign.front_caught_k") } else { 1.0 } };
+    let mut horde_t = horde_time(&cat, node.fin, node.caught, save.camp.wave_delay_s);
     if auto.is_some() && resumed {
         horde_t = 8.0;
         println!("rustline campagna: prova, l'Orda ci trova tra 8 s");
@@ -544,6 +544,7 @@ impl Plugin for CampaignPlugin {
         app.add_systems(Update, title::cover_shot.run_if(resource_exists::<CampaignRun>));
         // a Horde vehicle destroyed leaves its wreck and is not paid as a man
         app.add_systems(Update, pay_prisoners.after(pay_kills).run_if(resource_exists::<CampaignRun>));
+        app.add_systems(Update, pay_structures.after(pay_prisoners).run_if(resource_exists::<CampaignRun>));
         app.add_systems(Update, intel::vehicle_wrecks.after(crate::systems::hittable::HitSet::Take).before(pay_kills).run_if(resource_exists::<CampaignRun>));
         app.add_systems(PreUpdate, title::leave_shot.after(bevy::input::InputSystems).run_if(resource_exists::<CampaignRun>));
         app.init_resource::<screen::Hover>().init_resource::<economy::Scrap>().init_resource::<squads::SquadLink>().init_resource::<field::Hits>().init_resource::<Welcome>().init_resource::<sector::SectorPlay>().init_resource::<encounters::Encounters>().init_resource::<trails::SideTrail>().init_resource::<intel::Intel>().init_resource::<recon::Recon>().init_resource::<CampaignSfx>().add_systems(
@@ -764,6 +765,50 @@ fn pay_prisoners(run: Res<CampaignRun>, battle: Option<ResMut<Battle>>, mut scra
     b.say("Radio", &format!("Prigionieri: +{paid} rottami."));
 }
 
+/// The seconds before the Horde finds the tank on a stage (`horde_time`, halved by `front_caught_k` where the front
+/// has caught the sector), and `delay_s` more: what the stage before earned (its radio post destroyed,
+/// design/ia-generale.md Q6). The last stand has its own time to prepare, `final_prep`, and no delay.
+pub fn horde_time(cat: &Catalog, fin: bool, caught: bool, delay_s: f64) -> f64 {
+    if fin {
+        return cat.r("campaign.final_prep");
+    }
+    cat.r("campaign.horde_time") * if caught { cat.r("campaign.front_caught_k") } else { 1.0 } + delay_s.max(0.0)
+}
+
+/// The Horde's depots and radio post taken or destroyed since the last look (design/ia-generale.md §4, Q15). A depot
+/// taken pays its scrap and leaves a crate of rounds by it, taken as a wreck's; one blown up takes the stores still
+/// lying in its yard with it; the radio post destroyed is told for what it earns on the next stage.
+fn pay_structures(run: Res<CampaignRun>, cfg: Res<GameConfig>, battle: Option<ResMut<Battle>>, mut scrap: ResMut<economy::Scrap>, intel: Option<ResMut<intel::Intel>>) {
+    let Some(mut b) = battle else { return };
+    if !run.hp_set || b.struct_events.is_empty() {
+        return;
+    }
+    let mut intel = intel;
+    for e in std::mem::take(&mut b.struct_events) {
+        match (e.radio, e.taken) {
+            (false, true) => {
+                let (paid, rounds) = economy::depot_loot(&run.cat);
+                scrap.0 += paid;
+                if let Some(i) = intel.as_mut().filter(|_| rounds > 0) {
+                    i.wrecks.push(intel::Wreck { at: e.at + Vec2::new(-3.0, -3.0), stripped: true, loot: None, rounds, scrap: 0 });
+                }
+                b.say("Radio", &if rounds > 0 { format!("Deposito preso: +{paid} rottami e una cassa di colpi. Passaci col carro.") } else { format!("Deposito preso: +{paid} rottami.") });
+            }
+            (false, false) => {
+                if let Some(i) = intel.as_mut() {
+                    i.wrecks.retain(|w| w.stripped || w.at.distance(e.at) > sector::DEPOT_YARD_M);
+                }
+            }
+            (true, false) => {
+                if !run.save.camp.nodes[run.save.node].fin {
+                    b.say("Radio", &format!("Senza il suo posto radio l'Orda perde le nostre tracce: nella prossima tappa i cacciatori arriveranno {:.0} s più tardi.", cfg.ai.command.radio_cut_next_s));
+                }
+            }
+            (true, true) => {}
+        }
+    }
+}
+
 /// The Horde's clock runs while the sector is played.
 fn horde_clock(time: Res<Time>, mut run: ResMut<CampaignRun>, mission: Option<Res<Mission>>) {
     if run.screen == ScreenMode::Shut && mission.is_some_and(|m| m.outcome == Outcome::Playing) {
@@ -932,6 +977,8 @@ fn watch_mission(
                 trails::leave(&mut run.save.camp, n, &s.id, s.step);
             }
             run.save.camp.lost = carry.lost;
+            // its radio post destroyed on this stage: the Horde finds us later on the next (design/ia-generale.md Q6)
+            run.save.camp.wave_delay_s = if b.command.as_ref().is_some_and(|c| c.cut) { f64::from(cfg.ai.command.radio_cut_next_s) } else { 0.0 };
             let node = run.save.camp.cur;
             let camp = run.save.camp.clone();
             let hull = run.save.hull.clone();
@@ -990,7 +1037,7 @@ fn enter_sector(mut run: ResMut<CampaignRun>, mut exit: MessageWriter<AppExit>) 
             }
             run.screen = ScreenMode::Shut;
             run.departed = false;
-            run.horde_t = cat.r("campaign.horde_time") * if run.save.camp.nodes[n].caught { cat.r("campaign.front_caught_k") } else { 1.0 };
+            run.horde_t = horde_time(&cat, run.save.camp.nodes[n].fin, run.save.camp.nodes[n].caught, run.save.camp.wave_delay_s);
         }
     }
     run.dirty = true;
@@ -999,6 +1046,23 @@ fn enter_sector(mut run: ResMut<CampaignRun>, mut exit: MessageWriter<AppExit>) 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Step G5a (design/ia-generale.md Q6): after a stage whose radio post was destroyed the Horde finds the tank
+    /// later; the last stand keeps its own time to prepare.
+    #[test]
+    fn the_horde_finds_the_tank_later_after_a_radio_post_destroyed() {
+        // Arrange
+        let mut c = catalog::tests::base();
+        c.rules.insert("campaign.final_prep".into(), 60.0);
+        let (plain, caught_k) = (c.r("campaign.horde_time"), c.r("campaign.front_caught_k"));
+        const DELAY: f64 = 90.0;
+
+        // Act, assert
+        assert_eq!(horde_time(&c, false, false, 0.0), plain);
+        assert_eq!(horde_time(&c, false, false, DELAY), plain + DELAY);
+        assert_eq!(horde_time(&c, false, true, DELAY), plain * caught_k + DELAY, "the front's catch halves the stage's time, not the delay");
+        assert_eq!(horde_time(&c, true, false, DELAY), 60.0, "the last stand: its own time, no delay");
+    }
 
     /// Step F0 (design/fazioni.md 3.1): the Free Peoples' sector builds their village in the countryside's «Campi e
     /// fiume» and the desert's oasis, walled by their strength; the mountain has no such village yet, and a faction with

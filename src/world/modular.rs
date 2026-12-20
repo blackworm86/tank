@@ -2374,6 +2374,10 @@ fn depot(p: &mut Plot, tx: i32, tz: i32, t: i32, made: &mut Made) {
     }
     p.wrecks.push([sx as f32, sz as f32]);
     p.cover.push([sx as i32, sz as i32]);
+    // the depot itself, what the Horde keeps and we take or blow up (design/ia-generale.md §4): in the yard's open
+    // half, across the drive from the warehouse
+    let (ux, uz) = if ns { (x0 + w - 6, z0 + d / 2 + 3) } else { (x0 + w / 2 + 3, z0 + d - 6) };
+    p.depots.push([ux as f32 + 0.5, uz as f32 + 0.5]);
     let (cx, cz, ax) = if ns { (x0 + w - 5, z0 + 2, false) } else { (x0 + 2, z0 + d - 5, true) };
     if free(p, cx, cz, if ax { 6 } else { 3 }, if ax { 3 } else { 6 }, 0) {
         kit::container(p, cx, cz, g, ax, true);
@@ -3203,6 +3207,7 @@ pub fn build(cfg: &GameConfig, c: &ModCfg, seed: u32, stage: &mut dyn FnMut(usiz
             wires: std::mem::take(&mut p.wires),
             first_wall: None,
             wrecks: std::mem::take(&mut p.wrecks),
+            depots: std::mem::take(&mut p.depots),
             bridges,
             unbridged: Vec::new(),
             lots: None,
@@ -3336,6 +3341,7 @@ pub fn build(cfg: &GameConfig, c: &ModCfg, seed: u32, stage: &mut dyn FnMut(usiz
         wires: plan.wires,
         first_wall: None,
         wrecks: plan.wrecks,
+        depots: plan.depots,
         dam,
         slides,
         palms,

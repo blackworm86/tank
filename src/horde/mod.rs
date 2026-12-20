@@ -1051,7 +1051,7 @@ impl Plugin for HordePlugin {
         app.init_resource::<Fleet>()
             // the Horde's commander (design/percezione-informazione.md §8, P10): it deploys once the bands stand, and
             // its radio post's fall cuts it off
-            .add_systems(Update, (command::deploy_commander, command::cut_commander).chain().run_if(crate::core::battle_runs))
+            .add_systems(Update, (command::deploy_commander, command::cut_commander, command::depots).chain().run_if(crate::core::battle_runs))
             .init_resource::<fire::Volley>()
             .init_resource::<TankCrest>()
             .init_resource::<trades::Trades>()

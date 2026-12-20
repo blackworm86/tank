@@ -1710,6 +1710,13 @@ max = 100
 step = 1
 desc = "... per specialist of it"
 
+["rules.economy.scrap_depot"]
+type = "int"
+min = 0
+max = 500
+step = 1
+desc = "for a depot of the Horde taken with its stores (design/ia-generale.md 4)"
+
 ["rules.economy.scrap_vehicle"]
 type = "int"
 min = 0
@@ -10309,6 +10316,37 @@ type = "float"
 min = 0
 max = 300
 desc = "a wave that leaves the map avoids a way out with one of ours within this of it, metres (2.5)"
+
+["rules.ai.gen_struct_take_m"]
+type = "float"
+min = 0
+max = 50
+desc = "a depot or the radio post is taken by one of our men afoot within this of it, metres (4.1)"
+
+["rules.ai.gen_struct_guard_m"]
+type = "float"
+min = 0
+max = 100
+desc = "... with no defender of it left within this, metres"
+
+["rules.ai.gen_struct_take_s"]
+type = "float"
+min = 0
+max = 120
+desc = "... for this long, seconds"
+
+["rules.ai.gen_radio_cut_next_s"]
+type = "float"
+min = 0
+max = 600
+desc = "the radio post destroyed: the next stage's waves come this much later, seconds (Q6)"
+
+["rules.ai.gen_depot_wave_veh"]
+type = "int"
+min = 0
+max = 10
+step = 1
+desc = "a depot blown up: every later wave of the stage has this many vehicles fewer (4)"
 
 ["rules.ai.gen_support_s"]
 type = "float"

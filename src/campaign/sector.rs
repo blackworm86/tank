@@ -397,6 +397,15 @@ pub fn hunt_wps(from: Vec2, road: &[Vec2], board: &[Contact], now: f32, p: &crat
 /// The fuel depot's name, the Horde's vehicle the sabotage blows up (js missions.js `sabotage`).
 pub const DEPOT: &str = "Deposito di carburante";
 
+/// A depot of the Horde's in a depot yard of the map that no mission is about (design/ia-generale.md §4): its title.
+pub const STORES: &str = "DEPOSITO";
+
+/// The four who guard a depot no camp stands by.
+const DEPOT_GUARD: [&str; 4] = ["r_rifle", "r_rifle", "r_mg", "r_rifle"];
+
+/// A depot yard's reach from its depot, metres: the stores lying in it go up with the depot (half a map tile).
+pub const DEPOT_YARD_M: f32 = 16.0;
+
 /// A warlord's escort on foot (js missions.js `warlord`: two rifles, a rocket, a kamikaze; two bikes ride with him).
 pub const ESCORT: [&str; 4] = ["r_rifle", "r_rifle", "r_rpg", "r_bomber"];
 
@@ -605,6 +614,23 @@ pub fn setup(
     let kind = run.auto.as_ref().and_then(|_| std::env::var("RUSTLINE_AUTO_MISSION").ok()).filter(|k| cat.mission(k).is_some()).unwrap_or_else(|| node.mission.clone());
     let def = cat.mission(&kind).cloned();
     let mut o = Objective { kind: kind.clone(), done: def.as_ref().is_some_and(|x| x.starts_done), ..Objective::default() };
+    // the Horde's depots (design/ia-generale.md §4): one in each depot yard of the map, guarded by the camp whose men
+    // stand by it, else by four of its own who hold the yard
+    let mut depots: Vec<(Vec2, Option<usize>)> = Vec::new();
+    for dp in land.as_ref().filter(|_| !node.fin).map_or(&[][..], |l| &l.depots[..]) {
+        let at = Vec2::from(*dp);
+        let by_camp = play.camps.iter().find(|c| c.at.distance(at) <= cfg.ai.command.struct_guard_m).map(|c| c.band);
+        let band = by_camp.or_else(|| {
+            let q = foe_quality(cat, tier, &run.doc, node.col, d.next());
+            let (bi, _) = horde_band(&cfg, cat, &map, &mut inf, &mut b, at + Vec2::new(4.0, 0.0), &DEPOT_GUARD, q, tier, vec![at])?;
+            b.bands[bi].post = crate::systems::ai::Post::Fort;
+            Some(bi)
+        });
+        depots.push((at, band));
+    }
+    let depot = |fleet: &mut crate::horde::Fleet, at: Vec2, band: Option<usize>, title: &str| {
+        fleet.ask(crate::horde::Spawn { kind: "depot".into(), at, spread: 4.0, tier, band, wps: vec![at], alert: None, hp_k: 1.0, title: Some(title.into()) });
+    };
     match kind.as_str() {
         "camp" | "rescue" => {
             if play.camps.is_empty() {
@@ -632,16 +658,18 @@ pub fn setup(
             }
         }
         "sabotage" => {
-            // the Horde's fuel depot (`sabotage`): by the last camp in its band, else by the way with four to guard it
-            let (at, band) = match play.camps.last() {
-                Some(c) => (c.at + Vec2::new(6.0, 6.0), Some(c.band)),
-                None => {
+            // the Horde's fuel depot (`sabotage`): the one in the map's depot yard; with none, by the last camp in its
+            // band, else by the way with four to guard it
+            let (at, band) = match (depots.is_empty(), play.camps.last()) {
+                (false, _) => depots.remove(0),
+                (true, Some(c)) => (c.at + Vec2::new(6.0, 6.0), Some(c.band)),
+                (true, None) => {
                     let p = along(t.pos, m.exit, 0.6, 8.0, side_m);
                     let q = foe_quality(cat, tier, &run.doc, node.col, d.next());
-                    (p, horde_band(&cfg, cat, &map, &mut inf, &mut b, p + Vec2::new(4.0, 0.0), &["r_rifle", "r_rifle", "r_mg", "r_rifle"], q, tier, vec![p]).map(|x| x.0))
+                    (p, horde_band(&cfg, cat, &map, &mut inf, &mut b, p + Vec2::new(4.0, 0.0), &DEPOT_GUARD, q, tier, vec![p]).map(|x| x.0))
                 }
             };
-            fleet.ask(crate::horde::Spawn { kind: "depot".into(), at, spread: 4.0, tier, band, wps: vec![at], alert: None, hp_k: 1.0, title: Some(DEPOT.into()) });
+            depot(&mut fleet, at, band, DEPOT);
             o.target = Some(at);
             o.boss = Some(DEPOT.into());
         }
@@ -666,6 +694,13 @@ pub fn setup(
             b.say("Comando", &format!("Il campo dell'esercito. L'Orda arriva dal suo cancello: {} ondate, l'ultima con il Capo. Prepara le difese.", cat.r("campaign.final_waves")));
         }
         _ => {}
+    }
+    // the depots the mission is not about
+    for &(at, band) in &depots {
+        depot(&mut fleet, at, band, STORES);
+    }
+    if !depots.is_empty() {
+        println!("rustline campagna: {} depositi dell'Orda nei cortili della mappa", depots.len());
     }
     play.obj = o;
     play.wave_t = 0.0;
@@ -752,7 +787,10 @@ pub fn step(
                 let rules = crate::systems::combat::Rules { combat: &cfg.combat, enemy: &cfg.enemy, ai: &cfg.ai, inf: &cfg.infantry, roles: &cfg.role, pc: &cfg.pathing, tank: &cfg.tank };
                 b.wave_enters(&rules, &mut inf, bi, hunt);
             }
-            for kind in crate::horde::wave_vehicles(play.wave_n, tier, flavour) {
+            // fewer of them for each depot of the Horde's blown up on the stage (design/ia-generale.md §4)
+            let vehs = crate::horde::wave_vehicles(play.wave_n, tier, flavour);
+            let kept = crate::systems::command::wave_vehicles_kept(&cfg.ai.command, vehs.len(), b.fuel_lost);
+            for kind in vehs.into_iter().take(kept) {
                 fleet.ask(crate::horde::Spawn { kind: kind.into(), at, spread: 12.0, tier, band, wps: wps.clone(), alert: None, hp_k: 1.0, title: None });
             }
             let line = if play.wave_n == 1 { "L'Orda è entrata nella mappa: i cacciatori risalgono la strada.".to_owned() } else { format!("Altri cacciatori dell'Orda sono entrati nella mappa (ondata {}).", play.wave_n) };

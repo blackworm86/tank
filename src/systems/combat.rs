@@ -646,6 +646,20 @@ pub struct Intercept {
     pub t: f32,
 }
 
+/// What became of a structure of the Horde's other than a camp (design/ia-generale.md §4.1, Q15): a depot or the radio
+/// post, taken whole by our men or destroyed.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct StructEvent {
+    /// Its place among the commander's.
+    pub place: usize,
+    /// Where, metres.
+    pub at: Vec2,
+    /// The radio post; else a depot.
+    pub radio: bool,
+    /// Taken whole; else destroyed.
+    pub taken: bool,
+}
+
 /// A band that has surrendered (design/ia-generale.md §2.5): hands up where it stands until one of ours takes it, or
 /// until it is left alone long enough to run.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -775,6 +789,13 @@ pub struct Battle {
     hunters_said: bool,
     /// The commander's places a prisoner has told us of.
     told: Vec<usize>,
+    /// The Horde's depots and radio post taken or destroyed since the campaign last looked (§4.1): it pays for them,
+    /// remembers them and empties the list.
+    pub struct_events: Vec<StructEvent>,
+    /// The Horde's depots blown up on this stage: each costs its later waves vehicles (§4).
+    pub fuel_lost: u32,
+    /// How long each structure has been in the taking, seconds, by place index (§4.1).
+    pub take_t: Vec<f32>,
     /// The medics' save from death ([`crate::systems::jobs`] sets it each step; js loadout.js `medicSave`).
     pub medic: Option<crate::systems::jobs::MedicRule>,
     /// Our men a medic saved since the trades last looked: the medic, the man.
@@ -1091,6 +1112,9 @@ impl Battle {
             veh_free: 0,
             hunters_said: false,
             told: Vec::new(),
+            struct_events: Vec::new(),
+            fuel_lost: 0,
+            take_t: Vec::new(),
             medic: None,
             saves: Vec::new(),
             shots: 0,
@@ -1942,6 +1966,94 @@ impl Battle {
         })
     }
 
+    /// The depots and the radio post in the taking (design/ia-generale.md §4.1, Q15): one is ours once none of its
+    /// defenders is left within `struct_guard_m` of it (a raider alive, in heart, who has not surrendered) and one of
+    /// our men afoot has stood within `struct_take_m` of it for `struct_take_s`. A depot destroyed or taken already
+    /// and the radio post once it is cut are out of it; the radio post on a camp fallen is not.
+    fn structures_step(&mut self, r: &Rules, inf: &Infantry, dt: f32) {
+        let k = &r.ai.command;
+        let Some(cmd) = self.command.as_ref() else { return };
+        if self.take_t.len() < cmd.places.len() {
+            self.take_t.resize(cmd.places.len(), 0.0);
+        }
+        let mut won: Vec<usize> = Vec::new();
+        for p in 0..cmd.places.len() {
+            let open = if Some(p) == cmd.radio_post { !cmd.cut && !cmd.taken(p) } else { cmd.places[p].kind == cmdr::PlaceKind::Depot && !cmd.lost(p) };
+            if !open {
+                self.take_t[p] = 0.0;
+                continue;
+            }
+            let at = cmd.places[p].at;
+            let men = |side: Side| inf.squads.iter().filter(move |q| q.side == side && !q.ward).flat_map(|q| q.soldiers.iter()).filter(|m| m.alive() && !m.yielded);
+            let guards = men(Side::Raider).filter(|m| m.morale > 0.0 && m.pos.distance(at) <= k.struct_guard_m).count();
+            let ours = men(Side::Player).filter(|m| m.afoot() && m.pos.distance(at) <= k.struct_take_m).count();
+            self.take_t[p] = cmdr::take_step(k, self.take_t[p], ours, guards, dt);
+            if self.take_t[p] >= k.struct_take_s {
+                won.push(p);
+            }
+        }
+        for p in won {
+            self.structure_taken(p);
+        }
+    }
+
+    /// The structure at place `p` is ours, taken whole (§4.1): nobody falls back on it, and the campaign is told. The
+    /// radio post (Q15): every structure of the Horde still standing is marked on the map as an intercept is, and
+    /// the general goes on talking.
+    fn structure_taken(&mut self, p: usize) {
+        let t = self.t;
+        let Some(cmd) = self.command.as_mut() else { return };
+        let Some(at) = cmd.places.get(p).map(|x| x.at) else { return };
+        let radio = Some(p) == cmd.radio_post;
+        cmd.take(p);
+        let marks: Vec<(usize, Vec2)> = if radio { (0..cmd.places.len()).filter(|&q| cmd.standing(q)).map(|q| (q, cmd.places[q].at)).collect() } else { Vec::new() };
+        if let Some(s) = self.take_t.get_mut(p) {
+            *s = 0.0;
+        }
+        self.struct_events.push(StructEvent { place: p, at, radio, taken: true });
+        for (q, at) in marks {
+            if !self.told.contains(&q) {
+                self.told.push(q);
+            }
+            self.intercepts.push(Intercept { at, err_m: 0.0, t });
+        }
+        if radio {
+            self.say("Radio", "Posto radio dell'Orda preso intatto: le loro strutture sono segnate sulla mappa. Il loro generale trasmette ancora.");
+        } else {
+            self.say("Radio", "Il deposito dell'Orda è nostro.");
+        }
+    }
+
+    /// The radio post's set is destroyed (§8.4, Q15): the general is cut off, with no order more and nothing more to
+    /// intercept, said once; `true` when this is the cut. Not once the post is ours: the general has gone over to
+    /// another set, and ours blown up changes nothing.
+    pub fn radio_down(&mut self) -> bool {
+        let Some(c) = self.command.as_mut() else { return false };
+        let Some(p) = c.radio_post else { return false };
+        if c.cut || c.taken(p) {
+            return false;
+        }
+        c.cut = true;
+        let at = c.places.get(p).map_or(Vec2::ZERO, |x| x.at);
+        self.struct_events.push(StructEvent { place: p, at, radio: true, taken: false });
+        self.say("Radio", "Il posto radio dell'Orda è distrutto: i predoni non ricevono più ordini.");
+        true
+    }
+
+    /// The depot at place `p` is blown up (§4): nobody falls back on it, and every later wave of the stage has fewer
+    /// vehicles (`depot_wave_veh`). Not one taken or down already: its stores were ours, or gone.
+    pub fn depot_down(&mut self, p: usize) {
+        let Some(c) = self.command.as_mut() else { return };
+        let Some(at) = c.places.get(p).filter(|x| x.kind == cmdr::PlaceKind::Depot).map(|x| x.at) else { return };
+        if c.lost(p) {
+            return;
+        }
+        c.fall(p);
+        self.fuel_lost += 1;
+        self.struct_events.push(StructEvent { place: p, at, radio: false, taken: false });
+        self.say("Radio", "Deposito dell'Orda distrutto: i loro cacciatori avranno meno mezzi.");
+    }
+
     /// The Horde's structure at `at` is taken or destroyed (a camp fallen, design/ia-generale.md §4.1): nobody falls
     /// back on it any more, and who was on his way there takes the next one standing.
     pub fn structure_down(&mut self, at: Vec2, within_m: f32) {
@@ -2309,6 +2421,7 @@ impl Battle {
         if !self.raiders_still {
             self.think(r, inf, tank, tank_alive, dt);
         }
+        self.structures_step(r, inf, dt);
         self.ears.clear();
         if tank_alive {
             self.ears.push((tank.pos, r.ai.command.intercept_m));

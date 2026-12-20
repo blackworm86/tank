@@ -249,6 +249,9 @@ pub struct MapLand {
     pub first_wall: Option<sites::FirstWall>,
     /// The wrecks to strip for scrap, metres (js `sites.wrecks`).
     pub wrecks: Vec<[f32; 2]>,
+    /// The yards of the Horde's depots, metres: where its stores stand, to take or to blow up
+    /// (design/ia-generale.md §4).
+    pub depots: Vec<[f32; 2]>,
     /// «Gola e diga» (design/montagna.md M7): the dam's ledge, gate and the camp under it; none elsewhere.
     pub dam: Option<mountain::DamMark>,
     /// S6: the rockslides marked on a mountain's slopes (none elsewhere).
@@ -437,7 +440,7 @@ pub fn generate_map_staged(cfg: &GameConfig, seed: u32, pick: &MapPick, stage: &
         seed,
         gen_ms: t0.elapsed().as_secs_f64() * 1000.0,
     };
-    Ok((map, MapLand { land, drain: drained, places, basins, sites: plan.sites, buildings: plan.buildings, made: plan.made, roads, trees: plan.trees, bushes: plan.bushes, props: plan.props, wires: plan.wires, first_wall: plan.first_wall, wrecks: plan.wrecks, dam: None, slides: Vec::new(), palms: Vec::new(), minefields: Vec::new(), ambushes: Vec::new(), bridges: plan.bridges, lots: plan.lots, founds: plan.founds, found_hollows: plan.hollows, ruin_events: plan.ruin_events, village_lots: plan.village_lots, lone_ruins: plan.lone_ruins, cover: plan.cover, wheat: Vec::new() }))
+    Ok((map, MapLand { land, drain: drained, places, basins, sites: plan.sites, buildings: plan.buildings, made: plan.made, roads, trees: plan.trees, bushes: plan.bushes, props: plan.props, wires: plan.wires, first_wall: plan.first_wall, wrecks: plan.wrecks, depots: plan.depots, dam: None, slides: Vec::new(), palms: Vec::new(), minefields: Vec::new(), ambushes: Vec::new(), bridges: plan.bridges, lots: plan.lots, founds: plan.founds, found_hollows: plan.hollows, ruin_events: plan.ruin_events, village_lots: plan.village_lots, lone_ruins: plan.lone_ruins, cover: plan.cover, wheat: Vec::new() }))
 }
 
 /// Fills `out`, `width` cells a row, the rows shared out among the cores (km-2): `f(z, row)` writes row `z`. Each row

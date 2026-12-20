@@ -587,6 +587,26 @@ loro edificio o mezzo è distrutto, o quando non resta nessun difensore e uno de
 - Le bande di ondata ci ripiegano come le altre, ma senza strutture in piedi escono dal bordo invece di arrendersi
   (§2.5).
 
+**Come è costruito (passo G5a).** Deposito e posto radio hanno due fini, e il giocatore sceglie quale:
+
+| Struttura | Distrutta | Presa intera |
+|---|---|---|
+| **Deposito** | ogni ondata successiva della tappa ha un mezzo in meno (`depot_wave_veh`); le scorte ancora nel cortile bruciano con lui | 20 rottami (`scrap_depot`) e una cassa di colpi accanto, da prendere con il carro. Fatto saltare dopo, non toglie più mezzi all'Orda |
+| **Posto radio** | il generale tace per la tappa, niente più intercettazioni; nella tappa dopo l'Orda ci trova 90 s più tardi (`radio_cut_next_s`). Non si può più prendere | le strutture dell'Orda ancora in piedi sono segnate sulla mappa; il generale passa a un altro apparecchio e continua a trasmettere. Distrutto dopo, non cambia nulla |
+
+- **Presa:** nessun difensore vivo, non arreso e non in fuga entro 14 m (`struct_guard_m`), e almeno uno dei nostri a
+  piedi entro 6 m (`struct_take_m`) per 5 s di fila (`struct_take_s`). Sopra la struttura compare una barra bianca,
+  come per la banda che si arrende. Il carro da solo non prende niente.
+- **Dove sono i depositi:** uno in ogni cortile-deposito della mappa (il lotto con magazzino, casse e fusti), nella
+  metà libera del cortile. Lo difende il campo che gli sta accanto; se non c'è, quattro uomini suoi che tengono il
+  cortile. La missione «sabotaggio» usa quel deposito, se la mappa ne ha uno. Il generale conosce come deposito ogni
+  mezzo «deposito» vivo sulla mappa, anche quelli delle piste.
+- **Il posto radio su un campo:** se il campo cade ma l'apparecchio è intero, il posto radio si può ancora prendere o
+  distruggere.
+- **Non ancora:** l'apparecchio e il deposito sono il mezzo provvisorio di oggi (una cassa scura); baracca, antenna e
+  fusti veri arrivano dalla sessione Blender. I segni delle strutture svelate durano quanto un'intercettazione: quelli
+  stabili, con nome e premio, sono del passo G5b. L'operazione svelata dal posto radio preso (Q15) è del passo G6.
+
 ---
 
 ### 4.2 Gli obiettivi sbloccabili
@@ -844,6 +864,9 @@ Tutti in `data/base/rules/ai.toml`, collegati in `src/content/rules_map.rs`. Son
 | `gen_think_s` | 10, 8, 6, 4, 3 | pensiero, per livello |
 | `gen_attacks` | 1, 1, 1, 2, 2 | attacchi insieme, per livello |
 | `radio_cut_next_s` | 90 | ritardo delle ondate nella tappa dopo un posto radio distrutto |
+| `struct_take_m`, `struct_guard_m`, `struct_take_s` | 6, 14, 5 | presa di un deposito o del posto radio: uno dei nostri entro 6 m, nessun difensore entro 14 m, per 5 s (§4.1) |
+| `depot_wave_veh` | 1 | mezzi in meno in ogni ondata successiva, per ogni deposito fatto saltare |
+| `scrap_depot` | 20 | rottami di un deposito preso intero |
 | `obj_hidden` | 2, 3, 4 | obiettivi nascosti per tappa, per livello |
 | `obj_rumour_m` | 40 | larghezza della zona di una voce |
 | `obj_tell_scrap` | 15 | prezzo di un obiettivo da un insediamento neutrale |
@@ -941,7 +964,9 @@ Poi la prova del direttore, giocando.
 | G3 | Attacco coordinato, ripiegamento sulle strutture, resa, pausa, stallo, caccia senza preda; servono una posa «mani alzate» e il segno bianco | Opus 5.5, alto |
 | G4a (fatto) | Livelli su otto colonne, attacchi insieme per livello, ondate comandate che battute senza rifugio escono dal bordo; chi è mandato e non si muove torna al suo compito | — |
 | G4b (fatto) | Intercettazioni del piano; le ondate non pagano (§4.3: il segno alla nascita, rottami, relitti, esperienza, incarichi, banco), il loro segno e la frase alla prima che entra; aggiornare `design/regolamento.md` §9.11 | Sonnet 5.5, alto |
-| G5 | Obiettivi fissi: base, prigione, deposito, posto radio con antenna (lotti e regole); le strutture come punti di raccolta | Opus 5.5, alto; i modelli dalla sessione Blender |
+| G5a (fatto) | Deposito e posto radio come strutture: presi interi o distrutti, con due premi diversi (§4.1, Q15); un deposito in ogni cortile-deposito della mappa; il ritardo delle ondate nella tappa dopo | — |
+| G5c | La base (FOB): lotto nuovo con recinto, due torri, parco mezzi, deposito e antenna; tre bande e un mezzo, da cui partono riserva e contrattacchi; i suoi premi (§4) | Opus 5.5, alto; i modelli dalla sessione Blender |
+| G5d | La prigione: gabbia in un campo o in una base, prigionieri visibili, portati via dopo 90 s di allarme; reclute e specialista | Sonnet 5.5, alto; serve il modello della gabbia |
 | G5b | Obiettivi sbloccabili: i tre stati, i modi di sbloccarli, la lista sotto la minimappa, i «?» sulla mappa | Sonnet 5.5, alto |
 | G6 | L'ossatura delle operazioni: la lista nel salvataggio, la pressione che muove orologio e tetto, i segni sulla carta; il tipo «Assedio a un insediamento» è nella lista ma non parte finché non ci sono le fazioni | Opus 5.5, alto |
 | G6b | Le operazioni senza obiettivo nuovo nella tappa: rinforzo del fronte, caccia al carro (capo con nome, prima ondata anticipata) | Sonnet 5.5, alto |

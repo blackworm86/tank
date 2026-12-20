@@ -12,6 +12,7 @@ start_scrap = 40
 scrap_infantry = 1  # per raider killed
 scrap_surrender = 2  # per raider of a band that surrendered and was taken (design/ia-generale.md 2.5)
 scrap_surrender_spec = 5  # ... per specialist of it
+scrap_depot = 20  # for a depot of the Horde taken with its stores (design/ia-generale.md 4)
 scrap_vehicle = 8
 scrap_camp = 15  # bonus per camp cleared (x tier)
 scrap_wreck = 6  # per wreck picked up

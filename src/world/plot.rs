@@ -698,6 +698,9 @@ pub struct Plot<'a> {
     pub props: Vec<Prop>,
     /// The wrecks to strip for scrap, metres (js `sites.wrecks`): the scatter's, not the settlements' heaps.
     pub wrecks: Vec<[f32; 2]>,
+    /// The yards of the Horde's depots, metres: where its stores stand, to take or to blow up
+    /// (design/ia-generale.md §4).
+    pub depots: Vec<[f32; 2]>,
     /// 9e: the wires (js `world.wires`).
     pub wires: Vec<Wire>,
     /// Towers raised on this map.
@@ -739,6 +742,7 @@ impl<'a> Plot<'a> {
             shell_a: None,
             props: Vec::new(),
             wrecks: Vec::new(),
+            depots: Vec::new(),
             wires: Vec::new(),
             tower_n: 0,
         };

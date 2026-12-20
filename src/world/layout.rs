@@ -46,6 +46,9 @@ pub struct Plan {
     pub first_wall: Option<sites::FirstWall>,
     /// The wrecks to strip for scrap, metres (js `sites.wrecks`).
     pub wrecks: Vec<[f32; 2]>,
+    /// The yards of the Horde's depots, metres: where its stores stand, to take or to blow up
+    /// (design/ia-generale.md §4).
+    pub depots: Vec<[f32; 2]>,
     /// The bridges over the water (rule B8 reopened, map redesign phase 1; T5).
     pub bridges: Vec<super::bridges::Bridge>,
     /// The road crossings (indices into the roads' spans) that wanted a bridge none fitted: they stay fords (T5).
@@ -177,7 +180,7 @@ pub fn plan(land: &mut Relief, b: &BuildCfg, seed: u32, sites_in: Vec<Site>, roa
             E::Neglect => 3,
         }] += 1;
     }
-    Plan { sites: p.sites, buildings: p.buildings, made, structs: p.structs, marks: p.marks, road: p.road, trees, bushes, props: p.props, wires: p.wires, first_wall, wrecks: p.wrecks, bridges, unbridged, lots: p.lots, founds: p.founds, hollows, ruin_events, village_lots: p.village_lots, lone_ruins: p.lone_ruins, cover: p.cover }
+    Plan { sites: p.sites, buildings: p.buildings, made, structs: p.structs, marks: p.marks, road: p.road, trees, bushes, props: p.props, wires: p.wires, first_wall, wrecks: p.wrecks, depots: p.depots, bridges, unbridged, lots: p.lots, founds: p.founds, hollows, ruin_events, village_lots: p.village_lots, lone_ruins: p.lone_ruins, cover: p.cover }
 }
 
 /// T8 (phase 9): a hollow shallower than this (m) is no hollow: a voxel's rounding, not a pool.

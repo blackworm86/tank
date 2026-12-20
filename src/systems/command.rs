@@ -481,6 +481,8 @@ pub struct Command {
     pub named: usize,
     /// The places that are structures no longer standing (a camp taken or destroyed), by place index (§4.1).
     pub down: Vec<bool>,
+    /// The structures in our hands, taken whole (a depot, the radio post), by place index (§4.1, Q15).
+    pub ours: Vec<bool>,
     /// The fights it leaves alone after an attack repulsed there (§2.4): where, and until when (fight seconds).
     pub lulls: Vec<(Vec2, f32)>,
     /// Each band sent to a point, once it has arrived and stands unengaged: the point and since when (§2.4, the hunt
@@ -537,7 +539,38 @@ impl Command {
     /// Whether place `p` is a structure lost: a camp or a depot taken or destroyed ([`Command::structure_down`]), the
     /// radio post once it is cut.
     pub fn lost(&self, p: usize) -> bool {
-        self.down.get(p).copied().unwrap_or(false) || (Some(p) == self.radio_post && self.cut)
+        self.down.get(p).copied().unwrap_or(false) || self.taken(p) || (Some(p) == self.radio_post && self.cut)
+    }
+
+    /// Whether the structure at place `p` is in our hands, taken whole ([`Command::take`]).
+    pub fn taken(&self, p: usize) -> bool {
+        self.ours.get(p).copied().unwrap_or(false)
+    }
+
+    /// Whether we hold the radio post, taken whole (Q15): the general goes on talking over another set, and the one
+    /// we hold blown up afterwards changes nothing.
+    pub fn radio_taken(&self) -> bool {
+        self.radio_post.is_some_and(|p| self.taken(p))
+    }
+
+    /// The structure at place `p` is ours, taken whole: nobody falls back on it any more (§4.1).
+    pub fn take(&mut self, p: usize) {
+        if self.ours.len() < self.places.len() {
+            self.ours.resize(self.places.len(), false);
+        }
+        if let Some(o) = self.ours.get_mut(p) {
+            *o = true;
+        }
+    }
+
+    /// The structure at place `p` is destroyed: nobody falls back on it any more (§4.1).
+    pub fn fall(&mut self, p: usize) {
+        if self.down.len() < self.places.len() {
+            self.down.resize(self.places.len(), false);
+        }
+        if let Some(d) = self.down.get_mut(p) {
+            *d = true;
+        }
     }
 
     /// The structures a band at `from` may fall back on (§2.4), the best first: those standing with none of `threats`
@@ -566,6 +599,18 @@ impl Command {
             }
         }
     }
+}
+
+/// The seconds a structure has been in the taking (design/ia-generale.md §4.1), a step of `dt` on from `held_s`: it
+/// runs while `ours` of our men stand inside it and none of its `guards` is left by it; else it starts again. At `struct_take_s` the structure is ours.
+pub fn take_step(_cfg: &CommandCfg, held_s: f32, ours: usize, guards: usize, dt: f32) -> f32 {
+    if ours > 0 && guards == 0 { held_s + dt } else { 0.0 }
+}
+
+/// How many of a wave's `n` vehicles come with `fuel_lost` depots of the Horde blown up on the stage (§4): each costs
+/// every later wave `depot_wave_veh` of them.
+pub fn wave_vehicles_kept(cfg: &CommandCfg, n: usize, fuel_lost: u32) -> usize {
+    n.saturating_sub((fuel_lost * cfg.depot_wave_veh) as usize)
 }
 
 /// The index of a level (1-5) in the five-value lists.

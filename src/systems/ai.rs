@@ -374,6 +374,16 @@ pub struct CommandCfg {
     pub wave_exit_clear_m: f32,
     /// A band sent to a fight that has not moved this far in `search_s`, unengaged, is called back, metres (§2.4).
     pub stuck_m: f32,
+    /// A depot or the radio post is taken by one of our men afoot within this of it, metres (§4.1)...
+    pub struct_take_m: f32,
+    /// ... with no defender of it left within this, metres...
+    pub struct_guard_m: f32,
+    /// ... for this long, seconds.
+    pub struct_take_s: f32,
+    /// The radio post destroyed: the next stage's waves come this much later, seconds (Q6).
+    pub radio_cut_next_s: f32,
+    /// A depot blown up: every later wave of the stage has this many vehicles fewer (§4).
+    pub depot_wave_veh: u32,
 }
 
 /// The doctrine, `[ai.doctrine]` (design/enemy-ai.md §6 and §7.2, A4; js/systems/bandai.js and js/tactics.js @d96207a).

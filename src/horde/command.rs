@@ -169,14 +169,54 @@ pub fn deploy_commander(
     }
 }
 
-/// The radio post fallen: the commander is cut off (no order more, §8.4), said once.
+/// The radio post fallen: the commander is cut off (no order more, §8.4), said once. Not once the post is ours,
+/// taken whole (design/ia-generale.md Q15).
 pub fn cut_commander(fleet: Res<Fleet>, battle: Option<ResMut<Battle>>) {
     let Some(mut b) = battle else { return };
-    let Some(c) = b.command.as_mut() else { return };
-    if c.cut || c.radio_post.is_none() || !fleet.fallen(RADIO_TITLE) {
+    let Some(c) = b.command.as_ref() else { return };
+    if c.cut || c.radio_taken() || c.radio_post.is_none() || !fleet.fallen(RADIO_TITLE) {
         return;
     }
-    c.cut = true;
-    println!("rustline comandante: posto radio distrutto");
-    b.say("Radio", "Il posto radio dell'Orda è distrutto: i predoni non ricevono più ordini.");
+    if b.radio_down() {
+        println!("rustline comandante: posto radio distrutto");
+    }
+}
+
+/// A depot of the Horde's stands at `at` and the general has no place for it: none of its depots' places within
+/// [`CAMP_SAME_M`] (one depot a place).
+fn unmarked(c: &Command, at: Vec2) -> bool {
+    !c.places.iter().any(|p| p.kind == PlaceKind::Depot && p.at.distance(at) <= CAMP_SAME_M)
+}
+
+/// The general's depots still its own with none of the depots `alive` standing by them any more: blown up.
+fn blown(c: &Command, alive: &[Vec2]) -> Vec<usize> {
+    (0..c.places.len()).filter(|&p| c.places[p].kind == PlaceKind::Depot && !c.lost(p) && !alive.iter().any(|a| a.distance(c.places[p].at) <= CAMP_SAME_M)).collect()
+}
+
+/// The Horde's depots as the general's structures (design/ia-generale.md §4, §4.1): each of those standing on the
+/// field at `alive` is a place of its own, marked the first time it is seen there; a depot's place with none standing
+/// by it any more has been blown up ([`Battle::depot_down`]).
+pub fn watch_depots(cfg: &GameConfig, b: &mut Battle, alive: &[Vec2]) {
+    let Some(c) = b.command.as_mut() else { return };
+    for &at in alive {
+        if unmarked(c, at) {
+            let face = (c.start - at).x.atan2((c.start - at).y);
+            c.places.push(Place { kind: PlaceKind::Depot, at, face, value: worth(at, c.start, c.exit, cfg.ai.command.value_m) });
+        }
+    }
+    for p in blown(c, alive) {
+        println!("rustline comandante: deposito distrutto (luogo {p})");
+        b.depot_down(p);
+    }
+}
+
+/// Each frame, once the commander has deployed: its depots from the fleet ([`watch_depots`]), every vehicle of the
+/// kind `depot` alive on the field but the radio post's. The battle is touched only when one is new or gone.
+pub fn depots(cfg: Res<GameConfig>, fleet: Res<Fleet>, battle: Option<ResMut<Battle>>) {
+    let Some(mut b) = battle else { return };
+    let (Some(c), Some(kind)) = (b.command.as_ref(), fleet.def("depot")) else { return };
+    let alive: Vec<Vec2> = fleet.vehs.iter().filter(|v| v.kind == kind && v.hit.alive() && v.title.as_deref() != Some(RADIO_TITLE)).map(|v| v.d.pos).collect();
+    if alive.iter().any(|&a| unmarked(c, a)) || !blown(c, &alive).is_empty() {
+        watch_depots(&cfg, &mut b, &alive);
+    }
 }

@@ -44,10 +44,31 @@ pub fn camp_rounds(cat: &Catalog, how: &str, r: f64) -> u32 {
     if r < p.min(1.0) { cat.r("tank_weapons.ammo_camp_rounds").round().max(0.0) as u32 } else { 0 }
 }
 
+/// What a depot of the Horde's taken with its stores gives (design/ia-generale.md §4): `scrap_depot` of scrap and a
+/// crate of `ammo_camp_rounds` rounds (none in the director's trial, with no round limit).
+pub fn depot_loot(cat: &Catalog) -> (i32, u32) {
+    let rounds = if cat.counted() { cat.r("tank_weapons.ammo_camp_rounds").round().max(0.0) as u32 } else { 0 };
+    (cat.r("economy.scrap_depot").round() as i32, rounds)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::campaign::catalog::tests::base;
+
+    #[test]
+    fn a_depot_taken_pays_its_scrap_and_a_crate_of_rounds() {
+        let mut c = base();
+        for (k, v) in [("economy.scrap_depot", 20.0), ("tank_weapons.ammo_camp_rounds", 6.0)] {
+            c.rules.insert(k.into(), v);
+        }
+
+        let (scrap, rounds) = depot_loot(&c);
+
+        assert_eq!(scrap, 20);
+        // the director's trial (no round limit) leaves no crate
+        assert_eq!(rounds, if c.counted() { 6 } else { 0 });
+    }
 
     #[test]
     fn kills_and_camps_pay_as_the_js() {

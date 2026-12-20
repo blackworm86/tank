@@ -1311,7 +1311,9 @@ Il livello è il livello del settore (1–3, 5 nel finale). Il livello 4 non si 
 - **Sei regole a ogni pensiero** (vale la prima che si applica): (1) sfondamento: un contatto entro 30 m da un luogo tenuto manda la riserva più vicina a rinforzare; (2) carro avvistato: la banda libera più vicina con anticarro lo caccia; (3) sbarramento: con due contatti a 10 m o più, si stima la via del giocatore e una banda blocca la strettoia successiva; (4) aggiramento (livello 3 o più): una banda ingaggiata da più di 20 s viene aggirata da un'altra, a 20 m, sul lato più coperto; (5) seconda linea (livello 3 o più, una volta per tappa): a perdite del 50% o più, le bande più lontane dall'uscita ripiegano sul 34% dei luoghi più vicini all'uscita; (6) calma: 60 s senza rapporti, le bande libere tornano al compito iniziale.
 - **Gli ordini viaggiano:** per radio (3 s) alle bande con radio; a voce se una banda con radio è entro 25 m; altrimenti per staffetta. Senza nessuno, la banda resta al compito.
 - **Ondate:** dal bordo, sulla strada, a caccia dell'ultimo rapporto sul carro; senza rapporti risalgono la strada luogo per luogo.
-- **Posto radio distrutto:** nessun ordine, nessuna intercettazione; le bande tengono l'ultimo compito e si avvisano a voce; le ondate entrano lo stesso, ignare [IN GIOCO].
+- **Posto radio distrutto:** nessun ordine, nessuna intercettazione; le bande tengono l'ultimo compito e si avvisano a voce; le ondate entrano lo stesso, ignare. Nella tappa dopo i cacciatori arrivano 90 s più tardi [IN GIOCO].
+- **Posto radio preso intatto:** nessun difensore entro 14 m e uno dei nostri a piedi entro 6 m per 5 s (barra bianca sopra l'apparecchio). Le strutture dell'Orda ancora in piedi vengono segnate sulla mappa; il comandante continua a trasmettere. O l'uno o l'altro: distrutto non si prende più, preso non serve più distruggerlo (`design/ia-generale.md` §4.1) [IN GIOCO].
+- **Deposito dell'Orda:** uno in ogni cortile-deposito della mappa, con la sua guardia. Si prende come il posto radio (20 rottami e una cassa di colpi), oppure si fa saltare (ogni ondata successiva della tappa ha un mezzo in meno, e le scorte del cortile bruciano). Finché è in piedi, chi ripiega ci si raccoglie [IN GIOCO].
 
 > **NOTA DEL DESIGNER — comandante inerte.** Al livello 1 la riserva è zero e un solo ordine ogni 12 s. Nei primi settori il comandante è quasi inerte. Livelli e quote sono valori di partenza, mai giocati [DA TARARE].
 
@@ -1506,6 +1508,7 @@ Il codice fa così: l'ondata entra nel punto della strada principale più lontan
 | Mezzo distrutto | 8 rottami, da recuperare con il carro; 15% per tre colpi di munizioni; 6% per un sistema |
 | Campo | 15 × livello (×1,5 se catturato; ×0,6 se distrutto); 8 XP ai vivi; 35% per colpi di munizioni |
 | Relitto di mappa | 6 rottami; 2% per un sistema; 8% per colpi |
+| Deposito dell'Orda preso intero | 20 rottami e una cassa di 6 colpi (se i colpi sono contati); distrutto non paga |
 | Missione di tappa | 25 rottami; cache +15 |
 | XP | 10 per uccisione (×3 per un mezzo); 1 per colpo |
 | Uomini e mezzi delle ondate dell'orologio (i «cacciatori») | niente: né rottami, né relitto da recuperare, né XP, e non contano per gli incarichi «uccidi N predoni» (`design/ia-generale.md` §4.3). Le ondate dell'ultima resistenza pagano come gli altri |

@@ -196,6 +196,10 @@ pub struct Camp {
     /// The campaign's qualities (`state.camp.q`): numbers with a name the schede keep (js/systems/storylets.js).
     #[serde(default)]
     pub q: BTreeMap<String, i32>,
+    /// The Horde finds the tank this much later on the stage being played, seconds: what the stage before earned
+    /// (its radio post destroyed, design/ia-generale.md Q6). Set as a stage is left.
+    #[serde(default)]
+    pub wave_delay_s: f64,
 }
 
 /// The distance between two places on the region, the width counting `REGION_AX` times.
@@ -476,6 +480,7 @@ impl Camp {
             toll: false,
             chains: BTreeMap::new(),
             q: BTreeMap::new(),
+            wave_delay_s: 0.0,
         };
         super::territory::init_clocks(&mut camp, cat);
         camp

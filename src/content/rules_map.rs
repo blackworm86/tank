@@ -296,6 +296,12 @@ pub const LINKS: &[(&str, Src)] = &[
     ("ai.command.attacks", Rule("ai.gen_attacks")),
     ("ai.command.wave_exit_clear_m", Rule("ai.gen_wave_exit_clear_m")),
     ("ai.command.stuck_m", Rule("ai.gen_stuck_m")),
+    // the structures (§4.1)
+    ("ai.command.struct_take_m", Rule("ai.gen_struct_take_m")),
+    ("ai.command.struct_guard_m", Rule("ai.gen_struct_guard_m")),
+    ("ai.command.struct_take_s", Rule("ai.gen_struct_take_s")),
+    ("ai.command.radio_cut_next_s", Rule("ai.gen_radio_cut_next_s")),
+    ("ai.command.depot_wave_veh", Rule("ai.gen_depot_wave_veh")),
     ("ai.command.intercept_m", Rule("ai.cmd_intercept_m")),
     ("ai.command.intercept_scout_m", Rule("ai.cmd_intercept_scout_m")),
     ("ai.command.intercept_err_m", Rule("ai.cmd_intercept_err")),

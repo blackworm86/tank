@@ -3,11 +3,14 @@
 //! task's name over it; the board of the tank's reports, orange rings; the orders on their way, a dashed line from the
 //! radio post (or the runner) to the band, with the task and how it travels; over the radio's log, the commander's line: its
 //! level, its places, its orders, its board, and whether its radio post has fallen. Nothing of it without F3 (but in
-//! P10's proof, [`super::command_run`]).
+//! P10's proof, [`super::command_run`]), except a structure in the taking (design/ia-generale.md §4.1): a depot or the
+//! radio post with one of ours inside and no defender left has a white bar over it, as a band that surrenders has,
+//! always drawn.
 
 use bevy::prelude::*;
 
 use crate::{
+    config::GameConfig,
     presentation::{
         ai_view::AiDebug,
         interface::to_screen,
@@ -58,9 +61,18 @@ fn task_color(t: Task) -> Color {
     }
 }
 
-/// The commander's signs with F3 (see the module's doc).
+/// The bar over a structure in the taking: its width and height on the screen, and how high over the ground it is
+/// drawn, metres. Only the look.
+const TAKE_BAR: (f32, f32) = (64.0, 6.0);
+/// See [`TAKE_BAR`].
+const TAKE_BAR_UP_M: f32 = 4.0;
+/// See [`TAKE_BAR`]: the bar is lifted this much on the screen, clear of the structure's own title.
+const TAKE_BAR_LIFT: f32 = 30.0;
+
+/// The commander's signs with F3 (see the module's doc), and the structures in the taking, always.
 #[allow(clippy::too_many_arguments)]
 pub fn draw_command(
+    cfg: Res<GameConfig>,
     debug: Res<AiDebug>,
     battle: Option<Res<Battle>>,
     inf: Option<Res<Infantry>>,
@@ -69,15 +81,28 @@ pub fn draw_command(
     mut paint: ResMut<Paint>,
     mut gizmos: Gizmos,
 ) {
-    if !debug.0 && super::command_run::prefix().is_none() {
-        return;
-    }
     let (Some(b), Some(inf)) = (battle, inf) else { return };
     let Some(c) = b.command.as_ref() else { return };
     let Ok((cam, gt)) = cams.single() else { return };
     let s = paint.scale;
     let ground = |p: Vec2| ground_y(&map, p) + 0.25;
     let at3 = |p: Vec2| Vec3::new(p.x, ground(p), p.y);
+    // a structure in the taking: its name and how much of the take's time has passed, always
+    for (i, p) in c.places.iter().enumerate() {
+        let held = b.take_t.get(i).copied().unwrap_or(0.0);
+        if held <= 0.0 {
+            continue;
+        }
+        let Some(q) = to_screen(cam, gt, at3(p.at) + Vec3::Y * TAKE_BAR_UP_M, s).map(|q| q - Vec2::Y * TAKE_BAR_LIFT) else { continue };
+        let (w, h) = TAKE_BAR;
+        let k = (held / cfg.ai.command.struct_take_s.max(0.01)).clamp(0.0, 1.0);
+        paint.fill_rect(q.x - w * 0.5 - 1.0, q.y - 1.0, w + 2.0, h + 2.0, Color::srgb(0.1, 0.1, 0.12));
+        paint.fill_rect(q.x - w * 0.5, q.y, (w * k).round(), h, Color::WHITE);
+        paint.text_b(if c.radio_post == Some(i) { "presa del posto radio" } else { "presa del deposito" }, q.x, q.y - 16.0, 12.0, Color::WHITE, Align::Center);
+    }
+    if !debug.0 && super::command_run::prefix().is_none() {
+        return;
+    }
     // the places
     for (i, p) in c.places.iter().enumerate() {
         let col = kind_color(p.kind);
@@ -93,7 +118,8 @@ pub fn draw_command(
         }
         if let Some(q) = to_screen(cam, gt, o + Vec3::Y * 1.2, s) {
             let post = if c.radio_post == Some(i) { " · radio" } else { "" };
-            paint.text(format!("{} {:.2}{post}", kind_name(p.kind), p.value), q.x, q.y, 11.0, col, Align::Center);
+            let fate = if c.taken(i) { " · preso" } else if c.lost(i) { " · perso" } else { "" };
+            paint.text(format!("{} {:.2}{post}{fate}", kind_name(p.kind), p.value), q.x, q.y, 11.0, col, Align::Center);
         }
     }
     // each band's task

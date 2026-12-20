@@ -7,7 +7,9 @@
 //! that loses heart with one of ours beside it, and once it has its hands up, `-resa.png`, then the band taken
 //! (design/ia-generale.md §2.5, step G3c); a band that comes in by the road's far end with a wave of the clock, has its
 //! task from the general, loses heart with no structure to fall back on and goes back to the edge, `-ondata-esce.png`,
-//! then gone from the map and no kill (§2.5, §2.6, step G4a). A frame every half second goes to
+//! then gone from the map and no kill (§2.5, §2.6, step G4a); a depot of the Horde's set down clear of every raider,
+//! one of ours beside it, and with the take's bar half full, `-deposito.png`, then the depot ours (§4.1, step G5a).
+//! A frame every half second goes to
 //! `<prefix>-fotogrammi/` (the minute's film). The verdict in the log, the exit code 1 if a step failed. Our men and
 //! the tank are kept alive and our squads hold their fire.
 
@@ -23,7 +25,7 @@ use crate::{
     systems::{
         ai::{Contact, Why},
         combat::Battle,
-        command::Task,
+        command::{PlaceKind, Task},
         infantry::{Infantry, Posture, Side, ground_y},
     },
     world::VoxelMap,
@@ -57,8 +59,10 @@ pub struct CommandRun {
     frame_t: f32,
     frames: u32,
     /// The verdict of each step: deployed, the reserve sent, the fallback, the post cut and silent, the surrender,
-    /// the wave that leaves.
-    ok: [bool; 6],
+    /// the wave that leaves, the depot taken.
+    ok: [bool; 7],
+    /// Where the depot of the last scene is asked for.
+    depot: Option<Vec2>,
     /// The band of the wave's scene, the kills counted when it came in, and whether its entry is photographed.
     wave: Option<usize>,
     kills0: u32,
@@ -328,10 +332,48 @@ pub fn drive_command_run(
                 st.ok[5] = gone && st.shot && b.kills == st.kills0 && marked;
                 println!("rustline p10: cacciatori segnati {marked}, detti alla radio {told}");
                 println!("rustline p10: verdetto ondata {} (lascia {}, sparita {gone}, uccisioni {} da {})", st.ok[5], st.seen.is_some(), b.kills, st.kills0);
-                (st.step, st.t) = (7, now);
+                (st.step, st.t, st.seen, st.shot) = (7, now, None, false);
             }
         }
-        7 if now - st.t > 1.5 => {
+        // the depot: set down on the way from the start, the first spot with no raider alive within 30 m
+        7 if now - st.t > 1.0 => {
+            let (start, exit) = b.command.as_ref().map_or((Vec2::ZERO, Vec2::ZERO), |c| (c.start, c.exit));
+            let foes: Vec<Vec2> = inf.squads.iter().filter(|q| q.side == Side::Raider).flat_map(|q| &q.soldiers).filter(|m| m.alive()).map(|m| m.pos).collect();
+            let way = (exit - start).normalize_or_zero();
+            let spot = (1..12).map(|k| start + way * (k as f32 * 12.0)).find(|p| foes.iter().all(|f| f.distance(*p) > 30.0) && inf.nav.cell_at(*p).is_some_and(|c| inf.nav.standable(c, &cfg.pathing)));
+            if let (Some(at), Some(mut f)) = (spot, fleet) {
+                f.ask(crate::horde::Spawn { kind: "depot".into(), at, spread: 3.0, tier: 1, band: None, wps: vec![at], alert: None, hp_k: 1.0, title: Some("DEPOSITO".into()) });
+                st.depot = Some(at);
+            }
+            println!("rustline p10: un deposito dell'Orda chiesto a {:?}", st.depot);
+            (st.step, st.t) = (8, now);
+        }
+        // one of ours beside it: the bar fills, and it is ours
+        8 => {
+            let c = b.command.as_ref().expect("the commander");
+            let place = st.depot.and_then(|d| (0..c.places.len()).find(|&p| c.places[p].kind == PlaceKind::Depot && c.places[p].at.distance(d) <= 12.0));
+            let mut done = false;
+            if let Some(p) = place {
+                let at = c.places[p].at;
+                look(&mut held, at, 26.0);
+                if let Some(m) = inf.squads.iter_mut().filter(|q| q.side == Side::Player).flat_map(|q| &mut q.soldiers).find(|m| m.alive()) {
+                    (m.pos, m.dest) = (at + Vec2::new(-3.4, 3.4), None);
+                    m.path.clear();
+                }
+                let held_s = b.take_t.get(p).copied().unwrap_or(0.0);
+                if !st.shot && held_s >= cfg.ai.command.struct_take_s * 0.5 {
+                    st.shot = true;
+                    shot(&mut commands, format!("{}-deposito.png", path.display()));
+                }
+                done = c.taken(p);
+            }
+            if done || now - st.t > 30.0 {
+                st.ok[6] = done && st.shot && b.fuel_lost == 0;
+                println!("rustline p10: verdetto deposito {} (luogo {place:?}, preso {done}, eventi {:?})", st.ok[6], b.struct_events);
+                (st.step, st.t) = (10, now);
+            }
+        }
+        10 if now - st.t > 1.5 => {
             st.step = 9;
             exit.write(if st.ok.iter().all(|&k| k) { AppExit::Success } else { AppExit::from_code(1) });
         }

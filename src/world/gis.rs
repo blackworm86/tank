@@ -478,6 +478,7 @@ pub fn generate(cfg: &GameConfig, pack: &GisPack, seed: u32, stage: &mut dyn FnM
         wires: plan.wires,
         first_wall: plan.first_wall,
         wrecks: plan.wrecks,
+        depots: plan.depots,
         dam: None,
         slides: Vec::new(),
         palms: Vec::new(),
@@ -591,6 +592,7 @@ fn plan_gis(
         // a real place has no old raider wall across its roads
         first_wall: None,
         wrecks: Vec::new(),
+        depots: Vec::new(),
         bridges: Vec::new(),
         unbridged: Vec::new(),
         lots: None,
