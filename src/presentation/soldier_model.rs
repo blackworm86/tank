@@ -32,7 +32,7 @@ use serde::Deserialize;
 use crate::{
     config::GameConfig,
     presentation::{squad_view::SoldierModel, tank_view::StandIn},
-    systems::infantry::Infantry,
+    systems::infantry::{Fell, Infantry},
 };
 
 /// `[soldier_model]` of config/game.toml with the JS's numbers from data/.
@@ -71,6 +71,19 @@ pub struct SoldierModelCfg {
     pub ready_rad: f32,
     /// A rocket's back-blast this far behind his tube's muzzle, figure metres (scaled with him).
     pub tube_back_m: f32,
+    /// How a man's death looks (the director, 2026-12-20): a blast that took this share of his integrity tears him
+    /// apart (nothing of him left, his blood and dust thrown out); a smaller one leaves him burnt.
+    pub blown_share: f32,
+    /// Blood thrown out: its colour (0xRRGGBB) and its drops for a man run over (twice for one torn apart).
+    pub blood_col: u32,
+    /// See `blood_col`.
+    pub blood_drops: f32,
+    /// A man run over lies flattened to this share of his height.
+    pub crush_flat_k: f32,
+    /// A man killed by fire, or by a blast that left him whole: his body burnt to this colour (0xRRGGBB) ...
+    pub burnt_col: u32,
+    /// ... and smoking this long, seconds (a plume, plumes.rs).
+    pub smolder_s: f32,
 }
 
 // js/soldiers.js soldierAnimate's own numbers.
@@ -319,7 +332,7 @@ impl Plugin for SoldierModelPlugin {
             .init_resource::<HeldShots>()
             .add_systems(
                 Update,
-                (load_soldier_models, fit_soldier_models, rig_soldiers, take_rounds, animate_soldiers)
+                (load_soldier_models, fit_soldier_models, rig_soldiers, take_rounds, animate_soldiers, death_looks)
                     .chain()
                     .after(super::squad_view::draw_soldiers)
                     .run_if(resource_exists::<Infantry>),
@@ -501,6 +514,16 @@ pub fn animate_soldiers(
     for (key, fitted, mut rig, at) in &mut men {
         let Some(m) = inf.squads.get(key.0).and_then(|s| s.soldiers.get(key.1)) else { continue };
         let Some(kit) = models.kits.get(&fitted.path) else { continue };
+        // a body gone into the ground (super::squad_view::corpse_sink): not drawn, so nothing of it is played either
+        if !m.alive() && super::squad_view::corpse_sink(&cfg.infantry, m.dead_s).is_none() {
+            if !rig.lo.is_empty()
+                && let Ok(mut player) = players.get_mut(rig.player)
+            {
+                player.stop_all();
+                (rig.lo, rig.up) = ("", "");
+            }
+            continue;
+        }
         if let Some(cam) = cam {
             let lod = lod_for(cam.distance(at.translation()), c.lod1_m, c.lod2_m);
             if lod != rig.lod && rig.bodies[lod].is_some() {
@@ -765,6 +788,110 @@ pub fn release_shots(
         }
     }
     held.list = keep;
+}
+
+/// What a death looks like, by how he fell ([`Fell`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DeathLook {
+    /// The death clip, and he lies where he fell.
+    Fall,
+    /// Torn apart by a blast: his blood and bits thrown out, nothing of him left lying.
+    Torn,
+    /// Run over: his blood thrown out, he lies flattened.
+    Crushed,
+    /// Burnt black, smoking a while.
+    Burnt,
+}
+
+impl DeathLook {
+    /// How a man who fell `fell` looks dead, a blast tearing him apart from `blown_share` of his integrity.
+    pub fn of(fell: Fell, blown_share: f32) -> Self {
+        match fell {
+            Fell::Shot => Self::Fall,
+            Fell::Blast(k) if k >= blown_share => Self::Torn,
+            Fell::Blast(_) | Fell::Burnt => Self::Burnt,
+            Fell::Crushed => Self::Crushed,
+        }
+    }
+}
+
+/// Once, as a man falls (the director, 2026-12-20: «mancano animazioni di morte dovute a esplosioni [...] o da
+/// schiacciamento»): one torn apart or run over throws his blood out ([`crate::systems::fx::Fx::blood`], drawn in
+/// the pixel filter's blocks with the other puffs; his body hidden or flattened by super::squad_view::draw_soldiers);
+/// one burnt goes black, every mesh of his model on a darkened copy of its material (his smoke: plumes.rs).
+#[allow(clippy::too_many_arguments)]
+pub fn death_looks(
+    cfg: Res<GameConfig>,
+    inf: Res<Infantry>,
+    mut fx: Option<ResMut<crate::systems::fx::Fx>>,
+    mut fallen: Local<HashSet<(usize, usize)>>,
+    mut burnt_mats: Local<HashMap<AssetId<StandardMaterial>, Handle<StandardMaterial>>>,
+    men: Query<(Entity, &SoldierModel)>,
+    kids: Query<&Children>,
+    mut meshes: Query<&mut MeshMaterial3d<StandardMaterial>>,
+    mut materials: ResMut<Assets<StandardMaterial>>,
+) {
+    /// Only a man who fell this lately throws his blood out (one lying dead when the view began does not).
+    const FRESH_S: f32 = 1.0;
+    /// His chest over his feet, and his blood's start when a hull ran him over (low, under the hull), metres.
+    const CHEST_M: f32 = 0.9;
+    const UNDER_M: f32 = 0.3;
+    let c = &cfg.soldier_model;
+    let mut blacken: HashSet<(usize, usize)> = HashSet::new();
+    for (si, q) in inf.squads.iter().enumerate() {
+        for (mi, m) in q.soldiers.iter().enumerate() {
+            let key = (si, mi);
+            if m.alive() {
+                fallen.remove(&key);
+                continue;
+            }
+            if !fallen.insert(key) {
+                continue;
+            }
+            let fresh = m.dead_s <= FRESH_S;
+            let feet = Vec3::new(m.pos.x, m.y, m.pos.y);
+            match DeathLook::of(m.fell, c.blown_share) {
+                DeathLook::Fall => {}
+                DeathLook::Torn => {
+                    if let Some(fx) = fx.as_deref_mut().filter(|_| fresh) {
+                        fx.blood(&cfg.fx, feet + Vec3::Y * CHEST_M, 2.0, c.blood_col, c.blood_drops);
+                        fx.blood(&cfg.fx, feet + Vec3::Y * CHEST_M, 1.0, c.burnt_col, c.blood_drops * 0.5);
+                    }
+                }
+                DeathLook::Crushed => {
+                    if let Some(fx) = fx.as_deref_mut().filter(|_| fresh) {
+                        fx.blood(&cfg.fx, feet + Vec3::Y * UNDER_M, 1.0, c.blood_col, c.blood_drops);
+                    }
+                }
+                DeathLook::Burnt => {
+                    blacken.insert(key);
+                }
+            }
+        }
+    }
+    if blacken.is_empty() {
+        return;
+    }
+    let col = super::tank_view::rgb(c.burnt_col);
+    for (e, key) in &men {
+        if !blacken.contains(&(key.0, key.1)) {
+            continue;
+        }
+        for d in kids.iter_descendants(e) {
+            let Ok(mut mm) = meshes.get_mut(d) else { continue };
+            let id = mm.0.id();
+            let dark = burnt_mats
+                .entry(id)
+                .or_insert_with(|| {
+                    let mut m = materials.get(id).cloned().unwrap_or_default();
+                    m.base_color = col;
+                    m.emissive = LinearRgba::BLACK;
+                    materials.add(m)
+                })
+                .clone();
+            mm.0 = dark;
+        }
+    }
 }
 
 /// Before the clips write the bones: the turn put on the torso last frame taken off, so a bone the clip leaves alone

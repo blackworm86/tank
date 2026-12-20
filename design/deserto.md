@@ -132,7 +132,7 @@ campagna. Il deserto ha bisogno di una grammatica sua, come la montagna (design/
     del carro è un rumore che l'Orda sente da 90 m.
     Valori in `[treads]` di `config/game.toml` e `ai_hear_dust` in `data/base/rules/ai.toml`.
   - **Tracce dei cingoli (il direttore: «sui vari tipi di terreno, non solo sabbia e polvere»):** ogni mezzo lascia
-    due solchi su ogni terreno, con le costole dei cingoli di traverso, che svaniscono in 150 s. La neve fa un'ombra
+    due solchi su ogni terreno, con le costole dei cingoli di traverso, che svaniscono in 60 s (150 s fino al 2026-12-20: il direttore le vedeva restare). La neve fa un'ombra
     azzurra, l'erba si schiaccia e ingiallisce, sabbia, terra e ghiaia si scuriscono, l'asfalto e la roccia si
     segnano appena.
 - **Passo 4 (2026-12-13): «Oasi» e D5, i campi minati segnati.** Il seme sceglie tra i quattro impianti, circa uno su

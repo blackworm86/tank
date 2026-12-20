@@ -125,6 +125,12 @@ impl Treads {
         }
     }
 
+    /// How many texels the world's shader still draws a mark on at `now`, the marks fading over `fade_s` (its own
+    /// rule, voxel_env_world.wesl `tread_ground`: drawn while `1 - (now - marked) / fade_s` is above 0).
+    pub fn drawn(&self, now: f32, fade_s: f32) -> usize {
+        self.cells.iter().filter(|c| c[0] > 0.0 && 1.0 - (now - c[0]) / fade_s.max(1.0) > 0.0).count()
+    }
+
     /// The boxes marked since the last call, each as its corner and size, texels, and its bytes row by row (two
     /// little-endian f32 a texel), for the texture.
     pub fn take_boxes(&mut self) -> Vec<(UVec2, UVec2, Vec<u8>)> {
@@ -272,6 +278,22 @@ mod tests {
         assert!(!boxes.is_empty() && boxes.iter().all(|(_, size, b)| b.len() == 8 * (size.x * size.y) as usize));
         assert!(boxes.iter().all(|(at, size, _)| size.x < 20 && at.x + size.x <= t.w as u32), "a stamp's box is small");
         assert!(t.take_boxes().is_empty(), "the boxes come out once");
+    }
+
+    /// The director, 2026-12-20 («anche le tracce nel terreno dei veicoli devono sparire dopo un po'»): the treads a
+    /// hull leaves are drawn no more a minute after it drove by, though they show while it drives.
+    #[test]
+    fn a_hulls_treads_are_gone_a_minute_after_it_drove_by() {
+        // Arrange
+        let c = cfg();
+        let mut t = Treads::new(40.0, c.texel_m);
+        // Act: 10 m driven in two seconds
+        for k in 0..=40 {
+            let _ = t.drive(&c, (0, 0), Vec2::new(20.0, 10.0 + k as f32 * 0.25), 1.0 + k as f32 * 0.05);
+        }
+        // Assert
+        assert!(t.drawn(3.0, c.fade_s) > 0, "no treads drawn as it drives");
+        assert_eq!(t.drawn(3.0 + 60.0, c.fade_s), 0, "treads still drawn a minute on (fade_s {} s)", c.fade_s);
     }
 
     /// A hull put down far from where it stood leaves no tread across the gap; one racing past `dust_speed_m_s`

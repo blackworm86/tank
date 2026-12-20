@@ -364,6 +364,12 @@ shot_frame = 2               # the fire clip's frame the round leaves in, when t
 shot_hold_s = 0.45           # the longest a shot waits for his pose before it shows anyway
 ready_rad = 0.15             # his figure and torso within this of the line of the shot: the pose is ready
 tube_back_m = 1.1            # a rocket's back-blast this far behind his tube's muzzle (figure metres, scaled with him)
+blown_share = 1.5            # the director, 2026-12-20 (deaths by blast and crushing): a blast that took 1.5 times his integrity tears him apart ...
+blood_col = 0xa01616         # ... his blood thrown out red (a darker red read as the ground's brown under the pixel filter) ...
+blood_drops = 30.0           # ... 30 drops for a man run over, twice for one torn apart
+crush_flat_k = 0.2           # a man run over lies flattened to a fifth of his height
+burnt_col = 0x1a1511         # a man killed by fire, or by a blast that left him whole: burnt near black ...
+smolder_s = 30.0             # ... and smoking half a minute
 
 # ---- The voxel materials ----------------------------------------------------------------------------------------------
 # Ids and colours of the natural ground: spike.toml [[material]] (DESIGN.md section 9, the JS's V kinds of
@@ -1061,7 +1067,7 @@ fall_s = 0.9                  # from the scar torn out to the heap at the foot: 
 # un effetto dei cingoli lasciati sui vari tipi di terreno (non solo sabbia e polvere)").
 [treads]
 texel_m = 0.25                # the marks' texel: a voxel
-fade_s = 150.0                # a mark fades over two and a half minutes
+fade_s = 60.0                 # a mark fades over a minute (the director, 2026-12-20: «devono sparire dopo un po'»; 150 s outlived a fight, the hulls driving over them again)
 half_gauge_m = 1.0            # the treads' middles a metre either side of the hull's ...
 tread_w_m = 0.6               # ... each 60 cm wide
 step_m = 0.3                  # marks laid each 30 cm driven
@@ -1246,6 +1252,9 @@ body_r_m = 0.4               # B1: a man's body to a round, a capsule 0.4 m roun
 body_h_m = 1.8               # ... from his feet to 1.8 m ...
 crouch_k = 0.65              # ... two thirds of it crouched
 corpse_fall_m_s = 9.0        # the director's test 2026-12-10: the dead of a blast hung in the air over its crater; they go down with the ground
+corpse_stay_s = 90.0         # the director, 2026-12-20 («i cadaveri devono sparire dopo un po'»): a body lies a minute and a half, the fight's toll still read ...
+corpse_sink_s = 6.0          # ... then sinks into the ground over six seconds ...
+corpse_sink_m = 0.6          # ... deeper than a body lies (0.6 m), and is drawn no more
 ford_k = 0.55                # unitstep.js:373: x 0.55 in a ford
 slope_free = 0.15            # S1 (design/montagna.md): uphill a man keeps his pace to 15 % ...
 slope_k = 0.9                # ... then loses 0.9 of it a unit of grade (at 60 %: x 0.6) ...

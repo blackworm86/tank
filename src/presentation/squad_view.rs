@@ -39,7 +39,7 @@ use crate::{
         combat::Battle,
         formation::{self, Formation, TankAt, TankFormation},
         garrison::{self, Buildings},
-        infantry::{Infantry, OrderKind, OrderRequest, Pace, Posture, Side, SquadOrders},
+        infantry::{Fell, Infantry, OrderKind, OrderRequest, Pace, Posture, Side, SquadOrders},
         order_table::{Gesture, OrderRow, OrderTable, Target},
         orders::{Command, SquadTasks, TaskRequest},
         tank::Tank,
@@ -1094,11 +1094,17 @@ pub fn draw_soldiers(
             let Ok((mut t, mut vis, fitted)) = q.get_mut(e) else { continue };
             // A man drawn from his model lies where he fell, his death played (src/presentation/soldier_model.rs);
             // the boxes vanish. One in the tank's bay is not seen.
-            *vis = if m.inside() || !(m.alive() || fitted.is_some()) { Visibility::Hidden } else { Visibility::Inherited };
+            // A body past `corpse_stay_s` sinks into the ground, then is drawn no more (the director, 2026-12-20);
+            // one torn apart by a blast is gone at once, one run over lies flattened (super::soldier_model::death_looks)
+            let dead = !m.alive();
+            let sink = if dead { corpse_sink(&cfg.infantry, m.dead_s) } else { Some(0.0) };
+            let torn = dead && matches!(m.fell, Fell::Blast(k) if k >= cfg.soldier_model.blown_share);
+            *vis = if m.inside() || !(m.alive() || fitted.is_some()) || sink.is_none() || torn { Visibility::Hidden } else { Visibility::Inherited };
             let p = m.prev.lerp(m.pos, a);
-            t.translation = Vec3::new(p.x, m.y - drop(p), p.y);
+            t.translation = Vec3::new(p.x, m.y - drop(p) - sink.unwrap_or(0.0), p.y);
             t.rotation = Quat::from_rotation_y(m.heading);
-            t.scale = Vec3::new(1.0, if m.crouch && fitted.is_none() { c.crouch_k } else { 1.0 }, 1.0);
+            let flat = if dead && m.fell == Fell::Crushed { cfg.soldier_model.crush_flat_k } else { 1.0 };
+            t.scale = Vec3::new(1.0, if m.crouch && fitted.is_none() { c.crouch_k } else { flat }, 1.0);
         }
     }
     // a place no man holds any more (one left his squad for his own, crate::systems::solo): its model is not seen
@@ -1109,6 +1115,16 @@ pub fn draw_soldiers(
             *vis = Visibility::Hidden;
         }
     }
+}
+
+/// How far a body has sunk into the ground `dead_s` seconds after he fell, metres: none for `corpse_stay_s`, then down
+/// to `corpse_sink_m` over `corpse_sink_s`; `None` once it is gone (no longer drawn).
+pub fn corpse_sink(c: &crate::systems::infantry::InfantryCfg, dead_s: f32) -> Option<f32> {
+    let t = dead_s - c.corpse_stay_s;
+    if t >= c.corpse_sink_s {
+        return None;
+    }
+    Some((t / c.corpse_sink_s.max(1e-3)).clamp(0.0, 1.0) * c.corpse_sink_m)
 }
 
 /// The picked squad's rings, paths and spots; the last order's marker; in the pause, Seguimi's posts round the tank.

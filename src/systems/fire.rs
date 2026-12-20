@@ -308,6 +308,7 @@ impl Fires {
                     let spot = m.pos + away * cfg.flee_m;
                     m.go_to(nav, pc, spot);
                 } else {
+                    m.fell = super::infantry::Fell::Burnt;
                     m.path.clear();
                     if side == Side::Raider {
                         battle.kills += 1;

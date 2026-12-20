@@ -1015,12 +1015,13 @@ pub fn feed_marks(
     mut materials: ResMut<Assets<VoxelMaterial>>,
     mut told: Local<f32>,
 ) {
-    if let Some(mut treads) = treads {
+    let treads_now = treads.map(|mut treads| {
         let marked = treads.take_boxes();
         if !marked.is_empty() {
             uploads.lock().marks_boxes.extend(marked);
         }
-    }
+        treads
+    });
     let now = time.elapsed_secs();
     if (now - *told).abs() < 0.5 {
         return;
@@ -1029,6 +1030,12 @@ pub fn feed_marks(
     let Some(mut m) = materials.get_mut(&handle.0) else { return };
     m.params.marks.x = now;
     *told = now;
+    // `RUSTLINE_LOG_MARKS`: every 10 s, the clock the shader fades the marks by and how many texels it still draws
+    if std::env::var_os("RUSTLINE_LOG_MARKS").is_some() && (now / 10.0).floor() != ((now - 0.5) / 10.0).floor() {
+        let fade = m.params.marks.y;
+        let (shown, all) = treads_now.as_deref().map_or((0, 0), |t| (t.drawn(now, fade), t.cells.iter().filter(|c| c[0] > 0.0).count()));
+        println!("rustline marks: [{now:6.1} s] shader clock {:.1}, fade {fade:.0} s, texels drawn {shown}, faded {}", m.params.marks.x, all - shown);
+    }
 }
 
 /// Render world (`RenderSystems::PrepareResources`): writes the queued cells into the two textures, each brick before

@@ -137,6 +137,9 @@ enum Step {
     GasOn(bool),
     /// The tank `m` metres from the nearest live raider, facing him.
     FaceRaider(f32),
+    /// The men of the band set down last ([`Step::Band`]) killed at once as `Fell` says (the director, 2026-12-20:
+    /// how a death looks, seen where the camera is; how the battle kills is tests/deaths.rs's).
+    Doom(super::infantry::Fell),
     /// Our man (squad, man) given this trade (`at`) by turning it as the squads' panel does.
     Trade(usize, usize, &'static str),
     /// The camera held on the nearest live man of this role (`r_rpg`, `mg`), of either side, `dist` metres off and
@@ -245,6 +248,8 @@ fn script(scenario: &str, levels: &[i32]) -> Vec<Step> {
         "armi-fx-6" => fx_arc(),
         "armi-fx-7" => fx_guns(),
         "fanteria-colpi" => infantry_shots(),
+        "tracce" => tread_fade(),
+        "morti" => deaths(),
         "coassiale" => coax_look(),
         "puntamento" => aiming(),
         "demolizione" => demolition(levels),
@@ -819,6 +824,75 @@ fn infantry_shots() -> Vec<Step> {
         Note("il fuciliere dell'Orda".into()),
         Spot("r_rifle", 12.0),
         Watch(4.0),
+        Wait(0.5),
+    ]
+}
+
+/// The tread marks fading (the director, 2026-12-20: they never went): the tank drives a few seconds and stops, the
+/// field photographed as the marks behind it age past `[treads] fade_s`.
+fn tread_fade() -> Vec<Step> {
+    use Step::*;
+    vec![
+        Wait(7.0),
+        Home,
+        Wait(1.0),
+        Key(KeyCode::F4),
+        Key(KeyCode::F12),
+        View(30.0),
+        // round and round on the open ground at the start, a few seconds, so the marks lie in view
+        Drive(0.8, 0.6),
+        Wait(8.0),
+        Drive(0.0, 0.0),
+        Wait(1.0),
+        Shot("tracce-000s.png".into()),
+        Wait(30.0),
+        Shot("tracce-030s.png".into()),
+        Wait(35.0),
+        Shot("tracce-065s.png".into()),
+        Wait(1.0),
+    ]
+}
+
+/// How the dead die and go (the director, 2026-12-20): a band of rabble run over by the tank (blood, flattened), a
+/// band struck by fragmentation shells (torn apart or burnt), one burnt by the flamethrower (black, smoking); then the
+/// bodies watched past `corpse_stay_s` as they sink and go.
+fn deaths() -> Vec<Step> {
+    use Step::*;
+    vec![
+        Wait(7.0),
+        Home,
+        Wait(1.0),
+        Key(KeyCode::F4),
+        Key(KeyCode::F12),
+        View(16.0),
+        // (on the open sand either side of the road at the start: ahead of the tank lie walls and houses)
+        Note("schiacciamento: quattro straccioni sulla sabbia a destra, il carro gira in tondo e li investe".into()),
+        Band(&["r_rabble", "r_rabble", "r_rabble", "r_rabble"], 3.0, 9.0),
+        Wait(0.3),
+        ShotEvery(0.2),
+        Drive(0.9, 0.7),
+        Watch(5.0),
+        Drive(0.0, 0.0),
+        // (the next two close behind the tank, on the sand its round ran over, killed outright as a blast kills: a
+        // shell's or the flamethrower's aim set fire to the trees, and the smoke hid all; after its round the tank
+        // faces the trees)
+        View(12.0),
+        Note("dilaniati: tre fucilieri a 7 m, un colpo che li prende in pieno".into()),
+        Band(&["r_rifle", "r_rifle", "r_rifle"], -7.0, 0.0),
+        Wait(0.5),
+        ShotEvery(0.2),
+        Doom(super::infantry::Fell::Blast(4.0)),
+        Watch(2.0),
+        Note("bruciati: tre fucilieri a 7 m, al bordo di uno scoppio".into()),
+        Band(&["r_rifle", "r_rifle", "r_rifle"], -7.0, 4.0),
+        Wait(0.5),
+        ShotEvery(0.5),
+        Doom(super::infantry::Fell::Blast(0.5)),
+        Watch(8.0),
+        Note("i corpi dopo corpse_stay_s: affondano e spariscono".into()),
+        Wait(55.0),
+        ShotEvery(1.0),
+        Watch(60.0),
         Wait(0.5),
     ]
 }
@@ -1774,6 +1848,19 @@ pub(super) fn run(
                 }
                 None => println!("rustline qa: nessun terreno libero a {d:.0} m dal carro"),
             }
+            advance = true;
+        }
+        Step::Doom(fell) => {
+            commands.queue(move |w: &mut World| {
+                let mut inf = w.resource_mut::<Infantry>();
+                if let Some(q) = inf.squads.iter_mut().rev().find(|q| q.side == Side::Raider) {
+                    for m in q.soldiers.iter_mut().filter(|m| m.alive()) {
+                        (m.hp, m.fell) = (0.0, fell);
+                        m.path.clear();
+                    }
+                }
+            });
+            println!("rustline qa: la banda ultima cade: {fell:?}");
             advance = true;
         }
         Step::FaceRaider(dm) => {

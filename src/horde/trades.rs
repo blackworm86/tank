@@ -656,6 +656,8 @@ pub fn step(tr: &mut Trades, r: &Ctx, b: &mut Battle, inf: &mut Infantry, tank: 
                     let near = foes.iter().any(|f| f.at.distance(pos) - if f.hull { r.tank_half_w } else { 0.0 } <= trade.range);
                     if near {
                         man.hp = 0.0;
+                        // (his own charge on his body: nothing of him is left)
+                        man.fell = crate::systems::infantry::Fell::Blast(f32::MAX);
                         man.path.clear();
                         man.dest = None;
                         tr.gone.insert((s, i));

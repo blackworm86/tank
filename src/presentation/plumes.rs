@@ -409,6 +409,7 @@ fn gather(
     mut linger: Local<Lingering>,
     quality: Option<Res<super::quality::Quality>>,
     heavy: Option<Res<crate::systems::heavy::Heavy>>,
+    inf: Option<Res<crate::systems::infantry::Infantry>>,
 ) {
     let look = rigs.single().map_or(Vec2::ZERO, |r| r.focus);
     // the «bassa» quality and under (the director's UHD 770): fewer billows
@@ -495,6 +496,21 @@ fn gather(
     if let Some(tr) = transports.as_deref() {
         for (i, v) in tr.list.iter().enumerate() {
             vehicle((2, i as i32, 0), v.d.pos, v.y, &v.hit, tr.now, tr.wreck_s);
+        }
+    }
+    // the burnt dead smoking a while (the director, 2026-12-20; soldier_model::death_looks): a thin dark column over
+    // each body, its embers dying and its smoke thinning over `smolder_s`
+    if let Some(inf) = inf.as_deref() {
+        let sm = &cfg.soldier_model;
+        for m in inf.squads.iter().flat_map(|q| q.soldiers.iter()) {
+            if m.alive() || m.dead_s >= sm.smolder_s || super::soldier_model::DeathLook::of(m.fell, sm.blown_share) != super::soldier_model::DeathLook::Burnt {
+                continue;
+            }
+            let k = 1.0 - m.dead_s / sm.smolder_s.max(1.0);
+            let at = Vec3::new(m.pos.x, m.y + 0.2, m.pos.y);
+            let mut out = Vec::new();
+            fire(&mut out, at, 0.35, 0.5, 0.5 * k, 3.0 + 4.0 * k, 0.08, 0.2 + 0.6 * k, wind, seed_at(at));
+            add(at, out);
         }
     }
     if let Some(fx) = fx.as_deref() {

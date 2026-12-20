@@ -33,7 +33,7 @@ use super::{
     armour,
     command::{self as cmdr, BandRole, BandView, Command, Order, OrderVia},
     ai::{AiCfg, BandState, Contact, Errand, Report, TargetKind, Via, Why, FlankPoint, Noise, NoiseKind, Part, Phase, Post, SupLevel, band_morale, cores, flank_bearings, flank_score, gaze, in_view, lead_wait, leashed, look_of, notice_rate, notice_step, timed, to_world, wedge_slot},
-    infantry::{Core, FireOnly, Infantry, InfantryCfg, Pace, RoleDef, Roe, Side, claim_spot},
+    infantry::{Core, Fell, FireOnly, Infantry, InfantryCfg, Pace, RoleDef, Roe, Side, claim_spot},
     orders::{self, Task},
     fog::Eye,
     pathing::{NavGrid, PathCfg},
@@ -1968,6 +1968,7 @@ impl Battle {
                     m.calm = 0.0;
                     hurt = true;
                     if !m.alive() {
+                        m.fell = Fell::Blast(lost / m.max_hp.max(1.0));
                         m.path.clear();
                         self.kills += 1;
                         self.fallen(ai, inf, s, i);
@@ -3270,6 +3271,7 @@ impl Battle {
                 let along = d.x * sn + d.y * cs;
                 if across.abs() < hw && along.abs() < hl {
                     m.hp = 0.0;
+                    m.fell = Fell::Crushed;
                     m.path.clear();
                     self.kills += 1;
                     self.crushed += 1;
@@ -3502,6 +3504,7 @@ impl Battle {
                     m.calm = 0.0;
                     self.attacked.insert(s, self.t); // hit: a squad Prudente answers the fire (js combat.js attackedT)
                     if !m.alive() {
+                        m.fell = Fell::Blast(lost / m.max_hp.max(1.0));
                         m.path.clear();
                         m.crouch = false;
                         self.losses += 1;

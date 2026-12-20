@@ -579,6 +579,28 @@ impl Fx {
         }
     }
 
+    /// A man torn by a hull or a blast, `at` his chest (the director, 2026-12-20: «un'animazione cruenta, con
+    /// un'esplosione di sangue»): `drops` drops of blood of colour `col` thrown out and up, falling as the water's
+    /// spray falls, and a puff of red mist; `p` its strength (1 a man run over, 2 one torn apart), wider and higher.
+    pub fn blood(&mut self, cfg: &FxCfg, at: Vec3, p: f32, col: u32, drops: f32) {
+        let sp = p.max(0.1).sqrt();
+        for _ in 0..(drops * p).round().max(1.0) as usize {
+            let a = self.roll() * std::f32::consts::TAU;
+            let out = self.roll();
+            let up = (1.5 + 4.5 * self.roll()) * sp;
+            let side = (0.6 + out * 3.4) * sp;
+            let d = Vec2::new(a.cos(), a.sin());
+            // (a drop a block or two across under the pixel filter at the usual zoom: smaller ones vanish)
+            let s = 0.15 + self.roll() * 0.25;
+            self.push(cfg, Puff { kind: Kind::Spray, at, t: 0.0, life: 0.3 + up / 9.8 * 1.8, s, rise: up, col, heat: 0.0, v: d * side });
+        }
+        for _ in 0..(2.0 * p).ceil() as usize {
+            let o = Vec3::new(self.roll() - 0.5, 0.1, self.roll() - 0.5) * 0.6;
+            let life = 0.5 + self.roll() * 0.4;
+            self.smoke(cfg, at + o, 0.0, life, 0.6 * p, 0.2, col, 0.0);
+        }
+    }
+
     /// A bullet ends in the water at `at` on its surface: a small splash, six times in ten (js combat.js:238,
     /// tank.js:297).
     pub fn bullet_splash(&mut self, cfg: &FxCfg, at: Vec3) {

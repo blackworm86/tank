@@ -108,6 +108,13 @@ pub struct InfantryCfg {
     pub hp: f32,
     /// How fast the dead go down with the ground under them (a crater dug under a body, a slab that gave way), m/s.
     pub corpse_fall_m_s: f32,
+    /// A body lies where it fell this long, seconds; then it sinks [`Self::corpse_sink_m`] into the ground over
+    /// [`Self::corpse_sink_s`] and is drawn no more (the director, 2026-12-20).
+    pub corpse_stay_s: f32,
+    /// See `corpse_stay_s`, seconds.
+    pub corpse_sink_s: f32,
+    /// See `corpse_stay_s`, metres.
+    pub corpse_sink_m: f32,
     /// A man's body to what flies at him (production/piano-correzioni-collaudo.md B1): a capsule of this radius from
     /// his feet to this height, this share of it when he crouches, metres.
     pub body_r_m: f32,
@@ -265,6 +272,22 @@ pub struct OrderRequest {
 #[derive(Resource, Clone, Debug, Default, PartialEq)]
 pub struct SquadOrders(pub Vec<OrderRequest>);
 
+/// How a man fell, for what his death looks like (the director, 2026-12-20: «mancano animazioni di morte dovute a
+/// esplosioni [...] o da schiacciamento»). The battle only says it; the presentation draws it.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub enum Fell {
+    /// A bullet, a blade, a bite, a fall: the death clip.
+    #[default]
+    Shot,
+    /// A blast: the share of his integrity the blow that killed him took (2: twice what he had), so the picture
+    /// tells a body torn apart from one thrown down burnt.
+    Blast(f32),
+    /// Fire: a body burnt black.
+    Burnt,
+    /// Run over by a hull.
+    Crushed,
+}
+
 /// One soldier.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Soldier {
@@ -353,6 +376,11 @@ pub struct Soldier {
     pub aim_up: f32,
     /// See `aim`.
     pub aim_idle: f32,
+    /// Seconds since he fell, lying on the ground (0 while he lives): past [`InfantryCfg::corpse_stay_s`] his body
+    /// sinks into the ground and goes (the director, 2026-12-20: «i cadaveri devono sparire dopo un po'»).
+    pub dead_s: f32,
+    /// How he fell: what his death looks like (the director, 2026-12-20).
+    pub fell: Fell,
     /// His face's seed: his portrait on the cards (design/ritratti.md), fixed when he is made (his squad, place and
     /// role, or his name in the campaign) and moving with him from squad to squad.
     pub face: u64,
@@ -1050,9 +1078,14 @@ impl Infantry {
             }
             // the dead lie where they fell and go down with the ground under them (the crater of the blast that
             // killed them, a slab that gave way); rubble poured over one leaves him on top of it
-            for man in squad.soldiers.iter_mut().filter(|m| !m.alive() && m.aboard == Aboard::Foot && m.held.is_none()) {
-                let g = ground(man.pos);
-                man.y = if g < man.y { (man.y - cfg.corpse_fall_m_s * dt).max(g) } else { g };
+            for man in squad.soldiers.iter_mut() {
+                if man.alive() {
+                    man.dead_s = 0.0;
+                } else if man.aboard == Aboard::Foot && man.held.is_none() {
+                    let g = ground(man.pos);
+                    man.y = if g < man.y { (man.y - cfg.corpse_fall_m_s * dt).max(g) } else { g };
+                    man.dead_s += dt;
+                }
             }
         }
     }
@@ -1129,6 +1162,8 @@ impl Soldier {
             aim: heading,
             aim_up: 0.0,
             aim_idle: f32::INFINITY,
+            dead_s: 0.0,
+            fell: Fell::Shot,
         }
     }
 
@@ -1472,6 +1507,9 @@ pub(crate) mod tests {
             squad: vec!["rifle".into()],
             hp: 30.0,
             corpse_fall_m_s: 9.0,
+            corpse_stay_s: 90.0,
+            corpse_sink_s: 6.0,
+            corpse_sink_m: 0.6,
             body_r_m: 0.4,
             body_h_m: 1.8,
             crouch_k: 0.65,
