@@ -130,7 +130,10 @@ primo. Durate e soglie stanno in `config/ritratti.toml`. Il simbolo del caduto l
 ## 8. Nel gioco
 
 - **Il seme** (`Soldier::face`): fuori campagna viene da squadra, posto e ruolo, quindi è lo stesso a ogni partita; in
-  campagna dal nome, quindi il soldato tiene la faccia di settore in settore. Segue il soldato da squadra a squadra.
+  campagna il soldato la porta con sé (`CarryMan::face`, nel salvataggio), quindi tiene la faccia di settore in settore;
+  un uomo nuovo ne prende una dal settore e dal suo posto. Segue il soldato da squadra a squadra. Un volto si legge una
+  volta per fotogramma, e ricomincia calmo quando torna in campo. (Prima del 20 dicembre veniva dal nome, ma i nomi
+  erano vuoti: dalla seconda tappa tutti avevano la stessa faccia, ferma sul dolore.)
 - **Dieci facce per soldato**: neutra, sguardo a sinistra, a destra, occhi chiusi, dolore, urlo, ghigno, paura, parla,
   caduto (grigio). Si compongono una volta sola in un'immagine, e di nuovo solo quando le ferite peggiorano di grado.
   Le due schede usano la stessa immagine: la piccola ne mostra le righe 12-55.

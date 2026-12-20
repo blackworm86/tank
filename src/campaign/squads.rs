@@ -13,7 +13,7 @@ use super::{
     barracks::{TRANSPORTS, is_vehicle},
     catalog::Catalog,
     doctrine::{exp_of, morale_cap, train_of},
-    run::Carry,
+    run::{Carry, CarryMan},
 };
 use crate::{
     config::GameConfig,
@@ -106,6 +106,23 @@ impl SquadLink {
     }
 }
 
+/// The portrait seed of `man` coming down in sector `sector` as man `k` of carried squad `s`: the face he carried
+/// out of the last sector; a new man (none carried) one of his own, by the sector and his place (design/ritratti.md).
+///
+/// ```
+/// use rustline::campaign::{run::CarryMan, squads::face_of};
+/// let old = CarryMan { face: 42, ..CarryMan::default() };
+/// assert_eq!(face_of(&old, 3, 0, 1), 42);
+/// let new = CarryMan::default();
+/// assert_ne!(face_of(&new, 3, 0, 1), face_of(&new, 3, 0, 2));
+/// ```
+pub fn face_of(man: &CarryMan, sector: u32, s: usize, k: usize) -> u64 {
+    if man.face != 0 {
+        return man.face;
+    }
+    crate::presentation::portrait::face_seed(&[0xFACE, u64::from(sector), s as u64, k as u64])
+}
+
 /// Once the mission stands: the carried squads after the first placed behind the tank, each man in his role, and the
 /// links kept for the sector's end.
 pub fn place_squads(
@@ -161,8 +178,8 @@ pub fn place_squads(
                     if let Some(r) = cfg.role.iter().position(|d| &d.id == role) {
                         x.role = r;
                     }
-                    // his face by his name: the same man, the same portrait, sector after sector (design/ritratti.md)
-                    x.face = crate::presentation::portrait::face_of_name(&man.name);
+                    // his face as he carried it: the same man, the same portrait, sector after sector
+                    x.face = face_of(man, run.save.camp.sector, s, idx.len());
                     // his morale by his training and experience (`moraleCap`): a recruit 55, a regular 65, +8 a level
                     let cap = morale_cap(&run.cat, train_of(&man.kind, false, None), exp_of(&man.kind, man.rank));
                     (x.morale, x.morale_max) = (cap, cap);
@@ -207,7 +224,7 @@ mod tests {
         CarrySquad {
             name: "Alfa".into(),
             slots: kinds.iter().map(|k| (*k).to_owned()).collect(),
-            mem: kinds.iter().map(|k| CarryMan { kind: (*k).to_owned(), rank: 1, xp: 5.0, hp: 1.0, name: "Rossi".into() }).collect(),
+            mem: kinds.iter().map(|k| CarryMan { kind: (*k).to_owned(), rank: 1, xp: 5.0, hp: 1.0, name: "Rossi".into(), face: 0 }).collect(),
             ..CarrySquad::default()
         }
     }
@@ -236,5 +253,80 @@ mod tests {
         assert_eq!(first_squad(&cat, &c, false, &ROLES), Some(vec!["mg".to_owned(), "rifle".into(), "scout".into()]));
         assert_eq!(squad_roles(&cat, &c, 0, &ROLES)[2], None);
         assert!(squad_roles(&cat, &c, 5, &ROLES).is_empty());
+    }
+
+    /// The director's play (2026-12-20): from the first sector to the second every soldier of ours showed one same face,
+    /// frozen on the hit's. Each man must keep his own face, the faces stay different, and each comes down calm.
+    #[test]
+    fn a_new_sector_keeps_each_mans_own_face_all_different_and_calm() {
+        use crate::{
+            campaign::run::{SectorResult, carry_out},
+            presentation::portrait::{Faces, face_seed, prepare_faces},
+            systems::{
+                infantry::{Soldier, Squad},
+                pathing::NavGrid,
+            },
+        };
+        use std::time::Duration;
+        const MEN: [usize; 2] = [3, 2];
+        // a field of ours as the director had it: a squad of three and one of two, each man at his level's health
+        let field = |face: &dyn Fn(usize, usize) -> u64| Infantry {
+            squads: MEN
+                .iter()
+                .enumerate()
+                .map(|(s, &n)| {
+                    let men = (0..n)
+                        .map(|k| {
+                            let hp = 30.0 * (1.0 + 0.1 * k as f32);
+                            let mut x = Soldier::new(0, Vec2::new(2.0 + k as f32, 2.0 + s as f32), 0.0, 0.0, hp);
+                            x.face = face(s, k);
+                            x
+                        })
+                        .collect();
+                    Squad::new(Side::Player, men)
+                })
+                .collect(),
+            nav: NavGrid::flat(12, 1.0),
+            selected: None,
+            links: Default::default(),
+        };
+        // a sector is a process of its own (crate::campaign::relaunch): its world, its portraits, its frames
+        let play = |inf: Infantry, frames: usize| {
+            let mut w = World::new();
+            w.init_resource::<Faces>();
+            w.init_resource::<Assets<Image>>();
+            w.init_resource::<Time<Real>>();
+            w.insert_resource(inf);
+            let mut frame = Schedule::default();
+            frame.add_systems(prepare_faces);
+            for _ in 0..frames {
+                w.resource_mut::<Time<Real>>().advance_by(Duration::from_secs_f32(0.5));
+                frame.run(&mut w);
+            }
+            w
+        };
+        // Arrange: the first sector with the faces Infantry::spawn gives; at its end every man comes along, his face
+        // with him (crate::campaign::watch_mission), and the carry crosses in the save
+        let first: Vec<Vec<u64>> = MEN.iter().enumerate().map(|(s, &n)| (0..n).map(|k| face_seed(&[s as u64 + 1, k as u64, 0])).collect()).collect();
+        let w = play(field(&|s, k| first[s][k]), 2);
+        let cat = base();
+        let out = w.resource::<Infantry>().squads.iter().map(|q| ("Squadra".to_owned(), false, q.soldiers.iter().map(|x| (true, true, CarryMan::of_soldier("rifle".into(), x))).collect(), 0)).collect();
+        let carry = carry_out(&cat, &Carry::fresh(&cat), &SectorResult { tank_max: 300.0, tank_hp: 300.0, squads: out, ..SectorResult::default() });
+        let carry: Carry = toml::from_str(&toml::to_string(&carry).expect("the carry is written")).expect("and read back");
+        // Act: the second sector: each man comes down with the face place_squads gives him
+        let w = play(field(&|s, k| face_of(&carry.squads[s].mem[k], 2, s, k)), 4);
+        // Assert
+        let now: Vec<Vec<u64>> = w.resource::<Infantry>().squads.iter().map(|q| q.soldiers.iter().map(|x| x.face).collect()).collect();
+        assert_eq!(now, first, "every man keeps his own face");
+        let mut all: Vec<u64> = now.iter().flatten().copied().collect();
+        all.sort_unstable();
+        all.dedup();
+        assert_eq!(all.len(), 5, "the faces stay different");
+        let (faces, t) = (w.resource::<Faces>(), w.resource::<Time<Real>>().elapsed_secs());
+        for seed in &all {
+            let f = &faces.map[seed];
+            assert!(f.state.hit_at == f32::NEG_INFINITY && !f.state.afraid, "each comes down calm, not on the hit's face");
+            assert_eq!(faces.draw(*seed, true, false, t, true).map(|d| d.tint), Some(Color::WHITE), "no hit's red");
+        }
     }
 }

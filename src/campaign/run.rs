@@ -22,6 +22,36 @@ pub struct CarryMan {
     pub hp: f64,
     /// His name.
     pub name: String,
+    /// His portrait's seed ([`crate::systems::infantry::Soldier::face`]) as the field left it: the same man, the same
+    /// face, sector after sector (design/ritratti.md). 0: none yet (a new man; he gets one when he comes down).
+    #[serde(default, with = "seed_as_signed")]
+    pub face: u64,
+}
+
+/// A seed in the save as a signed integer, its bits as they are: TOML holds no integer past `i64::MAX`.
+mod seed_as_signed {
+    pub fn serialize<S: serde::Serializer>(v: &u64, s: S) -> Result<S::Ok, S::Error> {
+        s.serialize_i64(*v as i64)
+    }
+
+    pub fn deserialize<'de, D: serde::Deserializer<'de>>(d: D) -> Result<u64, D::Error> {
+        <i64 as serde::Deserialize>::deserialize(d).map(|v| v as u64)
+    }
+}
+
+impl CarryMan {
+    /// Soldier `x` as he leaves the field, of unit kind `kind`: his level, experience and face.
+    ///
+    /// ```
+    /// use bevy::math::Vec2;
+    /// use rustline::{campaign::run::CarryMan, systems::infantry::Soldier};
+    /// let mut x = Soldier::new(0, Vec2::ZERO, 0.0, 0.0, 30.0);
+    /// x.face = 7;
+    /// assert_eq!(CarryMan::of_soldier("rifle".into(), &x).face, 7);
+    /// ```
+    pub fn of_soldier(kind: String, x: &crate::systems::infantry::Soldier) -> Self {
+        Self { kind, rank: x.job.rank, xp: f64::from(x.job.xp), hp: 1.0, name: String::new(), face: x.face }
+    }
 }
 
 /// A squad carried over: its name (and whether the player named it), its slots and its men.
@@ -185,7 +215,7 @@ mod tests {
     use crate::campaign::catalog::tests::base;
 
     fn man(kind: &str) -> CarryMan {
-        CarryMan { kind: kind.into(), rank: 1, xp: 10.0, hp: 1.0, name: "Rossi".into() }
+        CarryMan { kind: kind.into(), rank: 1, xp: 10.0, hp: 1.0, name: "Rossi".into(), face: 0 }
     }
 
     #[test]

@@ -413,7 +413,7 @@ fn sector_modules(run: Res<CampaignRun>, mut commands: Commands) {
 fn auto_carry(cat: &Catalog, config: &GameConfig) -> Carry {
     let mut kit = config.infantry.squad.clone();
     let fallen = kit.iter().position(|k| k == "mg").map(|i| kit.remove(i));
-    let mem = kit.iter().map(|k| CarryMan { kind: k.clone(), rank: 1, xp: 12.0, hp: 1.0, name: String::new() }).collect();
+    let mem = kit.iter().map(|k| CarryMan { kind: k.clone(), rank: 1, xp: 12.0, hp: 1.0, name: String::new(), face: 0 }).collect();
     let squad = run::CarrySquad { name: barracks::squad_name(cat, &kit), named: false, slots: kit, mem, fallen: fallen.into_iter().collect(), num: 0 };
     // the tank as a sector left it: the armour a level up, the smoke mounted, the racks half empty
     let mut lo = crate::systems::loadout::Loadout::new("c75");
@@ -754,6 +754,8 @@ fn watch_mission(
                                 if let Some(r) = cfg.role.get(x.role).filter(|_| !barracks::TRANSPORTS.contains(&m.kind.as_str())) {
                                     (m.kind, m.rank, m.xp) = (r.id.clone(), x.job.rank, f64::from(x.job.xp));
                                 }
+                                // his face as the field gave it, for the next sector (design/ritratti.md)
+                                m.face = x.face;
                                 m.xp += play.xp;
                                 (x.alive(), heard && x.pos.distance(tank_pos) <= cfg.infantry.radio_range_m, m)
                             }
@@ -766,7 +768,9 @@ fn watch_mission(
                         for (_, x) in q.soldiers.iter().enumerate().filter(|(k, _)| !idx.contains(&Some(*k))) {
                             let kind = cfg.role.get(x.role).map(|r| r.id.clone()).unwrap_or_default();
                             let near = heard && x.pos.distance(tank_pos) <= cfg.infantry.radio_range_m;
-                            men.push((x.alive(), near, CarryMan { kind, rank: x.job.rank, xp: f64::from(x.job.xp) + play.xp, hp: 1.0, name: String::new() }));
+                            let mut m = CarryMan::of_soldier(kind, x);
+                            m.xp += play.xp;
+                            men.push((x.alive(), near, m));
                         }
                     }
                     // a squad the player named in the sector keeps the name (js `sq.named`); one emptied by a regroup goes
@@ -789,7 +793,7 @@ fn watch_mission(
                         .map(|x| {
                             let kind = cfg.role.get(x.role).map(|r| r.id.clone()).unwrap_or_default();
                             let near = x.pos.distance(tank_pos) <= cfg.infantry.radio_range_m;
-                            (x.alive(), heard && near, CarryMan { kind, rank: x.job.rank, xp: f64::from(x.job.xp), hp: 1.0, name: String::new() })
+                            (x.alive(), heard && near, CarryMan::of_soldier(kind, x))
                         })
                         .collect();
                     let mut slots: Vec<String> = q.soldiers.iter().filter_map(|x| cfg.role.get(x.role).map(|r| r.id.clone())).collect();

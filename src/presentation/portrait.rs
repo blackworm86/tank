@@ -12,7 +12,10 @@
 //! (frames side by side) and kept; they are composed again only when his wounds change degree. The squad card shows
 //! rows `card_top`.. of the same picture.
 
-use std::{collections::HashMap, sync::LazyLock};
+use std::{
+    collections::{HashMap, HashSet},
+    sync::LazyLock,
+};
 
 use bevy::{
     asset::RenderAssetUsages,
@@ -1051,6 +1054,8 @@ pub struct Face {
 pub struct Faces {
     /// By seed.
     pub map: HashMap<u64, Face>,
+    /// The seeds worn last frame: a face that comes back (a new sector's man) comes back calm.
+    pub worn: HashSet<u64>,
 }
 
 /// What a card draws of a portrait now: the picture, the part of it, the tint and the shift.
@@ -1097,21 +1102,33 @@ fn image_of(c: Composed) -> Image {
 /// Composes the portrait of every soldier of the player's squads not composed yet (again when his wounds change
 /// degree), and notes what happened to him since the last frame: hit (his health went down), fired (his weapon's
 /// wait went up), a kill or a promotion (his experience rose by `kill_xp` at once, or his level), afraid (his
-/// suppression or his morale past `[anim]`'s thresholds).
+/// suppression or his morale past `[anim]`'s thresholds). A face not worn last frame (a new field's man) starts calm. A
+/// face is read once a frame, from the first man who wears it: two men never take turns on one face.
 pub fn prepare_faces(
     inf: Option<Res<crate::systems::infantry::Infantry>>,
     real: Res<Time<Real>>,
     mut faces: ResMut<Faces>,
     mut images: ResMut<Assets<Image>>,
 ) {
-    let Some(inf) = inf else { return };
+    let Some(inf) = inf else {
+        faces.worn.clear();
+        return;
+    };
     let now = real.elapsed_secs();
     let (kit, cfg) = (Kit::builtin(), PortraitCfg::builtin());
     let a = &cfg.anim;
+    let worn = std::mem::take(&mut faces.worn);
+    let mut seen = HashSet::new();
     for sq in inf.squads.iter().filter(|q| q.side == crate::systems::infantry::Side::Player) {
         for m in &sq.soldiers {
+            if !seen.insert(m.face) {
+                continue;
+            }
             let wound = if m.alive() { cfg.wound_level(m.hp / m.max_hp.max(1e-3)) } else { 0 };
             if let Some(f) = faces.map.get_mut(&m.face) {
+                if !worn.contains(&m.face) {
+                    (f.state, f.hp, f.cool, f.xp, f.rank) = (FaceState::calm(m.face, &f.recipe), m.hp, m.cool, m.job.xp, m.job.rank);
+                }
                 if m.hp < f.hp - 1e-3 {
                     f.state.hit_at = now;
                     f.state.hit_side = if face_seed(&[m.face, m.hp.to_bits().into()]).is_multiple_of(2) { -1.0 } else { 1.0 };
@@ -1138,6 +1155,7 @@ pub fn prepare_faces(
             faces.map.insert(m.face, Face { img, recipe: r, wound, state, hp: m.hp, cool: m.cool, xp: m.job.xp, rank: m.job.rank });
         }
     }
+    faces.worn = seen;
 }
 
 #[cfg(test)]
