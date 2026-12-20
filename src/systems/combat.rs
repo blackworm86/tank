@@ -428,10 +428,11 @@ fn couriers(cmd: Option<&Command>, b: usize) -> Vec<usize> {
 
 impl Band {
     /// How far it follows a foe from its anchor (its post's leash; a camp's or a patrol's band engaged, `hunt_k`
-    /// times that; C3). `None`: anywhere.
+    /// times that; C3). `None`: anywhere. A band the general gave a task keeps to its post's leash: the long chase is
+    /// left to the groups sent to hunt, which have none (design/ia-generale.md §2.3).
     pub fn leash(&self, ai: &AiCfg) -> Option<f32> {
         let l = self.post.leash(ai)?;
-        let hunting = self.state == BandState::Engaged && matches!(self.post, Post::Patrol | Post::Camp);
+        let hunting = self.state == BandState::Engaged && matches!(self.post, Post::Patrol | Post::Camp) && !self.ordered;
         Some(if hunting { l * ai.leash_m.hunt_k } else { l })
     }
 }
@@ -566,6 +567,11 @@ pub struct Band {
     /// `round_wait_s`, the band walks on without the men who have not come (design/ia-generale.md §1.2: a patrol stood
     /// six minutes on one spot).
     wp_t: f32,
+    /// The general gave it a task (design/ia-generale.md §2.3): it no longer follows a foe on its own past its post's
+    /// leash; it reports and waits for the order.
+    pub ordered: bool,
+    /// *Appoggia* (§2.1): the point its mortar fires on from where it stands, and until when (fight seconds).
+    pub support: Option<(Vec2, f32)>,
     /// It sent a runner since it was last at ease: one an alarm.
     sent: bool,
     /// The men it had lost when it last regrouped: its losses toward `retreat_losses` count from the men it regrouped
@@ -1083,6 +1089,8 @@ impl Battle {
             focus: None,
             role: BandRole::default(),
             wp_t: 0.0,
+            ordered: false,
+            support: None,
             sent: false,
             steady: 1.0,
             lost_before: 0,
@@ -1457,11 +1465,20 @@ impl Battle {
             _ => None,
         };
         let band = &mut self.bands[b];
+        band.ordered = true;
+        if let T::Support(c) = task {
+            // it stays where it is, on the task it had there: its mortar fires on the point for `support_s`
+            band.support = Some((c, t + k.support_s));
+            band.task = task.name();
+            return;
+        }
+        band.support = None;
         band.target = None;
         band.wp = 0;
         band.task = task.name();
         let mut hunt = None;
         match task {
+            T::Support(_) => {}
             T::Hold(p) | T::Guard(p) | T::Block(p) | T::Watch(p) | T::Reserve(p) => {
                 let Some(at) = at(p) else { return };
                 // a camp's band keeps its camp and its post there, the garrison on the ring and the others round it

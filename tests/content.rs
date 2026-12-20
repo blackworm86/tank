@@ -154,7 +154,8 @@ fn the_shipped_config_carries_the_perception_and_command_sections_of_the_design(
     assert_eq!(k.orders, [1, 2, 3, 4, 5]);
     assert_eq!(k.reserve, [0.0, 0.15, 0.20, 0.25, 0.30]);
     assert_eq!(k.checkin_s, [0.0, 0.0, 60.0, 45.0, 30.0]);
-    assert_eq!((k.fallback_loss, k.break_m, k.calm_s, k.flank_after_s), (0.5, 30.0, 60.0, 20.0));
+    // the crisis at 40% of the men lost (design/ia-generale.md §2.2; it was 0.5)
+    assert_eq!((k.fallback_loss, k.break_m, k.calm_s, k.flank_after_s), (0.4, 30.0, 60.0, 20.0));
     assert_eq!((k.intercept_m, k.intercept_scout_m, k.intercept_err_m, k.bearing_err_deg), (120.0, 60.0, 10.0, 15.0));
     assert_eq!(cfg.infantry.pace_k, [1.0, 0.6, 0.35, 0.2]);
     assert_eq!(cfg.ai_view.ghost_s, 30.0);

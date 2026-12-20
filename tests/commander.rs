@@ -147,7 +147,7 @@ fn the_bands_are_deployed_on_the_marked_places_in_order_of_value() {
     assert!(!tasks.contains(&Task::Ambush(2)), "a level 1 lays one ambush: {tasks:?}");
     assert_eq!(tasks[2], Task::Watch(3), "the height");
     assert_eq!(tasks[3], Task::Block(4), "the narrow on the road");
-    assert!(matches!(tasks[4], Task::Patrol(..)), "the rest patrols between places: {:?}", tasks[4]);
+    assert_eq!(tasks[4], Task::Reserve(0), "one band stays in reserve at the camp, from level 1 (design/ia-generale.md §2.6)");
     assert_eq!(c.base, c.tasks, "the deployment is what calm sends them back to");
     assert_eq!(b.bands[1].wps.first(), Some(&places[1].at), "the ambush band's post is the ambush");
     assert_eq!(b.bands[2].wps.first(), Some(&places[3].at), "the lookout on the height");
@@ -197,12 +197,14 @@ fn two_reports_send_a_band_to_block_the_next_chokepoint_toward_the_exit() {
         place(PlaceKind::Choke, 160.0, 100.0, 0.9),
         place(PlaceKind::Camp, 100.0, 180.0, 0.2),
     ];
-    let bands = [(Vec2::new(100.0, 180.0), 2, false, true)];
+    // two reserves: the one nearer the first report goes to look at it (design/ia-generale.md §2.2, the alarm)
+    let bands = [(Vec2::new(100.0, 180.0), 2, false, true), (Vec2::new(60.0, 140.0), 2, false, true)];
     let (mut inf, mut b, tank) = world(&cfg, &bands, 2, places);
-    set_tasks(&cfg, &mut inf, &mut b, &[Task::Reserve(3)]);
+    set_tasks(&cfg, &mut inf, &mut b, &[Task::Reserve(3), Task::Reserve(3)]);
     run(&cfg, &mut inf, &mut b, &tank, 0.1);
     report(&mut b, Vec2::new(60.0, 100.0));
-    run(&cfg, &mut inf, &mut b, &tank, 1.0);
+    run(&cfg, &mut inf, &mut b, &tank, cfg.ai.perception.order_s + 1.0);
+    assert_eq!(task(&b, 1), Some(Task::Hunt(Vec2::new(60.0, 100.0))), "one band goes to look");
     assert_eq!(task(&b, 0), Some(Task::Reserve(3)), "one report gives no way");
     report(&mut b, Vec2::new(80.0, 100.0));
     run(&cfg, &mut inf, &mut b, &tank, cfg.ai.command.think_s[1] + cfg.ai.perception.order_s + 0.5);

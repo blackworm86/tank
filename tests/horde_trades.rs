@@ -364,6 +364,37 @@ fn a_mortar_fires_only_on_a_foe_a_man_of_its_band_sees() {
 }
 
 #[test]
+fn a_mortar_told_to_support_fires_on_the_point_given_without_seeing_it_while_the_task_lasts() {
+    // Arrange: a mortar behind a wall 4 m high, our man 30 m off beyond it; the general gives its band his point
+    // (design/ia-generale.md §2.1, «Appoggia»)
+    let wall = Some(45.0);
+    let ours = Vec2::new(48.0, 60.0);
+    let mut f = Fight::walled(&[ours], &[(Vec2::new(48.0, 30.0), "r_mortar")], Vec2::new(10.0, 90.0), wall);
+    f.b.bands[0].support = Some((ours, f.b.t + 1e6));
+    // Act
+    f.run(AIM_STEPS);
+    // Assert: nobody sees our man, the bomb goes all the same
+    assert!(f.volley.rounds.iter().any(|r| r.kind == WKind::Mortar), "a mortar in support");
+
+    // Arrange: the same, the task's time up
+    let mut f = Fight::walled(&[ours], &[(Vec2::new(48.0, 30.0), "r_mortar")], Vec2::new(10.0, 90.0), wall);
+    f.b.t = 100.0;
+    f.b.bands[0].support = Some((ours, 50.0));
+    // Act
+    f.run(AIM_STEPS);
+    // Assert
+    assert!(f.volley.rounds.is_empty(), "the support is over");
+
+    // Arrange: a point within the mortar's least range
+    let mut f = Fight::walled(&[ours], &[(Vec2::new(48.0, 30.0), "r_mortar")], Vec2::new(10.0, 90.0), wall);
+    f.b.bands[0].support = Some((Vec2::new(48.0, 34.0), f.b.t + 1e6));
+    // Act
+    f.run(AIM_STEPS);
+    // Assert
+    assert!(f.volley.rounds.is_empty(), "never within its least range");
+}
+
+#[test]
 fn a_rocket_man_fires_at_one_of_our_transports_when_it_is_the_hull_in_reach() {
     // Arrange: a rocket man, our tank far out of his reach, one of our transports 15 m off in the open, our man 30 m
     // off beyond his reach.

@@ -295,6 +295,44 @@ pub struct CommandCfg {
     /// A band at ease half of whose men have stood this long on a waypoint of its round walks on without the men who
     /// have not come, seconds.
     pub round_wait_s: f32,
+    /// A report on the board counts in the general's picture for this long, seconds (design/ia-generale.md §2.2).
+    pub known_s: f32,
+    /// The men each of our squads reported counts for.
+    pub squad_men: u32,
+    /// The men the tank reported counts for (§2.3: against it the rockets count, not the number).
+    pub tank_men: u32,
+    /// The commitment's cap, raiders in a fight for each of our men known: its least and its most (§2.3).
+    pub commit_min: f32,
+    /// See `commit_min`.
+    pub commit_top: f32,
+    /// What the cap rises by for each level past the first.
+    pub commit_level: f32,
+    /// What the cap rises by for each point of the Horde's pressure (§3.2).
+    pub commit_press: f32,
+    /// What the cap rises by when the fight is within `commit_defend_m` metres of an objective of the Horde.
+    pub commit_defend: f32,
+    /// See `commit_defend`.
+    pub commit_defend_m: f32,
+    /// What the cap rises by for each attack repulsed on this stage.
+    pub commit_repulse: f32,
+    /// Never more raiders than this in one fight, whatever the cap.
+    pub commit_men_max: u32,
+    /// A band engaged within this of a contact, or sent to a point within it, is in that fight, metres.
+    pub fight_m: f32,
+    /// A band is sent round a contact only with this many men alive or more (§2.4).
+    pub flank_min: u32,
+    /// The bands of a group, at the most (§2.1).
+    pub group_max: u32,
+    /// At the deployment a band of a preferred role is taken for a place if it stands at most this much farther than another, for each step of preference, metres.
+    pub role_walk_m: f32,
+    /// With this many bands free at the deployment or more, one at least stays in reserve, from level 1 (§2.6).
+    pub reserve_from: u32,
+    /// A mortar band supports on a point a report gave between these distances from it, metres, for `support_s` seconds (the task *Appoggia*, §2.1).
+    pub support_min_m: f32,
+    /// See `support_min_m`.
+    pub support_max_m: f32,
+    /// See `support_min_m`.
+    pub support_s: f32,
 }
 
 /// The doctrine, `[ai.doctrine]` (design/enemy-ai.md §6 and §7.2, A4; js/systems/bandai.js and js/tactics.js @d96207a).

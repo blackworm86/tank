@@ -209,6 +209,27 @@ cambiano dentro la tappa.
 - **Una banda non va da sola a uno scontro che sente.** Riferisce e aspetta l'ordine. Fanno eccezione chi è colpito e chi
   ha il contatto entro `gen_join_m` 25 m. L'inseguimento a tre volte il guinzaglio resta solo ai gruppi in caccia.
 
+**Come è costruito (passo G2).**
+
+- **Chi è «nello scontro»:** le bande ingaggiate entro `gen_fight_m` 60 m dal contatto e quelle mandate lì (caccia,
+  aggira, rinforza), contate per uomini vivi. Il generale manda un'altra banda solo se, intera, resta nel tetto; se lì
+  non c'è nessuno, una va sempre.
+- **Vicino a un obiettivo** vuol dire entro `gen_commit_defend_m` da un campo, un deposito o il posto radio.
+- **La banda che non va da sola:** una banda che ha ricevuto un compito segue il nemico solo entro il guinzaglio del
+  suo posto, non più tre volte tanto. Per questo `gen_join_m` non serve come chiave a parte. Senza generale (banco dei
+  duelli, sabbiera) vale la regola di prima.
+- **Chi si può spostare:** prima le riserve, poi le pattuglie e chi era stato mandato a uno scontro finito; chi tiene
+  un luogo solo per una breccia, per il carro o per uno sbarramento. Mai le bande di un campo, la guardia del posto
+  radio, chi combatte, chi ripiega, chi aspetta un ordine.
+- **Gli attacchi respinti** alzano il tetto nella formula, ma si contano dal passo G3, che definisce quando un attacco
+  è respinto. La pressione entra con G6. Fino ad allora valgono livello e difesa degli obiettivi.
+- **Schieramento:** ogni luogo va alla banda libera più adatta: la più vicina, con `gen_role_walk_m` di vantaggio per
+  ogni gradino di preferenza del ruolo, mai un ruolo escluso. Mortaio e genieri aspettano al campo.
+- **«Appoggia»:** una banda mortaio (anche di un campo) tra `gen_support_min_m` e `gen_support_max_m` da un contatto
+  *visto* tira su quel punto per `gen_support_s`, senza muoversi e senza vederlo. Su un rumore no.
+- **I gruppi** nascono quando il generale manda bande allo stesso scontro: fino a `gen_group_max` per gruppo, con un
+  nome. Il nome arriva al giocatore con le intercettazioni del piano (G4).
+
 ### 2.4 L'attacco coordinato, e come finisce
 
 Un attacco ha tre parti, date a bande diverse dello stesso gruppo:
@@ -647,7 +668,14 @@ Tutti in `data/base/rules/ai.toml`, collegati in `src/content/rules_map.rs`. Son
 | `gen_commit_repulse` | 0,5 | quanto sale per ogni attacco respinto nella tappa |
 | `gen_tank_men` | 4 | quanti uomini vale il carro nel conto |
 | `gen_commit_men_max` | 40 | predoni in uno scontro, al massimo |
-| `gen_join_m` | 25 | entro questa distanza una banda entra nello scontro da sola |
+| `gen_join_m` | — | non serve una chiave: una banda con un compito segue il nemico solo entro il guinzaglio del suo posto (campo 30 m, pattuglia 40, agguato 18, presidio 15), mai tre volte tanto (G2) |
+| `gen_known_s`, `gen_squad_men` | 60 e 4 | per quanti secondi un rapporto conta nel quadro; uomini per ogni nostra squadra riferita |
+| `gen_fight_m` | 60 | una banda ingaggiata entro questa distanza dal contatto, o mandata lì, è «nello scontro» per il conto del tetto |
+| `gen_group_max` | 3 | bande per gruppo, al massimo |
+| `gen_role_walk_m` | 40 | allo schieramento una banda del ruolo preferito vale come se fosse più vicina di tanto, per ogni gradino di preferenza |
+| `gen_reserve_from` | 3 | con almeno tante bande libere il generale ne tiene una in riserva, dal livello 1 |
+| `gen_support_min_m`, `gen_support_max_m`, `gen_support_s` | 8, 44 e 20 | «Appoggia»: distanza del punto dalla banda mortaio, e per quanti secondi tira |
+| `cmd_fallback_loss` | 0,4 | la crisi: perso questo, il generale ordina la seconda linea (era 0,5) |
 | `gen_flank_min` | 4 | uomini minimi per aggirare |
 | `gen_assault_s` | 25 | attesa prima dell'assalto |
 | `gen_break_loss` | 0,4 | perdite che rompono un attacco |

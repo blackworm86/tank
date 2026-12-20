@@ -10003,6 +10003,120 @@ min = 2
 max = 12
 desc = "the men of a band of engineers"
 
+["rules.ai.gen_known_s"]
+type = "float"
+min = 1
+max = 600
+desc = "the general's picture (2.2): a report counts for this long, seconds"
+
+["rules.ai.gen_squad_men"]
+type = "int"
+min = 1
+max = 12
+desc = "each of our squads reported counts for this many men"
+
+["rules.ai.gen_tank_men"]
+type = "int"
+min = 0
+max = 20
+desc = "the tank reported counts for this many men (2.3)"
+
+["rules.ai.gen_commit_min"]
+type = "float"
+min = 0.5
+max = 10
+desc = "the commitment's cap (2.3): raiders in a fight for each of our men known, at least ..."
+
+["rules.ai.gen_commit_top"]
+type = "float"
+min = 0.5
+max = 10
+desc = "... and at most"
+
+["rules.ai.gen_commit_level"]
+type = "float"
+min = 0
+max = 2
+desc = "the cap rises this much for each level of the general past the first"
+
+["rules.ai.gen_commit_press"]
+type = "float"
+min = 0
+max = 2
+desc = "... this much for each point of the Horde's pressure (3.2)"
+
+["rules.ai.gen_commit_defend"]
+type = "float"
+min = 0
+max = 2
+desc = "... this much when the fight is within gen_commit_defend_m of an objective of the Horde"
+
+["rules.ai.gen_commit_defend_m"]
+type = "float"
+min = 0
+max = 300
+desc = "see gen_commit_defend, metres"
+
+["rules.ai.gen_commit_repulse"]
+type = "float"
+min = 0
+max = 2
+desc = "... this much for each attack repulsed on this stage"
+
+["rules.ai.gen_commit_men_max"]
+type = "int"
+min = 1
+max = 200
+desc = "never more raiders than this in one fight, whatever the cap"
+
+["rules.ai.gen_fight_m"]
+type = "float"
+min = 5
+max = 300
+desc = "a band engaged within this of a contact, or sent to a point within it, is in that fight, metres"
+
+["rules.ai.gen_group_max"]
+type = "int"
+min = 1
+max = 12
+desc = "a group is this many bands at the most (2.1)"
+
+["rules.ai.gen_flank_min"]
+type = "int"
+min = 1
+max = 12
+desc = "a band goes round only with this many men or more (2.4)"
+
+["rules.ai.gen_role_walk_m"]
+type = "float"
+min = 0
+max = 500
+desc = "at the deployment a band of the preferred role is taken if it stands at most this much farther, for each step of preference, metres"
+
+["rules.ai.gen_reserve_from"]
+type = "int"
+min = 1
+max = 50
+desc = "with this many bands free or more the general keeps one in reserve at least, from level 1 (2.6)"
+
+["rules.ai.gen_support_min_m"]
+type = "float"
+min = 0
+max = 200
+desc = "the mortar band supports on a point a report gave between this ..."
+
+["rules.ai.gen_support_max_m"]
+type = "float"
+min = 1
+max = 500
+desc = "... and this from it, metres (the mortar's reach)"
+
+["rules.ai.gen_support_s"]
+type = "float"
+min = 1
+max = 600
+desc = "... for this long, seconds"
+
 ["rules.ai.cmd_intercept_m"]
 type = "float"
 min = 0

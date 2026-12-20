@@ -479,6 +479,8 @@ pub fn work(
 pub fn step(tr: &mut Trades, r: &Ctx, b: &mut Battle, inf: &mut Infantry, tank: Option<&Tank>, volley: &mut Volley, mut fx: Option<&mut Fx>, dt: f32) {
     tr.t += dt;
     let now = tr.t;
+    // the bands told to support (design/ia-generale.md §2.1): their squad and the point, while the task lasts
+    let supports: Vec<(usize, Vec2)> = b.bands.iter().filter_map(|x| x.support.filter(|p| b.t <= p.1).map(|p| (x.squad, p.0))).collect();
     // our own: the men alive, the tank while it lives
     let mut foes: Vec<Foe> = Vec::new();
     for q in inf.squads.iter().filter(|q| q.side == Side::Player) {
@@ -644,6 +646,8 @@ pub fn step(tr: &mut Trades, r: &Ctx, b: &mut Battle, inf: &mut Infantry, tank: 
                     .filter(|f| (trade.min..=trade.range).contains(&f.at.distance(pos)) && eyes.iter().any(|&e| sees(nav, e, f.chest)))
                     .min_by(|a, c| a.at.distance_squared(pos).total_cmp(&c.at.distance_squared(pos)))
                     .map(|f| f.at)
+                    // *Appoggia* (design/ia-generale.md §2.1): nobody in sight, the point the general gave its band
+                    .or_else(|| supports.iter().find(|x| x.0 == s).map(|x| x.1).filter(|p| (trade.min..=trade.range).contains(&p.distance(pos))))
             } else {
                 None
             };
