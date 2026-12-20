@@ -384,6 +384,9 @@ pub struct Soldier {
     /// He has surrendered with his band (design/ia-generale.md §2.5): he stands with his hands up, fires on nobody,
     /// and our men pick him as a target no more.
     pub yielded: bool,
+    /// He came in with a wave of the Horde's clock (design/ia-generale.md §4.3): nothing is had from him, no scrap, no
+    /// experience, no kill for a job. Set as he comes in and his for the stage.
+    pub hunter: bool,
     /// His face's seed: his portrait on the cards (design/ritratti.md), fixed when he is made (his squad, place and
     /// role, or his name in the campaign) and moving with him from squad to squad.
     pub face: u64,
@@ -1177,6 +1180,7 @@ impl Soldier {
             dead_s: 0.0,
             fell: Fell::Shot,
             yielded: false,
+            hunter: false,
         }
     }
 

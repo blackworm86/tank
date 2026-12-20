@@ -283,7 +283,10 @@ pub fn play_runs(bench: &Bench, content: &Content, rc: &RunCfg, seed: u64, loss:
                     squads[q].remove(i);
                 }
                 squads.retain(|q| !q.is_empty());
-                scrap += o.foes_lost as f32 * cat.r("economy.scrap_infantry") as f32;
+                // the hunters of the clock pay nothing (design/ia-generale.md §4.3)
+                if !f.hunters {
+                    scrap += o.foes_lost as f32 * cat.r("economy.scrap_infantry") as f32;
+                }
                 if let Some(t) = camp
                     && matches!(o.end, End::Won | End::Repelled)
                 {

@@ -92,6 +92,10 @@ pub fn take_hits(
             v.d.moving = false;
             v.d.vs = 0.0;
             b.kills += 1;
+            // a wave's vehicle: counted, and paying nothing (design/ia-generale.md §4.3)
+            if b.hunter_vehicle(v.band) {
+                b.veh_free += 1;
+            }
             if id.as_str() == "technical" {
                 b.techs += 1;
             }

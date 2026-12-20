@@ -1508,6 +1508,7 @@ Il codice fa così: l'ondata entra nel punto della strada principale più lontan
 | Relitto di mappa | 6 rottami; 2% per un sistema; 8% per colpi |
 | Missione di tappa | 25 rottami; cache +15 |
 | XP | 10 per uccisione (×3 per un mezzo); 1 per colpo |
+| Uomini e mezzi delle ondate dell'orologio (i «cacciatori») | niente: né rottami, né relitto da recuperare, né XP, e non contano per gli incarichi «uccidi N predoni» (`design/ia-generale.md` §4.3). Le ondate dell'ultima resistenza pagano come gli altri |
 
 > **NOTA DEL DESIGNER — il predone vale poco.** Un predone dà 1 rottame. Un razzo che buca l'APC toglie circa 300 PV, cioè circa 150 rottami di riparazione. Il premio per uccidere è quasi nullo rispetto al danno subito [DA TARARE].
 

@@ -398,7 +398,8 @@ pub struct Wreck {
 
 /// A Horde vehicle destroyed leaves its wreck (js combat.js `kill`, :66-70): `scrap_vehicle` to strip, three rounds
 /// by it at `ammo_drop_veh`, a system at `loot_technical`; and it is paid as a wreck, not as a man (the kill already
-/// counted in the battle is marked paid, so `pay_kills` does not pay it as infantry).
+/// counted in the battle is marked paid, so `pay_kills` does not pay it as infantry). A vehicle of the clock's waves
+/// leaves nothing to strip and no mark on the map (design/ia-generale.md §4.3): its wreck is cover and no more.
 pub fn vehicle_wrecks(
     mut dead: MessageReader<crate::systems::hittable::Destroyed>,
     mut run: ResMut<CampaignRun>,
@@ -406,10 +407,13 @@ pub fn vehicle_wrecks(
     lo: Option<Res<Loadout>>,
     lcat: Option<Res<LCatalog>>,
     fleet: Option<Res<crate::horde::Fleet>>,
+    battle: Option<Res<crate::systems::combat::Battle>>,
 ) {
     for d in dead.read() {
         // the Horde's vehicles only (a barrel or a cheval-de-frise sends its end too)
-        if !fleet.as_ref().is_some_and(|f| f.vehs.iter().any(|v| v.hit.id == d.id)) {
+        let Some(v) = fleet.as_ref().and_then(|f| f.vehs.iter().find(|v| v.hit.id == d.id)) else { continue };
+        if battle.as_ref().is_some_and(|b| b.hunter_vehicle(v.band)) {
+            println!("rustline campagna: {} dei cacciatori distrutto, niente da recuperare", d.kind);
             continue;
         }
         let roll = |k: u32| super::dice::Dice::new(run.save.sector_seed() as u32 ^ d.id.wrapping_mul(0x9e37_79b9) ^ k).next();

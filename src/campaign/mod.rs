@@ -741,12 +741,14 @@ fn sector_welcome(
     }
 }
 
-/// Each raider killed pays `scrap_infantry` (js/systems/combat.js `kill`).
-fn pay_kills(mut run: ResMut<CampaignRun>, battle: Option<Res<Battle>>, mut scrap: ResMut<economy::Scrap>) {
-    let Some(b) = battle else { return };
-    if run.hp_set && b.kills > run.kills_paid {
-        scrap.0 += economy::kill_scrap(&run.cat, false) * (b.kills - run.kills_paid) as i32;
-        run.kills_paid = b.kills;
+/// Each raider killed pays `scrap_infantry` (js/systems/combat.js `kill`); never a man of the clock's waves.
+fn pay_kills(mut run: ResMut<CampaignRun>, battle: Option<Res<Battle>>, inf: Option<Res<crate::systems::infantry::Infantry>>, mut scrap: ResMut<economy::Scrap>) {
+    let (Some(b), Some(inf)) = (battle, inf) else { return };
+    // the men and the vehicles of the clock's waves pay nothing (design/ia-generale.md §4.3)
+    let kills = b.kills_counted(&inf);
+    if run.hp_set && kills > run.kills_paid {
+        scrap.0 += economy::kill_scrap(&run.cat, false) * (kills - run.kills_paid) as i32;
+        run.kills_paid = kills;
     }
 }
 

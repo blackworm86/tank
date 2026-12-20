@@ -769,6 +769,10 @@ pub struct Battle {
     pub taken: Vec<Taken>,
     /// Somebody shot at men who had surrendered: for the rest of the stage no band surrenders.
     pub no_quarter: bool,
+    /// The vehicles of the clock's waves destroyed: counted in `kills`, and paying nothing (§4.3).
+    pub veh_free: u32,
+    /// The first wave of the clock has been told of on the radio.
+    hunters_said: bool,
     /// The commander's places a prisoner has told us of.
     told: Vec<usize>,
     /// The medics' save from death ([`crate::systems::jobs`] sets it each step; js loadout.js `medicSave`).
@@ -1084,6 +1088,8 @@ impl Battle {
             xp: Vec::new(),
             taken: Vec::new(),
             no_quarter: false,
+            veh_free: 0,
+            hunters_said: false,
             told: Vec::new(),
             medic: None,
             saves: Vec::new(),
@@ -1391,7 +1397,7 @@ impl Battle {
             if pos.distance(rp) <= p.touch_m {
                 self.reports.push(Report { band: to, from: b, contact: e.contact, due_t: t + p.report_s, via: Via::Runner, err_m: p.runner_err_m, hull: e.hull });
                 let post = self.command.as_ref().and_then(|cm| cm.radio_post.and_then(|p| cm.places.get(p))).map(|p| p.at);
-                self.intercept(r, rp, post, rp, "rapporto");
+                self.intercept(r, rp, post, rp, "banda", "rapporto");
                 self.bands[b].runner = None;
                 continue;
             }
@@ -1435,10 +1441,11 @@ impl Battle {
 
     /// A message goes over the Horde's radio between `tx` and `rx` (the second, when there is one), about the band at
     /// `about` (design/percezione-informazione.md §8.6, P11): if the tank, or a scout of ours, is within its reach of
-    /// either end, a line goes to our radio, `what`, with the wind the band lies in from the tank (else from the scout);
+    /// either end, a line goes to our radio, `what`, with the wind the band lies in from the tank (else from the scout),
+    /// the band named `who`: «banda», or its group when the order is for a group (design/ia-generale.md §2.8);
     /// with the radio upgraded (`radio_level` above 0) the place too, a circle off by `intercept_err_m`. With the radio
     /// post destroyed nothing is heard.
-    fn intercept(&mut self, r: &Rules, tx: Vec2, rx: Option<Vec2>, about: Vec2, what: &str) {
+    fn intercept(&mut self, r: &Rules, tx: Vec2, rx: Option<Vec2>, about: Vec2, who: &str, what: &str) {
         if self.command.as_ref().is_some_and(|c| c.cut) {
             return;
         }
@@ -1446,14 +1453,14 @@ impl Battle {
         let Some(&(ear, _)) = self.ears.iter().find(|(p, reach)| p.distance(tx) <= *reach || rx.is_some_and(|x| p.distance(x) <= *reach)) else { return };
         let wind = cmdr::wind(ear, about);
         if self.radio_level == 0 {
-            self.say("Radio", &format!("Intercettato: banda a {wind}, {what}"));
+            self.say("Radio", &format!("Intercettato: {who} a {wind}, {what}"));
             return;
         }
         let at = about + self.scatter(k.intercept_err_m);
         let t = self.t;
         self.intercepts.push(Intercept { at, err_m: k.intercept_err_m, t });
         let m = ((ear.distance(at) / 5.0).round() * 5.0) as i32;
-        self.say("Radio", &format!("Intercettato: banda a {wind}, {m} m, {what}"));
+        self.say("Radio", &format!("Intercettato: {who} a {wind}, {m} m, {what}"));
     }
 
     /// Band `b` tells what it learnt, `c` (§6.2): the report it is sending, or its runner's, takes the news; else its
@@ -1476,7 +1483,7 @@ impl Battle {
             self.reports.push(Report { band: b, from: b, contact: c, due_t: self.t + p.report_s, via: Via::Radio, err_m: p.report_err_m, hull });
             if let Some((_, me)) = self.radio_man(inf, b) {
                 let post = self.command.as_ref().and_then(|cm| cm.radio_post.and_then(|p| cm.places.get(p))).map(|p| p.at);
-                self.intercept(r, me, post, me, "rapporto");
+                self.intercept(r, me, post, me, "banda", "rapporto");
             }
             return;
         }
@@ -1663,13 +1670,23 @@ impl Battle {
     /// surrenders, §2.5), where it stands remembered as its way out, and with a commander on the stage it has its
     /// task from him at once ([`cmdr::wave_task`]; `hunt` is where its hunt would take it), under the cap and the
     /// assault's turn like the stage's bands; the calm brings it back in reserve ([`cmdr::wave_base`]). With no
-    /// commander it keeps the way it was made with.
-    pub fn wave_enters(&mut self, r: &Rules, inf: &Infantry, b: usize, hunt: Vec2) {
+    /// commander it keeps the way it was made with. Its men carry the hunters' mark from here on (§4.3), and the
+    /// first wave of the stage is told of on the radio.
+    pub fn wave_enters(&mut self, r: &Rules, inf: &mut Infantry, b: usize, hunt: Vec2) {
         if b >= self.bands.len() {
             return;
         }
         let entry = self.rep(inf, b);
         (self.bands[b].wave, self.bands[b].entry) = (true, entry);
+        // the hunters' mark, on each man (§4.3): his for the stage, whatever becomes of his band
+        if let Some(q) = inf.squads.get_mut(self.bands[b].squad) {
+            q.soldiers.iter_mut().for_each(|m| m.hunter = true);
+        }
+        if !self.hunters_said {
+            self.hunters_said = true;
+            self.say("Radio", "Cacciatori dell'Orda: da loro non si ricava niente. Verso l'uscita.");
+        }
+        let inf = &*inf;
         let Some(mut cmd) = self.command.take() else { return };
         let n = self.bands.len();
         if cmd.tasks.len() < n {
@@ -1741,6 +1758,18 @@ impl Battle {
             }
         }
         true
+    }
+
+    /// The kills that count for a reward or a job (design/ia-generale.md §4.3): all of them but the men and the
+    /// vehicles of the clock's waves, from whom nothing is had. A hunter who left the map is no kill at all.
+    pub fn kills_counted(&self, inf: &Infantry) -> u32 {
+        let hunters = inf.squads.iter().filter(|q| q.side == Side::Raider).flat_map(|q| &q.soldiers).filter(|m| m.hunter && !m.alive() && m.dead_s < f32::MAX).count() as u32;
+        self.kills.saturating_sub(hunters + self.veh_free)
+    }
+
+    /// Whether the vehicle that rides with band `band` came in with a wave of the clock (§4.3).
+    pub fn hunter_vehicle(&self, band: Option<usize>) -> bool {
+        band.and_then(|k| self.bands.get(k)).is_some_and(|x| x.wave)
     }
 
     fn may_yield(&self, r: &Rules, inf: &Infantry, b: usize) -> bool {
@@ -1967,7 +1996,9 @@ impl Battle {
         if let Some((via, due_t)) = via {
             if via == OrderVia::Radio {
                 let post = cmd.radio_post.and_then(|p| cmd.places.get(p)).map_or(me, |p| p.at);
-                self.intercept(r, post, Some(me), me, &format!("ordine: {}", task.verb()));
+                // the plan, by group (§2.8): «Gruppo Corvo a nord, ordine: dare la caccia»
+                let who = cmd.group_of(b).map_or("banda".to_owned(), |g| format!("Gruppo {}", g.name));
+                self.intercept(r, post, Some(me), me, &who, &format!("ordine: {}", task.verb()));
             }
             cmd.orders.push(Order { band: b, task, due_t, via });
         }
@@ -3695,7 +3726,8 @@ impl Battle {
                     self.fallen(r.ai, inf, s, i);
                 }
                 let side = inf.squads[s].side;
-                if side == Side::Raider && round.side == Side::Player {
+                // nothing is learnt from a wave's man (§4.3)
+                if side == Side::Raider && round.side == Side::Player && !inf.squads[s].soldiers[i].hunter {
                     self.xp.push(XpHit { by: round.by, foe_hp: max_hp, kill: dead });
                 }
                 match side {

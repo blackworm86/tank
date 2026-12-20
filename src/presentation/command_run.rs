@@ -59,9 +59,10 @@ pub struct CommandRun {
     /// The verdict of each step: deployed, the reserve sent, the fallback, the post cut and silent, the surrender,
     /// the wave that leaves.
     ok: [bool; 6],
-    /// The band of the wave's scene, and the kills counted when it came in.
+    /// The band of the wave's scene, the kills counted when it came in, and whether its entry is photographed.
     wave: Option<usize>,
     kills0: u32,
+    shot_in: bool,
     /// The band of the surrender's scene, and whether its photo is taken.
     band: Option<usize>,
     shot: bool,
@@ -287,7 +288,7 @@ pub fn drive_command_run(
                 st.wave = inf.spawn_band(&map, &cfg.infantry, &cfg.role, &cfg.pathing, start, &cfg.enemy.role, 4, cfg.enemy.hp, Side::Raider).ok().map(|s| {
                     b.add_band(&cfg.ai, s, 4, 2, vec![start]);
                     let bi = b.bands.len() - 1;
-                    b.wave_enters(&r, &inf, bi, up);
+                    b.wave_enters(&r, &mut inf, bi, up);
                     bi
                 });
                 st.kills0 = b.kills;
@@ -301,6 +302,11 @@ pub fn drive_command_run(
             if let (Some(bi), Some(at)) = (st.wave, lead) {
                 look(&mut held, at, 30.0);
                 let squad = b.bands[bi].squad;
+                // as it comes in: the radio tells of the hunters (design/ia-generale.md §4.3, step G4b)
+                if !st.shot_in && now - st.t > 1.5 {
+                    st.shot_in = true;
+                    shot(&mut commands, format!("{}-ondata-entra.png", path.display()));
+                }
                 if now - st.t > 6.0 && b.bands[bi].leaving.is_none() {
                     inf.squads[squad].soldiers.iter_mut().for_each(|m| m.morale = m.morale.min(cfg.ai.morale.band_retreat - 5.0));
                 }
@@ -317,7 +323,10 @@ pub fn drive_command_run(
             }
             let gone = st.seen.is_some() && st.wave.is_some_and(|bi| inf.squads[b.bands[bi].squad].soldiers.iter().all(|m| !m.alive()));
             if gone || now - st.t > 90.0 || st.wave.is_none() {
-                st.ok[5] = gone && st.shot && b.kills == st.kills0;
+                let told = b.radio.iter().any(|l| l.text.starts_with("Cacciatori dell'Orda"));
+                let marked = st.wave.is_some_and(|bi| inf.squads[b.bands[bi].squad].soldiers.iter().all(|m| m.hunter));
+                st.ok[5] = gone && st.shot && b.kills == st.kills0 && marked;
+                println!("rustline p10: cacciatori segnati {marked}, detti alla radio {told}");
                 println!("rustline p10: verdetto ondata {} (lascia {}, sparita {gone}, uccisioni {} da {})", st.ok[5], st.seen.is_some(), b.kills, st.kills0);
                 (st.step, st.t) = (7, now);
             }

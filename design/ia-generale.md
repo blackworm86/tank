@@ -649,6 +649,27 @@ strutture della tappa continuano a dare i loro premi (§4, §2.5).
 
 Le uccisioni di ondata restano nel conto di fine corsa, che è solo una statistica.
 
+**Come è costruito (passo G4b).**
+
+- **Il segno** va su ogni uomo della banda nel momento in cui l'ondata entra (`Soldier.hunter`) e resta suo per tutta
+  la tappa, qualunque compito riceva la banda e dovunque ripieghi. Un mezzo è dei cacciatori se è entrato con una banda
+  di ondata. Le ondate dell'ultima resistenza e quelle della missione «tieni la posizione» non hanno il segno: pagano
+  come prima.
+- **Rottami:** il conto che paga (`Battle::kills_counted`) è quello delle uccisioni meno gli uomini di ondata caduti e
+  i mezzi di ondata distrutti. Il conto di fine corsa (`kills`) li tiene tutti.
+- **Relitti:** un mezzo di ondata distrutto non lascia niente da recuperare e nessun segno sulla mappa.
+- **Esperienza:** colpire o uccidere un uomo di ondata non dà esperienza.
+- **Incarichi «uccidi N predoni»:** contano solo le uccisioni che pagano.
+- **Banco della corsa:** i caduti delle ondate sono fuori dal conto dei rottami.
+- **Come si riconoscono:** alla prima ondata la radio dice, una volta per tappa: «Cacciatori dell'Orda: da loro non si
+  ricava niente. Verso l'uscita.» Nella scheda della banda c'è scritto «cacciatori». Un segno disegnato sopra le bande
+  e sui mezzi di ondata manca ancora: serve un'icona del direttore, come per gli altri segni delle bande.
+- **Intercettazioni del piano (§2.8):** l'ordine intercettato nomina il gruppo: «Intercettato: Gruppo Corvo a nord,
+  ordine: dare la caccia». Una banda che non è in un gruppo resta «banda». I rapporti restano «banda a nord,
+  rapporto».
+- **Non costruito:** il capo della «caccia al carro» (arriva con le operazioni, G6); la fusione delle bande, che è il
+  caso per cui il segno sta sull'uomo e non sulla banda.
+
 **Come si riconosce un uomo di ondata.** Il segno si mette alla nascita, sull'uomo e sul mezzo, non sulla banda: oggi le
 bande di ondata sono già elencate in `play.hunters` (`src/campaign/sector.rs:685`), ma le bande si fondono (§2.4) e il
 segno deve seguire l'uomo.
@@ -919,7 +940,7 @@ Poi la prova del direttore, giocando.
 | M | Il modello del geniere dell'Orda, dalla sessione Modelli (Studio, Meshy come base, Blender a mano, Mixamo); non blocca G1-G2b | — |
 | G3 | Attacco coordinato, ripiegamento sulle strutture, resa, pausa, stallo, caccia senza preda; servono una posa «mani alzate» e il segno bianco | Opus 5.5, alto |
 | G4a (fatto) | Livelli su otto colonne, attacchi insieme per livello, ondate comandate che battute senza rifugio escono dal bordo; chi è mandato e non si muove torna al suo compito | — |
-| G4b | Intercettazioni del piano; le ondate non pagano (§4.3: il segno alla nascita, rottami, relitti, esperienza, incarichi, banco), il loro segno e la frase alla prima che entra; aggiornare `design/regolamento.md` §9.11 | Sonnet 5.5, alto |
+| G4b (fatto) | Intercettazioni del piano; le ondate non pagano (§4.3: il segno alla nascita, rottami, relitti, esperienza, incarichi, banco), il loro segno e la frase alla prima che entra; aggiornare `design/regolamento.md` §9.11 | Sonnet 5.5, alto |
 | G5 | Obiettivi fissi: base, prigione, deposito, posto radio con antenna (lotti e regole); le strutture come punti di raccolta | Opus 5.5, alto; i modelli dalla sessione Blender |
 | G5b | Obiettivi sbloccabili: i tre stati, i modi di sbloccarli, la lista sotto la minimappa, i «?» sulla mappa | Sonnet 5.5, alto |
 | G6 | L'ossatura delle operazioni: la lista nel salvataggio, la pressione che muove orologio e tetto, i segni sulla carta; il tipo «Assedio a un insediamento» è nella lista ma non parte finché non ci sono le fazioni | Opus 5.5, alto |

@@ -580,7 +580,8 @@ pub fn step(
         }
     }
     // the side jobs
-    let (kills, now) = (b.kills, b.t);
+    // the kills of a job never count the clock's waves (design/ia-generale.md §4.3)
+    let (kills, now) = (b.kills_counted(&inf), b.t);
     let mut pay = Vec::new();
     for j in 0..enc.jobs.len() {
         let job = enc.jobs[j].clone();
@@ -774,7 +775,7 @@ pub fn choose(enc: &mut Encounters, c: &mut ChooseCtx, npc: usize, i: usize) -> 
             .flat_map(|q| q.soldiers.iter().filter(|x| x.alive()).map(|x| (c.cfg.role.get(x.role).map(|r| r.id.clone()).unwrap_or_default(), String::new())))
             .collect();
         sv.camp_near = c.play.camps.iter().filter(|k| k.how.is_none()).min_by(|a, z| a.at.distance(tank_pos).total_cmp(&z.at.distance(tank_pos))).map(|k| (k.name.clone(), k.at));
-        (sv.kills, sv.t) = (b.kills, b.t);
+        (sv.kills, sv.t) = (b.kills_counted(&inf), b.t);
         let res = storylets::act(&s, i, &mut sv, &mut p);
         (res, sv.scrap, sv.hp, sv.ammo, sv.out, sv.radio, sv.dice)
     };

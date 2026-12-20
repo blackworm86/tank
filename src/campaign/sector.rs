@@ -750,12 +750,12 @@ pub fn step(
                 // a wave of the clock, and its task from the commander as it comes in (design/ia-generale.md §2.6):
                 // the hunt toward the report or up the road, a structure to reinforce, the way out to bar
                 let rules = crate::systems::combat::Rules { combat: &cfg.combat, enemy: &cfg.enemy, ai: &cfg.ai, inf: &cfg.infantry, roles: &cfg.role, pc: &cfg.pathing, tank: &cfg.tank };
-                b.wave_enters(&rules, &inf, bi, hunt);
+                b.wave_enters(&rules, &mut inf, bi, hunt);
             }
             for kind in crate::horde::wave_vehicles(play.wave_n, tier, flavour) {
                 fleet.ask(crate::horde::Spawn { kind: kind.into(), at, spread: 12.0, tier, band, wps: wps.clone(), alert: None, hp_k: 1.0, title: None });
             }
-            let line = if play.wave_n == 1 { "L'Orda è entrata nella mappa: i cacciatori risalgono la strada. Muoviti verso l'uscita.".to_owned() } else { format!("Altri cacciatori dell'Orda sono entrati nella mappa (ondata {}).", play.wave_n) };
+            let line = if play.wave_n == 1 { "L'Orda è entrata nella mappa: i cacciatori risalgono la strada.".to_owned() } else { format!("Altri cacciatori dell'Orda sono entrati nella mappa (ondata {}).", play.wave_n) };
             b.say("Radio", &line);
             println!("rustline campagna: ondata {} di {n} cacciatori, qualità {q}, entra dal bordo a {at:.0} ({:.0} m dal carro), {} punti di passaggio, senza contatto", play.wave_n, at.distance(t.pos), wps.len());
         }

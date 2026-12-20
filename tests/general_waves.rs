@@ -296,7 +296,7 @@ fn field(cfg: &GameConfig, ours: Vec2, wave_at: Vec2, camp_stands: bool) -> (Inf
     if !camp_stands {
         b.structure_down(CAMP, 12.0);
     }
-    b.wave_enters(&rules(cfg), &inf, 0, wave_at);
+    b.wave_enters(&rules(cfg), &mut inf, 0, wave_at);
     // it has walked to where it fights
     for (i, m) in inf.squads[1].soldiers.iter_mut().enumerate() {
         m.pos = wave_at + Vec2::new(i as f32 * 0.4, 0.0);

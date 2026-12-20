@@ -103,7 +103,8 @@ fn an_order_within_120_m_is_heard_with_its_kind_and_bearing() {
     send_the_reserve(&cfg, &mut inf, &mut b, &tank);
     // Assert: a line with the order's kind and the wind the band lies in, no place
     let heard = lines(&b);
-    assert!(heard.iter().any(|l| l == "Intercettato: banda a nord, ordine: rinforzare"), "{heard:?}");
+    // the band sent to a fight is a group, and the order names it (design/ia-generale.md §2.8)
+    assert!(heard.iter().any(|l| l == "Intercettato: Gruppo Corvo a nord, ordine: rinforzare"), "{heard:?}");
     assert!(b.intercepts.is_empty(), "the base radio gives no place");
 }
 
@@ -129,7 +130,7 @@ fn the_upgraded_radio_gives_the_place_within_10_m() {
     send_the_reserve(&cfg, &mut inf, &mut b, &tank);
     // Assert: the line gives a distance, and a circle round the band off by at most the error
     let heard = lines(&b);
-    assert!(heard.iter().any(|l| l.starts_with("Intercettato: banda a nord, ") && l.ends_with(" m, ordine: rinforzare")), "{heard:?}");
+    assert!(heard.iter().any(|l| l.starts_with("Intercettato: Gruppo Corvo a nord, ") && l.ends_with(" m, ordine: rinforzare")), "{heard:?}");
     let err = cfg.ai.command.intercept_err_m;
     assert_eq!(err, 10.0);
     let i = b.intercepts.first().expect("a place intercepted");

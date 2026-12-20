@@ -1028,7 +1028,9 @@ pub fn draw_band_cards(
     if let Some(&(k, p)) = nearest_to(&pts, paint.mouse).and_then(|j| open.get(j)) {
         let c = band_card(&cfg.role, &b, &inf, k);
         let arms = c.arms.iter().map(|(n, k)| if *k > 1 { format!("{n} x{k}") } else { n.clone() }).collect::<Vec<_>>().join(", ");
-        let lines = [format!("BANDA · {} · {} uomini", c.role.name(), c.men), arms, format!("radio: {}", if c.radio { "sì" } else { "no" }), format!("compito: {}", c.task)];
+        // a band of the clock's waves carries the hunters' name: nothing is had from it (design/ia-generale.md §4.3)
+        let hunters = if b.bands.get(k).is_some_and(|x| x.wave) { " · cacciatori" } else { "" };
+        let lines = [format!("BANDA · {} · {} uomini{hunters}", c.role.name(), c.men), arms, format!("radio: {}", if c.radio { "sì" } else { "no" }), format!("compito: {}", c.task)];
         let (size, lh, pad) = (14.0, 16.0, 6.0);
         let w = lines.iter().map(|l| Paint::measure_px(l, size)).fold(0.0, f32::max) + pad * 2.0;
         let hgt = lh * lines.len() as f32 + pad * 2.0;

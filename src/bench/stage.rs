@@ -536,7 +536,7 @@ pub fn play_stage(cfg: &GameConfig, mc: &ModCfg, sc: &StageCfg, look: &str, seed
                 b.add_band(&cfg.ai, sq, f.kinds.len(), 1, lane);
                 let bi = b.bands.len() - 1;
                 b.bands[bi].role = f.role;
-                b.wave_enters(&r, &inf, bi, hunt);
+                b.wave_enters(&r, &mut inf, bi, hunt);
                 out.band_max = out.band_max.max(f.kinds.len());
                 out.plain_born += usize::from(f.role == BandRole::Rifles);
             }
