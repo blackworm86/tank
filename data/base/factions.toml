@@ -3,32 +3,44 @@
 # Factions met on the road, the Horde's doctrines (band quality) and our squads' formations.
 
 [faction.mercanti]
-colour = "#ffd36a"
+colour = "#5E3F94"  # design/art/art-bible.md section 5, design/fazioni.md section 2
 figure = "rifle"
+ui_colour = "#A58AD6"  # its names and bars on the dark panels
+foes = ["coloni"]  # design/fazioni.md 2.1 (D5): the rule of the third passes only between these
 status = "tested"
 source = "JS @d96207a"
 
 [faction.coloni]
-colour = "#b9f59a"
+colour = "#2E63B8"  # design/art/art-bible.md section 5, design/fazioni.md section 2
 figure = "medic"
+ui_colour = "#9AAEE6"  # its names and bars on the dark panels
+foes = ["mercanti"]  # design/fazioni.md 2.1 (D5): the rule of the third passes only between these
+militia = ["recruit", "recruit", "sniper"]  # design/fazioni.md 3.1: militiamen and a lookout, our models in its colours (F0 stand-ins)
+healer = "medic"  # ... and the healer in the square
 status = "tested"
 source = "JS @d96207a"
 
 [faction.disertori]
-colour = "#9fd8ff"
+colour = "#222327"  # design/art/art-bible.md section 5, design/fazioni.md section 2
 figure = "mg"
+ui_colour = "#EEEDE8"  # its names and bars on the dark panels
+foes = ["esercito"]  # design/fazioni.md 2.1 (D5): the rule of the third passes only between these
 status = "tested"
 source = "JS @d96207a"
 
 [faction.culto]
-colour = "#e8905a"
+colour = "#E2D8C0"  # design/art/art-bible.md section 5, design/fazioni.md section 2
 figure = "r_rpg"
+ui_colour = "#E2D8C0"  # its names and bars on the dark panels
+foes = ["ratti"]  # design/fazioni.md 2.1 (D5): the rule of the third passes only between these
 status = "tested"
 source = "JS @d96207a"
 
 [faction.ratti]
-colour = "#d0c0b0"
+colour = "#D47FA3"  # design/art/art-bible.md section 5, design/fazioni.md section 2
 figure = "r_rifle"
+ui_colour = "#D47FA3"  # its names and bars on the dark panels
+foes = ["culto"]  # design/fazioni.md 2.1 (D5): the rule of the third passes only between these
 status = "tested"
 source = "JS @d96207a"
 

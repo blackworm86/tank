@@ -640,6 +640,10 @@ pub struct Squad {
     /// "Sopprimi settore" given to it inside a building: the arrow's tip its men suppress from the windows (as
     /// `Task::Area` does on foot) while it holds the building. Wiped with the order.
     pub area: Option<Vec2>,
+    /// The local faction its men are of (design/fazioni.md 4.4, the third side), by id: drawn in its colours, never
+    /// the Horde's. Friendly or neutral, it is a [`ward`](Self::ward) of the player's side (not ours to command);
+    /// hostile, a band of the raiders' side. `None`: ours or the Horde's.
+    pub faction: Option<String>,
 }
 
 impl Squad {
@@ -671,6 +675,7 @@ impl Squad {
             mark: None,
             only: FireOnly::Any,
             area: None,
+            faction: None,
         }
     }
 }

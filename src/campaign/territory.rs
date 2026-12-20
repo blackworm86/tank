@@ -58,6 +58,11 @@ pub fn fac_col(cat: &Catalog, f: &str) -> String {
     cat.colours.get(&format!("faction.{f}")).cloned().unwrap_or_else(|| "#e8d8c0".into())
 }
 
+/// Faction `f`'s colour for its names, bars and news on the dark panels (`faction.<id>.ui_colour`), else its own.
+pub fn fac_ui_col(cat: &Catalog, f: &str) -> String {
+    cat.colours.get(&format!("faction.{f}.ui")).cloned().unwrap_or_else(|| fac_col(cat, f))
+}
+
 /// The zones, at a new campaign: each faction takes root in a sector like it, then grows along the roads to
 /// `zone_min` (one more at random) sectors, the ones like it (or of the same land) first. What is left is no one's.
 pub fn region_factions(cat: &Catalog, dice: &mut Dice, nodes: &mut [Node], start: usize, fin: usize) -> std::collections::BTreeMap<String, Fac> {
@@ -308,7 +313,7 @@ pub fn world_turn(c: &mut Camp, cat: &Catalog) {
                     n.orig = Some(f.clone());
                     n.crisis_t = 0;
                     let t = format!("{} si allargano: ora tengono {}.", fac_the(cat, &f, true), place_name(&c.nodes[m]));
-                    c.say_news(t, &fac_col(cat, &f));
+                    c.say_news(t, &fac_ui_col(cat, &f));
                 }
                 Some(g) => {
                     c.nodes[m].st = Some("crisi".into());
@@ -332,13 +337,16 @@ pub fn world_turn(c: &mut Camp, cat: &Catalog) {
 
 // ---- Politics (iteration 160): ambitions, affinities, wars, deeds --------------------------------------------
 
-/// Who likes whom: +1 allies, -1 enemies (the rule of the third, one step only).
-pub const AFFINITY: [(&str, &str, i32); 6] =
-    [("mercanti", "coloni", 1), ("mercanti", "disertori", -1), ("coloni", "mercanti", 1), ("culto", "ratti", -1), ("ratti", "culto", -1), ("disertori", "mercanti", -1)];
+/// Faction `f`'s enemies (`faction.<id>.foes`, design/fazioni.md 2.1, the director's D5): the rule of the third passes
+/// only between them, one step only.
+pub fn foes_of<'a>(cat: &'a Catalog, f: &str) -> &'a [String] {
+    cat.foes.get(f).map_or(&[], Vec::as_slice)
+}
 
-/// Faction `f`'s enemy, if it has one.
-pub fn enemy_of(f: &str) -> Option<&'static str> {
-    AFFINITY.iter().find(|a| a.0 == f && a.2 < 0).map(|a| a.1)
+/// Faction `f`'s enemy on the region's map, if it has one: its first enemy that holds sectors there (the army has
+/// none).
+pub fn enemy_of(cat: &Catalog, f: &str) -> Option<String> {
+    foes_of(cat, f).iter().find(|e| cat.factions.contains(e)).cloned()
 }
 
 /// A faction's ambition: its name and its clock's slices (`AMBITIONS`).
@@ -457,8 +465,8 @@ pub fn clock_name(c: &Camp, cat: &Catalog, f: &str) -> Option<String> {
     if k.stage == 0 {
         return Some(ambition(f).0.into());
     }
-    match enemy_of(f) {
-        Some(e) if k.stage == 1 && fac_alive(c, e) => Some(format!("guerra ai {}", plural(cat, e))),
+    match enemy_of(cat, f) {
+        Some(e) if k.stage == 1 && fac_alive(c, &e) => Some(format!("guerra ai {}", plural(cat, &e))),
         _ => None,
     }
 }
@@ -475,14 +483,14 @@ pub fn clock_step(c: &mut Camp, cat: &Catalog, f: &str, d: i32) {
     }
     if k.stage == 0 {
         let line = fire_ambition(c, cat, f);
-        c.say_news(line, &fac_col(cat, f));
+        c.say_news(line, &fac_ui_col(cat, f));
         let k = c.clocks.get_mut(f).expect("the clock is there");
         k.stage = 1;
         k.seg = 0;
         k.max = 3;
     } else {
-        if let Some(e) = enemy_of(f) {
-            start_war(c, cat, f, e);
+        if let Some(e) = enemy_of(cat, f) {
+            start_war(c, cat, f, &e);
         }
         c.clocks.get_mut(f).expect("the clock is there").stage = 2;
     }
@@ -522,14 +530,14 @@ pub fn politics_turn(c: &mut Camp, cat: &Catalog) {
     }
     // enemies, both strong, sharing a border: war
     for f in &cat.factions {
-        if let Some(e) = enemy_of(f)
+        if let Some(e) = enemy_of(cat, f)
             && fac_alive(c, f)
-            && fac_alive(c, e)
+            && fac_alive(c, &e)
             && fac_str(c, f) >= 3
-            && fac_str(c, e) >= 3
-            && border_of(c, f).iter().any(|&n| c.nodes[n].faction.as_deref() == Some(e))
+            && fac_str(c, &e) >= 3
+            && border_of(c, f).iter().any(|&n| c.nodes[n].faction.as_deref() == Some(e.as_str()))
         {
-            start_war(c, cat, f, e);
+            start_war(c, cat, f, &e);
         }
     }
     for w in c.wars.clone() {
@@ -682,11 +690,12 @@ mod tests {
         }
         assert!(c.toll, "the merchants hold the great road");
         assert_eq!(c.clocks["mercanti"].stage, 1);
-        assert_eq!(clock_name(&c, &cat, "mercanti").as_deref(), Some("guerra ai Disertori"));
+        // their enemy is the Free Peoples (design/fazioni.md 2.1, D5)
+        assert_eq!(clock_name(&c, &cat, "mercanti").as_deref(), Some("guerra ai Coloni"));
         for _ in 0..3 {
             clock_step(&mut c, &cat, "mercanti", 1);
         }
-        assert!(at_war(&c, "mercanti", "disertori") || !fac_alive(&c, "disertori"));
+        assert!(at_war(&c, "mercanti", "coloni") || !fac_alive(&c, "coloni"));
         assert_eq!(clock_name(&c, &cat, "coloni").as_deref(), Some("l'acqua di tutti"));
     }
 

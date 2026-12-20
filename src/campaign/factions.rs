@@ -2,14 +2,14 @@
 //! `fprice`, `setupFactions`, `factionAttack`).
 //!
 //! A faction's standing runs -100..100 for the whole campaign; from `rep_friend` up they are friends, from minus it
-//! enemies. A change passes a third of itself to the faction's allies and a third against it to its enemies (the rule
-//! of the third, `AFFINITY`), and turning on friends is a deed ("tradimenti"). Prices bend with it. Entering a sector,
+//! enemies. A change passes a third of itself, reversed, to the faction's enemies (the rule of the third,
+//! `faction.<id>.foes`, design/fazioni.md 2.1: only between enemies), and turning on friends is a deed ("tradimenti"). Prices bend with it. Entering a sector,
 //! the SITREP names who holds it and how they stand; where they are hostile, their armed men come for the tank.
 
 use super::{
     catalog::Catalog,
     region::{Camp, Node},
-    territory::{AFFINITY, add_deed, fac_str, settle_state},
+    territory::{add_deed, fac_str, foes_of, settle_state},
 };
 
 /// Faction `f`'s standing, -100..100.
@@ -31,8 +31,8 @@ pub fn rep_label(cat: &Catalog, c: &Camp, f: &str) -> &'static str {
 }
 
 /// Changes `f`'s standing by `d` (`addRep`), within -100..100: the radio's lines (who, what) in `out`. With `spread`,
-/// a third goes to its allies and a third against it to its enemies, and a blow of 20 or more to friends is a
-/// betrayal.
+/// a third against it goes to its enemies (design/fazioni.md 2.1, D5: nothing to anyone else), and a blow of 20 or
+/// more to friends is a betrayal.
 pub fn add_rep(cat: &Catalog, c: &mut Camp, f: &str, d: i32, spread: bool, out: &mut Vec<(String, String)>) {
     let was = rep_label(cat, c, f);
     let v = (rep(c, f) + d).clamp(-100, 100);
@@ -46,8 +46,8 @@ pub fn add_rep(cat: &Catalog, c: &mut Camp, f: &str, d: i32, spread: bool, out: 
     if was == "amici" && d <= -20 {
         add_deed(c, "tradimenti", 1);
     }
-    for (_, g, k) in AFFINITY.iter().filter(|a| a.0 == f) {
-        let share = d * k / 3;
+    for g in foes_of(cat, f).iter().filter(|g| cat.factions.contains(g)) {
+        let share = -d / 3;
         if share != 0 {
             add_rep(cat, c, g, share, false, out);
         }
@@ -79,7 +79,6 @@ pub fn zone_sitrep(cat: &Catalog, c: &Camp, n: &Node) -> Option<Vec<String>> {
     let st = n.st.as_deref().filter(|s| *s != "tranquillo").and_then(settle_state).map(|s| format!(", insediamento {}", s.0)).unwrap_or_default();
     let of = match f {
         "culto" => "del ",
-        "mercanti" => "della ",
         _ => "dei ",
     };
     let mut out = vec![format!(
@@ -123,9 +122,9 @@ mod tests {
         let mut out = Vec::new();
         add_rep(&cat, &mut c, "mercanti", 30, true, &mut out);
         assert_eq!(rep_label(&cat, &c, "mercanti"), "amici");
-        assert_eq!(rep(&c, "coloni"), 10, "their allies a third");
-        assert_eq!(rep(&c, "disertori"), -10, "their enemies a third against");
-        assert_eq!(out.len(), 3);
+        assert_eq!(rep(&c, "coloni"), -10, "their enemies a third against (design/fazioni.md 2.1, D5)");
+        assert_eq!(rep(&c, "disertori"), 0, "the others nothing: the deserters are scorned, not enemies");
+        assert_eq!(out.len(), 2);
         assert!(out[0].1.ends_with("ora siamo amici."), "{}", out[0].1);
         add_rep(&cat, &mut c, "mercanti", -200, true, &mut out);
         assert_eq!(rep(&c, "mercanti"), -100, "never under -100");
@@ -134,6 +133,8 @@ mod tests {
         add_rep(&cat, &mut c, "coloni", 9, false, &mut out);
         assert_eq!(rep(&c, "mercanti"), -100, "a share passed on does not pass on again");
         assert_eq!(rep(&c, "coloni"), before + 9);
+        add_rep(&cat, &mut c, "disertori", 30, true, &mut out);
+        assert_eq!(rep(&c, "disertori"), 30, "the deserters' enemy is the army, no faction of the map: nothing passes");
     }
 
     #[test]

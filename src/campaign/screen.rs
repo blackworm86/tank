@@ -14,7 +14,7 @@ use bevy::{prelude::*, text::FontSize, window::PrimaryWindow};
 use super::{
     CampaignRun, ScreenMode,
     region::Camp,
-    territory::{self, clock_name, commander_title, fac_alive, fac_col, fac_str, settle_state},
+    territory::{self, clock_name, commander_title, fac_alive, fac_col, fac_str, fac_ui_col, settle_state},
 };
 
 /// The screen's root node.
@@ -466,7 +466,7 @@ fn draw_region(p: &mut ChildSpawnerCommands, hits: &mut Vec<(Rect, super::field:
     for (i, f) in cat.factions.iter().enumerate() {
         let yy = ry + 30.0 + i as f32 * 18.0;
         let gone = !fac_alive(c, f);
-        let col = fac_col(cat, f);
+        let col = fac_ui_col(cat, f);
         text(p, rx + 12.0, yy - 7.0, &cat.t(&format!("faction.{f}.short")), 12.0, if gone { hex("#6a5a4a", 1.0) } else { hex(&col, 1.0) });
         if gone {
             text(p, rx + 176.0, yy - 7.0, "sparita", 11.0, hex("#8a7a6a", 1.0));
@@ -613,7 +613,7 @@ fn draw_politics(p: &mut ChildSpawnerCommands, run: &CampaignRun, b: Rect, w: f3
     text(p, x + 12.0, y, "AMBIZIONI", 13.0, hex(HEAD, 1.0));
     y += 20.0;
     for f in &cat.factions {
-        let col = fac_col(cat, f);
+        let col = fac_ui_col(cat, f);
         let alive = fac_alive(c, f);
         text(p, x + 12.0, y, &cat.t(&format!("faction.{f}.short")), 12.0, if alive { hex(&col, 1.0) } else { hex("#6a5a4a", 1.0) });
         let k = c.clocks.get(f);
@@ -725,6 +725,11 @@ pub fn auto_run(
         commands.spawn(Screenshot::primary_window()).observe(save_to_disk(dir.join(name)));
         println!("rustline campagna: screenshot {}", dir.join(name).display());
     };
+    // the look at a faction's settlement (`RUSTLINE_AUTO_FAC`, design/fazioni.md F0) keeps the camera on the village and
+    // runs till the pixel filter's photo run ends it
+    if run.screen == ScreenMode::Shut && std::env::var_os("RUSTLINE_AUTO_FAC").is_some() {
+        return;
+    }
     if run.screen == ScreenMode::Shut && st.phase == 0 {
         // the second run: the sector entered, its squads on the ground
         // the hunters' waves, or the last stand's

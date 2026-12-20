@@ -520,7 +520,8 @@ pub fn kind_name(cfg: &GameConfig, role: usize) -> &str {
 /// `n` XP to our man `(s, i)`: his level, his health (`rank_hp`), a floating text and a radio line when he rises.
 pub fn give(jobs: &Jobs, cfg: &GameConfig, inf: &mut Infantry, b: Option<&mut Battle>, floats: &mut JobFloats, (s, i): (usize, usize), n: f32) {
     let Some(q) = inf.squads.get_mut(s) else { return };
-    if q.side != Side::Player || n <= 0.0 {
+    // a ward (the refugees, a settlement's militia: design/fazioni.md 4.4) is no man of ours: no level, no radio
+    if q.side != Side::Player || q.ward || n <= 0.0 {
         return;
     }
     let squad = q.name.clone();
@@ -734,7 +735,8 @@ fn jobs_step(
         inf.squads[s].soldiers[i].job.med = Some(bag);
         if healed > 0.0 {
             give(&jobs, &cfg, &mut inf, None, &mut floats, (s, i), healed * jobs.rules.xp_heal);
-            if bag <= 0.0 {
+            // (a settlement's healer, a ward, is not on our radio: design/fazioni.md 4.4)
+            if bag <= 0.0 && !inf.squads[s].ward {
                 let name = inf.squads[s].name.clone();
                 b.say(&name, "Il medico ha finito le bende.");
             }

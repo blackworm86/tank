@@ -41,6 +41,10 @@ use crate::{
 pub struct SoldierModelCfg {
     /// The model of each role id, under assets/; a role without one keeps its boxes.
     pub models: HashMap<String, String>,
+    /// A local faction's men (design/fazioni.md 5, the F0 stand-ins): our models with these materials, by name, in the
+    /// faction's colour times the shade given (the uniform's darker parts darker).
+    #[serde(default)]
+    pub faction_mats: HashMap<String, f32>,
     /// Seconds a clip takes to fade into the next (js/soldiers.js soldierLayers' 0.22).
     pub fade_s: f32,
     /// Seconds he keeps aiming after a shot (the target held 1.5 s, iteration 170).
@@ -332,7 +336,7 @@ impl Plugin for SoldierModelPlugin {
             .init_resource::<HeldShots>()
             .add_systems(
                 Update,
-                (load_soldier_models, fit_soldier_models, rig_soldiers, take_rounds, animate_soldiers, death_looks)
+                (load_soldier_models, fit_soldier_models, rig_soldiers, tint_faction_men, take_rounds, animate_soldiers, death_looks)
                     .chain()
                     .after(super::squad_view::draw_soldiers)
                     .run_if(resource_exists::<Infantry>),
@@ -396,6 +400,50 @@ pub fn fit_soldier_models(
         let s = c.man_scale * c.fig_scale;
         let fig = commands.spawn((WorldAssetRoot(scene), Transform::from_scale(Vec3::splat(s)), Visibility::default(), FigRoot)).id();
         commands.entity(e).add_child(fig).insert(SoldierFitted { path: path.clone() });
+    }
+}
+
+/// A local faction's man drawn from our model (design/fazioni.md 5, step F0): once his scene is in, the materials
+/// `faction_mats` names take his faction's colour (data/base/factions.toml), so he never reads as ours or the Horde's.
+#[allow(clippy::too_many_arguments)]
+pub fn tint_faction_men(
+    cfg: Res<GameConfig>,
+    inf: Res<Infantry>,
+    run: Option<Res<crate::campaign::CampaignRun>>,
+    mut done: Local<HashSet<Entity>>,
+    mut made: Local<HashMap<(String, String), Handle<StandardMaterial>>>,
+    men: Query<(Entity, &SoldierModel), With<SoldierFitted>>,
+    kids: Query<&Children>,
+    mut meshes: Query<(&bevy::gltf::GltfMaterialName, &mut MeshMaterial3d<StandardMaterial>)>,
+    mut materials: ResMut<Assets<StandardMaterial>>,
+) {
+    let Some(run) = run else { return };
+    let k = &cfg.soldier_model.faction_mats;
+    for (e, key) in &men {
+        if done.contains(&e) {
+            continue;
+        }
+        let Some(f) = inf.squads.get(key.0).and_then(|q| q.faction.as_deref()) else { continue };
+        let Some(col) = run.cat.colours.get(&format!("faction.{f}")).and_then(|h| u32::from_str_radix(h.trim_start_matches('#'), 16).ok()) else { continue };
+        let mut seen = false;
+        for d in kids.iter_descendants(e) {
+            let Ok((name, mut mm)) = meshes.get_mut(d) else { continue };
+            seen = true;
+            let Some(&shade) = k.get(name.0.as_str()) else { continue };
+            let h = made
+                .entry((f.to_owned(), name.0.clone()))
+                .or_insert_with(|| {
+                    let mut m = materials.get(mm.0.id()).cloned().unwrap_or_default();
+                    let c = super::tank_view::rgb(col).to_srgba();
+                    m.base_color = Color::srgb(c.red * shade, c.green * shade, c.blue * shade);
+                    materials.add(m)
+                })
+                .clone();
+            mm.0 = h;
+        }
+        if seen {
+            done.insert(e);
+        }
     }
 }
 

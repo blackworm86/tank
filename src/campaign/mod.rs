@@ -204,6 +204,20 @@ pub fn prepare_run(cli: &Cli, root: &Path, content: &Content, config: &mut GameC
         save.camp.cur = n;
         println!("rustline campagna: prova, RUSTLINE_AUTO_COL: si gioca il settore {n} della colonna {col}");
     }
+    // a test of a faction's settlement (design/fazioni.md F0): the automatic run's second launch plays the first sector
+    // faction RUSTLINE_AUTO_FAC holds, its standing RUSTLINE_AUTO_REP if given
+    if auto.is_some()
+        && resumed
+        && let Ok(f) = std::env::var("RUSTLINE_AUTO_FAC")
+        && let Some(n) = save.camp.nodes.iter().position(|n| n.faction.as_deref() == Some(f.as_str()) && !n.fin && n.st.as_deref() != Some("distrutto"))
+    {
+        save.node = n;
+        save.camp.cur = n;
+        if let Some(r) = std::env::var("RUSTLINE_AUTO_REP").ok().and_then(|v| v.parse::<i32>().ok()) {
+            save.camp.rep.insert(f.clone(), r);
+        }
+        println!("rustline campagna: prova, RUSTLINE_AUTO_FAC: si gioca il settore {n} dei {f} (reputazione {})", save.camp.rep.get(&f).copied().unwrap_or(0));
+    }
     let mut pick = sector_pick(&save.camp, save.node)?;
     // the command vehicle of the run (the title's pick, saved): its chassis, plates, fords and model; a new campaign
     // starts with the hull's own squad (run.js `addSquad(HULLS[hull].kit)`)
@@ -221,7 +235,7 @@ pub fn prepare_run(cli: &Cli, root: &Path, content: &Content, config: &mut GameC
     pick.check(&config.map)?;
     // the sector on a stage of modules (the director 2026-12-17: "includi le nuove mappe nel gioco"), its look its
     // biome's, its impianto the seed's; the last stand keeps its old map with the Horde's fortress
-    let modules = sector_stage(root, &save.camp, save.node)?;
+    let modules = sector_stage(root, &cat, &save.camp, save.node)?;
     if let Some(c) = &modules {
         pick.size_m = Some((c.tile_m * c.tiles) as u32);
     }
@@ -388,8 +402,10 @@ pub fn sector_pick(camp: &Camp, n: usize) -> Result<MapPick, String> {
 }
 
 /// The stage of modules sector `n` is played on: config/modules.toml with the look of the sector's biome (or the city's,
-/// for a city), `None` for the last stand or when the file has no `[campaign]` table or no look for that biome.
-pub fn sector_stage(root: &Path, camp: &Camp, n: usize) -> Result<Option<std::sync::Arc<crate::world::modular::ModCfg>>, String> {
+/// for a city), `None` for the last stand or when the file has no `[campaign]` table or no look for that biome. A
+/// faction holding the sector with a settlement on the field (one with `militia`, design/fazioni.md step F0: the Free
+/// Peoples) has its village there ([`settle_stage`]).
+pub fn sector_stage(root: &Path, cat: &Catalog, camp: &Camp, n: usize) -> Result<Option<std::sync::Arc<crate::world::modular::ModCfg>>, String> {
     let s = camp.node_spec(n);
     if s.fin {
         return Ok(None);
@@ -398,7 +414,48 @@ pub fn sector_stage(root: &Path, camp: &Camp, n: usize) -> Result<Option<std::sy
     let Some(look) = crate::world::modular::campaign_look(&c, &s.biome, &s.layout).map(str::to_owned) else { return Ok(None) };
     println!("rustline campagna: il settore su una tappa a moduli, aspetto {look} (bioma {}, impianto {})", s.biome, s.layout);
     c.force_look = Some(look);
+    if let Some(f) = s.faction.as_deref() {
+        settle_stage(&mut c, cat, f, territory::fac_str(camp, f));
+    }
     Ok(Some(std::sync::Arc::new(c)))
+}
+
+/// A settlement's fortification by its faction's strength (design/fazioni.md 3.1, 8 `settle_fort_by_str`): 0 open,
+/// 1 from `factions.fort_str_1` (the palisade), 2 from `fort_str_2` (the palisade and the tower manned).
+pub fn settle_fort(cat: &Catalog, strength: i32) -> u8 {
+    let at = |k: &str| f64::from(strength) >= cat.r(&format!("factions.{k}")).max(1.0);
+    u8::from(at("fort_str_1")) + u8::from(at("fort_str_2"))
+}
+
+/// Faction `f`, `strength` strong, holds the sector of stage `c` (its look forced): when it has a settlement on the field
+/// (`faction.<f>.militia`) and the look's grammar builds a village round a square, the stage builds it always, the
+/// countryside's in its «Campi e fiume» impianto, the desert's in its oasis; walled by its strength
+/// (`factions.fort_str_1`, `fort_str_2`). The mountain and the city have no such village yet: the people stand by the
+/// road there, as before.
+pub fn settle_stage(c: &mut crate::world::modular::ModCfg, cat: &Catalog, f: &str, strength: i32) -> bool {
+    if !cat.militia.contains_key(f) {
+        return false;
+    }
+    let grammar = c.force_look.as_ref().and_then(|id| c.looks.iter().find(|l| &l.id == id)).and_then(|l| l.grammar.clone());
+    match grammar.as_deref() {
+        Some("campagna") => {
+            if let Some(b) = c.campagna.as_mut() {
+                b.force_layout = Some(crate::world::bocage::FIELDS);
+            }
+        }
+        Some("deserto") => {
+            if let Some(d) = c.desert.as_mut() {
+                d.force_layout = Some(crate::world::desert::OASIS);
+            }
+        }
+        None => {}
+        Some(_) => return false,
+    }
+    c.settle = Some(f.to_owned());
+    c.settle_fort = settle_fort(cat, strength);
+    c.settle_col = u32::from_str_radix(territory::fac_col(cat, f).trim_start_matches('#'), 16).unwrap_or(0);
+    println!("rustline campagna: il borgo dei {f} sulla tappa (fortificazione {})", c.settle_fort);
+    true
 }
 
 /// Before the world is made: the sector's stage of modules, if it has one, is the map the world builds.
@@ -911,6 +968,87 @@ fn enter_sector(mut run: ResMut<CampaignRun>, mut exit: MessageWriter<AppExit>) 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Step F0 (design/fazioni.md 3.1): the Free Peoples' sector builds their village in the countryside's «Campi e
+    /// fiume» and the desert's oasis, walled by their strength; the mountain has no such village yet, and a faction with
+    /// no militia in the data (the others, till F1) none.
+    #[test]
+    fn the_free_peoples_sector_builds_their_village_walled_by_their_strength() {
+        // Arrange
+        let (content, _) = crate::content::data::load(Path::new("data")).unwrap();
+        let cat = Catalog::from_content(&content);
+        let base = crate::world::modular::load_cfg(Path::new("config/modules.toml")).unwrap();
+        let on = |look: &str| {
+            let mut c = base.clone();
+            c.force_look = Some(look.into());
+            c
+        };
+        // Act, assert
+        let mut c = on("verde");
+        assert!(settle_stage(&mut c, &cat, "coloni", 3));
+        assert_eq!(c.settle.as_deref(), Some("coloni"));
+        assert_eq!(c.campagna.as_ref().and_then(|b| b.force_layout), Some(crate::world::bocage::FIELDS));
+        assert_eq!(c.settle_col, 0x2e63b8, "the art bible's ultramarine, from the data");
+        let mut d = on("deserto");
+        assert!(settle_stage(&mut d, &cat, "coloni", 3));
+        assert_eq!(d.desert.as_ref().and_then(|b| b.force_layout), Some(crate::world::desert::OASIS));
+        assert!(!settle_stage(&mut on("montagna"), &cat, "coloni", 3), "no village in the mountain yet");
+        assert!(!settle_stage(&mut on("verde"), &cat, "mercanti", 3), "the merchants' market comes with F1");
+        assert_eq!([1, 2, 3, 4, 5].map(|k| settle_fort(&cat, k)), [0, 0, 1, 1, 2]);
+    }
+
+    /// Step F0's measure (design/fazioni.md 6): in 10 campaigns, every sector the Free Peoples hold on a stage of the
+    /// countryside or the desert has their village. Slow (every such stage is built): `cargo test -- --ignored
+    /// every_free_peoples_sector`.
+    #[test]
+    #[ignore]
+    fn every_free_peoples_sector_of_ten_campaigns_has_their_village() {
+        let (content, _) = crate::content::data::load(Path::new("data")).unwrap();
+        let cat = Catalog::from_content(&content);
+        let gc = GameConfig::load(Path::new("config/game.toml")).unwrap();
+        let (mut built, mut other) = (0, 0);
+        for seed in 1..=10u32 {
+            let camp = Camp::new(&cat, seed * 7919 | 1);
+            for n in (0..camp.nodes.len()).filter(|&n| camp.nodes[n].faction.as_deref() == Some("coloni") && !camp.nodes[n].fin) {
+                let Some(c) = sector_stage(Path::new("."), &cat, &camp, n).unwrap() else { continue };
+                if c.settle.is_none() {
+                    other += 1;
+                    continue;
+                }
+                let (_, land) = crate::world::modular::generate(&gc, &c, runsave::sector_seed(camp.seed, n) as u32, &mut |_| {}).unwrap();
+                assert!(land.made.settle.is_some(), "campagna {seed}, settore {n}: nessun borgo");
+                built += 1;
+            }
+        }
+        println!("borghi dei Popoli Liberi: {built} costruiti, {other} settori in montagna o in città (gente sulla strada)");
+        assert!(built >= 10, "solo {built} borghi in 10 campagne");
+    }
+
+    /// Step F0 (design/fazioni.md 4.4): a settlement's men stand by the standing: friends a ward firing at will,
+    /// neutral a ward firing only back, hostile a band of the raiders'; once hostile they stay so.
+    #[test]
+    fn a_settlements_men_stand_by_the_tanks_standing_and_stay_hostile() {
+        use crate::systems::{infantry::{Posture, Side, Soldier, Squad}, pathing::NavGrid};
+        use encounters::{Stance, take_stance};
+        // Arrange
+        let cfg = GameConfig::load(Path::new("config/game.toml")).unwrap();
+        let mut b = crate::systems::combat::Battle::new(&cfg.combat, 1);
+        let man = |x: f32| Soldier::new(0, Vec2::new(x, 2.5), 1.0, 0.0, 30.0);
+        let mut inf = crate::systems::infantry::Infantry { squads: vec![Squad::new(Side::Player, vec![man(1.5), man(2.5)])], nav: NavGrid::flat(12, 1.0), selected: None, links: Default::default() };
+        // Act, assert
+        assert_eq!(take_stance(&cfg.ai, &mut inf, &mut b, 0, Stance::Friend), None);
+        assert!(inf.squads[0].ward && inf.squads[0].posture == Posture::Free && inf.squads[0].side == Side::Player);
+        take_stance(&cfg.ai, &mut inf, &mut b, 0, Stance::Neutral);
+        assert_eq!(inf.squads[0].posture, Posture::Return, "neutral: only back at who fires");
+        assert!(inf.ours().is_empty(), "never one of ours to command");
+        let bands = b.bands.len();
+        let bi = take_stance(&cfg.ai, &mut inf, &mut b, 0, Stance::Hostile);
+        assert_eq!(bi, Some(bands));
+        assert!(inf.squads[0].side == Side::Raider && !inf.squads[0].ward);
+        assert_eq!(b.bands[bands].squad, 0);
+        assert_eq!(take_stance(&cfg.ai, &mut inf, &mut b, 0, Stance::Friend), None);
+        assert_eq!(inf.squads[0].side, Side::Raider, "once hostile, hostile for the sector");
+    }
 
     #[test]
     fn the_test_scene_is_no_campaign() {

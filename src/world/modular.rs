@@ -275,6 +275,17 @@ pub struct ModCfg {
     /// See `looks`.
     #[serde(default)]
     pub force_look: Option<String>,
+    /// The faction whose settlement stands on the stage (design/fazioni.md 3.1, step F0; set by the campaign, never by
+    /// the file): "coloni" builds the village round the well always, with the Free Peoples' blue water tower, their
+    /// sign and, by `settle_fort`, a palisade; its people stand in its square ([`Made::settle`]).
+    #[serde(default)]
+    pub settle: Option<String>,
+    /// See `settle`: the settlement's fortification, 0 open, 1 the palisade, 2 the palisade and the tower manned.
+    #[serde(default)]
+    pub settle_fort: u8,
+    /// See `settle`: the faction's colour, 0xRRGGBB (its water tower's tank, its sign's board).
+    #[serde(default)]
+    pub settle_col: u32,
     /// The mountain's grammar's values (design/montagna.md), for the looks whose `grammar` is "montagna".
     #[serde(default)]
     pub mountain: Option<super::mountain::MountCfg>,
@@ -1273,15 +1284,25 @@ pub fn plan(c: &ModCfg, seed: u64) -> Layout {
                 fuel = Some(i);
             }
         }
-        if r3() < c.borgo_p {
+        // a settlement of the faction holding the sector (design/fazioni.md 3.1): the village always (the roll still
+        // drawn, so the stages after it keep their draws)
+        if r3() < if c.settle.is_some() { 1.0 } else { c.borgo_p } {
             let block_tile = checkpoint.map(|(q, _, _)| (q.x as usize / t).min(g - 1) + g * (q.y as usize / t).min(g - 1));
             // a road may cross its quarters (a village stands on its road): its houses keep off the carriageway
             let ok = |i: usize| free(&lot, i) && off_bluff(i) && !askew[i] && !flat[i] && i / g >= 1 && i / g + 1 < g && pois.iter().chain(block_tile.iter()).all(|&j| apart(i, j)) && rises.iter().all(|rz: &Rise| Vec2::new(xc(i % g), zc(i / g)).distance(rz.at) > 1.5 * t as f32);
             // one road through the village at most (two crossing in it left it five houses, seed 3 flooded)
-            let cands: Vec<[usize; 4]> = (0..g - 1)
-                .flat_map(|z| (0..g - 1).map(move |x| [x + g * z, x + 1 + g * z, x + g * (z + 1), x + 1 + g * (z + 1)]))
-                .filter(|b| b.iter().all(|&i| ok(i) && level[i] == level[b[0]]) && b.iter().any(|&i| road_tile[i] || beside_road(i)) && b.iter().filter(|&&i| road_tile[i]).count() <= 2)
-                .collect();
+            let blocks = |ok: &dyn Fn(usize) -> bool| -> Vec<[usize; 4]> {
+                (0..g - 1)
+                    .flat_map(|z| (0..g - 1).map(move |x| [x + g * z, x + 1 + g * z, x + g * (z + 1), x + 1 + g * (z + 1)]))
+                    .filter(|b| b.iter().all(|&i| ok(i) && level[i] == level[b[0]]) && b.iter().any(|&i| road_tile[i] || beside_road(i)) && b.iter().filter(|&&i| road_tile[i]).count() <= 2)
+                    .collect()
+            };
+            let mut cands = blocks(&ok);
+            // a faction's settlement must stand (design/fazioni.md 3.1): with no such place, one nearer the other places
+            // of interest and on askew ground will do
+            if cands.is_empty() && c.settle.is_some() {
+                cands = blocks(&|i: usize| free(&lot, i) && off_bluff(i) && !flat[i] && i / g >= 1 && i / g + 1 < g);
+            }
             if let Some(b) = cands.get((r3() * cands.len() as f64) as usize) {
                 for &i in b {
                     lot[i] = Lot::Borgo;
@@ -2199,6 +2220,48 @@ fn borgo(p: &mut Plot, c: &ModCfg, at: Vec2, made: &mut Made, adobe: Option<[i32
     }
     p.cover.push([cx, cz]);
     made.places += u32::from(church_built);
+    if c.settle.is_some() {
+        well_village(p, c, (cx, cz), g, made);
+    }
+}
+
+/// F0 (design/fazioni.md 3.1): the village a faction holds, the Free Peoples' «borgo del pozzo»: its water tower,
+/// its tank in the faction's colour, in a corner of the square; its sign by the well; with `settle_fort` 1 or more a
+/// palisade round its quarters, a gate on each alley (roads and buildings left open); its people stand in the square
+/// ([`Made::settle`]).
+fn well_village(p: &mut Plot, c: &ModCfg, (cx, cz): (i32, i32), g: i32, made: &mut Made) {
+    let s = c.borgo_square_m;
+    // the tower in the first corner of the square with room, the wreck's corner last
+    for (dx, dz) in [(-1i32, 1i32), (1, 1), (-1, -1), (1, -1)] {
+        let (x0, z0) = (if dx < 0 { cx - s + 1 } else { cx + s - 5 }, if dz < 0 { cz - s + 1 } else { cz + s - 5 });
+        if free(p, x0 - 1, z0 - 1, 6, 6, 0) {
+            let k = p.structs.len();
+            kit::water_tower(p, x0, z0, g, false);
+            if c.settle_col != 0
+                && let Some(st) = p.structs.get_mut(k)
+            {
+                st.tint = Some((fm::METAL, c.settle_col));
+            }
+            made.places += 1;
+            break;
+        }
+    }
+    // the sign by the well, the faction's board (F0: the plain board in its colour, design/fazioni.md 5 row 5)
+    let mut sign = Prop::new(PropKind::Sign, f64::from(cx) + 2.5, f64::from(g) + 1.6, f64::from(cz) - 2.5);
+    sign.anchor[1] = g - 1;
+    sign.col = (c.settle_col != 0).then_some(c.settle_col);
+    sign.sign = Some(super::plot::Sign { tex: "borgo", w: 1.4, h: 0.9 });
+    p.props.push(sign);
+    // the palisade: a ring two metres past the houses, its gates on the alleys
+    if c.settle_fort >= 1 {
+        let r = s + 13;
+        let gate = (r - 3, r + 3);
+        kit::plot_fence(p, cx - r, cz - r, 2 * r + 1, true, false, gate);
+        kit::plot_fence(p, cx - r, cz + r, 2 * r + 1, true, false, gate);
+        kit::plot_fence(p, cx - r, cz - r + 1, 2 * r - 1, false, false, (gate.0 - 1, gate.1 - 1));
+        kit::plot_fence(p, cx + r, cz - r + 1, 2 * r - 1, false, false, (gate.0 - 1, gate.1 - 1));
+    }
+    made.settle = Some(super::settlements::SettlePlace { at: [cx * 10, (cz + 3) * 10], barrier: None });
 }
 
 /// M2 group 5: a ruined petrol station on tile (`col`, `row`) by the crossroads: its canopy, pumps and shop, two
@@ -2719,6 +2782,12 @@ pub fn gate_failures(cfg: &GameConfig, c: &ModCfg, seed: u32, map: &VoxelMap, la
     let c = &looked;
     let (cuts, goals) = gate_marks(c, seed, land);
     let mut out = super::quality::gates(map, land, &cfg.pathing, &cfg.quality, &gate_hull(cfg), &cuts, &goals).failures(c.open_max_m);
+    // F0 (design/fazioni.md 3.1): the faction holding the sector has its village on the stage
+    if let Some(f) = &c.settle
+        && land.made.settle.is_none()
+    {
+        out.push(format!("nessun borgo per l'insediamento dei {f}"));
+    }
     // M2 group 4: the hill's top, the ridge's crest and the quarry's floor reached on foot and by the hull
     let lay = plan(c, u64::from(seed));
     if !lay.rises.is_empty() {
@@ -4312,6 +4381,35 @@ mod tests {
             }
         }
         assert!(villages >= 3 && stations >= 3, "borghi {villages}, distributori {stations} nei semi 1-20");
+    }
+
+    /// Step F0 (design/fazioni.md 3.1): a stage the Free Peoples hold, under the green look's «Campi e fiume» and the
+    /// desert's oasis (the impianti the campaign gives their sectors), seeds 1-10, has their village: its people's place
+    /// in its square, by its well, their board by it and their water tower.
+    #[test]
+    fn a_stage_the_free_peoples_hold_has_their_well_village() {
+        for (look, force) in [("verde", Some(super::super::bocage::FIELDS)), ("deserto", None)] {
+            // Arrange
+            let (mut c, gc) = (cfg(), game());
+            c.force_look = Some(look.into());
+            if let Some(l) = force {
+                c.campagna.as_mut().expect("the countryside's values").force_layout = Some(l);
+            } else {
+                c.desert.as_mut().expect("the desert's values").force_layout = Some(super::super::desert::OASIS);
+            }
+            (c.settle, c.settle_fort, c.settle_col) = (Some("coloni".into()), 1, 0x2e63b8);
+            for seed in 1..=10u32 {
+                // Act
+                let (_map, land, s) = generate_tried(&gc, &c, seed, &mut |_| {}).expect("the stage builds");
+                // Assert
+                let at = land.made.settle.map(|p| Vec2::new(p.at[0] as f32, p.at[1] as f32) / 10.0);
+                let Some(at) = at else { panic!("{look}, seme {seed} ({s}): nessun borgo per i Popoli Liberi") };
+                let near = |k: PropKind, r: f32| land.props.iter().any(|q| q.kind == k && Vec2::new(q.at[0] as f32, q.at[2] as f32).distance(at) < r);
+                assert!(near(PropKind::Well, c.borgo_square_m as f32 * 1.5), "{look}, seme {seed}: la gente non sta nella piazza del pozzo");
+                assert!(land.props.iter().any(|q| q.sign.is_some_and(|g| g.tex == "borgo") && q.col == Some(0x2e63b8)), "{look}, seme {seed}: nessuna insegna blu");
+                assert!(gate_failures(&gc, &c, s, &_map, &land).is_empty(), "{look}, seme {seed}: le porte della tappa falliscono");
+            }
+        }
     }
 
     /// Step M2, group 1 (rules R7): every stage (seeds 1-12) holds a depot, a wreck and a checkpoint, each two tiles or

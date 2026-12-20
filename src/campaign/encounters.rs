@@ -38,7 +38,7 @@ use crate::{
     systems::{
         combat::Battle,
         gunnery::Gun,
-        infantry::{Infantry, Side},
+        infantry::{Infantry, Posture, Side},
         loadout::{Catalog as LCatalog, Loadout, STD_IDS},
         mission::{Mission, Outcome},
         tank::Tank,
@@ -83,6 +83,12 @@ pub struct Encounters {
     pub hits: Vec<(Rect, usize)>,
     /// The deserters' barrier pole is up: the toll is paid (js `sbarra`).
     pub barrier_up: bool,
+    /// A settlement's armed men and healer on the field (design/fazioni.md 4.4, step F0): their squad, their faction.
+    /// They turn on the tank when its standing with them falls to hostile ([`take_stance`]).
+    pub militia: Vec<(usize, String)>,
+    /// The automatic look at a settlement (`RUSTLINE_AUTO_FAC`): the Horde's band sent at it, if any, the militia's
+    /// shots counted, the next report's time.
+    pub probe: Option<(Option<usize>, u32, f32)>,
     dice: Option<Dice>,
 }
 
@@ -129,6 +135,90 @@ pub fn faction_attack(cfg: &GameConfig, run: &CampaignRun, inf: &mut Infantry, m
     Some((bi, q, fdoc))
 }
 
+/// How a local faction's men stand toward the tank (design/fazioni.md 4.4, the third side), by its standing.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Stance {
+    /// From `rep_friend` up: they fire at the Horde, never at us.
+    Friend,
+    /// Between: they fire only back at who fired at them.
+    Neutral,
+    /// From minus `rep_friend` down: they fire at us on sight.
+    Hostile,
+}
+
+/// Faction `f`'s stance by its standing in `c`.
+pub fn stance(cat: &super::catalog::Catalog, c: &super::region::Camp, f: &str) -> Stance {
+    match rep_label(cat, c, f) {
+        "amici" => Stance::Friend,
+        "ostili" => Stance::Hostile,
+        _ => Stance::Neutral,
+    }
+}
+
+/// Squad `s`, a local faction's men, takes stance `st`: friendly or neutral a ward of the player's side (not ours to
+/// command), firing at will or only back; hostile a band of the raiders' side holding where its men stand, its index
+/// in [`Battle::bands`] returned. A hostile squad stays hostile.
+pub fn take_stance(ai: &crate::systems::ai::AiCfg, inf: &mut Infantry, b: &mut Battle, s: usize, st: Stance) -> Option<usize> {
+    let q = inf.squads.get_mut(s)?;
+    if q.side == Side::Raider {
+        return None;
+    }
+    match st {
+        Stance::Friend | Stance::Neutral => {
+            q.ward = true;
+            q.num = 0;
+            q.posture = if st == Stance::Friend { Posture::Free } else { Posture::Return };
+            None
+        }
+        Stance::Hostile => {
+            let alive: Vec<Vec2> = q.soldiers.iter().filter(|m| m.alive()).map(|m| m.pos).collect();
+            let at = alive.iter().copied().sum::<Vec2>() / alive.len().max(1) as f32;
+            (q.side, q.ward, q.posture) = (Side::Raider, false, Posture::Free);
+            b.add_band(ai, s, alive.len(), 2, vec![at]);
+            Some(b.bands.len() - 1)
+        }
+    }
+}
+
+/// A settlement's armed men round `at` (design/fazioni.md 3.1, F0): `faction.<f>.militia` and one more for each step of
+/// its fortification `fort` (`militia_fort_k`), in squads of four at most, and its healer by itself; our models in the
+/// faction's colours, standing as `st` says. Returns their squads and, hostile, their bands.
+#[allow(clippy::too_many_arguments)]
+pub fn militia(cfg: &GameConfig, cat: &super::catalog::Catalog, inf: &mut Infantry, map: &VoxelMap, b: &mut Battle, f: &str, at: Vec2, fort: u8, st: Stance) -> (Vec<usize>, Vec<usize>) {
+    let Some((men, healer)) = cat.militia.get(f) else { return (Vec::new(), Vec::new()) };
+    let mut roles = men.clone();
+    if let Some(first) = men.first() {
+        for _ in 0..u32::from(fort) * cat.r("factions.militia_fort_k").max(0.0) as u32 {
+            roles.insert(0, first.clone());
+        }
+    }
+    let short = cat.t(&format!("faction.{f}.short"));
+    let mut groups: Vec<(Vec<String>, String, Vec2)> = roles.chunks(4).enumerate().map(|(k, c)| (c.to_vec(), format!("Milizia ({short})"), at + Vec2::new(-4.0 + 8.0 * k as f32, -3.0))).collect();
+    if let Some(h) = healer {
+        groups.push((vec![h.clone()], format!("Guaritrice ({short})"), at + Vec2::new(1.5, 1.5)));
+    }
+    let (mut squads, mut bands) = (Vec::new(), Vec::new());
+    for (roles, name, p) in groups {
+        let s = match inf.spawn_band(map, &cfg.infantry, &cfg.role, &cfg.pathing, p, &roles[0], roles.len(), cfg.infantry.hp, Side::Player) {
+            Ok(s) => s,
+            Err(e) => {
+                eprintln!("rustline campagna: la milizia dei {f} non scende, {e}");
+                continue;
+            }
+        };
+        for (x, role) in inf.squads[s].soldiers.iter_mut().zip(&roles) {
+            if let Some(r) = cfg.role.iter().position(|d| &d.id == role) {
+                x.role = r;
+            }
+        }
+        let q = &mut inf.squads[s];
+        (q.name, q.named, q.faction, q.ward, q.num) = (name, true, Some(f.to_owned()), true, 0);
+        bands.extend(take_stance(&cfg.ai, inf, b, s, st));
+        squads.push(s);
+    }
+    (squads, bands)
+}
+
 /// What the schede see of the sector, without the map: the campaign, the catalog, the dice. The caller fills in the
 /// tank, the racks, the loadout and the men.
 fn sector_view<'a>(run: &'a CampaignRun, camp: &'a mut super::region::Camp, dice: Dice) -> Sv<'a> {
@@ -166,14 +256,14 @@ pub fn setup(
     mut enc: ResMut<Encounters>,
     (map, mission, battle, inf): MapParts,
     mut link: ResMut<SquadLink>,
-    tanks: Query<&Tank>,
+    mut tanks: Query<&mut Tank>,
     land: Option<Res<crate::world::MapLand>>,
 ) {
     let (Some(map), Some(m), Some(mut b), Some(mut inf)) = (map, mission, battle, inf) else { return };
     if enc.ready || !play.ready {
         return;
     }
-    let Ok(t) = tanks.single() else { return };
+    let Ok(mut t) = tanks.single_mut() else { return };
     enc.ready = true;
     let mut dice = Dice::new(run.save.sector_seed() as u32 ^ 0x5c4e_da17);
     let node = run.save.camp.nodes[run.save.node].clone();
@@ -209,6 +299,39 @@ pub fn setup(
         // the deserters stop the tank at their checkpoint from 12 m
         let r = (f == "disertori" && settle.is_some()).then_some(12.0);
         enc.npcs.push(Npc { at: pos, fac: Some(f.clone()), settle: true, done: host, hostile: host, stato: node.st.clone(), kind: "rifle".into(), n: if f == "disertori" { 3 } else { 2 }, r, ..Npc::default() });
+        // F0 (design/fazioni.md 3.1, 4.4): the village's militia and healer in its square, by the tank's standing
+        if settle.is_some() && cat.militia.contains_key(&f) {
+            let fort = super::settle_fort(&cat, super::territory::fac_str(run.camp(), &f));
+            let st = stance(&cat, run.camp(), &f);
+            let (squads, bands) = militia(&cfg, &cat, &mut inf, &map, &mut b, &f, pos, fort, st);
+            println!("rustline campagna: milizia dei {f}, {} squadre, {:?} (fortificazione {fort})", squads.len(), st);
+            enc.militia.extend(squads.into_iter().map(|s| (s, f.clone())));
+            enc.groups.extend(bands.into_iter().map(|bi| (bi, f.clone(), false)));
+        }
+        // the automatic look at a settlement (`RUSTLINE_AUTO_FAC`, design/fazioni.md F0's photos): the tank on its alley
+        // toward the start, facing it, its window shut (the camera follows the tank)
+        if std::env::var_os("RUSTLINE_AUTO_FAC").is_some() && settle.is_some() {
+            // on an alley, 20 m from the square's middle (the alleys run out of its sides)
+            let mid = pos - Vec2::new(0.0, 3.0);
+            let d = start - mid;
+            // (away from the start: the game camera looks up the map, so the village stands ahead of the tank on screen)
+            let off = -if d.x.abs() > d.y.abs() { Vec2::new(d.x.signum(), 0.0) } else { Vec2::new(0.0, d.y.signum()) };
+            t.pos = mid + off * 20.0;
+            t.heading = (-off.x).atan2(-off.y);
+            (t.turret_yaw, t.speed) = (t.heading, 0.0);
+            if let Some(p) = enc.npcs.last_mut() {
+                (p.seen, p.done) = (true, true);
+            }
+            println!("rustline campagna: prova, il carro sul vicolo del borgo dei {f} ({:.0} {:.0})", pos.x, pos.y);
+            // friendly, a band of the Horde at the village from the far side: the militia fights it
+            let band = (stance(&cat, run.camp(), &f) == Stance::Friend)
+                .then(|| {
+                    let from = (mid - off * 38.0).clamp(Vec2::splat(8.0), Vec2::splat(side_m - 8.0));
+                    horde_band(&cfg, &cat, &map, &mut inf, &mut b, from, &["r_rifle", "r_rifle", "r_rifle", "r_mg"], 2, 1, vec![from, pos]).map(|x| x.0)
+                })
+                .flatten();
+            enc.probe = Some((band, 0, 10.0));
+        }
         if node.st.as_deref() == Some("fiorente") && !host && !node.volunteers {
             let ni = run.save.node;
             run.save.camp.nodes[ni].volunteers = true;
@@ -298,6 +421,31 @@ pub fn step(
     let Ok(mut tk) = tanks.single_mut() else { return };
     let cat = run.cat.clone();
     let r0 = cat.r("campaign.npc_radius") as f32;
+    // the automatic look at a settlement: the militia's shots and the fight's state every 10 s, on the console
+    if let Some((band, shots, next)) = enc.probe {
+        let ours: std::collections::BTreeSet<usize> = enc.militia.iter().map(|m| m.0).collect();
+        let shots = shots + b.tracers.iter().filter(|r| r.age < 0.017 && ours.contains(&r.by.0)).count() as u32;
+        let next = if b.t >= next {
+            let alive = |s: usize| inf.squads.get(s).map_or(0, |q| q.soldiers.iter().filter(|x| x.alive()).count());
+            let horde = band.and_then(|bi| b.bands.get(bi)).map(|bd| alive(bd.squad));
+            let sides: Vec<String> = enc.militia.iter().map(|m| format!("{:?}", inf.squads[m.0].side)).collect();
+            println!("rustline campagna: prova borgo, t {:.0} s: milizia {} vivi ({}), circa {shots} colpi; Orda {horde:?} vivi; carro {:.0}/{:.0}", b.t, enc.militia.iter().map(|m| alive(m.0)).sum::<usize>(), sides.join(","), b.tank_hp, b.tank_max);
+            next + 10.0
+        } else {
+            next
+        };
+        enc.probe = Some((band, shots, next));
+    }
+    // a settlement's men whose standing fell to hostile in the sector turn on the tank (design/fazioni.md 4.4)
+    for (s, f) in enc.militia.clone() {
+        if stance(&cat, run.camp(), &f) == Stance::Hostile
+            && inf.squads.get(s).is_some_and(|q| q.side == Side::Player)
+            && let Some(bi) = take_stance(&cfg.ai, &mut inf, &mut b, s, Stance::Hostile)
+        {
+            enc.groups.push((bi, f.clone(), false));
+            b.say(&cat.t(&format!("faction.{f}.short")), "Ci avete traditi! Fuori dal borgo!");
+        }
+    }
     // a settlement to talk to again, while something is left to do there (iteration 156)
     for i in 0..enc.npcs.len() {
         let p = &enc.npcs[i];
@@ -722,7 +870,7 @@ pub fn auto_scheda(mut commands: Commands, real: Res<Time<Real>>, mut enc: ResMu
     use bevy::render::view::screenshot::{Screenshot, save_to_disk};
     let Some(dir) = ctx.run.auto.clone() else { return };
     // the look at an ambush (sector.rs auto_ambush) wants the time running
-    if ctx.run.screen != super::ScreenMode::Shut || !enc.ready || std::env::var_os("RUSTLINE_AUTO_AMBUSH").is_some() || std::env::var_os("RUSTLINE_AUTO_GARRISON").is_some() || std::env::var_os("RUSTLINE_AUTO_SCENERY").is_some() || std::env::var_os("RUSTLINE_AUTO_TABLE").is_some() || std::env::var_os("RUSTLINE_AUTO_KEYS").is_some() || std::env::var_os("RUSTLINE_AUTO_MARKS").is_some() || std::env::var_os("RUSTLINE_AUTO_SECTOR").is_some() || std::env::var_os("RUSTLINE_AUTO_SPECIALS").is_some() || std::env::var_os("RUSTLINE_AUTO_VEHICLES").is_some() {
+    if ctx.run.screen != super::ScreenMode::Shut || !enc.ready || std::env::var_os("RUSTLINE_AUTO_AMBUSH").is_some() || std::env::var_os("RUSTLINE_AUTO_GARRISON").is_some() || std::env::var_os("RUSTLINE_AUTO_SCENERY").is_some() || std::env::var_os("RUSTLINE_AUTO_TABLE").is_some() || std::env::var_os("RUSTLINE_AUTO_KEYS").is_some() || std::env::var_os("RUSTLINE_AUTO_MARKS").is_some() || std::env::var_os("RUSTLINE_AUTO_SECTOR").is_some() || std::env::var_os("RUSTLINE_AUTO_SPECIALS").is_some() || std::env::var_os("RUSTLINE_AUTO_VEHICLES").is_some() || std::env::var_os("RUSTLINE_AUTO_FAC").is_some() {
         return;
     }
     let now = real.elapsed_secs();

@@ -71,6 +71,22 @@ desc = "colour on the map"
 type = "string"
 desc = "unit id that stands for it"
 
+["faction.ui_colour"]
+type = "string"
+desc = "its names and bars on the dark panels (the map's colour may be too dark to read there)"
+
+["faction.foes"]
+type = "list"
+desc = "design/fazioni.md 2.1: its enemies; a change of standing passes a third, reversed, to them"
+
+["faction.militia"]
+type = "list"
+desc = "design/fazioni.md 3.1: the roles of its settlement's armed men (F0 stand-ins: our models in its colours)"
+
+["faction.healer"]
+type = "string"
+desc = "design/fazioni.md 3.1: the role of the healer in its settlement's square"
+
 ["formation.colour"]
 type = "string"
 desc = "colour of its badge"
@@ -1748,6 +1764,27 @@ min = 20
 max = 160
 step = 5
 desc = "radius the rats' scouts reveal"
+
+["rules.factions.fort_str_1"]
+type = "int"
+min = 1
+max = 5
+step = 1
+desc = "design/fazioni.md 3.1: a faction this strong walls its settlement (fortification 1: the palisade)"
+
+["rules.factions.fort_str_2"]
+type = "int"
+min = 1
+max = 6
+step = 1
+desc = "design/fazioni.md 3.1: ... this strong, the palisade and an armed water tower (fortification 2)"
+
+["rules.factions.militia_fort_k"]
+type = "int"
+min = 0
+max = 3
+step = 1
+desc = "design/fazioni.md 3.1: one more militiaman for each step of the settlement's fortification"
 
 ["rules.factions.toll"]
 type = "int"

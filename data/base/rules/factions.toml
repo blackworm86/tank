@@ -11,3 +11,6 @@ job_scrap = 45  # pay for a faction job (delivery, defence)
 raid_delay = 30  # seconds before the raid on the settlers' hamlet
 toll = 40  # the deserters' toll at their checkpoint
 scout_reveal = 60  # radius the rats' scouts reveal
+fort_str_1 = 3  # design/fazioni.md 3.1 (8: settle_fort_by_str): a faction this strong walls its settlement with a palisade
+fort_str_2 = 5  # ... this strong, the palisade and a lookout on the water tower
+militia_fort_k = 1  # one more militiaman for each step of the fortification
