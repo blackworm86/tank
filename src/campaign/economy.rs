@@ -15,6 +15,13 @@ pub fn kill_scrap(cat: &Catalog, vehicle: bool) -> i32 {
     cat.r(if vehicle { "economy.scrap_vehicle" } else { "economy.scrap_infantry" }).round() as i32
 }
 
+/// Scrap for a band that surrendered and was taken (design/ia-generale.md §2.5): `scrap_surrender` a man,
+/// `scrap_surrender_spec` a specialist, `specialists` of its `men`.
+pub fn surrender_scrap(cat: &Catalog, men: u32, specialists: u32) -> i32 {
+    let plain = men.saturating_sub(specialists) as f64;
+    (plain * cat.r("economy.scrap_surrender") + specialists as f64 * cat.r("economy.scrap_surrender_spec")).round() as i32
+}
+
 /// The bonus for a camp of tier `tier` that falls (`campNeutralize`): captured pays `camp_cap_k`, destroyed
 /// `camp_destroy_k`, cleared plain.
 pub fn camp_bonus(cat: &Catalog, tier: u8, how: &str) -> i32 {

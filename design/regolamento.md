@@ -914,7 +914,7 @@ Le distanze: 1,8 m tra uomini; 5 m tra veicoli di una squadra; 9 m tra squadre c
 | Annegamento | acqua profonda oltre 1,3 m: si annega; guado 0,12–1,3 m: velocità ×0,55 |
 | Piena (diga) | acqua oltre 0,5 m sui piedi trascina; corrente oltre 0,5 m/s toglie 8 PV al secondo; annega oltre 1,3 m, −20 PV al secondo |
 | Schiacciamento | uno scafo schiaccia i cespugli e, nel JS, gli uomini; raggio scafo + 0,35 m [PARZIALE] |
-| Reclutare o sostituire | recluta 20 rottami; un prigioniero salvato entra in squadra [IN GIOCO]. La resa dei nemici non esiste [MANCA] |
+| Reclutare o sostituire | recluta 20 rottami; un prigioniero salvato entra in squadra [IN GIOCO]. Una banda arresa e presa paga rottami ed esperienza ma non dà reclute [IN GIOCO] (`design/ia-generale.md` §2.5) |
 
 > **NOTA DEL DESIGNER — la ferita che «guarisce in marcia».** Un soldato che esce con 20 PV dalla tappa rientra al cento per cento. Il medico non cura da solo. Questo rende il medico inutile tra le tappe [DA VERIFICARE].
 
@@ -1094,7 +1094,7 @@ Il morale parte da **65** per i nostri (reclute 55), più **8 per ogni grado**.
 | **Rotto** (sotto 25) | corre e non spara [MANCA per i nostri] |
 | Ripresa (sopra 45) | [MANCA] |
 | Aura del carro | ×1,5 di recupero entro 15 m dal carro; ×3 per i rotti dietro lo scafo; ×1,5 con un radiofonista [MANCA] |
-| Resa | un nemico rotto con uno dei nostri entro 7 m si arrende dopo 6 s [MANCA] |
+| Resa | una banda in rotta con uno dei nostri entro 7 m per 6 s si arrende; così anche una banda che deve ripiegare quando l'Orda non ha più strutture in piedi. Mai le ondate, la qualità 5, kamikaze e cani [IN GIOCO] (`design/ia-generale.md` §2.5) |
 | Veterano che cade indietro | 10 m dal nemico [MANCA] |
 
 > **NOTA DEL DESIGNER — morale a metà.** Ferita, morte, inchiodamento, calma e scosso funzionano. Rotto, ripresa, resa e aura del carro sono nei dati ma non nel gioco. Un soldato che sta per fuggire non fugge.
@@ -1443,7 +1443,7 @@ Il primo uomo è sempre un fuciliere (il capo). Dal secondo, si scorre una riga 
 - **Punto di raduno:** il waypoint più lontano dal contatto, o a 30 m; se non sa nulla, il bordo più vicino.
 - **Riorganizzazione:** dopo 15 s al raduno senza colpi, la banda difende lì (postura fortino). Una banda in rotta vista da bande entro 25 m: +10 morale, al massimo ogni 10 s.
 - **Capo caduto:** la banda tiene la posizione per 12 s (qualità 1) fino a 3 s (qualità 5); poi il primo vivo prende il comando. Il capo ha 1,3 volte i PV.
-- **Resa:** [MANCA]. Nessun prigioniero catturabile. Il progetto l'aveva approvata.
+- **Resa:** [IN GIOCO] dal passo G3c del generale (`design/ia-generale.md` §2.5). Gli arresi si prendono stando entro 6 m per 4 s: 2 rottami per uomo, 5 per lo specialista, l'esperienza di un'uccisione, un'informazione sulla mappa. Ignorati per 45 s, scappano. Chi spara sugli arresi non vede più rese nella tappa. Manca la posa a mani alzate [MANCA].
 
 > **NOTA DEL DESIGNER — rinforzi dal prototipo.** Le regole di rinforzo e di ritirata del JS (0,3 di perdita, 90 m, 8 s; 20 s) non sono lette dal gioco, che usa il comandante. Il rinforzo vive come compito «Rinforza» del comandante [PARZIALE].
 
@@ -1912,7 +1912,7 @@ Ogni caso [MANCA] e [SOLO DOC] del regolamento, raggruppato per sezione.
 - 5.4: il primo colpo senza penalità di movimento della lenta [MANCA].
 - 5.6: bonus numerici di colonna, riga, cuneo, scaglione [PARZIALE].
 - 5.7: squadra fuori radio: regola di autonomia [MANCA].
-- 5.8: barella, soccorso, posto di medicazione [SOLO DOC]; animazione del caduto [SOLO DOC]; resa dei nemici [MANCA].
+- 5.8: barella, soccorso, posto di medicazione [SOLO DOC]; animazione del caduto [SOLO DOC]; resa dei nemici [IN GIOCO], la posa a mani alzate [MANCA].
 - 5.8: ferita che guarisce in marcia: da verificare [DA VERIFICARE].
 
 **Sezione 6 (ordini)**

@@ -510,6 +510,10 @@ pub fn step(tr: &mut Trades, r: &Ctx, b: &mut Battle, inf: &mut Infantry, tank: 
                 continue;
             }
             let m = &inf.squads[s].soldiers[i];
+            // a man who has surrendered plies no trade (design/ia-generale.md §2.5)
+            if m.yielded {
+                continue;
+            }
             let (pos, y, moving, alive) = (m.pos, m.y, m.moving(), m.alive());
             // killed: a charge still goes off (js enemyOnKill), once
             if !alive {

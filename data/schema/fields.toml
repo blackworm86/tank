@@ -1681,6 +1681,20 @@ max = 100
 step = 1
 desc = "per raider killed"
 
+["rules.economy.scrap_surrender"]
+type = "int"
+min = 0
+max = 100
+step = 1
+desc = "per raider of a band that surrendered and was taken (design/ia-generale.md 2.5)"
+
+["rules.economy.scrap_surrender_spec"]
+type = "int"
+min = 0
+max = 100
+step = 1
+desc = "... per specialist of it"
+
 ["rules.economy.scrap_vehicle"]
 type = "int"
 min = 0
@@ -10218,6 +10232,48 @@ type = "float"
 min = 0
 max = 600
 desc = "a group that has fixed this long with nothing changed gets a new order: a flank, seconds"
+
+["rules.ai.gen_surrender_near_m"]
+type = "float"
+min = 0
+max = 100
+desc = "a routed band surrenders when one of ours stays within this of it, metres (2.5)"
+
+["rules.ai.gen_surrender_near_s"]
+type = "float"
+min = 0
+max = 120
+desc = "... for this long, seconds"
+
+["rules.ai.gen_surrender_take_m"]
+type = "float"
+min = 0
+max = 100
+desc = "a band that has surrendered is taken by one of our men or the tank within this of it, metres"
+
+["rules.ai.gen_surrender_take_s"]
+type = "float"
+min = 0
+max = 120
+desc = "... for this long, seconds"
+
+["rules.ai.gen_surrender_wait_s"]
+type = "float"
+min = 0
+max = 600
+desc = "ignored for this long, a band that has surrendered runs off the map, seconds"
+
+["rules.ai.gen_surrender_watch_m"]
+type = "float"
+min = 0
+max = 300
+desc = "... unless one of ours is within this of it, metres"
+
+["rules.ai.gen_surrender_q_max"]
+type = "int"
+min = 1
+max = 5
+desc = "bands of a quality above this never surrender"
 
 ["rules.ai.gen_support_s"]
 type = "float"

@@ -381,6 +381,9 @@ pub struct Soldier {
     pub dead_s: f32,
     /// How he fell: what his death looks like (the director, 2026-12-20).
     pub fell: Fell,
+    /// He has surrendered with his band (design/ia-generale.md §2.5): he stands with his hands up, fires on nobody,
+    /// and our men pick him as a target no more.
+    pub yielded: bool,
     /// His face's seed: his portrait on the cards (design/ritratti.md), fixed when he is made (his squad, place and
     /// role, or his name in the campaign) and moving with him from squad to squad.
     pub face: u64,
@@ -1169,6 +1172,7 @@ impl Soldier {
             aim_idle: f32::INFINITY,
             dead_s: 0.0,
             fell: Fell::Shot,
+            yielded: false,
         }
     }
 

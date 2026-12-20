@@ -745,6 +745,8 @@ pub fn step(
                 let Some((bi, _)) = horde_band(&cfg, &cat, &map, &mut inf, &mut b, from, &f.kinds, q, tier, lane) else { continue };
                 b.bands[bi].role = f.role;
                 b.bands[bi].steady = cat.r("horde.hunter_steady") as f32;
+                // a wave of the clock: it never surrenders (design/ia-generale.md §2.5)
+                b.bands[bi].wave = true;
                 play.hunters.push(bi);
                 band.get_or_insert(bi);
                 // the hunters' task from the commander (P10): the hunt, toward the report or up the road

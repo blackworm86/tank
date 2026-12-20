@@ -278,8 +278,8 @@ di raccolta; l'ultima diventa il ridotto dove si radunano i resti. Tolta anche q
 - **Una struttura vicina al nemico da cui si scappa non è un rifugio.** La banda scarta le strutture entro
   `gen_rally_clear_m` dal suo contatto, e attorno a quella scelta prende un posto di sosta dal lato lontano. Senza
   questa regola, sul banco le ondate battute «ripiegavano» sul campo che il carro stava attaccando e restavano nello
-  scontro (45 predoni entro 35 m dal carro, contro i 34 di prima). Se per lei non resta nessun rifugio, vale la regola
-  di prima fino a G3c.
+  scontro (45 predoni entro 35 m dal carro, contro i 34 di prima). Se per lei non resta nessun rifugio ma altrove
+  una struttura è in piedi, vale la regola di prima (il punto più lontano).
 - **La banda di un campo** ripiega dentro il suo campo finché è in piedi: è la sua difesa. Caduto il campo, va alla
   struttura successiva come le altre.
 - **Riordinata,** la banda ha per compito «tieni» quella struttura, e ci torna anche quando torna la calma. Per
@@ -288,8 +288,9 @@ di raccolta; l'ultima diventa il ridotto dove si radunano i resti. Tolta anche q
   cercare, a dare la caccia al carro o ad aggirare. Rinforzi a un luogo attaccato e sbarramenti sì.
 - **Caccia senza preda:** una banda mandata a un punto, arrivata entro `gen_arrive_m` e senza nessuno da combattere
   per `gen_search_s`, torna al compito dello schieramento. Le bande di ondata tengono la loro caccia fino a G4.
-- **Senza strutture in piedi** vale ancora la regola di prima (il punto più lontano): la resa arriva con G3c, l'uscita
-  dal bordo delle ondate con G4. La fusione delle bande sotto i 3 uomini è rimandata.
+- **Senza strutture in piedi** la banda della tappa si arrende (§2.5, passo G3c). Per le ondate vale ancora la regola
+  di prima (il punto più lontano): l'uscita dal bordo arriva con G4. La fusione delle bande sotto i 3 uomini è
+  rimandata.
 
 **Come è costruito (passo G3b: l'attacco in parti).**
 
@@ -319,7 +320,7 @@ di raccolta; l'ultima diventa il ridotto dove si radunano i resti. Tolta anche q
 
 ### 2.5 La resa
 
-Oggi non esiste (`design/regolamento.md` §7.4 e §9.7: [MANCA]).
+Costruita al passo G3c (prima non esisteva: `design/regolamento.md` §7.4 e §9.7 la segnavano come mancante).
 
 **Quando una banda si arrende:**
 
@@ -363,6 +364,37 @@ succedere (come in FTL, quando si viene raggiunti dai Ribelli le battaglie non d
   dei nostri entro 40 m, va al bordo più vicino che ne è libero.
 - **In rotta e raggiunta dai nostri:** non vale la regola dei 7 m. Continua a scappare verso il bordo.
 - Chi è uscito non torna. L'ondata successiva entra al suo tempo, come se niente fosse.
+
+**Come è costruito (passo G3c: la resa).**
+
+- **Quando:** la banda è in ritirata e nessuna struttura dell'Orda è in piedi (campi, depositi, posto radio), oppure è
+  in rotta e uno dei nostri uomini, o il carro, resta entro `gen_surrender_near_m` da uno dei suoi per
+  `gen_surrender_near_s` di fila.
+- **Chi mai:** le bande di ondata, le bande sopra la qualità `gen_surrender_q_max` (4: la 5 non si arrende), le bande
+  con un kamikaze o un cane vivo. Senza un generale sulla tappa nessuno si arrende. I capi con un nome non esistono
+  ancora nel gioco: la loro eccezione entra quando arrivano.
+- **Che cosa succede:** gli uomini si fermano dove sono, non sparano e non sono più bersagli, né dei nostri né del
+  carro in automatico. Il generale non li comanda più. Alla radio «Si arrendono!»; sopra la banda una bandiera bianca;
+  nella scheda della banda «compito: si arrende».
+- **La presa:** uno dei nostri o il carro entro `gen_surrender_take_m` per `gen_surrender_take_s` di fila; sotto la
+  bandiera una barretta mostra il tempo che passa. Presi, camminano al bordo più vicino e spariscono dalla mappa: non
+  sono uccisioni e non lasciano corpi. Alla squadra che li prende va l'esperienza di un'uccisione per uomo. In
+  campagna la paga arriva subito: «Prigionieri: +N rottami» (`scrap_surrender` per uomo, `scrap_surrender_spec` per
+  lo specialista, in `economy.toml`).
+- **L'informazione:** oggi il prigioniero segna sulla mappa il posto radio, se è in piedi e non l'ha già detto un
+  altro; poi una struttura in piedi alla volta. Le operazioni dell'Orda e la prossima ondata entrano con G4 e G6,
+  quando esistono.
+- **Ignorati:** dopo `gen_surrender_wait_s` senza nessuno dei nostri entro `gen_surrender_watch_m` corrono al bordo
+  più vicino e spariscono. Nessun premio.
+- **Sparare sugli arresi:** se un arreso perde vita, per il resto della tappa nessuna banda si arrende più e chi si
+  era arreso torna in rotta. Alla radio: «Hanno sparato su chi si arrendeva: nessun predone si arrenderà più.» Un
+  colpo che arriva entro 1,5 s dalla resa era già in volo e non conta.
+- **Che cosa manca:** la posa a mani alzate. I modelli dei soldati non hanno quel movimento: finché la sessione dei
+  modelli non lo aggiunge, gli arresi restano in piedi fermi con l'arma. Il codice ha già il segnale
+  (`Soldier.yielded`) a cui agganciarlo.
+- **Sul banco:** nelle 36 tappe nessuna banda si arrende, perché il giocatore del banco non abbatte le strutture e
+  non insegue chi fugge. La regola è provata dai test (`tests/general_surrender.rs`) e dalla prova in gioco
+  (`RUSTLINE_P10`, foto `-resa.png`). Il banco controlla solo che le ondate non si arrendano mai (T15).
 
 ### 2.6 Riserva, rinforzi, seconda linea
 
@@ -737,11 +769,11 @@ Tutti in `data/base/rules/ai.toml`, collegati in `src/content/rules_map.rs`. Son
 | `gen_rally_clear_m` | 40 | chi ripiega sceglie prima una struttura senza un nostro noto entro questa distanza |
 | `gen_search_s`, `gen_arrive_m` | 20, 25 | caccia senza preda: quanto cerca la banda arrivata sul punto, e quanto vicino è «arrivata» |
 | `gen_merge_under` | 3 | sotto questi uomini una banda si fonde con un'altra |
-| `surrender_near_m`, `surrender_near_s` | 7 e 6 | resa di una banda in rotta raggiunta dai nostri |
-| `surrender_take_m`, `surrender_take_s` | 6 e 4 | per prendere in consegna gli arresi |
-| `surrender_wait_s`, `surrender_watch_m` | 45 e 30 | quanto aspettano, e fin dove li teniamo d'occhio |
-| `surrender_scrap`, `surrender_scrap_spec` | 2 e 5 | rottami per uomo e per specialista |
-| `surrender_never_quality` | 5 | da questa qualità non ci si arrende |
+| `gen_surrender_near_m`, `gen_surrender_near_s` | 7 e 6 | resa di una banda in rotta raggiunta dai nostri |
+| `gen_surrender_take_m`, `gen_surrender_take_s` | 6 e 4 | per prendere in consegna gli arresi |
+| `gen_surrender_wait_s`, `gen_surrender_watch_m` | 45 e 30 | quanto aspettano, e fin dove li teniamo d'occhio |
+| `scrap_surrender`, `scrap_surrender_spec` | 2 e 5 | rottami per uomo e per specialista (in `economy.toml`) |
+| `gen_surrender_q_max` | 4 | fino a questa qualità ci si arrende: la 5 mai |
 | `wave_pays` | no | se uomini e mezzi di ondata danno rottami, esperienza e relitti (in `economy.toml`) |
 | `wave_exit_clear_m` | 40 | un'ondata che esce evita il bordo con uno dei nostri entro questa distanza |
 | `eng_bands`, `eng_men` | 0,5 / 1 / 1-2 / 1-2 / 2, e 4 | bande di genieri per tappa, per livello; uomini per banda (uno è il geniere) |
@@ -777,7 +809,9 @@ leggono il tetto a riposo: dopo ogni attacco respinto il tetto sale di 0,5 per d
 tappe con più attacchi respinti i predoni vicini al carro possono superare quei due valori restando nel tetto del
 momento. Dal passo G3b T13 legge i predoni che il generale ha mandato allo scontro del carro oltre il tetto del
 momento (il più alto dell'ultimo minuto) e una banda di tolleranza, e T14 gli uomini delle bande della tappa in carica
-nello stesso istante; T2 conta anche le ondate dell'orologio, che fino a G4 caricano per conto loro.
+nello stesso istante; T2 conta anche le ondate dell'orologio, che fino a G4 caricano per conto loro. Dal passo G3c
+la tabella ha la colonna «Rese: tappa, ondata» e T15 legge le bande di ondata che si arrendono (mai); la resa delle
+bande della tappa senza strutture la provano i test, perché il banco non abbatte le strutture.
 
 | Obiettivo | Oggi | Dopo |
 |---|---|---|

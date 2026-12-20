@@ -352,6 +352,20 @@ pub struct CommandCfg {
     pub fix_range_k: f32,
     /// A group that has fixed this long with nothing changed gets a new order, seconds.
     pub stall_s: f32,
+    /// A routed band surrenders when one of ours stays within this of it, metres (2.5).
+    pub surrender_near_m: f32,
+    /// ... for this long, seconds.
+    pub surrender_near_s: f32,
+    /// A band that has surrendered is taken by one of our men or the tank within this of it, metres.
+    pub surrender_take_m: f32,
+    /// ... for this long, seconds.
+    pub surrender_take_s: f32,
+    /// Ignored for this long, a band that has surrendered runs off the map, seconds.
+    pub surrender_wait_s: f32,
+    /// ... unless one of ours is within this of it, metres.
+    pub surrender_watch_m: f32,
+    /// Bands of a quality above this never surrender.
+    pub surrender_q_max: u8,
 }
 
 /// The doctrine, `[ai.doctrine]` (design/enemy-ai.md §6 and §7.2, A4; js/systems/bandai.js and js/tactics.js @d96207a).

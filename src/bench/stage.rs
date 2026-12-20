@@ -91,6 +91,8 @@ pub enum StageMeasure {
     PausaMinS,
     /// The most raiders the general had sent to the fight at the tank over the cap of the moment and a band more.
     OltreTetto,
+    /// The bands of the clock's waves that surrendered: they never do (design/ia-generale.md §2.5).
+    ReseOndata,
 }
 
 impl StageMeasure {
@@ -110,6 +112,7 @@ impl StageMeasure {
             Self::RitirateAStruttura => "ritirate finite a una struttura in piedi, la parte",
             Self::PausaMinS => "secondi senza attacchi dopo un attacco respinto, la pausa più corta",
             Self::OltreTetto => "predoni mandati allo scontro oltre il tetto del momento e una banda",
+            Self::ReseOndata => "bande di ondata che si arrendono",
         }
     }
 }
@@ -291,6 +294,8 @@ pub struct StagePlay {
     /// The most raiders the general had sent to the fight at the tank (hunt, flank, reinforce; never the waves) over
     /// the cap of the moment and a band's men more.
     pub over_cap: usize,
+    /// The bands that surrendered (design/ia-generale.md §2.5): of the stage, and of the clock's waves (never).
+    pub gave_up: (usize, usize),
     /// The bands deployed that never moved nor fought.
     pub never: usize,
     /// The waves that came in.
@@ -460,6 +465,7 @@ pub fn play_stage(cfg: &GameConfig, mc: &ModCfg, sc: &StageCfg, look: &str, seed
         retreats: (0, 0),
         lull_min_s: None,
         over_cap: 0,
+        gave_up: (0, 0),
         never: 0,
         waves: 0,
         alive: 0,
@@ -468,6 +474,7 @@ pub fn play_stage(cfg: &GameConfig, mc: &ModCfg, sc: &StageCfg, look: &str, seed
     let mut seen_orders: Vec<(usize, &'static str, i64)> = Vec::new();
     let (mut spect_bs, mut alive_bs, mut sent_bs, mut sent_idle_bs) = (0.0f32, 0.0f32, 0.0f32, 0.0f32);
     let (mut engaged_ever, mut moved_ever, mut idle_run): (Vec<bool>, Vec<bool>, Vec<f32>) = (Vec::new(), Vec::new(), Vec::new());
+    let mut gave_up: Vec<bool> = Vec::new();
     // each patrol's anchor: where its middle was when it last moved, since when, and whether it has been counted stuck
     let mut anchors: Vec<(Vec2, f32, bool)> = Vec::new();
     // who was falling back at the last sample; the fights an attack was repulsed at, and when
@@ -526,6 +533,7 @@ pub fn play_stage(cfg: &GameConfig, mc: &ModCfg, sc: &StageCfg, look: &str, seed
                 b.add_band(&cfg.ai, sq, f.kinds.len(), 1, lane);
                 let bi = b.bands.len() - 1;
                 b.bands[bi].role = f.role;
+                b.bands[bi].wave = true;
                 if let Some(c) = b.command.as_mut() {
                     if c.tasks.len() <= bi {
                         c.tasks.resize(bi + 1, None);
@@ -575,6 +583,7 @@ pub fn play_stage(cfg: &GameConfig, mc: &ModCfg, sc: &StageCfg, look: &str, seed
         next_sample = t + 1.0;
         let n = b.bands.len();
         engaged_ever.resize(n, false);
+        gave_up.resize(n, false);
         moved_ever.resize(n, false);
         idle_run.resize(n, 0.0);
         anchors.resize(n, (Vec2::ZERO, t, false));
@@ -619,6 +628,7 @@ pub fn play_stage(cfg: &GameConfig, mc: &ModCfg, sc: &StageCfg, look: &str, seed
         for k in 0..n {
             let Some((at, _, moving)) = views[k] else { continue };
             engaged_ever[k] |= b.bands[k].state == BandState::Engaged;
+            gave_up[k] |= b.bands[k].yielded.is_some();
             // a retreat that ends: by a structure of the Horde, when one stands?
             let falls = b.bands[k].state == BandState::Retreating;
             if falling[k] && !falls
@@ -679,6 +689,8 @@ pub fn play_stage(cfg: &GameConfig, mc: &ModCfg, sc: &StageCfg, look: &str, seed
         }
     }
     out.alive = (0..b.bands.len()).filter_map(|k| band_at(&inf, &b, k)).map(|x| x.1).sum();
+    let surrendered = |wave: bool| (0..gave_up.len()).filter(|&k| gave_up[k] && b.bands.get(k).is_some_and(|x| x.wave == wave)).count();
+    out.gave_up = (surrendered(false), surrendered(true));
     out.never = (0..base.len()).filter(|&k| base[k].is_some() && !engaged_ever.get(k).copied().unwrap_or(false) && !moved_ever.get(k).copied().unwrap_or(false)).count();
     out.spectators = spect_bs / alive_bs.max(1.0);
     out.idle = sent_idle_bs / sent_bs.max(1.0);
@@ -722,7 +734,7 @@ pub fn play_stages(cfg: &GameConfig, mc: &ModCfg, sc: &StageCfg) -> StageReport 
 /// let play = |level: u8, near: usize| StagePlay { look: "verde".into(), seed: 3, level, side_m: 200.0, places: 9, bands: 5, men: 60, band_max: 20,
 ///     orders: [("caccia", 2)].into(), first_fight: Some(40.0), fight_s: 90.0, engaged_max: 3, near_max: near, charge_max: 12, charge_stage_max: 6, stack: (3, 40),
 ///     stacked_s: 100.0, spectators: 0.2, idle: 0.3, idle_max_s: 50.0, flank_small: 0, plain_born: 0, stuck: 0, repulsed: 1, retreats: (4, 4),
-///     lull_min_s: Some(45.0), over_cap: 0, never: 1, waves: 4, alive: 30 };
+///     lull_min_s: Some(45.0), over_cap: 0, gave_up: (1, 0), never: 1, waves: 4, alive: 30 };
 /// let rep = StageReport { plays: vec![play(1, 39), play(3, 70)], failed: Vec::new() };
 /// let t = StageTarget { id: "G3".into(), what: "w".into(), measure: StageMeasure::ViciniMax, level: Some(1), min: None, max: Some(24.0) };
 /// let c = check(&t, &rep, 3);
@@ -750,6 +762,7 @@ pub fn check(t: &StageTarget, rep: &StageReport, stack_bands: usize) -> StageChe
             (ended > 0).then(|| (home as f32 / ended as f32, format!("{home} su {ended} ritirate")))
         }
         StageMeasure::OltreTetto => top(&|p| p.over_cap as f32),
+        StageMeasure::ReseOndata => top(&|p| p.gave_up.1 as f32),
         StageMeasure::PausaMinS => plays.iter().filter_map(|p| p.lull_min_s.map(|s| (s, p.label()))).min_by(|a, b| a.0.total_cmp(&b.0)),
         StageMeasure::OrdiniMin => {
             let met: Vec<&&StagePlay> = plays.iter().filter(|p| p.first_fight.is_some()).collect();
@@ -803,15 +816,15 @@ pub fn stage_md(sc: &StageCfg, rep: &StageReport) -> String {
     let _ = writeln!(s, "\n## Le tappe\n");
     let _ = writeln!(
         s,
-        "| Aspetto | Seme | Liv. | Bande | Predoni | Banda più grande | Ordini | Primo scontro s | Bande in scontro | Entro {} m | In carica | In carica, bande della tappa | Ammasso: bande, uomini | Ammasso s | Spettatrici | Mandate e ferme | Ferme al più s | Aggira a pochi | Senza specialista | Pattuglie bloccate | Attacchi respinti | Ritirate: finite, a una struttura | Pausa più corta s | Oltre il tetto | Mai mosse | Vivi alla fine |",
+        "| Aspetto | Seme | Liv. | Bande | Predoni | Banda più grande | Ordini | Primo scontro s | Bande in scontro | Entro {} m | In carica | In carica, bande della tappa | Ammasso: bande, uomini | Ammasso s | Spettatrici | Mandate e ferme | Ferme al più s | Aggira a pochi | Senza specialista | Pattuglie bloccate | Attacchi respinti | Ritirate: finite, a una struttura | Pausa più corta s | Oltre il tetto | Rese: tappa, ondata | Mai mosse | Vivi alla fine |",
         num(sc.near_m)
     );
-    let _ = writeln!(s, "|---|---:|---:|---:|---:|---:|---|---:|---:|---:|---:|---:|---|---:|---:|---:|---:|---:|---:|---:|---:|---|---:|---:|---:|---:|");
+    let _ = writeln!(s, "|---|---:|---:|---:|---:|---:|---|---:|---:|---:|---:|---:|---|---:|---:|---:|---:|---:|---:|---:|---:|---|---:|---:|---|---:|---:|");
     for p in &rep.plays {
         let orders = if p.orders.is_empty() { "0".to_owned() } else { format!("{} ({})", p.orders_n(), p.orders.iter().map(|(k, n)| format!("{k} {n}")).collect::<Vec<_>>().join(", ")) };
         let _ = writeln!(
             s,
-            "| {} | {} | {} | {} | {} | {} | {orders} | {} | {} | {} | {} | {} | {}, {} | {} | {:.0}% | {:.0}% | {} | {} | {} | {} | {} | {}, {} | {} | {} | {} | {} |",
+            "| {} | {} | {} | {} | {} | {} | {orders} | {} | {} | {} | {} | {} | {}, {} | {} | {:.0}% | {:.0}% | {} | {} | {} | {} | {} | {}, {} | {} | {} | {}, {} | {} | {} |",
             p.look,
             p.seed,
             p.level,
@@ -837,6 +850,8 @@ pub fn stage_md(sc: &StageCfg, rep: &StageReport) -> String {
             p.retreats.1,
             p.lull_min_s.map_or_else(|| "—".to_owned(), |s| format!("{s:.0}")),
             p.over_cap,
+            p.gave_up.0,
+            p.gave_up.1,
             p.never,
             p.alive
         );

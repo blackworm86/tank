@@ -530,6 +530,7 @@ impl Plugin for CampaignPlugin {
         app.add_systems(Update, title::camp_shot.run_if(resource_exists::<CampaignRun>));
         app.add_systems(Update, title::cover_shot.run_if(resource_exists::<CampaignRun>));
         // a Horde vehicle destroyed leaves its wreck and is not paid as a man
+        app.add_systems(Update, pay_prisoners.after(pay_kills).run_if(resource_exists::<CampaignRun>));
         app.add_systems(Update, intel::vehicle_wrecks.after(crate::systems::hittable::HitSet::Take).before(pay_kills).run_if(resource_exists::<CampaignRun>));
         app.add_systems(PreUpdate, title::leave_shot.after(bevy::input::InputSystems).run_if(resource_exists::<CampaignRun>));
         app.init_resource::<screen::Hover>().init_resource::<economy::Scrap>().init_resource::<squads::SquadLink>().init_resource::<field::Hits>().init_resource::<Welcome>().init_resource::<sector::SectorPlay>().init_resource::<encounters::Encounters>().init_resource::<trails::SideTrail>().init_resource::<intel::Intel>().init_resource::<recon::Recon>().init_resource::<CampaignSfx>().add_systems(
@@ -734,6 +735,18 @@ fn pay_kills(mut run: ResMut<CampaignRun>, battle: Option<Res<Battle>>, mut scra
         scrap.0 += economy::kill_scrap(&run.cat, false) * (b.kills - run.kills_paid) as i32;
         run.kills_paid = b.kills;
     }
+}
+
+/// Each band taken after it surrendered pays `scrap_surrender` a man and `scrap_surrender_spec` a specialist
+/// (design/ia-generale.md §2.5); its men walk off the map and are no kills.
+fn pay_prisoners(run: Res<CampaignRun>, battle: Option<ResMut<Battle>>, mut scrap: ResMut<economy::Scrap>) {
+    let Some(mut b) = battle else { return };
+    if !run.hp_set || b.taken.is_empty() {
+        return;
+    }
+    let paid: i32 = std::mem::take(&mut b.taken).iter().map(|t| economy::surrender_scrap(&run.cat, t.men, t.specialists)).sum();
+    scrap.0 += paid;
+    b.say("Radio", &format!("Prigionieri: +{paid} rottami."));
 }
 
 /// The Horde's clock runs while the sector is played.

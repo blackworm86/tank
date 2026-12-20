@@ -576,6 +576,12 @@ pub struct Band {
     pub fix: bool,
     /// When the general's last task reached it (fight seconds).
     task_t: f32,
+    /// It came in with the Horde's clock (a wave of hunters): it never surrenders (§2.5).
+    pub wave: bool,
+    /// It has surrendered (§2.5).
+    pub yielded: Option<Yielded>,
+    /// How long one of ours has been upon it while it runs routed, seconds: at `surrender_near_s` it gives up.
+    reached_s: f32,
     /// *Appoggia* (§2.1): the point its mortar fires on from where it stands, and until when (fight seconds).
     pub support: Option<(Vec2, f32)>,
     /// It sent a runner since it was last at ease: one an alarm.
@@ -634,6 +640,39 @@ pub struct Intercept {
     /// The fight's seconds.
     pub t: f32,
 }
+
+/// A band that has surrendered (design/ia-generale.md §2.5): hands up where it stands until one of ours takes it, or
+/// until it is left alone long enough to run.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Yielded {
+    /// Since when (fight seconds); once it leaves, since it left.
+    pub since: f32,
+    /// How long one of ours has stood by it without a break, seconds: at `surrender_take_s` it is taken.
+    pub held_s: f32,
+    /// It walks off the map: taken (`true`), or run off after being ignored (`false`).
+    pub leaving: Option<bool>,
+    /// The health of its men at the last step: less of it, and somebody shot at men with their hands up.
+    hp: f32,
+}
+
+/// A band of ours' taking (§2.5): how many men gave themselves up, and how many of them were specialists. The
+/// campaign pays for them.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Taken {
+    /// Its men alive when it was taken.
+    pub men: u32,
+    /// Those of them who were the band's specialists.
+    pub specialists: u32,
+}
+
+/// A man who leaves the map stops this far inside its edge, metres; he is gone within `LEAVE_REACH_M` of that point,
+/// or `LEAVE_MAX_S` after he set off if he cannot get there.
+const LEAVE_IN_M: f32 = 1.5;
+const LEAVE_REACH_M: f32 = 3.0;
+const LEAVE_MAX_S: f32 = 120.0;
+/// A round that lands on a man this soon after he raised his hands was in the air already, seconds: it does not count
+/// as shooting at men who had surrendered.
+const YIELD_GRACE_S: f32 = 1.5;
 
 /// A line on the radio (§9): who speaks, what, when.
 #[derive(Clone, Debug, PartialEq)]
@@ -711,6 +750,12 @@ pub struct Battle {
     /// Our men's hits on raiders since [`crate::systems::jobs`] last took them: who fired, the raider's health at the
     /// full, whether he fell (js combat.js:53 and :77, `giveXp` for a hit and a kill).
     pub xp: Vec<XpHit>,
+    /// The bands taken since the campaign last looked (§2.5): it pays for them and empties the list.
+    pub taken: Vec<Taken>,
+    /// Somebody shot at men who had surrendered: for the rest of the stage no band surrenders.
+    pub no_quarter: bool,
+    /// The commander's places a prisoner has told us of.
+    told: Vec<usize>,
     /// The medics' save from death ([`crate::systems::jobs`] sets it each step; js loadout.js `medicSave`).
     pub medic: Option<crate::systems::jobs::MedicRule>,
     /// Our men a medic saved since the trades last looked: the medic, the man.
@@ -1022,6 +1067,9 @@ impl Battle {
             crushed: 0,
             losses: 0,
             xp: Vec::new(),
+            taken: Vec::new(),
+            no_quarter: false,
+            told: Vec::new(),
             medic: None,
             saves: Vec::new(),
             shots: 0,
@@ -1104,6 +1152,9 @@ impl Battle {
             ordered: false,
             fix: false,
             task_t: f32::NEG_INFINITY,
+            wave: false,
+            yielded: None,
+            reached_s: 0.0,
             support: None,
             sent: false,
             steady: 1.0,
@@ -1588,6 +1639,155 @@ impl Battle {
             .unwrap_or(at)
     }
 
+    /// Whether band `b` may surrender at all (design/ia-generale.md §2.5): on a stage with a general, while nobody has
+    /// shot at men with their hands up; never a wave of the clock, a band of a quality past `surrender_q_max`, nor
+    /// one with a bomber or a dog.
+    fn may_yield(&self, r: &Rules, inf: &Infantry, b: usize) -> bool {
+        let band = &self.bands[b];
+        let never = BandRole::Pack.specialists();
+        self.command.is_some()
+            && !self.no_quarter
+            && !band.wave
+            && band.quality <= r.ai.command.surrender_q_max
+            && inf.squads.get(band.squad).is_some_and(|q| !q.soldiers.iter().any(|m| m.alive() && r.roles.get(m.role).is_some_and(|d| never.contains(&d.id.as_str()))))
+    }
+
+    /// The surrender of band `b`, a step on (design/ia-generale.md §2.5); `true` while it has surrendered, and then
+    /// it does nothing else.
+    ///
+    /// It gives up when it must fall back and no structure of the Horde stands, or when it runs routed and one of
+    /// ours stays within `surrender_near_m` of it for `surrender_near_s`. Its men stop, hands up; ours fire on them
+    /// no more. One of our men or the tank within `surrender_take_m` for `surrender_take_s` takes it: the campaign
+    /// pays ([`Battle::taken`]), the man who took it has the experience of as many kills, a prisoner tells of a
+    /// place, and the men walk off the map. Left alone for `surrender_wait_s` with none of ours within
+    /// `surrender_watch_m`, they run off it with nothing given. Shot at, no band surrenders again on this stage
+    /// ([`Battle::no_quarter`]).
+    fn yield_step(&mut self, r: &Rules, inf: &mut Infantry, tank: &Tank, tank_alive: bool, b: usize, dt: f32) -> bool {
+        let k = &r.ai.command;
+        let s = self.bands[b].squad;
+        let Some(q) = inf.squads.get(s) else { return false };
+        let men: Vec<usize> = (0..q.soldiers.len()).filter(|&i| q.soldiers[i].alive()).collect();
+        if men.is_empty() {
+            self.bands[b].yielded = None;
+            return false;
+        }
+        let at: Vec<Vec2> = men.iter().map(|&i| q.soldiers[i].pos).collect();
+        let middle = at.iter().sum::<Vec2>() / at.len() as f32;
+        // our men on the field, each with his squad and place, and the tank
+        let ours: Vec<(Vec2, Option<(usize, usize)>)> = inf
+            .squads
+            .iter()
+            .enumerate()
+            .filter(|(_, o)| o.side == Side::Player)
+            .flat_map(|(os, o)| o.soldiers.iter().enumerate().filter(|(_, m)| m.on_field()).map(move |(oi, m)| (m.pos, Some((os, oi)))))
+            .chain(tank_alive.then_some((tank.pos, None)))
+            .collect();
+        let by = |d: f32| ours.iter().filter(|o| at.iter().any(|p| p.distance(o.0) <= d)).min_by(|x, y| x.0.distance(middle).total_cmp(&y.0.distance(middle))).copied();
+        let t = self.t;
+        let Some(mut y) = self.bands[b].yielded else {
+            let band = &self.bands[b];
+            let reached = band.state == BandState::Retreating && band.routed && by(k.surrender_near_m).is_some();
+            let reached_s = if reached { band.reached_s + dt } else { 0.0 };
+            let no_structure = self.command.as_ref().is_some_and(|c| (0..c.places.len()).all(|p| !c.standing(p)));
+            let gives_up = band.state == BandState::Retreating && (no_structure || reached_s >= k.surrender_near_s) && self.may_yield(r, inf, b);
+            let band = &mut self.bands[b];
+            band.reached_s = reached_s;
+            if !gives_up {
+                return false;
+            }
+            let hp = men.iter().map(|&i| inf.squads[s].soldiers[i].hp).sum();
+            band.yielded = Some(Yielded { since: t, held_s: 0.0, leaving: None, hp });
+            (band.routed, band.target, band.plan, band.task) = (false, None, None, "si arrende");
+            band.parts.iter_mut().for_each(|p| *p = Part::Pin);
+            for &i in &men {
+                let m = &mut inf.squads[s].soldiers[i];
+                (m.yielded, m.dest, m.crouch) = (true, None, false);
+                m.path.clear();
+            }
+            // out of the commander's hands: no order stands for it, and it is of no group
+            if let Some(c) = self.command.as_mut() {
+                if let Some(task) = c.tasks.get_mut(b) {
+                    *task = None;
+                }
+                c.leave(b);
+            }
+            self.say("Radio", "Si arrendono!");
+            return true;
+        };
+        // shot at with their hands up: nobody surrenders again on this stage, and those who had run
+        let hp: f32 = men.iter().map(|&i| inf.squads[s].soldiers[i].hp).sum();
+        if hp < y.hp - 1e-3 && t - y.since > YIELD_GRACE_S {
+            self.no_quarter = true;
+            self.say("Radio", "Hanno sparato su chi si arrendeva: nessun predone si arrenderà più.");
+            for o in 0..self.bands.len() {
+                if self.bands[o].yielded.take().is_some() {
+                    let band = &mut self.bands[o];
+                    (band.state, band.since, band.routed, band.task) = (BandState::Retreating, t, true, "");
+                    for m in inf.squads.get_mut(band.squad).into_iter().flat_map(|q| q.soldiers.iter_mut()) {
+                        m.yielded = false;
+                    }
+                }
+            }
+            return false;
+        }
+        if y.leaving.is_some() {
+            // off the map by its nearest edge; a man there, or one who has not made it in a long while, is gone
+            let side = inf.nav.n[0] as f32 * inf.nav.cell_m;
+            let d = [(middle.x, Vec2::new(LEAVE_IN_M, middle.y)), (side - middle.x, Vec2::new(side - LEAVE_IN_M, middle.y)), (middle.y, Vec2::new(middle.x, LEAVE_IN_M)), (side - middle.y, Vec2::new(middle.x, side - LEAVE_IN_M))];
+            let out = d.into_iter().min_by(|a, b| a.0.total_cmp(&b.0)).map_or(middle, |x| x.1);
+            let late = t - y.since > LEAVE_MAX_S;
+            let Infantry { squads, nav, .. } = &mut *inf;
+            for &i in &men {
+                let m = &mut squads[s].soldiers[i];
+                if m.pos.distance(out) <= LEAVE_REACH_M || late {
+                    // gone, and no body left behind: not a kill
+                    (m.hp, m.dead_s, m.yielded, m.dest) = (0.0, f32::MAX, false, None);
+                    m.path.clear();
+                } else if m.dest.is_none_or(|d| d.distance(out) > 1.0) {
+                    m.go_to(nav, r.pc, out);
+                }
+            }
+            y.hp = men.iter().map(|&i| squads[s].soldiers[i].hp).sum();
+            self.bands[b].yielded = Some(y);
+            return true;
+        }
+        y.hp = hp;
+        // one of ours by it: taken once he has stood there `surrender_take_s`
+        let taker = by(k.surrender_take_m);
+        y.held_s = if taker.is_some() { y.held_s + dt } else { 0.0 };
+        if y.held_s >= k.surrender_take_s {
+            let spec = self.bands[b].role.specialists();
+            let specialists = men.iter().filter(|&&i| r.roles.get(inf.squads[s].soldiers[i].role).is_some_and(|d| spec.contains(&d.id.as_str()))).count();
+            self.taken.push(Taken { men: men.len() as u32, specialists: specialists as u32 });
+            // the experience of as many kills, to the man who took them (none when it was the tank)
+            if let Some((_, Some(who))) = taker {
+                for &i in &men {
+                    self.xp.push(XpHit { by: who, foe_hp: inf.squads[s].soldiers[i].max_hp, kill: true });
+                }
+            }
+            self.say("Radio", &format!("Presi in consegna: {} predoni. Lasciano la mappa.", men.len()));
+            self.prisoner_tells();
+            (y.leaving, y.since) = (Some(true), t);
+        } else if t - y.since >= k.surrender_wait_s && by(k.surrender_watch_m).is_none() {
+            // nobody came for them: they run, and give nothing
+            (y.leaving, y.since) = (Some(false), t);
+        }
+        self.bands[b].yielded = Some(y);
+        true
+    }
+
+    /// A prisoner tells of the first thing we may not know (§2.5): where the Horde's radio post is, then its
+    /// structures standing, one a band taken. It is marked on the map as an intercept is.
+    fn prisoner_tells(&mut self) {
+        let Some(cmd) = self.command.as_ref() else { return };
+        let radio = cmd.radio_post.filter(|&p| !cmd.cut && !self.told.contains(&p));
+        let Some(p) = radio.or_else(|| (0..cmd.places.len()).find(|&p| cmd.standing(p) && !self.told.contains(&p))) else { return };
+        let at = cmd.places[p].at;
+        self.told.push(p);
+        self.intercepts.push(Intercept { at, err_m: 0.0, t: self.t });
+        self.say("Radio", if radio.is_some() { "Un prigioniero parla: il posto radio dell'Orda è segnato sulla mappa." } else { "Un prigioniero parla: una posizione dell'Orda è segnata sulla mappa." });
+    }
+
     /// Where band `b` falls back (design/ia-generale.md §2.4): the Horde's nearest structure standing, first those
     /// with none of our men known within `rally_clear_m` ([`Command::rally_place`]), and the band's own post of rest
     /// by it; never a structure within `rally_clear_m` of the foe it runs from. `None` with no commander, with no
@@ -1624,7 +1824,8 @@ impl Battle {
     /// fights, falls back (or regrouped less than `rally_s` ago, §2.4), or waits for an order.
     pub fn band_view(&self, r: &Rules, inf: &Infantry, b: usize, cmd: &Command) -> BandView {
         let band = &self.bands[b];
-        let men: Vec<&crate::systems::infantry::Soldier> = inf.squads.get(band.squad).map(|q| q.soldiers.iter().filter(|m| m.alive()).collect()).unwrap_or_default();
+        // the men of a band that has surrendered are no longer the general's
+        let men: Vec<&crate::systems::infantry::Soldier> = inf.squads.get(band.squad).filter(|_| band.yielded.is_none()).map(|q| q.soldiers.iter().filter(|m| m.alive()).collect()).unwrap_or_default();
         let at = if men.is_empty() { band.wps.first().copied().unwrap_or_default() } else { men.iter().map(|m| m.pos).sum::<Vec2>() / men.len() as f32 };
         BandView {
             at,
@@ -2181,6 +2382,10 @@ impl Battle {
         due.sort_by(|a, c| a.0.total_cmp(&c.0).then(a.1.cmp(&c.1)).then(a.2.cmp(&c.2)));
         due.truncate(r.ai.thinks);
         for b in 0..self.bands.len() {
+            // a band that has surrendered does nothing else (design/ia-generale.md §2.5)
+            if self.yield_step(r, inf, tank, tank_alive, b, dt) {
+                continue;
+            }
             let s = self.bands[b].squad;
             let Some(squad) = inf.squads.get(s) else { continue };
             let n = squad.soldiers.len();
@@ -2888,8 +3093,9 @@ impl Battle {
             };
             for i in 0..inf.squads[s].soldiers.len() {
                 let m = &mut inf.squads[s].soldiers[i];
-                // in the tank's bay he does not fire; on a transport's seat he does, worse while it drives
-                if !m.on_field() {
+                // in the tank's bay he does not fire; on a transport's seat he does, worse while it drives; nor does a
+                // man who has surrendered
+                if !m.on_field() || m.yielded {
                     continue;
                 }
                 m.cool -= dt;
@@ -2913,7 +3119,7 @@ impl Battle {
                 let mut best: Option<(f32, Target, Vec3, bool, u8, bool)> = None;
                 let mut key = f32::INFINITY;
                 for (fs, q) in inf.squads.iter().enumerate().filter(|(_, q)| q.side != side && only != FireOnly::Vehicles) {
-                    for (fi, f) in q.soldiers.iter().enumerate().filter(|(_, f)| f.on_field()) {
+                    for (fi, f) in q.soldiers.iter().enumerate().filter(|(_, f)| f.on_field() && !f.yielded) {
                         let at = Vec3::new(f.pos.x, f.y + c.eye_m, f.pos.y);
                         let d = f.pos.distance(pos);
                         let k = if side == Side::Player && self.called.contains(&(fs, fi)) { c.callfire_k } else { 1.0 };
@@ -3024,7 +3230,7 @@ impl Battle {
                         .iter()
                         .enumerate()
                         .filter(|(_, q)| q.side != side)
-                        .flat_map(|(fs, q)| q.soldiers.iter().enumerate().filter(|(_, f)| f.on_field() && f.afoot()).map(move |(fi, f)| (fs, fi, f.pos, f.y, f.moving())))
+                        .flat_map(|(fs, q)| q.soldiers.iter().enumerate().filter(|(_, f)| f.on_field() && f.afoot() && !f.yielded).map(move |(fi, f)| (fs, fi, f.pos, f.y, f.moving())))
                         .filter(|f| f.2.distance(tip) <= rr)
                         .min_by(|a, b| a.2.distance(tip).total_cmp(&b.2.distance(tip)));
                     let seen = foe.map(|(fs, fi, fp, fy, fm)| (fs, fi, fp, fm, Vec3::new(fp.x, fy + c.eye_m, fp.y))).filter(|f| sees(&inf.nav, eye, f.4));
@@ -3208,7 +3414,7 @@ impl Battle {
         let from = self.coax_from.unwrap_or(Vec3::new(tank.pos.x, tank.y + c.tank_mid_m, tank.pos.y));
         let lim = deg.to_radians();
         let mut best: Option<(f32, Vec3)> = None;
-        for m in inf.squads.iter().filter(|q| q.side == Side::Raider).flat_map(|q| q.soldiers.iter()).filter(|m| m.alive() && !m.inside()) {
+        for m in inf.squads.iter().filter(|q| q.side == Side::Raider).flat_map(|q| q.soldiers.iter()).filter(|m| m.alive() && !m.inside() && !m.yielded) {
             let off = m.pos - tank.pos;
             let d = off.length();
             if !(3.0..=c.coax_range_m).contains(&d) {

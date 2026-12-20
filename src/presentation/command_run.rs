@@ -3,7 +3,9 @@
 //! on the same places and radio post (a reserve needs 2, rules 4 and 5 need 3), and from above: `<prefix>-schieramento.png`, the bands on the places of the stage; a report on the
 //! board beside the place held nearest a reserve, and once that reserve has its order and walks, `-riserva.png`; three
 //! men in five of every band killed, and once a band falls back, `-seconda-linea.png`; the radio post destroyed and a
-//! report more on the board, and if no order leaves, `-posto-radio.png`. A frame every half second goes to
+//! report more on the board, and if no order leaves, `-posto-radio.png`; every structure of the Horde taken, a band
+//! that loses heart with one of ours beside it, and once it has its hands up, `-resa.png`, then the band taken
+//! (design/ia-generale.md §2.5, step G3c). A frame every half second goes to
 //! `<prefix>-fotogrammi/` (the minute's film). The verdict in the log, the exit code 1 if a step failed. Our men and
 //! the tank are kept alive and our squads hold their fire.
 
@@ -52,8 +54,11 @@ pub struct CommandRun {
     seen: Option<f32>,
     frame_t: f32,
     frames: u32,
-    /// The verdict of each step: deployed, the reserve sent, the fallback, the post cut and silent.
-    ok: [bool; 4],
+    /// The verdict of each step: deployed, the reserve sent, the fallback, the post cut and silent, the surrender.
+    ok: [bool; 5],
+    /// The band of the surrender's scene, and whether its photo is taken.
+    band: Option<usize>,
+    shot: bool,
 }
 
 /// P10's proof, in Last (see the module).
@@ -210,13 +215,70 @@ pub fn drive_command_run(
             let c = b.command.as_ref().expect("the commander");
             st.ok[3] = c.cut && c.orders.is_empty();
             shot(&mut commands, format!("{}-posto-radio.png", path.display()));
-            println!(
-                "rustline p10: verdetto schieramento {}, riserva {}, seconda linea {}, posto radio {} (tagliato {}, ordini {}); fotogrammi {}",
-                st.ok[0], st.ok[1], st.ok[2], st.ok[3], c.cut, c.orders.len(), st.frames
-            );
-            (st.step, st.t) = (5, now);
+            println!("rustline p10: posto radio tagliato {}, ordini {}", c.cut, c.orders.len());
+            // the surrender: every structure of the Horde taken, and a band that may give up (not of a wave, not the
+            // élite, no bomber nor dog), the nearest to our men
+            let never = crate::systems::command::BandRole::Pack.specialists();
+            let places: Vec<Vec2> = c.places.iter().map(|p| p.at).collect();
+            for at in places {
+                b.structure_down(at, 1.0);
+            }
+            let ours = inf.squads.iter().filter(|q| q.side == Side::Player).flat_map(|q| &q.soldiers).find(|m| m.alive()).map(|m| m.pos);
+            st.band = (0..b.bands.len())
+                .filter(|&bi| {
+                    let band = &b.bands[bi];
+                    let men = inf.squads.get(band.squad).map(|q| q.soldiers.iter().filter(|m| m.alive()).collect::<Vec<_>>()).unwrap_or_default();
+                    !band.wave && band.quality <= cfg.ai.command.surrender_q_max && men.len() >= 2 && !men.iter().any(|m| cfg.role.get(m.role).is_some_and(|d| never.contains(&d.id.as_str())))
+                })
+                .filter_map(|bi| Some((bi, b.rep(&inf, bi)?)))
+                .min_by(|x, y| x.1.distance(ours.unwrap_or(x.1)).total_cmp(&y.1.distance(ours.unwrap_or(y.1))))
+                .map(|x| x.0);
+            println!("rustline p10: strutture dell'Orda tolte; la banda della resa: {:?}", st.band);
+            (st.step, st.t, st.seen, st.shot) = (5, now, None, false);
         }
-        5 if now - st.t > 1.5 => {
+        // the surrender: one of ours beside the band, which loses heart; hands up, then taken
+        5 => {
+            let lead = st.band.and_then(|bi| b.rep(&inf, bi));
+            if let (Some(bi), Some(lead)) = (st.band, lead) {
+                look(&mut held, lead, 26.0);
+                let squad = b.bands[bi].squad;
+                let given = b.bands[bi].yielded;
+                if given.is_none() {
+                    inf.squads[squad].soldiers.iter_mut().for_each(|m| m.morale = m.morale.min(cfg.ai.morale.band_retreat - 5.0));
+                }
+                // our man walks up once they have their hands up and the photo is taken: the taking's bar fills after
+                let beside = lead + Vec2::new(if st.shot { 3.5 } else { 10.0 }, 0.0);
+                if let Some(m) = inf.squads.iter_mut().filter(|q| q.side == Side::Player).flat_map(|q| &mut q.soldiers).find(|m| m.alive()) {
+                    (m.pos, m.dest) = (beside, None);
+                    m.path.clear();
+                }
+                if given.is_some() && st.seen.is_none() {
+                    st.seen = Some(now);
+                    println!("rustline p10: la banda {bi} si arrende dopo {:.1} s", now - st.t);
+                }
+                if !st.shot && st.seen.is_some_and(|s| now - s > 2.5) {
+                    st.shot = true;
+                    shot(&mut commands, format!("{}-resa.png", path.display()));
+                }
+            }
+            let taken = st.shot && st.band.is_some_and(|bi| b.bands[bi].yielded.is_some_and(|y| y.leaving == Some(true)));
+            if taken || now - st.t > 40.0 || st.band.is_none() || lead.is_none() {
+                st.ok[4] = taken && !b.no_quarter;
+                println!(
+                    "rustline p10: verdetto schieramento {}, riserva {}, seconda linea {}, posto radio {}, resa {} (arresa {}, presi {:?}); fotogrammi {}",
+                    st.ok[0],
+                    st.ok[1],
+                    st.ok[2],
+                    st.ok[3],
+                    st.ok[4],
+                    st.seen.is_some(),
+                    b.taken,
+                    st.frames
+                );
+                (st.step, st.t) = (6, now);
+            }
+        }
+        6 if now - st.t > 1.5 => {
             st.step = 9;
             exit.write(if st.ok.iter().all(|&k| k) { AppExit::Success } else { AppExit::from_code(1) });
         }

@@ -972,3 +972,9 @@ id = "T14"
 what = "Tra le bande della tappa carica una banda alla volta (le ondate dell'orologio a parte, fino al passo G4)"
 measure = "carica_tappa_max"
 max = 6
+
+[[stage.target]]
+id = "T15"
+what = "Le bande di ondata non si arrendono mai: respinte, tornano al bordo"
+measure = "rese_ondata"
+max = 0

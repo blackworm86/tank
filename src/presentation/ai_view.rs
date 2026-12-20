@@ -175,6 +175,25 @@ fn band_sprite(p: &mut crate::presentation::paint::Paint, camera: &Camera, cam: 
     }
 }
 
+/// The sign of a band that has surrendered (design/ia-generale.md §2.5): a white flag on its pole in the 32 px box of
+/// the band signs, its foot on the point over the leader's head; under it, while one of ours stands by, how much of
+/// the taking time has passed (`taking`, 0-1).
+fn white_flag(p: &mut crate::presentation::paint::Paint, camera: &Camera, cam: &GlobalTransform, top: Vec3, taking: Option<f32>) {
+    let Some(at) = crate::presentation::interface::to_screen(camera, cam, top, p.scale) else { return };
+    let (x, y) = (at.x.round(), at.y.round());
+    let dark = Color::srgb(0.1, 0.1, 0.12);
+    // the pole, then the cloth with its dark edge and a fold
+    p.fill_rect(x - 8.0, y - 28.0, 4.0, 28.0, dark);
+    p.fill_rect(x - 7.0, y - 27.0, 2.0, 26.0, Color::srgb(0.75, 0.72, 0.65));
+    p.fill_rect(x - 4.0, y - 28.0, 18.0, 14.0, dark);
+    p.fill_rect(x - 4.0, y - 27.0, 17.0, 12.0, Color::WHITE);
+    p.fill_rect(x + 3.0, y - 27.0, 2.0, 12.0, Color::srgb(0.82, 0.84, 0.88));
+    if let Some(k) = taking.filter(|k| *k > 0.0) {
+        p.fill_rect(x - 9.0, y + 2.0, 24.0, 4.0, dark);
+        p.fill_rect(x - 8.0, y + 3.0, (22.0 * k.clamp(0.0, 1.0)).round(), 2.0, Color::WHITE);
+    }
+}
+
 /// Each band's symbol over its leader (its first living man) and the fan of its blind fire, while one of its men is
 /// seen (design/percezione-informazione.md §6.3 F6); with F3, of every band, and its spheres.
 #[allow(clippy::too_many_arguments)]
@@ -231,7 +250,13 @@ pub fn draw_ai(
         let shows = crate::presentation::notice_view::band_draw(crate::presentation::notice_view::band_seen(&b, &inf, seen, k), false, debug.0);
         let top = Vec3::new(lead.pos.x, lead.y + v.symbol_y_m, lead.pos.y);
         if shows.symbol {
-            band_sprite(&mut paint, camera, cam, band.state, lead, top, ai.sup.pinned);
+            match band.yielded {
+                // hands up, or led away: the white flag; ignored and running off, the arrow of who flees again
+                Some(y) if y.leaving != Some(false) => {
+                    white_flag(&mut paint, camera, cam, top, y.leaving.is_none().then(|| y.held_s / ai.command.surrender_take_s.max(0.01)));
+                }
+                _ => band_sprite(&mut paint, camera, cam, band.state, lead, top, ai.sup.pinned),
+            }
         }
         // A4 (§9): the manoeuvre's way to its flank point, a red dashed arrow, once our men have seen it move (always
         // with F3); the fire base's blind fire, an orange fan on the area it keeps down.
