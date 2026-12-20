@@ -346,6 +346,13 @@ pub struct Soldier {
     pub climbing: Option<(Vec2, f32)>,
     /// Until when (fight seconds) a flashbang leaves him stunned: he does not fire (js `stunT`).
     pub stun_t: f32,
+    /// His aim (the director, 2026-12-19, «A»; [`Soldier::take_aim`]): the bearing his weapon points to (radians, as
+    /// `heading`), how long it has been raised (s, up to `aim_raise_s`), and seconds since he last aimed.
+    pub aim: f32,
+    /// See `aim`.
+    pub aim_up: f32,
+    /// See `aim`.
+    pub aim_idle: f32,
     /// His face's seed: his portrait on the cards (design/ritratti.md), fixed when he is made (his squad, place and
     /// role, or his name in the campaign) and moving with him from squad to squad.
     pub face: u64,
@@ -688,6 +695,22 @@ pub enum OrderMark {
         /// The depth, metres.
         depth: f32,
     },
+}
+
+/// How fast a man's weapon turns to what he aims at, radians a second: half a turn in `aim_max_s`.
+pub fn aim_rate(c: &crate::systems::combat::CombatCfg) -> f32 {
+    std::f32::consts::PI / c.aim_max_s.max(1e-3)
+}
+
+/// The seconds a man takes to aim at a target `turn` radians off where his weapon points, it lowered (`aim_raise_s`
+/// to raise it, at the same time as he turns): at most `aim_max_s`, half a turn.
+pub fn aim_time(c: &crate::systems::combat::CombatCfg, turn: f32) -> f32 {
+    ((turn.abs() - c.aim_ready_deg.to_radians()).max(0.0) / aim_rate(c)).max(c.aim_raise_s)
+}
+
+/// An angle into -π..π.
+fn wrap(a: f32) -> f32 {
+    crate::systems::tank::ang_diff(0.0, a)
 }
 
 /// A round one of our men fired (the anti-tank man's rocket, crate::systems::jobs): who (squad, man), what at, and
@@ -1103,7 +1126,37 @@ impl Soldier {
             climbing: None,
             stun_t: f32::NEG_INFINITY,
             face: 0,
+            aim: heading,
+            aim_up: 0.0,
+            aim_idle: f32::INFINITY,
         }
+    }
+
+    /// His aim at rest, each fixed step `dt` (the director, 2026-12-19, «A»): a weapon not aimed for `aim_hold_s` is
+    /// lowered and comes back to where he faces, and a man on the move not aiming carries it where he goes.
+    pub fn aim_rest(&mut self, c: &crate::systems::combat::CombatCfg, dt: f32) {
+        self.aim_idle += dt;
+        let lowered = self.aim_idle > c.aim_hold_s;
+        if lowered {
+            self.aim_up = 0.0;
+        }
+        if lowered || (self.aim_idle > dt * 1.5 && self.moving()) {
+            self.aim += crate::systems::tank::ang_diff(self.aim, self.heading).clamp(-aim_rate(c) * dt, aim_rate(c) * dt);
+        }
+    }
+
+    /// He aims at `to` for one fixed step `dt` (the director, 2026-12-19, «A»: «prima il soldato si gira verso il
+    /// bersaglio e va in posa di mira, poi spara»; design/regolamento.md): his weapon turns toward it, half a turn in
+    /// `aim_max_s`, and rises, in `aim_raise_s`, both at once. Whether it is on it, within `aim_ready_deg`, and raised:
+    /// only then does he fire. Held on the same target he stays on it, and his rate is his weapon's.
+    pub fn take_aim(&mut self, to: Vec2, c: &crate::systems::combat::CombatCfg, dt: f32) -> bool {
+        let d = to - self.pos;
+        let want = if d.length_squared() < 1e-6 { self.aim } else { d.x.atan2(d.y) };
+        let k = aim_rate(c) * dt;
+        self.aim = wrap(self.aim + crate::systems::tank::ang_diff(self.aim, want).clamp(-k, k));
+        self.aim_up = (self.aim_up + dt).min(c.aim_raise_s);
+        self.aim_idle = 0.0;
+        crate::systems::tank::ang_diff(self.aim, want).abs() <= c.aim_ready_deg.to_radians() && self.aim_up >= c.aim_raise_s - 1e-4
     }
 
     /// A new spot reached along `path`, another man's way (his core's head's), with no search of his own: the way's

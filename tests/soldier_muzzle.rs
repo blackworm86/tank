@@ -3,10 +3,11 @@
 //! l'animazione del soldato dello sparo cominci»).
 //!
 //! Every role with a model, ours and the Horde's, is read from its real `.glb` in a window-less app with the
-//! soldiers' own systems (src/presentation/soldier_model.rs): one man of each stands facing away from his target, the
-//! battle's shot is handed to him as the fight hands it (a held shot, from his eye), and the frames run at 60 a second
-//! till the round shows. Measured in the frame it shows: where it starts against his `FX.muzzle` there, his figure
-//! against the line to the target, and the time since the shot against his turn and his clip's fire frame.
+//! soldiers' own systems (src/presentation/soldier_model.rs): one man of each stands facing away from his target and
+//! takes his aim as the fight has him take it each step (`Soldier::take_aim`, the director's «A»); the step his weapon is
+//! on the target and raised, the battle's shot is handed to him as the fight hands it (a held shot, from his eye), and
+//! the frames run at 60 a second till the round shows. Measured in the frame it shows: where it starts against his
+//! `FX.muzzle` there, his figure against the line to the target, and the time since he began to aim against his turn.
 
 use std::{path::PathBuf, time::Duration};
 
@@ -128,21 +129,32 @@ fn fire_behind() -> Vec<Shown> {
     assert!(roles.len() >= 10, "the modelled roles, ours and the Horde's: {roles:?}");
     let mut app = app(&cfg, &roles);
     till_rigged(&mut app, roles.len(), 600);
-    // the battle's shot of each, as the fight hands it over: from his eye to the target behind him
+    // each man's target right behind him
     let inf = app.world().resource::<Infantry>().clone();
-    let now = app.world().resource::<Time>().elapsed_secs();
     let mut who = Vec::new();
     for (s, q) in inf.squads.iter().enumerate() {
         for (i, m) in q.soldiers.iter().enumerate() {
             let eye = Vec3::new(m.pos.x, m.y + cfg.combat.eye_m, m.pos.y);
-            let to = eye - Vec3::Z * TARGET_BACK_M;
-            app.world_mut().resource_mut::<HeldShots>().list.push(HeldShot { by: (s, i), from: eye, to, what: Held::Tracer([1.0, 0.5, 0.2], None), since: now, out_at: None });
-            who.push(((s, i), cfg.role[m.role].id.clone(), m.pos, to));
+            who.push(((s, i), cfg.role[m.role].id.clone(), m.pos, eye - Vec3::Z * TARGET_BACK_M));
         }
     }
+    let mut fired = vec![false; who.len()];
     let mut shown: Vec<Shown> = Vec::new();
     let mut seen = 0;
     for f in 1..=120 {
+        // the fight's step: each man aims, and the step he is on it his shot is handed over from his eye
+        let now = app.world().resource::<Time>().elapsed_secs();
+        for (k, ((s, i), _, _, to)) in who.iter().enumerate() {
+            if fired[k] {
+                continue;
+            }
+            let ready = app.world_mut().resource_mut::<Infantry>().squads[*s].soldiers[*i].take_aim(to.xz(), &cfg.combat, FRAME_S);
+            if ready {
+                fired[k] = true;
+                let eye = Vec3::new(to.x, to.y, to.z + TARGET_BACK_M);
+                app.world_mut().resource_mut::<HeldShots>().list.push(HeldShot { by: (*s, *i), from: eye, to: *to, what: Held::Tracer([1.0, 0.5, 0.2], None), since: now, out_at: None });
+            }
+        }
         app.update();
         let list = app.world().resource::<Streaks>().list.clone();
         for st in list.iter().skip(seen) {
@@ -190,13 +202,12 @@ fn every_soldiers_round_starts_at_his_weapons_muzzle_in_the_frame_it_shows() {
 #[test]
 fn no_soldiers_round_shows_before_he_is_turned_to_his_target_and_his_clip_fires() {
     let cfg = shipped_config();
-    let c = &cfg.soldier_model;
-    // turning round to a target right behind him takes at least half a turn at his rate, then the fire frame
-    let turn_s = std::f32::consts::PI / c.body_turn_rate;
+    // turning round to a target right behind him takes the battle's half turn (`aim_max_s`, less its tolerance)
+    let turn_s = rustline::systems::infantry::aim_time(&cfg.combat, std::f32::consts::PI);
     for s in fire_behind() {
         assert!(s.face_off_deg <= FACE_TOL_DEG, "{}: his figure is {:.0} degrees off his target when his round shows", s.role, s.face_off_deg);
         assert!(s.muzzle_along_m > 0.0, "{}: his muzzle is {:.2} m behind him on the line to his target: the round left his back", s.role, s.muzzle_along_m);
-        assert!(s.after_s >= turn_s.min(c.shot_hold_s), "{}: his round showed {:.3} s after the shot, before he could turn ({turn_s:.3} s)", s.role, s.after_s);
+        assert!(s.after_s >= turn_s, "{}: his round showed {:.3} s after he began to aim, before he could turn ({turn_s:.3} s)", s.role, s.after_s);
     }
 }
 
@@ -219,6 +230,20 @@ fn a_rocket_ours_or_the_hordes_shows_out_of_its_mans_tube_and_only_at_his_fire_f
     // ours (squad 0) and theirs (squad 1), each one man, a hull right behind him
     let (ours, theirs) = (inf.squads[0].soldiers[0].pos, inf.squads[1].soldiers[0].pos);
     let (to_o, to_t) = (Vec3::new(ours.x, 1.5, ours.y - 20.0), Vec3::new(theirs.x, 1.5, theirs.y - 20.0));
+    // each turns his tube on his hull as the fight has him do, and launches the step he is on it
+    let mut t_aim = 0.0;
+    loop {
+        let w = app.world_mut();
+        let mut inf = w.resource_mut::<Infantry>();
+        let a = inf.squads[0].soldiers[0].take_aim(to_o.xz(), &cfg.combat, FRAME_S);
+        let b = inf.squads[1].soldiers[0].take_aim(to_t.xz(), &cfg.combat, FRAME_S);
+        if a && b {
+            break;
+        }
+        app.update();
+        t_aim += FRAME_S;
+        assert!(t_aim < 2.0, "they never got their tubes on the hulls");
+    }
     let (from_t, vel_t) = battle_rocket(theirs, to_t);
     app.world_mut().resource_mut::<Volley>().shoot_by(Round { id: 0, pos: from_t, vel: vel_t, g: 3.0, kind: WKind::Rocket, damage: 1.0, blast: 1.0, origin: from_t, life: 3.0 }, (1, 0), to_t);
     let (from_o, vel_o) = battle_rocket(ours, to_o);
@@ -237,7 +262,7 @@ fn a_rocket_ours_or_the_hordes_shows_out_of_its_mans_tube_and_only_at_his_fire_f
     let (mut out_t, mut out_o) = (None, None);
     for f in 1..=120 {
         app.update();
-        let t = f as f32 * FRAME_S;
+        let t = t_aim + f as f32 * FRAME_S;
         let v = app.world().resource::<Volley>();
         let r = v.rounds[0];
         if out_t.is_none()
@@ -254,11 +279,11 @@ fn a_rocket_ours_or_the_hordes_shows_out_of_its_mans_tube_and_only_at_his_fire_f
             break;
         }
     }
-    let turn_s = (std::f32::consts::PI / cfg.soldier_model.body_turn_rate).min(cfg.soldier_model.shot_hold_s);
+    let turn_s = rustline::systems::infantry::aim_time(&cfg.combat, std::f32::consts::PI);
     for (who, out) in [("r_rpg", out_t), ("at", out_o)] {
         let (t, at, muzzle) = out.unwrap_or_else(|| panic!("{who}: his rocket never left his hands"));
         eprintln!("{who}: rocket shown at {at:?}, muzzle {muzzle:?}, after {t:.3} s");
         assert!(at.distance(muzzle) <= MUZZLE_TOL_M, "{who}: the rocket shows {:.3} m from his tube's muzzle", at.distance(muzzle));
-        assert!(t >= turn_s, "{who}: his rocket left after {t:.3} s, before he could turn round ({turn_s:.3} s)");
+        assert!(t >= turn_s, "{who}: his rocket showed {t:.3} s after he began to aim, before he could turn round ({turn_s:.3} s)");
     }
 }

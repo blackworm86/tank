@@ -31,6 +31,9 @@ use rustline::{
 };
 
 const DT: f32 = 1.0 / 60.0;
+/// Steps for a man to turn his weapon on anything and raise it before he fires (the director's «A», `aim_max_s` 0.4 s
+/// and a margin): the tests about what he fires at let him aim first.
+const AIM_STEPS: usize = 30;
 const GROUND: f32 = 4.0;
 
 fn shipped() -> (GameConfig, Content) {
@@ -114,7 +117,7 @@ impl Fight {
     /// `n` steps: the trades, the weapons' count down (the fight's), the march.
     fn run(&mut self, n: usize) {
         for _ in 0..n {
-            let ctx = Ctx { ai: &self.cfg.ai, pc: &self.cfg.pathing, fx: &self.cfg.fx, eye_m: self.cfg.combat.eye_m, tank_half_w: self.cfg.tank.half_width_m, map: Some(&self.map), clear_end: self.cfg.infantry.garrison.rocket_clear_end };
+            let ctx = Ctx { ai: &self.cfg.ai, pc: &self.cfg.pathing, fx: &self.cfg.fx, eye_m: self.cfg.combat.eye_m, tank_half_w: self.cfg.tank.half_width_m, map: Some(&self.map), clear_end: self.cfg.infantry.garrison.rocket_clear_end, combat: &self.cfg.combat };
             trades::step(&mut self.tr, &ctx, &mut self.b, &mut self.inf, Some(&self.tank), &mut self.volley, None, DT);
             for m in self.inf.squads.iter_mut().flat_map(|q| q.soldiers.iter_mut()) {
                 m.cool -= DT;
@@ -208,7 +211,15 @@ fn a_rocket_man_standing_fires_at_our_tank_before_a_nearer_man_and_not_on_the_mo
     f.run(1);
     assert!(f.volley.rounds.is_empty(), "walking he does not fire");
     f.inf.squads[1].soldiers[0].path.clear();
-    f.run(1);
+    // he turns his tube on the tank and raises it first (the director's «A»): not a step sooner than the turn
+    let d = f.tank.pos - f.raider(0).pos;
+    let turn = rustline::systems::infantry::aim_time(&f.cfg.combat, rustline::systems::tank::ang_diff(f.raider(0).aim, d.x.atan2(d.y)));
+    let mut steps = 0;
+    while f.volley.rounds.is_empty() && steps < AIM_STEPS {
+        f.run(1);
+        steps += 1;
+    }
+    assert!(steps as f32 * DT >= turn - DT, "his rocket after {:.3} s, before his turn of {turn:.3} s", steps as f32 * DT);
     let r = f.volley.rounds.first().expect("a rocket");
     assert_eq!((r.kind, r.damage, r.blast), (WKind::Rocket, 233.3, 1.5));
     let to = r.vel.xz().normalize();
@@ -223,7 +234,7 @@ fn a_rocket_man_standing_fires_at_our_tank_before_a_nearer_man_and_not_on_the_mo
 #[test]
 fn a_mortar_stays_home_and_lobs_on_a_foe_its_band_sees_never_within_its_least_range() {
     let mut f = Fight::new(&[Vec2::new(48.0, 60.0)], &[(Vec2::new(48.0, 30.0), "r_mortar")], Vec2::new(10.0, 90.0));
-    f.run(2);
+    f.run(AIM_STEPS);
     let r = f.volley.rounds.first().expect("a bomb");
     assert_eq!((r.kind, r.g, r.damage), (WKind::Mortar, 14.0, 120.0));
     assert!(r.vel.y > 0.0, "lobbed");
@@ -261,7 +272,13 @@ fn a_flamethrower_closes_to_his_range_and_burns_whoever_is_in_his_cone_and_scorc
     // a hull in the cone takes flame_veh_k of it
     let mut f = Fight::new(&[], &[(Vec2::new(48.0, 30.0), "r_flame")], Vec2::new(48.0, 35.0));
     let hp = f.b.tank_hp;
-    f.run(2);
+    // his nozzle turned on it first (the director's «A»), then one burst
+    for _ in 0..AIM_STEPS {
+        f.run(1);
+        if f.b.tank_hp < hp {
+            break;
+        }
+    }
     let lost = hp - f.b.tank_hp;
     let dmg = 36.7 * (1.0 - 5.0 / 7.5 * 0.4) * 0.3;
     assert!((lost - dmg).abs() < 0.05, "{lost} vs {dmg}");
@@ -341,7 +358,7 @@ fn a_mortar_fires_only_on_a_foe_a_man_of_its_band_sees() {
     // Arrange: the same, with a rifleman of his band past the wall, 10 m from our man.
     let mut f = Fight::walled(&[Vec2::new(48.0, 60.0)], &[(Vec2::new(48.0, 30.0), "r_mortar"), (Vec2::new(48.0, 50.0), "r_rifle")], Vec2::new(10.0, 90.0), wall);
     // Act
-    f.run(2);
+    f.run(AIM_STEPS);
     // Assert: the rifleman sees him: the mortar fires on him.
     assert!(f.volley.rounds.iter().any(|r| r.kind == WKind::Mortar), "a mortar on call");
 }
@@ -354,7 +371,7 @@ fn a_rocket_man_fires_at_one_of_our_transports_when_it_is_the_hull_in_reach() {
     let carrier = Vec3::new(48.0, GROUND + 1.0, 45.0);
     f.b.carriers = vec![HullMark { id: 7, at: carrier, moving: false }];
     // Act
-    f.run(2);
+    f.run(AIM_STEPS);
     // Assert: a rocket toward the transport (js: a rocket man's target is the nearest vehicle of ours).
     let r = f.volley.rounds.iter().find(|r| r.kind == WKind::Rocket).expect("a rocket");
     let to = r.vel.xz().normalize();

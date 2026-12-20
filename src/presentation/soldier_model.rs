@@ -142,6 +142,10 @@ pub fn pose_ready(face: f32, face_want: f32, tw: f32, tw_want: f32, aim_weight: 
 
 /// The aiming clip's weight from which his weapon counts as raised.
 pub const AIM_IN: f32 = 0.85;
+/// What he last fired at counts as along the battle's aim within this (rad): its height is what his chest tilts to.
+const ALONG_RAD: f32 = 0.35;
+/// The point he looks at along the battle's aim when he has fired at nothing along it, metres off.
+const LOOK_M: f32 = 10.0;
 
 /// A shot of a man waiting for his fire frame (the director, 2026-12-19: «i proiettili non partono dalla loro arma»):
 /// what the battle fired, held till his figure is turned and aimed and his `fire` clip gets to the frame the round
@@ -524,12 +528,14 @@ pub fn animate_soldiers(
             rig.shot_t = now;
         }
         let bare = shot && waiting.is_none() && !held.list.iter().any(|h| h.by == me);
+        // the battle's aim (Soldier::take_aim, the director 2026-12-19 «A»): his weapon raised and where it points
+        let raised = m.aim_idle <= cfg.combat.aim_hold_s;
         let pose = Pose {
             alive: m.alive(),
             // a rider goes where his vehicle goes: he sits, he does not walk (phase 6, slice 4)
             speed: if m.afoot() { m.pos.distance(m.prev) / step } else { 0.0 },
             crouch: m.crouch,
-            aiming: now - rig.shot_t < c.aim_hold_s,
+            aiming: raised || now - rig.shot_t < c.aim_hold_s,
             death: (key.0 * 7 + key.1) as u8,
         };
         let (lo, mut up) = pick_clips(&pose, &kit.meta, c.moving_mps);
@@ -537,14 +543,24 @@ pub fn animate_soldiers(
         // whip the torso round (js/soldiers.js soldierAnimate).
         let meta_of = |n: &str| kit.meta.get(n).copied().unwrap_or_default();
         let (mut tw, mut el, mut face) = (0.0, 0.0, 0.0);
+        // what he aims at: along the battle's aim while his weapon is raised, at the height of what he last fired at
+        // when that lies along it, level otherwise; with no aim of the battle's, what he last fired at
+        let eye = Vec3::new(m.pos.x, m.y + cfg.combat.eye_m, m.pos.y);
+        let along = Vec3::new(m.aim.sin(), 0.0, m.aim.cos());
+        let look = match rig.target {
+            Some((from, to)) if !raised || crate::systems::tank::ang_diff(m.aim, body_turn(0.0, from, to)).abs() <= ALONG_RAD => Some((from, to)),
+            _ if raised => Some((eye, eye + along * LOOK_M)),
+            t => t,
+        };
         if pose.alive
             && (up == "aim" || up == "crouch_aim")
-            && let Some((from, to)) = rig.target
+            && let Some((from, to)) = look
         {
             // standing, his whole figure turns to it (the torso alone reaches only TWIST_MAX: a target behind him
-            // had his shot leave his back); the torso aims from where the figure turns to, so both get there together
+            // had his shot leave his back), as the battle turns his weapon; the torso aims from where the figure
+            // turns to, so both get there together
             if pose.speed <= c.moving_mps {
-                face = body_turn(m.heading, from, to);
+                face = if raised { crate::systems::tank::ang_diff(m.heading, m.aim) } else { body_turn(m.heading, from, to) };
             }
             let (t, e) = torso_aim(m.heading + face, from, to, &meta_of(lo), &meta_of(up), c.tilt_lean);
             if pose.speed > c.moving_mps && lo != up && t.abs() >= AIM_MOVE_MAX {

@@ -423,6 +423,8 @@ pub struct Ctx<'a> {
     pub map: Option<&'a VoxelMap>,
     /// See `map`.
     pub clear_end: f32,
+    /// `[combat]`: the aim a man takes before he fires (crate::systems::infantry::Soldier::take_aim).
+    pub combat: &'a crate::systems::combat::CombatCfg,
 }
 
 /// One of our own the trades can reach: where, his chest, whether a hull, and whether that hull is our tank (else
@@ -460,6 +462,7 @@ pub fn work(
         tank_half_w: cfg.tank.half_width_m,
         map: map.as_deref(),
         clear_end: cfg.infantry.garrison.rocket_clear_end,
+        combat: &cfg.combat,
     };
     let mut fx = fx;
     step(&mut trades, &ctx, &mut b, &mut inf, tanks.single().ok(), &mut volley, fx.as_deref_mut(), time.delta_secs());
@@ -668,6 +671,10 @@ pub fn step(tr: &mut Trades, r: &Ctx, b: &mut Battle, inf: &mut Infantry, tank: 
                     if man.held.is_some_and(|h| h.go.is_some()) {
                         continue;
                     }
+                    // his tube turned on it and raised first (Soldier::take_aim)
+                    if !man.take_aim(f.at, r.combat, dt) {
+                        continue;
+                    }
                     let (a, c2) = (tr.roll(), tr.roll());
                     let from = rocket_muzzle(pos, y, r.eye_m, f.at);
                     let aim = f.chest + Vec3::new((a - 0.5) * 1.5, 0.0, (c2 - 0.5) * 1.5);
@@ -686,6 +693,9 @@ pub fn step(tr: &mut Trades, r: &Ctx, b: &mut Battle, inf: &mut Infantry, tank: 
                 }
                 Arm::Mortar => {
                     let Some(g) = called else { continue };
+                    if !man.take_aim(g, r.combat, dt) {
+                        continue;
+                    }
                     let sc = tr.rules.mortar_scatter;
                     let (a, c2) = (tr.roll(), tr.roll());
                     let to = g + Vec2::new((a - 0.5) * 2.0 * sc, (c2 - 0.5) * 2.0 * sc);
@@ -701,6 +711,9 @@ pub fn step(tr: &mut Trades, r: &Ctx, b: &mut Battle, inf: &mut Infantry, tank: 
                 }
                 Arm::Flame => {
                     let Some(f) = target.filter(|f| f.at.distance(pos) <= trade.range) else { continue };
+                    if !man.take_aim(f.at, r.combat, dt) {
+                        continue;
+                    }
                     man.cool = trade.interval * jitter;
                     let dir = (f.at - pos).normalize_or(Vec2::Y);
                     let yaw = dir.x.atan2(dir.y);

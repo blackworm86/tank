@@ -1003,6 +1003,8 @@ La probabilità di colpire di un uomo che spara è:
 
 Il proiettile vola davvero: si ferma sul primo muro o uomo che incontra. La cadenza di ogni arma varia del ±15% a caso.
 
+**Mira prima del colpo** (il direttore, 19 dicembre 2026). Un uomo spara solo quando la sua arma punta su ciò a cui spara (entro 6°) ed è alzata. Prima di sparare a un bersaglio nuovo si gira e alza l'arma, le due cose insieme: mezzo giro richiede 0,4 s (meno, se deve ruotare meno), alzare un'arma abbassata 0,2 s. L'arma resta alzata 1,5 s dopo l'ultima mira; abbassata, torna verso dove l'uomo guarda. Finché tiene lo stesso bersaglio la cadenza è quella dell'arma: il tempo di mira pesa solo sul primo colpo di ogni scontro, al più 0,4 s. Vale per entrambi i lati e per ogni arma della fanteria: fucili, mitragliatrici, razzi, mortaio, lanciafiamme. Il colpo si vede partire dalla bocca dell'arma, nel fotogramma in cui la clip di fuoco spara. Valori in `data/base/rules/combat.toml` (`aim_max_s`, `aim_raise_s`, `aim_ready_deg`, `aim_hold_s`). [IN GIOCO] [DA TARARE]
+
 > ESEMPIO DI GIOCO — **Fuoco di un fuciliere nemico contro un nostro fuciliere.** Il predone (precisione 0,40; per l'esempio la gittata del suo fucile è presa uguale a quella del nostro, 22 m) spara da 10 m: fattore di distanza 1,25 − 10/22 × 0,6 = circa 0,98. Il nostro uomo è fermo e dietro un muro di legno (leggero, 0,65). La probabilità di colpire è 0,40 × 0,98 × 0,65 ≈ 0,25. Ogni colpo a segno fa 20 PV, quindi 5 colpi su 100 PV bastano. Il predone spara ogni 1,4 s circa: un nostro uomo muore in circa 7 s di fuoco al 100% della probabilità, o in circa 28 s al 25% (calcolo, con il fattore di riparo solo per il bersaglio).
 
 ### 7.2 Copertura [IN GIOCO] salvo dove indicato

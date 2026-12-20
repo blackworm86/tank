@@ -8309,6 +8309,26 @@ type = "float"
 min = 0
 desc = "a weapon's time between rounds x 0.85-1.15"
 
+["rules.combat.aim_max_s"]
+type = "float"
+min = 0
+desc = "seconds a man turns his weapon half a turn to a new target before he fires"
+
+["rules.combat.aim_raise_s"]
+type = "float"
+min = 0
+desc = "seconds he raises a lowered weapon, while he turns"
+
+["rules.combat.aim_ready_deg"]
+type = "float"
+min = 0
+desc = "degrees within which his weapon is on the target"
+
+["rules.combat.aim_hold_s"]
+type = "float"
+min = 0
+desc = "seconds his weapon stays raised after he last aimed"
+
 ["rules.combat.eye_m"]
 type = "float"
 min = 0

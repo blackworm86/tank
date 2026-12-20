@@ -86,6 +86,17 @@ pub struct CombatCfg {
     pub fired_seen_s: f32,
     /// A soldier's eyes and muzzle above his feet, metres.
     pub eye_m: f32,
+    /// The aim (the director, 2026-12-19, «A»; design/regolamento.md): a man fires only once his weapon points at what
+    /// he fires at, within `aim_ready_deg`, and is raised. It turns half a turn in `aim_max_s` (less as there is less to
+    /// turn) and rises in `aim_raise_s`, both at once; it stays raised `aim_hold_s` after he last aimed. Held on the
+    /// same target, his rate is his weapon's (crate::systems::infantry::Soldier::take_aim).
+    pub aim_max_s: f32,
+    /// See `aim_max_s`.
+    pub aim_raise_s: f32,
+    /// See `aim_max_s`.
+    pub aim_ready_deg: f32,
+    /// See `aim_max_s`.
+    pub aim_hold_s: f32,
     /// The tank: its integrity (config.js `tank_hp`), the height of its hull's middle and coax, metres.
     pub tank_hp: f32,
     /// See `tank_hp`.
@@ -2664,6 +2675,7 @@ impl Battle {
                     continue;
                 }
                 m.cool -= dt;
+                m.aim_rest(c, dt);
                 // stunned by a flashbang he does not fire (js unitstep.js:71)
                 if m.cool > 0.0 || m.stun_t > self.t {
                     continue;
@@ -2761,6 +2773,10 @@ impl Battle {
                         best = Some((fp.distance(pos), Target::Man(fs, fi), at, fmoving, cover, false));
                         told = true;
                     } else if matches!(task, Task::Suppress { .. }) {
+                        // he fires once his weapon is on where the man was and raised (Soldier::take_aim)
+                        if !inf.squads[s].soldiers[i].take_aim(fp, c, dt) {
+                            continue;
+                        }
                         let j = self.roll();
                         inf.squads[s].soldiers[i].cool = w.rate_s * (1.0 + c.rate_jitter * (2.0 * j - 1.0)) * (1.0 - inf.squads[s].soldiers[i].job.rate_b);
                         let sup = if sc.mg_roles.contains(&w.id) { sc.mg } else { sc.rifle };
@@ -2800,8 +2816,11 @@ impl Battle {
                         told = true;
                     } else {
                         let d = &r.ai.doctrine;
-                        let (j, k1, k2) = (self.roll(), self.roll(), self.roll());
                         let centre = foe.map_or(tip, |f| f.2);
+                        if !inf.squads[s].soldiers[i].take_aim(centre, c, dt) {
+                            continue;
+                        }
+                        let (j, k1, k2) = (self.roll(), self.roll(), self.roll());
                         let spread = rr * 1.2;
                         let to = centre + Vec2::new((k1 - 0.5) * spread, (k2 - 0.5) * spread);
                         let y = inf.nav.cell_at(to).map_or(eye.y - c.eye_m, |q| inf.nav.top[q.x as usize + inf.nav.n[0] * q.y as usize]) + 0.3;
@@ -2815,6 +2834,9 @@ impl Battle {
                 let Some((d, target, at, t_moving, cover, vehicle)) = best else {
                     // Nobody seen: a man of a fire base fires blind on the area it fixes (§7.2).
                     if side == Side::Raider && let Some(to) = self.blind_at(r, inf, s, i, w.range_m) {
+                        if !inf.squads[s].soldiers[i].take_aim(to, c, dt) {
+                            continue;
+                        }
                         let (j, k1, k2) = (self.roll(), self.roll(), self.roll());
                         let d = &r.ai.doctrine;
                         let spread = d.area_r_m * 1.2;
@@ -2903,6 +2925,10 @@ impl Battle {
                 }
                 if shaken {
                     p *= r.ai.morale.shaken_aim;
+                }
+                // the aim (the director, 2026-12-19, «A»): his weapon turned on him and raised first, then the shot
+                if !inf.squads[s].soldiers[i].take_aim(at.xz(), c, dt) {
+                    continue;
                 }
                 let (k, j) = (self.roll(), self.roll());
                 inf.squads[s].soldiers[i].cool = w.rate_s * (1.0 + c.rate_jitter * (2.0 * j - 1.0)) * (1.0 - inf.squads[s].soldiers[i].job.rate_b);
@@ -3469,6 +3495,10 @@ mod tests {
             callfire_k: 0.4,
             fired_seen_s: 3.0,
             eye_m: 1.5,
+            aim_max_s: 0.4,
+            aim_raise_s: 0.2,
+            aim_ready_deg: 6.0,
+            aim_hold_s: 1.5,
             tank_hp: 300.0,
             tank_mid_m: 1.6,
             own_mm: [60.0, 30.0, 20.0],

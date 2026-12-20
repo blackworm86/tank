@@ -541,8 +541,9 @@ fn scouts(w: &mut World) {
     }
     w.inf.squads[ours].posture = Posture::Free;
     w.b.bands[w.band].contact = None;
+    // till he hits: a minute at most (20 s before the aim before the shot, the director's «A», took six misses once)
     let mut hit = false;
-    for _ in 0..60 * 20 {
+    for _ in 0..60 * 60 {
         w.b.step(&r, &mut w.inf, &w.tank, None, DT);
         if w.inf.squads[s].soldiers.iter().any(|m| m.hp < 1e6) {
             hit = true;

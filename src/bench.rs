@@ -991,7 +991,7 @@ impl<'a> Bench<'a> {
         let none = Outcome { end: End::Draw, secs: 0.0, ours_lost: 0, foes_lost: 0, tank_lost: 0.0, shots: 0, hits: 0, ground: None, flanked: false, charged: false, stalled: false, alive: Vec::new(), xp: Vec::new(), gun_used: 0 };
         let Some((mut inf, mut b, mut tank, our_s, band_s)) = self.stage(f, n, seed) else { return none };
         let r = Rules { combat: &cfg.combat, enemy: &cfg.enemy, ai: &cfg.ai, inf: &cfg.infantry, roles: &cfg.role, pc: &cfg.pathing, tank: &cfg.tank };
-        let ctx = Ctx { ai: &cfg.ai, pc: &cfg.pathing, fx: &cfg.fx, eye_m: cfg.combat.eye_m, tank_half_w: cfg.tank.half_width_m, map: None, clear_end: cfg.infantry.garrison.rocket_clear_end };
+        let ctx = Ctx { ai: &cfg.ai, pc: &cfg.pathing, fx: &cfg.fx, eye_m: cfg.combat.eye_m, tank_half_w: cfg.tank.half_width_m, map: None, clear_end: cfg.infantry.garrison.rocket_clear_end, combat: &cfg.combat };
         let mut tr = self.trades.clone();
         let mut volley = Volley::default();
         let dt = 1.0 / bench.step_hz;

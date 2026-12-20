@@ -681,7 +681,7 @@ fn jobs_step(
     // bazooka; it flies as the heavy weapons' rounds do and bursts on the hull)
     if let Some(hl) = hulls.as_deref() {
         let mut said = std::mem::take(&mut jobs.block_say);
-        let lines = at_fire(&mut commands, &cfg, &jobs.trade, &mut inf, hl, (map.as_deref(), now, &mut said));
+        let lines = at_fire(&mut commands, &cfg, &jobs.trade, &mut inf, hl, (map.as_deref(), now, &mut said, dt));
         jobs.block_say = said;
         for (who, line) in lines {
             b.say(&who, &line);
@@ -825,7 +825,7 @@ fn jobs_step(
 /// cover only when its path is clear of walls (js unitstep.js `blastClear`); else he holds it and, once every
 /// `at_block_say` s a squad, tells the radio why. `(map, now, said)`: the map (none: no check), the fight clock, by
 /// squad the last such call. The radio's lines, (who, what).
-fn at_fire(commands: &mut Commands, cfg: &GameConfig, tr: &TradeRules, inf: &mut Infantry, hl: &super::hittable::Hulls, (map, now, said): (Option<&crate::world::VoxelMap>, f32, &mut Vec<f32>)) -> Vec<(String, String)> {
+fn at_fire(commands: &mut Commands, cfg: &GameConfig, tr: &TradeRules, inf: &mut Infantry, hl: &super::hittable::Hulls, (map, now, said, dt): (Option<&crate::world::VoxelMap>, f32, &mut Vec<f32>, f32)) -> Vec<(String, String)> {
     let mut lines = Vec::new();
     let Some((role, w)) = cfg.role.iter().enumerate().find(|(_, r)| r.id == "at") else { return lines };
     let Infantry { squads, nav, .. } = inf;
@@ -844,6 +844,10 @@ fn at_fire(commands: &mut Commands, cfg: &GameConfig, tr: &TradeRules, inf: &mut
             else {
                 continue;
             };
+            // his tube turned on it and raised first (Soldier::take_aim)
+            if !m.take_aim(t.xz(), &cfg.combat, dt) {
+                continue;
+            }
             let from = super::garrison::rocket_muzzle(m.pos, m.y, 1.5, t.xz());
             if let Some(map) = map
                 && !super::garrison::rocket_clear(map, from, t, tr.at_clear_end)
@@ -1053,6 +1057,10 @@ impl Plugin for JobsPlugin {
 mod tests {
     use super::*;
 
+    /// A step long enough for the anti-tank man to turn his tube on any target and raise it (`aim_max_s`): these tests
+    /// are about where the rocket goes, not about the aim.
+    const AIMED_S: f32 = 1.0;
+
     /// The numbers of data/base at the JS's commit, written out.
     fn rules() -> JobRules {
         let mut tree = BTreeMap::new();
@@ -1198,7 +1206,7 @@ mod tests {
         w.insert_resource(inf);
         w.insert_resource(hl);
         let f = move |mut c: Commands, mut inf: ResMut<Infantry>, hl: Res<Hulls>| {
-            at_fire(&mut c, &cfg, &tr, &mut inf, &hl, (None, 0.0, &mut Vec::new()));
+            at_fire(&mut c, &cfg, &tr, &mut inf, &hl, (None, 0.0, &mut Vec::new(), AIMED_S));
         };
         w.run_system_once(f.clone()).unwrap();
         let rounds: Vec<HeavyRound> = w.query::<&HeavyRound>().iter(&w).cloned().collect();
@@ -1235,7 +1243,7 @@ mod tests {
         w.insert_resource(inf);
         w.insert_resource(hl);
         let f = move |mut c: Commands, mut inf: ResMut<Infantry>, hl: Res<Hulls>| {
-            at_fire(&mut c, &cfg, &tr, &mut inf, &hl, (None, 0.0, &mut Vec::new()));
+            at_fire(&mut c, &cfg, &tr, &mut inf, &hl, (None, 0.0, &mut Vec::new(), AIMED_S));
         };
         // Act / Assert: behind him, he lets it go
         w.run_system_once(f.clone()).unwrap();
@@ -1293,7 +1301,7 @@ mod tests {
             let (cfg, tr) = (cfg.clone(), tr.clone());
             move |mut c: Commands, mut inf: ResMut<Infantry>, hl: Res<Hulls>, map: Res<crate::world::VoxelMap>| {
                 let mut said = said.clone();
-                (at_fire(&mut c, &cfg, &tr, &mut inf, &hl, (Some(&map), now, &mut said)), said)
+                (at_fire(&mut c, &cfg, &tr, &mut inf, &hl, (Some(&map), now, &mut said, AIMED_S)), said)
             }
         };
         let (lines, said) = w.run_system_once(shoot(1.0, Vec::new())).unwrap();
