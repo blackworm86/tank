@@ -5,6 +5,8 @@ scrive a quale sessione. Quando è pubblicata, si scrive il commit; la voce si t
 
 ## Corpi e tracce (direttore, 2026-12-20)
 
+Pubblicate tutte e tre in a85c9dc9 (sessione «Corpi e tracce»): tracce in 60 s, cadaveri che affondano dopo 90 s, morti per esplosione, fuoco e schiacciamento.
+
 1. **I cadaveri devono sparire dopo un po'.** Oggi restano tutti sulla mappa. `src/systems/infantry.rs` li fa solo
    scendere a terra (`corpse_fall_m_s`) e nessuno li toglie. Serve un tempo nei dati: passato quel tempo, il corpo
    sbiadisce o affonda e viene tolto. Vale anche per i nemici dell'Orda (`src/horde/mod.rs`).
