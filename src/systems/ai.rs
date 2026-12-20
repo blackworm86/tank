@@ -345,6 +345,13 @@ pub struct CommandCfg {
     pub search_s: f32,
     /// A band sent to a point has arrived within this of it, metres.
     pub arrive_m: f32,
+    /// In a fight one band at a time charges, once the target is suppressed or this long after the fight began,
+    /// seconds (§2.4).
+    pub assault_s: f32,
+    /// The bands of a fight that do not charge fix from this share of their weapon's range.
+    pub fix_range_k: f32,
+    /// A group that has fixed this long with nothing changed gets a new order, seconds.
+    pub stall_s: f32,
 }
 
 /// The doctrine, `[ai.doctrine]` (design/enemy-ai.md §6 and §7.2, A4; js/systems/bandai.js and js/tactics.js @d96207a).

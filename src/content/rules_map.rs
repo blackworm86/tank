@@ -69,8 +69,6 @@ pub const LINKS: &[(&str, Src)] = &[
     ("combat.cover_pass_m", Rule("combat.cover_pass_m")),
     ("combat.dmg_spread", Rule("combat.dmg_spread")),
     ("combat.tank_body_r_m", Rule("combat.tank_body_r_m")),
-    // the director's trial, 2026-12-20: the tank's weapons without a round limit (0), or counted as before (1)
-    ("gun.ammo_limited", Rule("tank_weapons.ammo_limited")),
     ("combat.mg_heat_time", Rule("tank_weapons.mg_heat_time")),
     ("combat.mg_cool", Rule("tank_weapons.mg_cool")),
     ("combat.mg_cool_wait", Rule("tank_weapons.mg_cool_wait")),
@@ -279,6 +277,10 @@ pub const LINKS: &[(&str, Src)] = &[
     ("ai.command.rally_clear_m", Rule("ai.gen_rally_clear_m")),
     ("ai.command.search_s", Rule("ai.gen_search_s")),
     ("ai.command.arrive_m", Rule("ai.gen_arrive_m")),
+    // the attack in parts (§2.4): who charges, from where the others fix, the stall
+    ("ai.command.assault_s", Rule("ai.gen_assault_s")),
+    ("ai.command.fix_range_k", Rule("ai.gen_fix_range_k")),
+    ("ai.command.stall_s", Rule("ai.gen_stall_s")),
     ("ai.command.intercept_m", Rule("ai.cmd_intercept_m")),
     ("ai.command.intercept_scout_m", Rule("ai.cmd_intercept_scout_m")),
     ("ai.command.intercept_err_m", Rule("ai.cmd_intercept_err")),

@@ -378,6 +378,11 @@ pub struct Group {
     pub bands: Vec<usize>,
     /// The men its bands had when they were sent: past `break_loss` of them lost, its attack is repulsed (§2.4).
     pub men0: usize,
+    /// Its men alive at the general's last thought, and since when that number has not changed (fight seconds): a
+    /// group that fixes for `stall_s` with nothing changed is stalled (§2.4).
+    pub alive: usize,
+    /// See `alive`.
+    pub changed_t: f32,
 }
 
 /// The groups' names, in the order they are given and round again.
@@ -504,8 +509,9 @@ impl Command {
         if let Some(g) = self.groups.iter_mut().find(|g| g.at.distance(at) <= cfg.fight_m && g.bands.len() < cfg.group_max as usize) {
             g.bands.push(b);
             g.men0 += men;
+            g.alive += men;
         } else {
-            self.groups.push(Group { name: GROUP_NAMES[self.named % GROUP_NAMES.len()], at, bands: vec![b], men0: men });
+            self.groups.push(Group { name: GROUP_NAMES[self.named % GROUP_NAMES.len()], at, bands: vec![b], men0: men, alive: men, changed_t: f32::NEG_INFINITY });
             self.named += 1;
         }
     }
@@ -702,6 +708,9 @@ pub fn free(view: &BandView, task: Option<Task>) -> bool {
 /// 4. a mortar band within its reach of a contact seen supports on it, from where it stands;
 /// 5. two reports in turn give the player's way: a band bars the next narrow ahead of him;
 /// 6. a band engaged for `flank_after_s`: a band of `flank_min` men or more goes round the contact (from level 2);
+/// 6b. a stall (§2.4): a group with a band that has fought for `stall_s` and whose men have not changed for as long
+///    gets a new order at any level: a band of `flank_min` or more goes round the foe, a fresh one if one suits and
+///    fits the cap, else the group's own largest;
 /// 7. calm: no report for `calm_s`, the bands at ease go back to their deployment;
 /// 8. a task done (§2.4, the hunt without prey): a band sent to a point, arrived within `arrive_m` of it and
 ///    unengaged for `search_s`, goes back to its deployment's task (not capped; a band the deployment gave no task,
@@ -777,6 +786,19 @@ pub fn decide(cfg: &CommandCfg, cmd: &mut Command, board: &[Contact], hulls: &[C
             k += 1;
         }
     }
+    // a group whose men are the same and that has fought for `stall_s`: stalled
+    let mut stalled: Vec<(Vec2, Vec<usize>)> = Vec::new();
+    for g in &mut cmd.groups {
+        let now: usize = g.bands.iter().filter_map(|&b| bands.get(b)).map(|v| v.alive).sum();
+        if now != g.alive {
+            (g.alive, g.changed_t) = (now, t);
+        }
+        let fixing = g.bands.iter().filter_map(|&b| bands.get(b)).any(|v| v.alive > 0 && v.engaged.is_some_and(|s| t - s >= cfg.stall_s));
+        if fixing && t - g.changed_t >= cfg.stall_s {
+            stalled.push((g.at, g.bands.clone()));
+            g.changed_t = t;
+        }
+    }
     // the bands that arrived where they were sent and stand unengaged: since when
     if cmd.arrived.len() < bands.len() {
         cmd.arrived.resize(bands.len(), None);
@@ -847,6 +869,13 @@ pub fn decide(cfg: &CommandCfg, cmd: &mut Command, board: &[Contact], hulls: &[C
     let cap_men = |at: Vec2| {
         let defending = places.iter().enumerate().any(|(i, p)| (matches!(p.kind, PlaceKind::Camp | PlaceKind::Depot) || Some(i) == radio_post) && p.at.distance(at) <= cfg.commit_defend_m);
         commit_men(cfg, commit_cap(cfg, level, pressure, defending, repulsed), pic.known_men.max(cfg.squad_men as usize))
+    };
+    // the side a band goes round the foe at `c` from `from`: the one with more places (more cover)
+    let flank_side = |from: Vec2, c: Vec2| {
+        let way = (c - from).normalize_or_zero();
+        let left = Vec2::new(-way.y, way.x);
+        let near = |s: f32| places.iter().filter(|p| p.at.distance(c) < cfg.flank_m * 2.0 && (p.at - c).dot(left) * s > 0.0).count();
+        if near(1.0) >= near(-1.0) { 1.0 } else { -1.0 }
     };
     // whole bands while they stay within the cap; one always goes
     let fits = |out: &[(usize, Task)], at: Vec2, b: usize| {
@@ -937,11 +966,25 @@ pub fn decide(cfg: &CommandCfg, cmd: &mut Command, board: &[Contact], hulls: &[C
             if (0..bands.len()).any(|k| matches!(sent(&out, k), Some(Task::Flank(p, _)) if flanked(p))) {
                 continue;
             }
-            let way = (c.at - v.at).normalize_or_zero();
-            let left = Vec2::new(-way.y, way.x);
-            let near = |s: f32| places.iter().filter(|p| p.at.distance(c.at) < cfg.flank_m * 2.0 && (p.at - c.at).dot(left) * s > 0.0).count();
-            let side = if near(1.0) >= near(-1.0) { 1.0 } else { -1.0 };
+            let side = flank_side(v.at, c.at);
             if let Some(b) = pick(&out, Job::Flank, c.at, false, &|b| b != e && bands[b].alive >= cfg.flank_min as usize && fits(&out, c.at, b)) {
+                out.push((b, Task::Flank(c.at, side)));
+            }
+        }
+    }
+    if pic.alert != Alert::Crisis {
+        // 6b. A stall: the group has fixed for `stall_s` and nothing has changed; a band goes round the foe.
+        for (at, group) in &stalled {
+            let Some(c) = board.iter().chain(hulls).filter(|c| c.at.distance(*at) <= cfg.fight_m).min_by(|x, y| x.at.distance(*at).total_cmp(&y.at.distance(*at))) else { continue };
+            if lulled(c.at) || (0..bands.len()).any(|k| matches!(sent(&out, k), Some(Task::Flank(p, _)) if p.distance(c.at) < cfg.break_m)) {
+                continue;
+            }
+            let Some(from) = group.iter().filter_map(|&b| bands.get(b)).find(|v| v.alive > 0).map(|v| v.at) else { continue };
+            let side = flank_side(from, c.at);
+            let suits = |b: usize| bands[b].alive >= cfg.flank_min as usize && role_rank(Job::Flank, bands[b].role, bands[b].anti_tank).is_some();
+            let fresh_one = pick(&out, Job::Flank, c.at, false, &|b| !group.contains(&b) && suits(b) && fits(&out, c.at, b));
+            let own = || group.iter().copied().filter(|&b| suits(b) && !bands[b].broken && !bands[b].waiting && !out.iter().any(|o| o.0 == b)).max_by_key(|&b| bands[b].alive);
+            if let Some(b) = fresh_one.or_else(own) {
                 out.push((b, Task::Flank(c.at, side)));
             }
         }

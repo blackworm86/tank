@@ -291,6 +291,32 @@ di raccolta; l'ultima diventa il ridotto dove si radunano i resti. Tolta anche q
 - **Senza strutture in piedi** vale ancora la regola di prima (il punto più lontano): la resa arriva con G3c, l'uscita
   dal bordo delle ondate con G4. La fusione delle bande sotto i 3 uomini è rimandata.
 
+**Come è costruito (passo G3b: l'attacco in parti).**
+
+- **Il turno d'assalto.** Con il generale, in uno scontro (le bande ingaggiate entro `gen_fight_m` dallo stesso
+  contatto) carica una banda alla volta. Le altre **fissano**: restano a `gen_fix_range_k` 0,8 della gittata e
+  tirano; sulla scheda il loro compito è «fissa».
+- **L'assalto è di chi aggira.** Se il generale ha mandato una banda ad aggirare quel nemico, le altre la aspettano e
+  non caricano; carica lei quando arriva e combatte. La aspettano al più `gen_assault_s` + `gen_stall_s` (55 s): se
+  non arriva, il turno torna alle altre.
+- **Senza nessuno mandato ad aggirare** (livello 1, o nessuna banda adatta) carica la banda ingaggiata da più tempo.
+- **Quando parte:** bersaglio soppresso, o `gen_assault_s` 25 s dall'inizio dello scontro. Prima erano 9 s e ogni
+  banda per conto suo.
+- **Una carica già partita non si richiama:** quella banda tiene il turno finché combatte; poi tocca alla successiva.
+- **Mai la banda di un campo:** tiene il campo. Le bande addestrate (qualità 3 e più) non caricano: fanno il loro
+  fissa-e-aggira interno, come prima.
+- **Le ondate dell'orologio caricano ancora per conto loro.** Non sono schierate dal generale e non contano nel suo
+  tetto: tenute a fissare si accumulavano attorno al carro (43 predoni entro 35 m al livello 1). Entrano nel turno con
+  le ondate comandate, G4.
+- **Stallo:** un gruppo con una banda che combatte da `gen_stall_s` 30 s e con gli stessi uomini da altrettanto
+  riceve un «aggira», a ogni livello: una banda fresca di almeno `gen_flank_min` uomini che resti nel tetto, altrimenti
+  la più grande del gruppo stesso. Uno per scontro; poi il gruppo aspetta altri 30 s.
+- **Fissa, aggira, taglia** restano tre regole del generale già costruite: chi va a vedere fissa, dopo
+  `cmd_flank_after_s` parte un aggiramento (dal livello 2), e una banda sbarra la strettoia davanti al giocatore.
+- **Non costruito:** la prova della «via coperta» per chi aggira. Oggi il generale sceglie solo il lato con più
+  luoghi; chi aggira non rinuncia se la via è scoperta. Serve la carta dei ripari nelle regole del generale: la
+  propongo con G5, quando i luoghi diventano obiettivi.
+
 ### 2.5 La resa
 
 Oggi non esiste (`design/regolamento.md` §7.4 e §9.7: [MANCA]).
@@ -704,6 +730,7 @@ Tutti in `data/base/rules/ai.toml`, collegati in `src/content/rules_map.rs`. Son
 | `cmd_fallback_loss` | 0,4 | la crisi: perso questo, il generale ordina la seconda linea (era 0,5) |
 | `gen_flank_min` | 4 | uomini minimi per aggirare |
 | `gen_assault_s` | 25 | attesa prima dell'assalto |
+| `gen_fix_range_k` | 0,8 | da che parte della gittata fissa chi non carica |
 | `gen_break_loss` | 0,4 | perdite che rompono un attacco |
 | `gen_lull_s` | 40 | pausa dopo un attacco respinto |
 | `gen_rally_s` | 30 | attesa alla struttura prima di un nuovo ordine |
@@ -748,12 +775,15 @@ gioco: le bande in agguato nei palazzi vi entrano e ne escono dalla porta. Dal p
 entro i posti di sosta di una struttura in piedi, 50 m) e T12 (la pausa più corta dopo un attacco respinto). T3 e T4
 leggono il tetto a riposo: dopo ogni attacco respinto il tetto sale di 0,5 per decisione del direttore, quindi nelle
 tappe con più attacchi respinti i predoni vicini al carro possono superare quei due valori restando nel tetto del
-momento. La misura «oltre il tetto del momento» entra con G3b.
+momento. Dal passo G3b T13 legge i predoni che il generale ha mandato allo scontro del carro oltre il tetto del
+momento (il più alto dell'ultimo minuto) e una banda di tolleranza, e T14 gli uomini delle bande della tappa in carica
+nello stesso istante; T2 conta anche le ondate dell'orologio, che fino a G4 caricano per conto loro.
 
 | Obiettivo | Oggi | Dopo |
 |---|---|---|
 | Uomini per banda, al massimo | 23 | 6 |
 | Uomini in carica nello stesso istante, al massimo | 37 | 6 |
+| Uomini delle bande della tappa in carica nello stesso istante (senza le ondate) | 26 | 6 |
 | Predoni entro 35 m dal carro, al massimo, livello 1 (12 uomini noti, pressione 0) | 39 | 24 |
 | Predoni entro 35 m dal carro, al massimo, livello 3 (12 uomini noti, pressione 0) | 70 | 30 |
 | Predoni in uno scontro oltre il tetto del momento, più una banda di tolleranza | nessuna regola | mai |

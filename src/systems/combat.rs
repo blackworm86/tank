@@ -364,8 +364,9 @@ fn threats_of(r: &Rules, nav: &NavGrid, eye: Vec3, foes: &[Foe], tank: &Tank, ta
 /// beats where he stands by `spot_margin`, or takes him on; suppressed, the nearest cover will do. `ring` keeps every
 /// spot within the band's leash.
 #[allow(clippy::too_many_arguments)]
-fn raider_spot(e: &EnemyCfg, f: &Field, pos: Vec2, me_h: f32, tp: Vec2, range: f32, q: u8, guard: Option<(Vec2, Vec2)>, ring: Option<(Vec2, f32)>, suppressed: bool, threats: &[Threat]) -> Option<Vec2> {
-    let band = range * e.band_k * if q <= 1 { 0.55 } else if q >= 5 { e.q5_band } else { 1.0 };
+fn raider_spot(e: &EnemyCfg, f: &Field, pos: Vec2, me_h: f32, tp: Vec2, range: f32, q: u8, fix: Option<f32>, guard: Option<(Vec2, Vec2)>, ring: Option<(Vec2, f32)>, suppressed: bool, threats: &[Threat]) -> Option<Vec2> {
+    // a band that fixes for the general stands off at `fix` of its range (design/ia-generale.md §2.4)
+    let band = range * fix.unwrap_or(e.band_k * if q <= 1 { 0.55 } else if q >= 5 { e.q5_band } else { 1.0 });
     let mut o = Opts { range: range * 0.85, min_d: band * 0.7, walk_k: 0.2, high_k: e.high_k, leash: ring, ..Default::default() };
     let l = pos.distance(tp);
     let u = (tp - pos).normalize_or(Vec2::Y);
@@ -570,6 +571,11 @@ pub struct Band {
     /// The general gave it a task (design/ia-generale.md §2.3): it no longer follows a foe on its own past its post's
     /// leash; it reports and waits for the order.
     pub ordered: bool,
+    /// With a general, in a fight where it is not this band's turn to charge (§2.4): it fixes, from `fix_range_k` of
+    /// its weapons' range.
+    pub fix: bool,
+    /// When the general's last task reached it (fight seconds).
+    task_t: f32,
     /// *Appoggia* (§2.1): the point its mortar fires on from where it stands, and until when (fight seconds).
     pub support: Option<(Vec2, f32)>,
     /// It sent a runner since it was last at ease: one an alarm.
@@ -1096,6 +1102,8 @@ impl Battle {
             role: BandRole::default(),
             wp_t: 0.0,
             ordered: false,
+            fix: false,
+            task_t: f32::NEG_INFINITY,
             support: None,
             sent: false,
             steady: 1.0,
@@ -1476,6 +1484,7 @@ impl Battle {
         };
         let band = &mut self.bands[b];
         band.ordered = true;
+        band.task_t = t;
         if let T::Support(c) = task {
             // it stays where it is, on the task it had there: its mortar fires on the point for `support_s`
             band.support = Some((c, t + k.support_s));
@@ -2563,7 +2572,7 @@ impl Battle {
                 // fired on in the open he runs to the nearest cover facing the foe within `cover_cells`, as an alert raider
                 // at rest does; with none near he goes on as he was
                 let near = if duck { nav.cover_spots(pos, Some(tp - pos), e.cover_cells, r.inf.cover_gap_m, 4, r.pc).into_iter().map(|c| c.0).find(free) } else { None };
-                to = near.or_else(|| raider_spot(e, &f, pos, me_h, tp, range, band.quality, guard, ring, sup > SupLevel::Normal, &threats).filter(free));
+                to = near.or_else(|| raider_spot(e, &f, pos, me_h, tp, range, band.quality, band.fix.then_some(r.ai.command.fix_range_k), guard, ring, sup > SupLevel::Normal, &threats).filter(free));
             }
         }
         if stop {
@@ -2655,6 +2664,41 @@ impl Battle {
         best.filter(|bp| bp.score >= d.flank_min)
     }
 
+    /// Whose turn it is to charge in band `b`'s fight (design/ia-generale.md §2.4): with a general, one band at a time
+    /// of the rabble engaged within `fight_m` of its contact. The assault is the flanker's: while a band sent round
+    /// that foe is on its way the others fix (for `assault_s` + `stall_s` at most, then they stop waiting for it), and
+    /// it charges once it fights there; with nobody sent round, the band engaged longest. A charge under way is not
+    /// called back: the band keeps the turn while it fights. Never a camp's own band, which holds its camp. `None` without a general or a contact, and for a band the general
+    /// did not deploy (a wave of the clock, until the general commands the waves): each on its own, as before. Else
+    /// whether the turn is `b`'s, and when the fight began.
+    fn assault_turn(&self, r: &Rules, inf: &Infantry, b: usize) -> Option<(bool, f32)> {
+        let cmd = self.command.as_ref()?;
+        let at = self.bands[b].contact?.at;
+        let k = &r.ai.command;
+        let deployed = |x: usize| cmd.base.get(x).copied().flatten().is_some();
+        if !deployed(b) {
+            return None;
+        }
+        let alive = |x: usize| inf.squads.get(self.bands[x].squad).is_some_and(|q| q.soldiers.iter().any(|m| m.alive()));
+        let fight: Vec<usize> = (0..self.bands.len())
+            .filter(|&x| self.bands[x].state == BandState::Engaged && alive(x) && self.bands[x].contact.is_some_and(|c| c.at.distance(at) <= k.fight_m))
+            .collect();
+        let began = fight.iter().map(|&x| self.bands[x].since).fold(self.bands[b].since, f32::min);
+        let flanker = |x: usize| matches!(cmd.tasks.get(x).copied().flatten(), Some(cmdr::Task::Flank(p, _)) if p.distance(at) <= k.fight_m);
+        // a band sent round this foe, alive and not beaten: the others wait for it
+        let wait = k.assault_s + k.stall_s;
+        let round = (0..self.bands.len()).any(|x| flanker(x) && alive(x) && self.bands[x].state != BandState::Retreating && (fight.contains(&x) || self.t - self.bands[x].task_t <= wait));
+        let may = |x: usize| deployed(x) && self.bands[x].post != Post::Camp && self.bands[x].quality <= 2;
+        // a charge under way is not called back: that band keeps the turn while it fights
+        let charging = |x: usize| inf.squads.get(self.bands[x].squad).is_some_and(|q| self.bands[x].parts.iter().enumerate().any(|(i, p)| *p == Part::Charge && q.soldiers.get(i).is_some_and(|m| m.alive())));
+        let chosen = fight
+            .iter()
+            .copied()
+            .find(|&x| may(x) && charging(x))
+            .or_else(|| fight.iter().copied().filter(|&x| may(x) && (!round || flanker(x))).min_by(|&x, &y| self.bands[x].since.total_cmp(&self.bands[y].since).then(x.cmp(&y))));
+        Some((chosen == Some(b), began))
+    }
+
     /// An engaged band's fight (§6.1, bandai.js bandDoctrine): the rabble pins, then charges once the target is
     /// suppressed or after `fix_wait_s` × `charge_k`; a trained band of `core_min` men or more, with its leader and not
     /// shaken, fixes with its fire base, sends its manoeuvre to the flank point once the target is suppressed or after
@@ -2681,9 +2725,21 @@ impl Battle {
         let tgt_sup = target.map_or(0.0, |t| t.1);
         let now = self.t;
         if band.quality <= 2 {
-            let go = tgt_sup >= sc.suppressed || now - band.since > d.fix_wait_s * d.charge_k;
+            // with a general one band of a fight charges at a time, the others fix (design/ia-generale.md §2.4)
+            let turn = self.assault_turn(r, inf, b);
+            let go = match turn {
+                None => tgt_sup >= sc.suppressed || now - band.since > d.fix_wait_s * d.charge_k,
+                Some((mine, began)) => mine && (tgt_sup >= sc.suppressed || now - began > r.ai.command.assault_s),
+            };
             let band = &mut self.bands[b];
-            band.task = if go { "carica" } else { "inchioda e carica" };
+            band.fix = turn.is_some() && !go;
+            band.task = if go {
+                "carica"
+            } else if turn.is_some_and(|t| !t.0) {
+                "fissa"
+            } else {
+                "inchioda e carica"
+            };
             band.plan = None;
             for &i in &alive {
                 band.parts[i] = if go { Part::Charge } else { Part::Pin };

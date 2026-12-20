@@ -960,3 +960,15 @@ id = "T12"
 what = "Dopo un attacco respinto il generale lascia respirare quello scontro"
 measure = "pausa_min_s"
 min = 30
+
+[[stage.target]]
+id = "T13"
+what = "Il generale non manda a uno scontro più predoni del tetto del momento, con una banda di tolleranza"
+measure = "oltre_tetto"
+max = 0
+
+[[stage.target]]
+id = "T14"
+what = "Tra le bande della tappa carica una banda alla volta (le ondate dell'orologio a parte, fino al passo G4)"
+measure = "carica_tappa_max"
+max = 6

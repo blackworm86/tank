@@ -4832,12 +4832,6 @@ max = 30
 step = 1
 desc = "TODO: describe"
 
-["rules.tank_weapons.ammo_limited"]
-type = "int"
-min = 0
-max = 1
-desc = "1: the tank's weapons count their rounds (racks, buying, loot); 0: no limit, each weapon on its reload"
-
 ["rules.tank_weapons.ammo_crates"]
 type = "int"
 min = 0
@@ -8161,17 +8155,6 @@ desc = "B6: rounds a pull of the trigger fires"
 type = "list"
 desc = "rounds a pull fires at each level 0-3 of the Arma principale (the sheet's levels, production/piano-armi.md D)"
 
-["weapon.free_reload_k"]
-type = "float"
-min = 0.5
-max = 3
-step = 0.05
-desc = "with no round limit (rules.tank_weapons.ammo_limited 0): its reload times this"
-
-["weapon.free_reload_k_lv"]
-type = "list"
-desc = "free_reload_k at each level 0-3 of the Arma principale"
-
 ["weapon.burst_gap_s"]
 type = "float"
 min = 0
@@ -10200,6 +10183,24 @@ type = "float"
 min = 1
 max = 200
 desc = "... and it has arrived within this of the point, metres"
+
+["rules.ai.gen_assault_s"]
+type = "float"
+min = 0
+max = 600
+desc = "in a fight one band at a time charges, once the target is suppressed or this long after the fight began, seconds (2.4)"
+
+["rules.ai.gen_fix_range_k"]
+type = "float"
+min = 0.3
+max = 1
+desc = "the bands that do not charge fix from this share of their weapon's range"
+
+["rules.ai.gen_stall_s"]
+type = "float"
+min = 0
+max = 600
+desc = "a group that has fixed this long with nothing changed gets a new order: a flank, seconds"
 
 ["rules.ai.gen_support_s"]
 type = "float"
