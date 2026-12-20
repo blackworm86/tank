@@ -131,6 +131,20 @@ TEMPLATES_M = {
             "pockets with flaps: a chest rig is one flat plain plate, a pack is one simple box. Chunky proportions for a "
             "game seen from high above: the headgear about 15 percent bigger than real, the pack and the role's equipment "
             "big and simple. " + _VIEWS_NOTE + "\n\nThe figure: {SUBJECT}.\n\n" + STYLE_M)},
+    # the Horde's dog (2026-12-20): four legs, so no mannequin; the approved rifleman gives the style and the scale
+    'm-animale': {'name': 'Modelli · animale', 'v': 1,
+        'attach': "Allega il fuciliere approvato: Gemini ne copia stile e scala, senza disegnare l'uomo.",
+        'text': (
+            "Character concept sheet for one original animal of a post-apocalyptic real-time tactics video game, made to "
+            "be turned into a 3D model and rigged with a four-legged skeleton. The attached image is an approved figure "
+            "of the same game, a man 1.79 m tall: copy its drawing style, its level of detail and its scale, but do not "
+            "draw the man. Four separate full-body views of the same animal at the same scale, side by side with wide "
+            "empty space between them: orthographic front view, orthographic left side view, orthographic back view, and "
+            "one three-quarter view from the front left and above. The animal stands still on all four legs, legs "
+            "straight and a little apart so that in the side view no leg hides another, head forward, mouth closed, tail "
+            "straight out behind. Chunky proportions for a game seen from high above: the head and the collar about 15 "
+            "percent bigger than real, big simple shapes, fur drawn as a few flat colour areas, no fine hair. "
+            + _VIEWS_NOTE + "\n\nThe animal: {SUBJECT}.\n\n" + STYLE_M)},
     'm-armifanti': {'name': 'Modelli · armi dei soldati', 'v': 2,
         'attach': "Nessun allegato.",
         'text': (
@@ -168,17 +182,22 @@ def textured(a):
     return a['tavola'] != 'm-armifanti'
 
 
+def uneven(a):
+    """True for a model Meshy must not mirror: the Horde's raiders, built asymmetric (section 6); not their dog."""
+    return a['fazione'] == 'orda' and a['tavola'] != 'm-animale'
+
+
 def meshy_settings(a):
     """The settings list a Meshy step shows the director (section 9.2), for catalogue entry `a`: the polygons follow
     the class's budget; the pose (characters) and the symmetry (the Horde's broken shapes) follow the entry."""
-    person = a['tavola'] == 'm-personaggio'
-    sym = 'spenta (sagoma asimmetrica)' if a['fazione'] == 'orda' else 'attiva'
+    person = a['tavola'] in ('m-personaggio', 'm-animale')
+    sym = 'spenta (sagoma asimmetrica)' if uneven(a) else 'attiva'
     rows = [['Modello', 'il più recente (Meshy 7)'], ['Simmetria', sym], ['Topologia', 'triangoli'],
             ['Numero di poligoni', '{:,}'.format(meshy_polys(a)).replace(',', ' ')], ['Low poly', 'no'],
             ['Texture', 'sì, solo colore base: PBR spento' if textured(a) else 'no: i colori vengono dalla tavola'],
             ['Dimensione texture', '1024' if textured(a) else '-']]
     if person:
-        rows.append(['Posa', 'posa A'])
+        rows.append(['Posa', 'in piedi su quattro zampe' if a['tavola'] == 'm-animale' else 'posa A'])
     rows += [['Rig e animazioni', 'no'], ['Formato da scaricare', 'GLB']]
     return rows
 
@@ -218,7 +237,8 @@ def studio_templates(today):
 VIEW_EN = {'fronte': 'front view', 'lato': 'left side view', 'retro': 'back view', 'sopra': 'top view',
            'tre_quarti': 'three-quarter view from the front left and above'}
 OBJECT_EN = {'m-scafo': 'armoured vehicle', 'm-mezzo': 'vehicle', 'm-arma': 'tank gun with its mantlet',
-             'm-personaggio': 'soldier figure', 'm-armifanti': 'hand weapon', 'm-scenografie': 'object'}
+             'm-personaggio': 'soldier figure', 'm-armifanti': 'hand weapon', 'm-scenografie': 'object',
+             'm-animale': 'animal'}
 
 
 def meshy_msg(a, views):
@@ -229,8 +249,9 @@ def meshy_msg(a, views):
     order = ', '.join('image %d = %s' % (i + 1, VIEW_EN[v]) for i, v in enumerate(views))
     steps = ['Image to 3D with Multi-view, model Meshy 7.5, using all %d images in this order. Do not generate new '
              'concept images and do not make variants: one model only.' % len(views),
-             'Symmetry: %s.' % ('off, the shape is deliberately uneven' if a['fazione'] == 'orda' else 'on'),
-             'Pose: A-pose.' if person else 'No pose: it is not a character.',
+             'Symmetry: %s.' % ('off, the shape is deliberately uneven' if uneven(a) else 'on'),
+             'Pose: A-pose.' if person else ('Pose: standing still on four straight legs, as in the images.'
+                                             if a['tavola'] == 'm-animale' else 'No pose: it is not a character.'),
              'Texture: on, base colour only, PBR off.' if textured(a) else
              'Texture: off, mesh only: the colours come from my drawings.',
              'Then remesh that model: topology Triangle, target polycount Custom, exactly %d faces. Not one of the '
@@ -258,7 +279,8 @@ LABEL_IT = {'fronte': 'Fronte', 'lato': 'Lato', 'retro': 'Retro', 'sopra': 'Sopr
 # The views each sheet gives Meshy, when it has no cut views yet (the message is written for them).
 SHEET_VIEWS = {'m-scafo': ['fronte', 'lato', 'retro', 'tre_quarti'], 'm-mezzo': ['fronte', 'lato', 'retro', 'tre_quarti'],
                'm-arma': ['fronte', 'lato', 'sopra', 'tre_quarti'], 'm-personaggio': ['fronte', 'lato', 'retro', 'tre_quarti'],
-               'm-armifanti': ['lato', 'sopra'], 'm-scenografie': ['fronte', 'lato', 'sopra', 'tre_quarti']}
+               'm-armifanti': ['lato', 'sopra'], 'm-scenografie': ['fronte', 'lato', 'sopra', 'tre_quarti'],
+               'm-animale': ['fronte', 'lato', 'retro', 'tre_quarti']}
 
 # The pilot (section 14), asset by asset: the Gemini sheet, then the Meshy model. Document ids stay as first made
 # (m01-m04 the sheets, m05-m08 the models); `ord` is the order the director meets them in.
@@ -324,6 +346,25 @@ SOLDIER_VIEWS = {
     'soldato_esploratore': _V4('7bc66feed3322191046f78c6759fba0e', '4be72cc42e492511b53dcb7372a436fa', 'bde1c6831046faa959e191f237e0949e', '24364841e0f0f3aaeee45f418de4a8e9'),
     'soldato_recluta': _V4('1150b5cd4b6b00dd33c5ace13a8d5b21', '0473d5f94e5b608c1d8da12c69af2992', '0c3e46e2208b11d247779dc3aeb4fea5', 'c18f3c0bbece5e304f058a94684ca12f'),
 }
+# The Horde on foot and its dog (director 2026-12-20, «Sì, i predoni»): every sheet in a row, then every Meshy step,
+# as for our soldiers. Our approved rifleman gives only the body, the style and the views; the raider rifleman, made
+# first, is attached by the director to the others from their own computer (it is not approved yet).
+HORDE_REF = (". The second attached image is an approved soldier of the other side, from the same game: copy only its "
+             "body, its drawing style, its level of detail and its four views. Do NOT copy its olive uniform, its "
+             "helmet or its pack: this figure is an enemy raider, dressed only as described above. The equipment named above on "
+             "the back, the chest or the hip is part of the figure and must be drawn; only the hand weapons are left "
+             "out. If a third image is attached, it is the Horde's raider rifleman: copy its colours, its wear and its level of detail exactly")
+HORDE_NOTE = ("Allega il manichino e il fuciliere approvato (dà solo corpo e stile). Dal secondo predone allega anche la "
+              "tavola del predone fuciliere che hai appena fatto, dal tuo computer: tiene uguali i predoni fra loro. "
+              "Se Gemini disegna l'uniforme oliva o l'elmetto dei nostri, mette un'arma in mano, cambia il corpo, o il "
+              "tratto del ruolo non si vede bene dall'alto, rigenera.")
+DOG_NOTE = ("Allega il fuciliere approvato (dà stile e scala). Se Gemini disegna anche l'uomo, un cane in corsa o "
+            "seduto, o zampe che si coprono nella vista di lato, rigenera.")
+# catalogue entry, sheet step, Meshy step; the order the director makes them (the rifleman first: the others copy it)
+HORDE_ROLES = [('orda_fuciliere', 75, 76), ('orda_straccione', 77, 78), ('orda_mitragliere', 79, 80),
+               ('orda_lanciarazzi', 81, 82), ('orda_cecchino', 83, 84), ('orda_lanciafiamme', 85, 86),
+               ('orda_mortaista', 87, 88), ('orda_kamikaze', 89, 90), ('orda_motociclista', 91, 92),
+               ('orda_geniere', 93, 94), ('orda_cane', 95, 96)]
 SOLDIER_STEPS = [
     ('Armi dei soldati · Meshy', [
         ('meshy', 'armafanti_noi', 'Carabina (geniere): il modello in Meshy', ['lato', 'sopra'],
@@ -347,6 +388,10 @@ SOLDIER_STEPS = [
                                     for i, sid, _ in SOLDIER_ROLES]),
     ('Soldati · modelli in Meshy', [('meshy', i, None, SHEET_VIEWS['m-personaggio'], SOLDIER_VIEWS.get(i), mid)
                                     for i, _, mid in SOLDIER_ROLES]),
+    ('Orda · tavole in Gemini', [('sheet', i, [RIFLEMAN_SHEET] if i == 'orda_cane' else [MANNEQUIN, RIFLEMAN_SHEET], sid)
+                                 for i, sid, _ in HORDE_ROLES]),
+    ('Orda · modelli in Meshy', [('meshy', i, None, SHEET_VIEWS['m-personaggio'], None, mid)
+                                 for i, _, mid in HORDE_ROLES]),
 ]
 
 
@@ -406,9 +451,15 @@ def studio_steps():
             else:
                 i, att = item[1:3]
                 a = cat[i]
-                ref = (MG_REF if MG_SHEET in att else RIFLEMAN_REF) if a['tavola'] == 'm-personaggio' else ''
+                if a['tavola'] == 'm-animale':
+                    ref, note = '', DOG_NOTE
+                elif a['fazione'] == 'orda':
+                    ref, note = HORDE_REF, HORDE_NOTE
+                else:
+                    ref = (MG_REF if MG_SHEET in att else RIFLEMAN_REF) if a['tavola'] == 'm-personaggio' else ''
+                    note = SOLDIER_NOTE[a['tavola']]
                 d = {'title': a['nome'] + ': la tavola in Gemini', 'tpl': a['tavola'], 'card': 'mod:' + i, 'ready': True,
-                     'subject': a['soggetto'] + ref, 'attach': att, 'done': False, 'note': SOLDIER_NOTE[a['tavola']]}
+                     'subject': a['soggetto'] + ref, 'attach': att, 'done': False, 'note': note}
             d.update(ord=n, phase=ph, phaseName=group, phaseEnd=j == len(items) - 1)
             steps['modpassi/m%02d' % sid] = d
     return steps

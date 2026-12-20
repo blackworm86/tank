@@ -6,7 +6,7 @@
 #   famiglia  scafo, arma, mezzo, soldato, armafanti, scena: the first piece of the id and of the .glb name
 #   classe    the budget row (section 10): scafo, arma, leggero, medio, pesante, boss, moto, soldato, armafanti,
 #             cane, scena_piccola, scena_grande
-#   tavola    the Nano Banana sheet: m-scafo, m-arma, m-mezzo, m-personaggio, m-armifanti, m-scenografie
+#   tavola    the Nano Banana sheet: m-scafo, m-arma, m-mezzo, m-personaggio, m-animale (the dog), m-armifanti, m-scenografie
 #   fazione   noi, orda, neutri: which palette keys it may use (section 8)
 #   misura    the game's size it is scaled to, metres (vehicles: length and width; soldiers: height)
 #   uso       what the game asks for (config line it goes into)
@@ -284,7 +284,7 @@ fazione = "orda"
 stato = "da_fare"
 misura = { altezza = 1.79 }
 uso = "[soldier_model] models.r_rifle"
-soggetto = "a raider of the Horde: blood-red shirt and trousers, a leather jacket with scrap-metal plates on one shoulder, a red scarf over the face, a tall yellow mohawk, a big spiked plate on the other shoulder: an asymmetric, broken silhouette"
+soggetto = "the Horde's basic raider, the model for all the others: blood-red shirt and trousers, worn brown leather, scraps of rusty metal; deliberately asymmetric, the left side different from the right; a short leather jacket with rusty scrap-metal plates on the left shoulder and one big spiked plate on the right shoulder, a red scarf over the lower face, a tall bright yellow mohawk: the only yellow on him"
 
 [asset.orda_mitragliere]
 nome = "Predone mitragliere"
@@ -295,7 +295,7 @@ fazione = "orda"
 stato = "da_fare"
 misura = { altezza = 1.79 }
 uso = "[soldier_model] models.r_mg"
-soggetto = "a big heavy raider of the Horde: blood-red clothes, a grey welded scrap helmet, a big yellow scrap chest plate, chains, spikes on the shoulders"
+soggetto = "the Horde's machine gunner, the biggest raider: bulky padded blood-red clothes that make him clearly wider than the others, a grey welded scrap-metal helmet with a narrow eye slit, a big flat scrap plate painted bright yellow on the chest, a heavy chain across the left shoulder, short spikes on both shoulders, a big rusty ammunition box on the back"
 
 [asset.orda_lanciarazzi]
 nome = "Predone lanciarazzi"
@@ -306,7 +306,7 @@ fazione = "orda"
 stato = "da_fare"
 misura = { altezza = 1.79 }
 uso = "[soldier_model] models.r_rpg"
-soggetto = "a raider of the Horde: blood-red clothes, a leather cap with big goggles, a red scarf, a sack of rockets with yellow warheads on the back"
+soggetto = "the Horde's rocket man: blood-red shirt and trousers, worn brown leather, scraps of rusty metal; deliberately asymmetric, the left side different from the right; a leather cap with big round goggles, a red scarf over the lower face, a scrap plate on the left shoulder, a long sack on the back with three big rockets sticking up well above the head, their warheads rust-red and pointed"
 
 [asset.orda_kamikaze]
 nome = "Predone kamikaze"
@@ -317,7 +317,7 @@ fazione = "orda"
 stato = "da_fare"
 misura = { altezza = 1.79 }
 uso = "[soldier_model] models.r_bomber"
-soggetto = "a raider of the Horde strapped with big bright yellow explosive charges on the chest and the back, wires, blood-red rags, bare head"
+soggetto = "the Horde's suicide bomber: blood-red rags, no armour, bare head with wild hair; big bright yellow explosive charges strapped all round the chest and on the back, with loose wires: the yellow is the biggest colour on him"
 
 [asset.orda_lanciafiamme]
 nome = "Predone lanciafiamme"
@@ -328,7 +328,7 @@ fazione = "orda"
 stato = "da_fare"
 misura = { altezza = 1.79 }
 uso = "[soldier_model] models.r_flame"
-soggetto = "a raider of the Horde: blood-red clothes, a gas mask, two big fat fuel tanks painted yellow on the back"
+soggetto = "the Horde's flamethrower man: blood-red shirt and trousers, worn brown leather, scraps of rusty metal; deliberately asymmetric, the left side different from the right; a black gas mask with one big round filter, a scorched leather apron, two big fat fuel tanks side by side on the back in dark gunmetal steel with one red band round them, a thick hose from the tanks to the right hip"
 
 [asset.orda_cecchino]
 nome = "Predone cecchino"
@@ -339,7 +339,7 @@ fazione = "orda"
 stato = "da_fare"
 misura = { altezza = 1.79 }
 uso = "[soldier_model] models.r_sniper"
-soggetto = "a wiry raider sniper of the Horde in a big hooded ragged cloak of stitched sacking over blood-red clothes, a red scarf over the face"
+soggetto = "the Horde's sniper, wiry: a big cloak of stitched brown sacking over blood-red clothes, with a big pointed hood up and a ragged hem hanging below the knees, a red scarf over the lower face; no spikes, no plates: from above a brown hooded blob"
 
 [asset.orda_mortaista]
 nome = "Predone mortaista"
@@ -350,7 +350,7 @@ fazione = "orda"
 stato = "da_fare"
 misura = { altezza = 1.79 }
 uso = "[soldier_model] models.r_mortar"
-soggetto = "a stocky raider mortarman of the Horde: a grey welded helmet, a leather apron over blood-red clothes, a red scarf, a sack of mortar bombs on the back"
+soggetto = "the Horde's mortarman, stocky: blood-red shirt and trousers, worn brown leather, scraps of rusty metal; deliberately asymmetric, the left side different from the right; a grey welded scrap-metal helmet with one tall spike on top, a leather apron, a red scarf over the lower face, a big round flat steel mortar base plate strapped on the back like a turtle shell, a sack of mortar bombs at the left hip"
 
 [asset.orda_straccione]
 nome = "Predone straccione"
@@ -361,18 +361,40 @@ fazione = "orda"
 stato = "da_fare"
 misura = { altezza = 1.79 }
 uso = "[soldier_model] models.r_rabble"
-soggetto = "a thin ragged raider of the Horde in torn sackcloth and scraps of leather, a big red rag tied round one arm, bare-headed with matted hair"
+soggetto = "the Horde's rabble, the plainest and thinnest raider: torn blood-red rags and brown sackcloth hanging in strips, a big red rag tied round the left arm, bare-headed with long matted dark hair, no armour, no plates, no pack, nothing on the back: the smallest, most ragged outline of all"
+
+[asset.orda_geniere]
+nome = "Predone geniere"
+famiglia = "soldato"
+classe = "soldato"
+tavola = "m-personaggio"
+fazione = "orda"
+stato = "da_fare"
+misura = { altezza = 1.79 }
+uso = "[soldier_model] models.r_eng (design/ia-generale.md 2.9)"
+soggetto = "the Horde's engineer: blood-red shirt and trousers, worn brown leather, scraps of rusty metal; deliberately asymmetric, the left side different from the right; a leather cap with welding goggles pushed up, a heavy leather tool apron, a red scarf over the lower face, one scrap plate on the right shoulder, a big square wooden crate on the back with two round flat grey anti-tank mines strapped on its sides and a coil of wire on top"
+
+[asset.orda_motociclista]
+nome = "Predone motociclista"
+famiglia = "soldato"
+classe = "soldato"
+tavola = "m-personaggio"
+fazione = "orda"
+stato = "da_fare"
+misura = { altezza = 1.79 }
+uso = "il pilota della moto (models/soldier_raider_rider.glb); la posa di guida viene dall'animazione"
+soggetto = "the Horde's biker: a round leather riding helmet with big goggles, a long brown leather duster coat open at the front and hanging to the knees over blood-red clothes, a red scarf over the lower face, thick leather gauntlets, heavy boots, a big spiked scrap plate on the left shoulder only; no pack"
 
 [asset.orda_cane]
 nome = "Cane dell'Orda"
 famiglia = "soldato"
 classe = "cane"
-tavola = "m-personaggio"
+tavola = "m-animale"
 fazione = "orda"
 stato = "da_fare"
 misura = { lunghezza = 1.1 }
 uso = "da fare nel gioco: il cane con il suo scheletro"
-soggetto = "a lean feral dog with a big spiked red collar, standing on four legs; front, side and back views instead of the A-pose"
+soggetto = "a lean feral war dog of the Horde, about 1.1 m long and 0.7 m high at the shoulder: short dirty brown-grey fur, a big head, a thick collar painted red with big steel spikes, a ragged red cloth tied on the back, scars; standing still on four straight legs, head forward, mouth closed, tail straight out behind"
 
 # ---- The Horde's vehicles ------------------------------------------------------------------------------------------
 [asset.orda_moto]

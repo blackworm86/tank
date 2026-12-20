@@ -515,16 +515,25 @@ croce contro cassetta e visiera). È una proposta da vedere sulle foto della pro
   - camicia e pantaloni rossi `hshirt` / `hpants`;
   - pelle `hleather`;
   - sagoma asimmetrica, spuntoni e piastre di rottame che rompono il contorno (almeno 1 B).
-- **Tratti per ruolo:**
-  - **fuciliere:** cresta gialla;
-  - **mitragliere:** corpo grosso, elmetto saldato grigio, piastra gialla sul petto;
-  - **lanciarazzi:** tubo con testata rossa;
-  - **kamikaze:** cariche gialle legate sul petto e sulla schiena;
-  - **lanciafiamme:** maschera antigas, bombole grandi sulla schiena;
-  - **cecchino:** mantello di sacco col cappuccio, fucile lungo;
-  - **mortaista:** tubo con la piastra sulla spalla, elmetto saldato;
-  - **straccione:** magro, a capo scoperto, stracci;
-  - **motociclista:** posa di guida.
+- **Tratti per ruolo** (riscritti il 2026-12-20 per le tavole: ogni tratto si vede dall'alto, il giallo solo dove è
+  il tratto; le armi in mano si fanno a parte, come per i nostri):
+  - **fuciliere:** cresta gialla alta, piastra a spuntoni su una spalla; è il modello degli altri predoni;
+  - **straccione:** il più magro, a capo scoperto, stracci a strisce, niente sulla schiena;
+  - **mitragliere:** il più grosso, elmetto saldato grigio con la feritoia, piastra gialla sul petto, cassa di munizioni
+    sulla schiena;
+  - **lanciarazzi:** berretto con occhialoni, sacco sulla schiena con tre razzi che spuntano sopra la testa, testate
+    rosso ruggine;
+  - **cecchino:** mantello di sacco marrone col cappuccio a punta, fino sotto le ginocchia;
+  - **lanciafiamme:** maschera antigas, due bombole grosse in acciaio scuro con una fascia rossa (non più gialle: il
+    giallo grande resta al kamikaze);
+  - **mortaista:** elmetto saldato con uno spuntone, la piastra tonda del mortaio sulla schiena come un guscio, sacco di
+    bombe al fianco;
+  - **kamikaze:** cariche gialle su petto e schiena, il giallo più grande di tutti;
+  - **motociclista:** casco di cuoio con occhialoni, spolverino lungo fino alle ginocchia; la posa di guida viene
+    dall'animazione;
+  - **geniere** (`r_eng`, `design/ia-generale.md` §2.9): berretto con occhiali da saldatore, grembiule da attrezzi,
+    cassa sulla schiena con due mine tonde e un rotolo di filo;
+  - **cane:** magro, collare rosso a spuntoni, uno straccio rosso sulla schiena.
 - **Postura:** scomposta e spavalda, contro quella compatta e chinata dei nostri.
 
 **Le altre fazioni** (Mercanti, Comune, Disertori, Culto, Ratti) entrano con la stessa tabella. La palette e la
@@ -612,6 +621,7 @@ versione; ogni modifica la aumenta e scrive il perché nel registro dello Studio
   | `m-arma` | armi principali | lato, davanti, sopra, tre quarti, con culla e mantelletto | la tavola approvata dello scafo che la porta (per un'arma che nessuno scafo mostra, quella del carro leggero). Senza, la prima prova ha dato una canna corta dietro uno scudo rotondo di 2 m |
   | `m-mezzo` | mezzi alleati e dell'Orda | come `m-scafo`, con il loro armamento | nessuno |
   | `m-personaggio` | soldati, predoni, civili | davanti, lato, dietro in posa A, **senza arma in mano**, più un tre quarti | l'immagine del manichino: dà la corporatura e la scala |
+  | `m-animale` | il cane dell'Orda | davanti, lato, dietro, tre quarti, in piedi su quattro zampe dritte | il fuciliere approvato, per stile e scala (l'uomo non si disegna) |
   | `m-armifanti` | armi dei soldati | più armi in fila, lato e sopra | nessuno |
   | `m-scenografie` | scenografie | più oggetti in fila, ognuno davanti, lato, sopra, tre quarti | nessuno |
 
@@ -648,7 +658,7 @@ docs.meshy.ai, letta il 2026-12-18):
 |---|---|
 | Modalità | Image to 3D con **Multi-view**, con le 2-4 viste preparate da Claude nell'ordine dato, la prima è il fronte |
 | Modello | Meshy 7.5 |
-| Simmetria | attiva per mezzi, armi e soldati; spenta per i mezzi e i predoni asimmetrici |
+| Simmetria | attiva per mezzi, armi, soldati e il cane; spenta per i mezzi e i predoni asimmetrici |
 | Topologia | triangoli |
 | Numero di poligoni | **4 volte il budget della classe** (sezione 10), fra 1000 e 10 000: scafo 10 000, mezzo leggero 6000, soldato 3000, arma principale 1500, arma dei soldati 1000. Blender ha così le forme per tagliare e leggere i colori, poi riduce. Lo Studio scrive il numero giusto in ogni passo |
 | Modalità low poly | **no**: scavalca la topologia e il numero di poligoni |
@@ -911,7 +921,21 @@ nello Studio, dopo gli otto del pilota: 9 APC, 10 MBT, 11-19 le armi degli scafi
 - **fase 12, «Soldati · modelli in Meshy»:** i sette passi Meshy (62, 64 … 74). Si aprono quando le tavole sono
   caricate: un solo «caricate» e Claude le ritaglia tutte insieme. Gli id dei passi restano quelli della prima
   scrittura; l'ordine nello Studio viene da `ord`.
-- Il radiotelegrafista non c'è più (direttore, 2026-12-19): i suoi passi 75-76 sono tolti.
+- Il radiotelegrafista non c'è più (direttore, 2026-12-19): i suoi passi 75-76 sono tolti, e gli id tornano liberi.
+
+**I predoni a piedi e il cane (dal 2026-12-20, il direttore: «Sì, i predoni»), passi 75-96:**
+- **fase 13, «Orda · tavole in Gemini»:** le undici tavole di fila (passi 75, 77 … 95). Ordine: fuciliere,
+  straccione, mitragliere, lanciarazzi, cecchino, lanciafiamme, mortaista, kamikaze, motociclista, geniere, cane.
+  - Allegati: il manichino e il nostro fuciliere approvato, che dà solo corpo, stile e viste; il prompt vieta l'oliva e
+    l'elmetto dei nostri.
+  - Dal secondo predone il direttore allega anche, dal suo computer, la tavola del predone fuciliere appena fatta:
+    tiene uguali i predoni fra loro.
+  - Il cane usa la tavola `m-animale`, con il solo fuciliere allegato.
+- **fase 14, «Orda · modelli in Meshy»:** gli undici passi Meshy (76, 78 … 96), simmetria spenta per i predoni e accesa
+  per il cane. Si aprono quando le tavole sono caricate: un solo «caricate» e Claude le ritaglia tutte insieme.
+- **Il cane si anima a mano:** Mixamo ha solo umani. Proposta: in Blender lo scheletro a quattro zampe del metarig
+  «lupo» di Rigify, e quattro-cinque cicli corti fatti a mano con Blender MCP (fermo, trotto, corsa, morso, morte),
+  dentro il suo `.glb`. Il gioco li suona come le clip dei soldati.
 
 Le armi dei soldati in Meshy vanno **senza texture**: i colori li dà la tavola, e il modello serve solo come forma
 sotto la ritopologia a mano in Blender. I soldati tengono la texture del colore base, che separa pelle, stoffa e
