@@ -2037,6 +2037,237 @@ max = 200
 step = 5
 desc = "the deserters' toll at their checkpoint"
 
+["rules.factions.obj_fac_max"]
+type = "int"
+min = 0
+max = 4
+step = 1
+desc = "design/fazioni.md 4.1: the factions' objectives a stage has at most, among its unlockable ones"
+
+["rules.factions.obj_fac_max_home"]
+type = "int"
+min = 0
+max = 4
+step = 1
+desc = "... in a sector of a faction with its settlement on the field"
+
+["rules.factions.raid_hold_s"]
+type = "int"
+min = 30
+max = 300
+step = 10
+desc = "design/fazioni.md 4.1: seconds to hold the Free Peoples' village against the raid"
+
+["rules.factions.fobj_raid_at_s"]
+type = "int"
+min = 0
+max = 600
+step = 10
+desc = "the raid on the village comes this many seconds into the stage, or sooner with the tank near"
+
+["rules.factions.fobj_raid_near_m"]
+type = "int"
+min = 20
+max = 200
+step = 5
+desc = "the tank this near the village is there for the raid (it starts it, and it counts as helping)"
+
+["rules.factions.fobj_raid_from_m"]
+type = "int"
+min = 15
+max = 120
+step = 5
+desc = "the raid comes from this far off the village, metres"
+
+["rules.factions.fobj_raid_men"]
+type = "int"
+min = 1
+max = 12
+step = 1
+desc = "the raid's men in the first column"
+
+["rules.factions.fobj_raid_men_col"]
+type = "float"
+min = 0
+max = 3
+step = 0.1
+desc = "... and this many more for each column further"
+
+["rules.factions.fobj_raid_rep"]
+type = "int"
+min = 0
+max = 50
+step = 5
+desc = "standing with the Free Peoples for the raid driven off"
+
+["rules.factions.fobj_raid_recruits"]
+type = "int"
+min = 0
+max = 4
+step = 1
+desc = "recruits who join for the raid driven off"
+
+["rules.factions.fobj_shrine_rep"]
+type = "int"
+min = 0
+max = 50
+step = 5
+desc = "standing with the cult for a system given to the pyre"
+
+["rules.factions.fobj_shrine_rats"]
+type = "int"
+min = -50
+max = 0
+step = 5
+desc = "... and with the rats, who hate the cult"
+
+["rules.factions.fobj_ambush_exit_m"]
+type = "int"
+min = 0
+max = 200
+step = 5
+desc = "the shrine found and passed by: the cult lies in wait this near the way out, metres"
+
+["rules.factions.fobj_ambush_men"]
+type = "int"
+min = 1
+max = 12
+step = 1
+desc = "the cult's men in that ambush"
+
+["rules.factions.fobj_relic_take_m"]
+type = "int"
+min = 2
+max = 30
+step = 1
+desc = "the tank this near the prototype's wreck takes it aboard, metres"
+
+["rules.factions.fobj_relic_rep"]
+type = "int"
+min = 0
+max = 50
+step = 5
+desc = "standing with the faction the prototype is given to (the rats intact, the cult on the pyre)"
+
+["rules.factions.fobj_relic_other"]
+type = "int"
+min = -50
+max = 0
+step = 5
+desc = "... and with the other one"
+
+["rules.factions.fobj_patrol_p"]
+type = "float"
+min = 0
+max = 1
+step = 0.05
+desc = "the share of the stages where an army squad is cut off up the road"
+
+["rules.factions.fobj_patrol_reach_m"]
+type = "int"
+min = 5
+max = 50
+step = 1
+desc = "the tank this near the cut-off squad reaches it, metres"
+
+["rules.factions.fobj_patrol_rank"]
+type = "int"
+min = 0
+max = 4
+step = 1
+desc = "the cut-off squad's level once it is ours (2: veteran)"
+
+["rules.factions.fobj_wanted_rep"]
+type = "int"
+min = 0
+max = 50
+step = 5
+desc = "standing with the army for a deserter handed over"
+
+["rules.factions.fobj_wanted_dis"]
+type = "int"
+min = -50
+max = 0
+step = 5
+desc = "... and with the deserters"
+
+["rules.factions.fobj_wanted_scrap"]
+type = "int"
+min = 0
+max = 200
+step = 5
+desc = "the army's supplies for a deserter handed over, scrap"
+
+["rules.factions.siege_rep"]
+type = "int"
+min = 0
+max = 50
+step = 5
+desc = "design/fazioni.md 4.2 (F3): standing with a faction for the siege of its settlement stopped"
+
+["rules.factions.freed_rep"]
+type = "int"
+min = 0
+max = 50
+step = 5
+desc = "design/fazioni.md 4.2: standing with the faction of the prisoners freed from a convoy"
+
+["rules.factions.cargo_ransom"]
+type = "int"
+min = 0
+max = 300
+step = 5
+desc = "design/fazioni.md 4.1: the merchants' ransom for their cargo taken back"
+
+["rules.factions.cargo_rep"]
+type = "int"
+min = 0
+max = 50
+step = 5
+desc = "... and the standing with them"
+
+["rules.factions.cargo_keep_scrap"]
+type = "int"
+min = 0
+max = 300
+step = 5
+desc = "the merchants' cargo kept: the scrap it is worth"
+
+["rules.factions.cargo_keep_rep"]
+type = "int"
+min = -50
+max = 0
+step = 5
+desc = "... and the standing lost with them"
+
+["rules.factions.deal_sabotage"]
+type = "int"
+min = 0
+max = 300
+step = 5
+desc = "design/fazioni.md 4.3: the deserters' price to sabotage an operation known"
+
+["rules.factions.deal_jam"]
+type = "int"
+min = 0
+max = 300
+step = 5
+desc = "... the rats' price to silence a radio relay for a stage"
+
+["rules.factions.deal_toll"]
+type = "int"
+min = 0
+max = 300
+step = 5
+desc = "... the merchants' price to pay the Horde's toll for the tank"
+
+["rules.factions.hide_s"]
+type = "int"
+min = 0
+max = 600
+step = 10
+desc = "... seconds more on the Horde's clock when the Free Peoples hide the tank"
+
 ["rules.fire.fire_burn"]
 type = "float"
 min = 0.01

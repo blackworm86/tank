@@ -23,7 +23,7 @@ use super::{
 };
 
 /// The schede in the order the JS registers them (the order the roadside pick walks them); others after.
-pub const SCHEDA_ORDER: [&str; 21] = [
+pub const SCHEDA_ORDER: [&str; 22] = [
     "disertori",
     "cecchino",
     "affamati",
@@ -45,6 +45,7 @@ pub const SCHEDA_ORDER: [&str; 21] = [
     "profughi",
     "superstiti_rovine",
     "ins_mercanti_chiuso",
+    "esercito_ricercato",
 ];
 
 /// A text with the conditions it needs (`testi`, `aggiunte`).
@@ -287,6 +288,8 @@ pub enum Order {
     CampsKnown,
     /// A flag of the sector (`state[k] = v`: the rats on the wrecks).
     Flag(String, bool),
+    /// A faction's objective told of a choice made (design/fazioni.md §4.1, [`super::factobj::act_of`]).
+    Objective(String),
     /// A side job.
     Job(Job),
     /// An advanced system given, a standard one raised a level, a weapon bought: to the loadout.
@@ -590,6 +593,7 @@ pub fn eff(e: &Value, sv: &mut Sv, ctx: &mut Ctx, p: &mut Npc) {
             sv.out.push(Order::Reveal(r, p.at));
         }
         "campi_noti" => sv.out.push(Order::CampsKnown),
+        "obiettivo" => sv.out.push(Order::Objective(s_at(e, 1).unwrap_or("").to_owned())),
         "flag" => sv.out.push(Order::Flag(s_at(e, 1).unwrap_or("").to_owned(), e.get(2).and_then(Value::as_bool).unwrap_or(false))),
         "stato_insediamento" => {
             let st = s_at(e, 1).unwrap_or("").to_owned();
@@ -1006,7 +1010,7 @@ mod tests {
     #[test]
     fn the_schede_are_read_from_data_in_the_js_order() {
         let c = cat();
-        assert_eq!(c.schede.len(), 21);
+        assert_eq!(c.schede.len(), 22);
         assert_eq!(c.schede.iter().map(|s| s.id.as_str()).collect::<Vec<_>>(), SCHEDA_ORDER.to_vec());
         assert!(c.schede[0].road());
         assert_eq!(scheda(&c, "ins_crisi").insediamento.as_deref(), Some("*"));

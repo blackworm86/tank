@@ -95,6 +95,9 @@ pub struct Encounters {
     /// The automatic look at a settlement (`RUSTLINE_AUTO_FAC`): the Horde's band sent at it, if any, the militia's
     /// shots counted, the next report's time.
     pub probe: Option<(Option<usize>, u32, f32)>,
+    /// What the schede's choices told the factions' objectives since they last looked (the «obiettivo» effect,
+    /// [`super::factobj`], design/fazioni.md §4.1).
+    pub acts: Vec<String>,
     dice: Option<Dice>,
 }
 
@@ -874,6 +877,7 @@ pub fn choose(enc: &mut Encounters, c: &mut ChooseCtx, npc: usize, i: usize) -> 
                 enc.reveals.push(at);
                 println!("rustline campagna: gli esploratori rivelano {r} m attorno (la nebbia della minimappa e' dell'interfaccia) e un obiettivo");
             }
+            Order::Objective(k) => enc.acts.push(k),
             Order::Flag(k, v) => println!("rustline campagna: {k} = {v} (i relitti da spogliare non sono ancora nel porting)"),
         }
     }

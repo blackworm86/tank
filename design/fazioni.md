@@ -610,6 +610,46 @@ questa sessione o quella del generale, lo decide il coordinamento.
    reputazione.
 5. **La nebbia vale per tutti:** una fazione si vede solo quando uno dei nostri la vede.
 
+### 4.5 Come è costruito (F2) e che cosa resta da collegare (F3)
+
+**F2, gli obiettivi di fazione** (`src/campaign/factobj.rs`, prove `tests/faction_objectives.rs`; numeri `fobj_*`,
+`obj_fac_max`, `obj_fac_max_home`, `raid_hold_s` in `data/base/rules/factions.toml`). Ogni obiettivo entra nella lista
+del generale come tipo «fazione», in coda, al posto dell'ultimo (i campi) se la lista è piena: i sette modi del
+generale lo scoprono come gli altri, e un prigioniero liberato indica anche il suo.
+
+| Obiettivo | Quando c'è | Come comincia | Come finisce |
+|---|---|---|---|
+| Borgo sotto attacco | settore dei Popoli Liberi con il borgo in campo | scoperto se il borgo è in crisi, altrimenti voce; la razzia parte a 90 s o col carro entro 70 m | respinta col carro vicino: reputazione +15, una recluta, cure; respinta dalla sola milizia: niente; caduta la milizia o il carro mai venuto in 120 s: il borgo va in crisi |
+| Il posto di blocco | settore dei Disertori | scoperto | pedaggio pagato o sfondato: passato; con l'accordo (scelta nuova) una banda di veterani attacca la struttura dell'Orda più vicina |
+| Il santuario | settore del Culto | nascosto | un sistema del carro sulla pira (scelta nuova): Culto +20, Ratti −10, un potere tenuto nel salvataggio fino a F6; trovato e ignorato, agguato del Culto vicino all'uscita |
+| Il relitto conteso | settore del Culto o dei Ratti con un relitto | voce | il carro a 8 m prende il prototipo; ai Ratti intatto (sconto sulle armi a energia, nel salvataggio) o sulla pira del Culto (un potere); l'altra fazione −15 |
+| La pattuglia dispersa | un quarto delle tappe, Esercito non ostile | voce dalla radio dell'Esercito | raggiunta prima dei cacciatori diventa una nostra squadra veterana; arrivati i cacciatori, è perduta |
+| Il disertore ricercato | pattuglia dell'Esercito in tappa e un disertore tra i nostri | scoperto | consegnato (scheda nuova `esercito_ricercato`): Esercito +15, Disertori −20, 40 rottami |
+
+Non ancora: il prototipo ignorato che passa all'Orda (tocca le ondate del generale), i poteri del Culto e lo sconto
+dei Ratti usabili (F6, F7).
+
+**F3, le regole fatte** (`src/campaign/factobj/hooks.rs`, prove `tests/faction_ops.rs`; numeri `siege_rep`,
+`freed_rep`, `cargo_*`, `deal_*`, `hide_s`): dove può partire l'assedio (insediamento di Popoli Liberi, Culto, Ratti o
+Disertori, non occupato, prima quelli in crisi), chi chiama aiuto (amico: nota; neutrale: una voce; ostile: niente),
+l'assedio riuscito (occupato, forza −1) e fermato (tranquillo, reputazione +20, pressione −1), i prigionieri di un
+convoglio (gente della fazione del settore, se no Popoli Liberi), il carico dei Mercanti (riscatto 50 e +15, tenuto 70
+e −10), i quattro accordi con prezzo e condizioni, le notizie degli amici.
+
+**F3, i fili da mettere nei file del generale** (da concordare con la sua sessione, non toccati):
+1. `ops.rs`, `start`: l'assedio tra i tipi tirati a sorte solo sui settori di `siege_spots`; partito, `siege_started`.
+2. `ops.rs`, `advance`: un assedio arrivato alla fine chiama `siege_fallen`, e il settore preso ha la base dell'Orda
+   (in `mod.rs` accanto a `base_here`).
+3. La «crisi» del regolamento §11.3 in `territory.rs` non fa più cadere l'insediamento da sola: lo fa l'assedio.
+4. Nella tappa con un assedio in corso: due bande e un mezzo contro il borgo, comandate come un attacco coordinato
+   (§2.4 del generale); il borgo che regge chiama `siege_stopped` (oggi la regola provvisoria `ops_stop_mission`).
+5. I convogli (G6c): i prigionieri liberati chiamano `prisoners_freed` con `convoy_people`; il carico dei rifornimenti
+   apre «Il carico rubato» con `cargo`.
+6. Gli accordi: le scelte nelle finestre di Disertori, Popoli Liberi, Ratti e Mercanti (dati, `encounters.toml`)
+   con `deal_open` e `deal_made`; i segni nel salvataggio (`deal_hide_s`, `deal_jam_stages`, `deal_toll`) letti
+   dall'orologio dell'Orda, dal ponte radio e dalle pattuglie della tappa dopo.
+7. Le notizie: `friends_tell` a ogni mossa sulla carta, dopo `ops::turn`.
+
 ---
 
 ## 5. I modelli nuovi

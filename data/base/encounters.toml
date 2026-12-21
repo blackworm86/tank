@@ -192,6 +192,7 @@ testi = [{ se = [["amici"]], testo = "\"Passa pure, comandante. Chi combatte l'O
 scelte = [
   { testo = "Passa (sei un amico)", mostra = [["amici"]], ripeti = "insediamento", chiave = "toll", effetti = [["sbarra"], ["rep", "fazione", 5]], esito = "La sbarra si alza. \"Buona strada.\"" },
   { testo = "Paga il pedaggio ({costo} rottami)", mostra = [["non", ["amici"]]], costo = { tune = "toll", fazione = true }, ripeti = "insediamento", chiave = "toll", effetti = [["sbarra"], ["rep", "fazione", 5]], esito = "La sbarra si alza. \"Buona strada.\"" },
+  { testo = "Accordo: i vostri veterani attaccano l'Orda con me", mostra = [["fatto", "insediamento", "fo_patto"], ["non", ["ostili"]]], ripeti = "insediamento", chiave = "toll", effetti = [["sbarra"], ["obiettivo", "patto"], ["rep", "fazione", 5]], esito = "Una stretta di mano sopra la sbarra. \"L'Orda ci ha cacciati: andiamo a riprenderci qualcosa.\"" },
   { testo = "Assolda una squadra di veterani ({costo})", costo = { base = 140, fazione = true }, ripeti = "insediamento", chiave = "vet", mostra = [["tiro", "vet", "tune.vet_squad_chance"], ["non", ["fatto", "campagna", "vet"]]], effetti = [["arruola", ["rifle", "mg", "at"], "Veterani della 4ª", { d = 4, own = true, promuovi = 2 }], ["segna", "campagna", "vet"], ["rep", "fazione", 5]], esito = "Tre veterani salgono a bordo. Sanno il fatto loro." },
   { testo = "Colpi perforanti dal loro deposito (8 AP, 25)", mostra = [["amici"]], ripeti = "insediamento", chiave = "ap", costo = 25, richiede = [["munizioni_spazio"]], effetti = [["colpi", "ap", 8]], esito = "{colpi} colpi AP caricati." },
   { testo = "Cannone 75mm a metà prezzo ({costo})", mostra = [["amici"], ["non", ["arma_posseduta", "c75"]]], ripeti = "insediamento", chiave = "gun", costo = { arma = "c75", k = 0.5 }, effetti = [["arma", "c75"]], esito = "Il cannone è tuo: montalo all'officina, all'uscita dal settore (Arma e colpi)." },
@@ -207,6 +208,8 @@ scelte = [
   { testo = "Offerta di rottami al Ferro (40)", costo = 40, ripeti = "insediamento", chiave = "gift", effetti = [["rep", "fazione", 15]], esito = "Il sacerdote annuisce. Il Culto ti guarda con meno sospetto." },
   { testo = "Baratta un sistema antico ({costo})", mostra = [["rep", "fazione", ">=", 0]], ripeti = "insediamento", chiave = "sys", costo = { tune = "sys_cost", k = 1.1, fazione = true }, richiede = [["sistema_libero", true]], effetti = [["sistema", true], ["rep", "fazione", 5]], esito = "Ti consegnano una reliquia funzionante: {sistema}." },
   { testo = "Benedizione del Ferro: ripara tutto ({costo})", mostra = [["amici"]], costo = { base = 80, fazione = true }, richiede = [["scafo_danneggiato"]], effetti = [["ripara", 1]], esito = "Mani esperte e canti strani: lo scafo è come nuovo." },
+  { testo = "Consegna un sistema del carro alla pira", mostra = [["fatto", "insediamento", "fo_pira"]], ripeti = "insediamento", chiave = "pira", effetti = [["obiettivo", "pira"]], esito = "Il sistema si torce nel fuoco. Il profeta segna la fronte di una delle tue squadre con la ruggine." },
+  { testo = "Brucia il prototipo sulla pira", mostra = [["fatto", "insediamento", "fo_proto"]], ripeti = "insediamento", chiave = "proto", effetti = [["obiettivo", "proto_pira"]], esito = "La macchina antica brucia tra i canti. \"Il Ferro ricorda chi lo libera.\"" },
   { testo = "Profana il santuario (+40 rottami, diventano ostili)", effetti = [["rottami", 40], ["rep", "fazione", -60], ["attacco", "fazione", 5]], esito = "Spogli i relitti sacri. Le maschere imbracciano i lanciarazzi!" },
   { testo = "Vattene in silenzio", uscita = true, esito = "I canti riprendono alle tue spalle." },
 ]
@@ -219,6 +222,7 @@ testi = [{ se = [["amici"]], testo = "\"Ehi, socio! Abbiamo trovato roba buona, 
 scelte = [
   { testo = "Spartisci il bottino (+20 rottami)", ripeti = "insediamento", chiave = "share", effetti = [["rottami", 20], ["rep", "fazione", 15]], esito = "Ti passano una parte del bottino: 20 rottami. \"Alla prossima, socio.\"" },
   { testo = "Assolda i loro esploratori ({costo}): rivelano la zona", ripeti = "insediamento", chiave = "scout", costo = { base = 50, fazione = true }, effetti = [["rivela", "tune.scout_reveal"], ["campi_noti"], ["rep", "fazione", 5]], esito = "Ti segnano campi e strade: la zona attorno è scoperta, i campi cerchiati." },
+  { testo = "Consegna il prototipo intatto", mostra = [["fatto", "insediamento", "fo_proto"]], ripeti = "insediamento", chiave = "proto", effetti = [["obiettivo", "proto_ratti"]], esito = "Il tecnico apre la scatola con mani che tremano. \"Intatto. Per voi, le nostre armi a prezzo d'amico.\"" },
   { testo = "Cacciali via (i relitti tornano liberi)", effetti = [["rep", "fazione", -35], ["attacco", "fazione", 3], ["flag", "rats", false]], esito = "I Ratti montano in sella e aprono il fuoco!" },
   { testo = "Lasciali in pace", uscita = true, esito = "\"Saggio, comandante.\"" },
 ]
@@ -280,3 +284,17 @@ scelte = [
 ]
 status = "tested"
 source = "JS @35266ce"
+
+# design/fazioni.md 4.1 (step F2, src/campaign/factobj.rs): the army's patrol asking for a deserter among our men; its
+# window opens by the patrol when a squad of ours is a deserters' one
+[scheda.esercito_ricercato]
+dove = "obiettivo"
+fazione = "esercito"
+titolo = "Una pattuglia dell'Esercito"
+testo = "Il sergente guarda i tuoi uomini uno per uno. \"Hai con te un disertore. L'Esercito lo cerca: consegnalo, e ti riforniamo.\""
+scelte = [
+  { testo = "Consegna il disertore", mostra = [["fatto", "insediamento", "fo_dis"]], ripeti = "insediamento", chiave = "ricercato", effetti = [["obiettivo", "ricercato"]], esito = "Il disertore sale sul loro camion senza una parola. Il sergente ti passa una cassa." },
+  { testo = "Non consegni nessuno", uscita = true, esito = "\"Come vuoi. Ce ne ricorderemo.\"" },
+]
+status = "draft"
+source = "design/fazioni.md 4.1"

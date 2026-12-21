@@ -49,12 +49,14 @@ pub enum Kind {
     Wreck,
     /// A camp of the raiders'.
     Camp,
+    /// A faction's objective (design/fazioni.md §4.1, step F2): [`super::factobj`] places it, ends it and pays it.
+    Faction,
 }
 
 impl Kind {
     /// A structure of the Horde's (the radio post's fall or capture finds them all).
     pub fn horde(self) -> bool {
-        !matches!(self, Self::Cache | Self::Wreck)
+        !matches!(self, Self::Cache | Self::Wreck | Self::Faction)
     }
 
     /// The order they are picked in: what is rarest and worth most first, the camps last.
@@ -428,6 +430,8 @@ pub fn step(
             Kind::Radio => b.command.as_ref().is_some_and(|c| c.cut || c.radio_taken()),
             Kind::Cache => intel.caches.get(h.link).is_some_and(|c| c.taken),
             Kind::Wreck => intel.wrecks.get(h.link).is_none_or(|w| w.loot.is_none()),
+            // a faction's: its own module says when it is over
+            Kind::Faction => false,
         };
         if over {
             hid.done(i);

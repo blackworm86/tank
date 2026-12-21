@@ -14,3 +14,40 @@ scout_reveal = 60  # radius the rats' scouts reveal
 fort_str_1 = 3  # design/fazioni.md 3.1 (8: settle_fort_by_str): a faction this strong walls its settlement with a palisade
 fort_str_2 = 5  # ... this strong, the palisade and a lookout on the water tower
 militia_fort_k = 1  # one more militiaman for each step of the fortification
+
+# ---- The factions' objectives on the stage (design/fazioni.md 4.1 and 8, step F2; src/campaign/factobj.rs) ----
+obj_fac_max = 1  # design/fazioni.md 4.1: the factions' objectives a stage has at most, among its unlockable ones
+obj_fac_max_home = 2  # ... in a sector of a faction with its settlement on the field
+raid_hold_s = 120  # design/fazioni.md 4.1: seconds to hold the Free Peoples' village against the raid
+fobj_raid_at_s = 90  # the raid on the village comes this many seconds into the stage, or sooner with the tank near
+fobj_raid_near_m = 70  # the tank this near the village is there for the raid (it starts it, and it counts as helping)
+fobj_raid_from_m = 40  # the raid comes from this far off the village, metres
+fobj_raid_men = 4  # the raid's men in the first column
+fobj_raid_men_col = 0.8  # ... and this many more for each column further
+fobj_raid_rep = 15  # standing with the Free Peoples for the raid driven off
+fobj_raid_recruits = 1  # recruits who join for the raid driven off
+fobj_shrine_rep = 20  # standing with the cult for a system given to the pyre
+fobj_shrine_rats = -10  # ... and with the rats, who hate the cult
+fobj_ambush_exit_m = 50  # the shrine found and passed by: the cult lies in wait this near the way out, metres
+fobj_ambush_men = 4  # the cult's men in that ambush
+fobj_relic_take_m = 8  # the tank this near the prototype's wreck takes it aboard, metres
+fobj_relic_rep = 10  # standing with the faction the prototype is given to (the rats intact, the cult on the pyre)
+fobj_relic_other = -15  # ... and with the other one
+fobj_patrol_p = 0.25  # the share of the stages where an army squad is cut off up the road
+fobj_patrol_reach_m = 15  # the tank this near the cut-off squad reaches it, metres
+fobj_patrol_rank = 2  # the cut-off squad's level once it is ours (2: veteran)
+fobj_wanted_rep = 15  # standing with the army for a deserter handed over
+fobj_wanted_dis = -20  # ... and with the deserters
+fobj_wanted_scrap = 40  # the army's supplies for a deserter handed over, scrap
+
+# ---- The factions' hooks on the Horde's operations (design/fazioni.md 4.2-4.3 and 8, step F3; src/campaign/factobj/hooks.rs) ----
+siege_rep = 20  # design/fazioni.md 4.2 (F3): standing with a faction for the siege of its settlement stopped
+freed_rep = 10  # design/fazioni.md 4.2: standing with the faction of the prisoners freed from a convoy
+cargo_ransom = 50  # design/fazioni.md 4.1: the merchants' ransom for their cargo taken back
+cargo_rep = 15  # ... and the standing with them
+cargo_keep_scrap = 70  # the merchants' cargo kept: the scrap it is worth
+cargo_keep_rep = -10  # ... and the standing lost with them
+deal_sabotage = 60  # design/fazioni.md 4.3: the deserters' price to sabotage an operation known
+deal_jam = 80  # ... the rats' price to silence a radio relay for a stage
+deal_toll = 50  # ... the merchants' price to pay the Horde's toll for the tank
+hide_s = 120  # ... seconds more on the Horde's clock when the Free Peoples hide the tank

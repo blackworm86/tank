@@ -1,0 +1,189 @@
+//! Step F3 of design/fazioni.md (§4.2-4.3): the factions' hooks on the Horde's operations, the rules alone on the
+//! campaign's save. The siege of a settlement (where it can start, who calls for help, done and stopped), the
+//! convoys' people and cargo, the four deals and the friends' news. Their wiring into the general's operations is
+//! still to come (§4.5).
+
+use std::path::PathBuf;
+
+use rustline::{
+    campaign::{
+        catalog::Catalog,
+        factions::rep,
+        factobj::hooks::{Call, Deal, HIDE_KEY, JAM_KEY, SIEGE_FACS, TOLL_KEY, besiegeable, cargo, convoy_people, deal_made, deal_open, friends_tell, siege_call, siege_fallen, siege_spots, siege_started, siege_stopped},
+        ops::{self, Op, OpKind},
+        region::Camp,
+        territory::fac_str,
+    },
+    content::data::load,
+};
+
+/// The tests' campaign.
+const SEED: u32 = 20_261_221;
+
+fn catalog() -> Catalog {
+    let content = load(&PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("data")).expect("data/ loads").0;
+    Catalog::from_content(&content)
+}
+
+/// A campaign whose sectors hold nothing, and the sectors ahead of the tank, nearest first.
+fn bare() -> (Catalog, Camp, Vec<usize>) {
+    let cat = catalog();
+    let mut c = Camp::new(&cat, SEED);
+    for n in &mut c.nodes {
+        (n.faction, n.st) = (None, None);
+    }
+    let mut ahead = ops::ahead(&c, c.cur, 2);
+    ahead.sort_by_key(|&n| (ops::steps(&c, c.cur, n), n));
+    assert!(ahead.len() >= 3, "the campaign has sectors ahead: {ahead:?}");
+    (cat, c, ahead)
+}
+
+/// Sector `n` held by `f`, its settlement in state `st`.
+fn settle(c: &mut Camp, n: usize, f: &str, st: &str) {
+    (c.nodes[n].faction, c.nodes[n].st, c.nodes[n].orig) = (Some(f.into()), Some(st.into()), Some(f.into()));
+}
+
+/// A siege under way on sector `n`.
+fn siege(c: &mut Camp, n: usize) {
+    c.ops.push(Op { kind: OpKind::Siege, node: n, left: 2, known: false, up: false });
+}
+
+#[test]
+fn a_siege_starts_only_on_a_settlement_with_something_to_lose_those_in_crisis_first() {
+    let (_, mut c, ahead) = bare();
+    let (a, b, m) = (ahead[0], ahead[1], ahead[2]);
+    assert!(siege_spots(&c, c.cur, 2).is_empty(), "no settlement, no siege");
+    settle(&mut c, a, "coloni", "tranquillo");
+    settle(&mut c, b, "culto", "crisi");
+    settle(&mut c, m, "mercanti", "tranquillo");
+    assert!(!besiegeable(&c, m), "the merchants move on");
+    assert_eq!(siege_spots(&c, c.cur, 2), vec![b, a], "the one in crisis first");
+    c.nodes[a].st = Some("occupato".into());
+    assert_eq!(siege_spots(&c, c.cur, 2), vec![b], "one occupied already has nothing left to take");
+    assert_eq!(SIEGE_FACS, ["coloni", "culto", "ratti", "disertori"]);
+}
+
+#[test]
+fn a_besieged_friend_calls_for_help_a_neutral_one_whispers_a_foe_says_nothing() {
+    let (cat, mut c, ahead) = bare();
+    let n = ahead[0];
+    settle(&mut c, n, "coloni", "tranquillo");
+    siege(&mut c, n);
+    let friend = cat.r("factions.rep_friend") as i32;
+    for (r, call) in [(friend, Call::Known), (0, Call::Rumour), (-friend, Call::Silent)] {
+        c.rep.insert("coloni".into(), r);
+        assert_eq!(siege_call(&cat, &c, "coloni"), call, "standing {r}");
+    }
+    c.rep.insert("coloni".into(), 0);
+    assert_eq!(siege_started(&cat, &mut c, n), Call::Rumour);
+    assert!(!c.ops[0].known, "a neutral one's word does not mark it");
+    c.rep.insert("coloni".into(), friend);
+    assert_eq!(siege_started(&cat, &mut c, n), Call::Known);
+    assert!(c.ops[0].known, "a friend's call marks it on the region");
+}
+
+#[test]
+fn a_siege_done_takes_the_settlement_and_weakens_its_faction() {
+    let (cat, mut c, ahead) = bare();
+    let n = ahead[0];
+    settle(&mut c, n, "ratti", "crisi");
+    let before = fac_str(&c, "ratti");
+    assert_eq!(siege_fallen(&cat, &mut c, n).as_deref(), Some("ratti"));
+    assert_eq!(c.nodes[n].st.as_deref(), Some("occupato"));
+    assert_eq!(fac_str(&c, "ratti"), before - 1);
+    assert!(!besiegeable(&c, n));
+}
+
+#[test]
+fn a_siege_stopped_frees_the_settlement_thanks_the_tank_and_eases_the_horde() {
+    let (cat, mut c, ahead) = bare();
+    let n = ahead[0];
+    settle(&mut c, n, "disertori", "crisi");
+    siege(&mut c, n);
+    (c.pressure, c.rep) = (3, Default::default());
+    let mut lines = Vec::new();
+    assert_eq!(siege_stopped(&cat, &mut c, n, &mut lines).as_deref(), Some("disertori"));
+    assert!(c.ops.is_empty() && c.pressure == 2, "off the list, pressure a point down");
+    assert_eq!(c.nodes[n].st.as_deref(), Some("tranquillo"));
+    assert_eq!(rep(&c, "disertori"), cat.r("factions.siege_rep") as i32);
+    assert_eq!(siege_stopped(&cat, &mut c, n, &mut lines), None, "no siege left there to stop");
+}
+
+#[test]
+fn a_convoys_prisoners_are_the_people_of_the_sector_it_is_on() {
+    let (_, mut c, ahead) = bare();
+    settle(&mut c, ahead[0], "ratti", "tranquillo");
+    settle(&mut c, ahead[1], "mercanti", "tranquillo");
+    assert_eq!(convoy_people(&c, ahead[0]), "ratti", "a rats' technician");
+    assert_eq!(convoy_people(&c, ahead[1]), "coloni", "the merchants are not carried off: the Free Peoples");
+    assert_eq!(convoy_people(&c, ahead[2]), "coloni", "nobody's land: the Free Peoples");
+}
+
+#[test]
+fn the_merchants_cargo_is_worth_more_to_their_friendship_given_back() {
+    let cat = catalog();
+    let (back_scrap, back_rep) = cargo(&cat, true);
+    let (kept_scrap, kept_rep) = cargo(&cat, false);
+    assert_eq!((back_scrap, back_rep), (50, 15));
+    assert!(kept_scrap > back_scrap && kept_rep < 0, "kept: more scrap, their standing lost ({kept_scrap}, {kept_rep})");
+}
+
+#[test]
+fn the_deals_have_their_price_and_their_faction() {
+    let cat = catalog();
+    assert_eq!([Deal::Sabotage, Deal::Jam, Deal::Toll].map(|d| d.price(&cat)), [60, 80, 50]);
+    assert_eq!(Deal::Hide.price(&cat), 0, "the Free Peoples ask nothing of a friend");
+    assert_eq!([Deal::Sabotage, Deal::Hide, Deal::Jam, Deal::Toll].map(Deal::faction), ["disertori", "coloni", "ratti", "mercanti"]);
+}
+
+#[test]
+fn a_deal_needs_a_willing_faction_and_something_to_work_on() {
+    let (cat, mut c, ahead) = bare();
+    let friend = cat.r("factions.rep_friend") as i32;
+    c.rep.clear();
+    assert!(!deal_open(&cat, &c, Deal::Sabotage), "no operation known to sabotage");
+    c.ops.push(Op { kind: OpKind::Fob, node: ahead[0], left: 2, known: true, up: false });
+    assert!(deal_open(&cat, &c, Deal::Sabotage));
+    c.rep.insert("disertori".into(), -friend);
+    assert!(!deal_open(&cat, &c, Deal::Sabotage), "hostile deserters make no deal");
+    assert!(!deal_open(&cat, &c, Deal::Hide), "the Free Peoples hide only a friend");
+    c.rep.insert("coloni".into(), friend);
+    assert!(deal_open(&cat, &c, Deal::Hide));
+    assert!(!deal_open(&cat, &c, Deal::Jam), "no radio relay to silence");
+    c.ops.push(Op { kind: OpKind::Relay, node: ahead[1], left: 0, known: false, up: true });
+    assert!(deal_open(&cat, &c, Deal::Jam));
+    assert!(deal_open(&cat, &c, Deal::Toll));
+}
+
+#[test]
+fn the_deals_work_on_the_save() {
+    let (cat, mut c, ahead) = bare();
+    c.ops.push(Op { kind: OpKind::Supply, node: ahead[1], left: 2, known: true, up: false });
+    c.ops.push(Op { kind: OpKind::Fob, node: ahead[0], left: 2, known: true, up: false });
+    c.ops.push(Op { kind: OpKind::Prisoners, node: ahead[2], left: 2, known: false, up: false });
+    c.pressure = 2;
+    let here = c.cur;
+    assert_eq!(deal_made(&cat, &mut c, Deal::Sabotage, here), Some(ahead[0]), "the nearest known one");
+    assert_eq!(c.pressure, 1);
+    assert!(c.ops.iter().all(|o| o.node != ahead[0]));
+    deal_made(&cat, &mut c, Deal::Hide, here);
+    deal_made(&cat, &mut c, Deal::Jam, here);
+    deal_made(&cat, &mut c, Deal::Toll, here);
+    assert_eq!(c.q.get(HIDE_KEY).copied(), Some(cat.r("factions.hide_s") as i32));
+    assert_eq!((c.q.get(JAM_KEY).copied(), c.q.get(TOLL_KEY).copied()), (Some(1), Some(1)));
+}
+
+#[test]
+fn a_friend_next_to_an_operation_tells_of_it() {
+    let (cat, mut c, ahead) = bare();
+    let n = ahead[0];
+    c.ops.push(Op { kind: OpKind::Relay, node: n, left: 1, known: false, up: false });
+    c.rep.clear();
+    let m = c.nodes[n].next[0];
+    settle(&mut c, m, "mercanti", "tranquillo");
+    assert!(friends_tell(&cat, &mut c).is_empty(), "a neutral faction keeps it to itself");
+    c.rep.insert("mercanti".into(), cat.r("factions.rep_friend") as i32);
+    assert_eq!(friends_tell(&cat, &mut c), vec![0]);
+    assert!(c.ops[0].known);
+    assert!(friends_tell(&cat, &mut c).is_empty(), "told once");
+}
