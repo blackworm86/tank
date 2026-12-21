@@ -108,6 +108,181 @@ def build_fuciliere(S):
         loft('PATCH_SH.R.spike%d' % k, [(b - d * 0.02, u, v, 0.03, 0.03), (b + d * L, u, v, 0.004, 0.004)], 'bare', n=6)
 
 
+def neck(S, key='skin'):
+    """The neck alone, under a helmet or a cap that hides the head (our soldiers' head rings below the helmet)."""
+    stack('HEAD', [(1.42, 0.055, -0.05, 0.06), (1.52, 0.08, -0.105, 0.075), (1.60, 0.096, -0.114, 0.095),
+                   (1.66, 0.094, -0.108, 0.098)], key)
+
+
+def bare_head(S, top=1.75):
+    """The rifleman's skull, its crown at `top`."""
+    k = top - 1.75
+    stack('HEAD', [(1.42, 0.055, -0.05, 0.06), (1.52, 0.08, -0.105, 0.075), (1.60, 0.10, -0.118, 0.10),
+                   (1.65 + k, 0.104, -0.113, 0.106), (1.70 + k, 0.09, -0.097, 0.092), (1.735 + k, 0.055, -0.058, 0.058),
+                   (1.75 + k, 0.02, -0.02, 0.02)], 'skin')
+
+
+def bandana(S):
+    """The rifleman's red bandana over the nose, narrow at the neck, its point on the chest."""
+    stack('HOOD', [(1.375, 0.135, -0.155, 0.10), (1.45, 0.075, -0.115, 0.068), (1.50, 0.078, -0.122, 0.07),
+                   (1.555, 0.092, -0.127, 0.085), (1.59, 0.097, -0.122, 0.095)], 'hshirt')
+
+
+def front_panel(name, rows, key, t=0.012):
+    """A thin panel on the chest following its front: rows [(z, half_w, y_front)] (an open jacket's shirt, a plate)."""
+    loft(name, [(np.array([0.0, yf - t / 2, z]), EX, EY, w * math.sqrt(2), t / 2 * math.sqrt(2))
+                for z, w, yf in rows], key, n=4)
+
+
+def spike(name, base, d, L, r=0.03, key='bare'):
+    """A cone from `base` along d, L long (a pad's spike)."""
+    b = np.array(base, float); d = np.array(d, float) / np.linalg.norm(d)
+    u = np.cross(d, EZ if abs(d[2]) < 0.9 else EX); u /= np.linalg.norm(u); v = np.cross(d, u)
+    loft(name, [(b - d * 0.02, u, v, r, r), (b + d * L, u, v, 0.004, 0.004)], key, n=6)
+
+
+def pad(side, rows, key='steel'):
+    """A scrap shoulder pad: a dome of rings (z, half_x, y_front, y_back, x_centre)."""
+    stack('PATCH_SH.' + side, rows, key)
+
+
+PAD_R = ((1.24, 0.095, -0.10, 0.17, -0.225), (1.36, 0.10, -0.115, 0.19, -0.215), (1.44, 0.08, -0.09, 0.16, -0.195),
+         (1.48, 0.04, -0.05, 0.10, -0.17))
+
+
+def mirror(rows):
+    return tuple((z, hx, yf, yb, -x0) for z, hx, yf, yb, x0 in rows)
+
+
+def rocket_h(name, x, y, z0, z1, r=0.045, tube='steel', head='rust'):
+    """A spare rocket standing in a sack (soldati.rocket in the Horde's colours): a steel tube with four fins, a
+    rust-red warhead to a point at z1 (catalogo: «testate rosso ruggine»)."""
+    zt = z0 + (z1 - z0) * 0.5
+    stack(name + '_TUBE', [(z0, r * 0.55, y - r * 0.55, y + r * 0.55, x), (zt, r * 0.55, y - r * 0.55, y + r * 0.55, x)],
+          tube)
+    for k, (dx, dy) in enumerate(((1, 0), (0, 1), (-1, 0), (0, -1))):
+        a, b = r * 0.5, r * 1.2
+        prof = [(0, z0), (b, z0), (b * 0.5, z0 + 0.08), (0, z0 + 0.10)]
+        if dx:
+            prism_y('%s_FIN%d' % (name, k), [(x + dx * (a + p), q) for p, q in prof], y, 0.004, tube)
+        else:
+            prism_x('%s_FIN%d' % (name, k), [(y + dy * (a + p), q) for p, q in prof], x, 0.004, tube)
+    h = z1 - zt
+    stack(name + '_HEAD', [(zt, r * 0.75, y - r * 0.75, y + r * 0.75, x), (zt + h * 0.3, r, y - r, y + r, x),
+                           (zt + h * 0.7, r * 0.7, y - r * 0.7, y + r * 0.7, x), (z1, 0.004, y - 0.004, y + 0.004, x)],
+          head)
+
+
+def straps(S, yf, key='leather'):
+    for sx in (1, -1):
+        strap('STRAP.' + ('L' if sx > 0 else 'R'), [(0.12 * sx, 0.16, 1.38), (0.13 * sx, 0.05, 1.445),
+                                                     (0.13 * sx, -0.09, 1.40), (0.14 * sx, yf, 1.30)],
+              0.045, 0.012, key, normal=(0, 0, 1))
+
+
+@role
+def build_straccione(S):
+    """The rabble (catalogo.toml orda_straccione): the thinnest raider, bareheaded with long dark hair, bare arms, a
+    ragged red tunic with brown rags hanging from a brown sash, torn red trousers, wrapped feet; nothing on his back,
+    a red band on his left arm. Numbers read off the calco's sections (misura, 2026-12-21): the tunic 0.35 across at
+    the waist, the hair to 1.80 and down the nape to 1.45."""
+    legs(S, key='hpants')
+    boots(S, [(0.125, 0.0), (-0.145, 0.0), (-0.15, 0.05), (-0.06, 0.09), (-0.04, 0.22), (0.125, 0.22), (0.125, 0.1)],
+          0.145, 0.064, key='leather')
+    stack('TORSO', [(0.78, 0.205, -0.122, 0.17), (0.90, 0.19, -0.119, 0.175), (1.00, 0.172, -0.12, 0.164),
+                    (1.10, 0.175, -0.13, 0.165), (1.22, 0.185, -0.133, 0.18), (1.33, 0.19, -0.115, 0.178),
+                    (1.43, 0.15, -0.07, 0.13)], 'hshirt')
+    stack('BELT', [(0.95, 0.182, -0.128, 0.175), (1.03, 0.176, -0.128, 0.17)], 'rbrown')
+    # the brown rags hanging from the sash to the knees' top, and a ragged edge at the tunic's chest
+    SD.fringe('FRINGE_HEM', (0, 0.02, 0.96), EX, EY, 0.19, 0.16, (0, 0, -1), 14, 0.17, 0.07, 'cloth', out=0.02)
+    SD.fringe('FRINGE_MID', (0, 0.02, 1.16), EX, EY, 0.185, 0.157, (0, 0, -1), 12, 0.07, 0.06, 'hshirt', out=0.015,
+              phase=0.5)
+    arms(S, key='skin', k=0.95)
+    hands(S)
+    # the red band round the left upper arm
+    P = S.P[S.P[:, 0] > 0.16]
+    sh, el = S.B['upperarm.L'][0], S.B['forearm.L'][0]
+    loft('ARMBAND.L', S.bone_rings([sh, el], (0.55, 0.72), (0, 1, 0), k=1.15, follow=0.8, rmax=0.11, P=P), 'hshirt')
+    bare_head(S)
+    # the long hair: a cap over the skull from the brow, a mane down the nape to the shoulders, locks by the cheeks
+    stack('HAIR', [(1.655, 0.112, -0.124, 0.118), (1.73, 0.104, -0.108, 0.112), (1.785, 0.065, -0.066, 0.078),
+                   (1.80, 0.022, -0.02, 0.035)], 'leather')
+    box('HAIR.back', (-0.1, 0.02, 1.45), (0.1, 0.13, 1.68), 'leather')
+    for sx in (1, -1):
+        box('HAIR.' + ('L' if sx > 0 else 'R'), (min(0.07 * sx, 0.115 * sx), -0.085, 1.50),
+            (max(0.07 * sx, 0.115 * sx), 0.06, 1.68), 'leather')
+
+
+@role
+def build_mitragliere(S):
+    """The Horde machine gunner (catalogo.toml orda_mitragliere): the biggest raider, a long red coat to 0.80, a
+    welded grey bucket helmet with a dark slit, a yellow scrap plate on the chest (his mark from the front and above),
+    grey spiked pads on both shoulders, a rusty ammunition crate on his back. Numbers read off the calco's sections
+    (misura, 2026-12-21): the coat 0.42 across at its hem, the helmet 0.27 across from 1.53 to 1.80, the crate
+    x +-0.15, y 0.18..0.33, z 0.98..1.48."""
+    legs(S, key='hpants', k=1.05)
+    boots(S, [(0.135, 0.0), (-0.15, 0.0), (-0.155, 0.06), (-0.07, 0.10), (-0.045, 0.23), (0.135, 0.23), (0.135, 0.12)],
+          0.15, 0.07)
+    stack('TORSO', [(0.80, 0.21, -0.154, 0.185), (0.90, 0.203, -0.143, 0.186), (1.00, 0.19, -0.139, 0.165),
+                    (1.12, 0.20, -0.14, 0.17), (1.25, 0.215, -0.14, 0.175), (1.35, 0.22, -0.12, 0.17),
+                    (1.45, 0.17, -0.09, 0.14)], 'hshirt')
+    stack('BELT', [(0.915, 0.205, -0.147, 0.188), (0.96, 0.197, -0.143, 0.18)], 'leather')
+    box('BELT.buckle', (-0.035, -0.16, 0.918), (0.035, -0.142, 0.957), 'grey')
+    # the yellow plate: the calco's front out to y -0.175, 0.30 across at 1.05, 0.34 at 1.38
+    front_panel('VEST', [(1.03, 0.145, -0.152), (1.20, 0.17, -0.165), (1.32, 0.17, -0.152), (1.40, 0.15, -0.128)],
+                'rgiallo', t=0.03)
+    arms(S, key='hshirt', k=1.05)
+    hands(S)
+    neck(S)
+    # the bucket helmet, the slit across the eyes
+    stack('HELMET', [(1.53, 0.13, -0.155, 0.14), (1.62, 0.135, -0.16, 0.15), (1.72, 0.125, -0.145, 0.14),
+                     (1.77, 0.10, -0.11, 0.11), (1.80, 0.05, -0.05, 0.06)], 'steel')
+    box('VISOR', (-0.095, -0.172, 1.61), (0.095, -0.15, 1.64), 'rubber')
+    pad('R', PAD_R); pad('L', mirror(PAD_R))
+    for sx, side in ((1, 'L'), (-1, 'R')):
+        spike('PATCH_SH.%s.spike0' % side, (0.25 * sx, 0.02, 1.45), (0.45 * sx, 0.0, 0.9), 0.10)
+        spike('PATCH_SH.%s.spike1' % side, (0.31 * sx, 0.04, 1.36), (1.0 * sx, 0.0, 0.25), 0.09)
+    box('CRATE', (-0.15, 0.18, 0.98), (0.15, 0.33, 1.48), 'rust')
+    straps(S, -0.13)
+
+
+@role
+def build_lanciarazzi(S):
+    """The Horde rocketeer (catalogo.toml orda_lanciarazzi): red shirt and trousers under an open sleeveless leather
+    vest (the Horde's rusty red leather, pipeline 6.2), a leather flying cap with goggles over a red bandana, a grey
+    pad on the left shoulder, a big brown sack on his back with three rockets standing out of it over his head, their
+    warheads rust red (his mark from the side and from above). Numbers read off the calco's sections (misura,
+    2026-12-21): the sack y 0.10..0.37, z 0.88..1.42; the rockets to 1.80 at x -0.13, 0, 0.13."""
+    legs(S, key='hpants')
+    boots(S, [(0.135, 0.0), (-0.15, 0.0), (-0.155, 0.06), (-0.07, 0.10), (-0.045, 0.23), (0.135, 0.23), (0.135, 0.12)],
+          0.145, 0.068)
+    stack('BELT', [(0.895, 0.188, -0.128, 0.16), (0.94, 0.188, -0.13, 0.162)], 'leather')
+    box('BELT.buckle', (-0.035, -0.142, 0.898), (0.035, -0.126, 0.937), 'grey')
+    stack('TORSO', [(0.875, 0.195, -0.133, 0.165), (1.00, 0.19, -0.13, 0.163), (1.12, 0.196, -0.134, 0.17),
+                    (1.25, 0.20, -0.134, 0.175), (1.36, 0.205, -0.10, 0.165), (1.43, 0.16, -0.078, 0.13)], 'rred2')
+    front_panel('PATCH_CHEST', [(0.94, 0.06, -0.13), (1.12, 0.07, -0.134), (1.25, 0.085, -0.134), (1.36, 0.10, -0.10),
+                                (1.42, 0.10, -0.082)], 'hshirt')
+    arms(S, key='hshirt')
+    hands(S)
+    bare_head(S)
+    bandana(S)
+    # the flying cap over the skull from the brow, its goggles pushed up on it
+    stack('CAP', [(1.63, 0.108, -0.124, 0.115), (1.70, 0.102, -0.11, 0.11), (1.75, 0.072, -0.078, 0.085),
+                  (1.775, 0.03, -0.03, 0.04)], 'leather')
+    box('VISOR', (-0.11, -0.132, 1.64), (0.11, -0.112, 1.67), 'leather')
+    for sx in (1, -1):
+        box('VISOR_GLASS.' + ('L' if sx > 0 else 'R'), (min(0.012 * sx, 0.078 * sx), -0.145, 1.628),
+            (max(0.012 * sx, 0.078 * sx), -0.125, 1.682), 'lens')
+    pad('L', ((1.27, 0.085, -0.095, 0.155, 0.21), (1.37, 0.09, -0.105, 0.17, 0.20), (1.44, 0.07, -0.085, 0.145, 0.185),
+              (1.47, 0.035, -0.045, 0.09, 0.165)))
+    # the sack dark brown as the calco's (rbrown: the palette's cloth read pale grey under the light)
+    prism_x('PACK', [(0.12, 0.90), (0.30, 0.88), (0.37, 1.00), (0.365, 1.30), (0.32, 1.42), (0.13, 1.42)], 0.0, 0.15,
+            'rbrown')
+    straps(S, -0.13)
+    for name, x, y, z1 in (('ROCKET.L', 0.12, 0.25, 1.79), ('ROCKET.M', 0.0, 0.30, 1.82), ('ROCKET.R', -0.12, 0.25, 1.79)):
+        rocket_h(name, x, y, 1.28, z1)
+
+
 if __name__ == '__main__' and '--' in sys.argv:
     args = sys.argv[sys.argv.index('--') + 1:]
     if args and args[0] == 'export':

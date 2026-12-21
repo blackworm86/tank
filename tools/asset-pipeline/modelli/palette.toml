@@ -97,7 +97,7 @@ fazioni = ["noi", "orda", "neutri"]
 [colore.paint]
 hex = "#5f6b3b"
 L = 43
-fazioni = ["noi"]
+fazioni = ["noi", "orda"]
 
 [colore.paint2]
 hex = "#525d33"
