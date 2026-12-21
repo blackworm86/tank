@@ -667,10 +667,10 @@ Deciso dal direttore il 2026-12-21 («Approvo»), sulle cinque scelte fatte cost
   e il premio scritto è «il generale zittito e i cacciatori in ritardo per le prossime tappe».
 - **Nel menu Sviluppo: mappe.** Riga «Orda», pulsante «Ponte radio  NUOVO» (`--relay`, o `RUSTLINE_RELAY=1`): la
   tappa ha l'antenna alta e il posto radio lì, con o senza base.
-- **Scelte fatte costruendo, da confermare dal direttore:** l'antenna alta 20 m (un segnaposto a voxel, finché non ha
-  il suo modello); il ponte ancora in preparazione ha già l'antenna e si può abbattere; ponte preso e ponte
-  distrutto valgono uguale; il ritardo del ponte e quello del posto radio non si sommano; due ponti vicini contano
-  una volta.
+- **Deciso dal direttore il 2026-12-21 («Approvo tutte»),** sulle cinque scelte fatte costruendo: l'antenna alta
+  20 m (un segnaposto a voxel, finché non ha il suo modello); il ponte ancora in preparazione ha già l'antenna e si
+  può abbattere; ponte preso e ponte distrutto valgono uguale; il ritardo del ponte e quello del posto radio non si
+  sommano, vale il più lungo; due ponti vicini contano una volta.
 - **Non ancora:** l'intercettazione radio con il ponte nella portata (§3.1), il cantiere dell'avamposto e i due
   convogli (resto di G6c).
 - **Prove:** `tests/general_relay.rs` (15, viste fallire a regola spenta). In gioco: una tappa con `--relay` sotto la
@@ -702,10 +702,10 @@ Deciso dal direttore il 2026-12-21 («Approvo»), sulle cinque scelte fatte cost
   settori accanto a un avamposto finito e noto dicono nei loro segnali «avamposto vicino: comandante più forte».
   Entrando nella tappa di un cantiere noto, il Comando dice dove sono i genieri e che cosa si guadagna a fermarli.
 - **Nel menu Sviluppo: mappe.** Riga «Orda», pulsante «Cantiere  NUOVO» (`--cantiere`, o `RUSTLINE_SITE=1`).
-- **Scelte fatte costruendo, da confermare dal direttore:** le due bande del cantiere sono la guarnigione del campo
-  e una banda di genieri in più; il cantiere si ferma uccidendo tutti i genieri o prendendo il campo, senza una
-  barra di costruzione nella tappa; il livello in più vale sul settore e su quelli accanto, mai oltre il 4; un campo
-  in più anche sui settori accanto; il cantiere a voxel provvisorio.
+- **Deciso dal direttore il 2026-12-21 («Approvo tutte»),** sulle cinque scelte fatte costruendo: le due bande del
+  cantiere sono la guarnigione del campo e una banda di genieri in più; il cantiere si ferma uccidendo tutti i
+  genieri o prendendo il campo, senza una barra di costruzione nella tappa; il livello in più vale sul settore e su
+  quelli accanto, mai oltre il 4; un campo in più anche sui settori accanto; il cantiere a voxel provvisorio.
 - **Non ancora:** i genieri che costruiscono davvero (il cantiere non avanza nella tappa: avanza di mossa in mossa,
   sulla carta), e i lavori del geniere (G2b).
 - **Prove:** `tests/general_site.rs` (12, viste fallire a regola spenta). In gioco: una tappa con `--cantiere`
