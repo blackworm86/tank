@@ -40,6 +40,7 @@ colour = "#E2D8C0"  # design/art/art-bible.md section 5, design/fazioni.md secti
 figure = "r_rpg"
 ui_colour = "#E2D8C0"  # its names and bars on the dark panels
 foes = ["ratti"]  # design/fazioni.md 2.1 (D5): the rule of the third passes only between these
+rep_start = -20  # the tank is all they hate: cool from the start, not yet hostile (design/fazioni.md 3.4)
 militia = ["r_rifle", "r_rifle", "r_flame"]  # design/fazioni.md 3.4: zealots and a flamer in bone and pitch (the F0-F1 stand-ins, on models we have)
 civil = []  # design/fazioni.md 3: its people who do not fight (held fire)
 wear = { "VC.hshirt" = "#E2D8C0", "VC.hpants" = "#C9BFA6", "VC.rred" = "#1D1719", "VC.red" = "#1D1719", "VC.yel" = "#8A4A2B" }  # design/fazioni.md 5: its men's clothes, these materials of the models in these colours
@@ -67,6 +68,7 @@ militia = ["rifle", "rifle", "mg", "at"]  # 3.6: a patrol of our own trades
 civil = []
 wear = {}  # our own uniforms
 patrol_p = 0.3  # a patrol on the road in this share of the sectors (F1; F8 gives it its jobs)
+rep_start = 10  # it may take the tank in, or for a deserter (design/fazioni.md 3.6)
 status = "draft"
 source = "design/fazioni.md 3.6, step F1"
 

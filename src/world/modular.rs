@@ -286,6 +286,10 @@ pub struct ModCfg {
     /// See `settle`: the faction's colour, 0xRRGGBB (its water tower's tank, its sign's board).
     #[serde(default)]
     pub settle_col: u32,
+    /// See `settle`: how far the cult's shrine and the rats' enclave stand from every Horde camp, metres (when the road
+    /// leaves room; else the farthest place found).
+    #[serde(default)]
+    pub settle_clear_m: f32,
     /// The mountain's grammar's values (design/montagna.md), for the looks whose `grammar` is "montagna".
     #[serde(default)]
     pub mountain: Option<super::mountain::MountCfg>,
@@ -3038,6 +3042,12 @@ pub fn build(cfg: &GameConfig, c: &ModCfg, seed: u32, stage: &mut dyn FnMut(usiz
                     let t = |v: Vec2| [(v.x * 10.0) as i32, (v.y * 10.0) as i32];
                     Some(super::settlements::SettlePlace { at: t(at + side), barrier: Some(t(at)), perch: None })
                 }
+                // the cult and the rats off the Horde's camps (the coordinator's note, 2026-12-20)
+                ("culto" | "ratti", _) => {
+                    // (the depots too: their guards stand by them, design/ia-generale.md §4)
+                    let camps: Vec<[f64; 2]> = p.sites.iter().filter(|s| s.kind == SiteKind::Camp).map(|s| [s.cx, s.cz]).chain(p.depots.iter().map(|d| [f64::from(d[0]), f64::from(d[1])])).collect();
+                    super::settlements::build_away(&mut p, &roads.main, f, &camps, f64::from(c.settle_clear_m))
+                }
                 _ => super::settlements::build(&mut p, &roads.main, Some(f), false),
             };
             if f == "coloni"
@@ -4501,6 +4511,11 @@ mod tests {
                 if f == "disertori" {
                     let d = land.props.iter().filter(|q| q.kind == PropKind::Barrier).map(|q| Vec2::new(q.at[0] as f32, q.at[2] as f32).distance(at)).fold(f32::INFINITY, f32::min);
                     assert!(d < 10.0, "{look}, seme {seed}: i disertori a {d:.0} m dalla sbarra");
+                }
+                // the shrine and the enclave off the Horde's camps (the coordinator's note, 2026-12-20)
+                if f == "culto" || f == "ratti" {
+                    let d = land.sites.iter().filter(|q| q.kind == SiteKind::Camp).map(|q| Vec2::new(q.cx as f32, q.cz as f32).distance(at)).fold(f32::INFINITY, f32::min);
+                    assert!(d >= c.settle_clear_m - 8.0, "{look}, seme {seed}: i {f} a {d:.0} m da un campo dell'Orda");
                 }
                 assert!(gate_failures(&gc, &c, s, &map, &land).is_empty(), "{look}, seme {seed}: le porte della tappa falliscono");
             }

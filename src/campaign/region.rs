@@ -467,7 +467,8 @@ impl Camp {
             sector: 1,
             played: 0,
             moves: 0,
-            rep: BTreeMap::new(),
+            // the factions' first reputations (`faction.<id>.rep_start`, design/fazioni.md 8): the cult −20, the army +10
+            rep: cat.rep_start.clone(),
             front,
             front_step: step,
             jag,

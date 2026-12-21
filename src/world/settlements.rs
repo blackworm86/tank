@@ -79,6 +79,33 @@ pub fn build(p: &mut Plot, rm: &[[i32; 2]], faction: Option<&str>, ruins: bool) 
     Some(SettlePlace { at: tenths(at.0, at.1), barrier: None, perch: None })
 }
 
+/// [`build`] for the cult's shrine and the rats' enclave on a stage of modules, kept `clear` metres from every point
+/// of `away` (the Horde's camps): the main road is tried at points along 20 to 80 % of its way, then the whole map, the
+/// first area that far from them taken; with none, the farthest one found (design/fazioni.md 3.4-3.5).
+pub fn build_away(p: &mut Plot, rm: &[[i32; 2]], f: &str, away: &[[f64; 2]], clear: f64) -> Option<SettlePlace> {
+    let (w, d) = if f == "culto" { (13, 13) } else { (12, 10) };
+    let gap = |a: super::plot::Area| away.iter().map(|q| (f64::from(a.x) + f64::from(w) / 2.0 - q[0]).hypot(f64::from(a.z) + f64::from(d) / 2.0 - q[1])).fold(f64::INFINITY, f64::min);
+    let mut best: Option<(super::plot::Area, f64)> = None;
+    // twelve tries by the road, then six anywhere (the city's road leaves no room by it, as for [`build`])
+    for k in 0..18 {
+        let near = (k < 12 && rm.len() > 30).then(|| rm[(rm.len() as f64 * (0.2 + p.r() * 0.6)).floor() as usize]);
+        let o = Find { near: near.map(|q| (f64::from(q[0]), f64::from(q[1]), 18.0)), road: 3, tries: 120, ..Default::default() };
+        let Some(a) = p.find_area(w, d, o) else { continue };
+        let g = gap(a);
+        if best.is_none_or(|(_, b)| g > b) {
+            best = Some((a, g));
+        }
+        if g >= clear {
+            break;
+        }
+    }
+    let (a, _) = best?;
+    p.level_ground(a.x, a.z, w, d, a.g, 1);
+    let at = if f == "culto" { shrine(p, a.x, a.z, a.g) } else { rats_camp(p, a.x, a.z, a.g) };
+    p.keep_area(a.x, a.z, w, d, 3);
+    Some(SettlePlace { at: tenths(at.0, at.1), barrier: None, perch: None })
+}
+
 /// The ruins of a destroyed settlement (js `buildRuins`, iteration 159).
 fn build_ruins(p: &mut Plot, rm: &[[i32; 2]]) -> Option<SettlePlace> {
     let a = area_near_road(p, rm, 14, 12)?;

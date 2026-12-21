@@ -98,6 +98,11 @@ canal_p = 0.5                 # an irrigation canal from the river on the far ba
 canal_depth_m = 1.0           # its water (its floor 2 m under the bank: too high to climb out of)
 canal_half_m = 1.0            # half its width
 
+# F1 (design/fazioni.md 3.4-3.5): the cult's shrine and the rats' enclave stand this far from every Horde camp, so the
+# tank that comes to them does not land in a camp's fight (the coordinator's 2026-12-20 note: in their nearest sectors
+# both sat by a camp)
+settle_clear_m = 70.0
+
 [lots]                        # the weights of the lots the rules leave free
 ruins = 0.06
 farm = 0.08

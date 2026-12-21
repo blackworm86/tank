@@ -69,6 +69,9 @@ pub struct Catalog {
     /// The factions with no zone that travel the roads (`faction.<id>.roams`, the army, design/fazioni.md 3.6) and the
     /// share of the sectors where one of their patrols is on the road (`.patrol_p`).
     pub rovers: BTreeMap<String, f64>,
+    /// Each faction's reputation with the tank as a run starts (`faction.<id>.rep_start`, design/fazioni.md 8): only
+    /// the ones not 0.
+    pub rep_start: BTreeMap<String, i32>,
     /// A unit's cost in scrap (`unit.<id>.cost`).
     pub costs: BTreeMap<String, f64>,
     /// The units that are vehicles (`unit.<id>.vehicle`).
@@ -163,7 +166,7 @@ impl Catalog {
             factions.sort_by_key(|f| FACTION_ORDER.iter().position(|o| o == f).unwrap_or(usize::MAX));
         }
         let mut colours = BTreeMap::new();
-        let (mut foes, mut militia, mut wear, mut rovers) = (BTreeMap::new(), BTreeMap::new(), BTreeMap::new(), BTreeMap::new());
+        let (mut foes, mut militia, mut wear, mut rovers, mut rep_start) = (BTreeMap::new(), BTreeMap::new(), BTreeMap::new(), BTreeMap::new(), BTreeMap::new());
         let list = |e: &crate::content::data::Entry, k: &str| e.fields.get(k).and_then(toml::Value::as_array).map(|a| a.iter().filter_map(|v| v.as_str().map(str::to_owned)).collect::<Vec<_>>());
         for (id, e) in c.of_kind("faction") {
             if let Some(col) = e.text("colour") {
@@ -182,6 +185,9 @@ impl Catalog {
             }
             if roams(e) {
                 rovers.insert(id.clone(), e.num("patrol_p").unwrap_or(0.0));
+            }
+            if let Some(r) = e.num("rep_start").filter(|r| *r != 0.0) {
+                rep_start.insert(id.clone(), r.round().clamp(-100.0, 100.0) as i32);
             }
         }
         let costs = c.of_kind("unit").filter_map(|(id, e)| e.num("cost").map(|v| (id.clone(), v))).collect();
@@ -229,6 +235,7 @@ impl Catalog {
             militia,
             wear,
             rovers,
+            rep_start,
             costs,
         }
     }
@@ -368,6 +375,8 @@ pub(crate) mod tests {
         assert_eq!(c.militia["coloni"].1, vec!["medic".to_owned()]);
         // the army roams (3.6): not one of the region's, but its patrol, colours and enemies are there
         assert!(!c.factions.iter().any(|f| f == "esercito") && c.rovers.contains_key("esercito"));
+        // the run's first reputations (design/fazioni.md 8): the cult hostile to the tank, the army warm, the others 0
+        assert_eq!(c.rep_start, BTreeMap::from([("culto".to_owned(), -20), ("esercito".to_owned(), 10)]));
         assert_eq!(c.foes["esercito"], vec!["disertori".to_owned()]);
         assert_eq!(c.wear["coloni"]["VC.uniform"], 0x2E63B8);
         assert_eq!(c.colours["faction.coloni"], "#2E63B8");

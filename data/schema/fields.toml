@@ -102,6 +102,13 @@ max = 1
 step = 0.05
 desc = "design/fazioni.md 3.6: a patrol of this faction on the road in this share of the sectors"
 
+["faction.rep_start"]
+type = "int"
+min = -100
+max = 100
+step = 5
+desc = "design/fazioni.md 8: the faction's reputation with the tank as a run starts (absent: 0)"
+
 ["formation.colour"]
 type = "string"
 desc = "colour of its badge"

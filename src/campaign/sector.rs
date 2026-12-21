@@ -520,13 +520,29 @@ pub fn setup(
     let mut sites: Vec<Site> = land.as_ref().map(|l| l.sites.iter().filter(|s| s.kind == SiteKind::Camp).copied().collect()).unwrap_or_default();
     // nearest the start first (js world.js:253), so the grade climbs on the way
     sites.sort_by(|a, b| Vec2::new(a.x as f32, a.z as f32).distance(t.pos).total_cmp(&Vec2::new(b.x as f32, b.z as f32).distance(t.pos)));
+    // F1: the cult's shrine and the rats' enclave, and how far the camps with no site of their own keep from them (the
+    // map keeps them off the camps that have one; the coordinator's note, 2026-12-20)
+    let away = match (node.faction.as_deref(), land.as_ref().and_then(|l| l.made.settle), run.modules.as_ref()) {
+        (Some("culto" | "ratti"), Some(sp), Some(mc)) => Some((Vec2::new(sp.at[0] as f32, sp.at[1] as f32) / 10.0, mc.settle_clear_m)),
+        _ => None,
+    };
     for i in 0..n {
         // the camps nearer the start first, each a grade higher than the last as the JS's (world.js:254)
         let tier = camp_tier(tier, i, n);
         let k = 0.35 + 0.5 * (i as f32 + 0.5) / n as f32;
         let side = if i % 2 == 0 { 22.0 } else { -22.0 } + (d.next() as f32 - 0.5) * 8.0;
         let site = sites.get(i);
-        let centre = site.map_or_else(|| along(t.pos, m.exit, k, side, side_m), |s| Vec2::new(s.x as f32 + 0.5, s.z as f32 + 0.5));
+        let centre = site.map_or_else(
+            || {
+                // by a faction's place (`away`): the first of these spots that far from it, else the farthest
+                let spots = [(0.0, 1.0), (0.0, -1.0), (0.0, 2.0), (0.0, -2.0), (0.12, 1.0), (0.12, -1.0), (-0.12, 1.0), (-0.12, -1.0)].map(|(dk, s)| along(t.pos, m.exit, (k + dk).clamp(0.2, 0.95), side * s, side_m));
+                match away {
+                    Some((sp, clear)) => spots.iter().copied().find(|c| c.distance(sp) >= clear).unwrap_or_else(|| spots.iter().copied().max_by(|a, b| a.distance(sp).total_cmp(&b.distance(sp))).unwrap_or(spots[0])),
+                    None => spots[0],
+                }
+            },
+            |s| Vec2::new(s.x as f32 + 0.5, s.z as f32 + 0.5),
+        );
         let bunker = site.and_then(|s| Bunker::of(&map, s));
         let q = foe_quality(cat, tier, &run.doc, node.col, d.next());
         // its men (`squadKinds` of its quality, a machine gun on its tower from tier 2, `campExtras`)
