@@ -439,6 +439,30 @@ si cambia solo la voce del ruolo.
     peso, per le bande che si arrendono (G3c);
   - `guida`: seduto in sella, mani sul manubrio, piedi sulle pedane, in ciclo con un piccolo dondolio, per il
     motociclista. La sella si misura sul modello della moto (`raider_bike` o quello che lo sostituirà).
+
+  Come sono fatte (2026-12-21, `tools/asset-pipeline/modelli/clip_mano.py`). La ricetta le chiede con una tabella
+  `[clip_mano.<nome>]`; `soldato.py` le costruisce dopo le clip Mixamo:
+  - ogni fotogramma parte dalla posa di riposo: bacino e busto girati a mano, poi braccia e gambe portate ai loro
+    punti con l'IK a due ossa;
+  - la costruzione si ferma se una mano o una caviglia resta oltre 15 mm dal suo punto (27 mm nella `resa`, dove le
+    mani salgono di 1 cm col respiro);
+  - la presa dell'arma (`hold`) le salta: le mani sono quelle della clip.
+
+  Le due clip:
+  - `guida`: `mezzo = "assets/models/orda_moto.glb"`. I punti sono i suoi nodi vuoti `RIDE.seat`, `RIDE.grip.L` e
+    `RIDE.peg.L` (il lato destro è specchiato); in alternativa si scrivono a mano `sella`, `manopole` e `pedane`. Il
+    pilota va all'origine della moto e la clip lo mette in sella. Il motociclista ha `senza_arma = true` e tiene solo
+    `guida` e `idle`. In gioco lo monta `src/presentation/rider_view.rs` (`[tank_model] riders`), figlio della moto: si
+    piega con lei e sparisce col relitto. Prova: `tests/bike_rider.rs`;
+  - `resa`: `mani`, il palmo sinistro sopra la testa (la destra specchiata), gomiti larghi a candelabro, palmi verso il
+    nemico, piedi piantati, il peso che passa da un piede all'altro in 3 s.
+
+  Dal 2026-12-21 l'arma di ogni soldato ricostruito è un nodo a sé (`ARMA`, `ARMA_LOD1`, `ARMA_LOD2`), e i pugni stanno
+  nel corpo. Così il gioco toglie l'arma dalle mani di un uomo arreso (`Soldier::yielded`):
+  - fermo, suona `resa`;
+  - in cammino, le gambe camminano sotto il busto della `resa`.
+
+  Un modello costruito prima ha ancora l'arma nel corpo, e la tiene. Prova: `tests/surrender_look.rs`.
 - **Anticarro:** usa le clip del fucile. Il tubo va sulla spalla con le chiavi `spalla` e `dita_sinistra` della sua
   presa.
 - **Geniere:** usa le clip del fucile.

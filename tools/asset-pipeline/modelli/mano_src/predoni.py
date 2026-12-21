@@ -493,6 +493,63 @@ def build_kamikaze(S):
     fringe('HAIR.locks', (0, 0.002, 1.725), EX, EY, 0.124, 0.127, (0, 0, -1), 16, 0.075, 0.05, 'rubber', out=0.018)
 
 
+@role
+def build_motociclista(S):
+    """The Horde biker (catalogo.toml orda_motociclista), drawn to sit his bike: a long brown leather duster open at
+    the front over a red shirt and red trousers, its tails to the knees cut in two (each tail rides its own thigh, so
+    astride the saddle the coat lies along his legs instead of through the bike), a round brown leather riding helmet
+    with big goggles pushed up on it, a red scarf over the lower face, leather gauntlets, heavy boots, a big spiked
+    scrap plate on the left shoulder only. Numbers read off the calco's sections (misura, 2026-12-21): the coat out to
+    y -0.175 in front and 0.185 behind at 0.50, the helmet to 1.79, the goggles out to y -0.19 at 1.65."""
+    legs(S, key='hpants')
+    boots(S, [(0.135, 0.0), (-0.15, 0.0), (-0.155, 0.06), (-0.07, 0.10), (-0.045, 0.30), (0.135, 0.30), (0.135, 0.12)],
+          0.145, 0.072)
+    # the coat's body from the waist up, the red shirt where it hangs open on the chest
+    stack('TORSO', [(0.86, 0.205, -0.15, 0.17), (0.95, 0.205, -0.16, 0.17), (1.10, 0.20, -0.165, 0.165),
+                    (1.25, 0.21, -0.165, 0.17), (1.36, 0.21, -0.145, 0.16), (1.44, 0.16, -0.10, 0.13)], 'stock')
+    front_panel('PATCH_CHEST', [(0.90, 0.045, -0.16), (1.10, 0.06, -0.165), (1.25, 0.08, -0.165), (1.38, 0.10, -0.14)],
+                'hshirt', t=0.012)
+    stack('BELT', [(0.93, 0.208, -0.168, 0.172), (0.97, 0.208, -0.17, 0.172)], 'rbrown')
+    box('BELT.buckle', (-0.035, -0.184, 0.932), (0.035, -0.168, 0.968), 'grey')
+    # the coat's tails, one round each thigh from the waist to the knee, open at the front between them
+    for side, sx in (('L', 1), ('R', -1)):
+        stack('COATTAIL.' + side, [(0.92, 0.105, -0.162, 0.172, 0.112 * sx), (0.75, 0.106, -0.172, 0.182, 0.128 * sx),
+                                   (0.58, 0.108, -0.172, 0.186, 0.135 * sx), (0.46, 0.11, -0.17, 0.188, 0.138 * sx)],
+              'stock')
+    # the lapels turned back over the chest
+    for sx in (1, -1):
+        box('COLLAR.' + ('L' if sx > 0 else 'R'), (min(0.06 * sx, 0.13 * sx), -0.168, 1.24),
+            (max(0.06 * sx, 0.13 * sx), -0.152, 1.42), 'stock')
+    arms(S, key='stock')
+    hands(S)
+    gloves(S, key='rbrown')
+    # the spiked scrap plate on the left shoulder only, five spikes out from it
+    pad('L', mirror(PAD_R))
+    for k, (b, d, L) in enumerate((((0.29, -0.02, 1.42), (0.6, 0.0, 0.8), 0.11), ((0.31, 0.03, 1.34), (1.0, 0.0, 0.15), 0.11),
+                                   ((0.29, -0.06, 1.29), (0.9, -0.3, -0.25), 0.09), ((0.25, 0.10, 1.44), (0.4, 0.4, 0.8), 0.10),
+                                   ((0.30, 0.11, 1.33), (0.8, 0.55, 0.0), 0.09))):
+        spike('PATCH_SH.L.spike%d' % k, b, d, L, r=0.03, key='bare')
+    neck(S)
+    # the red scarf over the mouth and the nose, hanging onto the chest
+    stack('HOOD', [(1.375, 0.135, -0.165, 0.10), (1.45, 0.08, -0.125, 0.07), (1.50, 0.082, -0.13, 0.072),
+                   (1.585, 0.096, -0.13, 0.09)], 'hshirt')
+    # the round leather helmet from the brow, its ear flaps
+    stack('HELMET', [(1.595, 0.118, -0.128, 0.125), (1.65, 0.124, -0.13, 0.13), (1.71, 0.114, -0.112, 0.12),
+                     (1.76, 0.08, -0.075, 0.085), (1.79, 0.03, -0.025, 0.03)], 'rbrown')
+    for sx in (1, -1):
+        box('HELMET.flap' + ('L' if sx > 0 else 'R'), (min(0.10 * sx, 0.126 * sx), -0.04, 1.52),
+            (max(0.10 * sx, 0.126 * sx), 0.05, 1.62), 'rbrown')
+    # the goggles pushed up on the helmet: a dark strap round it and two big round lenses in grey rims over the brow
+    stack('VISOR', [(1.655, 0.128, -0.134, 0.134), (1.685, 0.126, -0.132, 0.132)], 'rubber')
+    for sx in (1, -1):
+        loft('VISOR_GLASS.' + ('L' if sx > 0 else 'R'),
+             [(np.array([0.05 * sx, -0.13, 1.672]), EX, EZ, 0.042, 0.038), (np.array([0.05 * sx, -0.165, 1.672]), EX, EZ, 0.042, 0.038),
+              (np.array([0.05 * sx, -0.172, 1.672]), EX, EZ, 0.03, 0.027)], 'grey', n=8)
+        loft('VISOR_GLASS.lens' + ('L' if sx > 0 else 'R'),
+             [(np.array([0.05 * sx, -0.166, 1.672]), EX, EZ, 0.031, 0.028), (np.array([0.05 * sx, -0.174, 1.672]), EX, EZ, 0.031, 0.028)],
+             'glass', n=8)
+
+
 if __name__ == '__main__' and '--' in sys.argv:
     args = sys.argv[sys.argv.index('--') + 1:]
     if args and args[0] == 'export':

@@ -82,6 +82,10 @@ pub struct TankModelCfg {
     /// boxes.
     #[serde(default)]
     pub units: std::collections::HashMap<String, String>,
+    /// The riders the Horde's vehicles carry in sight, by kind (the bike's biker): his model, at the vehicle's origin,
+    /// its clip `guida` made on the vehicle's saddle (src/presentation/rider_view.rs). A kind without one carries none.
+    #[serde(default)]
+    pub riders: std::collections::HashMap<String, String>,
     /// The fitted modules (design/asset-pipeline.md, Modules), by look id: their model (`{hull}` the hull model's
     /// name), the socket types they fit and their size (assets/specs/<id>.json `fits`, `size`).
     #[serde(default)]

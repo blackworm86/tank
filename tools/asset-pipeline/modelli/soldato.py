@@ -324,7 +324,8 @@ PIECE_BONES = {'LEG': ('thigh', 'shin'), 'BOOT': ('shin', 'foot'), 'ARM': ('uppe
                'HAT_BRIM': ('head',), 'HAT': ('head',), 'HAT_BAND': ('head',), 'BINO': ('chest',),
                'BINO_BRIDGE': ('chest',), 'BINO_STRAP': ('chest', 'neck'),
                'COLLAR': ('chest', 'neck'), 'HAIR': ('head',), 'CAP': ('head',), 'CAP_PEAK': ('head',),
-               'TANK': ('chest',), 'TANK_BAND': ('chest',), 'TANK_TOP': ('chest',), 'HOSE': ('spine', 'hips')}
+               'TANK': ('chest',), 'TANK_BAND': ('chest',), 'TANK_TOP': ('chest',), 'HOSE': ('spine', 'hips'),
+               'COATTAIL': ('hips', 'thigh')}
 
 
 def piece_weights(meshes, arm):
@@ -522,8 +523,8 @@ def hand_key(body):
 
 
 def glove_fists(weapon, key, faction, allowed=None):
-    """The fists (joined into the near weapon in the palette's skin, animazioni.fists) in the glove's colour: the
-    weapons never use skin, so every skin slot there is the fists'."""
+    """The fists (their own mesh in the palette's skin, animazioni.fists) in the glove's colour: every skin slot there
+    is the fists'."""
     mats = weapon.data.materials
     for i, m in enumerate(mats):
         if m is not None and m.name == 'VC.skin':
@@ -562,7 +563,7 @@ def poses_sheet(arm, path):
     co.location = (-3.0, -3.0, 2.2); co.rotation_mode = 'QUATERNION'
     co.rotation_quaternion = (Vector((0, 0, 0.8)) - co.location).to_track_quat('-Z', 'Y')
     for o in bpy.data.objects:
-        if o.name.startswith('BODY_LOD'):
+        if o.name.startswith(('BODY_LOD', 'ARMA_LOD')):
             o.hide_render = True
     ad = arm.animation_data
     files = []
@@ -601,11 +602,24 @@ def main():
     weapon = [take_faces(o, lambda m: m in WEAPON_MATS, 'ARMA_%d' % i) for i, o in enumerate(old)]
     for o in old:
         bpy.data.objects.remove(o, do_unlink=True)
+    if R.get('senza_arma'):
+        # a man with empty hands (the biker on his grips): the skeleton's old rifle left out
+        for o in weapon:
+            o.data.clear_geometry()
     anim = R.get('animazioni') is not None
     if anim:
         # the clips from motion capture (animazioni.py): the recipe's Mixamo files in place of the clips of their names
         import animazioni as AN
         AN.clips_from(R, C.ROOT, arm, report)
+    if R.get('clip_mano'):
+        # clips made by hand on this skeleton where Mixamo has none (clip_mano.py: the biker's ride), with their numbers
+        import animazioni as AN
+        import clip_mano as CM
+        made = CM.make_all(R, arm, report)
+        info = json.loads(arm['anims']) if 'anims' in arm else {}
+        for n in made:
+            info[n] = AN.clip_meta(arm, n)
+        arm['anims'] = json.dumps(info)
     if R.get('senza_clip'):
         # clips the game never plays, taken off the model (director 2026-12-19: «nel gioco nessun soldato striscia o si
         # sdraia»): the action, its track and its numbers in the `anims` extra
@@ -649,12 +663,11 @@ def main():
             report['polsi'] = AN.wrist_report(arm)
             report['mira'] = AN.aim_report(arm, gun)
             report['arma']['sotto_z'] = upright_report(arm, d_o, f_o)
-            # the fists shaped round this gun, in place of the body's mitts (joined with the gun into the near body)
+            # the fists shaped round this gun, in place of the body's mitts (joined into the near body by finish: they
+            # are his hands, and stay when the gun leaves them)
             pugni = AN.fists(arm, gun, weapon[0], R['fazione'])
             report['pugni_mm_dentro'] = AN.fist_report(arm, gun, weapon[0], pugni)
             report['pugni_triangoli'] = tri_count(pugni)
-            join(weapon[0], pugni)
-            weapon[0].name = 'ARMA_N0'
         if 'bocca' in report['arma']:
             # the shot leaves from the new muzzle: FX.muzzle moved there, its parent bone kept
             e = bpy.data.objects['FX.muzzle']
@@ -673,7 +686,7 @@ def main():
         if anim and 'pugni_triangoli' in report:
             key = hand_key(body)
             if key and key != 'skin':                               # gloves: the fists in the gloves' colour
-                glove_fists(weapon[0], key, R['fazione'], R.get('colori'))
+                glove_fists(bpy.data.objects['PUGNI'], key, R['fazione'], R.get('colori'))
                 report['pugni_colore'] = key
             report['mani_tolte'] = drop_hands(body)                 # the near body's mitts: the fists take their place
         return finish(R, aid, arm, lods, weapon, report, out_dir)
@@ -736,11 +749,22 @@ def finish(R, aid, arm, lods, weapon, report, out_dir):
     the report."""
     for o in lods:
         o.parent = arm; o.matrix_parent_inverse = arm.matrix_world.inverted()
-    for o, wpn, n in zip(lods, weapon, ('BODY', 'BODY_LOD1', 'BODY_LOD2')):
-        join(o, wpn)
+    fists = bpy.data.objects.get('PUGNI')
+    if fists is not None:
+        join(lods[0], fists)                     # the fists are his hands: they stay with the body when the gun goes
+    tris = []
+    for o, wpn, n, an in zip(lods, weapon, ('BODY', 'BODY_LOD1', 'BODY_LOD2'), ('ARMA', 'ARMA_LOD1', 'ARMA_LOD2')):
         C.flat(o)
         o.name = n; o.data.name = aid + '_' + n.lower()
-    tris = [tri_count(o) for o in lods]
+        tris.append(tri_count(o) + tri_count(wpn))
+        if len(wpn.data.polygons):
+            # the weapon a node of its own beside its body, held by hand.R: the game takes it out of the hands of a man
+            # who surrenders (src/presentation/soldier_model.rs, the clip «resa»)
+            wpn.parent = arm; wpn.matrix_parent_inverse = arm.matrix_world.inverted()
+            C.flat(wpn)
+            wpn.name = an; wpn.data.name = aid + '_' + an.lower()
+        else:
+            bpy.data.objects.remove(wpn, do_unlink=True)
     report['triangoli'] = tris
     # the clips as NLA tracks named as themselves, as soldier.py exports them
     ad = arm.animation_data or arm.animation_data_create()

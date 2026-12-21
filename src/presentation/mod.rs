@@ -27,6 +27,7 @@ pub mod workshop;
 pub mod ordermenu;
 pub mod heavy_view;
 pub mod vehicle_model;
+pub mod rider_view;
 pub mod soldier_model;
 pub mod trees_view;
 pub mod glow;
@@ -197,6 +198,8 @@ impl Plugin for PresentationPlugin {
             .add_systems(Last, (drive_shot_run, report_shots, drive_collapse_run, drive_fx_run));
         app.add_plugins(vehicle_model::VehicleModelPlugin);
         app.add_plugins(soldier_model::SoldierModelPlugin);
+        // The Horde's riders in sight: the bike's biker on his saddle (rider_view.rs).
+        app.add_plugins(rider_view::RiderViewPlugin);
         // Visual parity V4: the bloom, the shoulder, the lights of blasts and fires, the tracers and the muzzle flashes.
         app.add_plugins(quality::QualityPlugin);
         app.add_plugins(fog_view::FogViewPlugin);

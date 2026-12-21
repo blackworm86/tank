@@ -35,10 +35,13 @@ FREE_RIGHT = ('hit', 'death_1', 'death_2', 'death_3')   # hit or falling, the ri
 FREE_LEFT = ('reload', 'hit', 'death_1', 'death_2', 'death_3', 'throw', 'crawl')   # the left hand leaves the gun (crawling, it pulls)
 
 
+HAND_MADE = ('guida', 'resa')   # clips made by hand (clip_mano.py) with their own hands: the gun is not held in them
+
+
 def free_left(gun):
-    """The clips whose left hand leaves the gun: FREE_LEFT and the recipe's own `sinistra_libera` (a bomber running with
-    his switch in one fist)."""
-    return set(FREE_LEFT) | set(gun.get('sinistra_libera') or ())
+    """The clips whose left hand leaves the gun: FREE_LEFT, the hand-made clips and the recipe's own `sinistra_libera`
+    (a bomber running with his switch in one fist)."""
+    return set(FREE_LEFT) | set(HAND_MADE) | set(gun.get('sinistra_libera') or ())
 SHOULDER_OFFSET = Vector((0.0, -0.035, -0.035))     # the stock's heel from the shoulder joint: a little forward and down
 BLADE_STEP_DEG, BLADE_MAX_DEG = 5.0, 50.0
 CARRY_MAX_DEG = 60.0                                # the most the gun turns about the right palm for the left hand           # the shoulders turned (left one forward) until the left hand reaches
@@ -172,7 +175,7 @@ def retarget(arm, fbx, name, in_place=True):
     return act, n_frames + 1
 
 
-LOOPED = ('idle', 'walk', 'run', 'crouch', 'crouch_walk', 'prone', 'crawl', 'aim', 'crouch_aim')
+LOOPED = ('idle', 'walk', 'run', 'crouch', 'crouch_walk', 'prone', 'crawl', 'aim', 'crouch_aim', 'guida', 'resa')
 
 
 def clip_meta(arm, name):
@@ -448,6 +451,8 @@ def hold(arm, gun, mocap=()):
     G0 = Matrix((f0, d0, f0.cross(d0))).transposed()                # the gun's rest axes as columns
     old_to_new = gun['old'] @ gun['new'].inverted()
     for act in sorted(bpy.data.actions, key=lambda a: a.name):
+        if act.name in HAND_MADE:
+            continue                                                # his hands as the clip has them; the gun rides hand.R
         use_clip(arm, act)
         for f in frames(act):
             sc.frame_set(f); bpy.context.view_layer.update()
