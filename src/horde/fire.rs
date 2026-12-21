@@ -77,7 +77,8 @@ impl Weapon {
         let e = c.entry("weapon", id)?;
         let kind = match e.text("kind")? {
             "bullet" => WKind::Bullet,
-            "shell" => WKind::Shell,
+            // the tank destroyer's armour-piercing round flies as a shell does (data/base/weapons.toml tdgun)
+            "shell" | "ap" => WKind::Shell,
             "howitzer" => WKind::Howitzer,
             "molotov" => WKind::Molotov,
             "rpg" => WKind::Rocket,
@@ -321,15 +322,20 @@ pub fn aim_fire(
             v.alert = Some(at.xz());
         }
         // the turret turns to it; a still hull turns its front too (js unitstep.js:56, `hullTurn`), and the gunner
-        // keeps watching that way after it is gone (`lastFoe`)
+        // keeps watching that way after it is gone (`lastFoe`). A casemate's gun turns only within its arc of the
+        // hull's front (`gun_arc_deg`): the hull brings it round, at its own turn
         let want = (at.x - v.d.pos.x).atan2(at.z - v.d.pos.y);
         v.last_foe = Some((want, now));
-        v.turret_yaw = crate::systems::tank::turn_toward(v.turret_yaw, want, def.turret_dps.to_radians() * dt);
         if !v.d.moving {
-            v.d.heading = crate::systems::tank::turn_toward(v.d.heading, want, hull_turn * dt);
+            let turn = def.gun_arc.and(def.hull_turn_aim).unwrap_or(hull_turn);
+            v.d.heading = crate::systems::tank::turn_toward(v.d.heading, want, turn * dt);
         }
-        let aligned = crate::systems::tank::ang_diff(v.turret_yaw, want).abs() < 0.2;
-        if v.cool > 0.0 || !aligned || v.hit.comps.gun_down(now) {
+        v.turret_yaw = aim_within(v.turret_yaw, want, v.d.heading, def.gun_arc, def.turret_dps.to_radians() * dt);
+        let aligned = crate::systems::tank::ang_diff(v.turret_yaw, want).abs() < def.aim_tol;
+        // and its gun rises or dips only so far (`gun_elev_deg`, `gun_depr_deg`), the hull's own pitch aside
+        let rise = (at.y - (v.y + 1.75)).atan2(d.max(0.1));
+        let in_reach = def.gun_elev.is_none_or(|u| rise <= u) && def.gun_depr.is_none_or(|l| rise >= -l);
+        if v.cool > 0.0 || !aligned || !in_reach || v.hit.comps.gun_down(now) {
             continue;
         }
         v.cool = w.interval * (0.85 + roll() * 0.3);
@@ -400,6 +406,16 @@ pub fn aim_fire(
         volley.rounds.push(r);
     }
     volley.rings.retain(|r| r.2 > now);
+}
+
+/// A turret's bearing `yaw` turned toward `want` by at most `step` radians; a casemate's (`arc`: radians either side
+/// of the hull's `heading`) held within its arc, so its gun never leaves the casemate.
+pub fn aim_within(yaw: f32, want: f32, heading: f32, arc: Option<f32>, step: f32) -> f32 {
+    use crate::systems::tank::{ang_diff, turn_toward};
+    let Some(arc) = arc else { return turn_toward(yaw, want, step) };
+    let rel = ang_diff(heading, yaw).clamp(-arc, arc);
+    let goal = ang_diff(heading, want).clamp(-arc, arc);
+    heading + turn_toward(rel, goal, step)
 }
 
 /// Each fixed step: the Horde's rounds fly; one that meets the ground, a wall, the water, our tank, one of our men or

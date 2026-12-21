@@ -77,6 +77,19 @@ pub struct VehDef {
     pub hull_turn_move: Option<f32>,
     /// Its weapon's id.
     pub weapon: String,
+    /// A gun in a casemate: how far it turns either side of the hull's front, radians (`gun_arc_deg`); past it the
+    /// still hull turns to its foe, a moving one does not fire. `None`: a turret all round.
+    pub gun_arc: Option<f32>,
+    /// How far its gun rises above and dips below the hull's level, radians (`gun_elev_deg`, `gun_depr_deg`); a foe
+    /// past them it does not fire at. `None`: no limit.
+    pub gun_elev: Option<f32>,
+    /// See `gun_elev`.
+    pub gun_depr: Option<f32>,
+    /// How far off its foe its gun may point and still fire, radians (`aim_tol_deg`, else 0.2).
+    pub aim_tol: f32,
+    /// A casemate's still hull turning to its foe, radians a second (`ai.hull_turn_<id>`, else the Horde's
+    /// `hull_turn_enemy`).
+    pub hull_turn_aim: Option<f32>,
 }
 
 impl VehDef {
@@ -95,6 +108,11 @@ impl VehDef {
             standoff: num("standoff_m").unwrap_or(0.0),
             hull_turn_move: num("hull_turn_move_deg"),
             weapon: e.text("weapon").unwrap_or("").to_owned(),
+            gun_arc: num("gun_arc_deg").map(f32::to_radians),
+            gun_elev: num("gun_elev_deg").map(f32::to_radians),
+            gun_depr: num("gun_depr_deg").map(f32::to_radians),
+            aim_tol: num("aim_tol_deg").map_or(0.2, f32::to_radians),
+            hull_turn_aim: c.rule("ai", &format!("hull_turn_{id}")).and_then(|v| v.as_float().or_else(|| v.as_integer().map(|i| i as f64))).map(|v| (v as f32).to_radians()),
         })
     }
 
@@ -982,10 +1000,11 @@ pub fn drive_all(
             }
             Ask::Stop | Ask::None => {}
         }
-        // with no foe its gunner watches (js unitstep.js:81 `watchYaw`); with one he keeps it on him (fire.rs)
+        // with no foe its gunner watches (js unitstep.js:81 `watchYaw`), a casemate's within its arc; with one he keeps
+        // it on him (fire.rs)
         if v.foe.is_none() {
             let want = watch_yaw(v, now, t_scan);
-            v.turret_yaw = crate::systems::tank::turn_toward(v.turret_yaw, want, def.turret_dps.to_radians().min(t_return * 2.0) * dt);
+            v.turret_yaw = fire::aim_within(v.turret_yaw, want, v.d.heading, def.gun_arc, def.turret_dps.to_radians().min(t_return * 2.0) * dt);
         }
         v.y = drive::ride_height(&*map, v.d.pos, v.d.heading, v.d.rad).unwrap_or(v.y);
         v.vy += (v.y - v.vy) * (dt * 12.0).min(1.0);

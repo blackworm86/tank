@@ -96,5 +96,28 @@ Nel gioco (2026-12-21) la scelta ha come ultima riga «Resta [mestiere]»: il so
 | **Carro di supporto** | relitto da riparare, catturato | appoggio alla fanteria, contro fanteria ed edifici | cannone corto | — | media |
 | **Cacciacarri** | catturato, accordo con una fazione | caccia ai corazzati | cannone lungo ad alta penetrazione, brandeggio limitato | — | forte di fronte, debole ai lati |
 
+#### Il brandeggio del cacciacarri (2026-12-21)
+
+Il direttore: «Il cacciacarri deve comportarsi come un vero cacciacarri; brandeggio orizzontale minimo di +/- 10 gradi, verticale di +/-30 gradi».
+
+Il cannone sta in una casamatta e si muove poco. Per mirare più di lato deve girare tutto lo scafo. I cacciacarri veri della guerra:
+
+| Mezzo | Orizzontale | Verticale | Fonte |
+|---|---|---|---|
+| StuG III Ausf. G | 10° per lato | da −6° a +20° (−8° nel manuale USA) | manuale USA TM-E 30-451; tank-afv.com |
+| Jagdpanzer 38(t) «Hetzer» | 11° a destra, 5° a sinistra | da −6° a +10° | lonesentry.com; germanwarmachine.com |
+| Pak 39 L/48 (Jagdpanzer IV) | 12° a sinistra, 10° a destra | da −8° a +22° | manuale USA TM-E 30-451 |
+| Jagdpanther | 12–13° per lato | da −8° a +14° | manuale USA; onwar.com; Wikipedia |
+| SU-100 | 10° per lato | da −3° a +20° | onwar.com |
+| ISU-152 | 10° per lato | da −3° a +20° | onwar.com |
+
+Le fonti non sono sempre d'accordo: i manuali e i siti danno un grado o due di differenza. Le schede dei giochi (World of Tanks, War Thunder) non le ho usate.
+
+**Valori del nostro cacciacarri** (`data/base/units.toml`, `[unit.td]`):
+
+- **Orizzontale ±12°** (`gun_arc_deg`): è la media dei veri ed è sopra il minimo del direttore. Oltre, se è fermo, il mezzo gira lo scafo verso il bersaglio a 40° al secondo (`ai.hull_turn_td`) e spara quando il cannone è a 3° dal bersaglio (`aim_tol_deg`). Se si muove, segue la sua strada e non spara fuori dall'arco.
+- **Verticale ±30°** (`gun_elev_deg`, `gun_depr_deg`): il valore del direttore. È più largo dei veri (da −3°/−8° a +14°/+20°), perché le distanze del gioco sono corte e gli edifici alti: con i valori veri un bersaglio su un tetto vicino sarebbe irraggiungibile. Un bersaglio più su o più giù non viene colpito.
+- Il cannone resta sempre dentro la casamatta: il modello lo libera fino a ±75°.
+
 ## Da decidere
 - Cosa fa il clic con trascinamento (foglio COMANDI).

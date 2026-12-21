@@ -8556,6 +8556,30 @@ max = 4000
 step = 1
 desc = "health at tier 1, rank 0"
 
+["unit.aim_tol_deg"]
+type = "float"
+min = 0.5
+max = 30
+desc = "degrees off its foe its gun may point and still fire (else 11.5)"
+
+["unit.gun_arc_deg"]
+type = "float"
+min = 0
+max = 180
+desc = "a casemate gun: degrees it turns either side of the hull's front; past it the hull turns (none: a turret all round)"
+
+["unit.gun_depr_deg"]
+type = "float"
+min = 0
+max = 90
+desc = "degrees its gun dips below the hull's level (none: no limit)"
+
+["unit.gun_elev_deg"]
+type = "float"
+min = 0
+max = 90
+desc = "degrees its gun rises above the hull's level (none: no limit)"
+
 ["unit.hull_turn_move_deg"]
 type = "float"
 min = 0
