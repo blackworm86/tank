@@ -792,7 +792,7 @@ Ogni mestiere ha costo, arma e prestazioni (caso 2.3). Ecco le specialità.
 
 - Fa da ponte radio: 18 m. Una squadra con il radiofonista guadagna morale ×1,5 [PARZIALE: il morale no].
 
-**Mestieri evolvono così** (caso 5.3): tutti nascono recluta; al livello 1 la recluta sceglie fra fuciliere, esploratore, medico o geniere; un mestiere al livello 2 può specializzarsi (fuciliere → mitragliere; esploratore → cecchino; geniere → anticarro; medico → radiofonista) [IN GIOCO].
+**Mestieri evolvono così** (caso 5.3): tutti nascono recluta, al livello 0. Al livello 1 la recluta sceglie fra il fuciliere e un altro mestiere estratto a sorte: 50% esploratore, 25% geniere, 25% medico (`job.recruit.keep`, `draw`, `draw_odds`). Il mestiere nuovo, base o avanzato, parte dal suo livello 1 (il direttore, 2026-12-21); un mestiere al livello 2 può specializzarsi (fuciliere → mitragliere; esploratore → cecchino; geniere → anticarro; medico → radiofonista) [IN GIOCO].
 
 **Restare nel mestiere** (2026-12-21): quando gli si offre il mestiere avanzato, il soldato può scegliere l'ultima riga, «Resta [mestiere]». Tiene mestiere, livello ed esperienza, sale nel suo mestiere fino a Élite e non gli si offre più nulla; la scelta passa da una tappa all'altra. La recluta non può restare: prende sempre un mestiere. La carta di un soldato pronto mostra una freccia dorata; un clic sulla carta apre la scelta, anche se il soldato è in un edificio o in un mezzo [IN GIOCO].
 

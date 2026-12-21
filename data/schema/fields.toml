@@ -177,6 +177,18 @@ min = 0
 max = 2
 desc = "how much a weapon's weight slows it"
 
+["job.draw"]
+type = "list"
+desc = "jobs one of which is drawn for the offer, with draw_odds"
+
+["job.draw_odds"]
+type = "list"
+desc = "the odds of each job of draw"
+
+["job.keep"]
+type = "list"
+desc = "jobs always offered when the offer is partly drawn"
+
 ["job.next"]
 type = "list"
 desc = "jobs it can train into"

@@ -6,6 +6,9 @@
 unit = "recruit"
 stage = 0
 next = ["rifle", "scout", "medic", "eng"]
+keep = ["rifle"]  # the director 2026-12-21 (design/soldati.md section 5): a Recruit is always offered the rifleman...
+draw = ["scout", "eng", "medic"]  # ...and one more Job, drawn for him with these odds
+draw_odds = [0.5, 0.25, 0.25]
 status = "tested"
 source = "JS @d96207a"
 

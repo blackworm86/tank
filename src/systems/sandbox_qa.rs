@@ -271,6 +271,7 @@ fn script(scenario: &str, levels: &[i32]) -> Vec<Step> {
         "morte-esplosione" => blast_deaths(),
         "mestieri" => job_choice(),
         "squadre-libere" => free_squads(),
+        "recluta" => recruit_choice(),
         "coassiale" => coax_look(),
         "puntamento" => aiming(),
         "demolizione" => demolition(levels),
@@ -1012,6 +1013,32 @@ fn job_choice() -> Vec<Step> {
         Shot("mestieri-resta-2-chiuso.png".into()),
         Xp(0, 2, 60.0),
         Wait(2.0),
+    ]
+}
+
+/// A Recruit's choice (the director, 2026-12-21: «fuciliere + uno a sorte»; «il livello 0 è solo della Recluta»): our
+/// first squad's first man made a Recruit at level 1, his card's choice opened, the drawn Job taken: he is at its level 1.
+fn recruit_choice() -> Vec<Step> {
+    use Step::*;
+    vec![
+        Wait(7.0),
+        Home,
+        Wait(1.0),
+        Key(KeyCode::F4),
+        View(16.0),
+        Note("recluta: fuciliere più un mestiere a sorte, il nuovo mestiere al livello 1".into()),
+        Trade(0, 0, "recruit"),
+        Wait(0.5),
+        Xp(0, 0, 30.0),
+        Wait(0.5),
+        CardClick(0, 0),
+        Wait(0.6),
+        Shot("recluta-scelta.png".into()),
+        JobRow(0, 0, 1),
+        Wait(1.0),
+        Xp(0, 0, 0.0),
+        Shot("recluta-presa.png".into()),
+        Wait(1.0),
     ]
 }
 
@@ -2041,7 +2068,7 @@ pub(super) fn run(
                 super::jobs::give(&jobs, &cfg, &mut inf, None, &mut floats, (s, i), n);
                 if let Some(m) = inf.squads.get(s).and_then(|q| q.soldiers.get(i)) {
                     let kind = cfg.role.get(m.role).map_or("", |r| r.id.as_str());
-                    let opts = jobs.rules.offer(kind, &m.job);
+                    let opts = jobs.rules.offer(kind, &m.job, m.face);
                     println!("rustline qa: soldato {s}.{i} ({kind}): livello {}, {} XP, scelte {opts:?}", m.job.rank, m.job.xp);
                 }
             });
@@ -2068,7 +2095,7 @@ pub(super) fn run(
                 let rows = {
                     let (Some(jobs), Some(m)) = (w.get_resource::<super::jobs::Jobs>(), w.resource::<Infantry>().squads.get(s).and_then(|q| q.soldiers.get(j))) else { return };
                     let kind = w.resource::<GameConfig>().role.get(m.role).map_or(String::new(), |r| r.id.clone());
-                    jobs.rules.offer(&kind, &m.job).len() + usize::from(jobs.rules.may_stay(&kind, &m.job))
+                    jobs.rules.offer(&kind, &m.job, m.face).len() + usize::from(jobs.rules.may_stay(&kind, &m.job))
                 };
                 let i = i.min(rows.saturating_sub(1));
                 // the panel as hud.rs draws it: 330 wide, a 40 px row each under a 26 px title, over the man's card

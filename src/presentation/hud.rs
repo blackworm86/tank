@@ -1762,7 +1762,7 @@ pub fn draw_cards_and_log(
         {
             let m = inf.squads.get(si).and_then(|q| q.soldiers.get(j));
             let kind = m.and_then(|m| cfg.role.get(m.role)).map_or("", |r| r.id.as_str());
-            let opts: Vec<String> = m.filter(|m| m.alive()).map_or(Vec::new(), |m| jb.rules.offer(kind, &m.job).to_vec());
+            let opts: Vec<String> = m.filter(|m| m.alive()).map_or(Vec::new(), |m| jb.rules.offer(kind, &m.job, m.face));
             // the row to stay in his Job, last (design/soldati.md §5: «può restare nel suo mestiere»)
             let may_stay = m.is_some_and(|m| jb.rules.may_stay(kind, &m.job));
             if opts.is_empty() {
@@ -1845,7 +1845,7 @@ pub fn draw_cards_and_log(
         let squad = inf.squads[si].name.clone();
         let m = &mut inf.squads[si].soldiers[j];
         let mut kind = cfg.role.get(m.role).map_or(String::new(), |d| d.id.clone());
-        if jb.rules.set_job(&mut kind, &mut m.job, &k) {
+        if jb.rules.set_job(&mut kind, &mut m.job, &k, m.face) {
             let f = m.hp / m.max_hp.max(1.0);
             m.role = r;
             m.max_hp = cfg.infantry.hp * jb.rules.rank_k(&kind, m.job.rank, jb.rules.rank_hp);

@@ -19,6 +19,15 @@ use super::{
 };
 use crate::{config::GameConfig, content::data::Content};
 
+/// A number in [0, 1) drawn from `seed` (splitmix64): the same seed, the same number.
+fn unit_draw(seed: u64) -> f32 {
+    let mut z = seed.wrapping_add(0x9E37_79B9_7F4A_7C15);
+    z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+    z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+    z ^= z >> 31;
+    (z >> 40) as f32 / (1u64 << 24) as f32
+}
+
 /// The level names inside each Job (rank 0-3, js `JOB_LEVELS`).
 pub const JOB_LEVELS: [&str; 4] = ["Base", "Esperto", "Veterano", "Élite"];
 
@@ -64,6 +73,9 @@ pub struct JobState {
 pub struct JobRules {
     /// What each Job can become and its stage (0 Recruit, 1 Job, 2 specialisation), by unit id.
     pub tree: BTreeMap<String, (u8, Vec<String>)>,
+    /// A Job whose offer is partly drawn (the Recruit, design/soldati.md §5): the Jobs always offered (`job.<id>.keep`)
+    /// and one more drawn with its odds (`draw`, `draw_odds`), by unit id.
+    pub draws: BTreeMap<String, (Vec<String>, Vec<(String, f32)>)>,
     /// XP for levels 1, 2, 3.
     pub rank_xp: [f32; 3],
     /// The Job level that opens its specialisation.
@@ -110,16 +122,24 @@ impl JobRules {
     /// Read from data/.
     pub fn from_content(c: &Content) -> Self {
         let mut tree = BTreeMap::new();
+        let mut draws = BTreeMap::new();
+        let words = |e: &crate::content::data::Entry, k: &str| -> Vec<String> { e.fields.get(k).and_then(|v| v.as_array()).map(|a| a.iter().filter_map(|n| n.as_str().map(str::to_owned)).collect()).unwrap_or_default() };
         for (id, e) in c.of_kind("job") {
             let unit = e.text("unit").unwrap_or(id).to_owned();
             let stage = e.num("stage").unwrap_or(0.0) as u8;
-            let next = e.fields.get("next").and_then(|v| v.as_array()).map(|a| a.iter().filter_map(|n| n.as_str().map(str::to_owned)).collect()).unwrap_or_default();
+            let next = words(e, "next");
+            let odds: Vec<f32> = e.fields.get("draw_odds").and_then(|v| v.as_array()).map(|a| a.iter().filter_map(|n| n.as_float().or_else(|| n.as_integer().map(|i| i as f64))).map(|f| f as f32).collect()).unwrap_or_default();
+            let drawn: Vec<(String, f32)> = words(e, "draw").into_iter().zip(odds).collect();
+            if !drawn.is_empty() {
+                draws.insert(unit.clone(), (words(e, "keep"), drawn));
+            }
             tree.insert(unit, (stage, next));
         }
         let rank = |n: &str| c.entry("rank", n).and_then(|e| e.num("xp")).unwrap_or(0.0) as f32;
         let p = |k: &str| num(c, "progression", k);
         Self {
             tree,
+            draws,
             rank_xp: [rank("1"), rank("2"), rank("3")],
             spec_level: p("spec_level").round().max(0.0) as u32,
             xp_kill: p("xp_kill"),
@@ -155,15 +175,41 @@ impl JobRules {
         }
     }
 
-    /// The Jobs offered to this soldier now: [`JobRules::options`], none once he chose to stay in his own.
-    pub fn offer(&self, kind: &str, st: &JobState) -> &[String] {
-        if st.stay { &[] } else { self.options(kind, st.rank) }
+    /// The Jobs offered to this soldier now: [`JobRules::options`], none once he chose to stay in his own. A Recruit is
+    /// offered the Jobs he always is (the rifleman) and one more drawn with its odds (the director, 2026-12-21: «fuciliere
+    /// + uno a sorte», design/soldati.md §5); `seed` is the man's own (his face), so the draw stays the same for him.
+    pub fn offer(&self, kind: &str, st: &JobState, seed: u64) -> Vec<String> {
+        let all = if st.stay { &[][..] } else { self.options(kind, st.rank) };
+        let Some((keep, drawn)) = self.draws.get(kind).filter(|_| !all.is_empty()) else { return all.to_vec() };
+        let mut out: Vec<String> = keep.iter().filter(|k| all.contains(k)).cloned().collect();
+        let pool: Vec<&(String, f32)> = drawn.iter().filter(|(k, w)| all.contains(k) && !out.contains(k) && *w > 0.0).collect();
+        let total: f32 = pool.iter().map(|(_, w)| w).sum();
+        let mut roll = unit_draw(seed) * total;
+        if let Some((k, _)) = pool.iter().find(|(_, w)| {
+            roll -= w;
+            roll < 0.0
+        }).or(pool.last())
+        {
+            out.push(k.clone());
+        }
+        out
     }
 
     /// Whether he may answer the offer by staying in his Job: a Job's man (not a Recruit, who always takes one), with a
     /// new Job offered.
     pub fn may_stay(&self, kind: &str, st: &JobState) -> bool {
-        self.stage(kind).is_some_and(|s| s > 0) && !self.offer(kind, st).is_empty()
+        self.stage(kind).is_some_and(|s| s > 0) && !st.stay && !self.options(kind, st.rank).is_empty()
+    }
+
+    /// A Job's man at level 0 is raised to level 1 (the director, 2026-12-21: «il livello 0 è solo della Recluta»), his
+    /// experience to that level's threshold: true when he was.
+    pub fn lift(&self, kind: &str, st: &mut JobState) -> bool {
+        if st.rank > 0 || !self.stage(kind).is_some_and(|s| s > 0) {
+            return false;
+        }
+        st.rank = 1;
+        st.xp = st.xp.max(self.rank_xp[0]);
+        true
     }
 
     /// He stays in his Job (the choice's «Resta» row): kept, with his level and experience, and offered nothing more.
@@ -218,10 +264,11 @@ impl JobRules {
         if self.stage(kind) == Some(0) { 1.0 } else { 1.0 + rank as f32 * k }
     }
 
-    /// Soldier of `kind` takes Job `to` (`setJob`): level 0, XP from nothing or, with `xp_keep`, what he had past the
-    /// threshold that opened the choice. False when `to` is not among his options.
-    pub fn set_job(&self, kind: &mut String, st: &mut JobState, to: &str) -> bool {
-        if !self.offer(kind, st).iter().any(|o| o == to) {
+    /// Soldier of `kind` takes Job `to` (`setJob`): level 1 of the new Job (the director, 2026-12-21: a Job's man is at
+    /// level 1 at least), its threshold's XP and, with `xp_keep`, what he had past the threshold that opened the choice.
+    /// False when `to` is not among what he is offered (`seed`, [`JobRules::offer`]).
+    pub fn set_job(&self, kind: &mut String, st: &mut JobState, to: &str, seed: u64) -> bool {
+        if !self.offer(kind, st, seed).iter().any(|o| o == to) {
             return false;
         }
         let gate = if self.stage(kind) == Some(0) { 1 } else { self.spec_level.max(1) };
@@ -230,6 +277,7 @@ impl JobRules {
         st.rank = 0;
         st.xp = 0.0;
         st.stay = false;
+        self.lift(kind, st);
         if keep > 0.0 {
             self.give_xp(kind, st, keep);
         }
@@ -514,7 +562,7 @@ pub fn give(jobs: &Jobs, cfg: &GameConfig, inf: &mut Infantry, b: Option<&mut Ba
     let name = kind_name(cfg, m.role).to_owned();
     floats.0.push((Vec3::new(m.pos.x, m.y + 2.6, m.pos.y), format!("{name} {}", JOB_LEVELS[rank as usize]), 0xffd36a));
     if let Some(b) = b {
-        let line = if r.offer(&kind, &m.job).is_empty() {
+        let line = if r.offer(&kind, &m.job, m.face).is_empty() {
             format!("{name} ora {}.", JOB_LEVELS[rank as usize])
         } else {
             format!("{name} pronto per un nuovo incarico: clic sulla sua scheda, con la freccia dorata.")
@@ -577,11 +625,17 @@ fn jobs_step(
         let n = jobs.rules.xp_save;
         give(&jobs, &cfg, &mut inf, Some(&mut b), &mut floats, by, n);
     }
-    // each of ours: his level's bonuses on speed, aim and rate (entities.js:69, unitstep.js:78, :701)
+    // each of ours: his level's bonuses on speed, aim and rate (entities.js:69, unitstep.js:78, :701); a Job's man is
+    // at level 1 at least, the health it gives with it
     let r = &jobs.rules;
     for q in inf.squads.iter_mut().filter(|q| q.side == Side::Player) {
+        let ward = q.ward;
         for m in q.soldiers.iter_mut() {
             let kind = kind_of(&cfg, m.role);
+            if !ward && m.alive() && r.lift(kind, &mut m.job) {
+                let k = r.rank_k(kind, 1, r.rank_hp);
+                (m.max_hp, m.hp) = (m.max_hp * k, m.hp * k);
+            }
             let rank = m.job.rank;
             // in his nest a machine gunner fires faster (js unitstep.js:78, `nest_rate`)
             let nest = if m.job.nest { jobs.trade.nest_rate } else { 1.0 };
@@ -1065,18 +1119,58 @@ mod tests {
     }
 
     #[test]
-    fn a_recruit_rises_once_then_picks_a_job_that_starts_again_from_level_0() {
+    fn a_recruit_rises_once_then_picks_a_job_that_starts_at_its_level_1() {
         let r = rules();
         let (mut kind, mut st) = ("recruit".to_owned(), JobState::default());
         assert!(r.options(&kind, st.rank).is_empty());
         assert_eq!(r.give_xp(&kind, &mut st, 20.0), Some(1));
         assert_eq!(r.give_xp(&kind, &mut st, 100.0), None, "a Recruit stops at level 1");
         assert_eq!(r.options(&kind, st.rank).len(), 4);
-        assert!(!r.set_job(&mut kind, &mut st, "mg"), "not on his tree");
-        assert!(r.set_job(&mut kind, &mut st, "medic"));
-        // 120 XP, 15 of them the threshold: 105 carried, past 80: Élite at once
+        assert!(!r.set_job(&mut kind, &mut st, "mg", 0), "not on his tree");
+        assert!(r.set_job(&mut kind, &mut st, "medic", 0));
+        // 120 XP, 15 of them the threshold: 105 carried over level 1's 15, past 80: Élite at once
         assert_eq!((kind.as_str(), st.rank), ("medic", 3));
         assert!(r.options(&kind, st.rank).is_empty(), "the medic has no further Job (the radio operator is gone)");
+    }
+
+    #[test]
+    fn a_new_job_starts_at_level_1_and_a_jobs_man_at_level_0_is_raised_to_it() {
+        // Arrange: the director, 2026-12-21: «il livello 0 è solo della Recluta»
+        let r = rules();
+        let (mut kind, mut st) = ("rifle".to_owned(), JobState { rank: 2, xp: 40.0, ..Default::default() });
+        // Act: a rifleman exactly at the threshold that opened the choice takes the machine gun
+        assert!(r.set_job(&mut kind, &mut st, "mg", 0));
+        // Assert: level 1 of the new Job, its threshold's XP
+        assert_eq!((kind.as_str(), st.rank, st.xp), ("mg", 1, 15.0));
+        // a Recruit stays at 0; a rifleman put on the field at 0 is raised once
+        let mut rec = JobState::default();
+        assert!(!r.lift("recruit", &mut rec) && rec.rank == 0);
+        let mut rif = JobState { xp: 3.0, ..Default::default() };
+        assert!(r.lift("rifle", &mut rif));
+        assert_eq!((rif.rank, rif.xp), (1, 15.0));
+        assert!(!r.lift("rifle", &mut rif), "once");
+    }
+
+    #[test]
+    fn a_recruit_is_offered_the_rifleman_and_one_job_drawn_half_scout_a_quarter_engineer_a_quarter_medic() {
+        // Arrange: the director, 2026-12-21, design/soldati.md §5
+        let mut r = rules();
+        r.draws.insert("recruit".into(), (vec!["rifle".into()], vec![("scout".into(), 0.5), ("eng".into(), 0.25), ("medic".into(), 0.25)]));
+        let st = JobState { rank: 1, xp: 20.0, ..Default::default() };
+        // Act: four thousand recruits, each with his own seed
+        let offers: Vec<Vec<String>> = (0..4000u64).map(|s| r.offer("recruit", &st, s.wrapping_mul(0x2545_F491_4F6C_DD1D))).collect();
+        // Assert: always the rifleman and one more; the odds as asked; the same seed, the same offer
+        assert!(offers.iter().all(|o| o.len() == 2 && o[0] == "rifle" && o[1] != "rifle"));
+        let share = |k: &str| offers.iter().filter(|o| o[1] == k).count() as f32 / offers.len() as f32;
+        assert!((share("scout") - 0.5).abs() < 0.04 && (share("eng") - 0.25).abs() < 0.04 && (share("medic") - 0.25).abs() < 0.04, "{} {} {}", share("scout"), share("eng"), share("medic"));
+        assert_eq!(r.offer("recruit", &st, 77), r.offer("recruit", &st, 77));
+        let mut kind = "recruit".to_owned();
+        let drawn = r.offer("recruit", &st, 77)[1].clone();
+        let other = ["scout", "eng", "medic"].into_iter().find(|k| *k != drawn).unwrap();
+        assert!(!r.set_job(&mut kind.clone(), &mut st.clone(), other, 77), "a Job not drawn for him is not his to take");
+        assert!(r.set_job(&mut kind, &mut st.clone(), &drawn, 77));
+        // not yet at level 1: nothing
+        assert!(r.offer("recruit", &JobState::default(), 77).is_empty());
     }
 
     #[test]
@@ -1087,7 +1181,7 @@ mod tests {
         assert!(r.may_stay("rifle", &st));
         assert!(r.stay_in_job("rifle", &mut st));
         assert!(st.stay && st.rank == r.spec_level, "he keeps his Job and his level");
-        assert!(r.offer("rifle", &st).is_empty() && !r.progress("rifle", "Fuciliere", &st).unwrap().1, "the offer is gone");
+        assert!(r.offer("rifle", &st, 0).is_empty() && !r.progress("rifle", "Fuciliere", &st).unwrap().1, "the offer is gone");
         // he still rises in his own Job
         assert_eq!(r.give_xp("rifle", &mut st, r.rank_xp[2]), Some(3));
         // a Recruit always takes a Job, a medic is offered none

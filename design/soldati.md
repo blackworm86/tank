@@ -45,6 +45,11 @@ Dalla bozza `RUSTLINE_Soldati.xlsx` (foglio UNITA). Il radiofonista è eliminato
 
 **Evoluzione della recluta:** sceglie sempre tra il fuciliere e uno dei tre mestieri base. L'altro mestiere offerto è l'esploratore nel 50% dei casi, il geniere o il medico nel 25% ciascuno.
 
+**Livelli e recluta (il direttore, 2026-12-21).**
+- Il livello 0 è solo della recluta. Chi prende un mestiere, base o avanzato, entra al suo livello 1 e ha subito i poteri di livello 1. I poteri dei livelli 2 e 3 si aprono quando il soldato arriva a quel livello: è il prossimo lavoro, i poteri per livello.
+- Alla recluta si offrono sempre il fuciliere e un altro mestiere estratto a sorte: 50% esploratore, 25% geniere, 25% medico. L'estrazione è legata al soldato, quindi a lui si offre sempre lo stesso mestiere.
+- «Resta» è definitivo.
+
 **Comandi base** (foglio COMANDI):
 - con un clic: *Muovi qui*, *Attacca*, *Entra nell'edificio*, *Entra nel mezzo*;
 - con clic e trascina: ancora da definire.
@@ -78,7 +83,7 @@ Il medico è il controaltare del mitragliere: uno inchioda, l'altro rimette in p
 
 Il medico non ha evoluzioni.
 
-Nel gioco (2026-12-21) la scelta ha come ultima riga «Resta [mestiere]»: il soldato tiene il suo mestiere, sale fino a Élite e non gli si offre più nulla. La scelta è definitiva (in attesa della conferma del direttore). La carta del soldato pronto mostra una freccia dorata.
+Nel gioco (2026-12-21) la scelta ha come ultima riga «Resta [mestiere]»: il soldato tiene il suo mestiere, sale fino a Élite e non gli si offre più nulla. La scelta è definitiva (il direttore, 2026-12-21). La carta del soldato pronto mostra una freccia dorata.
 
 ### 6. I mezzi alleati (2026-12-09)
 
