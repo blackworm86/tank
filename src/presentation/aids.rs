@@ -1021,11 +1021,14 @@ pub fn size_figures(cfg: Res<GameConfig>, mut fig: ResMut<BigFigures>, mut roots
 
 /// The settings on the pause screen (Esc; interface v03, design/interfaccia-v01.md section 6): the sound on or off,
 /// the men's size, "Nessuno zoom" or "Unità grandi" (the director, 2026-12-17; it was the JS's "Figure con lo zoom",
-/// hud.js iteration 188), and the graphics quality (quality.rs: automatic, or a level fixed for this GPU), each a click
-/// to change it, said on the radio line. The first two left the field's panels for here, as the director chose.
+/// hud.js iteration 188), the graphics quality (quality.rs: automatic, or a level fixed for this GPU) and the pixel
+/// filter's blocks, «normale» or «fine» (pixel_units.rs, the director 2026-12-21; F12 still turns the filter on and
+/// off), each a click to change it, said on the radio line. The first two left the field's panels for here, as the
+/// director chose.
 #[allow(clippy::too_many_arguments)]
 pub fn draw_settings(
     mut quality: ResMut<super::quality::Quality>,
+    mut pixel: ResMut<super::pixel_units::PixelUnits>,
     cfg: Res<GameConfig>,
     screen: Res<Screen>,
     mut fig: ResMut<BigFigures>,
@@ -1071,6 +1074,16 @@ pub fn draw_settings(
         quality.cycle();
         if let Some(b) = battle.as_deref_mut() {
             b.say("Grafica", &format!("qualità {}.", quality.label()));
+        }
+    }
+    y += bh + 8.0;
+    let fine = pixel.fine;
+    let lab = if fine { "Filtro pixel: fine ›" } else { "Filtro pixel: normale ›" };
+    if line(p, y, lab.to_string(), fine) {
+        pixel.fine = !fine;
+        super::pixel_units::save_fine(pixel.fine);
+        if let Some(b) = battle.as_deref_mut() {
+            b.say("Grafica", if pixel.fine { "filtro pixel fine." } else { "filtro pixel normale." });
         }
     }
 }

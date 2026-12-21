@@ -28,7 +28,9 @@
 //! x-ray twins leave the alpha as they find it (aids.rs), so a twin over a wall goes in blocks with the wall.
 //!
 //! N follows the zoom in whole steps: the screen pixels a `pixel_m` (half a voxel, 12.5 cm) covers at the distance the
-//! camera looks at, rounded, within `min_px..=max_px` ([`block_px`]). F12 turns it on and off (design/tasti.md).
+//! camera looks at, rounded, within `min_px..=max_px` ([`block_px`]). F12 turns it on and off (design/tasti.md). The
+//! settings' «Filtro pixel: fine» halves it ([`fine_side`]; the director, 2026-12-21: the normal blocks were hard to
+//! read), down to one pixel, where only the outline is left.
 //!
 //! Known limits of the prototype: the blocks are fixed to the screen, so units shimmer as the camera moves; units behind
 //! a pixelated prop or tree lose their green x-ray twin (the twins see only the map's depth); the green twins inside
@@ -127,6 +129,13 @@ pub struct PixelUnitsCfg {
     /// (their material marks them, fog_view.rs `FogParams::mesh`): with the grass in blocks every tuft had a black rim
     /// and the ground went speckled.
     pub rim_gap_m: f32,
+    /// «Filtro pixel: fine» when the player has not chosen yet (the settings keep the choice, [`load_fine`]): the
+    /// director, 2026-12-21, found the normal blocks hard to read and asked for twice the resolution.
+    pub fine: bool,
+    /// The fine filter's block side is the normal one times this, rounded ([`fine_side`]): 0.5 halves it.
+    pub fine_scale: f32,
+    /// ... never under this many pixels (1: every pixel its own block, the outline alone left).
+    pub fine_min_px: u32,
 }
 
 impl PixelUnitsCfg {
@@ -155,6 +164,12 @@ impl PixelUnitsCfg {
         if !(self.rim_gap_m.is_finite() && self.rim_gap_m >= 0.0) {
             return Err(format!("rim_gap_m {} must be 0 or more", self.rim_gap_m));
         }
+        if !(self.fine_scale.is_finite() && self.fine_scale > 0.0 && self.fine_scale <= 1.0) {
+            return Err(format!("fine_scale {} must be over 0 and at most 1", self.fine_scale));
+        }
+        if self.fine_min_px == 0 || self.fine_min_px > self.max_px {
+            return Err(format!("fine_min_px {}: 1 <= fine_min_px <= max_px {}", self.fine_min_px, self.max_px));
+        }
         Ok(())
     }
 }
@@ -176,6 +191,19 @@ pub fn block_px(view_h_px: f32, fov: f32, dist_m: f32, cfg: &PixelUnitsCfg) -> u
     let span_m = 2.0 * dist_m.max(0.01) * (fov * 0.5).tan();
     let n = (cfg.pixel_m * view_h_px / span_m.max(1e-3)).round();
     (n.max(0.0) as u32).clamp(cfg.min_px, cfg.max_px)
+}
+
+/// The fine filter's block side from the normal one `n`: `n` times `fine_scale`, rounded (half a pixel up), never
+/// under `fine_min_px`. Halving: 3 gives 2, 7 gives 4, 2 gives 1.
+///
+/// ```
+/// # let cfg = rustline::config::GameConfig::load(std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("config/game.toml").as_path()).unwrap();
+/// use rustline::presentation::pixel_units::fine_side;
+/// let c = &cfg.pixel_units;
+/// assert_eq!([2, 3, 4, 5, 7, 12].map(|n| fine_side(n, c)), [1, 2, 2, 3, 4, 6]);
+/// ```
+pub fn fine_side(n: u32, cfg: &PixelUnitsCfg) -> u32 {
+    ((n as f32 * cfg.fine_scale).round() as u32).max(cfg.fine_min_px)
 }
 
 /// How far the camera at `eye`, looking along `forward`, is from the plane `ground_y` high where its look meets it,
@@ -254,6 +282,31 @@ pub struct PixelUnits {
     /// The block grid held still on the screen instead of moving with the camera ([`grid_offset`]): only the pan run
     /// sets it, to show the two side by side.
     pub fixed_grid: bool,
+    /// «Filtro pixel: fine»: blocks of [`fine_side`] instead of [`block_px`] (the settings, saved with [`save_fine`]).
+    pub fine: bool,
+}
+
+/// Where the filter's choice is kept: the user's data folder, `rustline/filtro-pixel.toml`, beside the quality's.
+fn prefs_path() -> Option<std::path::PathBuf> {
+    let base = std::env::var_os("APPDATA").or_else(|| std::env::var_os("XDG_DATA_HOME")).or_else(|| std::env::var_os("HOME"))?;
+    Some(std::path::PathBuf::from(base).join("rustline").join("filtro-pixel.toml"))
+}
+
+/// «Fine» or «normale» as the settings last kept it (`None`: never chosen, or the file unreadable).
+pub fn load_fine() -> Option<bool> {
+    let t: toml::Table = std::fs::read_to_string(prefs_path()?).ok()?.parse().ok()?;
+    t.get("fine")?.as_bool()
+}
+
+/// Keeps the choice (a folder that cannot be written: not remembered).
+pub fn save_fine(fine: bool) {
+    let Some(p) = prefs_path() else { return };
+    let mut t = toml::Table::new();
+    t.insert("fine".into(), fine.into());
+    if let Some(d) = p.parent() {
+        let _ = std::fs::create_dir_all(d);
+    }
+    let _ = std::fs::write(p, t.to_string());
 }
 
 /// What the composite pass needs of the view this frame, on the game camera (post_fx_pixel_units.wesl `PixelView`,
@@ -326,6 +379,7 @@ impl Plugin for PixelUnitsPlugin {
 /// Startup: the filter as `[pixel_units] on` says.
 fn start_state(cfg: Res<GameConfig>, mut state: ResMut<PixelUnits>) {
     state.on = cfg.pixel_units.on;
+    state.fine = load_fine().unwrap_or(cfg.pixel_units.fine);
 }
 
 /// F12 turns the filter on and off, anywhere (a development key: design/tasti.md).
@@ -455,6 +509,7 @@ fn feed_view(
         let Some(size) = cam.physical_viewport_size() else { continue };
         let dist = look_distance(t.translation, *t.forward(), rig.focus_y, rig.dist);
         let n = block_px(size.y as f32, p.fov, dist, c);
+        let n = if state.fine { fine_side(n, c) } else { n };
         let m_per_px = 2.0 * dist.max(0.01) * (p.fov * 0.5).tan() / (size.y as f32).max(1.0);
         // the blocks held on the ground: the drawn eye on whole pixels, the grid shifted with it (the camera is a root
         // entity, so its transform is the one drawn; the rig sets it afresh every frame)
@@ -495,6 +550,8 @@ struct PixelRun {
     /// The measured frames, off then on, ms a frame.
     off_ms: Vec<f64>,
     on_ms: Vec<f64>,
+    /// `RUSTLINE_PIXEL_PAIR=fine`: the filter on normal against on fine, instead of off against on.
+    fine_pair: bool,
 }
 
 /// Real seconds the run waits for the map, the models and the first uploads.
@@ -525,7 +582,8 @@ fn next_step(run: &mut PixelRun, now: f32) {
 /// `RUSTLINE_PIXEL_RUN=<folder>` in any mode with the game camera (the window as `[window]` opens it: a copy of the
 /// values file with 1920 × 1080, passed with `--config`, gives the photos at that size), the frame time with the
 /// filter off and on (twice each, the game running), then the game stopped and a photo of the same view off and on at
-/// the normal, near and far zoom into the folder; a line of the numbers, exit.
+/// the normal, near and far zoom into the folder; a line of the numbers, exit. With `RUSTLINE_PIXEL_PAIR=fine` the
+/// pair is the filter on «normale» and on «fine» instead (`-normale.png`, `-fine.png`).
 #[allow(clippy::too_many_arguments)]
 fn drive_pixel_run(
     real: Res<Time<Real>>,
@@ -543,8 +601,21 @@ fn drive_pixel_run(
     if !*read {
         *read = true;
         run.dir = std::env::var("RUSTLINE_PIXEL_RUN").ok().filter(|d| !d.is_empty()).map(Into::into);
+        run.fine_pair = std::env::var("RUSTLINE_PIXEL_PAIR").is_ok_and(|v| v == "fine");
     }
     let Some(dir) = run.dir.clone() else { return };
+    // the pair compared: off and on, or on normal and on fine
+    let pair = run.fine_pair;
+    let (first, second) = if pair { ("normale", "fine") } else { ("spento", "acceso") };
+    let set = |state: &mut PixelUnits, second: bool| {
+        if pair {
+            state.on = true;
+            state.fine = second;
+        } else {
+            state.on = second;
+        }
+    };
+    let is_second = |state: &PixelUnits| if pair { state.on && state.fine } else { state.on };
     if rigs.is_empty() {
         return;
     }
@@ -566,15 +637,15 @@ fn drive_pixel_run(
             if let Ok(w) = windows.single() {
                 println!("rustline filtro pixel: finestra {}x{} pixel", w.resolution.physical_width(), w.resolution.physical_height());
             }
-            state.on = false;
+            set(&mut state, false);
             next_step(&mut run, now);
         }
         s if (2..first_photo).contains(&s) => {
             // even: warming with the filter as this measure wants; odd: measuring
             let want_on = ((s - 2) / 2) % 2 == 1;
             if (s - 2) % 2 == 0 {
-                if state.on != want_on {
-                    state.on = want_on;
+                if is_second(&state) != want_on {
+                    set(&mut state, want_on);
                 }
                 if since >= RUN_WARM_S {
                     next_step(&mut run, now);
@@ -603,7 +674,7 @@ fn drive_pixel_run(
                 let (off, on) = (avg(&run.off_ms), avg(&run.on_ms));
                 let size = views.iter().next().map_or(Vec2::ZERO, |v| Vec2::new(v.size.x, v.size.y));
                 println!(
-                    "rustline filtro pixel: finestra {:.0}x{:.0}, spento {:.2} ms ({:.0} fps), acceso {:.2} ms ({:.0} fps); misure spento {:?}, acceso {:?}",
+                    "rustline filtro pixel: finestra {:.0}x{:.0}, {first} {:.2} ms ({:.0} fps), {second} {:.2} ms ({:.0} fps); misure {first} {:?}, {second} {:?}",
                     size.x,
                     size.y,
                     off,
@@ -627,18 +698,20 @@ fn drive_pixel_run(
                     for mut r in &mut rigs {
                         r.dist = dist;
                     }
-                    state.on = false;
+                    set(&mut state, false);
                     next_step(&mut run, now);
                 }
                 1 if since >= RUN_SHOT_S => {
                     let n = views.iter().next().map_or(0.0, |v| v.block.x);
                     println!("rustline filtro pixel: {name}, {dist:.0} m, blocco {n:.0} px");
-                    shot(&mut commands, &format!("filtro-pixel-{name}-spento.png"));
-                    state.on = true;
+                    shot(&mut commands, &format!("filtro-pixel-{name}-{first}.png"));
+                    set(&mut state, true);
                     next_step(&mut run, now);
                 }
                 2 if since >= RUN_SHOT_S => {
-                    shot(&mut commands, &format!("filtro-pixel-{name}-acceso.png"));
+                    let n = views.iter().next().map_or(0.0, |v| v.block.x);
+                    println!("rustline filtro pixel: {name}, {second}, blocco {n:.0} px");
+                    shot(&mut commands, &format!("filtro-pixel-{name}-{second}.png"));
                     next_step(&mut run, now);
                 }
                 _ => {}
@@ -953,6 +1026,8 @@ mod tests {
         assert!((c.pixel_m - 0.125).abs() < 1e-6, "half a 25 cm voxel");
         assert!(c.buildings, "the director, 2026-12-17: what is built goes in blocks with the units");
         assert!(c.anchor, "the blocks stay on the ground while the camera pans");
+        assert!(c.fine && (c.fine_scale - 0.5).abs() < 1e-6, "the director, 2026-12-21: the fine filter, half the block, by default");
+        assert_eq!(fine_side(3, &c), 2, "the normal zoom's 3 px blocks go to 2");
     }
 
     #[test]

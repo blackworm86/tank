@@ -188,6 +188,9 @@ buildings = true             # the director, 2026-12-17: what is built of voxels
 rim_gap_m = 0.0              # the outline round a silhouette only where it stands this far in front of the ground behind (0: everywhere; the grass and stones never take one)
 built_gap_m = 1.5            # its outline where it stands 1.5 m or more in front of what is beside it: at the units' 0.75 windows, parapets and rubble took a line and ruins went black (photos in production/qa/evidence/filtro-pixel-edifici)
 anchor = true                # the blocks held on the ground while the camera pans: its drawn eye on whole pixels (a few cm), the grid moving with it (photos in production/qa/evidence/filtro-pixel-unita/scorrimento)
+fine = true                  # the director, 2026-12-21: "un filtro pixel più definito ... prova a raddoppiare la risoluzione dei pixel": the settings' «Filtro pixel: fine» chosen until the player picks; kept in rustline/filtro-pixel.toml
+fine_scale = 0.5             # fine: the block side halved, rounded (3 px gives 2, 7 gives 4, 2 gives 1) ...
+fine_min_px = 1              # ... down to 1 (each pixel its own block: the outline alone)
 
 # ---- The tank (P2) ----------------------------------------------------------------------------------------------------
 # The voxel damage every shot uses: spike.toml [damage], which follows js/structs.js structHurt @fc9b0d0 (the same at

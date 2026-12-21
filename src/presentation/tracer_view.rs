@@ -377,8 +377,9 @@ pub fn draw_tracers(
     };
     let height = camera.logical_viewport_size().map_or(800.0, |s| s.y).max(200.0);
     let ppx = 2.0 * (fov * 0.5).tan() / height;
-    // a block of the pixel filter, metres a metre away (its side is in the view's own pixels)
-    let blocks = pv.and_then(|v| v.blocks());
+    // a block of the pixel filter, metres a metre away (its side is in the view's own pixels); blocks of one pixel (the
+    // fine filter far out) are no blocks: the rounds keep their glow and width, as the smoke and the sparks do
+    let blocks = pv.and_then(|v| v.blocks()).filter(|n| *n > 1.5);
     let phys = camera.physical_viewport_size().map_or(height, |s| s.y as f32).max(1.0);
     let block_m = blocks.map(|n| n * 2.0 * (fov * 0.5).tan() / phys);
     let (eye, right) = (cam.translation(), cam.right().as_vec3());
