@@ -931,8 +931,9 @@ fn deaths() -> Vec<Step> {
     ]
 }
 
-/// The third death (the coordinator, 2026-12-21): the Horde's men whose models have `death_3` (Mixamo
-/// «morte_esplosione») thrown back by a blast, beside three of them shot, who fall as before.
+/// The third death (the coordinator, 2026-12-21): the Horde's four new men (rifleman, rabble, machine gunner, rocket
+/// man) standing on one side of the road, the same four thrown back by a blast on the other (`death_3`, Mixamo
+/// «morte_esplosione»; the rifleman has none and falls as before).
 fn blast_deaths() -> Vec<Step> {
     use Step::*;
     vec![
@@ -942,12 +943,12 @@ fn blast_deaths() -> Vec<Step> {
         Key(KeyCode::F4),
         View(11.0),
         // (ahead of the tank, on the sand either side of the road: our squad stands behind it)
-        Note("colpiti: straccione, mitragliere, lanciarazzi a 9 m davanti al carro, a sinistra della strada".into()),
-        Band(&["r_rabble", "r_mg", "r_rpg"], 9.0, -4.5),
+        // (to the right of the road a house stands: the men set there climb its roof)
+        Note("i quattro predoni nuovi in piedi: fuciliere, straccione, mitragliere, lanciarazzi, sulla sabbia oltre la strada".into()),
+        Band(&["r_rifle", "r_rabble", "r_mg", "r_rpg"], 11.0, 8.0),
         Wait(0.5),
-        Doom(super::infantry::Fell::Shot),
-        Note("scoppio: gli stessi tre a destra della strada, sbalzati all'indietro (death_3)".into()),
-        Band(&["r_rabble", "r_mg", "r_rpg"], 9.0, 4.5),
+        Note("scoppio: gli stessi quattro sulla strada, sbalzati all'indietro (death_3)".into()),
+        Band(&["r_rifle", "r_rabble", "r_mg", "r_rpg"], 8.0, 2.0),
         Wait(0.5),
         ShotEvery(0.15),
         Doom(super::infantry::Fell::Blast(0.3)),
