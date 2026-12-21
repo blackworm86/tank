@@ -365,6 +365,20 @@ HORDE_ROLES = [('orda_fuciliere', 75, 76), ('orda_straccione', 77, 78), ('orda_m
                ('orda_lanciarazzi', 81, 82), ('orda_cecchino', 83, 84), ('orda_lanciafiamme', 85, 86),
                ('orda_mortaista', 87, 88), ('orda_kamikaze', 89, 90), ('orda_motociclista', 91, 92),
                ('orda_geniere', 93, 94), ('orda_cane', 95, 96)]
+# The Horde's views cut from the director's sheets of 2026-12-21 (references/concepts/<id>/viste), in Meshy's order.
+HORDE_VIEWS = {
+    'orda_fuciliere': _V4('142bbd7ae8edb238ff9e8efbe6af825d', '57fa70ef83430162411517e88582c42d', 'e08da0fb7789d919d64171427534bbaf', 'db10c6fb25c06b27cdc86dc9b43090a5'),
+    'orda_straccione': _V4('13a810c922658817e61b27ee971642ec', '72c59c4e8d1e65420b882bbae06c042b', '189246b98ad229b90a9b80a41f44ff8b', '8e4cfe315e0febbb3171226f60f22e9d'),
+    'orda_mitragliere': _V4('b0a9ee13d6993b35507523318ca6121d', 'ba680dc16c41c40d2779273c0317938e', 'c78709bd409224e8d62c337be1e9a383', 'a00b927b19c8dc6fc9fcd2ce6fae37cb'),
+    'orda_lanciarazzi': _V4('284da307cde42392069792afc9d3cc2b', 'cb0caa8bf716151510ee990e1bcda60b', '7c8732f10f6f23aa5e133471539801b5', '37dfcd86ed45d5d8ec23b7af917dd16e'),
+    'orda_cecchino': _V4('a9144c2b1ed4747d0b5281a10c32cdc6', 'f4dc8f1c70d7129851cdc127ce2ffeee', 'bbff2b08e6ff1daddcec286286971048', '3351e2dfeefb6f7df95f0d72d1b1037f'),
+    'orda_lanciafiamme': _V4('bbfd1f715f2244a30d76ee80f3a5e0a3', '6d21031ebe61e7bd7cb5433c39c4d43b', '937026d93077d28048bff2fd9977829f', 'd471f79c4afd4c04975a5958e50a4e4e'),
+    'orda_mortaista': _V4('8782057533b700da744372ce5e1c8460', 'fc39d1a781df8bfa0ae574e1e5e35048', '862e6aed78cb16bf9be166c4d68e667a', 'fbdcdc5395a99a36c8efa12f95967a2b'),
+    'orda_kamikaze': _V4('8d1604c9b03c839a606a52b22e537a63', '12082e2c2c4cb6ee6f251ffcac296894', '97966d374c19196b6185d3436971c150', 'f6c0e20fa598fedb2fd322fa9654672f'),
+    'orda_motociclista': _V4('23d72f5aa1df6925c8a3db91ce825a30', 'ce0a554f306c8267df527f34bb5f9542', '48c4ea493fcfab67471fa8f216b503fb', '1ad358b18b9ec2b3e627ccce077cda79'),
+    'orda_geniere': _V4('eec79acedfd9bdb9f22953ab5e59011e', '45e0f6f0fc25ac780c69030b808a8246', '561115274ce27077270620372ace1ded', 'f38e23638015657fd33015ee4f3f0410'),
+    'orda_cane': _V4('845d2f01cf4dfef66f357d1b4b6b3fd7', '623bc3ce2e3e5e39b48aa8075a914b10', '1274e372e77970512dfa87d931b407a7', '9f70d0779a30efb6109585273a326351'),
+}
 SOLDIER_STEPS = [
     ('Armi dei soldati · Meshy', [
         ('meshy', 'armafanti_noi', 'Carabina (geniere): il modello in Meshy', ['lato', 'sopra'],
@@ -390,7 +404,7 @@ SOLDIER_STEPS = [
                                     for i, _, mid in SOLDIER_ROLES]),
     ('Orda · tavole in Gemini', [('sheet', i, [RIFLEMAN_SHEET] if i == 'orda_cane' else [MANNEQUIN, RIFLEMAN_SHEET], sid)
                                  for i, sid, _ in HORDE_ROLES]),
-    ('Orda · modelli in Meshy', [('meshy', i, None, SHEET_VIEWS['m-personaggio'], None, mid)
+    ('Orda · modelli in Meshy', [('meshy', i, None, SHEET_VIEWS['m-personaggio'], HORDE_VIEWS.get(i), mid)
                                  for i, _, mid in HORDE_ROLES]),
 ]
 
