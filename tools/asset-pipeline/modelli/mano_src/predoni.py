@@ -550,6 +550,75 @@ def build_motociclista(S):
              'glass', n=8)
 
 
+@role
+def build_geniere(S):
+    """The Horde engineer (catalogo.toml orda_geniere, design/ia-generale.md 2.9: mines, a barrier, charges), drawn
+    lopsided as the sheet: red shirt and trousers, a heavy tool apron from the chest to above the knees in the Horde's
+    rusty red leather (pipeline 6.2: from above he reads red), a brown leather flying cap with ear flaps and welding
+    goggles pushed up on it, a red scarf over the lower face, one grey scrap plate on the right shoulder and one on the
+    right knee, brown work gloves and boots; on his back a big pale wooden crate under leather straps with a flat round
+    grey anti-tank mine on each side and a coil of grey wire on top (his mark from behind, from the side and from
+    above). Numbers read off the calco's sections (2026-12-21): the crate x +-0.20, y 0.19..0.49 (against his back), z 1.005..1.49; the
+    mines out to x +-0.27, their centres y 0.355, z 1.23; the coil to 1.57; the apron's front at y -0.125 from 0.58 to
+    1.20; the cap from the brow at 1.62 to the crown at 1.79, its goggles out to y -0.15 at 1.68."""
+    legs(S, key='hpants')
+    boots(S, [(0.135, 0.0), (-0.15, 0.0), (-0.155, 0.06), (-0.07, 0.10), (-0.045, 0.30), (0.135, 0.30), (0.135, 0.12)],
+          0.145, 0.07, key='rbrown')
+    # the scrap plate on the right knee only (the sheet's asymmetry)
+    box('PATCH_KNEE.R', (-0.175, -0.118, 0.43), (-0.06, -0.082, 0.56), 'steel')
+    stack('TORSO', [(0.875, 0.195, -0.112, 0.165), (1.00, 0.19, -0.11, 0.163), (1.12, 0.196, -0.115, 0.17),
+                    (1.25, 0.20, -0.112, 0.18), (1.36, 0.205, -0.092, 0.17), (1.43, 0.16, -0.075, 0.13)], 'hshirt')
+    stack('BELT', [(0.93, 0.192, -0.12, 0.168), (0.97, 0.19, -0.12, 0.166)], 'leather')
+    box('BELT.buckle', (-0.035, -0.136, 0.932), (0.035, -0.12, 0.968), 'grey')
+    # the apron: the bib over the chest, the skirt hanging in front of the thighs to 0.58, its sides past the hips
+    front_panel('VEST', [(0.95, 0.19, -0.124), (1.10, 0.17, -0.128), (1.25, 0.145, -0.124), (1.38, 0.115, -0.096)],
+                'rred2', t=0.016)
+    front_panel('PATCH_CHEST', [(0.58, 0.21, -0.128), (0.75, 0.21, -0.127), (0.95, 0.196, -0.126)], 'rred2', t=0.016)
+    # its pocket: a darker leather patch across the skirt
+    front_panel('PATCH_CHEST.pocket', [(0.74, 0.15, -0.137), (0.86, 0.15, -0.137)], 'leather', t=0.008)
+    arms(S, key='hshirt')
+    hands(S)
+    gloves(S, key='rbrown')
+    pad('R', PAD_R)
+    neck(S)
+    # the red scarf over the mouth and the nose, hanging onto the chest; the eyes bare between it and the cap's brow,
+    # as the sheet's
+    stack('HOOD', [(1.375, 0.135, -0.155, 0.10), (1.45, 0.078, -0.115, 0.07), (1.50, 0.08, -0.12, 0.072),
+                   (1.565, 0.094, -0.12, 0.088)], 'hshirt')
+    # the leather flying cap from the brow, its ear flaps down to the jaw
+    stack('CAP', [(1.62, 0.118, -0.112, 0.14), (1.66, 0.122, -0.118, 0.15), (1.71, 0.112, -0.114, 0.146),
+                  (1.755, 0.085, -0.092, 0.12), (1.785, 0.04, -0.03, 0.07)], 'rbrown')
+    for sx in (1, -1):
+        box('CAP.flap' + ('L' if sx > 0 else 'R'), (min(0.098 * sx, 0.124 * sx), -0.045, 1.50),
+            (max(0.098 * sx, 0.124 * sx), 0.06, 1.63), 'rbrown')
+    # the welding goggles pushed up on the cap: a dark strap round it, two round grey eyecups with dark lenses
+    stack('VISOR', [(1.665, 0.126, -0.124, 0.154), (1.695, 0.124, -0.122, 0.152)], 'rubber')
+    for sx in (1, -1):
+        loft('VISOR_GLASS.' + ('L' if sx > 0 else 'R'),
+             [(np.array([0.048 * sx, -0.115, 1.682]), EX, EZ, 0.038, 0.034), (np.array([0.048 * sx, -0.148, 1.682]), EX, EZ, 0.038, 0.034),
+              (np.array([0.048 * sx, -0.154, 1.682]), EX, EZ, 0.028, 0.025)], 'grey', n=8)
+        loft('VISOR_GLASS.lens' + ('L' if sx > 0 else 'R'),
+             [(np.array([0.048 * sx, -0.149, 1.682]), EX, EZ, 0.029, 0.026), (np.array([0.048 * sx, -0.157, 1.682]), EX, EZ, 0.029, 0.026)],
+             'glass', n=8)
+    # the crate on his back, against it (first look: 0.215 left a gap behind the shoulders), pale wood, its dark frame boards on the back face, under the shoulder straps
+    box('CRATE', (-0.20, 0.19, 1.005), (0.20, 0.49, 1.49), 'canvas')
+    for k, (x0, z0, x1, z1) in enumerate(((-0.20, 1.005, 0.20, 1.05), (-0.20, 1.445, 0.20, 1.49), (-0.20, 1.005, -0.16, 1.49),
+                                         (0.16, 1.005, 0.20, 1.49), (-0.07, 1.05, -0.055, 1.445), (0.055, 1.05, 0.07, 1.445))):
+        box('CRATE.board%d' % k, (x0, 0.49, z0), (x1, 0.502, z1), 'rope')
+    straps(S, -0.12)
+    # the two flat round anti-tank mines strapped on the crate's sides, their grey bosses out
+    for sx, side in ((1, 'L'), (-1, 'R')):
+        c = np.array([0.20 * sx, 0.355, 1.23])
+        loft('PACK.mine.' + side, [(c, EY, EZ, 0.095, 0.095), (c + EX * sx * 0.05, EY, EZ, 0.095, 0.095),
+                                   (c + EX * sx * 0.062, EY, EZ, 0.07, 0.07)], 'steel', n=8)
+        loft('PACK.boss.' + side, [(c + EX * sx * 0.058, EY, EZ, 0.032, 0.032), (c + EX * sx * 0.075, EY, EZ, 0.026, 0.026)],
+             'gunmetal', n=6)
+        box('PACK.band.' + side, (min(0.20 * sx, 0.255 * sx), 0.34, 1.005), (max(0.20 * sx, 0.255 * sx), 0.37, 1.49), 'leather')
+    # the coil of wire on the crate's top, its dark middle
+    stack('PACK.coil', [(1.49, 0.145, 0.19, 0.49, 0.0), (1.57, 0.145, 0.19, 0.49, 0.0)], 'grey')
+    stack('PACK.hole', [(1.565, 0.06, 0.29, 0.40, 0.0), (1.574, 0.06, 0.29, 0.40, 0.0)], 'rubber')
+
+
 if __name__ == '__main__' and '--' in sys.argv:
     args = sys.argv[sys.argv.index('--') + 1:]
     if args and args[0] == 'export':

@@ -1,0 +1,26 @@
+# The Horde engineer (catalogo.toml orda_geniere, design/ia-generale.md 2.9: a raider with a pack, mines and charges, a
+# light weapon, the carbine). From the director's sheet (references/concepts/orda_geniere/, Studio step m93) and Meshy's
+# model (references/meshy/orda_geniere/, gitignored), built by hand over it (mano_src/predoni.py build_geniere) on the
+# game's skeleton, as the approved Horde rifleman (pipeline 6.2); our engineer's carbine and clips.
+#   <blender> -b --factory-startup -P tools/asset-pipeline/modelli/soldato.py -- <this file>
+id = "orda_geniere"
+v = 1
+meshy = "references/meshy/orda_geniere/orda_geniere-m01.glb"
+mano = "tools/asset-pipeline/modelli/mano/orda_geniere.glb"
+scheletro = "assets/models/soldier_engineer.glb"
+famiglia = "soldato"
+classe = "soldato"
+fazione = "orda"
+scala_su = "altezza"
+misura = { altezza = 1.79 }
+colori = ["hshirt", "hpants", "rred2", "canvas", "steel", "rbrown", "leather", "rope", "grey", "gunmetal", "rubber", "glass", "skin"]
+arma = "armafanti_carabina"
+arma_avanti = 0.0
+
+animazioni = { cartella = "references/anim/mixamo", clip = { idle = "fuciliere_fermo.fbx", walk = "fuciliere_camminata.fbx", aim = "fuciliere_mira.fbx", fire = "fuciliere_fuoco.fbx", run = "fucile_corsa.fbx", crouch = "fucile_accovacciato.fbx", crouch_walk = "fucile_accovacciato_cammina.fbx", crouch_aim = "fucile_accovacciato_mira.fbx", reload = "fucile_ricarica.fbx", hit = "fucile_colpito.fbx", death_1 = "fucile_morte_1.fbx", death_2 = "fucile_morte_2.fbx.fbx", death_3 = "morte_esplosione.fbx" } }
+senza_clip = ["prone", "crawl"]
+
+# the surrender made by hand (clip_mano.py): his hands raised over his head, palms out, the elbows wide; the game
+# hides his weapon while he has surrendered (src/presentation/soldier_model.rs)
+[clip_mano.resa]
+mani = [0.36, -0.03, 1.82]

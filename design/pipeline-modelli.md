@@ -539,7 +539,9 @@ Il soldato deve riconoscersi dalla forma e dal colore con il filtro acceso (sezi
 
 I predoni a piedi si fanno come i nostri (sezione 6.1), con lo stesso scheletro e le stesse clip Mixamo:
 - **Il calco:** `references/meshy/orda_<ruolo>/orda_<ruolo>-m01.glb`, fuori da git. I dieci arrivati il 2026-12-21 vanno
-  tutti bene; manca il geniere.
+  tutti bene. L'undicesimo, il geniere, è arrivato la sera stessa e va bene anche lui. Porta la carabina del nostro
+  geniere, come vuole `design/ia-generale.md` §2.9, e la sua cassa sulla schiena, con le due mine e il filo, è il suo
+  segno (`orda_geniere`, 1780 triangoli, `production/qa/evidence/modelli-redesign/orda_geniere/`).
 - **Il corpo:** `tools/asset-pipeline/modelli/mano_src/predoni.py`, una funzione `build_<ruolo>(S)` per ruolo. Usa gli
   strumenti di `soldati.py` con i colori dell'Orda (`fazione = "orda"`). Si costruisce con
   `<blender> -b --factory-startup -P tools/asset-pipeline/modelli/mano_src/predoni.py -- export <ruolo>` e va in
