@@ -15,7 +15,7 @@ import bmesh
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import soldati as SD                                               # noqa: E402
 from soldati import (EX, EY, EZ, legs, arms, hands, boots, stack, prism_x, prism_y, box, strap, loft,  # noqa: E402
-                     new_obj, col, clear)
+                     new_obj, col, clear, fringe, limb_fringe)
 
 C = SD.C
 FACTION = 'orda'
@@ -407,6 +407,44 @@ def build_mortaista(S):
     # the bomb sack at the left hip on its strap
     stack('AMMO', [(0.62, 0.045, -0.04, 0.10, 0.265), (0.70, 0.07, -0.07, 0.12, 0.27), (0.86, 0.065, -0.06, 0.11, 0.265),
                    (0.95, 0.035, -0.025, 0.06, 0.255)], 'canvas')
+
+
+@role
+def build_cecchino(S):
+    """The Horde sniper (catalogo.toml orda_cecchino), wiry: a big cloak of stitched sacking (rope, the palette's
+    brown: from above a brown hooded blob, the catalogue's mark) over red sleeves and trousers, its shoulders falling
+    over the upper arms to the elbows, its ragged hem below the knees' top, darker sacking patches stitched on, a big
+    pointed hood up, a red scarf over the lower face, feet wrapped in sacking. Numbers read off the calco's sections
+    (misura, 2026-12-21): the cloak hanging out to y -0.20 in front from 0.65 to 1.05, to 0.19 behind, 0.44 across at
+    the hem; the hood's brim at y -0.20 at 1.70, its point to 1.80."""
+    legs(S, key='hpants')
+    boots(S, [(0.125, 0.0), (-0.145, 0.0), (-0.15, 0.05), (-0.065, 0.10), (-0.045, 0.30), (0.125, 0.30), (0.125, 0.12)],
+          0.145, 0.07, key='rope')
+    stack('TORSO', [(0.58, 0.215, -0.185, 0.175), (0.75, 0.222, -0.198, 0.18), (0.95, 0.228, -0.194, 0.165),
+                    (1.15, 0.235, -0.185, 0.158), (1.30, 0.245, -0.172, 0.172), (1.40, 0.215, -0.145, 0.165),
+                    (1.46, 0.12, -0.095, 0.12)], 'rope')
+    fringe('FRINGE_HEM', (0, -0.005, 0.60), EX, EY, 0.215, 0.18, (0, 0, -1), 14, 0.11, 0.075, 'rope', out=0.015)
+    arms(S, key='hshirt')
+    hands(S)
+    # the cloak's shoulders falling over the upper arms, ragged at the elbow
+    for side, sx in (('L', 1), ('R', -1)):
+        P = S.P[S.P[:, 0] * sx > 0.16]
+        sh, el = S.B['upperarm.' + side][0], S.B['forearm.' + side][0]
+        loft('PATCH_SH.' + side, S.bone_rings([sh, el], (0.0, 0.35, 0.7), (0, 1, 0), k=1.45, follow=0.8, rmax=0.13, P=P),
+             'rope')
+    limb_fringe(S, 'FRINGE_ARM', 'upperarm', (0.72,), 0.085, 0.08, 7, 'rope')
+    box('PATCH_CHEST', (-0.16, -0.203, 0.80), (-0.04, -0.19, 0.92), 'cloth')
+    box('PATCH_BACK', (0.02, 0.172, 0.70), (0.15, 0.185, 0.84), 'cloth')
+    stack('HEAD', [(1.40, 0.055, -0.05, 0.06), (1.47, 0.062, -0.07, 0.06), (1.52, 0.08, -0.105, 0.075),
+                   (1.60, 0.092, -0.112, 0.09), (1.67, 0.085, -0.10, 0.09)], 'skin')
+    # the red scarf over the mouth and nose, under the hood's brim
+    stack('VISOR', [(1.45, 0.085, -0.125, 0.06), (1.52, 0.09, -0.135, 0.07), (1.585, 0.094, -0.132, 0.08)], 'hshirt')
+    # the pointed hood: open over the face (its front behind the face's -0.11 down to the eyes, as our sniper's), its
+    # brim out over the brow, its point up and back to 1.80
+    stack('HOOD', [(1.43, 0.19, -0.07, 0.19), (1.50, 0.168, -0.085, 0.20), (1.60, 0.155, -0.09, 0.19),
+                   (1.67, 0.142, -0.13, 0.172), (1.72, 0.115, -0.15, 0.155), (1.77, 0.06, -0.06, 0.13),
+                   (1.80, 0.015, 0.04, 0.09)], 'rope')
+    fringe('FRINGE_HOOD', (0, 0.05, 1.45), EX, EY, 0.19, 0.17, (0, 0, -1), 10, 0.06, 0.06, 'rope', out=0.02, phase=0.3)
 
 
 if __name__ == '__main__' and '--' in sys.argv:
