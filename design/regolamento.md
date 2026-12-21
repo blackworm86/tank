@@ -237,7 +237,7 @@ La campagna usa il **generatore di mappe v3** (due volte più vecchio del genera
 | Forme | aperta (160–208 m), valle (224 m, con pareti di roccia alte 14 m), conca | a tessere 32 m |
 | Lotti | 24 m, con striscia di 5 m, entro 60 m da una strada | tessere da un lotto |
 
-- Il **bioma** cambia la tattica in un solo modo: nel deserto arriva la tempesta di sabbia (caso 10.7). Il resto del bioma è colore e un coefficiente di combustibilità [IN GIOCO]. Il progetto vuole che ogni bioma cambi la tattica [MANCA] (caso 10.9).
+- Il **bioma** cambia la tattica in un solo modo: nel deserto può arrivare la tempesta di sabbia, in una tappa su due (caso 10.7). Il resto del bioma è colore e un coefficiente di combustibilità [IN GIOCO]. Il progetto vuole che ogni bioma cambi la tattica [MANCA] (caso 10.9).
 - **Colline a terrazze**: rimandate dal direttore [SOLO DOC].
 
 > **NOTA DEL DESIGNER — i biomi.** La carta della campagna ha quattro biomi, la prova mappe cinque aspetti. Sono due elenchi diversi, e il gioco ne usa solo uno alla volta [PARZIALE].
@@ -1623,12 +1623,13 @@ Tutto è distruttibile. Ogni materiale ha una resistenza (integrità, PV del vox
 
 ### 10.7 Tempesta di sabbia [IN GIOCO]
 
-Nelle tappe di bioma deserto della campagna.
+Solo nelle tappe di bioma deserto della campagna, e non in tutte: ogni tappa desertica tira a sorte una volta, col suo seme, se avrà tempeste (`[storm] chance` in `config/game.toml`). Conta il bioma del settore, non l'aspetto della mappa: le terre bruciate vestono l'aspetto del deserto ma non hanno tempeste.
 
 | Regola | Valore |
 |---|---|
-| Primo avviso | 70–130 s dall'inizio |
-| Poi | ogni 150–240 s |
+| Tappe desertiche con tempeste | 1 su 2 (`chance` 0,5) |
+| Primo avviso | 70–130 s dall'inizio, solo nelle tappe che ce l'hanno |
+| Poi | ogni 150–240 s, solo in quelle tappe |
 | Avviso radio | 6 s prima |
 | Crescita | in 8 s, piena dopo 60 s, cala in 10 s |
 | Vista | ×0,32 (34 m → 11 m) |
@@ -1636,6 +1637,8 @@ Nelle tappe di bioma deserto della campagna.
 | Contatore dei predoni | ×0,5 |
 
 > **NOTA DEL DESIGNER — la tempesta.** Il progetto del deserto è scritto per le mappe a moduli. L'effetto nella campagna è unico per bioma e non cambia la geografia [PARZIALE].
+> **NOTA DEL DESIGNER — tempesta in ogni mappa (corretto 2026-12-21).** Prima la tempesta seguiva il bioma dell'aspetto della mappa: le terre bruciate usano l'aspetto «deserto», e così avevano sempre la tempesta, come ogni tappa desertica. Ora segue il bioma del settore e c'è in metà delle tappe desertiche (`tests/storm_sectors.rs`) [IN GIOCO].
+
 
 ### 10.8 Diga, frane, mine [SOLO SVILUPPO] salvo dove indicato
 

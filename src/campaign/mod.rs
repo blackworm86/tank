@@ -444,6 +444,7 @@ pub fn sector_stage(root: &Path, cat: &Catalog, camp: &Camp, n: usize) -> Result
 /// The salt of the roll for the Horde's base on a sector's stage ([`base_here`]).
 const BASE_ROLL: u32 = 0xba5e_f0b0;
 
+    c.sector_biome = Some(s.biome.clone());
 /// Whether the Horde has a base on the stage of a sector in column `col` (design/ia-generale.md §4, step G5c), for the
 /// roll `r` in [0, 1) of the sector's seed: never on the last stand nor before column `base_col_min`, else on
 /// `base_chance` of the stages. Until the Horde's operations build its bases (step G6).

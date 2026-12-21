@@ -19,8 +19,11 @@ use crate::{
 /// `[storm]` in config/game.toml.
 #[derive(Deserialize, Clone, Debug, PartialEq)]
 pub struct StormCfg {
-    /// The biomes it blows in (data/base/lands.toml ids).
+    /// The biomes it blows in (data/base/lands.toml ids): the campaign sector's own biome, not its look's.
     pub biomes: Vec<String>,
+    /// The share of those stages that have storms at all (the director, 2026-12-21: «non accadere sempre»), drawn
+    /// from the stage's seed.
+    pub chance: f32,
     /// The first storm's warning comes this many seconds into the fight (low, high) ...
     pub first_s: [f32; 2],
     /// ... the next this many seconds after the last one ended (low, high).
@@ -149,27 +152,58 @@ impl Storm {
     }
 }
 
-/// Whether a stage of this land has storms.
-pub fn blows_in(c: &StormCfg, land: &MapLand) -> bool {
-    land.land.spec.biome.as_ref().is_some_and(|b| c.biomes.iter().any(|id| *id == b.id))
+/// The biome a stage's storm goes by: a campaign sector's own (`sector`, [`crate::world::modular::ModCfg::sector_biome`]),
+/// else the land's. The campaign dresses the burnt lands in the desert's look (config/modules.toml `[campaign]`), whose
+/// land is «desert»: by the look alone every ash sector had storms (the director, 2026-12-21).
+pub fn stage_biome<'a>(land: Option<&'a str>, sector: Option<&'a str>) -> Option<&'a str> {
+    sector.or(land)
 }
 
-/// The storm's step: made for a stage whose biome has storms (`RUSTLINE_STORM_AT=s` sets its first warning, for the
-/// demo), it tells the fight how far everyone sees and how well a far shot aims, and the radio when it comes and goes.
+/// The stage's draw for its storm, 0-1, from its seed.
+pub fn stage_roll(seed: u32) -> f32 {
+    let mut x = seed ^ 0x7f4a_7c15;
+    x = (x ^ (x >> 16)).wrapping_mul(0x7feb_352d);
+    x = (x ^ (x >> 15)).wrapping_mul(0x846c_a68b);
+    x ^= x >> 16;
+    (x >> 8) as f32 / (1u32 << 24) as f32
+}
+
+/// Whether a stage of biome `biome` and seed `seed` has storms: only in [`StormCfg::biomes`], and there on
+/// [`StormCfg::chance`] of the stages.
+pub fn blows_in(c: &StormCfg, biome: Option<&str>, seed: u32) -> bool {
+    biome.is_some_and(|b| c.biomes.iter().any(|id| id == b)) && stage_roll(seed) < c.chance
+}
+
+/// The storm's step: made for a stage that has storms ([`blows_in`]; `RUSTLINE_STORM_AT=s` sets its first warning and
+/// skips the draw, for the demo, still only in a stormy biome), it tells the fight how far everyone sees and how well a
+/// far shot aims, and the radio when it comes and goes.
+#[allow(clippy::too_many_arguments)]
 fn storm_step(
     mut commands: Commands,
     cfg: Res<GameConfig>,
     time: Res<Time>,
     world: (Option<Res<MapLand>>, Option<Res<VoxelMap>>),
+    stage: Option<Res<crate::world::modular::ModuleMap>>,
+    mut decided: Local<bool>,
     storm: Option<ResMut<Storm>>,
     battle: Option<ResMut<Battle>>,
 ) {
     let ((Some(land), Some(map)), Some(mut b)) = (world, battle) else { return };
     let c = &cfg.storm;
     let Some(mut s) = storm else {
-        if blows_in(c, &land) {
-            let first = std::env::var("RUSTLINE_STORM_AT").ok().and_then(|v| v.parse().ok());
-            commands.insert_resource(Storm::new(c, map.seed ^ 0x5a2d_5707, first));
+        if *decided {
+            return;
+        }
+        *decided = true;
+        let biome = stage_biome(land.land.spec.biome.as_ref().map(|b| b.id.as_str()), stage.as_deref().and_then(|m| m.0.sector_biome.as_deref()));
+        let first: Option<f32> = std::env::var("RUSTLINE_STORM_AT").ok().and_then(|v| v.parse().ok());
+        let forced = first.is_some() && biome.is_some_and(|b| c.biomes.iter().any(|id| id == b));
+        if forced || blows_in(c, biome, map.seed) {
+            let s = Storm::new(c, map.seed ^ 0x5a2d_5707, first);
+            println!("rustline tempesta: la tappa (bioma {}) ha la tempesta, la prima tra {:.0} s", biome.unwrap_or("nessuno"), s.at);
+            commands.insert_resource(s);
+        } else {
+            println!("rustline tempesta: la tappa (bioma {}) non ha tempeste", biome.unwrap_or("nessuno"));
         }
         return;
     };
@@ -245,6 +279,7 @@ mod tests {
     fn cfg() -> StormCfg {
         StormCfg {
             biomes: vec!["desert".into()],
+            chance: 0.5,
             first_s: [60.0, 90.0],
             every_s: [150.0, 200.0],
             warn_s: 6.0,
@@ -262,6 +297,27 @@ mod tests {
             puffs_s: 40.0,
             clear_m: 16.0,
         }
+    }
+
+    #[test]
+    fn a_burnt_land_wearing_the_deserts_look_has_no_storm() {
+        // the campaign dresses the ash sectors in the desert's look (biome «desert»): the sector's biome decides
+        let c = cfg();
+        let biome = stage_biome(Some("desert"), Some("ash"));
+        assert!((0..200).all(|seed| !blows_in(&c, biome, seed)), "a sector of ash has storms: {biome:?}");
+        assert!((0..200).all(|seed| !blows_in(&c, stage_biome(Some("forest"), Some("forest")), seed)));
+        assert!((0..200).all(|seed| !blows_in(&c, stage_biome(Some("forest"), None), seed)), "outside a campaign: the land's");
+    }
+
+    #[test]
+    fn about_half_the_desert_stages_have_storms_not_all() {
+        let c = cfg();
+        let n = (0..400u32).filter(|&seed| blows_in(&c, stage_biome(Some("desert"), Some("desert")), seed.wrapping_mul(2_654_435_761))).count();
+        assert!((160..=240).contains(&n), "{n} of 400 desert stages have storms, wanted about half");
+        let every = StormCfg { chance: 1.0, ..cfg() };
+        assert!((0..50).all(|seed| blows_in(&every, Some("desert"), seed)), "chance 1: all");
+        let none = StormCfg { chance: 0.0, ..cfg() };
+        assert!((0..50).all(|seed| !blows_in(&none, Some("desert"), seed)), "chance 0: none");
     }
 
     #[test]

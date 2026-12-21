@@ -1021,7 +1021,8 @@ drown_hp_s = 20.0             # ... this much a second
 check_s = 0.25                # the dam's gate looked at this often
 
 [storm]                         # design/deserto.md D4: the desert's sandstorm, everyone's sight short for a minute
-biomes = ["desert"]             # the biomes it blows in (data/base/lands.toml)
+biomes = ["desert"]             # the biomes it blows in (data/base/lands.toml): a campaign sector's own, not its look's
+chance = 0.5                    # the share of those stages with storms at all (the director 2026-12-21: «non accadere sempre»)
 first_s = [70.0, 130.0]         # the first warning this many seconds into the fight
 every_s = [150.0, 240.0]        # the next this many seconds after one ends
 warn_s = 6.0                    # the radio warns this long before the dust ...

@@ -275,6 +275,10 @@ pub struct ModCfg {
     /// See `looks`.
     #[serde(default)]
     pub force_look: Option<String>,
+    /// The campaign sector's own biome (set by the campaign, never by the file): the look may be another biome's (the
+    /// burnt lands wear the desert's), and the sandstorm goes by this one ([`crate::systems::storm::stage_biome`]).
+    #[serde(default)]
+    pub sector_biome: Option<String>,
     /// The faction whose settlement stands on the stage (design/fazioni.md 3.1, step F0; set by the campaign, never by
     /// the file): "coloni" builds the village round the well always, with the Free Peoples' blue water tower, their
     /// sign and, by `settle_fort`, a palisade; its people stand in its square ([`Made::settle`]).
