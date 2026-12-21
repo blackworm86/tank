@@ -484,6 +484,30 @@ Il soldato deve riconoscersi dalla forma e dal colore con il filtro acceso (sezi
 - Il percorso di uscita di `mani.py` relativo: le foto finiscono nella cartella sbagliata. Si passa sempre un percorso
   assoluto.
 
+### 6.2 I predoni a mano (dal 2026-12-21)
+
+I predoni a piedi si fanno come i nostri (sezione 6.1), con lo stesso scheletro e le stesse clip Mixamo:
+- **Il calco:** `references/meshy/orda_<ruolo>/orda_<ruolo>-m01.glb`, fuori da git. I dieci arrivati il 2026-12-21 vanno
+  tutti bene; manca il geniere.
+- **Il corpo:** `tools/asset-pipeline/modelli/mano_src/predoni.py`, una funzione `build_<ruolo>(S)` per ruolo. Usa gli
+  strumenti di `soldati.py` con i colori dell'Orda (`fazione = "orda"`). Si costruisce con
+  `<blender> -b --factory-startup -P tools/asset-pipeline/modelli/mano_src/predoni.py -- export <ruolo>` e va in
+  `mano/orda_<ruolo>.glb`.
+- **La ricetta:** `ricette/orda_<ruolo>.toml`, uguale a quella dei nostri con `fazione = "orda"`. Il risultato va in
+  `assets/models/orda_<ruolo>.glb`.
+- **I colori:** il rosso deve coprire la figura vista dall'alto.
+  - Prima prova nel gioco: il giubbotto marrone della tavola faceva leggere il fuciliere marrone, non rosso. Il cuoio
+    dei predoni è quindi `rred2`, il cuoio rosso ruggine (L* 40).
+  - Piastre e spallacci di rottame sono grigi `steel`, i loro spuntoni chiari `bare`.
+  - Il giallo `rgiallo` sta solo sul tratto del ruolo.
+- **Le armi in mano:** finché le armi dell'Orda non sono disegnate, il fuciliere porta il nostro fucile d'assalto. Il
+  suo Meshy è un AK. Per questo il legno del calcio (`stock`) vale anche per l'Orda.
+- **La forma:** la testa deve sporgere sulla bandana. Un cranio largo quanto la bandana si legge come un'unica capsula;
+  la bandana si stringe al collo come sul calco (0,077 a 1,50 m).
+- **Il campione:** il fuciliere (`orda_fuciliere`, 1208 triangoli, `production/qa/evidence/modelli-redesign/orda_fuciliere/`).
+  Gli altri si fanno dopo l'approvazione del direttore. Fino ad allora il gioco usa ancora il vecchio predone
+  (`r_rifle` in `config/game.toml`).
+
 ### Ruoli: sagoma e colore
 
 Tre livelli in quest'ordine (bibbia artistica, sezione 5):

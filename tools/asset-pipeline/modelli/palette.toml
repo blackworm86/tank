@@ -137,7 +137,7 @@ fazioni = ["noi"]
 [colore.stock]
 hex = "#7a4527"
 L = 35
-fazioni = ["noi"]
+fazioni = ["noi", "orda"]
 
 [colore.white]
 hex = "#c9c5b6"
