@@ -1636,8 +1636,9 @@ Solo nelle tappe di bioma deserto della campagna, e non in tutte: ogni tappa des
 | Tiri oltre 8 m | ×0,6 (vale per tutti, anche per l'Orda) |
 | Contatore dei predoni | ×0,5 |
 
-> **NOTA DEL DESIGNER — la tempesta.** Il progetto del deserto è scritto per le mappe a moduli. L'effetto nella campagna è unico per bioma e non cambia la geografia [PARZIALE].
 > **NOTA DEL DESIGNER — tempesta in ogni mappa (corretto 2026-12-21).** Prima la tempesta seguiva il bioma dell'aspetto della mappa: le terre bruciate usano l'aspetto «deserto», e così avevano sempre la tempesta, come ogni tappa desertica. Ora segue il bioma del settore e c'è in metà delle tappe desertiche (`tests/storm_sectors.rs`) [IN GIOCO].
+
+> **NOTA DEL DESIGNER — la tempesta.** Il progetto del deserto è scritto per le mappe a moduli. L'effetto nella campagna è unico per bioma e non cambia la geografia [PARZIALE].
 
 
 ### 10.8 Diga, frane, mine [SOLO SVILUPPO] salvo dove indicato
