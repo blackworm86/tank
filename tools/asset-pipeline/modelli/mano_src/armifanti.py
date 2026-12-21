@@ -171,9 +171,54 @@ def esploratore(g):
     g.part('mag', [(0.45, 0.0), (0.50, 0.0), (0.56, -0.145), (0.50, -0.17), (0.46, -0.06)], 0.03, M)
 
 
+# The Horde's hand weapons (director 2026-12-21, «Armi nuove»), measured on their Gemini sheets (references/concepts/
+# armafanti_orda_*/), built at the catalogue's length (the sheets draw them longer than their scale figure).
+ST, LE, RR, RB, GR = 'steel', 'leather', 'rred', 'rubber', 'grey'
+
+
+def orda_lanciafiamme(g):
+    """The Horde flamethrower man's lance (armafanti_orda_lanciafiamme): the cut hose stub at the back, the long steel
+    pipe with its valve collar and valve wheel on top, the red band like his tanks', the fat nozzle; the slanted leather
+    pistol grip with its wire trigger guard, the leather front grip, the pilot tube under the nozzle with its tip turned
+    up at the muzzle. 1.10 m, 184 triangles."""
+    v = 0.0
+    g.tube('hose', 0.0, 0.12, -0.012, 0.026, RB, sides=4)
+    g.tube('pipe', 0.11, 0.80, v, 0.044, ST)
+    g.tube('valve_collar', 0.28, 0.41, v, 0.052, M)
+    g.box('valve_stem', 0.315, 0.345, 0.04, 0.10, 0.02, M)
+    g.m.cyl(g.name('valve_wheel'), (g.L / 2 - 0.33, 0.0, 0.105), 0.045, 0.016, M, axis='Z', sides=6)
+    g.tube('band', 0.56, 0.60, v, 0.047, RR)
+    g.lathe_x('nozzle', [(0.78, 0.05), (0.85, 0.062), (1.10, 0.05)], v, M)
+    g.part('grip', [(0.17, -0.035), (0.25, -0.035), (0.225, -0.205), (0.145, -0.205)], 0.045, LE)
+    g.part('guard', [(0.36, -0.04), (0.39, -0.04), (0.265, -0.215), (0.235, -0.205)], 0.016, M)
+    g.box('front_grip', 0.635, 0.70, -0.225, -0.04, 0.045, LE)
+    g.part('pilot', [(0.76, -0.05), (0.80, -0.05), (0.80, -0.072), (1.08, -0.072), (1.10, -0.045), (1.12, -0.045),
+                     (1.12, -0.088), (0.76, -0.088)], 0.02, M)
+
+
+def orda_mortaio(g):
+    """The Horde mortarman's light mortar (armafanti_orda_mortaio): the small square base plate with its welded fins,
+    the breech collar, the thick steel tube with two clamp collars, the wide muzzle ring, the carry handle with its
+    leather wrap on top, the two folding legs strapped under the tube on a bracket, low enough for a fist round them, their foot hanging down as the right hand's grip. 0.90 m."""
+    v = 0.0
+    g.box('plate', 0.0, 0.03, -0.125, 0.125, 0.25, GR)
+    g.part('fin_v', [(0.03, -0.11), (0.03, 0.11), (0.15, 0.05), (0.15, -0.05)], 0.02, M)
+    g.tube('breech', 0.15, 0.21, v, 0.058, M)
+    g.tube('tube', 0.21, 0.81, v, 0.05, ST)
+    g.tube('clamp_a', 0.31, 0.37, v, 0.056, M)
+    g.tube('clamp_b', 0.62, 0.68, v, 0.056, M)
+    g.tube('muzzle', 0.81, 0.90, v, 0.066, M)
+    g.part('handle', [(0.32, 0.04), (0.32, 0.12), (0.55, 0.12), (0.55, 0.04), (0.525, 0.04), (0.525, 0.095),
+                      (0.345, 0.095), (0.345, 0.04)], 0.03, M)
+    g.box('handle_wrap', 0.37, 0.50, 0.09, 0.125, 0.04, LE)
+    g.part('legs', [(0.42, -0.21), (0.455, -0.21), (0.455, -0.14), (0.73, -0.14), (0.73, -0.09), (0.42, -0.09)], 0.04, M)
+    g.box('bracket', 0.565, 0.595, -0.095, -0.045, 0.03, M)
+
+
 BUILD = {'carabina': (carabina, 0.80), 'precisione': (precisione, 1.25), 'mitragliatrice': (mitragliatrice, 1.15),
          'lanciarazzi': (lanciarazzi, 1.30), 'pistola': (pistola, 0.22), 'recluta': (recluta, 1.20),
-         'esploratore': (esploratore, 1.00)}
+         'esploratore': (esploratore, 1.00),
+         'orda_lanciafiamme': (orda_lanciafiamme, 1.10), 'orda_mortaio': (orda_mortaio, 0.90)}
 
 if __name__ == '__main__':
     args = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else []

@@ -1,0 +1,18 @@
+# The Horde mortarman's hand weapon "mortaio" (catalogo.toml armafanti_orda_mortaio, director 2026-12-21: «Armi nuove»), drawn
+# by hand in mano_src/armifanti.py on its Gemini sheet (references/concepts/armafanti_orda_mortaio/), no Meshy.
+# Built into the raider who carries it by soldato.py (the raider's recipe names it with `arma`), held by hand.R.
+id = "armafanti_orda_mortaio"
+v = 1
+mano = "tools/asset-pipeline/modelli/mano/armafanti_orda_mortaio.glb"
+famiglia = "armafanti"
+classe = "armafanti"
+fazione = "orda"
+# Meshy's frame, as our weapons: the barrel along x, the muzzle toward -x, the grips toward -z
+canna = [-1.0, 0.0, 0.0]
+sotto = [0.0, 0.0, -1.0]
+triangoli = [200]
+colori = ["gunmetal", "steel", "grey", "leather"]
+
+# carried on the right shoulder as our launcher: the right fist round the folding legs' hanging foot, the left round
+# the legs' front end, the breech collar's underside on the shoulder, the tube out and up from the joint as the launcher's. 2026-12-21
+presa = { destra = [0.0125, 0, -0.165], sinistra = [-0.23, 0, -0.115], calcio = [0.27, 0, -0.05], sinistra_pugno = true, spalla = [-0.12, -0.06, -0.04], dita_sinistra = 15 }

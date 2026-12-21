@@ -1,0 +1,18 @@
+# The Horde flamethrower man's hand weapon "lancia" (catalogo.toml armafanti_orda_lanciafiamme, director 2026-12-21: «Armi nuove»), drawn
+# by hand in mano_src/armifanti.py on its Gemini sheet (references/concepts/armafanti_orda_lanciafiamme/), no Meshy.
+# Built into the raider who carries it by soldato.py (the raider's recipe names it with `arma`), held by hand.R.
+id = "armafanti_orda_lanciafiamme"
+v = 1
+mano = "tools/asset-pipeline/modelli/mano/armafanti_orda_lanciafiamme.glb"
+famiglia = "armafanti"
+classe = "armafanti"
+fazione = "orda"
+# Meshy's frame, as our weapons: the barrel along x, the muzzle toward -x, the grips toward -z
+canna = [-1.0, 0.0, 0.0]
+sotto = [0.0, 0.0, -1.0]
+triangoli = [200]
+colori = ["gunmetal", "steel", "leather", "rred", "rubber"]
+
+# the right hand on the slanted pistol grip, the left fist round the upright front grip; in the aim clips the hose
+# end sits against the shoulder as a stock, its short pull (0.20 m) set 15 cm forward of the joint. 2026-12-21
+presa = { destra = [0.35, 0, -0.12], sinistra = [-0.1175, 0, -0.13], sinistra_pugno = true, calcio = [0.55, 0, -0.012], spalla = [-0.02, -0.15, -0.035] }
