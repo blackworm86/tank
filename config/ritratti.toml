@@ -76,6 +76,8 @@ mouth_x = [16, 23]
 mouth_rows = [45, 46]
 # la scheda piccola: righe card_top .. card_top + 43 del ritratto grande
 card_top = 12
+# le colonne sopra cui la tesa di un copricapo nasconde i capelli (la sua riga più bassa sopra gli occhi)
+brim_x = [14, 25]
 
 # la salute (quota della piena) sotto cui si vedono le ferite G1, G2, G3, G4 (design/ritratti.md §7)
 [wounds]

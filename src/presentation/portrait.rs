@@ -23,7 +23,7 @@ use bevy::{
     prelude::*,
     render::render_resource::{Extent3d, TextureDimension, TextureFormat},
 };
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 
 /// A portrait's width, pixels.
 pub const W: usize = 40;
@@ -164,18 +164,40 @@ pub struct KitItem {
     /// Drawn medium brown, recoloured on a hair colour's ramp.
     #[serde(default)]
     pub recolor: bool,
-    /// A headgear's brim row: hair above it is hidden.
+    /// A headgear's brim row as cut (kit.py); [`compose`] measures its own on the headgear put on the head.
     #[serde(default)]
     pub brim: Option<usize>,
     /// Drawn by code until the director's piece comes.
     #[serde(default)]
     pub provisional: bool,
+    /// Drawn on its skull's mannequin and carried onto each head by [`fit`] (hair, headgear, beards).
+    #[serde(default)]
+    pub fit: bool,
+    /// A head's marks, measured on its picture: where the fitted pieces are carried to.
+    #[serde(default)]
+    pub frame: Option<HeadFrame>,
+}
+
+/// A head's (or a mannequin's) marks, measured by kit.py on its picture (design/ritratti.md §8).
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq)]
+pub struct HeadFrame {
+    /// The skull's top row.
+    pub top: usize,
+    /// The brows' row (none on a mannequin): a headgear is raised above it.
+    #[serde(default)]
+    pub brow: Option<usize>,
+    /// The chin's row.
+    pub chin: usize,
+    /// Each row's left and right edge of the head (`H` rows).
+    pub edges: Vec<[i32; 2]>,
 }
 
 #[derive(Deserialize)]
 struct KitFile {
     w: usize,
     h: usize,
+    #[serde(default)]
+    mannequins: HashMap<String, HeadFrame>,
     items: Vec<KitItem>,
 }
 
@@ -184,6 +206,8 @@ struct KitFile {
 pub struct Kit {
     /// What each picture is.
     pub items: Vec<KitItem>,
+    /// Each skull's mannequin's marks, the pieces were drawn on: what [`fit`] carries them from.
+    pub mannequins: HashMap<String, HeadFrame>,
     pixels: Vec<u8>,
 }
 
@@ -211,7 +235,11 @@ impl Kit {
         if !f.items.iter().any(|i| i.layer == Layer::Head) {
             return Err("il kit non ha teste".into());
         }
-        Ok(Self { items: f.items, pixels: rgba.to_vec() })
+        let frames = f.items.iter().filter_map(|i| i.frame.as_ref()).chain(f.mannequins.values());
+        if frames.into_iter().any(|fr| fr.edges.len() != H || fr.top >= H || fr.chin >= H) {
+            return Err(format!("un contorno di testa non ha {H} righe"));
+        }
+        Ok(Self { items: f.items, mannequins: f.mannequins, pixels: rgba.to_vec() })
     }
 
     /// Picture `i`'s pixel at (x, y).
@@ -307,6 +335,8 @@ pub struct Anchors {
     pub mouth_rows: [usize; 2],
     /// The squad card's first row.
     pub card_top: usize,
+    /// The columns over which a headgear's brim hides the hair (its lowest row above the eyes there).
+    pub brim_x: [usize; 2],
 }
 
 /// When the wounds show (`[wounds]`).
@@ -702,6 +732,51 @@ fn recolor(c: [u8; 4], ramp: &[[u8; 3]]) -> [u8; 4] {
     [r, g, b, c[3]]
 }
 
+/// Piece `i` carried from its mannequin `m` onto the head of frame `h` (design/ritratti.md §8): each row of the head
+/// takes the mannequin's row its marks match (the skull's top, the eyes' row, the mouth's row, the chin, linearly
+/// between them), and each pixel the one at the same place between the mannequin's edges and the middle (a pixel
+/// outside the edges keeps its distance from them). Gemini drew the heads wider than the mannequins and their chins
+/// lower: pieces fitted to the mannequin floated off the head (the director's reports of 21 December). The test
+/// bench's `fit` (tools/ritratti/banco/ritratto.js) is the same, f64 for f64.
+///
+/// ```
+/// use rustline::presentation::portrait::{Kit, PortraitCfg, Layer, fit, W, H};
+/// let (kit, cfg) = (Kit::builtin(), PortraitCfg::builtin());
+/// let g = kit.items.iter().position(|i| i.layer == Layer::Headgear && i.fit).unwrap();
+/// let m = &kit.mannequins[&kit.items[g].skull];
+/// let same = fit(kit, g, m, m, &cfg.anchors);
+/// assert!((0..W * H).all(|k| same[k] == kit.px(g, k % W, k / W)), "on its own mannequin a piece stays as drawn");
+/// ```
+pub fn fit(kit: &Kit, i: usize, h: &HeadFrame, m: &HeadFrame, a: &Anchors) -> Vec<[u8; 4]> {
+    let rows = |f: &HeadFrame| [0, f.top, a.eye_rows[1], a.mouth_rows[0], f.chin, H - 1].map(|v| v as i64);
+    let (t, s) = (rows(h), rows(m));
+    let c = (W as f64 - 1.0) / 2.0;
+    let mut out = Vec::with_capacity(W * H);
+    for y in 0..H as i64 {
+        let mut k = 0;
+        while k < t.len() - 2 && y > t[k + 1] {
+            k += 1;
+        }
+        let sy = if t[k + 1] > t[k] { s[k] as f64 + ((y - t[k]) * (s[k + 1] - s[k])) as f64 / (t[k + 1] - t[k]) as f64 } else { s[k] as f64 };
+        let syi = ((sy + 0.5).floor() as i64).clamp(0, H as i64 - 1) as usize;
+        let [hl, hr] = h.edges[y as usize].map(f64::from);
+        let [ml, mr] = m.edges[syi].map(f64::from);
+        for x in 0..W {
+            let x = x as f64;
+            let sx = if x < c {
+                if x >= hl && hl < c { c - ((c - x) * (c - ml)) / (c - hl) } else { x + (ml - hl) }
+            } else if x <= hr && hr > c {
+                c + ((x - c) * (mr - c)) / (hr - c)
+            } else {
+                x + (mr - hr)
+            };
+            let sxi = (sx + 0.5).floor() as i64;
+            out.push(if (0..W as i64).contains(&sxi) { kit.px(i, sxi as usize, syi) } else { [0; 4] });
+        }
+    }
+    out
+}
+
 /// The portrait of recipe `r` with wounds of degree `wound` (0-4), every face (design/ritratti.md §4, §7): the head
 /// with its skin tone, marks and wounds on the skin; the face's expression (its patch, else the game's own lids,
 /// pupils and mouth); the beard, under the open mouth; hair (hidden above a headgear's brim), glasses, headgear.
@@ -728,13 +803,25 @@ pub fn compose(r: &Recipe, wound: u8, kit: &Kit, cfg: &PortraitCfg) -> Composed 
         }
     }
     let ramp: Vec<[u8; 3]> = cfg.hair.get(r.hair_color).map_or(Vec::new(), |h| h.ramp.iter().filter_map(|s| rgb(s)).collect());
-    // piece `i` on `pic`: only where `clip` holds, not above row `cut_above`, only rows `rows` if given
-    let put = |pic: &mut Pic, i: usize, clip: Option<&[bool]>, cut_above: Option<usize>, rows: Option<(usize, usize)>| {
+    // the pieces that follow the head's shape, carried from their mannequin onto it
+    let fitted = |i: usize| -> Option<Pic> {
         let it = &kit.items[i];
+        let (h, m) = (head.frame.as_ref()?, kit.mannequins.get(&it.skull)?);
+        it.fit.then(|| fit(kit, i, h, m, a))
+    };
+    // piece `i` (its pixels `src`, else its fitted ones, else as drawn) on `pic`: only where `clip` holds, in each
+    // column not above row `cut_above[x]`, only rows `rows` if given
+    let put = |pic: &mut Pic, i: usize, clip: Option<&[bool]>, cut_above: Option<&[usize]>, rows: Option<(usize, usize)>, src: Option<&Pic>| {
+        let it = &kit.items[i];
+        let own = if src.is_none() { fitted(i) } else { None };
+        let got = src.or(own.as_ref());
         let (y0, y1) = rows.unwrap_or((0, H - 1));
-        for y in y0.max(cut_above.unwrap_or(0))..=y1.min(H - 1) {
+        for y in y0..=y1.min(H - 1) {
             for x in 0..W {
-                let c = kit.px(i, x, y);
+                if cut_above.is_some_and(|cut| y < cut[x]) {
+                    continue;
+                }
+                let c = got.map_or_else(|| kit.px(i, x, y), |p| p[at(x, y)]);
                 if c[3] == 0 || clip.is_some_and(|m| !m[at(x, y)]) {
                     continue;
                 }
@@ -763,14 +850,36 @@ pub fn compose(r: &Recipe, wound: u8, kit: &Kit, cfg: &PortraitCfg) -> Composed 
         })
         .collect();
     if let Some(m) = r.mark {
-        put(&mut base, m, Some(&opaque), None, None);
+        put(&mut base, m, Some(&opaque), None, None, None);
     }
     if wound > 0
         && let Some(w) = kit.wound(wound.min(4), &head.skull)
     {
-        put(&mut base, w, Some(&opaque), None, None);
+        put(&mut base, w, Some(&opaque), None, None, None);
     }
-    let brim = r.headgear.and_then(|g| kit.items[g].brim);
+    // the headgear, carried onto the head and raised until its lowest row over the eyes is above the brows (it came
+    // down over the eyes); the hair is hidden above its edge: in each column the headgear covers above the eyes, above
+    // its lowest row there; in the others, above the brim (its lowest row over the face's middle, `brim_x`)
+    let mut gear: Option<Pic> = None;
+    let mut brim: Option<Vec<usize>> = None;
+    if let Some(g) = r.headgear {
+        let mut p = fitted(g).unwrap_or_else(|| (0..W * H).map(|k| kit.px(g, k % W, k / W)).collect());
+        let lowest = |p: &Pic, cols: &mut dyn Iterator<Item = usize>| -> Option<usize> {
+            let cols: Vec<usize> = cols.collect();
+            (0..a.eye_rows[1]).rev().find(|&y| cols.iter().any(|&x| p[at(x, y)][3] > 0))
+        };
+        let eyes = || a.eyes_x.iter().flat_map(|&[x0, x1]| x0..=x1);
+        if let (Some(brow), Some(low)) = (head.frame.as_ref().and_then(|f| f.brow), lowest(&p, &mut eyes()))
+            && low >= brow
+        {
+            let lift = low - brow + 1;
+            p = (0..W * H).map(|k| if k / W + lift < H { p[k + lift * W] } else { [0; 4] }).collect();
+        }
+        if let Some(b) = lowest(&p, &mut (a.brim_x[0]..=a.brim_x[1])) {
+            brim = Some((0..W).map(|x| lowest(&p, &mut std::iter::once(x)).unwrap_or(b)).collect());
+        }
+        gear = Some(p);
+    }
     // the game's own faces, for a head without its patches: the lids down, the pupils moved, the mouth open
     let shut = |pic: &mut Pic| {
         for [x0, x1] in &a.eyes_x {
@@ -810,7 +919,7 @@ pub fn compose(r: &Recipe, wound: u8, kit: &Kit, cfg: &PortraitCfg) -> Composed 
         let patch = f.expr().and_then(|e| kit.expression(&head.code, e));
         let own_mouth = patch.is_none() && matches!(f, Frame::Scream | Frame::Talk);
         match patch {
-            Some(p) => put(&mut pic, p, None, None, None),
+            Some(p) => put(&mut pic, p, None, None, None, None),
             None => match f {
                 Frame::Closed | Frame::Fallen => shut(&mut pic),
                 Frame::LookLeft => glance(&mut pic, true),
@@ -819,21 +928,21 @@ pub fn compose(r: &Recipe, wound: u8, kit: &Kit, cfg: &PortraitCfg) -> Composed 
             },
         }
         if let Some(b) = r.beard {
-            put(&mut pic, kit.beard_for(b, f.expr()), Some(&near), None, None);
+            put(&mut pic, kit.beard_for(b, f.expr()), Some(&near), None, None, None);
         }
         match patch {
-            Some(p) if matches!(f, Frame::Scream | Frame::Talk | Frame::Pain | Frame::Grin | Frame::Fear) => put(&mut pic, p, None, None, Some(mouth)),
+            Some(p) if matches!(f, Frame::Scream | Frame::Talk | Frame::Pain | Frame::Grin | Frame::Fear) => put(&mut pic, p, None, None, Some(mouth), None),
             _ if own_mouth => open(&mut pic),
             _ => {}
         }
         if let Some(h) = r.hair {
-            put(&mut pic, h, None, brim, None);
+            put(&mut pic, h, None, brim.as_deref(), None, None);
         }
         if let Some(fc) = r.face {
-            put(&mut pic, fc, None, None, None);
+            put(&mut pic, fc, None, None, None, None);
         }
         if let Some(g) = r.headgear {
-            put(&mut pic, g, None, None, None);
+            put(&mut pic, g, None, None, None, gear.as_ref());
         }
         if f == Frame::Fallen {
             let k = cfg.anim.fallen_color.clamp(0.0, 1.0);
@@ -1192,7 +1301,7 @@ mod tests {
         let k = kit();
         let keep: Vec<usize> = (0..k.items.len()).filter(|&i| k.items[i].layer != Layer::Expression).collect();
         let pixels = keep.iter().flat_map(|&i| k.pixels[i * W * H * 4..(i + 1) * W * H * 4].iter().copied()).collect();
-        Kit { items: keep.iter().map(|&i| k.items[i].clone()).collect(), pixels }
+        Kit { items: keep.iter().map(|&i| k.items[i].clone()).collect(), mannequins: k.mannequins.clone(), pixels }
     }
 
     /// An item as kit.json writes it.
@@ -1200,7 +1309,7 @@ mod tests {
         let layer = format!("{:?}", i.layer).to_lowercase();
         let mode = format!("{:?}", i.mode).to_lowercase();
         serde_json::json!({"code": i.code, "layer": layer, "mode": mode, "skull": i.skull, "sex": i.sex, "age": i.age,
-            "build": i.build, "expr": i.expr, "recolor": i.recolor, "brim": i.brim, "provisional": i.provisional})
+            "build": i.build, "expr": i.expr, "recolor": i.recolor, "brim": i.brim, "provisional": i.provisional, "fit": i.fit, "frame": i.frame})
     }
 
     fn portrait(seed: u64, wound: u8) -> Composed {
@@ -1420,7 +1529,7 @@ mod tests {
     fn an_expression_patch_replaces_the_games_own_face() {
         // a kit with one patch: head 0's "dolore", a red square on the mouth
         let k = &bare_kit();
-        let mut json = serde_json::json!({"w": W, "h": H, "items": serde_json::to_value(k.items.iter().map(item_json).collect::<Vec<_>>()).unwrap()});
+        let mut json = serde_json::json!({"w": W, "h": H, "mannequins": k.mannequins, "items": serde_json::to_value(k.items.iter().map(item_json).collect::<Vec<_>>()).unwrap()});
         let head = k.items.iter().position(|i| i.layer == Layer::Head).unwrap();
         let code = k.items[head].code.clone();
         let item = serde_json::json!({"code": code, "layer": "expression", "mode": "paint", "skull": k.items[head].skull, "expr": "dolore"});
@@ -1440,6 +1549,147 @@ mod tests {
         let c = compose(&r, 0, &kit2, cfg());
         assert_eq!(c.px(Frame::Pain, 20, 45), [200, 0, 0, 255]);
         assert_ne!(c.px(Frame::Still, 20, 45), [200, 0, 0, 255]);
+    }
+
+    // ----------------------------------------------------------------- the assembly (the director's reports, 21 Dec)
+
+    /// A recipe of these pieces on `head`, nothing else.
+    fn dressed(head: usize, headgear: Option<usize>, hair: Option<usize>, beard: Option<usize>) -> Recipe {
+        Recipe { head, skin: 0, hair, hair_color: 0, beard, face: None, mark: None, headgear, blink_phase: 0.0, blink_every: 4.0, glance_every: 3.0 }
+    }
+
+    /// The still face of `r`, W x H.
+    fn still(r: &Recipe) -> Vec<[u8; 4]> {
+        let c = compose(r, 0, kit(), cfg());
+        (0..W * H).map(|k| c.px(Frame::Still, k % W, k / W)).collect()
+    }
+
+    /// No piece and every piece of layer `l` fitting `skull`.
+    fn any_of(l: Layer, skull: &str) -> Vec<Option<usize>> {
+        let items = &kit().items;
+        std::iter::once(None).chain((0..items.len()).filter(|&i| items[i].layer == l && items[i].expr.is_none() && items[i].skull == skull).map(Some)).collect()
+    }
+
+    fn heads() -> Vec<usize> {
+        (0..kit().items.len()).filter(|&i| kit().items[i].layer == Layer::Head).collect()
+    }
+
+    /// What a piece changes: the pixels of `with` unlike those of `without`.
+    fn footprint(with: &Recipe, without: &Recipe) -> Vec<bool> {
+        still(with).iter().zip(still(without)).map(|(a, b)| *a != b).collect()
+    }
+
+    /// The connected groups of true cells of `mask` (W x H).
+    fn groups(mask: &[bool], diagonal: bool) -> Vec<Vec<usize>> {
+        let mut seen = vec![false; W * H];
+        let mut out = Vec::new();
+        for s in 0..W * H {
+            if !mask[s] || seen[s] {
+                continue;
+            }
+            seen[s] = true;
+            let (mut todo, mut group) = (vec![s], Vec::new());
+            while let Some(k) = todo.pop() {
+                group.push(k);
+                let (x, y) = ((k % W) as i32, (k / W) as i32);
+                for (dx, dy) in [(1, 0), (-1, 0), (0, 1), (0, -1), (1, 1), (1, -1), (-1, 1), (-1, -1)] {
+                    if !diagonal && dx != 0 && dy != 0 {
+                        continue;
+                    }
+                    let (nx, ny) = (x + dx, y + dy);
+                    if (0..W as i32).contains(&nx) && (0..H as i32).contains(&ny) {
+                        let n = ny as usize * W + nx as usize;
+                        if mask[n] && !seen[n] {
+                            seen[n] = true;
+                            todo.push(n);
+                        }
+                    }
+                }
+            }
+            out.push(group);
+        }
+        out
+    }
+
+    /// "capelli corti: ciocche staccate ai lati delle orecchie", "copricapo e capelli: pezzo staccato a destra": no
+    /// strand floats beside a head, whatever hair and headgear it wears (at most two loose pixels, a beanie's tuft).
+    #[test]
+    fn no_piece_floats_off_the_head() {
+        for head in heads() {
+            let skull = &kit().items[head].skull;
+            let on_head: Vec<bool> = (0..W * H).map(|k| kit().px(head, k % W, k / W)[3] > 0).collect();
+            for g in any_of(Layer::Headgear, skull) {
+                for h in any_of(Layer::Hair, skull) {
+                    // Act
+                    let img = still(&dressed(head, g, h, None));
+                    // Assert: the opaque groups off the head touching neither it nor what touches it
+                    let off: Vec<bool> = (0..W * H).map(|k| !on_head[k] && img[k][3] > 0).collect();
+                    let touches = |k: usize| {
+                        let (x, y) = (k % W, k / W);
+                        (x > 0 && on_head[k - 1]) || (x + 1 < W && on_head[k + 1]) || (y > 0 && on_head[k - W]) || (y + 1 < H && on_head[k + W])
+                    };
+                    let loose: usize = groups(&off, true).iter().filter(|g| !g.iter().any(|&k| touches(k))).map(Vec::len).sum();
+                    assert!(loose <= 2, "{} with {g:?} and {h:?}: {loose} pixels off the head", kit().items[head].code);
+                }
+            }
+        }
+    }
+
+    /// "berretto che copre sopracciglia e occhi": every headgear on every head stays above its brows.
+    #[test]
+    fn a_headgear_stays_above_the_brows() {
+        let a = &cfg().anchors;
+        for head in heads() {
+            let brow = kit().items[head].frame.as_ref().and_then(|f| f.brow).expect("every head has its brows measured");
+            for g in any_of(Layer::Headgear, &kit().items[head].skull).into_iter().flatten() {
+                // Act
+                let worn = footprint(&dressed(head, Some(g), None, None), &dressed(head, None, None, None));
+                // Assert
+                let over: usize = (brow..=a.eye_rows[1]).map(|y| a.eyes_x.iter().flat_map(|&[x0, x1]| x0..=x1).filter(|&x| worn[y * W + x]).count()).sum();
+                assert_eq!(over, 0, "{} on {}: {over} pixels over the brows and eyes", kit().items[g].code, kit().items[head].code);
+            }
+        }
+    }
+
+    /// "elmetto con una macchia color pelle", "benda con un buco": a headgear put on shows no holes of the head under
+    /// it (at most two pixels, a fold of the bandana).
+    #[test]
+    fn a_headgear_has_no_holes() {
+        for head in heads() {
+            for g in any_of(Layer::Headgear, &kit().items[head].skull).into_iter().flatten() {
+                // Act
+                let worn = footprint(&dressed(head, Some(g), None, None), &dressed(head, None, None, None));
+                // Assert: small groups not worn, enclosed by what is
+                let free: Vec<bool> = worn.iter().map(|w| !w).collect();
+                let edge = |k: usize| k % W == 0 || k % W == W - 1 || k < W || k >= W * (H - 1);
+                let holes: usize = groups(&free, false).iter().filter(|g| g.len() <= 30 && !g.iter().any(|&k| edge(k))).map(Vec::len).sum();
+                assert!(holes <= 2, "{} on {}: {holes} pixels of holes", kit().items[g].code, kit().items[head].code);
+            }
+        }
+    }
+
+    /// "barba sotto il collo come un sottogola": a beard drawn down to the mannequin's chin reaches each head's chin,
+    /// lower and wider than the mannequin's.
+    #[test]
+    fn a_beard_reaches_the_heads_chin() {
+        let items = &kit().items;
+        let middle = 17..=22;
+        let lowest = |px: &dyn Fn(usize, usize) -> bool| (0..H).rev().find(|&y| middle.clone().any(|x| px(x, y)));
+        for head in heads().into_iter().filter(|&h| items[h].sex.as_deref() == Some("M")) {
+            let chin = items[head].frame.as_ref().unwrap().chin;
+            for b in any_of(Layer::Beard, "medio").into_iter().flatten() {
+                let m = &kit().mannequins[&items[b].skull];
+                let Some(drawn) = lowest(&|x, y| kit().px(b, x, y)[3] > 0) else { continue };
+                if drawn + 1 < m.chin {
+                    continue; // a moustache or a goatee, not down to the chin
+                }
+                // Act
+                let worn = footprint(&dressed(head, None, None, Some(b)), &dressed(head, None, None, None));
+                // Assert
+                let low = lowest(&|x, y| worn[y * W + x]).unwrap_or(0);
+                assert!(low + 1 >= chin, "{} on {}: the beard ends at row {low}, the chin is at {chin}", items[b].code, items[head].code);
+            }
+        }
     }
 
     #[test]

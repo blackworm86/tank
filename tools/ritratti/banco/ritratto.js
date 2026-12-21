@@ -28,7 +28,7 @@ export function makeKit(json, rgba) {
     if (k < 0) k = items.findIndex(of);
     return k < 0 ? null : k;
   };
-  return { items, px, beardFor, expression, wound };
+  return { items, px, beardFor, expression, wound, mannequins: json.mannequins || null };
 }
 
 /** The values of config/ritratti.toml, read as the game reads them (its numbers as f32). */
@@ -143,6 +143,30 @@ const recolor = (c, ramp) => {
   return [r, g, b, c[3]];
 };
 
+/** Piece `i` carried from its mannequin (`m`, a frame of kit.json `mannequins`) onto the head of frame `h`, as the
+ * game's `fit`: each row of the head takes the mannequin's row its marks match (the skull's top, the eyes' row, the
+ * mouth's row, the chin), and each pixel the one at the same place between the mannequin's edges and the middle (a
+ * pixel outside the edges keeps its distance from them). W x H pixels. */
+export function fit(kit, i, h, m, a) {
+  const T = [0, h.top, a.eye_rows[1], a.mouth_rows[0], h.chin, H - 1], S = [0, m.top, a.eye_rows[1], a.mouth_rows[0], m.chin, H - 1];
+  const c = (W - 1) / 2, out = [];
+  for (let y = 0; y < H; y++) {
+    let k = 0;
+    while (k < T.length - 2 && y > T[k + 1]) k++;
+    const sy = T[k + 1] > T[k] ? S[k] + ((y - T[k]) * (S[k + 1] - S[k])) / (T[k + 1] - T[k]) : S[k];
+    const syi = Math.min(H - 1, Math.max(0, Math.floor(sy + 0.5)));
+    const [hl, hr] = h.edges[y], [ml, mr] = m.edges[syi];
+    for (let x = 0; x < W; x++) {
+      let sx;
+      if (x < c) sx = x >= hl && hl < c ? c - ((c - x) * (c - ml)) / (c - hl) : x + (ml - hl);
+      else sx = x <= hr && hr > c ? c + ((x - c) * (mr - c)) / (hr - c) : x + (mr - hr);
+      const sxi = Math.floor(sx + 0.5);
+      out.push(sxi >= 0 && sxi < W ? kit.px(i, sxi, syi) : [0, 0, 0, 0]);
+    }
+  }
+  return out;
+}
+
 /** Every face of recipe `r` with wounds of degree `wound`, as the game's `compose`: RGBA, FRAMES faces of W x FH side by side. */
 export function compose(r, wound, kit, cfg) {
   const a = cfg.anchors, items = kit.items, at = (x, y) => y * W + x, head = items[r.head];
@@ -154,12 +178,15 @@ export function compose(r, wound, kit, cfg) {
     for (let i = 0; i < base.length; i++) if (skin[i]) base[i] = light(base[i], k);
   }
   const ramp = cfg.hair[r.hair_color] ? cfg.hair[r.hair_color].ramp : [];
-  const put = (pic, i, clip, cutAbove, rows) => {
-    const it = items[i];
+  // the pieces that follow the head's shape, carried from their mannequin onto it (`fit`)
+  const fitted = i => (items[i].fit && head.frame && kit.mannequins && kit.mannequins[items[i].skull] ? fit(kit, i, head.frame, kit.mannequins[items[i].skull], a) : null);
+  const put = (pic, i, clip, cutAbove, rows, src) => {
+    const it = items[i], got = src || fitted(i);
     const [y0, y1] = rows || [0, H - 1];
-    for (let y = Math.max(y0, cutAbove ?? 0); y <= Math.min(y1, H - 1); y++) {
+    for (let y = Math.max(y0, 0); y <= Math.min(y1, H - 1); y++) {
       for (let x = 0; x < W; x++) {
-        const c = kit.px(i, x, y);
+        if (cutAbove && y < cutAbove[x]) continue;
+        const c = got ? got[at(x, y)] : kit.px(i, x, y);
         if (c[3] === 0 || (clip && !clip[at(x, y)])) continue;
         if (it.mode === "shade") { if (skin[at(x, y)]) pic[at(x, y)] = light(pic[at(x, y)], f(c[0] / 128)); }
         else pic[at(x, y)] = over(pic[at(x, y)], it.recolor && ramp.length ? recolor(c, ramp) : c);
@@ -178,7 +205,23 @@ export function compose(r, wound, kit, cfg) {
   }
   if (r.mark != null) put(base, r.mark, opaque, null, null);
   if (wound > 0) { const w = kit.wound(Math.min(wound, 4), head.skull); if (w != null) put(base, w, opaque, null, null); }
-  const brim = r.headgear != null ? items[r.headgear].brim ?? null : null;
+  // the headgear, carried onto the head and raised until its lowest row over the eyes is above the brows; the hair
+  // is hidden above its edge: in each column the headgear covers above the eyes, above its lowest row there; in the
+  // others, above the brim (its lowest row over the face's middle)
+  let gear = null, brim = null;
+  if (r.headgear != null) {
+    gear = fitted(r.headgear) || Array.from({ length: W * H }, (_, k) => kit.px(r.headgear, k % W, (k / W) | 0));
+    const lowest = cols => { let b = -1; for (let y = 0; y < a.eye_rows[1]; y++) for (const x of cols) if (gear[at(x, y)][3] > 0) b = Math.max(b, y); return b; };
+    const eyes = a.eyes_x.flatMap(([x0, x1]) => Array.from({ length: x1 - x0 + 1 }, (_, k) => x0 + k));
+    const brow = head.frame ? head.frame.brow : null, low = lowest(eyes);
+    if (brow != null && low >= brow) {
+      const lift = low - brow + 1, up = [];
+      for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) up.push(y + lift < H ? gear[at(x, y + lift)] : [0, 0, 0, 0]);
+      gear = up;
+    }
+    const b = lowest(Array.from({ length: a.brim_x[1] - a.brim_x[0] + 1 }, (_, k) => a.brim_x[0] + k));
+    if (b >= 0) brim = Array.from({ length: W }, (_, x) => { const own = lowest([x]); return own >= 0 ? own : b; });
+  }
   const shut = pic => {
     for (const [x0, x1] of a.eyes_x) for (let x = x0; x <= x1; x++) {
       const lid = pic[at(x, a.lid_from)];
@@ -210,7 +253,7 @@ export function compose(r, wound, kit, cfg) {
     else if (ownMouth) open(pic);
     if (r.hair != null) put(pic, r.hair, null, brim, null);
     if (r.face != null) put(pic, r.face, null, null, null);
-    if (r.headgear != null) put(pic, r.headgear, null, null, null);
+    if (r.headgear != null) put(pic, r.headgear, null, null, null, gear);
     if (fr === FALLEN) {
       const k = Math.min(1, Math.max(0, cfg.anim.fallen_color));
       for (let i = 0; i < pic.length; i++) {

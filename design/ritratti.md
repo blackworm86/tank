@@ -145,8 +145,7 @@ primo. Durate e soglie stanno in `config/ritratti.toml`. Il simbolo del caduto l
   7 segni e 4 ferite. Copricapi e capelli si scelgono fra quelli del cranio della testa; barbe, coperture e segni sono
   disegnati una volta sul viso e valgono per tutte le teste. La barba segue la faccia: il gioco mostra il disegno della
   barba fatto per l'espressione che mostra. Ustione (E3) e sporco (E7), disegnati nei grigi del manichino, diventano
-  ombre che scuriscono o schiariscono la pelle di ciascuno. La tesa di un copricapo (sopra la quale i capelli non si
-  vedono) è la sua riga più bassa sopra il centro del viso, misurata da `kit.py`. Palpebre, pupille e bocca aperta del
+  ombre che scuriscono o schiariscono la pelle di ciascuno. Palpebre, pupille e bocca aperta del
   gioco restano solo per un kit senza espressioni. Il lato del colpo il gioco non lo sa ancora: la testa si sposta da un
   lato scelto dal seme. Foto: `production/qa/evidence/ritratti/espressioni-24-teste.png` (ogni testa con le 8 facce),
   `gioco-pezzi-veri.png` e `gioco-pezzi-veri-facce.png` (soldati composti dal gioco).
@@ -166,6 +165,29 @@ primo. Durate e soglie stanno in `config/ritratti.toml`. Il simbolo del caduto l
   JavaScript con i conti in f32; `costruisci.py` prepara i dati, `verifica.mjs` li confronta col riferimento che il gioco
   scrive (`the_test_benchs_reference`): 300 ricette e 3000 ritratti uguali byte per byte. Dopo un cambio del kit o di
   `config/ritratti.toml` si rifanno i dati e si ripubblica.
+- **Montaggio dei pezzi** (dal 21 dicembre, dopo le sette segnalazioni del direttore: ciocche staccate, buco
+  nell'elmetto e occhi attraverso gli occhiali, benda bucata, berretto sugli occhi, barba sotto il mento come un
+  sottogola). Le cause erano due, generali:
+  1. *Il taglio.* `fogli.py` ricava un pezzo come differenza dal manichino grigio; i colori vicini al grigio (mimetica
+     olivastra sulla pelle del manichino, lenti scure sulle sue righe degli occhi, capelli o berretto scuri sul suo
+     contorno) cadevano e lasciavano buchi, fessure e ciuffi staccati. Ora tiene i pixel colorati su grigio
+     (`cut_piece`), cuce le fessure di un pixel sul contorno (`cuci`), riempie i buchi piccoli chiusi col colore
+     disegnato se somiglia al pezzo intorno (`ripara`: le lenti chiare restano vuote), toglie i granelli, e agli elmetti
+     (A1, A2) toglie i sottogola penzolanti, che a 40 pixel sembravano riccioli staccati (`sfila`).
+  2. *L'adattamento.* Gemini ha disegnato le teste più larghe dei manichini e col mento più in basso (righe 52-54
+     contro 51): i pezzi messi dove stavano sul manichino uscivano dalla testa. Ora `kit.py` misura su ogni testa e sui
+     due manichini la cima del cranio, le sopracciglia, il mento e i bordi riga per riga (`frame`, `mannequins`), e il
+     gioco porta capelli, copricapi e barbe dal manichino alla testa (`fit`: righe per tratti fra cima, occhi, bocca e
+     mento; colonne fra il centro e i bordi). Un copricapo che arriva sulle sopracciglia si alza sopra di esse; i
+     capelli spariscono sopra il bordo del copricapo colonna per colonna (dove il copricapo non c'è, sopra la sua tesa,
+     la riga più bassa sopra le colonne `brim_x`).
+  Il **controllo** `tools/ritratti/banco/controlla.mjs` compone tutte le 2304 combinazioni di teste, copricapi,
+  capelli, barbe e coperture e conta pixel staccati dalla testa, copricapo su sopracciglia e occhi, buchi nei pezzi e
+  pixel chiari del copricapo color pelle; con la cartella dei dati di prima scrive il foglio prima/dopo. Il 21
+  dicembre: staccati da 8909 a 274 pixel (al massimo 2 per ritratto), sopracciglia coperte da 1584 combinazioni a 0,
+  buchi da 29952 a 717 pixel (resta la barba rada voluta), pelle sul copricapo da 9649 a 59. I test
+  `no_piece_floats_off_the_head`, `a_headgear_stays_above_the_brows`, `a_headgear_has_no_holes` e
+  `a_beard_reaches_the_heads_chin` tengono queste soglie. Foto: `production/qa/evidence/ritratti/assemblaggio-*`.
 
 ## 9. La procedura (approvata il 16 dicembre, barbe separate e due crani lo stesso giorno)
 

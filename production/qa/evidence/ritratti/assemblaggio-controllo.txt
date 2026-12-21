@@ -1,0 +1,31 @@
+controllo dei ritratti: 2304 combinazioni
+staccati: 142 combinazioni, 274 pixel (prima 574 combinazioni, 8909 pixel)
+sopracciglia: 0 combinazioni, 0 pixel (prima 1584 combinazioni, 29784 pixel)
+buchi: 245 combinazioni, 717 pixel (prima 1816 combinazioni, 29952 pixel)
+pelle: 34 combinazioni, 59 pixel (prima 859 combinazioni, 9649 pixel)
+le peggiori ora:
+  M02/-/-/C5/-/-/castano/0/G0  buchi 10
+  M02/A5/-/C5/-/-/castano/0/G0  buchi 10
+  M02/A1/-/C5/-/-/castano/0/G0  buchi 10
+  M06/-/-/C5/-/-/castano/0/G0  buchi 9
+  M06/A5/-/C5/-/-/castano/0/G0  buchi 9
+  M06/A1/-/C5/-/-/castano/0/G0  buchi 9
+  M11/-/-/C5/-/-/castano/0/G0  buchi 9
+  M11/A5/-/C5/-/-/castano/0/G0  buchi 9
+  M11/A1/-/C5/-/-/castano/0/G0  buchi 9
+  M09/-/-/C5/-/-/castano/0/G0  buchi 8
+  M09/A5/-/C5/-/-/castano/0/G0  buchi 8
+  M09/A1/-/C5/-/-/castano/0/G0  buchi 8
+  F10/A6/B6/-/-/-/castano/0/G0  buchi 6
+  M04/-/-/C5/-/-/castano/0/G0  buchi 6
+  M04/A5/-/C5/-/-/castano/0/G0  buchi 6
+  M04/A1/-/C5/-/-/castano/0/G0  buchi 6
+  M12/-/-/C5/-/-/castano/0/G0  buchi 6
+  M12/A5/-/C5/-/-/castano/0/G0  buchi 6
+  M12/A1/-/C5/-/-/castano/0/G0  buchi 6
+  F07/A6/B6/-/-/-/castano/0/G0  buchi 5
+  M01/A6/B6/-/-/-/castano/0/G0  buchi 5
+  M01/-/-/C5/-/-/castano/0/G0  buchi 5
+  M01/A5/-/C5/-/-/castano/0/G0  buchi 5
+  M01/A1/-/C5/-/-/castano/0/G0  buchi 5
+  M03/-/-/C5/-/-/castano/0/G0  buchi 5

@@ -218,6 +218,130 @@ def coloured(img, chroma, warm=False):
     return out
 
 
+def cut_piece(img, base, threshold):
+    """The piece drawn on the mannequin: what differs from `base` by more than `threshold`, and also each coloured
+    pixel (chroma 16 or more) over the mannequin's greys that differs from it at all. The mannequin is grey: brown hair
+    on its dark outline or olive camo on its grey skin came out within the threshold and left holes and loose strands
+    (the director's reports of 21 December)."""
+    out = Image.new("RGBA", img.size, (0, 0, 0, 0))
+    for y in range(img.height):
+        for x in range(img.width):
+            c, b = img.getpixel((x, y)), base.getpixel((x, y))
+            if not c[3]:
+                continue
+            d = sum((p - q) ** 2 for p, q in zip(c[:3], b[:3])) ** 0.5
+            if d > threshold or (d > 12 and chroma(c) >= 16 and chroma(b) < 8):
+                out.putpixel((x, y), c)
+    return out
+
+
+def cuci(piece, drawn, base):
+    """`piece` with the slits on the mannequin's outline stitched: a pixel over the outline (`base` dark grey) that the
+    cut dropped, with the piece on both its sides (left and right, or above and below), takes the colour drawn there.
+    A dark beanie or dark hair over the outline came out within the threshold and left a slit one pixel wide that cut
+    a strand off the piece (F10 with the beanie, 21 December)."""
+    out = piece.copy()
+    w, h = piece.size
+    kept = lambda x, y: 0 <= x < w and 0 <= y < h and piece.getpixel((x, y))[3] > 0
+    for y in range(h):
+        for x in range(w):
+            b, c = base.getpixel((x, y)), drawn.getpixel((x, y))
+            if kept(x, y) or not c[3] or chroma(b) >= 8 or max(b[:3]) > 80:
+                continue
+            if (kept(x - 1, y) and kept(x + 1, y)) or (kept(x, y - 1) and kept(x, y + 1)):
+                out.putpixel((x, y), c[:3] + (255,))
+    return out
+
+
+# the helmets, whose loose chin straps `sfila` takes away (the bandana's hanging knot, A6, stays)
+STRAPS = ("A1", "A2")
+
+
+def sfila(piece, base, below=30, thin=2):
+    """A headgear `piece` without the thin strands hanging in the air: from row `below` down, each run of at most
+    `thin` opaque pixels across a row that lies on the mannequin's background (`base` magenta) goes. The helmet's
+    loose chin straps, one or two pixels wide beside the face, read as detached curls at 40 pixels (A1, 21 December)."""
+    out = piece.copy()
+    w, h = piece.size
+    for y in range(below, h):
+        x = 0
+        while x < w:
+            if piece.getpixel((x, y))[3] == 0:
+                x += 1
+                continue
+            end = x
+            while end + 1 < w and piece.getpixel((end + 1, y))[3] > 0:
+                end += 1
+            if end - x + 1 <= thin and all(base.getpixel((k, y))[:3] == MAG for k in range(x, end + 1)):
+                for k in range(x, end + 1):
+                    out.putpixel((k, y), (0, 0, 0, 0))
+            x = end + 1
+    # what the strands held up and now hangs alone, all of it on the background below `below`, goes too
+    opaque = [[out.getpixel((x, y))[3] > 0 for x in range(w)] for y in range(h)]
+    for group in components(opaque, True):
+        if all(y >= below and base.getpixel((x, y))[:3] == MAG for x, y in group):
+            for p in group:
+                out.putpixel(p, (0, 0, 0, 0))
+    return out
+
+
+def chroma(c):
+    """The largest less the smallest channel."""
+    return max(c[:3]) - min(c[:3])
+
+
+def components(mask, diagonal):
+    """The connected groups of True cells of `mask` (a list of rows), each a list of (x, y)."""
+    h, w = len(mask), len(mask[0])
+    seen, out = set(), []
+    steps = [(1, 0), (-1, 0), (0, 1), (0, -1)] + ([(1, 1), (1, -1), (-1, 1), (-1, -1)] if diagonal else [])
+    for y in range(h):
+        for x in range(w):
+            if not mask[y][x] or (x, y) in seen:
+                continue
+            group, todo = [], [(x, y)]
+            seen.add((x, y))
+            while todo:
+                cx, cy = todo.pop()
+                group.append((cx, cy))
+                for dx, dy in steps:
+                    nx, ny = cx + dx, cy + dy
+                    if 0 <= nx < w and 0 <= ny < h and mask[ny][nx] and (nx, ny) not in seen:
+                        seen.add((nx, ny))
+                        todo.append((nx, ny))
+            out.append(group)
+    return out
+
+
+def ripara(piece, drawn, holes=40, specks=2, near=60.0):
+    """`piece` with its small holes filled and its specks gone: each hole (transparent, enclosed by the piece, up to
+    `holes` pixels) takes the colours drawn there (`drawn`, the cell) when they are like the piece's colours around it
+    (within `near`: a lens of the sunglasses, a patch of camo; the clear glasses' lens stays empty); each group of up
+    to `specks` opaque pixels touching nothing goes."""
+    out = piece.copy()
+    w, h = piece.size
+    opaque = [[piece.getpixel((x, y))[3] > 0 for x in range(w)] for y in range(h)]
+    for group in components([[not v for v in row] for row in opaque], False):
+        if len(group) > holes or any(x in (0, w - 1) or y in (0, h - 1) for x, y in group):
+            continue
+        cells = set(group)
+        ring = {(x + dx, y + dy) for x, y in group for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1))} - cells
+        around = [piece.getpixel(p)[:3] for p in ring]
+        mean = [sum(c[k] for c in around) / len(around) for k in range(3)]
+        fill = [drawn.getpixel(p) for p in group]
+        if not all(f[3] for f in fill):
+            continue
+        if sum(sum((f[k] - mean[k]) ** 2 for k in range(3)) ** 0.5 for f in fill) / len(fill) <= near:
+            for p, f in zip(group, fill):
+                out.putpixel(p, f[:3] + (255,))
+    opaque = [[out.getpixel((x, y))[3] > 0 for x in range(w)] for y in range(h)]
+    for group in components(opaque, True):
+        if len(group) <= specks:
+            for p in group:
+                out.putpixel(p, (0, 0, 0, 0))
+    return out
+
+
 # the face marks drawn pale on the grey mannequin (a burn, a scar, light scratches) are cut with this lower threshold,
 # grey pixels dropped (MARK_CHROMA)
 MARK_THRESHOLD, MARK_CHROMA = 22.0, 14
@@ -255,7 +379,10 @@ def taglia(name, path, threshold=48.0, colors=24):
             wrote.append(c[1])
         elif c[0] == "pezzo":
             (RIT / "pezzi").mkdir(exist_ok=True)
-            pulisci.quantize(diff(pic, mannequin(c[2]).convert("RGBA"), threshold), 16).save(RIT / "pezzi" / f"{c[1]}-{c[2]}.png")
+            man = mannequin(c[2]).convert("RGBA")
+            piece = cuci(cut_piece(pic, man, threshold), pic, man)
+            piece = ripara(sfila(piece, man) if c[1] in STRAPS else piece, pic)
+            pulisci.quantize(piece, 16).save(RIT / "pezzi" / f"{c[1]}-{c[2]}.png")
             wrote.append(f"{c[1]}-{c[2]}")
         elif c[0] == "espr" and c[2]:
             (RIT / "espressioni").mkdir(exist_ok=True)
@@ -266,6 +393,8 @@ def taglia(name, path, threshold=48.0, colors=24):
             (RIT / "pezzi").mkdir(exist_ok=True)
             base = full(mouth_face(c[2]).convert("RGBA"))
             beard = coloured(diff(full(pic), base, threshold), MARK_CHROMA, warm=True)
+            # a beard's holes are filled only where a beard was drawn (never the mouth inside a ring beard)
+            beard = ripara(beard, coloured(full(pic), MARK_CHROMA, warm=True), holes=6)
             pulisci.quantize(beard, 16).save(RIT / "pezzi" / f"{c[1]}-{c[2] or 'neutra'}.png")
             wrote.append(f"{c[1]}-{c[2] or 'neutra'}")
         elif c[0] == "segno":
@@ -274,7 +403,7 @@ def taglia(name, path, threshold=48.0, colors=24):
             if c[1][0] in "EG":  # marks on the skin: pale ones kept, the mannequin's grey left out
                 piece = coloured(diff(full(pic), man, MARK_THRESHOLD), MARK_CHROMA)
             else:  # glasses, goggles, a patch, a scarf: dark and grey colours belong to the piece
-                piece = diff(full(pic), man, threshold)
+                piece = ripara(diff(full(pic), man, threshold), full(pic))
             pulisci.quantize(piece, 16).save(RIT / "pezzi" / f"{c[1]}.png")
             wrote.append(c[1])
     return wrote

@@ -17,6 +17,11 @@ Reads:
 Writes `assets/ui/ritratti/kit.rgba` (the pictures' RGBA bytes one after the other, 40 x 71 each), `kit.json` (what
 each is, in the same order) and every picture as `assets/ui/ritratti/<code>-<skull>.png` to look at.
 
+The pieces are drawn on the mannequins, the heads by Gemini each a little different: each head (`frame`) and each
+mannequin (`mannequins`) gets its marks, so the game can carry the pieces that follow the head (`fit`: hair,
+headgear, beards, the face cover) from the mannequin onto it: the skull's top, the brows, the chin, and the outline
+row by row the pieces follow (design/ritratti.md §8, the director's reports of 21 December).
+
 Layers (kit.json `layer`): head, mark, wound, expression, beard, hair, face, headgear. Modes: `paint` is drawn over; `shade` is a grey
 picture that darkens (under 128) or lightens (over 128) the skin under it. Hair and beards are drawn medium brown
 (`recolor`): the game recolours them by brightness.
@@ -284,6 +289,59 @@ def as_shade(img, skull="medio"):
     return out
 
 
+# the pieces that follow the head's shape; the glasses and the marks stay where the eyes and the skin are
+FIT_LAYERS = {"hair", "headgear", "beard"}
+FIT_CODES = {"D5"}
+# the mannequins' chin: the row where their jaw meets the neck (they have no shadow under it)
+MANNEQUIN_CHIN = 51
+# a chin's two sides where the jaw ends, the same on every face
+CHIN_EDGES = (13, 26)
+
+
+def luma(c):
+    """A colour's brightness."""
+    return (c[0] * 3 + c[1] * 6 + c[2]) / 10
+
+
+def frame(img, mannequin=False):
+    """The marks of a head (or a mannequin, its non-magenta pixels): its skull's top row, its brows' row, its chin's
+    row and, row by row, the left and right edge the pieces follow (`edges`): the head's outline down to three rows
+    over the chin, then the jaw narrowing to CHIN_EDGES at the chin, then below it the lower face's width (long hair
+    and beards hang by the face, not by the collar)."""
+    if mannequin:
+        solid = [[img.getpixel((x, y))[:3] != MAG for x in range(W)] for y in range(H)]
+    else:
+        solid = [[img.getpixel((x, y))[3] > 0 for x in range(W)] for y in range(H)]
+    rows = [(row.index(True), W - 1 - row[::-1].index(True)) if any(row) else None for row in solid]
+    top = next(y for y in range(H) if rows[y])
+    if mannequin:
+        chin, brow = MANNEQUIN_CHIN, None
+    else:
+        # the chin: the shadow under it, in the middle columns, below the lit chin (rows 49-52)
+        col = [sum(luma(img.getpixel((x, y))) for x in range(17, 23)) / 6 for y in range(H)]
+        lit = max(col[49:53])
+        chin = next((y for y in range(51, 59) if col[y] < 0.8 * lit), 53)
+        # the brows: the first row darker than the forehead over the eyes' columns
+        eyes = list(range(10, 16)) + list(range(24, 31))
+        fore = [luma(img.getpixel((x, y))) for y in range(18, 22) for x in range(12, 28) if solid[y][x]]
+        fore = sum(fore) / len(fore)
+        brow = next((y for y in range(22, 33) if sum(luma(img.getpixel((x, y))) for x in eyes) / len(eyes) < 0.78 * fore), 27)
+    low = chin - 3
+    edges = []
+    for y in range(H):
+        if y < top:
+            e = rows[min(top + 2, low)]
+        elif y <= low:
+            e = rows[y]
+        elif y <= chin:
+            t = (y - low) / (chin - low)
+            e = tuple(round(a + (b - a) * t) for a, b in zip(rows[low], CHIN_EDGES))
+        else:
+            e = rows[low]
+        edges.append(list(e))
+    return {"top": top, "brow": brow, "chin": chin, "edges": edges}
+
+
 def brim(img):
     """A headgear's brim row: the lowest opaque row over the face's middle columns above the eyes, or None."""
     rows = [y for y in range(32) for x in BRIM_X if img.getpixel((x, y))[3]]
@@ -298,10 +356,11 @@ def main():
         if not f.exists():
             continue
         b = BUILD[build]
+        pic = Image.open(f).convert("RGBA")
         items.append({"code": code, "layer": "head", "mode": "paint", "skull": scrivi_prompt.HEAD_SKULL[code],
                       "sex": "F" if code[0] == "F" else "M", "age": AGE[age.split(",")[0]], "build": b, "origin": origin,
-                      "provisional": False})
-        pics.append(Image.open(f).convert("RGBA"))
+                      "provisional": False, "frame": frame(pic)})
+        pics.append(pic)
     names = {it[0]: it for g in scrivi_prompt.GROUPS for it in g[3]}
     beards = {b[0] for b in scrivi_prompt.BEARDS}
     done = set()
@@ -315,7 +374,8 @@ def main():
         if code in SHADED:
             img = as_shade(img)
         items.append({"code": code, "layer": LAYER[g], "mode": "shade" if code in SHADED else "paint", "skull": skull or "medio",
-                      "recolor": g == "B", "brim": brim(img) if g == "A" else None, "provisional": False})
+                      "recolor": g == "B", "brim": brim(img) if g == "A" else None, "provisional": False,
+                      "fit": LAYER[g] in FIT_LAYERS or code in FIT_CODES})
         pics.append(img)
         done.add(code)
     # the beards: the neutral one first (the one a recipe picks), then one per expression
@@ -325,7 +385,7 @@ def main():
         if expr not in order:
             continue
         items.append({"code": code, "layer": "beard", "mode": "paint", "skull": "medio", "recolor": True, "brim": None,
-                      "expr": None if expr == "neutra" else expr, "provisional": False})
+                      "expr": None if expr == "neutra" else expr, "provisional": False, "fit": True})
         pics.append(Image.open(f).convert("RGBA"))
         done.add(code)
     for f in sorted(EXPR.glob("*.png")) if EXPR.exists() else []:
@@ -344,7 +404,8 @@ def main():
     for it, img in zip(items, pics):
         img.save(OUT / (f"{it['code']}-{it['expr']}.png" if it.get("expr") else f"{it['code']}-{it['skull']}.png"))
     (OUT / "kit.rgba").write_bytes(b"".join(p.tobytes() for p in pics))
-    (OUT / "kit.json").write_text(json.dumps({"w": W, "h": H, "items": items}, indent=1, ensure_ascii=False), encoding="utf8")
+    mannequins = {s: frame(Image.open(REF / f"manichino-{s}.png").convert("RGB"), mannequin=True) for s in ("medio", "largo")}
+    (OUT / "kit.json").write_text(json.dumps({"w": W, "h": H, "mannequins": mannequins, "items": items}, indent=1, ensure_ascii=False), encoding="utf8")
     print(f"{len(items)} pezzi: {sum(1 for i in items if i['layer'] == 'head')} teste")
 
 
