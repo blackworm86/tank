@@ -829,10 +829,23 @@ pub fn window(s: &Scheda, sv: &mut Sv, p: &mut Npc) -> Window {
     Window { id: s.id.clone(), title, text, choices }
 }
 
+/// Can choice `i` of scheda `s` be paid for now: its price against the scrap held at this moment, not when the
+/// window opened (the scrap may have gone down meanwhile, a buy at the barracks with the window open).
+pub fn affordable(s: &Scheda, i: usize, sv: &Sv, p: &Npc) -> bool {
+    // a free choice stays free, even with the scrap already under zero (an older save)
+    s.scelte.get(i).is_some_and(|ch| {
+        let c = cost(ch.costo.as_ref(), sv, &Ctx::new(s, p));
+        c <= 0 || sv.scrap >= c
+    })
+}
+
 /// Choice `i` of scheda `s` made (`sAct`): the price paid, the mark set, its effects, one outcome and its effects.
-/// Returns the outcome's text.
+/// Returns the outcome's text. A choice the scrap no longer pays for is not made: nothing changes, an empty text.
 pub fn act(s: &Scheda, i: usize, sv: &mut Sv, p: &mut Npc) -> String {
     let Some(ch) = s.scelte.get(i) else { return String::new() };
+    if !affordable(s, i, sv, p) {
+        return String::new();
+    }
     let base = Ctx::new(s, p);
     let costo = cost(ch.costo.as_ref(), sv, &base);
     let mut ctx = Ctx { costo, ..base };
@@ -1034,6 +1047,36 @@ mod tests {
         assert!(s.out.iter().any(|o| matches!(o, Order::Attack { fac, men: 4, .. } if fac == "mercanti")));
         let w = window(&sch, &mut s, &mut p);
         assert!(w.text.contains("carovana rapinata"), "{}", w.text);
+    }
+
+    #[test]
+    fn a_paid_choice_is_priced_again_when_taken_not_when_the_window_opened() {
+        let mut c = cat();
+        c.rules.insert("tank_weapons.ammo_limited".into(), 1.0);
+        let mut camp = Camp::new(&c, 11);
+        camp.nodes[1].faction = Some("mercanti".into());
+        camp.nodes[1].road = false;
+        camp.nodes[1].st = None;
+        camp.rep.insert("mercanti".into(), 0);
+        let mut s = sv(&c, &mut camp);
+        let mut p = Npc { fac: Some("mercanti".into()), settle: true, ..Npc::default() };
+        let sch = settlement_scheda(&c, &mut s, &mut p).unwrap().clone();
+        let w = window(&sch, &mut s, &mut p);
+        assert!(w.choices[0].label.contains("(45 rottami)") && w.choices[0].can, "{:?}", w.choices[0]);
+        // the window open, the scrap spent elsewhere (a buy at the barracks): 30 left, the rounds cost 45
+        s.scrap = 30;
+        let (ammo, marks) = (s.ammo.clone(), p.marks.clone());
+        assert!(!affordable(&sch, w.choices[0].i, &s, &p));
+        let line = act(&sch, w.choices[0].i, &mut s, &mut p);
+        assert_eq!(s.scrap, 30, "the price not paid, never below zero");
+        assert_eq!(line, "");
+        assert_eq!(s.ammo, ammo, "no rounds loaded");
+        assert_eq!(p.marks, marks);
+        assert_eq!(rep(s.camp, "mercanti"), 0, "no thanks for a buy not made");
+        // the scrap back up to the price: the choice is taken
+        s.scrap = 45;
+        assert_eq!(act(&sch, w.choices[0].i, &mut s, &mut p), "10 colpi caricati nelle rastrelliere.");
+        assert_eq!(s.scrap, 0);
     }
 
     #[test]

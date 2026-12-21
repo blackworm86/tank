@@ -723,23 +723,36 @@ pub fn close(enc: &mut Encounters, vt: &mut Time<Virtual>) {
 pub fn pick(enc: &mut Encounters, ctx: &mut ChooseCtx, k: usize) {
     let Some(open) = enc.open.clone() else { return };
     let Some(c) = open.win.choices.get(k).filter(|c| c.can) else { return };
-    let res = choose(enc, ctx, open.npc, c.i);
-    if let Some(o) = enc.open.as_mut() {
-        o.res = Some(res);
+    match choose(enc, ctx, open.npc, c.i) {
+        Some(res) => {
+            if let Some(o) = enc.open.as_mut() {
+                o.res = Some(res);
+            }
+        }
+        // the scrap went down since the window opened: the choice no longer paid for, shown as such, the window open
+        None => {
+            if let Some(ch) = enc.open.as_mut().and_then(|o| o.win.choices.get_mut(k)) {
+                ch.can = false;
+            }
+            if let Some(b) = ctx.battle.as_deref_mut() {
+                b.say("Radio", "Non bastano i rottami per questa scelta.");
+            }
+        }
     }
     enc.dirty = true;
 }
 
 /// Choice `i` of the people `npc` made (`sAct`): the schede's view of the sector filled from the map, the choice's
-/// rules, what changed written back, the orders carried out. Returns the outcome's text.
-pub fn choose(enc: &mut Encounters, c: &mut ChooseCtx, npc: usize, i: usize) -> String {
+/// rules, what changed written back, the orders carried out. Returns the outcome's text; `None`, and nothing changed,
+/// when its price is more than the scrap held now.
+pub fn choose(enc: &mut Encounters, c: &mut ChooseCtx, npc: usize, i: usize) -> Option<String> {
     if i == usize::MAX {
-        return "Un cenno di saluto, e riparti.".into();
+        return Some("Un cenno di saluto, e riparti.".into());
     }
     // an event chosen: the radio (js campaign.js:411 chooseEvent)
     c.sfx.0.push(crate::presentation::sound::SfxKind::Radio);
-    let (Some(map), Some(b), Some(inf)) = (c.map.as_deref(), c.battle.as_deref_mut(), c.inf.as_deref_mut()) else { return String::new() };
-    let Ok(tank) = c.tanks.single() else { return String::new() };
+    let (Some(map), Some(b), Some(inf)) = (c.map.as_deref(), c.battle.as_deref_mut(), c.inf.as_deref_mut()) else { return Some(String::new()) };
+    let Ok(tank) = c.tanks.single() else { return Some(String::new()) };
     let tank_pos = tank.pos;
     let run = &mut *c.run;
     let cat = run.cat.clone();
@@ -752,7 +765,7 @@ pub fn choose(enc: &mut Encounters, c: &mut ChooseCtx, npc: usize, i: usize) -> 
             storylets::settlement_scheda(&cat, &mut sv, &mut p.clone()).cloned()
         }
     };
-    let Some(s) = s else { return String::new() };
+    let Some(s) = s else { return Some(String::new()) };
     // the sector as the schede see it
     let mut camp = run.save.camp.clone();
     let mut gun = c.guns.iter_mut().next();
@@ -779,6 +792,11 @@ pub fn choose(enc: &mut Encounters, c: &mut ChooseCtx, npc: usize, i: usize) -> 
             .collect();
         sv.camp_near = c.play.camps.iter().filter(|k| k.how.is_none()).min_by(|a, z| a.at.distance(tank_pos).total_cmp(&z.at.distance(tank_pos))).map(|k| (k.name.clone(), k.at));
         (sv.kills, sv.t) = (b.kills_counted(&inf), b.t);
+        // the price against the scrap held now, not when the window opened (nothing written back)
+        if !storylets::affordable(&s, i, &sv, &p) {
+            println!("rustline campagna: scheda {}, scelta {}: non bastano i rottami ({})", s.id, i + 1, sv.scrap);
+            return None;
+        }
         let res = storylets::act(&s, i, &mut sv, &mut p);
         (res, sv.scrap, sv.hp, sv.ammo, sv.out, sv.radio, sv.dice)
     };
@@ -860,7 +878,7 @@ pub fn choose(enc: &mut Encounters, c: &mut ChooseCtx, npc: usize, i: usize) -> 
         }
     }
     println!("rustline campagna: scheda {}, scelta {}: {res}", s.id, i + 1);
-    res
+    Some(res)
 }
 
 /// The window over the sector (`drawEvent`), drawn again when it changed.
