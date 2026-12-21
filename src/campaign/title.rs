@@ -16,6 +16,10 @@
 //! try, their look, impianto and seed picked by buttons, started in a new process as `--moduli` would. The looks come
 //! from config/modules.toml and the impianti from [`crate::world::modular::LAYOUTS`], the list `--layout` reads too:
 //! a new look or impianto shows here by itself, the newest marked NUOVO.
+//!
+//! **Visore modelli (V)**, marked NUOVO (the director, 2026-12-21: «solo per la fase di sviluppo, un viewer di mezzi e
+//! soldati, così che possa vederli in 3d»): every model of the game turned with the mouse, in a window of its own
+//! (`--visore`, src/presentation/visore.rs); the title stays open behind it.
 
 use bevy::{prelude::*, window::PrimaryWindow};
 
@@ -58,6 +62,8 @@ pub enum TitleAct {
     UnlockAll,
     /// The sandbox with the hull picked (src/systems/sandbox.rs): the test map, outside the campaign.
     Prova,
+    /// Development: the model viewer in a new window (`--visore`, src/presentation/visore.rs).
+    Viewer,
     /// Development: open the maps' menu ([`DevMaps`]) ...
     DevOpen,
     /// ... back to the title ...
@@ -260,6 +266,9 @@ pub fn title_input(
     if keys.just_pressed(KeyCode::KeyT) {
         acts.push(TitleAct::Prova);
     }
+    if keys.just_pressed(KeyCode::KeyV) {
+        acts.push(TitleAct::Viewer);
+    }
     for a in acts {
         act(&mut run, a, &mut vt, &mut exit);
     }
@@ -359,6 +368,13 @@ fn act(run: &mut CampaignRun, a: TitleAct, vt: &mut Time<Virtual>, exit: &mut Me
                     exit.write(AppExit::Success);
                 }
                 Err(e) => t.msg = format!("La prova non parte: {e}"),
+            }
+        }
+        TitleAct::Viewer => {
+            // a window of its own: the title stays where it is
+            match std::env::current_exe().and_then(|exe| std::process::Command::new(exe).arg("--visore").env_remove("RUSTLINE_NO_TITLE").spawn()) {
+                Ok(_) => t.msg = "Visore modelli aperto in un'altra finestra.".into(),
+                Err(e) => t.msg = format!("Il visore non parte: {e}"),
             }
         }
     }
@@ -985,6 +1001,8 @@ fn draw(p: &mut ChildSpawnerCommands, hits: &mut Vec<(Rect, TitleAct)>, t: &Titl
     button(p, hits, 16.0, 16.0, 300.0, 40.0, "Sandbox di prova  (T)", 18.0, TitleAct::Prova, true);
     // the stages of modules to try, the newest options with them (the director, 2026-12-13)
     button(p, hits, 16.0, 62.0, 300.0, 40.0, "Sviluppo: mappe  (M)", 18.0, TitleAct::DevOpen, true);
+    // every model of the game in 3D, for development (the director, 2026-12-21)
+    button(p, hits, 16.0, 108.0, 300.0, 40.0, "Visore modelli  (V)  NUOVO", 18.0, TitleAct::Viewer, true);
     let foot = if t.msg.is_empty() { "Fuggi per 8 settori fino all'esercito e resisti all'ultimo assalto dell'Orda. Nuovi mezzi solo con gli achievement." } else { t.msg.as_str() };
     text_c(p, cx, h - 96.0, foot, 12.0, hex(if t.msg.is_empty() { TEXT } else { GOLD }, 1.0));
     // development only: wipes achievements and unlocked hulls; opens every hull

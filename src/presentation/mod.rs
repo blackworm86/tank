@@ -42,6 +42,7 @@ pub mod transport_view;
 pub mod fog_view;
 pub mod sound;
 pub mod vetrina;
+pub mod visore;
 pub mod focus_run;
 pub mod command_view;
 pub mod command_run;

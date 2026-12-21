@@ -56,6 +56,13 @@ fn main() -> ExitCode {
     }
     // The game's data (ADR-0002): wrong data do not start the game, and the reason names file, entry and field.
     let root = game_root(&config_path);
+    if cli.viewer {
+        // the model viewer, for development: a window of its own, no game (src/presentation/visore.rs)
+        return match rustline::presentation::visore::run(config, &root) {
+            AppExit::Success => ExitCode::SUCCESS,
+            AppExit::Error(code) => ExitCode::from(code.get()),
+        };
+    }
     let data_dir = root.join(&config.data.dir);
     let content = match data::load(&data_dir) {
         Ok((c, r)) => {

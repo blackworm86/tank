@@ -66,6 +66,8 @@ pub struct Cli {
     /// `--hull <apc | light | mbt>`: the command vehicle outside a campaign (a campaign's hull is its save's, picked on
     /// the title).
     pub hull: Option<String>,
+    /// `--visore`: the model viewer, for development (src/presentation/visore.rs): every model of the game in 3D.
+    pub viewer: bool,
     /// `--moduli`: play on a stage of modules (src/world/modular.rs, config/modules.toml), its seed `--seed`.
     pub moduli: bool,
     /// `--base`: with `--moduli`, the stage has the Horde's base and its cage where it has an outpost of the raiders'
@@ -119,11 +121,11 @@ impl MapArgs {
 
 impl Cli {
     /// How to call the game.
-    pub const USAGE: &'static str = "usage: rustline [--config <file>] [--smoke | --shot <file.png> | --collapse <folder> [--case <name>] | --squad <folder> | --mission <folder> | --fx <folder> | --ai <folder> | --map <folder> | --run | --test | --sandbox | --campaign <folder> | --hud <folder> | --aids <folder> | --sight <folder>] [--moduli] [--base] [--relay] [--cantiere] [--biome <id>] [--layout <id>] [--geo <id>[,<id>]] [--shape <id>] [--type <id>] [--size <m>] [--seed <n>] [--quality <0-3>] [--hull <apc|light|mbt>] [--ritratti <file.png>] [--banco <folder>] [--banco-tappa <folder>]";
+    pub const USAGE: &'static str = "usage: rustline [--config <file>] [--smoke | --shot <file.png> | --collapse <folder> [--case <name>] | --squad <folder> | --mission <folder> | --fx <folder> | --ai <folder> | --map <folder> | --run | --test | --sandbox | --campaign <folder> | --hud <folder> | --aids <folder> | --sight <folder>] [--moduli] [--base] [--relay] [--cantiere] [--biome <id>] [--layout <id>] [--geo <id>[,<id>]] [--shape <id>] [--type <id>] [--size <m>] [--seed <n>] [--quality <0-3>] [--hull <apc|light|mbt>] [--ritratti <file.png>] [--banco <folder>] [--banco-tappa <folder>] [--visore]";
 
     /// Reads the arguments after the program name.
     pub fn parse(args: &[String]) -> Result<Self, String> {
-        let mut cli = Cli { config_path: None, smoke: false, shot: None, collapse: None, case: None, squad: None, mission: None, fx: None, ai: None, map: MapArgs::default(), run: false, test: false, sandbox: false, campaign: None, hud: None, aids: None, sight: None, gis: None, quality: None, hull: None, moduli: false, base: false, relay: false, site: false, portraits: None, bench: None, bench_stage: None };
+        let mut cli = Cli { config_path: None, smoke: false, shot: None, collapse: None, case: None, squad: None, mission: None, fx: None, ai: None, map: MapArgs::default(), run: false, test: false, sandbox: false, campaign: None, hud: None, aids: None, sight: None, gis: None, quality: None, hull: None, viewer: false, moduli: false, base: false, relay: false, site: false, portraits: None, bench: None, bench_stage: None };
         let mut it = args.iter();
         while let Some(a) = it.next() {
             match a.as_str() {
@@ -148,6 +150,7 @@ impl Cli {
                 "--test" => cli.test = true,
                 "--sandbox" => (cli.test, cli.sandbox) = (true, true),
                 "--moduli" => cli.moduli = true,
+                "--visore" => cli.viewer = true,
                 "--base" => cli.base = true,
                 "--relay" => cli.relay = true,
                 "--cantiere" => cli.site = true,
