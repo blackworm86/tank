@@ -572,7 +572,8 @@ pub fn our_cones(cfg: &GameConfig, inf: &Infantry, battle: Option<&crate::system
 /// the radio ring), each as far as it sees (`sightOf`), our men each in his cone of `cones` ([`our_cones`]), the tank
 /// all round; each sees a raider hidden in a veil only within its `hide_k` of its reach (design/percezione-
 /// informazione.md §2.3: a scout's `hide_see_scout_k`, everyone else's `hide_see_k`; the tank's crew with the thermal
-/// sight, `fc.thermal`, as far as it sees, P8). Each of our men's eyes knows whose it is (`Eye::by`).
+/// sight, `fc.thermal`, as far as it sees, P8). Each of our men's eyes knows whose it is (`Eye::by`). The Horde's
+/// prisoners held in its cage are ours but see nothing for us till they are free.
 pub fn fog_eyes(cfg: &GameConfig, fc: &FogCfg, inf: &Infantry, tank: Option<&Tank>, cones: &[Vec<(f32, f32)>]) -> Vec<Eye> {
     let p = &cfg.ai.perception;
     let mut eyes = Vec::new();
@@ -583,7 +584,8 @@ pub fn fog_eyes(cfg: &GameConfig, fc: &FogCfg, inf: &Infantry, tank: Option<&Tan
     // the radio operators linked to the tank stretch its ring (js `relays`, `heardAt`)
     let links = tank.map(|t| crate::systems::jobs::relays(&crate::systems::jobs::radio_ops(cfg, inf), t.pos, cfg.infantry.radio_range_m, fc.radio_op_range)).unwrap_or_default();
     for (si, s) in inf.squads.iter().enumerate().filter(|(_, s)| s.side == Side::Player) {
-        for (mi, m) in s.soldiers.iter().enumerate().filter(|(_, m)| m.alive() && !m.inside()) {
+        // (not a prisoner of the Horde's still in its cage, `yielded`: he is no lookout of ours, design/ia-generale.md §4)
+        for (mi, m) in s.soldiers.iter().enumerate().filter(|(_, m)| m.alive() && !m.inside() && !m.yielded) {
             let role = cfg.role.get(m.role).map_or("", |r| r.id.as_str());
             let heard = tank.is_none_or(|t| crate::systems::jobs::heard_at(role, m.pos, t.pos, cfg.infantry.radio_range_m, &links, fc.radio_op_range));
             if heard {

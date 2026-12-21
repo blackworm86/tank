@@ -140,7 +140,7 @@ pub fn take_command_at(cfg: &GameConfig, b: &mut Battle, inf: &mut Infantry, mut
         places.retain(|p| matches!(p.kind, PlaceKind::Camp | PlaceKind::Depot) || p.at.distance(off) >= clear);
     }
     let fob = base.and_then(|at| base_place(&mut places, at));
-    let cmd = Command { level: b.cmd_level.max(1), places, start, exit, fob, radio_post: fob, ..Default::default() };
+    let cmd = Command { level: b.cmd_level.max(1), pressure: b.cmd_pressure, places, start, exit, fob, radio_post: fob, ..Default::default() };
     b.deploy_command(&r, inf, cmd);
     let c = b.command.as_ref()?;
     println!(

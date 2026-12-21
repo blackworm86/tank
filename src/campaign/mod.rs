@@ -31,6 +31,7 @@ pub mod factions;
 pub mod field;
 pub mod hidden;
 pub mod intel;
+pub mod ops;
 pub mod recon;
 pub mod region;
 pub mod run;
@@ -186,6 +187,22 @@ pub fn prepare_run(cli: &Cli, root: &Path, content: &Content, config: &mut GameC
         // The automatic run starts on the campaign map, as after its first sector.
         save.at = SaveAt::Map;
     }
+    // a test of the Horde's operations (design/ia-generale.md §3, step G6): the automatic run starts with an outpost
+    // being built and a radio relay in force on the sectors ahead, both known, and the pressure at 2 (said on the
+    // console)
+    if auto.is_some() && !resumed && std::env::var_os("RUSTLINE_AUTO_OPS").is_some() {
+        let c = &mut save.camp;
+        let spots = ops::ahead(c, c.cur, cat.r("campaign.ops_reach").round() as u32);
+        for (k, &node) in spots.iter().take(2).enumerate() {
+            let kind = [ops::OpKind::Fob, ops::OpKind::Relay][k];
+            let op = ops::Op { kind, node, left: if k == 0 { ops::moves(&cat, kind) } else { 0 }, known: true, up: k == 1 };
+            let place = c.region_name(&cat, node);
+            c.say_news(format!("Scoperta un'operazione dell'Orda verso {place}: {}.", ops::label(&op)), "#ff7a6a");
+            c.ops.push(op);
+        }
+        c.pressure = 2;
+        println!("rustline campagna: prova, RUSTLINE_AUTO_OPS: {} operazioni note sulla carta, pressione {}", c.ops.len(), c.pressure);
+    }
     // a test of the last stand: the automatic run's second launch plays the army's camp (said on the console)
     if auto.is_some() && resumed && std::env::var_os("RUSTLINE_AUTO_FINAL").is_some()
         && let Some(fin) = save.camp.nodes.iter().position(|n| n.fin)
@@ -271,7 +288,7 @@ pub fn prepare_run(cli: &Cli, root: &Path, content: &Content, config: &mut GameC
     config.sim.seed = seed.0;
     let node = &save.camp.nodes[save.node];
     // the last stand: `final_prep` seconds to set up before the first wave
-    let mut horde_t = horde_time(&cat, node.fin, node.caught, save.camp.wave_delay_s);
+    let mut horde_t = horde_time(&cat, node.fin, node.caught, save.camp.wave_delay_s, save.camp.pressure);
     if auto.is_some() && resumed {
         horde_t = 8.0;
         println!("rustline campagna: prova, l'Orda ci trova tra 8 s");
@@ -582,7 +599,9 @@ impl Plugin for CampaignPlugin {
                 .run_if(resource_exists::<CampaignRun>),
         )
         // the stage's unlockable objectives (design/ia-generale.md §4.2, step G5b)
-        .add_systems(Update, (hidden::setup, hidden::step, hidden::draw).chain().after(intel::field_step).before(watch_mission).run_if(resource_exists::<CampaignRun>));
+        .add_systems(Update, (hidden::setup, hidden::step, hidden::draw).chain().after(intel::field_step).before(watch_mission).run_if(resource_exists::<CampaignRun>))
+        // what the stage tells of the Horde's operations on the region (§3.1, step G6)
+        .add_systems(Update, ops::field_step.before(watch_mission).run_if(resource_exists::<CampaignRun>));
     }
 }
 
@@ -789,12 +808,13 @@ fn pay_prisoners(run: Res<CampaignRun>, battle: Option<ResMut<Battle>>, mut scra
 
 /// The seconds before the Horde finds the tank on a stage (`horde_time`, halved by `front_caught_k` where the front
 /// has caught the sector), and `delay_s` more: what the stage before earned (its radio post destroyed,
-/// design/ia-generale.md Q6). The last stand has its own time to prepare, `final_prep`, and no delay.
-pub fn horde_time(cat: &Catalog, fin: bool, caught: bool, delay_s: f64) -> f64 {
+/// design/ia-generale.md Q6). The Horde's `pressure` takes its seconds off the stage's time first (§3.2,
+/// [`ops::clock_cut`]). The last stand has its own time to prepare, `final_prep`, no delay and no pressure.
+pub fn horde_time(cat: &Catalog, fin: bool, caught: bool, delay_s: f64, pressure: u8) -> f64 {
     if fin {
         return cat.r("campaign.final_prep");
     }
-    cat.r("campaign.horde_time") * if caught { cat.r("campaign.front_caught_k") } else { 1.0 } + delay_s.max(0.0)
+    (cat.r("campaign.horde_time") - ops::clock_cut(cat, pressure)).max(0.0) * if caught { cat.r("campaign.front_caught_k") } else { 1.0 } + delay_s.max(0.0)
 }
 
 /// The Horde's depots and radio post taken or destroyed since the last look (design/ia-generale.md §4, Q15). A depot
@@ -1004,7 +1024,20 @@ fn watch_mission(
             // its base fallen: the front loses a move (§4), so the next move only brings it back where it was
             if play.base_fell {
                 run.save.camp.front -= run.save.camp.front_step;
-                println!("rustline campagna: base dell'Orda caduta, il fronte perde una mossa");
+                // and the Horde's pressure a point (§3.2)
+                ops::ease(&mut run.save.camp);
+                println!("rustline campagna: base dell'Orda caduta, il fronte perde una mossa, pressione {}", run.save.camp.pressure);
+            }
+            // an operation still under way on this sector is stopped by the stage's mission done (`ops_stop_mission`:
+            // until each operation has its own objective on the stage, steps G6b and G6c)
+            let here = run.save.camp.cur;
+            if run.cat.r("campaign.ops_stop_mission") > 0.5
+                && play.obj.done
+                && ops::running_at(&run.save.camp, here).is_some()
+                && let Some(kind) = ops::stop(&mut run.save.camp, here)
+            {
+                println!("rustline campagna: operazione dell'Orda fermata, {}: pressione {}", kind.name(), run.save.camp.pressure);
+                run.save.camp.say_news(format!("Fermata un'operazione dell'Orda: {}.", kind.name()), "#9fe3a0");
             }
             let node = run.save.camp.cur;
             let camp = run.save.camp.clone();
@@ -1064,7 +1097,7 @@ fn enter_sector(mut run: ResMut<CampaignRun>, mut exit: MessageWriter<AppExit>) 
             }
             run.screen = ScreenMode::Shut;
             run.departed = false;
-            run.horde_t = horde_time(&cat, run.save.camp.nodes[n].fin, run.save.camp.nodes[n].caught, run.save.camp.wave_delay_s);
+            run.horde_t = horde_time(&cat, run.save.camp.nodes[n].fin, run.save.camp.nodes[n].caught, run.save.camp.wave_delay_s, run.save.camp.pressure);
         }
     }
     run.dirty = true;
@@ -1101,10 +1134,10 @@ mod tests {
         const DELAY: f64 = 90.0;
 
         // Act, assert
-        assert_eq!(horde_time(&c, false, false, 0.0), plain);
-        assert_eq!(horde_time(&c, false, false, DELAY), plain + DELAY);
-        assert_eq!(horde_time(&c, false, true, DELAY), plain * caught_k + DELAY, "the front's catch halves the stage's time, not the delay");
-        assert_eq!(horde_time(&c, true, false, DELAY), 60.0, "the last stand: its own time, no delay");
+        assert_eq!(horde_time(&c, false, false, 0.0, 0), plain);
+        assert_eq!(horde_time(&c, false, false, DELAY, 0), plain + DELAY);
+        assert_eq!(horde_time(&c, false, true, DELAY, 0), plain * caught_k + DELAY, "the front's catch halves the stage's time, not the delay");
+        assert_eq!(horde_time(&c, true, false, DELAY, 0), 60.0, "the last stand: its own time, no delay");
     }
 
     /// Step F0 (design/fazioni.md 3.1): the Free Peoples' sector builds their village in the countryside's «Campi e

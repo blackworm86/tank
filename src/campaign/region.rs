@@ -200,6 +200,12 @@ pub struct Camp {
     /// (its radio post destroyed, design/ia-generale.md Q6). Set as a stage is left.
     #[serde(default)]
     pub wave_delay_s: f64,
+    /// The Horde's operations on the region (design/ia-generale.md §3, [`super::ops`]).
+    #[serde(default)]
+    pub ops: Vec<super::ops::Op>,
+    /// The Horde's pressure, 0 to `ops_pressure_max` (§3.2): what its operations ended and stopped add up to.
+    #[serde(default)]
+    pub pressure: u8,
 }
 
 /// The distance between two places on the region, the width counting `REGION_AX` times.
@@ -482,6 +488,8 @@ impl Camp {
             chains: BTreeMap::new(),
             q: BTreeMap::new(),
             wave_delay_s: 0.0,
+            ops: Vec::new(),
+            pressure: 0,
         };
         super::territory::init_clocks(&mut camp, cat);
         camp
@@ -550,6 +558,8 @@ impl Camp {
         self.dest = Some(n);
         super::territory::world_turn(self, cat);
         super::territory::politics_turn(self, cat);
+        // the Horde's operations count the move and new ones start (design/ia-generale.md §3)
+        super::ops::turn(self, cat);
         if self.overrun(n, None) {
             self.nodes[n].caught = true;
         }

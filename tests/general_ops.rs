@@ -1,0 +1,346 @@
+//! Step G6 of design/ia-generale.md (§3): the skeleton of the Horde's operations. At each move on the region the Horde
+//! starts operations on the sectors ahead of the tank and counts the ones under way down; one that ends raises the
+//! Horde's pressure, one stopped lowers it; the pressure brings the hunters sooner, makes their waves bigger and
+//! raises the general's cap; an operation shows on the region only once it is known. The rules called alone, on the
+//! shipped `campaign.ops_*` values.
+
+use std::path::PathBuf;
+
+use bevy::prelude::*;
+use rustline::{
+    campaign::{
+        catalog::Catalog,
+        horde_time,
+        ops::{self, Op, OpKind},
+        region::Camp,
+    },
+    config::GameConfig,
+    content::data::load,
+    horde::command::take_command_at,
+    systems::{
+        combat::Battle,
+        command::{Place, PlaceKind},
+        infantry::{Infantry, Side, Soldier, Squad},
+        pathing::NavGrid,
+    },
+};
+
+/// The tests' campaigns.
+const SEED: u32 = 20_261_221;
+const SEEDS: std::ops::Range<u32> = 1..41;
+/// Moves played on each of them.
+const MOVES: usize = 6;
+
+fn catalog() -> Catalog {
+    let content = load(&PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("data")).expect("data/ loads").0;
+    Catalog::from_content(&content)
+}
+
+fn rule(cat: &Catalog, key: &str) -> f64 {
+    cat.r(&format!("campaign.{key}"))
+}
+
+/// One move of the tank on the region, by the first road open; `false` when none is.
+fn step(c: &mut Camp, cat: &Catalog) -> bool {
+    let Some(&n) = c.reachable().first() else { return false };
+    c.travel_to(cat, n);
+    c.enter(n);
+    true
+}
+
+/// An operation under way on sector `node`, `left` moves from its end.
+fn op(kind: OpKind, node: usize, left: u32) -> Op {
+    Op { kind, node, left, known: false, up: false }
+}
+
+/// A sector of `c` that is neither the tank's nor the army's camp, the `k`-th by id.
+fn far(c: &Camp, k: usize) -> usize {
+    c.nodes.iter().filter(|n| !n.fin && n.id != c.cur).nth(k).expect("a sector").id
+}
+
+#[test]
+fn a_move_starts_an_operation_on_a_sector_ahead_within_reach() {
+    // Arrange
+    let cat = catalog();
+    let (reach, per_move) = (rule(&cat, "ops_reach") as u32, rule(&cat, "ops_per_move") as usize);
+    let mut c = Camp::new(&cat, SEED);
+    assert!(c.ops.is_empty(), "a new campaign has none");
+
+    // Act
+    assert!(step(&mut c, &cat));
+
+    // Assert
+    assert_eq!(c.ops.len(), per_move, "{:?}", c.ops);
+    for o in &c.ops {
+        let node = &c.nodes[o.node];
+        let d = ops::steps(&c, c.cur, o.node).expect("a road there");
+        assert!((1..=reach).contains(&d), "{d} moves ahead: {o:?}");
+        assert!(!node.fin && !c.visited.contains(&o.node), "not the army's camp, not a sector played: {o:?}");
+        assert!(node.col >= c.nodes[c.cur].col, "ahead of the tank, not behind: {o:?}");
+        assert_eq!((o.left, o.known, o.up), (ops::moves(&cat, o.kind), false, false), "under way, its moves whole, unknown");
+    }
+}
+
+#[test]
+fn an_operation_can_start_only_ahead_within_reach_and_never_on_a_sector_played() {
+    let cat = catalog();
+    let reach = rule(&cat, "ops_reach") as u32;
+    let mut spots = 0;
+    for seed in SEEDS {
+        let mut c = Camp::new(&cat, seed);
+        for _ in 0..MOVES {
+            if !step(&mut c, &cat) {
+                break;
+            }
+            for n in ops::ahead(&c, c.cur, reach) {
+                spots += 1;
+                assert!(ops::steps(&c, c.cur, n).is_some_and(|d| (1..=reach).contains(&d)), "seed {seed}: sector {n} is within {reach} moves");
+                assert!(c.nodes[n].col >= c.nodes[c.cur].col, "seed {seed}: sector {n} is not behind the tank");
+                assert!(!c.visited.contains(&n), "seed {seed}: sector {n} was not played");
+                assert!(!c.nodes[n].fin, "seed {seed}: not the army's camp");
+            }
+        }
+    }
+    assert!(spots > 0, "the fixture has sectors ahead");
+}
+
+/// The operations of each of the tests' campaigns after each of its moves, given to `check` with the seed.
+fn each_move(check: impl Fn(u32, &[Op])) {
+    let cat = catalog();
+    let mut started = 0;
+    for seed in SEEDS {
+        let mut c = Camp::new(&cat, seed);
+        for _ in 0..MOVES {
+            if !step(&mut c, &cat) {
+                break;
+            }
+            check(seed, &c.ops);
+        }
+        started += c.ops.len() + usize::from(c.pressure);
+    }
+    assert!(started > 0, "the fixture starts operations");
+}
+
+#[test]
+fn no_sector_has_two_operations() {
+    each_move(|seed, ops| {
+        let mut nodes: Vec<usize> = ops.iter().map(|o| o.node).collect();
+        nodes.sort_unstable();
+        nodes.dedup();
+        assert_eq!(nodes.len(), ops.len(), "seed {seed}: one operation a sector: {ops:?}");
+    });
+}
+
+#[test]
+fn no_siege_starts_before_the_factions() {
+    each_move(|seed, ops| assert!(ops.iter().all(|o| o.kind != OpKind::Siege), "seed {seed}: {ops:?}"));
+}
+
+#[test]
+fn one_hunt_for_the_tank_runs_at_a_time() {
+    each_move(|seed, ops| assert!(ops.iter().filter(|o| o.kind == OpKind::Hunt).count() <= 1, "seed {seed}: {ops:?}"));
+}
+
+#[test]
+fn the_same_campaign_and_moves_give_the_same_operations() {
+    let cat = catalog();
+    let run = || {
+        let mut c = Camp::new(&cat, SEED);
+        for _ in 0..MOVES {
+            step(&mut c, &cat);
+        }
+        (c.ops, c.pressure)
+    };
+    assert_eq!(run(), run());
+}
+
+#[test]
+fn an_operation_counts_its_moves_down_and_ended_raises_the_pressure() {
+    // Arrange: a supply convoy two moves from its end
+    let cat = catalog();
+    let mut c = Camp::new(&cat, SEED);
+    let node = far(&c, 0);
+    c.ops.push(op(OpKind::Supply, node, 2));
+
+    // Act, assert: a move, still under way
+    ops::advance(&mut c, &cat);
+    assert_eq!((c.ops[0].left, c.pressure), (1, 0));
+
+    // Act, assert: the second move ends it
+    ops::advance(&mut c, &cat);
+    assert_eq!(c.pressure, 1, "an operation that ends raises the pressure by one");
+    assert!(c.ops.is_empty(), "a convoy gone leaves the list: {:?}", c.ops);
+}
+
+#[test]
+fn an_outpost_a_hunt_and_a_radio_relay_stay_once_they_are_up() {
+    let cat = catalog();
+    for kind in [OpKind::Fob, OpKind::Hunt, OpKind::Relay] {
+        let mut c = Camp::new(&cat, SEED);
+        c.ops.push(op(kind, far(&c, 0), 1));
+
+        ops::advance(&mut c, &cat);
+        ops::advance(&mut c, &cat);
+
+        assert_eq!(c.ops.len(), 1, "{kind:?} stays");
+        assert!(c.ops[0].up, "{kind:?} is up");
+        assert_eq!(c.pressure, 1, "{kind:?} counts once, not at every move");
+    }
+}
+
+#[test]
+fn the_pressure_never_passes_its_top_nor_goes_below_nothing() {
+    // Arrange
+    let cat = catalog();
+    let top = rule(&cat, "ops_pressure_max") as u8;
+    let mut c = Camp::new(&cat, SEED);
+    c.pressure = top;
+    c.ops.push(op(OpKind::Supply, far(&c, 0), 1));
+
+    // Act, assert
+    ops::advance(&mut c, &cat);
+    assert_eq!(c.pressure, top, "never past the top");
+    c.pressure = 0;
+    ops::ease(&mut c);
+    assert_eq!(c.pressure, 0, "never below nothing");
+    c.pressure = 3;
+    ops::ease(&mut c);
+    assert_eq!(c.pressure, 2, "a base destroyed takes one point off");
+}
+
+#[test]
+fn an_operation_stopped_leaves_the_list_and_lowers_the_pressure() {
+    // Arrange
+    let cat = catalog();
+    let mut c = Camp::new(&cat, SEED);
+    let (here, there) = (far(&c, 0), far(&c, 1));
+    c.ops.push(op(OpKind::Fob, here, 1));
+    c.pressure = 2;
+
+    // Act, assert: nothing there
+    assert_eq!(ops::stop(&mut c, there), None);
+    assert_eq!((c.ops.len(), c.pressure), (1, 2), "no operation on that sector: nothing changes");
+
+    // Act, assert
+    assert_eq!(ops::stop(&mut c, here), Some(OpKind::Fob));
+    assert!(c.ops.is_empty());
+    assert_eq!(c.pressure, 1);
+}
+
+#[test]
+fn only_an_operation_under_way_is_stopped_by_the_stages_mission() {
+    let cat = catalog();
+    let mut c = Camp::new(&cat, SEED);
+    let node = far(&c, 0);
+    c.ops.push(Op { up: true, ..op(OpKind::Relay, node, 0) });
+    assert_eq!(ops::running_at(&c, node), None, "one that is up is not stopped by winning the stage");
+    c.ops[0].up = false;
+    c.ops[0].left = 1;
+    assert_eq!(ops::running_at(&c, node), Some(OpKind::Relay));
+}
+
+#[test]
+fn the_pressure_brings_the_hunters_sooner() {
+    // Arrange
+    let cat = catalog();
+    let (plain, caught_k) = (rule(&cat, "horde_time"), rule(&cat, "front_caught_k"));
+    let cut = rule(&cat, "ops_pressure_s");
+    assert!(cut > 0.0, "the shipped rule takes seconds off");
+    const P: u8 = 3;
+
+    // Act, assert
+    assert_eq!(horde_time(&cat, false, false, 0.0, 0), plain);
+    assert_eq!(horde_time(&cat, false, false, 0.0, P), plain - cut * f64::from(P));
+    assert_eq!(horde_time(&cat, false, true, 0.0, P), (plain - cut * f64::from(P)) * caught_k, "the front's catch halves what the pressure left");
+    assert_eq!(horde_time(&cat, true, false, 0.0, P), horde_time(&cat, true, false, 0.0, 0), "the last stand keeps its own time");
+    assert!(horde_time(&cat, false, false, 0.0, u8::MAX) >= 0.0, "never before the stage starts");
+}
+
+#[test]
+fn the_pressure_makes_the_hunters_waves_bigger() {
+    let cat = catalog();
+    let men = rule(&cat, "ops_pressure_men");
+    assert!(men > 0.0, "the shipped rule gives men");
+    assert_eq!(ops::wave_more(&cat, 0), 0.0);
+    assert_eq!(ops::wave_more(&cat, 3), men * 3.0);
+}
+
+#[test]
+fn an_operation_shows_on_the_region_only_once_it_is_known_the_nearest_first() {
+    // Arrange: two operations, one a move from the tank and one farther
+    let cat = catalog();
+    let mut c = Camp::new(&cat, SEED);
+    let near = c.nodes[c.cur].next[0];
+    let far_n = c.nodes.iter().filter(|n| !n.fin && ops::steps(&c, c.cur, n.id).is_some_and(|d| d >= 2)).map(|n| n.id).next().expect("a sector two moves away");
+    c.ops.push(op(OpKind::Supply, far_n, 2));
+    c.ops.push(op(OpKind::Fob, near, 2));
+    assert!(ops::known_at(&c, near).is_none() && ops::known_at(&c, far_n).is_none(), "unknown: no sign at all");
+
+    // Act, assert: the nearest first
+    let from = c.cur;
+    assert_eq!(ops::reveal(&mut c, from).map(|i| c.ops[i].node), Some(near));
+    assert_eq!(ops::known_at(&c, near).map(|o| o.kind), Some(OpKind::Fob));
+    assert!(ops::known_at(&c, far_n).is_none());
+
+    // Act, assert: then the other, then nothing is left to tell
+    assert_eq!(ops::reveal(&mut c, from).map(|i| c.ops[i].node), Some(far_n));
+    assert_eq!(ops::reveal(&mut c, from), None);
+}
+
+#[test]
+fn a_known_operations_sign_says_what_it_is_and_the_moves_left() {
+    let fob = op(OpKind::Fob, 0, 2);
+    assert_eq!(ops::label(&fob), "avamposto in costruzione, 2 mosse");
+    assert_eq!(ops::label(&Op { left: 1, ..fob.clone() }), "avamposto in costruzione, 1 mossa");
+    assert_eq!(ops::label(&Op { left: 0, up: true, ..fob.clone() }), "avamposto in costruzione, in atto");
+    assert_eq!(ops::tag(&fob), "avamposto 2", "over its sector: a word and the moves left");
+    assert_eq!(ops::tag(&Op { left: 0, up: true, ..fob }), "avamposto", "in force: the word alone");
+}
+
+#[test]
+fn the_operations_and_the_pressure_are_saved_and_an_old_save_has_none() {
+    // Arrange
+    let cat = catalog();
+    let mut c = Camp::new(&cat, SEED);
+    let old = toml::to_string(&c).expect("the campaign is written");
+    c.ops.push(Op { known: true, ..op(OpKind::Prisoners, far(&c, 0), 2) });
+    c.ops.push(Op { up: true, ..op(OpKind::Relay, far(&c, 1), 0) });
+    c.pressure = 4;
+
+    // Act
+    let back: Camp = toml::from_str(&toml::to_string(&c).expect("written")).expect("read back");
+    let mut plain: toml::Table = toml::from_str(&old).expect("a table");
+    plain.remove("ops");
+    plain.remove("pressure");
+    let before: Camp = toml::from_str(&toml::to_string(&plain).expect("written")).expect("a save made before the operations reads");
+
+    // Assert
+    assert_eq!((&back.ops, back.pressure), (&c.ops, 4));
+    assert!(before.ops.is_empty() && before.pressure == 0);
+}
+
+#[test]
+fn the_general_of_a_stage_takes_the_campaigns_pressure() {
+    // Arrange: two bands and a camp, the campaign's pressure given to the fight
+    let cfg = GameConfig::load(&PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("config/game.toml")).expect("config/game.toml loads");
+    const P: u8 = 3;
+    let at = |i: usize| Vec2::new(60.0 + i as f32 * 30.0, 120.0);
+    let mut inf = Infantry {
+        squads: (0..2).map(|i| Squad::new(Side::Raider, (0..2).map(|k| Soldier::new(0, at(i) + Vec2::new(k as f32 * 0.4, 0.0), 1.0, 0.0, cfg.infantry.hp)).collect())).collect(),
+        nav: NavGrid::flat(200, 1.0),
+        selected: None,
+        links: Default::default(),
+    };
+    let mut b = Battle::new(&cfg.combat, 7);
+    for i in 0..2 {
+        b.add_band(&cfg.ai, i, 2, 2, vec![at(i)]);
+    }
+    b.cmd_pressure = P;
+    let places = vec![Place { kind: PlaceKind::Camp, at: at(0), face: 0.0, value: 0.9 }];
+
+    // Act
+    take_command_at(&cfg, &mut b, &mut inf, places, Vec2::new(5.0, 100.0), Vec2::new(195.0, 100.0), None);
+
+    // Assert
+    assert_eq!(b.command.as_ref().map(|c| c.pressure), Some(P));
+}

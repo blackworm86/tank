@@ -226,7 +226,7 @@ cambiano dentro la tappa.
   un luogo solo per una breccia, per il carro o per uno sbarramento. Mai le bande di un campo, la guardia del posto
   radio, chi combatte, chi ripiega, chi aspetta un ordine.
 - **Gli attacchi respinti** alzano il tetto nella formula, ma si contano dal passo G3, che definisce quando un attacco
-  è respinto. La pressione entra con G6. Fino ad allora valgono livello e difesa degli obiettivi.
+  è respinto. La pressione è entrata con il passo G6 (§3.2): il generale della tappa la prende dalla campagna.
 - **Schieramento:** ogni luogo va alla banda libera più adatta: la più vicina, con `gen_role_walk_m` di vantaggio per
   ogni gradino di preferenza del ruolo, mai un ruolo escluso. Mortaio e genieri aspettano al campo.
 - **«Appoggia»:** una banda mortaio (anche di un campo) tra `gen_support_min_m` e `gen_support_max_m` da un contatto
@@ -559,6 +559,48 @@ Un numero solo, da 0 a 5, tiene il conto: sale di uno per ogni operazione riusci
 fermata o base distrutta. Muove l'orologio dell'Orda: i cacciatori arrivano a `420 − 40 × pressione` secondi, e ogni
 ondata ha `pressione` uomini in più. Un posto radio distrutto nella tappa prima aggiunge 90 s. Chi ignora l'Orda la trova più forte; chi la colpisce guadagna tempo.
 
+**Come è costruita l'ossatura (passo G6).**
+
+- **La lista:** le operazioni stanno nel salvataggio della campagna, ognuna con tipo, settore, mosse rimaste, se il
+  giocatore la conosce e se è in atto. Con loro la pressione. Un salvataggio fatto prima di questo passo si legge lo
+  stesso: nessuna operazione, pressione 0.
+- **A ogni mossa sulla carta**, anche attraversando un settore già giocato: le operazioni in corso contano una mossa
+  in meno; poi l'Orda ne avvia una nuova (`ops_per_move`) su un settore davanti al carro entro due mosse
+  (`ops_reach`). Il settore non è già giocato, non è il campo dell'esercito, non è già dietro il fronte, non è in una
+  colonna più indietro del carro e non ha già un'operazione. Il tipo è tirato a sorte tra i sei; una sola caccia al
+  carro per volta. La sorte dipende dal seme della campagna e dalla mossa: la stessa campagna dà le stesse operazioni.
+- **Quanto durano** (`ops_moves_*`): avamposto 2 mosse, convoglio di prigionieri 2, convoglio di rifornimenti 2,
+  rinforzo del fronte 1, caccia al carro 1, ponte radio 1, assedio 2.
+- **Arrivata alla fine**, un'operazione alza la pressione di 1, fino a 5 (`ops_pressure_max`). L'avamposto, la caccia
+  e il ponte radio restano nella lista «in atto»; i convogli e il rinforzo ne escono.
+- **La pressione scende di 1** quando cade una base dell'Orda, e quando un'operazione è fermata.
+- **Come si ferma un'operazione, per ora** (`ops_stop_mission`): se il giocatore compie la missione di una tappa che
+  ha un'operazione ancora in corso, l'operazione è fermata. È una regola provvisoria: ogni operazione avrà il suo
+  obiettivo nella tappa con i passi G6b e G6c, e allora questa regola si spegne. Un'operazione già in atto non si
+  ferma così.
+- **Che cosa muove la pressione:** l'orologio dell'Orda, `(420 − 40 × pressione)` secondi, dimezzati se il fronte ha
+  già preso il settore, più l'eventuale ritardo del posto radio distrutto; ogni ondata di cacciatori ha `pressione`
+  uomini in più prima del moltiplicatore di qualità; il tetto d'impegno del generale sale di 0,2 per punto (§2.3).
+  L'ultima battaglia tiene il suo tempo.
+- **Sulla carta** un'operazione nota si legge in rosso sopra il suo settore, con una parola e le mosse rimaste
+  («avamposto 2», «ponte radio» se è in atto), e nei segnali del settore sotto il mouse («operazione dell'Orda:
+  avamposto in costruzione, 2 mosse»). Le notizie della mossa dicono quando una è scoperta, finita o fermata. Di
+  quelle non note non c'è nessun segno.
+- **Come si scoprono, per ora:** nella tappa, il posto radio preso intatto (Q15), una banda arresa presa in consegna
+  e i prigionieri liberati dicono ciascuno un'operazione: quella non ancora nota a meno mosse dal settore dove siamo.
+  La radio dice quale e dove.
+- **Non ancora:** ciò che ogni operazione mette nella tappa e i suoi effetti quando riesce (cantiere, convogli, capo
+  della caccia, antenna, più pattuglie: passi G6b e G6c); il convoglio di prigionieri che avanza di un settore a
+  mossa; l'intercettazione, l'esploratore e gli insediamenti come modi di scoprirle; l'assedio (G6d: è nella lista
+  dei tipi ma non parte); le operazioni nella corsa a tappe in fila senza carta (§3.3).
+- **Misura su 200 campagne simulate** (una strada dritta verso l'esercito, 6-7 mosse): la pressione media è 0,6 alla
+  seconda mossa, 2,1 alla quarta, 3,7 alla sesta e 4,4 alla fine, fermando ogni operazione incontrata in corso; 2,5,
+  4,5 e 5 senza fermarne nessuna. È alta per l'ultima parte della campagna: `ops_per_move`, le durate e
+  `ops_pressure_s` vanno tarati con il passo G7, quando G6b e G6c avranno dato gli altri modi di fermarle.
+- **Prove:** `tests/general_ops.rs`; in gioco una campagna con `RUSTLINE_AUTO_OPS=1` (due operazioni note sulla carta
+  e pressione 2: l'orologio della tappa parte da 5:40 invece di 7:00), foto
+  `production/qa/evidence/generale-g6/g6-carta.png` e `g6-orologio.png`.
+
 ### 3.3 Senza carta e senza fazioni
 
 Le operazioni sono una lista nel salvataggio (tipo, settore, mosse rimaste). Vivono sui nodi della carta di oggi; in una
@@ -641,9 +683,9 @@ loro edificio o mezzo è distrutto, o quando non resta nessun difensore e uno de
   carro non ha, da raccogliere con il carro; i prossimi cacciatori della tappa arrivano 120 s più tardi
   (`base_wave_delay_s`); lasciata la tappa, il fronte dell'Orda perde una mossa. Le sue bande rimaste scappano, come
   quelle di ogni campo che cade: sono i rinforzi che il generale perde dentro la tappa.
-- **Non ancora:** la pressione dell'Orda che scende di 1 (passo G6); la prigione dentro la base (G5d). Una tappa
-  intera di campagna con la base non è ancora stata giocata: presidio, vedette, mezzo e premi sono nel codice della
-  campagna, provati solo nelle loro regole.
+- **Dal passo G6:** caduta la base, la pressione dell'Orda scende di 1 (§3.2).
+- **Visto in campagna** (con il passo G5b): la base nasce con tre bande e due mezzi e con i prigionieri nella
+  gabbia. La caduta e i premi restano provati solo nelle loro regole.
 - **Prove:** `tests/general_base.rs`; in gioco la prova P10 con `RUSTLINE_BASE=1` (la base dall'alto, il posto radio
   dentro e la riserva accanto), foto `production/qa/evidence/generale-g5c/g5c-verde-base.png`.
 
@@ -668,6 +710,8 @@ loro edificio o mezzo è distrutto, o quando non resta nessun difensore e uno de
   lasciano 10 rottami a testa. La missione «soccorso» è compiuta quando sono liberi; portati via o morti, è fallita
   e resta solo l'uscita.
 - **Dal passo G5b:** i prigionieri liberati scoprono un obiettivo nascosto (§4.2).
+- **Finché sono nella gabbia non vedono per noi:** la nebbia non si apre attorno a loro (corretto con il passo G6:
+  prima il campo attorno alla gabbia si vedeva da lontano, perché i prigionieri sono uomini nostri).
 - **Non ancora:** i prigionieri gente delle fazioni, con
   la reputazione (§5); il grado al solo specialista (oggi il livello è della squadra); la scorta che li porta via a
   piedi (oggi spariscono). Gabbia e prigionieri sono provvisori: le sbarre sono del corredo, gli uomini hanno il
@@ -988,6 +1032,10 @@ Tutti in `data/base/rules/ai.toml`, collegati in `src/content/rules_map.rs`. Son
 | `ops_per_move` | 1 | operazioni avviate per mossa |
 | `ops_pressure_s` | 40 | secondi tolti all'orologio per punto di pressione |
 | `ops_pressure_men` | 1 | uomini in più per ondata per punto di pressione |
+| `ops_pressure_max` | 5 | il massimo della pressione |
+| `ops_moves_fob`, `_prisoners`, `_supply`, `_siege` | 2 | mosse che durano avamposto, convogli e assedio |
+| `ops_moves_reinforce`, `_hunt`, `_relay` | 1 | mosse che durano rinforzo, caccia e ponte radio |
+| `ops_stop_mission` | 1 | provvisorio: la missione compiuta ferma l'operazione in corso sul settore (fino a G6b e G6c) |
 
 ---
 
@@ -1082,7 +1130,7 @@ Poi la prova del direttore, giocando.
 | G5c (fatto) | La base (FOB) sul lotto dell'avamposto: muro, due torri, palo della radio, deposito; tre bande e un mezzo, il posto radio e la riserva lì; i suoi premi (§4.1); il contrattacco dal livello 4 (§2.7) | — |
 | G5d (fatto) | La prigione: gabbia accanto al campo dell'avamposto o nella base, prigionieri visibili, aperta come si prende un deposito, portati via dopo 90 s di allarme; reclute e specialista (§4.1) | — |
 | G5b (fatto) | Obiettivi sbloccabili: i tre stati, i sette modi di sbloccarli, la lista sotto la minimappa, la zona con il «?» e il rombo sulla mappa (§4.2) | — |
-| G6 | L'ossatura delle operazioni: la lista nel salvataggio, la pressione che muove orologio e tetto, i segni sulla carta; il tipo «Assedio a un insediamento» è nella lista ma non parte finché non ci sono le fazioni | Opus 5.5, alto |
+| G6 (fatto) | L'ossatura delle operazioni: la lista nel salvataggio, la pressione che muove orologio, ondate e tetto, i segni sulla carta; il tipo «Assedio a un insediamento» è nella lista ma non parte finché non ci sono le fazioni (§3.2) | — |
 | G6b | Le operazioni senza obiettivo nuovo nella tappa: rinforzo del fronte, caccia al carro (capo con nome, prima ondata anticipata) | Sonnet 5.5, alto |
 | G6c | Le operazioni con un obiettivo nella tappa: base in costruzione (cantiere), ponte radio (antenna alta), convoglio di prigionieri e convoglio di rifornimenti (camion e scorta in moto sulla strada) | Opus 5.5, alto; servono i modelli di cantiere, antenna e camion |
 | G7 | Taratura sul banco, poi la prova del direttore | Sonnet 5.5, medio |

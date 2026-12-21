@@ -315,6 +315,7 @@ pub fn step(
     if let Some(f) = fog.as_deref() {
         found.extend(hid.see(|p| f.seen_at(p)));
     }
+    let mut why = vec![("vista", found.len())];
     // an order or a report heard that names a place
     let (last, hear, better) = (hid.heard_t, cat.r("campaign.obj_hear_m") as f32, b.radio_level >= 2);
     for i in b.intercepts.iter().filter(|i| i.t > last) {
@@ -325,11 +326,13 @@ pub fn step(
         }
         hid.heard_t = hid.heard_t.max(i.t);
     }
+    why.push(("intercettazione", found.len()));
     // a band taken after it surrendered tells of a structure of the Horde's
     while hid.taken < b.taken.len() {
         hid.taken += 1;
         found.extend(hid.tell(tank, &[], Kind::horde));
     }
+    why.push(("banda arresa", found.len()));
     // the prisoners freed tell of what they saw filled: the depots and the caches first
     if !hid.freed
         && let Some(pr) = b.prison.as_ref().filter(|p| p.end == Some(PrisonEnd::Freed))
@@ -338,11 +341,13 @@ pub fn step(
         let at = pr.at;
         found.extend(hid.tell(at, &[Kind::Depot, Kind::Cache, Kind::Wreck], |_| true));
     }
+    why.push(("prigionieri", found.len()));
     // the radio post destroyed or taken: every structure of the Horde's
     if !hid.radio && b.command.as_ref().is_some_and(|c| c.cut || c.radio_taken()) {
         hid.radio = true;
         found.extend(hid.find_horde());
     }
+    why.push(("posto radio", found.len()));
     // an overlook held: a rumour for each within reach
     if let Some(tac) = tac.as_deref() {
         let r = cat.r("campaign.obj_rumour_m") as f32;
@@ -358,6 +363,7 @@ pub fn step(
     for at in std::mem::take(&mut enc.reveals) {
         found.extend(hid.tell(at, &[], |_| true));
     }
+    why.push(("esploratori", found.len()));
     // what is taken, destroyed or emptied is done
     for i in 0..hid.list.len() {
         let h = &hid.list[i];
@@ -375,6 +381,11 @@ pub fn step(
         if over {
             hid.done(i);
         }
+    }
+    for (k, &i) in found.iter().enumerate() {
+        // said on the console with what found it
+        let cause = why.iter().find(|(_, n)| k < *n).map_or("", |(w, _)| w);
+        println!("rustline campagna: obiettivo scoperto ({cause}): {}", hid.list.get(i).map_or("", |h| h.name.as_str()));
     }
     for i in found {
         if let Some(h) = hid.list.get(i).filter(|h| h.state == State::Found) {

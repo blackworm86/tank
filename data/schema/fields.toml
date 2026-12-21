@@ -1166,6 +1166,95 @@ min = 0
 max = 100
 desc = "a report heard that names a place this near one of them is about it, metres"
 
+["rules.campaign.ops_reach"]
+type = "int"
+min = 0
+max = 6
+step = 1
+desc = "the Horde starts its operations on the sectors this many moves ahead of the tank (design/ia-generale.md 3.1)"
+
+["rules.campaign.ops_per_move"]
+type = "int"
+min = 0
+max = 4
+step = 1
+desc = "operations it starts at each move of the tank"
+
+["rules.campaign.ops_moves_fob"]
+type = "int"
+min = 1
+max = 6
+step = 1
+desc = "moves an outpost takes to be built"
+
+["rules.campaign.ops_moves_prisoners"]
+type = "int"
+min = 1
+max = 6
+step = 1
+desc = "... a convoy of prisoners takes to be gone behind the front"
+
+["rules.campaign.ops_moves_supply"]
+type = "int"
+min = 1
+max = 6
+step = 1
+desc = "... a convoy of supplies takes to arrive"
+
+["rules.campaign.ops_moves_reinforce"]
+type = "int"
+min = 1
+max = 6
+step = 1
+desc = "... the front's reinforcement takes"
+
+["rules.campaign.ops_moves_hunt"]
+type = "int"
+min = 1
+max = 6
+step = 1
+desc = "... the hunt for the tank takes to be on its track"
+
+["rules.campaign.ops_moves_relay"]
+type = "int"
+min = 1
+max = 6
+step = 1
+desc = "... a radio relay takes to be on the air"
+
+["rules.campaign.ops_moves_siege"]
+type = "int"
+min = 1
+max = 6
+step = 1
+desc = "... the siege of a settlement takes (with the factions)"
+
+["rules.campaign.ops_pressure_max"]
+type = "int"
+min = 0
+max = 10
+step = 1
+desc = "the Horde's pressure: a point more for each operation that ends, one less for each stopped or base destroyed (3.2)"
+
+["rules.campaign.ops_pressure_s"]
+type = "float"
+min = 0
+max = 120
+desc = "each point of pressure brings the hunters this much sooner, seconds"
+
+["rules.campaign.ops_pressure_men"]
+type = "float"
+min = 0
+max = 5
+desc = "... and gives each of their waves this many more men"
+
+["rules.campaign.ops_stop_mission"]
+type = "int"
+min = 0
+max = 1
+step = 1
+desc = "1: an operation still under way on a sector is stopped by that stage's mission done (until each has its own objective, steps G6b and G6c)"
+
 ["rules.campaign.wave_grow"]
 type = "float"
 min = 0

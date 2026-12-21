@@ -353,6 +353,11 @@ fn draw_region(p: &mut ChildSpawnerCommands, hits: &mut Vec<(Rect, super::field:
         {
             text(p, at.x + 12.0, at.y - 26.0, "*", 15.0, hex(GOLD, 1.0)); // a trail goes on here
         }
+        // an operation of the Horde's the player knows of (design/ia-generale.md §3.1): what it is in a word and
+        // the moves left, in the Horde's red over the sector (the legend's line has no room for one more sign)
+        if let Some(op) = super::ops::known_at(c, n.id) {
+            text(p, at.x - 30.0, at.y - 34.0, &super::ops::tag(op), 11.0, hex("#ff5a3a", 1.0));
+        }
         if let Some(f) = &n.faction
             && !lost
             && !n.fin
@@ -564,6 +569,9 @@ fn draw_sitrep(p: &mut ChildSpawnerCommands, run: &CampaignRun, s: usize, bx: f3
         let sign = cat.t(&format!("mission.{}.sign", n.mission));
         if !sign.starts_with("mission.") {
             signs.push(sign);
+        }
+        if let Some(op) = super::ops::known_at(c, n.id) {
+            signs.push(format!("operazione dell'Orda: {}", super::ops::label(op)));
         }
         let mission = cat.t(&format!("mission.{}.name", n.mission)).to_lowercase();
         text_w(

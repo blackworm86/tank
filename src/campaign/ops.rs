@@ -1,0 +1,311 @@
+//! The Horde's operations from stage to stage (design/ia-generale.md §3, step G6): the skeleton.
+//!
+//! The Horde has a plan for the campaign. At each move of the tank on the region ([`turn`], from
+//! [`Camp::travel_to`]) the operations under way count a move down, and `ops_per_move` new ones start on the sectors
+//! ahead of the tank, within `ops_reach` moves. One that reaches its end raises the Horde's **pressure** by a point;
+//! one stopped, or a base of the Horde's destroyed, lowers it. The pressure, 0 to `ops_pressure_max`, brings the
+//! hunters `ops_pressure_s` seconds sooner a point ([`clock_cut`]), gives each of their waves `ops_pressure_men` more
+//! men a point ([`wave_more`]) and raises the general's cap ([`crate::systems::command::commit_cap`]).
+//!
+//! An operation shows on the region only once it is **known** ([`reveal`]): before, no sign at all. The stage tells
+//! of one when the Horde's radio post is taken whole, when a band that surrendered is taken and when its prisoners
+//! are freed ([`field_step`]).
+//!
+//! What each operation puts on its stage (the building site, the convoys, the hunt's leader, the high antenna) and
+//! what stops each come with steps G6b and G6c; the siege of a settlement is in the list but does not start before
+//! the factions (G6d). Until then an operation still under way on a sector is stopped by that stage's mission done
+//! (`ops_stop_mission`).
+
+use std::collections::VecDeque;
+
+use bevy::prelude::*;
+use serde::{Deserialize, Serialize};
+
+use super::{CampaignRun, ScreenMode, catalog::Catalog, dice::Dice, region::Camp};
+use crate::systems::combat::{Battle, PrisonEnd};
+
+/// What the operations' dice are seeded with, beside the campaign's seed and the move.
+const OPS_ROLL: u32 = 0x0f5e_11a7;
+/// The colour of the Horde's news on the region.
+const NEWS_COL: &str = "#ff7a6a";
+
+/// A kind of operation (§3.1).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum OpKind {
+    /// An outpost being built: done, the sector has a base of the Horde's.
+    Fob,
+    /// A convoy of prisoners on its way behind the front.
+    Prisoners,
+    /// A convoy of supplies for the hunters.
+    Supply,
+    /// The front reinforced: more patrols on the sector.
+    Reinforce,
+    /// A hunt for the tank, under a leader with a name.
+    Hunt,
+    /// A radio relay: the sectors round it act together.
+    Relay,
+    /// The siege of a faction's settlement (with the factions, step G6d: it does not start before).
+    Siege,
+}
+
+impl OpKind {
+    /// The kinds the Horde starts by itself: all but the siege.
+    pub const STARTS: [OpKind; 6] = [OpKind::Fob, OpKind::Prisoners, OpKind::Supply, OpKind::Reinforce, OpKind::Hunt, OpKind::Relay];
+
+    /// Its id in the rules (`ops_moves_<id>`).
+    pub fn id(self) -> &'static str {
+        match self {
+            OpKind::Fob => "fob",
+            OpKind::Prisoners => "prisoners",
+            OpKind::Supply => "supply",
+            OpKind::Reinforce => "reinforce",
+            OpKind::Hunt => "hunt",
+            OpKind::Relay => "relay",
+            OpKind::Siege => "siege",
+        }
+    }
+
+    /// Its name on the region and on the radio.
+    pub fn name(self) -> &'static str {
+        match self {
+            OpKind::Fob => "avamposto in costruzione",
+            OpKind::Prisoners => "convoglio di prigionieri",
+            OpKind::Supply => "convoglio di rifornimenti",
+            OpKind::Reinforce => "rinforzo del fronte",
+            OpKind::Hunt => "caccia al carro",
+            OpKind::Relay => "ponte radio",
+            OpKind::Siege => "assedio a un insediamento",
+        }
+    }
+
+    /// Its name in a word, for the sign over its sector on the region.
+    pub fn short(self) -> &'static str {
+        match self {
+            OpKind::Fob => "avamposto",
+            OpKind::Prisoners => "prigionieri",
+            OpKind::Supply => "rifornimenti",
+            OpKind::Reinforce => "rinforzi",
+            OpKind::Hunt => "caccia",
+            OpKind::Relay => "ponte radio",
+            OpKind::Siege => "assedio",
+        }
+    }
+
+    /// Once at its end it stays, in force, till it is stopped: the outpost built, the hunt, the relay. The others
+    /// are over and leave the list.
+    pub fn stands(self) -> bool {
+        matches!(self, OpKind::Fob | OpKind::Hunt | OpKind::Relay)
+    }
+}
+
+/// An operation of the Horde's on the region, as the save keeps it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Op {
+    /// What it is.
+    pub kind: OpKind,
+    /// The sector it is on.
+    pub node: usize,
+    /// Moves to its end.
+    pub left: u32,
+    /// The player knows of it: it shows on the region.
+    #[serde(default)]
+    pub known: bool,
+    /// It reached its end and stays in force (see [`OpKind::stands`]).
+    #[serde(default)]
+    pub up: bool,
+}
+
+/// The moves operation `kind` takes (`ops_moves_<id>`), one at least.
+pub fn moves(cat: &Catalog, kind: OpKind) -> u32 {
+    cat.r(&format!("campaign.ops_moves_{}", kind.id())).round().max(1.0) as u32
+}
+
+/// The moves on the roads from sector `a` to sector `b`, `None` with no road between them.
+pub fn steps(c: &Camp, a: usize, b: usize) -> Option<u32> {
+    let mut d: Vec<Option<u32>> = vec![None; c.nodes.len()];
+    *d.get_mut(a)? = Some(0);
+    let mut q = VecDeque::from([a]);
+    while let Some(n) = q.pop_front() {
+        if n == b {
+            return d[n];
+        }
+        for &m in &c.nodes[n].next {
+            if d.get(m).is_some_and(Option::is_none) {
+                d[m] = d[n].map(|x| x + 1);
+                q.push_back(m);
+            }
+        }
+    }
+    None
+}
+
+/// The sectors an operation can start on, seen from sector `from`: within `reach` moves of it, ahead of it (not a
+/// column behind), not played, not the army's camp, not behind the front already, and with no operation on them.
+pub fn ahead(c: &Camp, from: usize, reach: u32) -> Vec<usize> {
+    let Some(col) = c.nodes.get(from).map(|n| n.col) else { return Vec::new() };
+    c.nodes
+        .iter()
+        .filter(|n| n.id != from && !n.fin && n.col >= col && !c.visited.contains(&n.id) && !c.overrun(n.id, None))
+        .filter(|n| c.ops.iter().all(|o| o.node != n.id))
+        .filter(|n| steps(c, from, n.id).is_some_and(|d| (1..=reach).contains(&d)))
+        .map(|n| n.id)
+        .collect()
+}
+
+/// A move of the tank on the region: the operations under way count it ([`advance`]), new ones start ([`start`]).
+pub fn turn(c: &mut Camp, cat: &Catalog) {
+    advance(c, cat);
+    start(c, cat);
+}
+
+/// The operations under way count a move down. One at its end raises the pressure by a point, to
+/// `ops_pressure_max` at most; it stays in force if its kind does ([`OpKind::stands`]), else it leaves the list. The
+/// region's news tell of the known ones.
+pub fn advance(c: &mut Camp, cat: &Catalog) {
+    let top = cat.r("campaign.ops_pressure_max").round().clamp(0.0, 255.0) as u8;
+    let mut ended: Vec<Op> = Vec::new();
+    for o in c.ops.iter_mut().filter(|o| !o.up) {
+        o.left = o.left.saturating_sub(1);
+        if o.left == 0 {
+            o.up = true;
+            ended.push(o.clone());
+        }
+    }
+    c.ops.retain(|o| !o.up || o.kind.stands());
+    for o in ended {
+        c.pressure = c.pressure.saturating_add(1).min(top);
+        println!("rustline campagna: operazione dell'Orda riuscita, {} sul settore {}: pressione {}", o.kind.name(), o.node, c.pressure);
+        if o.known {
+            let place = c.region_name(cat, o.node);
+            c.say_news(format!("L'Orda ha portato a termine: {} verso {place}.", o.kind.name()), NEWS_COL);
+        }
+    }
+}
+
+/// `ops_per_move` new operations, each on a sector [`ahead`] of where the tank is going, of a kind the Horde starts
+/// by itself; one hunt at a time. The dice are the campaign's seed and the move's, so a campaign replays the same.
+pub fn start(c: &mut Camp, cat: &Catalog) {
+    let per = cat.r("campaign.ops_per_move").round().max(0.0) as usize;
+    let reach = cat.r("campaign.ops_reach").round().max(0.0) as u32;
+    let from = c.dest.unwrap_or(c.cur);
+    let mut dice = Dice::new(c.seed ^ OPS_ROLL ^ c.moves.wrapping_mul(0x9e37_79b9));
+    for _ in 0..per {
+        let spots = ahead(c, from, reach);
+        if spots.is_empty() {
+            break;
+        }
+        let node = spots[dice.below(spots.len())];
+        let hunting = c.ops.iter().any(|o| o.kind == OpKind::Hunt);
+        let kinds: Vec<OpKind> = OpKind::STARTS.into_iter().filter(|&k| k != OpKind::Hunt || !hunting).collect();
+        let kind = kinds[dice.below(kinds.len())];
+        println!("rustline campagna: operazione dell'Orda avviata, {} sul settore {node}", kind.name());
+        c.ops.push(Op { kind, node, left: moves(cat, kind), known: false, up: false });
+    }
+}
+
+/// The Horde's pressure loses a point: a base of its destroyed, an operation stopped.
+pub fn ease(c: &mut Camp) {
+    c.pressure = c.pressure.saturating_sub(1);
+}
+
+/// The operation on sector `node` is stopped: off the list, and the pressure loses a point. Returns its kind, `None`
+/// with no operation there.
+pub fn stop(c: &mut Camp, node: usize) -> Option<OpKind> {
+    let i = c.ops.iter().position(|o| o.node == node)?;
+    let kind = c.ops.remove(i).kind;
+    ease(c);
+    Some(kind)
+}
+
+/// The operation still under way on sector `node`, if there is one: what the stage's mission done stops
+/// (`ops_stop_mission`). One in force already is not.
+pub fn running_at(c: &Camp, node: usize) -> Option<OpKind> {
+    c.ops.iter().find(|o| o.node == node && !o.up).map(|o| o.kind)
+}
+
+/// Somebody tells of an operation: the one not known yet the fewest moves from sector `from` is known. Returns its
+/// place in the list.
+pub fn reveal(c: &mut Camp, from: usize) -> Option<usize> {
+    let i = (0..c.ops.len()).filter(|&i| !c.ops[i].known).min_by_key(|&i| (steps(c, from, c.ops[i].node).unwrap_or(u32::MAX), i))?;
+    c.ops[i].known = true;
+    Some(i)
+}
+
+/// The known operation on sector `node`: what the region shows there.
+pub fn known_at(c: &Camp, node: usize) -> Option<&Op> {
+    c.ops.iter().find(|o| o.node == node && o.known)
+}
+
+/// A known operation's sign: what it is and the moves left, or that it is in force.
+pub fn label(o: &Op) -> String {
+    if o.up {
+        format!("{}, in atto", o.kind.name())
+    } else {
+        format!("{}, {} {}", o.kind.name(), o.left, if o.left == 1 { "mossa" } else { "mosse" })
+    }
+}
+
+/// A known operation's sign over its sector on the region: its name in a word and the moves left, the name alone
+/// once it is in force.
+pub fn tag(o: &Op) -> String {
+    if o.up { o.kind.short().to_owned() } else { format!("{} {}", o.kind.short(), o.left) }
+}
+
+/// The seconds the pressure takes off the Horde's clock (`ops_pressure_s` a point, §3.2).
+pub fn clock_cut(cat: &Catalog, pressure: u8) -> f64 {
+    cat.r("campaign.ops_pressure_s") * f64::from(pressure)
+}
+
+/// The men the pressure adds to each wave of hunters (`ops_pressure_men` a point, §3.2).
+pub fn wave_more(cat: &Catalog, pressure: u8) -> f64 {
+    cat.r("campaign.ops_pressure_men") * f64::from(pressure)
+}
+
+/// What the stage being played has already told of the Horde's operations.
+#[derive(Default)]
+pub struct Told {
+    /// The sector it is about.
+    node: Option<usize>,
+    /// Its radio post taken, the bands taken and its prisoners freed are dealt with.
+    radio: bool,
+    /// See `radio`.
+    taken: usize,
+    /// See `radio`.
+    freed: bool,
+}
+
+/// On the stage: the Horde's radio post taken whole, a band taken after it surrendered and the prisoners freed each
+/// tell of one operation, the nearest not known yet ([`reveal`]); the radio says which and where.
+pub fn field_step(mut run: ResMut<CampaignRun>, battle: Option<ResMut<Battle>>, mut told: Local<Told>) {
+    let Some(mut b) = battle else { return };
+    if run.screen != ScreenMode::Shut {
+        return;
+    }
+    let node = run.save.camp.cur;
+    if told.node != Some(node) {
+        *told = Told { node: Some(node), ..Default::default() };
+    }
+    let mut who: Vec<&str> = Vec::new();
+    if !told.radio && b.command.as_ref().is_some_and(|c| c.radio_taken()) {
+        told.radio = true;
+        who.push("Dalle carte del posto radio");
+    }
+    while told.taken < b.taken.len() {
+        told.taken += 1;
+        who.push("La banda arresa parla");
+    }
+    if !told.freed && b.prison.as_ref().is_some_and(|p| p.end == Some(PrisonEnd::Freed)) {
+        told.freed = true;
+        who.push("I prigionieri liberati raccontano");
+    }
+    for w in who {
+        let Some(i) = reveal(&mut run.save.camp, node) else { break };
+        let (place, what) = (run.save.camp.region_name(&run.cat, run.save.camp.ops[i].node), label(&run.save.camp.ops[i]));
+        let line = format!("{w}: operazione dell'Orda verso {place}: {what}. È segnata sulla carta.");
+        println!("rustline campagna: {line}");
+        b.say("Radio", &line);
+        // and the region's news of this move say it again once the stage is left
+        run.save.camp.say_news(format!("Scoperta un'operazione dell'Orda verso {place}: {what}."), NEWS_COL);
+    }
+}

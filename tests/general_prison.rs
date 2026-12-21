@@ -9,9 +9,11 @@ use std::path::PathBuf;
 use bevy::prelude::*;
 use rustline::{
     config::GameConfig,
+    content::data::load,
+    presentation::interface::{fog_cfg, fog_eyes},
     systems::{
         ai::{Contact, Why},
-        combat::{Battle, PrisonEnd, Rules},
+        combat::{Battle, PrisonEnd, Rules, field_eyes},
         command::{Alert, Command, Place, PlaceKind, prison_clock},
         infantry::{Infantry, Side, Soldier, Squad},
         pathing::NavGrid,
@@ -125,6 +127,27 @@ fn the_prisoners_are_wards_unarmed_and_still_in_the_cage() {
     assert!(q.ward && q.side == Side::Player, "ours, not ours to command");
     assert!(q.soldiers.iter().all(|m| m.yielded && m.hold), "no target, and still");
     assert_eq!(end(&b), None);
+}
+
+#[test]
+fn the_prisoners_in_the_cage_are_no_eyes_of_ours_until_they_are_free() {
+    // Arrange: the tank by the cage, so its radio hears every man of ours there
+    let cfg = shipped_config();
+    let content = load(&PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("data")).expect("data/ loads").0;
+    let fc = fog_cfg(&content, None, None);
+    let (mut inf, mut b, mut tank) = field(&cfg, AWAY, CAMP);
+    tank.pos = CAGE + Vec2::new(10.0, 0.0);
+    let theirs = |inf: &Infantry| fog_eyes(&cfg, &fc, inf, Some(&tank), &[]).iter().filter(|e| e.by.map(|(s, _)| s) == Some(PRISONERS)).count();
+    // (and the fight's own list of our eyes, used where the fog gives none)
+    let in_fight = |inf: &Infantry| field_eyes(&rules(&cfg), inf, &tank, true).iter().filter(|e| e.by.map(|(s, _)| s) == Some(PRISONERS)).count();
+
+    // Act, assert: held, they show us nothing of the camp round them
+    assert_eq!(theirs(&inf), 0, "a prisoner in the cage is not a lookout of ours");
+    assert_eq!(in_fight(&inf), 0, "nor in the fight's own list");
+
+    // Act, assert: free, they see for us as any man of ours
+    b.prison_open(&mut inf);
+    assert_eq!((theirs(&inf), in_fight(&inf)), (PRISONERS, PRISONERS));
 }
 
 #[test]

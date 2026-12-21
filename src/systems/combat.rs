@@ -851,6 +851,9 @@ pub struct Battle {
     /// The Horde's commander's level, 1 to 5 (§8.5): the share of its bands with a radio. Set by the campaign from
     /// the sector's tier; 1 elsewhere.
     pub cmd_level: u8,
+    /// The Horde's pressure on the campaign, 0 to 5 (design/ia-generale.md §3.2): the general's cap rises by it.
+    /// Set by the campaign; 0 elsewhere.
+    pub cmd_pressure: u8,
     /// The board's reports on the tank (a part of `board`, P10): what the commander's rule 2 reads.
     pub hull_board: Vec<Contact>,
     /// The Horde's commander of this stage (design/percezione-informazione.md §8, P10), once it has deployed.
@@ -935,7 +938,8 @@ pub fn field_eyes(r: &Rules, inf: &Infantry, tank: &Tank, tank_alive: bool) -> V
     let p = &r.ai.perception;
     let mut v: Vec<Eye> = Vec::new();
     for (s, q) in inf.squads.iter().enumerate().filter(|(_, q)| q.side == Side::Player) {
-        for (i, m) in q.soldiers.iter().enumerate().filter(|(_, m)| m.on_field()) {
+        // (not the Horde's prisoners held in its cage, `yielded`: no lookouts of ours)
+        for (i, m) in q.soldiers.iter().enumerate().filter(|(_, m)| m.on_field() && !m.yielded) {
             let scout = r.roles.get(m.role).is_some_and(|d| d.id == "scout");
             v.push(Eye { hide_k: if scout { p.hide_see_scout_k } else { p.hide_see_k }, by: Some((s, i)), ..Eye::all_round(m.pos, m.y + r.combat.eye_m, r.ai.sight_m) });
         }
@@ -1162,6 +1166,7 @@ impl Battle {
             radio: Vec::new(),
             reports: Vec::new(),
             cmd_level: 1,
+            cmd_pressure: 0,
             hull_board: Vec::new(),
             command: None,
             learnt: Vec::new(),

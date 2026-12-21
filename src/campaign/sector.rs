@@ -543,6 +543,8 @@ pub fn setup(
     // the Horde's commander's level (design/ia-generale.md §2.7): by the column, 5 for the last battle;
     // the share of its bands with a radio (P7)
     b.set_level(&cfg.ai, &inf, crate::systems::command::level_for(&cfg.ai.command, node.col, node.fin));
+    // and the Horde's pressure on the campaign (§3.2): it raises the general's cap
+    b.cmd_pressure = run.save.camp.pressure;
     // the camps: on the map's camp sites, each round its bunker (js run.js, world.js wgSites), the nearest the start
     // first; with none, along the way to the exit, off to alternate sides
     let mut n = if node.fin { 0 } else { spec.camps as usize };
@@ -857,7 +859,8 @@ pub fn step(
             play.wave_n += 1;
             play.wave_t = cat.r("campaign.wave_every") as f32;
             let tier = wave_tier(&cat, node.col, play.wave_n);
-            let n = tier_men(&cat, wave_men(&cat, node.col, play.wave_n) as f64, tier).round() as usize;
+            // the Horde's pressure gives each wave more men (design/ia-generale.md §3.2)
+            let n = tier_men(&cat, wave_men(&cat, node.col, play.wave_n) as f64 + super::ops::wave_more(&cat, run.save.camp.pressure), tier).round() as usize;
             // F1, F2 (design/percezione-informazione.md §6.3): from the map's edge on the road behind the player, calm,
             // up the road or to the freshest report on the Horde's board
             let (at, wps) = wave_start(map.side_m(), &road, m.exit, &b.board, b.t, &cfg.ai.perception, &ours_at(&inf, t.pos));
