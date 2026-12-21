@@ -47,6 +47,7 @@ use super::{
     gunnery::Gun,
     infantry::{Infantry, Side},
     tank::Tank,
+    transport::Transports,
 };
 use crate::{
     config::GameConfig,
@@ -89,6 +90,8 @@ enum Step {
     FaceVeh(&'static str),
     /// As [`Step::FaceVeh`], `back` metres off it.
     NearVeh(&'static str, f32),
+    /// `back` metres off our vehicle of this kind, a transport or a combat vehicle, facing it.
+    NearOurs(&'static str, f32),
     Coax(&'static str, At, f32),
     Fire(&'static str, &'static str, At),
     Note(String),
@@ -262,6 +265,7 @@ fn script(scenario: &str, levels: &[i32]) -> Vec<Step> {
         "demolizione" => demolition(levels),
         "edifici" => buildings(n_bld),
         "mezzi-orda" => horde_vehicles(),
+        "mezzi-nostri" => our_vehicles(),
         _ => first(n_bld),
     }
 }
@@ -1119,6 +1123,24 @@ fn horde_vehicles() -> Vec<Step> {
     s
 }
 
+/// Our vehicles (`mezzi-nostri`, set down by the sandbox for this script: super::sandbox::OUR_HULLS and
+/// OUR_TRANSPORTS), each close and at the game's distance.
+fn our_vehicles() -> Vec<Step> {
+    use Step::*;
+    let mut s = vec![Wait(9.0), Key(KeyCode::F4), Note("i nostri mezzi: ognuno vicino e alla distanza di gioco".into())];
+    for kind in super::sandbox::OUR_TRANSPORTS.into_iter().chain(super::sandbox::OUR_HULLS.map(|h| h.2)) {
+        for (back, d, tag) in [(9.0, 14.0, "vicino"), (25.0, 45.0, "gioco")] {
+            s.push(NearOurs(kind, back));
+            s.push(View(d));
+            s.push(Wait(1.5));
+            s.push(Shot(format!("mezzo-{kind}-{tag}.png")));
+        }
+    }
+    // the last shot is saved a frame later: the run must not end on it
+    s.push(Wait(1.0));
+    s
+}
+
 /// Every building photographed from its north side, then from its south side (`edifici`): how they stand.
 fn buildings(n_bld: usize) -> Vec<Step> {
     use Step::*;
@@ -1405,6 +1427,7 @@ pub(super) fn run(
         Option<Res<Destruction>>,
         Option<Res<super::StartPos>>,
     ),
+    tr: Option<Res<Transports>>,
     stats: Res<ShotStats>,
     mut c: ResMut<PlayerControls>,
     mut keys: ResMut<ButtonInput<KeyCode>>,
@@ -1980,6 +2003,19 @@ pub(super) fn run(
                     println!("rustline qa: mezzo {k}: {hp:.0} pv");
                 }
                 None => println!("rustline qa: mezzo {k}: non c'è (già distrutto o mai nato)"),
+            }
+            advance = true;
+        }
+        Step::NearOurs(k, back) => {
+            let ride = tr.as_deref().and_then(|tr| tr.list.iter().find(|t| t.hit.alive() && tr.defs.get(t.kind).is_some_and(|d| d.id == k)).map(|t| t.d.pos));
+            match ride.or_else(|| veh(&fleet, k).map(|v| v.0)) {
+                Some(p) => {
+                    let d = (start.0 - p).normalize_or(Vec2::NEG_Y);
+                    put(&cfg, &map, &mut tank, &mut prev, p + d * back, (-d.x).atan2(-d.y));
+                    look(&mut cams, -d);
+                    println!("rustline qa: il nostro {k}");
+                }
+                None => println!("rustline qa: il nostro {k}: non c'è"),
             }
             advance = true;
         }

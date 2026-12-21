@@ -818,7 +818,9 @@ pub fn spawn_asked(cfg: Res<GameConfig>, content: Option<Res<Content>>, map: Opt
         let spot = (0..64).find_map(|j| {
             let a = j as f32 * 0.7 + s as f32;
             let p = centre + Vec2::new(a.cos(), a.sin()) * (rc.place_m + (j / 8) as f32 * 2.0);
-            (drive::fits(&ground, &r, p, p, heading, rad) && on_ground(&inf.nav, p, rad) && men.iter().all(|m| m.distance(p) > rad + 0.6)).then_some(p)
+            // clear of the men and of the transports already set down (two asked for one squad)
+            let clear = men.iter().all(|m| m.distance(p) > rad + 0.6) && tr.list.iter().all(|t| t.d.pos.distance(p) > rad + tr.defs[t.kind].rad + 0.6);
+            (drive::fits(&ground, &r, p, p, heading, rad) && on_ground(&inf.nav, p, rad) && clear).then_some(p)
         });
         let Some(p) = spot else {
             eprintln!("rustline trasporti: il mezzo {kind} della squadra {} non trova posto", s + 1);

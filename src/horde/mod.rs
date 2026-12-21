@@ -471,7 +471,13 @@ pub fn spawn_asked(content: Option<Res<Content>>, map: Option<Res<VoxelMap>>, mu
     let tier_scale = rule(&c, "horde", "tier_scale");
     let now = battle.map_or(0.0, |b| b.t);
     for s in std::mem::take(&mut fleet.asked) {
-        let Some(k) = fleet.def(&s.kind) else {
+        // a kind the Horde does not field (our light tank and tank destroyer, set down by the sandbox's script
+        // «mezzi-nostri») is read from its unit entry when asked
+        let Some(k) = fleet.def(&s.kind).or_else(|| {
+            let d = VehDef::from_content(&c, &s.kind)?;
+            fleet.defs.push(d);
+            Some(fleet.defs.len() - 1)
+        }) else {
             eprintln!("rustline orda: nessun mezzo {} nei dati", s.kind);
             continue;
         };

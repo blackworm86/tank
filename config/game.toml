@@ -1342,7 +1342,7 @@ jeep = 0.53
 htrack = 0.78
 
 [infantry.ride.model]        # view.js modelFor 'unit:jeep', 'unit:htrack': the Blender models (iteration 179), 1 unit = 1 m
-jeep = "models/unit_jeep.glb"
+jeep = "models/alleato_jeep.glb"     # made by hand on its construction sheet (design/pipeline-modelli.md 6)
 htrack = "models/unit_htrack.glb"
 
 # The roles (js/systems/units.js:32-48 @2d9cd4d). The weapons fire from P5.

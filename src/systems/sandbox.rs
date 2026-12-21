@@ -25,6 +25,7 @@ use super::{
     infantry::{Infantry, Side, Soldier},
     mission::{Mission, Outcome},
     tank::Tank,
+    transport::Transports,
 };
 use crate::{
     config::GameConfig,
@@ -113,6 +114,13 @@ pub const RANGE_HULLS: [(f32, f32, &str); 8] = [
     (150.0, -25.0, "depot"),
 ];
 
+/// The QA script «mezzi-nostri» (design/pipeline-modelli.md, the models' photos in the game): our combat vehicles set
+/// down beside the road, `ahead` and `right` metres from the start, where the range has none of its own, by the
+/// Horde's fleet (on its side: for the photos only, no sector fields them yet, campaign::field::VEHICLES_ON_SALE)...
+pub const OUR_HULLS: [(f32, f32, &str); 2] = [(18.0, -7.0, "ltank"), (18.0, 7.0, "td")];
+/// ... and our transports, one a squad, both to the one squad when the range has one.
+pub const OUR_TRANSPORTS: [&str; 2] = ["jeep", "htrack"];
+
 /// A spot `ahead` metres along `heading` from `at` and `right` metres to its right, kept `margin` inside a map of
 /// side `side`.
 ///
@@ -140,6 +148,7 @@ fn put_range(
     battle: Option<ResMut<Battle>>,
     fleet: Option<ResMut<Fleet>>,
     land: Option<Res<MapLand>>,
+    tr: Option<ResMut<Transports>>,
 ) {
     if !sb.range || mission.is_none() {
         return;
@@ -167,6 +176,18 @@ fn put_range(
         let lim = |p: Vec2| p.clamp(Vec2::splat(10.0), Vec2::splat(side - 10.0));
         let wps = vec![at, lim(at + r * 24.0), lim(at + r * 24.0 - f * 24.0), lim(at - f * 24.0)];
         fleet.ask(Spawn { kind: kind.into(), at, spread: 0.0, tier: 1, band: None, wps, alert: None, hp_k: 1.0, title: None });
+    }
+    if std::env::var("RUSTLINE_SANDBOX_QA_SCENARIO").is_ok_and(|v| v == "mezzi-nostri") {
+        for (ahead, right, kind) in OUR_HULLS {
+            let at = spot(start.0, heading, ahead, right, side, 10.0);
+            fleet.ask(Spawn { kind: kind.into(), at, spread: 0.0, tier: 1, band: None, wps: vec![at], alert: None, hp_k: 1.0, title: None });
+        }
+        let ours: Vec<usize> = inf.squads.iter().enumerate().filter(|(_, q)| q.side == Side::Player).map(|(i, _)| i).collect();
+        if let Some(mut tr) = tr {
+            for (i, kind) in OUR_TRANSPORTS.into_iter().enumerate().filter(|_| !ours.is_empty()) {
+                tr.ask(ours[i % ours.len()], kind);
+            }
+        }
     }
     b.raiders_still = !sb.active;
     if !sb.told {

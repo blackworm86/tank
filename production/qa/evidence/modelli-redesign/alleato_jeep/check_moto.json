@@ -1,0 +1,28 @@
+{
+ "model": "alleato_jeep.glb",
+ "clear_cm": 2.0,
+ "groups": {
+  "GUN": 4,
+  "HULL": 37,
+  "TURRET": 2,
+  "TYRE.L.01": 1,
+  "TYRE.L.02": 1,
+  "TYRE.R.01": 1,
+  "TYRE.R.02": 1
+ },
+ "min_gap_cm": {
+  "TURRET": 2.5,
+  "GUN": 7.3,
+  "TYRE.L.01": 4.0,
+  "TYRE.L.02": 3.5,
+  "TYRE.R.01": 4.0,
+  "TYRE.R.02": 3.5
+ },
+ "alzo": [
+  -8.0,
+  35.0
+ ],
+ "alzata": {},
+ "faults": [],
+ "per_parte": {}
+}
