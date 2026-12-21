@@ -108,15 +108,18 @@ TEMPLATES_M = {
             "salvaged parts; an original design, not a copy of any real weapon.\n\n" + STYLE_M)},
     # v2 (2026-12-21): vehicles go from Gemini straight to Blender, no Meshy (section 9.1), so the sheet is a
     # construction sheet like the hulls'; the scale bar runs the vehicle's length, given in the subject
-    'm-mezzo': {'name': 'Modelli · mezzo (alleati e Orda)', 'v': 2,
-        'attach': "Allega la tavola approvata del carro leggero (stile e misura delle parti) e, per l'Orda, la tavola del predone fuciliere (colori). Se Gemini ricopia il carro leggero o dipinge il mezzo d'oliva, rigenera.",
+    # v3 (2026-12-21): our allied vehicles too: the images after the first are a raider (the Horde's colours) or our
+    # approved APC and main tank (ours), so the sheet no longer forbids olive; each subject says its own paint
+    'm-mezzo': {'name': 'Modelli · mezzo (alleati e Orda)', 'v': 3,
+        'attach': "Allega la tavola approvata del carro leggero (stile e misura delle parti); per l'Orda anche la tavola del predone fuciliere (colori), per i nostri le tavole dell'APC e del carro principale (colori e costruzione). Se Gemini ricopia uno scafo allegato, dipinge d'oliva un mezzo dell'Orda o di rosso un mezzo nostro, rigenera.",
         'text': (
             "Construction sheet (a blueprint-style concept) for one original vehicle of a post-apocalyptic real-time "
             "tactics video game, to be modelled in 3D by hand over its views. The first attached image is the approved "
             "concept of a tank from the same game: copy its drawing style, its level of detail, its wear and the size "
-            "of its parts (wheel and road wheel size, track width, gun thickness). Do not copy that tank or its olive "
-            "paint: draw the vehicle described below, painted as described. If a second image is attached, it is a "
-            "raider of the Horde from the same game: copy its blood red, its yellow and its rusted scrap metal. "
+            "of its parts (wheel and road wheel size, track width, gun thickness). Do not copy that tank: draw the "
+            "vehicle described below, painted as described. Any further attached image is from the same game too: a "
+            "raider of the Horde gives the Horde's blood red, yellow and rusted scrap metal; another of our armoured "
+            "vehicles gives our faded olive drab, grey and dark gunmetal, and how our vehicles are built. "
             "Layout, on a plain light grey background with a faint square grid: the orthographic left side view in "
             "the middle of the sheet; the orthographic top view directly above it, exactly as long and lined up with "
             "it end to end; the orthographic front view to the right of the side view and the orthographic rear view "
@@ -323,6 +326,11 @@ BLUEPRINT_NOTE = {
                 'allineate (lato al centro, vista dall\'alto sopra di essa, fronte a destra, retro a sinistra), la barra '
                 'di scala in metri lunga quanto il mezzo, ruote e torretta staccate, nessun uomo a bordo. Se Gemini '
                 'ricopia il carro leggero, lo dipinge d\'oliva o mette la prospettiva, rigenera.'),
+    'm-mezzo-noi': ('Allega le tavole del carro leggero, dell\'APC e del carro principale. Controlla: le quattro viste piatte e '
+                    'allineate (lato al centro, vista dall\'alto sopra di essa, fronte a destra, retro a sinistra), la '
+                    'barra di scala in metri lunga quanto il mezzo, ruote e torretta staccate, nessun uomo a bordo, '
+                    'oliva e grigio senza rosso né giallo. Se Gemini ricopia uno dei tre scafi, lo dipinge dei colori '
+                    'dell\'Orda o mette la prospettiva, rigenera.'),
     'm-arma': ('Allega la tavola del carro leggero. Controlla: le quattro viste piatte e allineate, la barra di scala, la '
                'piastra di attacco rettangolare dietro l\'arma, niente torretta. Se Gemini disegna un carro intero o '
                'un\'arma vera riconoscibile, rigenera.')}
@@ -411,6 +419,13 @@ HORDE_WEAPON_NOTE = ("Allega le due immagini. Se Gemini disegna fuoco o fumo, ar
 RAIDER_SHEET = {'asset': '7f70ba86081363980f10e8c9b1e79bab', 'label': 'Predone fuciliere', 'file': 'orda_fuciliere-c01.png'}
 HORDE_VEHICLES = [('orda_moto', 99), ('orda_buggy', 100), ('orda_tecnica', 101), ('orda_camion', 102),
                   ('orda_carro', 103), ('orda_semovente', 104), ('orda_boss', 105)]
+# Our allied vehicles (director 2026-12-21, «I nostri mezzi»): the same construction sheets, then by hand in Blender.
+# Attached: our three approved hulls (style, part sizes, our colours and build). The truck has no unit yet.
+OUR_HULLS = [HULL_SHEET,
+             {'asset': '62b0ae5f54ba713f8f0a66c3f156045b', 'label': 'APC approvato', 'file': 'scafo_apc-c01.png'},
+             {'asset': '417bbcdcc2a9dca51b146760cea80775', 'label': 'Carro principale approvato', 'file': 'scafo_mbt-c01.png'}]
+ALLIED_VEHICLES = [('alleato_jeep', 106), ('alleato_semicingolato', 107), ('alleato_carro', 108),
+                   ('alleato_cacciacarri', 109), ('alleato_camion', 110)]
 SOLDIER_STEPS = [
     ('Armi dei soldati · Meshy', [
         ('meshy', 'armafanti_noi', 'Carabina (geniere): il modello in Meshy', ['lato', 'sopra'],
@@ -440,6 +455,7 @@ SOLDIER_STEPS = [
                                  for i, _, mid in HORDE_ROLES]),
     ('Orda · armi da mano', [('sheet', i, [WEAPONS_SHEET, raider], sid) for i, raider, sid in HORDE_WEAPONS]),
     ('Orda · mezzi, tavole di costruzione', [('sheet', i, [HULL_SHEET, RAIDER_SHEET], sid) for i, sid in HORDE_VEHICLES]),
+    ('Nostri mezzi, tavole di costruzione', [('sheet', i, OUR_HULLS, sid) for i, sid in ALLIED_VEHICLES]),
 ]
 
 
@@ -502,7 +518,7 @@ def studio_steps():
                 if a['tavola'] == 'm-mezzo':     # the length the scale bar must run, and the footprint to keep
                     m = a['misura']
                     ref = '; about %g m long and %g m wide' % (m['lunghezza'], m['larghezza'])
-                    note = BLUEPRINT_NOTE['m-mezzo']
+                    note = BLUEPRINT_NOTE['m-mezzo-noi' if a['fazione'] == 'noi' else 'm-mezzo']
                 elif a['tavola'] == 'm-animale':
                     ref, note = '', DOG_NOTE
                 elif a['fazione'] == 'orda' and a['tavola'] == 'm-armifanti':

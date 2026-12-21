@@ -506,7 +506,7 @@ fazione = "noi"
 stato = "da_fare"
 misura = { lunghezza = 3.6, larghezza = 1.8 }
 uso = "[transport] model.jeep"
-soggetto = "an open 4x4 light utility vehicle, a flat grille of horizontal bars, round headlights in guards, a folded windscreen, a thick machine gun on a post at the back, faded olive drab"
+soggetto = "an open 4x4 light utility vehicle, a flat grille of horizontal bars, round headlights in guards, a folded windscreen, four big wheels with a spare on the back, a thick machine gun on a post at the back; painted all over in faded olive drab with grey details, the weapons dark gunmetal steel: no red, no yellow, no spikes, no chains, rust only in a few patches, clean straight military lines, so it can never be mistaken for a Horde vehicle"
 
 [asset.alleato_semicingolato]
 nome = "Semicingolato"
@@ -517,7 +517,7 @@ fazione = "noi"
 stato = "da_fare"
 misura = { lunghezza = 6.2, larghezza = 2.3 }
 uso = "[transport] model.htrack"
-soggetto = "a half-track: big wheels in front, tracks behind, an open armoured troop bed, a heavy machine gun on a ring mount over the cab, faded olive drab"
+soggetto = "a half-track: two big wheels in front, tracks with four road wheels a side behind, an armoured cab with a sloped bonnet, an open armoured troop bed, a heavy machine gun on a ring mount over the cab; painted all over in faded olive drab with grey details, the weapons dark gunmetal steel: no red, no yellow, no spikes, no chains, rust only in a few patches, clean straight military lines, so it can never be mistaken for a Horde vehicle"
 
 [asset.alleato_carro]
 nome = "Carro di supporto"
@@ -528,7 +528,7 @@ fazione = "noi"
 stato = "da_fare"
 misura = { lunghezza = 5.0, larghezza = 2.6 }
 uso = "[tank_model] units.ltank"
-soggetto = "a small support tank, four big road wheels a side, a small round turret with a short thick gun, faded olive drab and grey"
+soggetto = "a small support tank, four big road wheels a side under a track, a low sloped hull, a small round turret with a short thick gun; painted all over in faded olive drab with grey details, the weapons dark gunmetal steel: no red, no yellow, no spikes, no chains, rust only in a few patches, clean straight military lines, so it can never be mistaken for a Horde vehicle"
 
 [asset.alleato_cacciacarri]
 nome = "Cacciacarri"
@@ -539,7 +539,18 @@ fazione = "noi"
 stato = "da_fare"
 misura = { lunghezza = 6.6, larghezza = 3.0 }
 uso = "[tank_model] units.td"
-soggetto = "a tank destroyer with a low sloped casemate hull and a very long thick gun in a limited-traverse mount, no turret, faded olive drab"
+soggetto = "a tank destroyer with a low sloped casemate hull, five road wheels a side under a track, a very long thick gun in a limited-traverse mount in the front plate, no turret; painted all over in faded olive drab with grey details, the weapons dark gunmetal steel: no red, no yellow, no spikes, no chains, rust only in a few patches, clean straight military lines, so it can never be mistaken for a Horde vehicle"
+
+[asset.alleato_camion]
+nome = "Camion"
+famiglia = "mezzo"
+classe = "medio"
+tavola = "m-mezzo"
+fazione = "noi"
+stato = "da_fare"
+misura = { lunghezza = 7.0, larghezza = 2.5 }
+uso = "nessuna unità ancora (icona 8b, telonato): il collegamento si decide dopo"
+soggetto = "a military cargo truck: a flat-nosed cab with a flat windscreen, three axles with six big wheels, a long cargo bed under a canvas tilt stretched over hoops, the canvas a darker olive green; painted all over in faded olive drab with grey details, the weapons dark gunmetal steel: no red, no yellow, no spikes, no chains, rust only in a few patches, clean straight military lines, so it can never be mistaken for a Horde vehicle"
 
 # ---- Props: polygons destroyed whole (section 7) ----------------------------------------------------------------------
 [asset.scena_kit1]

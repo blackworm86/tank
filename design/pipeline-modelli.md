@@ -1077,7 +1077,7 @@ Prove richieste:
 4. I predoni a piedi (9) e il cane.
 5. I mezzi dell'Orda (7): tavole di costruzione in Gemini e poi Blender a mano, senza Meshy. Passi dello Studio m99-m105,
    aperti tutti insieme il 2026-12-21.
-6. I mezzi alleati (jeep, semicingolato, carro leggero, cacciacarri, camion).
+6. I mezzi alleati (jeep, semicingolato, carro leggero, cacciacarri, camion): tavole di costruzione in Gemini con le tre tavole dei nostri scafi allegate, poi Blender a mano. Passi dello Studio m106-m110, aperti tutti insieme il 2026-12-21 (template m-mezzo v3). Il camion è solo un modello: nessuna unità alleata lo usa ancora.
 7. Le scenografie (prima barile, fieno, cavallo di frisia, relitto d'auto: quelle già in gioco).
 8. Civili e altre fazioni, quando il gioco li usa.
 
