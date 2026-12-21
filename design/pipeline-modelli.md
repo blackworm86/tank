@@ -517,6 +517,37 @@ I predoni a piedi si fanno come i nostri (sezione 6.1), con lo stesso scheletro 
   Gli altri si fanno dopo l'approvazione del direttore. Fino ad allora il gioco usa ancora il vecchio predone
   (`r_rifle` in `config/game.toml`).
 
+### 6.3 Il cane dell'Orda (dal 2026-12-21)
+
+Il cane non ha clip Mixamo: scheletro e cicli sono fatti a mano.
+- **Il calco:** `references/meshy/orda_cane/orda_cane-m01.glb`, fuori da git, portato a 1,45 m di lunghezza.
+- **Il modello:** `tools/asset-pipeline/modelli/mano_src/cane.py`. Si costruisce con
+  `<blender> -b --factory-startup -P tools/asset-pipeline/modelli/mano_src/cane.py -- export` e va in
+  `assets/models/orda_cane.glb`.
+- **Il corpo:** pezzi a otto lati misurati sul calco: tronco, testa, naso, orecchie, coda, zampe, collare a punte e lo
+  straccio rosso dell'Orda. 888 triangoli; i corpi lontani (`BODY_LOD1`, `BODY_LOD2`) sono lo stesso corpo ridotto a 394
+  e 187.
+- **I colori:** pelo `skin` (L55), straccio e collare `hshirt` (L36), punte `bare`, naso `rubber`.
+- **Lo scheletro:** il «lupo» di Rigify, solo le ossa del corpo (34), con i nomi di Rigify.
+- **Le clip:** fatte a mano, con gli stessi nomi dei soldati, così `soldier_model.rs` le usa senza cambiamenti:
+  - `idle`: fermo che respira;
+  - `walk`: trotto, 2,5 m/s;
+  - `run`: galoppo, 6 m/s;
+  - `aim`, `crouch`, `crouch_aim`: ringhio, basso;
+  - `fire`: il morso, con lo scatto al fotogramma 8;
+  - `hit`;
+  - `death_1`, `death_2`: cade su un fianco;
+  - `death_3`: scagliato dall'esplosione;
+  - `crouch_walk`: trotto basso.
+- **Il punto `FX.muzzle`:** sta in punta al naso, sull'osso della testa. `tests/soldier_muzzle.rs` lo chiede a ogni
+  ruolo con un modello; per il cane non controlla l'altezza «da arma in mano».
+- **Nel gioco:** ruolo `dog` in `config/game.toml` `[soldier_model] models`.
+- **Prove:** in `production/qa/evidence/modelli-redesign/orda_cane/mano/`:
+  - il confronto col calco;
+  - le clip;
+  - i corpi lontani;
+  - il branco in gioco, col filtro acceso e spento.
+
 ### Ruoli: sagoma e colore
 
 Tre livelli in quest'ordine (bibbia artistica, sezione 5):

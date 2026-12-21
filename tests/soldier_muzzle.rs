@@ -194,8 +194,9 @@ fn every_soldiers_round_starts_at_his_weapons_muzzle_in_the_frame_it_shows() {
     for s in fire_behind() {
         let d = s.start.distance(s.muzzle);
         assert!(d <= MUZZLE_TOL_M, "{}: the round starts {d:.3} m from his muzzle ({:?} against {:?})", s.role, s.start, s.muzzle);
-        // and the muzzle is his weapon's, not his eye: off the battle's point by the gun's reach
-        assert!(s.muzzle.y > cfg.combat.eye_m * 0.8, "{}: muzzle {:?} too low for a weapon in his hands", s.role, s.muzzle);
+        // and the muzzle is his weapon's, not his eye: off the battle's point by the gun's reach (a dog bites with its
+        // mouth, under a man's hands: its FX.muzzle is the nose's tip)
+        assert!(s.role == "dog" || s.muzzle.y > cfg.combat.eye_m * 0.8, "{}: muzzle {:?} too low for a weapon in his hands", s.role, s.muzzle);
     }
 }
 
