@@ -1121,6 +1121,51 @@ max = 5
 step = 1
 desc = "... and from a base a specialist comes with them, the squad at this level"
 
+["rules.campaign.obj_hidden_1"]
+type = "int"
+min = 0
+max = 8
+step = 1
+desc = "the unlockable objectives of a stage beside its mission, in a sector of tier 1 (design/ia-generale.md 4.2)"
+
+["rules.campaign.obj_hidden_2"]
+type = "int"
+min = 0
+max = 8
+step = 1
+desc = "... of tier 2"
+
+["rules.campaign.obj_hidden_3"]
+type = "int"
+min = 0
+max = 8
+step = 1
+desc = "... of tier 3"
+
+["rules.campaign.obj_apart_m"]
+type = "float"
+min = 0
+max = 200
+desc = "no two of them nearer each other than this, metres"
+
+["rules.campaign.obj_zone_m"]
+type = "float"
+min = 1
+max = 200
+desc = "a rumour's zone on the map is this wide, metres"
+
+["rules.campaign.obj_rumour_m"]
+type = "float"
+min = 0
+max = 400
+desc = "an overlook held gives a rumour of each of them within this, metres"
+
+["rules.campaign.obj_hear_m"]
+type = "float"
+min = 0
+max = 100
+desc = "a report heard that names a place this near one of them is about it, metres"
+
 ["rules.campaign.wave_grow"]
 type = "float"
 min = 0

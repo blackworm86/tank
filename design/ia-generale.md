@@ -615,8 +615,8 @@ loro edificio o mezzo è distrutto, o quando non resta nessun difensore e uno de
 - **Il posto radio su un campo:** se il campo cade ma l'apparecchio è intero, il posto radio si può ancora prendere o
   distruggere.
 - **Non ancora:** l'apparecchio e il deposito sono il mezzo provvisorio di oggi (una cassa scura); baracca, antenna e
-  fusti veri arrivano dalla sessione Blender. I segni delle strutture svelate durano quanto un'intercettazione: quelli
-  stabili, con nome e premio, sono del passo G5b. L'operazione svelata dal posto radio preso (Q15) è del passo G6.
+  fusti veri arrivano dalla sessione Blender. I segni delle strutture svelate durano quanto un'intercettazione; dal passo
+  G5b quelle che sono obiettivi nascosti restano segnate, con nome e premio (§4.2). L'operazione svelata dal posto radio preso (Q15) è del passo G6.
 
 **Come è costruita la base (passo G5c).**
 
@@ -667,7 +667,8 @@ loro edificio o mezzo è distrutto, o quando non resta nessun difensore e uno de
   da una base la squadra entra al livello 1 (`prison_base_rank`). Senza posto per un'altra squadra se ne vanno e
   lasciano 10 rottami a testa. La missione «soccorso» è compiuta quando sono liberi; portati via o morti, è fallita
   e resta solo l'uscita.
-- **Non ancora:** il prigioniero liberato che scopre un obiettivo (passo G5b); i prigionieri gente delle fazioni, con
+- **Dal passo G5b:** i prigionieri liberati scoprono un obiettivo nascosto (§4.2).
+- **Non ancora:** i prigionieri gente delle fazioni, con
   la reputazione (§5); il grado al solo specialista (oggi il livello è della squadra); la scorta che li porta via a
   piedi (oggi spariscono). Gabbia e prigionieri sono provvisori: le sbarre sono del corredo, gli uomini hanno il
   modello dei nostri fucilieri.
@@ -716,6 +717,41 @@ Un obiettivo ne può aprire un altro: il prigioniero liberato indica il deposito
 | Tempo | posto radio e ponte radio (ondate più tardi), base distrutta (il fronte ritarda) |
 | Pressione dell'Orda −1 | ogni operazione fermata, ogni base distrutta |
 | Reputazione, offerte | gli obiettivi delle fazioni (§5.4) |
+
+**Come è costruito (passo G5b).**
+
+- **Quali:** all'inizio della tappa il gioco sceglie gli obiettivi nascosti tra ciò che la tappa ha davvero, in
+  quest'ordine: la base, la prigione, i depositi dell'Orda, il posto radio, i depositi nascosti, i relitti con un
+  sistema, gli altri campi. Mai il campo o la gabbia della missione. Due obiettivi non stanno a meno di 20 m l'uno
+  dall'altro (`obj_apart_m`): la gabbia, il deposito e la radio dentro una base contano con la base. Una tappa che ha
+  meno cose del numero chiesto ha meno obiettivi.
+- **Voce:** un cerchio dorato largo 40 m (`obj_zone_m`) con un «?», sulla minimappa e sulla mappa del settore.
+  L'obiettivo è dentro il cerchio ma non al centro: fino a 12 m più in là.
+- **Scoperto:** un rombo dorato sul punto esatto, e una riga nella lista sotto la minimappa con nome, premio e
+  distanza dal carro. La radio lo annuncia.
+- **Fatto:** preso, distrutto, svuotato o perso (i prigionieri portati via). Sparisce dalla mappa e resta nel conto
+  della lista: «Obiettivi: scoperti 2 su 3, fatti 1».
+- **I sette modi, come sono oggi:**
+  - *Vista:* il punto dell'obiettivo è in vista di uno dei nostri.
+  - *Intercettazione:* un ordine o un rapporto che nomina un luogo entro 15 m dall'obiettivo (`obj_hear_m`), o entro
+    l'errore del rapporto se è più largo. Con la radio di base è una voce; con la radio potenziata, o se il luogo è
+    esatto, è scoperto.
+  - *Banda arresa presa in consegna:* la struttura dell'Orda più vicina al carro.
+  - *Prigionieri liberati:* prima il deposito dell'Orda, il deposito nascosto o il relitto più vicino alla gabbia;
+    se non ce ne sono, l'obiettivo più vicino.
+  - *Posto radio distrutto o preso:* tutte le strutture dell'Orda (base, prigione, depositi, campi). Non i
+    ritrovamenti.
+  - *Altura:* quando l'altura è tenuta (la regola che c'era già: uno dei nostri con la radio in cima per il suo
+    tempo), una voce per ogni obiettivo nascosto entro 80 m (`obj_rumour_m`).
+  - *Insediamento:* la scelta «Assolda i loro esploratori» dei borghi scopre l'obiettivo più vicino al borgo, oltre a
+    rivelare la zona come prima. Il prezzo è quello che l'incontro ha già nei dati.
+- **Non ancora:** l'obiettivo della fazione (§5.4, con G6 e le fazioni); il prezzo di 15 rottami dai neutrali come
+  numero a sé; l'esploratore richiesto sull'altura (oggi basta chi ha la radio); il nome scritto sulla mappa accanto
+  al segno (oggi è solo nella lista); le operazioni dell'Orda tra le fonti (G6). Gli obiettivi nascosti esistono solo
+  in campagna: le mappe di «Sviluppo: mappe» non li hanno.
+- **Prove:** `tests/general_objectives.rs`; in gioco una tappa di campagna con `RUSTLINE_BASE=1 RUSTLINE_OBJ_SHOW=1`
+  (il primo obiettivo scoperto e il secondo una voce, fermi così per la foto), foto
+  `production/qa/evidence/generale-g5b/g5b-lista.png` (la lista) e `g5b-mappa.png` (la mappa del settore).
 
 ### 4.3 Le ondate non pagano
 
@@ -942,9 +978,12 @@ Tutti in `data/base/rules/ai.toml`, collegati in `src/content/rules_map.rs`. Son
 | `counter_bands` | 2 | bande del contrattacco, dal livello 4 |
 | `prison_move_s` | 90 | secondi di allarme, con un difensore alla gabbia, dopo i quali i prigionieri vengono portati via |
 | `prison_men`, `prison_base_rank` | 2, 1 | prigionieri in una gabbia; livello della squadra liberata da una base (con uno specialista in più) |
-| `obj_hidden` | 2, 3, 4 | obiettivi nascosti per tappa, per livello |
-| `obj_rumour_m` | 40 | larghezza della zona di una voce |
-| `obj_tell_scrap` | 15 | prezzo di un obiettivo da un insediamento neutrale |
+| `obj_hidden_1`, `_2`, `_3` | 2, 3, 4 | obiettivi nascosti per tappa, per livello |
+| `obj_apart_m` | 20 | distanza minima tra due obiettivi nascosti |
+| `obj_zone_m` | 40 | larghezza della zona di una voce |
+| `obj_hear_m` | 15 | quanto vicino all'obiettivo deve cadere il luogo di un'intercettazione |
+| `obj_rumour_m` | 80 | fin dove un'altura tenuta dà voci |
+| `obj_tell_scrap` | 15 | prezzo di un obiettivo da un insediamento neutrale (non ancora nei dati) |
 | `ops_reach` | 2 | mosse davanti al giocatore |
 | `ops_per_move` | 1 | operazioni avviate per mossa |
 | `ops_pressure_s` | 40 | secondi tolti all'orologio per punto di pressione |
@@ -1042,7 +1081,7 @@ Poi la prova del direttore, giocando.
 | G5a (fatto) | Deposito e posto radio come strutture: presi interi o distrutti, con due premi diversi (§4.1, Q15); un deposito in ogni cortile-deposito della mappa; il ritardo delle ondate nella tappa dopo | — |
 | G5c (fatto) | La base (FOB) sul lotto dell'avamposto: muro, due torri, palo della radio, deposito; tre bande e un mezzo, il posto radio e la riserva lì; i suoi premi (§4.1); il contrattacco dal livello 4 (§2.7) | — |
 | G5d (fatto) | La prigione: gabbia accanto al campo dell'avamposto o nella base, prigionieri visibili, aperta come si prende un deposito, portati via dopo 90 s di allarme; reclute e specialista (§4.1) | — |
-| G5b | Obiettivi sbloccabili: i tre stati, i modi di sbloccarli, la lista sotto la minimappa, i «?» sulla mappa | Sonnet 5.5, alto |
+| G5b (fatto) | Obiettivi sbloccabili: i tre stati, i sette modi di sbloccarli, la lista sotto la minimappa, la zona con il «?» e il rombo sulla mappa (§4.2) | — |
 | G6 | L'ossatura delle operazioni: la lista nel salvataggio, la pressione che muove orologio e tetto, i segni sulla carta; il tipo «Assedio a un insediamento» è nella lista ma non parte finché non ci sono le fazioni | Opus 5.5, alto |
 | G6b | Le operazioni senza obiettivo nuovo nella tappa: rinforzo del fronte, caccia al carro (capo con nome, prima ondata anticipata) | Sonnet 5.5, alto |
 | G6c | Le operazioni con un obiettivo nella tappa: base in costruzione (cantiere), ponte radio (antenna alta), convoglio di prigionieri e convoglio di rifornimenti (camion e scorta in moto sulla strada) | Opus 5.5, alto; servono i modelli di cantiere, antenna e camion |

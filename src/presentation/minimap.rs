@@ -46,6 +46,8 @@ use crate::{
 pub enum MiniMark {
     /// A ring of `r` metres.
     Ring { at: Vec2, r: f32, col: Color },
+    /// A filled zone of `r` metres with its rim (a rumour's, design/ia-generale.md §4.2).
+    Zone { at: Vec2, r: f32, col: Color },
     /// A filled dot of `r` metres (at least a pixel and a half).
     Dot { at: Vec2, r: f32, col: Color },
     /// A square flag in a dark frame, 4 m a half side (a camp found).
@@ -263,6 +265,10 @@ fn draw_mark(p: &mut Paint, m: &MiniMark, to_mini: &dyn Fn(Vec2) -> Vec2, k: f32
         MiniMark::Ring { at, r, col } => {
             let q = to_mini(at);
             p.circle(q.x, q.y, r * k, None, Some((col, 2.0)));
+        }
+        MiniMark::Zone { at, r, col } => {
+            let q = to_mini(at);
+            p.circle(q.x, q.y, (r * k).max(3.0), Some(col), Some((col.with_alpha(0.8), 1.0)));
         }
         MiniMark::Dot { at, r, col } => {
             let q = to_mini(at);

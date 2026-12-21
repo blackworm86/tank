@@ -654,6 +654,7 @@ pub fn sector_line(
     play: Res<super::sector::SectorPlay>,
     (enc, battle, trail): (Res<super::encounters::Encounters>, Option<Res<crate::systems::combat::Battle>>, Res<super::trails::SideTrail>),
     tanks: Query<&crate::systems::tank::Tank>,
+    hid: Res<super::hidden::HiddenObjs>,
     out: Option<ResMut<crate::presentation::minimap::ObjectiveLines>>,
 ) {
     let Some(mut out) = out else { return };
@@ -685,6 +686,10 @@ pub fn sector_line(
     out.full.extend(tank.and_then(|p| super::trails::trail_line(&trail, cat, p)).map(|l| plain(&l)));
     // the side jobs taken (`Incarico: ...`)
     out.full.extend(super::encounters::job_lines(&enc, battle.map_or(0, |b| b.kills)).iter().map(|l| plain(l)));
+    // the unlockable objectives found or heard of (design/ia-generale.md §4.2): always under the minimap
+    let hidden: Vec<String> = tank.map_or(Vec::new(), |p| hid.lines(p)).iter().map(|l| plain(l)).collect();
+    out.short.extend(hidden.iter().cloned());
+    out.full.extend(hidden);
 }
 
 /// Where the automatic run is.

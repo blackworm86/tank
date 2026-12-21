@@ -29,6 +29,7 @@ pub mod economy;
 pub mod encounters;
 pub mod factions;
 pub mod field;
+pub mod hidden;
 pub mod intel;
 pub mod recon;
 pub mod region;
@@ -565,7 +566,7 @@ impl Plugin for CampaignPlugin {
         app.add_systems(Update, pay_structures.after(pay_prisoners).run_if(resource_exists::<CampaignRun>));
         app.add_systems(Update, intel::vehicle_wrecks.after(crate::systems::hittable::HitSet::Take).before(pay_kills).run_if(resource_exists::<CampaignRun>));
         app.add_systems(PreUpdate, title::leave_shot.after(bevy::input::InputSystems).run_if(resource_exists::<CampaignRun>));
-        app.init_resource::<screen::Hover>().init_resource::<economy::Scrap>().init_resource::<squads::SquadLink>().init_resource::<field::Hits>().init_resource::<Welcome>().init_resource::<sector::SectorPlay>().init_resource::<encounters::Encounters>().init_resource::<trails::SideTrail>().init_resource::<intel::Intel>().init_resource::<recon::Recon>().init_resource::<CampaignSfx>().add_systems(
+        app.init_resource::<screen::Hover>().init_resource::<economy::Scrap>().init_resource::<squads::SquadLink>().init_resource::<field::Hits>().init_resource::<Welcome>().init_resource::<sector::SectorPlay>().init_resource::<encounters::Encounters>().init_resource::<hidden::HiddenObjs>().init_resource::<trails::SideTrail>().init_resource::<intel::Intel>().init_resource::<recon::Recon>().init_resource::<CampaignSfx>().add_systems(
             Update,
             (title::title_input, title::draw_title, title::title_shot, apply_carry, restore_tank, squads::place_squads, sector_welcome, sector::setup, sector::step, sector::draw, pay_kills.after(crate::systems::hittable::HitSet::Take), horde_clock, watch_mission, screen::screen_input, field::shop_input, enter_sector, screen::draw_screen, screen::sector_line, screen::auto_run)
                 .chain()
@@ -578,7 +579,9 @@ impl Plugin for CampaignPlugin {
                 .after(sector::step)
                 .before(watch_mission)
                 .run_if(resource_exists::<CampaignRun>),
-        );
+        )
+        // the stage's unlockable objectives (design/ia-generale.md §4.2, step G5b)
+        .add_systems(Update, (hidden::setup, hidden::step, hidden::draw).chain().after(intel::field_step).before(watch_mission).run_if(resource_exists::<CampaignRun>));
     }
 }
 

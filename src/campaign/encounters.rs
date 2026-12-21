@@ -77,6 +77,9 @@ pub struct Encounters {
     pub groups: Vec<(usize, String, bool)>,
     /// The Horde's camps are known (`campsKnown`).
     pub camps_known: bool,
+    /// Where a settlement's scouts were hired since the unlockable objectives last looked (the «rivela» effect):
+    /// each finds one of them ([`super::hidden`], design/ia-generale.md §4.2).
+    pub reveals: Vec<Vec2>,
     /// The window must be drawn again; its buttons (a choice's place in the window, `usize::MAX` to go on).
     pub dirty: bool,
     /// See `dirty`.
@@ -849,7 +852,10 @@ pub fn choose(enc: &mut Encounters, c: &mut ChooseCtx, npc: usize, i: usize) -> 
                 enc.barrier_up = true;
                 println!("rustline campagna: la sbarra dei Disertori si alza");
             }
-            Order::Reveal(r, _) => println!("rustline campagna: gli esploratori rivelano {r} m attorno (la nebbia della minimappa e' dell'interfaccia)"),
+            Order::Reveal(r, at) => {
+                enc.reveals.push(at);
+                println!("rustline campagna: gli esploratori rivelano {r} m attorno (la nebbia della minimappa e' dell'interfaccia) e un obiettivo");
+            }
             Order::Flag(k, v) => println!("rustline campagna: {k} = {v} (i relitti da spogliare non sono ancora nel porting)"),
         }
     }
