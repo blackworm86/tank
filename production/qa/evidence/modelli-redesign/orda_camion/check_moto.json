@@ -1,0 +1,32 @@
+{
+ "model": "orda_camion.glb",
+ "clear_cm": 2.0,
+ "groups": {
+  "GUN": 6,
+  "HULL": 52,
+  "TURRET": 2,
+  "TYRE.L.01": 1,
+  "TYRE.L.02": 1,
+  "TYRE.L.03": 1,
+  "TYRE.R.01": 1,
+  "TYRE.R.02": 1,
+  "TYRE.R.03": 1
+ },
+ "min_gap_cm": {
+  "TURRET": 2.5,
+  "GUN": 7.5,
+  "TYRE.L.01": 2.5,
+  "TYRE.L.02": 10.0,
+  "TYRE.L.03": 10.0,
+  "TYRE.R.01": 2.5,
+  "TYRE.R.02": 10.0,
+  "TYRE.R.03": 10.0
+ },
+ "alzo": [
+  -8.0,
+  35.0
+ ],
+ "alzata": {},
+ "faults": [],
+ "per_parte": {}
+}
