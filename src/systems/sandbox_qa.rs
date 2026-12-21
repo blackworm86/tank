@@ -251,6 +251,7 @@ fn script(scenario: &str, levels: &[i32]) -> Vec<Step> {
         "senza-limite" => no_round_limit(),
         "tracce" => tread_fade(),
         "morti" => deaths(),
+        "morte-esplosione" => blast_deaths(),
         "coassiale" => coax_look(),
         "puntamento" => aiming(),
         "demolizione" => demolition(levels),
@@ -926,6 +927,31 @@ fn deaths() -> Vec<Step> {
         Wait(55.0),
         ShotEvery(1.0),
         Watch(60.0),
+        Wait(0.5),
+    ]
+}
+
+/// The third death (the coordinator, 2026-12-21): the Horde's men whose models have `death_3` (Mixamo
+/// «morte_esplosione») thrown back by a blast, beside three of them shot, who fall as before.
+fn blast_deaths() -> Vec<Step> {
+    use Step::*;
+    vec![
+        Wait(7.0),
+        Home,
+        Wait(1.0),
+        Key(KeyCode::F4),
+        View(11.0),
+        // (ahead of the tank, on the sand either side of the road: our squad stands behind it)
+        Note("colpiti: straccione, mitragliere, lanciarazzi a 9 m davanti al carro, a sinistra della strada".into()),
+        Band(&["r_rabble", "r_mg", "r_rpg"], 9.0, -4.5),
+        Wait(0.5),
+        Doom(super::infantry::Fell::Shot),
+        Note("scoppio: gli stessi tre a destra della strada, sbalzati all'indietro (death_3)".into()),
+        Band(&["r_rabble", "r_mg", "r_rpg"], 9.0, 4.5),
+        Wait(0.5),
+        ShotEvery(0.15),
+        Doom(super::infantry::Fell::Blast(0.3)),
+        Watch(3.0),
         Wait(0.5),
     ]
 }

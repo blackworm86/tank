@@ -224,6 +224,9 @@ pub struct Pose {
     pub aiming: bool,
     /// Which of the two deaths he dies (js: by his id).
     pub death: u8,
+    /// He fell to a blast ([`Fell::Blast`]: a grenade, an HE or FRAG round, a mine, a barrel, a bomb): thrown back,
+    /// the model's `death_3` (Mixamo «morte_esplosione») when it has one.
+    pub blast: bool,
 }
 
 /// The clips for the legs and for the torso (js/soldiers.js soldierAnimate): dead, the death on both; moving, the
@@ -231,6 +234,11 @@ pub struct Pose {
 /// crouched (kneeling aimed if he aims and the model has it) or standing (aim or idle).
 pub fn pick_clips(p: &Pose, meta: &HashMap<String, ClipMeta>, moving_mps: f32) -> (&'static str, &'static str) {
     if !p.alive {
+        // a blast throws him back (the coordinator, 2026-12-21); one torn apart is hidden at once
+        // (super::squad_view::draw_soldiers), one only burnt by it goes black as he is thrown
+        if p.blast && meta.contains_key("death_3") {
+            return ("death_3", "death_3");
+        }
         let d = if p.death % 2 == 0 { "death_1" } else { "death_2" };
         return (d, d);
     }
@@ -620,6 +628,7 @@ pub fn animate_soldiers(
             crouch: m.crouch,
             aiming: raised || now - rig.shot_t < c.aim_hold_s,
             death: (key.0 * 7 + key.1) as u8,
+            blast: matches!(m.fell, Fell::Blast(_)),
         };
         let (lo, mut up) = pick_clips(&pose, &kit.meta, c.moving_mps);
         // The torso toward the target: on the move only within AIM_MOVE_MAX, else he does not aim at all rather than
@@ -1015,7 +1024,7 @@ mod tests {
     #[test]
     fn a_man_walks_runs_or_creeps_by_his_speed_and_aims_with_his_torso_on_the_move() {
         let m = meta();
-        let go = |speed, crouch, aiming| pick_clips(&Pose { alive: true, speed, crouch, aiming, death: 0 }, &m, 0.2);
+        let go = |speed, crouch, aiming| pick_clips(&Pose { alive: true, speed, crouch, aiming, death: 0, blast: false }, &m, 0.2);
         assert_eq!(go(1.3, false, false), ("walk", "walk"));
         assert_eq!(go(3.0, false, false), ("run", "run"), "past the middle of walk (1.255) and run (3.45)");
         assert_eq!(go(3.0, true, false), ("crouch_walk", "crouch_walk"));
@@ -1025,14 +1034,29 @@ mod tests {
     #[test]
     fn a_man_standing_still_idles_aims_or_kneels_and_a_dead_one_dies() {
         let m = meta();
-        let still = |crouch, aiming| pick_clips(&Pose { alive: true, speed: 0.0, crouch, aiming, death: 0 }, &m, 0.2);
+        let still = |crouch, aiming| pick_clips(&Pose { alive: true, speed: 0.0, crouch, aiming, death: 0, blast: false }, &m, 0.2);
         assert_eq!(still(false, false), ("idle", "idle"));
         assert_eq!(still(false, true), ("aim", "aim"));
         assert_eq!(still(true, false), ("crouch", "crouch"));
         assert_eq!(still(true, true), ("crouch_aim", "crouch_aim"));
-        let dead = |death| pick_clips(&Pose { alive: false, speed: 2.0, crouch: false, aiming: true, death }, &m, 0.2);
+        let dead = |death| pick_clips(&Pose { alive: false, speed: 2.0, crouch: false, aiming: true, death, blast: false }, &m, 0.2);
         assert_eq!(dead(0), ("death_1", "death_1"));
         assert_eq!(dead(1), ("death_2", "death_2"));
+    }
+
+    #[test]
+    fn a_man_killed_by_a_blast_is_thrown_back_when_his_model_has_the_clip() {
+        // Arrange: a model with the third death (the Horde's, Mixamo «morte_esplosione») and one without
+        let mut with = meta();
+        with.insert("death_3".into(), ClipMeta::default());
+        let without = meta();
+        let dead = |m: &HashMap<String, ClipMeta>, death, blast| pick_clips(&Pose { alive: false, death, blast, ..Pose::default() }, m, 0.2);
+        // Act / Assert: a blast throws him back; shot, he falls as before; a model without it falls as before
+        assert_eq!(dead(&with, 0, true), ("death_3", "death_3"));
+        assert_eq!(dead(&with, 1, true), ("death_3", "death_3"));
+        assert_eq!(dead(&with, 0, false), ("death_1", "death_1"));
+        assert_eq!(dead(&with, 1, false), ("death_2", "death_2"));
+        assert_eq!(dead(&without, 1, true), ("death_2", "death_2"));
     }
 
     #[test]
