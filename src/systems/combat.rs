@@ -796,6 +796,10 @@ pub struct Battle {
     pub fuel_lost: u32,
     /// How long each structure has been in the taking, seconds, by place index (§4.1).
     pub take_t: Vec<f32>,
+    /// A place the Horde keeps off, and by how many metres (a cult's shrine, the rats' enclave: `settle_clear_m`,
+    /// design/ia-generale.md §2.1): no band has its post of rest nearer it, and the general takes no place nearer it
+    /// but its camps and depots, which the map keeps off already.
+    pub keep_off: Option<(Vec2, f32)>,
     /// The medics' save from death ([`crate::systems::jobs`] sets it each step; js loadout.js `medicSave`).
     pub medic: Option<crate::systems::jobs::MedicRule>,
     /// Our men a medic saved since the trades last looked: the medic, the man.
@@ -1115,6 +1119,7 @@ impl Battle {
             struct_events: Vec::new(),
             fuel_lost: 0,
             take_t: Vec::new(),
+            keep_off: None,
             medic: None,
             saves: Vec::new(),
             shots: 0,
@@ -1650,8 +1655,8 @@ impl Battle {
     }
 
     /// A post of rest for band `b` by `at` (§2.1): `at` itself, else the nearest point of the rings round it
-    /// (`rest_gap_m` apart) a man can stand on, `rest_gap_m` or more from every other band's post of rest. Never two
-    /// bands on one spot.
+    /// (`rest_gap_m` apart) a man can stand on, `rest_gap_m` or more from every other band's post of rest and off the
+    /// place the Horde keeps off ([`Battle::keep_off`]). Never two bands on one spot.
     pub fn rest_post(&self, r: &Rules, inf: &Infantry, b: usize, at: Vec2) -> Vec2 {
         self.rest_post_clear(r, inf, b, at, None)
     }
@@ -1676,7 +1681,8 @@ impl Battle {
             .filter_map(|(_, band)| if band.state == BandState::Retreating { band.rally } else { band.wps.first().copied() })
             .collect();
         let nav = &inf.nav;
-        let ok = |p: Vec2| taken.iter().all(|t| t.distance(p) >= gap) && avoid.is_none_or(|(f, d)| p.distance(f) > d) && nav.cell_at(p).is_some_and(|c| nav.standable(c, r.pc));
+        let off = self.keep_off;
+        let ok = |p: Vec2| taken.iter().all(|t| t.distance(p) >= gap) && avoid.is_none_or(|(f, d)| p.distance(f) > d) && off.is_none_or(|(f, d)| p.distance(f) >= d) && nav.cell_at(p).is_some_and(|c| nav.standable(c, r.pc));
         if ok(at) {
             return at;
         }

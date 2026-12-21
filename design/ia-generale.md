@@ -93,6 +93,10 @@ Deciso dal direttore il 2026-12-20: «Bande piccole con specialisti».
 - **Il generale comanda gruppi**: da una a tre bande con un solo compito e un nome («Gruppo Corvo»).
 - **Ogni banda ferma ha il suo posto di sosta**, a 15 m o più dalle altre (`gen_rest_gap_m`). Mai due bande sullo stesso
   punto.
+- **Lontano dal santuario e dall'enclave.** Sulla tappa di una fazione che ha il santuario del Culto o l'enclave dei
+  Ratti, nessun posto di sosta sta a meno di `settle_clear_m` (70 m) da lì, e il generale non conta tra i suoi luoghi
+  quelli più vicini di così; campi e depositi a parte, che la mappa tiene già a quella distanza (passo G5c, nota
+  della sessione Fazioni).
 - **Ogni campo è un luogo**, anche quello nato lungo la via. Una sua banda non lo lascia finché il campo sta in piedi.
 - **In città** un luogo è un isolato sul viale o un incrocio, non ogni gruppo di case: al massimo `gen_town_max` 6.
 
@@ -446,8 +450,15 @@ campagna usava solo 1, 2, 3 e 5. «Pensa ogni» è `cmd_think_s`. «Attacchi ins
 apre uno scontro nuovo (caccia o allarme) se i suoi gruppi sono già a tanti scontri quanti il livello ne permette;
 mandare un'altra banda a uno scontro già aperto si può sempre, e così rinforzare un luogo attaccato. L'aggiramento e la
 seconda linea partono dal livello 2 (c'erano già); lo sbarramento verso l'uscita ora parte dal livello 3. Il
-contrattacco sui campi presi (livello 4) e la finta (livello 5) non sono ancora costruiti: servono gli obiettivi che si
-prendono e si perdono, e arrivano con G5. Il banco prova i livelli 1, 2 e 3.
+contrattacco sui campi presi (livello 4) e la finta (livello 5) aspettavano gli obiettivi che si prendono e si perdono.
+Il banco prova i livelli 1, 2 e 3.
+
+**Il contrattacco (passo G5c).** Dal livello 4, quando una struttura dell'Orda è presa o cade (un campo, un deposito,
+il posto radio preso intatto), il generale manda due bande (`counter_bands`) a riprendersela: le più libere e le più
+vicine, quindi di solito la riserva della base. Vale una volta per struttura; conta nel tetto e negli attacchi che il
+livello permette insieme; non parte in crisi né verso uno scontro in pausa dopo un attacco respinto. Le bande arrivano,
+combattono chi trovano e, se non trovano nessuno, tornano al loro compito. La struttura persa resta persa. La finta del
+livello 5 non è ancora costruita.
 
 ### 2.8 Che cosa legge il giocatore
 
@@ -606,6 +617,33 @@ loro edificio o mezzo è distrutto, o quando non resta nessun difensore e uno de
 - **Non ancora:** l'apparecchio e il deposito sono il mezzo provvisorio di oggi (una cassa scura); baracca, antenna e
   fusti veri arrivano dalla sessione Blender. I segni delle strutture svelate durano quanto un'intercettazione: quelli
   stabili, con nome e premio, sono del passo G5b. L'operazione svelata dal posto radio preso (Q15) è del passo G6.
+
+**Come è costruita la base (passo G5c).**
+
+- **Dove:** finché non la costruiscono le operazioni dell'Orda (G6), una tappa ha una base con probabilità 40%
+  (`base_chance`) dalla terza colonna in poi (`base_col_min` = 2), tirata sul seme del settore; mai nell'ultima
+  battaglia. Serve che la mappa abbia un avamposto dei predoni: dove non c'è (la città, la campagna con il campo
+  dentro la corte di una fattoria) la tappa resta senza base. Per vederla su una tappa qualunque: `RUSTLINE_BASE=1`.
+- **Com'è fatta:** attorno al campo dei predoni dell'avamposto, ovunque stia nella sua casella. Un muro attorno a un
+  cortile di 26 m con un solo cancello verso la strada più vicina (il muro si interrompe dove una strada lo
+  attraversa); una torre di guardia in due angoli opposti; due container per gli alloggi; il palo della radio, alto
+  12 m; il deposito (§4.1) nel lato che il cancello lascia libero; il resto del cortile è per i mezzi. Ogni pezzo sta
+  solo dove il terreno è libero e in piano. Sono pezzi provvisori del corredo di oggi: tende, baracca e antenna vere
+  arrivano dalla sessione Blender.
+- **Chi c'è:** il suo campo è presidiato come un campo di livello 2 almeno (`base_tier`): tre bande. Una vedetta con la
+  mitragliatrice ai piedi di ognuna delle due torri. Un mezzo almeno nel cortile. Il posto radio del generale sta
+  dentro la base, e la riserva aspetta lì accanto: per il generale è il luogo che vale di più.
+- **Come cade:** come un campo (anello di presa, bunker abbattuto, presidio annientato). Il deposito e il posto radio
+  dentro si prendono o si distruggono a parte, con le loro regole.
+- **Che cosa dà:** 60 rottami (`scrap_base`), comunque sia caduta; una volta su due (`loot_base`) un sistema che il
+  carro non ha, da raccogliere con il carro; i prossimi cacciatori della tappa arrivano 120 s più tardi
+  (`base_wave_delay_s`); lasciata la tappa, il fronte dell'Orda perde una mossa. Le sue bande rimaste scappano, come
+  quelle di ogni campo che cade: sono i rinforzi che il generale perde dentro la tappa.
+- **Non ancora:** la pressione dell'Orda che scende di 1 (passo G6); la prigione dentro la base (G5d). Una tappa
+  intera di campagna con la base non è ancora stata giocata: presidio, vedette, mezzo e premi sono nel codice della
+  campagna, provati solo nelle loro regole.
+- **Prove:** `tests/general_base.rs`; in gioco la prova P10 con `RUSTLINE_BASE=1` (la base dall'alto, il posto radio
+  dentro e la riserva accanto), foto `production/qa/evidence/generale-g5c/g5c-verde-base.png`.
 
 ---
 
@@ -867,6 +905,11 @@ Tutti in `data/base/rules/ai.toml`, collegati in `src/content/rules_map.rs`. Son
 | `struct_take_m`, `struct_guard_m`, `struct_take_s` | 6, 14, 5 | presa di un deposito o del posto radio: uno dei nostri entro 6 m, nessun difensore entro 14 m, per 5 s (§4.1) |
 | `depot_wave_veh` | 1 | mezzi in meno in ogni ondata successiva, per ogni deposito fatto saltare |
 | `scrap_depot` | 20 | rottami di un deposito preso intero |
+| `base_col_min`, `base_chance` | 2, 0,4 | da quale colonna l'Orda ha basi, e su quale parte delle tappe (finché non le costruiscono le operazioni) |
+| `base_tier` | 2 | la base è presidiata come un campo di questo livello almeno: tre bande |
+| `scrap_base`, `loot_base` | 60, 0,5 | rottami della base caduta, e probabilità che lasci un sistema |
+| `base_wave_delay_s` | 120 | ritardo dei prossimi cacciatori della tappa, caduta la base |
+| `counter_bands` | 2 | bande del contrattacco, dal livello 4 |
 | `obj_hidden` | 2, 3, 4 | obiettivi nascosti per tappa, per livello |
 | `obj_rumour_m` | 40 | larghezza della zona di una voce |
 | `obj_tell_scrap` | 15 | prezzo di un obiettivo da un insediamento neutrale |
@@ -947,7 +990,7 @@ Poi la prova del direttore, giocando.
 | Q12 | Le ondate quando non restano strutture | **Deciso il 2026-12-20: «Escono dal bordo, le ondate dell'orda servono a mantenere la pressione sul giocatore, se sconfiggerle dà ricompense invoglia il giocatore a rimanere, e questo non deve succedere».** Due regole: l'ondata respinta senza strutture esce dal bordo e non si arrende (§2.5); le ondate non danno nessun premio (§4.3) | — |
 | Q13 | I Ratti | (a) i «Ratti del Deserto» del 10 dicembre: scienziati in enclavi, armi a energia; i recuperatori con marmaglia e cani dei dati passano ai margini dell'Orda; (b) restano i «Ratti di Ferro» recuperatori dei dati | **(a)**: è l'idea più recente, e le armi a energia sono già nel gioco |
 | Q14 | Quali fazioni mostrare per prime | (a) Popoli Liberi e Mercanti, poi Disertori, poi Culto e Ratti; (b) tutte insieme | **(a)**: danno subito «borgo sotto attacco» e «scorta alla carovana»; i Disertori costano poco perché i modelli ci sono |
-| Q15 | Il posto radio preso senza distruggerlo | (a) è una scelta: distrutto zittisce il generale e ritarda le ondate dopo; preso intatto scopre tutti gli obiettivi nascosti della tappa e un'operazione sulla carta, ma il generale continua a parlare; (b) preso o distrutto è lo stesso | **(a)** |
+| Q15 | Il posto radio preso senza distruggerlo | **Deciso il 2026-12-21: «Sì, due premi».** È una scelta: distrutto zittisce il generale e ritarda le ondate della tappa dopo; preso intatto scopre le strutture e gli obiettivi nascosti della tappa e un'operazione sulla carta, ma il generale continua a parlare (§4.1, costruito nel passo G5a; gli obiettivi nascosti con G5b, l'operazione con G6) | — |
 | Q16 | I casi di confine delle ondate che non pagano (§4.3) | (a) la tabella del §4.3: il segno segue l'uomo per tutta la tappa; le strutture pagano sempre; il capo della caccia al carro non dà bottino ma la sua morte ferma la caccia; le ondate dell'ultima resistenza pagano come oggi; (b) altro | **(a)** |
 
 ---
@@ -965,7 +1008,7 @@ Poi la prova del direttore, giocando.
 | G4a (fatto) | Livelli su otto colonne, attacchi insieme per livello, ondate comandate che battute senza rifugio escono dal bordo; chi è mandato e non si muove torna al suo compito | — |
 | G4b (fatto) | Intercettazioni del piano; le ondate non pagano (§4.3: il segno alla nascita, rottami, relitti, esperienza, incarichi, banco), il loro segno e la frase alla prima che entra; aggiornare `design/regolamento.md` §9.11 | Sonnet 5.5, alto |
 | G5a (fatto) | Deposito e posto radio come strutture: presi interi o distrutti, con due premi diversi (§4.1, Q15); un deposito in ogni cortile-deposito della mappa; il ritardo delle ondate nella tappa dopo | — |
-| G5c | La base (FOB): lotto nuovo con recinto, due torri, parco mezzi, deposito e antenna; tre bande e un mezzo, da cui partono riserva e contrattacchi; i suoi premi (§4) | Opus 5.5, alto; i modelli dalla sessione Blender |
+| G5c (fatto) | La base (FOB) sul lotto dell'avamposto: muro, due torri, palo della radio, deposito; tre bande e un mezzo, il posto radio e la riserva lì; i suoi premi (§4.1); il contrattacco dal livello 4 (§2.7) | — |
 | G5d | La prigione: gabbia in un campo o in una base, prigionieri visibili, portati via dopo 90 s di allarme; reclute e specialista | Sonnet 5.5, alto; serve il modello della gabbia |
 | G5b | Obiettivi sbloccabili: i tre stati, i modi di sbloccarli, la lista sotto la minimappa, i «?» sulla mappa | Sonnet 5.5, alto |
 | G6 | L'ossatura delle operazioni: la lista nel salvataggio, la pressione che muove orologio e tetto, i segni sulla carta; il tipo «Assedio a un insediamento» è nella lista ma non parte finché non ci sono le fazioni | Opus 5.5, alto |

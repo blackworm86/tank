@@ -483,6 +483,10 @@ pub struct Command {
     pub down: Vec<bool>,
     /// The structures in our hands, taken whole (a depot, the radio post), by place index (§4.1, Q15).
     pub ours: Vec<bool>,
+    /// The place of the Horde's base on this stage, when it has one (§4): its radio post and its reserve are there.
+    pub fob: Option<usize>,
+    /// The structures lost that the general has sent a counterattack for, by place index (§2.7, level 4): once each.
+    pub answered: Vec<bool>,
     /// The fights it leaves alone after an attack repulsed there (§2.4): where, and until when (fight seconds).
     pub lulls: Vec<(Vec2, f32)>,
     /// Each band sent to a point, once it has arrived and stands unengaged: the point and since when (§2.4, the hunt
@@ -973,6 +977,9 @@ pub fn decide(cfg: &CommandCfg, cmd: &mut Command, board: &[Contact], hulls: &[C
         }
         f.iter().any(|q| q.distance(at) <= cfg.fight_m) || f.len() < attacks
     };
+    // the structures lost so far (a camp, a depot, the radio post: taken, fallen or cut), and those answered already
+    let lost_now: Vec<bool> = (0..cmd.places.len()).map(|p| (matches!(cmd.places[p].kind, PlaceKind::Camp | PlaceKind::Depot) || Some(p) == cmd.radio_post) && cmd.lost(p)).collect();
+    let answered = cmd.answered.clone();
     let (places, tasks, orders, radio_post) = (&cmd.places, &cmd.tasks, &cmd.orders, cmd.radio_post);
     let (level, pressure, repulsed, exit, trail) = (cmd.level, cmd.pressure, cmd.repulsed, cmd.exit, cmd.trail.clone());
     let task = |b: usize| tasks.get(b).copied().flatten();
@@ -1085,6 +1092,25 @@ pub fn decide(cfg: &CommandCfg, cmd: &mut Command, board: &[Contact], hulls: &[C
             }
         }
     }
+    // 3b. The counterattack, from level 4 (§2.7): a structure of the Horde's taken or fallen that it has not answered
+    //     yet; `counter_bands` bands go back for it, the freest and nearest, while they fit under the cap and it is
+    //     one of the fights the level allows. Once a structure; not in a crisis, nor into a fight it leaves alone.
+    let mut answers: Vec<usize> = Vec::new();
+    if level >= 4 && pic.alert != Alert::Crisis {
+        for p in (0..places.len()).filter(|&p| lost_now[p] && !answered.get(p).copied().unwrap_or(false)) {
+            let at = places[p].at;
+            if lulled(at) || !may_attack(&out, at) {
+                continue;
+            }
+            for _ in 0..cfg.counter_bands {
+                let Some(b) = pick(&out, Job::Look, at, false, &|b| fits(&out, at, b)) else { break };
+                out.push((b, Task::Hunt(at)));
+                if !answers.contains(&p) {
+                    answers.push(p);
+                }
+            }
+        }
+    }
     // 4. Support: a mortar band within its reach of a contact seen fires on it from where it stands (a camp's too).
     for c in fresh.iter().filter(|c| c.seen) {
         let mortar = (0..bands.len())
@@ -1185,6 +1211,14 @@ pub fn decide(cfg: &CommandCfg, cmd: &mut Command, board: &[Contact], hulls: &[C
     }
     // the bands sent to a fight make its group, the others leave theirs
     let moves: Vec<(usize, Option<Vec2>, usize)> = out.iter().map(|&(b, tk)| (b, aim(Some(tk)), bands[b].alive)).collect();
+    // the structures a counterattack has left for (its order within the level's orders)
+    let answers: Vec<usize> = answers.into_iter().filter(|&p| out.iter().any(|o| o.1 == Task::Hunt(places[p].at))).collect();
+    if cmd.answered.len() < cmd.places.len() {
+        cmd.answered.resize(cmd.places.len(), false);
+    }
+    for p in answers {
+        cmd.answered[p] = true;
+    }
     for (b, at, men) in moves {
         match at {
             Some(at) => cmd.join(cfg, b, at, men),

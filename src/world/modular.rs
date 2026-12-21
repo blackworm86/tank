@@ -286,6 +286,10 @@ pub struct ModCfg {
     /// See `settle`: the faction's colour, 0xRRGGBB (its water tower's tank, its sign's board).
     #[serde(default)]
     pub settle_col: u32,
+    /// The Horde has a base on this stage (set by the campaign, not by the file; `RUSTLINE_BASE=1` for a look at
+    /// it): the outpost's tile is built as one ([`Made::base`], design/ia-generale.md §4).
+    #[serde(default)]
+    pub horde_base: bool,
     /// See `settle`: how far the cult's shrine and the rats' enclave stand from every Horde camp, metres (when the road
     /// leaves room; else the farthest place found).
     #[serde(default)]
@@ -327,10 +331,17 @@ pub fn campaign_look<'a>(c: &'a ModCfg, biome: &str, layout: &str) -> Option<&'a
     k.looks.get(biome).map(String::as_str)
 }
 
+/// `RUSTLINE_BASE=1`: a look at the Horde's base ([`ModCfg::horde_base`]) on any stage that has an outpost, in a
+/// campaign and in a run of `--moduli`.
+pub fn base_asked() -> bool {
+    std::env::var("RUSTLINE_BASE").is_ok_and(|v| v == "1")
+}
+
 /// config/modules.toml read and checked: its looks' values, and the campaign's looks naming looks it has.
 pub fn load_cfg(path: &std::path::Path) -> Result<ModCfg, String> {
     let text = std::fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()))?;
-    let c: ModCfg = toml::from_str(&text).map_err(|e| format!("{}: {e}", path.display()))?;
+    let mut c: ModCfg = toml::from_str(&text).map_err(|e| format!("{}: {e}", path.display()))?;
+    c.horde_base |= base_asked();
     check_looks(&c).map_err(|e| format!("{}: {e}", path.display()))?;
     if let Some(k) = &c.campaign {
         for id in k.looks.values().chain(std::iter::once(&k.city)) {
@@ -2105,6 +2116,52 @@ fn watchtower(p: &mut Plot, x: i32, z: i32, g: i32) {
     }
 }
 
+/// The Horde's base (design/ia-generale.md §4, step G5c), round the raiders' camp at (`cx`, `cz`) on an outpost's tile
+/// of side `t` (the camp stands anywhere in its tile, by the stage's grammar): a wall round a yard as wide as a
+/// depot's with one gate, toward the nearest road (the wall gives way to a road that crosses it); a watchtower in two
+/// opposite corners; two containers for quarters; the radio mast; the depot's spot ([`Plot::depots`]) on the side the
+/// gate's lane leaves free, the rest of the yard open for the vehicles. Each piece only where the ground is free and
+/// level. Stand-ins of the kit's pieces until the base has its own models.
+fn horde_base(p: &mut Plot, cx: i32, cz: i32, t: i32, made: &mut Made) {
+    let (w, d) = (t - 6, t - 6);
+    let (x0, z0) = (cx - w / 2, cz - d / 2);
+    let face = face_road(p, x0, z0, w, d);
+    let (gx, gz) = ((w / 2 - 3, w / 2 + 2), (d / 2 - 4, d / 2 + 1));
+    let gate = |on: [f64; 2], gap: (i32, i32)| if face == on { gap } else { (-1, -1) };
+    kit::plot_fence(p, x0, z0, w, true, true, gate([0.0, -1.0], gx));
+    kit::plot_fence(p, x0, z0 + d - 1, w, true, true, gate([0.0, 1.0], gx));
+    kit::plot_fence(p, x0, z0 + 1, d - 2, false, true, gate([-1.0, 0.0], gz));
+    kit::plot_fence(p, x0 + w - 1, z0 + 1, d - 2, false, true, gate([1.0, 0.0], gz));
+    for (x, z) in [(cx - 11, cz - 11), (cx + 7, cz + 7)] {
+        if free(p, x, z, 4, 4, 0) {
+            let g = p.ground(x, z);
+            watchtower(p, x, z, g);
+        }
+    }
+    for (x, z) in [(cx - 11, cz + 7), (cx + 5, cz - 11)] {
+        if free(p, x, z, 6, 3, 0) {
+            let g = p.ground(x, z);
+            kit::container(p, x, z, g, true, false);
+        }
+    }
+    // the radio mast: a steel pole 12 m tall with two cross arms, seen from far
+    let (ax, az) = (cx - 10, cz + 1);
+    if free(p, ax, az, 2, 2, 0) {
+        let g = p.ground(ax, az);
+        let s = p.obj_struct("antenna", ax, az, 2, 2, g, 13);
+        let (xf, zf, gf) = (f64::from(ax), f64::from(az), f64::from(g));
+        p.structs[s].fbox(xf + 0.75, gf, zf + 0.75, xf + 1.25, gf + 12.0, zf + 1.25, fm::METAL);
+        for y in [gf + 8.5, gf + 10.5] {
+            p.structs[s].fbox(xf, y, zf + 0.875, xf + 2.0, y + 0.25, zf + 1.125, fm::METAL);
+        }
+    }
+    // the depot away from the gate's lane: west of the camp when the gate looks east, else east of it
+    let ux = if face == [1.0, 0.0] { cx - 8 } else { cx + 8 };
+    p.depots.push([ux as f32 + 0.5, (cz - 3) as f32 + 0.5]);
+    made.base = Some([cx, cz]);
+    made.places += 1;
+}
+
 /// A crate or a drum on the ground at (x, z) metres.
 fn stores(p: &mut Plot, kind: PropKind, x: f64, z: f64) {
     let g = p.ground(x as i32, z as i32);
@@ -2561,6 +2618,13 @@ fn fill_lots(p: &mut Plot, lay: &Layout, c: &ModCfg, seed: u64, wood: &mut [u8],
                         }
                         made.places += 1;
                     }
+                }
+                // the Horde's base instead, on a stage that has one: round the camp, on the outpost's tile it stands in
+                Lot::Outpost if c.horde_base && made.base.is_none() && lay.camp.is_some_and(|cp| (cp.x as i32).div_euclid(t) == col as i32 && (cp.y as i32).div_euclid(t) == row as i32) => {
+                    // where its site stands (see the sites below)
+                    let at = lay.camp.unwrap_or_default();
+                    let (cx, cz) = ((at.x as i32).clamp(20, p.n - 21), (at.y as i32).clamp(20, p.n - 21));
+                    horde_base(p, cx, cz, t, made);
                 }
                 Lot::Outpost => {
                     // the raiders' camp (a site) in the middle; containers and sandbags round it, a watchtower

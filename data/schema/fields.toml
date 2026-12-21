@@ -1094,6 +1094,19 @@ max = 180
 step = 5
 desc = "seconds between hunter waves"
 
+["rules.campaign.base_col_min"]
+type = "int"
+min = 0
+max = 8
+step = 1
+desc = "the Horde has bases from this column on (design/ia-generale.md 4, until its operations build them)"
+
+["rules.campaign.base_chance"]
+type = "float"
+min = 0
+max = 1
+desc = "... on this share of the stages, by the sector's seed"
+
 ["rules.campaign.wave_grow"]
 type = "float"
 min = 0
@@ -1723,6 +1736,19 @@ min = 0
 max = 500
 step = 1
 desc = "for a depot of the Horde taken with its stores (design/ia-generale.md 4)"
+
+["rules.economy.scrap_base"]
+type = "int"
+min = 0
+max = 500
+step = 1
+desc = "for the Horde's base fallen (design/ia-generale.md 4)"
+
+["rules.economy.loot_base"]
+type = "float"
+min = 0
+max = 1
+desc = "... and the chance it leaves a system the tank has not got"
 
 ["rules.economy.scrap_vehicle"]
 type = "int"
@@ -10354,6 +10380,26 @@ min = 0
 max = 10
 step = 1
 desc = "a depot blown up: every later wave of the stage has this many vehicles fewer (4)"
+
+["rules.ai.gen_base_tier"]
+type = "int"
+min = 1
+max = 3
+step = 1
+desc = "the Horde's base is manned as a camp of this tier at least: three bands (4)"
+
+["rules.ai.gen_base_wave_delay_s"]
+type = "float"
+min = 0
+max = 600
+desc = "the base fallen: the stage's next wave comes this much later, seconds (4)"
+
+["rules.ai.gen_counter_bands"]
+type = "int"
+min = 0
+max = 6
+step = 1
+desc = "from level 4, bands sent back for a structure taken or fallen, once a structure (2.7)"
 
 ["rules.ai.gen_support_s"]
 type = "float"

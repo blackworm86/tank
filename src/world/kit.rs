@@ -1755,6 +1755,8 @@ pub struct Made {
     pub poles: u32,
     /// The settlement of the faction holding the sector (js `sites.settle`).
     pub settle: Option<super::settlements::SettlePlace>,
+    /// The middle of the Horde's base, metres, when the stage has one (design/ia-generale.md §4, step G5c).
+    pub base: Option<[i32; 2]>,
 }
 
 /// T8 (phase 9): a fenced garden on a free lot, `GARDEN_W` x `GARDEN_D` metres, its fence following the ground: no

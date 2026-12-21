@@ -1,6 +1,8 @@
 //! P10's proof (`RUSTLINE_P10=<prefix>`, any run that plays a stage, design/percezione-informazione.md §12 «P10 · Il
 //! comandante dell'Orda»): the commander filmed on the stage, F3 on. Once it has deployed, it deploys again at level 4
-//! on the same places and radio post (a reserve needs 2, rules 4 and 5 need 3), and from above: `<prefix>-schieramento.png`, the bands on the places of the stage; a report on the
+//! on the same places and radio post (a reserve needs 2, rules 4 and 5 need 3), and from above: `<prefix>-schieramento.png`, the bands on the places of the stage; on a stage with a
+//! base of the Horde's (`RUSTLINE_BASE=1`), the base from above, `-base.png`, with the radio post in it and a band of
+//! the reserve by it (design/ia-generale.md §4.1, step G5c); a report on the
 //! board beside the place held nearest a reserve, and once that reserve has its order and walks, `-riserva.png`; three
 //! men in five of every band killed, and once a band falls back, `-seconda-linea.png`; the radio post destroyed and a
 //! report more on the board, and if no order leaves, `-posto-radio.png`; every structure of the Horde taken, a band
@@ -61,6 +63,8 @@ pub struct CommandRun {
     /// The verdict of each step: deployed, the reserve sent, the fallback, the post cut and silent, the surrender,
     /// the wave that leaves, the depot taken.
     ok: [bool; 7],
+    /// The base's verdict, on a stage that has one: the radio post in it and a band of the reserve by it.
+    base: Option<bool>,
     /// Where the depot of the last scene is asked for.
     depot: Option<Vec2>,
     /// The band of the wave's scene, the kills counted when it came in, and whether its entry is photographed.
@@ -127,7 +131,7 @@ pub fn drive_command_run(
             b.set_level(&cfg.ai, &inf, 4);
             let old = b.command.take().expect("the commander");
             let r = crate::systems::combat::Rules { combat: &cfg.combat, enemy: &cfg.enemy, ai: &cfg.ai, inf: &cfg.infantry, roles: &cfg.role, pc: &cfg.pathing, tank: &cfg.tank };
-            let again = crate::systems::command::Command { level: 4, places: old.places, radio_post: old.radio_post, start: old.start, exit: old.exit, ..Default::default() };
+            let again = crate::systems::command::Command { level: 4, places: old.places, radio_post: old.radio_post, fob: old.fob, start: old.start, exit: old.exit, ..Default::default() };
             b.deploy_command(&r, &mut inf, again);
             let alive = |bi: usize| b.bands.get(bi).and_then(|band| inf.squads.get(band.squad)).is_some_and(|q| q.soldiers.iter().any(|m| m.alive()));
             let c = b.command.as_ref().expect("the commander");
@@ -139,6 +143,24 @@ pub fn drive_command_run(
         }
         1 if now - st.t > 3.0 => {
             shot(&mut commands, format!("{}-schieramento.png", path.display()));
+            // the Horde's base, on a stage that has one (`RUSTLINE_BASE=1`): from above, close
+            match b.command.as_ref().and_then(|c| c.fob.map(|p| c.places[p].at)) {
+                Some(at) => {
+                    look(&mut held, at, 64.0);
+                    (st.step, st.t) = (11, now);
+                }
+                None => (st.step, st.t) = (12, now),
+            }
+        }
+        11 if now - st.t > 2.5 => {
+            shot(&mut commands, format!("{}-base.png", path.display()));
+            let c = b.command.as_ref().expect("the commander");
+            let by = c.fob.is_some_and(|p| c.tasks.iter().flatten().any(|t| *t == Task::Reserve(p)));
+            st.base = Some(c.fob.is_some() && c.radio_post == c.fob && by);
+            println!("rustline p10: verdetto base {:?} (luogo {:?}, posto radio {:?}, riserva accanto {by})", st.base, c.fob, c.radio_post);
+            (st.step, st.t) = (12, now);
+        }
+        12 => {
             // the place held nearest a reserve, a report beside it
             let c = b.command.as_ref().expect("the commander");
             let reps: Vec<Option<Vec2>> = (0..b.bands.len()).map(|bi| b.rep(&inf, bi)).collect();
@@ -375,7 +397,7 @@ pub fn drive_command_run(
         }
         10 if now - st.t > 1.5 => {
             st.step = 9;
-            exit.write(if st.ok.iter().all(|&k| k) { AppExit::Success } else { AppExit::from_code(1) });
+            exit.write(if st.ok.iter().all(|&k| k) && st.base != Some(false) { AppExit::Success } else { AppExit::from_code(1) });
         }
         _ => {}
     }

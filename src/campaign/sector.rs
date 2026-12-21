@@ -81,6 +81,9 @@ pub struct CampSite {
     said_t: f32,
     /// Its bunker, the concrete house at its centre, when it stands on one of the map's camp sites.
     pub bunker: Option<Bunker>,
+    /// The Horde's base on this stage (design/ia-generale.md §4, step G5c): walled, three bands and a vehicle at
+    /// least, the radio post and a depot in its yard; fallen it pays `scrap_base` and delays the waves and the front.
+    pub base: bool,
 }
 
 /// A camp's bunker (js/systems/camps.js `campHouse`): the box of the concrete house at its centre, in voxels, and how
@@ -198,6 +201,8 @@ pub struct SectorPlay {
     pub hunters: Vec<usize>,
     /// See `hunters`.
     pub found: bool,
+    /// The Horde's base fell on this stage: the front loses a move as the stage is left (§4).
+    pub base_fell: bool,
     cap_t: f32,
     dice: Option<Dice>,
 }
@@ -219,6 +224,17 @@ pub struct LastStand {
 /// wave).
 pub fn final_men(cat: &super::catalog::Catalog, n: u32) -> usize {
     (cat.r("campaign.final_size") + f64::from(n) * cat.r("campaign.final_grow")).round().max(1.0) as usize
+}
+
+/// The Horde's base fallen (design/ia-generale.md §4): the stage's next hunters come `late_s` later, on the Horde's
+/// clock `horde_t` while it still runs, else on the wait for the next wave `wave_t`. Returns `late_s`.
+pub fn base_delay(horde_t: &mut f64, wave_t: &mut f32, late_s: f32) -> f32 {
+    if *horde_t > 0.0 {
+        *horde_t += f64::from(late_s);
+    } else {
+        *wave_t += late_s;
+    }
+    late_s
 }
 
 /// A sector's tier by its column (`sectorTier`).
@@ -400,6 +416,9 @@ pub const DEPOT: &str = "Deposito di carburante";
 /// A depot of the Horde's in a depot yard of the map that no mission is about (design/ia-generale.md §4): its title.
 pub const STORES: &str = "DEPOSITO";
 
+/// The vehicle the Horde's base keeps in its yard when its tier brings none.
+const BASE_VEHICLE: &str = "technical";
+
 /// The four who guard a depot no camp stands by.
 const DEPOT_GUARD: [&str; 4] = ["r_rifle", "r_rifle", "r_mg", "r_rifle"];
 
@@ -515,23 +534,37 @@ pub fn setup(
     b.set_level(&cfg.ai, &inf, crate::systems::command::level_for(&cfg.ai.command, node.col, node.fin));
     // the camps: on the map's camp sites, each round its bunker (js run.js, world.js wgSites), the nearest the start
     // first; with none, along the way to the exit, off to alternate sides
-    let n = if node.fin { 0 } else { spec.camps as usize };
+    let mut n = if node.fin { 0 } else { spec.camps as usize };
     let rules = crate::systems::combat::Rules { combat: &cfg.combat, enemy: &cfg.enemy, ai: &cfg.ai, inf: &cfg.infantry, roles: &cfg.role, pc: &cfg.pathing, tank: &cfg.tank };
     let mut sites: Vec<Site> = land.as_ref().map(|l| l.sites.iter().filter(|s| s.kind == SiteKind::Camp).copied().collect()).unwrap_or_default();
     // nearest the start first (js world.js:253), so the grade climbs on the way
     sites.sort_by(|a, b| Vec2::new(a.x as f32, a.z as f32).distance(t.pos).total_cmp(&Vec2::new(b.x as f32, b.z as f32).distance(t.pos)));
+    // the Horde's base (design/ia-generale.md §4, step G5c): its site is always manned, the last of the camps the
+    // sector has and so the highest grade
+    let base_at = land.as_ref().and_then(|l| l.made.base).filter(|_| !node.fin).map(|c| Vec2::new(c[0] as f32 + 0.5, c[1] as f32 + 0.5));
+    let on_base = |s: &Site| base_at.is_some_and(|at| Vec2::new(s.x as f32 + 0.5, s.z as f32 + 0.5).distance(at) <= crate::horde::command::CAMP_SAME_M);
+    if let Some(k) = sites.iter().position(on_base) {
+        n = n.max(1);
+        let s = sites.remove(k);
+        sites.insert((n - 1).min(sites.len()), s);
+    }
     // F1: the cult's shrine and the rats' enclave, and how far the camps with no site of their own keep from them (the
     // map keeps them off the camps that have one; the coordinator's note, 2026-12-20)
     let away = match (node.faction.as_deref(), land.as_ref().and_then(|l| l.made.settle), run.modules.as_ref()) {
         (Some("culto" | "ratti"), Some(sp), Some(mc)) => Some((Vec2::new(sp.at[0] as f32, sp.at[1] as f32) / 10.0, mc.settle_clear_m)),
         _ => None,
     };
+    // the bands' posts of rest and the general's places keep as far (the factions' note, 2026-12-21)
+    b.keep_off = away;
     for i in 0..n {
         // the camps nearer the start first, each a grade higher than the last as the JS's (world.js:254)
         let tier = camp_tier(tier, i, n);
         let k = 0.35 + 0.5 * (i as f32 + 0.5) / n as f32;
         let side = if i % 2 == 0 { 22.0 } else { -22.0 } + (d.next() as f32 - 0.5) * 8.0;
         let site = sites.get(i);
+        // the base is manned as a camp of `base_tier` at least: three bands
+        let is_base = site.is_some_and(on_base);
+        let tier = if is_base { tier.max(cfg.ai.command.base_tier) } else { tier };
         let centre = site.map_or_else(
             || {
                 // by a faction's place (`away`): the first of these spots that far from it, else the farthest
@@ -589,19 +622,30 @@ pub fn setup(
         b.bands[band].homes = homes;
         // its lookout on the lookout's place, 3.5 m east and 6.5 m north of the middle (js biomes.js `c.tower`, run.js
         // `addRaider(..., fixed)`): a machine gunner from tier 2, a rifleman below, holding his post
-        let look = centre + Vec2::new(3.0, -7.0);
+        // (the base: one by each of its two towers, in opposite corners of its yard)
+        let looks = if is_base { vec![centre + Vec2::new(-9.0, -6.0), centre + Vec2::new(9.0, 6.0)] } else { vec![centre + Vec2::new(3.0, -7.0)] };
         let lk = if tier >= 2 { "r_mg" } else { "r_rifle" };
-        if horde_band(&cfg, cat, &map, &mut inf, &mut b, look, &[lk], q, tier, vec![look]).is_some() {
-            let bi = b.bands.len() - 1;
-            b.bands[bi].post = crate::systems::ai::Post::Fort;
+        for look in looks {
+            if horde_band(&cfg, cat, &map, &mut inf, &mut b, look, &[lk], q, tier, vec![look]).is_some() {
+                let bi = b.bands.len() - 1;
+                b.bands[bi].post = crate::systems::ai::Post::Fort;
+            }
         }
         let alive: Vec<Vec2> = inf.squads[s].soldiers.iter().map(|x| x.pos).collect();
         let at = alive.iter().sum::<Vec2>() / alive.len().max(1) as f32;
         const NAMES: [&str; 8] = ["Teschio", "Ruggine", "Corvo", "Lamiera", "Cenere", "Chiodo", "Sciacallo", "Fango"];
-        let name = format!("il campo {}", NAMES[i % NAMES.len()]);
-        play.camps.push(CampSite { at, tier, band, bands: bands.iter().map(|x| x.0).collect(), cap: 0.0, st: Cap::Idle, how: None, name, said_t: -99.0, bunker });
-        // its vehicles (`campExtras`): bikes or a buggy from tier 2, a scrap tank or a truck and a gun from tier 3
-        for (kind, spread) in crate::horde::camp_vehicles(tier, || d.next()) {
+        let name = format!("{} {}", if is_base { "la base" } else { "il campo" }, NAMES[i % NAMES.len()]);
+        play.camps.push(CampSite { at, tier, band, bands: bands.iter().map(|x| x.0).collect(), cap: 0.0, st: Cap::Idle, how: None, name, said_t: -99.0, bunker, base: is_base });
+        // its vehicles (`campExtras`): bikes or a buggy from tier 2, a scrap tank or a truck and a gun from tier 3;
+        // the base keeps one at least in its yard
+        let mut vehicles = crate::horde::camp_vehicles(tier, || d.next());
+        if is_base && vehicles.is_empty() {
+            vehicles.push((BASE_VEHICLE, 8.0));
+        }
+        if is_base {
+            println!("rustline campagna: la base dell'Orda a {centre:.0}: {} bande, {} mezzi", bands.len(), vehicles.len());
+        }
+        for (kind, spread) in vehicles {
             fleet.ask(crate::horde::Spawn { kind: kind.into(), at: centre, spread, tier, band: Some(band), wps: vec![centre], alert: None, hp_k: 1.0, title: None });
         }
     }
@@ -866,15 +910,25 @@ pub fn step(
                 play.camps_taken += 1;
                 // no longer a place the Horde falls back on (design/ia-generale.md §4.1)
                 b.structure_down(c.at, crate::horde::command::CAMP_SAME_M);
-                let bonus = camp_bonus(&cat, c.tier, how);
+                // (the base pays its own price, whatever the way it fell: design/ia-generale.md §4)
+                let bonus = if c.base { cat.r("economy.scrap_base").round() as i32 } else { camp_bonus(&cat, c.tier, how) };
                 scrap.0 += bonus;
                 play.xp += cat.r("progression.xp_camp") * if how == "captured" { 1.5 } else { 1.0 };
-                let what = match how {
-                    "captured" => "catturato!",
-                    "destroyed" => "distrutto!",
-                    _ => "ripulito!",
+                let what = match (how, c.base) {
+                    ("captured", false) => "catturato!",
+                    ("destroyed", false) => "distrutto!",
+                    (_, false) => "ripulito!",
+                    ("captured", true) => "catturata!",
+                    ("destroyed", true) => "distrutta!",
+                    (_, true) => "ripulita!",
                 };
                 b.say("Radio", &format!("{} {what} +{bonus} rottami. Spendili all'officina, all'uscita dal settore.", capital(&c.name)));
+                if c.base {
+                    // the Horde's reinforcements come later, and its front loses a move as we leave
+                    play.base_fell = true;
+                    let late = base_delay(&mut run.horde_t, &mut play.wave_t, cfg.ai.command.base_wave_delay_s);
+                    b.say("Radio", &format!("Senza la base i cacciatori dell'Orda tardano di {late:.0} s, e il suo fronte perde una mossa."));
+                }
                 let mut fled = false;
                 for &k in &c.bands {
                     let squad = b.bands[k].squad;

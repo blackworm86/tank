@@ -127,8 +127,20 @@ pub fn places(cfg: &GameConfig, land: &MapLand, map: &VoxelMap, nav: &NavGrid, s
 /// The commander of the stage takes its bands (§8.4): its level from the battle's, its places, the deployment applied.
 /// Returns where its radio post stands, for the Horde's structure.
 pub fn take_command(cfg: &GameConfig, b: &mut Battle, inf: &mut Infantry, places: Vec<Place>, start: Vec2, exit: Vec2) -> Option<Vec2> {
+    take_command_at(cfg, b, inf, places, start, exit, None)
+}
+
+/// [`take_command`] on a stage where the Horde has a base at `base` (design/ia-generale.md §4, step G5c): the camp
+/// there ([`base_place`]) is the place worth most, so the reserve waits by it, and the radio post stands in it. The
+/// places nearer the place the Horde keeps off ([`Battle::keep_off`]) than its clearance are no places of the
+/// general's, its camps and depots apart.
+pub fn take_command_at(cfg: &GameConfig, b: &mut Battle, inf: &mut Infantry, mut places: Vec<Place>, start: Vec2, exit: Vec2, base: Option<Vec2>) -> Option<Vec2> {
     let r = crate::systems::combat::Rules { combat: &cfg.combat, enemy: &cfg.enemy, ai: &cfg.ai, inf: &cfg.infantry, roles: &cfg.role, pc: &cfg.pathing, tank: &cfg.tank };
-    let cmd = Command { level: b.cmd_level.max(1), places, start, exit, ..Default::default() };
+    if let Some((off, clear)) = b.keep_off {
+        places.retain(|p| matches!(p.kind, PlaceKind::Camp | PlaceKind::Depot) || p.at.distance(off) >= clear);
+    }
+    let fob = base.and_then(|at| base_place(&mut places, at));
+    let cmd = Command { level: b.cmd_level.max(1), places, start, exit, fob, radio_post: fob, ..Default::default() };
     b.deploy_command(&r, inf, cmd);
     let c = b.command.as_ref()?;
     println!(
@@ -140,6 +152,18 @@ pub fn take_command(cfg: &GameConfig, b: &mut Battle, inf: &mut Infantry, places
     );
     c.radio_post.map(|p| c.places[p].at)
 }
+
+/// The place of the Horde's base at `at` among `places`: the camp nearest it within [`CAMP_SAME_M`], made the place
+/// worth most (just over the best of the others). `None`: no camp stands there.
+pub fn base_place(places: &mut [Place], at: Vec2) -> Option<usize> {
+    let p = (0..places.len()).filter(|&p| places[p].kind == PlaceKind::Camp && places[p].at.distance(at) <= CAMP_SAME_M).min_by(|&a, &b| places[a].at.distance(at).total_cmp(&places[b].at.distance(at)))?;
+    let top = places.iter().map(|x| x.value).fold(0.0, f32::max);
+    places[p].value = top + BASE_WORTH;
+    Some(p)
+}
+
+/// How much more than the best of the other places the Horde's base is worth to its general.
+const BASE_WORTH: f32 = 0.1;
 
 /// Once the mission's bands stand (and, in a campaign, once its sector is set up): the commander deploys and its radio
 /// post is set down. Once a stage. Not in the `--ai` laboratory, whose runs move their bands by hand.
@@ -163,7 +187,9 @@ pub fn deploy_commander(
     let start = start.map(|s| s.0).or_else(|| land.as_deref().and_then(site)).unwrap_or(m.patrol);
     let camps: Vec<Vec2> = play.as_ref().map_or(Vec::new(), |p| p.camps.iter().map(|c| c.at).collect());
     let places = land.as_deref().map_or(Vec::new(), |l| places(&cfg, l, &map, &inf.nav, start, m.exit, &camps));
-    if let Some(at) = take_command(&cfg, &mut b, &mut inf, places, start, m.exit) {
+    // the Horde's base, on a stage that has one: the middle of its yard on the map
+    let base = land.as_deref().and_then(|l| l.made.base).map(|c| Vec2::new(c[0] as f32 + 0.5, c[1] as f32 + 0.5));
+    if let Some(at) = take_command_at(&cfg, &mut b, &mut inf, places, start, m.exit, base) {
         let tier = b.cmd_level.max(1);
         fleet.ask(Spawn { kind: "depot".into(), at, spread: 0.0, tier, band: None, wps: vec![at], alert: None, hp_k: 1.0, title: Some(RADIO_TITLE.into()) });
     }

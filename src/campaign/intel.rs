@@ -592,6 +592,20 @@ pub fn field_step(
             intel.wrecks.push(Wreck { at: c.at + Vec2::new(-2.0, -1.0), stripped: true, loot: None, rounds: n, scrap: 0 });
             lines.push(("Radio".into(), format!("{}: i predoni hanno lasciato una cassa di colpi. Passaci col carro.", super::sector::capital(&c.name))));
         }
+        // the Horde's base fallen may leave a system the tank has not got, by its middle (design/ia-generale.md §4)
+        if c.base {
+            let seed = run.save.sector_seed() as u32 ^ i as u32;
+            let hidden: Vec<String> = intel.wrecks.iter().filter_map(|w| w.loot.clone()).collect();
+            let pool: Vec<String> = match (loadout.as_deref(), lcat.as_deref()) {
+                (Some(lo), Some(lc)) => lc.systems.iter().map(|s| s.id.clone()).filter(|id| !lo.owned.contains(id) && !hidden.contains(id)).collect(),
+                _ => Vec::new(),
+            };
+            if !pool.is_empty() && super::dice::Dice::new(seed ^ 0xba5e_100f).next() < cat.r("economy.loot_base") {
+                let id = pool[super::dice::Dice::new(seed ^ 0xba5e_2000).below(pool.len())].clone();
+                intel.wrecks.push(Wreck { at: c.at + Vec2::new(2.0, 1.0), stripped: true, loot: Some(id), rounds: 0, scrap: 0 });
+                lines.push(("Radio".into(), format!("{}: tra i rottami c'è un sistema per il carro. Passaci col carro.", super::sector::capital(&c.name))));
+            }
+        }
     }
     // ---- the wrecks: the tank driven up to one strips it (js economy.js `updateRun`, 3.6 m), and takes what lies
     // hidden by it (js loadout.js `takeCrate`): the rounds while the racks have room, the system mounted if a slot

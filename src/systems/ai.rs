@@ -384,6 +384,12 @@ pub struct CommandCfg {
     pub radio_cut_next_s: f32,
     /// A depot blown up: every later wave of the stage has this many vehicles fewer (§4).
     pub depot_wave_veh: u32,
+    /// The Horde's base is manned as a camp of this tier at least: three bands (§4).
+    pub base_tier: u8,
+    /// The base fallen: the stage's next wave comes this much later, seconds (§4).
+    pub base_wave_delay_s: f32,
+    /// From level 4, bands sent back for a structure taken or fallen, once a structure (§2.7).
+    pub counter_bands: u32,
 }
 
 /// The doctrine, `[ai.doctrine]` (design/enemy-ai.md §6 and §7.2, A4; js/systems/bandai.js and js/tactics.js @d96207a).

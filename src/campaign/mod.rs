@@ -429,7 +429,23 @@ pub fn sector_stage(root: &Path, cat: &Catalog, camp: &Camp, n: usize) -> Result
     if let Some(f) = s.faction.as_deref() {
         settle_stage(&mut c, cat, f, territory::fac_str(camp, f));
     }
+    // the Horde's base, by the sector's column and seed (design/ia-generale.md §4)
+    let roll = dice::Dice::new(runsave::sector_seed(camp.seed, n) as u32 ^ BASE_ROLL).next();
+    if base_here(cat, camp.nodes[n].col, s.fin, roll) {
+        c.horde_base = true;
+        println!("rustline campagna: l'Orda ha una base su questa tappa");
+    }
     Ok(Some(std::sync::Arc::new(c)))
+}
+
+/// The salt of the roll for the Horde's base on a sector's stage ([`base_here`]).
+const BASE_ROLL: u32 = 0xba5e_f0b0;
+
+/// Whether the Horde has a base on the stage of a sector in column `col` (design/ia-generale.md §4, step G5c), for the
+/// roll `r` in [0, 1) of the sector's seed: never on the last stand nor before column `base_col_min`, else on
+/// `base_chance` of the stages. Until the Horde's operations build its bases (step G6).
+pub fn base_here(cat: &Catalog, col: u8, fin: bool, r: f64) -> bool {
+    !fin && f64::from(col) >= cat.r("campaign.base_col_min") && r < cat.r("campaign.base_chance")
 }
 
 /// A settlement's fortification by its faction's strength (design/fazioni.md 3.1, 8 `settle_fort_by_str`): 0 open,
@@ -979,6 +995,11 @@ fn watch_mission(
             run.save.camp.lost = carry.lost;
             // its radio post destroyed on this stage: the Horde finds us later on the next (design/ia-generale.md Q6)
             run.save.camp.wave_delay_s = if b.command.as_ref().is_some_and(|c| c.cut) { f64::from(cfg.ai.command.radio_cut_next_s) } else { 0.0 };
+            // its base fallen: the front loses a move (§4), so the next move only brings it back where it was
+            if play.base_fell {
+                run.save.camp.front -= run.save.camp.front_step;
+                println!("rustline campagna: base dell'Orda caduta, il fronte perde una mossa");
+            }
             let node = run.save.camp.cur;
             let camp = run.save.camp.clone();
             let hull = run.save.hull.clone();
@@ -1046,6 +1067,22 @@ fn enter_sector(mut run: ResMut<CampaignRun>, mut exit: MessageWriter<AppExit>) 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Step G5c (design/ia-generale.md §4): the Horde has a base from `base_col_min` on, on `base_chance` of the
+    /// stages, never on the last stand.
+    #[test]
+    fn the_horde_has_bases_from_a_column_on_and_never_on_the_last_stand() {
+        // Arrange
+        let mut c = catalog::tests::base();
+        c.rules.insert("campaign.base_col_min".into(), 2.0);
+        c.rules.insert("campaign.base_chance".into(), 0.4);
+
+        // Act, assert
+        assert!(!base_here(&c, 1, false, 0.0), "before the column");
+        assert!(base_here(&c, 2, false, 0.39), "from the column on, under the chance");
+        assert!(!base_here(&c, 2, false, 0.4), "over the chance");
+        assert!(!base_here(&c, 7, true, 0.0), "never on the last stand");
+    }
 
     /// Step G5a (design/ia-generale.md Q6): after a stage whose radio post was destroyed the Horde finds the tank
     /// later; the last stand keeps its own time to prepare.
