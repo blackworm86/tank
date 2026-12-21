@@ -1,0 +1,38 @@
+# Our tank destroyer (catalogo.toml alleato_cacciacarri, the game's td), modelled by hand in Blender (2026-12-21,
+# mano_src/alleato_cacciacarri.py) on the Studio's sheet references/concepts/alleato_cacciacarri/alleato_cacciacarri-c01.png,
+# measured on its 0-6 m bar and brought to the catalogue's 6.6 x 3.0 m. Its gun stays on it: the game's td fires tdgun.
+# No turret: the TURRET is the gun's round collar in a slot of the glacis.
+# Coordinates in the game's frame: x left, y up, z forward, metres (design/pipeline-modelli.md section 9.3).
+id = "alleato_cacciacarri"
+v = 1
+mano = "tools/asset-pipeline/modelli/mano/alleato_cacciacarri.glb"
+famiglia = "mezzo"
+classe = "medio"
+fazione = "noi"
+misura = { lunghezza = 6.6, larghezza = 3.0 }
+colori = ["paint", "paint2", "wheel", "gunmetal", "rust", "plate", "steel", "rubber", "track", "mud"]
+cannone = "tieni"
+
+[taglio]
+anello = { y = 1.60, centro = [0.0, 2.15], raggio = 0.36 }  # the collar's floor in the slot, its axis in the glacis
+torretta_r = 0.5
+orecchioni = [0.0, 1.84, 2.49]       # the elevation axis just inside the collar's face (rule M8)
+mantelletto_z = 2.51
+
+[rodiggio]
+# five big road wheels, the toothed sprocket in front and the idler at the back, measured on the side view
+kit = 2
+colore_ruote = "rubber"
+mozzo = 0.62
+colore_mozzo = "paint"
+ruote = 5
+raggio = 0.40
+passo = 0.898
+prima_z = 1.836
+cingolo_x = 1.155
+cingolo_largo = 0.42
+spessore = 0.07
+motrice = [2.76, 0.81, 0.30]
+tenditore = [-2.75, 0.81, 0.30]
+maglia = 0.2
+corsa = 0.15

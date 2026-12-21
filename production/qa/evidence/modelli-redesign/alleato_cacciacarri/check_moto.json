@@ -1,0 +1,217 @@
+{
+ "model": "alleato_cacciacarri.glb",
+ "clear_cm": 2.0,
+ "groups": {
+  "GUN": 1,
+  "HULL": 1,
+  "IDLER.L": 1,
+  "IDLER.R": 1,
+  "SPROCKET.L": 1,
+  "SPROCKET.R": 1,
+  "TURRET": 1,
+  "WHEEL.L.01": 1,
+  "WHEEL.L.02": 1,
+  "WHEEL.L.03": 1,
+  "WHEEL.L.04": 1,
+  "WHEEL.L.05": 1,
+  "WHEEL.R.01": 1,
+  "WHEEL.R.02": 1,
+  "WHEEL.R.03": 1,
+  "WHEEL.R.04": 1,
+  "WHEEL.R.05": 1
+ },
+ "min_gap_cm": {
+  "TURRET": 2.5,
+  "GUN": 2.0,
+  "WHEEL.L.01": 3.7,
+  "WHEEL.L.02": 3.7,
+  "WHEEL.L.03": 3.7,
+  "WHEEL.L.04": 3.7,
+  "WHEEL.L.05": 3.7,
+  "WHEEL.R.01": 3.7,
+  "WHEEL.R.02": 3.7,
+  "WHEEL.R.03": 3.7,
+  "WHEEL.R.04": 3.7,
+  "WHEEL.R.05": 3.7
+ },
+ "alzo": [
+  -8.0,
+  35.0
+ ],
+ "alzata": {
+  "80": -4.0,
+  "85": 6.0,
+  "90": 14.0,
+  "95": 22.0,
+  "100": 28.0,
+  "260": 28.0,
+  "265": 22.0,
+  "270": 14.0,
+  "275": 6.0,
+  "280": -4.0
+ },
+ "faults": [
+  {
+   "parte": "GUN contro HULL",
+   "posizione": "brandeggio 105°",
+   "alzata": "nessun alzo libera lo scafo"
+  },
+  {
+   "parte": "GUN contro HULL",
+   "posizione": "brandeggio 110°",
+   "alzata": "nessun alzo libera lo scafo"
+  },
+  {
+   "parte": "GUN contro HULL",
+   "posizione": "brandeggio 115°",
+   "alzata": "nessun alzo libera lo scafo"
+  },
+  {
+   "parte": "GUN contro HULL",
+   "posizione": "brandeggio 120°",
+   "alzata": "nessun alzo libera lo scafo"
+  },
+  {
+   "parte": "GUN contro HULL",
+   "posizione": "brandeggio 125°",
+   "alzata": "nessun alzo libera lo scafo"
+  },
+  {
+   "parte": "GUN contro HULL",
+   "posizione": "brandeggio 130°",
+   "alzata": "nessun alzo libera lo scafo"
+  },
+  {
+   "parte": "GUN contro HULL",
+   "posizione": "brandeggio 135°",
+   "alzata": "nessun alzo libera lo scafo"
+  },
+  {
+   "parte": "GUN contro HULL",
+   "posizione": "brandeggio 140°",
+   "alzata": "nessun alzo libera lo scafo"
+  },
+  {
+   "parte": "GUN contro HULL",
+   "posizione": "brandeggio 145°",
+   "alzata": "nessun alzo libera lo scafo"
+  },
+  {
+   "parte": "GUN contro HULL",
+   "posizione": "brandeggio 150°",
+   "alzata": "nessun alzo libera lo scafo"
+  },
+  {
+   "parte": "GUN contro HULL",
+   "posizione": "brandeggio 155°",
+   "alzata": "nessun alzo libera lo scafo"
+  },
+  {
+   "parte": "GUN contro HULL",
+   "posizione": "brandeggio 160°",
+   "alzata": "nessun alzo libera lo scafo"
+  },
+  {
+   "parte": "GUN contro HULL",
+   "posizione": "brandeggio 165°",
+   "alzata": "nessun alzo libera lo scafo"
+  },
+  {
+   "parte": "GUN contro HULL",
+   "posizione": "brandeggio 170°",
+   "alzata": "nessun alzo libera lo scafo"
+  },
+  {
+   "parte": "GUN contro HULL",
+   "posizione": "brandeggio 175°",
+   "alzata": "nessun alzo libera lo scafo"
+  },
+  {
+   "parte": "GUN contro HULL",
+   "posizione": "brandeggio 180°",
+   "alzata": "nessun alzo libera lo scafo"
+  },
+  {
+   "parte": "GUN contro HULL",
+   "posizione": "brandeggio 185°",
+   "alzata": "nessun alzo libera lo scafo"
+  },
+  {
+   "parte": "GUN contro HULL",
+   "posizione": "brandeggio 190°",
+   "alzata": "nessun alzo libera lo scafo"
+  },
+  {
+   "parte": "GUN contro HULL",
+   "posizione": "brandeggio 195°",
+   "alzata": "nessun alzo libera lo scafo"
+  },
+  {
+   "parte": "GUN contro HULL",
+   "posizione": "brandeggio 200°",
+   "alzata": "nessun alzo libera lo scafo"
+  },
+  {
+   "parte": "GUN contro HULL",
+   "posizione": "brandeggio 205°",
+   "alzata": "nessun alzo libera lo scafo"
+  },
+  {
+   "parte": "GUN contro HULL",
+   "posizione": "brandeggio 210°",
+   "alzata": "nessun alzo libera lo scafo"
+  },
+  {
+   "parte": "GUN contro HULL",
+   "posizione": "brandeggio 215°",
+   "alzata": "nessun alzo libera lo scafo"
+  },
+  {
+   "parte": "GUN contro HULL",
+   "posizione": "brandeggio 220°",
+   "alzata": "nessun alzo libera lo scafo"
+  },
+  {
+   "parte": "GUN contro HULL",
+   "posizione": "brandeggio 225°",
+   "alzata": "nessun alzo libera lo scafo"
+  },
+  {
+   "parte": "GUN contro HULL",
+   "posizione": "brandeggio 230°",
+   "alzata": "nessun alzo libera lo scafo"
+  },
+  {
+   "parte": "GUN contro HULL",
+   "posizione": "brandeggio 235°",
+   "alzata": "nessun alzo libera lo scafo"
+  },
+  {
+   "parte": "GUN contro HULL",
+   "posizione": "brandeggio 240°",
+   "alzata": "nessun alzo libera lo scafo"
+  },
+  {
+   "parte": "GUN contro HULL",
+   "posizione": "brandeggio 245°",
+   "alzata": "nessun alzo libera lo scafo"
+  },
+  {
+   "parte": "GUN contro HULL",
+   "posizione": "brandeggio 250°",
+   "alzata": "nessun alzo libera lo scafo"
+  },
+  {
+   "parte": "GUN contro HULL",
+   "posizione": "brandeggio 255°",
+   "alzata": "nessun alzo libera lo scafo"
+  }
+ ],
+ "per_parte": {
+  "GUN contro HULL": {
+   "tocca": 0,
+   "troppo_vicino": 31,
+   "esempio": "brandeggio 105°"
+  }
+ }
+}
