@@ -1,0 +1,20 @@
+{
+ "model": "orda_moto.glb",
+ "clear_cm": 2.0,
+ "groups": {
+  "HULL": 36,
+  "TYRE.C.01": 1,
+  "TYRE.C.02": 1
+ },
+ "min_gap_cm": {
+  "TYRE.C.01": 2.8,
+  "TYRE.C.02": 2.7
+ },
+ "alzo": [
+  -8.0,
+  35.0
+ ],
+ "alzata": {},
+ "faults": [],
+ "per_parte": {}
+}

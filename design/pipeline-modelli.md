@@ -283,6 +283,22 @@ Ogni errore dice parte, posizione e misura, per esempio: «TURRET a 135° tocca 
 «GUN a −8° passa a 0,6 cm da HULL: serve 2 cm». Riprende il controllo a modello completo di `build.py`
 (`level_audit`), che è già provato su due errori messi apposta.
 
+### 5.1 I mezzi dell'Orda a mano (dal 2026-12-21)
+
+Tavola di costruzione in Gemini (`m-mezzo` v2, passi m99-m105), poi un modello fatto a mano in Blender, senza Meshy:
+- **Lo script:** `tools/asset-pipeline/modelli/mano_src/orda_<mezzo>.py`, con i pezzi di `forme.py` misurati sulle viste
+  della tavola, portata alla misura del catalogo. Scrive direttamente `assets/models/orda_<mezzo>.glb` col contratto
+  dei mezzi: `HULL` (vuoto, con `budget`, `collision`, `running`), i pezzi sotto, `TYRE.*` attorno al loro asse,
+  `FX.*`. Il gioco non sterza le gomme: la forcella della moto è dello scafo.
+- **I controlli:** `check_moto.py` (gomme alzate della corsa delle molle, gioco 2 cm) e `blocchi.py` alla scala di
+  disegno del mezzo (`fig_scale` 1,3 per la moto).
+- **Le foto:** il copione del sandbox `mezzi-orda` (`RUSTLINE_SANDBOX_QA_SCENARIO=mezzi-orda --sandbox`), ogni mezzo
+  da 9 m e da 25 m, col filtro acceso e spento.
+- **La moto** (`orda_moto`, 598 triangoli su 700): sella, manopole e pedane sono quelle del motociclista
+  (`ricette/orda_motociclista.toml`). Nel `.glb` sono anche nodi vuoti con nomi fissi, accordati con la sessione
+  Blender: `RIDE.seat`, `RIDE.grip.L/R`, `RIDE.peg.L/R`. Prove in
+  `production/qa/evidence/modelli-redesign/orda_moto/`.
+
 ---
 
 ## 6. Soldati: scheletro, animazioni e ruoli

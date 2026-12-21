@@ -25,6 +25,9 @@
 //! - `demolizione`: the 105's FRAG on each building till nothing stands over its ground floor, the tank moving
 //!   round it: the houses of the sandbox's procedural map nearest its start, one of each typology (masonry or frame,
 //!   by storeys), the tallest first.
+//! - `mezzi-orda`: every Horde vehicle of the range ([`super::sandbox::RANGE_HULLS`]) photographed standing, the tank
+//!   9 m and 25 m off facing it, at two camera distances: how each reads in the game (design/pipeline-modelli.md 14, the
+//!   hand-made Horde vehicles).
 //!
 //! In every script, once a second it looks for what is visibly wrong: a man or a vehicle inside a wall, hanging in
 //! the air or sunk in the ground, the dead too.
@@ -84,6 +87,8 @@ enum Step {
     FaceSide(usize, u8, f32),
     /// 25 m from the vehicle of this kind (on the side toward the map's start), facing it.
     FaceVeh(&'static str),
+    /// As [`Step::FaceVeh`], `back` metres off it.
+    NearVeh(&'static str, f32),
     Coax(&'static str, At, f32),
     Fire(&'static str, &'static str, At),
     Note(String),
@@ -256,6 +261,7 @@ fn script(scenario: &str, levels: &[i32]) -> Vec<Step> {
         "puntamento" => aiming(),
         "demolizione" => demolition(levels),
         "edifici" => buildings(n_bld),
+        "mezzi-orda" => horde_vehicles(),
         _ => first(n_bld),
     }
 }
@@ -1093,6 +1099,21 @@ fn demolition(levels: &[i32]) -> Vec<Step> {
     }
     s.push(Scan);
     s.push(Wait(2.0));
+    s
+}
+
+/// Every Horde vehicle of the range photographed standing, near and at play distance (`mezzi-orda`).
+fn horde_vehicles() -> Vec<Step> {
+    use Step::*;
+    let mut s = vec![Wait(7.0), Key(KeyCode::F4), Note("mezzi dell'Orda: ognuno vicino e alla distanza di gioco".into())];
+    for (_, _, kind) in super::sandbox::RANGE_HULLS.iter().filter(|h| h.2 != "depot") {
+        for (back, d, tag) in [(9.0, 14.0, "vicino"), (25.0, 45.0, "gioco")] {
+            s.push(NearVeh(kind, back));
+            s.push(View(d));
+            s.push(Wait(1.5));
+            s.push(Shot(format!("mezzo-{kind}-{tag}.png")));
+        }
+    }
     s
 }
 
@@ -1947,11 +1968,12 @@ pub(super) fn run(
             }
             advance = true;
         }
-        Step::FaceVeh(k) => {
+        Step::FaceVeh(_) | Step::NearVeh(..) => {
+            let (k, back) = match step { Step::NearVeh(k, b) => (k, b), Step::FaceVeh(k) => (k, 25.0), _ => unreachable!() };
             match veh(&fleet, k) {
                 Some((p, _, hp)) => {
                     let d = (start.0 - p).normalize_or(Vec2::NEG_Y);
-                    put(&cfg, &map, &mut tank, &mut prev, p + d * 25.0, (-d.x).atan2(-d.y));
+                    put(&cfg, &map, &mut tank, &mut prev, p + d * back, (-d.x).atan2(-d.y));
                     look(&mut cams, -d);
                     println!("rustline qa: mezzo {k}: {hp:.0} pv");
                 }
