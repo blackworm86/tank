@@ -871,9 +871,9 @@ pub fn draw_world_marks(
                 let b = if big { mb.big_bar } else { mb.veh_bar };
                 let r = f.bar(gap, b.w, b.h);
                 paint.bar(r.min.x, r.min.y, r.width(), r.height(), v.hit.hp / v.hit.max_hp.max(1e-3), hex("#e0503a"), None);
-                // its type's icon over it (a warlord's the crown, «capo»: design/icone-unita-16.md 5), his name over
-                // the icon
-                let ty = if v.title.is_some() { Some(super::unit_marks::TypeIcon::Icon("capo")) } else { def.and_then(|d| super::unit_marks::type_icon(&d.id)) };
+                // its type's icon over it (a warlord's the crown, a depot or the radio post none: unit_marks.rs
+                // `veh_icon`), his name over the icon
+                let ty = def.and_then(|d| super::unit_marks::veh_icon(&d.id, v.title.is_some(), d.has("inert")));
                 if let Some(ty) = ty {
                     super::unit_marks::draw_type(&mut paint, ty, f.over(gap, mb.icon, mb.icon, 0.0), Color::WHITE);
                 }

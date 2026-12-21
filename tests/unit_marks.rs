@@ -255,3 +255,17 @@ fn every_icon_the_game_loads_is_a_sixteen_pixel_png_on_disk() {
         }
     }
 }
+
+#[test]
+fn the_crown_goes_over_a_warlords_vehicle_and_never_over_a_depot_or_the_radio_post() {
+    use rustline::presentation::unit_marks::{TypeIcon, veh_icon};
+    // Arrange/Act/Assert: the Horde's structures carry a title («POSTO RADIO») but no type icon (the director,
+    // 2026-12-21: «Togli la corona»)
+    assert_eq!(veh_icon("depot", true, true), None, "the radio post");
+    assert_eq!(veh_icon("depot", false, true), None, "a depot");
+    // a warlord's vehicle keeps the crown, the Chief his own tank, the others their kind's
+    assert_eq!(veh_icon("technical", true, false), Some(TypeIcon::Icon("capo")));
+    assert_eq!(veh_icon("boss", true, false), Some(TypeIcon::Icon("carro_capo")));
+    assert_eq!(veh_icon("boss", false, false), Some(TypeIcon::Icon("carro_capo")));
+    assert_eq!(veh_icon("buggy", false, false), Some(TypeIcon::Icon("buggy")));
+}

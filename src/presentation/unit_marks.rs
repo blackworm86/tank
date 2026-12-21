@@ -312,6 +312,20 @@ pub fn type_icon(id: &str) -> Option<TypeIcon> {
     Some(TypeIcon::Icon(icon))
 }
 
+/// The type icon over one of the Horde's vehicles, by its kind's id, whether it carries a warlord's title (`titled`) and
+/// whether it is a structure that never moves (`inert`: a depot, the radio post).
+pub fn veh_icon(id: &str, titled: bool, inert: bool) -> Option<TypeIcon> {
+    // a structure none (its title stays written over it); the Chief his own tank; a warlord the crown («capo»,
+    // design/icone-unita-16.md 5); the others their kind's
+    if inert {
+        None
+    } else if titled && id != "boss" {
+        Some(TypeIcon::Icon("capo"))
+    } else {
+        type_icon(id)
+    }
+}
+
 /// The type icon of one of a faction's people who do not fight, by the faction (design/fazioni.md 3: the Free
 /// Peoples' healer, the merchants' merchant, the rats' reader).
 pub fn person_icon(faction: &str) -> Option<TypeIcon> {

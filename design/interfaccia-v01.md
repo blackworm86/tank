@@ -359,7 +359,8 @@ vedere anche sotto ai soldati amici, e al carro del giocatore».
 - **Le icone 16 × 16 collegate** (il direttore, 20 dicembre: «Comincia a implementarle, le sistemerò poi io»). Tipo:
   lanciafiamme, mortaio, kamikaze e cane per i predoni di quei mestieri; moto, buggy, tecnica, camion corazzato, carro
   di rottami, semovente e carro del capo per i mezzi dell'Orda (un mezzo col titolo di signore della guerra prende
-  «capo»); jeep e semicingolato per i nostri trasporti; guaritrice, mercante e lettore per i civili delle fazioni
+  «capo»; deposito e posto radio, strutture ferme, nessuna icona e solo la scritta: il direttore, 21 dicembre, «Togli
+  la corona»); jeep e semicingolato per i nostri trasporti; guaritrice, mercante e lettore per i civili delle fazioni
   (coloni, mercanti, ratti). I nostri otto ruoli e i predoni dello stesso mestiere restano sulle celle di `Units_Small`;
   il carro del giocatore non ha icona. «camion» è pronta ma non c'è ancora un nostro camion (`truck` è dell'Orda).
   Stati: `allerta` («!» della banda ingaggiata), `indaga` e `indaga_cerca` («?» giallo e rosso), `inchiodato`,
