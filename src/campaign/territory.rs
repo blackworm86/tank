@@ -3,8 +3,8 @@
 //! The director (iteration 159, "Approvo, procedi"): each faction takes root where the land is like it and holds a zone
 //! of sectors; each of its settlements has a state (fiorente, tranquillo, in crisi, occupato, distrutto); each faction
 //! has a strength 1-5 that sets how many men it sends and whether it grows. On every move the world takes a turn: the
-//! Horde's front razes what it reaches, crises turn into occupations or ruins, strong factions spread and weak ones
-//! pull back. Iteration 160: ambitions on a clock, affinities, wars and the commander's deeds. The news say what
+//! Horde's front razes what it reaches, crises turn into occupations or ruins (a settlement the Horde can besiege only
+//! by its siege, design/fazioni.md §4.2), strong factions spread and weak ones pull back. Iteration 160: ambitions on a clock, affinities, wars and the commander's deeds. The news say what
 //! changed.
 
 use super::{
@@ -245,6 +245,11 @@ pub fn world_turn(c: &mut Camp, cat: &Catalog) {
             continue;
         }
         c.nodes[i].lost = true;
+        // a settlement the Horde holds already (a siege done, design/fazioni.md §4.2) was lost once: the front does
+        // not raze it and its faction does not pay for it again
+        if super::ops::horde_holds(c, i) {
+            continue;
+        }
         if let Some(f) = c.nodes[i].faction.clone()
             && c.nodes[i].st.as_deref() != Some("distrutto")
         {
@@ -267,6 +272,11 @@ pub fn world_turn(c: &mut Camp, cat: &Catalog) {
             continue;
         }
         c.nodes[i].crisis_t += 1;
+        // a settlement the Horde can besiege falls only to its siege, never by itself (design/fazioni.md §4.2, the
+        // seventh operation: step F3); the merchants' stalls still change hands or burn
+        if super::factobj::hooks::SIEGE_FACS.contains(&f.as_str()) {
+            continue;
+        }
         if c.nodes[i].crisis_t < cat.r("campaign.crisis_turns").round() as u32 {
             continue;
         }
@@ -300,7 +310,9 @@ pub fn world_turn(c: &mut Camp, cat: &Catalog) {
             let b: Vec<usize> = border_of(c, &f)
                 .into_iter()
                 .filter(|&m| {
+                    // (not a settlement the Horde holds: it is the Horde's, not its faction's)
                     !busy_node(c, m)
+                        && !super::ops::horde_holds(c, m)
                         && c.nodes[m].faction.as_ref().is_none_or(|g| fac_str(c, g) < s && c.nodes[m].st.as_deref() != Some("crisi"))
                 })
                 .collect();
@@ -669,10 +681,12 @@ mod tests {
     }
 
     #[test]
-    fn a_crisis_left_alone_ends_in_ruins_or_an_occupation() {
+    fn a_merchants_crisis_left_alone_ends_in_ruins_or_an_occupation() {
         let cat = base();
         let mut c = Camp::new(&cat, 5);
         let n = c.nodes.iter().position(|n| n.id != 0 && n.faction.is_some() && !n.fin && n.u > 0.5).unwrap();
+        // (the merchants: a settlement the Horde can besiege falls only to its siege, design/fazioni.md §4.2)
+        c.nodes[n].faction = Some("mercanti".into());
         c.nodes[n].st = Some("crisi".into());
         for _ in 0..cat.r("campaign.crisis_turns") as u32 {
             world_turn(&mut c, &cat);

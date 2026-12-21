@@ -636,7 +636,11 @@ l'assedio riuscito (occupato, forza −1) e fermato (tranquillo, reputazione +20
 convoglio (gente della fazione del settore, se no Popoli Liberi), il carico dei Mercanti (riscatto 50 e +15, tenuto 70
 e −10), i quattro accordi con prezzo e condizioni, le notizie degli amici.
 
-**F3, i fili da mettere nei file del generale** (da concordare con la sua sessione, non toccati):
+**F3, i fili.** Fatti il 2026-12-21: 1, 2, 7 e l'orologio del 6 dal generale (`a0a28f8d`: l'assedio parte sul primo
+di `siege_spots`, riuscito ne fa una base, fermato per ora con la missione della tappa); il 3 in `territory.rs`
+(l'insediamento in crisi cade solo all'assedio; uno preso dall'Orda non è travolto di nuovo dal fronte né razziato da
+una fazione forte). Restano il 4 (G6d), il 5 (G6c) e del 6 le scelte degli accordi negli incontri e il pedaggio.
+Come erano stati proposti:
 1. `ops.rs`, `start`: l'assedio tra i tipi tirati a sorte solo sui settori di `siege_spots`; partito, `siege_started`.
 2. `ops.rs`, `advance`: un assedio arrivato alla fine chiama `siege_fallen`, e il settore preso ha la base dell'Orda
    (in `mod.rs` accanto a `base_here`).

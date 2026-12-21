@@ -1708,11 +1708,11 @@ Cinque fazioni: mercanti, coloni, disertori, culto, ratti (più l'Orda).
 | Radicamento | coloni sui nodi con pozzi; mercanti sulla strada principale; culto nel deserto e nella cenere; ratti nelle città; disertori nei passi |
 | Zona iniziale | almeno 3 nodi (+1 con probabilità 0,5); forza iniziale da 2 a 4 |
 | Stati di un insediamento | fiorente, tranquillo, in crisi, occupato, distrutto |
-| Crisi | 2 turni prima di essere presa o bruciata |
+| Crisi | un insediamento di coloni, culto, ratti o disertori in crisi non cade da solo: lo prende solo l'assedio dell'Orda (`design/fazioni.md` §4.2); i banchi dei mercanti in crisi, dopo 2 turni, sono presi da un vicino forte o bruciati |
 | Espansione | fazione di forza 4–5: probabilità 0,35 per turno |
 | Ritirata | fazione di forza 1 cede un settore di confine con probabilità 0,30 |
 | Sconto fiorente | −15% sui prezzi |
-| Forza persa | −1 ogni due settori che il fronte toglie |
+| Forza persa | −1 ogni due settori che il fronte toglie; un insediamento già preso dall'Orda con l'assedio non conta di nuovo, e nessuna fazione lo razzia |
 | Pedaggio dei mercanti | sulla strada principale, prezzi ±15% (meno per gli amici) |
 | Guerra | battaglia in corso nel settore con probabilità 0,5; 150 s per respingere l'assalto prima della crisi |
 | Reputazione | amico da +30 (scala da −100 a +100); sconto massimo 35% |

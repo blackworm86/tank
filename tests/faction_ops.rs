@@ -12,7 +12,7 @@ use rustline::{
         factobj::hooks::{Call, Deal, HIDE_KEY, JAM_KEY, SIEGE_FACS, TOLL_KEY, besiegeable, cargo, convoy_people, deal_made, deal_open, friends_tell, siege_call, siege_fallen, siege_spots, siege_started, siege_stopped},
         ops::{self, Op, OpKind},
         region::Camp,
-        territory::fac_str,
+        territory::{fac_str, world_turn},
     },
     content::data::load,
 };
@@ -186,4 +186,59 @@ fn a_friend_next_to_an_operation_tells_of_it() {
     assert_eq!(friends_tell(&cat, &mut c), vec![0]);
     assert!(c.ops[0].known);
     assert!(friends_tell(&cat, &mut c).is_empty(), "told once");
+}
+
+/// A world of quiet factions, all of middle strength (none spreads, none pulls back), the Horde's front far behind.
+fn quiet_world() -> (Catalog, Camp, Vec<usize>) {
+    let (cat, mut c, ahead) = bare();
+    for x in c.fac.values_mut() {
+        (x.str, x.alive, x.lost) = (3, true, 0);
+    }
+    c.front = -1.0e9;
+    (cat, c, ahead)
+}
+
+#[test]
+fn a_settlement_the_horde_can_besiege_falls_only_to_its_siege_not_by_its_crisis() {
+    let (cat, mut c, ahead) = quiet_world();
+    let turns = cat.r("campaign.crisis_turns") as u32 + 2;
+    let (free, stalls) = (ahead[0], ahead[1]);
+    settle(&mut c, free, "coloni", "crisi");
+    settle(&mut c, stalls, "mercanti", "crisi");
+    for _ in 0..turns {
+        world_turn(&mut c, &cat);
+    }
+    assert_eq!((c.nodes[free].st.as_deref(), c.nodes[free].faction.as_deref()), (Some("crisi"), Some("coloni")), "still standing, still theirs");
+    assert_eq!(fac_str(&c, "coloni"), 3, "no strength lost to a crisis alone");
+    assert!(matches!(c.nodes[stalls].st.as_deref(), Some("occupato" | "distrutto")), "the merchants' stalls still fall: {:?}", c.nodes[stalls].st);
+}
+
+#[test]
+fn a_settlement_the_horde_holds_is_not_lost_again_when_the_front_reaches_it() {
+    let (cat, mut c, ahead) = quiet_world();
+    let n = ahead[0];
+    settle(&mut c, n, "ratti", "crisi");
+    siege_fallen(&cat, &mut c, n);
+    let (str0, lost0) = (fac_str(&c, "ratti"), c.fac["ratti"].lost);
+    c.front = 1.0e9;
+    world_turn(&mut c, &cat);
+    assert!(c.nodes[n].lost, "behind the front");
+    assert_eq!((fac_str(&c, "ratti"), c.fac["ratti"].lost), (str0, lost0), "the rats paid for it once, at the siege");
+    assert!(!c.news.iter().any(|x| x.t.contains("L'Orda ha travolto")), "nothing razed: the Horde held it already");
+}
+
+#[test]
+fn a_strong_faction_does_not_raid_a_settlement_the_horde_holds() {
+    let (cat, mut c, ahead) = quiet_world();
+    let held = ahead[0];
+    let next = c.nodes[held].next.iter().copied().find(|&m| m != c.cur && Some(m) != c.dest && !c.nodes[m].fin).expect("a neighbour");
+    settle(&mut c, held, "coloni", "crisi");
+    siege_fallen(&cat, &mut c, held);
+    settle(&mut c, next, "mercanti", "tranquillo");
+    c.fac.get_mut("mercanti").expect("the merchants").str = 5;
+    for _ in 0..60 {
+        world_turn(&mut c, &cat);
+        assert_eq!(c.nodes[held].st.as_deref(), Some("occupato"), "the Horde's, not raided back into a crisis");
+        assert!(ops::horde_holds(&c, held));
+    }
 }
