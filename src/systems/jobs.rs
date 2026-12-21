@@ -27,6 +27,9 @@ pub const JOB_LEVELS: [&str; 4] = ["Base", "Esperto", "Veterano", "Élite"];
 pub struct JobState {
     /// Level 0-3 in his Job.
     pub rank: u32,
+    /// He chose to stay in his Job when a new one was offered (design/soldati.md §5, «può restare nel suo mestiere»):
+    /// he rises in it and is offered nothing more.
+    pub stay: bool,
     /// Experience in his Job.
     pub xp: f32,
     /// A medic's healing left this sector (js `e.med`), `None` until he first uses it.
@@ -152,6 +155,25 @@ impl JobRules {
         }
     }
 
+    /// The Jobs offered to this soldier now: [`JobRules::options`], none once he chose to stay in his own.
+    pub fn offer(&self, kind: &str, st: &JobState) -> &[String] {
+        if st.stay { &[] } else { self.options(kind, st.rank) }
+    }
+
+    /// Whether he may answer the offer by staying in his Job: a Job's man (not a Recruit, who always takes one), with a
+    /// new Job offered.
+    pub fn may_stay(&self, kind: &str, st: &JobState) -> bool {
+        self.stage(kind).is_some_and(|s| s > 0) && !self.offer(kind, st).is_empty()
+    }
+
+    /// He stays in his Job (the choice's «Resta» row): kept, with his level and experience, and offered nothing more.
+    /// False when [`JobRules::may_stay`] says he may not.
+    pub fn stay_in_job(&self, kind: &str, st: &mut JobState) -> bool {
+        let ok = self.may_stay(kind, st);
+        st.stay |= ok;
+        ok
+    }
+
     /// A soldier's place on the ladder 0-9 (`soldierLevel`): the stage times 3, then the level.
     pub fn soldier_level(&self, kind: &str, rank: u32) -> u32 {
         u32::from(self.stage(kind).unwrap_or(0)) * 3 + rank
@@ -199,7 +221,7 @@ impl JobRules {
     /// Soldier of `kind` takes Job `to` (`setJob`): level 0, XP from nothing or, with `xp_keep`, what he had past the
     /// threshold that opened the choice. False when `to` is not among his options.
     pub fn set_job(&self, kind: &mut String, st: &mut JobState, to: &str) -> bool {
-        if !self.options(kind, st.rank).iter().any(|o| o == to) {
+        if !self.offer(kind, st).iter().any(|o| o == to) {
             return false;
         }
         let gate = if self.stage(kind) == Some(0) { 1 } else { self.spec_level.max(1) };
@@ -207,6 +229,7 @@ impl JobRules {
         *kind = to.to_owned();
         st.rank = 0;
         st.xp = 0.0;
+        st.stay = false;
         if keep > 0.0 {
             self.give_xp(kind, st, keep);
         }
@@ -220,7 +243,7 @@ impl JobRules {
         let r = st.rank.min(3);
         let xp = st.xp.floor() as i64;
         let top = if stage == 0 { 1 } else { 3 };
-        let ready = !self.options(kind, r).is_empty();
+        let ready = !st.stay && !self.options(kind, r).is_empty();
         let wait = if ready { if stage == 0 { " · pronto per un incarico" } else { " · può specializzarsi" } } else { "" };
         let head = format!("{name} {}", JOB_LEVELS[r as usize]);
         if r >= top {
@@ -535,10 +558,10 @@ pub fn give(jobs: &Jobs, cfg: &GameConfig, inf: &mut Infantry, b: Option<&mut Ba
     let name = kind_name(cfg, m.role).to_owned();
     floats.0.push((Vec3::new(m.pos.x, m.y + 2.6, m.pos.y), format!("{name} {}", JOB_LEVELS[rank as usize]), 0xffd36a));
     if let Some(b) = b {
-        let line = if r.options(&kind, rank).is_empty() {
+        let line = if r.offer(&kind, &m.job).is_empty() {
             format!("{name} ora {}.", JOB_LEVELS[rank as usize])
         } else {
-            format!("{name} pronto per un nuovo incarico: freccia dorata sulla scheda.")
+            format!("{name} pronto per un nuovo incarico: clic sulla sua scheda, con la freccia dorata.")
         };
         b.say(&squad, &line);
     }
@@ -1098,6 +1121,24 @@ mod tests {
         // 120 XP, 15 of them the threshold: 105 carried, past 80: Élite at once
         assert_eq!((kind.as_str(), st.rank), ("medic", 3));
         assert!(r.options(&kind, st.rank).is_empty(), "the medic has no further Job (the radio operator is gone)");
+    }
+
+    #[test]
+    fn a_soldier_offered_a_new_job_may_stay_in_his_own_and_is_offered_nothing_more() {
+        let r = rules();
+        let mut st = JobState { rank: r.spec_level, xp: r.rank_xp[1] + 1.0, ..Default::default() };
+        assert!(r.progress("rifle", "Fuciliere", &st).unwrap().1, "a rifleman at the level is offered a new Job");
+        assert!(r.may_stay("rifle", &st));
+        assert!(r.stay_in_job("rifle", &mut st));
+        assert!(st.stay && st.rank == r.spec_level, "he keeps his Job and his level");
+        assert!(r.offer("rifle", &st).is_empty() && !r.progress("rifle", "Fuciliere", &st).unwrap().1, "the offer is gone");
+        // he still rises in his own Job
+        assert_eq!(r.give_xp("rifle", &mut st, r.rank_xp[2]), Some(3));
+        // a Recruit always takes a Job, a medic is offered none
+        let rec = JobState { rank: 1, xp: 30.0, ..Default::default() };
+        assert!(!r.may_stay("recruit", &rec));
+        let mut med = JobState { rank: 3, ..Default::default() };
+        assert!(!r.stay_in_job("medic", &mut med) && !med.stay);
     }
 
     #[test]

@@ -580,7 +580,7 @@ fn sector_modules(run: Res<CampaignRun>, mut commands: Commands) {
 fn auto_carry(cat: &Catalog, config: &GameConfig) -> Carry {
     let mut kit = config.infantry.squad.clone();
     let fallen = kit.iter().position(|k| k == "mg").map(|i| kit.remove(i));
-    let mem = kit.iter().map(|k| CarryMan { kind: k.clone(), rank: 1, xp: 12.0, hp: 1.0, name: String::new(), face: 0 }).collect();
+    let mem = kit.iter().map(|k| CarryMan { kind: k.clone(), rank: 1, xp: 12.0, hp: 1.0, name: String::new(), face: 0, stay: false }).collect();
     let squad = run::CarrySquad { name: barracks::squad_name(cat, &kit), named: false, slots: kit, mem, fallen: fallen.into_iter().collect(), num: 0 };
     // the tank as a sector left it: the armour a level up, the smoke mounted, the racks half empty
     let mut lo = crate::systems::loadout::Loadout::new("c75");

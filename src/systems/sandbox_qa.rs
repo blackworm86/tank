@@ -148,6 +148,15 @@ enum Step {
     /// The men of the band set down last ([`Step::Band`]) killed at once as `Fell` says (the director, 2026-12-20:
     /// how a death looks, seen where the camera is; how the battle kills is tests/deaths.rs's).
     Doom(super::infantry::Fell),
+    /// Experience to our man (squad, man): his level rises as a fight's XP would raise it (the director, 2026-12-21:
+    /// the choice of a new Job tried in play).
+    Xp(usize, usize, f32),
+    /// A left click on our man's card (squad, man) by the scripted mouse
+    /// ([`crate::presentation::paint::ScriptPointer`]), as the player's mouse would give it.
+    CardClick(usize, usize),
+    /// A left click by the scripted mouse on row `i` of the choice of a new Job opened over our man's card (squad, man),
+    /// where the HUD draws it; past the rows, its last (the row to stay in his Job).
+    JobRow(usize, usize, usize),
     /// Our man (squad, man) given this trade (`at`) by turning it as the squads' panel does.
     Trade(usize, usize, &'static str),
     /// The camera held on the nearest live man of this role (`r_rpg`, `mg`), of either side, `dist` metres off and
@@ -260,6 +269,7 @@ fn script(scenario: &str, levels: &[i32]) -> Vec<Step> {
         "tracce" => tread_fade(),
         "morti" => deaths(),
         "morte-esplosione" => blast_deaths(),
+        "mestieri" => job_choice(),
         "coassiale" => coax_look(),
         "puntamento" => aiming(),
         "demolizione" => demolition(levels),
@@ -964,6 +974,43 @@ fn blast_deaths() -> Vec<Step> {
         Doom(super::infantry::Fell::Blast(0.3)),
         Watch(3.0),
         Wait(0.5),
+    ]
+}
+
+/// The choice of a new Job (the director, 2026-12-21: «non é più possibile al momento farò avanzare di grado i
+/// soldati e scegliere la nuova specializzazione»): our first squad's men raised past the level that opens it, then
+/// the game left running a long while for the choice to be tried with the real mouse.
+fn job_choice() -> Vec<Step> {
+    use Step::*;
+    vec![
+        Wait(7.0),
+        Home,
+        Wait(1.0),
+        Key(KeyCode::F4),
+        View(16.0),
+        Note("mestieri: la prima squadra a 60 XP, oltre il livello che apre la scelta".into()),
+        Xp(0, 0, 60.0),
+        Xp(0, 1, 60.0),
+        Xp(0, 2, 60.0),
+        Wait(1.0),
+        Shot("mestieri-pronti.png".into()),
+        CardClick(0, 0),
+        Wait(0.6),
+        Shot("mestieri-scelta-0.png".into()),
+        JobRow(0, 0, 0),
+        Wait(0.6),
+        Shot("mestieri-preso-0.png".into()),
+        CardClick(0, 2),
+        Wait(0.6),
+        Shot("mestieri-scelta-2.png".into()),
+        JobRow(0, 2, 9),
+        Wait(0.6),
+        Shot("mestieri-resta-2.png".into()),
+        CardClick(0, 2),
+        Wait(0.6),
+        Shot("mestieri-resta-2-chiuso.png".into()),
+        Xp(0, 2, 60.0),
+        Wait(2.0),
     ]
 }
 
@@ -1954,6 +2001,57 @@ pub(super) fn run(
                 }
                 None => println!("rustline qa: nessun terreno libero a {d:.0} m dal carro"),
             }
+            advance = true;
+        }
+        Step::Xp(s, i, n) => {
+            commands.queue(move |w: &mut World| {
+                let jobs = w.get_resource::<super::jobs::Jobs>().cloned();
+                let cfg = w.resource::<GameConfig>().clone();
+                let Some(jobs) = jobs else { return };
+                let mut floats = super::jobs::JobFloats::default();
+                let mut inf = w.resource_mut::<Infantry>();
+                super::jobs::give(&jobs, &cfg, &mut inf, None, &mut floats, (s, i), n);
+                if let Some(m) = inf.squads.get(s).and_then(|q| q.soldiers.get(i)) {
+                    let kind = cfg.role.get(m.role).map_or("", |r| r.id.as_str());
+                    let opts = jobs.rules.offer(kind, &m.job);
+                    println!("rustline qa: soldato {s}.{i} ({kind}): livello {}, {} XP, scelte {opts:?}", m.job.rank, m.job.xp);
+                }
+            });
+            advance = true;
+        }
+        Step::CardClick(s, j) => {
+            commands.queue(move |w: &mut World| {
+                use crate::presentation::paint::{Paint, ScriptPointer, Zone};
+                let n = w.resource::<Infantry>().number(s).saturating_sub(1);
+                let cv = &crate::presentation::v01::layout().slots.cards;
+                let Some((_, cx)) = cv.slot(n, j) else { return };
+                let at = w.resource::<Paint>().zone_off(Zone::Squads) + Vec2::new(cx + cv.card_w / 2.0, cv.y + cv.h / 2.0);
+                println!("rustline qa: clic sulla carta {s}.{j} a {at}");
+                w.insert_resource(ScriptPointer { at: Some(at), click: true });
+            });
+            advance = true;
+        }
+        Step::JobRow(s, j, i) => {
+            commands.queue(move |w: &mut World| {
+                use crate::presentation::paint::{Paint, ScriptPointer, Zone};
+                let n = w.resource::<Infantry>().number(s).saturating_sub(1);
+                let cv = &crate::presentation::v01::layout().slots.cards;
+                let Some((_, cx)) = cv.slot(n, j) else { return };
+                let rows = {
+                    let (Some(jobs), Some(m)) = (w.get_resource::<super::jobs::Jobs>(), w.resource::<Infantry>().squads.get(s).and_then(|q| q.soldiers.get(j))) else { return };
+                    let kind = w.resource::<GameConfig>().role.get(m.role).map_or(String::new(), |r| r.id.clone());
+                    jobs.rules.offer(&kind, &m.job).len() + usize::from(jobs.rules.may_stay(&kind, &m.job))
+                };
+                let i = i.min(rows.saturating_sub(1));
+                // the panel as hud.rs draws it: 330 wide, a 40 px row each under a 26 px title, over the man's card
+                let p = w.resource::<Paint>();
+                let (pw, rh) = (330.0, 40.0);
+                let ph = 30.0 + rows as f32 * rh;
+                let (px, py) = (cx.min(p.w - pw - 8.0).max(8.0), (cv.y - ph - 8.0).max(8.0));
+                let at = p.zone_off(Zone::Squads) + Vec2::new(px + pw / 2.0, py + 26.0 + i as f32 * rh + (rh - 4.0) / 2.0);
+                println!("rustline qa: clic sulla riga {i} della scelta di {s}.{j} a {at}");
+                w.insert_resource(ScriptPointer { at: Some(at), click: true });
+            });
             advance = true;
         }
         Step::Doom(fell) => {

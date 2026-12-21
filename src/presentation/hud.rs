@@ -1276,6 +1276,21 @@ fn soldier_card(p: &mut Paint, pal: &super::ui_layout::Pal, role: &str, m: &crat
     }
 }
 
+/// The mark of a card whose man waits for a new Job (the radio says so: «clic sulla sua scheda, con la freccia
+/// dorata»): a gold frame round the card (corner `x`, `y`, `w` × `h`), slowly pulsing with the clock `now`, and a gold
+/// arrow pointing up on its top edge, over the rank pips' corner.
+fn ready_arrow(p: &mut Paint, x: f32, y: f32, w: f32, h: f32, now: f32) {
+    let (gold, ink) = (hex("#ffd36a"), hex("#2a1a10"));
+    let pulse = 0.65 + 0.35 * (now * std::f32::consts::TAU * 0.8).sin().abs();
+    p.stroke_rect(x - 2.0, y - 2.0, w + 4.0, h + 4.0, ink, 1.0);
+    p.stroke_rect(x - 1.0, y - 1.0, w + 2.0, h + 2.0, gold.with_alpha(pulse), 2.0);
+    let ax = x + w - 9.0;
+    p.triangle(Vec2::new(ax, y - 16.0), Vec2::new(ax - 9.0, y - 5.0), Vec2::new(ax + 9.0, y - 5.0), ink);
+    p.fill_rect(ax - 4.0, y - 6.0, 8.0, 9.0, ink);
+    p.triangle(Vec2::new(ax, y - 14.0), Vec2::new(ax - 7.0, y - 6.0), Vec2::new(ax + 7.0, y - 6.0), gold);
+    p.fill_rect(ax - 2.0, y - 6.5, 4.0, 8.0, gold);
+}
+
 /// The director's empty place (`EMPTY_SLOT`, half clear) at card corner (`x`, `y`) in `tint`: where it is drawn.
 fn empty_slot(p: &mut Paint, x: f32, y: f32, tint: Color) -> Option<Rect> {
     let [_, _, w, h] = super::v03::box_of("EMPTY_SLOT")?;
@@ -1440,6 +1455,8 @@ pub fn draw_cards_and_log(
     let tank = tanks.single().ok();
     // a soldier's line under the mouse (js `drawXpTip`) and a Job taken on the choice (js `jobPickInput`)
     let mut take: Option<(usize, usize, String)> = None;
+    // a soldier who stays in his Job on the choice's last row
+    let mut keep: Option<(usize, usize)> = None;
     // Interface v03 (design/interfaccia-v01.md section 6): the formation's button in the tank's rows (G); at the foot a
     // block a squad (its name, F1-F4; its pace Z, fire rule X, follow C, get on or off V; its four cards); on the left
     // the block for everyone (the tactical pause, Space; all the squads, H; C, Z and X for all).
@@ -1619,8 +1636,12 @@ pub fn draw_cards_and_log(
                     p.stroke_rect(cx - 1.0, y - 1.0, cv.card_w + 2.0, cv.h + 2.0, Color::WHITE, 2.0);
                 }
                 // the experience toward the next level under the mouse; a new Job waiting, a click opens the choice
-                let prog = (m.alive() && !m.inside()).then(|| jobs.as_deref().and_then(|jb| jb.rules.progress(role, cfg.role.get(m.role).map_or("", |r| r.name.as_str()), &m.job))).flatten();
+                // (a man in a building or a vehicle too: the choice is the player's wherever his man is)
+                let prog = m.alive().then(|| jobs.as_deref().and_then(|jb| jb.rules.progress(role, cfg.role.get(m.role).map_or("", |r| r.name.as_str()), &m.job))).flatten();
                 if let Some((_, ready, line)) = prog {
+                    if ready {
+                        ready_arrow(p, cx, y, cv.card_w, cv.h, now);
+                    }
                     p.command(card.min.x, card.min.y, card.width(), card.height(), line);
                     if ready
                         && p.click
@@ -1742,7 +1763,9 @@ pub fn draw_cards_and_log(
         {
             let m = inf.squads.get(si).and_then(|q| q.soldiers.get(j));
             let kind = m.and_then(|m| cfg.role.get(m.role)).map_or("", |r| r.id.as_str());
-            let opts: Vec<String> = m.filter(|m| m.alive()).map_or(Vec::new(), |m| jb.rules.options(kind, m.job.rank).to_vec());
+            let opts: Vec<String> = m.filter(|m| m.alive()).map_or(Vec::new(), |m| jb.rules.offer(kind, &m.job).to_vec());
+            // the row to stay in his Job, last (design/soldati.md §5: «può restare nel suo mestiere»)
+            let may_stay = m.is_some_and(|m| jb.rules.may_stay(kind, &m.job));
             if opts.is_empty() {
                 if let Some(k) = pick.as_deref_mut() {
                     k.0 = None;
@@ -1750,7 +1773,7 @@ pub fn draw_cards_and_log(
             } else if let Some(m) = m {
                 let name_of = |k: &str| cfg.role.iter().find(|r| r.id == k).map_or(k.to_owned(), |r| r.name.clone());
                 let (pw, rh) = (330.0, 40.0);
-                let ph = 30.0 + opts.len() as f32 * rh;
+                let ph = 30.0 + (opts.len() + usize::from(may_stay)) as f32 * rh;
                 // over the soldier's card, inside the screen
                 let cx = cv.slot(inf.number(si).saturating_sub(1), j).map_or(8.0, |c| c.1);
                 let (px, py) = (cx.min(w - pw - 8.0).max(8.0), (cv.y - ph - 8.0).max(8.0));
@@ -1781,8 +1804,21 @@ pub fn draw_cards_and_log(
                         chosen = Some((k.clone(), why));
                     }
                 }
+                let mut stays = false;
+                if may_stay {
+                    let (rx, ry, rw, rhh) = (px + 6.0, py + 26.0 + opts.len() as f32 * rh, pw - 12.0, rh - 4.0);
+                    let on = p.hover(rx, ry, rw, rhh);
+                    p.rrect(rx, ry, rw, rhh, 4.0, Some(if on { rgba(255, 211, 106, 0.18) } else { rgba(0, 0, 0, 0.3) }), Some(if on { hex("#ffd36a") } else { hex("#5a4030") }));
+                    unit_icon(p, kind, rx + 18.0, ry + rhh / 2.0, 20.0, hex("#a8d870"), hex("#5a4030"), false);
+                    p.text(format!("Resta {}", name_of(kind).to_lowercase()), rx + 36.0, ry + 11.0, 13.0, hc::TEXT, Align::Left);
+                    p.text("Sale nel suo mestiere fino a Élite; nessun'altra offerta.", rx + 36.0, ry + 26.0, 11.0, hc::DIM, Align::Left);
+                    stays = on && p.click;
+                }
                 if p.click {
                     p.click = false;
+                    if stays {
+                        keep = Some((si, j));
+                    }
                     match chosen {
                         Some((k, None)) => take = Some((si, j, k)),
                         Some((_, Some(why))) => {
@@ -1803,6 +1839,20 @@ pub fn draw_cards_and_log(
     p.cards = Vec::new();
     if let Some(inf) = inf.as_deref_mut() {
         apply_card_acts(inf, acts, battle.as_deref_mut(), ask.as_deref_mut(), following.as_deref(), tank.map(|t| t.pos), &cfg.infantry);
+    }
+    // he stays in his Job: kept as he is, offered nothing more
+    if let (Some((si, j)), Some(inf), Some(jb)) = (keep, inf.as_deref_mut(), jobs.as_deref())
+        && let Some(m) = inf.squads.get_mut(si).and_then(|q| q.soldiers.get_mut(j))
+        && let Some(d) = cfg.role.get(m.role)
+        && jb.rules.stay_in_job(&d.id, &mut m.job)
+    {
+        let name = d.name.clone();
+        if let Some(fl) = jfloats.as_deref_mut() {
+            fl.0.push((Vec3::new(m.pos.x, m.y + 2.6, m.pos.y), format!("{name}!"), 0xffd36a));
+        }
+        if let Some(b) = battle.as_deref_mut() {
+            b.say(&inf.squads[si].name.clone(), &format!("Resta {}.", name.to_lowercase()));
+        }
     }
     // the Job taken (js `setJob`): the new Job's weapon and look at level 0, the share of health he had
     if let (Some((si, j, k)), Some(inf), Some(jb)) = (take, inf.as_deref_mut(), jobs.as_deref())

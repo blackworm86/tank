@@ -73,7 +73,7 @@ pub fn reinforce_cost(cat: &Catalog, sq: &CarrySquad) -> i64 {
 }
 
 fn new_man(k: &str) -> CarryMan {
-    CarryMan { kind: k.into(), rank: 0, xp: 0.0, hp: 1.0, name: String::new(), face: 0 }
+    CarryMan { kind: k.into(), rank: 0, xp: 0.0, hp: 1.0, name: String::new(), face: 0, stay: false }
 }
 
 /// Replaces squad `i`'s fallen (`reinforce`); the line for the shop.

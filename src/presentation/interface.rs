@@ -364,6 +364,7 @@ impl Plugin for InterfacePlugin {
             .add_systems(Update, open_help_first)
             .add_systems(Update, super::reticle::hide_pointer)
             .init_resource::<super::reticle::ScriptCursor>()
+            .init_resource::<paint::ScriptPointer>()
             .add_systems(Last, super::reticle::drive_sight_run)
             .add_systems(Update, hud::quiet_old_hud.after(squad_view::show_pause_frame))
             .add_systems(Update, workshop::workshop_coin.after(paint::flush_paint))

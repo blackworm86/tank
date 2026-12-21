@@ -26,6 +26,10 @@ pub struct CarryMan {
     /// face, sector after sector (design/ritratti.md). 0: none yet (a new man; he gets one when he comes down).
     #[serde(default, with = "seed_as_signed")]
     pub face: u64,
+    /// He chose to stay in his Job when a new one was offered
+    /// ([`crate::systems::jobs::JobState::stay`]): offered nothing more, sector after sector. Older saves: false.
+    #[serde(default)]
+    pub stay: bool,
 }
 
 /// A seed in the save as a signed integer, its bits as they are: TOML holds no integer past `i64::MAX`.
@@ -50,7 +54,7 @@ impl CarryMan {
     /// assert_eq!(CarryMan::of_soldier("rifle".into(), &x).face, 7);
     /// ```
     pub fn of_soldier(kind: String, x: &crate::systems::infantry::Soldier) -> Self {
-        Self { kind, rank: x.job.rank, xp: f64::from(x.job.xp), hp: 1.0, name: String::new(), face: x.face }
+        Self { kind, rank: x.job.rank, xp: f64::from(x.job.xp), hp: 1.0, name: String::new(), face: x.face, stay: x.job.stay }
     }
 }
 
@@ -215,7 +219,19 @@ mod tests {
     use crate::campaign::catalog::tests::base;
 
     fn man(kind: &str) -> CarryMan {
-        CarryMan { kind: kind.into(), rank: 1, xp: 10.0, hp: 1.0, name: "Rossi".into(), face: 0 }
+        CarryMan { kind: kind.into(), rank: 1, xp: 10.0, hp: 1.0, name: "Rossi".into(), face: 0, stay: false }
+    }
+
+    #[test]
+    fn a_man_who_stayed_in_his_job_is_still_staying_next_sector_and_an_older_save_reads_as_not() {
+        let mut x = crate::systems::infantry::Soldier::new(0, bevy::math::Vec2::ZERO, 0.0, 0.0, 30.0);
+        (x.job.rank, x.job.stay) = (2, true);
+        let m = CarryMan::of_soldier("rifle".into(), &x);
+        assert!(m.stay);
+        let back: CarryMan = toml::from_str(&toml::to_string(&m).unwrap()).unwrap();
+        assert!(back.stay, "the save keeps it");
+        let old: CarryMan = toml::from_str("kind = \"rifle\"\nrank = 2\nxp = 60.0\nhp = 1.0\nname = \"\"\n").unwrap();
+        assert!(!old.stay);
     }
 
     #[test]

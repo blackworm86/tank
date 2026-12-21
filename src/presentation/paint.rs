@@ -1042,6 +1042,16 @@ pub fn spawn_paint_root(mut commands: Commands, mut pool: ResMut<PaintPool>) {
     pool.root = Some(root);
 }
 
+/// A mouse driven by a sandbox QA run (crate::systems::sandbox_qa) in place of the real one: where it is on the screen,
+/// in the canvas's logical pixels, and a left click given once on the next frame. The real mouse is left alone.
+#[derive(Resource, Default)]
+pub struct ScriptPointer {
+    /// Where the scripted mouse is; None: the real mouse.
+    pub at: Option<Vec2>,
+    /// A left click for the next frame's paint, taken once.
+    pub click: bool,
+}
+
 /// Starts the frame's paint: the window's size, the mouse and the click.
 pub fn begin_paint(
     windows: Query<&Window, With<bevy::window::PrimaryWindow>>,
@@ -1049,12 +1059,19 @@ pub fn begin_paint(
     mut paint: ResMut<Paint>,
     real: Res<Time<Real>>,
     lay: Option<Res<super::ui_layout::UiLayout>>,
+    script: Option<ResMut<ScriptPointer>>,
 ) {
     let Ok(win) = windows.single() else { return };
     paint.now = real.elapsed_secs();
     paint.linger_s = lay.map_or(1.0, |l| l.l.hover_delay_s);
     paint.dpi = win.scale_factor();
     paint.begin(win.width(), win.height(), win.cursor_position(), buttons.just_pressed(MouseButton::Left));
+    if let Some(mut s) = script
+        && let Some(at) = s.at
+    {
+        (paint.mouse_raw, paint.mouse) = (at, at);
+        paint.click |= std::mem::take(&mut s.click);
+    }
 }
 
 fn set<T: PartialEq + Component<Mutability = bevy::ecs::component::Mutable>>(c: &mut Mut<T>, v: T) {

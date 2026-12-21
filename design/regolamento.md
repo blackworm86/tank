@@ -798,6 +798,8 @@ Ogni mestiere ha costo, arma e prestazioni (caso 2.3). Ecco le specialità.
 
 **Mestieri evolvono così** (caso 5.3): tutti nascono recluta; al livello 1 la recluta sceglie fra fuciliere, esploratore, medico o geniere; un mestiere al livello 2 può specializzarsi (fuciliere → mitragliere; esploratore → cecchino; geniere → anticarro; medico → radiofonista) [IN GIOCO].
 
+**Restare nel mestiere** (2026-12-21): quando gli si offre il mestiere avanzato, il soldato può scegliere l'ultima riga, «Resta [mestiere]». Tiene mestiere, livello ed esperienza, sale nel suo mestiere fino a Élite e non gli si offre più nulla; la scelta passa da una tappa all'altra. La recluta non può restare: prende sempre un mestiere. La carta di un soldato pronto mostra una freccia dorata; un clic sulla carta apre la scelta, anche se il soldato è in un edificio o in un mezzo [IN GIOCO].
+
 > **NOTA DEL DESIGNER — il progetto contraddice il gioco sulle evoluzioni.** Il progetto dice che la recluta sceglie fuciliere più uno degli altri tre, e che il medico non evolve e il radiofonista è eliminato. Il gioco offre quattro mestieri e il medico evolve in radiofonista (appendice D).
 
 ### 5.3 Gradi ed esperienza [IN GIOCO]
