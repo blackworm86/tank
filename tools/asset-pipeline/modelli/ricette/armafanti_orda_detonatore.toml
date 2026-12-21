@@ -1,0 +1,17 @@
+# The Horde bomber's dead man's switch "detonatore", redrawn by hand in mano_src/armifanti.py from the old raider kit's
+# r_switch (tools/asset-pipeline/raider_kit.py); no sheet, no Meshy.
+# Built into the raider who carries it by soldato.py (the raider's recipe names it with `arma`), held by hand.R.
+id = "armafanti_orda_detonatore"
+v = 1
+mano = "tools/asset-pipeline/modelli/mano/armafanti_orda_detonatore.glb"
+famiglia = "armafanti"
+classe = "armafanti"
+fazione = "orda"
+# Meshy's frame, as our weapons: the barrel along x, the muzzle toward -x, the grips toward -z
+canna = [-1.0, 0.0, 0.0]
+sotto = [0.0, 0.0, -1.0]
+triangoli = [40]
+colori = ["rubber", "rred", "gunmetal"]
+
+# held as our pistol: the right fist round the box, the left cupped under it as the pistol clips want, no stock. 2026-12-21
+presa = { destra = [0.0025, 0, -0.05], sinistra = [0.0275, 0, -0.095] }

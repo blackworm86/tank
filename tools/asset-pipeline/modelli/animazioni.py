@@ -33,6 +33,12 @@ AIM_FORWARD = np.array([0.0, -1.0, 0.0])   # the model's forward in Blender (-y)
 AIM_CLIPS = ('aim', 'crouch_aim', 'fire', 'prone')
 FREE_RIGHT = ('hit', 'death_1', 'death_2', 'death_3')   # hit or falling, the right hand keeps the gun as it goes, the wrist straight
 FREE_LEFT = ('reload', 'hit', 'death_1', 'death_2', 'death_3', 'throw', 'crawl')   # the left hand leaves the gun (crawling, it pulls)
+
+
+def free_left(gun):
+    """The clips whose left hand leaves the gun: FREE_LEFT and the recipe's own `sinistra_libera` (a bomber running with
+    his switch in one fist)."""
+    return set(FREE_LEFT) | set(gun.get('sinistra_libera') or ())
 SHOULDER_OFFSET = Vector((0.0, -0.035, -0.035))     # the stock's heel from the shoulder joint: a little forward and down
 BLADE_STEP_DEG, BLADE_MAX_DEG = 5.0, 50.0
 CARRY_MAX_DEG = 60.0                                # the most the gun turns about the right palm for the left hand           # the shoulders turned (left one forward) until the left hand reaches
@@ -458,7 +464,7 @@ def hold(arm, gun, mocap=()):
                     off = gun.get('spalla') or SHOULDER_OFFSET
                     shoulder = arm.pose.bones['upperarm.R'].head + Wi @ off
                     D = R.to_4x4(); D.translation = shoulder - R @ gun['calcio']   # the gun's move from rest
-                    if act.name in FREE_LEFT or left_reaches(arm, D, gun) or blade >= BLADE_MAX_DEG:
+                    if act.name in free_left(gun) or left_reaches(arm, D, gun) or blade >= BLADE_MAX_DEG:
                         break
                     turn_chest(arm, Wi @ Vector((0, 0, 1)), -BLADE_STEP_DEG)
                     blade += BLADE_STEP_DEG
@@ -472,7 +478,7 @@ def hold(arm, gun, mocap=()):
                 # left hand cannot reach its handguard, the gun turned about the right palm toward the left shoulder
                 # (carried across the body) until it can
                 D = hand_move if act.name in mocap else hand_move @ old_to_new
-                if act.name not in FREE_LEFT and not left_reaches(arm, D, gun):
+                if act.name not in free_left(gun) and not left_reaches(arm, D, gun):
                     P = D @ gun['destra']
                     for _ in range(int(CARRY_MAX_DEG / BLADE_STEP_DEG)):
                         tgt = D @ gun['sinistra']; sh = arm.pose.bones['upperarm.L'].head
@@ -502,7 +508,7 @@ def hold(arm, gun, mocap=()):
                 free_hand(arm, 'R')
             else:
                 place_hand(arm, 'R', (D @ hand_r0).to_3x3(), D @ gun['destra'])
-            if act.name not in FREE_LEFT:
+            if act.name not in free_left(gun):
                 place_hand(arm, 'L', (D @ gun['QL']).to_3x3(), D @ gun['sinistra'])
             else:
                 free_hand(arm, 'L')
@@ -670,7 +676,7 @@ def grip_report(arm, gun):
             sc.frame_set(f); bpy.context.view_layer.update()
             D = gun_now(arm)
             wr = max(wr, (palm_world(arm, 'R') - D @ gun['destra']).length)
-            if act.name not in FREE_LEFT:
+            if act.name not in free_left(gun):
                 wl = max(wl, (palm_world(arm, 'L') - D @ gun['sinistra']).length)
         rep[act.name] = [round(wr, 3), round(wl, 3)]
         if max(wr, wl) > GRIP_TOL_M:

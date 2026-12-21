@@ -413,7 +413,9 @@ si cambia solo la voce del ruolo.
 | `death_1`, `death_2` | `fucile_morte_1.fbx`, `fucile_morte_2.fbx.fbx` | uguali al fucile |
 
 - **Clip in più per i predoni** (scaricate dal direttore il 2026-12-21, stessa cartella):
-  - `corsa_disarmato.fbx`: corsa a mani vuote, la `run` del kamikaze;
+  - `corsa_disarmato.fbx`: corsa a mani vuote, la `run` del kamikaze; il detonatore resta nel pugno destro e la
+    sinistra si stacca: la ricetta lo dice con `sinistra_libera = ["run"]` (le clip in cui la mano sinistra lascia
+    l'arma, oltre a ricarica, colpito e morti);
   - `morte_esplosione.fbx`: sbalzato all'indietro, la morte di chi muore vicino a un'esplosione.
 - **Clip fatte a mano in Blender** sullo stesso scheletro, perché Mixamo non le ha (direttore, 2026-12-21). Si fanno
   al giro sui predoni, con gli stessi controlli di compenetrazione e le foto col filtro acceso:

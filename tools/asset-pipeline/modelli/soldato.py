@@ -635,6 +635,7 @@ def main():
             # line of the shot, the gun never upside down
             gun = report['arma'].pop('presa')
             gun['rinculo'] = R.get('rinculo')                     # a fire clip made from the aim (animazioni.kick_at)
+            gun['sinistra_libera'] = tuple(R.get('sinistra_libera', ()))  # clips with the left hand off the weapon
             report['canna'] = [round(float(x), 5) for x in (arm.matrix_world.to_3x3() @ gun['barrel'])]
             AN.hold(arm, gun, set(report.get('mixamo', {})))
             if report.get('mixamo'):

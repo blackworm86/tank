@@ -215,10 +215,21 @@ def orda_mortaio(g):
     g.box('bracket', 0.565, 0.595, -0.095, -0.045, 0.03, M)
 
 
+def orda_detonatore(g):
+    """The Horde bomber's dead man's switch (the old raider kit's r_switch, redrawn): a black box held upright in the
+    fist like a pistol's grip, its red button on top under the thumb, a wire stub out of its top behind the button (the
+    foot is free for the left hand cupped under it, as under a pistol's butt). 0.06 m along the
+    aim, 0.12 m tall, 40 triangles."""
+    g.box('box', 0.0, 0.055, -0.10, 0.0, 0.042, RB)
+    g.box('button', 0.012, 0.04, 0.0, 0.018, 0.024, RR)
+    g.box('wire', 0.042, 0.052, 0.0, 0.03, 0.012, M)
+
+
 BUILD = {'carabina': (carabina, 0.80), 'precisione': (precisione, 1.25), 'mitragliatrice': (mitragliatrice, 1.15),
          'lanciarazzi': (lanciarazzi, 1.30), 'pistola': (pistola, 0.22), 'recluta': (recluta, 1.20),
          'esploratore': (esploratore, 1.00),
-         'orda_lanciafiamme': (orda_lanciafiamme, 1.10), 'orda_mortaio': (orda_mortaio, 0.90)}
+         'orda_lanciafiamme': (orda_lanciafiamme, 1.10), 'orda_mortaio': (orda_mortaio, 0.90),
+         'orda_detonatore': (orda_detonatore, 0.06)}
 
 if __name__ == '__main__':
     args = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else []

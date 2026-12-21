@@ -447,6 +447,52 @@ def build_cecchino(S):
     fringe('FRINGE_HOOD', (0, 0.05, 1.45), EX, EY, 0.19, 0.17, (0, 0, -1), 10, 0.06, 0.06, 'rope', out=0.02, phase=0.3)
 
 
+@role
+def build_kamikaze(S):
+    """The Horde bomber (catalogo.toml orda_kamikaze): a torn red short-sleeved shirt with a ragged hem, torn red
+    trousers, bare forearms, a bare head of wild black hair, dark boots; two broad belts of bright yellow charges
+    strapped round the chest and the belly, front and back, under dark leather straps, with loose wires (the biggest
+    yellow of the Horde: his mark from every side and from above). Numbers read off the calco's sections (misura,
+    2026-12-21): the charges out to y -0.18 in front and 0.275 behind, the upper belt 1.14..1.32, the lower 0.93..1.08;
+    the hair to 1.80."""
+    legs(S, key='hpants')
+    boots(S, [(0.135, 0.0), (-0.15, 0.0), (-0.155, 0.06), (-0.07, 0.10), (-0.045, 0.27), (0.135, 0.27), (0.135, 0.12)],
+          0.145, 0.07, key='boot')
+    limb_fringe(S, 'FRINGE_LEG', 'thigh', (0.95,), 0.085, 0.06, 7, 'hpants')
+    stack('TORSO', [(0.84, 0.19, -0.115, 0.15), (0.95, 0.185, -0.11, 0.15), (1.10, 0.19, -0.115, 0.16),
+                    (1.25, 0.20, -0.11, 0.17), (1.36, 0.205, -0.09, 0.16), (1.43, 0.16, -0.07, 0.13)], 'hshirt')
+    fringe('FRINGE_HEM', (0, 0.015, 0.86), EX, EY, 0.19, 0.135, (0, 0, -1), 12, 0.07, 0.06, 'hshirt', out=0.015)
+    arms(S, key='skin')
+    hands(S)
+    # the short torn sleeves over the upper arms
+    for side, sx in (('L', 1), ('R', -1)):
+        P = S.P[S.P[:, 0] * sx > 0.16]
+        sh, el = S.B['upperarm.' + side][0], S.B['forearm.' + side][0]
+        loft('ARMBAND.' + side, S.bone_rings([sh, el], (0.05, 0.3, 0.5), (0, 1, 0), k=1.12, follow=0.8, rmax=0.11, P=P),
+             'hshirt')
+    limb_fringe(S, 'FRINGE_ARM', 'upperarm', (0.5,), 0.07, 0.05, 6, 'hshirt')
+    # the charges: two belts of yellow sticks round the trunk, front and back, each under a dark strap
+    stack('BANDOLIER', [(1.14, 0.205, -0.168, 0.262), (1.32, 0.205, -0.158, 0.272)], 'rgiallo')
+    stack('VEST', [(0.93, 0.205, -0.178, 0.238), (1.08, 0.21, -0.182, 0.24)], 'rgiallo')
+    stack('BANDOLIER.strap', [(1.215, 0.212, -0.174, 0.279), (1.245, 0.212, -0.172, 0.28)], 'leather')
+    stack('VEST.strap', [(0.995, 0.217, -0.189, 0.247), (1.025, 0.217, -0.19, 0.247)], 'leather')
+    # the sticks' joints: dark grooves down the front belts, so the yellow reads as bundles
+    for x in (-0.12, -0.04, 0.04, 0.12):
+        box('BANDOLIER.g%d' % int(100 * x + 50), (x - 0.006, -0.172, 1.15), (x + 0.006, -0.16, 1.31), 'leather')
+        box('VEST.g%d' % int(100 * x + 50), (x - 0.006, -0.186, 0.94), (x + 0.006, -0.174, 1.07), 'leather')
+    # the loose wires from the belts up over the shoulders
+    strap('STRAP.L', [(0.10, -0.17, 1.30), (0.14, -0.12, 1.40), (0.13, 0.05, 1.45), (0.10, 0.25, 1.31)], 0.014, 0.014,
+          'rblue', normal=(0, 0, 1))
+    strap('STRAP.R', [(-0.06, -0.185, 1.08), (-0.16, -0.17, 1.20), (-0.15, -0.11, 1.38), (-0.12, 0.05, 1.44),
+                      (-0.09, 0.26, 1.30)], 0.014, 0.014, 'rred', normal=(0, 0, 1))
+    bare_head(S)
+    # the wild black hair: a puffed cap a little wider than the skull, its edge a ragged fringe of locks hanging over
+    # the brow, the ears and the nape (a stiff brim or spikes read as a helmet)
+    stack('HAIR', [(1.67, 0.126, -0.128, 0.13), (1.74, 0.118, -0.116, 0.126), (1.79, 0.08, -0.076, 0.09),
+                   (1.815, 0.03, -0.025, 0.04)], 'rubber')
+    fringe('HAIR.locks', (0, 0.002, 1.725), EX, EY, 0.124, 0.127, (0, 0, -1), 16, 0.075, 0.05, 'rubber', out=0.018)
+
+
 if __name__ == '__main__' and '--' in sys.argv:
     args = sys.argv[sys.argv.index('--') + 1:]
     if args and args[0] == 'export':
