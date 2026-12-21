@@ -358,6 +358,57 @@ def build_lanciafiamme(S):
                    (-0.20, -0.10, 0.92)], 0.035, 0.035, 'rubber', normal=(0, 0, 1))
 
 
+@role
+def build_mortaista(S):
+    """The Horde mortarman (catalogo.toml orda_mortaista), stocky: red shirt and trousers, a long leather apron in the
+    Horde's rusty red leather, a grey welded helmet with one tall spike on top and two short ones on its sides, a red
+    scarf over the lower face, grey pads on both shoulders (the right one bigger), steel bracers and knee pads, leather
+    gloves, the big round steel base plate of his mortar strapped on his back like a shell with its boss in the middle
+    (his mark from behind and from above), a canvas sack of bombs at his left hip. Numbers read off the calco's
+    sections (2026-12-21): the plate x +-0.255, z 0.90..1.42, y 0.20 at its rim to 0.285 at the boss; the sack x
+    0.20..0.33, z 0.61..1.05; the apron's front at y -0.128 from 0.60 to 0.90; the spike to 1.79."""
+    legs(S, key='hpants', k=1.04)
+    boots(S, [(0.135, 0.0), (-0.15, 0.0), (-0.155, 0.06), (-0.07, 0.10), (-0.045, 0.23), (0.135, 0.23), (0.135, 0.12)],
+          0.15, 0.07)
+    knee_pads(S)
+    stack('TORSO', [(0.875, 0.20, -0.118, 0.17), (1.00, 0.20, -0.118, 0.17), (1.12, 0.205, -0.12, 0.175),
+                    (1.25, 0.21, -0.112, 0.18), (1.36, 0.21, -0.095, 0.17), (1.43, 0.16, -0.075, 0.13)], 'hshirt')
+    stack('BELT', [(0.95, 0.2, -0.132, 0.172), (0.99, 0.2, -0.13, 0.17)], 'leather')
+    box('BELT.buckle', (-0.035, -0.146, 0.952), (0.035, -0.13, 0.988), 'grey')
+    front_panel('VEST', [(0.97, 0.20, -0.13), (1.10, 0.18, -0.127), (1.25, 0.15, -0.119), (1.38, 0.12, -0.097)],
+                'rred2', t=0.016)
+    front_panel('PATCH_CHEST', [(0.60, 0.21, -0.13), (0.80, 0.21, -0.131), (0.97, 0.20, -0.131)], 'rred2', t=0.016)
+    arms(S, key='hshirt', k=1.04)
+    hands(S)
+    gloves(S)
+    for side, sx in (('L', 1), ('R', -1)):
+        P = S.P[S.P[:, 0] * sx > 0.16]
+        el, wr = S.B['forearm.' + side]
+        loft('ARM.%s.bracer' % side, S.bone_rings([el, wr], (0.3, 0.7), (0, 1, 0), k=1.25, follow=0.8, rmax=0.11, P=P),
+             'steel')
+    pad('R', PAD_R); pad('L', ((1.27, 0.085, -0.095, 0.155, 0.21), (1.37, 0.09, -0.105, 0.17, 0.20),
+                               (1.44, 0.07, -0.085, 0.145, 0.185), (1.47, 0.035, -0.045, 0.09, 0.165)))
+    neck(S)
+    # the red scarf to the nose's bridge (1.565), the eyes bare between it and the helmet's brim (1.615), as the sheet's
+    stack('HOOD', [(1.375, 0.135, -0.155, 0.10), (1.45, 0.075, -0.115, 0.068), (1.50, 0.078, -0.122, 0.07),
+                   (1.565, 0.092, -0.125, 0.088)], 'hshirt')
+    # the welded helmet down to the brow, its spikes
+    stack('HELMET', [(1.615, 0.13, -0.135, 0.14), (1.635, 0.125, -0.13, 0.135), (1.67, 0.112, -0.114, 0.125),
+                     (1.70, 0.085, -0.086, 0.095), (1.715, 0.03, -0.03, 0.035)], 'steel')
+    spike('HELMET.spike0', (0.0, 0.0, 1.70), (0, 0, 1), 0.09, r=0.032)
+    for sx in (1, -1):
+        spike('HELMET.spike%d' % (1 if sx > 0 else 2), (0.105 * sx, 0.0, 1.655), (sx, 0.0, 0.6), 0.06, r=0.022)
+    # the base plate on his back, a shallow dome, its boss
+    loft('PACK', [(np.array([0.0, 0.205, 1.16]), EX, EZ, 0.26, 0.26), (np.array([0.0, 0.25, 1.16]), EX, EZ, 0.21, 0.21),
+                  (np.array([0.0, 0.28, 1.16]), EX, EZ, 0.08, 0.08)], 'steel', n=12)
+    loft('PACK.boss', [(np.array([0.0, 0.27, 1.16]), EX, EZ, 0.06, 0.06), (np.array([0.0, 0.305, 1.16]), EX, EZ, 0.06, 0.06)],
+         'gunmetal', n=6)
+    straps(S, -0.12)
+    # the bomb sack at the left hip on its strap
+    stack('AMMO', [(0.62, 0.045, -0.04, 0.10, 0.265), (0.70, 0.07, -0.07, 0.12, 0.27), (0.86, 0.065, -0.06, 0.11, 0.265),
+                   (0.95, 0.035, -0.025, 0.06, 0.255)], 'canvas')
+
+
 if __name__ == '__main__' and '--' in sys.argv:
     args = sys.argv[sys.argv.index('--') + 1:]
     if args and args[0] == 'export':
