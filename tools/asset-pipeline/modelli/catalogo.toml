@@ -472,7 +472,7 @@ fazione = "orda"
 stato = "da_fare"
 misura = { lunghezza = 6.5, larghezza = 3.2 }
 uso = "[tank_model] units.r_tank"
-soggetto = "an old tank rebuilt by raiders: mismatched welded plates, a scrap-metal skirt, chains, big spikes, a short thick gun, red and yellow hand paint"
+soggetto = "an old tank rebuilt by raiders: mismatched welded plates, a scrap-metal skirt, chains, big spikes; a short thick gun with no muzzle brake, its barrel sticking out of the mantlet by no more than a third of the hull's length; painted all over in blood red, with broad yellow hand-painted stripes and bare rusted grey scrap plates: no olive, no khaki, no sand, no green anywhere on it, it must never look like the olive tank attached"
 
 [asset.orda_semovente]
 nome = "Semovente predoni"
@@ -483,7 +483,7 @@ fazione = "orda"
 stato = "da_fare"
 misura = { lunghezza = 6.8, larghezza = 3.1 }
 uso = "[tank_model] units.r_spg"
-soggetto = "a raider self-propelled howitzer on an old tracked chassis: an open-topped scrap gun shield, a big short fat barrel with a large muzzle brake, red and yellow hand paint"
+soggetto = "a raider self-propelled howitzer on an old tracked chassis: an open-topped scrap gun shield; a big fat howitzer barrel, short and twice as thick as real, no longer than the gun shield is long, ending in a large muzzle brake; painted all over in blood red, with broad yellow hand-painted stripes and bare rusted grey scrap plates: no olive, no khaki, no sand, no green anywhere on it, it must never look like the olive tank attached"
 
 [asset.orda_boss]
 nome = "Carro del boss"
