@@ -683,7 +683,7 @@ versione; ogni modifica la aumenta e scrive il perché nel registro dello Studio
   |---|---|---|---|
   | `m-scafo` | scafi del giocatore | davanti, lato, dietro, sopra, tre quarti; scafo, torretta e arma di serie, **niente moduli**; figura umana di 1,8 m a parte, fuori dalle viste | nessuno |
   | `m-arma` | armi principali | lato, davanti, sopra, tre quarti, con culla e mantelletto | la tavola approvata dello scafo che la porta (per un'arma che nessuno scafo mostra, quella del carro leggero). Senza, la prima prova ha dato una canna corta dietro uno scudo rotondo di 2 m |
-  | `m-mezzo` | mezzi alleati e dell'Orda | come `m-scafo`, con il loro armamento | nessuno |
+  | `m-mezzo` (v2, 2026-12-21) | mezzi alleati e dell'Orda | tavola di costruzione per Blender, come `m-scafo`: lato al centro, sopra in alto, fronte a destra, retro a sinistra, barra di scala lunga quanto il mezzo (la misura è nel soggetto), un piccolo tre quarti a parte; ruote e torretta staccate, nessun uomo | la tavola approvata del carro leggero (stile, misura delle parti) e, per l'Orda, quella del predone fuciliere (colori) |
   | `m-personaggio` | soldati, predoni, civili | davanti, lato, dietro in posa A, **senza arma in mano**, più un tre quarti | l'immagine del manichino: dà la corporatura e la scala |
   | `m-animale` | il cane dell'Orda | davanti, lato, dietro, tre quarti, in piedi su quattro zampe dritte | il fuciliere approvato, per stile e scala (l'uomo non si disegna) |
   | `m-armifanti` | armi dei soldati | più armi in fila, lato e sopra | nessuno |
@@ -1033,7 +1033,8 @@ Prove richieste:
 3. Le armi principali in vendita, sull'attacco standard (sezione 4.1): lanciagranate, lanciarazzi, lanciafiamme,
    railgun, laser, obice, lanciamissili (tutte già nel gioco).
 4. I predoni a piedi (9) e il cane.
-5. I mezzi dell'Orda (7).
+5. I mezzi dell'Orda (7): tavole di costruzione in Gemini e poi Blender a mano, senza Meshy. Passi dello Studio m99-m105,
+   aperti tutti insieme il 2026-12-21.
 6. I mezzi alleati (jeep, semicingolato, carro leggero, cacciacarri, camion).
 7. Le scenografie (prima barile, fieno, cavallo di frisia, relitto d'auto: quelle già in gioco).
 8. Civili e altre fazioni, quando il gioco li usa.

@@ -106,16 +106,31 @@ TEMPLATES_M = {
             "is wide, longer than the human figure is tall; the mantlet a compact block, smaller than the figure's torso. " + _VIEWS_NOTE + " A plain grey 1.8 m human figure stands apart at "
             "the far right, at the same scale as the weapon.\n\nThe weapon: {SUBJECT}. Real military hardware made from "
             "salvaged parts; an original design, not a copy of any real weapon.\n\n" + STYLE_M)},
-    'm-mezzo': {'name': 'Modelli · mezzo (alleati e Orda)', 'v': 1,
-        'attach': "Nessun allegato.",
+    # v2 (2026-12-21): vehicles go from Gemini straight to Blender, no Meshy (section 9.1), so the sheet is a
+    # construction sheet like the hulls'; the scale bar runs the vehicle's length, given in the subject
+    'm-mezzo': {'name': 'Modelli · mezzo (alleati e Orda)', 'v': 2,
+        'attach': "Allega la tavola approvata del carro leggero (stile e misura delle parti) e, per l'Orda, la tavola del predone fuciliere (colori). Se Gemini ricopia il carro leggero o dipinge il mezzo d'oliva, rigenera.",
         'text': (
-            "Concept sheet for one original vehicle of a post-apocalyptic real-time tactics video game, made to be turned "
-            "into a 3D model. Five separate views of the same vehicle at the same scale, laid out in a grid with wide empty "
-            "space between them, nothing overlapping: orthographic front view, orthographic left side view, orthographic "
-            "rear view, orthographic top view, and one three-quarter perspective view from the front left and above. Any "
-            "turret or weapon mount faces forward, the weapon level. No crew, no passengers. " + _VIEWS_NOTE + " A plain "
-            "grey 1.8 m human figure stands apart at the far right, outside the views, for scale.\n\nThe vehicle: "
-            "{SUBJECT}. An original design, not a copy of any real vehicle or brand.\n\n" + STYLE_M)},
+            "Construction sheet (a blueprint-style concept) for one original vehicle of a post-apocalyptic real-time "
+            "tactics video game, to be modelled in 3D by hand over its views. The first attached image is the approved "
+            "concept of a tank from the same game: copy its drawing style, its level of detail, its wear and the size "
+            "of its parts (wheel and road wheel size, track width, gun thickness). Do not copy that tank or its olive "
+            "paint: draw the vehicle described below, painted as described. If a second image is attached, it is a "
+            "raider of the Horde from the same game: copy its blood red, its yellow and its rusted scrap metal. "
+            "Layout, on a plain light grey background with a faint square grid: the orthographic left side view in "
+            "the middle of the sheet; the orthographic top view directly above it, exactly as long and lined up with "
+            "it end to end; the orthographic front view to the right of the side view and the orthographic rear view "
+            "to the left of it, both exactly as tall as the side view and standing on the same ground line. These four "
+            "views are strict orthographic projections: no perspective, no foreshortening, no tilt, the same scale in "
+            "all four, every part in the same place in every view, so they can be used as the reference images to "
+            "build the 3D model. Under the side view, a thin horizontal scale bar in metres, as long as the vehicle, "
+            "with a tick at every metre: the only numbers on the sheet. In a corner, well apart from the four views "
+            "and smaller, one three-quarter view of the vehicle from the front left and above, only as an overall "
+            "reference. Soft even light, no cast shadows, no labels, no logos. Any turret or weapon mount faces "
+            "forward, the weapon level. No crew, no driver, no passengers, no human figure. "
+            + (_SEAMS % "every wheel or road wheel, any turret on the hull and any gun on its mount, every door and "
+               "hatch") + "\n\nThe vehicle: {SUBJECT}. An original design, not a copy of any real vehicle or brand."
+            "\n\n" + STYLE_M)},
     'm-personaggio': {'name': 'Modelli · personaggio', 'v': 2,
         'attach': "Allega il manichino: Gemini veste il nostro corpo, così il modello si lega allo scheletro del gioco.",
         'text': (
@@ -304,6 +319,10 @@ BLUEPRINT_NOTE = {
     'm-scafo': ('Allega la tavola del carro leggero. Controlla: le quattro viste piatte e allineate (lato al centro, vista dall\'alto sopra '
                 'di essa, fronte a destra, retro a sinistra), la barra di scala in metri, la torretta e il cannone staccati '
                 'dallo scafo, nessun modulo. Se Gemini ricopia il carro leggero o mette la prospettiva, rigenera.'),
+    'm-mezzo': ('Allega la tavola del carro leggero e la tavola del predone fuciliere. Controlla: le quattro viste piatte e '
+                'allineate (lato al centro, vista dall\'alto sopra di essa, fronte a destra, retro a sinistra), la barra '
+                'di scala in metri lunga quanto il mezzo, ruote e torretta staccate, nessun uomo a bordo. Se Gemini '
+                'ricopia il carro leggero, lo dipinge d\'oliva o mette la prospettiva, rigenera.'),
     'm-arma': ('Allega la tavola del carro leggero. Controlla: le quattro viste piatte e allineate, la barra di scala, la '
                'piastra di attacco rettangolare dietro l\'arma, niente torretta. Se Gemini disegna un carro intero o '
                'un\'arma vera riconoscibile, rigenera.')}
@@ -386,6 +405,12 @@ HORDE_WEAPONS = [('armafanti_orda_lanciafiamme', {'asset': '2554051b685ea840521a
                  ('armafanti_orda_mortaio', {'asset': '3d75aee183c09941c3ccea06ae501d24', 'label': 'Predone mortaista', 'file': 'orda_mortaista-c01.png'}, 98)]
 HORDE_WEAPON_NOTE = ("Allega le due immagini. Se Gemini disegna fuoco o fumo, armi vere riconoscibili, armi sottili, l'oliva "
                      "dei nostri o l'uomo che la porta, rigenera.")
+# The Horde's seven vehicles (coordinator 2026-12-21, pipeline section 14): a construction sheet each in Gemini, then
+# made by hand in Blender (no Meshy), every step open at once. Attached: our approved light tank (style, part sizes)
+# and the Horde's raider rifleman (colours).
+RAIDER_SHEET = {'asset': '7f70ba86081363980f10e8c9b1e79bab', 'label': 'Predone fuciliere', 'file': 'orda_fuciliere-c01.png'}
+HORDE_VEHICLES = [('orda_moto', 99), ('orda_buggy', 100), ('orda_tecnica', 101), ('orda_camion', 102),
+                  ('orda_carro', 103), ('orda_semovente', 104), ('orda_boss', 105)]
 SOLDIER_STEPS = [
     ('Armi dei soldati · Meshy', [
         ('meshy', 'armafanti_noi', 'Carabina (geniere): il modello in Meshy', ['lato', 'sopra'],
@@ -414,6 +439,7 @@ SOLDIER_STEPS = [
     ('Orda · modelli in Meshy', [('meshy', i, None, SHEET_VIEWS['m-personaggio'], HORDE_VIEWS.get(i), mid)
                                  for i, _, mid in HORDE_ROLES]),
     ('Orda · armi da mano', [('sheet', i, [WEAPONS_SHEET, raider], sid) for i, raider, sid in HORDE_WEAPONS]),
+    ('Orda · mezzi, tavole di costruzione', [('sheet', i, [HULL_SHEET, RAIDER_SHEET], sid) for i, sid in HORDE_VEHICLES]),
 ]
 
 
@@ -473,7 +499,11 @@ def studio_steps():
             else:
                 i, att = item[1:3]
                 a = cat[i]
-                if a['tavola'] == 'm-animale':
+                if a['tavola'] == 'm-mezzo':     # the length the scale bar must run, and the footprint to keep
+                    m = a['misura']
+                    ref = '; about %g m long and %g m wide' % (m['lunghezza'], m['larghezza'])
+                    note = BLUEPRINT_NOTE['m-mezzo']
+                elif a['tavola'] == 'm-animale':
                     ref, note = '', DOG_NOTE
                 elif a['fazione'] == 'orda' and a['tavola'] == 'm-armifanti':
                     ref, note = '', HORDE_WEAPON_NOTE
@@ -482,7 +512,8 @@ def studio_steps():
                 else:
                     ref = (MG_REF if MG_SHEET in att else RIFLEMAN_REF) if a['tavola'] == 'm-personaggio' else ''
                     note = SOLDIER_NOTE[a['tavola']]
-                d = {'title': a['nome'] + ': la tavola in Gemini', 'tpl': a['tavola'], 'card': 'mod:' + i, 'ready': True,
+                what = ': la tavola di costruzione in Gemini' if a['tavola'] == 'm-mezzo' else ': la tavola in Gemini'
+                d = {'title': a['nome'] + what, 'tpl': a['tavola'], 'card': 'mod:' + i, 'ready': True,
                      'subject': a['soggetto'] + ref, 'attach': att, 'done': False, 'note': note}
             d.update(ord=n, phase=ph, phaseName=group, phaseEnd=j == len(items) - 1)
             steps['modpassi/m%02d' % sid] = d
