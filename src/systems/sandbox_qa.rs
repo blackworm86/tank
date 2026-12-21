@@ -1114,6 +1114,8 @@ fn horde_vehicles() -> Vec<Step> {
             s.push(Shot(format!("mezzo-{kind}-{tag}.png")));
         }
     }
+    // the last shot is saved a frame later: the run must not end on it
+    s.push(Wait(1.0));
     s
 }
 

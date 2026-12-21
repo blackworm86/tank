@@ -1,0 +1,38 @@
+# The Horde boss's tank (catalogo.toml orda_boss), modelled by hand in Blender (2026-12-21, mano_src/orda_boss.py) on
+# the Studio's sheet references/concepts/orda_boss/orda_boss-c01.png, measured view by view at the catalogue's 9.0 m
+# (the sheet's bar draws 10.4 m: wrong). Its own long gun stays on it: the game's boss fires horde_boss from it.
+# Coordinates in the game's frame: x left, y up, z forward, metres (design/pipeline-modelli.md section 9.3).
+id = "orda_boss"
+v = 1
+mano = "tools/asset-pipeline/modelli/mano/orda_boss.glb"
+famiglia = "mezzo"
+classe = "boss"
+fazione = "orda"
+misura = { lunghezza = 9.0, larghezza = 4.0 }
+colori = ["rred", "rred2", "rgrey", "rust", "rbrown", "ryel", "rgiallo", "gunmetal", "steel", "plate", "lens", "bare",
+          "rubber", "track", "mud"]
+cannone = "tieni"
+
+[taglio]
+anello = { y = 2.04, centro = [0.0, 0.25], raggio = 1.2 }    # the turret's floor on the deck, its ring under the middle
+torretta_r = 2.0
+orecchioni = [0.0, 2.48, 1.98]       # the elevation axis inside the mantlet, 0.44 m above the ring
+mantelletto_z = 2.10
+
+[rodiggio]
+# seven road wheels, the toothed sprocket at the back and the idler in front, measured on the side view
+kit = 2
+colore_ruote = "rubber"
+mozzo = 0.62
+colore_mozzo = "mud"
+ruote = 7
+raggio = 0.36
+passo = 0.73
+prima_z = 2.48
+cingolo_x = 1.51
+cingolo_largo = 0.70
+spessore = 0.07
+motrice = [-2.62, 0.94, 0.36]
+tenditore = [3.26, 0.94, 0.36]
+maglia = 0.2
+corsa = 0.12

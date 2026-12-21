@@ -1,0 +1,52 @@
+{
+ "model": "orda_boss.glb",
+ "clear_cm": 2.0,
+ "groups": {
+  "GUN": 1,
+  "HULL": 1,
+  "IDLER.L": 1,
+  "IDLER.R": 1,
+  "SPROCKET.L": 1,
+  "SPROCKET.R": 1,
+  "TURRET": 1,
+  "WHEEL.L.01": 1,
+  "WHEEL.L.02": 1,
+  "WHEEL.L.03": 1,
+  "WHEEL.L.04": 1,
+  "WHEEL.L.05": 1,
+  "WHEEL.L.06": 1,
+  "WHEEL.L.07": 1,
+  "WHEEL.R.01": 1,
+  "WHEEL.R.02": 1,
+  "WHEEL.R.03": 1,
+  "WHEEL.R.04": 1,
+  "WHEEL.R.05": 1,
+  "WHEEL.R.06": 1,
+  "WHEEL.R.07": 1
+ },
+ "min_gap_cm": {
+  "TURRET": 4.5,
+  "GUN": 2.5,
+  "WHEEL.L.01": 8.0,
+  "WHEEL.L.02": 8.0,
+  "WHEEL.L.03": 8.0,
+  "WHEEL.L.04": 8.0,
+  "WHEEL.L.05": 8.0,
+  "WHEEL.L.06": 8.0,
+  "WHEEL.L.07": 8.0,
+  "WHEEL.R.01": 8.0,
+  "WHEEL.R.02": 8.0,
+  "WHEEL.R.03": 8.0,
+  "WHEEL.R.04": 8.0,
+  "WHEEL.R.05": 8.0,
+  "WHEEL.R.06": 8.0,
+  "WHEEL.R.07": 8.0
+ },
+ "alzo": [
+  -8.0,
+  35.0
+ ],
+ "alzata": {},
+ "faults": [],
+ "per_parte": {}
+}
