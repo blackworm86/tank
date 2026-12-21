@@ -993,6 +993,44 @@ pub fn job_lines(enc: &Encounters, kills: u32) -> Vec<String> {
 pub fn auto_scheda(mut commands: Commands, real: Res<Time<Real>>, mut enc: ResMut<Encounters>, mut vt: ResMut<Time<Virtual>>, mut ctx: ChooseCtx, mut st: Local<(u8, f32)>) {
     use bevy::render::view::screenshot::{Screenshot, save_to_disk};
     let Some(dir) = ctx.run.auto.clone() else { return };
+    // the look at a settlement's window (`RUSTLINE_AUTO_FAC` with `RUSTLINE_AUTO_TALK`, design/fazioni.md F3's photos):
+    // the settlement's window opened 2 s after the sector is ready (the automatic run's Horde clock is 8 s), its
+    // choices on the console, a screenshot (`fazione-finestra.png`), the window shut
+    if std::env::var_os("RUSTLINE_AUTO_FAC").is_some() && std::env::var_os("RUSTLINE_AUTO_TALK").is_some() {
+        if ctx.run.screen != super::ScreenMode::Shut || !enc.ready {
+            return;
+        }
+        let now = real.elapsed_secs();
+        match st.0 {
+            0 => (st.0, st.1) = (5, now),
+            5 if now - st.1 > 2.0 => {
+                st.0 = 9;
+                let Some(i) = enc.npcs.iter().rposition(|p| p.settle) else { return };
+                let scrap = i64::from(ctx.scrap.0);
+                if let Some(win) = open_window(&ctx.run, &mut enc, i, scrap) {
+                    let list: Vec<String> = win.choices.iter().map(|c| format!("{}{}", if c.can { "" } else { "(no) " }, c.label)).collect();
+                    println!("rustline campagna: prova, la finestra di {}: {}", win.title, list.join(" | "));
+                    enc.open = Some(Open { npc: i, win, res: None });
+                    enc.dirty = true;
+                    vt.pause();
+                    (st.0, st.1) = (6, now);
+                }
+            }
+            6 if now - st.1 > 1.0 => {
+                let _ = std::fs::create_dir_all(&dir);
+                let path = dir.join("fazione-finestra.png");
+                commands.spawn(Screenshot::primary_window()).observe(save_to_disk(path.clone()));
+                println!("rustline campagna: screenshot {}", path.display());
+                (st.0, st.1) = (7, now);
+            }
+            7 if now - st.1 > 1.0 => {
+                close(&mut enc, &mut vt);
+                st.0 = 9;
+            }
+            _ => {}
+        }
+        return;
+    }
     // the look at an ambush (sector.rs auto_ambush) wants the time running
     if ctx.run.screen != super::ScreenMode::Shut || !enc.ready || std::env::var_os("RUSTLINE_AUTO_AMBUSH").is_some() || std::env::var_os("RUSTLINE_AUTO_GARRISON").is_some() || std::env::var_os("RUSTLINE_AUTO_SCENERY").is_some() || std::env::var_os("RUSTLINE_AUTO_TABLE").is_some() || std::env::var_os("RUSTLINE_AUTO_KEYS").is_some() || std::env::var_os("RUSTLINE_AUTO_MARKS").is_some() || std::env::var_os("RUSTLINE_AUTO_SECTOR").is_some() || std::env::var_os("RUSTLINE_AUTO_SPECIALS").is_some() || std::env::var_os("RUSTLINE_AUTO_VEHICLES").is_some() || std::env::var_os("RUSTLINE_AUTO_FAC").is_some() {
         return;
