@@ -173,7 +173,8 @@ primo. Durate e soglie stanno in `config/ritratti.toml`. Il simbolo del caduto l
      contorno) cadevano e lasciavano buchi, fessure e ciuffi staccati. Ora tiene i pixel colorati su grigio
      (`cut_piece`), cuce le fessure di un pixel sul contorno (`cuci`), riempie i buchi piccoli chiusi col colore
      disegnato se somiglia al pezzo intorno (`ripara`: le lenti chiare restano vuote), toglie i granelli, e agli elmetti
-     (A1, A2) toglie i sottogola penzolanti, che a 40 pixel sembravano riccioli staccati (`sfila`).
+     (A1, A2) toglie i sottogola penzolanti, che a 40 pixel sembravano riccioli staccati (`sfila`; deciso dal
+     direttore il 21 dicembre: «Sì, toglili»).
   2. *L'adattamento.* Gemini ha disegnato le teste più larghe dei manichini e col mento più in basso (righe 52-54
      contro 51): i pezzi messi dove stavano sul manichino uscivano dalla testa. Ora `kit.py` misura su ogni testa e sui
      due manichini la cima del cranio, le sopracciglia, il mento e i bordi riga per riga (`frame`, `mannequins`), e il
