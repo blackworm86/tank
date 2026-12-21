@@ -215,7 +215,7 @@ fn regroup(
     cards: &mut Cards,
 ) -> Option<usize> {
     let max_size = cx.cat.map_or(DEFAULT_SQUAD_MAX, |c| c.r("economy.squad_max_size").round().max(1.0) as usize);
-    let lim = crate::systems::solo::Regroup { max_squads: cx.jobs.trade.max_squads, max_size, trade: &cx.jobs.trade };
+    let lim = crate::systems::solo::Regroup { max_squads: cx.jobs.trade.max_squads, max_size };
     let name = |slots: &[String]| cx.cat.map(|c| crate::campaign::barracks::squad_name(c, slots));
     let mut made = None;
     let line = match crate::systems::solo::move_men(inf, bl, cx.cfg, men, to, &lim, name) {
@@ -256,10 +256,8 @@ fn swap(
     (a, b): ((usize, usize), (usize, usize)),
     cards: &mut Cards,
 ) {
-    let max_size = cx.cat.map_or(DEFAULT_SQUAD_MAX, |c| c.r("economy.squad_max_size").round().max(1.0) as usize);
-    let lim = crate::systems::solo::Regroup { max_squads: cx.jobs.trade.max_squads, max_size, trade: &cx.jobs.trade };
     let name = |slots: &[String]| cx.cat.map(|c| crate::campaign::barracks::squad_name(c, slots));
-    let line = match crate::systems::solo::swap_men(inf, bl, cx.cfg, a, b, &lim, name) {
+    let line = match crate::systems::solo::swap_men(inf, bl, cx.cfg, a, b, name) {
         Ok(()) => {
             if let Some(l) = link {
                 l.swapped(a.0, a.1);

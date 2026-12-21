@@ -20,6 +20,7 @@ Ripartenza dai fondamentali (vedi `loop.md` e `carro.md`). Qui ci sono solo le d
 
 - **Al massimo 4 squadre, di al massimo 4 uomini ciascuna**: 16 uomini in campo.
 - Ogni uomo conta e ogni posto nella squadra è una scelta.
+- **Nessun limite di composizione (2026-12-21).** Il solo vincolo è il massimo di 4 uomini: una squadra può essere di 4 cecchini, 4 medici, 4 anticarro. Il cecchino nuovo resta nella sua squadra.
 
 ### 4. Il mestiere cresce sul campo (2026-12-09)
 

@@ -722,15 +722,11 @@ Vedi caso 8.9.
 | Soldati per squadra | **massimo 4** |
 | Totale sul campo | 16 uomini (quattro squadre da quattro) |
 | Numerazione | le squadre hanno numeri 1–4; il doppio clic sul nome lo cambia (Invio conferma, Esc annulla) |
-| Composizione mista | il giocatore compone ogni squadra mescolando i mestieri |
-| Cecchino | una squadra con un cecchino ha al massimo **2** uomini |
-| Specialisti | al massimo **1** medico, **1** geniere, **1** radiofonista, **1** anticarro per squadra |
-| Mitraglieri | al massimo **2** per squadra |
-| Fucilieri, esploratori, reclute | nessun limite (solo il tetto di quattro) |
+| Composizione | libera: qualunque mestiere, quanti se ne vuole, fino a quattro uomini (per esempio quattro cecchini o quattro medici) |
 
 > **NOTA DEL DESIGNER — quattro e sei.** Il tetto è quattro per squadra. Il vecchio sei è abolito dal direttore il 14 dicembre. Il prototipo JS, la caserma e il rifugio dei sopravvissuti restano coerenti con quattro; l'edificio dà posto a sei uomini (caso 7.5) [DA TARARE].
 
-Il **cecchino** che nasce in una squadra grande esce in una squadra propria, se c'è posto (meno di quattro squadre); altrimenti il gioco blocca la sua uscita.
+I vecchi limiti di composizione sono aboliti dal direttore il 21 dicembre: un cecchino con al più un compagno, un solo medico, geniere e anticarro, due mitraglieri. Anche il cecchino nuovo resta nella sua squadra: non esce più in una squadra propria. Resta solo il massimo di quattro uomini (`economy.squad_max_size`) [IN GIOCO].
 
 **Spostare soldati** (caso 5.1): si trascina la scheda sul «+» di un'altra squadra (entra); su un soldato di squadra piena (scambio); su un «+» vuoto (nasce una squadra nuova). Con Maiusc e F1–F4 si scelgono più squadre [IN GIOCO].
 

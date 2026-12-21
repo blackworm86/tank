@@ -171,7 +171,6 @@ impl Plugin for SystemsPlugin {
             .add_plugins(heavy::HeavyPlugin)
             .add_plugins(own_damage::OwnDamagePlugin)
             .add_plugins(jobs::JobsPlugin)
-            .add_plugins(solo::SoloPlugin)
             .add_plugins(active::ActivePlugin)
             .add_plugins(hull_ability::HullAbilityPlugin)
             .add_plugins(blade::BladePlugin)

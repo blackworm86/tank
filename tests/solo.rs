@@ -1,6 +1,6 @@
-//! A sniper on his own (src/systems/solo.rs; js jobs.js `setJob`:38, squads.js `moveUnits` @35266ce): a man who takes
-//! the sniper's Job in a squad too big for him leaves it for a new squad of his own, and the campaign's carry stays
-//! right (the man he was no longer goes out with the old squad). The shipped values.
+//! A man into a squad of his own (src/systems/solo.rs `go_solo`; squads.js `moveUnits` @35266ce): he leaves his squad
+//! for a new one, and the campaign's carry stays right (the man he was no longer goes out with the old squad). A new
+//! sniper no longer leaves his squad (the director, 2026-12-21: any four men make a squad). The shipped values.
 
 use std::path::PathBuf;
 
@@ -26,12 +26,12 @@ fn four() -> Infantry {
 }
 
 #[test]
-fn a_new_sniper_leaves_his_squad_for_one_of_his_own_and_the_carry_follows_the_men_left() {
+fn a_man_leaves_his_squad_for_one_of_his_own_and_the_carry_follows_the_men_left() {
     // Arrange: the four carried in from the campaign's first squad, man k the map's soldier k
     let cfg = shipped_config();
     let mut inf = four();
     let mut link = SquadLink { links: vec![(0, 0, vec![Some(0), Some(1), Some(2), Some(3)])], ..Default::default() };
-    // Act: the third man (hp 32) takes the sniper's Job and leaves
+    // Act: the third man (hp 32) leaves
     let to = go_solo(&mut inf, None, &cfg, (0, 2)).expect("he leaves");
     link.left(0, 2);
     // Assert: a squad of one at the end, where he stood; the old squad three, in their order

@@ -270,6 +270,7 @@ fn script(scenario: &str, levels: &[i32]) -> Vec<Step> {
         "morti" => deaths(),
         "morte-esplosione" => blast_deaths(),
         "mestieri" => job_choice(),
+        "squadre-libere" => free_squads(),
         "coassiale" => coax_look(),
         "puntamento" => aiming(),
         "demolizione" => demolition(levels),
@@ -1011,6 +1012,33 @@ fn job_choice() -> Vec<Step> {
         Shot("mestieri-resta-2-chiuso.png".into()),
         Xp(0, 2, 60.0),
         Wait(2.0),
+    ]
+}
+
+/// Squads of any make-up (the director, 2026-12-21: «una squadra può essere fatta anche da 4 cecchini»): our first
+/// squad's scout takes the sniper's Job on his card and stays in it, then its other men become snipers too.
+fn free_squads() -> Vec<Step> {
+    use Step::*;
+    vec![
+        Wait(7.0),
+        Home,
+        Wait(1.0),
+        Key(KeyCode::F4),
+        View(16.0),
+        Note("squadre-libere: l'esploratore diventa cecchino e resta, poi una squadra di soli cecchini".into()),
+        Xp(0, 2, 60.0),
+        Wait(0.5),
+        CardClick(0, 2),
+        Wait(0.6),
+        Shot("squadre-scelta-cecchino.png".into()),
+        JobRow(0, 2, 0),
+        Wait(1.5),
+        Shot("squadre-cecchino-resta.png".into()),
+        Trade(0, 0, "sniper"),
+        Trade(0, 1, "sniper"),
+        Wait(1.5),
+        Shot("squadre-tre-cecchini.png".into()),
+        Wait(1.0),
     ]
 }
 

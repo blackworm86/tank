@@ -1,28 +1,20 @@
-//! A sniper on his own (js jobs.js `setJob`:38 and squads.js `moveUnits`:966-992 @35266ce): a man who takes the
-//! sniper's Job in a squad of more than `sniper_team` men leaves it for a new squad of his own at the end of the list,
-//! "a free hunter" the radio says, whom a scout may later join.
+//! Our men from squad to squad (js squads.js `moveUnits` @35266ce): into another squad, into a new one, two men
+//! changing places, a man into a squad of his own ([`go_solo`]). Only the most squads and the most men a squad hold
+//! them back: any make-up of Jobs is a squad, four snipers or four medics too (the director, 2026-12-21; until then a
+//! sniper's squad held two men at most and left a big squad on his own, a squad one medic, engineer and anti-tank and
+//! two machine gunners).
 //!
-//! The HUD's Job choice asks for it ([`GoSolo`]); [`send_solo`] moves him out: out of the building he holds, out of
-//! his squad's list (the men after him one place lower, in the buildings' rolls too), into a squad of one, which holds
-//! where he stands. In a campaign the sector's carry is kept right ([`crate::campaign::squads::SquadLink::left`]): the
-//! man he was is no longer carried in his old squad, and his new squad goes out at the sector's end as a squad that
-//! came with no carry, his Job, level and experience as the field left them.
+//! A man going out of his squad leaves the building he holds and his squad's list (the men after him one place
+//! lower, in the buildings' rolls too). In a campaign the sector's carry is kept right
+//! ([`crate::campaign::squads::SquadLink::left`]).
 
 use bevy::prelude::*;
 
 use super::{
-    combat::Battle,
     garrison::{self, Buildings},
     infantry::{Aboard, Infantry, Side, Squad},
 };
-use crate::{
-    config::GameConfig,
-    presentation::sound::{Sfx, SfxKind},
-};
-
-/// The men to send off on their own: squad and man (the HUD's Job choice fills it).
-#[derive(Resource, Clone, Debug, Default, PartialEq)]
-pub struct GoSolo(pub Vec<(usize, usize)>);
+use crate::config::GameConfig;
 
 /// Man `j` of squad `s` out of it into a new squad of his own at the end of the list (js `moveUnits([m], null)`):
 /// he comes out of the building he holds, the buildings' rolls are moved one place down for the men after him, and
@@ -56,14 +48,13 @@ pub fn go_solo(inf: &mut Infantry, bl: Option<&mut Buildings>, cfg: &GameConfig,
     Some(inf.squads.len() - 1)
 }
 
-/// The limits of a regroup (js squads.js `moveUnits`): the most squads, the most men a squad, the squads' make-up.
-pub struct Regroup<'a> {
+/// The limits of a regroup (js squads.js `moveUnits`): the most squads, the most men a squad. No make-up of Jobs is
+/// held back.
+pub struct Regroup {
     /// The most squads of ours (js `maxSquads`).
     pub max_squads: usize,
     /// The most men a squad (js `squad_max_size`).
     pub max_size: usize,
-    /// The trades' rules for the make-up (js `compoBlock`).
-    pub trade: &'a super::jobs::TradeRules,
 }
 
 /// Men `men` (squad, man) of ours into squad `to`, or into a new squad at the end of the list (js `moveUnits`, Alt+1-9,
@@ -73,7 +64,6 @@ pub struct Regroup<'a> {
 /// place in the list, empty (the indices the other systems hold stay right), and shows no card. The squad they are in
 /// now, or why not. `name` names a squad from its men's roles (`None`: "Squadra N" stays).
 pub fn move_men(inf: &mut Infantry, mut bl: Option<&mut Buildings>, cfg: &GameConfig, men: &[(usize, usize)], to: Option<usize>, lim: &Regroup, name: impl Fn(&[String]) -> Option<String>) -> Result<usize, String> {
-    let kind = |inf: &Infantry, (s, j): (usize, usize)| inf.squads[s].soldiers.get(j).and_then(|m| cfg.role.get(m.role)).map_or(String::new(), |r| r.id.clone());
     let mut us: Vec<(usize, usize)> = men
         .iter()
         .copied()
@@ -95,12 +85,6 @@ pub fn move_men(inf: &mut Infantry, mut bl: Option<&mut Buildings>, cfg: &GameCo
     let have = to.map_or(0, |t| inf.squads[t].soldiers.iter().filter(|m| m.alive()).count());
     if have + us.len() > lim.max_size {
         return Err(format!("Al massimo {} soldati per squadra.", lim.max_size));
-    }
-    let mut kinds: Vec<String> = to.map_or(Vec::new(), |t| inf.squads[t].soldiers.iter().filter(|m| m.alive() && m.aboard == Aboard::Foot).filter_map(|m| cfg.role.get(m.role)).map(|r| r.id.clone()).collect());
-    kinds.extend(us.iter().map(|&u| kind(inf, u)));
-    let role_name = |k: &str| cfg.role.iter().find(|r| r.id == k).map_or(k.to_owned(), |r| r.name.clone());
-    if let Some(why) = super::jobs::compo_block(lim.trade, &kinds, role_name) {
-        return Err(why);
     }
     // out of their squads, the last first so the places before stay right
     let mut moved = Vec::new();
@@ -150,21 +134,11 @@ pub fn move_men(inf: &mut Infantry, mut bl: Option<&mut Buildings>, cfg: &GameCo
 /// Man `a` (squad, man) of ours and man `b` of another squad of ours change places (interface v03, a soldier dragged
 /// onto a card of a full squad, design/interfaccia-v01.md section 6): each takes the other's place in the list, out
 /// of the building he held, his way dropped; each squad holds where it is and is named again unless the player named
-/// it. Both squads' make-ups are checked as they will be. Why not, when not.
-pub fn swap_men(inf: &mut Infantry, mut bl: Option<&mut Buildings>, cfg: &GameConfig, a: (usize, usize), b: (usize, usize), lim: &Regroup, name: impl Fn(&[String]) -> Option<String>) -> Result<(), String> {
+/// it. Why not, when not.
+pub fn swap_men(inf: &mut Infantry, mut bl: Option<&mut Buildings>, cfg: &GameConfig, a: (usize, usize), b: (usize, usize), name: impl Fn(&[String]) -> Option<String>) -> Result<(), String> {
     let ok = |inf: &Infantry, (s, j): (usize, usize)| inf.squads.get(s).is_some_and(|q| q.side == Side::Player && !q.ward && q.soldiers.get(j).is_some_and(|m| m.alive() && m.aboard == Aboard::Foot));
     if a.0 == b.0 || !ok(inf, a) || !ok(inf, b) {
         return Err("Si scambiano due soldati a terra di due nostre squadre.".into());
-    }
-    let kind = |m: &crate::systems::infantry::Soldier| cfg.role.get(m.role).map_or(String::new(), |r| r.id.clone());
-    let role_name = |k: &str| cfg.role.iter().find(|r| r.id == k).map_or(k.to_owned(), |r| r.name.clone());
-    // each squad as it will be: its men on their feet but the one going, and the one coming
-    for (out, inn) in [(a, b), (b, a)] {
-        let mut kinds: Vec<String> = inf.squads[out.0].soldiers.iter().enumerate().filter(|&(j, m)| j != out.1 && m.alive() && m.aboard == Aboard::Foot).map(|(_, m)| kind(m)).collect();
-        kinds.push(kind(&inf.squads[inn.0].soldiers[inn.1]));
-        if let Some(why) = super::jobs::compo_block(lim.trade, &kinds, role_name) {
-            return Err(why);
-        }
     }
     for (s, j) in [a, b] {
         match bl.as_deref_mut() {
@@ -211,109 +185,10 @@ pub fn take_number(inf: &mut Infantry, s: usize, k: u32) {
     }
 }
 
-/// Sends off the men asked for ([`GoSolo`]): each into a squad of his own, the radio saying so (js `say`, `sfx('radio')`),
-/// the campaign's carry kept right.
-#[allow(clippy::too_many_arguments)]
-pub fn send_solo(
-    mut asked: ResMut<GoSolo>,
-    cfg: Res<GameConfig>,
-    inf: Option<ResMut<Infantry>>,
-    mut bl: Option<ResMut<Buildings>>,
-    mut link: Option<ResMut<crate::campaign::squads::SquadLink>>,
-    mut battle: Option<ResMut<Battle>>,
-    mut sfx: Option<ResMut<Messages<Sfx>>>,
-) {
-    if asked.0.is_empty() {
-        return;
-    }
-    let Some(mut inf) = inf else {
-        asked.0.clear();
-        return;
-    };
-    let mut todo = std::mem::take(&mut asked.0);
-    while !todo.is_empty() {
-        let (s, j) = todo.remove(0);
-        let Some(to) = go_solo(&mut inf, bl.as_deref_mut(), &cfg, (s, j)) else { continue };
-        // the men after him in his old squad are one place lower: so are the asks still to do
-        for t in todo.iter_mut().filter(|t| t.0 == s && t.1 > j) {
-            t.1 -= 1;
-        }
-        if let Some(l) = link.as_deref_mut() {
-            l.left(s, j);
-        }
-        let name = inf.squads[to].name.clone();
-        if let Some(b) = battle.as_deref_mut() {
-            b.say(&name, &format!("{name}: 1 soldato."));
-            b.say(&name, "Il cecchino ora è un battitore libero: affiancagli un esploratore.");
-        }
-        if let Some(o) = sfx.as_deref_mut() {
-            o.write(Sfx::ui(SfxKind::Radio));
-        }
-    }
-}
-
-/// The automatic look (`RUSTLINE_AUTO_SOLO` set to a folder): 3 s into the fight, the first man of our first squad
-/// of more than `sniper_team` who is no sniper takes the sniper's role and is asked off on his own, as the HUD's Job
-/// choice does; a second later `porting-campagna-cecchino-solo.png` in that folder (the squads' cards and the radio).
-pub fn auto_solo(
-    mut commands: Commands,
-    real: Res<Time<Real>>,
-    cfg: Res<GameConfig>,
-    jobs: Option<Res<super::jobs::Jobs>>,
-    inf: Option<ResMut<Infantry>>,
-    mut asked: ResMut<GoSolo>,
-    mut st: Local<(u8, f32)>,
-) {
-    use bevy::render::view::screenshot::{Screenshot, save_to_disk};
-    let Some(dir) = std::env::var_os("RUSTLINE_AUTO_SOLO").map(std::path::PathBuf::from) else { return };
-    let (Some(mut inf), Some(jobs)) = (inf, jobs) else { return };
-    let now = real.elapsed_secs();
-    match st.0 {
-        0 if now > 3.0 => {
-            let Some(r) = cfg.role.iter().position(|d| d.id == "sniper") else {
-                eprintln!("rustline cecchino: nessun ruolo sniper tra i [[role]]");
-                st.0 = 9;
-                return;
-            };
-            let team = jobs.trade.sniper_team;
-            let at = inf.squads.iter().enumerate().find_map(|(s, q)| {
-                (q.side == Side::Player && !q.ward && q.soldiers.iter().filter(|m| m.alive()).count() > team).then(|| q.soldiers.iter().position(|m| m.alive() && m.role != r).map(|j| (s, j))).flatten()
-            });
-            let Some((s, j)) = at else {
-                eprintln!("rustline cecchino: nessuna squadra di più di {team} uomini");
-                st.0 = 9;
-                return;
-            };
-            inf.squads[s].soldiers[j].role = r;
-            asked.0.push((s, j));
-            println!("rustline cecchino: l'uomo {j} della {} diventa cecchino e lascia la squadra", inf.squads[s].name);
-            *st = (1, now);
-        }
-        1 if now - st.1 > 1.0 => {
-            let cards: Vec<String> = inf.squads.iter().filter(|q| q.side == Side::Player && !q.ward).map(|q| format!("{} ({})", q.name, q.soldiers.len())).collect();
-            let _ = std::fs::create_dir_all(&dir);
-            let path = dir.join("porting-campagna-cecchino-solo.png");
-            commands.spawn(Screenshot::primary_window()).observe(save_to_disk(path.clone()));
-            println!("rustline cecchino: squadre {}; screenshot {}", cards.join(", "), path.display());
-            st.0 = 9;
-        }
-        _ => {}
-    }
-}
-
-/// Registers [`GoSolo`], [`send_solo`] and the automatic look.
-pub struct SoloPlugin;
-
-impl Plugin for SoloPlugin {
-    fn build(&self, app: &mut App) {
-        app.init_resource::<GoSolo>().add_systems(Update, (auto_solo, send_solo).chain());
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::systems::{infantry::Soldier, jobs::TradeRules};
+    use crate::systems::infantry::Soldier;
 
     fn cfg() -> GameConfig {
         GameConfig::load(concat!(env!("CARGO_MANIFEST_DIR"), "/config/game.toml").as_ref()).expect("the shipped config")
@@ -329,8 +204,8 @@ mod tests {
 
     #[test]
     fn men_moved_into_a_new_squad_leave_theirs_and_the_limits_say_why_not() {
-        let (cfg, trade) = (cfg(), TradeRules { sniper_team: 2, spec_max: 9, mg_max: 9, ..Default::default() });
-        let lim = Regroup { max_squads: 3, max_size: 4, trade: &trade };
+        let cfg = cfg();
+        let lim = Regroup { max_squads: 3, max_size: 4 };
         let mut inf = squads(&[4, 3]);
         let to = move_men(&mut inf, None, &cfg, &[(0, 1), (0, 3)], None, &lim, |_| None).expect("a new squad");
         assert_eq!((to, inf.squads[0].soldiers.len(), inf.squads[2].soldiers.len()), (2, 2, 2));
@@ -351,33 +226,53 @@ mod tests {
     }
 
     #[test]
-    fn two_men_of_two_full_squads_change_places_and_the_make_up_is_checked_as_it_will_be() {
+    fn two_men_of_two_full_squads_change_places_whatever_their_jobs() {
         // Arrange: two full squads; squad 0's man 1 is a medic, squad 1's man 2 too
-        let (cfg, trade) = (cfg(), TradeRules { sniper_team: 2, spec_max: 1, mg_max: 9, ..Default::default() });
-        let lim = Regroup { max_squads: 4, max_size: 4, trade: &trade };
+        let cfg = cfg();
         let medic = cfg.role.iter().position(|r| r.id == "medic").expect("a medic role");
         let mut inf = squads(&[4, 4]);
         inf.squads[0].soldiers[1].role = medic;
         inf.squads[1].soldiers[2].role = medic;
         inf.squads[1].soldiers[2].pos = Vec2::new(9.0, 9.0);
-        // Act: a rifleman for the other squad's medic, so squad 0 would have two medics
-        let two = swap_men(&mut inf, None, &cfg, (0, 0), (1, 2), &lim, |_| None);
-        // the medic for the medic: each keeps one
-        let even = swap_men(&mut inf, None, &cfg, (0, 1), (1, 2), &lim, |_| Some("Scambiata".into()));
+        // Act: a rifleman for the other squad's medic: squad 0 has two medics, as the player wants
+        let two = swap_men(&mut inf, None, &cfg, (0, 0), (1, 2), |_| Some("Scambiata".into()));
         // Assert
-        assert!(two.is_err(), "two medics in squad 0");
-        assert_eq!(even, Ok(()));
-        assert_eq!(inf.squads[0].soldiers[1].pos, Vec2::new(9.0, 9.0), "squad 1's medic in squad 0's place");
+        assert_eq!(two, Ok(()));
+        assert_eq!(inf.squads[0].soldiers[0].pos, Vec2::new(9.0, 9.0), "squad 1's medic in squad 0's place");
+        assert_eq!(inf.squads[0].soldiers.iter().filter(|m| m.role == medic).count(), 2);
         assert_eq!((inf.squads[0].soldiers.len(), inf.squads[1].soldiers.len()), (4, 4));
         assert_eq!(inf.squads[1].name, "Scambiata");
-        assert!(swap_men(&mut inf, None, &cfg, (0, 0), (0, 1), &lim, |_| None).is_err(), "one squad");
+        assert!(swap_men(&mut inf, None, &cfg, (0, 0), (0, 1), |_| None).is_err(), "one squad");
+    }
+
+    #[test]
+    fn any_four_men_make_a_squad_four_snipers_or_four_medics_too_but_never_five() {
+        // Arrange: the director, 2026-12-21: «una squadra può essere fatta anche da 4 cecchini»
+        let cfg = cfg();
+        let lim = Regroup { max_squads: 4, max_size: 4 };
+        for job in ["sniper", "medic", "eng", "at", "mg"] {
+            let r = cfg.role.iter().position(|d| d.id == job).expect("the role");
+            let mut inf = squads(&[1, 3, 1]);
+            for q in &mut inf.squads {
+                for m in &mut q.soldiers {
+                    m.role = r;
+                }
+            }
+            // Act: three of that Job join a fourth, then one more
+            let to = move_men(&mut inf, None, &cfg, &[(1, 0), (1, 1), (1, 2)], Some(0), &lim, |_| None);
+            let fifth = move_men(&mut inf, None, &cfg, &[(2, 0)], Some(0), &lim, |_| None);
+            // Assert
+            assert_eq!(to, Ok(0), "four of {job}");
+            assert_eq!(inf.squads[0].soldiers.len(), 4);
+            assert_eq!(fifth, Err("Al massimo 4 soldati per squadra.".into()), "the most men a squad stays");
+        }
     }
 
     #[test]
     fn a_new_squad_takes_the_number_of_the_block_it_was_dropped_in_when_free() {
         // Arrange: squads 1 and 2 of ours, a man moved into a new one (number 3 by default)
-        let (cfg, trade) = (cfg(), TradeRules { sniper_team: 2, spec_max: 9, mg_max: 9, ..Default::default() });
-        let lim = Regroup { max_squads: 4, max_size: 4, trade: &trade };
+        let cfg = cfg();
+        let lim = Regroup { max_squads: 4, max_size: 4 };
         let mut inf = squads(&[4, 3]);
         inf.number_squads();
         let to = move_men(&mut inf, None, &cfg, &[(0, 3)], None, &lim, |_| None).expect("a new squad");

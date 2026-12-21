@@ -38,9 +38,6 @@ grenade_blast = 1.6
 nest_time = 4  # seconds a machine gunner stands before his nest is up
 nest_arc = 75  # iteration 116: the nest's sandbags, a crescent from -arc to +arc degrees
 nest_radius = 2  # and how far in front of the gunner
-sniper_team = 2  # iteration 116: a sniper's squad holds him and at most one other
-spec_max = 1  # medics, engineers, radiomen, anti-tank: at most this many of each per squad
-mg_max = 2  # machine gunners per squad
 spotter_k = 1.2  # a scout beside a sniper: his range and sight, x
 eng_nest_k = 0.5  # an engineer in the squad: nest and sandbag time, x
 # iteration 117: morale (js/systems/morale.js, design/vehicle-modules-v2.md "Squadre, fase 3")
