@@ -412,6 +412,15 @@ si cambia solo la voce del ruolo.
 | `hit` | `fucile_colpito.fbx` | uguale al fucile |
 | `death_1`, `death_2` | `fucile_morte_1.fbx`, `fucile_morte_2.fbx.fbx` | uguali al fucile |
 
+- **Clip in più per i predoni** (scaricate dal direttore il 2026-12-21, stessa cartella):
+  - `corsa_disarmato.fbx`: corsa a mani vuote, la `run` del kamikaze;
+  - `morte_esplosione.fbx`: sbalzato all'indietro, la morte di chi muore vicino a un'esplosione.
+- **Clip fatte a mano in Blender** sullo stesso scheletro, perché Mixamo non le ha (direttore, 2026-12-21). Si fanno
+  al giro sui predoni, con gli stessi controlli di compenetrazione e le foto col filtro acceso:
+  - `resa`: mani alzate sopra la testa, arma lasciata cadere, in ciclo fermo con un respiro e qualche spostamento del
+    peso, per le bande che si arrendono (G3c);
+  - `guida`: seduto in sella, mani sul manubrio, piedi sulle pedane, in ciclo con un piccolo dondolio, per il
+    motociclista. La sella si misura sul modello della moto (`raider_bike` o quello che lo sostituirà).
 - **Anticarro:** usa le clip del fucile. Il tubo va sulla spalla con le chiavi `spalla` e `dita_sinistra` della sua
   presa.
 - **Geniere:** usa le clip del fucile.
