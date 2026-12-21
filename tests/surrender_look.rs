@@ -4,7 +4,10 @@
 //! shipped Horde rifleman's model is read from its real `.glb` in a window-less app with the soldiers' own systems
 //! (src/presentation/soldier_model.rs).
 
-use std::{path::PathBuf, time::Duration};
+use std::{
+    path::PathBuf,
+    time::{Duration, Instant},
+};
 
 use bevy::{
     animation::AnimationPlugin, asset::AssetPlugin, gltf::GltfPlugin, mesh::MeshPlugin, prelude::*,
@@ -28,6 +31,8 @@ use rustline::{
 const FRAME_S: f32 = 1.0 / 60.0;
 /// The Horde's rifleman, whose model has the hand-made `resa` and its weapon a node of its own.
 const ROLE: &str = "r_rifle";
+/// How long, in real time, the two models may take to be read from disk and rigged.
+const LOAD_LIMIT: Duration = Duration::from_secs(180);
 
 fn shipped_config() -> GameConfig {
     GameConfig::load(&PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("config/game.toml")).expect("config/game.toml loads")
@@ -68,11 +73,13 @@ fn app(cfg: &GameConfig) -> App {
 fn a_raider_who_surrendered_raises_his_hands_and_his_weapon_is_gone_the_other_keeps_his() {
     let cfg = shipped_config();
     let mut app = app(&cfg);
-    for _ in 0..600 {
+    // both models read from disk and rigged, however many frames it takes: the frames carry a fixed game time, so on
+    // a loaded machine the asset tasks lag behind any count of frames; only the real clock bounds them
+    let start = Instant::now();
+    while app.world_mut().query::<&SoldierRig>().iter(app.world()).count() < 2 {
+        assert!(start.elapsed() < LOAD_LIMIT, "the two raiders were not rigged in {LOAD_LIMIT:?}");
         app.update();
-        if app.world_mut().query::<&SoldierRig>().iter(app.world()).count() == 2 {
-            break;
-        }
+        std::thread::sleep(Duration::from_millis(1));
     }
     for _ in 0..30 {
         app.update();

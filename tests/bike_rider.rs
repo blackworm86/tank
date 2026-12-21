@@ -5,7 +5,10 @@
 //! on the footpegs, the bike model's empties RIDE.seat, RIDE.grip.L/R, RIDE.peg.L/R (assets/models/orda_moto.glb), all
 //! turned with the bike; once the bike is destroyed he is no longer drawn.
 
-use std::{path::PathBuf, time::Duration};
+use std::{
+    path::PathBuf,
+    time::{Duration, Instant},
+};
 
 use bevy::{
     animation::AnimationPlugin, asset::AssetPlugin, gltf::GltfPlugin, mesh::MeshPlugin, prelude::*,
@@ -106,8 +109,15 @@ fn app() -> (App, Transform) {
     (app, at)
 }
 
+/// How long, in real time, the rider's `.glb` may take to be read from disk and rigged: the frames carry a fixed
+/// game time, so on a loaded machine the asset tasks lag behind any count of frames; only the real clock bounds them.
+const LOAD_LIMIT: Duration = Duration::from_secs(180);
+
+/// Runs frames till the rider is mounted and rigged (his model read from disk), however many it takes, within
+/// `LOAD_LIMIT` of real time; then a few more for his clip to settle.
 fn till_rigged(app: &mut App) {
-    for _ in 0..600 {
+    let start = Instant::now();
+    while start.elapsed() < LOAD_LIMIT {
         app.update();
         if app.world_mut().query::<&RiderRigged>().iter(app.world()).count() == 1 {
             for _ in 0..20 {
@@ -115,8 +125,10 @@ fn till_rigged(app: &mut App) {
             }
             return;
         }
+        // leave the asset tasks the processor between frames
+        std::thread::sleep(Duration::from_millis(1));
     }
-    panic!("the bike's rider was not mounted and rigged in 600 frames");
+    panic!("the bike's rider was not mounted and rigged in {LOAD_LIMIT:?}");
 }
 
 /// A bone of the rider by name: its world transform.
