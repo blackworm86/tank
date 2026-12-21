@@ -248,6 +248,39 @@ pub fn base_delay(horde_t: &mut f64, wave_t: &mut f32, late_s: f32) -> f32 {
 /// data/base/units.toml, one by the sector's dice.
 pub const PRISON_SPECIALISTS: [&str; 6] = ["medic", "eng", "sniper", "mg", "scout", "at"];
 
+/// What the dice of [`base_prisoners`] are seeded with, beside the sector's seed.
+const PRISON_ROLL: u32 = 0x9a15_0e77;
+
+/// Whether the base of the Horde's on the sector of seed `seed` holds prisoners, and how many (the director,
+/// 2026-12-21: a base has a reward of its own, for now prisoners or scrap): with chance `base_prison_chance` a cage
+/// with `base_prison_min` to `base_prison_max` of them, the specialist among them; else `None`, and the base pays
+/// its hoard when it falls ([`base_fall_scrap`]).
+pub fn base_prisoners(cat: &super::catalog::Catalog, seed: u64) -> Option<usize> {
+    let mut d = Dice::new(seed as u32 ^ PRISON_ROLL);
+    let lo = cat.r("campaign.base_prison_min").round().max(1.0) as usize;
+    let hi = (cat.r("campaign.base_prison_max").round().max(1.0) as usize).max(lo);
+    (d.next() < cat.r("campaign.base_prison_chance")).then(|| lo + d.below(hi - lo + 1))
+}
+
+/// The kinds of the `n` prisoners held in a base: recruits and, the last of them, the `specialist`.
+pub fn base_kinds(n: usize, specialist: &str) -> Vec<String> {
+    let mut kinds = vec!["recruit".to_string(); n.max(1) - 1];
+    kinds.push(specialist.to_owned());
+    kinds
+}
+
+/// The scrap a base of the Horde's pays when it falls: `economy.scrap_base`, and `economy.scrap_base_hoard` more
+/// when it held no prisoners (`hoard`).
+pub fn base_fall_scrap(cat: &super::catalog::Catalog, hoard: bool) -> i32 {
+    (cat.r("economy.scrap_base") + if hoard { cat.r("economy.scrap_base_hoard") } else { 0.0 }).round() as i32
+}
+
+/// The level each freed prisoner joins at, by his kind (the director, 2026-12-21: «Solo lo specialista»): from a
+/// base the specialist at `base_rank` and the recruits with none; from a camp nobody has one.
+pub fn freed_ranks(kinds: &[String], base: bool, base_rank: u32) -> Vec<u32> {
+    kinds.iter().map(|k| if base && k != "recruit" { base_rank } else { 0 }).collect()
+}
+
 /// A sector's tier by its column (`sectorTier`).
 pub fn sector_tier(col: u8) -> u8 {
     (1 + col / 3).min(3)
@@ -712,10 +745,14 @@ pub fn setup(
         && (kind == "rescue" || play.camps[i].base)
     {
         let base = play.camps[i].base;
-        let mut kinds = vec!["recruit".to_string(); cat.r("campaign.prison_men").round().max(1.0) as usize];
-        if base {
-            kinds.push(PRISON_SPECIALISTS[d.below(PRISON_SPECIALISTS.len())].to_string());
-        }
+        let men = cat.r("campaign.prison_men").round().max(1.0) as usize;
+        // a base holds one to three, the specialist among them (one that rolled its hoard of scrap has a cage only
+        // on the rescue's stage: the mission's prisoners, as many as a camp's)
+        let kinds = if base {
+            base_kinds(base_prisoners(cat, run.save.sector_seed()).unwrap_or(men), PRISON_SPECIALISTS[d.below(PRISON_SPECIALISTS.len())])
+        } else {
+            vec!["recruit".to_string(); men]
+        };
         let roles: Vec<&str> = cfg.role.iter().map(|r| r.id.as_str()).collect();
         match inf.spawn_band(&map, &cfg.infantry, &cfg.role, &cfg.pathing, cage, "rifle", kinds.len(), cfg.infantry.hp, Side::Player) {
             Ok(s) => {
@@ -954,7 +991,7 @@ pub fn step(
                 // no longer a place the Horde falls back on (design/ia-generale.md §4.1)
                 b.structure_down(c.at, crate::horde::command::CAMP_SAME_M);
                 // (the base pays its own price, whatever the way it fell: design/ia-generale.md §4)
-                let bonus = if c.base { cat.r("economy.scrap_base").round() as i32 } else { camp_bonus(&cat, c.tier, how) };
+                let bonus = if c.base { base_fall_scrap(&cat, base_prisoners(&cat, run.save.sector_seed()).is_none()) } else { camp_bonus(&cat, c.tier, how) };
                 scrap.0 += bonus;
                 play.xp += cat.r("progression.xp_camp") * if how == "captured" { 1.5 } else { 1.0 };
                 let what = match (how, c.base) {
@@ -1018,16 +1055,17 @@ pub fn step(
                 scrap.0 += v;
                 b.say("Radio", &format!("Non abbiamo posto per altre squadre: i prigionieri liberati ci lasciano {v} rottami."));
             } else {
-                let rank = if pr.base { cat.r("campaign.prison_base_rank").round().max(0.0) as u32 } else { 0 };
-                let cap = morale_cap(&cat, "raider", rank);
+                // from a base only the specialist joins with a level (the director, 2026-12-21)
+                let ranks = freed_ranks(&play.prison_kinds, pr.base, cat.r("campaign.prison_base_rank").round().max(0.0) as u32);
                 if let Some(q) = inf.squads.get_mut(pr.squad) {
-                    for x in &mut q.soldiers {
+                    for (x, &rank) in q.soldiers.iter_mut().zip(&ranks) {
+                        let cap = morale_cap(&cat, "raider", rank);
                         (x.morale, x.morale_max) = (cap, cap);
                     }
                 }
                 link.joined.push((pr.squad, "Ex prigionieri".into(), play.prison_kinds.clone()));
-                if rank > 0 {
-                    link.ranks.push((pr.squad, rank));
+                if ranks.iter().any(|&r| r > 0) {
+                    link.man_ranks.push((pr.squad, ranks));
                 }
                 b.say("Ex prigionieri", "Grazie, comandante! Siamo con te.");
             }

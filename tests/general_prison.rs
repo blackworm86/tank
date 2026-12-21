@@ -8,6 +8,10 @@ use std::path::PathBuf;
 
 use bevy::prelude::*;
 use rustline::{
+    campaign::{
+        catalog::Catalog,
+        sector::{base_fall_scrap, base_kinds, base_prisoners, freed_ranks},
+    },
     config::GameConfig,
     content::data::load,
     presentation::interface::{fog_cfg, fog_eyes},
@@ -295,4 +299,55 @@ fn a_stage_with_prisoners_has_the_cage_by_the_raiders_camp_and_in_the_base() {
         }
         assert!(by_camp > 0 && in_base > 0, "{look}: cages by a camp {by_camp}, in a base {in_base}, in three seeds");
     }
+}
+
+/// The sectors' seeds of the tests on what a base holds.
+const SECTORS: std::ops::RangeInclusive<u64> = 1..=400;
+
+fn catalog() -> Catalog {
+    Catalog::from_content(&load(&PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("data")).expect("data/ loads").0)
+}
+
+#[test]
+fn a_base_holds_one_to_three_prisoners_or_a_hoard_of_scrap_by_the_sectors_dice() {
+    // Arrange
+    let cat = catalog();
+    let rule = |k: &str| cat.r(&format!("campaign.{k}"));
+    let (lo, hi, chance) = (rule("base_prison_min") as usize, rule("base_prison_max") as usize, rule("base_prison_chance"));
+
+    // Act
+    let held: Vec<Option<usize>> = SECTORS.map(|s| base_prisoners(&cat, s)).collect();
+
+    // Assert
+    assert!(held.contains(&None), "some bases hold a hoard of scrap, not prisoners");
+    assert!(held.iter().flatten().all(|n| (lo..=hi).contains(n)), "from {lo} to {hi} prisoners: {held:?}");
+    for n in lo..=hi {
+        assert!(held.contains(&Some(n)), "some base holds {n}");
+    }
+    let share = held.iter().flatten().count() as f64 / held.len() as f64;
+    assert!((share - chance).abs() < 0.1, "prisoners in {share:.2} of the bases, the rule says {chance}");
+    assert_eq!(base_prisoners(&cat, 7), base_prisoners(&cat, 7), "the same sector, the same base");
+}
+
+#[test]
+fn the_specialist_is_always_among_a_bases_prisoners() {
+    assert_eq!(base_kinds(1, "sniper"), ["sniper"], "one prisoner: the specialist");
+    assert_eq!(base_kinds(3, "medic"), ["recruit", "recruit", "medic"]);
+}
+
+#[test]
+fn a_base_with_no_prisoners_pays_its_hoard_when_it_falls() {
+    let cat = catalog();
+    let (fall, hoard) = (cat.r("economy.scrap_base") as i32, cat.r("economy.scrap_base_hoard") as i32);
+    assert!(hoard > 0, "the shipped hoard is worth something");
+    assert_eq!(base_fall_scrap(&cat, false), fall, "prisoners in the cage: the fall's scrap alone");
+    assert_eq!(base_fall_scrap(&cat, true), fall + hoard);
+}
+
+#[test]
+fn only_the_specialist_freed_from_a_base_joins_with_a_level() {
+    const RANK: u32 = 1;
+    let kinds: Vec<String> = ["recruit", "recruit", "sniper"].map(String::from).to_vec();
+    assert_eq!(freed_ranks(&kinds, true, RANK), [0, 0, RANK], "from a base: the specialist alone");
+    assert_eq!(freed_ranks(&kinds, false, RANK), [0, 0, 0], "from a camp: nobody");
 }

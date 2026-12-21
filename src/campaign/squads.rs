@@ -63,6 +63,9 @@ pub struct SquadLink {
     pub joined: Vec<(usize, String, Vec<String>)>,
     /// The level of a squad that joined (the map's squad, its level), when it came with one.
     pub ranks: Vec<(usize, u32)>,
+    /// The level of each man of a squad that joined, where they differ (the map's squad, its men's levels in their
+    /// order): the specialist freed from a base of the Horde's.
+    pub man_ranks: Vec<(usize, Vec<u32>)>,
     /// Deeds done in the sector, for the commander's title (`addDeed`).
     pub deeds: Vec<String>,
     /// Carried men who left their squad in the sector for one of their own (a new sniper, [`crate::systems::solo`]):

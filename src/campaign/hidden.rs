@@ -14,7 +14,13 @@
 
 use bevy::prelude::*;
 
-use super::{CampaignRun, ScreenMode, dice::Dice, encounters::Encounters, intel::Intel, sector::SectorPlay};
+use super::{
+    CampaignRun, ScreenMode,
+    dice::Dice,
+    encounters::Encounters,
+    intel::Intel,
+    sector::{SectorPlay, base_fall_scrap, base_prisoners},
+};
 use crate::{
     presentation::minimap::{MiniMark, MiniMarks},
     systems::{
@@ -86,12 +92,22 @@ pub struct Hid {
     pub zone: Vec2,
     /// Its index in what it comes from: the sector's camp, the general's place, the cache, the wreck.
     pub link: usize,
+    /// The stage's mission is about it already (its camp, its cage; the director, 2026-12-21): it is picked last, only
+    /// if the stage has nothing else for the count, it is known from the start, it has no mark of its own on the map
+    /// and it is done when the mission is.
+    pub mission: bool,
 }
 
 impl Hid {
     /// An objective of `kind` at `at`, hidden, its zone on the spot until [`HiddenObjs::pick`] moves it.
     pub fn new(kind: Kind, at: Vec2, name: &str, prize: &str, link: usize) -> Self {
-        Self { kind, at, name: name.into(), prize: prize.into(), state: State::Hidden, zone: at, link }
+        Self { kind, at, name: name.into(), prize: prize.into(), state: State::Hidden, zone: at, link, mission: false }
+    }
+
+    /// The same, of the stage's mission (see [`Hid::mission`]).
+    pub fn of_mission(mut self) -> Self {
+        self.mission = true;
+        self
     }
 }
 
@@ -117,20 +133,27 @@ pub struct HiddenObjs {
 }
 
 impl HiddenObjs {
-    /// `n` of the candidates `cands`, in the kinds' order ([`Kind::PICK`]; among a kind, as they come), none within
-    /// `apart_m` of one picked already; each rumour's zone `zone_m` wide, its middle off the spot by `dice`.
+    /// `n` of the candidates `cands`, in the kinds' order ([`Kind::PICK`]; among a kind, as they come; the mission's
+    /// own after all the others, and found from the start), none within `apart_m` of one picked already; each rumour's zone `zone_m` wide, its middle off the spot by `dice`.
     pub fn pick(cands: Vec<Hid>, n: usize, apart_m: f32, zone_m: f32, dice: &mut Dice) -> Self {
         let mut list: Vec<Hid> = Vec::new();
-        for kind in Kind::PICK {
-            for c in cands.iter().filter(|c| c.kind == kind) {
-                if list.len() < n && list.iter().all(|x| x.at.distance(c.at) >= apart_m) {
-                    list.push(c.clone());
+        // the mission's own (its camp, its cage) only after all the others, if the stage has nothing else
+        for mission in [false, true] {
+            for kind in Kind::PICK {
+                for c in cands.iter().filter(|c| c.kind == kind && c.mission == mission) {
+                    if list.len() < n && list.iter().all(|x| x.at.distance(c.at) >= apart_m) {
+                        list.push(c.clone());
+                    }
                 }
             }
         }
         for h in &mut list {
             let (a, r) = (dice.next() as f32 * std::f32::consts::TAU, dice.next() as f32 * zone_m * 0.3);
             h.zone = h.at + Vec2::from_angle(a) * r;
+            // the mission's own is on the map already: known from the start
+            if h.mission {
+                h.state = State::Found;
+            }
         }
         Self { list, ready: true, ..Default::default() }
     }
@@ -198,6 +221,19 @@ impl HiddenObjs {
         near.into_iter().filter(|&i| self.rumour(i)).count()
     }
 
+    /// The objectives with a mark of their own on the map: the rumours and those found, but not the mission's own,
+    /// whose place the mission marks already.
+    pub fn marked(&self) -> impl Iterator<Item = &Hid> {
+        self.list.iter().filter(|h| matches!(h.state, State::Rumour | State::Found) && !h.mission)
+    }
+
+    /// The stage's mission is done: so are the objectives that are its own.
+    pub fn mission_done(&mut self) {
+        for h in self.list.iter_mut().filter(|h| h.mission) {
+            h.state = State::Done;
+        }
+    }
+
     /// Objective `i` is done: off the map, counted in the list.
     pub fn done(&mut self, i: usize) {
         if let Some(h) = self.list.get_mut(i) {
@@ -242,16 +278,27 @@ pub fn setup(run: Res<CampaignRun>, play: Res<SectorPlay>, intel: Res<Intel>, ta
     let cat = &run.cat;
     let node = &run.camp().nodes[run.camp().cur];
     let mut cands: Vec<Hid> = Vec::new();
-    for (i, c) in play.camps.iter().enumerate().filter(|(i, _)| play.obj.camp != Some(*i)) {
-        if c.base {
-            cands.push(Hid::new(Kind::Base, c.at, &capital(&c.name), &format!("{:.0} rottami, forse un sistema, l'Orda in ritardo", cat.r("economy.scrap_base")), i));
+    // (the mission's own camp and cage too, picked last and known from the start: [`Hid::mission`])
+    let own = |h: Hid, mission: bool| if mission { h.of_mission() } else { h };
+    for (i, c) in play.camps.iter().enumerate() {
+        let h = if c.base {
+            let scrap = base_fall_scrap(cat, base_prisoners(cat, run.save.sector_seed()).is_none());
+            Hid::new(Kind::Base, c.at, &capital(&c.name), &format!("{scrap} rottami, forse un sistema, l'Orda in ritardo"), i)
         } else {
-            cands.push(Hid::new(Kind::Camp, c.at, &capital(&c.name), "rottami e colpi", i));
-        }
+            Hid::new(Kind::Camp, c.at, &capital(&c.name), "rottami e colpi", i)
+        };
+        cands.push(own(h, play.obj.camp == Some(i)));
     }
-    if let Some(pr) = b.prison.as_ref().filter(|_| play.obj.kind != "rescue") {
-        let men = cat.r("campaign.prison_men");
-        cands.push(Hid::new(Kind::Prison, pr.at, "Prigionieri dell'Orda", &if pr.base { format!("{men:.0} reclute e uno specialista") } else { format!("{men:.0} reclute") }, 0));
+    if let Some(pr) = b.prison.as_ref() {
+        let recruits = play.prison_kinds.iter().filter(|k| *k == "recruit").count();
+        let prize = match (recruits, play.prison_kinds.len() > recruits) {
+            (0, _) => "uno specialista".to_owned(),
+            (1, true) => "una recluta e uno specialista".to_owned(),
+            (r, true) => format!("{r} reclute e uno specialista"),
+            (1, false) => "una recluta".to_owned(),
+            (r, false) => format!("{r} reclute"),
+        };
+        cands.push(own(Hid::new(Kind::Prison, pr.at, "Prigionieri dell'Orda", &prize, 0), play.obj.kind == "rescue"));
     }
     for (p, place) in cmd.places.iter().enumerate() {
         if place.kind == PlaceKind::Depot {
@@ -364,6 +411,10 @@ pub fn step(
         found.extend(hid.tell(at, &[], |_| true));
     }
     why.push(("esploratori", found.len()));
+    // the mission done: so are the objectives that are its own
+    if play.obj.done {
+        hid.mission_done();
+    }
     // what is taken, destroyed or emptied is done
     for i in 0..hid.list.len() {
         let h = &hid.list[i];
@@ -404,7 +455,7 @@ pub fn draw(run: Res<CampaignRun>, hid: Res<HiddenObjs>, mut marks: ResMut<MiniM
     }
     let zone = run.cat.r("campaign.obj_zone_m") as f32 * 0.5;
     let gold = Color::srgb(1.0, 0.82, 0.25);
-    for h in &hid.list {
+    for h in hid.marked() {
         match h.state {
             State::Rumour => {
                 marks.next.push(MiniMark::Zone { at: h.zone, r: zone, col: gold.with_alpha(0.22) });

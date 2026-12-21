@@ -1119,7 +1119,27 @@ type = "int"
 min = 0
 max = 5
 step = 1
-desc = "... and from a base a specialist comes with them, the squad at this level"
+desc = "... and the specialist freed from a base joins at this level (the recruits with none)"
+
+["rules.campaign.base_prison_chance"]
+type = "float"
+min = 0
+max = 1
+desc = "a base of the Horde's holds prisoners in a cage on this share of the stages; on the others a hoard of scrap"
+
+["rules.campaign.base_prison_min"]
+type = "int"
+min = 1
+max = 6
+step = 1
+desc = "... the prisoners it holds, at least: the last of them is the specialist"
+
+["rules.campaign.base_prison_max"]
+type = "int"
+min = 1
+max = 6
+step = 1
+desc = "... and at most"
 
 ["rules.campaign.obj_hidden_1"]
 type = "int"
@@ -1891,6 +1911,13 @@ min = 0
 max = 500
 step = 1
 desc = "for the Horde's base fallen (design/ia-generale.md 4)"
+
+["rules.economy.scrap_base_hoard"]
+type = "int"
+min = 0
+max = 500
+step = 1
+desc = "... and this much more from a base that holds no prisoners: its hoard"
 
 ["rules.economy.loot_base"]
 type = "float"

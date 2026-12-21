@@ -455,7 +455,8 @@ pub fn sector_stage(root: &Path, cat: &Catalog, camp: &Camp, n: usize) -> Result
         println!("rustline campagna: l'Orda ha una base su questa tappa");
     }
     // its prisoners: in a base, and where the mission is their rescue (§4, step G5d)
-    c.prison |= c.horde_base || camp.nodes[n].mission == "rescue";
+    // (a base holds them or a hoard of scrap, by the sector's dice: `sector::base_prisoners`)
+    c.prison |= (c.horde_base && sector::base_prisoners(cat, runsave::sector_seed(camp.seed, n)).is_some()) || camp.nodes[n].mission == "rescue";
     Ok(Some(std::sync::Arc::new(c)))
 }
 
@@ -980,7 +981,10 @@ fn watch_mission(
                         slots = kinds.clone();
                         // and the level it joined at (a scheda's veterans)
                         let rank = link.ranks.iter().find(|r| r.0 == s).map_or(0, |r| r.1);
-                        for (m, k) in men.iter_mut().zip(kinds) {
+                        // (each man's own where they differ: the specialist freed from a base)
+                        let own = link.man_ranks.iter().find(|r| r.0 == s).map(|r| &r.1);
+                        for (i, (m, k)) in men.iter_mut().zip(kinds).enumerate() {
+                            let rank = own.and_then(|o| o.get(i).copied()).unwrap_or(rank);
                             m.2.kind = k.clone();
                             m.2.rank = rank;
                             m.2.xp = run.cat.rank_xp.get(&rank).copied().unwrap_or(0.0);

@@ -679,7 +679,8 @@ loro edificio o mezzo è distrutto, o quando non resta nessun difensore e uno de
   dentro la base, e la riserva aspetta lì accanto: per il generale è il luogo che vale di più.
 - **Come cade:** come un campo (anello di presa, bunker abbattuto, presidio annientato). Il deposito e il posto radio
   dentro si prendono o si distruggono a parte, con le loro regole.
-- **Che cosa dà:** 60 rottami (`scrap_base`), comunque sia caduta; una volta su due (`loot_base`) un sistema che il
+- **Che cosa dà:** 60 rottami (`scrap_base`), comunque sia caduta, e altri 40 (`scrap_base_hoard`) se la base non
+  teneva prigionieri; una volta su due (`loot_base`) un sistema che il
   carro non ha, da raccogliere con il carro; i prossimi cacciatori della tappa arrivano 120 s più tardi
   (`base_wave_delay_s`); lasciata la tappa, il fronte dell'Orda perde una mossa. Le sue bande rimaste scappano, come
   quelle di ogni campo che cade: sono i rinforzi che il generale perde dentro la tappa.
@@ -691,12 +692,14 @@ loro edificio o mezzo è distrutto, o quando non resta nessun difensore e uno de
 
 **Come è costruita la prigione (passo G5d).**
 
-- **Dove:** una tappa ha i prigionieri dell'Orda quando la missione è il «soccorso», e sempre in una base. La mappa
+- **Dove:** una tappa ha i prigionieri dell'Orda quando la missione è il «soccorso», e in una base su due
+  (`base_prison_chance`, il dado del settore): l'altra tiene al loro posto un bottino di rottami. La mappa
   costruisce la gabbia accanto al campo dei predoni dell'avamposto (a nord della sua casa, altrimenti a sud): sbarre
   d'acciaio attorno a 5 m per 5 m, la porta verso il campo. Dove la mappa non ha un avamposto, o il terreno accanto
   al campo non è libero e in piano, la gabbia non c'è e il «soccorso» resta com'era: il campo cade e due reclute si
   uniscono.
-- **Chi c'è dentro:** due prigionieri (`prison_men`); in una base anche uno specialista, uno tra infermiere, geniere,
+- **Chi c'è dentro:** nel campo del «soccorso» due prigionieri (`prison_men`); in una base da uno a tre
+  (`base_prison_min`, `base_prison_max`), l'ultimo dei quali è uno specialista, uno tra infermiere, geniere,
   cecchino, mitragliere, esploratore e anticarro, scelto dal dado del settore. Si vedono nella gabbia. Sono nostri ma
   non si comandano; nessuno spara loro e nessuno li vede come bersaglio. Un'esplosione li uccide come chiunque.
 - **Come si apre:** come si prende un deposito (§4.1): nessun difensore entro 14 m e uno dei nostri a piedi entro 6 m
@@ -706,12 +709,21 @@ loro edificio o mezzo è distrutto, o quando non resta nessun difensore e uno de
   spariscono dalla mappa. L'orologio torna a zero se la tappa torna in quiete, e resta fermo senza difensori alla
   gabbia o con il posto radio distrutto: chi arriva in silenzio, o zittisce prima il generale, ha tutto il tempo.
 - **Che cosa danno:** liberati, sono una squadra nostra, «Ex prigionieri»: reclute, più lo specialista della base, e
-  da una base la squadra entra al livello 1 (`prison_base_rank`). Senza posto per un'altra squadra se ne vanno e
+  da una base solo lo specialista entra al livello 1 (`prison_base_rank`), le reclute al livello base. Senza posto per un'altra squadra se ne vanno e
   lasciano 10 rottami a testa. La missione «soccorso» è compiuta quando sono liberi; portati via o morti, è fallita
   e resta solo l'uscita.
 - **Dal passo G5b:** i prigionieri liberati scoprono un obiettivo nascosto (§4.2).
 - **Finché sono nella gabbia non vedono per noi:** la nebbia non si apre attorno a loro (corretto con il passo G6:
   prima il campo attorno alla gabbia si vedeva da lontano, perché i prigionieri sono uomini nostri).
+- **Deciso dal direttore il 2026-12-21:**
+  1. «Ogni base deve avere una ricompensa o una sub-quest con scelte multiple; per ora metti prigionieri (da 1 a 3)
+     oppure un reward in scrap». Ogni base ha, a sorte, la gabbia con 1-3 prigionieri oppure un bottino: 40 rottami
+     in più quando cade (`scrap_base_hoard`), 100 in tutto. **Direzione, non costruita:** in futuro ogni base avrà una
+     ricompensa oppure una missione secondaria a scelta multipla.
+  2. «Sì, spariscono»: i prigionieri portati via spariscono dalla mappa, senza scorta a piedi.
+  3. «Solo lo specialista»: da una base entra al livello 1 solo lo specialista liberato.
+  4. «Solo la radio»: per i 90 s c'è solo l'avviso radio a metà, nessuna barra a schermo.
+  5. «Sì, anche prima»: la gabbia si apre anche con il campo ancora in piedi.
 - **Non ancora:** i prigionieri gente delle fazioni, con
   la reputazione (§5); il grado al solo specialista (oggi il livello è della squadra); la scorta che li porta via a
   piedi (oggi spariscono). Gabbia e prigionieri sono provvisori: le sbarre sono del corredo, gli uomini hanno il
@@ -766,7 +778,9 @@ Un obiettivo ne può aprire un altro: il prigioniero liberato indica il deposito
 
 - **Quali:** all'inizio della tappa il gioco sceglie gli obiettivi nascosti tra ciò che la tappa ha davvero, in
   quest'ordine: la base, la prigione, i depositi dell'Orda, il posto radio, i depositi nascosti, i relitti con un
-  sistema, gli altri campi. Mai il campo o la gabbia della missione. Due obiettivi non stanno a meno di 20 m l'uno
+  sistema, gli altri campi. Il campo e la gabbia della missione vengono per ultimi, solo se la tappa non ha altro
+  per arrivare al numero: nascono già scoperti, con il premio nella lista e senza un secondo segno sulla mappa, e
+  sono fatti quando la missione è compiuta. Due obiettivi non stanno a meno di 20 m l'uno
   dall'altro (`obj_apart_m`): la gabbia, il deposito e la radio dentro una base contano con la base. Una tappa che ha
   meno cose del numero chiesto ha meno obiettivi.
 - **Voce:** un cerchio dorato largo 40 m (`obj_zone_m`) con un «?», sulla minimappa e sulla mappa del settore.
@@ -793,6 +807,10 @@ Un obiettivo ne può aprire un altro: il prigioniero liberato indica il deposito
   numero a sé; l'esploratore richiesto sull'altura (oggi basta chi ha la radio); il nome scritto sulla mappa accanto
   al segno (oggi è solo nella lista); le operazioni dell'Orda tra le fonti (G6). Gli obiettivi nascosti esistono solo
   in campagna: le mappe di «Sviluppo: mappe» non li hanno.
+- **Deciso dal direttore il 2026-12-21:** (1) «Sì, uno solo»: base, gabbia, deposito e posto radio fanno un solo
+  obiettivo. (2) «Sì, possono», e poi «Sì, così» sulla regola scritta sopra: il campo e la gabbia della missione
+  possono essere obiettivi, per ultimi e già scoperti. (3) «Sì, meno obiettivi»: nessuno inventato per fare numero.
+  (4) «Sì, uno solo»: i prigionieri liberati ne scoprono uno, come la banda arresa.
 - **Prove:** `tests/general_objectives.rs`; in gioco una tappa di campagna con `RUSTLINE_BASE=1 RUSTLINE_OBJ_SHOW=1`
   (il primo obiettivo scoperto e il secondo una voce, fermi così per la foto), foto
   `production/qa/evidence/generale-g5b/g5b-lista.png` (la lista) e `g5b-mappa.png` (la mappa del settore).
@@ -1018,10 +1036,12 @@ Tutti in `data/base/rules/ai.toml`, collegati in `src/content/rules_map.rs`. Son
 | `base_col_min`, `base_chance` | 2, 0,4 | da quale colonna l'Orda ha basi, e su quale parte delle tappe (finché non le costruiscono le operazioni) |
 | `base_tier` | 2 | la base è presidiata come un campo di questo livello almeno: tre bande |
 | `scrap_base`, `loot_base` | 60, 0,5 | rottami della base caduta, e probabilità che lasci un sistema |
+| `scrap_base_hoard` | 40 | rottami in più dalla base che non tiene prigionieri |
+| `base_prison_chance`, `base_prison_min`, `base_prison_max` | 0,5, 1, 3 | quante basi tengono prigionieri, e quanti (l'ultimo è lo specialista) |
 | `base_wave_delay_s` | 120 | ritardo dei prossimi cacciatori della tappa, caduta la base |
 | `counter_bands` | 2 | bande del contrattacco, dal livello 4 |
 | `prison_move_s` | 90 | secondi di allarme, con un difensore alla gabbia, dopo i quali i prigionieri vengono portati via |
-| `prison_men`, `prison_base_rank` | 2, 1 | prigionieri in una gabbia; livello della squadra liberata da una base (con uno specialista in più) |
+| `prison_men`, `prison_base_rank` | 2, 1 | prigionieri nella gabbia del «soccorso»; livello dello specialista liberato da una base |
 | `obj_hidden_1`, `_2`, `_3` | 2, 3, 4 | obiettivi nascosti per tappa, per livello |
 | `obj_apart_m` | 20 | distanza minima tra due obiettivi nascosti |
 | `obj_zone_m` | 40 | larghezza della zona di una voce |

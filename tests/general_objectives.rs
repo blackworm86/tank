@@ -196,3 +196,54 @@ fn the_list_names_what_is_found_marks_a_rumour_and_hides_the_rest() {
     assert_eq!(lines.len(), 3, "the hidden and the done have no line: {lines:?}");
     assert!(HiddenObjs::default().lines(tank).is_empty(), "a stage with none has no list");
 }
+
+/// The camp the stage's mission is about, far from everything else.
+const MISSION_CAMP: Vec2 = Vec2::new(180.0, 20.0);
+/// How many of [`candidates`] can be picked, far enough from each other: the base, a depot, the cache, the camp.
+const OTHERS: usize = 4;
+
+/// The stage's candidates with the mission's own camp among them, the first of the camps.
+fn with_the_missions_camp(n: usize) -> HiddenObjs {
+    let cat = catalog();
+    let mut cands = candidates();
+    cands.insert(0, Hid::new(Kind::Camp, MISSION_CAMP, "Il campo Teschio", "rottami e colpi", 2).of_mission());
+    HiddenObjs::pick(cands, n, cat.r("campaign.obj_apart_m") as f32, cat.r("campaign.obj_zone_m") as f32, &mut Dice::new(7))
+}
+
+#[test]
+fn the_missions_own_camp_is_an_objective_only_when_the_stage_has_nothing_else_for_the_count() {
+    // Act, assert: enough others, it is left out
+    let h = with_the_missions_camp(OTHERS);
+    assert_eq!(h.list.len(), OTHERS);
+    assert!(h.list.iter().all(|x| !x.mission), "the others fill the count: {:?}", kinds(&h));
+
+    // Act, assert: one short, it is the last
+    let h = with_the_missions_camp(OTHERS + 1);
+    assert_eq!(h.list.len(), OTHERS + 1, "the director: it can be one of them");
+    assert!(h.list.last().is_some_and(|x| x.mission && x.at == MISSION_CAMP), "picked last: {:?}", h.list);
+}
+
+#[test]
+fn the_missions_own_objective_is_known_from_the_start_and_has_no_mark_of_its_own() {
+    // Arrange
+    let mut h = with_the_missions_camp(OTHERS + 1);
+    let own = OTHERS;
+
+    // Assert: found, the others hidden; in the list, not among the marks
+    assert_eq!(h.list[own].state, State::Found);
+    assert!(h.list[..own].iter().all(|x| x.state == State::Hidden));
+    assert!(h.lines(Vec2::ZERO).iter().any(|l| l.starts_with("Il campo Teschio")), "its prize is in the list: {:?}", h.lines(Vec2::ZERO));
+    assert_eq!(h.marked().count(), 0, "the mission marks its place already");
+
+    // Act, assert: another one found has its mark
+    h.find(0);
+    assert_eq!(h.marked().map(|x| x.at).collect::<Vec<_>>(), [h.list[0].at]);
+}
+
+#[test]
+fn the_missions_own_objective_is_done_when_the_mission_is() {
+    let mut h = with_the_missions_camp(OTHERS + 1);
+    h.mission_done();
+    assert_eq!(h.list[OTHERS].state, State::Done);
+    assert!(h.list[..OTHERS].iter().all(|x| x.state == State::Hidden), "the others are not touched");
+}

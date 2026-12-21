@@ -14,6 +14,7 @@ scrap_surrender = 2  # per raider of a band that surrendered and was taken (desi
 scrap_surrender_spec = 5  # ... per specialist of it
 scrap_depot = 20  # for a depot of the Horde taken with its stores (design/ia-generale.md 4)
 scrap_base = 60  # for the Horde's base fallen (design/ia-generale.md 4)
+scrap_base_hoard = 40  # ... and this much more from a base that holds no prisoners: its hoard (the director, 2026-12-21)
 loot_base = 0.5  # ... and the chance it leaves a system the tank has not got
 scrap_vehicle = 8
 scrap_camp = 15  # bonus per camp cleared (x tier)
