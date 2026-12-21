@@ -832,6 +832,14 @@ pub fn auto_run(
         }
         10 if now - st.t0 > 1.0 => {
             use super::field::{Act, do_act};
+            // RUSTLINE_AUTO_JOBS: the first squad's men past the level that opens a new Job, for the barracks' promotions
+            if std::env::var_os("RUSTLINE_AUTO_JOBS").is_some() {
+                let mut c = run.carry();
+                for m in c.squads.iter_mut().take(1).flat_map(|q| q.mem.iter_mut()) {
+                    (m.rank, m.xp) = (if m.kind == "recruit" { 1 } else { 2 }, 60.0);
+                }
+                run.save.carry = Some(c);
+            }
             for a in [Act::Toggle, Act::Reinforce(0), Act::Recruit, Act::Vehicle(0), Act::Repair(false)] {
                 do_act(&mut run, a);
                 if !run.shop_msg.is_empty() {
@@ -847,7 +855,21 @@ pub fn auto_run(
             st.phase = 12;
             st.t0 = now;
         }
-        12 if now - st.t0 > 1.0 => {
+        // RUSTLINE_AUTO_JOBS: the promotions taken, the first man his first offer, the second stays in his Job
+        12 if now - st.t0 > 1.0 && std::env::var_os("RUSTLINE_AUTO_JOBS").is_some() => {
+            for a in [super::field::Act::Job(0, 0, 0), super::field::Act::Job(0, 1, 9)] {
+                super::field::do_act(&mut run, a);
+                println!("rustline campagna: caserma, {}", run.shop_msg);
+            }
+            st.phase = 13;
+            st.t0 = now;
+        }
+        13 if now - st.t0 > 1.0 => {
+            shot(&mut commands, "porting-campagna-b2-promozioni.png");
+            st.phase = 14;
+            st.t0 = now;
+        }
+        12 | 14 if now - st.t0 > 1.0 => {
             super::field::do_act(&mut run, super::field::Act::Toggle);
             st.phase = 1;
             st.t0 = now;

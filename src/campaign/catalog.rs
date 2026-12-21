@@ -86,6 +86,9 @@ pub struct Catalog {
     pub rank_xp: BTreeMap<u32, f64>,
     /// The trails over several sectors (`trail.<id>`), in the JS's order ([`super::trails::TRAIL_ORDER`]).
     pub trails: Vec<super::trails::TrailDef>,
+    /// The Jobs' tree and levels (`job.<id>`, `rank.<n>`, `rules.progression`): the barracks offers a new Job between
+    /// sectors as the field does.
+    pub jobs: crate::systems::jobs::JobRules,
 }
 
 /// A doctrine (`DOCTRINE` in js/systems/doctrine.js): the qualities its groups take, `min`-`max`, and `k` added to
@@ -216,6 +219,7 @@ impl Catalog {
             .collect();
         trails.sort_by_key(|t| super::trails::TRAIL_ORDER.iter().position(|o| *o == t.id).unwrap_or(usize::MAX));
         Self {
+            jobs: crate::systems::jobs::JobRules::from_content(c),
             trails,
             schede,
             weapon_costs,

@@ -83,7 +83,7 @@ Il medico è il controaltare del mitragliere: uno inchioda, l'altro rimette in p
 
 Il medico non ha evoluzioni.
 
-Nel gioco (2026-12-21) la scelta ha come ultima riga «Resta [mestiere]»: il soldato tiene il suo mestiere, sale fino a Élite e non gli si offre più nulla. La scelta è definitiva (il direttore, 2026-12-21). La carta del soldato pronto mostra una freccia dorata.
+Nel gioco (2026-12-21) la scelta ha come ultima riga «Resta [mestiere]»: il soldato tiene il suo mestiere, sale fino a Élite e non gli si offre più nulla. La scelta è definitiva (il direttore, 2026-12-21). La carta del soldato pronto mostra una freccia dorata. La stessa scelta si fa anche nella base, fra le tappe: la caserma ha la sezione «Promozioni».
 
 ### 6. I mezzi alleati (2026-12-09)
 

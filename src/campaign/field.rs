@@ -38,6 +38,8 @@ pub enum Act {
     Repair(bool),
     /// Out to the title, the run saved (js campaign.js:538 "Salva ed esci al menu  (Esc)").
     Title,
+    /// Man `j` of squad `i` takes the `k`-th Job he is offered, or stays in his own (`k` past the offer).
+    Job(usize, usize, usize),
 }
 
 /// The buttons on screen now: where each is and what it does (drawn by the screen, read by [`shop_input`]).
@@ -72,6 +74,10 @@ pub fn apply(run: &mut CampaignRun, act: Act, max_hp: f64) -> String {
         Act::Recruit => barracks::recruit(&cat, &mut c, run.recruit_n, false),
         Act::Vehicle(k) => barracks::buy_vehicle(&cat, &mut c, VEHICLES[k.min(1)].0, false),
         Act::Repair(all) => barracks::repair(&cat, &mut c, max_hp, all),
+        Act::Job(i, j, k) => {
+            let offer = c.squads.get(i).and_then(|q| q.mem.get(j)).map_or(Vec::new(), |m| barracks::job_offer(&cat, m).0);
+            barracks::take_job(&cat, &mut c, i, j, offer.get(k).map(String::as_str))
+        }
     };
     run.save.carry = Some(c);
     line
@@ -145,6 +151,39 @@ pub fn draw_shop(p: &mut ChildSpawnerCommands, hits: &mut Vec<(Rect, Act)>, run:
     }
     if c.squads.is_empty() {
         text(p, x0 + 24.0, cy + 34.0, "Nessuna squadra.", 15.0, hex(DIM, 1.0));
+    }
+    // the men waiting for a new Job: the same choice as on their card in the field, "Resta" last
+    let ready: Vec<(usize, usize, Vec<String>, bool)> = c
+        .squads
+        .iter()
+        .enumerate()
+        .flat_map(|(i, q)| q.mem.iter().enumerate().map(move |(j, m)| (i, j, m)))
+        .filter_map(|(i, j, m)| {
+            let (offer, stay) = barracks::job_offer(cat, m);
+            (!offer.is_empty()).then_some((i, j, offer, stay))
+        })
+        .collect();
+    if !ready.is_empty() {
+        let py = cy + 30.0 + c.squads.len().max(1) as f32 * 58.0 + 6.0;
+        let rows = (((y0 + ph - 162.0 - py - 24.0) / 36.0).floor().max(1.0)) as usize;
+        text(p, x0 + 24.0, py, "Promozioni: scegli il nuovo incarico", 15.0, hex(HEAD, 1.0));
+        for (n, (i, j, offer, stay)) in ready.iter().take(rows).enumerate() {
+            let yy = py + 24.0 + n as f32 * 36.0;
+            let m = &c.squads[*i].mem[*j];
+            let level = crate::systems::jobs::JOB_LEVELS[m.rank.min(3) as usize];
+            text(p, x0 + 24.0, yy + 8.0, &format!("{}. {} {level}", i + 1, unit_short(run, &m.kind)), 11.0, hex(TEXT, 1.0));
+            let mut bx = x0 + 204.0;
+            for (k, o) in offer.iter().enumerate() {
+                button(p, hits, bx, yy, 76.0, 30.0, &unit_short(run, o), 11.0, Act::Job(*i, *j, k), false);
+                bx += 80.0;
+            }
+            if *stay {
+                button(p, hits, bx, yy, 76.0, 30.0, "Resta", 11.0, Act::Job(*i, *j, offer.len()), false);
+            }
+        }
+        if ready.len() > rows {
+            text(p, x0 + 24.0, py + 24.0 + rows as f32 * 36.0, &format!("... e altri {}", ready.len() - rows), 12.0, hex(DIM, 1.0));
+        }
     }
     // a new squad of recruits
     let rx = x0 + 540.0;

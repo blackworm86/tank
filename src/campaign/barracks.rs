@@ -72,6 +72,47 @@ pub fn reinforce_cost(cat: &Catalog, sq: &CarrySquad) -> i64 {
     missing_in(sq).iter().map(|k| cost(cat, &replacement(cat, k))).sum()
 }
 
+/// What man `m` is offered between sectors, as on his card in the field ([`crate::systems::jobs::JobRules::offer`]):
+/// the new Jobs, and whether he may answer by staying in his own. Nothing for a vehicle or a man who chose to stay.
+pub fn job_offer(cat: &Catalog, m: &CarryMan) -> (Vec<String>, bool) {
+    let st = job_state(m);
+    (cat.jobs.offer(&m.kind, &st, m.face), cat.jobs.may_stay(&m.kind, &st))
+}
+
+/// Man `m`'s level, experience and choice as the Jobs' rules read them.
+fn job_state(m: &CarryMan) -> crate::systems::jobs::JobState {
+    crate::systems::jobs::JobState { rank: m.rank.min(3), xp: m.xp as f32, stay: m.stay, ..Default::default() }
+}
+
+/// Man `j` of squad `i` takes Job `to`, or stays in his own (`None`), in the barracks between sectors (the director,
+/// 2026-12-21: the choice is not lost when it was not made in the field): his kind, level and experience as the field's
+/// choice leaves them, his squad's slot and name following. The line for the barracks; empty when he may not.
+pub fn take_job(cat: &Catalog, c: &mut Carry, i: usize, j: usize, to: Option<&str>) -> String {
+    let Some(sq) = c.squads.get_mut(i) else { return String::new() };
+    let Some(m) = sq.mem.get_mut(j) else { return String::new() };
+    let mut st = job_state(m);
+    let (old, mut kind) = (m.kind.clone(), m.kind.clone());
+    let ok = match to {
+        Some(k) => cat.jobs.set_job(&mut kind, &mut st, k, m.face),
+        None => cat.jobs.stay_in_job(&kind, &mut st),
+    };
+    if !ok {
+        return String::new();
+    }
+    (m.kind, m.rank, m.xp, m.stay) = (kind.clone(), st.rank, f64::from(st.xp), st.stay);
+    if kind != old {
+        let at = if sq.slots.len() == sq.mem.len() { Some(j) } else { sq.slots.iter().position(|s| *s == old) };
+        if let Some(s) = at.and_then(|a| sq.slots.get_mut(a)) {
+            *s = kind.clone();
+        }
+        if !sq.named {
+            sq.name = squad_name(cat, &sq.slots);
+        }
+    }
+    let name = cat.t(&format!("unit.{kind}.name"));
+    if to.is_some() { format!("{}: nuovo incarico, {name}.", sq.name) } else { format!("{}: resta {}.", sq.name, name.to_lowercase()) }
+}
+
 fn new_man(k: &str) -> CarryMan {
     CarryMan { kind: k.into(), rank: 0, xp: 0.0, hp: 1.0, name: String::new(), face: 0, stay: false }
 }
@@ -187,8 +228,38 @@ mod tests {
     use super::*;
     use crate::campaign::catalog::tests::base;
 
+    #[test]
+    fn a_man_offered_a_new_job_takes_it_or_stays_in_his_own_in_the_barracks_between_sectors() {
+        // Arrange: a squad of a rifleman and a scout at level 2, a recruit at level 1, a medic at 3
+        let cat = cat();
+        let man = |k: &str, rank: u32, xp: f64| CarryMan { kind: k.into(), rank, xp, hp: 1.0, ..CarryMan::default() };
+        let mem = vec![man("rifle", 2, 60.0), man("scout", 2, 60.0), man("recruit", 1, 30.0), man("medic", 3, 120.0)];
+        let slots = mem.iter().map(|m| m.kind.clone()).collect();
+        let mut c = Carry { squads: vec![CarrySquad { name: "Squadra".into(), slots, mem, ..CarrySquad::default() }], ..Carry::fresh(&cat) };
+        assert_eq!(job_offer(&cat, &c.squads[0].mem[0]), (vec!["mg".to_owned()], true));
+        assert_eq!(job_offer(&cat, &c.squads[0].mem[2]).1, false, "a recruit always takes a Job");
+        assert_eq!(job_offer(&cat, &c.squads[0].mem[3]), (Vec::new(), false), "the medic has none");
+        // Act: the rifleman becomes a machine gunner, the scout stays, the medic may not choose
+        let took = take_job(&cat, &mut c, 0, 0, Some("mg"));
+        let stayed = take_job(&cat, &mut c, 0, 1, None);
+        let none = take_job(&cat, &mut c, 0, 3, None);
+        // Assert
+        let sq = &c.squads[0];
+        assert!(!took.is_empty() && !stayed.is_empty() && none.is_empty());
+        assert_eq!((sq.mem[0].kind.as_str(), sq.mem[0].rank, sq.slots[0].as_str()), ("mg", 1, "mg"), "a new Job from level 1, the slot follows");
+        assert!(sq.mem[0].xp > 0.0, "the XP past the choice's threshold is kept (xp_keep)");
+        assert!(sq.mem[1].stay && sq.mem[1].kind == "scout" && sq.mem[1].rank == 2);
+        assert_eq!(job_offer(&cat, &sq.mem[1]), (Vec::new(), false), "offered nothing more");
+        assert!(take_job(&cat, &mut c, 0, 1, Some("sniper")).is_empty(), "the stay is for good");
+    }
+
     fn cat() -> Catalog {
         let mut c = base();
+        // the Jobs' tree of data/base/jobs.toml, the levels at 25, 55, 110 XP, the choice at level 2
+        for (u, stage, next) in [("recruit", 0, vec!["rifle", "scout", "medic", "eng"]), ("rifle", 1, vec!["mg"]), ("scout", 1, vec!["sniper"]), ("medic", 1, vec![]), ("mg", 2, vec![])] {
+            c.jobs.tree.insert(u.into(), (stage, next.into_iter().map(String::from).collect()));
+        }
+        (c.jobs.rank_xp, c.jobs.spec_level, c.jobs.xp_keep) = ([25.0, 55.0, 110.0], 2, true);
         for (k, v) in [("recruit", 20.0), ("rifle", 30.0), ("mg", 55.0), ("jeep", 70.0), ("htrack", 120.0), ("ltank", 340.0), ("td", 300.0)] {
             c.costs.insert(k.into(), v);
         }
