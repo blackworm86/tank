@@ -252,6 +252,32 @@ pub fn act_of(id: &str) -> Option<(FKind, How)> {
     }
 }
 
+/// The deals to slow the Horde offered in the settlements' windows (design/fazioni.md §4.3, thread 6 of step F3): the
+/// deserters' sabotage and the Free Peoples' hiding. The rats' silence on a radio relay and the merchants' toll come
+/// with the effects that read them (the general's steps G6c, G6d).
+pub const DEALS: [hooks::Deal; 2] = [hooks::Deal::Sabotage, hooks::Deal::Hide];
+
+/// The deal a scheda's choice makes (the `obiettivo` effect with an `accordo_` id).
+pub fn deal_of(id: &str) -> Option<hooks::Deal> {
+    match id {
+        "accordo_sabotaggio" => Some(hooks::Deal::Sabotage),
+        "accordo_nascondiglio" => Some(hooks::Deal::Hide),
+        "accordo_silenzio" => Some(hooks::Deal::Jam),
+        "accordo_pedaggio" => Some(hooks::Deal::Toll),
+        _ => None,
+    }
+}
+
+/// The mark a settlement's people get while deal `d` can be made there ([`hooks::deal_open`]).
+pub fn deal_mark(d: hooks::Deal) -> &'static str {
+    match d {
+        hooks::Deal::Sabotage => "fo_sabotaggio",
+        hooks::Deal::Hide => "fo_nascondiglio",
+        hooks::Deal::Jam => "fo_silenzio",
+        hooks::Deal::Toll => "fo_pedaggio",
+    }
+}
+
 /// The mark a settlement's people get while a choice of an objective is open there (the schede's `fatto`).
 pub fn mark_of(kind: FKind) -> &'static str {
     match kind {
@@ -442,13 +468,51 @@ pub fn step(
     tanks: Query<&Tank>,
 ) {
     let (Some(map), Some(m), Some(mut b), Some(mut inf)) = (map, mission, battle, inf) else { return };
-    if !fo.ready || fo.list.is_empty() || run.screen != ScreenMode::Shut || m.outcome != Outcome::Playing {
+    if !fo.ready || run.screen != ScreenMode::Shut || m.outcome != Outcome::Playing {
         return;
     }
     let Ok(tank) = tanks.single().map(|t| t.pos) else { return };
     let cat = run.cat.clone();
     let r = |k: &str| cat.r(&format!("factions.{k}")) as f32;
     let acts: Vec<String> = std::mem::take(&mut enc.acts);
+    // the deals (§4.3): open at the settlement of the faction that makes them while it is willing and has something
+    // to work on (the Free Peoples' hiding while the hunters are still to come); made, they work at once
+    for d in DEALS {
+        let open = hooks::deal_open(&cat, run.camp(), d) && (d != hooks::Deal::Hide || run.horde_t > 0.0);
+        for i in 0..enc.npcs.len() {
+            if enc.npcs[i].settle && enc.npcs[i].fac.as_deref() == Some(d.faction()) {
+                set_mark(&mut enc, Some(i), deal_mark(d), open);
+            }
+        }
+    }
+    for d in acts.iter().filter_map(|a| deal_of(a)) {
+        let who = cat.t(&format!("faction.{}.short", d.faction()));
+        match d {
+            hooks::Deal::Sabotage => {
+                let here = run.save.node;
+                let ops_before = run.save.camp.ops.clone();
+                if let Some(n) = hooks::deal_made(&cat, &mut run.save.camp, d, here) {
+                    let what = ops_before.iter().find(|o| o.node == n).map_or_else(String::new, |o| o.kind.name().to_owned());
+                    let place = run.save.camp.region_name(&cat, n);
+                    b.say(&who, &format!("Fatto: {what} verso {place} non andrà in porto. L'Orda perde la presa."));
+                    println!("rustline campagna: accordo, i Disertori sabotano {what} sul settore {n}: pressione {}", run.save.camp.pressure);
+                }
+            }
+            // their stage: the hunters come `hide_s` later (design/fazioni.md §4.3: «nella loro tappa»)
+            hooks::Deal::Hide => {
+                run.horde_t += cat.r("factions.hide_s");
+                b.say(&who, "Cancelliamo le vostre tracce: i cacciatori ci metteranno di più a trovarvi.");
+                println!("rustline campagna: accordo, i Popoli Liberi nascondono il carro: orologio dell'Orda {:.0} s", run.horde_t);
+            }
+            _ => {
+                let here = run.save.node;
+                hooks::deal_made(&cat, &mut run.save.camp, d, here);
+            }
+        }
+    }
+    if fo.list.is_empty() {
+        return;
+    }
     let mut done: Vec<(usize, How)> = Vec::new();
     let mut lost: Vec<(usize, &'static str)> = Vec::new();
     for k in 0..fo.list.len() {

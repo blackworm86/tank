@@ -639,7 +639,10 @@ e −10), i quattro accordi con prezzo e condizioni, le notizie degli amici.
 **F3, i fili.** Fatti il 2026-12-21: 1, 2, 7 e l'orologio del 6 dal generale (`a0a28f8d`: l'assedio parte sul primo
 di `siege_spots`, riuscito ne fa una base, fermato per ora con la missione della tappa); il 3 in `territory.rs`
 (l'insediamento in crisi cade solo all'assedio; uno preso dall'Orda non è travolto di nuovo dal fronte né razziato da
-una fazione forte). Restano il 4 (G6d), il 5 (G6c) e del 6 le scelte degli accordi negli incontri e il pedaggio.
+una fazione forte). Del 6, negli incontri: la finestra dei Disertori offre il sabotaggio (60 rottami) finché c'è
+un'operazione nota ancora in corso, e quella dei Popoli Liberi amici il nascondiglio finché i cacciatori non sono
+arrivati: +120 s all'orologio della tappa in corso, «nella loro tappa». Restano il 4 (G6d), il 5 (G6c), e del 6 il
+silenzio dei Ratti sul ponte radio e il pedaggio dei Mercanti, che entrano con gli effetti che li leggono.
 Come erano stati proposti:
 1. `ops.rs`, `start`: l'assedio tra i tipi tirati a sorte solo sui settori di `siege_spots`; partito, `siege_started`.
 2. `ops.rs`, `advance`: un assedio arrivato alla fine chiama `siege_fallen`, e il settore preso ha la base dell'Orda

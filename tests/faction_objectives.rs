@@ -10,7 +10,7 @@ use rustline::{
     campaign::{
         catalog::Catalog,
         dice::Dice,
-        factobj::{FKind, How, Pay, RaidEnd, Stage, act_of, deserters, first_state, mark_of, offers, pays, raid_end},
+        factobj::{DEALS, FKind, How, Pay, RaidEnd, Stage, act_of, deal_mark, deal_of, deserters, first_state, hooks::Deal, mark_of, offers, pays, raid_end},
         hidden::{Hid, HiddenObjs, Kind, State},
         region::Camp,
         storylets::{Npc, Order, Scheda, Sv, act, settlement_scheda, window},
@@ -174,10 +174,15 @@ fn sv<'a>(cat: &'a Catalog, camp: &'a mut Camp) -> Sv<'a> {
 
 /// The settlement's window of `f`, with the marks `marks` on its people: the choices shown, index and label.
 fn labels(cat: &Catalog, f: &str, marks: &[&str]) -> (Scheda, Npc, Vec<(usize, String)>) {
+    labels_at(cat, f, marks, 0)
+}
+
+/// [`labels`], with the tank's standing `rep` with `f`.
+fn labels_at(cat: &Catalog, f: &str, marks: &[&str], rep: i32) -> (Scheda, Npc, Vec<(usize, String)>) {
     let mut camp = Camp::new(cat, 11);
     camp.nodes[1].faction = Some(f.into());
     camp.nodes[1].st = None;
-    camp.rep.insert(f.into(), 0);
+    camp.rep.insert(f.into(), rep);
     let mut s = sv(cat, &mut camp);
     let mut p = Npc { fac: Some(f.into()), settle: true, marks: marks.iter().map(|m| (*m).to_owned()).collect(), ..Npc::default() };
     let sch = settlement_scheda(cat, &mut s, &mut p).expect("the settlement's scheda").clone();
@@ -247,4 +252,39 @@ fn a_faction_objective_in_the_generals_list() {
     assert!(lines.iter().any(|l| l.starts_with("Borgo sotto attacco - reputazione, una recluta, cure - 30 m")), "{lines:?}");
     h.done(f);
     assert!(h.lines(Vec2::ZERO)[0].ends_with("fatti 1"), "{:?}", h.lines(Vec2::ZERO));
+}
+
+#[test]
+fn the_deals_offered_in_the_windows_are_the_deserters_sabotage_and_the_free_peoples_hiding() {
+    assert_eq!(DEALS, [Deal::Sabotage, Deal::Hide], "the rats' silence and the merchants' toll wait for their effects");
+    for d in [Deal::Sabotage, Deal::Hide, Deal::Jam, Deal::Toll] {
+        let id = format!("accordo_{}", deal_mark(d).trim_start_matches("fo_"));
+        assert_eq!(deal_of(&id), Some(d), "{id}");
+    }
+    assert_eq!(deal_of("patto"), None, "the checkpoint's deal is an objective, not one of these");
+}
+
+#[test]
+fn the_deserters_sabotage_shows_at_its_price_only_while_it_can_be_made() {
+    let cat = catalog();
+    let (_, _, shut) = labels(&cat, "disertori", &[]);
+    assert!(!shut.iter().any(|(_, l)| l.contains("sabotate")), "nothing to sabotage: {shut:?}");
+    let (sch, mut p, open) = labels(&cat, "disertori", &[deal_mark(Deal::Sabotage)]);
+    let (i, label) = open.iter().find(|(_, l)| l.contains("sabotate")).unwrap_or_else(|| panic!("no sabotage in {open:?}"));
+    assert!(label.contains(&format!("({} rottami)", Deal::Sabotage.price(&cat))), "{label}");
+    assert_eq!(told(&cat, &sch, *i, &mut p), vec!["accordo_sabotaggio".to_owned()]);
+}
+
+#[test]
+fn the_free_peoples_hide_only_a_friend_and_only_while_it_can_be_made() {
+    let cat = catalog();
+    let friend = cat.r("factions.rep_friend") as i32;
+    let hide = deal_mark(Deal::Hide);
+    let (_, _, neutral) = labels_at(&cat, "coloni", &[hide], 0);
+    assert!(!neutral.iter().any(|(_, l)| l.starts_with("Chiedi di nascondere")), "only for a friend: {neutral:?}");
+    let (_, _, closed) = labels_at(&cat, "coloni", &[], friend);
+    assert!(!closed.iter().any(|(_, l)| l.starts_with("Chiedi di nascondere")), "the hunters here already: {closed:?}");
+    let (sch, mut p, open) = labels_at(&cat, "coloni", &[hide], friend);
+    let (i, _) = open.iter().find(|(_, l)| l.starts_with("Chiedi di nascondere")).unwrap_or_else(|| panic!("no hiding in {open:?}"));
+    assert_eq!(told(&cat, &sch, *i, &mut p), vec!["accordo_nascondiglio".to_owned()]);
 }
