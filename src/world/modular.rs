@@ -290,6 +290,10 @@ pub struct ModCfg {
     /// it): the outpost's tile is built as one ([`Made::base`], design/ia-generale.md §4).
     #[serde(default)]
     pub horde_base: bool,
+    /// The Horde holds prisoners on this stage (set by the campaign, as `horde_base` is; `RUSTLINE_BASE=1` too): a
+    /// cage by the outpost's camp, in the base if it is one ([`Made::prison`], design/ia-generale.md §4, step G5d).
+    #[serde(default)]
+    pub prison: bool,
     /// See `settle`: how far the cult's shrine and the rats' enclave stand from every Horde camp, metres (when the road
     /// leaves room; else the farthest place found).
     #[serde(default)]
@@ -331,7 +335,7 @@ pub fn campaign_look<'a>(c: &'a ModCfg, biome: &str, layout: &str) -> Option<&'a
     k.looks.get(biome).map(String::as_str)
 }
 
-/// `RUSTLINE_BASE=1`: a look at the Horde's base ([`ModCfg::horde_base`]) on any stage that has an outpost, in a
+/// `RUSTLINE_BASE=1`: a look at the Horde's base ([`ModCfg::horde_base`]) and at its cage ([`ModCfg::prison`]) on any stage that has an outpost, in a
 /// campaign and in a run of `--moduli`.
 pub fn base_asked() -> bool {
     std::env::var("RUSTLINE_BASE").is_ok_and(|v| v == "1")
@@ -342,6 +346,7 @@ pub fn load_cfg(path: &std::path::Path) -> Result<ModCfg, String> {
     let text = std::fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()))?;
     let mut c: ModCfg = toml::from_str(&text).map_err(|e| format!("{}: {e}", path.display()))?;
     c.horde_base |= base_asked();
+    c.prison |= base_asked();
     check_looks(&c).map_err(|e| format!("{}: {e}", path.display()))?;
     if let Some(k) = &c.campaign {
         for id in k.looks.values().chain(std::iter::once(&k.city)) {
@@ -2162,6 +2167,39 @@ fn horde_base(p: &mut Plot, cx: i32, cz: i32, t: i32, made: &mut Made) {
     made.places += 1;
 }
 
+/// The Horde's cage (design/ia-generale.md §4, step G5d) by the raiders' camp at (`cx`, `cz`): steel bars a metre apart round a
+/// floor of 5 m by 5 m with a rail on top, its door (a frame with no bars) toward the camp's house; north of the
+/// house, else south of it, and with neither free and level the stage has no cage. Its middle cell is
+/// [`Made::prison`]. A stand-in until the cage has its model.
+fn cage(p: &mut Plot, cx: i32, cz: i32, made: &mut Made) {
+    let Some((x, z, door_z)) = [(cx - 2, cz - 9, 4), (cx - 2, cz + 5, 0)].into_iter().find(|&(x, z, _)| free(p, x, z, 5, 5, 0)) else { return };
+    let g = p.ground(x, z);
+    let s = p.obj_struct("gabbia", x, z, 5, 5, g, 3);
+    let (xf, zf, gf) = (f64::from(x), f64::from(z), f64::from(g));
+    let st = &mut p.structs[s];
+    let top = gf + 2.5;
+    // a bar every metre along each side and one in each corner, so the prisoners show between them; none in the
+    // door's metre
+    for a in [0.0, 1.0, 2.0, 2.75, 3.75, 4.75] {
+        for (j, zl) in [(0, zf), (4, zf + 4.75)] {
+            if !(j == door_z && (2.0..3.0).contains(&a) && a != 2.0) {
+                st.fbox(xf + a, gf, zl, xf + a + 0.25, top, zl + 0.25, fm::METAL);
+            }
+        }
+        for xl in [xf, xf + 4.75] {
+            st.fbox(xl, gf, zf + a, xl + 0.25, top, zf + a + 0.25, fm::METAL);
+        }
+    }
+    // the rail on top, over the door too
+    for zl in [zf, zf + 4.75] {
+        st.fbox(xf, top, zl, xf + 5.0, top + 0.25, zl + 0.25, fm::METAL);
+    }
+    for xl in [xf, xf + 4.75] {
+        st.fbox(xl, top, zf, xl + 0.25, top + 0.25, zf + 5.0, fm::METAL);
+    }
+    made.prison = Some([x + 2, z + 2]);
+}
+
 /// A crate or a drum on the ground at (x, z) metres.
 fn stores(p: &mut Plot, kind: PropKind, x: f64, z: f64) {
     let g = p.ground(x as i32, z as i32);
@@ -2574,6 +2612,11 @@ fn fill_lots(p: &mut Plot, lay: &Layout, c: &ModCfg, seed: u64, wood: &mut [u8],
     for row in 0..lay.g {
         for col in 0..lay.g {
             let (tx, tz) = (col as i32 * t, row as i32 * t);
+            // the raiders' camp, where its site stands (see the sites below), if it is on this tile
+            let camp_here = lay
+                .camp
+                .filter(|cp| (cp.x as i32).div_euclid(t) == col as i32 && (cp.y as i32).div_euclid(t) == row as i32)
+                .map(|cp| ((cp.x as i32).clamp(20, p.n - 21), (cp.y as i32).clamp(20, p.n - 21)));
             match lay.lot[lay.tile(col, row)] {
                 Lot::Ruins => {
                     let k = 2 + (p.r() * 2.5) as u32;
@@ -2620,11 +2663,12 @@ fn fill_lots(p: &mut Plot, lay: &Layout, c: &ModCfg, seed: u64, wood: &mut [u8],
                     }
                 }
                 // the Horde's base instead, on a stage that has one: round the camp, on the outpost's tile it stands in
-                Lot::Outpost if c.horde_base && made.base.is_none() && lay.camp.is_some_and(|cp| (cp.x as i32).div_euclid(t) == col as i32 && (cp.y as i32).div_euclid(t) == row as i32) => {
-                    // where its site stands (see the sites below)
-                    let at = lay.camp.unwrap_or_default();
-                    let (cx, cz) = ((at.x as i32).clamp(20, p.n - 21), (at.y as i32).clamp(20, p.n - 21));
+                Lot::Outpost if c.horde_base && made.base.is_none() && camp_here.is_some() => {
+                    let (cx, cz) = camp_here.unwrap_or_default();
                     horde_base(p, cx, cz, t, made);
+                    if c.prison {
+                        cage(p, cx, cz, made);
+                    }
                 }
                 Lot::Outpost => {
                     // the raiders' camp (a site) in the middle; containers and sandbags round it, a watchtower
@@ -2643,6 +2687,10 @@ fn fill_lots(p: &mut Plot, lay: &Layout, c: &ModCfg, seed: u64, wood: &mut [u8],
                     }
                     if free(p, cx + 3, cz + 9, 4, 4, 0) {
                         watchtower(p, cx + 3, cz + 9, g);
+                    }
+                    // the Horde's prisoners, on a stage that has them: the cage by the camp
+                    if let (true, None, Some((kx, kz))) = (c.prison, made.prison, camp_here) {
+                        cage(p, kx, kz, made);
                     }
                 }
                 Lot::Depot => depot(p, tx, tz, t, made),

@@ -611,6 +611,19 @@ pub fn take_step(_cfg: &CommandCfg, held_s: f32, ours: usize, guards: usize, dt:
     if ours > 0 && guards == 0 { held_s + dt } else { 0.0 }
 }
 
+/// The seconds the alarm has been on for the Horde's prisoners (design/ia-generale.md §4, step G5d), a step of `dt`
+/// on from `alarm_s`: back to zero with the stage quiet; it runs while the general `talks` (its radio post not cut)
+/// and a defender stands by the cage (`guards`), else it waits where it is. At `prison_move_s` they are taken away.
+pub fn prison_clock(_cfg: &CommandCfg, alarm_s: f32, alert: Alert, talks: bool, guards: usize, dt: f32) -> f32 {
+    if alert == Alert::Quiet {
+        0.0
+    } else if talks && guards > 0 {
+        alarm_s + dt
+    } else {
+        alarm_s
+    }
+}
+
 /// How many of a wave's `n` vehicles come with `fuel_lost` depots of the Horde blown up on the stage (§4): each costs
 /// every later wave `depot_wave_veh` of them.
 pub fn wave_vehicles_kept(cfg: &CommandCfg, n: usize, fuel_lost: u32) -> usize {

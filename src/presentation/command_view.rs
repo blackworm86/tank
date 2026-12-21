@@ -87,18 +87,23 @@ pub fn draw_command(
     let s = paint.scale;
     let ground = |p: Vec2| ground_y(&map, p) + 0.25;
     let at3 = |p: Vec2| Vec3::new(p.x, ground(p), p.y);
-    // a structure in the taking: its name and how much of the take's time has passed, always
-    for (i, p) in c.places.iter().enumerate() {
-        let held = b.take_t.get(i).copied().unwrap_or(0.0);
+    // a structure in the taking, the Horde's cage in the opening: its name and how much of the take's time has passed,
+    // always
+    let mut bars: Vec<(Vec2, f32, &str)> =
+        c.places.iter().enumerate().map(|(i, p)| (p.at, b.take_t.get(i).copied().unwrap_or(0.0), if c.radio_post == Some(i) { "presa del posto radio" } else { "presa del deposito" })).collect();
+    if let Some(pr) = b.prison.as_ref().filter(|p| p.end.is_none()) {
+        bars.push((pr.at, pr.take_s, "apertura della gabbia"));
+    }
+    for (at, held, label) in bars {
         if held <= 0.0 {
             continue;
         }
-        let Some(q) = to_screen(cam, gt, at3(p.at) + Vec3::Y * TAKE_BAR_UP_M, s).map(|q| q - Vec2::Y * TAKE_BAR_LIFT) else { continue };
+        let Some(q) = to_screen(cam, gt, at3(at) + Vec3::Y * TAKE_BAR_UP_M, s).map(|q| q - Vec2::Y * TAKE_BAR_LIFT) else { continue };
         let (w, h) = TAKE_BAR;
         let k = (held / cfg.ai.command.struct_take_s.max(0.01)).clamp(0.0, 1.0);
         paint.fill_rect(q.x - w * 0.5 - 1.0, q.y - 1.0, w + 2.0, h + 2.0, Color::srgb(0.1, 0.1, 0.12));
         paint.fill_rect(q.x - w * 0.5, q.y, (w * k).round(), h, Color::WHITE);
-        paint.text_b(if c.radio_post == Some(i) { "presa del posto radio" } else { "presa del deposito" }, q.x, q.y - 16.0, 12.0, Color::WHITE, Align::Center);
+        paint.text_b(label, q.x, q.y - 16.0, 12.0, Color::WHITE, Align::Center);
     }
     if !debug.0 && super::command_run::prefix().is_none() {
         return;

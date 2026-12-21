@@ -10,7 +10,9 @@
 //! (design/ia-generale.md §2.5, step G3c); a band that comes in by the road's far end with a wave of the clock, has its
 //! task from the general, loses heart with no structure to fall back on and goes back to the edge, `-ondata-esce.png`,
 //! then gone from the map and no kill (§2.5, §2.6, step G4a); a depot of the Horde's set down clear of every raider,
-//! one of ours beside it, and with the take's bar half full, `-deposito.png`, then the depot ours (§4.1, step G5a).
+//! one of ours beside it, and with the take's bar half full, `-deposito.png`, then the depot ours (§4.1, step G5a);
+//! on a stage with the Horde's cage (`RUSTLINE_BASE=1`), two prisoners in it, its defenders dead, one of ours beside
+//! it, and with the bar half full, `-gabbia.png`, then the prisoners a squad of ours (§4, step G5d).
 //! A frame every half second goes to
 //! `<prefix>-fotogrammi/` (the minute's film). The verdict in the log, the exit code 1 if a step failed. Our men and
 //! the tank are kept alive and our squads hold their fire.
@@ -65,6 +67,8 @@ pub struct CommandRun {
     ok: [bool; 7],
     /// The base's verdict, on a stage that has one: the radio post in it and a band of the reserve by it.
     base: Option<bool>,
+    /// The cage's verdict, on a stage that has one: opened by one of ours, the prisoners a squad of ours.
+    cage: Option<bool>,
     /// Where the depot of the last scene is asked for.
     depot: Option<Vec2>,
     /// The band of the wave's scene, the kills counted when it came in, and whether its entry is photographed.
@@ -80,7 +84,7 @@ pub struct CommandRun {
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
 pub fn drive_command_run(
     (cfg, real): (Res<GameConfig>, Res<Time<Real>>),
-    (map, inf, battle, fleet): (Option<Res<VoxelMap>>, Option<ResMut<Infantry>>, Option<ResMut<Battle>>, Option<ResMut<Fleet>>),
+    (map, inf, battle, fleet, land): (Option<Res<VoxelMap>>, Option<ResMut<Infantry>>, Option<ResMut<Battle>>, Option<ResMut<Fleet>>, Option<Res<crate::world::MapLand>>),
     mut debug: ResMut<AiDebug>,
     mut held: ResMut<P10Look>,
     mut commands: Commands,
@@ -392,12 +396,47 @@ pub fn drive_command_run(
             if done || now - st.t > 30.0 {
                 st.ok[6] = done && st.shot && b.fuel_lost == 0;
                 println!("rustline p10: verdetto deposito {} (luogo {place:?}, preso {done}, eventi {:?})", st.ok[6], b.struct_events);
+                (st.step, st.t, st.shot) = (13, now, false);
+            }
+        }
+        // the Horde's cage, on a stage that has one (`RUSTLINE_BASE=1`): two prisoners in it, its defenders dead
+        13 => {
+            let cage = land.as_deref().and_then(|l| l.made.prison).map(|c| Vec2::new(c[0] as f32 + 0.5, c[1] as f32 + 0.5));
+            let held_in = cage.and_then(|at| inf.spawn_band(&map, &cfg.infantry, &cfg.role, &cfg.pathing, at, "rifle", 2, cfg.infantry.hp, Side::Player).ok().map(|s| (at, s)));
+            match held_in {
+                Some((at, s)) => {
+                    for m in inf.squads.iter_mut().filter(|q| q.side == Side::Raider).flat_map(|q| &mut q.soldiers).filter(|m| m.alive() && m.pos.distance(at) <= cfg.ai.command.struct_guard_m + 4.0) {
+                        m.hp = 0.0;
+                    }
+                    b.set_prison(&mut inf, at, s, true);
+                    println!("rustline p10: due prigionieri nella gabbia a {at}");
+                    (st.step, st.t) = (14, now);
+                }
+                None => (st.step, st.t) = (10, now),
+            }
+        }
+        // one of ours beside it: the bar fills, the cage opens and they are a squad of ours
+        14 => {
+            let pr = b.prison.clone().expect("the prison");
+            look(&mut held, pr.at, 26.0);
+            if let Some(m) = inf.squads.iter_mut().filter(|q| q.side == Side::Player && !q.ward).flat_map(|q| &mut q.soldiers).find(|m| m.alive()) {
+                (m.pos, m.dest) = (pr.at + Vec2::new(-4.2, 0.0), None);
+                m.path.clear();
+            }
+            if !st.shot && pr.take_s >= cfg.ai.command.struct_take_s * 0.5 {
+                st.shot = true;
+                shot(&mut commands, format!("{}-gabbia.png", path.display()));
+            }
+            let freed = pr.end == Some(crate::systems::combat::PrisonEnd::Freed);
+            if pr.end.is_some() || now - st.t > 30.0 {
+                st.cage = Some(freed && st.shot && inf.squads.get(pr.squad).is_some_and(|q| !q.ward && q.soldiers.iter().all(|m| m.alive() && !m.yielded)));
+                println!("rustline p10: verdetto gabbia {:?} (fine {:?})", st.cage, pr.end);
                 (st.step, st.t) = (10, now);
             }
         }
         10 if now - st.t > 1.5 => {
             st.step = 9;
-            exit.write(if st.ok.iter().all(|&k| k) && st.base != Some(false) { AppExit::Success } else { AppExit::from_code(1) });
+            exit.write(if st.ok.iter().all(|&k| k) && st.base != Some(false) && st.cage != Some(false) { AppExit::Success } else { AppExit::from_code(1) });
         }
         _ => {}
     }

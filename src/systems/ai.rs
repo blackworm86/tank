@@ -390,6 +390,8 @@ pub struct CommandCfg {
     pub base_wave_delay_s: f32,
     /// From level 4, bands sent back for a structure taken or fallen, once a structure (§2.7).
     pub counter_bands: u32,
+    /// The alarm on for this long with a defender by the cage: the prisoners are taken away, seconds (§4).
+    pub prison_move_s: f32,
 }
 
 /// The doctrine, `[ai.doctrine]` (design/enemy-ai.md §6 and §7.2, A4; js/systems/bandai.js and js/tactics.js @d96207a).

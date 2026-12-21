@@ -435,6 +435,8 @@ pub fn sector_stage(root: &Path, cat: &Catalog, camp: &Camp, n: usize) -> Result
         c.horde_base = true;
         println!("rustline campagna: l'Orda ha una base su questa tappa");
     }
+    // its prisoners: in a base, and where the mission is their rescue (§4, step G5d)
+    c.prison |= c.horde_base || camp.nodes[n].mission == "rescue";
     Ok(Some(std::sync::Arc::new(c)))
 }
 

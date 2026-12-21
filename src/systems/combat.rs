@@ -33,7 +33,7 @@ use super::{
     armour,
     command::{self as cmdr, BandRole, BandView, Command, Order, OrderVia},
     ai::{AiCfg, BandState, Contact, Errand, Report, TargetKind, Via, Why, FlankPoint, Noise, NoiseKind, Part, Phase, Post, SupLevel, band_morale, cores, flank_bearings, flank_score, gaze, in_view, lead_wait, leashed, look_of, notice_rate, notice_step, timed, to_world, wedge_slot},
-    infantry::{Core, Fell, FireOnly, Infantry, InfantryCfg, Pace, RoleDef, Roe, Side, claim_spot},
+    infantry::{Core, Fell, FireOnly, Infantry, InfantryCfg, Pace, Posture, RoleDef, Roe, Side, claim_spot},
     orders::{self, Task},
     fog::Eye,
     pathing::{NavGrid, PathCfg},
@@ -646,6 +646,37 @@ pub struct Intercept {
     pub t: f32,
 }
 
+/// The Horde's prison on a stage (design/ia-generale.md §4, step G5d): a cage by a camp or in the base, the prisoners
+/// a squad of ours held in it ([`Battle::set_prison`]).
+#[derive(Clone, Debug, PartialEq)]
+pub struct Prison {
+    /// The cage's middle, metres.
+    pub at: Vec2,
+    /// The prisoners' squad.
+    pub squad: usize,
+    /// It is the base's: a specialist is among them.
+    pub base: bool,
+    /// How long the cage has been in the opening, seconds ([`cmdr::take_step`]).
+    pub take_s: f32,
+    /// How long the alarm has been on for them, seconds ([`cmdr::prison_clock`]), and whether the radio has warned.
+    pub alarm_s: f32,
+    /// See `alarm_s`.
+    pub warned: bool,
+    /// How it ended, once it has.
+    pub end: Option<PrisonEnd>,
+}
+
+/// How a [`Prison`] ended.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PrisonEnd {
+    /// The cage opened: the prisoners are free men of ours.
+    Freed,
+    /// The Horde took them away.
+    Moved,
+    /// All dead in the cage.
+    Dead,
+}
+
 /// What became of a structure of the Horde's other than a camp (design/ia-generale.md §4.1, Q15): a depot or the radio
 /// post, taken whole by our men or destroyed.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -796,6 +827,8 @@ pub struct Battle {
     pub fuel_lost: u32,
     /// How long each structure has been in the taking, seconds, by place index (§4.1).
     pub take_t: Vec<f32>,
+    /// The Horde's prison on the stage, if it has one (design/ia-generale.md §4, step G5d).
+    pub prison: Option<Prison>,
     /// A place the Horde keeps off, and by how many metres (a cult's shrine, the rats' enclave: `settle_clear_m`,
     /// design/ia-generale.md §2.1): no band has its post of rest nearer it, and the general takes no place nearer it
     /// but its camps and depots, which the map keeps off already.
@@ -1120,6 +1153,7 @@ impl Battle {
             fuel_lost: 0,
             take_t: Vec::new(),
             keep_off: None,
+            prison: None,
             medic: None,
             saves: Vec::new(),
             shots: 0,
@@ -2003,6 +2037,76 @@ impl Battle {
         }
     }
 
+    /// The prisoners of squad `squad` are held in the Horde's cage at `at` (§4, step G5d): ours but not ours to
+    /// command (a ward), unarmed and still where they stand, no target to anybody and seen by nobody.
+    pub fn set_prison(&mut self, inf: &mut Infantry, at: Vec2, squad: usize, base: bool) {
+        let Some(q) = inf.squads.get_mut(squad) else { return };
+        (q.ward, q.num, q.posture) = (true, 0, Posture::Hold);
+        for m in &mut q.soldiers {
+            (m.yielded, m.hold, m.dest) = (true, true, None);
+            m.path.clear();
+        }
+        self.prison = Some(Prison { at, squad, base, take_s: 0.0, alarm_s: 0.0, warned: false, end: None });
+    }
+
+    /// The cage is opened (§4): the prisoners are free men of ours, a squad to command. Once.
+    pub fn prison_open(&mut self, inf: &mut Infantry) {
+        let Some(pr) = self.prison.as_mut().filter(|p| p.end.is_none()) else { return };
+        (pr.end, pr.take_s) = (Some(PrisonEnd::Freed), 0.0);
+        if let Some(q) = inf.squads.get_mut(pr.squad) {
+            (q.ward, q.posture) = (false, Posture::Free);
+            for m in &mut q.soldiers {
+                (m.yielded, m.hold) = (false, false);
+            }
+        }
+        self.say("Radio", "Gabbia aperta: i prigionieri dell'Orda sono liberi.");
+    }
+
+    /// The Horde's prison, a step on (§4, step G5d). The cage opens as a depot is taken: no defender left within
+    /// `struct_guard_m` of it and one of our men afoot within `struct_take_m` for `struct_take_s`. While the stage's
+    /// alarm is on, the general in touch and a defender by the cage, the clock of their move runs
+    /// ([`cmdr::prison_clock`]): at its half the radio warns, at `prison_move_s` the prisoners are taken away, gone
+    /// from the map. All of them dead, the prison is over too.
+    fn prison_step(&mut self, r: &Rules, inf: &mut Infantry, dt: f32) {
+        let k = &r.ai.command;
+        let Some(mut pr) = self.prison.clone().filter(|p| p.end.is_none()) else { return };
+        if !inf.squads.get(pr.squad).is_some_and(|q| q.soldiers.iter().any(|m| m.alive())) {
+            pr.end = Some(PrisonEnd::Dead);
+            self.prison = Some(pr);
+            self.say("Radio", "I prigionieri dell'Orda sono morti.");
+            return;
+        }
+        let men = |side: Side| inf.squads.iter().filter(move |q| q.side == side && !q.ward).flat_map(|q| q.soldiers.iter()).filter(|m| m.alive() && !m.yielded);
+        let guards = men(Side::Raider).filter(|m| m.morale > 0.0 && m.pos.distance(pr.at) <= k.struct_guard_m).count();
+        let ours = men(Side::Player).filter(|m| m.afoot() && m.pos.distance(pr.at) <= k.struct_take_m).count();
+        pr.take_s = cmdr::take_step(k, pr.take_s, ours, guards, dt);
+        if pr.take_s >= k.struct_take_s {
+            self.prison = Some(pr);
+            self.prison_open(inf);
+            return;
+        }
+        let (alert, talks) = self.command.as_ref().map_or((cmdr::Alert::Quiet, false), |c| (c.picture.alert, !c.cut));
+        pr.alarm_s = cmdr::prison_clock(k, pr.alarm_s, alert, talks, guards, dt);
+        if pr.alarm_s <= 0.0 {
+            pr.warned = false;
+        }
+        if !pr.warned && pr.alarm_s >= k.prison_move_s * 0.5 {
+            pr.warned = true;
+            self.say("Radio", &format!("L'Orda si prepara a portare via i prigionieri: restano {:.0} s.", (k.prison_move_s - pr.alarm_s).max(0.0)));
+        }
+        if pr.alarm_s >= k.prison_move_s {
+            // taken away: gone, and no body left behind
+            if let Some(q) = inf.squads.get_mut(pr.squad) {
+                for m in q.soldiers.iter_mut().filter(|m| m.alive()) {
+                    (m.hp, m.dead_s, m.yielded, m.dest) = (0.0, f32::MAX, false, None);
+                }
+            }
+            pr.end = Some(PrisonEnd::Moved);
+            self.say("Radio", "L'Orda ha portato via i prigionieri.");
+        }
+        self.prison = Some(pr);
+    }
+
     /// The structure at place `p` is ours, taken whole (§4.1): nobody falls back on it, and the campaign is told. The
     /// radio post (Q15): every structure of the Horde still standing is marked on the map as an intercept is, and
     /// the general goes on talking.
@@ -2428,6 +2532,7 @@ impl Battle {
             self.think(r, inf, tank, tank_alive, dt);
         }
         self.structures_step(r, inf, dt);
+        self.prison_step(r, inf, dt);
         self.ears.clear();
         if tank_alive {
             self.ears.push((tank.pos, r.ai.command.intercept_m));

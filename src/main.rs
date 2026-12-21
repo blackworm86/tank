@@ -171,7 +171,9 @@ fn main() -> ExitCode {
         if let Err(e) = rustline::world::modular::check_looks(&c) {
             return fail(&format!("{}: {e}", path.display()), interactive);
         }
-        c.horde_base |= rustline::world::modular::base_asked();
+        // --base (the development menu's «Base e prigione») or RUSTLINE_BASE=1: the Horde's base and its cage
+        c.horde_base |= cli.base || rustline::world::modular::base_asked();
+        c.prison |= c.horde_base;
         // --biome names the stage's look (verde, deserto, allagato, montagna); without it the seed picks one
         if let Some(id) = &look_id {
             if !c.looks.iter().any(|l| &l.id == id) {

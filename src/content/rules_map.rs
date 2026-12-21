@@ -306,6 +306,7 @@ pub const LINKS: &[(&str, Src)] = &[
     ("ai.command.base_tier", Rule("ai.gen_base_tier")),
     ("ai.command.base_wave_delay_s", Rule("ai.gen_base_wave_delay_s")),
     ("ai.command.counter_bands", Rule("ai.gen_counter_bands")),
+    ("ai.command.prison_move_s", Rule("ai.gen_prison_move_s")),
     ("ai.command.intercept_m", Rule("ai.cmd_intercept_m")),
     ("ai.command.intercept_scout_m", Rule("ai.cmd_intercept_scout_m")),
     ("ai.command.intercept_err_m", Rule("ai.cmd_intercept_err")),

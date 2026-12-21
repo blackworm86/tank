@@ -623,7 +623,9 @@ loro edificio o mezzo è distrutto, o quando non resta nessun difensore e uno de
 - **Dove:** finché non la costruiscono le operazioni dell'Orda (G6), una tappa ha una base con probabilità 40%
   (`base_chance`) dalla terza colonna in poi (`base_col_min` = 2), tirata sul seme del settore; mai nell'ultima
   battaglia. Serve che la mappa abbia un avamposto dei predoni: dove non c'è (la città, la campagna con il campo
-  dentro la corte di una fattoria) la tappa resta senza base. Per vederla su una tappa qualunque: `RUSTLINE_BASE=1`.
+  dentro la corte di una fattoria) la tappa resta senza base. Per vederla su una tappa qualunque: nel menu
+  «Sviluppo: mappe (M)» la riga «Orda», voce «Base e prigione»; da riga di comando `--moduli --base`; in una
+  campagna `RUSTLINE_BASE=1`.
 - **Com'è fatta:** attorno al campo dei predoni dell'avamposto, ovunque stia nella sua casella. Un muro attorno a un
   cortile di 26 m con un solo cancello verso la strada più vicina (il muro si interrompe dove una strada lo
   attraversa); una torre di guardia in due angoli opposti; due container per gli alloggi; il palo della radio, alto
@@ -644,6 +646,34 @@ loro edificio o mezzo è distrutto, o quando non resta nessun difensore e uno de
   campagna, provati solo nelle loro regole.
 - **Prove:** `tests/general_base.rs`; in gioco la prova P10 con `RUSTLINE_BASE=1` (la base dall'alto, il posto radio
   dentro e la riserva accanto), foto `production/qa/evidence/generale-g5c/g5c-verde-base.png`.
+
+**Come è costruita la prigione (passo G5d).**
+
+- **Dove:** una tappa ha i prigionieri dell'Orda quando la missione è il «soccorso», e sempre in una base. La mappa
+  costruisce la gabbia accanto al campo dei predoni dell'avamposto (a nord della sua casa, altrimenti a sud): sbarre
+  d'acciaio attorno a 5 m per 5 m, la porta verso il campo. Dove la mappa non ha un avamposto, o il terreno accanto
+  al campo non è libero e in piano, la gabbia non c'è e il «soccorso» resta com'era: il campo cade e due reclute si
+  uniscono.
+- **Chi c'è dentro:** due prigionieri (`prison_men`); in una base anche uno specialista, uno tra infermiere, geniere,
+  cecchino, mitragliere, esploratore e anticarro, scelto dal dado del settore. Si vedono nella gabbia. Sono nostri ma
+  non si comandano; nessuno spara loro e nessuno li vede come bersaglio. Un'esplosione li uccide come chiunque.
+- **Come si apre:** come si prende un deposito (§4.1): nessun difensore entro 14 m e uno dei nostri a piedi entro 6 m
+  per 5 s, con la barra bianca «apertura della gabbia». Si apre anche quando il suo campo cade.
+- **Portati via:** mentre la tappa è in allarme (il generale ha un rapporto su di noi), il posto radio trasmette e un
+  difensore sta alla gabbia, corre un orologio. A metà la radio avverte; a 90 s (`gen_prison_move_s`) i prigionieri
+  spariscono dalla mappa. L'orologio torna a zero se la tappa torna in quiete, e resta fermo senza difensori alla
+  gabbia o con il posto radio distrutto: chi arriva in silenzio, o zittisce prima il generale, ha tutto il tempo.
+- **Che cosa danno:** liberati, sono una squadra nostra, «Ex prigionieri»: reclute, più lo specialista della base, e
+  da una base la squadra entra al livello 1 (`prison_base_rank`). Senza posto per un'altra squadra se ne vanno e
+  lasciano 10 rottami a testa. La missione «soccorso» è compiuta quando sono liberi; portati via o morti, è fallita
+  e resta solo l'uscita.
+- **Non ancora:** il prigioniero liberato che scopre un obiettivo (passo G5b); i prigionieri gente delle fazioni, con
+  la reputazione (§5); il grado al solo specialista (oggi il livello è della squadra); la scorta che li porta via a
+  piedi (oggi spariscono). Gabbia e prigionieri sono provvisori: le sbarre sono del corredo, gli uomini hanno il
+  modello dei nostri fucilieri.
+- **Prove:** `tests/general_prison.rs`; in gioco la prova P10 con `RUSTLINE_BASE=1` (due prigionieri nella gabbia della
+  base, uno dei nostri accanto, la barra, poi la squadra nostra), foto
+  `production/qa/evidence/generale-g5d/g5d-verde-gabbia.png`.
 
 ---
 
@@ -910,6 +940,8 @@ Tutti in `data/base/rules/ai.toml`, collegati in `src/content/rules_map.rs`. Son
 | `scrap_base`, `loot_base` | 60, 0,5 | rottami della base caduta, e probabilità che lasci un sistema |
 | `base_wave_delay_s` | 120 | ritardo dei prossimi cacciatori della tappa, caduta la base |
 | `counter_bands` | 2 | bande del contrattacco, dal livello 4 |
+| `prison_move_s` | 90 | secondi di allarme, con un difensore alla gabbia, dopo i quali i prigionieri vengono portati via |
+| `prison_men`, `prison_base_rank` | 2, 1 | prigionieri in una gabbia; livello della squadra liberata da una base (con uno specialista in più) |
 | `obj_hidden` | 2, 3, 4 | obiettivi nascosti per tappa, per livello |
 | `obj_rumour_m` | 40 | larghezza della zona di una voce |
 | `obj_tell_scrap` | 15 | prezzo di un obiettivo da un insediamento neutrale |
@@ -1009,7 +1041,7 @@ Poi la prova del direttore, giocando.
 | G4b (fatto) | Intercettazioni del piano; le ondate non pagano (§4.3: il segno alla nascita, rottami, relitti, esperienza, incarichi, banco), il loro segno e la frase alla prima che entra; aggiornare `design/regolamento.md` §9.11 | Sonnet 5.5, alto |
 | G5a (fatto) | Deposito e posto radio come strutture: presi interi o distrutti, con due premi diversi (§4.1, Q15); un deposito in ogni cortile-deposito della mappa; il ritardo delle ondate nella tappa dopo | — |
 | G5c (fatto) | La base (FOB) sul lotto dell'avamposto: muro, due torri, palo della radio, deposito; tre bande e un mezzo, il posto radio e la riserva lì; i suoi premi (§4.1); il contrattacco dal livello 4 (§2.7) | — |
-| G5d | La prigione: gabbia in un campo o in una base, prigionieri visibili, portati via dopo 90 s di allarme; reclute e specialista | Sonnet 5.5, alto; serve il modello della gabbia |
+| G5d (fatto) | La prigione: gabbia accanto al campo dell'avamposto o nella base, prigionieri visibili, aperta come si prende un deposito, portati via dopo 90 s di allarme; reclute e specialista (§4.1) | — |
 | G5b | Obiettivi sbloccabili: i tre stati, i modi di sbloccarli, la lista sotto la minimappa, i «?» sulla mappa | Sonnet 5.5, alto |
 | G6 | L'ossatura delle operazioni: la lista nel salvataggio, la pressione che muove orologio e tetto, i segni sulla carta; il tipo «Assedio a un insediamento» è nella lista ma non parte finché non ci sono le fazioni | Opus 5.5, alto |
 | G6b | Le operazioni senza obiettivo nuovo nella tappa: rinforzo del fronte, caccia al carro (capo con nome, prima ondata anticipata) | Sonnet 5.5, alto |

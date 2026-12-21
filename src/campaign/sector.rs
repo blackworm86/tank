@@ -203,6 +203,13 @@ pub struct SectorPlay {
     pub found: bool,
     /// The Horde's base fell on this stage: the front loses a move as the stage is left (§4).
     pub base_fell: bool,
+    /// The camp the Horde's cage stands by, the kinds its prisoners join as, and whether its end is dealt with
+    /// (design/ia-generale.md §4, step G5d).
+    pub prison_camp: Option<usize>,
+    /// See `prison_camp`.
+    pub prison_kinds: Vec<String>,
+    /// See `prison_camp`.
+    pub prison_paid: bool,
     cap_t: f32,
     dice: Option<Dice>,
 }
@@ -236,6 +243,10 @@ pub fn base_delay(horde_t: &mut f64, wave_t: &mut f32, late_s: f32) -> f32 {
     }
     late_s
 }
+
+/// What the specialist among a base's prisoners may be (design/ia-generale.md §4): a unit's kind of
+/// data/base/units.toml, one by the sector's dice.
+pub const PRISON_SPECIALISTS: [&str; 6] = ["medic", "eng", "sniper", "mg", "scout", "at"];
 
 /// A sector's tier by its column (`sectorTier`).
 pub fn sector_tier(col: u8) -> u8 {
@@ -691,13 +702,42 @@ pub fn setup(
     let depot = |fleet: &mut crate::horde::Fleet, at: Vec2, band: Option<usize>, title: &str| {
         fleet.ask(crate::horde::Spawn { kind: "depot".into(), at, spread: 4.0, tier, band, wps: vec![at], alert: None, hp_k: 1.0, title: Some(title.into()) });
     };
+    // the Horde's prisoners (design/ia-generale.md §4, step G5d): in the cage the map built by a camp, on the rescue's
+    // stage and in a base; from a base a specialist is among them
+    let cage = land.as_ref().and_then(|l| l.made.prison).map(|c| Vec2::new(c[0] as f32 + 0.5, c[1] as f32 + 0.5));
+    if let Some(cage) = cage
+        && let Some(i) = play.camps.iter().position(|c| c.at.distance(cage) <= crate::horde::command::CAMP_SAME_M)
+        && (kind == "rescue" || play.camps[i].base)
+    {
+        let base = play.camps[i].base;
+        let mut kinds = vec!["recruit".to_string(); cat.r("campaign.prison_men").round().max(1.0) as usize];
+        if base {
+            kinds.push(PRISON_SPECIALISTS[d.below(PRISON_SPECIALISTS.len())].to_string());
+        }
+        let roles: Vec<&str> = cfg.role.iter().map(|r| r.id.as_str()).collect();
+        match inf.spawn_band(&map, &cfg.infantry, &cfg.role, &cfg.pathing, cage, "rifle", kinds.len(), cfg.infantry.hp, Side::Player) {
+            Ok(s) => {
+                for (x, k) in inf.squads[s].soldiers.iter_mut().zip(&kinds) {
+                    if let Some(r) = super::squads::role_for(cat, k, &roles).and_then(|id| cfg.role.iter().position(|d| d.id == id)) {
+                        x.role = r;
+                    }
+                }
+                (inf.squads[s].name, inf.squads[s].named) = ("Prigionieri".into(), true);
+                b.set_prison(&mut inf, cage, s, base);
+                (play.prison_camp, play.prison_kinds) = (Some(i), kinds);
+                println!("rustline campagna: {} prigionieri dell'Orda nella gabbia di {}", inf.squads[s].soldiers.len(), play.camps[i].name);
+            }
+            Err(e) => eprintln!("rustline campagna: i prigionieri non stanno nella gabbia, {e}"),
+        }
+    }
     match kind.as_str() {
         "camp" | "rescue" => {
             if play.camps.is_empty() {
                 o.kind = "exit".into();
                 o.done = true;
             } else {
-                o.camp = Some(d.below(play.camps.len()));
+                // the rescue is of the cage's camp, where the stage has a cage
+                o.camp = Some(play.prison_camp.filter(|_| kind == "rescue").unwrap_or_else(|| d.below(play.camps.len())));
             }
         }
         "cache" => o.target = Some(along(t.pos, m.exit, 0.45 + 0.25 * d.next() as f32, 6.0, side_m)),
@@ -950,6 +990,56 @@ pub fn step(
     // the mission
     let pay = cat.r("campaign.mission_scrap").round() as i32;
     let mut o = play.obj.clone();
+    // the Horde's prison (design/ia-generale.md §4, step G5d): its camp fallen opens the cage; freed, the prisoners
+    // join as a squad; taken away or dead, a rescue has failed
+    if play.prison_camp.and_then(|i| play.camps.get(i)).is_some_and(|c| c.how.is_some()) {
+        b.prison_open(&mut inf);
+    }
+    if !play.prison_paid
+        && let Some(pr) = b.prison.clone()
+        && let Some(end) = pr.end
+    {
+        play.prison_paid = true;
+        let freed = end == crate::systems::combat::PrisonEnd::Freed;
+        if freed {
+            let men = inf.squads.get(pr.squad).map_or(0, |q| q.soldiers.iter().filter(|x| x.alive()).count());
+            if inf.ours().len() > super::barracks::max_squads(&cat, false) {
+                // no room for another squad: they go their way and leave what they can
+                let v = 10 * men as i32;
+                if let Some(q) = inf.squads.get_mut(pr.squad) {
+                    q.ward = true;
+                    for x in q.soldiers.iter_mut().filter(|x| x.alive()) {
+                        (x.hp, x.dead_s, x.dest) = (0.0, f32::MAX, None);
+                    }
+                }
+                scrap.0 += v;
+                b.say("Radio", &format!("Non abbiamo posto per altre squadre: i prigionieri liberati ci lasciano {v} rottami."));
+            } else {
+                let rank = if pr.base { cat.r("campaign.prison_base_rank").round().max(0.0) as u32 } else { 0 };
+                let cap = morale_cap(&cat, "raider", rank);
+                if let Some(q) = inf.squads.get_mut(pr.squad) {
+                    for x in &mut q.soldiers {
+                        (x.morale, x.morale_max) = (cap, cap);
+                    }
+                }
+                link.joined.push((pr.squad, "Ex prigionieri".into(), play.prison_kinds.clone()));
+                if rank > 0 {
+                    link.ranks.push((pr.squad, rank));
+                }
+                b.say("Ex prigionieri", "Grazie, comandante! Siamo con te.");
+            }
+            link.deeds.push("liberati".into());
+        }
+        if o.kind == "rescue" && !o.done {
+            o.done = true;
+            if freed {
+                b.say("Radio", "Missione compiuta! Invio per lasciare il settore subito, o prosegui verso l'uscita.");
+            } else {
+                o.kind = "exit".into();
+                b.say("Radio", "Missione fallita: i prigionieri non ci sono più. Prosegui verso l'uscita.");
+            }
+        }
+    }
     if !o.done && !o.missing {
         match o.kind.as_str() {
             "camp" | "rescue" => {
@@ -960,8 +1050,8 @@ pub fn step(
                     if o.kind == "camp" {
                         scrap.0 += pay;
                         b.say("Radio", &format!("Campo distrutto: +{pay} rottami."));
-                    } else {
-                        // two prisoners join as a squad of recruits (`joinSquad`)
+                    } else if b.prison.is_none() {
+                        // a stage with no cage: two prisoners join as a squad of recruits (`joinSquad`)
                         let at = c.at;
                         if let Ok(s) = inf.spawn_band(&map, &cfg.infantry, &cfg.role, &cfg.pathing, at, "rifle", 2, cfg.infantry.hp, Side::Player) {
                             let cap = morale_cap(&cat, "raider", 0);

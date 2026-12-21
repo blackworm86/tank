@@ -1302,7 +1302,7 @@ Ogni tappa ha **una sola mente**: il comandante. Parla dal **posto radio**, un m
 | 4 | 70% | 4 s | 4 | 25% | 45 s [SOLO DOC] | sì | 2 |
 | 5 (capo, battaglia finale) | 85% | 3 s | 5 | 30% | 30 s [SOLO DOC] | sì | 3 |
 
-Il livello è il livello del settore (1–3, 5 nel finale). Il livello 4 non si raggiunge mai in campagna [PARZIALE].
+Il livello segue la colonna della campagna (`gen_level_cols`: 1, 1, 2, 2, 3, 3, 4, 5) ed è 5 nella battaglia finale. Il livello 4 si raggiunge alla settima colonna [IN GIOCO].
 
 - **Sa:** la mappa e i luoghi; le bande e i compiti; solo i rapporti arrivati, con ritardo ed errore. Sa dove il giocatore entra e vuole uscire, non dove e quando sarà.
 - **Luoghi:** campi, avamposti, posti d'agguato (solo nelle tappe a moduli), ponti e guadi della strada maestra, posti di blocco, diga, villaggi (tre o più case entro 30 m), alture (4 m sopra un anello di 24 m, al massimo sei). Il valore dei luoghi cala con la distanza dalla strada tra partenza e uscita [PARZIALE]: in campagna mancano strettoie e punti di vista.
@@ -1316,6 +1316,7 @@ Il livello è il livello del settore (1–3, 5 nel finale). Il livello 4 non si 
 - **Deposito dell'Orda:** uno in ogni cortile-deposito della mappa, con la sua guardia. Si prende come il posto radio (20 rottami e una cassa di colpi), oppure si fa saltare (ogni ondata successiva della tappa ha un mezzo in meno, e le scorte del cortile bruciano). Finché è in piedi, chi ripiega ci si raccoglie [IN GIOCO].
 - **Base dell'Orda:** dalla terza colonna, in quattro tappe su dieci (mai nell'ultima battaglia), l'avamposto dei predoni, dove la mappa ne ha uno, è una base: muro con un solo cancello, due torri con una vedetta ciascuna, il palo della radio, un deposito, un mezzo almeno e tre bande. Il posto radio del comandante e la riserva stanno lì. Cade come un campo. Caduta: 60 rottami, una volta su due un sistema da raccogliere, i prossimi cacciatori della tappa tardano 120 s, il fronte dell'Orda perde una mossa (`design/ia-generale.md` §4.1) [IN GIOCO].
 - **Contrattacco (livello 4 o più):** quando un campo, un deposito o il posto radio vengono presi o cadono, due bande libere vanno a riprenderseli, una volta per struttura; non in crisi, e non verso uno scontro in pausa dopo un attacco respinto. La struttura resta persa [IN GIOCO].
+- **Prigione dell'Orda:** nella tappa del «soccorso» e in ogni base, due prigionieri (tre nella base, con uno specialista) stanno in una gabbia accanto al campo dei predoni. La gabbia si apre come si prende un deposito (nessun difensore entro 14 m, uno dei nostri a piedi entro 6 m per 5 s) o quando il campo cade: i prigionieri diventano una squadra nostra. Con la tappa in allarme da 90 s, il posto radio in funzione e un difensore alla gabbia, l'Orda li porta via (la radio avverte a metà). Dove la mappa non ha la gabbia il «soccorso» resta: il campo cade, due reclute si uniscono (`design/ia-generale.md` §4.1) [IN GIOCO].
 - **Santuario ed enclave:** sulla tappa del Culto o dei Ratti nessuna banda dell'Orda sosta a meno di 70 m dal loro luogo, e il comandante non tiene luoghi più vicini di così (campi e depositi a parte) [IN GIOCO].
 
 > **NOTA DEL DESIGNER — comandante inerte.** Al livello 1 la riserva è zero e un solo ordine ogni 12 s. Nei primi settori il comandante è quasi inerte. Livelli e quote sono valori di partenza, mai giocati [DA TARARE].
@@ -1939,7 +1940,7 @@ Ogni caso [MANCA] e [SOLO DOC] del regolamento, raggruppato per sezione.
 - 8.2: fumo che blocca la vista ma non il contatore [MANCA].
 - 8.5: segnaposto grafici della scheda banda [PARZIALE].
 - 8.6: silenzio radio e appello [SOLO DOC].
-- 8.7: radiogoniometria [SOLO DOC]; comandante, livelli 3–5, appello [SOLO DOC]; livello 4 mai raggiunto [PARZIALE]; luoghi di campagna senza strettoie [PARZIALE].
+- 8.7: radiogoniometria [SOLO DOC]; comandante, livelli 3–5, appello [SOLO DOC]; luoghi di campagna senza strettoie [PARZIALE].
 - 8.8: radiogoniometria [SOLO DOC].
 - 8.9: capocarro ferito e raggio radio [PARZIALE]; squadra fuori radio [MANCA].
 - 8.9: visore termico dell'esploratore [MANCA].
@@ -1952,7 +1953,7 @@ Ogni caso [MANCA] e [SOLO DOC] del regolamento, raggruppato per sezione.
 - 9.8: distanza minima di comparsa dell'ondata [MANCA]; tempo di grazia prima dell'ingresso [MANCA].
 - 9.9: ondate senza tetto [PARZIALE].
 - 9.10: unità speciali del finale [MANCA]; il Capo come personaggio con nome e voce [SOLO DOC].
-- 9.11: livello 4 del comandante [PARZIALE].
+- 9.11: la finta del livello 5 del comandante [MANCA].
 
 **Sezione 10 (terreno)**
 - 10.2: ponti nella campagna [SOLO SVILUPPO]; un guado in piena non ha regole leggibili [MANCA].

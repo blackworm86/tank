@@ -1107,6 +1107,20 @@ min = 0
 max = 1
 desc = "... on this share of the stages, by the sector's seed"
 
+["rules.campaign.prison_men"]
+type = "int"
+min = 1
+max = 4
+step = 1
+desc = "the prisoners in a cage of the Horde's: recruits once freed (design/ia-generale.md 4)"
+
+["rules.campaign.prison_base_rank"]
+type = "int"
+min = 0
+max = 5
+step = 1
+desc = "... and from a base a specialist comes with them, the squad at this level"
+
 ["rules.campaign.wave_grow"]
 type = "float"
 min = 0
@@ -10400,6 +10414,12 @@ min = 0
 max = 6
 step = 1
 desc = "from level 4, bands sent back for a structure taken or fallen, once a structure (2.7)"
+
+["rules.ai.gen_prison_move_s"]
+type = "float"
+min = 0
+max = 600
+desc = "the alarm on for this long with a defender by the cage: the prisoners are taken away, seconds (4)"
 
 ["rules.ai.gen_support_s"]
 type = "float"
