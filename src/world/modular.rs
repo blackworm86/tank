@@ -298,6 +298,11 @@ pub struct ModCfg {
     /// cage by the outpost's camp, in the base if it is one ([`Made::prison`], design/ia-generale.md §4, step G5d).
     #[serde(default)]
     pub prison: bool,
+    /// The Horde has a radio relay on this stage (set by the campaign, as `horde_base` is; `--relay` or
+    /// `RUSTLINE_RELAY=1` for a look at it): a high antenna by the first outpost's camp, the base's own mast grown
+    /// if the stage has a base ([`Made::relay`], design/ia-generale.md §3.1, step G6c).
+    #[serde(default)]
+    pub relay: bool,
     /// See `settle`: how far the cult's shrine and the rats' enclave stand from every Horde camp, metres (when the road
     /// leaves room; else the farthest place found).
     #[serde(default)]
@@ -345,12 +350,19 @@ pub fn base_asked() -> bool {
     std::env::var("RUSTLINE_BASE").is_ok_and(|v| v == "1")
 }
 
+/// `RUSTLINE_RELAY=1`: a look at the Horde's radio relay ([`ModCfg::relay`]) on any stage that has an outpost, in a
+/// campaign and in a run of `--moduli`.
+pub fn relay_asked() -> bool {
+    std::env::var("RUSTLINE_RELAY").is_ok_and(|v| v == "1")
+}
+
 /// config/modules.toml read and checked: its looks' values, and the campaign's looks naming looks it has.
 pub fn load_cfg(path: &std::path::Path) -> Result<ModCfg, String> {
     let text = std::fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()))?;
     let mut c: ModCfg = toml::from_str(&text).map_err(|e| format!("{}: {e}", path.display()))?;
     c.horde_base |= base_asked();
     c.prison |= base_asked();
+    c.relay |= relay_asked();
     check_looks(&c).map_err(|e| format!("{}: {e}", path.display()))?;
     if let Some(k) = &c.campaign {
         for id in k.looks.values().chain(std::iter::once(&k.city)) {
@@ -2125,13 +2137,46 @@ fn watchtower(p: &mut Plot, x: i32, z: i32, g: i32) {
     }
 }
 
+/// The height of the base's radio mast, metres.
+const BASE_MAST_M: i32 = 12;
+/// The height of a radio relay's antenna, metres: over every roof and tree of the stage, seen from far.
+const RELAY_MAST_M: i32 = 20;
+
+/// A radio mast on the 2 by 2 cells at (`ax`, `az`): a steel pole `h` metres tall with a cross arm every two metres
+/// from its top, two of them on the base's, and on a relay's taller one four, the top two crossed. A stand-in until
+/// it has its model.
+fn mast(p: &mut Plot, ax: i32, az: i32, h: i32) {
+    let g = p.ground(ax, az);
+    let s = p.obj_struct("antenna", ax, az, 2, 2, g, h + 1);
+    let (xf, zf, gf, hf) = (f64::from(ax), f64::from(az), f64::from(g), f64::from(h));
+    p.structs[s].fbox(xf + 0.75, gf, zf + 0.75, xf + 1.25, gf + hf, zf + 1.25, fm::METAL);
+    let tall = h > BASE_MAST_M;
+    for k in 0..if tall { 4 } else { 2 } {
+        let y = gf + hf - 1.5 - 2.0 * f64::from(k);
+        p.structs[s].fbox(xf, y, zf + 0.875, xf + 2.0, y + 0.25, zf + 1.125, fm::METAL);
+        if tall && k < 2 {
+            p.structs[s].fbox(xf + 0.875, y, zf, xf + 1.125, y + 0.25, zf + 2.0, fm::METAL);
+        }
+    }
+}
+
+/// The Horde's radio relay (design/ia-generale.md §3.1, step G6c) by the raiders' camp at (`cx`, `cz`) of an outpost
+/// with no base: its high antenna on the first free and level spot round the camp; with none, the stage has no
+/// relay. The camp is [`Made::relay`].
+fn relay_mast(p: &mut Plot, cx: i32, cz: i32, made: &mut Made) {
+    let Some((x, z)) = [(cx - 10, cz + 1), (cx + 8, cz + 1), (cx - 1, cz - 10), (cx - 1, cz + 8), (cx - 7, cz - 7), (cx + 6, cz + 6)].into_iter().find(|&(x, z)| free(p, x, z, 2, 2, 0)) else { return };
+    mast(p, x, z, RELAY_MAST_M);
+    made.relay = Some([cx, cz]);
+}
+
 /// The Horde's base (design/ia-generale.md §4, step G5c), round the raiders' camp at (`cx`, `cz`) on an outpost's tile
 /// of side `t` (the camp stands anywhere in its tile, by the stage's grammar): a wall round a yard as wide as a
 /// depot's with one gate, toward the nearest road (the wall gives way to a road that crosses it); a watchtower in two
 /// opposite corners; two containers for quarters; the radio mast; the depot's spot ([`Plot::depots`]) on the side the
 /// gate's lane leaves free, the rest of the yard open for the vehicles. Each piece only where the ground is free and
-/// level. Stand-ins of the kit's pieces until the base has its own models.
-fn horde_base(p: &mut Plot, cx: i32, cz: i32, t: i32, made: &mut Made) {
+/// level. Stand-ins of the kit's pieces until the base has its own models. With `relay`, the stage's radio relay is
+/// here: the mast is a relay's, taller ([`Made::relay`]).
+fn horde_base(p: &mut Plot, cx: i32, cz: i32, t: i32, made: &mut Made, relay: bool) {
     let (w, d) = (t - 6, t - 6);
     let (x0, z0) = (cx - w / 2, cz - d / 2);
     let face = face_road(p, x0, z0, w, d);
@@ -2153,16 +2198,14 @@ fn horde_base(p: &mut Plot, cx: i32, cz: i32, t: i32, made: &mut Made) {
             kit::container(p, x, z, g, true, false);
         }
     }
-    // the radio mast: a steel pole 12 m tall with two cross arms, seen from far
+    // the radio mast: a steel pole 12 m tall with two cross arms, seen from far; a relay's taller one if the stage's
+    // relay is here
     let (ax, az) = (cx - 10, cz + 1);
     if free(p, ax, az, 2, 2, 0) {
-        let g = p.ground(ax, az);
-        let s = p.obj_struct("antenna", ax, az, 2, 2, g, 13);
-        let (xf, zf, gf) = (f64::from(ax), f64::from(az), f64::from(g));
-        p.structs[s].fbox(xf + 0.75, gf, zf + 0.75, xf + 1.25, gf + 12.0, zf + 1.25, fm::METAL);
-        for y in [gf + 8.5, gf + 10.5] {
-            p.structs[s].fbox(xf, y, zf + 0.875, xf + 2.0, y + 0.25, zf + 1.125, fm::METAL);
-        }
+        mast(p, ax, az, if relay { RELAY_MAST_M } else { BASE_MAST_M });
+    }
+    if relay {
+        made.relay = Some([cx, cz]);
     }
     // the depot away from the gate's lane: west of the camp when the gate looks east, else east of it
     let ux = if face == [1.0, 0.0] { cx - 8 } else { cx + 8 };
@@ -2669,7 +2712,7 @@ fn fill_lots(p: &mut Plot, lay: &Layout, c: &ModCfg, seed: u64, wood: &mut [u8],
                 // the Horde's base instead, on a stage that has one: round the camp, on the outpost's tile it stands in
                 Lot::Outpost if c.horde_base && made.base.is_none() && camp_here.is_some() => {
                     let (cx, cz) = camp_here.unwrap_or_default();
-                    horde_base(p, cx, cz, t, made);
+                    horde_base(p, cx, cz, t, made, c.relay && made.relay.is_none());
                     if c.prison {
                         cage(p, cx, cz, made);
                     }
@@ -2695,6 +2738,10 @@ fn fill_lots(p: &mut Plot, lay: &Layout, c: &ModCfg, seed: u64, wood: &mut [u8],
                     // the Horde's prisoners, on a stage that has them: the cage by the camp
                     if let (true, None, Some((kx, kz))) = (c.prison, made.prison, camp_here) {
                         cage(p, kx, kz, made);
+                    }
+                    // the Horde's radio relay, on a stage that has one and no base: its antenna by the camp
+                    if let (true, false, None, Some((kx, kz))) = (c.relay, c.horde_base, made.relay, camp_here) {
+                        relay_mast(p, kx, kz, made);
                     }
                 }
                 Lot::Depot => depot(p, tx, tz, t, made),

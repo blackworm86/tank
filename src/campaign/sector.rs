@@ -236,6 +236,19 @@ pub fn final_men(cat: &super::catalog::Catalog, n: u32) -> usize {
     (cat.r("campaign.final_size") + f64::from(n) * cat.r("campaign.final_grow")).round().max(1.0) as usize
 }
 
+/// The camp site at `at` (within [`crate::horde::command::CAMP_SAME_M`]) is among the `n` manned, the camps nearest
+/// the start: one farther takes the last of their places, and with no camp manned it is the one. Returns how many
+/// are manned.
+pub fn keep_manned(sites: &mut Vec<Site>, n: usize, at: Vec2) -> usize {
+    let Some(k) = sites.iter().position(|s| Vec2::new(s.x as f32 + 0.5, s.z as f32 + 0.5).distance(at) <= crate::horde::command::CAMP_SAME_M) else { return n };
+    let n = n.max(1);
+    if k >= n {
+        let s = sites.remove(k);
+        sites.insert(n - 1, s);
+    }
+    n
+}
+
 /// The leader of the hunt for the tank comes in with a stage's first wave (design/ia-generale.md §3.1, step G6b):
 /// with a hunt on our track on campaign `c` ([`super::ops::hunt`]) and `wave_n` the first, a [`warlord`] of his name
 /// ([`super::ops::hunt_name`]) at `at`, in the wave's band `band`, on its way `wps`. Returns his name, `None` when
@@ -612,6 +625,11 @@ pub fn setup(
         let s = sites.remove(k);
         sites.insert((n - 1).min(sites.len()), s);
     }
+    // the camp of the Horde's radio relay is always manned too (§3.1, step G6c): the radio post stands in it
+    let relay_at = land.as_ref().and_then(|l| l.made.relay).filter(|_| !node.fin && base_at.is_none()).map(|c| Vec2::new(c[0] as f32 + 0.5, c[1] as f32 + 0.5));
+    if let Some(at) = relay_at {
+        n = keep_manned(&mut sites, n, at);
+    }
     // F1: the cult's shrine and the rats' enclave, and how far the camps with no site of their own keep from them (the
     // map keeps them off the camps that have one; the coordinator's note, 2026-12-20)
     let away = match (node.faction.as_deref(), land.as_ref().and_then(|l| l.made.settle), run.modules.as_ref()) {
@@ -870,6 +888,9 @@ pub fn setup(
         }
         if let Some(sign) = super::ops::hunt_sign(c) {
             b.say("Comando", &format!("Ci danno la {sign}. I cacciatori arriveranno prima del solito, e lui con la prima ondata."));
+        }
+        if super::ops::relay_here(c, run.save.node).is_some_and(|x| x.known) && land.as_ref().is_some_and(|l| l.made.relay.is_some()) {
+            b.say("Comando", "Su questo settore c'è il ponte radio dell'Orda, sotto l'antenna alta. Abbattilo o prendilo: i cacciatori arriveranno in ritardo per le prossime tappe.");
         }
     }
     println!(

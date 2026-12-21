@@ -1759,6 +1759,9 @@ pub struct Made {
     pub base: Option<[i32; 2]>,
     /// The middle cell of the Horde's cage, metres, when the stage has prisoners (design/ia-generale.md §4, step G5d).
     pub prison: Option<[i32; 2]>,
+    /// The raiders' camp the Horde's radio relay stands by, metres, when the stage has one (design/ia-generale.md
+    /// §3.1, step G6c): the base's middle when the stage has a base too.
+    pub relay: Option<[i32; 2]>,
 }
 
 /// T8 (phase 9): a fenced garden on a free lot, `GARDEN_W` x `GARDEN_D` metres, its fence following the ground: no

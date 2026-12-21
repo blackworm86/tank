@@ -201,11 +201,20 @@ pub fn prepare_run(cli: &Cli, root: &Path, content: &Content, config: &mut GameC
             c.say_news(format!("Scoperta un'operazione dell'Orda verso {place}: {}.", ops::label(&op)), "#ff7a6a");
             c.ops.push(op);
         }
-        // and, step G6b: a hunt on our track, known, and the front reinforced on the sectors the tank can go to
-        c.ops.push(ops::Op { kind: ops::OpKind::Hunt, node: c.cur, left: 0, known: true, up: true });
-        for node in c.reachable() {
-            if c.ops.iter().all(|o| o.node != node) {
-                c.ops.push(ops::Op { kind: ops::OpKind::Reinforce, node, left: 0, known: true, up: true });
+        // and, step G6b: a hunt on our track, known, and the front reinforced on the sectors the tank can go to;
+        // with RUSTLINE_AUTO_OPS=relay (step G6c), instead of all those, one known radio relay in force on the
+        // sector the run plays
+        if std::env::var("RUSTLINE_AUTO_OPS").is_ok_and(|v| v == "relay") {
+            c.ops.clear();
+            if let Some(&node) = c.reachable().first() {
+                c.ops.push(ops::Op { kind: ops::OpKind::Relay, node, left: 0, known: true, up: true });
+            }
+        } else {
+            c.ops.push(ops::Op { kind: ops::OpKind::Hunt, node: c.cur, left: 0, known: true, up: true });
+            for node in c.reachable() {
+                if c.ops.iter().all(|o| o.node != node) {
+                    c.ops.push(ops::Op { kind: ops::OpKind::Reinforce, node, left: 0, known: true, up: true });
+                }
             }
         }
         c.pressure = 2;
@@ -470,6 +479,11 @@ pub fn sector_stage(root: &Path, cat: &Catalog, camp: &Camp, n: usize) -> Result
         c.horde_base = true;
         println!("rustline campagna: l'Orda ha una base su questa tappa");
     }
+    // its radio relay, in force or being set up on this sector (§3.1, step G6c): the high antenna by the outpost
+    if ops::relay_here(camp, n).is_some() {
+        c.relay = true;
+        println!("rustline campagna: l'Orda ha un ponte radio su questa tappa");
+    }
     // its prisoners: in a base, and where the mission is their rescue (§4, step G5d)
     // (a base holds them or a hoard of scrap, by the sector's dice: `sector::base_prisoners`)
     c.prison |= (c.horde_base && sector::base_prisoners(cat, runsave::sector_seed(camp.seed, n)).is_some()) || camp.nodes[n].mission == "rescue";
@@ -625,7 +639,7 @@ impl Plugin for CampaignPlugin {
         // the stage's unlockable objectives (design/ia-generale.md §4.2, step G5b)
         .add_systems(Update, (hidden::setup, factobj::setup, hidden::step, factobj::step, hidden::draw).chain().after(intel::field_step).before(watch_mission).run_if(resource_exists::<CampaignRun>))
         // what the stage tells of the Horde's operations on the region (§3.1, step G6)
-        .add_systems(Update, (ops::field_step, ops::hunt_step).before(watch_mission).run_if(resource_exists::<CampaignRun>));
+        .add_systems(Update, (ops::field_step, ops::hunt_step, ops::relay_step).before(watch_mission).run_if(resource_exists::<CampaignRun>));
     }
 }
 
@@ -1048,7 +1062,8 @@ fn watch_mission(
             run.save.camp.lost = carry.lost;
             // its radio post destroyed on this stage: the Horde finds us later on the next (design/ia-generale.md Q6)
             // and the Free Peoples' hiding, if it was dealt for on this stage (design/fazioni.md §4.3)
-            ops::carry_delay(&mut run.save.camp, if b.command.as_ref().is_some_and(|c| c.cut) { f64::from(cfg.ai.command.radio_cut_next_s) } else { 0.0 });
+            let cat = run.cat.clone();
+            ops::carry_delay(&cat, &mut run.save.camp, if b.command.as_ref().is_some_and(|c| c.cut) { f64::from(cfg.ai.command.radio_cut_next_s) } else { 0.0 });
             // its base fallen: the front loses a move (§4), so the next move only brings it back where it was
             if play.base_fell {
                 run.save.camp.front -= run.save.camp.front_step;
@@ -1060,7 +1075,6 @@ fn watch_mission(
             // until each operation has its own objective on the stage, steps G6b and G6c)
             let here = run.save.camp.cur;
             let mut thanks = Vec::new();
-            let cat = run.cat.clone();
             if cat.r("campaign.ops_stop_mission") > 0.5
                 && play.obj.done
                 && let Some(kind) = ops::stop_here(&cat, &mut run.save.camp, here, &mut thanks)

@@ -835,7 +835,7 @@ fn the_free_peoples_hiding_gives_the_next_stage_more_time_and_only_that_one() {
     c.q.insert(HIDE_KEY.into(), HIDE_S);
 
     // Act: the stage is left
-    ops::carry_delay(&mut c, 0.0);
+    ops::carry_delay(&cat, &mut c, 0.0);
 
     // Assert
     assert_eq!(ops::stage_clock(&cat, &c, next), plain + f64::from(HIDE_S));
@@ -843,7 +843,7 @@ fn the_free_peoples_hiding_gives_the_next_stage_more_time_and_only_that_one() {
 
     // Act, assert: the stage after, with its radio post destroyed
     const RADIO_S: f64 = 90.0;
-    ops::carry_delay(&mut c, RADIO_S);
+    ops::carry_delay(&cat, &mut c, RADIO_S);
     assert_eq!(ops::stage_clock(&cat, &c, next), plain + RADIO_S, "the hiding does not come twice");
 }
 

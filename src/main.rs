@@ -174,6 +174,8 @@ fn main() -> ExitCode {
         // --base (the development menu's «Base e prigione») or RUSTLINE_BASE=1: the Horde's base and its cage
         c.horde_base |= cli.base || rustline::world::modular::base_asked();
         c.prison |= c.horde_base;
+        // --relay (the development menu's «Ponte radio») or RUSTLINE_RELAY=1: the Horde's radio relay
+        c.relay |= cli.relay || rustline::world::modular::relay_asked();
         // --biome names the stage's look (verde, deserto, allagato, montagna); without it the seed picks one
         if let Some(id) = &look_id {
             if !c.looks.iter().any(|l| &l.id == id) {

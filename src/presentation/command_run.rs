@@ -2,7 +2,9 @@
 //! comandante dell'Orda»): the commander filmed on the stage, F3 on. Once it has deployed, it deploys again at level 4
 //! on the same places and radio post (a reserve needs 2, rules 4 and 5 need 3), and from above: `<prefix>-schieramento.png`, the bands on the places of the stage; on a stage with a
 //! base of the Horde's (`RUSTLINE_BASE=1`), the base from above, `-base.png`, with the radio post in it and a band of
-//! the reserve by it (design/ia-generale.md §4.1, step G5c); a report on the
+//! the reserve by it (design/ia-generale.md §4.1, step G5c); on a stage with the Horde's radio relay and no base
+//! (`RUSTLINE_RELAY=1`, `--relay`), the relay from above, `-ponte-radio.png`, its radio post in the camp by the high
+//! antenna (§3.1, step G6c); a report on the
 //! board beside the place held nearest a reserve, and once that reserve has its order and walks, `-riserva.png`; three
 //! men in five of every band killed, and once a band falls back, `-seconda-linea.png`; the radio post destroyed and a
 //! report more on the board, and if no order leaves, `-posto-radio.png`; every structure of the Horde taken, a band
@@ -24,7 +26,7 @@ use bevy::{
 
 use crate::{
     config::GameConfig,
-    horde::{Fleet, command::RADIO_TITLE},
+    horde::{Fleet, command::is_radio},
     presentation::{ai_view::AiDebug, camera::RtsCamera},
     systems::{
         ai::{Contact, Why},
@@ -67,6 +69,8 @@ pub struct CommandRun {
     ok: [bool; 7],
     /// The base's verdict, on a stage that has one: the radio post in it and a band of the reserve by it.
     base: Option<bool>,
+    /// The relay's verdict, on a stage that has one and no base: the radio post a relay's, in the camp by the antenna.
+    relay: Option<bool>,
     /// The cage's verdict, on a stage that has one: opened by one of ours, the prisoners a squad of ours.
     cage: Option<bool>,
     /// Where the depot of the last scene is asked for.
@@ -153,8 +157,26 @@ pub fn drive_command_run(
                     look(&mut held, at, 64.0);
                     (st.step, st.t) = (11, now);
                 }
-                None => (st.step, st.t) = (12, now),
+                // its radio relay, on a stage that has one and no base (`RUSTLINE_RELAY=1`): from above, close
+                None => match land.as_deref().and_then(|l| l.made.relay) {
+                    Some(c) => {
+                        look(&mut held, Vec2::new(c[0] as f32 + 0.5, c[1] as f32 + 0.5), 64.0);
+                        (st.step, st.t) = (15, now);
+                    }
+                    None => (st.step, st.t) = (12, now),
+                },
             }
+        }
+        15 if now - st.t > 2.5 => {
+            shot(&mut commands, format!("{}-ponte-radio.png", path.display()));
+            let c = b.command.as_ref().expect("the commander");
+            let camp = land.as_deref().and_then(|l| l.made.relay).map(|c| Vec2::new(c[0] as f32 + 0.5, c[1] as f32 + 0.5));
+            let post = c.radio_post.map(|p| c.places[p].at);
+            let in_camp = post.zip(camp).is_some_and(|(p, k)| p.distance(k) <= crate::horde::command::CAMP_SAME_M);
+            let named = fleet.as_deref().is_some_and(|f| f.vehs.iter().any(|v| v.title.as_deref() == Some(crate::horde::command::RELAY_TITLE) && v.hit.alive()));
+            st.relay = Some(in_camp && named && c.fob.is_none());
+            println!("rustline p10: verdetto ponte radio {:?} (campo dell'antenna {camp:?}, posto radio {post:?}, nome sul posto {named})", st.relay);
+            (st.step, st.t) = (12, now);
         }
         11 if now - st.t > 2.5 => {
             shot(&mut commands, format!("{}-base.png", path.display()));
@@ -229,7 +251,7 @@ pub fn drive_command_run(
                 // the radio post destroyed
                 let mut at = None;
                 if let Some(mut f) = fleet {
-                    for v in f.vehs.iter_mut().filter(|v| v.title.as_deref() == Some(RADIO_TITLE)) {
+                    for v in f.vehs.iter_mut().filter(|v| is_radio(v.title.as_deref())) {
                         v.hit.hp = 0.0;
                         at = Some(v.d.pos);
                     }
@@ -436,7 +458,7 @@ pub fn drive_command_run(
         }
         10 if now - st.t > 1.5 => {
             st.step = 9;
-            exit.write(if st.ok.iter().all(|&k| k) && st.base != Some(false) && st.cage != Some(false) { AppExit::Success } else { AppExit::from_code(1) });
+            exit.write(if st.ok.iter().all(|&k| k) && st.base != Some(false) && st.relay != Some(false) && st.cage != Some(false) { AppExit::Success } else { AppExit::from_code(1) });
         }
         _ => {}
     }

@@ -579,6 +579,13 @@ fn draw_sitrep(p: &mut ChildSpawnerCommands, run: &CampaignRun, s: usize, bx: f3
         if let Some(op) = super::ops::known_at(c, n.id) {
             signs.push(format!("operazione dell'Orda: {}", super::ops::label(op)));
         }
+        // a known radio relay in force weighs on its sector and on the ones beside it (step G6c)
+        if !n.fin
+            && !c.visited.contains(&n.id)
+            && let Some(sign) = super::ops::relay_sign(cat, c, n.id)
+        {
+            signs.push(sign);
+        }
         // a known hunt weighs on whatever stage is played next, the last stand apart (step G6b)
         if !n.fin
             && !c.visited.contains(&n.id)

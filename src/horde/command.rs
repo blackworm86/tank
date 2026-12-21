@@ -27,6 +27,19 @@ pub const CAMP_SAME_M: f32 = 12.0;
 
 /// The radio post's title: what the stage's Horde structure is called, and how its fall is told.
 pub const RADIO_TITLE: &str = "POSTO RADIO";
+/// The radio post's title on the stage of a radio relay of the Horde's (design/ia-generale.md §3.1, step G6c): the
+/// relay is that stage's radio post.
+pub const RELAY_TITLE: &str = "PONTE RADIO";
+
+/// Whether a vehicle's `title` is the radio post's, a relay's too.
+pub fn is_radio(title: Option<&str>) -> bool {
+    matches!(title, Some(RADIO_TITLE | RELAY_TITLE))
+}
+
+/// What the radio post of a stage is called, by what the map made: a relay's where the stage has one.
+pub fn radio_title(made: &crate::world::kit::Made) -> &'static str {
+    if made.relay.is_some() { RELAY_TITLE } else { RADIO_TITLE }
+}
 
 /// The places marked on a stage (§8.2), each worth more the nearer it lies to the road from `start` to `exit`, each
 /// looking toward the start (an ambush, along its own bearing). `camps` are the camps the stage really has, those
@@ -134,13 +147,21 @@ pub fn take_command(cfg: &GameConfig, b: &mut Battle, inf: &mut Infantry, places
 /// there ([`base_place`]) is the place worth most, so the reserve waits by it, and the radio post stands in it. The
 /// places nearer the place the Horde keeps off ([`Battle::keep_off`]) than its clearance are no places of the
 /// general's, its camps and depots apart.
-pub fn take_command_at(cfg: &GameConfig, b: &mut Battle, inf: &mut Infantry, mut places: Vec<Place>, start: Vec2, exit: Vec2, base: Option<Vec2>) -> Option<Vec2> {
+pub fn take_command_at(cfg: &GameConfig, b: &mut Battle, inf: &mut Infantry, places: Vec<Place>, start: Vec2, exit: Vec2, base: Option<Vec2>) -> Option<Vec2> {
+    take_command_sited(cfg, b, inf, places, start, exit, base, None)
+}
+
+/// [`take_command_at`], on a stage with a radio relay by the camp at `relay` (step G6c): with no base, the radio post
+/// is the camp there, which is no base for that (worth what it was, no reserve by it).
+#[allow(clippy::too_many_arguments)]
+pub fn take_command_sited(cfg: &GameConfig, b: &mut Battle, inf: &mut Infantry, mut places: Vec<Place>, start: Vec2, exit: Vec2, base: Option<Vec2>, relay: Option<Vec2>) -> Option<Vec2> {
     let r = crate::systems::combat::Rules { combat: &cfg.combat, enemy: &cfg.enemy, ai: &cfg.ai, inf: &cfg.infantry, roles: &cfg.role, pc: &cfg.pathing, tank: &cfg.tank };
     if let Some((off, clear)) = b.keep_off {
         places.retain(|p| matches!(p.kind, PlaceKind::Camp | PlaceKind::Depot) || p.at.distance(off) >= clear);
     }
     let fob = base.and_then(|at| base_place(&mut places, at));
-    let cmd = Command { level: b.cmd_level.max(1), pressure: b.cmd_pressure, places, start, exit, fob, radio_post: fob, ..Default::default() };
+    let post = fob.or_else(|| relay.and_then(|at| camp_at(&places, at)));
+    let cmd = Command { level: b.cmd_level.max(1), pressure: b.cmd_pressure, places, start, exit, fob, radio_post: post, ..Default::default() };
     b.deploy_command(&r, inf, cmd);
     let c = b.command.as_ref()?;
     println!(
@@ -156,10 +177,15 @@ pub fn take_command_at(cfg: &GameConfig, b: &mut Battle, inf: &mut Infantry, mut
 /// The place of the Horde's base at `at` among `places`: the camp nearest it within [`CAMP_SAME_M`], made the place
 /// worth most (just over the best of the others). `None`: no camp stands there.
 pub fn base_place(places: &mut [Place], at: Vec2) -> Option<usize> {
-    let p = (0..places.len()).filter(|&p| places[p].kind == PlaceKind::Camp && places[p].at.distance(at) <= CAMP_SAME_M).min_by(|&a, &b| places[a].at.distance(at).total_cmp(&places[b].at.distance(at)))?;
+    let p = camp_at(places, at)?;
     let top = places.iter().map(|x| x.value).fold(0.0, f32::max);
     places[p].value = top + BASE_WORTH;
     Some(p)
+}
+
+/// The camp among `places` that stands at `at`: the nearest within [`CAMP_SAME_M`].
+pub fn camp_at(places: &[Place], at: Vec2) -> Option<usize> {
+    (0..places.len()).filter(|&p| places[p].kind == PlaceKind::Camp && places[p].at.distance(at) <= CAMP_SAME_M).min_by(|&a, &b| places[a].at.distance(at).total_cmp(&places[b].at.distance(at)))
 }
 
 /// How much more than the best of the other places the Horde's base is worth to its general.
@@ -188,10 +214,14 @@ pub fn deploy_commander(
     let camps: Vec<Vec2> = play.as_ref().map_or(Vec::new(), |p| p.camps.iter().map(|c| c.at).collect());
     let places = land.as_deref().map_or(Vec::new(), |l| places(&cfg, l, &map, &inf.nav, start, m.exit, &camps));
     // the Horde's base, on a stage that has one: the middle of its yard on the map
-    let base = land.as_deref().and_then(|l| l.made.base).map(|c| Vec2::new(c[0] as f32 + 0.5, c[1] as f32 + 0.5));
-    if let Some(at) = take_command_at(&cfg, &mut b, &mut inf, places, start, m.exit, base) {
+    let cell = |c: [i32; 2]| Vec2::new(c[0] as f32 + 0.5, c[1] as f32 + 0.5);
+    let base = land.as_deref().and_then(|l| l.made.base).map(cell);
+    // its radio relay, on a stage that has one: the radio post stands by its antenna and carries its name (§3.1)
+    let relay = land.as_deref().and_then(|l| l.made.relay).map(cell);
+    let title = land.as_deref().map_or(RADIO_TITLE, |l| radio_title(&l.made));
+    if let Some(at) = take_command_sited(&cfg, &mut b, &mut inf, places, start, m.exit, base, relay) {
         let tier = b.cmd_level.max(1);
-        fleet.ask(Spawn { kind: "depot".into(), at, spread: 0.0, tier, band: None, wps: vec![at], alert: None, hp_k: 1.0, title: Some(RADIO_TITLE.into()) });
+        fleet.ask(Spawn { kind: "depot".into(), at, spread: 0.0, tier, band: None, wps: vec![at], alert: None, hp_k: 1.0, title: Some(title.into()) });
     }
 }
 
@@ -200,7 +230,7 @@ pub fn deploy_commander(
 pub fn cut_commander(fleet: Res<Fleet>, battle: Option<ResMut<Battle>>) {
     let Some(mut b) = battle else { return };
     let Some(c) = b.command.as_ref() else { return };
-    if c.cut || c.radio_taken() || c.radio_post.is_none() || !fleet.fallen(RADIO_TITLE) {
+    if c.cut || c.radio_taken() || c.radio_post.is_none() || !fleet.fallen(RADIO_TITLE) || !fleet.fallen(RELAY_TITLE) {
         return;
     }
     if b.radio_down() {
@@ -241,7 +271,7 @@ pub fn watch_depots(cfg: &GameConfig, b: &mut Battle, alive: &[Vec2]) {
 pub fn depots(cfg: Res<GameConfig>, fleet: Res<Fleet>, battle: Option<ResMut<Battle>>) {
     let Some(mut b) = battle else { return };
     let (Some(c), Some(kind)) = (b.command.as_ref(), fleet.def("depot")) else { return };
-    let alive: Vec<Vec2> = fleet.vehs.iter().filter(|v| v.kind == kind && v.hit.alive() && v.title.as_deref() != Some(RADIO_TITLE)).map(|v| v.d.pos).collect();
+    let alive: Vec<Vec2> = fleet.vehs.iter().filter(|v| v.kind == kind && v.hit.alive() && !is_radio(v.title.as_deref())).map(|v| v.d.pos).collect();
     if alive.iter().any(|&a| unmarked(c, a)) || !blown(c, &alive).is_empty() {
         watch_depots(&cfg, &mut b, &alive);
     }

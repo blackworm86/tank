@@ -24,8 +24,14 @@
 //! friends tell of the operations at each move ([`turn`]); the Free Peoples' hiding gives the next stage more time
 //! ([`carry_delay`]).
 //!
-//! What the other operations put on their stage (the building site, the convoys, the high antenna, the siege's
-//! attack) and what stops each come with steps G6c and G6d. Until then an operation still under way on a sector is
+//! The **radio relay** (step G6c): in force, the hunters come `ops_relay_s` sooner on its sector and on the ones
+//! beside it ([`relay_cut`]), unless the rats' deal silences it ([`hooks::JAM_KEY`]); the stage of its sector has the
+//! relay, a radio post under a high antenna ([`relay_here`], [`super::sector_stage`]); the post destroyed or taken,
+//! the relay is over and the hunters come `ops_relay_late_s` later for `ops_relay_late_stages` stages
+//! ([`relay_step`], [`relay_down`], [`carry_delay`]).
+//!
+//! What the other operations put on their stage (the building site, the convoys, the siege's attack) and what stops
+//! each come with the rest of step G6c and with G6d. Until then an operation still under way on a sector is
 //! stopped by that stage's mission done (`ops_stop_mission`, [`stop_here`]).
 
 use std::collections::VecDeque;
@@ -273,11 +279,31 @@ pub fn horde_holds(c: &Camp, n: usize) -> bool {
     c.nodes.get(n).is_some_and(|x| x.st.as_deref() == Some("occupato") && x.faction.is_some() && x.orig == x.faction)
 }
 
-/// As a stage is left: what the next stage's Horde comes late by ([`Camp::wave_delay_s`]), the `radio_s` seconds its
-/// radio post destroyed on this one earned and the Free Peoples' hiding dealt for ([`hooks::HIDE_KEY`]), which is
-/// spent.
-pub fn carry_delay(c: &mut Camp, radio_s: f64) {
-    c.wave_delay_s = radio_s.max(0.0) + f64::from(c.q.remove(hooks::HIDE_KEY).unwrap_or(0).max(0));
+/// As a stage is left: what the next stage's Horde comes late by ([`Camp::wave_delay_s`]): the `radio_s` seconds its
+/// radio post destroyed on this one earned, or `ops_relay_late_s` while a relay brought down still counts
+/// ([`RELAY_LATE_KEY`], a stage fewer each time), the longer of the two; and the Free Peoples' hiding dealt for
+/// ([`hooks::HIDE_KEY`]), which is spent. A stage of the rats' silence on the relays is spent too
+/// ([`hooks::JAM_KEY`]).
+pub fn carry_delay(cat: &Catalog, c: &mut Camp, radio_s: f64) {
+    // a relay brought down still counts: its lateness and the radio post's do not add up, the longer one holds
+    let relay_s = if c.q.get(RELAY_LATE_KEY).copied().unwrap_or(0) > 0 { cat.r("campaign.ops_relay_late_s").max(0.0) } else { 0.0 };
+    spend(c, RELAY_LATE_KEY);
+    // and a stage of the rats' silence on the relays is spent
+    spend(c, hooks::JAM_KEY);
+    c.wave_delay_s = radio_s.max(0.0).max(relay_s) + f64::from(c.q.remove(hooks::HIDE_KEY).unwrap_or(0).max(0));
+}
+
+/// One of the stages a mark of the save counts is spent; at none left the mark is gone.
+fn spend(c: &mut Camp, key: &str) {
+    match c.q.get(key).copied() {
+        Some(k) if k > 1 => {
+            c.q.insert(key.into(), k - 1);
+        }
+        Some(_) => {
+            c.q.remove(key);
+        }
+        None => {}
+    }
 }
 
 /// The operation still under way on sector `node`, if there is one: what the stage's mission done stops
@@ -353,16 +379,63 @@ pub fn hunt_cut(cat: &Catalog, c: &Camp) -> f64 {
     if hunt(c).is_some() { cat.r("campaign.ops_hunt_s").max(0.0) } else { 0.0 }
 }
 
+/// The save's mark of a relay brought down: the stages on which the hunters still come late for it.
+pub const RELAY_LATE_KEY: &str = "relay_late_stages";
+
+/// The radio relay on sector `n`, in force or still being set up: what that stage has under its high antenna.
+pub fn relay_here(c: &Camp, n: usize) -> Option<&Op> {
+    c.ops.iter().find(|o| o.kind == OpKind::Relay && o.node == n)
+}
+
+/// Whether sectors `a` and `b` are the same or have a road between them.
+fn beside(c: &Camp, a: usize, b: usize) -> bool {
+    a == b || c.nodes.get(a).is_some_and(|x| x.next.contains(&b)) || c.nodes.get(b).is_some_and(|x| x.next.contains(&a))
+}
+
+/// Whether a relay in force coordinates sector `n`: one on it or on a sector beside it, and not silenced by the
+/// rats' deal ([`hooks::JAM_KEY`]).
+pub fn relay_near(c: &Camp, n: usize) -> bool {
+    c.q.get(hooks::JAM_KEY).copied().unwrap_or(0) <= 0 && c.ops.iter().any(|o| o.kind == OpKind::Relay && o.up && beside(c, n, o.node))
+}
+
+/// The seconds a relay in force takes off the Horde's clock on sector `n` (`ops_relay_s`, §3.1), once however many
+/// relays stand round it.
+pub fn relay_cut(cat: &Catalog, c: &Camp, n: usize) -> f64 {
+    if relay_near(c, n) { cat.r("campaign.ops_relay_s").max(0.0) } else { 0.0 }
+}
+
+/// A known relay that weighs on sector `n`, as its SITREP says it.
+pub fn relay_sign(cat: &Catalog, c: &Camp, n: usize) -> Option<String> {
+    let known = c.ops.iter().any(|o| o.kind == OpKind::Relay && o.up && o.known && beside(c, n, o.node));
+    (known && relay_cut(cat, c, n) > 0.0).then(|| "ponte radio vicino: l'Orda arriva prima".to_owned())
+}
+
+/// The relay of sector `n` is brought down, its post destroyed or taken: off the list, the pressure a point down,
+/// and the hunters late on the next `ops_relay_late_stages` stages ([`carry_delay`]). `false` with no relay there.
+pub fn relay_down(cat: &Catalog, c: &mut Camp, n: usize) -> bool {
+    let Some(i) = c.ops.iter().position(|o| o.kind == OpKind::Relay && o.node == n) else { return false };
+    c.ops.remove(i);
+    ease(c);
+    c.q.insert(RELAY_LATE_KEY.into(), cat.r("campaign.ops_relay_late_stages").round().max(0.0) as i32);
+    true
+}
+
+/// On the stage of sector `n`: its radio post `down` (destroyed or taken), the relay there falls with it
+/// ([`relay_down`]). Returns whether it fell now.
+pub fn relay_field(cat: &Catalog, c: &mut Camp, n: usize, down: bool) -> bool {
+    down && relay_down(cat, c, n)
+}
+
 /// The seconds before the Horde finds the tank on the stage of sector `n`: [`super::horde_time`] by the sector, the
-/// delay the stage before earned and the pressure, less the hunt's cut ([`hunt_cut`]), and with it never under
-/// `ops_clock_min_s`. The last stand keeps its own time.
+/// delay the stage before earned and the pressure, less the hunt's cut ([`hunt_cut`]) and a relay's
+/// ([`relay_cut`]), and with them never under `ops_clock_min_s`. The last stand keeps its own time.
 pub fn stage_clock(cat: &Catalog, c: &Camp, n: usize) -> f64 {
     let node = &c.nodes[n];
     let t = super::horde_time(cat, node.fin, node.caught, c.wave_delay_s, c.pressure);
     if node.fin {
         return t;
     }
-    (t - hunt_cut(cat, c)).max(cat.r("campaign.ops_clock_min_s").max(0.0).min(t))
+    (t - hunt_cut(cat, c) - relay_cut(cat, c, n)).max(cat.r("campaign.ops_clock_min_s").max(0.0).min(t))
 }
 
 /// The hunt's leader is dead: the hunt on our track is over, off the list, and the pressure loses a point. Returns
@@ -425,6 +498,24 @@ pub fn hunt_step(mut run: ResMut<CampaignRun>, play: Option<ResMut<SectorPlay>>,
             run.save.camp.say_news(format!("Scoperta un'operazione dell'Orda: caccia al carro, guidata da {name}."), NEWS_COL);
         }
         None => {}
+    }
+}
+
+/// On the stage of a relay: the radio post destroyed or taken brings the relay down ([`relay_field`]); the radio and
+/// the region's news say what it earns. A stage whose map has no outpost has no antenna ([`crate::world::kit::Made`]'s
+/// `relay`): its radio post is no relay's, and the relay cannot be brought down there.
+pub fn relay_step(mut run: ResMut<CampaignRun>, battle: Option<ResMut<Battle>>, land: Option<Res<crate::world::MapLand>>) {
+    let Some(mut b) = battle else { return };
+    if run.screen != ScreenMode::Shut || !land.is_some_and(|l| l.made.relay.is_some()) {
+        return;
+    }
+    let (node, cat) = (run.save.camp.cur, run.cat.clone());
+    let down = b.command.as_ref().is_some_and(|c| c.cut || c.radio_taken());
+    if relay_field(&cat, &mut run.save.camp, node, down) {
+        let (late, stages) = (cat.r("campaign.ops_relay_late_s"), cat.r("campaign.ops_relay_late_stages").round() as u32);
+        println!("rustline campagna: ponte radio dell'Orda abbattuto: pressione {}, cacciatori in ritardo di {late:.0} s per {stages} tappe", run.save.camp.pressure);
+        b.say("Radio", &format!("Il ponte radio dell'Orda tace: per le prossime {stages} tappe i cacciatori arriveranno {late:.0} secondi più tardi."));
+        run.save.camp.say_news(format!("Abbattuto il ponte radio dell'Orda: cacciatori in ritardo per {stages} tappe."), GOOD_COL);
     }
 }
 

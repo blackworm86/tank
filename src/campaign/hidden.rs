@@ -271,7 +271,7 @@ pub fn count(cat: &super::catalog::Catalog, tier: u8) -> usize {
 
 /// Once the sector is set up, its general deployed and its tactical map read: the stage's unlockable objectives are
 /// picked among its structures of the Horde's and its finds.
-pub fn setup(run: Res<CampaignRun>, play: Res<SectorPlay>, intel: Res<Intel>, tac: Option<Res<TacMap>>, battle: Option<Res<Battle>>, mut hid: ResMut<HiddenObjs>) {
+pub fn setup(run: Res<CampaignRun>, play: Res<SectorPlay>, intel: Res<Intel>, tac: Option<Res<TacMap>>, battle: Option<Res<Battle>>, land: Option<Res<crate::world::MapLand>>, mut hid: ResMut<HiddenObjs>) {
     let (Some(b), Some(_)) = (battle, tac) else { return };
     let Some(cmd) = b.command.as_ref() else { return };
     if hid.ready || !play.ready {
@@ -308,7 +308,9 @@ pub fn setup(run: Res<CampaignRun>, play: Res<SectorPlay>, intel: Res<Intel>, ta
         }
     }
     if let Some(p) = cmd.radio_post {
-        cands.push(Hid::new(Kind::Radio, cmd.places[p].at, "Posto radio dell'Orda", "il generale zittito, o le sue strutture svelate", p));
+        // on the stage of a radio relay the post under its antenna is the relay (design/ia-generale.md §3.1, step G6c)
+        let (name, prize) = if land.is_some_and(|l| l.made.relay.is_some()) && super::ops::relay_here(&run.save.camp, run.save.camp.cur).is_some() { ("Ponte radio dell'Orda", "il generale zittito e i cacciatori in ritardo per le prossime tappe") } else { ("Posto radio dell'Orda", "il generale zittito, o le sue strutture svelate") };
+        cands.push(Hid::new(Kind::Radio, cmd.places[p].at, name, prize, p));
     }
     for (i, c) in intel.caches.iter().enumerate().filter(|(_, c)| !c.taken) {
         cands.push(Hid::new(Kind::Cache, c.at, "Deposito nascosto", "colpi per il carro", i));

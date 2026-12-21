@@ -643,6 +643,44 @@ Deciso dal direttore il 2026-12-21 («Approvo»), sulle cinque scelte fatte cost
   `g6b-orologio.png`, `g6b-capo.png`, quest'ultima con nebbia spenta e segni di debug). Il capo ucciso e il capo
   visto da una caccia non ancora nota sono provati dalle prove, non rigiocati.
 
+**Come è costruito il ponte radio (passo G6c, prima parte).**
+
+- **In atto, sulla carta.** Un ponte radio in atto coordina il suo settore e quelli collegati da una strada: lì i
+  cacciatori arrivano 60 s prima (`ops_relay_s`), oltre ai tagli di pressione e caccia e mai sotto i 60 s in tutto
+  (`ops_clock_min_s`). Due ponti intorno allo stesso settore contano una volta sola. Un ponte ancora in preparazione
+  non coordina nessuno. L'ultima resistenza tiene il suo tempo.
+- **Noto, si legge.** Il settore del ponte porta «ponte radio» in rosso, come ogni operazione nota; i settori
+  coordinati dicono nei loro segnali «ponte radio vicino: l'Orda arriva prima».
+- **Nella tappa.** La tappa del settore del ponte, in atto o ancora in preparazione, ha un'antenna alta 20 m accanto
+  al campo dell'avamposto (l'antenna di una base è 12 m). Il posto radio della tappa sta in quel campo, si chiama
+  «PONTE RADIO» ed è il posto radio del generale a tutti gli effetti: distrutto, il generale tace; preso intero,
+  svela un'operazione (Q15). Quel campo è sempre presidiato. Non è una base: vale quanto valeva e non ha la riserva
+  accanto. Se la tappa ha anche una base, il ponte è la base stessa: la sua antenna è quella alta e il posto radio
+  resta nella base. Su una tappa senza avamposto il ponte non si vede e non si può abbattere.
+- **Abbattuto.** Il posto radio distrutto o preso intero abbatte il ponte: esce dalla lista, la pressione scende di
+  1, e per le due tappe dopo (`ops_relay_late_stages`) i cacciatori arrivano 120 s più tardi (`ops_relay_late_s`).
+  Questo ritardo e i 90 s del posto radio distrutto non si sommano: vale il più lungo. Si può abbattere anche un
+  ponte ancora in preparazione. La radio e le notizie della mossa lo dicono.
+- **Zittito dai Ratti.** L'accordo dei Ratti (`design/fazioni.md` §4.3) lascia un segno nel salvataggio con le tappe
+  di silenzio: finché dura, nessun ponte coordina nessuno; ogni tappa lasciata ne consuma una.
+- **Obiettivo nascosto.** Su una tappa con il ponte, l'obiettivo del posto radio si chiama «Ponte radio dell'Orda»
+  e il premio scritto è «il generale zittito e i cacciatori in ritardo per le prossime tappe».
+- **Nel menu Sviluppo: mappe.** Riga «Orda», pulsante «Ponte radio  NUOVO» (`--relay`, o `RUSTLINE_RELAY=1`): la
+  tappa ha l'antenna alta e il posto radio lì, con o senza base.
+- **Scelte fatte costruendo, da confermare dal direttore:** l'antenna alta 20 m (un segnaposto a voxel, finché non ha
+  il suo modello); il ponte ancora in preparazione ha già l'antenna e si può abbattere; ponte preso e ponte
+  distrutto valgono uguale; il ritardo del ponte e quello del posto radio non si sommano; due ponti vicini contano
+  una volta.
+- **Non ancora:** l'intercettazione radio con il ponte nella portata (§3.1), il cantiere dell'avamposto e i due
+  convogli (resto di G6c).
+- **Prove:** `tests/general_relay.rs` (15, viste fallire a regola spenta). In gioco: una tappa con `--relay` sotto la
+  prova P10 (verdetto «ponte radio» vero: il posto radio nel campo dell'antenna, con il suo nome), foto a nebbia
+  spenta `production/qa/evidence/generale-g6c-ponte/g6c-ponte-tappa.png`; il menu, `g6c-ponte-menu.png`; una
+  campagna con `RUSTLINE_AUTO_OPS=relay` (un ponte noto e in atto sul settore giocato, pressione 2): «ponte radio»
+  sulla carta (`g6c-ponte-carta.png`), l'orologio della tappa a 4:40 invece di 5:40 (`g6c-ponte-orologio.png`),
+  l'obiettivo «Ponte radio dell'Orda» nella lista. Il ponte abbattuto in campagna (radio, notizie, ritardo nelle
+  tappe dopo) è provato dalle prove, non rigiocato.
+
 **I fili delle fazioni nelle regole del generale (passo F3 di `design/fazioni.md` §4.5).** Le regole sono delle
 fazioni (`src/campaign/factobj/hooks.rs`); qui c'è solo dove il generale le chiama.
 
@@ -664,8 +702,10 @@ fazioni (`src/campaign/factobj/hooks.rs`); qui c'è solo dove il generale le chi
 - **Il nascondiglio dei Popoli Liberi.** L'accordo lascia un segno nel salvataggio; uscendo dalla tappa diventa
   secondi in più sull'orologio dell'Orda della tappa dopo (120), sommati all'eventuale ritardo del posto radio
   distrutto, e il segno è consumato: vale per una tappa sola.
-- **Non ancora:** il ponte radio zittito dai Ratti (aspetta l'effetto del ponte radio, G6c), il pedaggio dei Mercanti
-  sulle pattuglie della tappa dopo e l'assedio sulla tappa (G6d), i prigionieri e il carico dei convogli (G6c).
+- **Il ponte radio zittito dai Ratti.** Fatto con il ponte radio (sopra): il segno dell'accordo spegne l'anticipo
+  dei ponti per le sue tappe.
+- **Non ancora:** il pedaggio dei Mercanti sulle pattuglie della tappa dopo e l'assedio sulla tappa (G6d), i
+  prigionieri e il carico dei convogli (G6c).
 - **Prove:** `tests/general_ops.rs` (10 nuove) e `tests/faction_ops.rs` delle fazioni.
 
 ### 3.3 Senza carta e senza fazioni
@@ -1126,7 +1166,10 @@ Tutti in `data/base/rules/ai.toml`, collegati in `src/content/rules_map.rs`. Son
 | `ops_reinforce_patrols` | 0,5 | quota di pattuglie in più su un settore con il fronte rinforzato |
 | `ops_reinforce_floor` | 0,35 | quota minima di pattuglie su un settore rinforzato, anche se era vuoto |
 | `ops_hunt_s` | 120 | secondi di anticipo dei cacciatori in ogni tappa con una caccia sulle nostre tracce |
-| `ops_clock_min_s` | 60 | pressione e caccia insieme non portano mai l'orologio dell'Orda sotto questo tempo |
+| `ops_clock_min_s` | 60 | pressione, caccia e ponte radio insieme non portano mai l'orologio dell'Orda sotto questo tempo |
+| `ops_relay_s` | 60 | secondi di anticipo dei cacciatori sul settore di un ponte radio in atto e su quelli accanto |
+| `ops_relay_late_s` | 120 | ponte radio abbattuto o preso: secondi di ritardo dei cacciatori nelle tappe dopo |
+| `ops_relay_late_stages` | 2 | per quante tappe dura quel ritardo |
 
 ---
 
@@ -1202,6 +1245,7 @@ Poi la prova del direttore, giocando.
 | Q14 | Quali fazioni mostrare per prime | (a) Popoli Liberi e Mercanti, poi Disertori, poi Culto e Ratti; (b) tutte insieme | **(a)**: danno subito «borgo sotto attacco» e «scorta alla carovana»; i Disertori costano poco perché i modelli ci sono |
 | Q15 | Il posto radio preso senza distruggerlo | **Deciso il 2026-12-21: «Sì, due premi».** È una scelta: distrutto zittisce il generale e ritarda le ondate della tappa dopo; preso intatto scopre le strutture e gli obiettivi nascosti della tappa e un'operazione sulla carta, ma il generale continua a parlare (§4.1, costruito nel passo G5a; gli obiettivi nascosti con G5b, l'operazione con G6) | — |
 | Q16 | I casi di confine delle ondate che non pagano (§4.3) | (a) la tabella del §4.3: il segno segue l'uomo per tutta la tappa; le strutture pagano sempre; il capo della caccia al carro non dà bottino ma la sua morte ferma la caccia; le ondate dell'ultima resistenza pagano come oggi; (b) altro | **(a)** |
+| Q17 | Quanti assedi avvia l'Orda | **Deciso il 2026-12-21: «Con la taratura G7».** Per ora il numero non si tocca (233 assedi avviati su 200 campagne simulate, più di uno a campagna, due su tre riescono se nessuno li ferma, §3.2); si tara nel passo G7 insieme alla pressione di fine campagna e alle pattuglie dei settori rinforzati | — |
 
 ---
 
@@ -1223,8 +1267,9 @@ Poi la prova del direttore, giocando.
 | G5b (fatto) | Obiettivi sbloccabili: i tre stati, i sette modi di sbloccarli, la lista sotto la minimappa, la zona con il «?» e il rombo sulla mappa (§4.2) | — |
 | G6 (fatto) | L'ossatura delle operazioni: la lista nel salvataggio, la pressione che muove orologio, ondate e tetto, i segni sulla carta; il tipo «Assedio a un insediamento» è nella lista ma non parte finché non ci sono le fazioni (§3.2) | — |
 | G6b (fatto) | Le operazioni senza obiettivo nuovo nella tappa: rinforzo del fronte (più pattuglie finché il settore non è giocato o superato), caccia al carro (capo con nome nella prima ondata, cacciatori 120 s prima, finita quando il capo muore) (§3.2) | — |
-| G6c | Le operazioni con un obiettivo nella tappa: base in costruzione (cantiere), ponte radio (antenna alta), convoglio di prigionieri e convoglio di rifornimenti (camion e scorta in moto sulla strada) | Opus 5.5, alto; servono i modelli di cantiere, antenna e camion |
-| G7 | Taratura sul banco, poi la prova del direttore | Sonnet 5.5, medio |
+| G6c, ponte radio (fatto) | Il ponte radio: i settori accanto con i cacciatori 60 s prima, l'antenna alta e il posto radio «PONTE RADIO» nella tappa, abbattuto o preso dà 120 s di ritardo per due tappe; zittito dall'accordo dei Ratti; pulsante nel menu Sviluppo: mappe (§3.2) | — |
+| G6c, resto | Le altre operazioni con un obiettivo nella tappa: base in costruzione (cantiere), convoglio di prigionieri e convoglio di rifornimenti (camion e scorta in moto sulla strada) | Opus 5.5, alto; servono i modelli di cantiere, antenna e camion |
+| G7 | Taratura sul banco, poi la prova del direttore. Da tarare: la pressione troppo alta a fine campagna (§3.2), le tredici pattuglie di un settore rinforzato di livello 3, quanti assedi avvia l'Orda (Q17), e per ultimi C1, C3 e U4 del banco | Sonnet 5.5, medio |
 | G6d | **Gancio, con le fazioni:** l'«Assedio a un insediamento» (§3.1). Fatto sulla carta (§3.2 «I fili delle fazioni»): parte solo dove c'è un insediamento da prendere, riuscito lo occupa e ne fa una base, fermato lo salva. Resta la tappa: due bande e un mezzo attaccano il borgo che si difende | Opus 5.5, alto |
 | F | **Le fazioni, in una sessione a parte:** prima `design/fazioni.md` con il direttore, poi le tavole e i modelli, poi il build una fazione alla volta | design: Opus 5.5, alto; tavole e prompt: Sonnet 5.5, medio; build: Opus 5.5, alto per la prima fazione, Sonnet 5.5, alto per le altre |
 

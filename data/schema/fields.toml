@@ -1292,6 +1292,25 @@ min = 0
 max = 300
 desc = "... but the pressure and the hunt together never bring them sooner than this"
 
+["rules.campaign.ops_relay_s"]
+type = "float"
+min = 0
+max = 300
+desc = "a radio relay in force brings the hunters this much sooner on its sector and on the ones beside it, seconds"
+
+["rules.campaign.ops_relay_late_s"]
+type = "float"
+min = 0
+max = 600
+desc = "the relay brought down or taken: the hunters come this much later ..."
+
+["rules.campaign.ops_relay_late_stages"]
+type = "int"
+min = 0
+max = 8
+step = 1
+desc = "... on this many of the stages after it"
+
 ["rules.campaign.ops_stop_mission"]
 type = "int"
 min = 0
