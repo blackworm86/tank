@@ -571,8 +571,8 @@ ondata ha `pressione` uomini in più. Un posto radio distrutto nella tappa prima
   carro per volta. La sorte dipende dal seme della campagna e dalla mossa: la stessa campagna dà le stesse operazioni.
 - **Quanto durano** (`ops_moves_*`): avamposto 2 mosse, convoglio di prigionieri 2, convoglio di rifornimenti 2,
   rinforzo del fronte 1, caccia al carro 1, ponte radio 1, assedio 2.
-- **Arrivata alla fine**, un'operazione alza la pressione di 1, fino a 5 (`ops_pressure_max`). L'avamposto, la caccia
-  e il ponte radio restano nella lista «in atto»; i convogli e il rinforzo ne escono.
+- **Arrivata alla fine**, un'operazione alza la pressione di 1, fino a 5 (`ops_pressure_max`). L'avamposto, la caccia,
+  il ponte radio e il rinforzo del fronte (dal passo G6b) restano nella lista «in atto»; i convogli ne escono.
 - **La pressione scende di 1** quando cade una base dell'Orda, e quando un'operazione è fermata.
 - **Come si ferma un'operazione, per ora** (`ops_stop_mission`): se il giocatore compie la missione di una tappa che
   ha un'operazione ancora in corso, l'operazione è fermata. È una regola provvisoria: ogni operazione avrà il suo
@@ -589,10 +589,10 @@ ondata ha `pressione` uomini in più. Un posto radio distrutto nella tappa prima
 - **Come si scoprono, per ora:** nella tappa, il posto radio preso intatto (Q15), una banda arresa presa in consegna
   e i prigionieri liberati dicono ciascuno un'operazione: quella non ancora nota a meno mosse dal settore dove siamo.
   La radio dice quale e dove.
-- **Non ancora:** ciò che ogni operazione mette nella tappa e i suoi effetti quando riesce (cantiere, convogli, capo
-  della caccia, antenna, più pattuglie: passi G6b e G6c); il convoglio di prigionieri che avanza di un settore a
-  mossa; l'intercettazione, l'esploratore e gli insediamenti come modi di scoprirle; l'assedio (G6d: è nella lista
-  dei tipi ma non parte); le operazioni nella corsa a tappe in fila senza carta (§3.3).
+- **Non ancora:** ciò che le altre operazioni mettono nella tappa e i loro effetti quando riescono (cantiere,
+  convogli, antenna: passo G6c); il convoglio di prigionieri che avanza di un settore a mossa; l'intercettazione e
+  gli insediamenti come modi di scoprirle; l'assedio (G6d: è nella lista dei tipi ma non parte); le operazioni nella
+  corsa a tappe in fila senza carta (§3.3).
 - **Misura su 200 campagne simulate** (una strada dritta verso l'esercito, 6-7 mosse): la pressione media è 0,6 alla
   seconda mossa, 2,1 alla quarta, 3,7 alla sesta e 4,4 alla fine, fermando ogni operazione incontrata in corso; 2,5,
   4,5 e 5 senza fermarne nessuna. È alta per l'ultima parte della campagna: `ops_per_move`, le durate e
@@ -600,6 +600,39 @@ ondata ha `pressione` uomini in più. Un posto radio distrutto nella tappa prima
 - **Prove:** `tests/general_ops.rs`; in gioco una campagna con `RUSTLINE_AUTO_OPS=1` (due operazioni note sulla carta
   e pressione 2: l'orologio della tappa parte da 5:40 invece di 7:00), foto
   `production/qa/evidence/generale-g6/g6-carta.png` e `g6-orologio.png`.
+
+**Come sono costruite le due operazioni senza obiettivo nella tappa (passo G6b).**
+
+- **Rinforzo del fronte.** Arrivato alla fine (una mossa) resta «in atto» sul suo settore. Quel settore ha la metà di
+  pattuglie in più (`ops_reinforce_patrols`), e almeno la quota di un settore di livello 1 anche se era vuoto
+  (`ops_reinforce_floor`): tre pattuglie diventano quattro, sei diventano otto, nove diventano tredici, e un settore
+  che non ne aveva ne ha tre. Tredici sono molte: è un numero da guardare con il passo G7.
+  Esce dalla lista quando il settore è stato giocato, oppure quando il carro lo ha superato per un'altra strada (il
+  settore resta una colonna indietro): evitarlo non è fermarlo, la pressione che ha alzato resta. Se è noto, la carta
+  lo mostra come le altre («rinforzi») e a inizio tappa il comando avverte delle pattuglie in più.
+- **Caccia al carro.** Arrivata alla fine (una mossa) è «sulle nostre tracce»: non sta più sul settore dove è partita,
+  segue il carro. Finché dura, in ogni tappa i cacciatori arrivano 120 s prima (`ops_hunt_s`), oltre al taglio della
+  pressione; l'ultima battaglia tiene il suo tempo. Pressione e caccia insieme non portano mai l'orologio sotto i 60 s
+  (`ops_clock_min_s`).
+- **Il capo della caccia** ha un nome, scelto dal seme della campagna tra dodici (Dente di Ferro, La Iena, Il
+  Becchino…); la caccia dopo ne ha un altro. Entra con la prima ondata di ogni tappa, nella prima banda: un capo
+  predone nel suo mezzo (carro di rottami dal livello 2, tecnica sotto), più robusto di 1,6 volte, con due moto, come
+  il signore della guerra della missione «caccia». Il nome è scritto sopra il suo mezzo.
+- **Scoprirla.** Oltre ai tre modi di G6, la caccia si scopre vedendo il capo: appena uno dei nostri vede il suo
+  mezzo la radio dice chi è, e la caccia è segnata. Chi parla di un'operazione (posto radio, banda arresa,
+  prigionieri) dice per prima la caccia, perché è addosso a noi. Nota, la carta scrive «caccia: nome» sopra il settore
+  del carro e nei segnali di ogni settore ancora da giocare.
+- **Fermarla.** Distrutto il mezzo del capo la caccia è finita: esce dalla lista, la pressione scende di 1, dalle tappe
+  dopo l'orologio torna al suo tempo. Se il capo sopravvive alla tappa, torna con la prima ondata della successiva.
+  Come ogni ondata non paga rottami né esperienza (§4.3): il premio è la caccia finita.
+- **Una regola corretta di G6:** la missione compiuta ferma solo un'operazione ancora in corso sul settore, mai una
+  già in atto (prima la funzione toglieva la prima della lista su quel settore).
+- **Prove:** `tests/general_ops.rs` (15 nuove, ognuna vista fallire a regola spenta); in gioco una campagna con
+  `RUSTLINE_AUTO_OPS=1`, che ora aggiunge una caccia nota e il fronte rinforzato sui settori raggiungibili: la carta
+  con «caccia: Dente di Ferro» e «rinforzi», l'orologio della tappa a 3:40 (pressione 2 e caccia) e il capo con il
+  nome sopra il mezzo nella prima ondata, foto in `production/qa/evidence/generale-g6b/` (`g6b-carta.png`,
+  `g6b-orologio.png`, `g6b-capo.png`, quest'ultima con nebbia spenta e segni di debug). Il capo ucciso e il capo
+  visto da una caccia non ancora nota sono provati dalle prove, non rigiocati.
 
 ### 3.3 Senza carta e senza fazioni
 
@@ -1055,7 +1088,11 @@ Tutti in `data/base/rules/ai.toml`, collegati in `src/content/rules_map.rs`. Son
 | `ops_pressure_max` | 5 | il massimo della pressione |
 | `ops_moves_fob`, `_prisoners`, `_supply`, `_siege` | 2 | mosse che durano avamposto, convogli e assedio |
 | `ops_moves_reinforce`, `_hunt`, `_relay` | 1 | mosse che durano rinforzo, caccia e ponte radio |
-| `ops_stop_mission` | 1 | provvisorio: la missione compiuta ferma l'operazione in corso sul settore (fino a G6b e G6c) |
+| `ops_stop_mission` | 1 | provvisorio: la missione compiuta ferma l'operazione in corso sul settore (fino a G6c) |
+| `ops_reinforce_patrols` | 0,5 | quota di pattuglie in più su un settore con il fronte rinforzato |
+| `ops_reinforce_floor` | 0,35 | quota minima di pattuglie su un settore rinforzato, anche se era vuoto |
+| `ops_hunt_s` | 120 | secondi di anticipo dei cacciatori in ogni tappa con una caccia sulle nostre tracce |
+| `ops_clock_min_s` | 60 | pressione e caccia insieme non portano mai l'orologio dell'Orda sotto questo tempo |
 
 ---
 
@@ -1151,7 +1188,7 @@ Poi la prova del direttore, giocando.
 | G5d (fatto) | La prigione: gabbia accanto al campo dell'avamposto o nella base, prigionieri visibili, aperta come si prende un deposito, portati via dopo 90 s di allarme; reclute e specialista (§4.1) | — |
 | G5b (fatto) | Obiettivi sbloccabili: i tre stati, i sette modi di sbloccarli, la lista sotto la minimappa, la zona con il «?» e il rombo sulla mappa (§4.2) | — |
 | G6 (fatto) | L'ossatura delle operazioni: la lista nel salvataggio, la pressione che muove orologio, ondate e tetto, i segni sulla carta; il tipo «Assedio a un insediamento» è nella lista ma non parte finché non ci sono le fazioni (§3.2) | — |
-| G6b | Le operazioni senza obiettivo nuovo nella tappa: rinforzo del fronte, caccia al carro (capo con nome, prima ondata anticipata) | Sonnet 5.5, alto |
+| G6b (fatto) | Le operazioni senza obiettivo nuovo nella tappa: rinforzo del fronte (più pattuglie finché il settore non è giocato o superato), caccia al carro (capo con nome nella prima ondata, cacciatori 120 s prima, finita quando il capo muore) (§3.2) | — |
 | G6c | Le operazioni con un obiettivo nella tappa: base in costruzione (cantiere), ponte radio (antenna alta), convoglio di prigionieri e convoglio di rifornimenti (camion e scorta in moto sulla strada) | Opus 5.5, alto; servono i modelli di cantiere, antenna e camion |
 | G7 | Taratura sul banco, poi la prova del direttore | Sonnet 5.5, medio |
 | G6d | **Gancio, con le fazioni:** l'«Assedio a un insediamento» (§3.1): il generale lo avvia sui settori con un insediamento, due bande e un mezzo attaccano il borgo che si difende, riuscito ne fa una base. Si costruisce con il passo F3 di `design/fazioni.md`, non prima | Opus 5.5, alto |

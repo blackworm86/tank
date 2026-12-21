@@ -3,6 +3,11 @@
 //! Horde's pressure, one stopped lowers it; the pressure brings the hunters sooner, makes their waves bigger and
 //! raises the general's cap; an operation shows on the region only once it is known. The rules called alone, on the
 //! shipped `campaign.ops_*` values.
+//!
+//! Step G6b, the two operations that put no new objective on the stage: the front's reinforcement (more patrols on
+//! its sector, till the sector is played or left behind) and the hunt for the tank (once on our track it brings the
+//! hunters sooner on every stage, and its leader, a raider with a name, comes in with the first wave: dead, the hunt
+//! is over).
 
 use std::path::PathBuf;
 
@@ -11,12 +16,13 @@ use rustline::{
     campaign::{
         catalog::Catalog,
         horde_time,
-        ops::{self, Op, OpKind},
+        ops::{self, HuntTurn, Op, OpKind},
         region::Camp,
+        sector::hunt_leader,
     },
     config::GameConfig,
     content::data::load,
-    horde::command::take_command_at,
+    horde::{Fleet, command::take_command_at},
     systems::{
         combat::Battle,
         command::{Place, PlaceKind},
@@ -51,6 +57,11 @@ fn step(c: &mut Camp, cat: &Catalog) -> bool {
 /// An operation under way on sector `node`, `left` moves from its end.
 fn op(kind: OpKind, node: usize, left: u32) -> Op {
     Op { kind, node, left, known: false, up: false }
+}
+
+/// The same, at its end and in force.
+fn up(kind: OpKind, node: usize) -> Op {
+    Op { up: true, ..op(kind, node, 0) }
 }
 
 /// A sector of `c` that is neither the tank's nor the army's camp, the `k`-th by id.
@@ -177,7 +188,7 @@ fn an_outpost_a_hunt_and_a_radio_relay_stay_once_they_are_up() {
     let cat = catalog();
     for kind in [OpKind::Fob, OpKind::Hunt, OpKind::Relay] {
         let mut c = Camp::new(&cat, SEED);
-        c.ops.push(op(kind, far(&c, 0), 1));
+        c.ops.push(op(kind, c.reachable()[0], 1));
 
         ops::advance(&mut c, &cat);
         ops::advance(&mut c, &cat);
@@ -234,6 +245,9 @@ fn only_an_operation_under_way_is_stopped_by_the_stages_mission() {
     let node = far(&c, 0);
     c.ops.push(Op { up: true, ..op(OpKind::Relay, node, 0) });
     assert_eq!(ops::running_at(&c, node), None, "one that is up is not stopped by winning the stage");
+    c.pressure = 2;
+    assert_eq!(ops::stop(&mut c, node), None, "nor taken off the list in the place of one under way");
+    assert_eq!((c.ops.len(), c.pressure), (1, 2));
     c.ops[0].up = false;
     c.ops[0].left = 1;
     assert_eq!(ops::running_at(&c, node), Some(OpKind::Relay));
@@ -343,4 +357,299 @@ fn the_general_of_a_stage_takes_the_campaigns_pressure() {
 
     // Assert
     assert_eq!(b.command.as_ref().map(|c| c.pressure), Some(P));
+}
+
+// ---- G6b: the front's reinforcement
+
+#[test]
+fn a_reinforced_sector_has_half_as_many_patrols_again_and_one_at_least() {
+    // Arrange
+    let cat = catalog();
+    let (more, floor) = (rule(&cat, "ops_reinforce_patrols"), rule(&cat, "ops_reinforce_floor"));
+    assert!(more > 0.0 && floor > 0.0, "the shipped rules reinforce");
+    let mut c = Camp::new(&cat, SEED);
+    let (here, there) = (far(&c, 0), far(&c, 1));
+    const SHARE: f64 = 0.7;
+    c.ops.push(up(OpKind::Reinforce, here));
+
+    // Act, assert
+    assert_eq!(ops::patrols(&cat, &c, here, SHARE), SHARE * (1.0 + more));
+    assert_eq!(ops::patrols(&cat, &c, here, 0.0), floor, "a quiet sector reinforced has its patrol");
+    assert_eq!(ops::patrols(&cat, &c, there, SHARE), SHARE, "the sector beside it is as it was");
+    c.ops[0] = op(OpKind::Reinforce, here, 1);
+    assert_eq!(ops::patrols(&cat, &c, here, SHARE), SHARE, "one still on its way reinforces nothing yet");
+    c.ops[0] = up(OpKind::Relay, here);
+    assert_eq!(ops::patrols(&cat, &c, here, SHARE), SHARE, "another operation in force is no reinforcement");
+}
+
+#[test]
+fn the_reinforcement_holds_its_sector_till_the_tank_has_played_it() {
+    // Arrange: the front reinforced on the sector the tank goes to next
+    let cat = catalog();
+    let mut c = Camp::new(&cat, SEED);
+    let node = c.reachable()[0];
+    c.ops.push(op(OpKind::Reinforce, node, 1));
+    let held = |c: &Camp| c.ops.iter().any(|o| o.kind == OpKind::Reinforce && o.node == node && o.up);
+
+    // Act, assert: the move there ends it, and it is in force on the stage
+    c.travel_to(&cat, node);
+    assert!(held(&c), "in force when the tank comes in");
+    c.enter(node);
+
+    // Act, assert: the move after, the sector is played
+    assert!(step(&mut c, &cat));
+    assert!(!held(&c), "off the list once its sector is played");
+}
+
+#[test]
+fn the_reinforcement_is_avoided_by_taking_the_other_road() {
+    // Arrange: the front reinforced on a sector, the tank going to another of the same column
+    let cat = catalog();
+    let mut c = Camp::new(&cat, SEED);
+    let avoided = c.reachable()[0];
+    let col = c.nodes[avoided].col;
+    let beside = c.nodes.iter().find(|n| n.col == col && n.id != avoided && !n.fin).expect("a sector beside it").id;
+    let past = c.nodes.iter().find(|n| n.col == col + 1 && !n.fin).expect("a sector past it").id;
+    c.ops.push(up(OpKind::Reinforce, avoided));
+    c.pressure = 3;
+
+    // Act, assert: beside it, the road there may still be taken
+    c.dest = Some(beside);
+    ops::advance(&mut c, &cat);
+    assert!(ops::reinforced(&c, avoided), "still held while the tank is level with it");
+
+    // Act, assert: past it
+    c.dest = Some(past);
+    ops::advance(&mut c, &cat);
+    assert!(!ops::reinforced(&c, avoided) && c.ops.is_empty(), "left behind, it is off the list");
+    assert_eq!(c.pressure, 3, "avoiding it is not stopping it: the pressure stays");
+}
+
+// ---- G6b: the hunt for the tank
+
+#[test]
+fn a_hunt_on_our_track_brings_the_hunters_sooner_on_every_stage_but_the_last() {
+    // Arrange
+    let cat = catalog();
+    let sooner = rule(&cat, "ops_hunt_s");
+    assert!(sooner > 0.0, "the shipped rule takes seconds off");
+    let mut c = Camp::new(&cat, SEED);
+    let (node, fin) = (c.reachable()[0], c.nodes.iter().position(|n| n.fin).expect("the army's camp"));
+    let plain = horde_time(&cat, false, c.nodes[node].caught, c.wave_delay_s, c.pressure);
+    assert_eq!(ops::stage_clock(&cat, &c, node), plain, "no hunt: the stage's own time");
+
+    // Act, assert: a hunt still setting off changes nothing
+    c.ops.push(op(OpKind::Hunt, far(&c, 3), 1));
+    assert_eq!((ops::hunt_cut(&cat, &c), ops::stage_clock(&cat, &c, node)), (0.0, plain));
+
+    // Act, assert: on our track
+    c.ops[0].up = true;
+    assert_eq!(ops::hunt_cut(&cat, &c), sooner);
+    assert_eq!(ops::stage_clock(&cat, &c, node), plain - sooner, "wherever it began, it follows the tank");
+    assert_eq!(ops::stage_clock(&cat, &c, fin), horde_time(&cat, true, false, 0.0, 0), "the last stand keeps its own time");
+}
+
+#[test]
+fn the_hunters_never_come_sooner_than_the_shortest_clock() {
+    // Arrange: the pressure at its top, the front on the sector already and a hunt on our track
+    let cat = catalog();
+    let least = rule(&cat, "ops_clock_min_s");
+    let mut c = Camp::new(&cat, SEED);
+    let node = c.reachable()[0];
+    c.pressure = rule(&cat, "ops_pressure_max") as u8;
+    c.nodes[node].caught = true;
+    c.ops.push(up(OpKind::Hunt, node));
+    assert!(horde_time(&cat, false, true, 0.0, c.pressure) - ops::hunt_cut(&cat, &c) < least, "the cuts together would pass it");
+
+    // Act, assert
+    assert_eq!(ops::stage_clock(&cat, &c, node), least);
+}
+
+#[test]
+fn the_hunts_leader_keeps_his_name_and_the_next_hunts_has_another() {
+    // Arrange: a campaign, and the same after each of its hunts is over
+    let cat = catalog();
+    let mut c = Camp::new(&cat, SEED);
+    let first = ops::hunt_name(&c);
+    assert!(!first.is_empty());
+    assert_eq!(ops::hunt_name(&Camp::new(&cat, SEED)), first, "the same campaign, the same leader");
+
+    // Act: hunt after hunt, each leader killed
+    let mut names = vec![first];
+    for _ in 0..MOVES {
+        c.ops.push(up(OpKind::Hunt, far(&c, 0)));
+        assert_eq!(ops::hunt_over(&mut c), names.last().copied());
+        names.push(ops::hunt_name(&c));
+    }
+
+    // Assert
+    let mut seen = names.clone();
+    seen.sort_unstable();
+    seen.dedup();
+    assert_eq!(seen.len(), names.len(), "no two hunts of a campaign under the same leader: {names:?}");
+    assert!(SEEDS.into_iter().any(|seed| ops::hunt_name(&Camp::new(&cat, seed)) != first), "other campaigns, other leaders");
+}
+
+#[test]
+fn the_leader_dead_ends_the_hunt_and_takes_a_point_off_the_pressure() {
+    // Arrange
+    let cat = catalog();
+    let mut c = Camp::new(&cat, SEED);
+    c.ops.push(up(OpKind::Relay, far(&c, 0)));
+    c.ops.push(up(OpKind::Hunt, far(&c, 1)));
+    c.pressure = 2;
+    let name = ops::hunt_name(&c);
+
+    // Act
+    let dead = ops::hunt_over(&mut c);
+
+    // Assert
+    assert_eq!(dead, Some(name));
+    assert_eq!(c.ops.iter().map(|o| o.kind).collect::<Vec<_>>(), [OpKind::Relay], "the hunt alone is off the list");
+    assert_eq!(c.pressure, 1);
+    assert_eq!(ops::hunt_cut(&cat, &c), 0.0, "the next stage's hunters keep their time");
+    assert_eq!(ops::hunt_over(&mut c), None);
+    assert_eq!(c.pressure, 1, "no hunt, nothing to end");
+}
+
+#[test]
+fn a_hunt_still_setting_off_has_no_leader_to_kill() {
+    let cat = catalog();
+    let mut c = Camp::new(&cat, SEED);
+    c.ops.push(op(OpKind::Hunt, far(&c, 0), 1));
+    c.pressure = 2;
+    assert!(ops::hunt(&c).is_none());
+    assert_eq!(ops::hunt_over(&mut c), None);
+    assert_eq!((c.ops.len(), c.pressure), (1, 2));
+}
+
+#[test]
+fn a_hunt_on_our_track_is_the_first_operation_told_and_shows_on_the_tanks_sector() {
+    // Arrange: an outpost one move ahead, and a hunt on our track that began far away
+    let cat = catalog();
+    let mut c = Camp::new(&cat, SEED);
+    let near = c.reachable()[0];
+    let began = c.nodes.iter().rev().find(|n| !n.fin && n.id != near).expect("a far sector").id;
+    c.ops.push(op(OpKind::Fob, near, 2));
+    c.ops.push(up(OpKind::Hunt, began));
+    assert!(ops::hunt_sign(&c).is_none(), "not known, no sign");
+
+    // Act
+    let here = c.cur;
+    let told = ops::reveal(&mut c, here);
+
+    // Assert
+    assert_eq!(told, Some(1), "the hunt is on us: nearer than any sector");
+    assert!(ops::known_at(&c, began).is_none(), "no sign over the sector it began on");
+    let sign = ops::hunt_sign(&c).expect("its sign, for the tank's sector");
+    assert!(sign.contains(ops::hunt_name(&c)), "{sign}");
+}
+
+#[test]
+fn the_hunts_leader_comes_in_with_the_first_wave_in_a_vehicle_with_his_name() {
+    // Arrange
+    let cat = catalog();
+    let mut c = Camp::new(&cat, SEED);
+    c.ops.push(up(OpKind::Hunt, far(&c, 0)));
+    let name = ops::hunt_name(&c);
+    let (at, wps) = (Vec2::new(20.0, 20.0), vec![Vec2::new(20.0, 20.0), Vec2::new(90.0, 90.0)]);
+    const BAND: usize = 4;
+
+    // Act, assert: the second wave brings nobody
+    let mut fleet = Fleet::default();
+    assert_eq!(hunt_leader(&mut fleet, &cat, &c, 2, at, 2, BAND, wps.clone()), None);
+    assert!(fleet.asked.is_empty());
+
+    // Act: the first
+    let came = hunt_leader(&mut fleet, &cat, &c, 1, at, 2, BAND, wps.clone());
+
+    // Assert
+    assert_eq!(came.as_deref(), Some(name));
+    let his: Vec<_> = fleet.asked.iter().filter(|s| s.title.as_deref() == Some(name)).collect();
+    assert_eq!(his.len(), 1, "one vehicle carries his name");
+    assert_eq!(his[0].band, Some(BAND), "with the wave's first band");
+    assert!(his[0].hp_k > 1.0, "tougher than a vehicle of the line");
+    assert!(!fleet.fallen(name), "alive as he comes in");
+}
+
+#[test]
+fn no_leader_comes_in_without_a_hunt_on_our_track() {
+    let cat = catalog();
+    let mut c = Camp::new(&cat, SEED);
+    let mut fleet = Fleet::default();
+    let wps = vec![Vec2::new(20.0, 20.0), Vec2::new(90.0, 90.0)];
+    assert_eq!(hunt_leader(&mut fleet, &cat, &c, 1, wps[0], 2, 0, wps.clone()), None, "no hunt");
+    c.ops.push(op(OpKind::Hunt, far(&c, 0), 1));
+    assert_eq!(hunt_leader(&mut fleet, &cat, &c, 1, wps[0], 2, 0, wps.clone()), None, "a hunt still setting off");
+    assert!(fleet.asked.is_empty());
+}
+
+#[test]
+fn the_leader_seen_on_the_stage_makes_the_hunt_known_once() {
+    // Arrange: a hunt on our track nobody has told us of, its leader come in with the wave
+    let cat = catalog();
+    let mut c = Camp::new(&cat, SEED);
+    c.ops.push(up(OpKind::Hunt, far(&c, 0)));
+    let mut boss = Some(ops::hunt_name(&c).to_owned());
+
+    // Act, assert: out of sight nothing; seen, the hunt is known; then nothing new
+    assert_eq!(ops::hunt_field(&mut c, &mut boss, false, false), None);
+    assert!(ops::hunt_sign(&c).is_none());
+    assert_eq!(ops::hunt_field(&mut c, &mut boss, false, true), Some(HuntTurn::Seen));
+    assert!(ops::hunt_sign(&c).is_some(), "it shows on the region from now on");
+    assert_eq!(ops::hunt_field(&mut c, &mut boss, false, true), None, "said once");
+    assert!(boss.is_some() && ops::hunt(&c).is_some(), "seeing him ends nothing");
+}
+
+#[test]
+fn the_leaders_vehicle_destroyed_on_the_stage_ends_the_hunt() {
+    // Arrange
+    let cat = catalog();
+    let mut c = Camp::new(&cat, SEED);
+    c.ops.push(up(OpKind::Hunt, far(&c, 0)));
+    c.pressure = 3;
+    let mut boss = Some(ops::hunt_name(&c).to_owned());
+
+    // Act
+    let turn = ops::hunt_field(&mut c, &mut boss, true, true);
+
+    // Assert
+    assert_eq!(turn, Some(HuntTurn::Dead));
+    assert!(boss.is_none() && ops::hunt(&c).is_none());
+    assert_eq!(c.pressure, 2);
+    assert_eq!(ops::hunt_field(&mut c, &mut boss, true, true), None, "nobody left on the stage to fall");
+}
+
+#[test]
+fn with_no_leader_on_the_stage_nothing_ends_the_hunt() {
+    // Arrange: a hunt on our track, but the first wave has not come yet (no vehicle carries the name: "fallen")
+    let cat = catalog();
+    let mut c = Camp::new(&cat, SEED);
+    c.ops.push(up(OpKind::Hunt, far(&c, 0)));
+    c.pressure = 3;
+    let mut boss = None;
+
+    // Act, assert
+    assert_eq!(ops::hunt_field(&mut c, &mut boss, true, true), None);
+    assert!(ops::hunt(&c).is_some_and(|o| !o.known));
+    assert_eq!(c.pressure, 3);
+}
+
+#[test]
+fn the_hunts_over_are_saved_and_an_old_save_has_none() {
+    // Arrange: a campaign whose first hunt is over
+    let cat = catalog();
+    let mut c = Camp::new(&cat, SEED);
+    c.ops.push(up(OpKind::Hunt, far(&c, 0)));
+    ops::hunt_over(&mut c);
+    let mut table: toml::Table = toml::from_str(&toml::to_string(&c).expect("written")).expect("a table");
+
+    // Act
+    let back: Camp = toml::from_str(&toml::to_string(&table).expect("written")).expect("read back");
+    table.remove("hunts").expect("the hunts over are saved");
+    let old: Camp = toml::from_str(&toml::to_string(&table).expect("written")).expect("a save made before reads");
+
+    // Assert
+    assert_eq!(ops::hunt_name(&back), ops::hunt_name(&c), "the next leader is the same after a save");
+    assert_eq!(ops::hunt_name(&old), ops::hunt_name(&Camp::new(&cat, SEED)), "an old save starts from the first leader");
 }

@@ -1268,6 +1268,30 @@ min = 0
 max = 5
 desc = "... and gives each of their waves this many more men"
 
+["rules.campaign.ops_reinforce_patrols"]
+type = "float"
+min = 0
+max = 2
+desc = "a sector whose front the Horde reinforced has this share more patrols"
+
+["rules.campaign.ops_reinforce_floor"]
+type = "float"
+min = 0
+max = 2
+desc = "... and this share of the patrols at least, a quiet sector too"
+
+["rules.campaign.ops_hunt_s"]
+type = "float"
+min = 0
+max = 300
+desc = "a hunt on the tank's track brings the hunters this much sooner on every stage, seconds"
+
+["rules.campaign.ops_clock_min_s"]
+type = "float"
+min = 0
+max = 300
+desc = "... but the pressure and the hunt together never bring them sooner than this"
+
 ["rules.campaign.ops_stop_mission"]
 type = "int"
 min = 0

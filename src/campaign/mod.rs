@@ -201,8 +201,15 @@ pub fn prepare_run(cli: &Cli, root: &Path, content: &Content, config: &mut GameC
             c.say_news(format!("Scoperta un'operazione dell'Orda verso {place}: {}.", ops::label(&op)), "#ff7a6a");
             c.ops.push(op);
         }
+        // and, step G6b: a hunt on our track, known, and the front reinforced on the sectors the tank can go to
+        c.ops.push(ops::Op { kind: ops::OpKind::Hunt, node: c.cur, left: 0, known: true, up: true });
+        for node in c.reachable() {
+            if c.ops.iter().all(|o| o.node != node) {
+                c.ops.push(ops::Op { kind: ops::OpKind::Reinforce, node, left: 0, known: true, up: true });
+            }
+        }
         c.pressure = 2;
-        println!("rustline campagna: prova, RUSTLINE_AUTO_OPS: {} operazioni note sulla carta, pressione {}", c.ops.len(), c.pressure);
+        println!("rustline campagna: prova, RUSTLINE_AUTO_OPS: {} operazioni note sulla carta ({}), pressione {}", c.ops.len(), ops::hunt_sign(c).unwrap_or_default(), c.pressure);
     }
     // a test of the last stand: the automatic run's second launch plays the army's camp (said on the console)
     if auto.is_some() && resumed && std::env::var_os("RUSTLINE_AUTO_FINAL").is_some()
@@ -250,6 +257,14 @@ pub fn prepare_run(cli: &Cli, root: &Path, content: &Content, config: &mut GameC
         println!("rustline campagna: prova, RUSTLINE_AUTO_FAC: si gioca il settore {n} dei {f} (reputazione {})", save.camp.rep.get(&f).copied().unwrap_or(0));
     }
     let mut pick = sector_pick(&save.camp, save.node)?;
+    // the Horde's front reinforced on this sector: more patrols (design/ia-generale.md §3.1, step G6b)
+    if let Some(s) = pick.sector.as_mut() {
+        let k = ops::patrols(&cat, &save.camp, save.node, s.patrol_k);
+        if k != s.patrol_k {
+            println!("rustline campagna: fronte rinforzato su questo settore, quota di pattuglie da {:.2} a {k:.2}", s.patrol_k);
+        }
+        s.patrol_k = k;
+    }
     // the command vehicle of the run (the title's pick, saved): its chassis, plates, fords and model; a new campaign
     // starts with the hull's own squad (run.js `addSquad(HULLS[hull].kit)`)
     let hull = crate::systems::hull::apply(config, content, &save.hull)?;
@@ -287,9 +302,9 @@ pub fn prepare_run(cli: &Cli, root: &Path, content: &Content, config: &mut GameC
     };
     *seed = GameSeed(save.sector_seed());
     config.sim.seed = seed.0;
-    let node = &save.camp.nodes[save.node];
-    // the last stand: `final_prep` seconds to set up before the first wave
-    let mut horde_t = horde_time(&cat, node.fin, node.caught, save.camp.wave_delay_s, save.camp.pressure);
+    // the last stand: `final_prep` seconds to set up before the first wave; the others by the Horde's clock, its
+    // pressure and its hunt (design/ia-generale.md §3.2, §3.1)
+    let mut horde_t = ops::stage_clock(&cat, &save.camp, save.node);
     if auto.is_some() && resumed {
         horde_t = 8.0;
         println!("rustline campagna: prova, l'Orda ci trova tra 8 s");
@@ -603,7 +618,7 @@ impl Plugin for CampaignPlugin {
         // the stage's unlockable objectives (design/ia-generale.md §4.2, step G5b)
         .add_systems(Update, (hidden::setup, factobj::setup, hidden::step, factobj::step, hidden::draw).chain().after(intel::field_step).before(watch_mission).run_if(resource_exists::<CampaignRun>))
         // what the stage tells of the Horde's operations on the region (§3.1, step G6)
-        .add_systems(Update, ops::field_step.before(watch_mission).run_if(resource_exists::<CampaignRun>));
+        .add_systems(Update, (ops::field_step, ops::hunt_step).before(watch_mission).run_if(resource_exists::<CampaignRun>));
     }
 }
 
@@ -1102,7 +1117,7 @@ fn enter_sector(mut run: ResMut<CampaignRun>, mut exit: MessageWriter<AppExit>) 
             }
             run.screen = ScreenMode::Shut;
             run.departed = false;
-            run.horde_t = horde_time(&cat, run.save.camp.nodes[n].fin, run.save.camp.nodes[n].caught, run.save.camp.wave_delay_s, run.save.camp.pressure);
+            run.horde_t = ops::stage_clock(&cat, &run.save.camp, n);
         }
     }
     run.dirty = true;

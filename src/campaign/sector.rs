@@ -203,6 +203,9 @@ pub struct SectorPlay {
     pub found: bool,
     /// The Horde's base fell on this stage: the front loses a move as the stage is left (§4).
     pub base_fell: bool,
+    /// The leader of the hunt for the tank, once he has come in with the first wave ([`hunt_leader`]): his name, which
+    /// his vehicle carries.
+    pub hunt_boss: Option<String>,
     /// The camp the Horde's cage stands by, the kinds its prisoners join as, and whether its end is dealt with
     /// (design/ia-generale.md §4, step G5d).
     pub prison_camp: Option<usize>,
@@ -231,6 +234,21 @@ pub struct LastStand {
 /// wave).
 pub fn final_men(cat: &super::catalog::Catalog, n: u32) -> usize {
     (cat.r("campaign.final_size") + f64::from(n) * cat.r("campaign.final_grow")).round().max(1.0) as usize
+}
+
+/// The leader of the hunt for the tank comes in with a stage's first wave (design/ia-generale.md §3.1, step G6b):
+/// with a hunt on our track on campaign `c` ([`super::ops::hunt`]) and `wave_n` the first, a [`warlord`] of his name
+/// ([`super::ops::hunt_name`]) at `at`, in the wave's band `band`, on its way `wps`. Returns his name, `None` when
+/// nobody comes.
+#[allow(clippy::too_many_arguments)]
+pub fn hunt_leader(fleet: &mut crate::horde::Fleet, cat: &super::catalog::Catalog, c: &super::region::Camp, wave_n: u32, at: Vec2, tier: u8, band: usize, wps: Vec<Vec2>) -> Option<String> {
+    if wave_n != 1 {
+        return None;
+    }
+    super::ops::hunt(c)?;
+    let name = super::ops::hunt_name(c);
+    warlord(fleet, cat, at, tier, band, wps, name);
+    Some(name.to_owned())
 }
 
 /// The Horde's base fallen (design/ia-generale.md §4): the stage's next hunters come `late_s` later, on the Horde's
@@ -844,6 +862,16 @@ pub fn setup(
     play.obj = o;
     play.wave_t = 0.0;
     play.dice = Some(d);
+    // the Horde's operations the player knows of that weigh on this stage (design/ia-generale.md §3.1, step G6b)
+    if play.last.is_none() {
+        let c = &run.save.camp;
+        if c.ops.iter().any(|x| x.kind == super::ops::OpKind::Reinforce && x.up && x.known && x.node == run.save.node) {
+            b.say("Comando", "L'Orda ha rinforzato il fronte su questo settore: aspettati più pattuglie.");
+        }
+        if let Some(sign) = super::ops::hunt_sign(c) {
+            b.say("Comando", &format!("Ci danno la {sign}. I cacciatori arriveranno prima del solito, e lui con la prima ondata."));
+        }
+    }
     println!(
         "rustline campagna: settore con {} campi, missione {}{}",
         play.camps.len(),
@@ -935,6 +963,16 @@ pub fn step(
             }
             let line = if play.wave_n == 1 { "L'Orda è entrata nella mappa: i cacciatori risalgono la strada.".to_owned() } else { format!("Altri cacciatori dell'Orda sono entrati nella mappa (ondata {}).", play.wave_n) };
             b.say("Radio", &line);
+            // a hunt on our track: its leader comes in with the first wave (design/ia-generale.md §3.1, step G6b); the
+            // radio names him only if the hunt is known already, else once he is seen ([`super::ops::hunt_step`])
+            if let Some(bi) = band
+                && let Some(name) = hunt_leader(&mut fleet, &cat, &run.save.camp, play.wave_n, at, tier, bi, wps.clone())
+            {
+                if super::ops::hunt(&run.save.camp).is_some_and(|o| o.known) {
+                    b.say("Radio", &format!("Con loro c'è {name}, il capo della caccia al carro. Morto lui, la caccia finisce."));
+                }
+                play.hunt_boss = Some(name);
+            }
             println!("rustline campagna: ondata {} di {n} cacciatori, qualità {q}, entra dal bordo a {at:.0} ({:.0} m dal carro), {} punti di passaggio, senza contatto", play.wave_n, at.distance(t.pos), wps.len());
         }
     }

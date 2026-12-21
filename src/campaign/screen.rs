@@ -358,6 +358,12 @@ fn draw_region(p: &mut ChildSpawnerCommands, hits: &mut Vec<(Rect, super::field:
         if let Some(op) = super::ops::known_at(c, n.id) {
             text(p, at.x - 30.0, at.y - 34.0, &super::ops::tag(op), 11.0, hex("#ff5a3a", 1.0));
         }
+        // a known hunt on our track follows the tank: its leader's name over the sector the tank is on (step G6b)
+        if n.id == c.cur
+            && let Some(sign) = super::ops::hunt_sign(c)
+        {
+            text(p, at.x - 30.0, at.y - 46.0, &sign, 11.0, hex("#ff5a3a", 1.0));
+        }
         if let Some(f) = &n.faction
             && !lost
             && !n.fin
@@ -572,6 +578,13 @@ fn draw_sitrep(p: &mut ChildSpawnerCommands, run: &CampaignRun, s: usize, bx: f3
         }
         if let Some(op) = super::ops::known_at(c, n.id) {
             signs.push(format!("operazione dell'Orda: {}", super::ops::label(op)));
+        }
+        // a known hunt weighs on whatever stage is played next, the last stand apart (step G6b)
+        if !n.fin
+            && !c.visited.contains(&n.id)
+            && let Some(sign) = super::ops::hunt_sign(c)
+        {
+            signs.push(format!("{sign} ci segue, l'Orda arriva prima"));
         }
         let mission = cat.t(&format!("mission.{}.name", n.mission)).to_lowercase();
         text_w(

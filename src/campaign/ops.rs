@@ -11,23 +11,39 @@
 //! of one when the Horde's radio post is taken whole, when a band that surrendered is taken and when its prisoners
 //! are freed ([`field_step`]).
 //!
-//! What each operation puts on its stage (the building site, the convoys, the hunt's leader, the high antenna) and
-//! what stops each come with steps G6b and G6c; the siege of a settlement is in the list but does not start before
-//! the factions (G6d). Until then an operation still under way on a sector is stopped by that stage's mission done
-//! (`ops_stop_mission`).
+//! Two operations put no new objective on the stage (step G6b):
+//! - the **front's reinforcement**, once at its end, holds its sector: `ops_reinforce_patrols` more patrols there
+//!   ([`patrols`]), till the sector is played or the tank has gone past it by another road ([`advance`]);
+//! - the **hunt for the tank**, once on our track, follows the tank: the hunters come `ops_hunt_s` sooner on every
+//!   stage ([`stage_clock`]), and its leader, a raider with a name ([`hunt_name`]), comes in with the first wave
+//!   ([`super::sector::hunt_leader`]). Seen, the hunt is known; dead, the hunt is over ([`hunt_step`], [`hunt_over`]).
+//!
+//! What the other operations put on their stage (the building site, the convoys, the high antenna) and what stops
+//! each come with step G6c; the siege of a settlement is in the list but does not start before the factions (G6d).
+//! Until then an operation still under way on a sector is stopped by that stage's mission done (`ops_stop_mission`).
 
 use std::collections::VecDeque;
 
 use bevy::prelude::*;
 use serde::{Deserialize, Serialize};
 
-use super::{CampaignRun, ScreenMode, catalog::Catalog, dice::Dice, region::Camp};
-use crate::systems::combat::{Battle, PrisonEnd};
+use super::{CampaignRun, ScreenMode, catalog::Catalog, dice::Dice, region::Camp, sector::SectorPlay};
+use crate::{
+    horde::Fleet,
+    presentation::interface::SeenVehs,
+    systems::combat::{Battle, PrisonEnd},
+};
 
 /// What the operations' dice are seeded with, beside the campaign's seed and the move.
 const OPS_ROLL: u32 = 0x0f5e_11a7;
 /// The colour of the Horde's news on the region.
 const NEWS_COL: &str = "#ff7a6a";
+/// The colour of our own good news there.
+const GOOD_COL: &str = "#9fe3a0";
+/// The leaders of the hunts for the tank: a campaign's first by its seed, then one after the other.
+const HUNT_NAMES: [&str; 12] = [
+    "Dente di Ferro", "La Iena", "Il Becchino", "Mano Rossa", "Il Corvo", "La Sega", "Occhio Morto", "Il Fabbro", "La Vedova", "Il Mastino", "Catena", "Il Sarto",
+];
 
 /// A kind of operation (§3.1).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -92,10 +108,10 @@ impl OpKind {
         }
     }
 
-    /// Once at its end it stays, in force, till it is stopped: the outpost built, the hunt, the relay. The others
-    /// are over and leave the list.
+    /// Once at its end it stays, in force: the outpost built, the hunt and the relay till they are stopped, the
+    /// front's reinforcement till its sector is played or left behind. The others are over and leave the list.
     pub fn stands(self) -> bool {
-        matches!(self, OpKind::Fob | OpKind::Hunt | OpKind::Relay)
+        matches!(self, OpKind::Fob | OpKind::Hunt | OpKind::Relay | OpKind::Reinforce)
     }
 }
 
@@ -161,9 +177,14 @@ pub fn turn(c: &mut Camp, cat: &Catalog) {
 
 /// The operations under way count a move down. One at its end raises the pressure by a point, to
 /// `ops_pressure_max` at most; it stays in force if its kind does ([`OpKind::stands`]), else it leaves the list. The
-/// region's news tell of the known ones.
+/// region's news tell of the known ones. A reinforcement in force leaves the list once its sector is played, or
+/// once it is a column behind where the tank goes: avoided, not stopped, so the pressure stays.
 pub fn advance(c: &mut Camp, cat: &Catalog) {
     let top = cat.r("campaign.ops_pressure_max").round().clamp(0.0, 255.0) as u8;
+    let from = c.dest.unwrap_or(c.cur);
+    let col = c.nodes.get(from).map_or(0, |n| n.col);
+    let gone: Vec<usize> = c.ops.iter().filter(|o| o.kind == OpKind::Reinforce && o.up).map(|o| o.node).filter(|&n| c.visited.contains(&n) || c.nodes[n].col < col).collect();
+    c.ops.retain(|o| !(o.kind == OpKind::Reinforce && o.up && gone.contains(&o.node)));
     let mut ended: Vec<Op> = Vec::new();
     for o in c.ops.iter_mut().filter(|o| !o.up) {
         o.left = o.left.saturating_sub(1);
@@ -209,10 +230,10 @@ pub fn ease(c: &mut Camp) {
     c.pressure = c.pressure.saturating_sub(1);
 }
 
-/// The operation on sector `node` is stopped: off the list, and the pressure loses a point. Returns its kind, `None`
-/// with no operation there.
+/// The operation still under way on sector `node` is stopped: off the list, and the pressure loses a point. Returns
+/// its kind, `None` with none under way there (one in force already is not stopped so).
 pub fn stop(c: &mut Camp, node: usize) -> Option<OpKind> {
-    let i = c.ops.iter().position(|o| o.node == node)?;
+    let i = c.ops.iter().position(|o| o.node == node && !o.up)?;
     let kind = c.ops.remove(i).kind;
     ease(c);
     Some(kind)
@@ -224,17 +245,19 @@ pub fn running_at(c: &Camp, node: usize) -> Option<OpKind> {
     c.ops.iter().find(|o| o.node == node && !o.up).map(|o| o.kind)
 }
 
-/// Somebody tells of an operation: the one not known yet the fewest moves from sector `from` is known. Returns its
-/// place in the list.
+/// Somebody tells of an operation: the one not known yet the fewest moves from sector `from` is known; a hunt on
+/// our track is on us, nearer than any sector. Returns its place in the list.
 pub fn reveal(c: &mut Camp, from: usize) -> Option<usize> {
-    let i = (0..c.ops.len()).filter(|&i| !c.ops[i].known).min_by_key(|&i| (steps(c, from, c.ops[i].node).unwrap_or(u32::MAX), i))?;
+    let far = |o: &Op| if o.kind == OpKind::Hunt && o.up { 0 } else { steps(c, from, o.node).unwrap_or(u32::MAX) };
+    let i = (0..c.ops.len()).filter(|&i| !c.ops[i].known).min_by_key(|&i| (far(&c.ops[i]), i))?;
     c.ops[i].known = true;
     Some(i)
 }
 
-/// The known operation on sector `node`: what the region shows there.
+/// The known operation on sector `node`: what the region shows there. A hunt on our track is not on the sector it
+/// began on any more: it follows the tank ([`hunt_sign`]).
 pub fn known_at(c: &Camp, node: usize) -> Option<&Op> {
-    c.ops.iter().find(|o| o.node == node && o.known)
+    c.ops.iter().find(|o| o.node == node && o.known && !(o.kind == OpKind::Hunt && o.up))
 }
 
 /// A known operation's sign: what it is and the moves left, or that it is in force.
@@ -260,6 +283,108 @@ pub fn clock_cut(cat: &Catalog, pressure: u8) -> f64 {
 /// The men the pressure adds to each wave of hunters (`ops_pressure_men` a point, §3.2).
 pub fn wave_more(cat: &Catalog, pressure: u8) -> f64 {
     cat.r("campaign.ops_pressure_men") * f64::from(pressure)
+}
+
+/// Whether the Horde's front is reinforced on sector `node`: a reinforcement in force there.
+pub fn reinforced(c: &Camp, node: usize) -> bool {
+    c.ops.iter().any(|o| o.kind == OpKind::Reinforce && o.up && o.node == node)
+}
+
+/// The patrols' share `k` of sector `node` ([`super::region::SectorSpec::patrol_k`]) as the Horde's operations leave
+/// it: reinforced (§3.1), `ops_reinforce_patrols` more of it and `ops_reinforce_floor` at least.
+pub fn patrols(cat: &Catalog, c: &Camp, node: usize, k: f64) -> f64 {
+    if reinforced(c, node) { (k * (1.0 + cat.r("campaign.ops_reinforce_patrols"))).max(cat.r("campaign.ops_reinforce_floor")) } else { k }
+}
+
+/// The hunt on the tank's track: the one at its end and in force. One still setting off is not yet.
+pub fn hunt(c: &Camp) -> Option<&Op> {
+    c.ops.iter().find(|o| o.kind == OpKind::Hunt && o.up)
+}
+
+/// The name of the leader of the campaign's hunt, the one running or the next: by the campaign's seed, and another
+/// after each hunt that is over.
+pub fn hunt_name(c: &Camp) -> &'static str {
+    HUNT_NAMES[((c.seed.wrapping_mul(0x9e37_79b9) >> 24) as usize + c.hunts as usize) % HUNT_NAMES.len()]
+}
+
+/// The seconds a hunt on our track takes off the Horde's clock (`ops_hunt_s`, §3.1), none without one.
+pub fn hunt_cut(cat: &Catalog, c: &Camp) -> f64 {
+    if hunt(c).is_some() { cat.r("campaign.ops_hunt_s").max(0.0) } else { 0.0 }
+}
+
+/// The seconds before the Horde finds the tank on the stage of sector `n`: [`super::horde_time`] by the sector, the
+/// delay the stage before earned and the pressure, less the hunt's cut ([`hunt_cut`]), and with it never under
+/// `ops_clock_min_s`. The last stand keeps its own time.
+pub fn stage_clock(cat: &Catalog, c: &Camp, n: usize) -> f64 {
+    let node = &c.nodes[n];
+    let t = super::horde_time(cat, node.fin, node.caught, c.wave_delay_s, c.pressure);
+    if node.fin {
+        return t;
+    }
+    (t - hunt_cut(cat, c)).max(cat.r("campaign.ops_clock_min_s").max(0.0).min(t))
+}
+
+/// The hunt's leader is dead: the hunt on our track is over, off the list, and the pressure loses a point. Returns
+/// his name, `None` with no hunt on our track.
+pub fn hunt_over(c: &mut Camp) -> Option<&'static str> {
+    let i = c.ops.iter().position(|o| o.kind == OpKind::Hunt && o.up)?;
+    let name = hunt_name(c);
+    c.ops.remove(i);
+    c.hunts += 1;
+    ease(c);
+    Some(name)
+}
+
+/// A known hunt on our track, as the region writes it over the tank's sector: its leader's name.
+pub fn hunt_sign(c: &Camp) -> Option<String> {
+    hunt(c).filter(|o| o.known).map(|_| format!("caccia: {}", hunt_name(c)))
+}
+
+/// What the hunt's leader on the stage brings about ([`hunt_field`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum HuntTurn {
+    /// One of ours has seen him: the hunt is known.
+    Seen,
+    /// His vehicle is destroyed: the hunt is over.
+    Dead,
+}
+
+/// The hunt's leader on the stage, `boss` his name while he is there: his vehicle `fallen`, he is on the stage no
+/// more and the hunt is over ([`hunt_over`]); `shown` to one of ours, a hunt not known yet is known. `None` with
+/// nobody on the stage or nothing new.
+pub fn hunt_field(c: &mut Camp, boss: &mut Option<String>, fallen: bool, shown: bool) -> Option<HuntTurn> {
+    boss.as_ref()?;
+    if fallen {
+        *boss = None;
+        return hunt_over(c).map(|_| HuntTurn::Dead);
+    }
+    let o = c.ops.iter_mut().find(|o| o.kind == OpKind::Hunt && o.up && !o.known).filter(|_| shown)?;
+    o.known = true;
+    Some(HuntTurn::Seen)
+}
+
+/// On the stage, while the hunt's leader is there ([`super::sector::hunt_leader`]): seen by one of ours, the hunt is
+/// known and the radio says who he is; his vehicle destroyed, the hunt is over ([`hunt_field`]).
+pub fn hunt_step(mut run: ResMut<CampaignRun>, play: Option<ResMut<SectorPlay>>, battle: Option<ResMut<Battle>>, fleet: Option<Res<Fleet>>, seen: Option<Res<SeenVehs>>) {
+    let (Some(mut play), Some(mut b), Some(fleet)) = (play, battle, fleet) else { return };
+    if run.screen != ScreenMode::Shut {
+        return;
+    }
+    let Some(name) = play.hunt_boss.clone() else { return };
+    let shown = fleet.vehs.iter().any(|v| v.title.as_deref() == Some(name.as_str()) && v.hit.alive() && seen.as_deref().is_some_and(|s| s.shows(v.d.id)));
+    match hunt_field(&mut run.save.camp, &mut play.hunt_boss, fleet.fallen(&name), shown) {
+        Some(HuntTurn::Dead) => {
+            println!("rustline campagna: {name} è morto, la caccia al carro è finita: pressione {}", run.save.camp.pressure);
+            b.say("Radio", &format!("{name} è morto: la caccia al carro è finita. Nelle prossime tappe l'Orda non arriverà più in anticipo."));
+            run.save.camp.say_news(format!("Ucciso {name}: la caccia al carro è finita."), GOOD_COL);
+        }
+        Some(HuntTurn::Seen) => {
+            println!("rustline campagna: visto {name}, il capo della caccia al carro");
+            b.say("Radio", &format!("Quello è {name}: guida la caccia al carro e ci segue di tappa in tappa. Morto lui, la caccia finisce."));
+            run.save.camp.say_news(format!("Scoperta un'operazione dell'Orda: caccia al carro, guidata da {name}."), NEWS_COL);
+        }
+        None => {}
+    }
 }
 
 /// What the stage being played has already told of the Horde's operations.

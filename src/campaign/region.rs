@@ -206,6 +206,9 @@ pub struct Camp {
     /// The Horde's pressure, 0 to `ops_pressure_max` (§3.2): what its operations ended and stopped add up to.
     #[serde(default)]
     pub pressure: u8,
+    /// The hunts for the tank that are over, their leaders dead (step G6b): the next hunt's leader is another.
+    #[serde(default)]
+    pub hunts: u32,
 }
 
 /// The distance between two places on the region, the width counting `REGION_AX` times.
@@ -490,6 +493,7 @@ impl Camp {
             wave_delay_s: 0.0,
             ops: Vec::new(),
             pressure: 0,
+            hunts: 0,
         };
         super::territory::init_clocks(&mut camp, cat);
         camp
