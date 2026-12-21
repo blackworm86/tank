@@ -1,0 +1,335 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Banco dei ritratti</title>
+<meta name="claude:search" content="Banco di prova dei ritratti in pixel art dei soldati di Rustline Commander. Si sceglie a mano o si tira a caso con un seme testa, copricapo, capelli, barba, occhiali, segni, colore dei capelli, pelle e ferite, e si vede il ritratto alla grandezza del gioco, ingrandito e in tutte le sue dieci facce. Griglie mostrano ogni valore di ogni strato e ogni testa con ogni espressione; ogni combinazione ha un codice da copiare.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Silkscreen:wght@400;700&family=Rubik:wght@400;500;600&display=swap">
+<style>
+:root{color-scheme:dark;--bg:#22261a;--band:#2d3322;--panel:#363d29;--line:#4b5538;--ink:#ece7d2;--dim:#b9b79f;--blue:#2f6fe0;--pink:#ff3fbf;--gold:#f2c94c;--red:#ff6b5a}
+:root[data-theme=light]{color-scheme:light;--bg:#e9e5cf;--band:#dcd7bb;--panel:#f6f3e3;--line:#b9b394;--ink:#23261a;--dim:#5b5c46;--gold:#9a6b00;--red:#b3261e}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.5 Rubik,system-ui,sans-serif;overflow-x:clip}
+h1,h2{font-family:Silkscreen,Rubik,monospace;font-weight:700;line-height:1.05;margin:0}
+h1{font-size:clamp(30px,5vw,48px)}
+h2{font-size:clamp(22px,3vw,30px);margin-bottom:6px}
+p{margin:.3em 0}
+.band{padding:clamp(18px,3vw,40px) max(4vw,16px)}
+header.band{background:var(--band);border-bottom:4px solid var(--line);display:flex;flex-wrap:wrap;gap:8px 24px;align-items:end;justify-content:space-between}
+.sub{color:var(--dim);max-width:70ch}
+#stato{color:var(--gold);font-weight:500}
+#banco{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:clamp(16px,3vw,40px);max-width:1280px;margin:0 auto}
+@media(max-width:820px){#banco{grid-template-columns:minmax(0,1fr)}}
+.vista{display:flex;flex-wrap:wrap;gap:20px;align-items:flex-end}
+.fig{display:flex;flex-direction:column;gap:6px;align-items:flex-start}
+.fig small,.tile small{color:var(--dim);font-size:13px}
+canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block}
+.carta{background:var(--blue);padding:4px;border-radius:3px;line-height:0}
+body[data-carta=rosa] .carta{background:var(--pink)}
+body[data-carta=scura] .carta{background:#15170f}
+#grande{width:min(280px,60vw);height:auto}
+.facce{display:flex;flex-wrap:wrap;gap:8px}
+.facce .fig{cursor:pointer}
+.facce .fig.on small{color:var(--gold);font-weight:600}
+.codice{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:14px 0 4px;background:var(--panel);border:2px solid var(--line);padding:10px 12px;border-radius:4px}
+#codice{font:600 18px/1.2 Rubik,monospace;letter-spacing:.02em;user-select:all;flex:1 1 220px;overflow-wrap:anywhere}
+#avviso{color:var(--red);font-weight:500;min-height:1.5em}
+form{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:10px 14px;align-content:start}
+label{display:flex;flex-direction:column;gap:4px;font-size:14px;color:var(--dim)}
+select,input{font:16px Rubik,system-ui,sans-serif;color:var(--ink);background:var(--panel);border:2px solid var(--line);border-radius:4px;min-height:44px;padding:6px 8px;width:100%}
+button{font:600 16px Rubik,system-ui,sans-serif;color:#fff;background:var(--blue);border:0;border-radius:4px;min-height:44px;padding:8px 16px;cursor:pointer}
+button.alt{background:var(--line);color:var(--ink)}
+button:focus-visible,select:focus-visible,input:focus-visible,.tile:focus-visible,.fig:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+.riga{display:flex;flex-wrap:wrap;gap:10px;align-items:end;grid-column:1/-1}
+.riga label{flex:1 1 150px}
+section.band{border-top:4px solid var(--line)}
+section.band>div{max-width:1280px;margin:0 auto}
+.strato{margin:18px 0 6px;font:700 15px Silkscreen,Rubik,monospace}
+.griglia{display:flex;flex-wrap:wrap;gap:8px}
+.tile{display:flex;flex-direction:column;align-items:center;gap:3px;background:none;border:2px solid transparent;border-radius:4px;padding:3px;color:var(--ink);font:500 13px Rubik,sans-serif;min-height:0;cursor:pointer}
+.tile.on{border-color:var(--gold)}
+.tab{overflow-x:auto}
+.tab table{border-collapse:collapse}
+.tab th{font:500 13px Rubik,sans-serif;color:var(--dim);padding:2px 4px;text-align:left;white-space:nowrap}
+.tab td{padding:2px}
+.nota{color:var(--dim);font-size:14px}
+</style>
+</head>
+<body data-carta="blu">
+<header class="band">
+  <div>
+    <h1>Banco dei ritratti</h1>
+    <p class="sub">I ritratti dei soldati come li fa il gioco: stessa scelta dal seme, stessa composizione, verificata pixel per pixel su centinaia di ritratti. Ogni combinazione ha un codice: copialo e mandalo per indicare quella che non va.</p>
+  </div>
+  <p id="stato">Carico i pezzi del gioco…</p>
+</header>
+
+<main class="band">
+  <div id="banco">
+    <div>
+      <div class="vista">
+        <div class="fig"><div class="carta"><canvas id="grande" width="40" height="71"></canvas></div><small>scheda grande, ingrandita</small></div>
+        <div class="fig"><div class="carta"><canvas id="g1" width="40" height="44"></canvas></div><small>scheda di squadra, grandezza del gioco a 1280×720</small>
+          <div class="carta"><canvas id="g15" width="40" height="44"></canvas></div><small>a 1920×1080 (×1,5)</small>
+          <div class="carta"><canvas id="g4" width="40" height="44"></canvas></div><small>scheda di squadra ×4</small></div>
+      </div>
+      <div class="codice"><span id="codice">—</span><button id="copia" type="button">Copia codice</button></div>
+      <p id="avviso" role="status"></p>
+      <div class="facce" id="facce"></div>
+    </div>
+    <form id="scelte" autocomplete="off">
+      <div class="riga">
+        <label for="seme">Seme<input id="seme" inputmode="numeric" value="1"></label>
+        <button id="tira" type="button">Tira a caso</button>
+        <button id="dalseme" type="button" class="alt">Dal seme</button>
+      </div>
+      <label for="testa">Testa<select id="testa"></select></label>
+      <label for="copricapo">Copricapo<select id="copricapo"></select></label>
+      <label for="capelli">Capelli<select id="capelli"></select></label>
+      <label for="barba">Barba<select id="barba"></select></label>
+      <label for="viso">Occhiali e coperture<select id="viso"></select></label>
+      <label for="segno">Segno<select id="segno"></select></label>
+      <label for="colore">Colore di capelli e barba<select id="colore"></select></label>
+      <label for="pelle">Pelle<select id="pelle"><option value="-1">un tono più scura</option><option value="0">com'è</option><option value="1">un tono più chiara</option></select></label>
+      <label for="ferite">Ferite<select id="ferite"><option value="0">nessuna</option><option value="1">G1 lievi</option><option value="2">G2</option><option value="3">G3</option><option value="4">G4 gravi</option></select></label>
+      <label for="faccia">Faccia nelle griglie<select id="faccia"></select></label>
+      <label for="carta">Sfondo<select id="carta"><option value="blu">scheda blu</option><option value="rosa">scheda rosa</option><option value="scura">scuro</option></select></label>
+      <div class="riga">
+        <label for="incolla">Incolla un codice<input id="incolla" placeholder="F03/A2/C3/-/E2/B4/castano/+1/G0"></label>
+        <button id="carica" type="button" class="alt">Carica</button>
+      </div>
+    </form>
+  </div>
+</main>
+
+<section class="band" id="strati"><div>
+  <h2>Ogni valore di ogni strato</h2>
+  <p class="nota">Il ritratto scelto sopra, cambiando un solo strato alla volta. Copricapi e capelli sono quelli del cranio della testa (medio o largo). Clic su una casella per sceglierla.</p>
+  <div id="stratigr"></div>
+</div></section>
+
+<section class="band" id="espressioni"><div>
+  <h2>Ogni testa, ogni faccia</h2>
+  <p class="nota">Le teste nude con le dieci facce del gioco, con le ferite scelte sopra.</p>
+  <div class="tab" id="tabteste"></div>
+</div></section>
+
+<section class="band" id="caso"><div>
+  <h2>Soldati a caso</h2>
+  <div class="riga"><label for="base">Primo seme della griglia<input id="base" inputmode="numeric" value="1"></label><button id="altri" type="button" class="alt">Altri 48</button></div>
+  <div class="griglia" id="casogr" style="margin-top:12px"></div>
+</div></section>
+
+<script type="module">
+import { W, H, CARD_H, FRAMES, FRAME_NAMES, makeKit, makeCfg, choose, compose, excluded } from "./ritratto.js";
+{
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+// [select id, kit layer, the field of the recipe, the name shown]
+const LAYERS = [["copricapo", "headgear", "Copricapo"], ["capelli", "hair", "Capelli"], ["barba", "beard", "Barba"], ["viso", "face", "Occhiali e coperture"], ["segno", "mark", "Segno"]];
+const AGE = { young: "giovane", adult: "adulto", old: "anziano" }, BUILD = { thin: "magra", average: "media", heavy: "robusta" };
+let kit, cfg, heads, st, cardTop;
+
+// the kit's pictures come as their exact bytes, gzipped in base64 (kit.gz.txt, tools/ritratti/banco/costruisci.py)
+async function load(name, bin) {
+  const r = await fetch(name);
+  if (!r.ok) throw new Error(`${name}: ${r.status}`);
+  if (!bin) return r.json();
+  const reader = r.body.getReader(), parts = [];
+  let got = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    parts.push(value); got += value.length;
+    $("stato").textContent = `Carico i pezzi del gioco… ${(got / 1048576).toFixed(1)} MB`;
+  }
+  const text = new TextDecoder().decode(await new Blob(parts).arrayBuffer());
+  const zipped = Uint8Array.from(atob(text.trim()), c => c.charCodeAt(0));
+  return new Uint8Array(await new Response(new Blob([zipped]).stream().pipeThrough(new DecompressionStream("gzip"))).arrayBuffer());
+}
+
+const fitsSkull = l => l === "hair" || l === "headgear";
+const optionsOf = (layer, skull) => kit.items.map((it, i) => [it, i]).filter(([it]) => it.layer === layer && it.expr == null && (!fitsSkull(layer) || it.skull === skull)).map(([, i]) => i);
+const code = i => (i == null ? "-" : kit.items[i].code);
+const recipeOf = s => ({ head: s.head, skin: s.skin, hair: s.hair, hair_color: s.hair_color, beard: s.beard, face: s.face, mark: s.mark, headgear: s.headgear });
+const codeOf = s => [code(s.head), code(s.headgear), code(s.hair), code(s.beard), code(s.face), code(s.mark), cfg.hair[s.hair_color].name, s.skin > 0 ? "+1" : String(s.skin), "G" + s.wound].join("/");
+
+const cache = new Map();
+function composed(s) {
+  const k = JSON.stringify([recipeOf(s), s.wound]);
+  if (!cache.has(k)) { if (cache.size > 900) cache.clear(); cache.set(k, compose(s, s.wound, kit, cfg)); }
+  return cache.get(k);
+}
+function paint(cv, rgba, frame, top, h) {
+  const ctx = cv.getContext("2d"), img = ctx.createImageData(W, h);
+  for (let y = 0; y < h; y++) for (let x = 0; x < W; x++) {
+    const o = ((y + top) * W * FRAMES + frame * W + x) * 4, d = (y * W + x) * 4;
+    img.data[d] = rgba[o]; img.data[d + 1] = rgba[o + 1]; img.data[d + 2] = rgba[o + 2]; img.data[d + 3] = rgba[o + 3];
+  }
+  ctx.putImageData(img, 0, 0);
+}
+const canvas = (h, css) => { const c = document.createElement("canvas"); c.width = W; c.height = h; c.style.width = css + "px"; return c; };
+function tile(s, label, frame, onPick, on) {
+  const b = document.createElement("button");
+  b.type = "button"; b.className = "tile" + (on ? " on" : ""); b.title = codeOf(s);
+  const c = document.createElement("div"); c.className = "carta";
+  const cv = canvas(CARD_H, 80); paint(cv, composed(s), frame, cardTop, CARD_H);
+  c.append(cv); b.append(c);
+  const t = document.createElement("small"); t.textContent = label; b.append(t);
+  b.addEventListener("click", onPick);
+  return b;
+}
+
+function problems(s) {
+  const out = [], it = kit.items, chosen = [s.headgear, s.hair, s.beard, s.face, s.mark].filter(i => i != null);
+  for (let a = 0; a < chosen.length; a++) for (let b = a + 1; b < chosen.length; b++)
+    if (excluded(cfg, it[chosen[a]].code, it[chosen[b]].code)) out.push(`${it[chosen[a]].code} e ${it[chosen[b]].code} sono esclusi insieme`);
+  if (s.beard != null && it[s.head].sex === "F") out.push("barba su una testa di donna");
+  return out.length ? "Il gioco non la fa mai: " + out.join("; ") + "." : "";
+}
+
+function fillSelect(id, opts, val) {
+  $(id).innerHTML = opts.map(([v, t]) => `<option value="${esc(v)}">${esc(t)}</option>`).join("");
+  $(id).value = String(val);
+}
+const pieceLabel = i => { const it = kit.items[i]; return it.code + (it.mode === "shade" ? " (ombra)" : ""); };
+function fillControls() {
+  const skull = kit.items[st.head].skull;
+  fillSelect("testa", heads.map(i => { const t = kit.items[i]; return [i, `${t.code} · ${t.sex === "F" ? "donna" : "uomo"}, ${AGE[t.age] || t.age}, ${BUILD[t.build] || t.build}, cranio ${t.skull}`]; }), st.head);
+  for (const [id, layer] of LAYERS) fillSelect(id, [["", "nessuno"], ...optionsOf(layer, skull).map(i => [i, pieceLabel(i)])], st[layer] ?? "");
+  fillSelect("colore", cfg.hair.map((c, i) => [i, c.name]), st.hair_color);
+  $("pelle").value = String(st.skin); $("ferite").value = String(st.wound); $("faccia").value = String(st.frame);
+}
+
+function render() {
+  const rgba = composed(st);
+  paint($("grande"), rgba, st.frame, 0, H);
+  for (const [id, k] of [["g1", 1], ["g15", 1.5], ["g4", 4]]) { const c = $(id); paint(c, rgba, st.frame, cardTop, CARD_H); c.style.width = (k < 4 ? W * k / devicePixelRatio : W * k) + "px"; }
+  $("codice").textContent = codeOf(st);
+  $("avviso").textContent = problems(st);
+  $("facce").replaceChildren(...FRAME_NAMES.map((name, f) => {
+    const d = document.createElement("div"); d.className = "fig" + (f === st.frame ? " on" : ""); d.tabIndex = 0; d.setAttribute("role", "button");
+    const c = document.createElement("div"); c.className = "carta";
+    const cv = canvas(H, 80); paint(cv, rgba, f, 0, H); c.append(cv); d.append(c);
+    const t = document.createElement("small"); t.textContent = name; d.append(t);
+    const go = () => { st.frame = f; $("faccia").value = String(f); render(); randomGrid(); };
+    d.addEventListener("click", go); d.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); go(); } });
+    return d;
+  }));
+  layersGrid(); headsTable(); save();
+}
+function layersGrid() {
+  const root = $("stratigr"), skull = kit.items[st.head].skull;
+  root.innerHTML = "";
+  const block = (title, values) => {
+    const t = document.createElement("div"); t.className = "strato"; t.textContent = title; root.append(t);
+    const g = document.createElement("div"); g.className = "griglia"; root.append(g);
+    for (const [label, change, on] of values) {
+      const s = { ...st, ...change };
+      if ("head" in change) fixSkull(s);
+      g.append(tile(s, label, st.frame, () => { st = s; fillControls(); render(); }, on));
+    }
+  };
+  block("Testa", heads.map(i => [kit.items[i].code, { head: i }, i === st.head]));
+  for (const [, layer, name] of LAYERS) block(name, [["nessuno", { [layer]: null }, st[layer] == null], ...optionsOf(layer, skull).map(i => [pieceLabel(i), { [layer]: i }, st[layer] === i])]);
+  block("Colore di capelli e barba", cfg.hair.map((c, i) => [c.name, { hair_color: i }, i === st.hair_color]));
+  block("Pelle", [[-1, "più scura"], [0, "com'è"], [1, "più chiara"]].map(([v, t]) => [t, { skin: v }, v === st.skin]));
+  block("Ferite", [0, 1, 2, 3, 4].map(w => [w ? "G" + w : "nessuna", { wound: w }, w === st.wound]));
+}
+function headsTable() {
+  const t = document.createElement("table");
+  t.innerHTML = `<tr><th></th>${FRAME_NAMES.map(n => `<th>${esc(n)}</th>`).join("")}</tr>`;
+  for (const i of heads) {
+    const rgba = composed({ ...st, head: i, headgear: null, hair: null, beard: null, face: null, mark: null, skin: 0 });
+    const tr = document.createElement("tr"), th = document.createElement("th");
+    th.textContent = kit.items[i].code; tr.append(th);
+    for (let f = 0; f < FRAMES; f++) {
+      const td = document.createElement("td"), c = document.createElement("div"); c.className = "carta";
+      const cv = canvas(H, 60); paint(cv, rgba, f, 0, H); c.append(cv); td.append(c); tr.append(td);
+    }
+    t.append(tr);
+  }
+  $("tabteste").replaceChildren(t);
+}
+function randomGrid() {
+  const g = $("casogr"); g.innerHTML = "";
+  let base; try { base = BigInt($("base").value.trim() || "1"); } catch { base = 1n; }
+  for (let k = 0n; k < 48n; k++) {
+    const seed = base + k, s = { ...choose(seed, kit, cfg), wound: st.wound, frame: st.frame };
+    g.append(tile(s, "seme " + seed, st.frame, () => { st = { ...s }; $("seme").value = String(seed); fillControls(); render(); }, false));
+  }
+}
+// hair and headgear are drawn per skull: on another skull, the same code's drawing for it, else none
+function fixSkull(s) {
+  const skull = kit.items[s.head].skull;
+  for (const l of ["headgear", "hair"]) if (s[l] != null && kit.items[s[l]].skull !== skull) s[l] = optionsOf(l, skull).find(i => kit.items[i].code === kit.items[s[l]].code) ?? null;
+}
+function fromSeed(seed) { st = { ...st, ...choose(seed, kit, cfg) }; fillControls(); render(); }
+function parse(text) {
+  const p = text.trim().split("/").map(x => x.trim());
+  if (p.length !== 9) throw new Error("Il codice ha nove parti separate da /.");
+  const head = heads.find(i => kit.items[i].code === p[0]);
+  if (head == null) throw new Error(`Nessuna testa ${p[0]}.`);
+  const skull = kit.items[head].skull, s = { ...st, head };
+  LAYERS.forEach(([, layer, name], n) => {
+    const c = p[n + 1];
+    if (c === "-") { s[layer] = null; return; }
+    const i = optionsOf(layer, skull).find(i => kit.items[i].code === c);
+    if (i == null) throw new Error(`Nessun pezzo ${c} in ${name.toLowerCase()} per il cranio ${skull}.`);
+    s[layer] = i;
+  });
+  const col = cfg.hair.findIndex(c => c.name === p[6]);
+  if (col < 0) throw new Error(`Nessun colore ${p[6]}.`);
+  s.hair_color = col;
+  s.skin = Math.max(-1, Math.min(1, parseInt(p[7], 10) || 0));
+  s.wound = Math.max(0, Math.min(4, parseInt(p[8].replace(/^G/i, ""), 10) || 0));
+  return s;
+}
+function save() {
+  const state = { code: codeOf(st), frame: st.frame, carta: document.body.dataset.carta, seed: $("seme").value };
+  try { localStorage.setItem("banco-ritratti", JSON.stringify(state)); } catch {}
+  window.claude?.hot?.snapshot?.(() => state);
+}
+
+async function start(hot) {
+  try {
+    const [kj, cj] = await Promise.all([load("kit.json"), load("cfg.json")]);
+    const bin = await load("kit.gz.txt", true);
+    kit = makeKit(kj, bin); cfg = makeCfg(cj); cardTop = cfg.anchors.card_top;
+  } catch (e) { $("stato").textContent = "I pezzi non si caricano: " + e.message; return; }
+  heads = kit.items.map((it, i) => [it, i]).filter(([it]) => it.layer === "head").map(([, i]) => i);
+  $("stato").textContent = `${heads.length} teste e ${kit.items.length - heads.length} pezzi del gioco`;
+  fillSelect("faccia", FRAME_NAMES.map((n, i) => [i, n]), 0);
+  st = { ...choose(1n, kit, cfg), wound: 0, frame: 0 };
+  let saved = hot && hot.code ? hot : null;
+  if (!saved) try { saved = JSON.parse(localStorage.getItem("banco-ritratti") || "null"); } catch {}
+  if (saved) {
+    try { st = { ...parse(saved.code), frame: saved.frame | 0 }; } catch {}
+    if (saved.carta) { document.body.dataset.carta = saved.carta; $("carta").value = saved.carta; }
+    if (saved.seed) $("seme").value = saved.seed;
+  }
+  fillControls(); render(); randomGrid();
+
+  $("tira").addEventListener("click", () => { const seed = BigInt.asUintN(64, BigInt(Math.floor(Math.random() * 2 ** 53)) * 2654435761n); $("seme").value = String(seed); fromSeed(seed); });
+  $("dalseme").addEventListener("click", () => { try { fromSeed(BigInt($("seme").value.trim())); } catch { $("avviso").textContent = "Il seme è un numero intero."; } });
+  $("testa").addEventListener("change", e => { st.head = +e.target.value; fixSkull(st); fillControls(); render(); });
+  for (const [id, layer] of LAYERS) $(id).addEventListener("change", e => { st[layer] = e.target.value === "" ? null : +e.target.value; render(); });
+  $("colore").addEventListener("change", e => { st.hair_color = +e.target.value; render(); });
+  $("pelle").addEventListener("change", e => { st.skin = +e.target.value; render(); });
+  $("ferite").addEventListener("change", e => { st.wound = +e.target.value; render(); randomGrid(); });
+  $("faccia").addEventListener("change", e => { st.frame = +e.target.value; render(); randomGrid(); });
+  $("carta").addEventListener("change", e => { document.body.dataset.carta = e.target.value; save(); });
+  $("carica").addEventListener("click", () => { try { st = { ...parse($("incolla").value), frame: st.frame }; fillControls(); render(); } catch (e) { $("avviso").textContent = e.message; } });
+  $("altri").addEventListener("click", () => { try { $("base").value = String(BigInt($("base").value.trim() || "1") + 48n); } catch { $("base").value = "1"; } randomGrid(); });
+  $("copia").addEventListener("click", async () => { try { await navigator.clipboard.writeText(codeOf(st)); $("copia").textContent = "Copiato"; } catch { $("copia").textContent = "Selezionalo e copialo"; } setTimeout(() => { $("copia").textContent = "Copia codice"; }, 1600); });
+  addEventListener("claude:export", e => e.detail.setRows("#codice", [{ codice: codeOf(st), seme: $("seme").value }]));
+}
+const hot = window.claude?.hot;
+if (hot?.ready) hot.ready(d => start(d)); else start(hot?.data ?? null);
+}
+</script>
+</body>
+</html>

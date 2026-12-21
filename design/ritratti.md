@@ -133,7 +133,10 @@ primo. Durate e soglie stanno in `config/ritratti.toml`. Il simbolo del caduto l
   campagna il soldato la porta con sé (`CarryMan::face`, nel salvataggio), quindi tiene la faccia di settore in settore;
   un uomo nuovo ne prende una dal settore e dal suo posto. Segue il soldato da squadra a squadra. Un volto si legge una
   volta per fotogramma, e ricomincia calmo quando torna in campo. (Prima del 20 dicembre veniva dal nome, ma i nomi
-  erano vuoti: dalla seconda tappa tutti avevano la stessa faccia, ferma sul dolore.)
+  erano vuoti: dalla seconda tappa tutti avevano la stessa faccia, ferma sul dolore.) In campagna il ritratto si tira
+  dal seme del soldato mescolato col seme della campagna (`salted`, il seme sta nel salvataggio): ogni campagna nuova ha
+  facce nuove, la stessa campagna riletta le stesse. (Prima del 21 dicembre la squadra del carro scendeva negli stessi
+  posti in ogni campagna e aveva sempre le stesse tre teste.)
 - **Dieci facce per soldato**: neutra, sguardo a sinistra, a destra, occhi chiusi, dolore, urlo, ghigno, paura, parla,
   caduto (grigio). Si compongono una volta sola in un'immagine, e di nuovo solo quando le ferite peggiorano di grado.
   Le due schede usano la stessa immagine: la piccola ne mostra le righe 12-55.
@@ -156,6 +159,13 @@ primo. Durate e soglie stanno in `config/ritratti.toml`. Il simbolo del caduto l
   barbe e caduti cambiano come devono; a 1920 × 1080 l'interfaccia è ingrandita 1,5 volte e i pixel non sono tutti
   uguali, come nel resto dell'interfaccia). Foto in
   `production/qa/evidence/ritratti/`.
+- **Banco dei ritratti** (artefatto, dal 21 dicembre): `tools/ritratti/banco/`. La pagina sceglie a mano o dal seme
+  ogni strato, mostra il ritratto alla grandezza del gioco e ingrandito, ogni valore di ogni strato e ogni testa con
+  ogni faccia; ogni combinazione ha un codice `testa/copricapo/capelli/barba/viso/segno/colore/pelle/ferite` (es.
+  `M08/A2/B10/-/-/E4/castano/0/G0`) da mandare per indicare un difetto. `ritratto.js` è `choose` e `compose` portati in
+  JavaScript con i conti in f32; `costruisci.py` prepara i dati, `verifica.mjs` li confronta col riferimento che il gioco
+  scrive (`the_test_benchs_reference`): 300 ricette e 3000 ritratti uguali byte per byte. Dopo un cambio del kit o di
+  `config/ritratti.toml` si rifanno i dati e si ripubblica.
 
 ## 9. La procedura (approvata il 16 dicembre, barbe separate e due crani lo stesso giorno)
 

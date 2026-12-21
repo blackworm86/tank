@@ -508,6 +508,20 @@ pub fn face_of_name(name: &str) -> u64 {
     face_seed(&name.bytes().map(u64::from).collect::<Vec<_>>())
 }
 
+/// The seed a portrait is drawn from: soldier `seed` in the campaign of seed `salt` (0: no campaign, the seed as it
+/// is). A man's seed comes from his place on the field, the same in every campaign; the campaign's own seed, kept in
+/// its save, makes each new campaign's men look different and a saved one's look the same again.
+///
+/// ```
+/// use rustline::presentation::portrait::salted;
+/// assert_eq!(salted(7, 0), 7);
+/// assert_eq!(salted(7, 3), salted(7, 3));
+/// assert_ne!(salted(7, 3), salted(7, 4));
+/// ```
+pub fn salted(seed: u64, salt: u64) -> u64 {
+    if salt == 0 { seed } else { face_seed(&[salt, seed]) }
+}
+
 /// What a soldier's portrait is made of: indices in the [`Kit`] and the colours.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Recipe {
@@ -1103,9 +1117,11 @@ fn image_of(c: Composed) -> Image {
 /// degree), and notes what happened to him since the last frame: hit (his health went down), fired (his weapon's
 /// wait went up), a kill or a promotion (his experience rose by `kill_xp` at once, or his level), afraid (his
 /// suppression or his morale past `[anim]`'s thresholds). A face not worn last frame (a new field's man) starts calm. A
-/// face is read once a frame, from the first man who wears it: two men never take turns on one face.
+/// face is read once a frame, from the first man who wears it: two men never take turns on one face. In a campaign the
+/// recipe is drawn from the man's seed [`salted`] by the campaign's seed.
 pub fn prepare_faces(
     inf: Option<Res<crate::systems::infantry::Infantry>>,
+    run: Option<Res<crate::campaign::CampaignRun>>,
     real: Res<Time<Real>>,
     mut faces: ResMut<Faces>,
     mut images: ResMut<Assets<Image>>,
@@ -1118,6 +1134,7 @@ pub fn prepare_faces(
     let (kit, cfg) = (Kit::builtin(), PortraitCfg::builtin());
     let a = &cfg.anim;
     let worn = std::mem::take(&mut faces.worn);
+    let salt = run.map_or(0, |r| u64::from(r.save.camp.seed));
     let mut seen = HashSet::new();
     for sq in inf.squads.iter().filter(|q| q.side == crate::systems::infantry::Side::Player) {
         for m in &sq.soldiers {
@@ -1149,7 +1166,7 @@ pub fn prepare_faces(
                 }
                 continue;
             }
-            let r = choose(m.face, kit, cfg);
+            let r = choose(salted(m.face, salt), kit, cfg);
             let img = images.add(image_of(compose(&r, wound, kit, cfg)));
             let state = FaceState::calm(m.face, &r);
             faces.map.insert(m.face, Face { img, recipe: r, wound, state, hp: m.hp, cool: m.cool, xp: m.job.xp, rank: m.job.rank });
@@ -1204,6 +1221,80 @@ mod tests {
                 assert_eq!(portrait(seed, w), portrait(seed, w), "seed {seed} wound {w}");
             }
         }
+    }
+
+    /// The test bench's reference (tools/ritratti/banco): the recipes of 300 seeds and the checksums of their portraits
+    /// at each wound degree, and 300 recipes put together by hand (excluded pairs included), written as JSON where
+    /// `RUSTLINE_RITRATTI_REF` says. `verifica.mjs` checks the page's port against it. Run it on its own:
+    /// `RUSTLINE_RITRATTI_REF=ref.json cargo test --profile fast --lib -- --ignored the_test_benchs_reference`.
+    #[test]
+    #[ignore = "writes the test bench's reference file"]
+    fn the_test_benchs_reference() {
+        let Some(path) = std::env::var_os("RUSTLINE_RITRATTI_REF") else { return };
+        let fnv = |b: &[u8]| b.iter().fold(0x811c_9dc5u32, |h, &x| (h ^ u32::from(x)).wrapping_mul(0x0100_0193));
+        let rec = |r: &Recipe| {
+            serde_json::json!({
+                "head": r.head, "skin": r.skin, "hair": r.hair, "hair_color": r.hair_color, "beard": r.beard, "face": r.face,
+                "mark": r.mark, "headgear": r.headgear, "blink_phase": r.blink_phase, "blink_every": r.blink_every,
+                "glance_every": r.glance_every,
+            })
+        };
+        let hashes = |r: &Recipe| (0..=4u8).map(|w| fnv(&compose(r, w, kit(), cfg()).rgba)).collect::<Vec<u32>>();
+        let seeds: Vec<serde_json::Value> = (0..300u64)
+            .map(|i| {
+                let seed = if i < 150 { face_seed(&[i]) } else { salted(face_seed(&[1, i % 3, i % 3]), i) };
+                let r = choose(seed, kit(), cfg());
+                serde_json::json!({ "seed": seed.to_string(), "recipe": rec(&r), "hashes": hashes(&r) })
+            })
+            .collect();
+        // by hand: any head with any piece of each layer (or none), on its skull where it must be
+        let items = &kit().items;
+        let of = |l: Layer| (0..items.len()).filter(|&i| items[i].layer == l && items[i].expr.is_none()).collect::<Vec<_>>();
+        let mut rng = Rng::new(2026_12_21);
+        let any = |v: &[usize], rng: &mut Rng| if v.is_empty() || rng.unit() < 0.25 { None } else { Some(v[(rng.next_u64() % v.len() as u64) as usize]) };
+        let manual: Vec<serde_json::Value> = (0..300)
+            .map(|_| {
+                let heads = of(Layer::Head);
+                let head = heads[(rng.next_u64() % heads.len() as u64) as usize];
+                let skull = items[head].skull.clone();
+                let fits = |l: Layer| of(l).into_iter().filter(|&i| items[i].skull == skull).collect::<Vec<_>>();
+                let r = Recipe {
+                    head,
+                    skin: (rng.next_u64() % 3) as i8 - 1,
+                    hair: any(&fits(Layer::Hair), &mut rng),
+                    hair_color: (rng.next_u64() % cfg().hair.len() as u64) as usize,
+                    beard: any(&of(Layer::Beard), &mut rng),
+                    face: any(&of(Layer::Face), &mut rng),
+                    mark: any(&of(Layer::Mark), &mut rng),
+                    headgear: any(&fits(Layer::Headgear), &mut rng),
+                    blink_phase: 0.0,
+                    blink_every: 4.0,
+                    glance_every: 3.0,
+                };
+                serde_json::json!({ "recipe": rec(&r), "hashes": hashes(&r) })
+            })
+            .collect();
+        let out = serde_json::json!({ "seeds": seeds, "manual": manual });
+        std::fs::write(path, serde_json::to_string(&out).expect("the reference is JSON")).expect("the reference is written");
+    }
+
+    /// The director (2026-12-21): "il gioco non randomizza le teste dei soldati a inizio partita, vedo sempre le solite
+    /// 3". The tank's squad comes down on the same places in every campaign, so its seeds are always the same.
+    #[test]
+    fn a_new_campaign_rolls_new_heads_and_a_saved_one_the_same() {
+        // Arrange: the seeds Infantry::spawn gives the light hull's three men, in campaigns of seed 1 to 40
+        let men: Vec<u64> = (0..3u64).map(|i| face_seed(&[1, i, i])).collect();
+        let heads = |camp: u64| -> Vec<usize> { men.iter().map(|&m| choose(salted(m, camp), kit(), cfg()).head).collect() };
+        // Act
+        let squads: Vec<Vec<usize>> = (1..=40u64).map(heads).collect();
+        // Assert
+        let mut distinct = squads.clone();
+        distinct.sort();
+        distinct.dedup();
+        assert!(distinct.len() >= 35, "only {} different squads in 40 campaigns", distinct.len());
+        let seen: std::collections::HashSet<usize> = squads.iter().flatten().copied().collect();
+        assert!(seen.len() >= 20, "only {} heads of {} in 40 campaigns", seen.len(), kit().items.iter().filter(|i| i.layer == Layer::Head).count());
+        assert_eq!(heads(17), heads(17), "a saved campaign: the same heads again");
     }
 
     #[test]
