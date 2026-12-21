@@ -8,13 +8,20 @@
 //! its sector, till the sector is played or left behind) and the hunt for the tank (once on our track it brings the
 //! hunters sooner on every stage, and its leader, a raider with a name, comes in with the first wave: dead, the hunt
 //! is over).
+//!
+//! The factions' threads in the general's rules (design/fazioni.md §4.5, step F3): a siege starts only where a
+//! settlement can be taken and its faction calls; done, the Horde holds the settlement and has its base there; the
+//! friends tell of the operations at each move; the Free Peoples' hiding gives the next stage more time; the mission
+//! done on a besieged sector breaks the siege.
 
 use std::path::PathBuf;
 
 use bevy::prelude::*;
 use rustline::{
     campaign::{
+        base_on,
         catalog::Catalog,
+        factobj::hooks::{HIDE_KEY, SIEGE_FACS, besiegeable, friends_tell, siege_spots},
         horde_time,
         ops::{self, HuntTurn, Op, OpKind},
         region::Camp,
@@ -142,9 +149,69 @@ fn no_sector_has_two_operations() {
     });
 }
 
+/// The sieges the tests' campaigns start in their moves, each given to `check` with the campaign as the siege
+/// started. Returns how many started.
+fn each_siege(check: impl Fn(&Camp, &Op)) -> usize {
+    let cat = catalog();
+    let (reach, whole) = (rule(&cat, "ops_reach") as u32, rule(&cat, "ops_moves_siege") as u32);
+    let mut sieges = 0;
+    for seed in SEEDS {
+        let mut c = Camp::new(&cat, seed);
+        for _ in 0..MOVES {
+            let Some(&to) = c.reachable().first() else { break };
+            c.travel_to(&cat, to);
+            if let Some(o) = c.ops.iter().find(|o| o.kind == OpKind::Siege && o.left == whole && !o.up) {
+                let mut before = c.clone();
+                before.ops.retain(|x| x != o);
+                assert_eq!(siege_spots(&before, to, reach).first(), Some(&o.node), "seed {seed}: the first of the settlements it could take");
+                check(&c, o);
+                sieges += 1;
+            }
+            c.enter(to);
+        }
+    }
+    sieges
+}
+
 #[test]
-fn no_siege_starts_before_the_factions() {
-    each_move(|seed, ops| assert!(ops.iter().all(|o| o.kind != OpKind::Siege), "seed {seed}: {ops:?}"));
+fn a_siege_starts_only_on_a_settlement_the_horde_can_take_those_in_crisis_first() {
+    let sieges = each_siege(|c, o| {
+        assert!(besiegeable(c, o.node), "sector {} has a settlement to take", o.node);
+        assert!(c.nodes[o.node].faction.as_deref().is_some_and(|f| SIEGE_FACS.contains(&f)));
+    });
+    assert!(sieges > 0, "the tests' campaigns start sieges");
+}
+
+#[test]
+fn with_no_settlement_ahead_no_siege_starts() {
+    let cat = catalog();
+    let mut started = 0;
+    for seed in SEEDS {
+        // Arrange: a campaign whose sectors hold nobody
+        let mut c = Camp::new(&cat, seed);
+        for n in &mut c.nodes {
+            (n.faction, n.st) = (None, None);
+        }
+        // Act: the Horde starts its operations move after move, the tank standing
+        for m in 0..MOVES as u32 * 4 {
+            c.moves = m;
+            ops::start(&mut c, &cat);
+        }
+        // Assert
+        started += c.ops.len();
+        assert!(c.ops.iter().all(|o| o.kind != OpKind::Siege), "seed {seed}: {:?}", c.ops);
+    }
+    assert!(started > 0, "the fixture starts operations");
+}
+
+#[test]
+fn a_faction_besieged_lets_it_be_heard_as_the_siege_starts() {
+    // every faction is neutral at a campaign's start: a rumour in the move's news, the siege not marked
+    let sieges = each_siege(|c, o| {
+        assert!(!o.known, "a neutral faction does not mark it on the region");
+        assert!(c.news.iter().any(|x| x.turn == c.moves && x.t.starts_with("Si dice")), "the rumour is in the news of the move: {:?}", c.news);
+    });
+    assert!(sieges > 0, "the tests' campaigns start sieges");
 }
 
 #[test]
@@ -652,4 +719,168 @@ fn the_hunts_over_are_saved_and_an_old_save_has_none() {
     // Assert
     assert_eq!(ops::hunt_name(&back), ops::hunt_name(&c), "the next leader is the same after a save");
     assert_eq!(ops::hunt_name(&old), ops::hunt_name(&Camp::new(&cat, SEED)), "an old save starts from the first leader");
+}
+
+// ---- The factions' threads (design/fazioni.md §4.5)
+
+/// Sector `n` held by `f`, its settlement in state `st`.
+fn settle(c: &mut Camp, n: usize, f: &str, st: &str) {
+    (c.nodes[n].faction, c.nodes[n].st, c.nodes[n].orig) = (Some(f.into()), Some(st.into()), Some(f.into()));
+}
+
+/// A campaign whose sectors hold nobody, and a sector one move ahead of the tank.
+fn bare(cat: &Catalog) -> (Camp, usize) {
+    let mut c = Camp::new(cat, SEED);
+    for n in &mut c.nodes {
+        (n.faction, n.st) = (None, None);
+    }
+    let near = c.reachable()[0];
+    (c, near)
+}
+
+#[test]
+fn a_siege_at_its_end_takes_the_settlement_for_the_horde_and_leaves_the_list() {
+    // Arrange
+    let cat = catalog();
+    let (mut c, n) = bare(&cat);
+    settle(&mut c, n, "ratti", "crisi");
+    c.ops.push(op(OpKind::Siege, n, 1));
+    assert!(!ops::horde_holds(&c, n));
+
+    // Act
+    ops::advance(&mut c, &cat);
+
+    // Assert
+    assert_eq!(c.nodes[n].st.as_deref(), Some("occupato"));
+    assert!(ops::horde_holds(&c, n), "the Horde holds it, no other faction");
+    assert!(c.ops.is_empty(), "the siege is over");
+    assert_eq!(c.pressure, 1, "and counts as any operation done");
+}
+
+#[test]
+fn a_settlement_another_faction_took_is_not_the_hordes() {
+    let cat = catalog();
+    let (mut c, n) = bare(&cat);
+    settle(&mut c, n, "ratti", "occupato");
+    c.nodes[n].orig = Some("coloni".into());
+    assert!(!ops::horde_holds(&c, n), "the rats hold what was the Free Peoples'");
+    settle(&mut c, n, "ratti", "crisi");
+    assert!(!ops::horde_holds(&c, n), "in crisis is not taken");
+}
+
+#[test]
+fn a_settlement_the_horde_took_has_its_base_whatever_the_dice() {
+    // Arrange: a sector before the column of the bases, and a roll over their chance
+    let cat = catalog();
+    let (mut c, n) = bare(&cat);
+    const OVER: f64 = 0.999;
+    assert!(f64::from(c.nodes[n].col) < rule(&cat, "base_col_min") && OVER >= rule(&cat, "base_chance"));
+    assert!(!base_on(&cat, &c, n, OVER), "by the dice alone, no base");
+
+    // Act
+    settle(&mut c, n, "culto", "tranquillo");
+    c.ops.push(op(OpKind::Siege, n, 1));
+    ops::advance(&mut c, &cat);
+
+    // Assert
+    assert!(base_on(&cat, &c, n, OVER));
+}
+
+#[test]
+fn the_friends_tell_of_the_operations_at_each_move() {
+    // Arrange: a radio relay being set up one move ahead, the merchants, friends of ours, on the sector beside it
+    let cat = catalog();
+    let (mut c, n) = bare(&cat);
+    c.ops.push(op(OpKind::Relay, n, 5));
+    let beside = c.nodes[n].next.iter().copied().find(|&m| m != c.cur && !c.nodes[m].fin).expect("a sector beside it");
+    settle(&mut c, beside, "mercanti", "tranquillo");
+    c.rep.insert("mercanti".into(), cat.r("factions.rep_friend") as i32);
+
+    // Act
+    ops::turn(&mut c, &cat);
+
+    // Assert
+    assert!(c.ops[0].known, "told with the move, not only when the stage is played");
+}
+
+#[test]
+fn a_friend_where_the_tank_is_tells_of_the_hunt_on_its_track() {
+    // Arrange: a hunt on our track that began far away, the merchants, friends of ours, holding the tank's sector
+    let cat = catalog();
+    let (mut c, _) = bare(&cat);
+    let began = c.nodes.iter().rev().find(|x| !x.fin && x.id != c.cur && !c.nodes[c.cur].next.contains(&x.id) && !x.next.iter().any(|m| c.nodes[c.cur].next.contains(m))).expect("a sector far from the tank").id;
+    c.ops.push(up(OpKind::Hunt, began));
+    c.rep.insert("mercanti".into(), cat.r("factions.rep_friend") as i32);
+
+    // Act, assert: friends where the hunt began have nothing to tell any more
+    let far_friend = c.nodes[began].next[0];
+    settle(&mut c, far_friend, "mercanti", "tranquillo");
+    assert!(friends_tell(&cat, &mut c).is_empty(), "the hunt is not there any more");
+
+    // Act, assert: friends where the tank is do
+    let here = c.cur;
+    settle(&mut c, here, "mercanti", "tranquillo");
+    assert_eq!(friends_tell(&cat, &mut c), vec![0]);
+    assert!(ops::hunt_sign(&c).is_some());
+}
+
+#[test]
+fn the_free_peoples_hiding_gives_the_next_stage_more_time_and_only_that_one() {
+    // Arrange: the deal made on this stage, whose radio post was not destroyed
+    let cat = catalog();
+    let mut c = Camp::new(&cat, SEED);
+    let next = c.reachable()[0];
+    let plain = ops::stage_clock(&cat, &c, next);
+    const HIDE_S: i32 = 120;
+    c.q.insert(HIDE_KEY.into(), HIDE_S);
+
+    // Act: the stage is left
+    ops::carry_delay(&mut c, 0.0);
+
+    // Assert
+    assert_eq!(ops::stage_clock(&cat, &c, next), plain + f64::from(HIDE_S));
+    assert!(!c.q.contains_key(HIDE_KEY), "the deal is spent");
+
+    // Act, assert: the stage after, with its radio post destroyed
+    const RADIO_S: f64 = 90.0;
+    ops::carry_delay(&mut c, RADIO_S);
+    assert_eq!(ops::stage_clock(&cat, &c, next), plain + RADIO_S, "the hiding does not come twice");
+}
+
+#[test]
+fn the_mission_done_on_a_besieged_sector_breaks_the_siege_and_its_faction_thanks_the_tank() {
+    // Arrange
+    let cat = catalog();
+    let (mut c, n) = bare(&cat);
+    settle(&mut c, n, "disertori", "crisi");
+    c.ops.push(op(OpKind::Siege, n, 1));
+    c.pressure = 2;
+    c.rep.clear();
+    let mut lines = Vec::new();
+
+    // Act
+    let stopped = ops::stop_here(&cat, &mut c, n, &mut lines);
+
+    // Assert
+    assert_eq!(stopped, Some(OpKind::Siege));
+    assert!(c.ops.is_empty());
+    assert_eq!(c.pressure, 1);
+    assert_eq!(c.nodes[n].st.as_deref(), Some("tranquillo"), "the settlement breathes again");
+    assert_eq!(c.rep.get("disertori").copied(), Some(cat.r("factions.siege_rep") as i32));
+    assert!(!lines.is_empty(), "the radio says the standing");
+}
+
+#[test]
+fn the_mission_done_stops_any_other_operation_as_before() {
+    let cat = catalog();
+    let (mut c, n) = bare(&cat);
+    settle(&mut c, n, "disertori", "tranquillo");
+    c.ops.push(op(OpKind::Fob, n, 1));
+    c.pressure = 2;
+    c.rep.clear();
+    let mut lines = Vec::new();
+    assert_eq!(ops::stop_here(&cat, &mut c, n, &mut lines), Some(OpKind::Fob));
+    assert_eq!((c.ops.len(), c.pressure), (0, 1));
+    assert!(lines.is_empty() && c.rep.get("disertori").is_none(), "no settlement was saved");
+    assert_eq!(ops::stop_here(&cat, &mut c, n, &mut lines), None, "nothing left to stop");
 }

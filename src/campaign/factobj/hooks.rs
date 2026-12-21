@@ -212,14 +212,15 @@ pub fn deal_made(cat: &Catalog, c: &mut Camp, d: Deal, here: usize) -> Option<us
 }
 
 /// The news of the friends (§4.3 «Notizie»): a faction friendly to the tank, holding the sector of an operation not
-/// known yet or one next to it, tells of it. Returns the operations made known, by their place in the list.
+/// known yet or one next to it, tells of it. A hunt on the tank's track is where the tank is (or is going), not on
+/// the sector it began on. Returns the operations made known, by their place in the list.
 pub fn friends_tell(cat: &Catalog, c: &mut Camp) -> Vec<usize> {
     let mut told = Vec::new();
     for i in 0..c.ops.len() {
         if c.ops[i].known {
             continue;
         }
-        let n = c.ops[i].node;
+        let n = if c.ops[i].kind == OpKind::Hunt && c.ops[i].up { c.dest.unwrap_or(c.cur) } else { c.ops[i].node };
         let friend = std::iter::once(n).chain(c.nodes[n].next.iter().copied()).filter_map(|m| c.nodes[m].faction.clone()).find(|f| rep_label(cat, c, f) == "amici");
         if let Some(f) = friend {
             c.ops[i].known = true;

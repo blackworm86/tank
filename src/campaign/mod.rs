@@ -466,7 +466,7 @@ pub fn sector_stage(root: &Path, cat: &Catalog, camp: &Camp, n: usize) -> Result
     }
     // the Horde's base, by the sector's column and seed (design/ia-generale.md §4)
     let roll = dice::Dice::new(runsave::sector_seed(camp.seed, n) as u32 ^ BASE_ROLL).next();
-    if base_here(cat, camp.nodes[n].col, s.fin, roll) {
+    if base_on(cat, camp, n, roll) {
         c.horde_base = true;
         println!("rustline campagna: l'Orda ha una base su questa tappa");
     }
@@ -474,6 +474,13 @@ pub fn sector_stage(root: &Path, cat: &Catalog, camp: &Camp, n: usize) -> Result
     // (a base holds them or a hoard of scrap, by the sector's dice: `sector::base_prisoners`)
     c.prison |= (c.horde_base && sector::base_prisoners(cat, runsave::sector_seed(camp.seed, n)).is_some()) || camp.nodes[n].mission == "rescue";
     Ok(Some(std::sync::Arc::new(c)))
+}
+
+/// Whether the Horde has a base on the stage of sector `n` of `camp`, for the roll `r` of the sector's seed: by the
+/// dice ([`base_here`]), and always on a settlement it took by siege ([`ops::horde_holds`], design/ia-generale.md
+/// §3.1).
+pub fn base_on(cat: &Catalog, camp: &Camp, n: usize, r: f64) -> bool {
+    base_here(cat, camp.nodes[n].col, camp.nodes[n].fin, r) || ops::horde_holds(camp, n)
 }
 
 /// The salt of the roll for the Horde's base on a sector's stage ([`base_here`]).
@@ -1040,7 +1047,8 @@ fn watch_mission(
             }
             run.save.camp.lost = carry.lost;
             // its radio post destroyed on this stage: the Horde finds us later on the next (design/ia-generale.md Q6)
-            run.save.camp.wave_delay_s = if b.command.as_ref().is_some_and(|c| c.cut) { f64::from(cfg.ai.command.radio_cut_next_s) } else { 0.0 };
+            // and the Free Peoples' hiding, if it was dealt for on this stage (design/fazioni.md §4.3)
+            ops::carry_delay(&mut run.save.camp, if b.command.as_ref().is_some_and(|c| c.cut) { f64::from(cfg.ai.command.radio_cut_next_s) } else { 0.0 });
             // its base fallen: the front loses a move (§4), so the next move only brings it back where it was
             if play.base_fell {
                 run.save.camp.front -= run.save.camp.front_step;
@@ -1051,13 +1059,18 @@ fn watch_mission(
             // an operation still under way on this sector is stopped by the stage's mission done (`ops_stop_mission`:
             // until each operation has its own objective on the stage, steps G6b and G6c)
             let here = run.save.camp.cur;
-            if run.cat.r("campaign.ops_stop_mission") > 0.5
+            let mut thanks = Vec::new();
+            let cat = run.cat.clone();
+            if cat.r("campaign.ops_stop_mission") > 0.5
                 && play.obj.done
-                && ops::running_at(&run.save.camp, here).is_some()
-                && let Some(kind) = ops::stop(&mut run.save.camp, here)
+                && let Some(kind) = ops::stop_here(&cat, &mut run.save.camp, here, &mut thanks)
             {
                 println!("rustline campagna: operazione dell'Orda fermata, {}: pressione {}", kind.name(), run.save.camp.pressure);
                 run.save.camp.say_news(format!("Fermata un'operazione dell'Orda: {}.", kind.name()), "#9fe3a0");
+                // a siege broken: its faction's thanks (design/fazioni.md §4.2)
+                for (who, what) in thanks {
+                    run.save.camp.say_news(format!("{who}: {what}"), "#9fe3a0");
+                }
             }
             let node = run.save.camp.cur;
             let camp = run.save.camp.clone();

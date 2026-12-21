@@ -567,8 +567,8 @@ ondata ha `pressione` uomini in più. Un posto radio distrutto nella tappa prima
 - **A ogni mossa sulla carta**, anche attraversando un settore già giocato: le operazioni in corso contano una mossa
   in meno; poi l'Orda ne avvia una nuova (`ops_per_move`) su un settore davanti al carro entro due mosse
   (`ops_reach`). Il settore non è già giocato, non è il campo dell'esercito, non è già dietro il fronte, non è in una
-  colonna più indietro del carro e non ha già un'operazione. Il tipo è tirato a sorte tra i sei; una sola caccia al
-  carro per volta. La sorte dipende dal seme della campagna e dalla mossa: la stessa campagna dà le stesse operazioni.
+  colonna più indietro del carro e non ha già un'operazione. Il tipo è tirato a sorte tra i sei, più l'assedio quando
+  davanti c'è un insediamento da prendere (vedi «I fili delle fazioni»); una sola caccia al carro per volta. La sorte dipende dal seme della campagna e dalla mossa: la stessa campagna dà le stesse operazioni.
 - **Quanto durano** (`ops_moves_*`): avamposto 2 mosse, convoglio di prigionieri 2, convoglio di rifornimenti 2,
   rinforzo del fronte 1, caccia al carro 1, ponte radio 1, assedio 2.
 - **Arrivata alla fine**, un'operazione alza la pressione di 1, fino a 5 (`ops_pressure_max`). L'avamposto, la caccia,
@@ -590,9 +590,9 @@ ondata ha `pressione` uomini in più. Un posto radio distrutto nella tappa prima
   e i prigionieri liberati dicono ciascuno un'operazione: quella non ancora nota a meno mosse dal settore dove siamo.
   La radio dice quale e dove.
 - **Non ancora:** ciò che le altre operazioni mettono nella tappa e i loro effetti quando riescono (cantiere,
-  convogli, antenna: passo G6c); il convoglio di prigionieri che avanza di un settore a mossa; l'intercettazione e
-  gli insediamenti come modi di scoprirle; l'assedio (G6d: è nella lista dei tipi ma non parte); le operazioni nella
-  corsa a tappe in fila senza carta (§3.3).
+  convogli, antenna: passo G6c); il convoglio di prigionieri che avanza di un settore a mossa; l'intercettazione come
+  modo di scoprirle; l'assedio giocato sulla tappa (G6d: oggi parte, riesce e si ferma solo sulla carta); le
+  operazioni nella corsa a tappe in fila senza carta (§3.3).
 - **Misura su 200 campagne simulate** (una strada dritta verso l'esercito, 6-7 mosse): la pressione media è 0,6 alla
   seconda mossa, 2,1 alla quarta, 3,7 alla sesta e 4,4 alla fine, fermando ogni operazione incontrata in corso; 2,5,
   4,5 e 5 senza fermarne nessuna. È alta per l'ultima parte della campagna: `ops_per_move`, le durate e
@@ -602,6 +602,15 @@ ondata ha `pressione` uomini in più. Un posto radio distrutto nella tappa prima
   `production/qa/evidence/generale-g6/g6-carta.png` e `g6-orologio.png`.
 
 **Come sono costruite le due operazioni senza obiettivo nella tappa (passo G6b).**
+
+Deciso dal direttore il 2026-12-21 («Approvo»), sulle cinque scelte fatte costruendo il passo:
+
+1. un settore rinforzato che non aveva pattuglie ne ha tre (`ops_reinforce_floor`);
+2. pressione e caccia insieme non portano mai l'orologio dell'Orda sotto i 60 s (`ops_clock_min_s`);
+3. i dodici nomi dei capi della caccia: Dente di Ferro, La Iena, Il Becchino, Mano Rossa, Il Corvo, La Sega, Occhio
+   Morto, Il Fabbro, La Vedova, Il Mastino, Catena, Il Sarto;
+4. il capo della caccia non paga rottami né esperienza, come ogni ondata: il premio è la caccia finita;
+5. le tredici pattuglie di un settore di livello 3 rinforzato si riguardano con il passo G7.
 
 - **Rinforzo del fronte.** Arrivato alla fine (una mossa) resta «in atto» sul suo settore. Quel settore ha la metà di
   pattuglie in più (`ops_reinforce_patrols`), e almeno la quota di un settore di livello 1 anche se era vuoto
@@ -633,6 +642,31 @@ ondata ha `pressione` uomini in più. Un posto radio distrutto nella tappa prima
   nome sopra il mezzo nella prima ondata, foto in `production/qa/evidence/generale-g6b/` (`g6b-carta.png`,
   `g6b-orologio.png`, `g6b-capo.png`, quest'ultima con nebbia spenta e segni di debug). Il capo ucciso e il capo
   visto da una caccia non ancora nota sono provati dalle prove, non rigiocati.
+
+**I fili delle fazioni nelle regole del generale (passo F3 di `design/fazioni.md` §4.5).** Le regole sono delle
+fazioni (`src/campaign/factobj/hooks.rs`); qui c'è solo dove il generale le chiama.
+
+- **Dove parte l'assedio.** Quando l'Orda avvia un'operazione, l'assedio è tra i tipi tirati a sorte solo se davanti al
+  carro, entro due mosse, c'è un insediamento che si può prendere: di Popoli Liberi, Culto, Ratti o Disertori, non già
+  occupato né distrutto. Se esce, va sul primo di quelli: prima gli insediamenti in crisi, poi il più vicino. Appena
+  parte, la fazione chiama: amica, l'assedio è subito noto sulla carta; neutrale, una voce nelle notizie della mossa;
+  ostile, niente.
+- **Se riesce** (due mosse): l'insediamento è «occupato» dall'Orda, la fazione perde un punto di forza, la pressione
+  sale di 1 come per ogni operazione, e l'assedio esce dalla lista. La tappa di un insediamento preso dall'Orda ha
+  sempre la sua base (§4.1), qualunque sia la colonna e la sorte. Un insediamento che una fazione ha tolto a un'altra è
+  «occupato» anche lui, ma non è dell'Orda e non ha la base per questo.
+- **Se il giocatore lo ferma.** Per ora come le altre: compiendo la missione della tappa con l'assedio ancora in corso.
+  L'insediamento torna tranquillo, la fazione ringrazia (reputazione +20, nelle notizie), la pressione scende di 1. Le
+  due bande e il mezzo contro il borgo, e il borgo che regge da solo, vengono con G6d.
+- **Le notizie degli amici.** A ogni mossa, dopo che le operazioni sono avanzate, una fazione amica che tiene il
+  settore di un'operazione non nota, o uno accanto, la dice: è nota. Per una caccia sulle nostre tracce vale il
+  settore dove sta (o va) il carro, non quello dove la caccia era partita.
+- **Il nascondiglio dei Popoli Liberi.** L'accordo lascia un segno nel salvataggio; uscendo dalla tappa diventa
+  secondi in più sull'orologio dell'Orda della tappa dopo (120), sommati all'eventuale ritardo del posto radio
+  distrutto, e il segno è consumato: vale per una tappa sola.
+- **Non ancora:** il ponte radio zittito dai Ratti (aspetta l'effetto del ponte radio, G6c), il pedaggio dei Mercanti
+  sulle pattuglie della tappa dopo e l'assedio sulla tappa (G6d), i prigionieri e il carico dei convogli (G6c).
+- **Prove:** `tests/general_ops.rs` (10 nuove) e `tests/faction_ops.rs` delle fazioni.
 
 ### 3.3 Senza carta e senza fazioni
 
@@ -1191,7 +1225,7 @@ Poi la prova del direttore, giocando.
 | G6b (fatto) | Le operazioni senza obiettivo nuovo nella tappa: rinforzo del fronte (più pattuglie finché il settore non è giocato o superato), caccia al carro (capo con nome nella prima ondata, cacciatori 120 s prima, finita quando il capo muore) (§3.2) | — |
 | G6c | Le operazioni con un obiettivo nella tappa: base in costruzione (cantiere), ponte radio (antenna alta), convoglio di prigionieri e convoglio di rifornimenti (camion e scorta in moto sulla strada) | Opus 5.5, alto; servono i modelli di cantiere, antenna e camion |
 | G7 | Taratura sul banco, poi la prova del direttore | Sonnet 5.5, medio |
-| G6d | **Gancio, con le fazioni:** l'«Assedio a un insediamento» (§3.1): il generale lo avvia sui settori con un insediamento, due bande e un mezzo attaccano il borgo che si difende, riuscito ne fa una base. Si costruisce con il passo F3 di `design/fazioni.md`, non prima | Opus 5.5, alto |
+| G6d | **Gancio, con le fazioni:** l'«Assedio a un insediamento» (§3.1). Fatto sulla carta (§3.2 «I fili delle fazioni»): parte solo dove c'è un insediamento da prendere, riuscito lo occupa e ne fa una base, fermato lo salva. Resta la tappa: due bande e un mezzo attaccano il borgo che si difende | Opus 5.5, alto |
 | F | **Le fazioni, in una sessione a parte:** prima `design/fazioni.md` con il direttore, poi le tavole e i modelli, poi il build una fazione alla volta | design: Opus 5.5, alto; tavole e prompt: Sonnet 5.5, medio; build: Opus 5.5, alto per la prima fazione, Sonnet 5.5, alto per le altre |
 
 G1-G4 non dipendono da G5-G6c: si possono giocare e giudicare prima. G6b non aspetta modelli; G6c sì, e il convoglio è

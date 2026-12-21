@@ -18,16 +18,22 @@
 //!   stage ([`stage_clock`]), and its leader, a raider with a name ([`hunt_name`]), comes in with the first wave
 //!   ([`super::sector::hunt_leader`]). Seen, the hunt is known; dead, the hunt is over ([`hunt_step`], [`hunt_over`]).
 //!
-//! What the other operations put on their stage (the building site, the convoys, the high antenna) and what stops
-//! each come with step G6c; the siege of a settlement is in the list but does not start before the factions (G6d).
-//! Until then an operation still under way on a sector is stopped by that stage's mission done (`ops_stop_mission`).
+//! The **siege of a settlement** starts with the factions' rules ([`super::factobj::hooks`], design/fazioni.md
+//! §4.5): only where a settlement can be taken, those in crisis first, and its faction calls ([`start`]); at its end
+//! the Horde holds the settlement ([`advance`], [`horde_holds`]) and has its base there ([`super::base_on`]). The
+//! friends tell of the operations at each move ([`turn`]); the Free Peoples' hiding gives the next stage more time
+//! ([`carry_delay`]).
+//!
+//! What the other operations put on their stage (the building site, the convoys, the high antenna, the siege's
+//! attack) and what stops each come with steps G6c and G6d. Until then an operation still under way on a sector is
+//! stopped by that stage's mission done (`ops_stop_mission`, [`stop_here`]).
 
 use std::collections::VecDeque;
 
 use bevy::prelude::*;
 use serde::{Deserialize, Serialize};
 
-use super::{CampaignRun, ScreenMode, catalog::Catalog, dice::Dice, region::Camp, sector::SectorPlay};
+use super::{CampaignRun, ScreenMode, catalog::Catalog, dice::Dice, factobj::hooks, region::Camp, sector::SectorPlay};
 use crate::{
     horde::Fleet,
     presentation::interface::SeenVehs,
@@ -61,12 +67,12 @@ pub enum OpKind {
     Hunt,
     /// A radio relay: the sectors round it act together.
     Relay,
-    /// The siege of a faction's settlement (with the factions, step G6d: it does not start before).
+    /// The siege of a faction's settlement: it starts only where there is one to take ([`hooks::siege_spots`]).
     Siege,
 }
 
 impl OpKind {
-    /// The kinds the Horde starts by itself: all but the siege.
+    /// The kinds the Horde starts on any sector ahead: all but the siege, which needs a settlement.
     pub const STARTS: [OpKind; 6] = [OpKind::Fob, OpKind::Prisoners, OpKind::Supply, OpKind::Reinforce, OpKind::Hunt, OpKind::Relay];
 
     /// Its id in the rules (`ops_moves_<id>`).
@@ -169,16 +175,19 @@ pub fn ahead(c: &Camp, from: usize, reach: u32) -> Vec<usize> {
         .collect()
 }
 
-/// A move of the tank on the region: the operations under way count it ([`advance`]), new ones start ([`start`]).
+/// A move of the tank on the region: the operations under way count it ([`advance`]), new ones start ([`start`]),
+/// and the factions friendly to the tank tell of those next to their sectors ([`hooks::friends_tell`]).
 pub fn turn(c: &mut Camp, cat: &Catalog) {
     advance(c, cat);
     start(c, cat);
+    hooks::friends_tell(cat, c);
 }
 
 /// The operations under way count a move down. One at its end raises the pressure by a point, to
 /// `ops_pressure_max` at most; it stays in force if its kind does ([`OpKind::stands`]), else it leaves the list. The
 /// region's news tell of the known ones. A reinforcement in force leaves the list once its sector is played, or
-/// once it is a column behind where the tank goes: avoided, not stopped, so the pressure stays.
+/// once it is a column behind where the tank goes: avoided, not stopped, so the pressure stays. A siege at its end
+/// takes its settlement ([`hooks::siege_fallen`], which tells the news itself).
 pub fn advance(c: &mut Camp, cat: &Catalog) {
     let top = cat.r("campaign.ops_pressure_max").round().clamp(0.0, 255.0) as u8;
     let from = c.dest.unwrap_or(c.cur);
@@ -197,7 +206,9 @@ pub fn advance(c: &mut Camp, cat: &Catalog) {
     for o in ended {
         c.pressure = c.pressure.saturating_add(1).min(top);
         println!("rustline campagna: operazione dell'Orda riuscita, {} sul settore {}: pressione {}", o.kind.name(), o.node, c.pressure);
-        if o.known {
+        if o.kind == OpKind::Siege {
+            hooks::siege_fallen(cat, c, o.node);
+        } else if o.known {
             let place = c.region_name(cat, o.node);
             c.say_news(format!("L'Orda ha portato a termine: {} verso {place}.", o.kind.name()), NEWS_COL);
         }
@@ -205,7 +216,9 @@ pub fn advance(c: &mut Camp, cat: &Catalog) {
 }
 
 /// `ops_per_move` new operations, each on a sector [`ahead`] of where the tank is going, of a kind the Horde starts
-/// by itself; one hunt at a time. The dice are the campaign's seed and the move's, so a campaign replays the same.
+/// by itself; one hunt at a time. A siege is among the kinds only while a settlement ahead can be taken
+/// ([`hooks::siege_spots`]), and goes to the first of them, those in crisis first; its faction calls as it starts
+/// ([`hooks::siege_started`]). The dice are the campaign's seed and the move's, so a campaign replays the same.
 pub fn start(c: &mut Camp, cat: &Catalog) {
     let per = cat.r("campaign.ops_per_move").round().max(0.0) as usize;
     let reach = cat.r("campaign.ops_reach").round().max(0.0) as u32;
@@ -218,10 +231,15 @@ pub fn start(c: &mut Camp, cat: &Catalog) {
         }
         let node = spots[dice.below(spots.len())];
         let hunting = c.ops.iter().any(|o| o.kind == OpKind::Hunt);
-        let kinds: Vec<OpKind> = OpKind::STARTS.into_iter().filter(|&k| k != OpKind::Hunt || !hunting).collect();
+        let siege = hooks::siege_spots(c, from, reach);
+        let kinds: Vec<OpKind> = OpKind::STARTS.into_iter().filter(|&k| k != OpKind::Hunt || !hunting).chain((!siege.is_empty()).then_some(OpKind::Siege)).collect();
         let kind = kinds[dice.below(kinds.len())];
+        let node = if kind == OpKind::Siege { siege[0] } else { node };
         println!("rustline campagna: operazione dell'Orda avviata, {} sul settore {node}", kind.name());
         c.ops.push(Op { kind, node, left: moves(cat, kind), known: false, up: false });
+        if kind == OpKind::Siege {
+            hooks::siege_started(cat, c, node);
+        }
     }
 }
 
@@ -237,6 +255,29 @@ pub fn stop(c: &mut Camp, node: usize) -> Option<OpKind> {
     let kind = c.ops.remove(i).kind;
     ease(c);
     Some(kind)
+}
+
+/// The stage's mission done stops the operation still under way on sector `node` ([`stop`]); a siege broken so
+/// leaves its settlement quiet and its faction grateful ([`hooks::siege_stopped`], the radio's lines of the standing
+/// in `lines`). Returns its kind, `None` with none under way there.
+pub fn stop_here(cat: &Catalog, c: &mut Camp, node: usize, lines: &mut Vec<(String, String)>) -> Option<OpKind> {
+    match running_at(c, node)? {
+        OpKind::Siege => hooks::siege_stopped(cat, c, node, lines).map(|_| OpKind::Siege),
+        _ => stop(c, node),
+    }
+}
+
+/// Whether the Horde holds the settlement of sector `n`: taken by a siege ([`hooks::siege_fallen`]), occupied and
+/// no other faction's. One a faction took from another is occupied too, but held by the taker.
+pub fn horde_holds(c: &Camp, n: usize) -> bool {
+    c.nodes.get(n).is_some_and(|x| x.st.as_deref() == Some("occupato") && x.faction.is_some() && x.orig == x.faction)
+}
+
+/// As a stage is left: what the next stage's Horde comes late by ([`Camp::wave_delay_s`]), the `radio_s` seconds its
+/// radio post destroyed on this one earned and the Free Peoples' hiding dealt for ([`hooks::HIDE_KEY`]), which is
+/// spent.
+pub fn carry_delay(c: &mut Camp, radio_s: f64) {
+    c.wave_delay_s = radio_s.max(0.0) + f64::from(c.q.remove(hooks::HIDE_KEY).unwrap_or(0).max(0));
 }
 
 /// The operation still under way on sector `node`, if there is one: what the stage's mission done stops
