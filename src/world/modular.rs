@@ -303,6 +303,11 @@ pub struct ModCfg {
     /// if the stage has a base ([`Made::relay`], design/ia-generale.md §3.1, step G6c).
     #[serde(default)]
     pub relay: bool,
+    /// The Horde is building an outpost on this stage (set by the campaign; `--cantiere` or `RUSTLINE_SITE=1` for a
+    /// look at it): its building site by the first outpost's camp, on a stage with no base ([`Made::site`],
+    /// design/ia-generale.md §3.1, step G6c).
+    #[serde(default)]
+    pub site: bool,
     /// See `settle`: how far the cult's shrine and the rats' enclave stand from every Horde camp, metres (when the road
     /// leaves room; else the farthest place found).
     #[serde(default)]
@@ -356,6 +361,12 @@ pub fn relay_asked() -> bool {
     std::env::var("RUSTLINE_RELAY").is_ok_and(|v| v == "1")
 }
 
+/// `RUSTLINE_SITE=1`: a look at the building site of the Horde's outpost ([`ModCfg::site`]) on any stage that has an
+/// outpost, in a campaign and in a run of `--moduli`.
+pub fn site_asked() -> bool {
+    std::env::var("RUSTLINE_SITE").is_ok_and(|v| v == "1")
+}
+
 /// config/modules.toml read and checked: its looks' values, and the campaign's looks naming looks it has.
 pub fn load_cfg(path: &std::path::Path) -> Result<ModCfg, String> {
     let text = std::fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()))?;
@@ -363,6 +374,7 @@ pub fn load_cfg(path: &std::path::Path) -> Result<ModCfg, String> {
     c.horde_base |= base_asked();
     c.prison |= base_asked();
     c.relay |= relay_asked();
+    c.site |= site_asked();
     check_looks(&c).map_err(|e| format!("{}: {e}", path.display()))?;
     if let Some(k) = &c.campaign {
         for id in k.looks.values().chain(std::iter::once(&k.city)) {
@@ -2169,6 +2181,32 @@ fn relay_mast(p: &mut Plot, cx: i32, cz: i32, made: &mut Made) {
     made.relay = Some([cx, cz]);
 }
 
+/// The building site of the Horde's outpost (design/ia-generale.md §3.1, step G6c) by the raiders' camp at (`cx`,
+/// `cz`): on the first free and level 8 by 6 spot round the camp, a concrete slab, two walls half raised, four
+/// scaffold poles with a plank and a pile of blocks; with none, the stage has no site. The camp is [`Made::site`]. A
+/// stand-in until it has its model.
+fn building_site(p: &mut Plot, cx: i32, cz: i32, made: &mut Made) {
+    let Some((x, z)) = [(cx + 6, cz - 4), (cx - 14, cz - 4), (cx - 4, cz + 7), (cx - 4, cz - 13)].into_iter().find(|&(x, z)| free(p, x, z, 8, 6, 0)) else { return };
+    let g = p.ground(x, z);
+    let s = p.obj_struct("cantiere", x, z, 8, 6, g, 4);
+    let (xf, zf, gf) = (f64::from(x), f64::from(z), f64::from(g));
+    let st = &mut p.structs[s];
+    // the slab, and on it two walls half raised: the long one stepped, the short one lower
+    st.fbox(xf, gf, zf, xf + 8.0, gf + 0.25, zf + 6.0, fm::CONC);
+    st.fbox(xf, gf + 0.25, zf, xf + 5.0, gf + 1.75, zf + 0.5, fm::CONC);
+    st.fbox(xf + 5.0, gf + 0.25, zf, xf + 6.5, gf + 1.0, zf + 0.5, fm::CONC);
+    st.fbox(xf, gf + 0.25, zf + 0.5, xf + 0.5, gf + 1.25, zf + 4.0, fm::CONC);
+    // the scaffold: four poles along the long wall, a plank across their tops
+    for k in 0..4 {
+        let px = xf + 0.25 + 1.75 * f64::from(k);
+        st.fbox(px, gf + 0.25, zf + 1.0, px + 0.25, gf + 3.0, zf + 1.25, fm::WOOD);
+    }
+    st.fbox(xf, gf + 2.75, zf + 0.75, xf + 5.75, gf + 3.0, zf + 1.5, fm::WOOD);
+    // the blocks waiting, stacked by the open side
+    st.fbox(xf + 6.0, gf + 0.25, zf + 3.5, xf + 7.5, gf + 1.25, zf + 5.5, fm::CONC);
+    made.site = Some([cx, cz]);
+}
+
 /// The Horde's base (design/ia-generale.md §4, step G5c), round the raiders' camp at (`cx`, `cz`) on an outpost's tile
 /// of side `t` (the camp stands anywhere in its tile, by the stage's grammar): a wall round a yard as wide as a
 /// depot's with one gate, toward the nearest road (the wall gives way to a road that crosses it); a watchtower in two
@@ -2742,6 +2780,10 @@ fn fill_lots(p: &mut Plot, lay: &Layout, c: &ModCfg, seed: u64, wood: &mut [u8],
                     // the Horde's radio relay, on a stage that has one and no base: its antenna by the camp
                     if let (true, false, None, Some((kx, kz))) = (c.relay, c.horde_base, made.relay, camp_here) {
                         relay_mast(p, kx, kz, made);
+                    }
+                    // the outpost the Horde is building, on a stage that has one and no base: its site by the camp
+                    if let (true, false, None, Some((kx, kz))) = (c.site, c.horde_base, made.site, camp_here) {
+                        building_site(p, kx, kz, made);
                     }
                 }
                 Lot::Depot => depot(p, tx, tz, t, made),

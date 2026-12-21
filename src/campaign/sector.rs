@@ -206,6 +206,11 @@ pub struct SectorPlay {
     /// The leader of the hunt for the tank, once he has come in with the first wave ([`hunt_leader`]): his name, which
     /// his vehicle carries.
     pub hunt_boss: Option<String>,
+    /// The band of engineers at the building site of the Horde's outpost, and the camp it stands by, on the stage of
+    /// an outpost being built (design/ia-generale.md §3.1, step G6c): all dead or the camp fallen, it stops.
+    pub site_band: Option<usize>,
+    /// See `site_band`.
+    pub site_camp: Option<usize>,
     /// The camp the Horde's cage stands by, the kinds its prisoners join as, and whether its end is dealt with
     /// (design/ia-generale.md §4, step G5d).
     pub prison_camp: Option<usize>,
@@ -606,12 +611,14 @@ pub fn setup(
     let tier = sector_tier(node.col);
     // the Horde's commander's level (design/ia-generale.md §2.7): by the column, 5 for the last battle;
     // the share of its bands with a radio (P7)
-    b.set_level(&cfg.ai, &inf, crate::systems::command::level_for(&cfg.ai.command, node.col, node.fin));
+    // (a level higher by an outpost of the Horde's built on the sector or beside it, step G6c)
+    b.set_level(&cfg.ai, &inf, super::ops::stage_level(cat, camp, run.save.node, crate::systems::command::level_for(&cfg.ai.command, node.col, node.fin)));
     // and the Horde's pressure on the campaign (§3.2): it raises the general's cap
     b.cmd_pressure = run.save.camp.pressure;
     // the camps: on the map's camp sites, each round its bunker (js run.js, world.js wgSites), the nearest the start
     // first; with none, along the way to the exit, off to alternate sides
-    let mut n = if node.fin { 0 } else { spec.camps as usize };
+    // (and a camp more by an outpost of the Horde's built on the sector or beside it, step G6c)
+    let mut n = if node.fin { 0 } else { spec.camps as usize + super::ops::fob_camps(cat, camp, run.save.node) };
     let rules = crate::systems::combat::Rules { combat: &cfg.combat, enemy: &cfg.enemy, ai: &cfg.ai, inf: &cfg.infantry, roles: &cfg.role, pc: &cfg.pathing, tank: &cfg.tank };
     let mut sites: Vec<Site> = land.as_ref().map(|l| l.sites.iter().filter(|s| s.kind == SiteKind::Camp).copied().collect()).unwrap_or_default();
     // nearest the start first (js world.js:253), so the grade climbs on the way
@@ -628,6 +635,11 @@ pub fn setup(
     // the camp of the Horde's radio relay is always manned too (§3.1, step G6c): the radio post stands in it
     let relay_at = land.as_ref().and_then(|l| l.made.relay).filter(|_| !node.fin && base_at.is_none()).map(|c| Vec2::new(c[0] as f32 + 0.5, c[1] as f32 + 0.5));
     if let Some(at) = relay_at {
+        n = keep_manned(&mut sites, n, at);
+    }
+    // and the camp the Horde's outpost is being built by (§3.1, step G6c): its engineers work there
+    let site_at = land.as_ref().and_then(|l| l.made.site).filter(|_| !node.fin && base_at.is_none()).map(|c| Vec2::new(c[0] as f32 + 0.5, c[1] as f32 + 0.5));
+    if let Some(at) = site_at {
         n = keep_manned(&mut sites, n, at);
     }
     // F1: the cult's shrine and the rats' enclave, and how far the camps with no site of their own keep from them (the
@@ -729,6 +741,19 @@ pub fn setup(
         }
         for (kind, spread) in vehicles {
             fleet.ask(crate::horde::Spawn { kind: kind.into(), at: centre, spread, tier, band: Some(band), wps: vec![centre], alert: None, hp_k: 1.0, title: None });
+        }
+    }
+    // the building site of the outpost the Horde is building (§3.1, step G6c): a band of engineers at work on it, by
+    // the camp's garrison
+    if let Some(at) = site_at {
+        let post = b.rest_post(&rules, &inf, usize::MAX, at);
+        let q = foe_quality(cat, tier, &run.doc, node.col, d.next());
+        if let Some((band, _)) = horde_band(&cfg, cat, &map, &mut inf, &mut b, post, &engineers(cfg.ai.command.eng_men as usize), q, tier, vec![post]) {
+            b.bands[band].role = crate::systems::command::BandRole::Engineers;
+            b.bands[band].post = crate::systems::ai::Post::Fort;
+            play.site_band = Some(band);
+            play.site_camp = play.camps.iter().position(|c| c.at.distance(at) <= crate::horde::command::CAMP_SAME_M);
+            println!("rustline campagna: il cantiere dell'Orda a {at:.0}, genieri della banda {band}, campo {:?}", play.site_camp);
         }
     }
     // the engineers (design/ia-generale.md §2.9): a band or two by the commander's level, on a post of rest by the camp
@@ -888,6 +913,9 @@ pub fn setup(
         }
         if let Some(sign) = super::ops::hunt_sign(c) {
             b.say("Comando", &format!("Ci danno la {sign}. I cacciatori arriveranno prima del solito, e lui con la prima ondata."));
+        }
+        if super::ops::site_here(c, run.save.node).is_some_and(|x| x.known) && land.as_ref().is_some_and(|l| l.made.site.is_some()) {
+            b.say("Comando", "Su questo settore l'Orda sta costruendo un avamposto. Uccidi i suoi genieri al cantiere o prendi il campo: niente base, e il suo fronte perde una mossa.");
         }
         if super::ops::relay_here(c, run.save.node).is_some_and(|x| x.known) && land.as_ref().is_some_and(|l| l.made.relay.is_some()) {
             b.say("Comando", "Su questo settore c'è il ponte radio dell'Orda, sotto l'antenna alta. Abbattilo o prendilo: i cacciatori arriveranno in ritardo per le prossime tappe.");

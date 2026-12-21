@@ -30,8 +30,13 @@
 //! the relay is over and the hunters come `ops_relay_late_s` later for `ops_relay_late_stages` stages
 //! ([`relay_step`], [`relay_down`], [`carry_delay`]).
 //!
-//! What the other operations put on their stage (the building site, the convoys, the siege's attack) and what stops
-//! each come with the rest of step G6c and with G6d. Until then an operation still under way on a sector is
+//! The **outpost** (step G6c): being built, the stage of its sector has the building site by the outpost's camp and
+//! its engineers at work ([`site_here`]); their deaths or the camp's fall stop it ([`site_step`], [`site_down`]): no
+//! base, and the Horde's front a move behind. Built, it is a base on its sector ([`fob_built`],
+//! [`super::base_on`]); its sector and the ones beside it have `ops_fob_camps` camps more and the general
+//! `ops_fob_level` levels higher ([`fob_camps`], [`stage_level`]); its base fallen takes it with it ([`fob_fallen`]).
+//!
+//! What the convoys and the siege put on their stage and what stops each come with the rest of step G6c and with G6d. Until then an operation still under way on a sector is
 //! stopped by that stage's mission done (`ops_stop_mission`, [`stop_here`]).
 
 use std::collections::VecDeque;
@@ -260,7 +265,86 @@ pub fn stop(c: &mut Camp, node: usize) -> Option<OpKind> {
     let i = c.ops.iter().position(|o| o.node == node && !o.up)?;
     let kind = c.ops.remove(i).kind;
     ease(c);
+    // an outpost stopped leaves the Horde's front a move behind (§3.1)
+    if kind == OpKind::Fob {
+        c.front -= c.front_step;
+    }
     Some(kind)
+}
+
+/// The outpost still being built on sector `n`: its stage has the building site and its engineers.
+pub fn site_here(c: &Camp, n: usize) -> Option<&Op> {
+    c.ops.iter().find(|o| o.kind == OpKind::Fob && !o.up && o.node == n)
+}
+
+/// Whether the Horde's outpost on sector `n` is built: a base on its stage ([`super::base_on`]).
+pub fn fob_built(c: &Camp, n: usize) -> bool {
+    c.ops.iter().any(|o| o.kind == OpKind::Fob && o.up && o.node == n)
+}
+
+/// Whether an outpost built stands on sector `n` or beside it, the last stand apart.
+fn fob_near(c: &Camp, n: usize) -> bool {
+    !c.nodes.get(n).is_some_and(|x| x.fin) && c.ops.iter().any(|o| o.kind == OpKind::Fob && o.up && beside(c, n, o.node))
+}
+
+/// The general's level on the stage of sector `n`, `level` by its column: `ops_fob_level` higher where an outpost
+/// built stands on it or beside it, once however many, never over `ops_fob_level_max` (nor lowered by it).
+pub fn stage_level(cat: &Catalog, c: &Camp, n: usize, level: u8) -> u8 {
+    if !fob_near(c, n) {
+        return level;
+    }
+    let up = cat.r("campaign.ops_fob_level").round().clamp(0.0, 5.0) as u8;
+    let top = cat.r("campaign.ops_fob_level_max").round().clamp(1.0, 5.0) as u8;
+    level.max(level.saturating_add(up).min(top))
+}
+
+/// The camps more on the stage of sector `n`: `ops_fob_camps` where an outpost built stands on it or beside it.
+pub fn fob_camps(cat: &Catalog, c: &Camp, n: usize) -> usize {
+    if fob_near(c, n) { cat.r("campaign.ops_fob_camps").round().max(0.0) as usize } else { 0 }
+}
+
+/// A known outpost built that raises sector `n`, as its SITREP says it.
+pub fn fob_sign(cat: &Catalog, c: &Camp, n: usize) -> Option<String> {
+    let known = c.ops.iter().any(|o| o.kind == OpKind::Fob && o.up && o.known && beside(c, n, o.node));
+    (known && fob_near(c, n) && (fob_camps(cat, c, n) > 0 || stage_level(cat, c, n, 1) > 1)).then(|| "avamposto vicino: comandante più forte".to_owned())
+}
+
+/// The building site on sector `n` stopped: the outpost being built off the list, the pressure a point down and the
+/// Horde's front a move behind ([`stop`]). `false` with no outpost being built there.
+pub fn site_down(c: &mut Camp, n: usize) -> bool {
+    site_here(c, n).is_some() && stop(c, n) == Some(OpKind::Fob)
+}
+
+/// On the stage of sector `n`: its building site `down` (its engineers dead or its camp fallen), the outpost being
+/// built stops ([`site_down`]). Returns whether it stopped now.
+pub fn site_field(c: &mut Camp, n: usize, down: bool) -> bool {
+    down && site_down(c, n)
+}
+
+/// The base of the outpost built on sector `n` fallen: the outpost is gone with it (the base's fall eases the Horde
+/// and puts its front back by itself). `false` with no outpost built there.
+pub fn fob_fallen(c: &mut Camp, n: usize) -> bool {
+    let Some(i) = c.ops.iter().position(|o| o.kind == OpKind::Fob && o.up && o.node == n) else { return false };
+    c.ops.remove(i);
+    true
+}
+
+/// On the stage of an outpost being built: the engineers of its site all dead, or the camp it stands by fallen, stop
+/// it ([`site_field`]); the radio and the region's news say what it earns.
+pub fn site_step(mut run: ResMut<CampaignRun>, play: Option<Res<SectorPlay>>, battle: Option<ResMut<Battle>>, inf: Option<Res<crate::systems::infantry::Infantry>>) {
+    let (Some(play), Some(mut b), Some(inf)) = (play, battle, inf) else { return };
+    if run.screen != ScreenMode::Shut {
+        return;
+    }
+    let Some(band) = play.site_band else { return };
+    let dead = b.bands.get(band).and_then(|x| inf.squads.get(x.squad)).is_none_or(|q| q.soldiers.iter().all(|m| !m.alive()));
+    let fallen = play.site_camp.and_then(|i| play.camps.get(i)).is_some_and(|c| c.how.is_some());
+    let node = run.save.camp.cur;
+    if site_field(&mut run.save.camp, node, dead || fallen) {
+        println!("rustline campagna: cantiere dell'Orda fermato ({}): pressione {}, il fronte perde una mossa", if dead { "genieri morti" } else { "campo caduto" }, run.save.camp.pressure);
+        b.say("Radio", "Il cantiere dell'Orda è fermo: niente avamposto su questo settore, e il suo fronte perde una mossa.");
+        run.save.camp.say_news("Fermato il cantiere di un avamposto dell'Orda: il fronte perde una mossa.".to_owned(), GOOD_COL);
+    }
 }
 
 /// The stage's mission done stops the operation still under way on sector `node` ([`stop`]); a siege broken so

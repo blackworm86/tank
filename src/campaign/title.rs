@@ -70,6 +70,8 @@ pub enum TitleAct {
     DevBase(bool),
     /// ... the Horde's radio relay on or off ...
     DevRelay(bool),
+    /// ... the building site of the Horde's outpost on or off ...
+    DevSite(bool),
     /// ... the seed moved by this much ...
     DevSeed(i32),
     /// ... a seed at random ...
@@ -94,12 +96,14 @@ pub struct DevMaps {
     pub base: bool,
     /// The stage has the Horde's radio relay by its outpost's camp (`--relay`, design/ia-generale.md §3.1).
     pub relay: bool,
+    /// The stage has the building site of the Horde's outpost by its outpost's camp (`--cantiere`, §3.1).
+    pub site: bool,
 }
 
 impl DevMaps {
     /// The menu on `cfg` (config/modules.toml read), seed 1, nothing else picked.
     pub fn new(cfg: Result<crate::world::modular::ModCfg, String>) -> Self {
-        Self { cfg, look: None, layout: None, seed: 1, base: false, relay: false }
+        Self { cfg, look: None, layout: None, seed: 1, base: false, relay: false, site: false }
     }
 
     /// The menu on the game's config/modules.toml.
@@ -138,6 +142,9 @@ impl DevMaps {
         }
         if self.relay {
             a.push("--relay".to_string());
+        }
+        if self.site {
+            a.push("--cantiere".to_string());
         }
         a.extend(["--seed".to_string(), self.seed.to_string(), "--hull".to_string(), hull.to_string()]);
         a
@@ -316,6 +323,11 @@ fn act(run: &mut CampaignRun, a: TitleAct, vt: &mut Time<Virtual>, exit: &mut Me
                 d.relay = on;
             }
         }
+        TitleAct::DevSite(on) => {
+            if let Some(d) = t.dev.as_mut() {
+                d.site = on;
+            }
+        }
         TitleAct::DevSeed(by) => {
             if let Some(d) = t.dev.as_mut() {
                 d.seed = (i64::from(d.seed) + i64::from(by)).clamp(1, i64::from(u32::MAX)) as u32;
@@ -410,7 +422,7 @@ pub fn title_shot(mut commands: Commands, mut run: ResMut<CampaignRun>, real: Re
             if let Ok(p) = std::env::var("RUSTLINE_TITLE_PICK") {
                 t.pick = p;
             }
-            // `RUSTLINE_TITLE_DEV=<look>,<impianto>,<seed>[,base][,relay]`: the maps' menu open on that pick (its evidence)
+            // `RUSTLINE_TITLE_DEV=<look>,<impianto>,<seed>[,base][,relay][,site]`: the maps' menu open on that pick (its evidence)
             if let Ok(v) = std::env::var("RUSTLINE_TITLE_DEV") {
                 let mut d = DevMaps::load();
                 let parts: Vec<&str> = v.split(',').collect();
@@ -421,6 +433,7 @@ pub fn title_shot(mut commands: Commands, mut run: ResMut<CampaignRun>, real: Re
                 d.seed = parts.get(2).and_then(|s| s.parse().ok()).unwrap_or(1);
                 d.base = parts.iter().skip(3).any(|x| *x == "base");
                 d.relay = parts.iter().skip(3).any(|x| *x == "relay");
+                d.site = parts.iter().skip(3).any(|x| *x == "site");
                 t.dev = Some(d);
             }
             t.dirty = true;
@@ -1032,7 +1045,9 @@ fn draw_dev(p: &mut ChildSpawnerCommands, hits: &mut Vec<(Rect, TitleAct)>, t: &
     button(p, hits, x0 + 278.0, y, 230.0, 38.0, "Base e prigione  NUOVO", 13.0, TitleAct::DevBase(true), d.base);
     // the Horde's radio relay (§3.1, step G6c), with or without the base
     button(p, hits, x0 + 516.0, y, 190.0, 38.0, "Ponte radio  NUOVO", 13.0, TitleAct::DevRelay(!d.relay), d.relay);
-    text(p, x0 + 718.0, y + 10.0, "(dove la tappa ha un avamposto dei predoni)", 12.0, hex(DIM, 1.0));
+    // the building site of the Horde's outpost (§3.1, step G6c), on a stage with no base
+    button(p, hits, x0 + 714.0, y, 170.0, 38.0, "Cantiere  NUOVO", 13.0, TitleAct::DevSite(!d.site), d.site);
+    text(p, x0 + 278.0, y + 42.0, "(dove la tappa ha un avamposto dei predoni)", 12.0, hex(DIM, 1.0));
     // the seed
     y += 62.0;
     text(p, x0 + 24.0, y + 10.0, "Seme", 16.0, hex(TEXT, 1.0));
@@ -1146,6 +1161,9 @@ mod tests {
         // and its radio relay
         d.relay = true;
         assert_eq!(d.args("mbt"), ["--moduli", "--biome", "deserto", "--layout", "uadi", "--base", "--relay", "--seed", "4", "--hull", "mbt"]);
+        // and the building site
+        d.site = true;
+        assert_eq!(d.args("mbt"), ["--moduli", "--biome", "deserto", "--layout", "uadi", "--base", "--relay", "--cantiere", "--seed", "4", "--hull", "mbt"]);
         // and every impianto is one `--layout` takes
         for l in crate::world::modular::LAYOUTS {
             let mut cc = c.clone();

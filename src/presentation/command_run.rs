@@ -4,7 +4,8 @@
 //! base of the Horde's (`RUSTLINE_BASE=1`), the base from above, `-base.png`, with the radio post in it and a band of
 //! the reserve by it (design/ia-generale.md §4.1, step G5c); on a stage with the Horde's radio relay and no base
 //! (`RUSTLINE_RELAY=1`, `--relay`), the relay from above, `-ponte-radio.png`, its radio post in the camp by the high
-//! antenna (§3.1, step G6c); a report on the
+//! antenna (§3.1, step G6c); on a stage with the building site of the Horde's outpost (`--cantiere`), the site
+//! from above, `-cantiere.png`; a report on the
 //! board beside the place held nearest a reserve, and once that reserve has its order and walks, `-riserva.png`; three
 //! men in five of every band killed, and once a band falls back, `-seconda-linea.png`; the radio post destroyed and a
 //! report more on the board, and if no order leaves, `-posto-radio.png`; every structure of the Horde taken, a band
@@ -82,6 +83,19 @@ pub struct CommandRun {
     /// The band of the surrender's scene, and whether its photo is taken.
     band: Option<usize>,
     shot: bool,
+}
+
+/// The next scene after the base's or the relay's: the building site from above where the stage has one (step 16),
+/// else the reserve's (step 12).
+fn site_or(held: &mut P10Look, land: Option<&crate::world::MapLand>, st: &mut CommandRun, now: f32) {
+    match land.and_then(|l| l.made.site) {
+        Some(c) => {
+            held.0 = Some((Vec2::new(c[0] as f32 + 0.5, c[1] as f32 + 0.5), 64.0));
+            println!("rustline p10: il cantiere dell'Orda a {c:?}");
+            (st.step, st.t) = (16, now);
+        }
+        None => (st.step, st.t) = (12, now),
+    }
 }
 
 /// P10's proof, in Last (see the module).
@@ -163,7 +177,7 @@ pub fn drive_command_run(
                         look(&mut held, Vec2::new(c[0] as f32 + 0.5, c[1] as f32 + 0.5), 64.0);
                         (st.step, st.t) = (15, now);
                     }
-                    None => (st.step, st.t) = (12, now),
+                    None => site_or(&mut held, land.as_deref(), &mut st, now),
                 },
             }
         }
@@ -176,6 +190,10 @@ pub fn drive_command_run(
             let named = fleet.as_deref().is_some_and(|f| f.vehs.iter().any(|v| v.title.as_deref() == Some(crate::horde::command::RELAY_TITLE) && v.hit.alive()));
             st.relay = Some(in_camp && named && c.fob.is_none());
             println!("rustline p10: verdetto ponte radio {:?} (campo dell'antenna {camp:?}, posto radio {post:?}, nome sul posto {named})", st.relay);
+            site_or(&mut held, land.as_deref(), &mut st, now);
+        }
+        16 if now - st.t > 2.5 => {
+            shot(&mut commands, format!("{}-cantiere.png", path.display()));
             (st.step, st.t) = (12, now);
         }
         11 if now - st.t > 2.5 => {

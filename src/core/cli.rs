@@ -74,6 +74,9 @@ pub struct Cli {
     /// `--relay`: with `--moduli`, the stage has the Horde's radio relay by its outpost's camp (design/ia-generale.md
     /// §3.1; the development menu's «Ponte radio»).
     pub relay: bool,
+    /// `--cantiere`: with `--moduli`, the stage has the building site of the Horde's outpost by its outpost's camp
+    /// (design/ia-generale.md §3.1; the development menu's «Cantiere»).
+    pub site: bool,
     /// `--ritratti <file.png>`: writes a contact sheet of 48 generated soldiers' portraits (design/ritratti.md) and
     /// exits, no window; `--seed` shifts the faces.
     pub portraits: Option<PathBuf>,
@@ -116,11 +119,11 @@ impl MapArgs {
 
 impl Cli {
     /// How to call the game.
-    pub const USAGE: &'static str = "usage: rustline [--config <file>] [--smoke | --shot <file.png> | --collapse <folder> [--case <name>] | --squad <folder> | --mission <folder> | --fx <folder> | --ai <folder> | --map <folder> | --run | --test | --sandbox | --campaign <folder> | --hud <folder> | --aids <folder> | --sight <folder>] [--moduli] [--base] [--relay] [--biome <id>] [--layout <id>] [--geo <id>[,<id>]] [--shape <id>] [--type <id>] [--size <m>] [--seed <n>] [--quality <0-3>] [--hull <apc|light|mbt>] [--ritratti <file.png>] [--banco <folder>] [--banco-tappa <folder>]";
+    pub const USAGE: &'static str = "usage: rustline [--config <file>] [--smoke | --shot <file.png> | --collapse <folder> [--case <name>] | --squad <folder> | --mission <folder> | --fx <folder> | --ai <folder> | --map <folder> | --run | --test | --sandbox | --campaign <folder> | --hud <folder> | --aids <folder> | --sight <folder>] [--moduli] [--base] [--relay] [--cantiere] [--biome <id>] [--layout <id>] [--geo <id>[,<id>]] [--shape <id>] [--type <id>] [--size <m>] [--seed <n>] [--quality <0-3>] [--hull <apc|light|mbt>] [--ritratti <file.png>] [--banco <folder>] [--banco-tappa <folder>]";
 
     /// Reads the arguments after the program name.
     pub fn parse(args: &[String]) -> Result<Self, String> {
-        let mut cli = Cli { config_path: None, smoke: false, shot: None, collapse: None, case: None, squad: None, mission: None, fx: None, ai: None, map: MapArgs::default(), run: false, test: false, sandbox: false, campaign: None, hud: None, aids: None, sight: None, gis: None, quality: None, hull: None, moduli: false, base: false, relay: false, portraits: None, bench: None, bench_stage: None };
+        let mut cli = Cli { config_path: None, smoke: false, shot: None, collapse: None, case: None, squad: None, mission: None, fx: None, ai: None, map: MapArgs::default(), run: false, test: false, sandbox: false, campaign: None, hud: None, aids: None, sight: None, gis: None, quality: None, hull: None, moduli: false, base: false, relay: false, site: false, portraits: None, bench: None, bench_stage: None };
         let mut it = args.iter();
         while let Some(a) = it.next() {
             match a.as_str() {
@@ -147,6 +150,7 @@ impl Cli {
                 "--moduli" => cli.moduli = true,
                 "--base" => cli.base = true,
                 "--relay" => cli.relay = true,
+                "--cantiere" => cli.site = true,
                 "--ritratti" => cli.portraits = Some(it.next().ok_or("--ritratti needs a file")?.into()),
                 "--banco" => cli.bench = Some(it.next().ok_or("--banco needs a folder")?.into()),
                 "--banco-tappa" => cli.bench_stage = Some(it.next().ok_or("--banco-tappa needs a folder")?.into()),

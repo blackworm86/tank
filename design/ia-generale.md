@@ -681,6 +681,40 @@ Deciso dal direttore il 2026-12-21 («Approvo»), sulle cinque scelte fatte cost
   l'obiettivo «Ponte radio dell'Orda» nella lista. Il ponte abbattuto in campagna (radio, notizie, ritardo nelle
   tappe dopo) è provato dalle prove, non rigiocato.
 
+**Come è costruito l'avamposto (passo G6c, seconda parte).**
+
+- **In costruzione, nella tappa.** La tappa del settore di un avamposto in costruzione ha il cantiere accanto al
+  campo dell'avamposto: una soletta, due muri tirati su a metà, un'impalcatura con la tavola e una pila di blocchi
+  (un segnaposto a voxel, finché non ha il suo modello). Quel campo è sempre presidiato, e al cantiere lavora una
+  banda di genieri (§2.9), ferma al suo posto. Le bande che lo difendono sono due: la guarnigione del campo e i
+  genieri. Su una tappa che ha già una base il cantiere non c'è.
+- **Fermato.** Il cantiere si ferma quando muoiono tutti i suoi genieri o quando cade il campo accanto (preso,
+  distrutto o ripulito): l'avamposto esce dalla lista, la pressione scende di 1 e il fronte dell'Orda perde una
+  mossa. La radio e le notizie della mossa lo dicono. Anche la regola provvisoria della missione compiuta
+  (`ops_stop_mission`), quando ferma un avamposto, fa perdere la mossa al fronte.
+- **Finito.** Un avamposto finito è una base sul suo settore (§4.1: la base sulla tappa, qualunque siano colonna e
+  sorte). Sul suo settore e su quelli collegati da una strada il generale ha un livello in più (`ops_fob_level`,
+  mai oltre il 4: `ops_fob_level_max`) e la tappa ha un campo in più (`ops_fob_camps`). Due avamposti intorno allo
+  stesso settore contano una volta. L'ultima resistenza resta com'è.
+- **Caduto.** Se cade la base di un avamposto finito, l'avamposto se ne va con lei: i settori accanto perdono il
+  livello e il campo in più. La caduta della base fa già scendere la pressione e perdere una mossa al fronte.
+- **Si legge.** Sulla carta «avamposto 2» sopra il settore mentre lo costruisce, «avamposto» quando è finito. I
+  settori accanto a un avamposto finito e noto dicono nei loro segnali «avamposto vicino: comandante più forte».
+  Entrando nella tappa di un cantiere noto, il Comando dice dove sono i genieri e che cosa si guadagna a fermarli.
+- **Nel menu Sviluppo: mappe.** Riga «Orda», pulsante «Cantiere  NUOVO» (`--cantiere`, o `RUSTLINE_SITE=1`).
+- **Scelte fatte costruendo, da confermare dal direttore:** le due bande del cantiere sono la guarnigione del campo
+  e una banda di genieri in più; il cantiere si ferma uccidendo tutti i genieri o prendendo il campo, senza una
+  barra di costruzione nella tappa; il livello in più vale sul settore e su quelli accanto, mai oltre il 4; un campo
+  in più anche sui settori accanto; il cantiere a voxel provvisorio.
+- **Non ancora:** i genieri che costruiscono davvero (il cantiere non avanza nella tappa: avanza di mossa in mossa,
+  sulla carta), e i lavori del geniere (G2b).
+- **Prove:** `tests/general_site.rs` (12, viste fallire a regola spenta). In gioco: una tappa con `--cantiere`
+  sotto la prova P10, foto `production/qa/evidence/generale-g6c-cantiere/g6c-cantiere-tappa.png`; il menu,
+  `g6c-cantiere-menu.png`; una campagna con `RUSTLINE_AUTO_OPS=site` (un avamposto noto in costruzione sul settore
+  giocato e uno finito accanto): «avamposto 2» e «avamposto» sulla carta (`g6c-cantiere-carta.png`), la tappa con il
+  cantiere, la banda dei genieri nel campo e il generale al livello 2 invece di 1. Il cantiere fermato in campagna
+  (genieri uccisi o campo preso) è provato dalle prove, non rigiocato.
+
 **I fili delle fazioni nelle regole del generale (passo F3 di `design/fazioni.md` §4.5).** Le regole sono delle
 fazioni (`src/campaign/factobj/hooks.rs`); qui c'è solo dove il generale le chiama.
 
@@ -1167,6 +1201,9 @@ Tutti in `data/base/rules/ai.toml`, collegati in `src/content/rules_map.rs`. Son
 | `ops_reinforce_floor` | 0,35 | quota minima di pattuglie su un settore rinforzato, anche se era vuoto |
 | `ops_hunt_s` | 120 | secondi di anticipo dei cacciatori in ogni tappa con una caccia sulle nostre tracce |
 | `ops_clock_min_s` | 60 | pressione, caccia e ponte radio insieme non portano mai l'orologio dell'Orda sotto questo tempo |
+| `ops_fob_level` | 1 | livelli in più del generale sul settore di un avamposto finito e su quelli accanto |
+| `ops_fob_level_max` | 4 | gli avamposti non portano mai il generale oltre questo livello (il 5 è dell'ultima resistenza) |
+| `ops_fob_camps` | 1 | campi in più sulle tappe del settore di un avamposto finito e di quelli accanto |
 | `ops_relay_s` | 60 | secondi di anticipo dei cacciatori sul settore di un ponte radio in atto e su quelli accanto |
 | `ops_relay_late_s` | 120 | ponte radio abbattuto o preso: secondi di ritardo dei cacciatori nelle tappe dopo |
 | `ops_relay_late_stages` | 2 | per quante tappe dura quel ritardo |
@@ -1268,7 +1305,8 @@ Poi la prova del direttore, giocando.
 | G6 (fatto) | L'ossatura delle operazioni: la lista nel salvataggio, la pressione che muove orologio, ondate e tetto, i segni sulla carta; il tipo «Assedio a un insediamento» è nella lista ma non parte finché non ci sono le fazioni (§3.2) | — |
 | G6b (fatto) | Le operazioni senza obiettivo nuovo nella tappa: rinforzo del fronte (più pattuglie finché il settore non è giocato o superato), caccia al carro (capo con nome nella prima ondata, cacciatori 120 s prima, finita quando il capo muore) (§3.2) | — |
 | G6c, ponte radio (fatto) | Il ponte radio: i settori accanto con i cacciatori 60 s prima, l'antenna alta e il posto radio «PONTE RADIO» nella tappa, abbattuto o preso dà 120 s di ritardo per due tappe; zittito dall'accordo dei Ratti; pulsante nel menu Sviluppo: mappe (§3.2) | — |
-| G6c, resto | Le altre operazioni con un obiettivo nella tappa: base in costruzione (cantiere), convoglio di prigionieri e convoglio di rifornimenti (camion e scorta in moto sulla strada) | Opus 5.5, alto; servono i modelli di cantiere, antenna e camion |
+| G6c, cantiere (fatto) | L'avamposto: in costruzione il cantiere nella tappa con i suoi genieri, fermato (genieri morti o campo caduto) lascia il fronte indietro di una mossa; finito è una base, con un livello e un campo in più sul settore e su quelli accanto; pulsante nel menu Sviluppo: mappe (§3.2) | — |
+| G6c, resto | Le altre operazioni con un obiettivo nella tappa: convoglio di prigionieri e convoglio di rifornimenti (camion e scorta in moto sulla strada) | Opus 5.5, alto; servono i modelli di cantiere, antenna e camion |
 | G7 | Taratura sul banco, poi la prova del direttore. Da tarare: la pressione troppo alta a fine campagna (§3.2), le tredici pattuglie di un settore rinforzato di livello 3, quanti assedi avvia l'Orda (Q17), e per ultimi C1, C3 e U4 del banco | Sonnet 5.5, medio |
 | G6d | **Gancio, con le fazioni:** l'«Assedio a un insediamento» (§3.1). Fatto sulla carta (§3.2 «I fili delle fazioni»): parte solo dove c'è un insediamento da prendere, riuscito lo occupa e ne fa una base, fermato lo salva. Resta la tappa: due bande e un mezzo attaccano il borgo che si difende | Opus 5.5, alto |
 | F | **Le fazioni, in una sessione a parte:** prima `design/fazioni.md` con il direttore, poi le tavole e i modelli, poi il build una fazione alla volta | design: Opus 5.5, alto; tavole e prompt: Sonnet 5.5, medio; build: Opus 5.5, alto per la prima fazione, Sonnet 5.5, alto per le altre |

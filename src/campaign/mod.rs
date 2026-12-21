@@ -206,8 +206,18 @@ pub fn prepare_run(cli: &Cli, root: &Path, content: &Content, config: &mut GameC
         // sector the run plays
         if std::env::var("RUSTLINE_AUTO_OPS").is_ok_and(|v| v == "relay") {
             c.ops.clear();
-            if let Some(&node) = c.reachable().first() {
+            if let Some(node) = auto_road(c) {
                 c.ops.push(ops::Op { kind: ops::OpKind::Relay, node, left: 0, known: true, up: true });
+            }
+        } else if std::env::var("RUSTLINE_AUTO_OPS").is_ok_and(|v| v == "site") {
+            // step G6c: an outpost being built, known, on the sector the run plays (two moves left: the move there
+            // spends one), and one built beside it
+            c.ops.clear();
+            if let Some(node) = auto_road(c) {
+                c.ops.push(ops::Op { kind: ops::OpKind::Fob, node, left: 2, known: true, up: false });
+                if let Some(&by) = c.nodes[node].next.iter().find(|&&m| m != c.cur && !c.nodes[m].fin) {
+                    c.ops.push(ops::Op { kind: ops::OpKind::Fob, node: by, left: 0, known: true, up: true });
+                }
             }
         } else {
             c.ops.push(ops::Op { kind: ops::OpKind::Hunt, node: c.cur, left: 0, known: true, up: true });
@@ -484,6 +494,11 @@ pub fn sector_stage(root: &Path, cat: &Catalog, camp: &Camp, n: usize) -> Result
         c.relay = true;
         println!("rustline campagna: l'Orda ha un ponte radio su questa tappa");
     }
+    // the outpost it is building on this sector (§3.1, step G6c): the building site by the outpost's camp
+    if ops::site_here(camp, n).is_some() {
+        c.site = true;
+        println!("rustline campagna: l'Orda costruisce un avamposto su questa tappa");
+    }
     // its prisoners: in a base, and where the mission is their rescue (§4, step G5d)
     // (a base holds them or a hoard of scrap, by the sector's dice: `sector::base_prisoners`)
     c.prison |= (c.horde_base && sector::base_prisoners(cat, runsave::sector_seed(camp.seed, n)).is_some()) || camp.nodes[n].mission == "rescue";
@@ -494,7 +509,14 @@ pub fn sector_stage(root: &Path, cat: &Catalog, camp: &Camp, n: usize) -> Result
 /// dice ([`base_here`]), and always on a settlement it took by siege ([`ops::horde_holds`], design/ia-generale.md
 /// §3.1).
 pub fn base_on(cat: &Catalog, camp: &Camp, n: usize, r: f64) -> bool {
-    base_here(cat, camp.nodes[n].col, camp.nodes[n].fin, r) || ops::horde_holds(camp, n)
+    base_here(cat, camp.nodes[n].col, camp.nodes[n].fin, r) || ops::horde_holds(camp, n) || ops::fob_built(camp, n)
+}
+
+/// The road the automatic run takes from the region: to a faction's zone if one is open (the test of the armed
+/// welcome), else the first open (`screen.rs`, its phase 1); the operations of `RUSTLINE_AUTO_OPS` go there.
+pub fn auto_road(c: &Camp) -> Option<usize> {
+    let r = c.reachable();
+    r.iter().copied().find(|&n| c.nodes[n].faction.is_some() && !c.nodes[n].fin).or(r.first().copied())
 }
 
 /// The salt of the roll for the Horde's base on a sector's stage ([`base_here`]).
@@ -639,7 +661,7 @@ impl Plugin for CampaignPlugin {
         // the stage's unlockable objectives (design/ia-generale.md §4.2, step G5b)
         .add_systems(Update, (hidden::setup, factobj::setup, hidden::step, factobj::step, hidden::draw).chain().after(intel::field_step).before(watch_mission).run_if(resource_exists::<CampaignRun>))
         // what the stage tells of the Horde's operations on the region (§3.1, step G6)
-        .add_systems(Update, (ops::field_step, ops::hunt_step, ops::relay_step).before(watch_mission).run_if(resource_exists::<CampaignRun>));
+        .add_systems(Update, (ops::field_step, ops::hunt_step, ops::relay_step, ops::site_step).before(watch_mission).run_if(resource_exists::<CampaignRun>));
     }
 }
 
@@ -1070,6 +1092,11 @@ fn watch_mission(
                 // and the Horde's pressure a point (§3.2)
                 ops::ease(&mut run.save.camp);
                 println!("rustline campagna: base dell'Orda caduta, il fronte perde una mossa, pressione {}", run.save.camp.pressure);
+                // the base of an outpost built: the outpost is gone with it (§3.1, step G6c)
+                let here = run.save.camp.cur;
+                if ops::fob_fallen(&mut run.save.camp, here) {
+                    println!("rustline campagna: l'avamposto dell'Orda non c'è più");
+                }
             }
             // an operation still under way on this sector is stopped by the stage's mission done (`ops_stop_mission`:
             // until each operation has its own objective on the stage, steps G6b and G6c)

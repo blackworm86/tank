@@ -579,6 +579,13 @@ fn draw_sitrep(p: &mut ChildSpawnerCommands, run: &CampaignRun, s: usize, bx: f3
         if let Some(op) = super::ops::known_at(c, n.id) {
             signs.push(format!("operazione dell'Orda: {}", super::ops::label(op)));
         }
+        // a known outpost built raises its sector and the ones beside it (step G6c)
+        if !n.fin
+            && !c.visited.contains(&n.id)
+            && let Some(sign) = super::ops::fob_sign(cat, c, n.id)
+        {
+            signs.push(sign);
+        }
         // a known radio relay in force weighs on its sector and on the ones beside it (step G6c)
         if !n.fin
             && !c.visited.contains(&n.id)
@@ -848,7 +855,7 @@ pub fn auto_run(
         1 if now - st.t0 > 1.0 => {
             let r = run.camp().reachable();
             // a road to a faction's zone if there is one, its holder hostile: the test of the armed welcome
-            let pick = r.iter().copied().find(|&n| run.camp().nodes[n].faction.is_some() && !run.camp().nodes[n].fin).or(r.first().copied());
+            let pick = super::auto_road(run.camp());
             if let Some(n) = pick
                 && run.camp().nodes[n].faction.is_none()
                 && !run.camp().nodes[n].fin
