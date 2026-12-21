@@ -316,7 +316,7 @@ projectile_models = { c75 = "models/proj_cannone.glb", c105 = "models/proj_canno
 pilot_flame = { length_m = 0.9, radius_m = 0.16, heat = 1.5, flicker_hz = 7.0, flicker_k = 0.3 }  # the flamethrower's pilot flame, always lit: a tongue of plumes at the weapon's PILOT point (director 2026-12-18; plumes.rs pilot)
 modules = { f_plates = { model = "models/mod_glacis_plates@{hull}.glb", fits = ["glacis"], size = [1.2, 0.6, 0.2] } }  # assets/specs/mod_glacis_plates.json
 looks = []                       # js/modules.js SHOW_UPGRADE_LOOKS false: in play the armour shows its Blender levels
-units = { bike = "models/orda_moto.glb", buggy = "models/orda_buggy.glb", technical = "models/raider_technical.glb", truck = "models/raider_truck.glb", r_tank = "models/raider_tank.glb", r_spg = "models/raider_spg.glb", boss = "models/raider_boss.glb", ltank = "models/unit_ltank.glb", td = "models/unit_td.glb" }  # js/assets.js RAIDER_ROLE, unit:<kind>
+units = { bike = "models/orda_moto.glb", buggy = "models/orda_buggy.glb", technical = "models/orda_tecnica.glb", truck = "models/raider_truck.glb", r_tank = "models/raider_tank.glb", r_spg = "models/raider_spg.glb", boss = "models/raider_boss.glb", ltank = "models/unit_ltank.glb", td = "models/unit_td.glb" }  # js/assets.js RAIDER_ROLE, unit:<kind>
 riders = { bike = "models/orda_motociclista.glb" }  # the biker astride the bike, his clip guida made on its saddle (src/presentation/rider_view.rs)
 hull_size_m = [2.3, 1.0, 5.08]   # light_cmd.json: 5.08 m long, 2.3 wide, roof at 1.82 ...
 hull_y_m = 0.82                  # ... over the tracks
