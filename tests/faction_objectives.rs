@@ -255,8 +255,8 @@ fn a_faction_objective_in_the_generals_list() {
 }
 
 #[test]
-fn the_deals_offered_in_the_windows_are_the_deserters_sabotage_and_the_free_peoples_hiding() {
-    assert_eq!(DEALS, [Deal::Sabotage, Deal::Hide], "the rats' silence and the merchants' toll wait for their effects");
+fn the_deals_offered_in_the_windows_are_the_sabotage_the_hiding_and_the_rats_silence() {
+    assert_eq!(DEALS, [Deal::Sabotage, Deal::Hide, Deal::Jam], "the merchants' toll waits for its effect");
     for d in [Deal::Sabotage, Deal::Hide, Deal::Jam, Deal::Toll] {
         let id = format!("accordo_{}", deal_mark(d).trim_start_matches("fo_"));
         assert_eq!(deal_of(&id), Some(d), "{id}");
@@ -273,6 +273,17 @@ fn the_deserters_sabotage_shows_at_its_price_only_while_it_can_be_made() {
     let (i, label) = open.iter().find(|(_, l)| l.contains("sabotate")).unwrap_or_else(|| panic!("no sabotage in {open:?}"));
     assert!(label.contains(&format!("({} rottami)", Deal::Sabotage.price(&cat))), "{label}");
     assert_eq!(told(&cat, &sch, *i, &mut p), vec!["accordo_sabotaggio".to_owned()]);
+}
+
+#[test]
+fn the_rats_silence_shows_at_its_price_only_while_it_can_be_made() {
+    let cat = catalog();
+    let (_, _, shut) = labels(&cat, "ratti", &[]);
+    assert!(!shut.iter().any(|(_, l)| l.contains("zittite")), "no relay to silence: {shut:?}");
+    let (sch, mut p, open) = labels(&cat, "ratti", &[deal_mark(Deal::Jam)]);
+    let (i, label) = open.iter().find(|(_, l)| l.contains("zittite")).unwrap_or_else(|| panic!("no silence in {open:?}"));
+    assert!(label.contains(&format!("({} rottami)", Deal::Jam.price(&cat))), "{label}");
+    assert_eq!(told(&cat, &sch, *i, &mut p), vec!["accordo_silenzio".to_owned()]);
 }
 
 #[test]

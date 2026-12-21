@@ -253,9 +253,9 @@ pub fn act_of(id: &str) -> Option<(FKind, How)> {
 }
 
 /// The deals to slow the Horde offered in the settlements' windows (design/fazioni.md §4.3, thread 6 of step F3): the
-/// deserters' sabotage and the Free Peoples' hiding. The rats' silence on a radio relay and the merchants' toll come
-/// with the effects that read them (the general's steps G6c, G6d).
-pub const DEALS: [hooks::Deal; 2] = [hooks::Deal::Sabotage, hooks::Deal::Hide];
+/// deserters' sabotage, the Free Peoples' hiding and the rats' silence on the radio relays. The merchants' toll comes
+/// with the effect that reads it (the general's step G6d).
+pub const DEALS: [hooks::Deal; 3] = [hooks::Deal::Sabotage, hooks::Deal::Hide, hooks::Deal::Jam];
 
 /// The deal a scheda's choice makes (the `obiettivo` effect with an `accordo_` id).
 pub fn deal_of(id: &str) -> Option<hooks::Deal> {
@@ -503,6 +503,13 @@ pub fn step(
                 run.horde_t += cat.r("factions.hide_s");
                 b.say(&who, "Cancelliamo le vostre tracce: i cacciatori ci metteranno di più a trovarvi.");
                 println!("rustline campagna: accordo, i Popoli Liberi nascondono il carro: orologio dell'Orda {:.0} s", run.horde_t);
+            }
+            // the next stage: its clock is set without the relays (this one's is set already)
+            hooks::Deal::Jam => {
+                let here = run.save.node;
+                hooks::deal_made(&cat, &mut run.save.camp, d, here);
+                b.say(&who, "Disturbiamo le loro frequenze: nella prossima tappa il ponte radio dell'Orda non chiamerà nessuno.");
+                println!("rustline campagna: accordo, i Ratti zittiscono i ponti radio: {:?} tappe", run.save.camp.q.get(hooks::JAM_KEY));
             }
             _ => {
                 let here = run.save.node;

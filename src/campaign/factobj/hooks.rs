@@ -168,27 +168,30 @@ impl Deal {
 }
 
 /// Whether deal `d` can be made now: its faction not hostile (the Free Peoples only as friends), and something for it
-/// to work on (an operation known and not yet in force to sabotage, a radio relay to silence).
+/// to work on (an operation known and not yet in force to sabotage, a radio relay known and in force to silence).
 pub fn deal_open(cat: &Catalog, c: &Camp, d: Deal) -> bool {
     let st = rep_label(cat, c, d.faction());
     let willing = if d == Deal::Hide { st == "amici" } else { st != "ostili" };
     willing
         && match d {
             Deal::Sabotage => c.ops.iter().any(|o| o.known && !o.up),
-            Deal::Jam => c.ops.iter().any(|o| o.kind == OpKind::Relay),
+            Deal::Jam => c.ops.iter().any(|o| o.kind == OpKind::Relay && o.known && o.up),
             Deal::Hide | Deal::Toll => true,
         }
 }
 
 /// The save's mark of the Free Peoples' hiding: seconds more on the Horde's clock in the next stage.
 pub const HIDE_KEY: &str = "deal_hide_s";
-/// The save's mark of the rats' jamming: stages the radio relay is silent.
+/// The save's mark of the rats' jamming: stages the radio relays are silent, the one being played counted
+/// ([`ops::relay_near`], a stage spent each time one is left, [`ops::carry_delay`]).
 pub const JAM_KEY: &str = "deal_jam_stages";
 /// The save's mark of the merchants' toll: the next stage of the main road with no more patrols.
 pub const TOLL_KEY: &str = "deal_toll";
 
 /// Deal `d` made from sector `here`: the sabotage stops the known operation nearest it ([`ops::stop`], the pressure a
-/// point down), the others leave their mark in the save. Returns the sector of the operation sabotaged.
+/// point down), the others leave their mark in the save. The rats' silence holds for the next `jam_stages` stages:
+/// the one being played, whose clock is already set, is counted on top. Returns the sector of the operation
+/// sabotaged.
 pub fn deal_made(cat: &Catalog, c: &mut Camp, d: Deal, here: usize) -> Option<usize> {
     match d {
         Deal::Sabotage => {
@@ -201,7 +204,9 @@ pub fn deal_made(cat: &Catalog, c: &mut Camp, d: Deal, here: usize) -> Option<us
             None
         }
         Deal::Jam => {
-            c.q.insert(JAM_KEY.into(), 1);
+            let stages = cat.r("factions.jam_stages").round().max(0.0) as i32;
+            let left = c.q.get(JAM_KEY).copied().unwrap_or(0);
+            c.q.insert(JAM_KEY.into(), (stages + 1).max(left));
             None
         }
         Deal::Toll => {

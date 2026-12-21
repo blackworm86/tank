@@ -150,8 +150,15 @@ fn a_deal_needs_a_willing_faction_and_something_to_work_on() {
     c.rep.insert("coloni".into(), friend);
     assert!(deal_open(&cat, &c, Deal::Hide));
     assert!(!deal_open(&cat, &c, Deal::Jam), "no radio relay to silence");
-    c.ops.push(Op { kind: OpKind::Relay, node: ahead[1], left: 0, known: false, up: true });
+    c.ops.push(Op { kind: OpKind::Relay, node: ahead[1], left: 1, known: true, up: false });
+    assert!(!deal_open(&cat, &c, Deal::Jam), "a relay still being set up calls nobody yet");
+    c.ops.last_mut().expect("the relay").up = true;
     assert!(deal_open(&cat, &c, Deal::Jam));
+    c.ops.last_mut().expect("the relay").known = false;
+    assert!(!deal_open(&cat, &c, Deal::Jam), "a relay nobody knows of is not offered");
+    c.ops.last_mut().expect("the relay").known = true;
+    c.rep.insert("ratti".into(), -friend);
+    assert!(!deal_open(&cat, &c, Deal::Jam), "hostile rats make no deal");
     assert!(deal_open(&cat, &c, Deal::Toll));
 }
 
@@ -170,7 +177,33 @@ fn the_deals_work_on_the_save() {
     deal_made(&cat, &mut c, Deal::Jam, here);
     deal_made(&cat, &mut c, Deal::Toll, here);
     assert_eq!(c.q.get(HIDE_KEY).copied(), Some(cat.r("factions.hide_s") as i32));
-    assert_eq!((c.q.get(JAM_KEY).copied(), c.q.get(TOLL_KEY).copied()), (Some(1), Some(1)));
+    let jam = cat.r("factions.jam_stages") as i32;
+    assert_eq!((c.q.get(JAM_KEY).copied(), c.q.get(TOLL_KEY).copied()), (Some(jam + 1), Some(1)), "the stage being played counted on top");
+}
+
+#[test]
+fn the_rats_silence_the_relays_on_the_next_stage_and_no_longer() {
+    // Arrange: a known relay in force on the next sector, whose stage it brings the hunters sooner on
+    let (cat, mut c, ahead) = bare();
+    assert_eq!(cat.r("factions.jam_stages"), 1.0, "the test follows one stage of silence");
+    c.wave_delay_s = 0.0;
+    let n = ahead[0];
+    let plain = ops::stage_clock(&cat, &c, n);
+    c.ops.push(Op { kind: OpKind::Relay, node: n, left: 0, known: true, up: true });
+    let cut = ops::stage_clock(&cat, &c, n);
+    assert!(cut < plain, "the relay brings the hunters sooner ({cut} < {plain})");
+
+    // Act: the deal made on the stage being played, and that stage left
+    let here = c.cur;
+    deal_made(&cat, &mut c, Deal::Jam, here);
+    ops::carry_delay(&cat, &mut c, 0.0);
+
+    // Assert: the next stage's clock without the relay
+    assert_eq!(ops::stage_clock(&cat, &c, n), plain, "silenced on the next stage");
+
+    // Act, assert: that one left too, the relay is heard again
+    ops::carry_delay(&cat, &mut c, 0.0);
+    assert_eq!(ops::stage_clock(&cat, &c, n), cut, "a stage only");
 }
 
 #[test]

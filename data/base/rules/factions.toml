@@ -49,5 +49,6 @@ cargo_keep_scrap = 70  # the merchants' cargo kept: the scrap it is worth
 cargo_keep_rep = -10  # ... and the standing lost with them
 deal_sabotage = 60  # design/fazioni.md 4.3: the deserters' price to sabotage an operation known
 deal_jam = 80  # ... the rats' price to silence a radio relay for a stage
+jam_stages = 1  # ... the stages after the one being played the rats keep the radio relays silent
 deal_toll = 50  # ... the merchants' price to pay the Horde's toll for the tank
 hide_s = 120  # ... seconds more on the Horde's clock when the Free Peoples hide the tank

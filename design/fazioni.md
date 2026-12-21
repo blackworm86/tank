@@ -641,8 +641,11 @@ di `siege_spots`, riuscito ne fa una base, fermato per ora con la missione della
 (l'insediamento in crisi cade solo all'assedio; uno preso dall'Orda non è travolto di nuovo dal fronte né razziato da
 una fazione forte). Del 6, negli incontri: la finestra dei Disertori offre il sabotaggio (60 rottami) finché c'è
 un'operazione nota ancora in corso, e quella dei Popoli Liberi amici il nascondiglio finché i cacciatori non sono
-arrivati: +120 s all'orologio della tappa in corso, «nella loro tappa». Restano il 4 (G6d), il 5 (G6c), e del 6 il
-silenzio dei Ratti sul ponte radio e il pedaggio dei Mercanti, che entrano con gli effetti che li leggono.
+arrivati: +120 s all'orologio della tappa in corso, «nella loro tappa». Quella dei Ratti offre il silenzio (80
+rottami) finché c'è un ponte radio noto e in funzione: nella tappa dopo (`jam_stages`) l'orologio dell'Orda non sente
+i ponti radio (la tappa in corso ha l'orologio già fissato). Il reperto come prezzo aspetta che il gioco abbia i
+reperti. Restano il 4 (G6d), il 5 (i convogli di G6c, non ancora nella tappa) e del 6 il pedaggio dei Mercanti, che
+entra con l'effetto che lo legge.
 Come erano stati proposti:
 1. `ops.rs`, `start`: l'assedio tra i tipi tirati a sorte solo sui settori di `siege_spots`; partito, `siege_started`.
 2. `ops.rs`, `advance`: un assedio arrivato alla fine chiama `siege_fallen`, e il settore preso ha la base dell'Orda
