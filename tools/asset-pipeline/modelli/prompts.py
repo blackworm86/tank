@@ -379,6 +379,13 @@ HORDE_VIEWS = {
     'orda_geniere': _V4('eec79acedfd9bdb9f22953ab5e59011e', '45e0f6f0fc25ac780c69030b808a8246', '561115274ce27077270620372ace1ded', 'f38e23638015657fd33015ee4f3f0410'),
     'orda_cane': _V4('845d2f01cf4dfef66f357d1b4b6b3fd7', '623bc3ce2e3e5e39b48aa8075a914b10', '1274e372e77970512dfa87d931b407a7', '9f70d0779a30efb6109585273a326351'),
 }
+# The Horde's new hand weapons (director 2026-12-21, «Armi nuove»): the flamethrower man's lance and the mortarman's
+# mortar, a construction sheet each in Gemini, then made by hand in Blender (no Meshy). Attached: our approved weapons
+# sheet (style and views) and the raider who carries it (scale and colours).
+HORDE_WEAPONS = [('armafanti_orda_lanciafiamme', {'asset': '2554051b685ea840521a8f1f36de092e', 'label': 'Predone lanciafiamme', 'file': 'orda_lanciafiamme-c01.png'}, 97),
+                 ('armafanti_orda_mortaio', {'asset': '3d75aee183c09941c3ccea06ae501d24', 'label': 'Predone mortaista', 'file': 'orda_mortaista-c01.png'}, 98)]
+HORDE_WEAPON_NOTE = ("Allega le due immagini. Se Gemini disegna fuoco o fumo, armi vere riconoscibili, armi sottili, l'oliva "
+                     "dei nostri o l'uomo che la porta, rigenera.")
 SOLDIER_STEPS = [
     ('Armi dei soldati · Meshy', [
         ('meshy', 'armafanti_noi', 'Carabina (geniere): il modello in Meshy', ['lato', 'sopra'],
@@ -406,6 +413,7 @@ SOLDIER_STEPS = [
                                  for i, sid, _ in HORDE_ROLES]),
     ('Orda · modelli in Meshy', [('meshy', i, None, SHEET_VIEWS['m-personaggio'], HORDE_VIEWS.get(i), mid)
                                  for i, _, mid in HORDE_ROLES]),
+    ('Orda · armi da mano', [('sheet', i, [WEAPONS_SHEET, raider], sid) for i, raider, sid in HORDE_WEAPONS]),
 ]
 
 
@@ -467,6 +475,8 @@ def studio_steps():
                 a = cat[i]
                 if a['tavola'] == 'm-animale':
                     ref, note = '', DOG_NOTE
+                elif a['fazione'] == 'orda' and a['tavola'] == 'm-armifanti':
+                    ref, note = '', HORDE_WEAPON_NOTE
                 elif a['fazione'] == 'orda':
                     ref, note = HORDE_REF, HORDE_NOTE
                 else:

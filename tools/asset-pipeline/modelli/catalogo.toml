@@ -352,6 +352,28 @@ misura = { altezza = 1.79 }
 uso = "[soldier_model] models.r_mortar"
 soggetto = "the Horde's mortarman, stocky: blood-red shirt and trousers, worn brown leather, scraps of rusty metal; deliberately asymmetric, the left side different from the right; a grey welded scrap-metal helmet with one tall spike on top, a leather apron, a red scarf over the lower face, a big round flat steel mortar base plate strapped on the back like a turtle shell, a sack of mortar bombs at the left hip"
 
+[asset.armafanti_orda_lanciafiamme]
+nome = "Lancia del predone lanciafiamme"
+famiglia = "armafanti"
+classe = "armafanti"
+tavola = "m-armifanti"
+fazione = "orda"
+stato = "da_fare"
+misura = { lunghezza = 1.1 }
+uso = "the Horde flamethrower man's hand weapon (orda_lanciafiamme), new (director 2026-12-21: «Armi nuove»)"
+soggetto = "the flame lance of the Horde's flamethrower man: a thick straight steel pipe about 1.1 m long, a fat nozzle with a small round burner cup at the muzzle, a pistol grip with a big trigger guard under the rear and a second upright grip under the middle, a crude valve wheel on top, and at the back end a short stub of thick black rubber hose, cut off (it goes to the fuel tanks on his back). Home-made and patched: welded seams, wire wraps, a riveted patch, scraps of rusty metal. Colours only dark gunmetal steel, rusty brown-orange, worn brown leather wrapped on the grips and one blood-red band round the pipe like the one on his tanks; no olive. No fire, no flame, no smoke drawn at the muzzle. The attached images are our approved sheet of soldiers' weapons, for the sheet's style, views and level of detail, and the Horde's flamethrower man who carries it, for its scale, colours and wear"
+
+[asset.armafanti_orda_mortaio]
+nome = "Mortaio del predone mortaista"
+famiglia = "armafanti"
+classe = "armafanti"
+tavola = "m-armifanti"
+fazione = "orda"
+stato = "da_fare"
+misura = { lunghezza = 0.9 }
+uso = "the Horde mortarman's hand weapon (orda_mortaista), new (director 2026-12-21: «Armi nuove»)"
+soggetto = "the light mortar of the Horde's mortarman, carried on the shoulder and set on the ground to fire: a short thick smooth steel tube about 0.9 m long and twice as thick as real, open at the top, with a small square base plate welded to its bottom end, a thick carry handle clamped on the middle and two short folding legs strapped along the tube. Home-made and patched: welded seams, wire wraps, scraps of rusty metal. Colours only grey and dark gunmetal steel, rusty brown-orange and worn brown leather on the handle; no olive. The tube is drawn lying, muzzle to the right, like the other weapons. The attached images are our approved sheet of soldiers' weapons, for the sheet's style, views and level of detail, and the Horde's mortarman who carries it, for its scale, colours and wear (the big round plate on his back is his own and is not drawn here)"
+
 [asset.orda_straccione]
 nome = "Predone straccione"
 famiglia = "soldato"

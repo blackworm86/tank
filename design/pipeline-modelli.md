@@ -970,6 +970,11 @@ nello Studio, dopo gli otto del pilota: 9 APC, 10 MBT, 11-19 le armi degli scafi
   «lupo» di Rigify, e quattro-cinque cicli corti fatti a mano con Blender MCP (fermo, trotto, corsa, morso, morte),
   dentro il suo `.glb`. Il gioco li suona come le clip dei soldati.
 
+**Armi da mano dell'Orda (dal 2026-12-21), passi 97-98, fase 15 «Orda · armi da mano»:** la lancia del predone
+lanciafiamme e il mortaio del predone mortaista sono armi nuove (direttore: «Armi nuove»), non le nostre armi da scafo.
+Un passo Gemini ciascuna, con la tavola delle nostre armi (stile e viste) e la tavola del predone che la porta (scala e
+colori) allegate; niente Meshy: Claude le fa a mano in Blender con le loro prese, come le armi dei fanti (sezione 6.1).
+
 Le armi dei soldati in Meshy vanno **senza texture**: i colori li dà la tavola, e il modello serve solo come forma
 sotto la ritopologia a mano in Blender. I soldati tengono la texture del colore base, che separa pelle, stoffa e
 stivali. Costo indicativo nell'app di Meshy (docs.meshy.ai, letto il 2026-12-19): circa 20-25 crediti per un
