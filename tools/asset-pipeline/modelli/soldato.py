@@ -505,6 +505,31 @@ def place_weapon(W, src, old, arm, fx, faction, collapse, own=None, palm=None):
     return out + list(old[1:]), report
 
 
+def hand_key(body):
+    """The palette key of the body's mitts (the faces held wholly by a hand bone): 'skin' for bare hands, the glove's
+    key for a gloved man (mano_src/predoni.py gloves); None without mitts."""
+    gi = {body.vertex_groups[n].index for n in ('hand.L', 'hand.R') if n in body.vertex_groups}
+    me = body.data
+    hand_v = {v.index for v in me.vertices if any(g.group in gi and g.weight > 0.99 for g in v.groups)}
+    count = {}
+    for f in me.polygons:
+        if all(i in hand_v for i in f.vertices) and f.material_index < len(me.materials):
+            m = me.materials[f.material_index].name
+            count[m] = count.get(m, 0) + 1
+    if not count:
+        return None
+    return max(count, key=count.get).split('.', 1)[-1]
+
+
+def glove_fists(weapon, key, faction, allowed=None):
+    """The fists (joined into the near weapon in the palette's skin, animazioni.fists) in the glove's colour: the
+    weapons never use skin, so every skin slot there is the fists'."""
+    mats = weapon.data.materials
+    for i, m in enumerate(mats):
+        if m is not None and m.name == 'VC.skin':
+            mats[i] = C.colour_mat(key, faction, allowed)
+
+
 def drop_hands(body):
     """The faces held wholly by a hand bone (the mitts), taken off the body; how many."""
     import bmesh
@@ -645,6 +670,10 @@ def main():
         report['gruppi_pesi'] = bind(body, arm, auto=False)
         lods = [body] + [decimated(body, arm, n, t - w) for n, t, w in zip(('BODY_LOD1', 'BODY_LOD2'), LOD_TRIS[1:], w_tris[1:])]
         if anim and 'pugni_triangoli' in report:
+            key = hand_key(body)
+            if key and key != 'skin':                               # gloves: the fists in the gloves' colour
+                glove_fists(weapon[0], key, R['fazione'], R.get('colori'))
+                report['pugni_colore'] = key
             report['mani_tolte'] = drop_hands(body)                 # the near body's mitts: the fists take their place
         return finish(R, aid, arm, lods, weapon, report, out_dir)
     keep = set(bpy.data.objects)
