@@ -323,7 +323,8 @@ PIECE_BONES = {'LEG': ('thigh', 'shin'), 'BOOT': ('shin', 'foot'), 'ARM': ('uppe
                'FRINGE_LEG0': ('thigh',), 'FRINGE_LEG1': ('thigh', 'shin'),
                'HAT_BRIM': ('head',), 'HAT': ('head',), 'HAT_BAND': ('head',), 'BINO': ('chest',),
                'BINO_BRIDGE': ('chest',), 'BINO_STRAP': ('chest', 'neck'),
-               'COLLAR': ('chest', 'neck'), 'HAIR': ('head',), 'CAP': ('head',), 'CAP_PEAK': ('head',)}
+               'COLLAR': ('chest', 'neck'), 'HAIR': ('head',), 'CAP': ('head',), 'CAP_PEAK': ('head',),
+               'TANK': ('chest',), 'TANK_BAND': ('chest',), 'TANK_TOP': ('chest',), 'HOSE': ('spine', 'hips')}
 
 
 def piece_weights(meshes, arm):

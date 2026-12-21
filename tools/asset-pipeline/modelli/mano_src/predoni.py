@@ -283,6 +283,81 @@ def build_lanciarazzi(S):
         rocket_h(name, x, y, 1.28, z1)
 
 
+def recolour(names, key):
+    """Pieces already built in another palette key (the hands' mitts as gloves)."""
+    import bpy
+    for n in names:
+        o = bpy.data.objects.get(n)
+        if o is not None:
+            o.data.materials.clear(); o.data.materials.append(C.colour_mat(key, FACTION))
+
+
+def gloves(S, key='leather', ts=(0.72, 1.0), k=1.2):
+    """Gauntlet cuffs over the sleeves' ends and the mitts in the same leather (the Horde's big work gloves)."""
+    for side, sx in (('L', 1), ('R', -1)):
+        P = S.P[S.P[:, 0] * sx > 0.16]
+        sh, el, wr = S.B['upperarm.' + side][0], S.B['forearm.' + side][0], S.B['forearm.' + side][1]
+        loft('ARM.%s.cuff' % side, S.bone_rings([el, wr], ts, (0, 1, 0), k=k, follow=0.8, rmax=0.11, P=P), key)
+    recolour(['HAND.L', 'HAND.R'], key)
+
+
+def knee_pads(S, key='steel'):
+    for sx, side in ((1, 'L'), (-1, 'R')):
+        box('PATCH_KNEE.' + side, (min(0.065 * sx, 0.175 * sx), -0.115, 0.46), (max(0.065 * sx, 0.175 * sx), -0.08, 0.60),
+            key)
+
+
+@role
+def build_lanciafiamme(S):
+    """The Horde flamethrower man (catalogo.toml orda_lanciafiamme): red shirt and trousers, a long leather apron from
+    the chest to the knees in the Horde's rusty red leather (pipeline 6.2: from above the man reads red), a black
+    rubber gas mask over the whole head with two grey eyepieces and one steel filter at the mouth, a little to his
+    left (the raiders' asymmetry), grey scrap pads on both shoulders, the right one bigger, steel knee pads, big
+    leather gloves, two fat steel fuel tanks side by side on the back with one red band round them (his mark from
+    above and from behind), a black hose from under the tanks round his right side to the hip. Numbers read off the
+    calco's sections (misura, 2026-12-21): the apron's front at y -0.118 from 0.60 to 1.10; the tanks y 0.20..0.372,
+    x +-0.087, z 0.86..1.50, their valves to 1.55; the filter out to y -0.213 at 1.54."""
+    legs(S, key='hpants')
+    boots(S, [(0.135, 0.0), (-0.15, 0.0), (-0.155, 0.06), (-0.07, 0.10), (-0.045, 0.23), (0.135, 0.23), (0.135, 0.12)],
+          0.145, 0.068)
+    knee_pads(S)
+    stack('TORSO', [(0.875, 0.195, -0.112, 0.165), (1.00, 0.19, -0.11, 0.163), (1.12, 0.196, -0.115, 0.17),
+                    (1.25, 0.20, -0.112, 0.175), (1.36, 0.205, -0.095, 0.165), (1.43, 0.16, -0.075, 0.13)], 'hshirt')
+    stack('BELT', [(0.93, 0.192, -0.118, 0.168), (0.97, 0.19, -0.117, 0.166)], 'leather')
+    # the apron: the bib over the chest, the skirt hanging in front of the thighs to 0.60, its sides past the hips
+    front_panel('VEST', [(0.95, 0.19, -0.118), (1.10, 0.175, -0.123), (1.25, 0.15, -0.12), (1.38, 0.12, -0.10)],
+                'rred2', t=0.016)
+    front_panel('PATCH_CHEST', [(0.60, 0.205, -0.124), (0.75, 0.205, -0.122), (0.95, 0.195, -0.121)], 'rred2', t=0.016)
+    arms(S, key='hshirt')
+    hands(S)
+    gloves(S)
+    pad('R', PAD_R); pad('L', ((1.27, 0.085, -0.095, 0.155, 0.21), (1.37, 0.09, -0.105, 0.17, 0.20),
+                               (1.44, 0.07, -0.085, 0.145, 0.185), (1.47, 0.035, -0.045, 0.09, 0.165)))
+    # the gas mask: the rifleman's skull in black rubber to the crown, a snout to the filter
+    stack('HEAD', [(1.42, 0.06, -0.06, 0.065), (1.50, 0.085, -0.115, 0.08), (1.60, 0.104, -0.125, 0.104),
+                   (1.65, 0.106, -0.118, 0.108), (1.70, 0.092, -0.10, 0.094), (1.74, 0.058, -0.06, 0.06),
+                   (1.755, 0.02, -0.02, 0.02)], 'rubber')
+    for sx in (1, -1):
+        box('VISOR_GLASS.' + ('L' if sx > 0 else 'R'), (min(0.018 * sx, 0.075 * sx), -0.132, 1.60),
+            (max(0.018 * sx, 0.075 * sx), -0.112, 1.655), 'grey')
+    loft('VISOR', [(np.array([0.015, -0.10, 1.535]), EX, EZ, 0.05, 0.045), (np.array([0.015, -0.17, 1.535]), EX, EZ, 0.04, 0.038)],
+         'rubber', n=6)
+    loft('VISOR.filter', [(np.array([0.015, -0.165, 1.535]), EX, EZ, 0.05, 0.05), (np.array([0.015, -0.215, 1.535]), EX, EZ, 0.05, 0.05)],
+         'steel', n=6)
+    # the two tanks, the red band round both, their valves: the tanks in the sheet's mid grey steel (L* 45), so the
+    # dark red band (rred, L* 31) reads against them from behind
+    for sx, side in ((1, 'L'), (-1, 'R')):
+        x = 0.087 * sx
+        stack('TANK.' + side, [(0.86, 0.05, 0.236, 0.336, x), (0.90, 0.084, 0.202, 0.370, x), (1.44, 0.084, 0.202, 0.370, x),
+                               (1.50, 0.045, 0.24, 0.33, x)], 'steel')
+        stack('TANK_BAND.' + side, [(1.15, 0.09, 0.196, 0.376, x), (1.23, 0.09, 0.196, 0.376, x)], 'rred')
+        stack('TANK_TOP.' + side, [(1.49, 0.02, 0.265, 0.305, x), (1.55, 0.02, 0.265, 0.305, x)], 'gunmetal')
+    straps(S, -0.12)
+    # the hose from under the right tank round the right hip to the front
+    strap('HOSE', [(-0.087, 0.285, 0.87), (-0.15, 0.25, 0.82), (-0.215, 0.13, 0.84), (-0.225, 0.0, 0.88),
+                   (-0.20, -0.10, 0.92)], 0.035, 0.035, 'rubber', normal=(0, 0, 1))
+
+
 if __name__ == '__main__' and '--' in sys.argv:
     args = sys.argv[sys.argv.index('--') + 1:]
     if args and args[0] == 'export':
