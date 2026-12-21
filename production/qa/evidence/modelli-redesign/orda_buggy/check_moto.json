@@ -1,0 +1,28 @@
+{
+ "model": "orda_buggy.glb",
+ "clear_cm": 2.0,
+ "groups": {
+  "GUN": 4,
+  "HULL": 38,
+  "TURRET": 2,
+  "TYRE.L.01": 1,
+  "TYRE.L.02": 1,
+  "TYRE.R.01": 1,
+  "TYRE.R.02": 1
+ },
+ "min_gap_cm": {
+  "TURRET": 2.5,
+  "GUN": 5.6,
+  "TYRE.L.01": 5.9,
+  "TYRE.L.02": 5.9,
+  "TYRE.R.01": 5.9,
+  "TYRE.R.02": 5.9
+ },
+ "alzo": [
+  -8.0,
+  35.0
+ ],
+ "alzata": {},
+ "faults": [],
+ "per_parte": {}
+}
