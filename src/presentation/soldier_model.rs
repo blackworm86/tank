@@ -227,6 +227,8 @@ pub struct Pose {
     /// He fell to a blast ([`Fell::Blast`]: a grenade, an HE or FRAG round, a mine, a barrel, a bomb): thrown back,
     /// the model's `death_3` (Mixamo «morte_esplosione») when it has one.
     pub blast: bool,
+    /// He has surrendered (`Soldier::yielded`): his hands up, the model's hand-made `resa` when it has one.
+    pub yielded: bool,
 }
 
 /// The clips for the legs and for the torso (js/soldiers.js soldierAnimate): dead, the death on both; moving, the
@@ -243,6 +245,14 @@ pub fn pick_clips(p: &Pose, meta: &HashMap<String, ClipMeta>, moving_mps: f32) -
         return (d, d);
     }
     let speed = |n: &str, or: f32| meta.get(n).map_or(or, |m| if m.speed > 0.0 { m.speed } else { or });
+    // a man who has surrendered keeps his hands up, his weapon gone from them (the director's «resa», G3c): standing,
+    // the whole clip; led off or leaving, his legs walk or run under it
+    if p.yielded && meta.contains_key("resa") {
+        if p.speed > moving_mps {
+            return (if p.speed > (speed("walk", 1.25) + speed("run", 3.4)) / 2.0 { "run" } else { "walk" }, "resa");
+        }
+        return ("resa", "resa");
+    }
     if p.speed > moving_mps {
         let lo = if p.crouch {
             "crouch_walk"
@@ -305,6 +315,9 @@ pub struct SoldierFitted {
 pub struct SoldierRig {
     pub player: Entity,
     pub bodies: [Option<Entity>; 3],
+    /// His weapon at each of the bodies' distances (`ARMA`, `ARMA_LOD1`, `ARMA_LOD2`: a node of its own in the models
+    /// built since 2026-12-21), shown with its body while he holds it; none in an older model, whose gun is the body's.
+    pub arms: [Option<Entity>; 3],
     pub lod: usize,
     pub lo: &'static str,
     pub up: &'static str,
@@ -495,17 +508,19 @@ pub fn rig_soldiers(
         let Some(kit) = models.kits.get(&fitted.path) else { continue };
         let body = |n: &str| named.iter().find(|(_, name, _)| name == n).map(|(d, _, _)| *d);
         let bodies = [body("BODY"), body("BODY_LOD1"), body("BODY_LOD2")];
-        for (i, b) in bodies.iter().enumerate() {
+        let arms = [body("ARMA"), body("ARMA_LOD1"), body("ARMA_LOD2")];
+        for (i, b) in bodies.iter().chain(arms.iter()).enumerate() {
             if let Some(b) = b
                 && let Ok(mut v) = vis.get_mut(*b)
             {
-                *v = if i == 0 { Visibility::Inherited } else { Visibility::Hidden };
+                *v = if i % 3 == 0 { Visibility::Inherited } else { Visibility::Hidden };
             }
         }
         commands.entity(player).insert(AnimationGraphHandle(kit.graph.clone()));
         commands.entity(e).insert(SoldierRig {
             player,
             bodies,
+            arms,
             lod: 0,
             lo: "",
             up: "",
@@ -605,6 +620,18 @@ pub fn animate_soldiers(
                 rig.lod = lod;
             }
         }
+        // his weapon with his body, out of the hands of a man who has surrendered (dropped: the clip «resa»)
+        let armed = !(m.yielded && m.alive());
+        for (i, a) in rig.arms.iter().enumerate() {
+            if let Some(a) = a
+                && let Ok(mut v) = vis.get_mut(*a)
+            {
+                let want = if i == rig.lod && armed { Visibility::Inherited } else { Visibility::Hidden };
+                if *v != want {
+                    *v = want;
+                }
+            }
+        }
         // His shot waiting for his pose (the oldest he has not let out): what it went at is his target, and he
         // aims from the moment he fired. A shot the battle shows nothing of (a flame, a bite) plays at once.
         let me = (key.0, key.1);
@@ -629,6 +656,7 @@ pub fn animate_soldiers(
             aiming: raised || now - rig.shot_t < c.aim_hold_s,
             death: (key.0 * 7 + key.1) as u8,
             blast: matches!(m.fell, Fell::Blast(_)),
+            yielded: m.yielded,
         };
         let (lo, mut up) = pick_clips(&pose, &kit.meta, c.moving_mps);
         // The torso toward the target: on the move only within AIM_MOVE_MAX, else he does not aim at all rather than
@@ -1024,7 +1052,7 @@ mod tests {
     #[test]
     fn a_man_walks_runs_or_creeps_by_his_speed_and_aims_with_his_torso_on_the_move() {
         let m = meta();
-        let go = |speed, crouch, aiming| pick_clips(&Pose { alive: true, speed, crouch, aiming, death: 0, blast: false }, &m, 0.2);
+        let go = |speed, crouch, aiming| pick_clips(&Pose { alive: true, speed, crouch, aiming, death: 0, blast: false, yielded: false }, &m, 0.2);
         assert_eq!(go(1.3, false, false), ("walk", "walk"));
         assert_eq!(go(3.0, false, false), ("run", "run"), "past the middle of walk (1.255) and run (3.45)");
         assert_eq!(go(3.0, true, false), ("crouch_walk", "crouch_walk"));
@@ -1034,12 +1062,12 @@ mod tests {
     #[test]
     fn a_man_standing_still_idles_aims_or_kneels_and_a_dead_one_dies() {
         let m = meta();
-        let still = |crouch, aiming| pick_clips(&Pose { alive: true, speed: 0.0, crouch, aiming, death: 0, blast: false }, &m, 0.2);
+        let still = |crouch, aiming| pick_clips(&Pose { alive: true, speed: 0.0, crouch, aiming, death: 0, blast: false, yielded: false }, &m, 0.2);
         assert_eq!(still(false, false), ("idle", "idle"));
         assert_eq!(still(false, true), ("aim", "aim"));
         assert_eq!(still(true, false), ("crouch", "crouch"));
         assert_eq!(still(true, true), ("crouch_aim", "crouch_aim"));
-        let dead = |death| pick_clips(&Pose { alive: false, speed: 2.0, crouch: false, aiming: true, death, blast: false }, &m, 0.2);
+        let dead = |death| pick_clips(&Pose { alive: false, speed: 2.0, crouch: false, aiming: true, death, blast: false, yielded: false }, &m, 0.2);
         assert_eq!(dead(0), ("death_1", "death_1"));
         assert_eq!(dead(1), ("death_2", "death_2"));
     }
@@ -1057,6 +1085,21 @@ mod tests {
         assert_eq!(dead(&with, 0, false), ("death_1", "death_1"));
         assert_eq!(dead(&with, 1, false), ("death_2", "death_2"));
         assert_eq!(dead(&without, 1, true), ("death_2", "death_2"));
+    }
+
+    #[test]
+    fn a_man_who_surrendered_raises_his_hands_when_his_model_has_the_clip() {
+        // Arrange: a model with the hand-made «resa» and one without
+        let mut with = meta();
+        with.insert("resa".into(), ClipMeta::default());
+        let without = meta();
+        let man = |m: &HashMap<String, ClipMeta>, alive, yielded, speed| pick_clips(&Pose { alive, yielded, speed, aiming: true, ..Pose::default() }, m, 0.2);
+        // Act / Assert: surrendered, his hands up, standing or walking off; killed, he falls; a model without it as before
+        assert_eq!(man(&with, true, true, 0.0), ("resa", "resa"));
+        assert_eq!(man(&with, true, true, 1.2), ("walk", "resa"));
+        assert_eq!(man(&with, false, true, 0.0), ("death_1", "death_1"));
+        assert_eq!(man(&with, true, false, 0.0), ("aim", "aim"));
+        assert_eq!(man(&without, true, true, 0.0), ("aim", "aim"));
     }
 
     #[test]

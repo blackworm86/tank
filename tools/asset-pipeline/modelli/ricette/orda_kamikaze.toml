@@ -22,3 +22,8 @@ animazioni = { cartella = "references/anim/mixamo", clip = { idle = "pistola_fer
 senza_clip = ["prone", "crawl"]
 # the empty-handed run: the left hand swings free, the switch in the right fist
 sinistra_libera = ["run"]
+
+# the surrender made by hand (clip_mano.py): his hands raised over his head, palms out, the elbows wide; the game
+# hides his weapon while he has surrendered (src/presentation/soldier_model.rs)
+[clip_mano.resa]
+mani = [0.36, -0.03, 1.82]
