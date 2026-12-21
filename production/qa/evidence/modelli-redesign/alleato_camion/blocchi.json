@@ -1,0 +1,383 @@
+{
+ "model": "alleato_camion.glb",
+ "dist_m": 84.0,
+ "height_px": 540,
+ "pitch_deg": 42.0,
+ "block_px": 2,
+ "block_m": 0.1784,
+ "block_model_m": 0.1784,
+ "scale": 1.0,
+ "parts": {
+  "HULL_bed_floor": {
+   "blocks_min": 0,
+   "blocks_max": 9,
+   "vanishes_in": 4,
+   "headings": 8,
+   "must": false
+  },
+  "HULL_bed_front": {
+   "blocks_min": 0,
+   "blocks_max": 5,
+   "vanishes_in": 5,
+   "headings": 7,
+   "must": false
+  },
+  "HULL_bed_rail.-1": {
+   "blocks_min": 0,
+   "blocks_max": 12,
+   "vanishes_in": 4,
+   "headings": 6,
+   "must": false
+  },
+  "HULL_bed_rail.1": {
+   "blocks_min": 0,
+   "blocks_max": 12,
+   "vanishes_in": 4,
+   "headings": 6,
+   "must": false
+  },
+  "HULL_bed_side": {
+   "blocks_min": 0,
+   "blocks_max": 51,
+   "vanishes_in": 3,
+   "headings": 6,
+   "must": false
+  },
+  "HULL_bed_side.-1": {
+   "blocks_min": 0,
+   "blocks_max": 50,
+   "vanishes_in": 3,
+   "headings": 6,
+   "must": false
+  },
+  "HULL_bumper_front": {
+   "blocks_min": 0,
+   "blocks_max": 28,
+   "vanishes_in": 1,
+   "headings": 8,
+   "must": false
+  },
+  "HULL_bumper_rear": {
+   "blocks_min": 0,
+   "blocks_max": 12,
+   "vanishes_in": 2,
+   "headings": 7,
+   "must": false
+  },
+  "HULL_cab": {
+   "blocks_min": 90,
+   "blocks_max": 155,
+   "vanishes_in": 0,
+   "headings": 8,
+   "must": false
+  },
+  "HULL_engine": {
+   "blocks_min": 0,
+   "blocks_max": 5,
+   "vanishes_in": 2,
+   "headings": 4,
+   "must": false
+  },
+  "HULL_fuel": {
+   "blocks_min": 8,
+   "blocks_max": 12,
+   "vanishes_in": 0,
+   "headings": 3,
+   "must": false
+  },
+  "HULL_grille": {
+   "blocks_min": 0,
+   "blocks_max": 12,
+   "vanishes_in": 2,
+   "headings": 5,
+   "must": false
+  },
+  "HULL_hatch": {
+   "blocks_min": 6,
+   "blocks_max": 8,
+   "vanishes_in": 0,
+   "headings": 8,
+   "must": false
+  },
+  "HULL_hook": {
+   "blocks_min": 0,
+   "blocks_max": 1,
+   "vanishes_in": 4,
+   "headings": 5,
+   "must": false
+  },
+  "HULL_hoop": {
+   "blocks_min": 5,
+   "blocks_max": 28,
+   "vanishes_in": 0,
+   "headings": 8,
+   "must": false
+  },
+  "HULL_lamp": {
+   "blocks_min": 0,
+   "blocks_max": 1,
+   "vanishes_in": 3,
+   "headings": 5,
+   "must": false
+  },
+  "HULL_lamp.-1": {
+   "blocks_min": 0,
+   "blocks_max": 1,
+   "vanishes_in": 3,
+   "headings": 5,
+   "must": false
+  },
+  "HULL_mirror": {
+   "blocks_min": 0,
+   "blocks_max": 2,
+   "vanishes_in": 3,
+   "headings": 6,
+   "must": false
+  },
+  "HULL_mirror.-1": {
+   "blocks_min": 0,
+   "blocks_max": 2,
+   "vanishes_in": 3,
+   "headings": 6,
+   "must": false
+  },
+  "HULL_mirror_arm": {
+   "blocks_min": 0,
+   "blocks_max": 0,
+   "vanishes_in": 4,
+   "headings": 4,
+   "must": false
+  },
+  "HULL_mirror_arm.-1": {
+   "blocks_min": 0,
+   "blocks_max": 0,
+   "vanishes_in": 4,
+   "headings": 4,
+   "must": false
+  },
+  "HULL_rail": {
+   "blocks_min": 0,
+   "blocks_max": 2,
+   "vanishes_in": 2,
+   "headings": 6,
+   "must": false
+  },
+  "HULL_rail.-1": {
+   "blocks_min": 0,
+   "blocks_max": 2,
+   "vanishes_in": 2,
+   "headings": 6,
+   "must": false
+  },
+  "HULL_screen": {
+   "blocks_min": 0,
+   "blocks_max": 18,
+   "vanishes_in": 2,
+   "headings": 5,
+   "must": false
+  },
+  "HULL_screen.-1": {
+   "blocks_min": 0,
+   "blocks_max": 18,
+   "vanishes_in": 2,
+   "headings": 5,
+   "must": false
+  },
+  "HULL_spare": {
+   "blocks_min": 0,
+   "blocks_max": 12,
+   "vanishes_in": 1,
+   "headings": 5,
+   "must": false
+  },
+  "HULL_spare_frame": {
+   "blocks_min": 1,
+   "blocks_max": 2,
+   "vanishes_in": 0,
+   "headings": 2,
+   "must": false
+  },
+  "HULL_spare_hub": {
+   "blocks_min": 0,
+   "blocks_max": 0,
+   "vanishes_in": 2,
+   "headings": 2,
+   "must": false
+  },
+  "HULL_step": {
+   "blocks_min": 0,
+   "blocks_max": 2,
+   "vanishes_in": 2,
+   "headings": 4,
+   "must": false
+  },
+  "HULL_step.-1": {
+   "blocks_min": 0,
+   "blocks_max": 2,
+   "vanishes_in": 2,
+   "headings": 4,
+   "must": false
+  },
+  "HULL_tailboard": {
+   "blocks_min": 0,
+   "blocks_max": 42,
+   "vanishes_in": 2,
+   "headings": 7,
+   "must": false
+  },
+  "HULL_taillight": {
+   "blocks_min": 0,
+   "blocks_max": 1,
+   "vanishes_in": 4,
+   "headings": 5,
+   "must": false
+  },
+  "HULL_taillight.-1": {
+   "blocks_min": 0,
+   "blocks_max": 0,
+   "vanishes_in": 5,
+   "headings": 5,
+   "must": false
+  },
+  "HULL_tilt": {
+   "blocks_min": 268,
+   "blocks_max": 360,
+   "vanishes_in": 0,
+   "headings": 8,
+   "must": false
+  },
+  "HULL_toolbox": {
+   "blocks_min": 0,
+   "blocks_max": 8,
+   "vanishes_in": 1,
+   "headings": 4,
+   "must": false
+  },
+  "HULL_valance": {
+   "blocks_min": 0,
+   "blocks_max": 7,
+   "vanishes_in": 2,
+   "headings": 5,
+   "must": false
+  },
+  "HULL_window": {
+   "blocks_min": 0,
+   "blocks_max": 8,
+   "vanishes_in": 2,
+   "headings": 5,
+   "must": false
+  },
+  "HULL_window.-1": {
+   "blocks_min": 0,
+   "blocks_max": 8,
+   "vanishes_in": 2,
+   "headings": 5,
+   "must": false
+  },
+  "HULL_window_back": {
+   "blocks_min": 0,
+   "blocks_max": 4,
+   "vanishes_in": 2,
+   "headings": 5,
+   "must": false
+  },
+  "HULL_window_back.-1": {
+   "blocks_min": 0,
+   "blocks_max": 4,
+   "vanishes_in": 2,
+   "headings": 5,
+   "must": false
+  },
+  "TYRE.L": {
+   "blocks_min": 0,
+   "blocks_max": 93,
+   "vanishes_in": 3,
+   "headings": 8,
+   "must": false
+  },
+  "TYRE.R": {
+   "blocks_min": 0,
+   "blocks_max": 93,
+   "vanishes_in": 3,
+   "headings": 8,
+   "must": false
+  }
+ },
+ "colours": {
+  "VC.glass": {
+   "blocks_min": 0,
+   "blocks_max": 36,
+   "vanishes_in": 1,
+   "headings": 8,
+   "must": false
+  },
+  "VC.grey": {
+   "blocks_min": 8,
+   "blocks_max": 12,
+   "vanishes_in": 0,
+   "headings": 3,
+   "must": false
+  },
+  "VC.gunmetal": {
+   "blocks_min": 1,
+   "blocks_max": 16,
+   "vanishes_in": 0,
+   "headings": 8,
+   "must": false
+  },
+  "VC.lens": {
+   "blocks_min": 0,
+   "blocks_max": 2,
+   "vanishes_in": 2,
+   "headings": 5,
+   "must": false
+  },
+  "VC.paint": {
+   "blocks_min": 115,
+   "blocks_max": 190,
+   "vanishes_in": 0,
+   "headings": 8,
+   "must": false
+  },
+  "VC.paint2": {
+   "blocks_min": 331,
+   "blocks_max": 433,
+   "vanishes_in": 0,
+   "headings": 8,
+   "must": false
+  },
+  "VC.rred": {
+   "blocks_min": 0,
+   "blocks_max": 1,
+   "vanishes_in": 4,
+   "headings": 5,
+   "must": false
+  },
+  "VC.rubber": {
+   "blocks_min": 4,
+   "blocks_max": 86,
+   "vanishes_in": 0,
+   "headings": 8,
+   "must": false
+  },
+  "VC.rust": {
+   "blocks_min": 0,
+   "blocks_max": 4,
+   "vanishes_in": 3,
+   "headings": 4,
+   "must": false
+  },
+  "VC.wheel": {
+   "blocks_min": 0,
+   "blocks_max": 19,
+   "vanishes_in": 2,
+   "headings": 8,
+   "must": false
+  }
+ },
+ "errors": [],
+ "warnings": [
+  "colore VC.lens: al più 2 blocchi (servono 4, 2 x 2)",
+  "colore VC.rred: al più 1 blocchi (servono 4, 2 x 2)"
+ ]
+}

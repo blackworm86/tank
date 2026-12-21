@@ -1,0 +1,28 @@
+{
+ "model": "alleato_camion.glb",
+ "clear_cm": 2.0,
+ "groups": {
+  "HULL": 46,
+  "TYRE.L.01": 1,
+  "TYRE.L.02": 1,
+  "TYRE.L.03": 1,
+  "TYRE.R.01": 1,
+  "TYRE.R.02": 1,
+  "TYRE.R.03": 1
+ },
+ "min_gap_cm": {
+  "TYRE.L.01": 13.0,
+  "TYRE.L.02": 3.0,
+  "TYRE.L.03": 3.0,
+  "TYRE.R.01": 13.0,
+  "TYRE.R.02": 3.0,
+  "TYRE.R.03": 3.0
+ },
+ "alzo": [
+  -8.0,
+  35.0
+ ],
+ "alzata": {},
+ "faults": [],
+ "per_parte": {}
+}
