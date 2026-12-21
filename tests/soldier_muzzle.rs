@@ -9,7 +9,10 @@
 //! the frames run at 60 a second till the round shows. Measured in the frame it shows: where it starts against his
 //! `FX.muzzle` there, his figure against the line to the target, and the time since he began to aim against his turn.
 
-use std::{path::PathBuf, time::Duration};
+use std::{
+    path::PathBuf,
+    time::{Duration, Instant},
+};
 
 use bevy::{
     animation::AnimationPlugin, asset::AssetPlugin, gltf::GltfPlugin, mesh::MeshPlugin, prelude::*,
@@ -94,9 +97,15 @@ fn app(cfg: &GameConfig, roles: &[(usize, String)]) -> App {
     app
 }
 
-/// Runs frames till every man is rigged (his model read and his scene in), at most `n`.
-fn till_rigged(app: &mut App, men: usize, n: usize) {
-    for _ in 0..n {
+/// How long, in real time, the men's `.glb`s may take to be read from disk and rigged: the frames carry a fixed game
+/// time, so on a loaded machine the asset tasks lag behind any count of frames; only the real clock bounds them.
+const LOAD_LIMIT: Duration = Duration::from_secs(180);
+
+/// Runs frames till every man is rigged (his model read and his scene in), however many it takes, within `LOAD_LIMIT`
+/// of real time.
+fn till_rigged(app: &mut App, men: usize) {
+    let start = Instant::now();
+    while start.elapsed() < LOAD_LIMIT {
         app.update();
         if app.world_mut().query::<&SoldierRig>().iter(app.world()).count() >= men {
             // a few more for the idle clip to settle
@@ -105,8 +114,10 @@ fn till_rigged(app: &mut App, men: usize, n: usize) {
             }
             return;
         }
+        // leave the asset tasks the processor between frames
+        std::thread::sleep(Duration::from_millis(1));
     }
-    panic!("the soldiers' models were not rigged in {n} frames");
+    panic!("the soldiers' models were not rigged in {LOAD_LIMIT:?}");
 }
 
 /// What a man's shot looked like when it showed.
@@ -128,7 +139,7 @@ fn fire_behind() -> Vec<Shown> {
     let roles = modelled_roles(&cfg);
     assert!(roles.len() >= 10, "the modelled roles, ours and the Horde's: {roles:?}");
     let mut app = app(&cfg, &roles);
-    till_rigged(&mut app, roles.len(), 600);
+    till_rigged(&mut app, roles.len());
     // each man's target right behind him
     let inf = app.world().resource::<Infantry>().clone();
     let mut who = Vec::new();
@@ -226,7 +237,7 @@ fn a_rocket_ours_or_the_hordes_shows_out_of_its_mans_tube_and_only_at_his_fire_f
     assert_eq!(roles.len(), 2, "our anti-tank man and the Horde's rocket man have models");
     let mut app = app(&cfg, &roles);
     app.init_resource::<Volley>();
-    till_rigged(&mut app, 2, 600);
+    till_rigged(&mut app, 2);
     let inf = app.world().resource::<Infantry>().clone();
     // ours (squad 0) and theirs (squad 1), each one man, a hull right behind him
     let (ours, theirs) = (inf.squads[0].soldiers[0].pos, inf.squads[1].soldiers[0].pos);
