@@ -395,3 +395,15 @@ hex = "#4a4b4d"
 L = 32
 fazioni = ["fazioni"]
 nota = "l'asta e il fusto della bandiera, grigio scuro"
+
+[colore.rvivo]
+hex = "#b8422e"
+L = 45
+fazioni = ["orda"]
+nota = "il rosso vivo della carrozzeria dei mezzi dell'Orda, come nelle tavole (rred2 legge marrone)"
+
+[colore.rocra]
+hex = "#d6a33a"
+L = 70
+fazioni = ["orda"]
+nota = "il giallo vivo delle chiazze sui mezzi dell'Orda, come nelle tavole (rgiallo resta per segni e cariche)"
