@@ -372,28 +372,28 @@ def deposito(k, broken=False):
     if not broken:
         # the tarpaulin: olive, sagging toward its middle, red and yellow patches, its edges hanging
         cx, w = (px[0] + px[1]) / 2, px[1] - px[0] + 0.5
-        k.cbox((cx, -0.95, top - 0.08), (w, 1.9, 0.05), 'verde', rx=-5)
-        k.cbox((cx, 0.95, top - 0.08), (w, 1.9, 0.05), 'verde', rx=5)
+        k.cbox((cx, -0.95, top - 0.08), (w, 1.9, 0.05), 'paint', rx=-5)
+        k.cbox((cx, 0.95, top - 0.08), (w, 1.9, 0.05), 'paint', rx=5)
         for (x, y, sx, sy, key) in [(-2.2, -1.0, 1.4, 1.1, 'rred'), (-0.6, -0.9, 1.3, 1.2, 'ryel'),
                                     (-1.4, 0.9, 1.5, 1.1, 'ryel'), (0.2, 1.0, 1.0, 1.0, 'rred'),
                                     (-1.3, 0.0, 1.0, 0.8, 'rgrey')]:
             k.cbox((x, y, top - 0.04 - 0.004 * abs(y)), (sx, sy, 0.04), key, rx=-5 if y < 0 else 5)
         for y in (py[0] - 0.22, py[1] + 0.22):
-            k.cbox((cx, y, top - 0.28), (w - 0.1, 0.04, 0.42), 'verde')
+            k.cbox((cx, y, top - 0.28), (w - 0.1, 0.04, 0.42), 'paint')
         # under it: crates two high, ammunition boxes, the rack of jerrycans
         crate(k, -2.6, -1.8, -1.25, -0.65, 0.0, 0.55)
         crate(k, -2.55, -1.85, -1.2, -0.7, 0.55, 1.08, rz=4)
         crate(k, -2.6, -1.8, -0.45, 0.15, 0.0, 0.55)
         for z in (0.0, 0.32, 0.64):
-            k.box(-1.6, -0.95, -1.3, -0.95, z, z + 0.3, 'verde')
-        k.box(-1.6, -0.95, -0.85, -0.5, 0.0, 0.3, 'verde')
+            k.box(-1.6, -0.95, -1.3, -0.95, z, z + 0.3, 'paint')
+        k.box(-1.6, -0.95, -0.85, -0.5, 0.0, 0.3, 'paint')
         for x in (-0.75, 0.35):
             k.box(x - 0.03, x + 0.03, 0.6, 1.1, 0.0, 1.35, soot)
         for z in (0.05, 0.68, 1.28):
             k.box(-0.75, 0.35, 0.6, 1.1, z, z + 0.05, soot)
         for z in (0.1, 0.73):
             for x in (-0.58, -0.3, -0.02, 0.24):
-                k.box(x - 0.1, x + 0.1, 0.66, 1.0, z, z + 0.42, 'verde')
+                k.box(x - 0.1, x + 0.1, 0.66, 1.0, z, z + 0.42, 'paint')
         # in the open: the drums, standing two high and lying, and crates
         for (x, y, z, key) in [(1.25, -1.05, 0.0, 'rred'), (1.88, -1.05, 0.0, 'ryel'), (2.51, -1.05, 0.0, 'rred'),
                                (1.3, -0.42, 0.0, 'rgrey'), (1.93, -0.42, 0.0, 'rust'), (2.56, -0.42, 0.0, 'ryel'),
@@ -406,8 +406,8 @@ def deposito(k, broken=False):
         crate(k, 2.0, 2.8, 1.25, 1.75, 0.0, 0.5, rz=8)
     else:
         # rags of the tarpaulin on the posts and beams
-        for (x, y, z, sx, sz, rx, key) in [(-2.5, -1.6, 2.2, 0.8, 0.6, 8, 'verde'), (0.3, -1.62, 2.15, 0.7, 0.7, -6, 'rred'),
-                                          (-2.85, 0.4, 2.25, 0.05, 0.5, 0, 'verde'), (-1.2, -1.6, 2.35, 0.6, 0.35, 4, 'ryel')]:
+        for (x, y, z, sx, sz, rx, key) in [(-2.5, -1.6, 2.2, 0.8, 0.6, 8, 'paint'), (0.3, -1.62, 2.15, 0.7, 0.7, -6, 'rred'),
+                                          (-2.85, 0.4, 2.25, 0.05, 0.5, 0, 'paint'), (-1.2, -1.6, 2.35, 0.6, 0.35, 4, 'ryel')]:
             k.cbox((x, y, z), (sx, 0.05 if sx > 0.1 else 0.7, sz), key, rx=rx)
         # the crates smashed to planks, two still half standing
         k.box(-2.6, -1.8, -1.25, -0.65, 0.0, 0.3, 'rubber')
@@ -415,11 +415,11 @@ def deposito(k, broken=False):
         for i, (x, y, rz) in enumerate([(-1.7, -1.6, 20), (-1.2, -0.4, 75), (-0.6, -1.3, -30), (-2.0, 0.6, 50),
                                          (-0.9, 0.2, 5), (-1.6, -1.0, -60), (-0.3, -0.6, 110)]):
             k.cbox((x, y, 0.03 + 0.02 * (i % 3)), (0.9, 0.18, 0.05), 'rope' if i % 2 else 'rbrown', rz=rz)
-        k.box(-1.6, -0.95, -1.3, -0.95, 0.0, 0.3, 'verde')
+        k.box(-1.6, -0.95, -1.3, -0.95, 0.0, 0.3, 'paint')
         # the rack fallen on its back, two cans by it
         k.cbox((-0.2, 0.85, 0.12), (1.1, 1.35, 0.06), 'rubber', rx=6)
-        k.cbox((-0.9, 0.1, 0.12), (0.2, 0.42, 0.34), 'verde', rx=90, rz=30)
-        k.cbox((0.6, 0.0, 0.12), (0.2, 0.42, 0.34), 'verde', rx=90, rz=-60)
+        k.cbox((-0.9, 0.1, 0.12), (0.2, 0.42, 0.34), 'paint', rx=90, rz=30)
+        k.cbox((0.6, 0.0, 0.12), (0.2, 0.42, 0.34), 'paint', rx=90, rz=-60)
         # the drums burst, blown over and blackened
         for (x, y, rz, key) in [(1.4, -1.2, 15, 'rubber'), (2.4, -0.8, -40, 'rred'), (1.7, 0.4, 80, 'rubber'),
                                 (2.6, 1.2, 30, 'ryel'), (0.9, 1.4, -10, 'rust')]:
