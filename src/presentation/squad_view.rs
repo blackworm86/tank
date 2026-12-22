@@ -293,7 +293,8 @@ pub fn on_building(inf: &Infantry, bl: &Buildings, c: &garrison::GarrisonCfg, wh
     }
     // the pointer's point on a wall facing away or on the eaves lies a little outside the footprint (garrison.rs `near`)
     let Some(b) = bl.near(at, PICK_PAD_M).filter(|&b| !bl.list[b].ruined) else { return what };
-    let flashes = picked.iter().map(|&s| garrison::flashes_left(bl, c, s)).sum();
+    // (only a squad with a man who may throw one: a rifleman from his level 2, design/soldati.md §5)
+    let flashes = picked.iter().filter(|&&s| garrison::can_flash(inf, s)).map(|&s| garrison::flashes_left(bl, c, s)).sum();
     Under::Building { b, occ: bl.list[b].occ.len(), cap: bl.list[b].cap, foes: garrison::foes_in(inf, bl, b, Side::Player), flashes }
 }
 
@@ -453,6 +454,28 @@ pub struct Fill {
     pub area_r: f32,
 }
 
+/// The specials of table `t` whose power ([`crate::systems::jobs::PowerDef::order`]) none of the picked squads' men
+/// of its Job has yet (design/soldati.md §5: a level opens it), with that level. A special no power opens, or whose
+/// Job no picked man has (the menu leaves it out), is never locked.
+pub fn locked_orders(t: &OrderTable, cfg: &GameConfig, rules: &crate::systems::jobs::JobRules, inf: &Infantry, picked: &[usize]) -> Vec<(String, u32)> {
+    t.rows
+        .iter()
+        .filter(|r| r.is_special())
+        .filter_map(|r| {
+            let d = rules.order_power(&r.id)?;
+            let p = crate::systems::jobs::Power::of_id(rules.powers.iter().find(|(_, x)| *x == d)?.0)?;
+            let men = picked.iter().filter_map(|&s| inf.squads.get(s)).flat_map(|q| q.soldiers.iter()).filter(|m| m.alive() && cfg.role.get(m.role).is_some_and(|x| x.id == d.job));
+            let mut men = men.peekable();
+            (men.peek().is_some() && !men.any(|m| m.job.has(p))).then(|| (r.id.clone(), d.level))
+        })
+        .collect()
+}
+
+/// The level that opens special `id` among the `locked` ones ([`locked_orders`]).
+fn locked_at(locked: &[(String, u32)], id: &str) -> Option<u32> {
+    locked.iter().find(|(k, _)| k == id).map(|(_, l)| *l)
+}
+
 impl Fill {
     /// The description `d` with the numbers in.
     pub fn desc(&self, d: &str) -> String {
@@ -518,6 +541,13 @@ pub fn menu_rows(t: &OrderTable, inf: &Infantry, what: Under, at: Vec2, face: Op
 /// [`menu_rows`] with the numbers its descriptions fill in.
 #[allow(clippy::too_many_arguments)]
 pub fn menu_rows_fill(t: &OrderTable, inf: &Infantry, what: Under, at: Vec2, face: Option<f32>, picked: &[usize], name: impl Fn((usize, usize)) -> String, fill: Fill) -> Vec<OrderItem> {
+    menu_rows_locked(t, inf, what, at, face, picked, name, fill, &[])
+}
+
+/// [`menu_rows_fill`] with the specials the men have not the level for yet (`locked`, [`locked_orders`]): grey, the
+/// level that opens each, nothing done (design/soldati.md §5).
+#[allow(clippy::too_many_arguments)]
+pub fn menu_rows_locked(t: &OrderTable, inf: &Infantry, what: Under, at: Vec2, face: Option<f32>, picked: &[usize], name: impl Fn((usize, usize)) -> String, fill: Fill, locked: &[(String, u32)]) -> Vec<OrderItem> {
     let detail = |cmd: Command| match (cmd, what) {
         (Command::Attack(f) | Command::Suppress(f), _) => name(f),
         (Command::Garrison(..), Under::Building { occ, cap, .. }) => format!("{occ}/{cap}"),
@@ -547,7 +577,8 @@ pub fn menu_rows_fill(t: &OrderTable, inf: &Infantry, what: Under, at: Vec2, fac
     let held = t.rows_on(tg, Gesture::Hold).filter_map(|r| command(&r.id, inf, what, at, face, picked).map(|c| (c.id(), c)));
     let mut cmds: Vec<(&str, Command)> = Vec::new();
     for (id, c) in first.map(|c| (c.id(), c)).into_iter().chain(specials).chain(held) {
-        if !cmds.iter().any(|x| x.1 == c && x.0 == id) && !(id == "storm" && cmds.iter().any(|x| x.1 == c)) {
+        // the plain storm gives way to the storm with a flashbang, not to one still locked
+        if !cmds.iter().any(|x| x.1 == c && x.0 == id) && !(id == "storm" && cmds.iter().any(|x| x.1 == c && locked_at(locked, x.0).is_none())) {
             cmds.push((id, c));
         }
     }
@@ -556,6 +587,13 @@ pub fn menu_rows_fill(t: &OrderTable, inf: &Infantry, what: Under, at: Vec2, fac
         .map(|(id, c)| {
             let mut it = item(t.row(id), &detail(c), c);
             it.desc = fill.desc(&it.desc);
+            // a special the men have not the level for: grey, the level that opens it, nothing done
+            if let Some(l) = locked_at(locked, id) {
+                let name = crate::systems::jobs::JOB_LEVELS[l.min(3) as usize];
+                (it.col, it.act) = (Color::srgb(0.45, 0.42, 0.38), OrderAct::Locked);
+                it.label = format!("Liv.{l} · {}", it.label);
+                it.desc = format!("Si apre al livello {l} ({name}) del mestiere. {}", it.desc);
+            }
             it
         })
         .collect();
@@ -679,7 +717,7 @@ pub fn squad_input(
     mut inf: ResMut<Infantry>,
     mut view: ResMut<CommandView>,
     (real, mut menu, mut follow): (Res<Time<Real>>, ResMut<super::ordermenu::OrderMenu>, ResMut<super::ordermenu::Following>),
-    (mut battle, mut recon, enc, bl): (Option<ResMut<Battle>>, Option<ResMut<Recon>>, Option<Res<Encounters>>, Option<Res<Buildings>>),
+    (mut battle, mut recon, enc, bl, jobs): (Option<ResMut<Battle>>, Option<ResMut<Recon>>, Option<Res<Encounters>>, Option<Res<Buildings>>, Option<Res<crate::systems::jobs::Jobs>>),
     (mut tasks, form, paint, tr, run, mut radio, mut vtasks): (
         ResMut<SquadTasks>,
         Res<TankFormation>,
@@ -962,8 +1000,9 @@ pub fn squad_input(
             };
             let gc = &cfg.infantry.garrison;
             let roles = picked.iter().flat_map(|&q| squad_roles(&cfg, &inf, q)).map(str::to_owned).collect();
+            let locked = jobs.as_deref().filter(|j| j.ready).map_or(Vec::new(), |j| locked_orders(table, &cfg, &j.rules, &inf, &picked));
             let fill = Fill { flash_s: gc.flash_time_s, flashes: gc.flashes, area_r: cfg.ai.doctrine.area_r_m, roles };
-            let mut rows = menu_rows_fill(table, &inf, what, p, None, &picked, name, fill);
+            let mut rows = menu_rows_locked(table, &inf, what, p, None, &picked, name, fill, &locked);
             let last = rows.pop();
             rows.extend(carry);
             rows.extend(last);
@@ -2036,6 +2075,41 @@ mod tests {
         for k in [KeyCode::KeyE, KeyCode::KeyT, KeyCode::KeyQ] {
             assert!(keyed(&t, |p| p == k, &["sniper", "mg", "rifle", "at", "medic", "scout"]).is_none_or(|r| !r.is_special()), "{k:?}");
         }
+    }
+
+    #[test]
+    fn a_rifleman_below_level_2_has_the_flashbang_storm_grey_and_keeps_the_plain_storm() {
+        // Arrange: the shipped orders, roles and powers (design/soldati.md §5: the flashbang at the rifleman's level 2)
+        let t = OrderTable::builtin();
+        let cfg = GameConfig::load(concat!(env!("CARGO_MANIFEST_DIR"), "/config/game.toml").as_ref()).expect("the shipped config");
+        let (content, _) = crate::content::data::load(std::path::Path::new("data")).expect("the base data load");
+        let rules = crate::systems::jobs::JobRules::from_content(&content);
+        let mut inf = three();
+        inf.squads[0].soldiers[0].role = cfg.role.iter().position(|r| r.id == "rifle").expect("a rifleman");
+        let set = |inf: &mut Infantry, rank: u32| {
+            let j = &mut inf.squads[0].soldiers[0].job;
+            (j.rank, j.open, j.gated) = (rank, rules.open_mask("rifle", rank), true);
+        };
+        let held = Under::Building { b: 0, occ: 1, cap: 6, foes: 1, flashes: 2 };
+        let fill = Fill { flash_s: 4.0, flashes: 2, area_r: 12.0, roles: vec!["rifle".into()] };
+        let rows = |inf: &Infantry| {
+            let locked = locked_orders(&t, &cfg, &rules, inf, &[0]);
+            (locked.clone(), menu_rows_locked(&t, inf, held, Vec2::new(5.0, 5.0), None, &[0], |_| String::new(), fill.clone(), &locked))
+        };
+        // Act: a rifleman at level 1, then at level 2
+        set(&mut inf, 1);
+        let (locked1, rows1) = rows(&inf);
+        let flash1 = crate::systems::garrison::can_flash(&inf, 0);
+        set(&mut inf, 2);
+        let (locked2, rows2) = rows(&inf);
+        let flash2 = crate::systems::garrison::can_flash(&inf, 0);
+        // Assert: at level 1 the flashbang storm is grey, does nothing, says its level; the plain storm stays
+        assert_eq!(locked1, vec![("storm_flash".to_owned(), 2)]);
+        assert!(rows1.iter().any(|r| r.act == OrderAct::Locked && r.label.starts_with("Liv.2 · ")), "{:?}", rows1.iter().map(|r| &r.label).collect::<Vec<_>>());
+        assert!(rows1.iter().any(|r| r.act == OrderAct::Task(Command::Storm(0))), "the plain storm stays");
+        assert!(!flash1, "no flashbang thrown at the door");
+        // at level 2 it is open
+        assert!(locked2.is_empty() && rows2.iter().all(|r| r.act != OrderAct::Locked) && flash2);
     }
 
     #[test]

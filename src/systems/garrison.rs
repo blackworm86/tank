@@ -756,12 +756,18 @@ pub fn order_storm(inf: &mut Infantry, bl: &mut Buildings, cfg: &GameConfig, s: 
     }
     inf.squads[s].task = Task::Storm { b, phase: StormPhase::Go, t0: now, tf: now };
     inf.squads[s].tick = 0.0;
-    Some(if flashes_left(bl, c, s) > 0 { "Assaltiamo l'edificio! Flashbang pronto." } else { "Assaltiamo l'edificio! Niente flashbang: entriamo e basta." }.into())
+    Some(if flashes_left(bl, c, s) > 0 && can_flash(inf, s) { "Assaltiamo l'edificio! Flashbang pronto." } else { "Assaltiamo l'edificio! Niente flashbang: entriamo e basta." }.into())
 }
 
 /// The flashbangs squad `s` has left.
 pub fn flashes_left(bl: &Buildings, c: &GarrisonCfg, s: usize) -> u32 {
     c.flashes.saturating_sub(bl.thrown.get(&s).copied().unwrap_or(0))
+}
+
+/// Whether squad `s` may throw a flashbang: one of its men alive has the power (a rifleman from his level 2,
+/// design/soldati.md §5; [`crate::systems::jobs::Power::Flash`]).
+pub fn can_flash(inf: &Infantry, s: usize) -> bool {
+    inf.squads.get(s).is_some_and(|q| q.soldiers.iter().any(|m| m.alive() && m.job.has(crate::systems::jobs::Power::Flash)))
 }
 
 /// Our squads on their way in, or storming, each 0.3 s (js squadUpkeep 'garrison', `stormUpkeep`).
@@ -859,7 +865,7 @@ fn squads_upkeep(inf: &mut Infantry, bl: &mut Buildings, map: &VoxelMap, cfg: &G
                         if !near {
                             continue;
                         }
-                        if flashes_left(bl, c, s) > 0 && foes > 0 {
+                        if flashes_left(bl, c, s) > 0 && foes > 0 && can_flash(inf, s) {
                             *bl.thrown.entry(s).or_default() += 1;
                             let at = door + (bl.list[b].centre() - door) * 0.5;
                             bl.flashes.push((b, at, now + c.flash_fuse_s));

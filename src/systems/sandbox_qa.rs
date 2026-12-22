@@ -157,6 +157,10 @@ enum Step {
     /// A left click by the scripted mouse on row `i` of the choice of a new Job opened over our man's card (squad, man),
     /// where the HUD draws it; past the rows, its last (the row to stay in his Job).
     JobRow(usize, usize, usize),
+    /// Our squad's order menu opened on the building nearest it, its rows as the game makes them (the specials its men
+    /// have not the level for grey, design/soldati.md §5); the building counted as held by one raider, for the
+    /// storm's rows to show. Shut first if one is open.
+    StormMenu(usize),
     /// Our man (squad, man) given this trade (`at`) by turning it as the squads' panel does.
     Trade(usize, usize, &'static str),
     /// The camera held on the nearest live man of this role (`r_rpg`, `mg`), of either side, `dist` metres off and
@@ -272,6 +276,7 @@ fn script(scenario: &str, levels: &[i32]) -> Vec<Step> {
         "mestieri" => job_choice(),
         "squadre-libere" => free_squads(),
         "recluta" => recruit_choice(),
+        "poteri" => powers_by_level(),
         "coassiale" => coax_look(),
         "puntamento" => aiming(),
         "demolizione" => demolition(levels),
@@ -1013,6 +1018,39 @@ fn job_choice() -> Vec<Step> {
         Shot("mestieri-resta-2-chiuso.png".into()),
         Xp(0, 2, 60.0),
         Wait(2.0),
+    ]
+}
+
+/// The powers by level (design/soldati.md §5): a rifleman at level 1 sees the flashbang storm grey in his squad's
+/// menu, at level 2 it is open.
+fn powers_by_level() -> Vec<Step> {
+    use Step::*;
+    vec![
+        Wait(7.0),
+        Home,
+        Wait(1.0),
+        Key(KeyCode::F4),
+        View(16.0),
+        Note("poteri: il fuciliere al livello 1, poi al 2, e il menu della squadra su un edificio".into()),
+        Trade(0, 0, "rifle"),
+        Wait(1.0),
+        Xp(0, 0, 0.0),
+        Key(KeyCode::Space),
+        Wait(0.3),
+        StormMenu(0),
+        Wait(0.8),
+        Shot("poteri-menu-livello-1.png".into()),
+        Key(KeyCode::Escape),
+        Wait(0.3),
+        Key(KeyCode::Space),
+        Xp(0, 0, 60.0),
+        Wait(1.0),
+        Key(KeyCode::Space),
+        Wait(0.3),
+        StormMenu(0),
+        Wait(0.8),
+        Shot("poteri-menu-livello-2.png".into()),
+        Wait(1.0),
     ]
 }
 
@@ -2071,6 +2109,34 @@ pub(super) fn run(
                     let opts = jobs.rules.offer(kind, &m.job, m.face);
                     println!("rustline qa: soldato {s}.{i} ({kind}): livello {}, {} XP, scelte {opts:?}", m.job.rank, m.job.xp);
                 }
+            });
+            advance = true;
+        }
+        Step::StormMenu(s) => {
+            commands.queue(move |w: &mut World| {
+                use crate::presentation::{
+                    ordermenu::OrderMenu,
+                    paint::{Paint, ScriptPointer},
+                    squad_view::{Fill, Under, locked_orders, menu_rows_locked, renumber},
+                };
+                let cfg = w.resource::<GameConfig>().clone();
+                let (Some(jobs), Some(bl)) = (w.get_resource::<super::jobs::Jobs>().cloned(), w.get_resource::<super::garrison::Buildings>()) else { return };
+                let inf = w.resource::<Infantry>();
+                let Some(q) = inf.squads.get(s) else { return };
+                let mid = q.soldiers.iter().map(|m| m.pos).sum::<Vec2>() / q.soldiers.len().max(1) as f32;
+                let Some((b, bd)) = bl.list.iter().enumerate().filter(|(_, x)| !x.ruined).min_by(|a, b| a.1.centre().distance(mid).total_cmp(&b.1.centre().distance(mid))) else { return };
+                let gc = &cfg.infantry.garrison;
+                let flashes = if super::garrison::can_flash(inf, s) { super::garrison::flashes_left(bl, gc, s) } else { 0 };
+                let what = Under::Building { b, occ: bd.occ.len(), cap: bd.cap, foes: 1, flashes };
+                let roles = crate::presentation::squad_view::squad_roles(&cfg, inf, s).into_iter().map(str::to_owned).collect();
+                let fill = Fill { flash_s: gc.flash_time_s, flashes: gc.flashes, area_r: cfg.ai.doctrine.area_r_m, roles };
+                let locked = locked_orders(&cfg.infantry.orders, &cfg, &jobs.rules, inf, &[s]);
+                let rows = renumber(menu_rows_locked(&cfg.infantry.orders, inf, what, bd.centre(), None, &[s], |_| String::new(), fill, &locked));
+                println!("rustline qa: menu della squadra {s} sull'edificio {b}: {:?}, chiusi {locked:?}", rows.iter().map(|r| r.label.as_str()).collect::<Vec<_>>());
+                let at = w.resource::<Paint>().w * 0.5;
+                w.insert_resource(ScriptPointer { at: Some(Vec2::new(at - 140.0, 220.0)), click: false });
+                let mut menu = w.resource_mut::<OrderMenu>();
+                (menu.open, menu.want, menu.want_items) = (None, Some(s), Some(rows));
             });
             advance = true;
         }

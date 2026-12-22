@@ -590,8 +590,11 @@ pub fn fog_eyes(cfg: &GameConfig, fc: &FogCfg, inf: &Infantry, tank: Option<&Tan
             let role = cfg.role.get(m.role).map_or("", |r| r.id.as_str());
             let heard = tank.is_none_or(|t| crate::systems::jobs::heard_at(role, m.pos, t.pos, cfg.infantry.radio_range_m, &links, fc.radio_op_range));
             if heard {
+                // a scout's long sight is his binoculars (level 2), his eye for the hidden his thermal sight (level 3):
+                // design/soldati.md §5, crate::systems::jobs::Power
+                use crate::systems::jobs::Power;
                 let (r, hide_k) = match role {
-                    "scout" => (fc.scout_sight, p.hide_see_scout_k),
+                    "scout" => (if m.job.has(Power::Binoculars) { fc.scout_sight } else { fc.sight }, if m.job.has(Power::Thermal) { p.hide_see_scout_k } else { p.hide_see_k }),
                     "sniper" => (fc.sniper_sight, p.hide_see_k),
                     _ => (fc.sight, p.hide_see_k),
                 };
@@ -1150,6 +1153,33 @@ mod tests {
     use super::*;
     use crate::{config::GameConfig, systems::own_damage::OwnDamage};
     use std::path::Path;
+
+    #[test]
+    fn a_scouts_long_sight_is_his_level_2_and_his_eye_for_the_hidden_his_level_3() {
+        // Arrange: a scout of ours alone, no tank (every man heard); the shipped roles and powers
+        use crate::systems::{
+            infantry::{Infantry, Side, Soldier, Squad},
+            jobs::JobRules,
+        };
+        let cfg = GameConfig::load(concat!(env!("CARGO_MANIFEST_DIR"), "/config/game.toml").as_ref()).expect("the shipped config");
+        let (content, _) = crate::content::data::load(Path::new("data")).expect("the base data load");
+        let rules = JobRules::from_content(&content);
+        let fc = crate::systems::fog::FogCfg { on: true, tank_sight: 50.0, sight: 34.0, scout_sight: 54.0, sniper_sight: 54.0, radio_op_range: 18.0, eye_h: 1.5, tank_eye_h: 2.4, every_s: 0.2, thermal: false };
+        let mut man = Soldier::new(0, Vec2::ZERO, 1.0, 0.0, 30.0);
+        man.role = cfg.role.iter().position(|r| r.id == "scout").expect("a scout");
+        let mut inf = Infantry { squads: vec![Squad::new(Side::Player, vec![man])], nav: crate::systems::pathing::NavGrid::flat(8, 1.0), selected: None, links: Default::default() };
+        let p = &cfg.ai.perception;
+        let eye = |inf: &mut Infantry, rank: u32| {
+            let j = &mut inf.squads[0].soldiers[0].job;
+            (j.rank, j.open, j.gated) = (rank, rules.open_mask("scout", rank), true);
+            let e = fog_eyes(&cfg, &fc, inf, None, &[]);
+            (e[0].r, e[0].hide_k)
+        };
+        // Act / Assert: level 1 sees as far as any man; level 2 with the binoculars; level 3 the hidden farther
+        assert_eq!(eye(&mut inf, 1), (fc.sight, p.hide_see_k));
+        assert_eq!(eye(&mut inf, 2), (fc.scout_sight, p.hide_see_k));
+        assert_eq!(eye(&mut inf, 3), (fc.scout_sight, p.hide_see_scout_k));
+    }
 
     #[test]
     fn the_radio_clicks_on_a_pick_an_order_follow_or_posture_and_not_on_a_new_sector() {

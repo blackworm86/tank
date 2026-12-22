@@ -39,6 +39,8 @@ pub enum OrderAct {
     Recon,
     /// An order of the full menu (phase 6, slice 2): sent to the squads picked by `squad_view` (`OrderMenu::sent`).
     Task(crate::systems::orders::Command),
+    /// A special its squads' men have not the level for yet (design/soldati.md §5): shown grey, it does nothing.
+    Locked,
 }
 
 /// A row of the menu.
@@ -296,6 +298,7 @@ pub fn draw_order_menu(
             }
             // every order, "Seguimi" and "Fermi qui" too, goes to the squads picked and through `orders::give`
             OrderAct::Task(cmd) => menu.sent = Some((s, cmd)),
+            OrderAct::Locked => {}
         }
         return Ok(());
     }
@@ -324,7 +327,9 @@ pub fn draw_order_menu(
         if label.len() < it.label.len() {
             label.push_str("...");
         }
-        p.ink_text(label, m.x + o.label_x, y + o.text_dy, Color::WHITE, Align::Left);
+        // a special the men have not the level for yet: grey (design/soldati.md §5)
+        let ink = if it.act == OrderAct::Locked { Color::srgb(0.55, 0.52, 0.48) } else { Color::WHITE };
+        p.ink_text(label, m.x + o.label_x, y + o.text_dy, ink, Align::Left);
         p.command(m.x, y, W, o.row_h, it.desc.clone());
     }
     p.v01_sprite("ORDER_FOOT", None, m.x, foot, W, o.foot_h, Color::WHITE);

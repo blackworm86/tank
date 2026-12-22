@@ -177,6 +177,21 @@ min = 0
 max = 2
 desc = "how much a weapon's weight slows it"
 
+["power.job"]
+type = "string"
+desc = "the job (unit id) the power belongs to"
+
+["power.level"]
+type = "int"
+min = 0
+max = 3
+step = 1
+desc = "the level of its job that opens the power"
+
+["power.order"]
+type = "string"
+desc = "the menu's special order the power opens (config/orders.toml id)"
+
 ["job.draw"]
 type = "list"
 desc = "jobs one of which is drawn for the offer, with draw_odds"

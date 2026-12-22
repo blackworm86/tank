@@ -39,9 +39,9 @@ Dalla bozza `RUSTLINE_Soldati.xlsx` (foglio UNITA). Il radiofonista è eliminato
 | **Esploratore** | velocità, stealth, connessione | comando *Ricognizione*: va al punto alla massima velocità, al 50% di visibilità, senza ingaggiare; se il punto è un edificio vuoto ci entra e trattiene il fuoco | equip. *Binocolo*: +50% raggio di visione | equip. *Visore termico*: vede i nemici nascosti entro il raggio di visione |
 | **Geniere** | demolire, riparare, preparazione | comando *Satchel charge*: carica da 10 m di raggio, antifanteria e antiedificio come un FRAG | ? | ? |
 | **Medico** | cura, resistenza, morale | ? | ? | ? |
-| **Mitragliere** | soppressione, difesa, corto raggio | — | comando *Sopprimi*: cono tracciato trascinando; precisione −50%, ma i nemici nel cono perdono il 50% di morale | equip. *Munizioni antifanteria*: calo di morale al 75% |
-| **Cecchino** | copertura, lunghissimo raggio, stealth | — | comando *Colpo antimateriale*: rallenta del 50% per 10 s un mezzo non corazzato | equip. *Munizioni .50*: ignora i ripari leggeri e distrugge un voxel di riparo a ogni colpo |
-| **Anticarro** | anticarro, campo minato | — | comando *RPG*: colpo anticarro, più efficace secondo il lato colpito; la squadra cerca la posizione migliore | comando *Mine*: campo minato nascosto di 10 m di raggio, danno anticarro e antifanteria |
+| **Mitragliere** | soppressione, difesa, corto raggio | comando *Sopprimi*: cono tracciato trascinando; precisione −50%, ma i nemici nel cono perdono il 50% di morale | equip. *Munizioni antifanteria*: calo di morale al 75% | solo i bonus numerici del livello |
+| **Cecchino** | copertura, lunghissimo raggio, stealth | comando *Colpo antimateriale*: rallenta del 50% per 10 s un mezzo non corazzato | equip. *Munizioni .50*: ignora i ripari leggeri e distrugge un voxel di riparo a ogni colpo | solo i bonus numerici del livello |
+| **Anticarro** | anticarro, campo minato | comando *RPG*: colpo anticarro, più efficace secondo il lato colpito; la squadra cerca la posizione migliore | comando *Mine*: campo minato nascosto di 10 m di raggio, danno anticarro e antifanteria | solo i bonus numerici del livello |
 
 **Evoluzione della recluta:** sceglie sempre tra il fuciliere e uno dei tre mestieri base. L'altro mestiere offerto è l'esploratore nel 50% dei casi, il geniere o il medico nel 25% ciascuno.
 
@@ -49,6 +49,8 @@ Dalla bozza `RUSTLINE_Soldati.xlsx` (foglio UNITA). Il radiofonista è eliminato
 - Il livello 0 è solo della recluta. Chi prende un mestiere, base o avanzato, entra al suo livello 1 e ha subito i poteri di livello 1. I poteri dei livelli 2 e 3 si aprono quando il soldato arriva a quel livello: è il prossimo lavoro, i poteri per livello.
 - Alla recluta si offrono sempre il fuciliere e un altro mestiere estratto a sorte: 50% esploratore, 25% geniere, 25% medico. L'estrazione è legata al soldato, quindi a lui si offre sempre lo stesso mestiere.
 - «Resta» è definitivo.
+- Mitragliere, cecchino e anticarro (il direttore, 2026-12-21: «Sì, primo potere al liv. 1» e «Scendono al livello 2»): il primo potere (*Sopprimi*, *Colpo antimateriale*, *RPG*) si ha dal livello 1, il secondo (*Munizioni antifanteria*, *Munizioni .50*, *Mine*) dal livello 2. Il loro livello 3 dà solo i bonus numerici. La tabella sopra è già spostata così.
+- I poteri e i livelli stanno nei dati: `[power.<id>]` in `data/base/jobs.toml` (mestiere, livello, comando del menu). Un comando speciale non ancora aperto si vede grigio nel menu, con «(liv. N)», e non fa nulla.
 
 **Comandi base** (foglio COMANDI):
 - con un clic: *Muovi qui*, *Attacca*, *Entra nell'edificio*, *Entra nel mezzo*;

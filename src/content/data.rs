@@ -27,8 +27,9 @@ pub const STATUS: [&str; 3] = ["draft", "tested", "balanced"];
 pub const COMMON: [&str; 4] = ["status", "source", "removed", "replaces"];
 
 /// `(kind, field)` → the kind of entry it names. A list names one per item, a list of lists too.
-pub const REFS: [(&str, &str, &str); 12] = [
+pub const REFS: [(&str, &str, &str); 13] = [
     ("unit", "weapon", "weapon"),
+    ("power", "job", "job"),
     ("unit", "coax", "weapon"),
     ("unit", "armour", "armour"),
     ("job", "unit", "unit"),

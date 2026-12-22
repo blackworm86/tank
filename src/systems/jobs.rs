@@ -19,6 +19,129 @@ use super::{
 };
 use crate::{config::GameConfig, content::data::Content};
 
+/// A power of a Job, opened at a level of it (design/soldati.md §5; `power.<id>` in data/base/jobs.toml: its Job and
+/// level). The code asks [`JobState::has`] where the power acts.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Power {
+    /// Recruit, level 0: +50% experience.
+    LearnFast,
+    /// Rifleman: storming a building, a flashbang first, grenades.
+    Storm,
+    /// See `Storm`.
+    Flash,
+    /// See `Storm`.
+    Grenades,
+    /// Scout: the reconnaissance, the binoculars (his long sight), the thermal sight (hidden men seen farther).
+    Recon,
+    /// See `Recon`.
+    Binoculars,
+    /// See `Recon`.
+    Thermal,
+    /// Engineer: the satchel charge, the toolbox (repairs beside the vehicles), the shaped charges.
+    Satchel,
+    /// See `Satchel`.
+    Toolbox,
+    /// See `Satchel`.
+    Shaped,
+    /// Medic: healing, stimulants, cold blood.
+    Heal,
+    /// See `Heal`.
+    Stims,
+    /// See `Heal`.
+    ColdBlood,
+    /// Machine gunner: suppression, anti-infantry rounds.
+    Suppress,
+    /// See `Suppress`.
+    AntiInf,
+    /// Sniper: the anti-materiel shot, the .50 rounds.
+    AntiMat,
+    /// See `AntiMat`.
+    Fifty,
+    /// Anti-tank: the RPG, the mines.
+    Rpg,
+    /// See `Rpg`.
+    Mines,
+}
+
+impl Power {
+    /// Every power, in the order of their bits.
+    pub const ALL: [Power; 19] = [
+        Power::LearnFast,
+        Power::Storm,
+        Power::Flash,
+        Power::Grenades,
+        Power::Recon,
+        Power::Binoculars,
+        Power::Thermal,
+        Power::Satchel,
+        Power::Toolbox,
+        Power::Shaped,
+        Power::Heal,
+        Power::Stims,
+        Power::ColdBlood,
+        Power::Suppress,
+        Power::AntiInf,
+        Power::AntiMat,
+        Power::Fifty,
+        Power::Rpg,
+        Power::Mines,
+    ];
+
+    /// Its id in the data (`power.<id>`).
+    pub fn id(self) -> &'static str {
+        match self {
+            Power::LearnFast => "learn_fast",
+            Power::Storm => "storm",
+            Power::Flash => "flash",
+            Power::Grenades => "grenades",
+            Power::Recon => "recon",
+            Power::Binoculars => "binoculars",
+            Power::Thermal => "thermal",
+            Power::Satchel => "satchel",
+            Power::Toolbox => "toolbox",
+            Power::Shaped => "shaped",
+            Power::Heal => "heal",
+            Power::Stims => "stims",
+            Power::ColdBlood => "cold_blood",
+            Power::Suppress => "suppress",
+            Power::AntiInf => "anti_inf",
+            Power::AntiMat => "anti_mat",
+            Power::Fifty => "fifty",
+            Power::Rpg => "rpg",
+            Power::Mines => "mines",
+        }
+    }
+
+    /// The power of data id `id`.
+    pub fn of_id(id: &str) -> Option<Power> {
+        Power::ALL.into_iter().find(|p| p.id() == id)
+    }
+
+    /// Its bit in [`JobState::open`].
+    pub fn bit(self) -> u32 {
+        1 << Power::ALL.iter().position(|p| *p == self).unwrap_or(31)
+    }
+}
+
+impl JobState {
+    /// Whether he has power `p`: his Job's, opened at his level; every power until the levels are first read for him.
+    pub fn has(&self, p: Power) -> bool {
+        !self.gated || self.open & p.bit() != 0
+    }
+}
+
+/// A Job's power as the data give it (`power.<id>`): the Job, the level that opens it, the order of the menu it opens
+/// (`order`, empty: none).
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct PowerDef {
+    /// The Job (unit id).
+    pub job: String,
+    /// The level that opens it.
+    pub level: u32,
+    /// The order row (data/base/orders, `config/orders.toml` id) it opens, if any.
+    pub order: String,
+}
+
 /// A number in [0, 1) drawn from `seed` (splitmix64): the same seed, the same number.
 fn unit_draw(seed: u64) -> f32 {
     let mut z = seed.wrapping_add(0x9E37_79B9_7F4A_7C15);
@@ -39,6 +162,11 @@ pub struct JobState {
     /// He chose to stay in his Job when a new one was offered (design/soldati.md §5, «può restare nel suo mestiere»):
     /// he rises in it and is offered nothing more.
     pub stay: bool,
+    /// The powers his Job and level open ([`Power`] bits, [`JobRules::open_mask`]), set each fight step; until it is
+    /// first set (`gated` false) every power is open, as it was before the levels gated them.
+    pub open: u32,
+    /// See `open`.
+    pub gated: bool,
     /// Experience in his Job.
     pub xp: f32,
     /// A medic's healing left this sector (js `e.med`), `None` until he first uses it.
@@ -76,6 +204,8 @@ pub struct JobRules {
     /// A Job whose offer is partly drawn (the Recruit, design/soldati.md §5): the Jobs always offered (`job.<id>.keep`)
     /// and one more drawn with its odds (`draw`, `draw_odds`), by unit id.
     pub draws: BTreeMap<String, (Vec<String>, Vec<(String, f32)>)>,
+    /// The Jobs' powers by id (`power.<id>`): Job, level, order.
+    pub powers: BTreeMap<String, PowerDef>,
     /// XP for levels 1, 2, 3.
     pub rank_xp: [f32; 3],
     /// The Job level that opens its specialisation.
@@ -135,11 +265,16 @@ impl JobRules {
             }
             tree.insert(unit, (stage, next));
         }
+        let powers = c
+            .of_kind("power")
+            .map(|(id, e)| (id.clone(), PowerDef { job: e.text("job").unwrap_or_default().to_owned(), level: e.num("level").unwrap_or(0.0).max(0.0) as u32, order: e.text("order").unwrap_or_default().to_owned() }))
+            .collect();
         let rank = |n: &str| c.entry("rank", n).and_then(|e| e.num("xp")).unwrap_or(0.0) as f32;
         let p = |k: &str| num(c, "progression", k);
         Self {
             tree,
             draws,
+            powers,
             rank_xp: [rank("1"), rank("2"), rank("3")],
             spec_level: p("spec_level").round().max(0.0) as u32,
             xp_kill: p("xp_kill"),
@@ -199,6 +334,16 @@ impl JobRules {
     /// new Job offered.
     pub fn may_stay(&self, kind: &str, st: &JobState) -> bool {
         self.stage(kind).is_some_and(|s| s > 0) && !st.stay && !self.options(kind, st.rank).is_empty()
+    }
+
+    /// The powers a soldier of `kind` at `rank` has ([`Power`] bits): his Job's, each from its level on.
+    pub fn open_mask(&self, kind: &str, rank: u32) -> u32 {
+        self.powers.iter().filter(|(_, d)| d.job == kind && rank >= d.level).filter_map(|(id, _)| Power::of_id(id)).fold(0, |m, p| m | p.bit())
+    }
+
+    /// The power order `order` of the menu opens, with its Job and level, if the data give one.
+    pub fn order_power(&self, order: &str) -> Option<&PowerDef> {
+        self.powers.values().find(|d| !d.order.is_empty() && d.order == order)
     }
 
     /// A Job's man at level 0 is raised to level 1 (the director, 2026-12-21: «il livello 0 è solo della Recluta»), his
@@ -636,6 +781,8 @@ fn jobs_step(
                 let k = r.rank_k(kind, 1, r.rank_hp);
                 (m.max_hp, m.hp) = (m.max_hp * k, m.hp * k);
             }
+            // the powers his Job and level open (design/soldati.md §5)
+            (m.job.open, m.job.gated) = (r.open_mask(kind, m.job.rank), true);
             let rank = m.job.rank;
             // in his nest a machine gunner fires faster (js unitstep.js:78, `nest_rate`)
             let nest = if m.job.nest { jobs.trade.nest_rate } else { 1.0 };
@@ -689,7 +836,9 @@ fn jobs_step(
                         if !heard_at(kind, o.pos, t.pos, cfg.infantry.radio_range_m, &links, jobs.trade.radio_op_range) {
                             continue;
                         }
-                        let eye = Eye::all_round(o.pos, o.y + jobs.trade.eye_h, jobs.trade.sight_of(kind));
+                        // a scout's long sight is his binoculars, from his level 2 (design/soldati.md §5)
+                        let reach = if kind == "scout" && !o.job.has(Power::Binoculars) { jobs.trade.sight } else { jobs.trade.sight_of(kind) };
+                        let eye = Eye::all_round(o.pos, o.y + jobs.trade.eye_h, reach);
                         if fog.sees(&[eye], e.pos, e.y + 1.8, false) {
                             let sharp = kind == "scout" || kind == "sniper";
                             if best.is_none_or(|(_, s)| sharp && !s) {
@@ -809,7 +958,8 @@ fn jobs_step(
         for (s, q) in inf.squads.iter().enumerate().filter(|(_, q)| q.side == Side::Player) {
             for (i, m) in q.soldiers.iter().enumerate() {
                 let calm = m.calm >= tr.eng_calm && now - m.job.combat_t > tr.eng_calm && m.sup <= 0.0;
-                if m.alive() && !m.inside() && calm && kind_of(&cfg, m.role) == "eng" {
+                // the toolbox: an engineer's from his level 2 (design/soldati.md §5)
+                if m.alive() && !m.inside() && calm && kind_of(&cfg, m.role) == "eng" && m.job.has(Power::Toolbox) {
                     fix.push((s, i, m.pos));
                 }
             }
@@ -1118,6 +1268,15 @@ mod tests {
         JobRules { tree, rank_xp: [15.0, 40.0, 80.0], spec_level: 2, xp_kill: 10.0, xp_hit: 1.0, xp_ref_hp: 26.0, xp_falloff: 0.25, xp_keep: true, rank_hp: 0.1, ..Default::default() }
     }
 
+    /// [`rules`] with the rifleman's powers: the storm at level 1, the flashbang at 2.
+    fn rules_with_powers() -> JobRules {
+        let mut r = rules();
+        for (id, lvl) in [("storm", 1), ("flash", 2)] {
+            r.powers.insert(id.into(), PowerDef { job: "rifle".into(), level: lvl, order: String::new() });
+        }
+        r
+    }
+
     #[test]
     fn a_recruit_rises_once_then_picks_a_job_that_starts_at_its_level_1() {
         let r = rules();
@@ -1131,6 +1290,48 @@ mod tests {
         // 120 XP, 15 of them the threshold: 105 carried over level 1's 15, past 80: Élite at once
         assert_eq!((kind.as_str(), st.rank), ("medic", 3));
         assert!(r.options(&kind, st.rank).is_empty(), "the medic has no further Job (the radio operator is gone)");
+    }
+
+    #[test]
+    fn the_powers_open_at_their_jobs_levels_as_the_director_set_them() {
+        // Arrange: the shipped data (design/soldati.md §5, the director 2026-12-21)
+        let (content, _) = crate::content::data::load(std::path::Path::new("data")).expect("the base data load");
+        let r = JobRules::from_content(&content);
+        let open = |kind: &str, rank: u32| Power::ALL.into_iter().filter(|p| r.open_mask(kind, rank) & p.bit() != 0).collect::<Vec<_>>();
+        // Act / Assert: every power of the code has its Job and level in the data
+        assert!(Power::ALL.iter().all(|p| r.powers.contains_key(p.id())), "a power without data");
+        // level 1, from the start: the first power of each Job, the advanced ones' too
+        assert_eq!(open("rifle", 1), [Power::Storm]);
+        assert_eq!(open("scout", 1), [Power::Recon]);
+        assert_eq!(open("eng", 1), [Power::Satchel]);
+        assert_eq!(open("medic", 1), [Power::Heal]);
+        assert_eq!(open("mg", 1), [Power::Suppress]);
+        assert_eq!(open("sniper", 1), [Power::AntiMat]);
+        assert_eq!(open("at", 1), [Power::Rpg]);
+        // level 2 and 3
+        assert_eq!(open("rifle", 2), [Power::Storm, Power::Flash]);
+        assert_eq!(open("scout", 2), [Power::Recon, Power::Binoculars]);
+        assert_eq!(open("scout", 3), [Power::Recon, Power::Binoculars, Power::Thermal]);
+        assert_eq!(open("eng", 2), [Power::Satchel, Power::Toolbox]);
+        assert_eq!(open("mg", 2), [Power::Suppress, Power::AntiInf]);
+        assert_eq!(open("sniper", 2), [Power::AntiMat, Power::Fifty]);
+        assert_eq!(open("at", 2), [Power::Rpg, Power::Mines]);
+        assert_eq!(open("mg", 3), open("mg", 2), "level 3 of the advanced Jobs gives numbers only");
+        assert_eq!(open("recruit", 0), [Power::LearnFast]);
+        // the menu's flashbang storm is the rifleman's level 2
+        assert_eq!(r.order_power("storm_flash").map(|d| (d.job.as_str(), d.level)), Some(("rifle", 2)));
+    }
+
+    #[test]
+    fn a_soldier_has_only_his_open_powers_once_they_are_set_and_every_one_before() {
+        let r = rules_with_powers();
+        let mut st = JobState { rank: 1, ..Default::default() };
+        assert!(st.has(Power::Flash), "before the first fight step: as before the levels");
+        (st.open, st.gated) = (r.open_mask("rifle", st.rank), true);
+        assert!(st.has(Power::Storm) && !st.has(Power::Flash));
+        st.rank = 2;
+        (st.open, st.gated) = (r.open_mask("rifle", st.rank), true);
+        assert!(st.has(Power::Flash));
     }
 
     #[test]

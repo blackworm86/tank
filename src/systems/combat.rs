@@ -940,7 +940,8 @@ pub fn field_eyes(r: &Rules, inf: &Infantry, tank: &Tank, tank_alive: bool) -> V
     for (s, q) in inf.squads.iter().enumerate().filter(|(_, q)| q.side == Side::Player) {
         // (not the Horde's prisoners held in its cage, `yielded`: no lookouts of ours)
         for (i, m) in q.soldiers.iter().enumerate().filter(|(_, m)| m.on_field() && !m.yielded) {
-            let scout = r.roles.get(m.role).is_some_and(|d| d.id == "scout");
+            // a scout's eye for the hidden is his thermal sight, from his level 3 (design/soldati.md §5)
+            let scout = r.roles.get(m.role).is_some_and(|d| d.id == "scout") && m.job.has(crate::systems::jobs::Power::Thermal);
             v.push(Eye { hide_k: if scout { p.hide_see_scout_k } else { p.hide_see_k }, by: Some((s, i)), ..Eye::all_round(m.pos, m.y + r.combat.eye_m, r.ai.sight_m) });
         }
     }

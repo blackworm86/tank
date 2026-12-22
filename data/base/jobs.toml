@@ -60,3 +60,107 @@ stage = 2
 next = []
 status = "tested"
 source = "JS @d96207a"
+# The Jobs' powers and the level of the Job that opens each (design/soldati.md section 5; the director 2026-12-21:
+# level 0 is the Recruit's, a Job starts at level 1 with its level-1 powers; the machine gunner's, sniper's and
+# anti-tank's first power at level 1, their second at 2). `order`: the menu's special it opens (config/orders.toml).
+
+[power.learn_fast]  # +50% experience from every source; not in the game yet (P3)
+job = "recruit"
+level = 0
+status = "draft"
+
+[power.storm]  # storming an occupied building (the order every squad has)
+job = "rifle"
+level = 1
+status = "draft"
+
+[power.flash]  # a flashbang thrown at the door before the storm
+job = "rifle"
+level = 2
+order = "storm_flash"
+status = "draft"
+
+[power.grenades]  # grenades that hurt the men and the building; not in the game yet (P4)
+job = "rifle"
+level = 3
+status = "draft"
+
+[power.recon]  # to the point at full speed, unseen, holding fire
+job = "scout"
+level = 1
+order = "recon"
+status = "draft"
+
+[power.binoculars]  # his long sight (rules.jobs.scout_sight); below it he sees as far as any man
+job = "scout"
+level = 2
+status = "draft"
+
+[power.thermal]  # hidden men seen farther (ai.perception hide_see_scout_k)
+job = "scout"
+level = 3
+status = "draft"
+
+[power.satchel]  # the satchel charge
+job = "eng"
+level = 1
+order = "charge"
+status = "draft"
+
+[power.toolbox]  # repairs our vehicles beside him when calm
+job = "eng"
+level = 2
+status = "draft"
+
+[power.shaped]  # shaped charges: anti-tank damage and wider breaches; not in the game yet (P4)
+job = "eng"
+level = 3
+status = "draft"
+
+[power.heal]  # heals the wounded
+job = "medic"
+level = 1
+order = "heal"
+status = "draft"
+
+[power.stims]  # the squad ignores suppression a while; not in the game yet (P3)
+job = "medic"
+level = 2
+status = "draft"
+
+[power.cold_blood]  # the squad's morale back faster, lost slower; not in the game yet (P3)
+job = "medic"
+level = 3
+status = "draft"
+
+[power.suppress]  # the suppression cone (the director 2026-12-21: from level 1)
+job = "mg"
+level = 1
+order = "supp_area"
+status = "draft"
+
+[power.anti_inf]  # anti-infantry rounds (the director 2026-12-21: level 2); not in the game yet (P5)
+job = "mg"
+level = 2
+status = "draft"
+
+[power.anti_mat]  # the anti-materiel shot (the director 2026-12-21: from level 1); not in the game yet (P5)
+job = "sniper"
+level = 1
+status = "draft"
+
+[power.fifty]  # .50 rounds (the director 2026-12-21: level 2); not in the game yet (P5)
+job = "sniper"
+level = 2
+status = "draft"
+
+[power.rpg]  # the RPG, fired on its own (the director 2026-12-21: from level 1)
+job = "at"
+level = 1
+status = "draft"
+
+[power.mines]  # a hidden minefield (the director 2026-12-21: level 2); not in the game yet (P6)
+job = "at"
+level = 2
+status = "draft"
+
