@@ -354,6 +354,12 @@ L = 76
 fazioni = ["fazioni"]
 nota = "il cemento del plinto dell'antenna dei Topi del Deserto (la tavola: grigio caldo chiaro, non bianco)"
 
+[colore.flegno]
+hex = "#94704a"
+L = 50
+fazioni = ["fazioni", "mercanti"]
+nota = "il legno marrone di casse e barili delle fazioni (le tavole: marrone, non l'oliva di wood)"
+
 [colore.fsabbia]
 hex = "#d9d2b4"
 L = 84
