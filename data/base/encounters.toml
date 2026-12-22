@@ -156,6 +156,7 @@ scelte = [
   { testo = "Riparazioni, +50% integrità ({costo})", costo = { base = 50, fazione = true }, richiede = [["scafo_danneggiato"]], effetti = [["ripara", 0.5], ["rep", "fazione", 3]], esito = "Saldature fresche sullo scafo." },
   { testo = "Un sistema avanzato dal camion ({costo})", costo = { tune = "sys_cost", fazione = true }, ripeti = "insediamento", chiave = "sys", richiede = [["sistema_libero"]], effetti = [["sistema", false], ["rep", "fazione", 5]], esito = "Affare fatto: {sistema}." },
   { testo = "Incarico: porta una loro cassa all'uscita (+{tune:job_scrap} rottami)", ripeti = "insediamento", chiave = "job", effetti = [["incarico", { kind = "deliver", fac = "fazione", scrap = "tune.job_scrap", giver = "fazione", text = "Porta la cassa dei mercanti all'uscita" }]], esito = "La cassa è nel vano. Portala all'uscita del settore." },
+  { testo = "Accordo: pagate voi il pedaggio all'Orda ({costo} rottami)", mostra = [["fatto", "insediamento", "fo_pedaggio"]], costo = { tune = "deal_toll" }, ripeti = "insediamento", chiave = "pedaggio", effetti = [["obiettivo", "accordo_pedaggio"], ["rep", "fazione", 5]], esito = "\"Paghiamo già per i nostri carri, uno in più non cambia. Alla prossima tappa sulla strada grande, niente pattuglie in più.\"" },
   { testo = "Rapina la carovana (+60 rottami, diventano ostili)", effetti = [["rottami", 60], ["qualita", "mercanti_rob", "+", 1], ["gesta", "rapine"], ["rep", "fazione", -60], ["attacco", "fazione", 4]], esito = "Prendi quello che puoi. Le guardie aprono il fuoco!" },
 ]
 status = "tested"

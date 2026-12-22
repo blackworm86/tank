@@ -253,9 +253,8 @@ pub fn act_of(id: &str) -> Option<(FKind, How)> {
 }
 
 /// The deals to slow the Horde offered in the settlements' windows (design/fazioni.md §4.3, thread 6 of step F3): the
-/// deserters' sabotage, the Free Peoples' hiding and the rats' silence on the radio relays. The merchants' toll comes
-/// with the effect that reads it (the general's step G6d).
-pub const DEALS: [hooks::Deal; 3] = [hooks::Deal::Sabotage, hooks::Deal::Hide, hooks::Deal::Jam];
+/// deserters' sabotage, the Free Peoples' hiding, the rats' silence on the radio relays and the merchants' toll.
+pub const DEALS: [hooks::Deal; 4] = [hooks::Deal::Sabotage, hooks::Deal::Hide, hooks::Deal::Jam, hooks::Deal::Toll];
 
 /// The deal a scheda's choice makes (the `obiettivo` effect with an `accordo_` id).
 pub fn deal_of(id: &str) -> Option<hooks::Deal> {
@@ -511,9 +510,12 @@ pub fn step(
                 b.say(&who, "Disturbiamo le loro frequenze: nella prossima tappa il ponte radio dell'Orda non chiamerà nessuno.");
                 println!("rustline campagna: accordo, i Ratti zittiscono i ponti radio: {:?} tappe", run.save.camp.q.get(hooks::JAM_KEY));
             }
-            _ => {
+            // the next stage of the great road, whenever it comes (`ops::toll_here`)
+            hooks::Deal::Toll => {
                 let here = run.save.node;
                 hooks::deal_made(&cat, &mut run.save.camp, d, here);
+                b.say(&who, "Paghiamo noi l'Orda: alla prossima tappa sulla strada grande le pattuglie in più guarderanno altrove.");
+                println!("rustline campagna: accordo, i Mercanti pagano il pedaggio: {} = {:?}", hooks::TOLL_KEY, run.save.camp.q.get(hooks::TOLL_KEY));
             }
         }
     }

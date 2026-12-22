@@ -177,9 +177,18 @@ fn sabotage_spot(c: &Camp, here: usize) -> Option<usize> {
     c.ops.iter().filter(|o| o.known && !o.up && o.node != here).min_by_key(|o| (ops::steps(c, here, o.node).unwrap_or(u32::MAX), o.node)).map(|o| o.node)
 }
 
+/// Whether the merchants' toll has a stage to work on: no toll paid already waits for its own ([`TOLL_KEY`],
+/// [`ops::TOLL_ROAD_KEY`]: the mark is one, a second would be paid for nothing), and a sector of the great road is
+/// still to be played, not behind the tank.
+fn toll_ahead(c: &Camp) -> bool {
+    let waits = [TOLL_KEY, ops::TOLL_ROAD_KEY].iter().any(|k| c.q.get(*k).copied().unwrap_or(0) > 0);
+    let col = c.nodes.get(c.cur).map_or(0, |n| n.col);
+    !waits && c.nodes.iter().any(|n| n.road && !n.fin && n.id != c.cur && n.col >= col && !c.visited.contains(&n.id) && ops::steps(c, c.cur, n.id).is_some())
+}
+
 /// Whether deal `d` can be made now: its faction not hostile (the Free Peoples only as friends), and something for it
 /// to work on (an operation known and not yet in force on another sector to sabotage, a radio relay known and in force
-/// to silence).
+/// to silence, a stage of the great road still ahead for the toll).
 pub fn deal_open(cat: &Catalog, c: &Camp, d: Deal) -> bool {
     let st = rep_label(cat, c, d.faction());
     let willing = if d == Deal::Hide { st == "amici" } else { st != "ostili" };
@@ -187,7 +196,8 @@ pub fn deal_open(cat: &Catalog, c: &Camp, d: Deal) -> bool {
         && match d {
             Deal::Sabotage => sabotage_spot(c, c.cur).is_some(),
             Deal::Jam => c.ops.iter().any(|o| o.kind == OpKind::Relay && o.known && o.up),
-            Deal::Hide | Deal::Toll => true,
+            Deal::Toll => toll_ahead(c),
+            Deal::Hide => true,
         }
 }
 
@@ -196,7 +206,8 @@ pub const HIDE_KEY: &str = "deal_hide_s";
 /// The save's mark of the rats' jamming: stages the radio relays are silent, the one being played counted
 /// ([`ops::relay_near`], a stage spent each time one is left, [`ops::carry_delay`]).
 pub const JAM_KEY: &str = "deal_jam_stages";
-/// The save's mark of the merchants' toll: the next stage of the main road with no more patrols.
+/// The save's mark of the merchants' toll, on the stage of the deal; left, it waits for the next stage of the great road
+/// ([`ops::TOLL_ROAD_KEY`]), which has none of the patrols in more ([`ops::toll_here`]).
 pub const TOLL_KEY: &str = "deal_toll";
 
 /// Deal `d` made from sector `here`: the sabotage stops the known operation nearest it on another sector

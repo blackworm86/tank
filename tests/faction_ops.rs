@@ -13,6 +13,7 @@ use rustline::{
         factobj::hooks::{Call, Deal, HIDE_KEY, JAM_KEY, SIEGE_FACS, TOLL_KEY, besiegeable, cargo, convoy_people, deal_made, deal_open, friends_tell, siege_call, siege_fallen, siege_spots, siege_started, siege_stopped},
         ops::{self, Op, OpKind},
         region::Camp,
+        siege,
         territory::{fac_str, foes_of, world_turn},
     },
     content::data::load,
@@ -108,6 +109,26 @@ fn a_siege_stopped_frees_the_settlement_thanks_the_tank_and_eases_the_horde() {
     assert_eq!(c.nodes[n].st.as_deref(), Some("tranquillo"));
     assert_eq!(rep(&c, "disertori"), cat.r("factions.siege_rep") as i32);
     assert_eq!(siege_stopped(&cat, &mut c, n, &mut lines), None, "no siege left there to stop");
+}
+
+#[test]
+fn a_siege_broken_on_its_stage_pays_the_faction_once_and_its_foes_lose_a_third() {
+    // Arrange: thread 4, the siege played on the stage of a village of the Free Peoples'
+    let (cat, mut c, ahead) = bare();
+    let n = ahead[0];
+    settle(&mut c, n, "coloni", "crisi");
+    siege(&mut c, n);
+    (c.pressure, c.rep) = (3, Default::default());
+    let mut lines = Vec::new();
+
+    // Act: the attack broken with the tank there, and the same end told again
+    let first = siege::close(&cat, &mut c, n, siege::End::Broken, &mut lines);
+    let again = siege::close(&cat, &mut c, n, siege::End::Broken, &mut lines);
+
+    // Assert
+    assert_eq!((first.as_deref(), again), (Some("coloni"), None), "one siege, one end");
+    assert_eq!((rep(&c, "coloni"), rep(&c, "mercanti"), c.pressure), (20, -6, 2), "the design's thanks, the merchants a third less, a point of pressure");
+    assert_eq!(c.nodes[n].st.as_deref(), Some("tranquillo"));
 }
 
 #[test]
@@ -213,6 +234,54 @@ fn a_deal_needs_a_willing_faction_and_something_to_work_on() {
     c.rep.insert("ratti".into(), -friend);
     assert!(!deal_open(&cat, &c, Deal::Jam), "hostile rats make no deal");
     assert!(deal_open(&cat, &c, Deal::Toll));
+}
+
+#[test]
+fn the_merchants_pay_the_toll_once_at_a_time_and_only_with_a_stage_of_the_great_road_ahead() {
+    let (cat, mut c, _) = bare();
+    c.rep.clear();
+    assert!(deal_open(&cat, &c, Deal::Toll), "the great road is ahead");
+
+    // paid, on the stage of the deal and then waiting for its own: not sold twice
+    let here = c.cur;
+    deal_made(&cat, &mut c, Deal::Toll, here);
+    assert!(!deal_open(&cat, &c, Deal::Toll), "just paid");
+    ops::carry_delay(&cat, &mut c, 0.0);
+    assert!(!deal_open(&cat, &c, Deal::Toll), "paid, its stage still to come");
+    let road: Vec<usize> = c.nodes.iter().filter(|n| n.road && !n.fin && n.id != here).map(|n| n.id).collect();
+    assert!(ops::toll_here(&mut c, road[0]), "spent on its stage");
+    assert!(deal_open(&cat, &c, Deal::Toll), "and to be paid again");
+
+    // hostile, or with the great road all played, no deal
+    let mut hostile = c.clone();
+    hostile.rep.insert("mercanti".into(), -(cat.r("factions.rep_friend") as i32));
+    assert!(!deal_open(&cat, &hostile, Deal::Toll), "hostile merchants make no deal");
+    c.visited.extend(road);
+    assert!(!deal_open(&cat, &c, Deal::Toll), "no stage of the great road left to play");
+}
+
+#[test]
+fn the_merchants_toll_paid_takes_the_patrols_in_more_off_the_next_stage_of_the_great_road_alone() {
+    // Arrange: the front reinforced on a sector off the great road and on two of the road
+    let (cat, mut c, _) = bare();
+    let road: Vec<usize> = c.nodes.iter().filter(|n| n.road && !n.fin && n.id != c.cur).map(|n| n.id).collect();
+    let off = c.nodes.iter().find(|n| !n.road && !n.fin && n.id != c.cur).expect("a sector off the road").id;
+    c.ops = [off, road[0], road[1]].map(|node| Op { kind: OpKind::Reinforce, node, left: 0, known: true, up: true }).to_vec();
+    let plain = 0.4;
+    let more = ops::patrols(&cat, &c, road[0], plain);
+    assert!(more > plain, "reinforced, more patrols ({more})");
+    // a stage's patrols, as the run sets them at its start (`campaign::prepare_run`)
+    let stage = |c: &mut Camp, n: usize| if ops::toll_here(c, n) { plain } else { ops::patrols(&cat, c, n, plain) };
+
+    // Act: the deal made on a stage, and that stage left
+    let here = c.cur;
+    deal_made(&cat, &mut c, Deal::Toll, here);
+    ops::carry_delay(&cat, &mut c, 0.0);
+
+    // Assert
+    assert_eq!(stage(&mut c, off), more, "off the great road the toll does nothing, and waits");
+    assert_eq!(stage(&mut c, road[0]), plain, "the next one of the great road: none in more");
+    assert_eq!(stage(&mut c, road[1]), more, "that one alone");
 }
 
 #[test]

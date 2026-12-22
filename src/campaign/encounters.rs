@@ -995,7 +995,8 @@ pub fn auto_scheda(mut commands: Commands, real: Res<Time<Real>>, mut enc: ResMu
     let Some(dir) = ctx.run.auto.clone() else { return };
     // the look at a settlement's window (`RUSTLINE_AUTO_FAC` with `RUSTLINE_AUTO_TALK`, design/fazioni.md F3's photos):
     // the settlement's window opened 2 s after the sector is ready (the automatic run's Horde clock is 8 s), its
-    // choices on the console, a screenshot (`fazione-finestra.png`), the window shut
+    // choices on the console, a screenshot (`fazione-finestra.png`), the window shut; some of a choice's words (four letters at least) in
+    // `RUSTLINE_AUTO_TALK` make that choice first, its outcome taken too (`fazione-esito.png`)
     if std::env::var_os("RUSTLINE_AUTO_FAC").is_some() && std::env::var_os("RUSTLINE_AUTO_TALK").is_some() {
         if ctx.run.screen != super::ScreenMode::Shut || !enc.ready {
             return;
@@ -1024,6 +1025,20 @@ pub fn auto_scheda(mut commands: Commands, real: Res<Time<Real>>, mut enc: ResMu
                 (st.0, st.1) = (7, now);
             }
             7 if now - st.1 > 1.0 => {
+                let words = std::env::var("RUSTLINE_AUTO_TALK").unwrap_or_default();
+                if let Some(k) = enc.open.as_ref().and_then(|o| o.win.choices.iter().position(|c| words.len() > 3 && c.can && c.label.contains(&words))) {
+                    pick(&mut enc, &mut ctx, k);
+                    println!("rustline campagna: prova, esito: {}", enc.open.as_ref().and_then(|o| o.res.clone()).unwrap_or_default());
+                }
+                (st.0, st.1) = (8, now);
+            }
+            8 if now - st.1 > 1.0 => {
+                if enc.open.as_ref().is_some_and(|o| o.res.is_some()) {
+                    commands.spawn(Screenshot::primary_window()).observe(save_to_disk(dir.join("fazione-esito.png")));
+                }
+                (st.0, st.1) = (10, now);
+            }
+            10 if now - st.1 > 1.0 => {
                 close(&mut enc, &mut vt);
                 st.0 = 9;
             }

@@ -651,7 +651,20 @@ settore da cui il convoglio parte: con due mosse (`ops_moves_prisoners`) lo si i
 controlla. Il carico dei Mercanti: il convoglio di rifornimenti (`f03e6170`, `supply_taken`) preso intero chiama `cargo`
 una volta sola: agli amici il riscatto (50 rottami, +15, e −5 con i Popoli Liberi), agli altri il carico (70 rottami,
 −10, e +3 con i Popoli Liberi; la cassa di colpi solo quando i colpi si contano). Prove `tests/faction_cargo.rs`, con
-il sistema della tappa. Restano il 4 (G6d) e del 6 il pedaggio dei Mercanti, che entra con l'effetto che lo legge.
+il sistema della tappa. Il 4 è del generale (`820b7fd0`, `siege.rs`): l'assedio rotto sulla tappa chiama
+`siege_stopped` una volta sola (+20 con la fazione, −6 con i suoi nemici). Il pedaggio: la finestra dei Mercanti lo offre
+(50 rottami) se non sono ostili, se non ce n'è già uno pagato che aspetta e se c'è ancora una tappa della strada grande
+davanti; la prossima di quelle non ha le pattuglie in più del fronte rinforzato (`toll_here`). I sette fili sono fatti.
+
+**F3, che cosa resta** (visto il 2026-12-22):
+- il pedaggio si perde se si esce dalla tappa della strada grande e la si riprende: il segno è speso all'ingresso, prima
+  del salvataggio (`mod.rs`, del generale);
+- il pedaggio si consuma anche su una tappa senza pattuglie in più: su 400 campagne simulate a strade scelte a caso
+  serve nell'8,5% dei casi;
+- un insediamento preso dall'Orda ha ancora la finestra e la gente della sua fazione, come se fosse libero;
+- dal §4.2, non costruiti: la reputazione con i Popoli Liberi per un avamposto distrutto accanto a un loro borgo, il capo
+  della caccia raccontato dai Disertori, il ponte radio preso intatto per l'Esercito; dal §4.3, le notizie vendute dai
+  Mercanti.
 Come erano stati proposti:
 1. `ops.rs`, `start`: l'assedio tra i tipi tirati a sorte solo sui settori di `siege_spots`; partito, `siege_started`.
 2. `ops.rs`, `advance`: un assedio arrivato alla fine chiama `siege_fallen`, e il settore preso ha la base dell'Orda
