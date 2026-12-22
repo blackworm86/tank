@@ -95,7 +95,7 @@ Finché il nuovo non è approvato, nel gioco resta quello di oggi. Le tavole ci 
 | 0 | Rover dei Ratti | Blender | approvato il 22 dicembre 2026 |
 | 1 | Mercanti: blindo, motrice, rimorchio, rimorchio negozio | Blender | approvati il 22 dicembre 2026 |
 | 1 | Popoli Liberi: furgone | Redesign | approvato il 22 dicembre 2026 |
-| 2 | Orda leggera: buggy, tecnica, camion, moto | Redesign | da fare |
+| 2 | Orda leggera: buggy, tecnica, camion, moto | Redesign | approvati il 22 dicembre 2026 |
 | 3 | Orda pesante: carro, semovente, carro del boss | Redesign | da fare |
 | 4 | Nostri: jeep, camion, semicingolato, carro di supporto, cacciacarri | Blender | da fare |
 | 5 | Scafi del giocatore: leggero, APC, carro principale | Blender | da fare |
