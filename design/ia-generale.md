@@ -555,6 +555,38 @@ subito dopo il combattimento:
 - **Ancora da fare (G2b, seconda metà):** il nido di sacchi in quiete, la carica sui ripari dal livello 3, la carica
   sul ponte in crisi.
 
+**Come è costruito (passo G2b, seconda parte, seconda metà: nido, carica sui ripari, ponte).**
+
+- **L'ordine dei lavori.** Prima la carica sui ripari, poi il ponte, poi i lavori della strada (sbarramento e mine),
+  per ultimo il nido. Ognuno una volta per banda di genieri, le mine come prima.
+- **Il nido.** In quiete, finite le mine (o la tappa ne ha già 4), la banda fa un nido di sacchi al suo posto in
+  `eng_nest_s` (8 s): una mezzaluna di cinque sacchi rivolta verso l'ingresso del giocatore, la stessa del nido del
+  nostro mitragliere.
+- **La carica sui ripari.** Dal livello `eng_breach_level` (3), in battaglia o in crisi: se uno dei nostri sta al riparo
+  (dietro un muro, nei sacchi, in un edificio) entro `eng_breach_near_m` (4 m) da un rapporto della lavagna, il geniere
+  va a mettere una carica `eng_breach_off_m` (2 m) prima di lui, dalla sua parte. La posa dura `eng_breach_s` (6 s); la
+  carica è quella del nostro geniere (8 kg) e scoppia dopo `eng_breach_fuse_s` (10 s). Se uno dei nostri è entro
+  `eng_fuse_hear_m` (20 m) sente la miccia e la radio dice «Carica sul muro!». Il geniere e la sua banda tornano al loro
+  posto. Chi resta fermo dietro il muro è colpito: nella prova la nostra squadra, tenuta ferma, è morta tutta.
+- **Il ponte.** In crisi, il primo ponte sulla strada maestra tra l'ultimo rapporto sul giocatore e l'uscita: il geniere
+  lo cabla in `eng_bridge_s` (25 s). Il ponte salta quando uno dei nostri è riferito entro `eng_bridge_blow_m` (80 m),
+  mai con il carro sul ponte: la campata più vicina al punto viene tagliata (le macerie fanno un guado, come per un
+  ponte abbattuto), con uno scoppio di `eng_bridge_kg` (60 kg) per gli uomini vicini; la radio dice «Il ponte salta!».
+  Lo scoppio da solo non basta: provato, nemmeno 400 kg abbattono una campata di cemento, perciò la campata si taglia.
+- **La prova.** `RUSTLINE_SAPPER_CARICA=1` con `RUSTLINE_SAPPER=<prefisso>`: senza mine la banda fa il nido
+  (`genieri-nido.png`); poi livello 3, la nostra squadra dietro i sacchi e riferita, il carro riferito, la banda a 35 m:
+  il geniere posa la carica (`genieri-carica.png`), la radio avvisa, la carica scoppia (`genieri-scoppio.png`). Il
+  ponte è provato solo dai test, perché la tappa della prova non ha ponti: due mappe, un ponte di legno e uno di
+  cemento, e una campata cade in entrambi.
+
+**Scelte da confermare (G2b, seconda parte, seconda metà):**
+
+1. La carica sul ponte taglia la campata invece di farla saltare con l'esplosivo, perché nessuna carica ragionevole
+   abbatte il cemento.
+2. Il nido è il nido del nostro mitragliere, al posto della banda e rivolto verso l'ingresso del giocatore.
+3. La carica sui ripari colpisce chi resta fermo: i nostri non si spostano da soli quando sentono la miccia, lo fa il
+   giocatore dopo l'avviso alla radio.
+
 **Scelte da confermare (G2b, seconda parte, prima metà):**
 
 1. Le strettoie sono i ponti e i guadi della strada maestra, quelli che il comandante già segna; una strettoia oltre
@@ -1347,6 +1379,9 @@ Tutti in `data/base/rules/ai.toml`, collegati in `src/content/rules_map.rs`. Son
 | `eng_bridge_s`, `eng_bridge_blow_m` | 25, 80 | tempo per la carica sul ponte; distanza dei nostri a cui salta |
 | `eng_breach_s`, `eng_breach_fuse_s`, `eng_breach_level` | 6, 10, 3 | carica sui ripari: posa, miccia, livello minimo |
 | `eng_nest_s` | 8 | tempo per un nido di sacchi |
+| `eng_breach_near_m`, `eng_breach_off_m` | 4, 2 | carica sui ripari: un nostro al riparo entro la prima distanza da un rapporto; la carica la seconda distanza prima di lui |
+| `eng_fuse_hear_m` | 20 | i nostri entro questa distanza sentono la miccia e la radio avvisa |
+| `eng_bridge_kg` | 60 | lo scoppio della carica sul ponte, per gli uomini vicini (la campata si taglia comunque) |
 | `gen_stall_s` | 30 | stallo che chiede un ordine nuovo |
 | `gen_think_s` | 10, 8, 6, 4, 3 | pensiero, per livello |
 | `gen_attacks` | 1, 1, 1, 2, 2 | attacchi insieme, per livello |
@@ -1491,7 +1526,7 @@ Poi la prova del direttore, giocando.
 | G2 | Il quadro, l'allerta, il bilancio delle forze, i gruppi, i compiti dati per ruolo, «Appoggia»; il generale può cambiare ogni compito | Opus 5.5, alto |
 | G2b, mina e sbarramento (fatto) | La banda di genieri posa mine sulla strada maestra in quiete; dall'allarme sbarra la strada avanti al giocatore con due ricci; il geniere in ginocchio lavora coperto dalla banda; la terra smossa vista dal carro lento (§2.9) | — |
 | G2b, strettoie, crisi, radio e segno (fatto) | Mine e sbarramento sulla prima strettoia (ponte, guado) a portata; in crisi all'accesso dell'ultima struttura; gli ordini dei genieri intercettati dalla radio; la mina segnata se un nostro vede il geniere al lavoro (§2.9) | — |
-| G2b, il resto | Il nido di sacchi in quiete, la carica sui ripari dal livello 3, la carica sul ponte in crisi | Opus 5.5, alto |
+| G2b, nido, carica sui ripari e ponte (fatto) | Il nido di sacchi in quiete al posto della banda; dal livello 3 la carica 2 m prima dei nostri al riparo, con l'avviso alla radio; in crisi il ponte della via del giocatore cablato, che salta con i nostri entro 80 m e mai con il carro sopra (§2.9) | — |
 | M | Il modello del geniere dell'Orda, dalla sessione Modelli (Studio, Meshy come base, Blender a mano, Mixamo); non blocca G1-G2b | — |
 | G3 | Attacco coordinato, ripiegamento sulle strutture, resa, pausa, stallo, caccia senza preda; servono una posa «mani alzate» e il segno bianco | Opus 5.5, alto |
 | G4a (fatto) | Livelli su otto colonne, attacchi insieme per livello, ondate comandate che battute senza rifugio escono dal bordo; chi è mandato e non si muove torna al suo compito | — |

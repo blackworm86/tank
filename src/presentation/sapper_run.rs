@@ -8,6 +8,12 @@
 //! the first mine must see its stirred earth. The verdict in the log: a mine laid, two hedgehogs standing as obstacles,
 //! the engineers' order caught by our radio, the watched mine marked, the first mine seen by the tank. The exit code 1
 //! if not. Our men and the tank hold their fire and are kept alive.
+//!
+//! With `RUSTLINE_SAPPER_CARICA` set the run proves the nest and the charge on our cover instead: the band's mines taken
+//! from it, at quiet it builds its nest of sandbags at its post, `<prefix>-nido.png`; then the general at level 3, our
+//! first squad set behind the bags and reported, the tank reported (the battle), and the band 35 m off: its engineer
+//! sets a charge 2 m short of ours, `<prefix>-carica.png`, the radio warns, and it goes off, `<prefix>-scoppio.png`.
+//! The verdict: the nest made, the charge set and gone off, the warning said.
 
 use bevy::{
     prelude::*,
@@ -19,6 +25,7 @@ use crate::{
     presentation::command_run::P10Look,
     systems::{
         ai::{Contact, Why},
+        charges::Charges,
         combat::Battle,
         infantry::{Infantry, Posture, Side},
         minefield::Mines,
@@ -59,7 +66,8 @@ pub struct SapperRun {
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
 pub fn drive_sapper_run(
     (real, mut vt): (Res<Time<Real>>, ResMut<Time<Virtual>>),
-    (inf, battle, st, mines, enc): (Option<ResMut<Infantry>>, Option<ResMut<Battle>>, Option<Res<Sappers>>, Option<ResMut<Mines>>, Option<ResMut<crate::campaign::encounters::Encounters>>),
+    (inf, battle, st, mines, enc): (Option<ResMut<Infantry>>, Option<ResMut<Battle>>, Option<ResMut<Sappers>>, Option<ResMut<Mines>>, Option<ResMut<crate::campaign::encounters::Encounters>>),
+    charges: Res<Charges>,
     obstacles: Query<&Obstacle>,
     mut tanks: Query<&mut Tank>,
     mut held: ResMut<P10Look>,
@@ -71,7 +79,20 @@ pub fn drive_sapper_run(
     if run.step == 9 {
         return;
     }
-    let (Some(mut inf), Some(mut b), Some(st), Some(mines)) = (inf, battle, st, mines) else { return };
+    let (Some(mut inf), Some(mut b), Some(mut st), Some(mines)) = (inf, battle, st, mines) else { return };
+    // the charge's run: no mine for the band, so its first work at quiet is its nest
+    let carica = std::env::var_os("RUSTLINE_SAPPER_CARICA").is_some();
+    if carica && run.step == 0 {
+        run.step = 20;
+    }
+    if carica && run.step == 20 {
+        for k in st.crews.iter_mut() {
+            k.carried = 0;
+            if k.job.as_ref().is_some_and(|j| j.work == Work::Mine) {
+                k.job = None;
+            }
+        }
+    }
     let now = real.elapsed_secs();
     let shot = |commands: &mut Commands, name: String| {
         if let Some(d) = name.rsplit_once(['/', '\\']).map(|x| x.0) {
@@ -241,6 +262,81 @@ pub fn drive_sapper_run(
                     st.laid, run.h0, run.heard, run.watched
                 );
                 (run.step, run.t, run.ok) = (6, now, ok);
+            }
+        }
+        // the charge's run: the nest taken, the band by it
+        20 => {
+            if let Some(k) = st.crews.iter().find(|k| k.job.as_ref().is_some_and(|j| j.work == Work::Nest)) {
+                let at = k.job.as_ref().map(|j| j.at).unwrap_or_default();
+                run.band = k.band;
+                run.first = at;
+                set_by(&mut inf, &b, k.band, at);
+                held.0 = Some((at, 30.0));
+                println!("rustline genieri: la banda {} al suo nido a {at:.0}", k.band);
+                (run.step, run.t) = (21, now);
+            } else if now > 90.0 {
+                eprintln!("rustline genieri: nessun nido in quiete");
+                run.step = 9;
+                exit.write(AppExit::from_code(1));
+            }
+        }
+        // the nest made: the battle at level 3, ours behind the bags, the band off
+        21 => {
+            if st.crews.iter().any(|k| k.band == run.band && k.nest) && now - run.t > 2.0 {
+                shot(&mut commands, format!("{prefix}-nido.png"));
+                let nest = run.first;
+                if let Some(c) = b.command.as_mut() {
+                    c.level = 3;
+                }
+                let away = (nest - tanks.iter().next().map_or(Vec2::ZERO, |t| t.pos)).normalize_or(Vec2::Y) * 35.0;
+                set_by(&mut inf, &b, run.band, nest + away);
+                if let Some(q) = inf.squads.iter_mut().find(|q| q.side == Side::Player) {
+                    for (i, m) in q.soldiers.iter_mut().enumerate().filter(|(_, m)| m.alive()) {
+                        let p = nest + Vec2::new(i as f32 * 0.6 - 0.6, 0.0);
+                        (m.pos, m.prev, m.dest) = (p, p, None);
+                        m.path.clear();
+                    }
+                }
+                let t = b.t;
+                let tank = tanks.iter().next().map(|t| t.pos).unwrap_or_default();
+                b.board.push(Contact { at: nest, err_m: 3.0, t, seen: true, why: Why::Seen });
+                b.hull_board.push(Contact { at: tank, err_m: 5.0, t, seen: true, why: Why::Seen });
+                held.0 = Some((nest, 40.0));
+                println!("rustline genieri: nido fatto; i nostri dietro i sacchi a {nest:.0}, livello 3, carro segnalato");
+                (run.step, run.t) = (22, now);
+            } else if now - run.t > 40.0 {
+                eprintln!("rustline genieri: il nido non è stato fatto");
+                run.step = 9;
+                exit.write(AppExit::from_code(1));
+            }
+        }
+        // the charge set by our cover
+        22 => {
+            if let Some(ch) = charges.0.iter().find(|ch| ch.kg.is_none() && ch.at.xz().distance(run.first) < 6.0) {
+                println!("rustline genieri: carica posata a {:.0}, {:.0} s di miccia", ch.at.xz(), ch.left_s);
+                shot(&mut commands, format!("{prefix}-carica.png"));
+                (run.step, run.t) = (23, now);
+            } else if now - run.t > 90.0 {
+                let k = st.crews.iter().find(|k| k.band == run.band);
+                eprintln!("rustline genieri: nessuna carica sui ripari (lavoro {:?}, allerta {:?})", k.map(|k| (&k.job, k.breach)), b.command.as_ref().map(|c| c.picture.alert));
+                run.step = 9;
+                exit.write(AppExit::from_code(1));
+            }
+        }
+        // its blast
+        23 => {
+            if !charges.0.iter().any(|ch| ch.kg.is_none() && ch.at.xz().distance(run.first) < 6.0) {
+                shot(&mut commands, format!("{prefix}-scoppio.png"));
+                let warned = b.radio.iter().any(|r| r.text.contains("Carica sul muro!"));
+                let nest = st.crews.iter().any(|k| k.nest);
+                let breach = st.crews.iter().any(|k| k.breach);
+                run.ok = nest && breach && warned;
+                println!("rustline genieri: verdetto {} (nido {nest}, carica posata e scoppiata {breach}, avviso alla radio {warned})", run.ok);
+                (run.step, run.t) = (6, now);
+            } else if now - run.t > 20.0 {
+                eprintln!("rustline genieri: la carica non è scoppiata");
+                run.step = 9;
+                exit.write(AppExit::from_code(1));
             }
         }
         // the photo saved, the game shuts

@@ -32,13 +32,16 @@ pub struct ChargeCfg {
     pub hull_dmg: f32,
 }
 
-/// A charge set: where, the seconds left on its fuse.
+/// A charge set: where, the seconds left on its fuse, its explosive.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Charge {
     /// Where, metres.
     pub at: Vec3,
     /// Seconds to the blast.
     pub left_s: f32,
+    /// Its explosive, kg; `None` the engineers' charge of `[charge]` (the Horde's bridge charge has its own,
+    /// design/ia-generale.md §2.9).
+    pub kg: Option<f32>,
 }
 
 /// The charges set and not gone off.
@@ -61,7 +64,7 @@ pub fn set_charges(cfg: Res<GameConfig>, mut inf: ResMut<Infantry>, mut charges:
             continue;
         }
         let Some(spot) = charge_spot(&inf.squads[s].soldiers, at, cfg.charge.reach_m) else { continue };
-        charges.0.push(Charge { at: spot, left_s: cfg.charge.fuse_s });
+        charges.0.push(Charge { at: spot, left_s: cfg.charge.fuse_s, kg: None });
         inf.order_on_grid(s, OrderKind::Move, from, None, &cfg.infantry, &cfg.pathing);
         inf.squads[s].task = Task::Charge { at, from, set: true };
         let name = inf.squads[s].name.clone();
@@ -94,12 +97,13 @@ pub fn blow_charges(
     let (debris, fx, blasts) = &mut parts;
     let (battle, inf, hulls) = &mut foes;
     let c = &cfg.charge;
-    let r = crate::world::damage::men_reach_m(&cfg.damage, c.kg, 0.0);
     let due: Vec<Charge> = charges.0.iter().filter(|ch| ch.left_s <= 0.0).cloned().collect();
     charges.0.retain(|ch| ch.left_s > 0.0);
     for ch in &due {
+        let kg = ch.kg.unwrap_or(c.kg);
+        let r = crate::world::damage::men_reach_m(&cfg.damage, kg, 0.0);
         gone.clear();
-        super::gunnery::blast_crater(&mut map, &cfg.damage, ch.at, c.kg, &mut gone);
+        super::gunnery::blast_crater(&mut map, &cfg.damage, ch.at, kg, &mut gone);
         if let Some(d) = debris.as_mut() {
             d.spawn(&cfg.debris, &gone, ch.at, map.voxel_m);
         }

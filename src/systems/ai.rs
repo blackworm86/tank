@@ -314,6 +314,26 @@ pub struct CommandCfg {
     pub eng_choke_m: f32,
     /// The engineers take a narrow for their work if it lies no more than this past their spot on the road, metres.
     pub eng_choke_reach_m: f32,
+    /// Seconds for the engineers' nest of sandbags at their post.
+    pub eng_nest_s: f32,
+    /// From this level of the general the engineers set a charge on the cover where ours stand.
+    pub eng_breach_level: u8,
+    /// Seconds to set that charge, the engineer within `eng_work_m` of its spot.
+    pub eng_breach_s: f32,
+    /// Seconds from that charge set to its blast.
+    pub eng_breach_fuse_s: f32,
+    /// One of ours in cover this near a report of ours is where the charge goes, metres.
+    pub eng_breach_near_m: f32,
+    /// The charge goes this far short of that man, on the engineer's side, metres.
+    pub eng_breach_off_m: f32,
+    /// Ours within this of a charge set hear its fuse: the radio warns, metres.
+    pub eng_fuse_hear_m: f32,
+    /// Seconds to wire the bridge of the player's way, in a crisis.
+    pub eng_bridge_s: f32,
+    /// The wired bridge blows when ours are reported this near it (never with the tank on it), metres.
+    pub eng_bridge_blow_m: f32,
+    /// The bridge charge's explosive, kg: a crater as a shell's of this mass at its deck's middle.
+    pub eng_bridge_kg: f32,
     /// A band at ease half of whose men have stood this long on a waypoint of its round walks on without the men who
     /// have not come, seconds.
     pub round_wait_s: f32,

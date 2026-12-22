@@ -5,15 +5,21 @@
 
 use std::path::Path;
 
-use bevy::math::Vec2;
+use bevy::math::{Vec2, Vec3};
 use rustline::{
     config::GameConfig,
-    horde::sapper::{Work, barrier_props, next_work, road_spot, work_from, work_spot},
+    horde::sapper::{Work, barrier_props, breach_spot, bridge_blows, bridge_spot, cut_span, first_work, nest_due, next_work, road_spot, work_from, work_spot},
     systems::{
         command::Alert,
+        gunnery::blast_crater,
         minefield::{Mine, trips},
     },
-    world::plot::PropKind,
+    world::{
+        bridges::Spans,
+        generate_map_with,
+        geography::MapPick,
+        plot::PropKind,
+    },
 };
 
 fn cfg() -> GameConfig {
@@ -118,6 +124,90 @@ fn at_quiet_from_their_post_in_a_crisis_from_the_last_structure_else_ahead_of_th
     }
     assert_eq!(work_from(Alert::Crisis, Some(report), home, start, Some(post), exit, 60.0), (post, report, 0.0), "crisis: the way into the radio post");
     assert_eq!(work_from(Alert::Crisis, Some(report), home, start, None, exit, 60.0), (exit, report, 0.0), "crisis, the post gone: the exit");
+}
+
+#[test]
+fn the_charge_on_cover_from_level_three_in_battle_the_bridge_in_a_crisis() {
+    // Arrange
+    let c = cfg().ai.command;
+    let (wall, deck) = (Some(Vec2::new(10.0, 10.0)), Some(Vec2::new(50.0, 120.0)));
+
+    // Act / Assert
+    assert_eq!((c.eng_breach_level, c.eng_breach_s, c.eng_breach_fuse_s), (3, 6.0, 10.0), "from level 3, 6 s to set, 10 s of fuse");
+    assert_eq!((c.eng_bridge_s, c.eng_bridge_blow_m, c.eng_nest_s), (25.0, 80.0, 8.0), "25 s on the bridge, blown with ours within 80 m; a nest in 8 s");
+    assert_eq!(first_work(Alert::Battle, 3, 3, wall, None), Some((Work::Breach, wall.unwrap())), "battle, level 3: the charge on the wall");
+    assert_eq!(first_work(Alert::Battle, 2, 3, wall, None), None, "level 2: no charge");
+    assert_eq!(first_work(Alert::Alarm, 5, 3, wall, deck), None, "the alarm: neither");
+    assert_eq!(first_work(Alert::Crisis, 1, 3, wall, deck), Some((Work::Bridge, deck.unwrap())), "a crisis at level 1: the bridge");
+    assert_eq!(first_work(Alert::Crisis, 4, 3, wall, deck), Some((Work::Breach, wall.unwrap())), "a crisis at level 4: the wall first");
+    assert_eq!(first_work(Alert::Battle, 4, 3, None, deck), None, "battle, no wall of ours known: the road's works");
+    assert!(nest_due(Alert::Quiet, None, false), "quiet, no mine left: the nest");
+    assert!(!nest_due(Alert::Quiet, Some(Work::Mine), false), "a mine left: the mine first");
+    assert!(!nest_due(Alert::Quiet, None, true), "one nest");
+    assert!(!nest_due(Alert::Alarm, None, false), "past the quiet: no nest");
+}
+
+#[test]
+fn the_charge_goes_two_metres_short_of_ours_in_cover_where_they_are_reported() {
+    // Arrange: ours reported at two spots; in cover by the far one and by the near one, in the open nowhere counted
+    let eng = Vec2::new(0.0, 0.0);
+    let known = [Vec2::new(30.0, 0.0), Vec2::new(0.0, 60.0)];
+    let in_cover = [Vec2::new(31.0, 0.0), Vec2::new(0.0, 62.0)];
+
+    // Act
+    let at = breach_spot(eng, &known, &in_cover, 4.0, 2.0).expect("a wall");
+    let far = breach_spot(eng, &known[1..], &in_cover, 4.0, 2.0).expect("a wall");
+    let none = breach_spot(eng, &known, &[Vec2::new(40.0, 0.0)], 4.0, 2.0);
+
+    // Assert
+    assert!(at.distance(Vec2::new(29.0, 0.0)) < 1e-4, "2 m short of the man in cover nearest the engineer, on his side: {at}");
+    assert!(far.distance(Vec2::new(0.0, 60.0)) < 1e-4, "the other report: {far}");
+    assert_eq!(none, None, "nobody of ours in cover within 4 m of a report");
+}
+
+#[test]
+fn the_bridge_of_the_players_way_blows_with_ours_near_never_with_the_tank_on_it() {
+    // Arrange: a bridge at y = 120 on the road, another off it
+    let road = road();
+    let bridges = [Vec2::new(90.0, 60.0), Vec2::new(50.5, 120.0)];
+
+    // Act
+    let at = bridge_spot(&road, Vec2::new(50.0, 40.0), Vec2::new(50.0, 199.0), &bridges, 5.0);
+    let behind = bridge_spot(&road, Vec2::new(50.0, 150.0), Vec2::new(50.0, 199.0), &bridges, 5.0);
+
+    // Assert
+    assert_eq!(at, Some(bridges[1]), "the bridge on the road between the report and the exit");
+    assert_eq!(behind, None, "a bridge behind the player is not on his way");
+    let deck = bridges[1];
+    assert!(bridge_blows(deck, 10.0, &[Vec2::new(50.0, 50.0)], Vec2::new(50.0, 30.0), 80.0), "ours reported 70 m off: it blows");
+    assert!(!bridge_blows(deck, 10.0, &[Vec2::new(50.0, 30.0)], Vec2::new(50.0, 20.0), 80.0), "ours 90 m off: it waits");
+    assert!(!bridge_blows(deck, 10.0, &[Vec2::new(50.0, 110.0)], Vec2::new(50.0, 115.0), 80.0), "the tank on the deck: never");
+}
+
+#[test]
+fn the_bridge_charge_cuts_the_span_nearest_the_decks_middle_and_it_comes_down() {
+    // Arrange: a wooden bridge (a slow river across a plain) and a concrete one (a valley's river), their spans counted
+    let cfg = cfg();
+    for (biome, layout, geo, kind, seed) in [("desert", "rural", "plateau", "plain_river", 1), ("forest", "rural", "river", "valley_river", 4)] {
+        let pick = MapPick { kind: Some(kind.into()), ..MapPick::from_ids(Some(biome), Some(layout), Some(geo), Some("open"), None).expect("pick") };
+        let (mut m, land) = generate_map_with(&cfg, seed, &pick).expect("the map generates");
+        let br = *land.bridges.first().expect("a bridge");
+        let mut watch = Spans::default();
+        watch.check(&mut m, 0.0, cfg.build.bridge_rubble as f32);
+        let mid = Vec2::from(br.mid());
+        let at = Vec3::new(mid.x, m.height_at(mid.x, mid.y) + 0.5, mid.y);
+
+        // Act: the Horde's charge as the game blows it (the span cut, then the blast), the spans checked as the game does
+        let cut = cut_span(&mut m, mid, cfg.world.skip_boxes_per_commit);
+        let mut gone = Vec::new();
+        blast_crater(&mut m, &cfg.damage, at, cfg.ai.command.eng_bridge_kg, &mut gone);
+        m.world.commit(cfg.world.skip_boxes_per_commit);
+        let fell = watch.check(&mut m, cfg.build.bridge_down as f32, cfg.build.bridge_rubble as f32);
+
+        // Assert
+        assert!(cut > 1000, "{biome} {kind}: the span's voxels cut ({cut})");
+        assert!(fell >= 1, "{biome} {kind}: a span of its {:?} bridge down", br.kind);
+    }
 }
 
 #[test]

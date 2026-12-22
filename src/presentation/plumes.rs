@@ -739,7 +739,7 @@ fn dam_demo(mut demo: ResMut<DamDemo>, land: Option<Res<crate::world::MapLand>>,
     if !demo.set
         && let Some(mut c) = charges
     {
-        c.0.push(crate::systems::charges::Charge { at: Vec3::from(mark.niche), left_s: demo.fuse });
+        c.0.push(crate::systems::charges::Charge { at: Vec3::from(mark.niche), left_s: demo.fuse, kg: None });
         demo.set = true;
     }
 }
@@ -768,7 +768,7 @@ fn slide_demo(mut demo: ResMut<SlideDemo>, land: Option<Res<crate::world::MapLan
     {
         let n = land.land.n;
         let h = land.land.hf[(mark.top.x.max(0.0) as usize).min(n - 1) + n * (mark.top.y.max(0.0) as usize).min(n - 1)];
-        c.0.push(crate::systems::charges::Charge { at: Vec3::new(mark.top.x, h + 0.5, mark.top.y), left_s: demo.fuse });
+        c.0.push(crate::systems::charges::Charge { at: Vec3::new(mark.top.x, h + 0.5, mark.top.y), left_s: demo.fuse, kg: None });
         demo.set = true;
     }
 }
