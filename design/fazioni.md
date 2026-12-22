@@ -644,8 +644,11 @@ un'operazione nota ancora in corso, e quella dei Popoli Liberi amici il nascondi
 arrivati: +120 s all'orologio della tappa in corso, «nella loro tappa». Quella dei Ratti offre il silenzio (80
 rottami) finché c'è un ponte radio noto e in funzione: nella tappa dopo (`jam_stages`) l'orologio dell'Orda non sente
 i ponti radio (la tappa in corso ha l'orologio già fissato). Il reperto come prezzo aspetta che il gioco abbia i
-reperti. Restano il 4 (G6d), il 5 (i convogli di G6c, non ancora nella tappa) e del 6 il pedaggio dei Mercanti, che
-entra con l'effetto che lo legge.
+reperti. Del 5, i prigionieri: il convoglio del generale (`bb62446f`, `convoy.rs`) preso intero chiama
+`prisoners_freed` una volta sola, e i nemici di quella fazione perdono un terzo dei punti. La fazione è quella del
+settore da cui il convoglio parte: con due mosse (`ops_moves_prisoners`) lo si incontra solo lì, e una prova lo
+controlla. Restano il 4 (G6d), del 5 il carico dei Mercanti (il convoglio di rifornimenti di G6c) e del 6 il pedaggio
+dei Mercanti, che entra con l'effetto che lo legge.
 Come erano stati proposti:
 1. `ops.rs`, `start`: l'assedio tra i tipi tirati a sorte solo sui settori di `siege_spots`; partito, `siege_started`.
 2. `ops.rs`, `advance`: un assedio arrivato alla fine chiama `siege_fallen`, e il settore preso ha la base dell'Orda

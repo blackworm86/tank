@@ -1,18 +1,19 @@
 //! Step F3 of design/fazioni.md (§4.2-4.3): the factions' hooks on the Horde's operations, the rules alone on the
 //! campaign's save. The siege of a settlement (where it can start, who calls for help, done and stopped), the
-//! convoys' people and cargo, the four deals and the friends' news. Their wiring into the general's operations is
-//! still to come (§4.5).
+//! convoys' people and cargo, the four deals and the friends' news. What of their wiring into the general's
+//! operations is still to come is in §4.5.
 
 use std::path::PathBuf;
 
 use rustline::{
     campaign::{
         catalog::Catalog,
+        convoy::{End, convoy_end},
         factions::rep,
         factobj::hooks::{Call, Deal, HIDE_KEY, JAM_KEY, SIEGE_FACS, TOLL_KEY, besiegeable, cargo, convoy_people, deal_made, deal_open, friends_tell, siege_call, siege_fallen, siege_spots, siege_started, siege_stopped},
         ops::{self, Op, OpKind},
         region::Camp,
-        territory::{fac_str, world_turn},
+        territory::{fac_str, foes_of, world_turn},
     },
     content::data::load,
 };
@@ -117,6 +118,57 @@ fn a_convoys_prisoners_are_the_people_of_the_sector_it_is_on() {
     assert_eq!(convoy_people(&c, ahead[0]), "ratti", "a rats' technician");
     assert_eq!(convoy_people(&c, ahead[1]), "coloni", "the merchants are not carried off: the Free Peoples");
     assert_eq!(convoy_people(&c, ahead[2]), "coloni", "nobody's land: the Free Peoples");
+}
+
+#[test]
+fn the_prisoners_of_a_convoy_pay_their_faction_once_and_their_foes_lose_a_third() {
+    // Arrange: a convoy of prisoners on a rats' sector, nobody's standing moved yet
+    let (cat, mut c, ahead) = bare();
+    let n = ahead[0];
+    settle(&mut c, n, "ratti", "tranquillo");
+    c.rep.clear();
+    c.ops = vec![Op { kind: OpKind::Prisoners, node: n, left: 1, known: true, up: false }];
+    let freed = cat.r("factions.freed_rep").round() as i32;
+    let foes: Vec<String> = foes_of(&cat, "ratti").iter().filter(|g| cat.factions.contains(g)).map(|g| g.to_string()).collect();
+    assert!(freed >= 3 && !foes.is_empty(), "the shipped rules give something to share ({freed}, {foes:?})");
+
+    // Act: the truck taken, and the same end told again
+    let mut lines = Vec::new();
+    let first = convoy_end(&cat, &mut c, n, End::Taken { surprised: true }, &mut lines);
+    let told = lines.len();
+    let again = convoy_end(&cat, &mut c, n, End::Taken { surprised: true }, &mut lines);
+
+    // Assert
+    assert_eq!((first, again), (Some(OpKind::Prisoners), None), "one convoy, one end");
+    assert_eq!(rep(&c, "ratti"), freed, "their standing once");
+    for g in &foes {
+        assert_eq!(rep(&c, g), -freed / 3, "{g}, a foe of theirs");
+    }
+    assert_eq!((told, lines.len()), (1 + foes.len(), 1 + foes.len()), "the radio says each once");
+}
+
+#[test]
+fn a_convoy_of_prisoners_is_only_met_on_the_sector_it_set_off_from() {
+    // Arrange: a convoy just started two columns ahead, that goes back a sector if the tank goes elsewhere
+    let (cat, mut c, _) = bare();
+    let (n, back) = c.nodes.iter().filter(|x| x.col == 2 && !x.fin).find_map(|x| ops::convoy_next(&c, x.id).map(|b| (x.id, b))).expect("a sector with one behind it");
+    let start = Op { kind: OpKind::Prisoners, node: n, left: ops::moves(&cat, OpKind::Prisoners), known: true, up: false };
+    let convoy = |c: &Camp| c.ops.iter().find(|o| o.kind == OpKind::Prisoners).map(|o| o.node);
+
+    // Act, assert: the tank goes to it, it waits there
+    let mut met = c.clone();
+    (met.ops, met.dest) = (vec![start.clone()], Some(n));
+    ops::advance(&mut met, &cat);
+    assert_eq!(ops::convoy_here(&met, n), Some(OpKind::Prisoners), "met where it set off");
+
+    // Act, assert: the tank goes elsewhere, it moves; followed there, it is gone. A longer way (`ops_moves_prisoners`)
+    // would have to keep the sector it set off from, whose people it carries
+    c.ops = vec![start];
+    ops::advance(&mut c, &cat);
+    assert_eq!(convoy(&c), Some(back), "a sector behind");
+    c.dest = Some(back);
+    ops::advance(&mut c, &cat);
+    assert_eq!(convoy(&c), None, "gone before the tank gets there");
 }
 
 #[test]

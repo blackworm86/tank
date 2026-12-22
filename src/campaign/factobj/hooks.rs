@@ -113,12 +113,15 @@ pub fn siege_stopped(cat: &Catalog, c: &mut Camp, n: usize, lines: &mut Vec<(Str
 }
 
 /// The faction the prisoners of a convoy on sector `n` are of (§4.2): the one holding it, the Free Peoples where no
-/// one does (or a faction with no people to carry off: the merchants, the army).
+/// one does (or a faction with no people to carry off: the merchants, the army). The sector is the one the convoy set
+/// off from: on its two moves (`ops_moves_prisoners`) a convoy the tank does not go to is gone before it can be met.
 pub fn convoy_people(c: &Camp, n: usize) -> String {
     c.nodes.get(n).and_then(|x| x.faction.clone()).filter(|f| SIEGE_FACS.contains(&f.as_str())).unwrap_or_else(|| "coloni".into())
 }
 
-/// The prisoners of faction `f` freed from a convoy: the standing they bring (`freed_rep`), a third to its friends.
+/// The prisoners of faction `f` freed from a convoy: the standing they bring (`freed_rep`), a third of it lost with
+/// its foes. Called once a convoy, by [`super::super::convoy::convoy_end`] as its truck is taken: nothing else pays
+/// for them.
 pub fn prisoners_freed(cat: &Catalog, c: &mut Camp, f: &str, lines: &mut Vec<(String, String)>) {
     add_rep(cat, c, f, cat.r("factions.freed_rep").round() as i32, true, lines);
 }
