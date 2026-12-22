@@ -1063,6 +1063,21 @@ Ogni pezzo ha anche il suo stato distrutto o aperto (antenna e palo abbattuti, g
 camion `orda_camion`: le sue sponde alte nascondono chi c'è a bordo, quindi non serve una variante con i prigionieri.
 Il collegamento nel gioco si decide quando i modelli sono pronti.
 
+Fatti a mano il 2026-12-22 da `mano_src/orda_strutture.py`, sulle tavole `references/concepts/<id>/<id>-c01.png`:
+quattordici file in `assets/models/`, `<id>.glb` intero e `<id>_aperta`, `_abbattuto` o `_distrutto` per il secondo
+stato. Ognuno è una mesh sola di al massimo otto colori della tavolozza, sotto i 1200 triangoli (antenna 1148 e 1160,
+gli altri sotto i 920), con pali, sbarre e aste da 18 cm (L1). La gabbia ha quattro sbarre per lato, a circa un metro, e
+tre sul tetto, senza pavimento: col filtro a 84 m una cella è 0,18 m, e il varco di 0,75 m resta di quattro celle, così
+si vedono il terreno e i prigionieri (con sbarre a 46 cm il varco era di 1,6 celle e il filtro lo chiudeva). La sua
+porta è gialla, larga 1,2 m; aperta, sta spalancata a 110° verso l'esterno. L'antenna si allarga a 2,8 m alla base e si
+stringe a 0,6 m a 18 m, con in cima piattaforma, bracci di 4 m, parabola e lampada rossa, così da lontano non si
+confonde col palo radio. L'origine sta a terra al centro
+dell'ingombro, il fronte verso -Y di Blender (la porta della gabbia, il timone del posto radio); il palo e l'antenna
+abbattuti giacciono verso +X, così il gioco li gira nel verso della caduta. Il visore li mostra nel gruppo
+«Orda / strutture» (`[tank_model] structures`). Le tavole hanno due errori di scala, corretti nel modello: il palo è
+disegnato alto circa 7,5 m e l'antenna circa 15 m, ma i modelli sono alti 12 m e 20 m come nel gioco. Confronti con le
+tavole in `production/qa/evidence/modelli-redesign/orda_strutture/`.
+
 **Armi da mano dell'Orda (dal 2026-12-21), passi 97-98, fase 15 «Orda · armi da mano»:** la lancia del predone
 lanciafiamme e il mortaio del predone mortaista sono armi nuove (direttore: «Armi nuove»), non le nostre armi da scafo.
 Un passo Gemini ciascuna, con la tavola delle nostre armi (stile e viste) e la tavola del predone che la porta (scala e

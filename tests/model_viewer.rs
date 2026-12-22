@@ -46,13 +46,14 @@ fn the_list_holds_every_model_of_the_values_file() {
         .chain(m.models.values())
         .chain(m.units.values())
         .chain(m.riders.values())
+        .chain(m.structures.values())
         .chain(m.weapon_models.values())
         .chain(m.projectile_models.values())
         .chain(cfg.infantry.ride.model.values())
         .chain(std::iter::once(&m.model));
     let missing: Vec<&String> = named.filter(|p| !paths.contains(p.as_str())).collect();
     assert!(missing.is_empty(), "models of the values file missing from the viewer: {missing:?}");
-    for group in ["Nostri / soldati", "Nostri / mezzi", "Orda / predoni", "Orda / mezzi"] {
+    for group in ["Nostri / soldati", "Nostri / mezzi", "Orda / predoni", "Orda / mezzi", "Orda / strutture"] {
         assert!(list.iter().any(|e| e.group == group), "the viewer has no «{group}»");
     }
     // every faction of data/ with each role of its militia, dressed as the faction dresses

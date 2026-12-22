@@ -86,6 +86,12 @@ pub struct TankModelCfg {
     /// its clip `guida` made on the vehicle's saddle (src/presentation/rider_view.rs). A kind without one carries none.
     #[serde(default)]
     pub riders: std::collections::HashMap<String, String>,
+    /// The Horde's structures modelled by hand (the Studio's phase 18, tools/asset-pipeline/modelli/mano_src/
+    /// orda_strutture.py), by id: the whole one (`gabbia`) and its second state (`gabbia_aperta`, `palo_radio_abbattuto`,
+    /// `deposito_distrutto` ...), polygonal and destroyed whole. The viewer shows them; play keeps its stand-ins until
+    /// they are linked.
+    #[serde(default)]
+    pub structures: std::collections::HashMap<String, String>,
     /// The fitted modules (design/asset-pipeline.md, Modules), by look id: their model (`{hull}` the hull model's
     /// name), the socket types they fit and their size (assets/specs/<id>.json `fits`, `size`).
     #[serde(default)]

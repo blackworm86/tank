@@ -6,7 +6,8 @@
 //! there shows here by itself:
 //! - ours: the soldiers (`[soldier_model] models`), the hulls and the transports (`[tank_model]`, `[infantry.ride]`),
 //!   the allied units of `[tank_model] units`, the main weapons, the rounds in flight, the fitted modules;
-//! - the Horde: its men and the dog, the biker (`riders`), its vehicles ([`crate::horde::KINDS`]);
+//! - the Horde: its men and the dog, the biker (`riders`), its vehicles ([`crate::horde::KINDS`]), its structures
+//!   whole and in their second state (`[tank_model] structures`: the cage open, the mast fallen, the depot destroyed);
 //! - the factions' stand-ins (design/fazioni.md 5): the men of each faction's `militia` (data/base/factions.toml), our
 //!   models or the Horde's in its clothes (its `wear`, else its colour on `[soldier_model] faction_mats`), as the game
 //!   tints them.
@@ -21,7 +22,9 @@
 //! again; F12 the pixel filter; Esc closes.
 //!
 //! `RUSTLINE_VISORE_FOTO=<folder>`: the photos of the proof (a soldier of ours, one of our vehicles, one of the Horde's,
-//! each with the filter on and off), then exit.
+//! each with the filter on and off), then exit; with `RUSTLINE_VISORE_MODELLI=<a,b,...>` the models of those files
+//! (`orda_gabbia` for models/orda_gabbia.glb) instead, and with `RUSTLINE_VISORE_DISTANZA=<m>` from the game's camera
+//! at that distance.
 
 use std::{
     collections::{HashMap, HashSet},
@@ -200,6 +203,9 @@ pub fn catalogue(cfg: &GameConfig, factions: &[FactionMen]) -> Vec<Entry> {
         if let Some(p) = m.units.get(kind) {
             add("Orda / mezzi", kind, p, Kind::Vehicle, Vec::new());
         }
+    }
+    for (k, p) in sorted(&m.structures) {
+        add("Orda / strutture", &k, &p, Kind::Thing, Vec::new());
     }
     for f in factions {
         for role in &f.roles {
@@ -624,10 +630,16 @@ pub fn run(cfg: GameConfig, root: &Path) -> AppExit {
     super::shaders::embed(&mut app);
     app.init_asset::<super::fog_view::FogMat>().init_asset::<super::voxel_render::VoxelMaterial>();
     let photos = std::env::var_os("RUSTLINE_VISORE_FOTO").map(PathBuf::from);
-    let picks = PHOTO_FILES
-        .iter()
-        .filter_map(|(f, g)| list.iter().position(|e| e.path == *f && e.wear.is_empty()).or_else(|| list.iter().position(|e| e.group == *g)))
-        .collect();
+    let picks = match std::env::var("RUSTLINE_VISORE_MODELLI") {
+        Ok(names) => names
+            .split(',')
+            .filter_map(|n| list.iter().position(|e| e.path == format!("models/{}.glb", n.trim()) && e.wear.is_empty()))
+            .collect(),
+        Err(_) => PHOTO_FILES
+            .iter()
+            .filter_map(|(f, g)| list.iter().position(|e| e.path == *f && e.wear.is_empty()).or_else(|| list.iter().position(|e| e.group == *g)))
+            .collect(),
+    };
     app.insert_resource(cfg)
         .insert_resource(Visore::new(list))
         .insert_resource(PhotoRun { dir: photos, picks, ..default() })
@@ -726,8 +738,11 @@ fn stand_keys(
     }
 }
 
-/// The model on the stand, once its bounds are known: the camera looks at its middle from a distance that holds it.
+/// The model on the stand, once its bounds are known: the camera looks at its middle from a distance that holds it;
+/// with `RUSTLINE_VISORE_DISTANZA=<m>`, from the game's camera instead: that far, at the pitch the game gives that
+/// distance (`[camera]` pitch_near_deg at dist_min_m to pitch_far_deg at dist_max_m), on the model's front quarter.
 fn frame_model(
+    cfg: Res<GameConfig>,
     mut v: ResMut<Visore>,
     kids: Query<&Children>,
     boxes: Query<(&GlobalTransform, &Aabb, &InheritedVisibility)>,
@@ -765,6 +780,13 @@ fn frame_model(
         };
         o.at = mid;
         o.dist = r / half.sin() * 1.15;
+        if let Some(d) = std::env::var("RUSTLINE_VISORE_DISTANZA").ok().and_then(|d| d.parse::<f32>().ok()) {
+            let c = &cfg.camera;
+            let t = ((d - c.dist_min_m) / (c.dist_max_m - c.dist_min_m)).clamp(0.0, 1.0);
+            o.dist = d;
+            o.pitch = (c.pitch_near_deg + (c.pitch_far_deg - c.pitch_near_deg) * t).to_radians();
+            o.yaw = 0.5;
+        }
     }
 }
 
