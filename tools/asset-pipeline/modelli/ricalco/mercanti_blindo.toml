@@ -1,0 +1,44 @@
+# Rustline Commander, vehicles redone by hand (design/procedura-veicoli.md): where the Merchants' armoured car's views
+# lie on its sheet, for ricalco_viste.py, ricalco_sovrapponi.py and ricalco_foglio.py (the keys: ratti_rover.toml).
+# The sheet's bar: 0 m at x 450, 6 m at x 893 (73.8 px a metre); the ground at y 491 under the side, front and rear
+# views, at y 731 under the wreck's strip, which keeps the side view's x.
+
+tavola = "references/concepts/mercanti_blindo/mercanti_blindo-c01.png"
+px_m = 73.8
+
+[vista.lato]
+box = [440, 270, 910, 540]
+scala = 2
+guarda = [1, 0, 0]
+centro = [0.0, 0.109, 1.165]
+
+[vista.alto]
+box = [445, 50, 905, 245]
+scala = 2
+guarda = [0, 0, 1]
+centro = [0.0, 0.109, 1.0]
+su = 90
+
+[vista.fronte]
+box = [990, 275, 1210, 495]
+scala = 3
+guarda = [0, -1, 0]
+centro = [0.0, 0.0, 1.436]
+
+[vista.retro]
+box = [135, 275, 355, 495]
+scala = 3
+guarda = [0, 1, 0]
+centro = [0.03, 0.0, 1.436]
+
+[vista.distrutto]
+box = [440, 520, 910, 750]
+scala = 2
+guarda = [1, 0, 0]
+centro = [0.0, 0.109, 1.30]
+stato = "secondo"
+
+[vista.tre_quarti]
+box = [975, 20, 1290, 250]
+scala = 2
+solo_tavola = true

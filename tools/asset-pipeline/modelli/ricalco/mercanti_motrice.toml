@@ -1,0 +1,39 @@
+# Rustline Commander, vehicles redone by hand (design/procedura-veicoli.md): where the Merchants' road-train tractor's
+# views lie on its sheet, for ricalco_viste.py, ricalco_sovrapponi.py and ricalco_foglio.py (the keys: ratti_rover.toml).
+# The sheet's bar: 0 m at x 335.7, 14 m at x 1008 (48.0 px a metre); the ground at y 471.7 under the side and front
+# views. The wreck's strip is drawn smaller (41 px a metre, the plough's tip at x 709, the ground at y 704).
+
+tavola = "references/concepts/mercanti_autotreno/mercanti_autotreno-c01.png"
+px_m = 48.0
+
+[vista.lato]
+box = [325, 275, 712, 475]
+scala = 3
+guarda = [1, 0, 0]
+centro = [0.0, 0.41, 2.01]
+
+[vista.alto]
+box = [325, 55, 712, 230]
+scala = 3
+guarda = [0, 0, 1]
+centro = [-0.09, 0.41, 1.0]
+su = 90
+
+[vista.fronte]
+box = [1065, 275, 1255, 475]
+scala = 4
+guarda = [0, -1, 0]
+centro = [0.0, 0.0, 2.0]
+
+[vista.distrutto]
+box = [700, 540, 1010, 710]
+scala = 3
+px_m = 41.0
+guarda = [1, 0, 0]
+centro = [0.0, 0.16, 1.93]
+stato = "secondo"
+
+[vista.tre_quarti]
+box = [1030, 40, 1310, 230]
+scala = 3
+solo_tavola = true

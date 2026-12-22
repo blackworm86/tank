@@ -1125,6 +1125,17 @@ filtro ne lasciava mezzo anello).
 `FX.muzzle` e `FX.exhaust`. `_distrutto` (844) è bruciato nero, sui cerchioni, con la torretta storta di 24° e la
 porta sinistra spalancata. Nel visore sta in «Mercanti / mezzi».
 
+**Blindo, motrice e rimorchio dei Mercanti rifatti col ricalco, approvati dal direttore il 2026-12-22**, con la
+procedura dei veicoli ([procedura-veicoli.md](procedura-veicoli.md)): ricalcati punto per punto sulle loro tavole
+(`mano_src/mercanti_blindo.py`, `mercanti_motrice.py`, `mercanti_rimorchio.py`, le viste in
+`ricalco/mercanti_*.toml`), le ruote di `ruote.py`, i relitti dipinti faccia per faccia con `brucia.py`.
+`mercanti_autotreno.py` resta il costruttore che usano. I triangoli: blindo 4148, distrutto 4738; motrice 4988,
+distrutta 4646; rimorchio 4040 in marcia, 4828 negozio, 3468 distrutto. Il contratto è quello di prima (`FX.hitch`,
+`TIMONE`, `ANT.1`, le gomme), e le misure del gancio in `caravan.rs` non cambiano. Colori nuovi: il crema delle
+strisce `mcrema`, i fanali `frosso` e `farancio`, il legno marrone di casse e barili `flegno`; la ruggine bruna
+`fruggine` vale anche per i Mercanti. Foto col filtro a 35 m in
+`production/qa/evidence/modelli-redesign/mercanti_*/filtro-35m/`.
+
 **Guardia, mitragliere e mercante dei Mercanti (passi 120-122), PROVVISORI, fatti a mano il 2026-12-22** da
 `mano_src/mercanti_soldati.py`, sui modelli Meshy dei nostri soldati come calchi: la guardia sul fuciliere, il
 mitragliere sul mitragliere, il mercante sulla recluta. Le tavole danno i vestiti, il calco il corpo; li lega

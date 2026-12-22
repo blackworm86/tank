@@ -1,0 +1,40 @@
+# Rustline Commander, vehicles redone by hand (design/procedura-veicoli.md): where the Merchants' shop trailer's views
+# lie on its sheet, for ricalco_viste.py, ricalco_sovrapponi.py and ricalco_foglio.py (the keys: ratti_rover.toml).
+# The sheet's bar: 0 m at x 335.7, 14 m at x 1008 (48.0 px a metre); the box's front at 7.70 m, the ground at y 471.7
+# under the side and rear views. The wreck's strip is drawn smaller (38.5 px a metre, the axles' middle at x 1154,
+# the ground at y 704); the shop in the strip has no view of its own (it shows in the three-quarter sheet).
+
+tavola = "references/concepts/mercanti_autotreno/mercanti_autotreno-c01.png"
+px_m = 48.0
+
+[vista.lato]
+box = [700, 275, 1015, 475]
+scala = 3
+guarda = [1, 0, 0]
+centro = [0.0, 0.07, 2.01]
+
+[vista.alto]
+box = [700, 55, 1015, 230]
+scala = 3
+guarda = [0, 0, 1]
+centro = [-0.07, 0.07, 1.0]
+su = 90
+
+[vista.retro]
+box = [95, 270, 280, 480]
+scala = 4
+guarda = [0, 1, 0]
+centro = [-0.07, 0.0, 2.0]
+
+[vista.distrutto]
+box = [1030, 545, 1300, 712]
+scala = 3
+px_m = 38.5
+guarda = [1, 0, 0]
+centro = [0.0, 0.01, 1.96]
+stato = "secondo"
+
+[vista.tre_quarti]
+box = [1030, 40, 1310, 230]
+scala = 3
+solo_tavola = true
