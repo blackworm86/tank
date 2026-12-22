@@ -255,3 +255,18 @@ fn the_stages_mission_done_no_longer_stops_a_convoy_which_has_its_own_objective(
         assert_eq!(c.ops.len(), 1, "{kind:?}: still under way");
     }
 }
+
+#[test]
+fn the_convoys_truck_shows_its_kinds_icon_not_a_warlords_crown() {
+    // Arrange
+    use rustline::presentation::unit_marks::{TypeIcon, veh_icon, warlord};
+
+    // Act
+    let truck = veh_icon("truck", warlord(Some(convoy::TRUCK_TITLE)), false);
+    let chief = veh_icon("technical", warlord(Some("SCORTICATORE")), false);
+
+    // Assert
+    assert_eq!(truck, Some(TypeIcon::Icon("camion_corazzato")), "the convoy's title has no warlord behind it");
+    assert_eq!(chief, Some(TypeIcon::Icon("capo")), "a warlord's title keeps the crown");
+    assert!(!warlord(None), "no title, no warlord");
+}

@@ -118,6 +118,9 @@ pub struct Stage {
     pub fin: bool,
     /// See [`Stage`].
     pub roll: f64,
+    /// A siege of the Horde's under way on the sector (design/ia-generale.md §3.1, step G6d): the settlement is
+    /// attacked already, so no raid on it is offered.
+    pub siege: bool,
 }
 
 /// The factions' objectives stage `s` offers, the faction each is of: the holder's own first (the village, the
@@ -131,7 +134,7 @@ pub fn offers(cat: &Catalog, s: &Stage) -> Vec<(FKind, String)> {
     let home = s.holder.as_deref().filter(|_| s.settled);
     let mut v: Vec<(FKind, String)> = Vec::new();
     match home {
-        Some("coloni") => v.push((FKind::Raid, "coloni".into())),
+        Some("coloni") if !s.siege => v.push((FKind::Raid, "coloni".into())),
         Some("disertori") => v.push((FKind::Checkpoint, "disertori".into())),
         Some("culto") => v.push((FKind::Shrine, "culto".into())),
         _ => {}
@@ -417,6 +420,7 @@ pub fn setup(
         deserter,
         fin: node.fin,
         roll: dice.next(),
+        siege: super::ops::running_at(run.camp(), run.camp().cur) == Some(super::ops::OpKind::Siege),
     };
     let want = offers(cat, &st);
     if want.is_empty() {

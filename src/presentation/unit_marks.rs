@@ -326,6 +326,13 @@ pub fn veh_icon(id: &str, titled: bool, inert: bool) -> Option<TypeIcon> {
     }
 }
 
+/// Whether one of the Horde's vehicles with title `title` carries a warlord, the crown over it ([`veh_icon`]): any
+/// title but the convoy's ([`crate::campaign::convoy::TRUCK_TITLE`], design/ia-generale.md §3.2), an armoured truck
+/// with no warlord in it, which keeps its kind's icon.
+pub fn warlord(title: Option<&str>) -> bool {
+    title.is_some_and(|t| t != crate::campaign::convoy::TRUCK_TITLE)
+}
+
 /// The type icon of one of a faction's people who do not fight, by the faction (design/fazioni.md 3: the Free
 /// Peoples' healer, the merchants' merchant, the rats' reader).
 pub fn person_icon(faction: &str) -> Option<TypeIcon> {

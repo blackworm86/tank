@@ -299,7 +299,7 @@ pub fn prepare_run(cli: &Cli, root: &Path, content: &Content, config: &mut GameC
     // the Horde's front reinforced on this sector: more patrols (design/ia-generale.md §3.1, step G6b); none in more
     // on the next stage of the great road after the merchants' toll paid (design/fazioni.md §4.3, step G6d)
     if let Some(s) = pick.sector.as_mut() {
-        let tolled = ops::toll_here(&mut save.camp, save.node);
+        let tolled = ops::toll_stage(&cat, &mut save.camp, save.node, s.patrol_k);
         if tolled {
             println!("rustline campagna: pedaggio dei Mercanti pagato, nessuna pattuglia in più su questa tappa della strada grande");
             save.camp.say_news("I Mercanti hanno pagato il pedaggio all'Orda: su questa tappa della strada grande nessuna pattuglia in più.".to_owned(), "#9fe3a0");

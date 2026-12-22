@@ -430,6 +430,10 @@ pub fn carry_delay(cat: &Catalog, c: &mut Camp, radio_s: f64) {
     // and a stage of the rats' silence on the relays is spent, and one of the supplies the Horde has had
     spend(c, hooks::JAM_KEY);
     spend(c, SUPPLY_KEY);
+    // the merchants' toll that took the patrols in more off this stage is spent as it is left ([`toll_stage`])
+    if let Some(n) = c.q.remove(TOLL_USED_KEY) {
+        toll_here(c, (n - 1).max(0) as usize);
+    }
     // the merchants' toll paid on this stage waits for the next stage of the great road ([`toll_here`])
     if c.q.remove(hooks::TOLL_KEY).is_some() {
         c.q.insert(TOLL_ROAD_KEY.into(), 1);
@@ -446,6 +450,26 @@ pub const TOLL_ROAD_KEY: &str = "toll_road";
 /// own share, without the front's reinforcement ([`patrols`]).
 pub fn toll_here(c: &mut Camp, node: usize) -> bool {
     c.nodes.get(node).is_some_and(|n| n.road) && c.q.remove(TOLL_ROAD_KEY).is_some()
+}
+
+/// The save's mark of the stage the merchants' toll is working on ([`toll_stage`]): its sector, plus one. The toll
+/// waiting ([`TOLL_ROAD_KEY`]) is spent only as that stage is left ([`carry_delay`]), so a stage resumed from the save
+/// keeps it.
+pub const TOLL_USED_KEY: &str = "toll_used";
+
+/// Whether the merchants' toll takes the Horde's patrols in more off sector `node`'s stage as it starts, `k` the
+/// sector's own share of patrols: the stage it is working on already ([`TOLL_USED_KEY`], a stage resumed), or a stage
+/// of the great road with the toll waiting ([`TOLL_ROAD_KEY`]) that has patrols in more ([`patrols`]). A stage of the
+/// great road without any does not spend it: it waits for one that has. The stage is marked; the toll is spent as it is
+/// left ([`carry_delay`]).
+pub fn toll_stage(cat: &Catalog, c: &mut Camp, node: usize, k: f64) -> bool {
+    let mark = i32::try_from(node).map_or(i32::MAX, |n| n.saturating_add(1));
+    let road = c.nodes.get(node).is_some_and(|n| n.road);
+    let due = c.q.get(TOLL_USED_KEY) == Some(&mark) || (road && c.q.contains_key(TOLL_ROAD_KEY) && patrols(cat, c, node, k) > k);
+    if due {
+        c.q.insert(TOLL_USED_KEY.into(), mark);
+    }
+    due
 }
 
 /// One of the stages a mark of the save counts is spent; at none left the mark is gone.

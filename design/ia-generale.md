@@ -579,22 +579,30 @@ subito dopo il combattimento:
   ponte è provato solo dai test, perché la tappa della prova non ha ponti: due mappe, un ponte di legno e uno di
   cemento, e una campata cade in entrambi.
 
-**Scelte da confermare (G2b, seconda parte, seconda metà):**
+**Decise dal direttore il 2026-12-22** («Approvo», sulle sette regole dei genieri; per la terza qui sotto «Scappano
+da soli»). Le scelte dei tre elenchi che seguono restano come sono, tranne la terza della seconda metà.
+
+**Scelte della seconda parte di G2b, seconda metà (decise):**
 
 1. La carica sul ponte taglia la campata invece di farla saltare con l'esplosivo, perché nessuna carica ragionevole
    abbatte il cemento.
 2. Il nido è il nido del nostro mitragliere, al posto della banda e rivolto verso l'ingresso del giocatore.
-3. La carica sui ripari colpisce chi resta fermo: i nostri non si spostano da soli quando sentono la miccia, lo fa il
-   giocatore dopo l'avviso alla radio.
+3. **Sostituita dal direttore: «Scappano da soli»** (prima era: la carica colpisce chi resta fermo, e a spostarli è il
+   giocatore dopo l'avviso alla radio). Un paio di secondi dopo la «Carica sul muro!» i nostri vicini alla carica
+   corrono al riparo più vicino fuori dallo scoppio; restano solo se il giocatore ha ordinato di tenere la posizione.
+   Un ordine nuovo vince sempre sulla fuga, e passato lo scoppio la squadra torna all'ordine che aveva; chi è
+   inchiodato o a terra ferito non corre; da un edificio escono dal lato opposto alla carica; non corrono allo
+   scoperto davanti ai nemici se c'è un riparo sicuro poco più lontano. Da costruire dopo il commit piccolo e lo
+   sbarramento.
 
-**Scelte da confermare (G2b, seconda parte, prima metà):**
+**Scelte della seconda parte di G2b, prima metà (decise):**
 
 1. Le strettoie sono i ponti e i guadi della strada maestra, quelli che il comandante già segna; una strettoia oltre
    120 m dal punto di partenza non attira il lavoro.
 2. In quiete la radio non dice niente dei genieri: non ricevono ordini.
 3. Il segno vale solo per le mine; lo sbarramento si vede da solo.
 
-**Scelte da confermare (G2b, prima parte):**
+**Scelte della prima parte di G2b (decise):**
 
 1. Mine e sbarramento vanno su tutta la strada maestra, non solo sulle strettoie: le strettoie non sono ancora segnate
    sulle mappe.
@@ -839,8 +847,8 @@ Deciso dal direttore il 2026-12-21 («Approvo»), sulle cinque scelte fatte cost
   settore dove va il carro lo aspetta lì.
 - **La missione della tappa** non ferma più un convoglio: il convoglio ha il suo obiettivo (la regola provvisoria
   `ops_stop_mission` vale ancora per le altre operazioni).
-- **Scelte fatte costruendo, da confermare dal direttore:** il convoglio parte dall'uscita e viene verso di noi, dopo
-  60 s; la scorta è il camion blindato con i suoi uomini più due moto, non due bande a piedi (non terrebbero il passo
+- **Scelte fatte costruendo** (la terza sostituita dall'agguato, qui sotto): il convoglio parte dall'uscita e viene
+  verso di noi, dopo 60 s; la scorta è il camion blindato con i suoi uomini più due moto, non due bande a piedi (non terrebbero il passo
   del camion); «presa di sorpresa» vuol dire che il primo colpo al convoglio arriva quando il camion non sa ancora di
   noi; il camion distrutto ferma il convoglio ma
   uccide i prigionieri; il camion preso esce dalla mappa, invece di restare come preda.
@@ -870,7 +878,8 @@ Deciso dal direttore il 2026-12-21 («Approvo»), sulle cinque scelte fatte cost
   (`cargo_rep`); altrimenti lo teniamo: 70 rottami (`cargo_keep_scrap`), una cassa di colpi accanto al camion (quando i
   colpi si contano, come quella di un deposito preso) e reputazione −10 con i Mercanti (`cargo_keep_rep`).
 - **Distrutto.** Il convoglio è fermato (pressione −1); il carico brucia con il camion: niente rottami né colpi.
-- **Scelte fatte costruendo, da confermare dal direttore:** il carico si rende da solo se siamo amici dei Mercanti, e
+- **Deciso dal direttore il 2026-12-22 («Approvo»)**, sulle quattro scelte fatte costruendo, con la sorpresa che è
+  l'agguato (sotto, la stessa per i due convogli): il carico si rende da solo se siamo amici dei Mercanti, e
   si tiene da solo altrimenti, senza una scelta nella tappa; il camion distrutto non lascia nulla; «il 20% di razzi in
   più» vuol dire la quota di uomini con il razzo moltiplicata per 1,2.
 - **Non ancora:** la banda dei Mercanti amici che tende l'agguato con noi (`design/fazioni.md` §4.2, passo F4).
@@ -909,9 +918,12 @@ fazioni (`src/campaign/factobj/hooks.rs`); qui c'è solo dove il generale le chi
 - **Il ponte radio zittito dai Ratti.** Fatto con il ponte radio (sopra): il segno dell'accordo spegne l'anticipo
   dei ponti per le sue tappe.
 - **Il pedaggio dei Mercanti** (passo G6d). L'accordo lascia un segno nel salvataggio. Uscendo dalla tappa
-  dell'accordo il segno aspetta la prossima tappa sulla strada grande (i settori segnati `road` sulla carta). Quella
-  tappa ha la sua quota di pattuglie senza quelle in più del fronte rinforzato, e il segno è consumato. Le tappe fuori
-  dalla strada grande non lo consumano. Le notizie della mossa lo dicono.
+  dell'accordo il segno aspetta la prima tappa della strada grande (i settori segnati `road` sulla carta) che ha
+  davvero le pattuglie in più del fronte rinforzato: deciso dal direttore il 2026-12-22, «Sì, aspetta» (prima valeva
+  per la prossima tappa della strada grande qualsiasi, e su 400 campagne serviva solo nell'8,5% dei casi). Quella
+  tappa ha la sua quota di pattuglie senza quelle in più, e il segno è consumato quando la si lascia, non quando
+  comincia: ripresa dal salvataggio, la tappa resta senza (`ops::toll_stage`, il segno `toll_used`). Le tappe fuori
+  dalla strada grande, e quelle senza pattuglie in più, non lo consumano. Le notizie della mossa lo dicono.
 - **Prove:** `tests/general_ops.rs` (10 nuove), `tests/faction_ops.rs` delle fazioni e, per l'assedio sulla tappa e
   il pedaggio, `tests/general_siege.rs`.
 
@@ -935,15 +947,18 @@ fazioni (`src/campaign/factobj/hooks.rs`); qui c'è solo dove il generale le chi
     l'assedio è rotto: borgo tranquillo, reputazione +20, pressione −1. Se no, il borgo ha retto da solo: borgo
     tranquillo, pressione −1, nessun ringraziamento.
   - Usciti dalla tappa prima della fine, l'assedio va avanti sulla carta.
-- **Scelte fatte costruendo, da confermare dal direttore:** il borgo che regge da solo ferma l'assedio senza
-  ringraziare il carro; con una fazione ostile l'assedio non si gioca sulla tappa; il mezzo è un buggy (un carro di
-  rottami dal livello 3); le due bande arrivano di fronte e di fianco, senza i compiti del comandante (fissa e
-  aggira, §2.4); il pedaggio toglie le pattuglie in più del fronte rinforzato e vale per la prossima tappa sulla strada
-  grande.
-- **Non ancora:** sulla tappa di un borgo dei Popoli Liberi assediato c'è anche la razzia «Borgo sotto attacco»
-  (obiettivo di fazione, `design/fazioni.md` §4.1), con la sua banda: domanda al direttore se l'assedio ne prende il
-  posto.
-- **Prove:** `tests/general_siege.rs` (9 test; spente una alla volta, sette regole dell'assedio e tre del pedaggio, ognuna presa). In gioco, una
+- **Deciso dal direttore il 2026-12-22 («Approvo»)**, sulle cinque scelte fatte costruendo: il borgo che regge da solo
+  ferma l'assedio senza ringraziare il carro; con una fazione ostile l'assedio non si gioca sulla tappa; il mezzo è un
+  buggy (un carro di rottami dal livello 3); le due bande arrivano di fronte e di fianco, senza i compiti del
+  comandante (fissa e aggira, §2.4); la quinta, il pedaggio, è sostituita da «Sì, aspetta» (sopra, nel pedaggio dei
+  Mercanti).
+- **La razzia durante un assedio** (scelta del coordinamento il 2026-12-22, il direttore ne è informato): con un
+  assedio in corso sul settore la razzia «Borgo sotto attacco» (`design/fazioni.md` §4.1) non viene offerta, per ogni
+  fazione che ne ha una: l'assedio ne prende il posto, con il suo premio (reputazione +20, pressione −1),
+  `factobj::Stage::siege`.
+- **Il camion dei convogli** porta il titolo «CONVOGLIO» ma nessun capo: sopra ha l'icona del camion corazzato, non la
+  corona dei capi (`unit_marks::warlord`).
+- **Prove:** `tests/general_siege.rs` (11 test; spente una alla volta, sette regole dell'assedio e tre del pedaggio, ognuna presa; poi la razzia tolta durante un assedio, e il pedaggio che aspetta le pattuglie in più e si consuma lasciando la tappa), e in `tests/general_convoy.rs` l'icona del camion. In gioco, una
   campagna con `RUSTLINE_AUTO_OPS=siege` (un assedio noto su un borgo dei Popoli Liberi) e la prova
   `RUSTLINE_SIEGE`: le due bande e il buggy arrivano al borgo da due lati; con la nostra squadra lì e l'attacco a
   terra l'assedio è rotto (borgo tranquillo, pressione da 2 a 1, reputazione +20); con la milizia a terra

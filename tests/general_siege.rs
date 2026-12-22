@@ -9,9 +9,9 @@ use std::path::PathBuf;
 use rustline::{
     campaign::{
         catalog::Catalog,
-        factobj::hooks::TOLL_KEY,
+        factobj::{FKind, Stage, hooks::TOLL_KEY, offers},
         factions::rep,
-        ops::{Op, OpKind, TOLL_ROAD_KEY, carry_delay, toll_here},
+        ops::{Op, OpKind, TOLL_ROAD_KEY, TOLL_USED_KEY, carry_delay, toll_here, toll_stage},
         region::Camp,
         siege::{End, close, force, judge, won},
         territory::fac_str,
@@ -201,4 +201,44 @@ fn with_no_toll_paid_the_great_road_keeps_its_patrols_in_more() {
 
     // Assert
     assert!(!toll_here(&mut c, road), "no toll, no change");
+}
+
+#[test]
+fn a_settlement_under_siege_offers_no_raid_on_it_the_siege_is_that_attack() {
+    // Arrange
+    let cat = catalog();
+    let home = Stage { holder: Some("coloni".into()), settled: true, roll: 1.0, ..Stage::default() };
+    let besieged = Stage { siege: true, ..home.clone() };
+    let raid = |s: &Stage| offers(&cat, s).iter().any(|(k, _)| *k == FKind::Raid);
+
+    // Act / Assert
+    assert!(raid(&home), "the Free Peoples' village offers its raid");
+    assert!(!raid(&besieged), "under siege the Horde attacks it already: no raid on top");
+}
+
+#[test]
+fn the_merchants_toll_waits_for_a_stage_of_the_great_road_with_patrols_in_more_and_is_spent_as_it_is_left() {
+    // Arrange: two stages of the great road ahead, the Horde's front reinforced on the second, the toll waiting
+    let cat = catalog();
+    let mut c = Camp::new(&cat, SEED);
+    let road: Vec<usize> = (0..c.nodes.len()).filter(|&i| c.nodes[i].road && c.nodes[i].id != 0 && !c.nodes[i].fin).collect();
+    let (calm, held) = (road[0], road[1]);
+    c.ops = vec![Op { kind: OpKind::Reinforce, node: held, left: 0, known: true, up: true }];
+    c.q.insert(TOLL_ROAD_KEY.into(), 1);
+    let k = 0.4;
+
+    // Act / Assert
+    // a stage of the great road with no patrols in more: nothing to take off, the toll is not wasted on it
+    assert!(!toll_stage(&cat, &mut c, calm, k));
+    carry_delay(&cat, &mut c, 0.0);
+    assert_eq!(c.q.get(TOLL_ROAD_KEY).copied(), Some(1), "it waits for one with patrols in more");
+    // the reinforced stage: its patrols in more are off
+    assert!(toll_stage(&cat, &mut c, held, k));
+    // the same stage resumed from the save: still off, the toll not spent while it is played
+    assert!(toll_stage(&cat, &mut c, held, k), "a stage resumed keeps it");
+    assert_eq!(c.q.get(TOLL_ROAD_KEY).copied(), Some(1));
+    // the stage left: spent
+    carry_delay(&cat, &mut c, 0.0);
+    assert_eq!((c.q.get(TOLL_ROAD_KEY), c.q.get(TOLL_USED_KEY)), (None, None), "spent as the stage is left");
+    assert!(!toll_stage(&cat, &mut c, held, k), "once");
 }
