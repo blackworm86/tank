@@ -199,6 +199,13 @@ Popoli Liberi i lotti liberi pendono verso campi, siepi e fattorie. La fortifica
 | Occupato | bandiere dell'Orda, presidio dell'Orda: il borgo è una struttura dell'Orda (`ia-generale.md` §4.1) |
 | Distrutto | rovine (`settlements.rs` le ha) |
 
+**Le bandiere, per tutte le fazioni** (nel gioco dal 2026-12-22, `src/campaign/banners.rs`). Accanto alla gente
+dell'insediamento c'è un'asta con il telo di chi lo tiene. Se lo tiene l'Orda, il telo è il suo, e i drappi rossi
+pendono dalle facciate delle case attorno: uno per edificio, quattro al massimo, dove il muro li regge. Un posto senza
+case (il posto di blocco, un santuario in campagna) ha solo la bandiera. Se l'insediamento cade mentre si gioca la tappa,
+il telo cambia e salgono i drappi; un insediamento distrutto non ha bandiera. Asta e drappi non fermano nessuno e si
+distruggono interi: l'asta cade (anche sotto i cingoli) e il drappo brucia. Contano solo per l'aspetto.
+
 **Che cosa offrono:**
 - reclute e una guaritrice;
 - cure ai feriti tra le tappe;
@@ -760,10 +767,9 @@ che non sono in questa lista.
 
 ### 5.1 Le basi dei soldati nuovi
 
-Zelota, profeta, tecnico e guardiano non hanno un calco Meshy pagato con il loro nome. Due strade, da chiedere al
-direttore (dal 2026-12-22 la proposta è la seconda, §6.2):
-- Meshy nuovo, che costa;
-- un calco che c'è (straccione, esploratore, mitragliere) con abiti fatti a mano in Blender.
+Zelota, profeta, tecnico, lettore e guardiano non hanno un calco Meshy pagato con il loro nome. **Deciso il 2026-12-22**
+(coordinamento, secondo la regola di sempre): si parte da un calco che c'è (straccione, esploratore, mitragliere), con
+gli abiti fatti a mano in Blender. Nessuna generazione Meshy nuova.
 
 ---
 
@@ -866,6 +872,9 @@ Tutti in `data/base/rules/factions.toml` o `data/base/factions.toml`. Gli esiste
 | `relation` (tabella) | §2.1 | le coppie di nemici, che passano un terzo |
 | `deserter_shame_k` | 0,05 | quanto alzano i prezzi le altre fazioni a chi è amico dei Disertori |
 | `fac_band_min`, `fac_band_max` | 3, 6 | uomini di una banda di fazione |
+| `flag_from_m`, `flag_to_m` | 3-14 m | quanto lontano dalla gente sta l'asta della bandiera (§3.1) |
+| `drape_max`, `drape_reach_m` | 4; 30 m | i drappi dell'Orda su un insediamento occupato e fin dove |
+| `drape_up_m`, `drape_up_min_m`, `drape_up_max_m` | 3,3; 2,6; 5,5 m | l'altezza del drappo, e l'intervallo se il muro non lo permette |
 | `settle_fort_by_str` | forza 1-2: livello 0; 3-4: 1; 5: 2 | la fortificazione dell'insediamento |
 | `raid_hold_s` | 120 | borgo sotto attacco |
 | `escort_disc_k`, `escort_disc_stages` | 0,10 e 3 | lo sconto della scorta |
@@ -892,4 +901,4 @@ F0-F9 del §6.
 | D7 | L'«Assedio a un insediamento» | **Deciso il 2026-12-20: «Si».** Settima operazione dell'Orda: riuscita, il borgo diventa una base. Si attacca alle operazioni del generale come scritto al §4.2; il coordinamento avvisa quella sessione | — |
 | D8 | F4 con le controfigure o con i modelli | **Deciso il 2026-12-22: «aspetta i modelli; aggiorna lo Studio Asset così posso generarli con gemini».** F4 parte con i modelli definitivi (§6.1) | — |
 
-Altre domande, quando si arriva lì: le basi dei soldati nuovi (§5.1, Meshy o calco), i prezzi (§8).
+Altre domande, quando si arriva lì: i prezzi (§8). Le basi dei soldati nuovi sono decise (§5.1).

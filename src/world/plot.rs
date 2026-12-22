@@ -513,6 +513,10 @@ pub enum PropKind {
     Barrier,
     /// A 1 m patch of yellow paint on the ground (the exit's dashed ring; js puts a `V.YEL` voxel in the ground's top).
     Paint,
+    /// A settlement's flag on its pole in a drum ([`crate::campaign::banners`]): set down as the stage begins.
+    Flag,
+    /// The Horde's drape on a house's front, in a settlement it holds (see `Flag`).
+    Drape,
 }
 
 /// A painted board (js/biomes.js `signTex`): what it says, and its size, metres.

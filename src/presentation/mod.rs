@@ -2,6 +2,7 @@
 //! the gunner's sight, the measurement overlay and the screenshot run.
 
 pub mod aids;
+pub mod banners_view;
 pub mod bushes_view;
 pub mod cards;
 pub mod ai_view;
@@ -168,6 +169,7 @@ impl Plugin for PresentationPlugin {
             .add_plugins(trees_view::TreesViewPlugin)
             .add_plugins(bushes_view::BushesViewPlugin)
             .add_plugins(props_view::PropsViewPlugin)
+            .add_plugins(banners_view::BannersViewPlugin)
             .add_plugins(loading_view::LoadingViewPlugin)
             .init_resource::<ai_view::AiDebug>()
             .init_resource::<ai_view::ElemDebug>()

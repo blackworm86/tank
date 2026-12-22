@@ -56,3 +56,12 @@ relay_rep = 10  # design/fazioni.md 4.2: standing with the army for a radio rela
 tip_leader = 15  # design/fazioni.md 4.1: what one not their friend pays the deserters to know the leader of the hunt
 tip_news = 25  # design/fazioni.md 4.3: the merchants' price for the news of an operation of the Horde's
 hide_s = 120  # ... seconds more on the Horde's clock when the Free Peoples hide the tank
+
+# ---- The settlements' flags and the Horde's drapes on the stage (design/fazioni.md 3.1 and 5; src/campaign/banners.rs) ----
+flag_from_m = 3  # the flag's pole stands at least this far off the place where the settlement's people are, metres
+flag_to_m = 14  # ... and at most this far
+drape_max = 4  # the Horde's drapes on a settlement it holds, one a building at most
+drape_reach_m = 30  # ... on the buildings this near the people's place, metres
+drape_up_m = 3.3  # ... their pipe this high over the ground floor, metres
+drape_up_min_m = 2.6  # ... as near that as the wall allows, from this
+drape_up_max_m = 5.5  # ... to this

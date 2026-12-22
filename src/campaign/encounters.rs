@@ -101,6 +101,8 @@ pub struct Encounters {
     /// Where the leader of the hunt the deserters told of would come in, metres, till he does ([`super::factobj`],
     /// design/fazioni.md §4.2).
     pub leader_at: Option<Vec2>,
+    /// Whose cloth flies over the settlement ([`super::banners`]), once its flag is up.
+    pub flown: Option<String>,
     dice: Option<Dice>,
 }
 

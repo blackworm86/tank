@@ -21,6 +21,7 @@
 //! Leaving by the exit carries the tank, the scrap and the men in radio reach to the campaign map; losing the tank
 //! wipes the save.
 
+pub mod banners;
 pub mod barracks;
 pub mod catalog;
 pub mod convoy;
@@ -685,7 +686,9 @@ impl Plugin for CampaignPlugin {
         // the stage's unlockable objectives (design/ia-generale.md §4.2, step G5b)
         .add_systems(Update, (hidden::setup, factobj::setup, hidden::step, factobj::step, hidden::draw).chain().after(intel::field_step).before(watch_mission).run_if(resource_exists::<CampaignRun>))
         // what the stage tells of the Horde's operations on the region (§3.1, step G6)
-        .add_systems(Update, (ops::field_step, ops::hunt_step, ops::relay_step, ops::site_step, convoy::step, siege::step).before(watch_mission).run_if(resource_exists::<CampaignRun>));
+        .add_systems(Update, (ops::field_step, ops::hunt_step, ops::relay_step, ops::site_step, convoy::step, siege::step).before(watch_mission).run_if(resource_exists::<CampaignRun>))
+        // the settlement's flag and the Horde's drapes, after a siege that ended this frame (design/fazioni.md §3.1)
+        .add_systems(Update, banners::step.after(siege::step).after(encounters::setup).run_if(resource_exists::<CampaignRun>));
     }
 }
 

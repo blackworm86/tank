@@ -2465,6 +2465,49 @@ max = 300
 step = 5
 desc = "... the merchants' price to pay the Horde's toll for the tank"
 
+["rules.factions.flag_from_m"]
+type = "float"
+min = 0
+max = 30
+desc = "design/fazioni.md 3.1: the settlement's flag stands at least this far off its people's place, metres"
+
+["rules.factions.flag_to_m"]
+type = "float"
+min = 1
+max = 40
+desc = "... and at most this far, metres"
+
+["rules.factions.drape_max"]
+type = "int"
+min = 0
+max = 12
+step = 1
+desc = "design/fazioni.md 3.1: the Horde's drapes on a settlement it holds, one a building at most"
+
+["rules.factions.drape_reach_m"]
+type = "float"
+min = 5
+max = 80
+desc = "... on the buildings this near the people's place, metres"
+
+["rules.factions.drape_up_m"]
+type = "float"
+min = 2.6
+max = 9
+desc = "... their pipe this high over the ground floor, metres"
+
+["rules.factions.drape_up_min_m"]
+type = "float"
+min = 2.6
+max = 9
+desc = "... as near that height as the wall allows, from this, metres"
+
+["rules.factions.drape_up_max_m"]
+type = "float"
+min = 2.6
+max = 15
+desc = "... to this, metres"
+
 ["rules.factions.outpost_rep"]
 type = "int"
 min = 0

@@ -106,3 +106,23 @@ crush = false
 dies = "debris"
 status = "draft"
 source = "proposta porting-mappe 2026-12-04: nel JS erano voxel, nessun numero"
+
+[obstacle.flag]  # a settlement's flag on its pole in a drum (design/fazioni.md 5, models 5 and 11c); its wreck is the pole fallen
+hp = 83.3
+armour = "obstacle_steel_thin"
+cover = 0
+blocks = false
+crush = true
+dies = "wreck"
+status = "draft"
+source = "proposta bandiere dei borghi 2026-12-22: come il lampione"
+
+[obstacle.drape]  # the Horde's drape on a house's front (design/fazioni.md 5, model 11b); its wreck is the drape burnt
+hp = 33.3
+armour = "obstacle_soft"
+cover = 0
+blocks = false
+crush = false
+dies = "wreck"
+status = "draft"
+source = "proposta bandiere dei borghi 2026-12-22: come il cartello"
