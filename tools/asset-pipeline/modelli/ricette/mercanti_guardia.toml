@@ -1,0 +1,20 @@
+# The Merchants' caravan guard (catalogo.toml mercanti_guardia), from the Studio's sheet
+# (references/concepts/mercanti_guardia/mercanti_guardia-c01.png) and our rifleman's Meshy model as the calco, built by
+# hand over it (mano_src/mercanti_soldati.py) on the game's skeleton, as our soldiers (pipeline 6.1).
+#   <blender> -b --factory-startup -P tools/asset-pipeline/modelli/soldato.py -- <this file>
+id = "mercanti_guardia"
+v = 1
+meshy = "references/meshy/soldato_fuciliere/soldato_fuciliere-m01.glb"
+mano = "tools/asset-pipeline/modelli/mano/mercanti_guardia.glb"
+scheletro = "assets/models/soldier_rifle.glb"
+famiglia = "soldato"
+classe = "soldato"
+fazione = "mercanti"
+scala_su = "altezza"
+misura = { altezza = 1.79 }
+# the coat's purple and white stripes, the dark plum hat, trousers and boots, the steel plate and pack, skin, hair
+colori = ["mviola", "mtela", "mporpora", "steel", "skin", "boot"]
+# our assault rifle, as the Horde's rifleman, until the Merchants' own hand weapons are drawn
+arma = "armafanti_noi"
+animazioni = { cartella = "references/anim/mixamo", clip = { idle = "fuciliere_fermo.fbx", walk = "fuciliere_camminata.fbx", aim = "fuciliere_mira.fbx", fire = "fuciliere_fuoco.fbx", run = "fucile_corsa.fbx", crouch = "fucile_accovacciato.fbx", crouch_walk = "fucile_accovacciato_cammina.fbx", crouch_aim = "fucile_accovacciato_mira.fbx", reload = "fucile_ricarica.fbx", hit = "fucile_colpito.fbx", death_1 = "fucile_morte_1.fbx", death_2 = "fucile_morte_2.fbx.fbx" } }
+senza_clip = ["prone", "crawl"]

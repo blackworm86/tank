@@ -45,6 +45,11 @@ pub struct SoldierModelCfg {
     /// faction's colour times the shade given (the uniform's darker parts darker).
     #[serde(default)]
     pub faction_mats: HashMap<String, f32>,
+    /// The Merchants' men modelled by hand on our soldiers' calchi (tools/asset-pipeline/modelli/mano_src/
+    /// mercanti_soldati.py), by role: `guardia`, `mitragliere`, `mercante` (unarmed), with our soldiers' clips. The
+    /// viewer shows them; play links them with the Merchants (F4).
+    #[serde(default)]
+    pub merchants: HashMap<String, String>,
     /// Seconds a clip takes to fade into the next (js/soldiers.js soldierLayers' 0.22).
     pub fade_s: f32,
     /// Seconds he keeps aiming after a shot (the target held 1.5 s, iteration 170).

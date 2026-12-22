@@ -1,7 +1,7 @@
 # Rustline Commander, models pipeline: the one palette of every polygonal model (design/pipeline-modelli.md, section 8).
 # Each key becomes a material VC.<key>; the game puts its colour in the vertices. hex sRGB; L the CIELAB lightness
 # (rule L6: two colours meant to read apart differ by at least 15; rule L7: nothing outside under 22, the outline is
-# #16120e); fazioni the factions that may use it (noi, orda, neutri). From the prototype palette.json, less black,
+# #16120e); fazioni the factions that may use it (noi, orda, mercanti, fazioni ...; neutri: every faction). From the prototype palette.json, less black,
 # dark and glow (under L7 or not a material), rubber and track lifted over 22, plus the two signal colours.
 
 [colore.rubber]
@@ -97,7 +97,7 @@ fazioni = ["noi", "orda", "neutri"]
 [colore.paint]
 hex = "#5f6b3b"
 L = 43
-fazioni = ["noi", "orda"]
+fazioni = ["noi", "orda", "mercanti"]   # mercanti: only on the weapons they carry, ours
 
 [colore.paint2]
 hex = "#525d33"
@@ -137,7 +137,7 @@ fazioni = ["noi"]
 [colore.stock]
 hex = "#7a4527"
 L = 35
-fazioni = ["noi", "orda"]
+fazioni = ["noi", "orda", "mercanti"]   # mercanti: only on the weapons they carry, ours
 
 [colore.white]
 hex = "#c9c5b6"

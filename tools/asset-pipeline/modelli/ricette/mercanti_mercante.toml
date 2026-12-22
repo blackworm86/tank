@@ -1,0 +1,20 @@
+# The Merchant, the trader who opens the shop (catalogo.toml mercanti_mercante), from the Studio's sheet
+# (references/concepts/mercanti_mercante/mercanti_mercante-c01.png) and our recruit's Meshy model as the calco, built by
+# hand over it (mano_src/mercanti_soldati.py) on the game's skeleton, as our soldiers (pipeline 6.1). He fights not and
+# carries no weapon: his hands empty in every clip.
+#   <blender> -b --factory-startup -P tools/asset-pipeline/modelli/soldato.py -- <this file>
+id = "mercanti_mercante"
+v = 1
+meshy = "references/meshy/soldato_recluta/soldato_recluta-m01.glb"
+mano = "tools/asset-pipeline/modelli/mano/mercanti_mercante.glb"
+scheletro = "assets/models/soldier_recruit.glb"
+famiglia = "soldato"
+classe = "soldato"
+fazione = "mercanti"
+scala_su = "altezza"
+misura = { altezza = 1.79 }
+# the purple frock coat, the white waistcoat and satchel, the dark plum hat and trousers, brown boots, the brass coin
+colori = ["mviola", "mtela", "mporpora", "skin", "boot", "brass"]
+senza_arma = true
+animazioni = { cartella = "references/anim/mixamo", clip = { idle = "fuciliere_fermo.fbx", walk = "fuciliere_camminata.fbx", aim = "fuciliere_mira.fbx", fire = "fuciliere_fuoco.fbx", run = "fucile_corsa.fbx", crouch = "fucile_accovacciato.fbx", crouch_walk = "fucile_accovacciato_cammina.fbx", crouch_aim = "fucile_accovacciato_mira.fbx", reload = "fucile_ricarica.fbx", hit = "fucile_colpito.fbx", death_1 = "fucile_morte_1.fbx", death_2 = "fucile_morte_2.fbx.fbx" } }
+senza_clip = ["prone", "crawl"]

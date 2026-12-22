@@ -59,7 +59,7 @@ def palette(faction, allowed=None):
     the faction's. Names, linear colours, Lab."""
     with open(os.path.join(HERE, 'palette.toml'), 'rb') as f:
         P = tomllib.load(f)['colore']
-    keys = [k for k, v in P.items() if faction in v['fazioni']]
+    keys = [k for k, v in P.items() if faction in v['fazioni'] or 'neutri' in v['fazioni']]   # neutri: every faction's
     if allowed:
         bad = [k for k in allowed if k not in keys]
         if bad:

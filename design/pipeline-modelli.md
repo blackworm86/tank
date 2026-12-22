@@ -1116,6 +1116,23 @@ stretto e le fiancate fra le ruote. Viola, con la fascia bianca lungo i fianchi 
 `FX.muzzle` e `FX.exhaust`. `_distrutto` (924) è bruciato nero, sui cerchioni, con la torretta storta di 24° e la
 porta sinistra spalancata. Nel visore sta in «Mercanti / mezzi».
 
+**Guardia, mitragliere e mercante dei Mercanti (passi 120-122), fatti a mano il 2026-12-22** da
+`mano_src/mercanti_soldati.py`, sui modelli Meshy dei nostri soldati come calchi: la guardia sul fuciliere, il
+mitragliere sul mitragliere, il mercante sulla recluta. Le tavole danno i vestiti, il calco il corpo; li lega
+`soldato.py` con le ricette `ricette/mercanti_<ruolo>.toml`, con le clip dei nostri soldati.
+- Guardia e mitragliere: spolverino al ginocchio, a strisce verticali viola e bianche, sei per colore, ognuna un
+  pezzo di un loft a dodici lati, così il filtro le tiene come fasce. Sotto, pantaloni e stivali porpora. Il
+  cappello largo, un disco di 46 cm, è viola con la fascia bianca: in porpora, come nella tavola, a 35 m spariva
+  sul corpo scuro. La guardia porta una piastra d'acciaio sul petto e uno zainetto, e ha il nostro fucile. Il
+  mitragliere porta il gilet imbottito porpora, la borsa delle munizioni sul fianco, lo zaino grande e la nostra
+  mitragliatrice.
+- Mercante: disarmato, con le mani vuote in ogni clip (`senza_arma`). Finanziera viola sul panciotto bianco,
+  moneta d'ottone alla catena, cilindro porpora di 25 cm, la grande bisaccia bianca sulla schiena.
+Corpi da 1212 a 1244 triangoli, come i predoni. La tavolozza ora dà le chiavi `neutri` (pelle, stivali, acciaio,
+ottone) a ogni fazione, e `stock` e `paint` ai Mercanti solo per le armi che portano. Nel visore stanno in
+«Mercanti / uomini» (`[soldier_model] merchants`). Col filtro, a 84 e a 35 m, il viola non si confonde col nostro
+verde né col rosso dell'Orda (`production/qa/evidence/modelli-redesign/mercanti_uomini/`).
+
 **Armi da mano dell'Orda (dal 2026-12-21), passi 97-98, fase 15 «Orda · armi da mano»:** la lancia del predone
 lanciafiamme e il mortaio del predone mortaista sono armi nuove (direttore: «Armi nuove»), non le nostre armi da scafo.
 Un passo Gemini ciascuna, con la tavola delle nostre armi (stile e viste) e la tavola del predone che la porta (scala e
