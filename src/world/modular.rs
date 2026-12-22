@@ -1546,22 +1546,43 @@ fn paint_mask(world: &mut VoxelWorld, hf: &[f32], mask: &[bool], n: usize, voxel
     Ok(())
 }
 
+/// How far over the snow line each metre cell's ground stands, metres: its height less the line, wandering a metre and
+/// a half on a noise (`hf` the stage's ground, a metre a cell, `n` cells a side). Snow where it is 0 or more.
+fn snow_field(hf: &[f32], n: usize, line: f32, seed: u64) -> Vec<f32> {
+    (0..n * n).map(|i| hf[i] - line - (fbm((i % n) as f64 / 17.0, (i / n) as f64 / 17.0, (seed as i32) ^ 0x5e0e, 3) as f32 - 0.5) * 3.0).collect()
+}
+
+/// Whether voxel column (vx, vz) lies under the snow, `per` columns a metre: [`snow_field`] read between the cells'
+/// middles, so the snow's edge runs on the column's own place and bends as the ground does. Decided by whole metre
+/// cells it stepped a metre at a time, and seen across the grid the steps made a saw's teeth between snow and earth
+/// (the director, 2026-12-22: no teeth; natural edges curved).
+fn snowy(f: &[f32], n: usize, per: i32, vx: i32, vz: i32) -> bool {
+    let at = |v: i32| (v as f32 + 0.5) / per as f32 - 0.5;
+    let (u, w) = (at(vx), at(vz));
+    let (i0, j0) = (u.floor().clamp(0.0, (n - 1) as f32) as usize, w.floor().clamp(0.0, (n - 1) as f32) as usize);
+    let (i1, j1) = ((i0 + 1).min(n - 1), (j0 + 1).min(n - 1));
+    let (a, b) = ((u - i0 as f32).clamp(0.0, 1.0), (w - j0 as f32).clamp(0.0, 1.0));
+    let row = |j: usize| f[i0 + n * j] * (1.0 - a) + f[i1 + n * j] * a;
+    row(j0) * (1.0 - b) + row(j1) * b >= 0.0
+}
+
 /// The snow over `line` metres (wandering a metre and a half on a noise): the top voxel of every column of ground over
-/// it, if it is one of `lands`, turns `snow`. `hf` is the stage's ground, a metre a cell, `n` cells a side.
+/// it ([`snowy`]), if it is one of `lands`, turns `snow`. `hf` is the stage's ground, a metre a cell, `n` cells a side.
 #[allow(clippy::too_many_arguments)]
 fn paint_snow(world: &mut VoxelWorld, hf: &[f32], n: usize, line: f32, voxel_m: f32, lands: &[Option<u8>], snow: u8, seed: u64) -> Result<(), super::brickmap::BrickmapError> {
     let per = (1.0 / voxel_m).round().max(1.0) as i32;
     let [dx, dy, dz] = world.dims();
+    let f = snow_field(hf, n, line, seed);
     for cz in 0..n {
         for cx in 0..n {
             let h = hf[cx + n * cz];
-            let wob = (fbm(cx as f64 / 17.0, cz as f64 / 17.0, (seed as i32) ^ 0x5e0e, 3) as f32 - 0.5) * 3.0;
-            if h < line + wob {
+            // a cell more than the wander and a metre under the line holds no snow in any of its columns
+            if f[cx + n * cz] < -3.0 {
                 continue;
             }
             for vz in cz as i32 * per..(cz as i32 + 1) * per {
                 for vx in cx as i32 * per..(cx as i32 + 1) * per {
-                    if vx >= dx as i32 || vz >= dz as i32 {
+                    if vx >= dx as i32 || vz >= dz as i32 || !snowy(&f, n, per, vx, vz) {
                         continue;
                     }
                     let top = (((h + 3.0) / voxel_m) as i32).min(dy as i32 - 1);
@@ -3584,6 +3605,24 @@ pub struct ModuleMap(pub std::sync::Arc<ModCfg>);
 
 #[cfg(test)]
 mod tests {
+    /// The snow's edge across a slope that rises along the grid's diagonal: from one row of columns to the next it moves
+    /// a column or so, as the ground does, not a whole metre (four columns) at a time (the director, 2026-12-22: no
+    /// teeth between snow and earth; natural edges curved).
+    #[test]
+    fn the_snows_edge_follows_the_slope_column_by_column() {
+        // Arrange: a slope rising a metre a metre along x and along z, the line half way, the wander's noise held off by
+        // a field read straight from the ground
+        let (n, per) = (16usize, 4i32);
+        let f: Vec<f32> = (0..n * n).map(|i| (i % n) as f32 + (i / n) as f32 - 15.0).collect();
+        // Act: on each row of columns, the first column under the snow
+        let edge: Vec<i32> = (0..n as i32 * per).map(|vz| (0..n as i32 * per).find(|&vx| super::snowy(&f, n, per, vx, vz)).unwrap_or(-1)).collect();
+        // Assert: rows a voxel apart move their edge a column or two, never a metre's four
+        let rows = &edge[per as usize..(n as usize - 1) * per as usize];
+        let jump = rows.windows(2).map(|w| (w[0] - w[1]).abs()).max().unwrap_or(0);
+        assert!(rows.iter().all(|&e| e >= 0), "a row without snow: {edge:?}");
+        assert!(jump <= 2, "the edge jumps {jump} columns between rows: {edge:?}");
+    }
+
     use super::*;
 
     #[test]
