@@ -419,7 +419,22 @@ pub fn carry_delay(cat: &Catalog, c: &mut Camp, radio_s: f64) {
     // and a stage of the rats' silence on the relays is spent, and one of the supplies the Horde has had
     spend(c, hooks::JAM_KEY);
     spend(c, SUPPLY_KEY);
+    // the merchants' toll paid on this stage waits for the next stage of the great road ([`toll_here`])
+    if c.q.remove(hooks::TOLL_KEY).is_some() {
+        c.q.insert(TOLL_ROAD_KEY.into(), 1);
+    }
     c.wave_delay_s = radio_s.max(0.0).max(relay_s) + f64::from(c.q.remove(hooks::HIDE_KEY).unwrap_or(0).max(0));
+}
+
+/// The save's mark of the merchants' toll paid (design/fazioni.md §4.3, [`hooks::TOLL_KEY`]) once its stage is left:
+/// it waits for the next stage of the great road ([`toll_here`]).
+pub const TOLL_ROAD_KEY: &str = "toll_road";
+
+/// Whether the merchants' toll paid takes the Horde's patrols in more off sector `node`'s stage (step G6d): a sector
+/// of the great road with the mark waiting ([`TOLL_ROAD_KEY`]), which is spent so. Its patrols are then the sector's
+/// own share, without the front's reinforcement ([`patrols`]).
+pub fn toll_here(c: &mut Camp, node: usize) -> bool {
+    c.nodes.get(node).is_some_and(|n| n.road) && c.q.remove(TOLL_ROAD_KEY).is_some()
 }
 
 /// One of the stages a mark of the save counts is spent; at none left the mark is gone.

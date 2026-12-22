@@ -221,6 +221,9 @@ pub struct SectorPlay {
     /// The convoy of the Horde's on its way across the stage, if one is under way on its sector (design/ia-generale.md
     /// §3.1, step G6c, [`super::convoy`]).
     pub convoy: Option<super::convoy::Convoy>,
+    /// The siege of the stage's settlement, if one is under way on its sector (design/ia-generale.md §3.1, step G6d,
+    /// [`super::siege`]).
+    pub siege: Option<super::siege::Siege>,
     cap_t: f32,
     dice: Option<Dice>,
 }

@@ -885,7 +885,8 @@ pub fn auto_run(
                 run.save.camp.nodes[n].faction = Some("disertori".into());
                 println!("rustline campagna: prova, nessuna strada porta a una fazione: il settore {n} va ai Disertori");
             }
-            if let Some(f) = pick.and_then(|n| run.camp().nodes[n].faction.clone()) {
+            // (not for the siege's test, step G6d: its settlement's militia stands with the tank)
+            if let Some(f) = pick.and_then(|n| run.camp().nodes[n].faction.clone()).filter(|_| !std::env::var("RUSTLINE_AUTO_OPS").is_ok_and(|v| v == "siege")) {
                 run.save.camp.rep.insert(f.clone(), -40);
                 println!("rustline campagna: prova, i {} ostili (reputazione -40)", run.cat.t(&format!("faction.{f}.short")));
             }

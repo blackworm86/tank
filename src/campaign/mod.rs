@@ -40,6 +40,7 @@ pub mod run;
 pub mod runsave;
 pub mod screen;
 pub mod sector;
+pub mod siege;
 pub mod squads;
 pub mod storylets;
 pub mod territory;
@@ -220,6 +221,14 @@ pub fn prepare_run(cli: &Cli, root: &Path, content: &Content, config: &mut GameC
                     c.ops.push(ops::Op { kind: ops::OpKind::Fob, node: by, left: 0, known: true, up: true });
                 }
             }
+        } else if std::env::var("RUSTLINE_AUTO_OPS").is_ok_and(|v| v == "siege") {
+            // step G6d: a siege, known, on the settlement of the sector the run plays (two moves left: the move there
+            // spends one), a settlement of the Free Peoples', whose militia stands with the tank
+            c.ops.clear();
+            if let Some(node) = auto_road(c) {
+                (c.nodes[node].faction, c.nodes[node].orig, c.nodes[node].st) = (Some("coloni".into()), Some("coloni".into()), Some("crisi".into()));
+                c.ops.push(ops::Op { kind: ops::OpKind::Siege, node, left: 2, known: true, up: false });
+            }
         } else if let Ok(v @ ("convoy" | "supply")) = std::env::var("RUSTLINE_AUTO_OPS").as_deref() {
             // step G6c: a convoy, of prisoners (`convoy`) or of supplies (`supply`), known, on the sector the run
             // plays (two moves left: the move there spends one)
@@ -285,9 +294,15 @@ pub fn prepare_run(cli: &Cli, root: &Path, content: &Content, config: &mut GameC
         println!("rustline campagna: prova, RUSTLINE_AUTO_FAC: si gioca il settore {n} dei {f} (reputazione {})", save.camp.rep.get(&f).copied().unwrap_or(0));
     }
     let mut pick = sector_pick(&save.camp, save.node)?;
-    // the Horde's front reinforced on this sector: more patrols (design/ia-generale.md §3.1, step G6b)
+    // the Horde's front reinforced on this sector: more patrols (design/ia-generale.md §3.1, step G6b); none in more
+    // on the next stage of the great road after the merchants' toll paid (design/fazioni.md §4.3, step G6d)
     if let Some(s) = pick.sector.as_mut() {
-        let k = ops::patrols(&cat, &save.camp, save.node, s.patrol_k);
+        let tolled = ops::toll_here(&mut save.camp, save.node);
+        if tolled {
+            println!("rustline campagna: pedaggio dei Mercanti pagato, nessuna pattuglia in più su questa tappa della strada grande");
+            save.camp.say_news("I Mercanti hanno pagato il pedaggio all'Orda: su questa tappa della strada grande nessuna pattuglia in più.".to_owned(), "#9fe3a0");
+        }
+        let k = if tolled { s.patrol_k } else { ops::patrols(&cat, &save.camp, save.node, s.patrol_k) };
         if k != s.patrol_k {
             println!("rustline campagna: fronte rinforzato su questo settore, quota di pattuglie da {:.2} a {k:.2}", s.patrol_k);
         }
@@ -670,7 +685,7 @@ impl Plugin for CampaignPlugin {
         // the stage's unlockable objectives (design/ia-generale.md §4.2, step G5b)
         .add_systems(Update, (hidden::setup, factobj::setup, hidden::step, factobj::step, hidden::draw).chain().after(intel::field_step).before(watch_mission).run_if(resource_exists::<CampaignRun>))
         // what the stage tells of the Horde's operations on the region (§3.1, step G6)
-        .add_systems(Update, (ops::field_step, ops::hunt_step, ops::relay_step, ops::site_step, convoy::step).before(watch_mission).run_if(resource_exists::<CampaignRun>));
+        .add_systems(Update, (ops::field_step, ops::hunt_step, ops::relay_step, ops::site_step, convoy::step, siege::step).before(watch_mission).run_if(resource_exists::<CampaignRun>));
     }
 }
 
@@ -1111,8 +1126,10 @@ fn watch_mission(
             // until each operation has its own objective on the stage, steps G6b and G6c)
             let here = run.save.camp.cur;
             let mut thanks = Vec::new();
+            // (a siege played on the stage ends there, step G6d: [`siege`])
             if cat.r("campaign.ops_stop_mission") > 0.5
                 && play.obj.done
+                && !play.siege.as_ref().is_some_and(|s| s.played)
                 && let Some(kind) = ops::stop_here(&cat, &mut run.save.camp, here, &mut thanks)
             {
                 println!("rustline campagna: operazione dell'Orda fermata, {}: pressione {}", kind.name(), run.save.camp.pressure);

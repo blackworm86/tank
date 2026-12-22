@@ -590,7 +590,7 @@ ondata ha `pressione` uomini in più. Un posto radio distrutto nella tappa prima
   e i prigionieri liberati dicono ciascuno un'operazione: quella non ancora nota a meno mosse dal settore dove siamo.
   La radio dice quale e dove.
 - **Non ancora:** (cantiere, convogli e antenna nella tappa sono fatti con G6c, §3.2) l'intercettazione come modo
-  di scoprirle; l'assedio giocato sulla tappa (G6d: oggi parte, riesce e si ferma solo sulla carta); le
+  di scoprirle; le
   operazioni nella corsa a tappe in fila senza carta (§3.3).
 - **Misura su 200 campagne simulate** (una strada dritta verso l'esercito, 6-7 mosse): la pressione media è 0,6 alla
   seconda mossa, 2,1 alla quarta, 3,7 alla sesta e 4,4 alla fine, fermando ogni operazione incontrata in corso; 2,5,
@@ -800,9 +800,10 @@ fazioni (`src/campaign/factobj/hooks.rs`); qui c'è solo dove il generale le chi
   sale di 1 come per ogni operazione, e l'assedio esce dalla lista. La tappa di un insediamento preso dall'Orda ha
   sempre la sua base (§4.1), qualunque sia la colonna e la sorte. Un insediamento che una fazione ha tolto a un'altra è
   «occupato» anche lui, ma non è dell'Orda e non ha la base per questo.
-- **Se il giocatore lo ferma.** Per ora come le altre: compiendo la missione della tappa con l'assedio ancora in corso.
-  L'insediamento torna tranquillo, la fazione ringrazia (reputazione +20, nelle notizie), la pressione scende di 1. Le
-  due bande e il mezzo contro il borgo, e il borgo che regge da solo, vengono con G6d.
+- **Se il giocatore lo ferma.** Sulla tappa, con G6d (sotto, «Come è costruito l'assedio sulla tappa»): l'attacco
+  rotto con i nostri lì. L'insediamento torna tranquillo, la fazione ringrazia (reputazione +20, nelle notizie), la
+  pressione scende di 1. Dove l'assedio non si gioca sulla tappa (una fazione ostile, vedi sotto), resta la regola di
+  prima: compiendo la missione della tappa con l'assedio ancora in corso.
 - **Le notizie degli amici.** A ogni mossa, dopo che le operazioni sono avanzate, una fazione amica che tiene il
   settore di un'operazione non nota, o uno accanto, la dice: è nota. Per una caccia sulle nostre tracce vale il
   settore dove sta (o va) il carro, non quello dove la caccia era partita.
@@ -811,9 +812,47 @@ fazioni (`src/campaign/factobj/hooks.rs`); qui c'è solo dove il generale le chi
   distrutto, e il segno è consumato: vale per una tappa sola.
 - **Il ponte radio zittito dai Ratti.** Fatto con il ponte radio (sopra): il segno dell'accordo spegne l'anticipo
   dei ponti per le sue tappe.
-- **Non ancora:** il pedaggio dei Mercanti sulle pattuglie della tappa dopo e l'assedio sulla tappa (G6d). I
-  prigionieri e il carico dei convogli sono fatti con G6c (sopra).
-- **Prove:** `tests/general_ops.rs` (10 nuove) e `tests/faction_ops.rs` delle fazioni.
+- **Il pedaggio dei Mercanti** (passo G6d). L'accordo lascia un segno nel salvataggio. Uscendo dalla tappa
+  dell'accordo il segno aspetta la prossima tappa sulla strada grande (i settori segnati `road` sulla carta). Quella
+  tappa ha la sua quota di pattuglie senza quelle in più del fronte rinforzato, e il segno è consumato. Le tappe fuori
+  dalla strada grande non lo consumano. Le notizie della mossa lo dicono.
+- **Prove:** `tests/general_ops.rs` (10 nuove), `tests/faction_ops.rs` delle fazioni e, per l'assedio sulla tappa e
+  il pedaggio, `tests/general_siege.rs`.
+
+**Come è costruito l'assedio sulla tappa (passo G6d).**
+
+- **Quando si gioca.** Sulla tappa di un settore con un assedio ancora in corso, se l'insediamento c'è e la sua
+  milizia sta dalla nostra parte (fazione amica o neutrale). Una fazione ostile ha i suoi uomini dalla parte dei
+  predoni, e oggi predoni e Orda non si combattono (manca il terzo lato): lì l'assedio non si gioca, e lo ferma la
+  missione della tappa come prima.
+- **L'attacco.** Parte 20 s dopo l'inizio del combattimento (`ops_siege_at_s`), o appena il carro o uno dei nostri
+  arriva a 60 m dal borgo (`ops_siege_near_m`). Due bande partono a 70 m dal borgo (`ops_siege_from_m`): una di
+  fronte, l'altra da un fianco, 1,3 radianti più in là (`ops_siege_flank`, circa 75°). Ogni banda ha 4 uomini più
+  mezzo uomo per colonna (`ops_siege_men`, `ops_siege_men_col`), con la qualità e il livello del settore. Con la
+  prima banda va un mezzo: un buggy, un carro di rottami dal livello 3. La milizia difende il borgo. La radio lo dice
+  con la voce della fazione.
+- **Come finisce.**
+  - La milizia è tutta a terra: il borgo è dell'Orda subito. Succede come quando l'assedio arriva alla fine sulla
+    carta: pressione +1, borgo «occupato», la fazione perde un punto di forza, l'assedio esce dalla lista.
+  - L'attacco è rotto (a terra il 60% dei suoi uomini, `ops_siege_break`, o tutte le sue bande in rotta), oppure il
+    borgo ha retto 150 s (`ops_siege_hold_s`). Se il carro o uno dei nostri è arrivato a 60 m mentre durava,
+    l'assedio è rotto: borgo tranquillo, reputazione +20, pressione −1. Se no, il borgo ha retto da solo: borgo
+    tranquillo, pressione −1, nessun ringraziamento.
+  - Usciti dalla tappa prima della fine, l'assedio va avanti sulla carta.
+- **Scelte fatte costruendo, da confermare dal direttore:** il borgo che regge da solo ferma l'assedio senza
+  ringraziare il carro; con una fazione ostile l'assedio non si gioca sulla tappa; il mezzo è un buggy (un carro di
+  rottami dal livello 3); le due bande arrivano di fronte e di fianco, senza i compiti del comandante (fissa e
+  aggira, §2.4); il pedaggio toglie le pattuglie in più del fronte rinforzato e vale per la prossima tappa sulla strada
+  grande.
+- **Non ancora:** sulla tappa di un borgo dei Popoli Liberi assediato c'è anche la razzia «Borgo sotto attacco»
+  (obiettivo di fazione, `design/fazioni.md` §4.1), con la sua banda: domanda al direttore se l'assedio ne prende il
+  posto.
+- **Prove:** `tests/general_siege.rs` (9 test; spente una alla volta, sette regole dell'assedio e tre del pedaggio, ognuna presa). In gioco, una
+  campagna con `RUSTLINE_AUTO_OPS=siege` (un assedio noto su un borgo dei Popoli Liberi) e la prova
+  `RUSTLINE_SIEGE`: le due bande e il buggy arrivano al borgo da due lati; con la nostra squadra lì e l'attacco a
+  terra l'assedio è rotto (borgo tranquillo, pressione da 2 a 1, reputazione +20); con la milizia a terra
+  (`RUSTLINE_SIEGE_FALL=1`) il borgo è occupato (pressione da 2 a 3). Foto in
+  `production/qa/evidence/generale-g6d-assedio/`.
 
 ### 3.3 Senza carta e senza fazioni
 
@@ -1289,6 +1328,13 @@ Tutti in `data/base/rules/ai.toml`, collegati in `src/content/rules_map.rs`. Son
 | `ops_convoy_recruits` | 2 | reclute liberate da un convoglio di prigionieri fermato (uno specialista se la scorta è presa di sorpresa) |
 | `ops_supply_rpg` | 0,2 | convoglio di rifornimenti riuscito: quota di razzi in più nelle ondate dei cacciatori ... |
 | `ops_supply_stages` | 2 | ... per quante tappe |
+| `ops_siege_at_s` | 20 | assedio sulla tappa: l'attacco parte dopo tanti secondi di combattimento ... |
+| `ops_siege_near_m` | 60 | ... o appena il carro arriva a tanto dal borgo; uno dei nostri a tanto «c'è» |
+| `ops_siege_from_m` | 70 | da quanto lontano dal borgo partono le due bande |
+| `ops_siege_flank` | 1,3 | di quanti radianti la seconda banda gira sul fianco |
+| `ops_siege_men`, `_men_col` | 4, 0,5 | uomini per banda, più tanti per colonna |
+| `ops_siege_break` | 0,6 | quota dei suoi uomini a terra che rompe l'attacco |
+| `ops_siege_hold_s` | 150 | secondi che il borgo deve reggere |
 
 ---
 
@@ -1391,7 +1437,7 @@ Poi la prova del direttore, giocando.
 | G6c, convoglio di prigionieri (fatto) | Il camion blindato con due moto parte dall'uscita lungo la strada; preso libera due reclute (uno specialista se la scorta è presa di sorpresa), distrutto ferma il convoglio senza liberare nessuno, passato esce dalla mappa; sulla carta va un settore indietro a ogni mossa (§3.2) | — |
 | G6c, convoglio di rifornimenti (fatto) | Lo stesso camion sulla strada; riuscito, il 20% di razzi in più nelle ondate delle due tappe dopo; preso, il carico dei Mercanti reso agli amici per il riscatto o tenuto (rottami, colpi, reputazione −10); distrutto, brucia (§3.2) | — |
 | G7 | Taratura sul banco, poi la prova del direttore. Da tarare: la pressione troppo alta a fine campagna (§3.2), le tredici pattuglie di un settore rinforzato di livello 3, quanti assedi avvia l'Orda (Q17), e per ultimi C1, C3 e U4 del banco | Sonnet 5.5, medio |
-| G6d | **Gancio, con le fazioni:** l'«Assedio a un insediamento» (§3.1). Fatto sulla carta (§3.2 «I fili delle fazioni»): parte solo dove c'è un insediamento da prendere, riuscito lo occupa e ne fa una base, fermato lo salva. Resta la tappa: due bande e un mezzo attaccano il borgo che si difende | Opus 5.5, alto |
+| G6d (fatto) | L'«Assedio a un insediamento» sulla tappa: due bande e un mezzo attaccano il borgo, la milizia lo difende; rotto con i nostri lì lo salva, la milizia a terra lo dà all'Orda subito; e il pedaggio dei Mercanti sulle pattuglie della strada grande (§3.2) | — |
 | F | **Le fazioni, in una sessione a parte:** prima `design/fazioni.md` con il direttore, poi le tavole e i modelli, poi il build una fazione alla volta | design: Opus 5.5, alto; tavole e prompt: Sonnet 5.5, medio; build: Opus 5.5, alto per la prima fazione, Sonnet 5.5, alto per le altre |
 
 G1-G4 non dipendono da G5-G6c: si possono giocare e giudicare prima. G6b non aspetta modelli; G6c sì, e il convoglio è
