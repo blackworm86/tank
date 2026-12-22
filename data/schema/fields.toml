@@ -10837,6 +10837,18 @@ min = 0
 max = 50
 desc = "two works of theirs stand this far apart or more"
 
+["rules.ai.eng_choke_m"]
+type = "float"
+min = 0
+max = 30
+desc = "a spot of the main road this near a narrow (a bridge, a ford) is on it"
+
+["rules.ai.eng_choke_reach_m"]
+type = "float"
+min = 0
+max = 400
+desc = "they take a narrow for their work if it lies no more than this past their spot on the road"
+
 ["rules.ai.gen_known_s"]
 type = "float"
 min = 1

@@ -1514,7 +1514,7 @@ impl Battle {
     /// the band named `who`: «banda», or its group when the order is for a group (design/ia-generale.md §2.8);
     /// with the radio upgraded (`radio_level` above 0) the place too, a circle off by `intercept_err_m`. With the radio
     /// post destroyed nothing is heard.
-    fn intercept(&mut self, r: &Rules, tx: Vec2, rx: Option<Vec2>, about: Vec2, who: &str, what: &str) {
+    pub(crate) fn intercept(&mut self, r: &Rules, tx: Vec2, rx: Option<Vec2>, about: Vec2, who: &str, what: &str) {
         if self.command.as_ref().is_some_and(|c| c.cut) {
             return;
         }

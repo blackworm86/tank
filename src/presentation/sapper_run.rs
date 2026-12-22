@@ -2,9 +2,12 @@
 //! §2.9, step G2b). Once a band has taken its first work (at quiet, a mine on the main road), its men are set by the
 //! spot so the run does not wait for their walk; the engineer kneeling at work, from above, `<prefix>-mina.png`. The
 //! mine laid, the tank reported on the Horde's board brings the alarm: the band takes its barrier up the road; its men
-//! set by that spot too, the two hedgehogs up, `<prefix>-sbarramento.png`. Last, the tank stopped 4 m from the mine
-//! must see its stirred earth. The verdict in the log: a mine laid, two hedgehogs standing as obstacles, the mine seen.
-//! The exit code 1 if not. Our men and the tank hold their fire and are kept alive.
+//! set by that spot too, the two hedgehogs up, `<prefix>-sbarramento.png`; the tank brought 70 m from it hears the
+//! band's next order. Then its next mine: our first squad set 25 m down the road watching the engineer at it, the mine
+//! is laid marked, `<prefix>-segnata.png`. Last, the tank stopped 4 m from
+//! the first mine must see its stirred earth. The verdict in the log: a mine laid, two hedgehogs standing as obstacles,
+//! the engineers' order caught by our radio, the watched mine marked, the first mine seen by the tank. The exit code 1
+//! if not. Our men and the tank hold their fire and are kept alive.
 
 use bevy::{
     prelude::*,
@@ -42,6 +45,14 @@ pub struct SapperRun {
     band: usize,
     /// The hedgehogs standing before the barrier (the map's own).
     h0: usize,
+    /// The band set by its second mine.
+    placed: bool,
+    /// The first mine's spot.
+    first: Vec2,
+    /// Our radio caught an order of the engineers'.
+    heard: bool,
+    /// The mine our squad watched being laid is marked.
+    watched: bool,
 }
 
 /// The engineers' proof, in Last (see the module).
@@ -92,12 +103,17 @@ pub fn drive_sapper_run(
         }
     };
     let hedgehogs = obstacles.iter().filter(|o| o.kind == PropKind::Hedgehog).count();
+    if !run.heard && let Some(r) = b.radio.iter().find(|r| r.text.contains("genieri:")) {
+        println!("rustline genieri: la radio ha sentito «{}»", r.text);
+        run.heard = true;
+    }
     match run.step {
         // the first work taken: the band by its spot
         0 => {
             if let Some(k) = st.crews.iter().find(|k| k.job.as_ref().is_some_and(|j| j.work == Work::Mine)) {
                 let at = k.job.as_ref().map(|j| j.at).unwrap_or_default();
                 run.band = k.band;
+                run.first = at;
                 set_by(&mut inf, &b, k.band, at);
                 held.0 = Some((at, 40.0));
                 println!("rustline genieri: la banda {} accanto alla sua mina a {at:.0}", k.band);
@@ -143,6 +159,11 @@ pub fn drive_sapper_run(
                 set_by(&mut inf, &b, run.band, j.at);
                 held.0 = Some((j.at, 40.0));
                 run.h0 = hedgehogs;
+                // the tank brought within our radio's reach of the band, 70 m down the road, to catch its next order
+                if let Ok(mut t) = tanks.single_mut() {
+                    let back = if run.first.y > j.at.y { 70.0 } else { -70.0 };
+                    (t.pos, t.speed) = (j.at - Vec2::new(0.0, back), 0.0);
+                }
                 println!("rustline genieri: la banda allo sbarramento a {:.0}", j.at);
                 (run.step, run.t) = (4, now);
             } else if now - run.t > 30.0 {
@@ -155,7 +176,7 @@ pub fn drive_sapper_run(
         4 => {
             if hedgehogs >= run.h0 + 2 && st.done.iter().any(|d| d.0 == Work::Barrier) && now - run.t > 2.0 {
                 shot(&mut commands, format!("{prefix}-sbarramento.png"));
-                (run.step, run.t) = (5, now);
+                (run.step, run.t) = (7, now);
             } else if now - run.t > 45.0 {
                 let k = st.crews.iter().find(|k| k.band == run.band);
                 let bd = b.bands.get(run.band);
@@ -166,7 +187,44 @@ pub fn drive_sapper_run(
                 exit.write(AppExit::from_code(1));
             }
         }
-        // the tank at a stop 4 m from the mine
+        // its next mine, watched by our first squad 25 m off: laid marked
+        7 => {
+            if let Some(j) = job(run.band).filter(|j| j.work == Work::Mine) {
+                // the band set by it once; our squad held watching it
+                if !run.placed {
+                    set_by(&mut inf, &b, run.band, j.at);
+                    run.placed = true;
+                }
+                held.0 = Some((j.at, 45.0));
+                if let Some(q) = inf.squads.iter_mut().find(|q| q.side == Side::Player) {
+                    for (i, m) in q.soldiers.iter_mut().enumerate().filter(|(_, m)| m.alive()) {
+                        // on the road, 25 m short of him on the side away from his first mine
+                        let side = if run.first.y > j.at.y { -1.0 } else { 1.0 };
+                        let p = j.at + Vec2::new(i as f32 * 1.5 - 2.0, side * 25.0);
+                        (m.pos, m.prev, m.dest) = (p, p, None);
+                        m.path.clear();
+                        let d = j.at - p;
+                        m.heading = d.x.atan2(d.y);
+                    }
+                }
+            }
+            if st.laid >= 2 {
+                let at = st.done.iter().rev().find(|d| d.0 == Work::Mine).map(|d| d.1);
+                run.watched = at.is_some_and(|at| mines.mines.iter().any(|m| m.at == at && m.seen));
+                shot(&mut commands, format!("{prefix}-segnata.png"));
+                println!("rustline genieri: la seconda mina posata sotto i nostri occhi, segnata {}", run.watched);
+                (run.step, run.t) = (5, now);
+            } else if now - run.t > 60.0 {
+                let k = st.crews.iter().find(|k| k.band == run.band);
+                let bd = b.bands.get(run.band);
+                let at = k.and_then(|k| k.job.as_ref()).map_or(Vec2::ZERO, |j| j.at);
+                let men: Vec<String> = bd.and_then(|bd| inf.squads.get(bd.squad)).map(|q| q.soldiers.iter().map(|m| format!("{:.0}{}{}{}", m.pos.distance(at), if m.crouch { "g" } else { "" }, if m.moving() { "m" } else { "" }, if m.alive() { "" } else { "x" })).collect()).unwrap_or_default();
+                eprintln!("rustline genieri: la seconda mina non è stata posata (lavoro {:?}, banda {:?}, uomini a {men:?})", k.map(|k| (&k.job, k.lost, k.carried)), bd.map(|bd| bd.state));
+                run.step = 9;
+                exit.write(AppExit::from_code(1));
+            }
+        }
+        // the tank at a stop 4 m from the first mine
         5 => {
             if let (Some(mine), Ok(mut t)) = (st.done.iter().find(|d| d.0 == Work::Mine).map(|d| d.1), tanks.single_mut()) {
                 let p = mine + Vec2::new(4.0, 0.0);
@@ -176,9 +234,12 @@ pub fn drive_sapper_run(
             if now - run.t > 3.0 {
                 let laid = st.done.iter().find(|d| d.0 == Work::Mine).map(|d| d.1);
                 let seen = laid.is_some_and(|at| mines.mines.iter().any(|m| m.at == at && m.seen && !m.dead));
-                let ok = st.laid > 0 && hedgehogs >= run.h0 + 2 && seen;
+                let ok = st.laid > 0 && hedgehogs >= run.h0 + 2 && seen && run.heard && run.watched;
                 shot(&mut commands, format!("{prefix}-terra.png"));
-                println!("rustline genieri: verdetto {ok} (mine posate {}, ricci in piedi {hedgehogs} (prima {}), mina vista dal carro fermo {seen})", st.laid, run.h0);
+                println!(
+                    "rustline genieri: verdetto {ok} (mine posate {}, ricci in piedi {hedgehogs} (prima {}), mina vista dal carro fermo {seen}, ordine intercettato {}, mina segnata vedendo il geniere {})",
+                    st.laid, run.h0, run.heard, run.watched
+                );
                 (run.step, run.t, run.ok) = (6, now, ok);
             }
         }

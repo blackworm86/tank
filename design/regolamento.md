@@ -1127,7 +1127,7 @@ Il colpo scava un cratere in base alla sua carica e alla resistenza del material
 
 - **Danni strutturali:** 3,444 di danno per colpo, con esponente 0,7; l'AP perfora con moltiplicatore 1,6 [IN GIOCO].
 - **Cariche da demolizione:** 8 kg; 160 agli uomini, 220 ai mezzi e agli ostacoli [IN GIOCO].
-- **Mine:** AT 467 danni nel raggio di 2,4 m (carro entro 2,35 m); AP 140 danni nel raggio di 1,6 m (uomo entro 0,9 m). L'ingegnere le vede a 10 m e le disinnesca in 3 s [IN GIOCO]. Il carro che non va oltre 1,5 m/s vede la terra smossa di una mina a 6 m e la segna. I genieri dell'Orda posano mine sulla strada maestra (12 s l'una, al massimo 4 per tappa) e dall'allarme la sbarrano con due ricci di ferro (20 s) (`design/ia-generale.md` §2.9) [IN GIOCO].
+- **Mine:** AT 467 danni nel raggio di 2,4 m (carro entro 2,35 m); AP 140 danni nel raggio di 1,6 m (uomo entro 0,9 m). L'ingegnere le vede a 10 m e le disinnesca in 3 s [IN GIOCO]. Il carro che non va oltre 1,5 m/s vede la terra smossa di una mina a 6 m e la segna. I genieri dell'Orda posano mine sulla strada maestra (12 s l'una, al massimo 4 per tappa) e dall'allarme la sbarrano con due ricci di ferro (20 s), prima sui ponti e sui guadi a portata; in crisi all'accesso del posto radio. La nostra radio ne intercetta gli ordini, e una mina posata sotto gli occhi di un nostro nasce segnata (`design/ia-generale.md` §2.9) [IN GIOCO].
 
 ### 7.7 Fuoco e fumo [IN GIOCO]
 

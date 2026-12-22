@@ -310,6 +310,10 @@ pub struct CommandCfg {
     pub eng_step_m: f32,
     /// Two works of the engineers stand this far apart or more, metres.
     pub eng_gap_m: f32,
+    /// A spot of the main road this near a narrow (a bridge, a ford) is on it, metres.
+    pub eng_choke_m: f32,
+    /// The engineers take a narrow for their work if it lies no more than this past their spot on the road, metres.
+    pub eng_choke_reach_m: f32,
     /// A band at ease half of whose men have stood this long on a waypoint of its round walks on without the men who
     /// have not come, seconds.
     pub round_wait_s: f32,

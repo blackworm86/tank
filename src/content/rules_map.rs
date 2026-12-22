@@ -265,6 +265,8 @@ pub const LINKS: &[(&str, Src)] = &[
     ("ai.command.eng_work_m", Rule("ai.eng_work_m")),
     ("ai.command.eng_step_m", Rule("ai.eng_step_m")),
     ("ai.command.eng_gap_m", Rule("ai.eng_gap_m")),
+    ("ai.command.eng_choke_m", Rule("ai.eng_choke_m")),
+    ("ai.command.eng_choke_reach_m", Rule("ai.eng_choke_reach_m")),
     ("ai.command.round_wait_s", Rule("ai.gen_round_wait_s")),
     // the general's picture, cap and tasks by role (design/ia-generale.md §2.1-2.3, §6)
     ("ai.command.known_s", Rule("ai.gen_known_s")),

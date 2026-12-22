@@ -534,6 +534,34 @@ subito dopo il combattimento:
 - **Rimandato alla seconda parte di G2b:** il nido di sacchi, la carica sui ripari, il ponte o il guado, i lavori in
   crisi, le intercettazioni («Gruppo Chiodo, genieri: minate il guado») e il segno lasciato da un geniere visto al lavoro.
 
+**Come è costruito (passo G2b, seconda parte, prima metà: strettoie, crisi, radio e segno).**
+
+- **Le strettoie prima.** Le strettoie della tappa sono i luoghi «strettoia» del comandante: i ponti e i guadi della
+  strada maestra. Mine e sbarramento vanno sulla prima strettoia libera della strada, entro `eng_choke_m` (5 m) da
+  essa, se sta al massimo `eng_choke_reach_m` (120 m) oltre il punto di partenza; altrimenti sul primo punto libero
+  della strada, come nella prima parte. Questo risolve la scelta 1 della prima parte.
+- **In crisi.** Il lavoro va all'accesso dell'ultima struttura: dal posto radio (dall'uscita se il posto radio è perso)
+  verso l'ultimo rapporto sul giocatore, sul primo punto libero. La crisi tiene l'ordine dell'allarme: prima lo
+  sbarramento, poi le mine.
+- **La radio.** Dall'allarme in poi ogni lavoro preso è un ordine del comandante sulla radio dell'Orda: la nostra radio
+  lo sente come gli altri ordini (carro entro 120 m, esploratore più vicino), «Intercettato: Gruppo Corvo a nord,
+  genieri: minate il guado» (oppure «sbarrate», e «la strettoia» o «la strada»). In quiete i genieri lavorano senza
+  ordini e la radio non dice niente.
+- **Il segno.** Se uno dei nostri vede il geniere al lavoro su una mina (la vista della nebbia, come le righe della
+  radio), la mina nasce segnata e la radio dice «Un geniere dell'Orda mina la strada: il punto è segnato.».
+- **La prova.** La stessa `RUSTLINE_SAPPER`: dopo lo sbarramento il carro portato a 70 m dalla banda sente l'ordine
+  della mina dopo; la nostra prima squadra sulla strada, 25 m prima del geniere, lo vede lavorare e la mina nasce
+  segnata (`production/qa/evidence/generale-g2b2-geniere/genieri-segnata.png`).
+- **Ancora da fare (G2b, seconda metà):** il nido di sacchi in quiete, la carica sui ripari dal livello 3, la carica
+  sul ponte in crisi.
+
+**Scelte da confermare (G2b, seconda parte, prima metà):**
+
+1. Le strettoie sono i ponti e i guadi della strada maestra, quelli che il comandante già segna; una strettoia oltre
+   120 m dal punto di partenza non attira il lavoro.
+2. In quiete la radio non dice niente dei genieri: non ricevono ordini.
+3. Il segno vale solo per le mine; lo sbarramento si vede da solo.
+
 **Scelte da confermare (G2b, prima parte):**
 
 1. Mine e sbarramento vanno su tutta la strada maestra, non solo sulle strettoie: le strettoie non sono ancora segnate
@@ -1315,6 +1343,7 @@ Tutti in `data/base/rules/ai.toml`, collegati in `src/content/rules_map.rs`. Son
 | `eng_ahead_m` | 60 | dall'allarme in poi, quanto più avanti dell'ultimo rapporto sul giocatore, verso l'uscita |
 | `eng_work_m`, `eng_step_m` | 2,5, 15 | il geniere lavora entro questa distanza dal punto; entro la seconda esce dalla fila e ci va |
 | `eng_gap_m` | 8 | distanza minima tra due lavori dei genieri |
+| `eng_choke_m`, `eng_choke_reach_m` | 5, 120 | un punto della strada entro la prima distanza da un ponte o un guado sta sulla strettoia; una strettoia oltre la seconda distanza dal punto di partenza non attira il lavoro |
 | `eng_bridge_s`, `eng_bridge_blow_m` | 25, 80 | tempo per la carica sul ponte; distanza dei nostri a cui salta |
 | `eng_breach_s`, `eng_breach_fuse_s`, `eng_breach_level` | 6, 10, 3 | carica sui ripari: posa, miccia, livello minimo |
 | `eng_nest_s` | 8 | tempo per un nido di sacchi |
@@ -1461,7 +1490,8 @@ Poi la prova del direttore, giocando.
 | G1 | Bande piccole con specialisti e ruoli, composizione di campi, ondate e pattuglie, posti di sosta, ogni campo un luogo, luoghi di città; il geniere dell'Orda come unità, con il modello provvisorio; le due verifiche del §1.2 | Opus 5.5, alto |
 | G2 | Il quadro, l'allerta, il bilancio delle forze, i gruppi, i compiti dati per ruolo, «Appoggia»; il generale può cambiare ogni compito | Opus 5.5, alto |
 | G2b, mina e sbarramento (fatto) | La banda di genieri posa mine sulla strada maestra in quiete; dall'allarme sbarra la strada avanti al giocatore con due ricci; il geniere in ginocchio lavora coperto dalla banda; la terra smossa vista dal carro lento (§2.9) | — |
-| G2b, il resto | Il nido, la carica sui ripari, il ponte o il guado, i lavori in crisi, le intercettazioni dei genieri e il segno del geniere visto al lavoro | Opus 5.5, alto |
+| G2b, strettoie, crisi, radio e segno (fatto) | Mine e sbarramento sulla prima strettoia (ponte, guado) a portata; in crisi all'accesso dell'ultima struttura; gli ordini dei genieri intercettati dalla radio; la mina segnata se un nostro vede il geniere al lavoro (§2.9) | — |
+| G2b, il resto | Il nido di sacchi in quiete, la carica sui ripari dal livello 3, la carica sul ponte in crisi | Opus 5.5, alto |
 | M | Il modello del geniere dell'Orda, dalla sessione Modelli (Studio, Meshy come base, Blender a mano, Mixamo); non blocca G1-G2b | — |
 | G3 | Attacco coordinato, ripiegamento sulle strutture, resa, pausa, stallo, caccia senza preda; servono una posa «mani alzate» e il segno bianco | Opus 5.5, alto |
 | G4a (fatto) | Livelli su otto colonne, attacchi insieme per livello, ondate comandate che battute senza rifugio escono dal bordo; chi è mandato e non si muove torna al suo compito | — |

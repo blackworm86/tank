@@ -8,7 +8,7 @@ use std::path::Path;
 use bevy::math::Vec2;
 use rustline::{
     config::GameConfig,
-    horde::sapper::{Work, barrier_props, next_work, road_spot},
+    horde::sapper::{Work, barrier_props, next_work, road_spot, work_from, work_spot},
     systems::{
         command::Alert,
         minefield::{Mine, trips},
@@ -80,6 +80,44 @@ fn never_near_one_of_ours_known_nor_another_of_their_works_and_none_past_the_roa
     assert!(at.distance(ours[0]) >= 40.0 && at.distance(taken[0]) >= 8.0, "clear of ours and of their other work: {at}");
     assert_eq!(at, Vec2::new(50.0, 149.0), "the first point past both");
     assert_eq!(none, None, "60 m on runs past the road's end");
+}
+
+#[test]
+fn a_narrow_within_reach_is_taken_first_else_the_plain_spot() {
+    // Arrange: the report at y = 40, the exit up the road; a ford at y = 130 and another at y = 190
+    let road = road();
+    let (report, exit) = (Vec2::new(50.0, 40.0), Vec2::new(50.0, 199.0));
+    let c = cfg().ai.command;
+    let fords = [Vec2::new(51.0, 130.0), Vec2::new(50.0, 190.0)];
+    let spot = |chokes: &[Vec2], ours: &[Vec2], taken: &[Vec2]| work_spot(&road, report, exit, 60.0, ours, 40.0, taken, 8.0, chokes, c.eng_choke_m, c.eng_choke_reach_m);
+
+    // Act
+    let on_ford = spot(&fords, &[], &[]).expect("a spot");
+    let far = work_spot(&road, Vec2::new(50.0, 10.0), exit, 60.0, &[], 40.0, &[], 8.0, &[Vec2::new(50.0, 199.0)], c.eng_choke_m, c.eng_choke_reach_m);
+    let next = spot(&fords, &[], &[Vec2::new(50.0, 129.0)]).expect("a spot");
+    let none = spot(&[], &[], &[]).expect("a spot");
+
+    // Assert
+    assert_eq!((c.eng_choke_m, c.eng_choke_reach_m), (5.0, 120.0), "on a narrow within 5 m; one up to 120 m past the spot");
+    assert!(on_ford.distance(fords[0]) <= c.eng_choke_m && on_ford.y < 130.0, "the first ford, its near edge: {on_ford}");
+    assert_eq!(far, Some(Vec2::new(50.0, 70.0)), "a narrow 185 m past the spot, beyond the reach: the plain spot 60 m on");
+    assert!(next.distance(fords[1]) <= c.eng_choke_m, "the first ford taken: the second, still within reach: {next}");
+    assert_eq!(none, Vec2::new(50.0, 100.0), "no narrow: the plain spot 60 m on");
+}
+
+#[test]
+fn at_quiet_from_their_post_in_a_crisis_from_the_last_structure_else_ahead_of_the_report() {
+    // Arrange
+    let (home, start, post, exit, report) = (Vec2::new(50.0, 150.0), Vec2::new(50.0, 0.0), Vec2::new(60.0, 180.0), Vec2::new(50.0, 199.0), Vec2::new(50.0, 40.0));
+
+    // Act / Assert
+    assert_eq!(work_from(Alert::Quiet, Some(report), home, start, Some(post), exit, 60.0), (home, start, 0.0), "quiet: from their post toward the start");
+    assert_eq!(work_from(Alert::Battle, None, home, start, Some(post), exit, 60.0), (home, start, 0.0), "no report: as at quiet");
+    for alert in [Alert::Alarm, Alert::Battle] {
+        assert_eq!(work_from(alert, Some(report), home, start, Some(post), exit, 60.0), (report, exit, 60.0), "{alert:?}: 60 m ahead of the report");
+    }
+    assert_eq!(work_from(Alert::Crisis, Some(report), home, start, Some(post), exit, 60.0), (post, report, 0.0), "crisis: the way into the radio post");
+    assert_eq!(work_from(Alert::Crisis, Some(report), home, start, None, exit, 60.0), (exit, report, 0.0), "crisis, the post gone: the exit");
 }
 
 #[test]
