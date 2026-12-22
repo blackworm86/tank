@@ -1108,6 +1108,14 @@ Il visore li mostra in «Mercanti / mezzi» (`[tank_model] merchants`); nel gioc
 35 m, il viola e la tenda a strisce non si confondono col nostro carro né col camion dell'Orda
 (`production/qa/evidence/modelli-redesign/mercanti_autotreno/`).
 
+**Blindo di scorta dei Mercanti (passo 119), fatto a mano il 2026-12-22** da `mano_src/mercanti_blindo.py`, sulla
+tavola `references/concepts/mercanti_blindo/`: lungo 5,9 m, largo 2,35 m alle gomme, tetto a 2,3 m, torretta a 2,8 m.
+Le gomme stanno in passaruota aperti: la cassa larga comincia sopra di loro, a 1,22 m; sotto ci sono un nucleo
+stretto e le fiancate fra le ruote. Viola, con la fascia bianca lungo i fianchi e dietro e la moneta bianca sul tetto.
+`mercanti_blindo.glb` (1068 triangoli) ha `HULL`, quattro `TYRE` (le due davanti sterzano), `TURRET` con `GUN`,
+`FX.muzzle` e `FX.exhaust`. `_distrutto` (924) è bruciato nero, sui cerchioni, con la torretta storta di 24° e la
+porta sinistra spalancata. Nel visore sta in «Mercanti / mezzi».
+
 **Armi da mano dell'Orda (dal 2026-12-21), passi 97-98, fase 15 «Orda · armi da mano»:** la lancia del predone
 lanciafiamme e il mortaio del predone mortaista sono armi nuove (direttore: «Armi nuove»), non le nostre armi da scafo.
 Un passo Gemini ciascuna, con la tavola delle nostre armi (stile e viste) e la tavola del predone che la porta (scala e
