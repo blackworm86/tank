@@ -352,12 +352,10 @@ pub fn setup(
         let settle = land.as_ref().and_then(|l| l.made.settle);
         let pos = settle.map_or_else(|| along(start, exit, 0.45, 9.0, side_m), |s| Vec2::new(s.at[0] as f32, s.at[1] as f32) / 10.0);
         let host = rep_label(&cat, run.camp(), &f) == "ostili";
-        // the deserters stop the tank at their checkpoint from 12 m
-        let r = (f == "disertori" && settle.is_some()).then_some(12.0);
-        enc.npcs.push(Npc { at: pos, fac: Some(f.clone()), settle: true, done: host, hostile: host, stato: node.st.clone(), kind: "rifle".into(), n: if f == "disertori" { 3 } else { 2 }, r, ..Npc::default() });
+        enc.npcs.extend(settlement(&cat, run.camp(), run.save.node, pos, settle.is_some()));
         // F0-F1 (design/fazioni.md 3, 4.4): the settlement's armed men and people on its place, by the tank's standing;
         // the window opens by its people, the first of them (or its armed men)
-        if settle.is_some() && cat.militia.contains_key(&f) {
+        if settle.is_some() && peopled(&cat, run.camp(), run.save.node) {
             let fort = super::settle_fort(&cat, super::territory::fac_str(run.camp(), &f));
             let st = stance(&cat, run.camp(), &f);
             let perch = settle.and_then(|s| s.perch).map(|[x, y, z]| Vec3::new(x as f32, y as f32, z as f32) / 10.0);
@@ -441,6 +439,31 @@ pub fn setup(
         "rustline campagna: gente sulla strada: {}",
         enc.npcs.iter().map(|p| p.scheda.clone().unwrap_or_else(|| format!("insediamento {}", p.fac.clone().unwrap_or_default()))).collect::<Vec<_>>().join(", ")
     );
+}
+
+/// The settlement of sector `n` to talk to, at `at` (`placed`: on the place the map built for it, where the deserters
+/// stop the tank at their checkpoint, from 12 m): a hostile faction's window stays shut. Where the Horde holds it
+/// (`ops::horde_holds`, design/fazioni.md §3.1) none of theirs is left: no checkpoint, and whatever their standing
+/// the window opens to say so (`ins_occupato`). `None` with no faction there, or at the last stand.
+pub fn settlement(cat: &super::catalog::Catalog, c: &super::region::Camp, n: usize, at: Vec2, placed: bool) -> Option<Npc> {
+    let node = c.nodes.get(n).filter(|x| !x.fin)?;
+    let f = node.faction.clone()?;
+    let horde = super::ops::horde_holds(c, n);
+    let hostile = !horde && rep_label(cat, c, &f) == "ostili";
+    let r = (f == "disertori" && placed && !horde).then_some(12.0);
+    Some(Npc { at, settle: true, done: hostile, hostile, stato: node.st.clone(), kind: "rifle".into(), n: if f == "disertori" { 3 } else { 2 }, r, fac: Some(f), ..Npc::default() })
+}
+
+/// Whether its faction's people and armed men stand on the settlement of sector `n`: not where the Horde holds it,
+/// its garrison is the Horde's base (`super::base_on`).
+pub fn peopled(cat: &super::catalog::Catalog, c: &super::region::Camp, n: usize) -> bool {
+    !super::ops::horde_holds(c, n) && c.nodes.get(n).filter(|x| !x.fin).and_then(|x| x.faction.as_ref()).is_some_and(|f| cat.militia.contains_key(f))
+}
+
+/// Whether the defence of the settlement of sector `n` (the side job "defend") is over with nothing to be paid for: the
+/// Horde took it meanwhile, a siege won on the stage.
+pub fn defence_over(c: &super::region::Camp, n: usize) -> bool {
+    super::ops::horde_holds(c, n)
 }
 
 /// Men join near `at` (`joinSquad`): a squad of their own, each in his kind's role, at level `rank` (or `promote` for
@@ -567,6 +590,7 @@ pub fn step(
         let d = enc.npcs[i].at.distance(tk.pos);
         if !enc.npcs[i].seen && d < 46.0 {
             let line = match &enc.npcs[i].fac {
+                Some(_) if enc.npcs[i].settle && super::ops::horde_holds(run.camp(), run.save.node) => "Bandiere dell'Orda sull'insediamento: è occupato.".into(),
                 Some(f) => format!("{} in vista. Avvicinati col carro per parlarci.", cat.t(&format!("faction.{f}.sign"))),
                 None => "Gente in vista, sembrano neutrali. Avvicinati col carro per parlarci.".into(),
             };
@@ -592,6 +616,11 @@ pub fn step(
     for j in 0..enc.jobs.len() {
         let job = enc.jobs[j].clone();
         if job.done {
+            continue;
+        }
+        if job.kind == "defend" && defence_over(run.camp(), run.save.node) {
+            enc.jobs[j].done = true;
+            b.say("Radio", "Il borgo che dovevamo difendere è caduto: niente paga.");
             continue;
         }
         let done = match job.kind.as_str() {

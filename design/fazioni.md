@@ -661,11 +661,18 @@ davanti; la prossima di quelle non ha le pattuglie in più del fronte rinforzato
   del salvataggio (`mod.rs`, del generale);
 - il pedaggio si consuma anche su una tappa senza pattuglie in più: su 400 campagne simulate a strade scelte a caso
   serve nell'8,5% dei casi;
-- un insediamento preso dall'Orda ha ancora la finestra e la gente della sua fazione, come se fosse libero;
 - dal §4.2, non costruiti: la reputazione con i Popoli Liberi per un avamposto distrutto accanto a un loro borgo, il capo
   della caccia raccontato dai Disertori, il ponte radio preso intatto per l'Esercito; dal §4.3, le notizie vendute dai
   Mercanti.
-Come erano stati proposti:
+
+**L'insediamento occupato** (fatto il 2026-12-22, `encounters.rs` `settlement` e `peopled`, scheda `ins_occupato`).
+Dove l'Orda tiene il borgo (`horde_holds`: preso con un assedio) non c'è più la gente della fazione, né la sua milizia,
+né il posto di blocco: c'è la base dell'Orda, che si abbatte come le altre. La finestra dice che il posto è occupato e
+offre solo di andarsene: niente commercio, cure, incarichi o accordi, qualunque fosse la reputazione. Vale subito anche
+se il borgo cade durante la tappa, e l'incarico di difenderlo finisce senza paga. Un insediamento che una fazione ha
+tolto a un'altra è «occupato» anche lui, ma non è dell'Orda: tiene la finestra di chi lo ha preso.
+
+Come erano stati proposti i fili:
 1. `ops.rs`, `start`: l'assedio tra i tipi tirati a sorte solo sui settori di `siege_spots`; partito, `siege_started`.
 2. `ops.rs`, `advance`: un assedio arrivato alla fine chiama `siege_fallen`, e il settore preso ha la base dell'Orda
    (in `mod.rs` accanto a `base_here`).

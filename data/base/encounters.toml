@@ -302,3 +302,17 @@ scelte = [
 ]
 status = "draft"
 source = "design/fazioni.md 4.1"
+
+# design/fazioni.md 3.1: the Horde holds the settlement (a siege won, src/campaign/ops.rs horde_holds): it is a structure
+# of the Horde's, with its base there; no trade, no deals, no care. Above every other window of a settlement
+[scheda.ins_occupato]
+insediamento = "*"
+priorita = 100
+titolo = "Insediamento occupato dall'Orda"
+testo = "Le bandiere dell'Orda pendono dalle finestre, le strade sono vuote. Qui comandano loro, e hanno una base: non si compra, non si cura e non si tratta con nessuno."
+richiede = [["orda_tiene"]]
+scelte = [
+  { testo = "Tieniti alla larga", uscita = true, esito = "Il carro si allontana. Dalle case nessuno si affaccia." },
+]
+status = "draft"
+source = "design/fazioni.md 3.1"

@@ -23,7 +23,7 @@ use super::{
 };
 
 /// The schede in the order the JS registers them (the order the roadside pick walks them); others after.
-pub const SCHEDA_ORDER: [&str; 22] = [
+pub const SCHEDA_ORDER: [&str; 23] = [
     "disertori",
     "cecchino",
     "affamati",
@@ -46,6 +46,7 @@ pub const SCHEDA_ORDER: [&str; 22] = [
     "superstiti_rovine",
     "ins_mercanti_chiuso",
     "esercito_ricercato",
+    "ins_occupato",
 ];
 
 /// A text with the conditions it needs (`testi`, `aggiunte`).
@@ -467,6 +468,8 @@ pub fn cond(c: &Value, sv: &mut Sv, ctx: &Ctx, p: &mut Npc) -> bool {
         "stato_insediamento" => p.stato.as_deref() == s_at(e, 1),
         "gesta" => cmp(f64::from(sv.camp.deeds.get(s_at(e, 1).unwrap_or("")).copied().unwrap_or(0)), s_at(e, 2).unwrap_or(">="), num(3).unwrap_or(1.0)),
         "stato_settore" => sv.camp.nodes[sv.node].st.as_deref() == s_at(e, 1),
+        // the Horde holds the sector's settlement (taken by a siege; a faction that took it from another is not the Horde)
+        "orda_tiene" => super::ops::horde_holds(sv.camp, sv.node),
         "non" => e.get(1).is_some_and(|c| !cond(c, sv, ctx, p)),
         other => {
             eprintln!("rustline campagna: scheda {}: condizione sconosciuta {other}", ctx.s.id);
@@ -827,7 +830,8 @@ pub fn window(s: &Scheda, sv: &mut Sv, p: &mut Npc) -> Window {
         choices.push(ChoiceView { i, label, leave: ch.uscita, can });
     }
     let title = match (&s.insediamento, &ctx.f) {
-        (Some(_), Some(f)) => format!("{} · {} ({})", sv.cat.t(&format!("faction.{f}.name")), rep_label(sv.cat, sv.camp, f), rep(sv.camp, f)),
+        // a settlement's window with a title of its own: no faction to speak for it
+        (Some(_), Some(f)) if s.titolo.is_none() => format!("{} · {} ({})", sv.cat.t(&format!("faction.{f}.name")), rep_label(sv.cat, sv.camp, f), rep(sv.camp, f)),
         _ => s.titolo.clone().unwrap_or_default(),
     };
     Window { id: s.id.clone(), title, text, choices }
@@ -1010,7 +1014,7 @@ mod tests {
     #[test]
     fn the_schede_are_read_from_data_in_the_js_order() {
         let c = cat();
-        assert_eq!(c.schede.len(), 22);
+        assert_eq!(c.schede.len(), 23);
         assert_eq!(c.schede.iter().map(|s| s.id.as_str()).collect::<Vec<_>>(), SCHEDA_ORDER.to_vec());
         assert!(c.schede[0].road());
         assert_eq!(scheda(&c, "ins_crisi").insediamento.as_deref(), Some("*"));

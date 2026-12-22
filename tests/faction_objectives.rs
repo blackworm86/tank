@@ -10,6 +10,7 @@ use rustline::{
     campaign::{
         catalog::Catalog,
         dice::Dice,
+        encounters::{defence_over, peopled, settlement},
         factobj::{DEALS, FKind, How, Pay, RaidEnd, Stage, act_of, deal_mark, deal_of, deserters, first_state, hooks::Deal, mark_of, offers, pays, raid_end},
         hidden::{Hid, HiddenObjs, Kind, State},
         region::Camp,
@@ -309,4 +310,79 @@ fn the_free_peoples_hide_only_a_friend_and_only_while_it_can_be_made() {
     let (sch, mut p, open) = labels_at(&cat, "coloni", &[hide], friend);
     let (i, _) = open.iter().find(|(_, l)| l.starts_with("Chiedi di nascondere")).unwrap_or_else(|| panic!("no hiding in {open:?}"));
     assert_eq!(told(&cat, &sch, *i, &mut p), vec!["accordo_nascondiglio".to_owned()]);
+}
+
+/// Sector 1's settlement of `f` in state `st`, first held by `orig`: its people as the stage sets them up, their
+/// window, and the choices other than leaving.
+fn held(cat: &Catalog, camp: &mut Camp, f: &str, orig: &str, st: &str) -> (Npc, String, Vec<String>) {
+    (camp.nodes[1].faction, camp.nodes[1].orig, camp.nodes[1].st) = (Some(f.into()), Some(orig.into()), Some(st.into()));
+    camp.nodes[1].fin = false;
+    let mut p = settlement(cat, camp, 1, Vec2::ZERO, true).expect("a settlement on the stage");
+    p.marks = DEALS.iter().map(|d| deal_mark(*d).to_owned()).collect();
+    let mut s = sv(cat, camp);
+    let sch = settlement_scheda(cat, &mut s, &mut p).expect("the settlement's scheda").clone();
+    let w = window(&sch, &mut s, &mut p);
+    let todo = w.choices.iter().filter(|c| !c.leave).map(|c| c.label.clone()).collect();
+    (p, w.id, todo)
+}
+
+const SETTLED: [&str; 5] = ["mercanti", "coloni", "disertori", "culto", "ratti"];
+
+#[test]
+fn a_settlement_the_horde_holds_says_so_and_offers_nothing() {
+    let cat = catalog();
+    for f in SETTLED {
+        for rep in [-60, 0, 60] {
+            let mut camp = Camp::new(&cat, 11);
+            camp.rep.insert(f.into(), rep);
+            let (p, id, todo) = held(&cat, &mut camp, f, f, "occupato");
+            assert_eq!((id.as_str(), &todo), ("ins_occupato", &Vec::new()), "{f}, standing {rep}");
+            assert!(!p.done && !p.hostile, "{f}, standing {rep}: whoever they were, the place says it is the Horde's");
+            assert_eq!(p.r, None, "{f}: no checkpoint of theirs stops the tank there");
+            assert!(!peopled(&cat, &camp, 1), "{f}: none of its people or armed men stand there");
+        }
+    }
+}
+
+#[test]
+fn a_settlement_a_faction_took_from_another_keeps_its_new_holders_window() {
+    let cat = catalog();
+    for f in SETTLED {
+        let orig = if f == "coloni" { "ratti" } else { "coloni" };
+        let mut camp = Camp::new(&cat, 11);
+        camp.rep.insert(f.into(), 40);
+        let (_, id, todo) = held(&cat, &mut camp, f, orig, "occupato");
+        assert_eq!(id, format!("ins_{f}"), "{f} holds what was the {orig}'s");
+        assert!(!todo.is_empty(), "{f}: its trade and deals are there");
+        assert!(peopled(&cat, &camp, 1), "{f}: its people are there");
+    }
+}
+
+#[test]
+fn a_settlement_that_falls_on_the_stage_shuts_its_window_at_once() {
+    let cat = catalog();
+    let mut camp = Camp::new(&cat, 11);
+    let (mut p, id, todo) = held(&cat, &mut camp, "coloni", "coloni", "tranquillo");
+    assert_eq!(id, "ins_coloni");
+    assert!(!todo.is_empty() && peopled(&cat, &camp, 1));
+    assert!(!defence_over(&camp, 1), "standing, it can still be defended");
+    // the same people on the map, the settlement the Horde's by now
+    camp.nodes[1].st = Some("occupato".into());
+    let mut s = sv(&cat, &mut camp);
+    let id = settlement_scheda(&cat, &mut s, &mut p).expect("a scheda").id.clone();
+    assert_eq!(id, "ins_occupato");
+    assert!(defence_over(&camp, 1), "nothing left to defend, nothing to be paid for");
+}
+
+#[test]
+fn a_hostile_factions_settlement_and_the_last_stand_as_before() {
+    let cat = catalog();
+    let mut camp = Camp::new(&cat, 11);
+    (camp.nodes[1].faction, camp.nodes[1].orig, camp.nodes[1].st) = (Some("disertori".into()), Some("disertori".into()), Some("tranquillo".into()));
+    camp.rep.insert("disertori".into(), -60);
+    let p = settlement(&cat, &camp, 1, Vec2::ZERO, true).expect("a settlement");
+    assert!(p.done && p.hostile, "hostile, its window stays shut");
+    assert_eq!(p.r, Some(12.0), "and the checkpoint is there");
+    camp.nodes[1].fin = true;
+    assert!(settlement(&cat, &camp, 1, Vec2::ZERO, true).is_none() && !peopled(&cat, &camp, 1), "none at the last stand");
 }
