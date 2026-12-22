@@ -1514,8 +1514,10 @@ pub fn draw_order_aids(
             }
         }
     }
-    // the badge by the mouse: the cover of the point itself (js iteration 183)
+    // the badge by the mouse: the cover of the point itself (js iteration 183); not over the interface, whose bar of
+    // squads it covered (the director's photo, 2026-12-22)
     if held.is_none()
+        && !p.over_ui()
         && let Some(c) = nav.cell_at(at)
     {
         let q = nav.cover_at(c, threat, pc);

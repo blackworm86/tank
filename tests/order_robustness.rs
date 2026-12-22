@@ -65,6 +65,31 @@ fn a_squad_carried_into_a_new_sector_takes_its_own_number_back() {
     assert_eq!(inf.free_number(), 2);
 }
 
+/// The director's photo, 2026-12-22: a card's name read «Squadra» with no number. The campaign names a squad of mixed
+/// Jobs plain «Squadra» (barracks::squad_name); like «Squadra N» it follows the squad's number. A name of its own (the
+/// Jobs', or the player's) stays.
+#[test]
+fn a_squad_named_plain_squadra_takes_its_number_and_a_name_of_its_own_stays() {
+    // Arrange: a mixed squad as the campaign names it, a squad of riflemen, one the player named «Squadra»
+    let mut inf = three_squads();
+    inf.squads[0].name = "Squadra".into();
+    inf.squads[1].name = "Fucilieri".into();
+    (inf.squads[2].name, inf.squads[2].named) = ("Squadra".into(), true);
+    // Act: they take their numbers as a new sector gives them back
+    for (s, n) in [(0, 3), (1, 1), (2, 2)] {
+        inf.set_number(s, n);
+    }
+    // Assert
+    assert_eq!(inf.squads[0].name, "Squadra 3");
+    assert_eq!(inf.squads[1].name, "Fucilieri");
+    assert_eq!(inf.squads[2].name, "Squadra", "the player's own name");
+    // and a new squad numbered by number_squads
+    inf.squads.push(Squad::new(Side::Player, vec![Soldier::new(0, Vec2::new(40.0, 10.0), 1.0, 0.0, 30.0)]));
+    inf.squads[3].name = "Squadra".into();
+    inf.number_squads();
+    assert_eq!(inf.squads[3].name, "Squadra 4");
+}
+
 mod one_order {
     use std::path::PathBuf;
 

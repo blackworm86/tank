@@ -706,6 +706,13 @@ pub fn number_new_squads(inf: Option<ResMut<Infantry>>) {
     }
 }
 
+/// A squad's name that only says it is a squad: "Squadra N", or "Squadra" alone (the campaign's mixed squad,
+/// crate::campaign::barracks::squad_name); it follows the squad's number, so the cards show «Squadra 3», not
+/// «Squadra» (the director's photo, 2026-12-22).
+pub fn plain_name(name: &str) -> bool {
+    name == "Squadra" || name.strip_prefix("Squadra ").is_some_and(|t| t.parse::<u32>().is_ok())
+}
+
 /// What a squad's men fire at by themselves under its order ([`Squad::only`]).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum FireOnly {
@@ -887,7 +894,7 @@ impl Infantry {
             let n = self.free_number();
             let q = &mut self.squads[s];
             q.num = n;
-            if !q.named && q.name.strip_prefix("Squadra ").is_some_and(|t| t.parse::<u32>().is_ok()) {
+            if !q.named && plain_name(&q.name) {
                 q.name = format!("Squadra {n}");
             }
         }
@@ -898,7 +905,7 @@ impl Infantry {
     pub fn set_number(&mut self, s: usize, n: u32) {
         let Some(q) = self.squads.get_mut(s).filter(|_| n > 0) else { return };
         q.num = n;
-        if !q.named && q.name.strip_prefix("Squadra ").is_some_and(|t| t.parse::<u32>().is_ok()) {
+        if !q.named && plain_name(&q.name) {
             q.name = format!("Squadra {n}");
         }
     }
