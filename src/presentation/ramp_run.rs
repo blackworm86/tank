@@ -118,7 +118,7 @@ pub fn drive_ramp_run(
     mut commands: Commands,
     mut exit: MessageWriter<AppExit>,
     mut run: Local<RampRun>,
-    (mut view, mut fx): (Option<ResMut<super::squad_view::CommandView>>, Option<ResMut<crate::systems::fx::Fx>>),
+    (mut view, mut fx, store): (Option<ResMut<super::squad_view::CommandView>>, Option<ResMut<crate::systems::fx::Fx>>, Option<Res<bevy::diagnostic::DiagnosticsStore>>),
 ) {
     let Ok(dir) = std::env::var("RUSTLINE_RAMP_RUN") else { return };
     let dir = std::path::PathBuf::from(dir);
@@ -153,6 +153,20 @@ pub fn drive_ramp_run(
                 let avg = v.iter().sum::<f64>() / v.len().max(1) as f64;
                 let p99 = v.get((v.len() as f64 * 0.99) as usize).copied().unwrap_or(0.0);
                 println!("rustline rampe: rampe {} (raggio {}), {:.2} ms a fotogramma, p99 {:.2} ms, {} fotogrammi", field.on(), field.reach, avg, p99, v.len());
+                // the GPU's time of each render pass, when measured (RUSTLINE_GPU_TIME, src/lib.rs): the last frames' mean
+                for d in store.iter().flat_map(|st| st.iter()) {
+                    let path = d.path().as_str();
+                    if path.ends_with("elapsed_gpu")
+                        && let Some(ms) = d.average()
+                    {
+                        println!("rustline rampe: gpu {path} {ms:.3} ms");
+                    }
+                }
+                // RUSTLINE_RAMP_TIME_ONLY: the times and no photos
+                if std::env::var("RUSTLINE_RAMP_TIME_ONLY").is_ok() {
+                    exit.write(AppExit::Success);
+                    return;
+                }
                 // the places: read back, or found and written
                 run.spots = match std::env::var("RUSTLINE_RAMP_SPOTS").ok().and_then(|p| std::fs::read_to_string(p).ok()) {
                     Some(text) => text

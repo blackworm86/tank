@@ -67,7 +67,8 @@ struct VoxelParams {
 @group(3) @binding(4) var scorch: texture_2d<f32>; // how burnt the ground is, 0..1 (A4, js/world.js world.scorch)
 @group(3) @binding(5) var war: texture_2d<f32>;    // the fog of war by 1 m cell: never 0, memory one half, seen 1
 @group(3) @binding(6) var marks: texture_2d<f32>;  // tread marks: when marked, s (r, 0 never), the way it drove (g)
-@group(3) @binding(7) var ramps_tex: texture_2d<u32>; // ramps (ramps.rs): top | bits (r), corner drops (g), gradients (b, a)
+@group(3) @binding(7) var ramps_tex: texture_2d<u32>; // ramps (ramps.rs): top | bits (r), corner drops (g)
+@group(3) @binding(8) var ramp_light_tex: texture_2d<u32>; // ramps' light (ramps.rs): corner gradients (r, g), read at a hit only
 
 struct FragIn {
     @builtin(position) frag_coord: vec4<f32>,
@@ -348,10 +349,12 @@ fn ramp_weights(u_in: f32, w_in: f32, bc: bool) -> vec4<f32> {
     return vec4<f32>(1.0 - w, 0.0, w - u, u);
 }
 
-// The normal the light uses at (u, w): the corners' gradients blended.
-fn ramp_normal(tx: vec4<u32>, u: f32, w: f32) -> vec3<f32> {
-    let l = ramp_weights(u, w, (tx.r & DIAG_BC_BIT) != 0u);
-    let g = ramp_grad(tx.b & 0xffffu) * l.x + ramp_grad(tx.b >> 16u) * l.y + ramp_grad(tx.a & 0xffffu) * l.z + ramp_grad(tx.a >> 16u) * l.w;
+// The normal the light uses at (u, w) in column col: the corners' gradients blended (their own texture, read here only,
+// so the rays that walk the columns read half the bytes).
+fn ramp_normal(col: vec2<i32>, bc: bool, u: f32, w: f32) -> vec3<f32> {
+    let gr = textureLoad(ramp_light_tex, col, 0);
+    let l = ramp_weights(u, w, bc);
+    let g = ramp_grad(gr.r & 0xffffu) * l.x + ramp_grad(gr.r >> 16u) * l.y + ramp_grad(gr.g & 0xffffu) * l.z + ramp_grad(gr.g >> 16u) * l.w;
     return normalize(vec3<f32>(-g.x, 1.0, -g.y));
 }
 
@@ -381,7 +384,7 @@ fn ramp_cut(ro: vec3<f32>, rd: vec3<f32>, t0: f32, t1: f32, v: vec3<i32>) -> Ram
         // on the surface where the ray meets the voxel (a ray coming on from the column beside, or a top face where the
         // drop is nil): the surface; clearly under it: the wall of a step, as a cube
         if (over > -RAMP_SEAM) {
-            return RampCut(false, true, t0, ramp_normal(tx, u0, w0), q0.y, top_i);
+            return RampCut(false, true, t0, ramp_normal(v.xz, bc, u0, w0), q0.y, top_i);
         }
         return plain;
     }
@@ -421,7 +424,7 @@ fn ramp_cut(ro: vec3<f32>, rd: vec3<f32>, t0: f32, t1: f32, v: vec3<i32>) -> Ram
     if (best > span) {
         return RampCut(false, false, t1, vec3<f32>(0.0), 0.0, top_i);
     }
-    return RampCut(false, true, t0 + best, ramp_normal(tx, u0 + rd.x * best, w0 + rd.z * best), q0.y + rd.y * best, top_i);
+    return RampCut(false, true, t0 + best, ramp_normal(v.xz, bc, u0 + rd.x * best, w0 + rd.z * best), q0.y + rd.y * best, top_i);
 }
 
 // The material and damage of a voxel (0 outside the world).

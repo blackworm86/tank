@@ -345,6 +345,9 @@ pub struct VoxelMaterial {
     /// The ramps ([`super::ramps`]): a texel a column, its top and its corners' drops.
     #[texture(7, sample_type = "u_int")]
     pub ramps: Handle<Image>,
+    /// The ramps' light ([`super::ramps`]): a texel a column, its corners' gradients.
+    #[texture(8, sample_type = "u_int")]
+    pub ramp_light: Handle<Image>,
 }
 
 impl Material for VoxelMaterial {
@@ -603,26 +606,23 @@ pub fn spawn_world_view(
     params.marks = Vec4::new(0.0, cfg.treads.fade_s, cfg.treads.texel_m, cfg.treads.strength);
     // the ramps (super::ramps): a texel a column, from the field made first at MapReady; off: one empty texel
     let ramp_field = ramps.as_deref().cloned().unwrap_or_default();
-    let (rw, rh, ramp_bytes) = if ramp_field.on() {
+    let (rw, rh, (ramp_bytes, light_bytes)) = if ramp_field.on() {
         (ramp_field.n[0] as u32, ramp_field.n[1] as u32, super::ramps::bytes(&ramp_field.texels))
     } else {
-        (1, 1, vec![0u8; 16])
+        (1, 1, (vec![0u8; 8], vec![0u8; 8]))
     };
-    let ramps = images.add(Image::new(
-        Extent3d { width: rw, height: rh, depth_or_array_layers: 1 },
-        TextureDimension::D2,
-        ramp_bytes,
-        TextureFormat::Rgba32Uint,
-        RenderAssetUsages::RENDER_WORLD,
-    ));
+    let ramp_image = |bytes: Vec<u8>| Image::new(Extent3d { width: rw, height: rh, depth_or_array_layers: 1 }, TextureDimension::D2, bytes, TextureFormat::Rg32Uint, RenderAssetUsages::RENDER_WORLD);
+    let ramps = images.add(ramp_image(ramp_bytes));
+    let ramp_light = images.add(ramp_image(light_bytes));
     let reach = if ramp_field.on() { ramp_field.reach } else { 0.0 };
     {
         let mut u = uploads.lock();
         u.ramps = Some(ramps.id());
+        u.ramp_light = Some(ramp_light.id());
         u.ramp_reach = reach;
     }
     params.fog_end.z = if reach > 0.0 { 1.0 } else { 0.0 }; // the shader's ramps on (1) or off
-    let material = materials.add(VoxelMaterial { grid, atlas, params, foot, scorch, war, marks, ramps });
+    let material = materials.add(VoxelMaterial { grid, atlas, params, foot, scorch, war, marks, ramps, ramp_light });
     let size = Vec3::from_array(map.world.dims().map(|d| d as f32)) * map.voxel_m;
     commands.spawn((
         Mesh3d(meshes.add(Cuboid::from_size(size))),
@@ -810,10 +810,12 @@ pub struct Uploads {
     /// The tread marks' texture, and the boxes marked and not yet written: corner, size (texels), bytes.
     pub marks: Option<AssetId<Image>>,
     pub marks_boxes: VecDeque<(UVec2, UVec2, Vec<u8>)>,
-    /// The ramps: the texture, the reach (0: off), and the boxes redone and not yet written: corner, size, bytes.
+    /// The ramps: the cut's texture and the light's, the reach (0: off), and the boxes redone and not yet written:
+    /// corner, size, the cut's bytes and the light's.
     pub ramps: Option<AssetId<Image>>,
+    pub ramp_light: Option<AssetId<Image>>,
     pub ramp_reach: f32,
-    pub ramp_boxes: VecDeque<(UVec2, UVec2, Vec<u8>)>,
+    pub ramp_boxes: VecDeque<(UVec2, UVec2, Vec<u8>, Vec<u8>)>,
     /// Most bricks written a frame (`[render] max_bricks_per_frame`).
     pub max_bricks_per_frame: usize,
     /// Bricks written in all, and the slowest frame's writes, ms (render thread).
@@ -917,7 +919,8 @@ pub fn queue_voxel_uploads(
                 if let Some(f) = field.as_deref_mut() {
                     f.write_box(at, size, &t);
                 }
-                boxes.push((at, size, super::ramps::bytes(&t)));
+                let (cut, light) = super::ramps::bytes(&t);
+                boxes.push((at, size, cut, light));
             }
             uploads.lock().ramp_boxes.extend(boxes);
         }
@@ -1067,18 +1070,21 @@ pub fn upload_voxels(uploads: Res<UploadQueue>, images: Res<RenderAssets<GpuImag
             );
         }
     }
-    if let Some(ramps) = u.ramps.and_then(|id| images.get(id)) {
+    if let (Some(ramps), Some(light)) = (u.ramps.and_then(|id| images.get(id)), u.ramp_light.and_then(|id| images.get(id))) {
         let (w, h) = (ramps.texture.width(), ramps.texture.height());
-        while let Some((at, size, bytes)) = u.ramp_boxes.pop_front() {
-            if at.x + size.x > w || at.y + size.y > h || bytes.len() != (size.x * size.y * 16) as usize {
+        while let Some((at, size, cut, lit)) = u.ramp_boxes.pop_front() {
+            let n = (size.x * size.y * 8) as usize;
+            if at.x + size.x > w || at.y + size.y > h || cut.len() != n || lit.len() != n {
                 continue;
             }
-            queue.write_texture(
-                TexelCopyTextureInfo { texture: &ramps.texture, mip_level: 0, origin: Origin3d { x: at.x, y: at.y, z: 0 }, aspect: TextureAspect::All },
-                &bytes,
-                TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(size.x * 16), rows_per_image: None },
-                Extent3d { width: size.x, height: size.y, depth_or_array_layers: 1 },
-            );
+            for (tex, bytes) in [(&ramps.texture, &cut), (&light.texture, &lit)] {
+                queue.write_texture(
+                    TexelCopyTextureInfo { texture: tex, mip_level: 0, origin: Origin3d { x: at.x, y: at.y, z: 0 }, aspect: TextureAspect::All },
+                    bytes,
+                    TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(size.x * 8), rows_per_image: None },
+                    Extent3d { width: size.x, height: size.y, depth_or_array_layers: 1 },
+                );
+            }
         }
     }
     if u.items.is_empty() && u.layers.is_empty() {

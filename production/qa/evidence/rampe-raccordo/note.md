@@ -90,6 +90,25 @@ alta la mediana sale di circa 1,5 ms, dentro il rumore. Per contenerlo, lo shade
 la colonna (`ramp_deep`): quasi tutte le colonne solo nel voxel di cima, come prima. Le foto restano identiche (le
 sole differenze sono l'erba che ondeggia). Sull'Intel UHD 770 non ho potuto provare: serve la prova del direttore.
 
+### Tempo della GPU (dopo il bordo dritto)
+
+Il tempo per fotogramma mescola CPU e GPU, e la CPU qui è carica delle compilazioni delle altre sessioni. Con
+`RUSTLINE_GPU_TIME=1` il gioco misura il tempo della GPU per passaggio (query di tempo, `src/lib.rs`) e il giro delle
+rampe lo stampa (`RUSTLINE_RAMP_TIME_ONLY=1`: solo i tempi). Montagna, alta, 1920x1080, 4 giri alternati, medie
+(`costo-ab.txt`, serie 4):
+
+| build | fotogramma | passaggio opaco 3D (GPU) | GPU in tutto |
+|---|---|---|---|
+| 7219d560 | 16,05 ms | 6,44 ms | 8,60 ms |
+| texture divise | 15,93 ms | 6,30 ms | 8,40 ms |
+| rampe spente | 15,36 ms | 5,39 ms | 7,48 ms |
+
+Le rampe costano circa 1 ms di GPU sui circa 8,5 della GPU, ma il fotogramma è limitato dalla CPU (vsync spento): a
+rampe spente resta a 15,4 ms nelle stesse condizioni. Le texture divise portano la lettura del percorso caldo da 16 a
+8 byte per colonna (cima e cali in una, pendenze in un'altra letta solo dove il raggio colpisce): sulla 1080 Ti non si
+vede, sull'Intel UHD 770 la memoria è condivisa con la CPU. Le foto restano identiche. Per portare la montagna sotto
+16,6 ms con margine il lavoro è sulla CPU (simulazione e preparazione del disegno), non sul terreno.
+
 ## Punti aperti
 
 - **Scalini a triangolo sul ciglio.** Dove il pendio dolce cambia quota contro un ciglio, lo scalino si chiude in

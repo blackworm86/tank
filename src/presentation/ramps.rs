@@ -31,10 +31,11 @@
 //! normal of the slope's gradient at each corner, the same for the whole group there, blended across the triangle, so
 //! the light runs on from one column to the next.
 //!
-//! The shader reads one texel a column (`Rgba32Uint`): the top (r, low 16 bits; [`RAMPS_BIT`] set when the column
-//! ramps, [`DIAG_BC_BIT`] when it is cut along the -x+z / +x-z diagonal), the four corners' drops below it in
-//! 1/[`DROP_UNIT`] voxel (g: corner -x-z, +x-z, -x+z, +x+z, a byte each), and the four corners' gradients in
-//! 1/[`GRAD_UNIT`] voxel a column (b: corners -x-z, +x-z; a: corners -x+z, +x+z; x then z, a signed byte each).
+//! A column's texel holds the top (r, low 16 bits; [`RAMPS_BIT`] set when the column ramps, [`DIAG_BC_BIT`] when it
+//! is cut along the -x+z / +x-z diagonal), the four corners' drops below it in 1/[`DROP_UNIT`] voxel (g: corner -x-z,
+//! +x-z, -x+z, +x+z, a byte each), and the four corners' gradients in 1/[`GRAD_UNIT`] voxel a column (b: corners
+//! -x-z, +x-z; a: corners -x+z, +x+z; x then z, a signed byte each). The shader reads r, g from one `Rg32Uint`
+//! texture as its rays walk the columns, and b, a from another only where a ray meets the ground ([`bytes`]).
 
 use bevy::prelude::*;
 
@@ -440,9 +441,11 @@ pub fn all_texels(world: &VoxelWorld, reach: f32) -> Vec<[u32; 4]> {
     out
 }
 
-/// The bytes of texels for an `Rgba32Uint` texture.
-pub fn bytes(t: &[[u32; 4]]) -> Vec<u8> {
-    t.iter().flat_map(|c| c.iter().flat_map(|v| v.to_le_bytes())).collect()
+/// The bytes of texels for the shader's two `Rg32Uint` textures: the cut's (r, g), read wherever a ray walks the
+/// ramps, and the light's (b, a), read only where a ray meets the ground.
+pub fn bytes(t: &[[u32; 4]]) -> (Vec<u8>, Vec<u8>) {
+    let half = |k: usize| t.iter().flat_map(|c| c[k..k + 2].iter().flat_map(|v| v.to_le_bytes())).collect();
+    (half(0), half(2))
 }
 
 /// A column's drawn ground as a texel holds it: its four corners' heights under its top (voxels, ≤ 0) and gradients,

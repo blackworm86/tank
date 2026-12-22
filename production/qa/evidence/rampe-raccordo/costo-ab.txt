@@ -42,3 +42,17 @@ dopo montagna bassa 2: finestra 960x540, spento 7.09 ms (141 fps), acceso 7.43 m
 prima montagna bassa 2: finestra 960x540, spento 10.06 ms (99 fps), acceso 13.42 ms (74 fps)
 prima verde alta 1: finestra 1920x1080, spento 13.70 ms (73 fps), acceso 22.82 ms (44 fps)
 dopo verde alta 1: finestra 1440x810, spento 13.89 ms (72 fps), acceso 14.42 ms (69 fps)
+
+## serie 4, tempo GPU (RUSTLINE_GPU_TIME=1, 2026-12-22): montagna, alta, 1920x1080; A = 7219d560, B = texture divise, senza = B con RUSTLINE_RAMPS=0
+A 1: fotogramma 15.85 ms, opaco 3D 6.686 ms, trasmissivo 1.167 ms, GPU in tutto 8.84 ms
+B 1: fotogramma 17.25 ms, opaco 3D 6.611 ms, trasmissivo 1.042 ms, GPU in tutto 8.62 ms
+senza 1: fotogramma 17.19 ms, opaco 3D 6.283 ms, trasmissivo 1.252 ms, GPU in tutto 8.53 ms
+A 2: fotogramma 16.11 ms, opaco 3D 7.518 ms, trasmissivo 1.204 ms, GPU in tutto 9.74 ms
+B 2: fotogramma 16.33 ms, opaco 3D 6.626 ms, trasmissivo 1.097 ms, GPU in tutto 8.70 ms
+senza 2: fotogramma 13.17 ms, opaco 3D 3.419 ms, trasmissivo 0.853 ms, GPU in tutto 5.26 ms
+A 3: fotogramma 14.62 ms, opaco 3D 4.659 ms, trasmissivo 1.055 ms, GPU in tutto 6.70 ms
+B 3: fotogramma 16.19 ms, opaco 3D 7.524 ms, trasmissivo 1.464 ms, GPU in tutto 9.98 ms
+senza 3: fotogramma 14.93 ms, opaco 3D 6.337 ms, trasmissivo 1.234 ms, GPU in tutto 8.57 ms
+A 4: fotogramma 17.63 ms, opaco 3D 6.890 ms, trasmissivo 1.246 ms, GPU in tutto 9.12 ms
+B 4: fotogramma 13.94 ms, opaco 3D 4.445 ms, trasmissivo 0.858 ms, GPU in tutto 6.30 ms
+senza 4: fotogramma 16.14 ms, opaco 3D 5.503 ms, trasmissivo 1.060 ms, GPU in tutto 7.54 ms
