@@ -956,7 +956,7 @@ classe = "medio"
 tavola = "m-mezzo"
 fazione = "ratti"
 stato = "da_fare"
-misura = { lunghezza = 6.4, larghezza = 2.6 }
+misura = { lunghezza = 6.46, larghezza = 3.05 }   # sulla tavola: i fianchi 2.42 m, i parafanghi 2.9 m, le gomme 3.05 m
 uso = "il mezzo dei Ratti, col laser del carro come torretta (fazioni.md 3.5, 5 n. 22, arma_laser.glb); oggi il buggy dell'Orda ricolorato"
 soggetto = "a six-wheeled rover of the Desert Rats, low and long: a flat boxy body of smooth plates on six big wheels, three a side, evenly spaced, with chunky tyres; a low sloped nose, narrow dark windows, a flat roof; in the middle of the roof one empty low round turret ring 1.4 m across, nothing on it (the laser turret is fitted later); the body and wheels sheet grey #7C7F84, the roof tail pink #D47FA3 with one big tar black #1E1B1C crescent moon (their sign) painted on it, so that from above it reads pink; clean and precise, no rust, no armour spikes, never olive, never blood red or yellow. Also draw, in a strip along the bottom of the sheet, well apart from the four views and at the same scale, the rover once more destroyed, in one orthographic left side view: burnt black, the roof caved in, two wheels torn off, the turret ring empty and bent"
 

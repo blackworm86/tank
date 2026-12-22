@@ -312,11 +312,47 @@ L = 63
 fazioni = ["fazioni"]
 nota = "il telo dei Topi del Deserto"
 
+[colore.fgrigio]
+hex = "#7c7f84"
+L = 53
+fazioni = ["fazioni"]
+nota = "la lamiera grigia neutra dei Topi del Deserto (la tavola: #7C7F84; plate tira al verde)"
+
 [colore.fcatrame]
 hex = "#1e1b1c"
 L = 10
 fazioni = ["fazioni"]
 nota = "la mezzaluna dei Topi del Deserto; sotto L7 (22)"
+
+[colore.frosporca]
+hex = "#8f6674"
+L = 47
+fazioni = ["fazioni"]
+nota = "il rosa dei Topi del Deserto bruciato e sporco, sul tetto del rover distrutto"
+
+[colore.fcerchio]
+hex = "#94979b"
+L = 62
+fazioni = ["fazioni"]
+nota = "i cerchi delle ruote del rover dei Topi del Deserto: grigio medio, poco più chiaro della lamiera"
+
+[colore.fruggine]
+hex = "#74472f"
+L = 35
+fazioni = ["fazioni"]
+nota = "la ruggine bruna dei relitti delle fazioni, lontana dall'arancio-rosso dell'Orda"
+
+[colore.fpietra]
+hex = "#aca290"
+L = 67
+fazioni = ["fazioni"]
+nota = "le pietre grigio-beige del cumulo del totem e dell'anello della pira del Culto (le tavole: non bianche)"
+
+[colore.fcemento]
+hex = "#c2bbab"
+L = 76
+fazioni = ["fazioni"]
+nota = "il cemento del plinto dell'antenna dei Topi del Deserto (la tavola: grigio caldo chiaro, non bianco)"
 
 [colore.fsabbia]
 hex = "#d9d2b4"

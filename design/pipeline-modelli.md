@@ -1162,6 +1162,22 @@ spenta (porta pezzi diversi a destra e a sinistra).
   «Fazioni / <id> / oggetti» (`[tank_model] faction_vehicles`, `faction_things`); gli uomini ricalcati andranno in
   «Fazioni / <id> / uomini» (`[soldier_model] faction_men`). Il gruppo «Fazioni / <id>» resta quello delle
   controfigure della milizia (`tests/model_viewer.rs`).
+- Il rover a sei ruote dei Topi del Deserto (passo 144, `mano_src/ratti_rover.py`), il campione della procedura
+  dei veicoli ([procedura-veicoli.md](procedura-veicoli.md)), approvato dal direttore il 2026-12-22 al secondo giro:
+  6,46 m, sei ruote di 58 cm (assi a 1,38, 3,97 e 5,31 m dal muso), fianchi 2,42 m, parafanghi sfaccettati 2,9 m,
+  gomme a 3,05 m. Ruote a 20 lati col fianco aperto sul cerchio grigio medio `fcerchio` incassato, mozzo e sei
+  bulloni, battistrada a due file di tasselli sfalsati; portellone e pannelli in rilievo nel loro contorno scuro,
+  fanali chiari in cornici scure, due battenti dietro con la riga in mezzo, griglie a lamelle; tetto rosa con la
+  mezzaluna e l'anello cavo su cui va il laser (`TURRET`). 4718 triangoli. Il distrutto, 4966: muso a terra, tetto
+  ceduto a V davanti all'anello storto, colore per faccia (`fasta`, fuliggine, ruggine bruna `fruggine`, `rbrown`,
+  rosa sporco `frosporca`), vetri frantumati, portellone e un pannello aperti, la ruota di mezzo strappata e
+  schiacciata sotto lo scafo. Nel visore in «Fazioni / ratti / mezzi»; nel gioco non lo collega ancora nessuno.
+  I pezzi riusabili: `mano_src/ruote.py` (la gomma aperta, i brandelli, la gomma schiacciata; `closed=False` toglie le facce nascoste di
+  tasselli e bulloni, 52 triangoli a ruota, per i mezzi a molte ruote), `mano_src/brucia.py`
+  (il colore per faccia e la piega del relitto), `mano_src/segni.py` (la mezzaluna). Gli script di confronto,
+  per ogni mezzo: `ricalco_viste.py` (le viste ortogonali alla scala dei ritagli della tavola, scritti in
+  `ricalco/<id>.toml`), `ricalco_sovrapponi.py` (il modello sulla tavola col contorno rosso), `viste_luce.py` (le
+  viste libere e il tre quarti) e `ricalco_foglio.py` (il foglio affiancato), tutti con la stessa luce in ogni vista.
 
 **Armi da mano dell'Orda (dal 2026-12-21), passi 97-98, fase 15 «Orda · armi da mano»:** la lancia del predone
 lanciafiamme e il mortaio del predone mortaista sono armi nuove (direttore: «Armi nuove»), non le nostre armi da scafo.

@@ -1,0 +1,51 @@
+# Rustline Commander, vehicles redone by hand (design/procedura-veicoli.md): where the Rats' rover's views lie on its
+# sheet, for ricalco_viste.py, ricalco_sovrapponi.py and ricalco_foglio.py. One table a view:
+#   box     the view's box on the sheet, px: left, top, right, bottom
+#   scala   how much the crop is enlarged (the renders are made at the enlarged size)
+#   guarda  the direction from the model to the camera (Blender's frame: front -Y, x the vehicle's left, up +Z)
+#   centro  the model's point (metres, Blender's frame) at the crop's middle
+#   su      for a view from straight above: the camera's turn about Z, degrees (90: the nose to the left)
+#   stato   "intero" (default) or "secondo": which model the view shows
+#   solo_tavola  true: the sheet's view only, no ortho render (the three-quarter)
+# The numbers come from the sheet's scale bar (78.3 px a metre): the side view's nose 24 px into its box, its ground
+# 183 px down; the front and rear views' middle 425 px across their 3x crops, their ground 550 px down.
+
+tavola = "references/concepts/ratti_rover/ratti_rover-c01.png"
+px_m = 78.3
+
+[vista.lato]
+box = [380, 330, 940, 530]
+scala = 2
+guarda = [1, 0, 0]
+centro = [0.0, 0.0395, 1.060]
+
+[vista.alto]
+box = [380, 30, 940, 300]
+scala = 2
+guarda = [0, 0, 1]
+centro = [0.0, 0.0395, 1.0]
+su = 90
+
+[vista.fronte]
+box = [1000, 330, 1290, 530]
+scala = 3
+guarda = [0, -1, 0]
+centro = [0.0426, 0.0, 1.0643]
+
+[vista.retro]
+box = [60, 330, 340, 530]
+scala = 3
+guarda = [0, 1, 0]
+centro = [0.0213, 0.0, 1.0643]
+
+[vista.distrutto]
+box = [380, 520, 960, 740]
+scala = 2
+guarda = [1, 0, 0]
+centro = [0.0, 0.167, 1.137]
+stato = "secondo"
+
+[vista.tre_quarti]
+box = [960, 20, 1340, 320]
+scala = 2
+solo_tavola = true
