@@ -19,6 +19,7 @@ xp_save = 4  # a medic who saves a man from dying
 xp_repair = 0.05  # an engineer's XP per hp of a vehicle he repairs
 xp_build = 2  # an engineer's sandbags laid
 xp_spot = 2  # the soldier who first sights an enemy (a scout or a sniper twice)
+xp_recruit_k = 1.5  # a Recruit's XP, x: he learns fast (his level-0 power, design/soldati.md section 5)
 xp_keep = 1  # 1 = XP past the threshold carries into the new Job or specialisation (0: it starts from nothing)
 rank_speed = 0.06  # speed per rank
 rank_acc = 0.05  # aim per rank

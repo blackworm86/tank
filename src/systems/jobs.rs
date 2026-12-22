@@ -23,7 +23,7 @@ use crate::{config::GameConfig, content::data::Content};
 /// level). The code asks [`JobState::has`] where the power acts.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Power {
-    /// Recruit, level 0: +50% experience.
+    /// Recruit, level 0: more experience (`progression.xp_recruit_k`).
     LearnFast,
     /// Rifleman: storming a building, a flashbang first, grenades.
     Storm,
@@ -43,7 +43,8 @@ pub enum Power {
     Toolbox,
     /// See `Satchel`.
     Shaped,
-    /// Medic: healing, stimulants, cold blood.
+    /// Medic: healing, stimulants (the squad ignores suppression a while), cold blood (its morale back faster, lost
+    /// slower).
     Heal,
     /// See `Heal`.
     Stims,
@@ -127,6 +128,12 @@ impl JobState {
     /// Whether he has power `p`: his Job's, opened at his level; every power until the levels are first read for him.
     pub fn has(&self, p: Power) -> bool {
         !self.gated || self.open & p.bit() != 0
+    }
+
+    /// Whether he surely has power `p`: his levels read and `p` open among them. A passive that acts on his squad asks
+    /// this, so a soldier the Jobs never read (a raider) gives none.
+    pub fn holds(&self, p: Power) -> bool {
+        self.gated && self.open & p.bit() != 0
     }
 }
 
@@ -220,6 +227,8 @@ pub struct JobRules {
     pub xp_falloff: f32,
     /// XP past the threshold carries into the new Job.
     pub xp_keep: bool,
+    /// A Recruit's XP, times (his level-0 power, [`Power::LearnFast`]).
+    pub xp_recruit_k: f32,
     /// XP for a sighting, a heal (a hp), a save, a repair (a hp), sandbags, a sector left, a camp taken.
     pub xp_spot: f32,
     /// See `xp_spot`.
@@ -282,6 +291,7 @@ impl JobRules {
             xp_ref_hp: p("xp_ref_hp"),
             xp_falloff: p("xp_falloff"),
             xp_keep: p("xp_keep") > 0.5,
+            xp_recruit_k: p("xp_recruit_k").max(0.0),
             xp_spot: p("xp_spot"),
             xp_heal: p("xp_heal"),
             xp_save: p("xp_save"),
@@ -392,10 +402,11 @@ impl JobRules {
         self.xp_kill * self.foe_power(foe_hp, vehicle) * self.xp_factor(kind, rank, foe_hp, vehicle)
     }
 
-    /// `n` XP to a soldier of `kind` (`giveXp`): his level follows the thresholds (a Recruit stops at 1). The new
-    /// level when he rose.
+    /// `n` XP to a soldier of `kind` (`giveXp`), `xp_recruit_k` times as much to a Recruit (he learns fast): his level
+    /// follows the thresholds (a Recruit stops at 1). The new level when he rose.
     pub fn give_xp(&self, kind: &str, st: &mut JobState, n: f32) -> Option<u32> {
-        st.xp += n;
+        let k = if self.stage(kind) == Some(0) && st.has(Power::LearnFast) && self.xp_recruit_k > 0.0 { self.xp_recruit_k } else { 1.0 };
+        st.xp += n * k;
         let top = if self.stage(kind) == Some(0) { 1 } else { 3 };
         let r = (1..=top).filter(|k| st.xp >= self.rank_xp[*k as usize - 1]).max().unwrap_or(0);
         (r > st.rank).then(|| {
@@ -1275,6 +1286,26 @@ mod tests {
             r.powers.insert(id.into(), PowerDef { job: "rifle".into(), level: lvl, order: String::new() });
         }
         r
+    }
+
+    /// P3 (design/soldati.md §5): a Recruit's level-0 power is to learn fast, `xp_recruit_k` times the XP; a Job's man,
+    /// or a Recruit whose levels shut it, learns at the plain pace.
+    #[test]
+    fn a_recruit_learns_half_again_as_fast_and_a_jobs_man_at_the_plain_pace() {
+        // Arrange
+        let mut r = rules();
+        r.xp_recruit_k = 1.5;
+        r.powers.insert("learn_fast".into(), PowerDef { job: "recruit".into(), level: 0, order: String::new() });
+        let open = |kind: &str, rank: u32| JobState { rank, open: r.open_mask(kind, rank), gated: true, ..Default::default() };
+        let (mut recruit, mut rifle, mut shut) = (open("recruit", 0), open("rifle", 1), JobState { gated: true, ..Default::default() });
+        // Act
+        let rose = r.give_xp("recruit", &mut recruit, 10.0);
+        r.give_xp("rifle", &mut rifle, 10.0);
+        r.give_xp("recruit", &mut shut, 10.0);
+        // Assert: 10 XP are 15 to the Recruit, his level 1 at once
+        assert_eq!((recruit.xp, rose), (15.0, Some(1)));
+        assert_eq!(rifle.xp, 10.0);
+        assert_eq!(shut.xp, 10.0, "with the power shut he learns at the plain pace");
     }
 
     #[test]

@@ -35,6 +35,7 @@ pub const IDS: &[&str] = &[
     "overwatch",
     "recon",
     "heal",
+    "stims",
     "ambush_vehicles",
     "charge",
 ];
@@ -146,6 +147,10 @@ pub struct OrderRow {
     /// squad's "Al riparo"); empty: `short`.
     #[serde(default)]
     pub vehicle_short: String,
+    /// An equipment's row (design/soldati.md §5): no order of its own, it works by itself once open (the flashbangs in
+    /// the storm). The menu shows it only grey, with the level that opens it, while the men have not reached it.
+    #[serde(default)]
+    pub equip: bool,
     /// Its key, a letter A-Z ([`RESERVED`] excepted), empty for none.
     pub key: String,
     /// A sector order's width, degrees (0: no sector).
@@ -348,7 +353,7 @@ mod tests {
         // the roles' specials, one row for each of the six roles (table 3), keyless: the order menu gives them (the
         // director, 2026-12-12)
         let e: Vec<&str> = t.rows.iter().filter(|r| r.is_special()).map(|r| r.id.as_str()).collect();
-        assert_eq!(e, ["supp_area", "storm_flash", "overwatch", "recon", "heal", "ambush_vehicles", "charge"], "design/orders.md table 3");
+        assert_eq!(e, ["supp_area", "storm_flash", "overwatch", "recon", "heal", "stims", "ambush_vehicles", "charge"], "design/orders.md table 3");
         assert!(t.rows.iter().filter(|r| r.is_special()).all(|r| r.key.is_empty()), "no key for a special yet");
     }
 

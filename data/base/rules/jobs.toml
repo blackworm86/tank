@@ -62,6 +62,12 @@ mor_tank_r = 14
 mor_calm = 4  # seconds without a loss before it comes back
 mor_regen = 4  # regained each second, calm
 mor_cover_k = 1.25  # x in cover
+# the medic's powers (design/soldati.md section 5, plan P3): Stimolanti at his level 2, Sangue freddo at his level 3
+mor_stims_s = 10  # Stimolanti: seconds the squad ignores suppression (no meter, no wider cone, nobody pinned)
+mor_stims_after = 15  # morale each man loses when it wears off
+mor_stims_cd = 60  # seconds before the medic can give them again
+mor_cold_regen_k = 1.5  # Sangue freddo: the squad's morale comes back this much faster
+mor_cold_loss_k = 0.6  # and it loses only this share of what it would
 mor_tank_aura = 15  # ours within this of the command tank
 mor_aura_k = 1.5  # regain x near the tank, and x with a radioman in the squad
 mor_safe_k = 3  # a broken man behind the hull: x

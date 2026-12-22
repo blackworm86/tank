@@ -50,7 +50,13 @@ Dalla bozza `RUSTLINE_Soldati.xlsx` (foglio UNITA). Il radiofonista è eliminato
 - Alla recluta si offrono sempre il fuciliere e un altro mestiere estratto a sorte: 50% esploratore, 25% geniere, 25% medico. L'estrazione è legata al soldato, quindi a lui si offre sempre lo stesso mestiere.
 - «Resta» è definitivo.
 - Mitragliere, cecchino e anticarro (il direttore, 2026-12-21: «Sì, primo potere al liv. 1» e «Scendono al livello 2»): il primo potere (*Sopprimi*, *Colpo antimateriale*, *RPG*) si ha dal livello 1, il secondo (*Munizioni antifanteria*, *Munizioni .50*, *Mine*) dal livello 2. Il loro livello 3 dà solo i bonus numerici. La tabella sopra è già spostata così.
-- I poteri e i livelli stanno nei dati: `[power.<id>]` in `data/base/jobs.toml` (mestiere, livello, comando del menu). Un comando speciale non ancora aperto si vede grigio nel menu, con «(liv. N)», e non fa nulla.
+- I poteri e i livelli stanno nei dati: `[power.<id>]` in `data/base/jobs.toml` (mestiere, livello, comando del menu). Un comando speciale non ancora aperto si vede grigio nel menu, con «Liv.N ·» davanti al nome, e non fa nulla.
+- Gli equipaggiamenti (flashbang, granate, cariche cave, munizioni .50 e antifanteria, visore termico) non hanno un comando a parte: aperti, funzionano da soli (il coordinatore, 2026-12-22). Finché la squadra non ha il livello, il menu dove servirebbero mostra una riga grigia che dice cosa arriva, per esempio «Liv.2 · Flashbang» sotto «Assalta l'edificio»; dal livello 2 quella riga sparisce e il numero di flashbang rimasti sta nella riga dell'assalto. Nei dati è `equip = true` sulla riga di `config/orders.toml`.
+- Il menu degli ordini si allarga quanto serve perché ogni riga si legga intera: si allunga la parte centrale, tutta uguale, del disegno del direttore, mentre i bordi restano come sono.
+- I numeri dei poteri della recluta e del medico (passo P3, proposte da provare) stanno in `data/base/rules/`:
+  - la recluta impara in fretta: XP ×1,5 (`progression.xp_recruit_k`);
+  - *Stimolanti*: 10 secondi senza soppressione per tutta la squadra, poi −15 di morale a testa; il medico li ridà dopo 60 secondi (`jobs.mor_stims_s`, `mor_stims_after`, `mor_stims_cd`). Si danno dal menu, cliccando sul terreno; la squadra continua l'ordine che aveva;
+  - *Sangue freddo*: la squadra recupera il morale 1,5 volte più in fretta e ne perde solo il 60% (`jobs.mor_cold_regen_k`, `mor_cold_loss_k`).
 
 **Comandi base** (foglio COMANDI):
 - con un clic: *Muovi qui*, *Attacca*, *Entra nell'edificio*, *Entra nel mezzo*;

@@ -337,6 +337,13 @@ pub struct Soldier {
     pub morale_max: f32,
     /// See `morale`.
     pub calm: f32,
+    /// His morale at the end of the last nerves step: what he lost since, the medic's Sangue freddo gives part back.
+    pub morale_was: f32,
+    /// Seconds of the medic's Stimolanti left (no suppression meanwhile), and seconds before the medic can give them
+    /// again (design/soldati.md §5).
+    pub stims: f32,
+    /// See `stims`.
+    pub stims_cd: f32,
     /// The share of his speed he walks at (suppressed, pinned).
     pub pace: f32,
     /// Seconds since he was last given a spot.
@@ -1160,6 +1167,9 @@ impl Soldier {
             morale: 0.0,
             morale_max: 0.0,
             calm: 0.0,
+            morale_was: 0.0,
+            stims: 0.0,
+            stims_cd: 0.0,
             pace: 1.0,
             since_go: 0.0,
             fdest: None,

@@ -431,9 +431,10 @@ icon = "chevron"
 
 [[order]]
 id = "storm_flash"
-name = "Assalta con flashbang{x}"
-short = "Assalta con flashbang"
-desc = "Speciale dei fucilieri. Alla porta lanciano un flashbang (nemici storditi {s} s) ed entrano. {n} flashbang per squadra."
+name = "Flashbang"
+short = "Flashbang"
+desc = "Equipaggiamento dei fucilieri: nell'assalto a un edificio lanciano da sé un flashbang alla porta (nemici storditi {s} s), poi entrano. {n} flashbang per squadra."
+equip = true
 color = "#ff8a6a"
 gesture = "click"
 targets = ["enemy_building"]
@@ -491,6 +492,22 @@ key = ""
 arc_deg = 0.0
 depth_m = 0.0
 mark = "point"
+icon = "cross"
+
+[[order]]
+id = "stims"
+name = "Stimolanti"
+short = "Stimolanti"
+desc = "Speciale del medico (livello 2). Dove sono, per qualche secondo la squadra ignora la soppressione; finito l'effetto, il morale cala un po'."
+color = "#9fe3a0"
+gesture = "click"
+targets = ["ground", "mate"]
+roles = ["medic"]
+vehicles = false
+key = ""
+arc_deg = 0.0
+depth_m = 0.0
+mark = "none"
 icon = "cross"
 
 [[order]]

@@ -64,7 +64,7 @@ source = "JS @d96207a"
 # level 0 is the Recruit's, a Job starts at level 1 with its level-1 powers; the machine gunner's, sniper's and
 # anti-tank's first power at level 1, their second at 2). `order`: the menu's special it opens (config/orders.toml).
 
-[power.learn_fast]  # +50% experience from every source; not in the game yet (P3)
+[power.learn_fast]  # more experience from every source (rules.progression.xp_recruit_k)
 job = "recruit"
 level = 0
 status = "draft"
@@ -123,12 +123,13 @@ level = 1
 order = "heal"
 status = "draft"
 
-[power.stims]  # the squad ignores suppression a while; not in the game yet (P3)
+[power.stims]  # the squad ignores suppression a while, then loses some morale (rules.jobs.mor_stims_*)
 job = "medic"
 level = 2
+order = "stims"
 status = "draft"
 
-[power.cold_blood]  # the squad's morale back faster, lost slower; not in the game yet (P3)
+[power.cold_blood]  # the squad's morale back faster, lost slower (rules.jobs.mor_cold_*)
 job = "medic"
 level = 3
 status = "draft"

@@ -65,11 +65,12 @@ quel ruolo.
 
 | Ruolo | Ordine speciale | Gesto | Effetto |
 |---|---|---|---|
-| Fucilieri | **Assalta con flashbang** | click su un edificio | granate stordenti dalle porte e finestre, poi irruzione |
+| Fucilieri (liv. 2) | *Flashbang* (equipaggiamento, nessun comando) | — | nell'assalto a un edificio tenuto dal nemico lanciano da sé le granate stordenti dalla porta, poi irrompono; la riga «Assalta l'edificio» dice quanti flashbang restano. Sotto il livello 2 il menu mostra solo la riga grigia «Liv.2 · Flashbang» (design/soldati.md §5) |
 | Mitragliere | **Sopprimi settore** | clicca-trascina-rilascia | fuoco di soppressione su un ventaglio, finché non cambia ordine |
 | Cecchino | **Copri settore** | clicca-trascina-rilascia | sceglie un posto alto e tira solo nel settore [?] |
 | Esploratore | **Ricognizione** | click su un punto | va avanti in silenzio, rivela e torna [?] |
 | Medico | **Cura qui** | click su un ferito o su un punto | cura chi è lì, poi resta al riparo vicino |
+| Medico (liv. 2) | **Stimolanti** | click dove sta la squadra | per qualche secondo la squadra ignora la soppressione, poi il morale cala un po'; il medico li ridà dopo un minuto (design/soldati.md §5) |
 | Anticarro | **Agguato ai mezzi** | clicca-trascina-rilascia | si apposta e tira solo sui mezzi che entrano nel settore |
 
 ## 4. Il settore (clicca-trascina-rilascia)

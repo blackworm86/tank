@@ -2310,7 +2310,8 @@ impl Battle {
                 continue;
             }
             let mut any = false;
-            for m in inf.squads[s].soldiers.iter_mut().filter(|m| m.alive()) {
+            // (a man on the medic's Stimolanti takes none: design/soldati.md §5)
+            for m in inf.squads[s].soldiers.iter_mut().filter(|m| m.alive() && m.stims <= 0.0) {
                 let d = m.pos.distance(at);
                 if d > r_m {
                     continue;
@@ -2353,6 +2354,9 @@ impl Battle {
 
     /// Each step, every living man's nerves (§7-§8): his meter recovers after a pause, his pace follows it; pinned he
     /// is down and loses heart; calm he regains it, faster in cover. A man's morale starts at his side's or his band's.
+    /// The medic's powers (design/soldati.md §5): on his Stimolanti the men have no meter, and lose `stims_after` when
+    /// they wear off; with his Sangue freddo his squad regains morale `cold_regen_k` as fast and keeps `1 - cold_loss_k`
+    /// of whatever it lost since the last step.
     fn nerves(&mut self, ai: &AiCfg, inf: &mut Infantry, dt: f32) {
         // Our squads: "pinned" on the radio once, when a squad's mean crosses the mark (§9, bandai.js supSquads).
         self.pinned_said.resize(inf.squads.len(), false);
@@ -2379,9 +2383,20 @@ impl Battle {
                 Some(b) => mc.start[usize::from(self.bands[b].quality.clamp(1, 5)) - 1],
                 None => mc.ours,
             };
+            let cold = inf.squads[s].soldiers.iter().any(|m| m.alive() && m.job.holds(crate::systems::jobs::Power::ColdBlood));
             for m in inf.squads[s].soldiers.iter_mut().filter(|m| m.alive()) {
                 if m.morale_max <= 0.0 {
-                    (m.morale, m.morale_max) = (start, start);
+                    (m.morale, m.morale_max, m.morale_was) = (start, start, start);
+                }
+                m.stims_cd = (m.stims_cd - dt).max(0.0);
+                if m.stims > 0.0 {
+                    m.sup = 0.0;
+                    m.stims -= dt;
+                    if m.stims <= 0.0 {
+                        m.stims = 0.0;
+                        m.morale -= mc.stims_after;
+                        m.calm = 0.0;
+                    }
                 }
                 m.sup_quiet += dt;
                 m.sup = sc.recover(m.sup, m.sup_quiet, dt);
@@ -2398,10 +2413,14 @@ impl Battle {
                     m.morale -= sc.pin_morale * dt;
                     m.calm = 0.0;
                 } else if m.calm > mc.calm_s && lvl == SupLevel::Normal {
-                    let k = if m.cover > 0 { mc.cover_k } else { 1.0 };
+                    let k = if m.cover > 0 { mc.cover_k } else { 1.0 } * if cold { mc.cold_regen_k } else { 1.0 };
                     m.morale = (m.morale + mc.regen * k * dt).min(m.morale_max);
                 }
+                if cold && m.morale < m.morale_was {
+                    m.morale = m.morale_was - (m.morale_was - m.morale) * mc.cold_loss_k;
+                }
                 m.morale = m.morale.max(0.0);
+                m.morale_was = m.morale;
             }
         }
         // A band in rout takes heart from the bands near it, at most every `chain_cd_s` a band.
@@ -4394,6 +4413,67 @@ mod tests {
             nav.top[10 + 20 * z] = 3.0;
         }
         assert!(!sees(&nav, a, b), "a 3 m wall in between");
+    }
+
+    /// P3 (design/soldati.md §5): on the medic's Stimolanti a round's suppression does not take, each man loses
+    /// `stims_after` when they wear off and the medic gives them again only after `stims_cd_s`; with his Sangue freddo
+    /// his squad loses `cold_loss_k` of a loss and regains morale `cold_regen_k` as fast. A man the Jobs never read (a
+    /// raider) has neither, whatever his mask.
+    #[test]
+    fn the_medics_stims_hold_off_suppression_then_cost_morale_and_his_cold_blood_steadies_the_squad() {
+        // Arrange: the shipped values; two men a squad, the medic's powers open or not
+        use crate::systems::{infantry::Soldier, jobs::Power};
+        let cfg = crate::config::GameConfig::load(concat!(env!("CARGO_MANIFEST_DIR"), "/config/game.toml").as_ref()).expect("game.toml");
+        let (ai, mc) = (&cfg.ai, &cfg.ai.morale);
+        let at = Vec2::new(30.0, 30.0);
+        let squad = |open: u32, gated: bool| {
+            let mut m = Soldier::new(0, at, 0.0, 0.0, 100.0);
+            (m.job.open, m.job.gated) = (open, gated);
+            Squad::new(Side::Player, vec![m.clone(), m])
+        };
+        let mut inf = coax_field(None);
+        inf.squads = vec![squad(Power::Stims.bit(), true), squad(0, true), squad(Power::ColdBlood.bit(), true), squad(u32::MAX, false)];
+        let mut b = Battle::new(&cfg.combat, 1);
+        b.nerves(ai, &mut inf, 0.1);
+        let start = inf.squads[0].soldiers[0].morale;
+        // Act / Assert: the stims, then a round over both squads
+        assert_eq!(crate::systems::orders::stims(&mut inf, 1, mc), None, "no stims without the power");
+        assert!(crate::systems::orders::stims(&mut inf, 0, mc).is_some());
+        assert!(crate::systems::orders::stims(&mut inf, 0, mc).is_some_and(|l| l.starts_with("Stimolanti non")), "not again at once");
+        b.suppress(ai, &mut inf, Side::Player, at, 80.0, 10.0, false);
+        assert_eq!(inf.squads[0].soldiers[0].sup, 0.0, "on the stims");
+        assert!(inf.squads[1].soldiers[0].sup > 0.0, "without them");
+        for _ in 0..(mc.stims_s / 0.1) as usize + 2 {
+            b.nerves(ai, &mut inf, 0.1);
+        }
+        let m = &inf.squads[0].soldiers[0];
+        assert!((m.stims, m.morale) == (0.0, start - mc.stims_after), "worn off: morale {} from {start}", m.morale);
+        b.suppress(ai, &mut inf, Side::Player, at, 80.0, 10.0, false);
+        assert!(inf.squads[0].soldiers[0].sup > 0.0, "worn off, the rounds take again");
+        for _ in 0..(mc.stims_cd_s / 0.5) as usize {
+            b.nerves(ai, &mut inf, 0.5);
+        }
+        assert_eq!(crate::systems::orders::stims(&mut inf, 0, mc).as_deref(), Some("Stimolanti! Teniamo duro."), "ready again");
+        // Act / Assert: the same loss to the cold-blooded squad, to one with no medic, to a raider-like squad
+        for q in &mut inf.squads[1..] {
+            for m in &mut q.soldiers {
+                (m.morale, m.morale_was, m.sup, m.calm) = (start, start, 0.0, 0.0);
+                m.morale -= 20.0;
+            }
+        }
+        b.nerves(ai, &mut inf, 0.01);
+        let lost = |s: usize| start - inf.squads[s].soldiers[0].morale;
+        assert!((lost(2) - 20.0 * mc.cold_loss_k).abs() < 1e-3, "cold blood lost {}", lost(2));
+        assert!((lost(1) - 20.0).abs() < 1e-3 && (lost(3) - 20.0).abs() < 1e-3, "{} {}", lost(1), lost(3));
+        for q in &mut inf.squads[1..] {
+            for m in &mut q.soldiers {
+                (m.morale, m.morale_was, m.calm) = (start - 30.0, start - 30.0, mc.calm_s + 1.0);
+            }
+        }
+        b.nerves(ai, &mut inf, 1.0);
+        let gained = |s: usize| inf.squads[s].soldiers[0].morale - (start - 30.0);
+        assert!((gained(2) - gained(1) * mc.cold_regen_k).abs() < 1e-3 && gained(1) > 0.0, "{} against {}", gained(2), gained(1));
+        assert_eq!(gained(3), gained(1));
     }
 
     /// A 60 x 60 m flat field (ground at 0) with one raider standing at `man`, for the coax's flight.

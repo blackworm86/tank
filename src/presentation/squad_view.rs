@@ -379,6 +379,7 @@ pub fn command(id: &str, inf: &Infantry, what: Under, at: Vec2, face: Option<f32
         ("recon", Under::Ground | Under::Friend(_)) => Command::Recon { at },
         ("charge", Under::Ground | Under::Building { .. }) => Command::Charge { at },
         ("heal", Under::Ground | Under::Friend(_)) => Command::Heal { at },
+        ("stims", Under::Ground | Under::Friend(_)) => Command::Stims,
         ("post", Under::Post { j, n, form }) => Command::Post { j, n, form },
         ("ride", Under::Transport(id)) if !rides(id) => Command::Ride(id),
         ("get_off", Under::Transport(id)) if rides(id) => Command::Unload,
@@ -568,6 +569,8 @@ pub fn menu_rows_locked(t: &OrderTable, inf: &Infantry, what: Under, at: Vec2, f
         .rows
         .iter()
         .filter(|r| r.is_special() && matches!(r.gesture, Gesture::Click | Gesture::Drag) && r.on(tg) && r.for_roles(fill.roles.iter().map(String::as_str)))
+        // an equipment works by itself: its row only says, grey, what a level brings
+        .filter(|r| !r.equip || locked_at(locked, &r.id).is_some())
         .filter_map(|r| {
             let dir = from.map_or(Vec2::Y, |f| (at - f).normalize_or(Vec2::Y));
             let face = face.or_else(|| (r.gesture == Gesture::Drag).then(|| dir.x.atan2(dir.y)));
@@ -577,8 +580,7 @@ pub fn menu_rows_locked(t: &OrderTable, inf: &Infantry, what: Under, at: Vec2, f
     let held = t.rows_on(tg, Gesture::Hold).filter_map(|r| command(&r.id, inf, what, at, face, picked).map(|c| (c.id(), c)));
     let mut cmds: Vec<(&str, Command)> = Vec::new();
     for (id, c) in first.map(|c| (c.id(), c)).into_iter().chain(specials).chain(held) {
-        // the plain storm gives way to the storm with a flashbang, not to one still locked
-        if !cmds.iter().any(|x| x.1 == c && x.0 == id) && !(id == "storm" && cmds.iter().any(|x| x.1 == c && locked_at(locked, x.0).is_none())) {
+        if !cmds.iter().any(|x| x.1 == c && x.0 == id) && !(id == "storm" && cmds.iter().any(|x| x.1 == c)) {
             cmds.push((id, c));
         }
     }
@@ -591,7 +593,7 @@ pub fn menu_rows_locked(t: &OrderTable, inf: &Infantry, what: Under, at: Vec2, f
             if let Some(l) = locked_at(locked, id) {
                 let name = crate::systems::jobs::JOB_LEVELS[l.min(3) as usize];
                 (it.col, it.act) = (Color::srgb(0.45, 0.42, 0.38), OrderAct::Locked);
-                it.label = format!("Liv.{l} · {}", it.label);
+                it.label = format!("Liv.{l} · {}", t.row(id).short);
                 it.desc = format!("Si apre al livello {l} ({name}) del mestiere. {}", it.desc);
             }
             it
@@ -2078,7 +2080,7 @@ mod tests {
     }
 
     #[test]
-    fn a_rifleman_below_level_2_has_the_flashbang_storm_grey_and_keeps_the_plain_storm() {
+    fn a_rifleman_storms_with_one_row_and_below_level_2_a_grey_row_says_the_flashbangs_come() {
         // Arrange: the shipped orders, roles and powers (design/soldati.md §5: the flashbang at the rifleman's level 2)
         let t = OrderTable::builtin();
         let cfg = GameConfig::load(concat!(env!("CARGO_MANIFEST_DIR"), "/config/game.toml").as_ref()).expect("the shipped config");
@@ -2090,9 +2092,10 @@ mod tests {
             let j = &mut inf.squads[0].soldiers[0].job;
             (j.rank, j.open, j.gated) = (rank, rules.open_mask("rifle", rank), true);
         };
-        let held = Under::Building { b: 0, occ: 1, cap: 6, foes: 1, flashes: 2 };
         let fill = Fill { flash_s: 4.0, flashes: 2, area_r: 12.0, roles: vec!["rifle".into()] };
+        // a house one raider holds, with the flashbangs the squad can throw (on_building: none below level 2)
         let rows = |inf: &Infantry| {
+            let held = Under::Building { b: 0, occ: 1, cap: 6, foes: 1, flashes: if crate::systems::garrison::can_flash(inf, 0) { 2 } else { 0 } };
             let locked = locked_orders(&t, &cfg, &rules, inf, &[0]);
             (locked.clone(), menu_rows_locked(&t, inf, held, Vec2::new(5.0, 5.0), None, &[0], |_| String::new(), fill.clone(), &locked))
         };
@@ -2103,13 +2106,16 @@ mod tests {
         set(&mut inf, 2);
         let (locked2, rows2) = rows(&inf);
         let flash2 = crate::systems::garrison::can_flash(&inf, 0);
-        // Assert: at level 1 the flashbang storm is grey, does nothing, says its level; the plain storm stays
+        // Assert: one storm row; at level 1 a grey row under it says the flashbangs come at level 2, and does nothing
+        let labels = |rows: &[OrderItem]| rows.iter().map(|r| r.label.clone()).collect::<Vec<_>>();
+        let storms = |rows: &[OrderItem]| rows.iter().filter(|r| r.act == OrderAct::Task(Command::Storm(0))).count();
         assert_eq!(locked1, vec![("storm_flash".to_owned(), 2)]);
-        assert!(rows1.iter().any(|r| r.act == OrderAct::Locked && r.label.starts_with("Liv.2 · ")), "{:?}", rows1.iter().map(|r| &r.label).collect::<Vec<_>>());
-        assert!(rows1.iter().any(|r| r.act == OrderAct::Task(Command::Storm(0))), "the plain storm stays");
+        assert_eq!(labels(&rows1)[..2], ["Assalta l'edificio", "Liv.2 · Flashbang"], "{:?}", labels(&rows1));
+        assert_eq!((rows1[1].act, storms(&rows1)), (OrderAct::Locked, 1));
         assert!(!flash1, "no flashbang thrown at the door");
-        // at level 2 it is open
+        // at level 2 the grey row is gone: the storm throws them by itself, its row counts those left
         assert!(locked2.is_empty() && rows2.iter().all(|r| r.act != OrderAct::Locked) && flash2);
+        assert_eq!((labels(&rows2)[0].as_str(), storms(&rows2)), ("Assalta l'edificio (flashbang 2)", 1), "{:?}", labels(&rows2));
     }
 
     #[test]

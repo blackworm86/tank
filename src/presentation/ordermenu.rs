@@ -189,6 +189,44 @@ pub fn step_row(n: usize, k: Option<usize>, dir: i32) -> Option<usize> {
     Some((from + dir).rem_euclid(n) as usize)
 }
 
+/// The room a row's label has, from its left to the row's number margin on the right, in a menu `w` wide.
+fn label_room(w: f32) -> f32 {
+    let o = om();
+    o.bar_x + o.bar_w + (w - W) - (o.num_x - o.bar_x) - o.label_x
+}
+
+/// The menu's width for its rows: the drawing's, wider when a row's label would not fit whole (the coordinator,
+/// 2026-12-22: every row read whole). Its plain middle is drawn longer ([`wide`]), its ends as drawn.
+pub fn width(items: &[OrderItem]) -> f32 {
+    let need = items.iter().map(|it| Paint::measure_px(&it.label, 14.0)).fold(0.0, f32::max);
+    W + (need - label_room(W)).max(0.0).ceil()
+}
+
+/// A label cut to `room` pixels, "..." after it when cut (the menu's rows are never cut at its [`width`]).
+fn fit(label: &str, room: f32) -> String {
+    let mut out = label.to_owned();
+    while Paint::measure_px(&out, 14.0) > room && out.pop().is_some() {}
+    if out.len() < label.len() {
+        out.push_str("...");
+    }
+    out
+}
+
+/// One of the menu's pieces `w` wide: as drawn up to its plain middle (every piece is all alike from 20 to 212 px),
+/// that column drawn longer, then its right end as drawn, so no pixel of the drawing is stretched out of shape.
+#[allow(clippy::too_many_arguments)]
+fn wide(p: &mut Paint, name: &str, x: f32, y: f32, w: f32, h: f32, tint: Color) {
+    const CUT: f32 = 120.0;
+    if w <= W {
+        p.v01_sprite(name, None, x, y, W, h, tint);
+        return;
+    }
+    let extra = w - W;
+    p.v01_sprite(name, Some(Rect::new(0.0, 0.0, CUT, h)), x, y, CUT, h, tint);
+    p.v01_sprite(name, Some(Rect::new(CUT, 0.0, CUT + 1.0, h)), x + CUT, y, extra + 1.0, h, tint);
+    p.v01_sprite(name, Some(Rect::new(CUT + 1.0, 0.0, W, h)), x + CUT + extra + 1.0, y, W - CUT - 1.0, h, tint);
+}
+
 /// The menu's height for its rows: the drawing's top, a row each, its foot.
 fn height(rows: usize) -> f32 {
     let o = om();
@@ -223,7 +261,7 @@ pub fn draw_order_menu(
         // At the mouse; with no mouse on the window (the automatic run), in the middle.
         let on = paint.mouse.x >= 0.0 && paint.mouse.y >= 0.0 && paint.mouse.x <= paint.w && paint.mouse.y <= paint.h;
         let at = if on { paint.mouse } else { Vec2::new(paint.w / 2.0, paint.h / 2.0) };
-        let x = (at.x + 6.0).min(paint.w - W - 8.0);
+        let x = (at.x + 6.0).min(paint.w - width(&items) - 8.0);
         let y = (at.y + 6.0).min(paint.h - h - 8.0).max(8.0);
         menu.open = Some(OpenMenu { squad: s, x, y, items, sel: None, mouse: paint.mouse });
     }
@@ -231,13 +269,14 @@ pub fn draw_order_menu(
     let p = &mut *paint;
     let o = om();
     let h = height(m.items.len());
+    let mw = width(&m.items);
     // The input.
-    let hover = (p.mouse.x >= m.x && p.mouse.x <= m.x + W && p.mouse.y >= m.y + o.top_h)
+    let hover = (p.mouse.x >= m.x && p.mouse.x <= m.x + mw && p.mouse.y >= m.y + o.top_h)
         .then(|| ((p.mouse.y - m.y - o.top_h) / o.row_h).floor() as usize)
         .filter(|&k| k < m.items.len());
     // the foot's lines: a click on the fire rule's or the pace's cycles it and the menu stays open (the director)
     let foot = m.y + o.top_h + m.items.len() as f32 * o.row_h;
-    let on_line = |dy: f32| p.mouse.x >= m.x && p.mouse.x <= m.x + W && p.mouse.y >= foot + dy - o.text_dy && p.mouse.y < foot + dy - o.text_dy + o.row_h;
+    let on_line = |dy: f32| p.mouse.x >= m.x && p.mouse.x <= m.x + mw && p.mouse.y >= foot + dy - o.text_dy && p.mouse.y < foot + dy - o.text_dy + o.row_h;
     let (roe_hit, pace_hit) = (on_line(o.roe[1]), on_line(o.pace[1]));
     if p.mouse != m.mouse {
         m.mouse = p.mouse;
@@ -282,7 +321,7 @@ pub fn draw_order_menu(
         } else {
             match hover {
                 Some(k) => pick = Some(k),
-                None => close |= !(p.mouse.x >= m.x && p.mouse.x <= m.x + W && p.mouse.y >= m.y && p.mouse.y <= m.y + h),
+                None => close |= !(p.mouse.x >= m.x && p.mouse.x <= m.x + mw && p.mouse.y >= m.y && p.mouse.y <= m.y + h),
             }
         }
     }
@@ -308,38 +347,33 @@ pub fn draw_order_menu(
     // The drawing: the director's menu (interface v01) in three bands, the top with the squad's band in its colour and
     // name, a band a row (the one chosen on its colour), the foot with the fire rule and the pace, both a click away.
     let mc = sq_color(inf.as_ref().map_or(m.squad + 1, |i| i.number(m.squad)) - 1);
-    p.v01_sprite("ORDER_TOP", None, m.x, m.y, W, o.top_h, Color::WHITE);
-    p.v01_sprite("ORDER_BAND", None, m.x, m.y, W, o.top_h, mc);
-    p.solid(m.x, m.y, W, h);
+    wide(p, "ORDER_TOP", m.x, m.y, mw, o.top_h, Color::WHITE);
+    wide(p, "ORDER_BAND", m.x, m.y, mw, o.top_h, mc);
+    p.solid(m.x, m.y, mw, h);
     let sq = inf.as_ref().and_then(|i| i.squads.get(m.squad));
     let title = sq.map_or_else(|| format!("SQUADRA {}", m.squad + 1), |q| menu_title(&q.name));
     p.ink_text(title, m.x + o.title[0], m.y + o.title[1], Color::WHITE, Align::Left);
-    let right = m.x + o.bar_x + o.bar_w - (o.num_x - o.bar_x);
     for (k, it) in m.items.iter().enumerate() {
         let y = m.y + o.top_h + k as f32 * o.row_h;
-        p.v01_sprite("ORDER_ROW", None, m.x, y, W, o.row_h, Color::WHITE);
+        wide(p, "ORDER_ROW", m.x, y, mw, o.row_h, Color::WHITE);
         if m.sel == Some(k) {
-            p.fill_rect(m.x + o.bar_x, y, o.bar_w, o.row_h, mc);
+            p.fill_rect(m.x + o.bar_x, y, o.bar_w + (mw - W), o.row_h, mc);
         }
         p.ink_text((k + 1).to_string(), m.x + o.num_x, y + o.text_dy, Color::WHITE, Align::Left);
-        let mut label = it.label.clone();
-        while m.x + o.label_x + Paint::measure_px(&label, 14.0) > right && label.pop().is_some() {}
-        if label.len() < it.label.len() {
-            label.push_str("...");
-        }
+        let label = fit(&it.label, label_room(mw));
         // a special the men have not the level for yet: grey (design/soldati.md §5)
         let ink = if it.act == OrderAct::Locked { Color::srgb(0.55, 0.52, 0.48) } else { Color::WHITE };
         p.ink_text(label, m.x + o.label_x, y + o.text_dy, ink, Align::Left);
-        p.command(m.x, y, W, o.row_h, it.desc.clone());
+        p.command(m.x, y, mw, o.row_h, it.desc.clone());
     }
-    p.v01_sprite("ORDER_FOOT", None, m.x, foot, W, o.foot_h, Color::WHITE);
+    wide(p, "ORDER_FOOT", m.x, foot, mw, o.foot_h, Color::WHITE);
     if let Some(q) = sq {
         p.ink_text("ROE:", m.x + o.roe[0], foot + o.roe[1], Color::WHITE, Align::Left);
         p.ink_text(q.posture.names().0, m.x + o.roe_value_x, foot + o.roe[1], Color::WHITE, Align::Left);
-        p.command(m.x, foot + o.roe[1] - o.text_dy, W, o.row_h, "Regola d'ingaggio: un clic la cambia (X)");
+        p.command(m.x, foot + o.roe[1] - o.text_dy, mw, o.row_h, "Regola d'ingaggio: un clic la cambia (X)");
         p.ink_text("Andatura:", m.x + o.pace[0], foot + o.pace[1], Color::WHITE, Align::Left);
         p.ink_text(q.pace.name(), m.x + o.pace_value_x, foot + o.pace[1], Color::WHITE, Align::Left);
-        p.command(m.x, foot + o.pace[1] - o.text_dy, W, o.row_h, "Andatura: un clic la cambia (Z)");
+        p.command(m.x, foot + o.pace[1] - o.text_dy, mw, o.row_h, "Andatura: un clic la cambia (Z)");
     }
     menu.open = Some(m);
     Ok(())
@@ -463,6 +497,28 @@ mod tests {
     fn without_the_campaign_recon_the_menu_has_two_rows() {
         let labels: Vec<String> = tank_items(&OrderTable::builtin(), None).into_iter().map(|i| format!("{} {}", i.key, i.label)).collect();
         assert_eq!(labels, vec!["1 Seguimi", "2 Fermi qui"]);
+    }
+
+    /// The coordinator, 2026-12-22: every row of the menu is read whole. Each order's name with a long thing it names
+    /// and the grey row of a level to come («Liv.N ·», design/soldati.md §5) fit the menu's width; a menu of short rows
+    /// keeps the drawing's.
+    #[test]
+    fn every_row_of_the_menu_is_read_whole_and_short_rows_keep_the_drawings_width() {
+        // Arrange: the shipped table, what a row names as long as the storm's flashbangs left
+        let t = OrderTable::builtin();
+        let row = |label: String| OrderItem { key: "1".into(), label, col: Color::WHITE, desc: String::new(), act: OrderAct::Task(Command::Hold) };
+        let labels: Vec<String> = t.rows.iter().flat_map(|r| [r.label(" (flashbang 12)"), format!("Liv.3 · {}", r.short)]).collect();
+        // Act / Assert
+        for l in &labels {
+            let w = width(&[row(l.clone())]);
+            assert_eq!(fit(l, label_room(w)), *l, "cut at {w} px");
+            assert!(w < 480.0, "{l}: {w} px (the screen is 1280)");
+        }
+        let all: Vec<OrderItem> = labels.iter().cloned().map(row).collect();
+        let w = width(&all);
+        assert!(all.iter().all(|it| fit(&it.label, label_room(w)) == it.label));
+        assert_eq!(width(&tank_items(&t, None)), W, "short rows: the menu as drawn");
+        assert!(width(&tank_items(&t, Some(25.0))) > W, "«Avanti in ricognizione» was cut");
     }
 
     #[test]

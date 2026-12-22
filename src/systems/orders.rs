@@ -267,6 +267,8 @@ pub enum Command {
         /// Where, metres.
         at: Vec2,
     },
+    /// The medic's "Stimolanti" (his level 2): where they are, the squad ignores suppression a while ([`stims`]).
+    Stims,
     /// The anti-tank's "Agguato ai mezzi": in ambush at `at`, firing only at vehicles in the sector along `face`.
     AmbushVehicles {
         /// Where, metres.
@@ -312,6 +314,7 @@ impl Command {
             Command::Recon { .. } => "recon",
             Command::Charge { .. } => "charge",
             Command::Heal { .. } => "heal",
+            Command::Stims => "stims",
             Command::AmbushVehicles { .. } => "ambush_vehicles",
         }
     }
@@ -442,6 +445,25 @@ pub fn mark_of(cmd: Command, row: &OrderRow, centre: Option<Vec2>, sector: (f32,
     }
 }
 
+/// The medic's Stimolanti for squad `s` (design/soldati.md §5): one of its men with the power (the medic at his
+/// level 2) and none given within `stims_cd_s`: every living man has no suppression for `stims_s`, and loses
+/// `stims_after` morale when it wears off (combat.rs `nerves`). None without the power; the wait on the radio while
+/// they are not ready.
+pub fn stims(inf: &mut Infantry, s: usize, mc: &crate::systems::ai::MoraleCfg) -> Option<String> {
+    let q = inf.squads.get_mut(s)?;
+    if !q.soldiers.iter().any(|m| m.alive() && m.job.has(crate::systems::jobs::Power::Stims)) {
+        return None;
+    }
+    let wait = q.soldiers.iter().filter(|m| m.alive()).map(|m| m.stims_cd).fold(0.0, f32::max);
+    if wait > 0.0 {
+        return Some(format!("Stimolanti non ancora pronti: {} s.", wait.ceil() as i32));
+    }
+    for m in q.soldiers.iter_mut().filter(|m| m.alive()) {
+        (m.stims, m.stims_cd, m.sup) = (mc.stims_s, mc.stims_cd_s, 0.0);
+    }
+    Some("Stimolanti! Teniamo duro.".into())
+}
+
 /// Whether squad `s` takes orders: ours, not a ward, someone alive, and with a role the order's row admits (the
 /// orders' table, `r.inf.orders`).
 fn takes(inf: &Infantry, s: usize, cmd: Command, r: &Rules) -> bool {
@@ -465,6 +487,11 @@ pub fn give(inf: &mut Infantry, s: usize, cmd: Command, r: &Rules, f: &mut Field
         }
         line
     };
+    // The medic's Stimolanti: on the squad where it stands, in a building or not; its order goes on.
+    if cmd == Command::Stims {
+        let line = stims(inf, s, &r.ai.morale);
+        return said(f, line);
+    }
     // An attack given to a squad inside a building: hit him from the windows when one of them can (js
     // `fireFromBuilding`).
     if let (Command::Attack(foe), Some(bl), Some(cfg)) = (cmd, f.bl.as_deref_mut(), f.cfg)
@@ -680,7 +707,7 @@ fn squad_order(inf: &mut Infantry, s: usize, cmd: Command, r: &Rules, tank: Opti
             inf.squads[s].only = FireOnly::Vehicles;
             "Agguato ai mezzi: spariamo solo ai veicoli.".into()
         }
-        Command::Post { .. } | Command::Board | Command::Ride(_) | Command::Unload | Command::Garrison(..) | Command::Storm(_) | Command::Follow => return None,
+        Command::Post { .. } | Command::Board | Command::Ride(_) | Command::Unload | Command::Garrison(..) | Command::Storm(_) | Command::Follow | Command::Stims => return None,
     };
     Some(line)
 }

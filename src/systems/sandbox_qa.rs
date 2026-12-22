@@ -161,6 +161,11 @@ enum Step {
     /// have not the level for grey, design/soldati.md §5); the building counted as held by one raider, for the
     /// storm's rows to show. Shut first if one is open.
     StormMenu(usize),
+    /// Our squad's order menu opened on the ground 6 m before it, its rows as the game makes them (the specials its
+    /// men have not the level for grey). Shut first if one is open.
+    GroundMenu(usize),
+    /// Our squad given the order `id` (config/orders.toml) where it stands, as a click on the ground sends it.
+    Give(usize, &'static str),
     /// Our man (squad, man) given this trade (`at`) by turning it as the squads' panel does.
     Trade(usize, usize, &'static str),
     /// The camera held on the nearest live man of this role (`r_rpg`, `mg`), of either side, `dist` metres off and
@@ -277,6 +282,7 @@ fn script(scenario: &str, levels: &[i32]) -> Vec<Step> {
         "squadre-libere" => free_squads(),
         "recluta" => recruit_choice(),
         "poteri" => powers_by_level(),
+            "medico" => medic_powers(),
         "coassiale" => coax_look(),
         "puntamento" => aiming(),
         "demolizione" => demolition(levels),
@@ -1050,6 +1056,48 @@ fn powers_by_level() -> Vec<Step> {
         StormMenu(0),
         Wait(0.8),
         Shot("poteri-menu-livello-2.png".into()),
+        Wait(1.0),
+    ]
+}
+
+/// The medic's powers (design/soldati.md §5, P3): at level 1 his squad's menu has Stimolanti grey, at level 2 open;
+/// given, the squad is on them (the radio says so).
+fn medic_powers() -> Vec<Step> {
+    use Step::*;
+    vec![
+        Wait(7.0),
+        Home,
+        Wait(1.0),
+        Key(KeyCode::F4),
+        View(16.0),
+        Note("medico: il medico al livello 1, poi al 2, il menu della squadra sul terreno, poi gli Stimolanti".into()),
+        Trade(0, 0, "medic"),
+        Wait(1.0),
+        Xp(0, 0, 0.0),
+        Key(KeyCode::Space),
+        Wait(0.3),
+        GroundMenu(0),
+        Wait(0.8),
+        Shot("medico-menu-livello-1.png".into()),
+        Key(KeyCode::Escape),
+        Wait(0.3),
+        Key(KeyCode::Space),
+        Xp(0, 0, 60.0),
+        Wait(1.0),
+        Key(KeyCode::Space),
+        Wait(0.3),
+        GroundMenu(0),
+        Wait(0.8),
+        Shot("medico-menu-livello-2.png".into()),
+        Key(KeyCode::Escape),
+        Wait(0.3),
+        Key(KeyCode::Space),
+        Give(0, "stims"),
+        Wait(1.0),
+        Shot("medico-stimolanti.png".into()),
+        Give(0, "stims"),
+        Wait(1.0),
+        Shot("medico-stimolanti-non-pronti.png".into()),
         Wait(1.0),
     ]
 }
@@ -2137,6 +2185,45 @@ pub(super) fn run(
                 w.insert_resource(ScriptPointer { at: Some(Vec2::new(at - 140.0, 220.0)), click: false });
                 let mut menu = w.resource_mut::<OrderMenu>();
                 (menu.open, menu.want, menu.want_items) = (None, Some(s), Some(rows));
+            });
+            advance = true;
+        }
+        Step::GroundMenu(s) => {
+            commands.queue(move |w: &mut World| {
+                use crate::presentation::{
+                    ordermenu::OrderMenu,
+                    paint::{Paint, ScriptPointer},
+                    squad_view::{Fill, Under, locked_orders, menu_rows_locked, renumber},
+                };
+                let cfg = w.resource::<GameConfig>().clone();
+                let Some(jobs) = w.get_resource::<super::jobs::Jobs>().cloned() else { return };
+                let inf = w.resource::<Infantry>();
+                let Some(q) = inf.squads.get(s) else { return };
+                let at = q.soldiers.iter().map(|m| m.pos).sum::<Vec2>() / q.soldiers.len().max(1) as f32 + Vec2::new(0.0, 6.0);
+                let gc = &cfg.infantry.garrison;
+                let roles = crate::presentation::squad_view::squad_roles(&cfg, inf, s).into_iter().map(str::to_owned).collect();
+                let fill = Fill { flash_s: gc.flash_time_s, flashes: gc.flashes, area_r: cfg.ai.doctrine.area_r_m, roles };
+                let locked = locked_orders(&cfg.infantry.orders, &cfg, &jobs.rules, inf, &[s]);
+                let rows = renumber(menu_rows_locked(&cfg.infantry.orders, inf, Under::Ground, at, None, &[s], |_| String::new(), fill, &locked));
+                println!("rustline qa: menu della squadra {s} sul terreno: {:?}, chiusi {locked:?}", rows.iter().map(|r| r.label.as_str()).collect::<Vec<_>>());
+                let x = w.resource::<Paint>().w * 0.5;
+                w.insert_resource(ScriptPointer { at: Some(Vec2::new(x - 140.0, 220.0)), click: false });
+                let mut menu = w.resource_mut::<OrderMenu>();
+                (menu.open, menu.want, menu.want_items) = (None, Some(s), Some(rows));
+            });
+            advance = true;
+        }
+        Step::Give(s, id) => {
+            commands.queue(move |w: &mut World| {
+                let inf = w.resource::<Infantry>();
+                let Some(q) = inf.squads.get(s) else { return };
+                let at = q.soldiers.iter().map(|m| m.pos).sum::<Vec2>() / q.soldiers.len().max(1) as f32;
+                let cmd = crate::presentation::squad_view::command(id, inf, crate::presentation::squad_view::Under::Ground, at, None, &[s]);
+                let state: Vec<(f32, f32)> = q.soldiers.iter().map(|m| (m.stims, m.morale)).collect();
+                println!("rustline qa: ordine {id} alla squadra {s}: {cmd:?}; stimolanti e morale prima {state:?}");
+                if let Some(cmd) = cmd {
+                    w.resource_mut::<super::orders::SquadTasks>().0.push(super::orders::TaskRequest { squad: s, cmd });
+                }
             });
             advance = true;
         }

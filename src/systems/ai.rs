@@ -578,6 +578,18 @@ pub struct MoraleCfg {
     pub regen: f32,
     /// See `calm_s`.
     pub cover_k: f32,
+    /// The medic's Stimolanti (his level 2): for `stims_s` his squad's men have no suppression; then each loses
+    /// `stims_after` morale; he gives them again after `stims_cd_s` (design/soldati.md §5).
+    pub stims_s: f32,
+    /// See `stims_s`.
+    pub stims_after: f32,
+    /// See `stims_s`.
+    pub stims_cd_s: f32,
+    /// The medic's Sangue freddo (his level 3): his squad regains morale `cold_regen_k` times as fast and loses only
+    /// `cold_loss_k` of what it would.
+    pub cold_regen_k: f32,
+    /// See `cold_regen_k`.
+    pub cold_loss_k: f32,
     /// Under `shaken` a man aims `shaken_aim` as well.
     pub shaken: f32,
     /// See `shaken`.
