@@ -198,3 +198,14 @@ references/meshy/
 
 # Mixamo clips as downloaded: Adobe lets them ship inside the game, not be handed on as they are
 references/anim/mixamo/
+
+# === Test evidence: pictures and films stay on the director's PC (2026-12-22) ===
+# They were 2 GB of the 2.2 GB on GitHub. The notes, measures and tables beside them are still committed.
+# Files committed before this rule stay tracked.
+/production/qa/**/*.png
+/production/qa/**/*.jpg
+/production/qa/**/*.jpeg
+/production/qa/**/*.webp
+/production/qa/**/*.gif
+/production/qa/**/*.mp4
+/production/qa/**/*.webm
