@@ -46,6 +46,7 @@ pub mod visore;
 pub mod focus_run;
 pub mod command_view;
 pub mod command_run;
+pub mod ramp_run;
 pub mod recon_run;
 pub mod intercept_run;
 pub mod convoy_run;
@@ -197,6 +198,10 @@ impl Plugin for PresentationPlugin {
             .add_systems(Last, siege_run::drive_siege_run)
             .init_resource::<command_run::P10Look>()
             .add_systems(Update, command_run::hold_camera.after(camera::follow_tank).before(camera::rts_apply))
+            // the ramps' photo run (RUSTLINE_RAMP_RUN=<folder>: production/qa/evidence/rampe-raccordo)
+            .init_resource::<ramp_run::RampLook>()
+            .add_systems(Last, ramp_run::drive_ramp_run)
+            .add_systems(Update, ramp_run::hold_camera.after(camera::follow_tank).before(camera::rts_apply))
             .add_systems(Update, command_view::draw_command.after(paint::begin_paint).before(aids::draw_order_fans).run_if(resource_exists::<crate::world::VoxelMap>))
             // P8: the cards of the bands our scouts watched, our snipers' marks; under the director's panels
             .add_systems(Update, cards::draw_band_cards.after(interface::hide_unseen_raiders).after(paint::begin_paint).before(aids::draw_order_fans).run_if(resource_exists::<crate::world::VoxelMap>))

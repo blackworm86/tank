@@ -1,0 +1,5 @@
+ripido 137.62 44.62
+accanto-parete 218.88 170.12
+bordo-acqua 200.38 167.12
+bordo-costruito 236.88 45.62
+pendio 127.38 4.88

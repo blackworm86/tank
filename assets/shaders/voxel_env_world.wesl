@@ -67,7 +67,7 @@ struct VoxelParams {
 @group(3) @binding(4) var scorch: texture_2d<f32>; // how burnt the ground is, 0..1 (A4, js/world.js world.scorch)
 @group(3) @binding(5) var war: texture_2d<f32>;    // the fog of war by 1 m cell: never 0, memory one half, seen 1
 @group(3) @binding(6) var marks: texture_2d<f32>;  // tread marks: when marked, s (r, 0 never), the way it drove (g)
-@group(3) @binding(7) var ramps_tex: texture_2d<u32>; // ramps (ramps.rs): top | RAMPS_BIT (r), corner drops (g)
+@group(3) @binding(7) var ramps_tex: texture_2d<u32>; // ramps (ramps.rs): top | bits (r), corner drops (g), gradients (b, a)
 
 struct FragIn {
     @builtin(position) frag_coord: vec4<f32>,
@@ -295,14 +295,21 @@ fn trace_cubes(ro: vec3<f32>, rd: vec3<f32>, skip: u32, t_min: f32, axis_min: u3
     return no_hit();
 }
 
-// ---- Ramps: gentle ground drawn as slopes (src/presentation/ramps.rs, the director 2026-12-17) ----------------------
-// Gentle natural ground is drawn as slopes: each column's top voxel is cut by the bilinear surface over its four
-// corners (drops of at most one voxel, from ramps_tex). The surface lies inside the top voxel, so a ray meets that
-// voxel as a cube first; inside it the ray against the surface is a quadratic, solved in closed form (no sampling).
-// A ray that passes over the surface goes on from where it leaves the column, at most RAMP_PASSES times.
+// ---- Ramps: gentle ground drawn as slopes (src/presentation/ramps.rs, the director 2026-12-17 and 2026-12-22) ----------
+// Gentle natural ground is drawn as slopes: each column's top is cut by two flat triangles over its four corners
+// (drops of at most RAMP_MAX_DROP voxels, from ramps_tex), the corners shared by every column of a gentle group so the
+// surface is one. The surface lies inside the column's top voxels, so a ray meets one of them as a cube first; inside
+// the column the ray against each triangle's plane is solved in closed form (no sampling). The light uses the
+// corners' gradients blended across the triangle, so it runs on from one column to the next. A ray that passes over
+// the surface goes on from where it leaves the column, at most RAMP_PASSES times.
 const RAMP_PASSES: i32 = 3;
-const RAMPS_BIT: u32 = 65536u;
-const RAMP_SEAM: f32 = 0.004; // voxels: a ray this close to the surface where it meets a voxel is on it
+const RAMPS_BIT: u32 = 65536u;     // ramps.rs RAMPS_BIT: the column ramps
+const DIAG_BC_BIT: u32 = 131072u;  // ramps.rs DIAG_BC_BIT: cut along the -x+z / +x-z diagonal
+const RAMP_MAX_DROP: i32 = 3;      // ramps.rs MAX_DROP: voxels the surface may cut under the top
+const DROP_UNIT: f32 = 85.0;       // ramps.rs DROP_UNIT: a drop's byte to the voxel
+const GRAD_UNIT: f32 = 63.0;       // ramps.rs GRAD_UNIT: a gradient's signed byte to a voxel a column
+const RAMP_SEAM: f32 = 0.004;      // voxels: a ray this close to the surface where it meets a voxel is on it
+const RAMP_EDGE: f32 = 1e-4;       // how far past a triangle's edge a point still lies in it
 
 struct RampCut {
     plain: bool,     // the cube as it is (no ramp here, or the ray came in under the surface)
@@ -310,65 +317,111 @@ struct RampCut {
     t: f32,
     n: vec3<f32>,
     sy: f32,
+    top: i32,        // the column's top + 1
 };
+
+// The four corners' heights under the top (-x-z, +x-z, -x+z, +x+z), voxels, from a texel's g.
+fn ramp_heights(g: u32) -> vec4<f32> {
+    return -vec4<f32>(f32(g & 255u), f32((g >> 8u) & 255u), f32((g >> 16u) & 255u), f32(g >> 24u)) / DROP_UNIT;
+}
+
+// A corner's gradient from its 16 bits: x then z, signed bytes.
+fn ramp_grad(v: u32) -> vec2<f32> {
+    let x = i32(v << 24u) >> 24u;
+    let z = i32(v << 16u) >> 24u;
+    return vec2<f32>(f32(x), f32(z)) / GRAD_UNIT;
+}
+
+// The four corners' weights at (u, w) in the column: the triangle the point lies in, barycentric (ramps.rs Patch).
+fn ramp_weights(u_in: f32, w_in: f32, bc: bool) -> vec4<f32> {
+    let u = clamp(u_in, 0.0, 1.0);
+    let w = clamp(w_in, 0.0, 1.0);
+    if (bc) {
+        if (u + w <= 1.0) {
+            return vec4<f32>(1.0 - u - w, u, w, 0.0);
+        }
+        return vec4<f32>(0.0, 1.0 - w, 1.0 - u, u + w - 1.0);
+    }
+    if (u >= w) {
+        return vec4<f32>(1.0 - u, u - w, 0.0, w);
+    }
+    return vec4<f32>(1.0 - w, 0.0, w - u, u);
+}
+
+// The normal the light uses at (u, w): the corners' gradients blended.
+fn ramp_normal(tx: vec4<u32>, u: f32, w: f32) -> vec3<f32> {
+    let l = ramp_weights(u, w, (tx.r & DIAG_BC_BIT) != 0u);
+    let g = ramp_grad(tx.b & 0xffffu) * l.x + ramp_grad(tx.b >> 16u) * l.y + ramp_grad(tx.a & 0xffffu) * l.z + ramp_grad(tx.a >> 16u) * l.w;
+    return normalize(vec3<f32>(-g.x, 1.0, -g.y));
+}
+
+// How many voxels under its top a column's surface cuts at most: its deepest corner, rounded up (most columns 1, so
+// the ray tries the cut only in the top voxel, as before the cuts of two and three).
+fn ramp_deep(g: u32) -> i32 {
+    let m = max(max(g & 0xffu, (g >> 8u) & 0xffu), max((g >> 16u) & 0xffu, g >> 24u));
+    return i32((m + u32(DROP_UNIT) - 1u) / u32(DROP_UNIT));
+}
 
 // The ray inside the footprint of voxel v's column, from t0 (where it met v) to t1 (where it leaves the footprint).
 fn ramp_cut(ro: vec3<f32>, rd: vec3<f32>, t0: f32, t1: f32, v: vec3<i32>) -> RampCut {
-    let plain = RampCut(true, true, t0, vec3<f32>(0.0), 0.0);
+    let plain = RampCut(true, true, t0, vec3<f32>(0.0), 0.0, 0);
     let tx = textureLoad(ramps_tex, v.xz, 0);
     let top_i = i32(tx.r & 0xffffu);
-    if ((tx.r & RAMPS_BIT) == 0u || tx.g == 0u || v.y != top_i - 1) {
+    if ((tx.r & RAMPS_BIT) == 0u || tx.g == 0u || v.y >= top_i || v.y < top_i - ramp_deep(tx.g)) {
         return plain;
     }
     let top = f32(top_i);
-    let a = f32(tx.g & 255u) / 255.0;
-    let b = f32((tx.g >> 8u) & 255u) / 255.0;
-    let c = f32((tx.g >> 16u) & 255u) / 255.0;
-    let d = f32(tx.g >> 24u) / 255.0;
+    let e = ramp_heights(tx.g);
+    let bc = (tx.r & DIAG_BC_BIT) != 0u;
     let q0 = ro + rd * t0;
     let u0 = q0.x - f32(v.x);
     let w0 = q0.z - f32(v.z);
-    let k1 = b - a;
-    let k2 = c - a;
-    let k3 = a - b - c + d;
-    // g(s) = height over the surface at t0 + s = A s^2 + B s + C
-    let qa = k3 * rd.x * rd.z;
-    let qb = rd.y + k1 * rd.x + k2 * rd.z + k3 * (u0 * rd.z + w0 * rd.x);
-    let qc = q0.y - top + a + k1 * u0 + k2 * w0 + k3 * u0 * w0;
-    let du0 = mix(b - a, d - c, clamp(w0, 0.0, 1.0));
-    let dw0 = mix(c - a, d - b, clamp(u0, 0.0, 1.0));
-    if (qc <= 0.0) {
+    let over = q0.y - top - dot(ramp_weights(u0, w0, bc), e);
+    if (over <= 0.0) {
         // on the surface where the ray meets the voxel (a ray coming on from the column beside, or a top face where the
         // drop is nil): the surface; clearly under it: the wall of a step, as a cube
-        if (qc > -RAMP_SEAM) {
-            return RampCut(false, true, t0, normalize(vec3<f32>(du0, 1.0, dw0)), q0.y);
+        if (over > -RAMP_SEAM) {
+            return RampCut(false, true, t0, ramp_normal(tx, u0, w0), q0.y, top_i);
         }
         return plain;
     }
-    var s = -1.0;
-    if (abs(qa) < 1e-7) {
-        if (qb < 0.0) {
-            s = -qc / qb;
+    // each triangle is a plane, height = top + p0 + pu u + pw w: the first point where the ray goes down through one
+    // inside that triangle
+    let span = t1 - t0;
+    var best = span + 1.0;
+    for (var k = 0; k < 2; k++) {
+        var pl = vec3<f32>(e.x, e.y - e.x, e.z - e.x); // a, b, c
+        if (bc && k == 1) {
+            pl = vec3<f32>(e.y + e.z - e.w, e.w - e.z, e.w - e.y); // b, c, d
+        } else if (!bc && k == 0) {
+            pl = vec3<f32>(e.x, e.y - e.x, e.w - e.y); // a, b, d: u >= w
+        } else if (!bc) {
+            pl = vec3<f32>(e.x, e.w - e.z, e.z - e.x); // a, c, d: u < w
         }
-    } else {
-        let disc = qb * qb - 4.0 * qa * qc;
-        if (disc >= 0.0) {
-            let q = -0.5 * (qb + select(-1.0, 1.0, qb >= 0.0) * sqrt(disc));
-            let r1 = q / qa;
-            let r2 = select(-1.0, qc / q, abs(q) > 1e-9);
-            let lo = min(r1, r2);
-            let hi = max(r1, r2);
-            s = select(hi, lo, lo > 0.0);
+        let slope = rd.y - pl.y * rd.x - pl.z * rd.z;
+        if (slope >= 0.0) {
+            continue;
+        }
+        let s = -(q0.y - top - pl.x - pl.y * u0 - pl.z * w0) / slope;
+        if (s < 0.0 || s > span || s >= best) {
+            continue;
+        }
+        let u = u0 + rd.x * s;
+        let w = w0 + rd.z * s;
+        var inside = u >= -RAMP_EDGE && u <= 1.0 + RAMP_EDGE && w >= -RAMP_EDGE && w <= 1.0 + RAMP_EDGE;
+        if (bc) {
+            inside = inside && select(u + w >= 1.0 - RAMP_EDGE, u + w <= 1.0 + RAMP_EDGE, k == 0);
+        } else {
+            inside = inside && select(u <= w + RAMP_EDGE, u >= w - RAMP_EDGE, k == 0);
+        }
+        if (inside) {
+            best = s;
         }
     }
-    if (s <= 0.0 || s > t1 - t0) {
-        return RampCut(false, false, t1, vec3<f32>(0.0), 0.0);
+    if (best > span) {
+        return RampCut(false, false, t1, vec3<f32>(0.0), 0.0, top_i);
     }
-    let u = clamp(u0 + rd.x * s, 0.0, 1.0);
-    let w = clamp(w0 + rd.z * s, 0.0, 1.0);
-    let du = mix(b - a, d - c, w);
-    let dw = mix(c - a, d - b, u);
-    return RampCut(false, true, t0 + s, normalize(vec3<f32>(du, 1.0, dw)), q0.y + rd.y * s);
+    return RampCut(false, true, t0 + best, ramp_normal(tx, u0 + rd.x * best, w0 + rd.z * best), q0.y + rd.y * best, top_i);
 }
 
 // The material and damage of a voxel (0 outside the world).
@@ -431,11 +484,10 @@ fn trace(ro: vec3<f32>, rd: vec3<f32>, skip: u32) -> Hit {
                 return Hit(true, tin, md.x, md.y, axis_in, col, vec3<f32>(0.0), 0.0);
             }
             if (cut.hit) {
-                var md = vec2<u32>(h.mat, h.dmg);
-                if (walked) {
-                    md = vox_at(col);
-                }
-                return Hit(true, cut.t, md.x, md.y, 1u, col, cut.n, cut.sy);
+                // the slope wears its column's top voxel, whichever of the top voxels the ray met
+                let top_v = vec3<i32>(col.x, cut.top - 1, col.z);
+                let md = vox_at(top_v);
+                return Hit(true, cut.t, md.x, md.y, 1u, top_v, cut.n, cut.sy);
             }
             // passed over: the next column along the ray, if the ray is still inside its ramped top voxel
             let along_x = ex.x < ex.y;
@@ -444,10 +496,12 @@ fn trace(ro: vec3<f32>, rd: vec3<f32>, skip: u32) -> Hit {
             let y = ro.y + rd.y * t1;
             var ok = all(nxt >= vec2<i32>(0)) && all(nxt < dims);
             var top = 0;
+            var deep = 1;
             if (ok) {
                 let tx = textureLoad(ramps_tex, nxt, 0);
                 top = i32(tx.r & 0xffffu);
-                ok = (tx.r & RAMPS_BIT) != 0u && tx.g != 0u && y < f32(top) && y >= f32(top - 1);
+                deep = ramp_deep(tx.g);
+                ok = (tx.r & RAMPS_BIT) != 0u && tx.g != 0u && y < f32(top) && y >= f32(top - deep);
             }
             if (!ok) {
                 t0 = t1 + EPS;
@@ -455,7 +509,7 @@ fn trace(ro: vec3<f32>, rd: vec3<f32>, skip: u32) -> Hit {
                 resume = true;
                 break;
             }
-            col = vec3<i32>(nxt.x, top - 1, nxt.y);
+            col = vec3<i32>(nxt.x, clamp(i32(floor(y)), top - deep, top - 1), nxt.y);
             tin = t1;
             walked = true;
         }

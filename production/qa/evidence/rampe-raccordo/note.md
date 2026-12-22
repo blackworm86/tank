@@ -1,0 +1,75 @@
+# Rampe: il raccordo del terreno (2026-12-22)
+
+Richiesta del direttore: «triangolini scuri dove il terreno dovrebbe curvare dolcemente… voglio che i voxel si
+raccordino con più precisione». Codice: `src/presentation/ramps.rs`, `assets/shaders/voxel_env_world.wesl`.
+
+## Cosa era rotto
+
+Ogni angolo di colonna aveva un'altezza sola, ma solo se le 4 colonne intorno differivano al massimo di 1 voxel.
+Altrimenti l'angolo restava senza altezza e ogni colonna teneva la sua cima. Dove un pendio corre in diagonale, o
+dove una colonna dolce tocca un muro, due colonne vicine disegnavano lo stesso bordo ad altezze diverse. Fra loro
+restava un pezzo di muro triangolare: i triangolini scuri.
+
+La sonda (`tests/ramp_seams.rs`, `probe_the_seams_of_real_stages`, seme 3) contava i bordi staccati fra colonne dolci:
+
+| aspetto | prima | dopo |
+|---|---|---|
+| verde | 28 000 (ripidi 18 000, accanto a un muro 8 800, non naturali 1 100) | 0 |
+| montagna | 15 000 | 0 |
+| deserto | 6 400 | 0 |
+| allagato | circa 10 000 | 0 |
+| città | nessuna rampa | nessuna rampa |
+
+Ritagli dei due tipi: `prima/tipo-1-diagonale-*.png`, `prima/tipo-2-accanto-parete-*.png`.
+
+## Cosa cambia
+
+- **Angoli per gruppi.** Le colonne naturali unite da lati dolci (salto di 1 voxel al massimo) formano un gruppo
+  intorno all'angolo. Ogni gruppo ha la sua altezza: se le cime del gruppo differiscono, la più bassa. I muri di 2 o
+  più voxel separano i gruppi e restano muri.
+- **Due triangoli per colonna.** La diagonale passa per la coppia di angoli più vicini in altezza. Un pendio che
+  scende su due assi taglia fino a 3 voxel (prima 1). Il taglio oltre 1 voxel è raro: circa lo 0,1% dei centri di
+  colonna.
+- **Normali lisce condivise.** Ogni angolo porta la pendenza del suo gruppo; la luce si fonde fra le colonne.
+- La texture delle rampe passa a 16 byte per colonna (Rgba32Uint). La simulazione tiene le cime delle colonne.
+
+## Prove
+
+- Test (`tests/ramp_seams.rs`): due semi (3 e 77) per verde, deserto, allagato e montagna, zero bordi staccati; un
+  cratere vero su un pendio del verde, zero bordi staccati e la texture rifatta nel riquadro uguale a quella
+  ricostruita intera. I test sui casi piccoli falliscono sul codice vecchio, tranne quello del cratere piccolo, che
+  resta come guardia; sulle tappe vere il codice vecchio dava le migliaia di bordi della tabella. Il gruppo che gira intorno a un argine
+  profondo 3 voxel l'ha trovato la sonda nel deserto: con un taglio massimo di 2 voxel restava 1 bordo staccato.
+- Foto: `confronto/<aspetto>-<luogo>-<vicino|gioco>.png`, prima a sinistra e dopo a destra, filtro acceso, stessa
+  inquadratura (i luoghi in `prima/<aspetto>/luoghi.txt`), a metà scala e 256 colori. `confronto/crateri-dopo.png`:
+  verde, deserto e montagna dopo una carica da 4 kg sul pendio. Le foto intere (1920x1080, filtro spento e acceso,
+  183 MB) sono rimaste fuori dal repo. Si rifanno con `RUSTLINE_RAMP_RUN=<cartella> RUSTLINE_FOG=0
+  RUSTLINE_RAMP_SPOTS=prima/<aspetto>/luoghi.txt rustline --moduli --test --biome <aspetto> --seed 3`.
+- Diagonale: `confronto/diagonale-scelta-ad-bc-argine.png` mette a confronto l'argine del verde con la diagonale
+  scelta colonna per colonna, sempre a-d e sempre b-c. Le tre foto sono uguali: il motivo a V su quell'argine è la
+  forma delle sue tacche, non la diagonale.
+
+## Costo
+
+Prova A/B: la build vecchia (061b7b6a) e la nuova, alternate, stessa tappa (seme 3), 1920x1080, GTX 1080 Ti, giro
+di misura del filtro pixel (`RUSTLINE_PIXEL_RUN`). Altre sessioni compilavano sulla stessa macchina: le singole
+misure vanno da 7 a 17 ms nella stessa scena, quindi contano le mediane.
+
+| tappa, qualità | prima, filtro acceso | dopo, filtro acceso | prove per lato |
+|---|---|---|---|
+| montagna, alta | 15,4 ms | circa 17 ms | 7 / 6 |
+| montagna, «bassa» | 12,3 ms | 9,3 ms | 5 / 5 |
+| verde, «bassa» | circa 10 ms | circa 9 ms | 4 / 4 |
+
+A «bassa» non c'è un costo distinguibile dal rumore, quindi le normali lisce restano accese anche lì. In montagna ad
+alta la mediana sale di circa 1,5 ms, dentro il rumore. Per contenerlo, lo shader prova il taglio solo fin dove scende
+la colonna (`ramp_deep`): quasi tutte le colonne solo nel voxel di cima, come prima. Le foto restano identiche (le
+sole differenze sono l'erba che ondeggia). Sull'Intel UHD 770 non ho potuto provare: serve la prova del direttore.
+
+## Punti aperti
+
+- **Bordi dei muri.** Dove un pendio dolce finisce contro un muro di 2 o più voxel, il bordo del muro segue il
+  pendio e assottiglia il muro fino a zero (montagna: 1 300 muri che si assottigliano su 25 600; verde: 3 500 su
+  30 000). Sulle terrazze di roccia fa una trama a rombi (`confronto/montagna-ripido.png`).
+- **Segni sulle cime.** Il segnalino d'ordine (`ground_y`, squad_view.rs) e gli effetti d'impatto stanno sulla cima
+  della colonna, non sulla superficie disegnata: fino a 1 voxel quasi ovunque, fino a 3 nei rari tagli profondi.

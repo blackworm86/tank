@@ -606,13 +606,13 @@ pub fn spawn_world_view(
     let (rw, rh, ramp_bytes) = if ramp_field.on() {
         (ramp_field.n[0] as u32, ramp_field.n[1] as u32, super::ramps::bytes(&ramp_field.texels))
     } else {
-        (1, 1, vec![0u8; 8])
+        (1, 1, vec![0u8; 16])
     };
     let ramps = images.add(Image::new(
         Extent3d { width: rw, height: rh, depth_or_array_layers: 1 },
         TextureDimension::D2,
         ramp_bytes,
-        TextureFormat::Rg32Uint,
+        TextureFormat::Rgba32Uint,
         RenderAssetUsages::RENDER_WORLD,
     ));
     let reach = if ramp_field.on() { ramp_field.reach } else { 0.0 };
@@ -907,7 +907,7 @@ pub fn queue_voxel_uploads(
             let mut cols: Vec<(i32, i32)> = changed.iter().map(|&c| ((c as usize % cd[0]) as i32, (c as usize / (cd[0] * cd[1])) as i32)).collect();
             cols.sort_unstable();
             cols.dedup();
-            let m = reach.ceil() as i32 + 1;
+            let m = super::ramps::redo_margin(reach);
             let mut boxes = Vec::with_capacity(cols.len());
             for (cx, cz) in cols {
                 let (x0, z0) = ((cx * B as i32 - m).max(0), (cz * B as i32 - m).max(0));
@@ -1070,13 +1070,13 @@ pub fn upload_voxels(uploads: Res<UploadQueue>, images: Res<RenderAssets<GpuImag
     if let Some(ramps) = u.ramps.and_then(|id| images.get(id)) {
         let (w, h) = (ramps.texture.width(), ramps.texture.height());
         while let Some((at, size, bytes)) = u.ramp_boxes.pop_front() {
-            if at.x + size.x > w || at.y + size.y > h || bytes.len() != (size.x * size.y * 8) as usize {
+            if at.x + size.x > w || at.y + size.y > h || bytes.len() != (size.x * size.y * 16) as usize {
                 continue;
             }
             queue.write_texture(
                 TexelCopyTextureInfo { texture: &ramps.texture, mip_level: 0, origin: Origin3d { x: at.x, y: at.y, z: 0 }, aspect: TextureAspect::All },
                 &bytes,
-                TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(size.x * 8), rows_per_image: None },
+                TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(size.x * 16), rows_per_image: None },
                 Extent3d { width: size.x, height: size.y, depth_or_array_layers: 1 },
             );
         }
