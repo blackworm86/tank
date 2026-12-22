@@ -171,6 +171,14 @@ enum Step {
     StormHeld(usize),
     /// The radio's lines so far and the raiders killed, in the log.
     Radio,
+    /// Our squad's man (squad, man; our squads in their order) falls where he stands.
+    Fall(usize, usize),
+    /// Our squad's men all fall where they stand.
+    FallAll(usize),
+    /// The first man alive of our squad `from` into our squad `to` (as a card dragged there does it).
+    Join(usize, usize),
+    /// The pointer over our squad's card at place `j` of its row, no click.
+    OverCard(usize, usize),
     /// Our man (squad, man) given this trade (`at`) by turning it as the squads' panel does.
     Trade(usize, usize, &'static str),
     /// The camera held on the nearest live man of this role (`r_rpg`, `mg`), of either side, `dist` metres off and
@@ -289,6 +297,7 @@ fn script(scenario: &str, levels: &[i32]) -> Vec<Step> {
         "poteri" => powers_by_level(),
             "medico" => medic_powers(),
         "p4" => p4_powers(),
+        "carte-morti" => dead_cards(),
         "coassiale" => coax_look(),
         "puntamento" => aiming(),
         "demolizione" => demolition(levels),
@@ -1170,6 +1179,45 @@ fn p4_powers() -> Vec<Step> {
         Shot("p4-assalto-5.png".into()),
         Radio,
         Wait(1.0),
+    ]
+}
+
+/// The director, 2026-12-22: «i soldati morti rimangono bloccati nella squadra. i morti dovrebbero sparire dopo
+/// qualche secondo, lasciando spazio per nuovi soldati». A man falls: his card for a few seconds, then his place
+/// empty; another falls and a man of another squad joins at once; a squad falls whole and its block goes; the
+/// pointer on the bar with a squad picked, the cover's badge not over it.
+fn dead_cards() -> Vec<Step> {
+    use Step::*;
+    vec![
+        Wait(7.0),
+        Home,
+        Wait(1.0),
+        Squads,
+        View(16.0),
+        Wait(2.0),
+        Note("carte-morti: un caduto, la sua carta qualche secondo, poi il posto libero; un nuovo entra; una squadra intera cade".into()),
+        Shot("carte-morti-prima.png".into()),
+        Fall(0, 1),
+        Wait(1.0),
+        Shot("carte-morti-caduto.png".into()),
+        Wait(4.0),
+        Shot("carte-morti-posto-libero.png".into()),
+        Fall(0, 2),
+        Wait(0.5),
+        Join(1, 0),
+        Wait(0.8),
+        Shot("carte-morti-nuovo-entra.png".into()),
+        FallAll(2),
+        Wait(1.0),
+        Shot("carte-morti-squadra-caduta.png".into()),
+        Wait(4.5),
+        Shot("carte-morti-squadra-sparita.png".into()),
+        Key(KeyCode::F1),
+        Wait(0.3),
+        OverCard(0, 0),
+        Wait(0.8),
+        Shot("carte-morti-puntatore-sulla-barra.png".into()),
+        Wait(0.5),
     ]
 }
 
@@ -2326,6 +2374,58 @@ pub(super) fn run(
                     println!("rustline qa: radio {:.1} s, {}: {}", r.t, r.who, r.text);
                 }
                 println!("rustline qa: predoni uccisi {}", b.kills);
+            });
+            advance = true;
+        }
+        Step::Fall(s, j) => {
+            commands.queue(move |w: &mut World| {
+                let mut inf = w.resource_mut::<Infantry>();
+                let Some(&sq) = inf.ours().get(s) else { return };
+                if let Some(m) = inf.squads[sq].soldiers.get_mut(j) {
+                    m.hp = 0.0;
+                    m.path.clear();
+                }
+                println!("rustline qa: cade l'uomo {j} della squadra {s}");
+            });
+            advance = true;
+        }
+        Step::FallAll(s) => {
+            commands.queue(move |w: &mut World| {
+                let mut inf = w.resource_mut::<Infantry>();
+                let Some(&sq) = inf.ours().get(s) else { return };
+                for m in inf.squads[sq].soldiers.iter_mut() {
+                    m.hp = 0.0;
+                    m.path.clear();
+                }
+                println!("rustline qa: cade tutta la squadra {s}");
+            });
+            advance = true;
+        }
+        Step::Join(from, to) => {
+            commands.queue(move |w: &mut World| {
+                let cfg = w.resource::<GameConfig>().clone();
+                let mut inf = w.resource_mut::<Infantry>();
+                let ours = inf.ours();
+                let (Some(&f), Some(&t)) = (ours.get(from), ours.get(to)) else { return };
+                let Some(j) = inf.squads[f].soldiers.iter().position(|m| m.alive()) else { return };
+                let lim = super::solo::Regroup { max_squads: 4, max_size: 4 };
+                let r = super::solo::move_men(&mut inf, None, &cfg, &[(f, j)], Some(t), &lim, |_| None);
+                let alive = inf.squads[t].soldiers.iter().filter(|m| m.alive()).count();
+                println!("rustline qa: un uomo della squadra {from} nella squadra {to}: {r:?}, vivi {alive}, nella lista {}", inf.squads[t].soldiers.len());
+            });
+            advance = true;
+        }
+        Step::OverCard(s, j) => {
+            commands.queue(move |w: &mut World| {
+                use crate::presentation::paint::{Paint, ScriptPointer, Zone};
+                let inf = w.resource::<Infantry>();
+                let Some(&sq) = inf.ours().get(s) else { return };
+                let n = inf.number(sq).saturating_sub(1);
+                let cv = &crate::presentation::v01::layout().slots.cards;
+                let Some((_, cx)) = cv.slot(n, j) else { return };
+                let at = w.resource::<Paint>().zone_off(Zone::Squads) + Vec2::new(cx + cv.card_w / 2.0, cv.y + cv.h / 2.0);
+                println!("rustline qa: il puntatore sulla carta {s}.{j} a {at}");
+                w.insert_resource(ScriptPointer { at: Some(at), click: false });
             });
             advance = true;
         }

@@ -6376,6 +6376,13 @@ desc = "a pinned man on his squad card"
 type = "string"
 desc = "warnings, the cage, a band that suspects"
 
+["rules.ui.dead_card_s"]
+type = "float"
+min = 0
+max = 30
+step = 0.5
+desc = "real seconds a fallen soldier's card stays in his squad's row before his place shows empty"
+
 ["rules.ui.label_px"]
 type = "int"
 min = 8

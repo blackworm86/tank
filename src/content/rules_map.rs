@@ -682,6 +682,7 @@ pub const LINKS: &[(&str, Src)] = &[
     ("hud.minimap_rows", Rule("ui.minimap_rows")),
     ("hud.minimap_full_s", Rule("ui.minimap_full_s")),
     ("hud.sector_zoom_min_m", Rule("ui.sector_zoom_min_m")),
+    ("hud.dead_card_s", Rule("ui.dead_card_s")),
     // [infantry.garrison]: buildings held and stormed (js/systems/garrison.js, squads.js, tactics.js).
     ("infantry.garrison.tick_s", Rule("squads.bld_tick")),
     ("infantry.garrison.look_m", Rule("squads.bld_look")),

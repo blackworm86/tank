@@ -30,6 +30,7 @@ minimap_span_m = 200.0  # the minimap shows this many metres round the tank on a
 minimap_rows = 16  # map rows the minimap's image makes again a frame (1 m each): a 1 km map in about a second
 minimap_full_s = 10.0  # seconds between whole sweeps while the map changes (blasts sweep their own rows at once)
 sector_zoom_min_m = 120.0  # the sector map (G): the closest the wheel zooms in, metres across
+dead_card_s = 4.0  # real seconds a fallen soldier's card stays in his squad's row before his place shows empty (the director, 2026-12-22)
 
 # ---- Graphics quality (js/quality.js, P14): four levels, minima bassa media alta; --quality 0-3 fixes one ----
 quality_shadow_px = [0, 0, 1024, 2048]  # the sun's shadow map by level, pixels (0: no shadows)

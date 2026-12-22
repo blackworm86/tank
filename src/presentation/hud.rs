@@ -63,6 +63,8 @@ pub struct HudCfg {
     pub minimap_full_s: f32,
     /// The sector map (G): the closest the mouse wheel zooms in, metres across.
     pub sector_zoom_min_m: f32,
+    /// Real seconds a fallen soldier's card stays in his squad's row before his place shows empty ([`shown_men`]).
+    pub dead_card_s: f32,
 }
 
 /// The automatic mission run, `[mission_run]` in config/game.toml (`--mission <folder>`).
@@ -297,6 +299,12 @@ pub struct HudWatch {
     pub hurt_t: f32,
     /// Who was alive the frame before, by squad and man.
     pub alive: Vec<Vec<bool>>,
+    /// Our men seen alive, by squad and face (a man keeps his face as he changes place in his squad; a squad keeps
+    /// its index in the list).
+    pub living: std::collections::HashSet<(usize, u64)>,
+    /// Our men seen to fall, by squad and face: the real second each fell ([`shown_men`]: his card stays a few
+    /// seconds).
+    pub fell: std::collections::HashMap<(usize, u64), f32>,
     /// Each of our squads' suppression state the frame before (0 free, 1 suppressed, 2 pinned).
     pub sup: Vec<u8>,
     /// The rounds left and the kind loaded the frame before.
@@ -381,6 +389,9 @@ pub fn watch_events(
                 watch.alive[si][mi] = m.alive();
             }
         }
+        // our men falling: when, for their cards (the director, 2026-12-22: «i morti dovrebbero sparire dopo qualche
+        // secondo»); by face, as a man keeps his when he changes squad. One never seen alive leaves no card.
+        note_falls(&mut watch, inf, now, cfg.hud.dead_card_s);
         let ours: Vec<usize> = inf.squads.iter().enumerate().filter(|(_, s)| s.side == Side::Player).map(|(i, _)| i).collect();
         watch.sup.resize(ours.len(), 0);
         for (k, &si) in ours.iter().enumerate() {
@@ -1421,6 +1432,54 @@ type CardsJobs<'w> = (
 
 /// The squads' cards, the radio log, the keys and the end screen (js/hud.js `drawHUD`, second part, and `drawEnd`).
 #[allow(clippy::too_many_arguments)]
+/// Our men falling, seen frame by frame (by squad and face: a man keeps his face as he changes place in his squad, a
+/// squad its index; a man joining another squad is seen alive in it before he can fall there): the real second `now`
+/// each one seen alive before is first seen fallen goes into `watch.fell`; one never seen alive gets none, so leaves no
+/// card. Falls older than `linger_s` and a minute are forgotten.
+pub fn note_falls(watch: &mut HudWatch, inf: &crate::systems::infantry::Infantry, now: f32, linger_s: f32) {
+    for (si, q) in inf.squads.iter().enumerate().filter(|(_, q)| q.side == Side::Player) {
+        for m in &q.soldiers {
+            if m.alive() {
+                watch.living.insert((si, m.face));
+            } else if watch.living.remove(&(si, m.face)) {
+                watch.fell.insert((si, m.face), now);
+            }
+        }
+    }
+    let keep = linger_s.max(0.0) + 60.0;
+    watch.fell.retain(|_, t| now - *t < keep);
+}
+
+/// The men squad `si`'s row of cards shows, by their index in it (the director, 2026-12-22: «i soldati morti
+/// rimangono bloccati nella squadra. i morti dovrebbero sparire dopo qualche secondo, lasciando spazio per nuovi
+/// soldati»): in their order, the living and those seen to fall less than `linger_s` ago (`fell`, by face, real
+/// seconds; [`HudWatch::fell`]), at most [`super::v01::Cards::PER_SQUAD`]; with no room for all, the living first and
+/// the longest fallen gone first. `live_only` (a soldier being dragged): the living alone, a fallen man's place free.
+/// The cards drawn, the clicks on them and where a dragged soldier goes all read it: place `k` is man `shown[k]`. The
+/// fallen stay in the squad's list (the campaign's carry, the buildings and the orders hold their indices).
+pub fn shown_men(inf: &crate::systems::infantry::Infantry, si: usize, fell: &std::collections::HashMap<(usize, u64), f32>, now: f32, linger_s: f32, live_only: bool) -> Vec<usize> {
+    let Some(sq) = inf.squads.get(si) else { return Vec::new() };
+    let men = &sq.soldiers;
+    let since = |j: usize| fell.get(&(si, men[j].face)).map(|t| now - t);
+    let mut shown: Vec<usize> = (0..men.len()).filter(|&j| men[j].alive() || (!live_only && since(j).is_some_and(|s| s < linger_s))).collect();
+    while shown.len() > super::v01::Cards::PER_SQUAD {
+        let oldest = shown.iter().enumerate().filter(|(_, j)| !men[**j].alive()).max_by(|a, b| since(*a.1).unwrap_or(0.0).total_cmp(&since(*b.1).unwrap_or(0.0))).map(|(k, _)| k);
+        match oldest {
+            Some(k) => {
+                shown.remove(k);
+            }
+            None => shown.truncate(super::v01::Cards::PER_SQUAD),
+        }
+    }
+    shown
+}
+
+/// Whether squad `sq` has no room for one more man: as many alive as a squad's places (the fallen leave theirs free
+/// at once, as crate::systems::solo counts them).
+pub fn squad_full(sq: &crate::systems::infantry::Squad) -> bool {
+    sq.soldiers.iter().filter(|m| m.alive()).count() >= super::v01::Cards::PER_SQUAD
+}
+
 pub fn draw_cards_and_log(
     mut paint: ResMut<Paint>,
     screen: Res<Screen>,
@@ -1441,7 +1500,7 @@ pub fn draw_cards_and_log(
         Res<ButtonInput<MouseButton>>,
         Option<ResMut<super::cards::Cards>>,
     ),
-    (lay, faces): (Res<super::ui_layout::UiLayout>, Res<super::portrait::Faces>),
+    (lay, faces, watch): (Res<super::ui_layout::UiLayout>, Res<super::portrait::Faces>, Res<HudWatch>),
 ) -> Result<(), String> {
     if *screen != Screen::Play {
         return Ok(());
@@ -1536,6 +1595,13 @@ pub fn draw_cards_and_log(
             let dx = super::v03::block_dx(s);
             let heard = tank.is_none_or(|t| inf.in_radio(si, t.pos, &cfg.infantry));
             let alive = sq.soldiers.iter().filter(|m| m.alive()).count();
+            // the men its cards show: the living and the fallen of the last seconds (a soldier dragged: the living
+            // alone, the fallen's places free); a squad all fallen that long, or whose number a squad alive took, no
+            // more block
+            let shown = shown_men(inf, si, &watch.fell, now, cfg.hud.dead_card_s, dragged.is_some());
+            if shown.is_empty() || (alive == 0 && inf.by_number(k).is_some_and(|o| o != si)) {
+                continue;
+            }
             let tint = if heard && alive > 0 { pal.squad(s) } else { pal.dim };
             let sel = sq.picked || inf.selected == Some(si);
             let label = super::ordermenu::squad_label(&sq.name);
@@ -1598,10 +1664,10 @@ pub fn draw_cards_and_log(
             // its cards: the role, the rank's pips, the portrait (a test one till they are made) and the health bar
             // emptying from the top (orange under 75%, red under 25%); an empty place, the card alone
             let mut row: Option<Rect> = None;
-            for j in 0..super::v01::Cards::PER_SQUAD {
-                let Some((bx, cx)) = cv.slot(s, j) else { break };
+            for (place, &j) in shown.iter().enumerate() {
+                let Some((bx, cx)) = cv.slot(s, place) else { break };
                 let y = cv.y;
-                let Some(m) = sq.soldiers.get(j) else { continue };
+                let m = &sq.soldiers[j];
                 let r = Rect::new(bx, y, cx + cv.card_w, y + cv.h);
                 row = Some(row.map_or(r, |o| o.union(r)));
                 let role = cfg.role.get(m.role).map_or("rifle", |r| r.id.as_str());
@@ -1630,7 +1696,7 @@ pub fn draw_cards_and_log(
                     && m.afoot()
                     && Rect::new(bx, y, cx + cv.card_w, y + cv.h).contains(p.mouse)
                 {
-                    let full = sq.soldiers.len() >= super::v01::Cards::PER_SQUAD;
+                    let full = squad_full(sq);
                     target = Some(if full { super::cards::DropOn::Swap(si, j) } else { super::cards::DropOn::Into(si) });
                     p.stroke_rect(cx - 1.0, y - 1.0, cv.card_w + 2.0, cv.h + 2.0, Color::WHITE, 2.0);
                 }
@@ -1655,7 +1721,8 @@ pub fn draw_cards_and_log(
             // the "+" place of a squad with room, while a soldier of another squad is dragged
             if let Some(h) = dragged
                 && h.s != si
-                && let Some((_, cx)) = cv.slot(s, sq.soldiers.len())
+                && !squad_full(sq)
+                && let Some((_, cx)) = cv.slot(s, shown.len())
                 && let Some(r) = empty_slot(p, cx, cv.y, tint)
             {
                 row = Some(row.map_or(r, |o| o.union(r)));
@@ -1699,6 +1766,8 @@ pub fn draw_cards_and_log(
             // where he would go, greyed: the free place of the squad he goes into, the new squad's first place, or,
             // two men changing places, each greyed in the other's place
             let slot_of = |s: usize, j: usize| cv.slot(s, j);
+            // a man's place among his squad's cards while one is dragged (the living alone: [`shown_men`])
+            let place = |si: usize, j: usize| shown_men(inf, si, &watch.fell, now, cfg.hud.dead_card_s, true).iter().position(|&x| x == j).unwrap_or(j);
             let block = |si: usize| inf.number(si).saturating_sub(1).min(BLOCKS - 1);
             let ghost = |p: &mut Paint, si: usize, j: usize, at: Option<(f32, f32)>, cover: bool| {
                 let (Some(m), Some((bx, cx))) = (inf.squads.get(si).and_then(|q| q.soldiers.get(j)), at) else { return };
@@ -1711,13 +1780,13 @@ pub fn draw_cards_and_log(
             };
             match target {
                 Some(super::cards::DropOn::Into(ts)) => {
-                    let n = inf.squads.get(ts).map_or(0, |q| q.soldiers.len());
+                    let n = shown_men(inf, ts, &watch.fell, now, cfg.hud.dead_card_s, true).len();
                     ghost(p, h.s, h.j, slot_of(block(ts), n), false);
                 }
                 Some(super::cards::DropOn::New(k)) => ghost(p, h.s, h.j, slot_of((k as usize).saturating_sub(1), 0), false),
                 Some(super::cards::DropOn::Swap(ts, tj)) => {
-                    ghost(p, h.s, h.j, slot_of(block(ts), tj), true);
-                    ghost(p, ts, tj, slot_of(block(h.s), h.j), true);
+                    ghost(p, h.s, h.j, slot_of(block(ts), place(ts, tj)), true);
+                    ghost(p, ts, tj, slot_of(block(h.s), place(h.s, h.j)), true);
                 }
                 None => {}
             }
@@ -1774,7 +1843,8 @@ pub fn draw_cards_and_log(
                 let (pw, rh) = (330.0, 40.0);
                 let ph = 30.0 + (opts.len() + usize::from(may_stay)) as f32 * rh;
                 // over the soldier's card, inside the screen
-                let cx = cv.slot(inf.number(si).saturating_sub(1), j).map_or(8.0, |c| c.1);
+                let at = shown_men(inf, si, &watch.fell, now, cfg.hud.dead_card_s, false).iter().position(|&x| x == j).unwrap_or(j);
+                let cx = cv.slot(inf.number(si).saturating_sub(1), at).map_or(8.0, |c| c.1);
                 let (px, py) = (cx.min(w - pw - 8.0).max(8.0), (cv.y - ph - 8.0).max(8.0));
                 p.rrect(px, py, pw, ph, 6.0, Some(rgba(24, 18, 14, 0.96)), Some(hex("#ffd36a")));
                 p.text(format!("{} {}: scegli il nuovo incarico", name_of(kind), crate::systems::jobs::JOB_LEVELS[m.job.rank.min(3) as usize]), px + 12.0, py + 15.0, 12.0, hex("#ffd9a0"), Align::Left);
@@ -2287,5 +2357,83 @@ mod tests {
         assert_eq!(mode_tag(false, false), Some(false));
         assert_eq!(mode_tag(true, true), None);
         assert_eq!(mode_tag(false, true), None);
+    }
+
+    /// Our squad's men with their own faces, `n` a squad, on flat ground.
+    fn ours(n: &[u64]) -> crate::systems::infantry::Infantry {
+        use crate::systems::infantry::{Side, Soldier, Squad};
+        let mut next = 0;
+        let mut man = || {
+            next += 1;
+            let mut m = Soldier::new(0, bevy::prelude::Vec2::new(next as f32, 2.0), 0.0, 0.0, 100.0);
+            m.face = next;
+            m
+        };
+        let squads = n.iter().map(|&k| Squad::new(Side::Player, (0..k).map(|_| man()).collect())).collect();
+        crate::systems::infantry::Infantry { squads, nav: crate::systems::pathing::NavGrid::flat(16, 1.0), selected: None, links: Default::default() }
+    }
+
+    /// The director, 2026-12-22: «i soldati morti rimangono bloccati nella squadra. i morti dovrebbero sparire dopo
+    /// qualche secondo, lasciando spazio per nuovi soldati».
+    #[test]
+    fn a_fallen_mans_card_stays_a_few_seconds_his_place_free_at_once_and_a_new_man_takes_it() {
+        use super::{HudWatch, note_falls, shown_men, squad_full};
+        // Arrange: a squad of four, another of one; the shipped config
+        let cfg = crate::config::GameConfig::load(concat!(env!("CARGO_MANIFEST_DIR"), "/config/game.toml").as_ref()).expect("the shipped config");
+        let linger = 4.0;
+        let mut inf = ours(&[4, 1]);
+        let mut w = HudWatch::default();
+        note_falls(&mut w, &inf, 0.0, linger);
+        // Act: its fourth man falls at second 10
+        inf.squads[0].soldiers[3].hp = 0.0;
+        note_falls(&mut w, &inf, 10.0, linger);
+        let during = shown_men(&inf, 0, &w.fell, 11.0, linger, false);
+        let dragging = shown_men(&inf, 0, &w.fell, 11.0, linger, true);
+        let after = shown_men(&inf, 0, &w.fell, 10.0 + linger, linger, false);
+        let full = squad_full(&inf.squads[0]);
+        // the other squad's man joins it while the fallen's card is still there (a drag, Alt+1, a reinforcement)
+        let lim = crate::systems::solo::Regroup { max_squads: 4, max_size: 4 };
+        let joined = crate::systems::solo::move_men(&mut inf, None, &cfg, &[(1, 0)], Some(0), &lim, |_| None);
+        note_falls(&mut w, &inf, 11.0, linger);
+        let with_new = shown_men(&inf, 0, &w.fell, 11.0, linger, false);
+        // Assert: his card stays its seconds, his place free at once (not full; while a soldier is dragged no card of
+        // his), then the place shows empty
+        assert_eq!(during, [0, 1, 2, 3]);
+        assert_eq!(dragging, [0, 1, 2]);
+        assert_eq!(after, [0, 1, 2]);
+        assert!(!full, "three alive and a fallen: room for one");
+        // the new man takes the fallen's place at once: four places, the fourth his (a click there is on him)
+        assert_eq!(joined, Ok(0));
+        assert_eq!(with_new, [0, 1, 2, 4]);
+        assert_eq!(inf.squads[0].soldiers[with_new[3]].face, 5, "the man who joined");
+        assert!(squad_full(&inf.squads[0]));
+        // the fallen stays in the squad's list, where the campaign's carry finds him by his index: fallen
+        assert_eq!((inf.squads[0].soldiers[3].face, inf.squads[0].soldiers[3].alive()), (4, false));
+    }
+
+    #[test]
+    fn a_squad_shows_at_most_four_places_and_one_all_fallen_none_after_the_seconds() {
+        use super::{HudWatch, note_falls, shown_men};
+        // Arrange: five men in squad 0 (one more than its places), two in squad 1, and a man fallen before he was seen
+        let linger = 4.0;
+        let mut inf = ours(&[5, 2, 2]);
+        inf.squads[2].soldiers[1].hp = 0.0;
+        let mut w = HudWatch::default();
+        note_falls(&mut w, &inf, 0.0, linger);
+        // Act: squad 0's second man and all of squad 1 fall at second 10
+        inf.squads[0].soldiers[1].hp = 0.0;
+        inf.squads[1].soldiers.iter_mut().for_each(|m| m.hp = 0.0);
+        note_falls(&mut w, &inf, 10.0, linger);
+        // Assert: never more than four places, the living first
+        for t in [10.0, 11.0, 13.9, 14.0, 30.0] {
+            assert!(shown_men(&inf, 0, &w.fell, t, linger, false).len() <= 4, "at {t} s");
+        }
+        assert_eq!(shown_men(&inf, 0, &w.fell, 11.0, linger, false), [0, 2, 3, 4], "the living before the fallen");
+        // a squad all fallen: its cards for the seconds, then none (its block goes, its number free)
+        assert_eq!(shown_men(&inf, 1, &w.fell, 11.0, linger, false), [0, 1]);
+        assert!(shown_men(&inf, 1, &w.fell, 10.0 + linger, linger, false).is_empty());
+        assert_eq!(inf.free_number(), 1, "no squad numbered yet holds a number");
+        // a man fallen before the cards ever saw him alive leaves no card
+        assert_eq!(shown_men(&inf, 2, &w.fell, 0.5, linger, false), [0]);
     }
 }
