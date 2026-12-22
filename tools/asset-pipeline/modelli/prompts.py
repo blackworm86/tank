@@ -461,6 +461,33 @@ STRUCT_NOTE = ("Allega le tre immagini. Controlla: le quattro viste piatte e all
                "lato a destra, retro a sinistra), la barra di scala in metri, l'omino grigio di 1,8 m, lo stato "
                "distrutto (o aperto) in fondo, a parte; pali, sbarre e tralicci grossi, niente fili sottili; rosso, "
                "giallo e rottame dell'Orda. Se manca lo stato distrutto o c'è la prospettiva, rigenera.")
+# The Merchants (F4, director 2026-12-22 «aspetta i modelli; aggiorna lo Studio Asset così posso generarli con
+# gemini»): one Gemini sheet each, steps 118-124 after the Horde's structures. The vehicles are made by hand in Blender
+# over their construction sheet; the men on the calchi we have (no Meshy): the guard on the rifleman, the machine gunner
+# on ours, the merchant on the recruit, so each sheet attaches the mannequin and the soldier it starts from. The Horde's
+# drape and flag (the sign of a taken settlement) are m-struttura sheets like the Horde's camps.
+RECRUIT_SHEET = {'asset': 'f4b8e566a12b12e1cac932f554130b5c', 'label': 'Recluta approvata', 'file': 'soldato_recluta-c01.png'}
+MERCHANT_REF = (". The second attached image is our approved soldier this figure is built on, from the same game: copy its "
+                "body, its drawing style, its level of detail, its four views and the size of its gear. Do NOT copy its "
+                "olive uniform or its helmet: this figure is a man of the Merchants' caravans, dressed only as described "
+                "above, in the Merchants' colours: deep purple #5E3F94, canvas white #F3EFE6 and dark plum #33204F; never "
+                "olive, never blood red or yellow")
+MERCHANT_NOTE = ("Allega il manichino e la tavola del soldato da cui parte (il calco). Controlla: viola e bianco a strisce "
+                 "larghe, porpora scura, niente oliva e niente elmetto; il cappello si legge dall'alto (tesa a disco di "
+                 "almeno 40 cm per guardia e mitragliere, cappello alto e bisaccia bianca grande per il mercante); mani "
+                 "vuote. Se Gemini disegna l'uniforme oliva, un'arma in mano, strisce sottili o cambia il corpo, rigenera.")
+MERCHANT_VEHICLE_NOTE = ("Allega la tavola del carro leggero (stile e misura delle parti). Controlla: le quattro viste piatte "
+                         "e allineate (lato al centro, sopra in alto, fronte a destra, retro a sinistra), la barra di scala "
+                         "lunga quanto il mezzo, i colori dei Mercanti (viola, bianco tela, porpora scura: niente oliva, "
+                         "rosso o giallo), il cerchio bianco della moneta, strisce larghe e poche, nessun uomo a bordo; "
+                         "in fondo, a parte, le viste in più: distrutto e, per l'autotreno, parcheggiato col banco aperto "
+                         "e la motrice staccata. Se Gemini ricopia il carro leggero, mette la prospettiva o dimentica le "
+                         "viste in fondo, rigenera.")
+MERCHANT_STEPS = [('mercanti_autotreno', [HULL_SHEET], 118), ('mercanti_blindo', [HULL_SHEET], 119),
+                  ('mercanti_guardia', [MANNEQUIN, RIFLEMAN_SHEET], 120), ('mercanti_mitragliere', [MANNEQUIN, MG_SHEET], 121),
+                  ('mercanti_mercante', [MANNEQUIN, RECRUIT_SHEET], 122),
+                  ('orda_drappo', [HULL_SHEET, RAIDER_SHEET, HORDE_TRUCK_SHEET], 123),
+                  ('orda_bandiera', [HULL_SHEET, RAIDER_SHEET, HORDE_TRUCK_SHEET], 124)]
 ALLIED_VEHICLES = [('alleato_jeep', 106), ('alleato_semicingolato', 107), ('alleato_carro', 108),
                    ('alleato_cacciacarri', 109), ('alleato_camion', 110)]
 SOLDIER_STEPS = [
@@ -495,6 +522,7 @@ SOLDIER_STEPS = [
     ('Nostri mezzi, tavole di costruzione', [('sheet', i, OUR_HULLS, sid) for i, sid in ALLIED_VEHICLES]),
     ("Orda · strutture, tavole di costruzione", [('sheet', i, [HULL_SHEET, RAIDER_SHEET, HORDE_TRUCK_SHEET], sid)
                                                  for i, sid in HORDE_STRUCTURES]),
+    ('Mercanti · tavole in Gemini (F4)', [('sheet', i, att, sid) for i, att, sid in MERCHANT_STEPS]),
 ]
 
 
@@ -557,7 +585,8 @@ def studio_steps():
                 if a['tavola'] == 'm-mezzo':     # the length the scale bar must run, and the footprint to keep
                     m = a['misura']
                     ref = '; about %g m long and %g m wide' % (m['lunghezza'], m['larghezza'])
-                    note = BLUEPRINT_NOTE['m-mezzo-noi' if a['fazione'] == 'noi' else 'm-mezzo']
+                    note = (MERCHANT_VEHICLE_NOTE if a['fazione'] == 'mercanti' else
+                            BLUEPRINT_NOTE['m-mezzo-noi' if a['fazione'] == 'noi' else 'm-mezzo'])
                 elif a['tavola'] == 'm-struttura':     # the size to keep: the stand-in's place in the game
                     m = a['misura']
                     ref = '; about %g m long, %g m wide and %g m tall' % (m['lunghezza'], m['larghezza'], m['altezza'])
@@ -568,6 +597,8 @@ def studio_steps():
                     ref, note = '', HORDE_WEAPON_NOTE
                 elif a['fazione'] == 'orda':
                     ref, note = HORDE_REF, HORDE_NOTE
+                elif a['fazione'] == 'mercanti':
+                    ref, note = MERCHANT_REF, MERCHANT_NOTE
                 else:
                     ref = (MG_REF if MG_SHEET in att else RIFLEMAN_REF) if a['tavola'] == 'm-personaggio' else ''
                     note = SOLDIER_NOTE[a['tavola']]

@@ -654,3 +654,85 @@ stato = "futuro"
 misura = { altezza = 1.79 }
 uso = "nessuno ancora"
 soggetto = "a ragged civilian survivor in layered patched clothes in faded sand and grey, a big bundle on the back, no weapon, no faction colour"
+
+# ---- The Merchants (design/fazioni.md 3.2, 5; F4, director 2026-12-22 «aspetta i modelli; aggiorna lo Studio Asset così
+# posso generarli con gemini»): Gemini sheets; the vehicles then by hand in Blender, the men on the calchi we have (no
+# Meshy). Their colours (art bible, «le cinque fazioni»): purple #5E3F94, canvas white #F3EFE6, dark plum #33204F, the
+# coin's circle as their sign; palette.toml has no "mercanti" keys yet: they come with the first model. The Horde's
+# drape and flag mark a settlement the Horde has taken (fazioni.md 3.1, «occupato»). --------------------------------------
+[asset.mercanti_autotreno]
+nome = "Autotreno-negozio dei Mercanti"
+famiglia = "mezzo"
+classe = "boss"
+tavola = "m-mezzo"
+fazione = "mercanti"
+stato = "da_fare"
+misura = { lunghezza = 14.0, larghezza = 2.8 }
+uso = "il negozio dei Mercanti e l'obiettivo «Scorta alla carovana» (fazioni.md 3.2, 4.1), oggi il camion dell'Orda ricolorato"
+soggetto = "the Merchants' armoured road-train shop, the biggest vehicle of the game, about 14 m long and 2.8 m wide in all, in two parts that can be parted: an armoured tractor unit 5.5 m long (a high boxy armoured cab with slit windows behind thick bars, a big flat plough-bumper, six big wheels, a thick machine gun behind a small round shield on the cab roof) pulling a two-axle shop trailer 8.5 m long and 3.2 m tall, joined by one thick drawbar and coupling that read as a separate piece; the trailer an armoured box with a flat roof covered by a canvas awning in broad stripes of purple and white running across the vehicle, about eight stripes in all; on each side of the trailer one big hinged side panel, the shop's counter, shut flat against the side; a big round sign, a white circle (a coin) on purple, painted on both sides of the trailer and on the cab doors. Paint: the Merchants' colours, deep purple #5E3F94, canvas white #F3EFE6 and dark plum #33204F, never olive, never blood red, never yellow; the steel kept polished and clean, rust only in a couple of small patches: rich and well kept, unlike everyone else. Also draw, in a strip along the bottom of the sheet, well apart from the four views and at the same scale, two more orthographic left side views: (a) parked as a shop: the tractor unhitched and standing a metre ahead, the trailer's side panel folded down level as a counter 1.1 m high on two thick legs, a few big crates of goods on it, the awning's edge let down over it like a canopy; (b) destroyed: both parts burnt black, the awning burnt to a few rags on bare bows, the tyres gone, the roof gun bent"
+
+[asset.mercanti_blindo]
+nome = "Blindo di scorta dei Mercanti"
+famiglia = "mezzo"
+classe = "medio"
+tavola = "m-mezzo"
+fazione = "mercanti"
+stato = "da_fare"
+misura = { lunghezza = 5.6, larghezza = 2.5 }
+uso = "la scorta della carovana dei Mercanti (fazioni.md 3.2), oggi la jeep ricolorata"
+soggetto = "the Merchants' escort armoured car: four big wheels with chunky tyres, a high boxy hull of welded plates with a sloped nose, slit windows behind thick bars, side doors, a small round turret on the roof with one thick machine gun; seen from above the roof and the turret top are purple with one big white circle (a coin) painted on them, filling the roof; the sides dark plum with one broad white band along them. Paint: the Merchants' colours, deep purple #5E3F94, canvas white #F3EFE6 and dark plum #33204F, never olive, never blood red, never yellow; the steel kept polished and clean, rust only in a couple of small patches. Also draw, in a strip along the bottom of the sheet, well apart from the four views and at the same scale, the car once more destroyed, in one orthographic left side view: burnt black, the turret knocked askew, the tyres burnt off, a door hanging open"
+
+[asset.mercanti_guardia]
+nome = "Guardia di carovana"
+famiglia = "soldato"
+classe = "soldato"
+tavola = "m-personaggio"
+fazione = "mercanti"
+stato = "da_fare"
+misura = { altezza = 1.79 }
+uso = "la guardia dei Mercanti (fazioni.md 3.2), sul calco del fuciliere; oggi il fuciliere ricolorato viola"
+soggetto = "a caravan guard of the Merchants, a well-paid escort: a long duster coat down to the knees in broad vertical stripes of purple and white, about six stripes round the body (the stripes are the one pattern allowed, broad and few); a hat with a wide flat round brim, a disc at least 40 cm across, so that from above the figure reads as a big disc, the hat dark plum with a white band; dark plum trousers and boots; one plain flat chest plate of polished steel over the coat; a small steel-grey box pack. Tidy and well kept, no rags, no spikes"
+
+[asset.mercanti_mitragliere]
+nome = "Mitragliere di scorta"
+famiglia = "soldato"
+classe = "soldato"
+tavola = "m-personaggio"
+fazione = "mercanti"
+stato = "da_fare"
+misura = { altezza = 1.79 }
+uso = "il mitragliere dei Mercanti (fazioni.md 3.2), sul calco del mitragliere; oggi il mitragliere ricolorato viola"
+soggetto = "the Merchants' escort machine gunner, broad and heavy-set: a long duster coat down to the knees in broad vertical stripes of purple and white, about six stripes round the body (the stripes are the one pattern allowed, broad and few), worn open over a padded dark plum vest that makes the body wide; the same wide flat round brimmed hat as the caravan guard, a disc at least 40 cm across, dark plum with a white band; dark plum trousers and boots; a big steel-grey ammunition bag on the right hip and a big steel-grey box pack on the back. Tidy and well kept, no rags, no spikes"
+
+[asset.mercanti_mercante]
+nome = "Mercante"
+famiglia = "soldato"
+classe = "soldato"
+tavola = "m-personaggio"
+fazione = "mercanti"
+stato = "da_fare"
+misura = { altezza = 1.79 }
+uso = "il mercante che apre il negozio, non combatte (fazioni.md 3.2), sul calco della recluta; oggi la recluta ricolorata e disarmata"
+soggetto = "a Merchant, the trader who opens the shop; he does not fight and carries no weapon at all: a tall stovepipe hat in dark plum, 25 cm tall above the head; a long purple frock coat down to the knees over a white waistcoat; dark plum trousers and polished boots; on his back a big white canvas satchel, wide and flat, 70 cm by 50 cm, so that from above it reads as a big white rectangle; a polished brass coin hanging on a chain on his chest, drawn big. No armour, no helmet, no pack but the satchel. Rich and well kept"
+
+[asset.orda_drappo]
+nome = "Drappo dell'Orda"
+famiglia = "scena"
+classe = "scena_piccola"
+tavola = "m-struttura"
+fazione = "orda"
+stato = "da_fare"
+misura = { lunghezza = 1.5, larghezza = 0.3, altezza = 2.6 }
+uso = "il segno dell'Orda su un insediamento preso (fazioni.md 3.1, stato «occupato»), appeso sotto le finestre"
+soggetto = "a Horde drape to hang under a window of a taken house: a thick horizontal scrap pipe 1.5 m long and 18 cm thick on two chunky welded brackets that fix to a wall under a window sill; from it hangs a long cloth drape 1.2 m wide and 2.4 m long, blood red, with one big yellow diamond (the Horde's sign) roughly painted in the middle and filling most of the width; its bottom edge cut into three big ragged tongues; a few big dark burn patches; the cloth drawn as a flat thick panel with two or three big folds, never fine creases; footprint 1.5 m by 0.3 m out from the wall, 2.6 m tall in all. Destroyed state: the drape torn half away and burnt: the pipe on its brackets with only a blackened ragged scrap of cloth, a third of its length, hanging from it"
+
+[asset.orda_bandiera]
+nome = "Bandiera dell'Orda"
+famiglia = "scena"
+classe = "scena_grande"
+tavola = "m-struttura"
+fazione = "orda"
+stato = "da_fare"
+misura = { lunghezza = 2.6, larghezza = 1.0, altezza = 6.5 }
+uso = "la bandiera dell'Orda su un insediamento preso e nelle sue basi (fazioni.md 3.1, stato «occupato»)"
+soggetto = "a Horde flag on a pole: a pole of welded scrap pipe sections 6 m tall, 20 cm thick at the foot, set in an oil drum filled with concrete and painted in blood red and yellow bands, a few short spikes welded round the drum's rim; at the top a thick crossbar 2.4 m long from which a big rectangular flag 2.2 m wide and 1.5 m tall hangs straight down with one or two big waves, blood red with one big yellow diamond (the Horde's sign) filling most of it, its free edge ragged; footprint 1 m by 1 m round the drum, the crossbar reaching out 2.4 m. Fallen state: the pole snapped just above the drum and lying flat on the ground, the flag crumpled under it and half burnt"
