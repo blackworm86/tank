@@ -737,3 +737,247 @@ misura = { lunghezza = 2.6, larghezza = 1.0, altezza = 6.5 }
 uso = "la bandiera su asta di ogni fazione e dell'Orda, una sola mesh con sette teli (fazioni.md 5 n. 5, 5 n. 11c, 6.2): borghi, mercati, posti di blocco, santuari, enclavi, avamposti e insediamenti presi"
 soggetto = "one flag on a pole, the same mesh for every faction of the game, with seven interchangeable cloths. The pole: one straight steel pipe 6 m tall and 20 cm thick, set in a steel drum 0.9 m tall filled with concrete, both painted plain dark grey #4A4B4D and worn; at the top a crossbar 2.4 m long and 18 cm thick, from which the cloth hangs straight down: a plain rectangle 2.2 m wide and 1.5 m tall with straight edges, drawn as one thick flat panel with one big gentle wave, never fine creases. In the four views the pole flies the first cloth below. Above the bottom strip, in a row of their own at the same scale, the seven cloths laid flat and seen from the front, side by side with a clear gap between them, all exactly the same shape and size, each in two flat colours with one big sign in the middle filling about two thirds of its height, no text, no border, no small detail: 1) ultramarine blue #2E63B8 with a pale periwinkle #9AAEE6 house-shaped pentagon (the Free Peoples); 2) deep purple #5E3F94 with a canvas white #F3EFE6 disc, a coin (the Merchants); 3) charcoal black #222327 with a chalk white #EEEDE8 X from corner to corner (the Deserters); 4) bone white #E2D8C0 with a pitch black #1D1719 toothed gear wheel (the Rust Cult); 5) tail pink #D47FA3 with a tar black #1E1B1C crescent moon (the Desert Rats); 6) faded olive green #5F6B3B with a pale sand #D9D2B4 chevron pointing up (the Army); 7) dark blood red #7A3122 with a yellow #C49A2E diamond (the Horde). Footprint 1 m by 1 m round the drum, the crossbar reaching out 2.4 m. Fallen state: the pole bent and lying flat on the ground beside its drum, the cloth crumpled under it"
 
+# ---- The other factions (coordinator 2026-12-22, design/fazioni.md 3 and 6.2): one Gemini sheet each, no Meshy; the
+# men start from the calchi in references/meshy/, the vehicles and objects carry their second state on the sheet.
+
+[asset.coloni_miliziano]
+nome = "Miliziano"
+famiglia = "soldato"
+classe = "soldato"
+tavola = "m-personaggio"
+fazione = "coloni"
+stato = "da_fare"
+misura = { altezza = 1.79 }
+uso = "il grosso della milizia dei Popoli Liberi (fazioni.md 3.1, 5 n. 1), sul calco della recluta; oggi la recluta ricolorata blu"
+soggetto = "a militiaman of the Free Peoples, a villager who defends his well: a wide poncho of thick homespun wool in ultramarine blue #2E63B8 falling from the shoulders to mid-thigh in a broad trapezoid, so that the figure reads wider than a soldier, its hem one broad band of pale periwinkle #9AAEE6 (the one pattern allowed); a flat cloth cap with a short peak (a coppola) in walnut brown #4A3324, no helmet; walnut brown trousers and boots; one plain walnut brown leather bag at the hip. Poor but tidy, no uniform, no armour, no spikes"
+
+[asset.coloni_vedetta]
+nome = "Vedetta"
+famiglia = "soldato"
+classe = "soldato"
+tavola = "m-personaggio"
+fazione = "coloni"
+stato = "da_fare"
+misura = { altezza = 1.79 }
+uso = "la vedetta dei Popoli Liberi, in alto su torre e tetti (fazioni.md 3.1, 5 n. 3), sul calco del cecchino senza ghillie; oggi il cecchino ricolorato blu"
+soggetto = "a lookout of the Free Peoples, who keeps watch from the water tower and the roofs: the same wide ultramarine blue #2E63B8 poncho as their militia but shorter, to the hips, its hem one broad pale periwinkle #9AAEE6 band (the one pattern allowed); a walnut brown #4A3324 kerchief tied tight over the head, its knot and two short thick tails at the back, no hat, no helmet; walnut brown trousers and boots; a long walnut brown spyglass case slung across the back from the right shoulder to the left hip. No ghillie suit, no fringes, no straw: only the body of the attached sniper is kept"
+
+[asset.coloni_guaritrice]
+nome = "Guaritrice"
+famiglia = "soldato"
+classe = "soldato"
+tavola = "m-personaggio"
+fazione = "coloni"
+stato = "da_fare"
+misura = { altezza = 1.79 }
+uso = "la guaritrice dei Popoli Liberi, cura i feriti, disarmata (fazioni.md 3.1, 5 n. 2), sul calco del medico; oggi il medico ricolorato blu"
+soggetto = "a healer of the Free Peoples, who tends the wounded and carries no weapon (the body stays the mannequin's, unchanged): the same wide ultramarine blue #2E63B8 poncho as their militia, to mid-thigh, with one big plain white cross on its back, at least 25 cm by 25 cm and as big as the back allows, the cross the one pattern allowed; a pale periwinkle #9AAEE6 headscarf, no helmet; walnut brown #4A3324 trousers and boots; one big walnut brown satchel on a broad strap across the chest, resting at the hip. No backpack, no medical box from our side"
+
+[asset.coloni_furgone]
+nome = "Furgone agricolo"
+famiglia = "mezzo"
+classe = "leggero"
+tavola = "m-mezzo"
+fazione = "coloni"
+stato = "da_fare"
+misura = { lunghezza = 5.0, larghezza = 2.0 }
+uso = "il furgone dei Popoli Liberi, sfondo che porta le reclute (fazioni.md 3.1, 5 n. 24); oggi il camion dell'Orda ricolorato"
+soggetto = "an old farm van of the Free Peoples with an open cargo bed: a short rounded cab with a flat windscreen in two panes, behind it a long flat open bed with low plank sides, four chunky wheels on a high chassis, a spare wheel on the back of the cab, a few sacks and one crate in the bed; the cab ultramarine blue #2E63B8, faded and patched, the plank sides walnut brown #4A3324, the cab roof pale periwinkle #9AAEE6 with one big ultramarine house-shaped pentagon (their sign) filling it, so that from above it reads blue; bumpers and wheels dark grey; mud and a little rust, no armour, no weapon, never olive, never blood red or yellow. Also draw, in a strip along the bottom of the sheet, well apart from the four views and at the same scale, the van once more destroyed, in one orthographic left side view: burnt black, the cab roof caved in, the tyres burnt off, the plank sides broken"
+
+[asset.disertori_fuciliere]
+nome = "Fuciliere disertore"
+famiglia = "soldato"
+classe = "soldato"
+tavola = "m-personaggio"
+fazione = "disertori"
+stato = "da_fare"
+misura = { altezza = 1.79 }
+uso = "il fuciliere dei Disertori (fazioni.md 3.3, 5 n. 12), sul calco del nostro fuciliere; oggi il fuciliere ricolorato nero"
+soggetto = "a deserter rifleman, a trained soldier who left the war: the attached rifleman's steel helmet, same shape, painted charcoal black #222327; a long coat to the knees in charcoal black, belted at the waist; over the coat two broad chalk white #EEEDE8 bandoliers, each about 18 cm wide, crossed in one big X on the back and on the chest (the X is their sign and must read from above; the one pattern allowed); slate blue #3B4A63 trousers, charcoal black boots; the attached rifleman's pack, same box, painted charcoal black. Worn, every badge scraped off, no olive anywhere, no spikes"
+
+[asset.disertori_mitragliere]
+nome = "Mitragliere disertore"
+famiglia = "soldato"
+classe = "soldato"
+tavola = "m-personaggio"
+fazione = "disertori"
+stato = "da_fare"
+misura = { altezza = 1.79 }
+uso = "il mitragliere dei Disertori (fazioni.md 3.3, 5 n. 12), sul calco del nostro mitragliere; oggi il mitragliere ricolorato nero"
+soggetto = "a deserter machine gunner, broad heavy build like the attached machine gunner: his steel helmet, same shape, painted charcoal black #222327; a long coat to the knees in charcoal black, belted; over it two broad chalk white #EEEDE8 bandoliers, each about 18 cm wide, crossed in one big X on the back and on the chest (their sign, the one pattern allowed); his big pack and the ammunition box at the hip, same shapes, painted charcoal black; slate blue #3B4A63 trousers, black boots. Worn, every badge scraped off, no olive anywhere, no spikes"
+
+[asset.disertori_anticarro]
+nome = "Anticarro disertore"
+famiglia = "soldato"
+classe = "soldato"
+tavola = "m-personaggio"
+fazione = "disertori"
+stato = "da_fare"
+misura = { altezza = 1.79 }
+uso = "l'anticarro dei Disertori (fazioni.md 3.3, 5 n. 12), sul calco del nostro anticarro; oggi l'anticarro ricolorato nero"
+soggetto = "a deserter anti-tank soldier, built like the attached anti-tank soldier: his steel helmet, same shape, painted charcoal black #222327; a long coat to the knees in charcoal black, belted; over it two broad chalk white #EEEDE8 bandoliers, each about 18 cm wide, crossed in one big X on the chest and on the back, the X showing round the rockets (their sign, the one pattern allowed); his pack with the two big rockets sticking up behind the head, same shapes, the pack charcoal black, the warheads bare steel; slate blue #3B4A63 trousers, black boots. Worn, every badge scraped off, no olive anywhere, no spikes"
+
+[asset.disertori_predone]
+nome = "Predone disertore"
+famiglia = "soldato"
+classe = "soldato"
+tavola = "m-personaggio"
+fazione = "disertori"
+stato = "da_fare"
+misura = { altezza = 1.79 }
+uso = "il predone che ha lasciato l'Orda, coi Disertori (fazioni.md 3.3, 5 n. 13), sul calco del predone fuciliere; oggi il predone ricolorato"
+soggetto = "a raider who left the Horde and now stands with the deserters: built like the attached raider, still asymmetric, but with no spikes, no mohawk and no blood red or yellow anywhere: his shirt and trousers dyed charcoal black #222327, his short leather jacket dark brown, his scrap plates on the left shoulder kept and painted charcoal black; one big chalk white #EEEDE8 X painted on his chest from both shoulders to the hips, broad strokes (their sign, the one pattern allowed); short cropped dark hair, a slate blue #3B4A63 scarf round the neck"
+
+[asset.disertori_tenda]
+nome = "Tenda militare nera"
+famiglia = "scena"
+classe = "struttura"
+tavola = "m-oggetto"
+fazione = "disertori"
+stato = "da_fare"
+misura = { lunghezza = 5.0, larghezza = 4.0, altezza = 2.6 }
+uso = "le tende dietro il posto di blocco dei Disertori (fazioni.md 3.3, 6.2 F5)"
+soggetto = "a deserters' army tent: a square military tent with straight low walls and a pitched roof, 5 m long, 4 m wide and 2.6 m high at the ridge, of heavy canvas dyed charcoal black #222327, its seams and the edges of the roof slate blue #3B4A63, one big chalk white #EEEDE8 X painted across the whole roof (their sign, seen from above); thick wooden poles, the front flap rolled up over a dark doorway; thick guy ropes to chunky stakes; two ammunition crates and a folding stool by the door, painted black; footprint 5 m by 4 m, 1 m more round it for the stakes. Destroyed state: the tent collapsed flat over its poles, one pole snapped, burnt holes in the canvas, the white X still showing in pieces"
+
+[asset.culto_zelota]
+nome = "Zelota"
+famiglia = "soldato"
+classe = "soldato"
+tavola = "m-personaggio"
+fazione = "culto"
+stato = "da_fare"
+misura = { altezza = 1.79 }
+uso = "lo zelota del Culto della Ruggine, lama e bottiglie (fazioni.md 3.4, 5 n. 15), sul calco dello straccione con tunica e cappuccio a mano; oggi lo straccione ricolorato osso"
+soggetto = "a zealot of the Rust Cult, a fanatic who runs at the enemy: a long tunic of coarse cloth to the shins in bone white #E2D8C0 with three broad horizontal pitch black #1D1719 stripes round it (the one pattern allowed); a tall pointed hood of the same bone white cloth rising at least 40 cm above the head, so the point sticks out of the outline from every side; the face in the hood's shadow, a rust #8A4A2B cloth over the mouth; a thick rust-coloured rope belt; three fat bottles stuffed with rags in a rust-coloured bag at the hip; legs wrapped in bone white rags, bare feet. No metal, no armour, no machine part on him"
+
+[asset.culto_profeta]
+nome = "Profeta"
+famiglia = "soldato"
+classe = "soldato"
+tavola = "m-personaggio"
+fazione = "culto"
+stato = "da_fare"
+misura = { altezza = 1.79 }
+uso = "il profeta del Culto, tiene il morale dei suoi (fazioni.md 3.4, 3.4.1, 5 n. 16), sul calco dello straccione; oggi il predone ricolorato osso"
+soggetto = "the prophet of the Rust Cult, a slow old preacher: a long bone white #E2D8C0 tunic to the feet with one broad pitch black #1D1719 band down the front and one round the hem (the one pattern allowed); a bone white hood, lower than a zealot's; one great toothed wheel of rusted iron, rust #8A4A2B, about 70 cm across, strapped upright on his back so that its toothed rim rises above his head and reads from high above; a necklace of big rusted bolts; bare feet. His staff is made separately: hands empty"
+
+[asset.culto_portatore]
+nome = "Portatore di ruggine"
+famiglia = "soldato"
+classe = "soldato"
+tavola = "m-personaggio"
+fazione = "culto"
+stato = "da_fare"
+misura = { altezza = 1.79 }
+uso = "il kamikaze dell'Orda nella tunica del Culto (fazioni.md 3.4, 5 n. 17), sul calco del kamikaze; oggi il kamikaze ricolorato osso"
+soggetto = "a rust bearer of the Rust Cult, a fanatic who blows himself up: built like the attached suicide bomber, dressed instead in a bone white #E2D8C0 tunic to the knees with two broad pitch black #1D1719 stripes (the one pattern allowed) and a bone white pointed hood rising about 30 cm above the head; over the tunic, strapped round the chest and on the back, big chunky explosive charges painted rust #8A4A2B, the rust the biggest colour on his front; no loose wires, no blood red, no yellow anywhere"
+
+[asset.culto_fiamma]
+nome = "Fiamma del Culto"
+famiglia = "soldato"
+classe = "soldato"
+tavola = "m-personaggio"
+fazione = "culto"
+stato = "da_fare"
+misura = { altezza = 1.79 }
+uso = "il lanciafiamme dell'Orda nella tunica del Culto (fazioni.md 3.4, 5 n. 17), sul calco del lanciafiamme; il fuoco è pennacchi (plumes.rs)"
+soggetto = "a flame of the Rust Cult: built like the attached flamethrower man, dressed instead in a bone white #E2D8C0 tunic to the knees with two broad pitch black #1D1719 stripes (the one pattern allowed) and a bone white pointed hood rising about 30 cm above the head, his face behind the attached man's black gas mask with its big round filter; on his back the same two big fat fuel tanks side by side, painted rust #8A4A2B, and the thick hose to the right hip; a scorched leather apron; no blood red, no yellow, no fire and no smoke drawn"
+
+[asset.culto_totem]
+nome = "Totem di lamiera"
+famiglia = "scena"
+classe = "scena_grande"
+tavola = "m-oggetto"
+fazione = "culto"
+stato = "da_fare"
+misura = { lunghezza = 1.2, larghezza = 1.2, altezza = 4.0 }
+uso = "il totem del Culto, ai bivi e attorno al santuario (fazioni.md 3.4, 5 n. 18); oggi una scatola in codice"
+soggetto = "a sheet-metal totem of the Rust Cult: one square post of riveted scrap sheet 3.4 m tall and 40 cm wide, set in a low cairn of stones 1.2 m across; the post painted bone white #E2D8C0 with three broad pitch black #1D1719 bands, flaking; on top a crown of bent, rusted sheet and one big toothed wheel 0.9 m across set upright, both rust #8A4A2B, the top the rustiest part (it reads rust from above); a few big rusted bolts and chains hanging from the crown, each link chunky. Fallen state: the post toppled and lying on the ground beside its cairn, the toothed wheel broken off and lying apart"
+
+[asset.culto_pira]
+nome = "Pira"
+famiglia = "scena"
+classe = "scena_grande"
+tavola = "m-oggetto"
+fazione = "culto"
+stato = "da_fare"
+misura = { lunghezza = 3.0, larghezza = 3.0, altezza = 1.6 }
+uso = "la pira del santuario del Culto, dove si consegna un sistema del carro (fazioni.md 3.4, 4.1); il fuoco è un pennacchio in gioco"
+soggetto = "a pyre of the Rust Cult: a square stack 3 m by 3 m and 1.4 m tall of thick logs laid crosswise in layers, mixed with rusted car doors, wheel rims and bent pipes, the scrap rust #8A4A2B; on top a flat charred platform; round its foot a ring of bone white #E2D8C0 stones with black-painted marks. The pyre is unlit: no fire, no flames, no smoke drawn (the game adds the fire). Burnt state: the stack burnt down to a low heap of charred black logs, ash and blackened scrap, half as tall"
+
+[asset.ratti_tecnico]
+nome = "Tecnico"
+famiglia = "soldato"
+classe = "soldato"
+tavola = "m-personaggio"
+fazione = "ratti"
+stato = "da_fare"
+misura = { altezza = 1.79 }
+uso = "il soldato dei Ratti del Deserto, carabina a energia (fazioni.md 3.5, 5 n. 19), sul calco dell'esploratore; oggi l'esploratore ricolorato grigio e rosa"
+soggetto = "a technician of the Desert Rats, an order of scientists in arms, disciplined and clean: a fitted one-piece suit in sheet grey #7C7F84; a smooth domed helmet in tail pink #D47FA3, rounder and about 20 percent bigger than a soldier's helmet, the biggest pink surface seen from above, with one tar black #1E1B1C visor strip across the eyes; a square battery backpack, one chunky box with a pink top and grey sides; one broad square pink rank patch on the left shoulder; tar black gloves and boots. No hat, no vest, no armour plates, no rags"
+
+[asset.ratti_lettore]
+nome = "Lettore"
+famiglia = "soldato"
+classe = "soldato"
+tavola = "m-personaggio"
+fazione = "ratti"
+stato = "da_fare"
+misura = { altezza = 1.79 }
+uso = "il Lettore, comanda un'enclave dei Ratti e tratta col giocatore, disarmato (fazioni.md 3.5, 5 n. 20b), sul calco dell'esploratore"
+soggetto = "a reader of the Desert Rats, who commands an enclave and keeps its archive, unarmed: the technician's fitted sheet grey #7C7F84 suit and smooth tail pink #D47FA3 domed helmet with a tar black #1E1B1C visor strip; over the shoulders a long cape to the ankles in tar black, with one broad pink band along its hem and a high stiff collar; three broad square pink rank patches in a row on the left shoulder; a big flat grey archive case on a strap at the hip. No backpack"
+
+[asset.ratti_guardiano]
+nome = "Guardiano"
+famiglia = "soldato"
+classe = "soldato"
+tavola = "m-personaggio"
+fazione = "ratti"
+stato = "da_fare"
+misura = { altezza = 1.79 }
+uso = "il Guardiano dei Ratti, corazza a piastre leggera, tiene il morale (fazioni.md 3.5, 5 n. 20), sul calco del mitragliere; oggi il mitragliere ricolorato"
+soggetto = "a warden of the Desert Rats, a veteran sworn to guard an enclave, broad and square like the attached machine gunner: the technician's fitted sheet grey #7C7F84 suit with light armour plates over it: one broad flat plate on the chest and one big square plate on each shoulder, the shoulder plates tail pink #D47FA3, the chest plate sheet grey; a tail pink domed helmet with a tar black #1E1B1C visor across the whole face; a short cape of dark grey to the waist over the shoulders, under the shoulder plates; tar black gloves and boots. Light plates over a suit, never powered armour, never an exoskeleton, no pipes or servos"
+
+[asset.ratti_torretta]
+nome = "Torretta automatica"
+famiglia = "scena"
+classe = "scena_grande"
+tavola = "m-oggetto"
+fazione = "ratti"
+stato = "da_fare"
+misura = { lunghezza = 2.4, larghezza = 1.8, altezza = 1.6 }
+uso = "la torretta dei Ratti agli accessi dell'enclave, ferma, spara a chi entra (fazioni.md 3.5, 5 n. 21)"
+soggetto = "an automatic turret of the Desert Rats: a low sturdy tripod of three thick legs, 1.8 m across, holding a round sensor dome 0.9 m across in sheet grey #7C7F84 with one broad tail pink #D47FA3 band round its middle and a tar black #1E1B1C lens slit at the front; from the dome one long thick barrel, 1.4 m long and 18 cm thick, level and pointing forward; a squat battery box under the dome between the legs; clean, precise, no rust. Destroyed state: the tripod knocked flat on one side, the dome cracked open and blackened, the barrel bent down to the ground"
+
+[asset.ratti_rover]
+nome = "Rover a sei ruote"
+famiglia = "mezzo"
+classe = "medio"
+tavola = "m-mezzo"
+fazione = "ratti"
+stato = "da_fare"
+misura = { lunghezza = 6.4, larghezza = 2.6 }
+uso = "il mezzo dei Ratti, col laser del carro come torretta (fazioni.md 3.5, 5 n. 22, arma_laser.glb); oggi il buggy dell'Orda ricolorato"
+soggetto = "a six-wheeled rover of the Desert Rats, low and long: a flat boxy body of smooth plates on six big wheels, three a side, evenly spaced, with chunky tyres; a low sloped nose, narrow dark windows, a flat roof; in the middle of the roof one empty low round turret ring 1.4 m across, nothing on it (the laser turret is fitted later); the body and wheels sheet grey #7C7F84, the roof tail pink #D47FA3 with one big tar black #1E1B1C crescent moon (their sign) painted on it, so that from above it reads pink; clean and precise, no rust, no armour spikes, never olive, never blood red or yellow. Also draw, in a strip along the bottom of the sheet, well apart from the four views and at the same scale, the rover once more destroyed, in one orthographic left side view: burnt black, the roof caved in, two wheels torn off, the turret ring empty and bent"
+
+[asset.ratti_antenna]
+nome = "Antenna a traliccio"
+famiglia = "scena"
+classe = "struttura"
+tavola = "m-oggetto"
+fazione = "ratti"
+stato = "da_fare"
+misura = { lunghezza = 2.4, larghezza = 2.4, altezza = 9.0 }
+uso = "l'antenna dei Ratti nell'enclave (fazioni.md 3.5, 5 n. 23), traliccio spesso almeno 18 cm"
+soggetto = "a lattice antenna of the Desert Rats: a square lattice tower 8 m tall, 1.6 m wide at the foot tapering to 0.6 m at the top, made of four corner posts and few chunky cross members, every member at least 18 cm thick, never a fine grid; on a square concrete footing 2.4 m across; at the top a short thick mast with two big round dish antennas facing opposite ways and one blinking box; the lattice sheet grey #7C7F84, the dishes and the footing's edge tail pink #D47FA3, a tar black #1E1B1C crescent moon painted on the footing. Fallen state: the tower snapped above the footing and lying flat on the ground, one dish broken off"
+
+[asset.ratti_generatore]
+nome = "Generatore"
+famiglia = "scena"
+classe = "scena_grande"
+tavola = "m-oggetto"
+fazione = "ratti"
+stato = "da_fare"
+misura = { lunghezza = 2.6, larghezza = 1.4, altezza = 1.8 }
+uso = "il generatore dell'enclave dei Ratti (fazioni.md 3.5, 5 n. 23)"
+soggetto = "a generator of the Desert Rats: one big boxy machine 2.6 m long, 1.4 m wide and 1.6 m tall on a low steel skid, smooth sheet grey #7C7F84 panels with big louvred vents on the sides, a fat round exhaust stack at one end, two chunky cable drums on the side; the whole top tail pink #D47FA3 with one big tar black #1E1B1C crescent moon on it, so that from above it reads pink; clean, precise, no rust, every cable at least 18 cm thick. Destroyed state: the casing burst open and blackened, the top panel blown off, the exhaust stack bent over"

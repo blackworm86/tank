@@ -515,6 +515,50 @@ FLAG_NOTE = ("Allega la tavola del carro leggero. Controlla: le quattro viste de
              "asta e traversa grosse. Se i teli cambiano forma, hanno segni piccoli, bordi o scritte, o manca un telo, "
              "rigenera.")
 STEP_NOTE = {'bandiera_fazioni': FLAG_NOTE}
+# The other factions (coordinator 2026-12-22, design/fazioni.md 3 and 6.2): one Gemini sheet each, no Meshy, in the
+# order Free Peoples, Deserters, Cult, Rats, steps 125 on. The men start from the calchi in references/meshy/, so each
+# man's sheet attaches the mannequin and the approved sheet of the soldier he is built on; each faction must read
+# apart from the others at game distance by its outline and its one dominant colour.
+FACTION_LOOK = {
+    'coloni': ('a man of the Free Peoples, villagers who keep their wells', 'ultramarine blue #2E63B8, walnut brown #4A3324 and pale periwinkle #9AAEE6',
+               "poncho blu oltremare largo a trapezio, bruno noce, niente elmetto"),
+    'disertori': ('a deserter, a trained soldier who left the war', 'charcoal black #222327, chalk white #EEEDE8 and slate blue #3B4A63',
+                  "cappotto lungo nero, X bianca larga sul petto e sulla schiena, nessuna insegna"),
+    'culto': ('a fanatic of the Rust Cult', 'bone white #E2D8C0, pitch black #1D1719 and rust #8A4A2B',
+              "tunica bianco osso a strisce nere larghe, cappuccio a punta che sporge, ruggine e niente rosso o giallo"),
+    'ratti': ('a member of the Desert Rats, an order of scientists in arms', 'sheet grey #7C7F84, tail pink #D47FA3 and tar black #1E1B1C',
+              "tuta grigio lamiera, casco a cupola rosa (il rosa si vede dall'alto), niente stracci e niente esoscheletro")}
+FACTION_REF = (". The second attached image is the approved soldier this figure is built on, from the same game: copy its "
+               "body, its drawing style, its level of detail, its four views and the size of its gear. Dress it only as "
+               "described above (where the description names that soldier's helmet, pack or gear, keep its shape): this "
+               "figure is %s, in %s; never olive, never the Horde's blood red and yellow")
+FACTION_NOTE = ("Allega il manichino e la tavola del soldato da cui parte (il calco). Controlla: %s; il tratto del ruolo si "
+                "legge dall'alto; mani vuote. Se Gemini copia l'uniforme o i colori del calco, mette un'arma in mano, "
+                "disegna strisce sottili o cambia il corpo, rigenera.")
+FACTION_VEHICLE_NOTE = ("Allega la tavola del carro leggero (stile e misura delle parti). Controlla: le quattro viste piatte e "
+                        "allineate (lato al centro, sopra in alto, fronte a destra, retro a sinistra), la barra di scala "
+                        "lunga quanto il mezzo, i colori scritti nel soggetto (niente oliva, rosso o giallo), il segno della "
+                        "fazione grande sul tetto, nessun uomo a bordo; in fondo, a parte, il mezzo distrutto. Se Gemini "
+                        "ricopia il carro leggero, mette la prospettiva o dimentica la vista in fondo, rigenera.")
+_S = lambda asset, label, file: {'asset': asset, 'label': label, 'file': file}
+AT_SHEET = _S('18950c3b1130f42b075403209ed4e792', 'Anticarro approvato', 'soldato_anticarro-c01.png')
+MEDIC_SHEET = _S('6e0bb52dfecf7f055a8fff3b754a0f62', 'Medico approvato', 'soldato_medico-c01.png')
+SNIPER_SHEET = _S('26a1f14a34c9a79e29108ffb4e1cc2ed', 'Cecchino approvato', 'soldato_cecchino-c01.png')
+SCOUT_SHEET = _S('0c8c19b11582d8bf6e86c431bc648303', 'Esploratore approvato', 'soldato_esploratore-c01.png')
+RABBLE_SHEET = _S('bb9e08b06dd4f7da27d0bbc80bbf3d92', 'Straccione approvato', 'orda_straccione-c01.png')
+BOMBER_SHEET = _S('9549eee6b1163942f5620146a3baef99', 'Kamikaze approvato', 'orda_kamikaze-c01.png')
+FLAMER_SHEET = _S('2554051b685ea840521a8f1f36de092e', 'Lanciafiamme approvato', 'orda_lanciafiamme-c01.png')
+FREE_STEPS = [('coloni_miliziano', [MANNEQUIN, RECRUIT_SHEET], 125), ('coloni_vedetta', [MANNEQUIN, SNIPER_SHEET], 126),
+              ('coloni_guaritrice', [MANNEQUIN, MEDIC_SHEET], 127), ('coloni_furgone', [HULL_SHEET], 128)]
+DESERTER_STEPS = [('disertori_fuciliere', [MANNEQUIN, RIFLEMAN_SHEET], 129), ('disertori_mitragliere', [MANNEQUIN, MG_SHEET], 130),
+                  ('disertori_anticarro', [MANNEQUIN, AT_SHEET], 131), ('disertori_predone', [MANNEQUIN, RAIDER_SHEET], 132),
+                  ('disertori_tenda', [HULL_SHEET, RIFLEMAN_SHEET], 133)]
+CULT_STEPS = [('culto_zelota', [MANNEQUIN, RABBLE_SHEET], 134), ('culto_profeta', [MANNEQUIN, RABBLE_SHEET], 135),
+              ('culto_portatore', [MANNEQUIN, BOMBER_SHEET], 136), ('culto_fiamma', [MANNEQUIN, FLAMER_SHEET], 137),
+              ('culto_totem', [HULL_SHEET, RABBLE_SHEET], 138), ('culto_pira', [HULL_SHEET, RABBLE_SHEET], 139)]
+RAT_STEPS = [('ratti_tecnico', [MANNEQUIN, SCOUT_SHEET], 140), ('ratti_lettore', [MANNEQUIN, SCOUT_SHEET], 141),
+             ('ratti_guardiano', [MANNEQUIN, MG_SHEET], 142), ('ratti_torretta', [HULL_SHEET], 143),
+             ('ratti_rover', [HULL_SHEET], 144), ('ratti_antenna', [HULL_SHEET], 145), ('ratti_generatore', [HULL_SHEET], 146)]
 ALLIED_VEHICLES = [('alleato_jeep', 106), ('alleato_semicingolato', 107), ('alleato_carro', 108),
                    ('alleato_cacciacarri', 109), ('alleato_camion', 110)]
 SOLDIER_STEPS = [
@@ -550,6 +594,10 @@ SOLDIER_STEPS = [
     ("Orda · strutture, tavole di costruzione", [('sheet', i, [HULL_SHEET, RAIDER_SHEET, HORDE_TRUCK_SHEET], sid)
                                                  for i, sid in HORDE_STRUCTURES]),
     ('Mercanti · tavole in Gemini (F4)', [('sheet', i, att, sid) for i, att, sid in MERCHANT_STEPS]),
+    ('Popoli Liberi · tavole in Gemini', [('sheet', i, att, sid) for i, att, sid in FREE_STEPS]),
+    ('Disertori · tavole in Gemini (F5)', [('sheet', i, att, sid) for i, att, sid in DESERTER_STEPS]),
+    ('Culto della Ruggine · tavole in Gemini (F6)', [('sheet', i, att, sid) for i, att, sid in CULT_STEPS]),
+    ('Ratti del Deserto · tavole in Gemini (F7)', [('sheet', i, att, sid) for i, att, sid in RAT_STEPS]),
 ]
 
 
@@ -613,6 +661,7 @@ def studio_steps():
                     m = a['misura']
                     ref = '; about %g m long and %g m wide' % (m['lunghezza'], m['larghezza'])
                     note = (MERCHANT_VEHICLE_NOTE if a['fazione'] == 'mercanti' else
+                            FACTION_VEHICLE_NOTE if a['fazione'] in FACTION_LOOK else
                             BLUEPRINT_NOTE['m-mezzo-noi' if a['fazione'] == 'noi' else 'm-mezzo'])
                 elif a['tavola'] in ('m-struttura', 'm-oggetto'):     # the size to keep: its place in the game
                     m = a['misura']
@@ -626,6 +675,9 @@ def studio_steps():
                     ref, note = HORDE_REF, HORDE_NOTE
                 elif a['fazione'] == 'mercanti':
                     ref, note = MERCHANT_REF, MERCHANT_NOTE
+                elif a['fazione'] in FACTION_LOOK:
+                    who, colours, check = FACTION_LOOK[a['fazione']]
+                    ref, note = FACTION_REF % (who, colours), FACTION_NOTE % check
                 else:
                     ref = (MG_REF if MG_SHEET in att else RIFLEMAN_REF) if a['tavola'] == 'm-personaggio' else ''
                     note = SOLDIER_NOTE[a['tavola']]
