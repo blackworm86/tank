@@ -346,6 +346,7 @@ pub fn draw_tracers(
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
     mut layers: Local<RodMeshes>,
+    (ramps, map): (Option<Res<super::ramps::RampField>>, Option<Res<crate::world::VoxelMap>>),
 ) {
     let Ok((cam, proj, camera, pv)) = cams.single() else { return };
     if layers.glow.is_none() {
@@ -387,7 +388,19 @@ pub fn draw_tracers(
     let hdr = f.tracer_hdr;
     let (mut gp, mut gc, mut cp, mut cc) = (Vec::new(), Vec::new(), Vec::new(), Vec::new());
     for s in &streaks.list {
-        let Some((mid, u, len, fade)) = rod(f, s) else { continue };
+        let Some((mut mid, mut u, mut len, fade)) = rod(f, s) else { continue };
+        // an end on the ground sits on the drawn ground, not the column's top (src/presentation/ramps.rs)
+        if let (Some(r), Some(map)) = (ramps.as_deref(), map.as_deref())
+            && r.on()
+        {
+            let (mut a, mut b) = (mid - u * len * 0.5, mid + u * len * 0.5);
+            let top = |p: Vec3| crate::systems::infantry::ground_y(map, Vec2::new(p.x, p.z));
+            a.y -= r.sit_m(a, top(a));
+            b.y -= r.sit_m(b, top(b));
+            if a.distance(b) > 1e-4 {
+                (mid, u, len) = ((a + b) * 0.5, (b - a).normalize(), a.distance(b));
+            }
+        }
         let dist = mid.distance(eye);
         let w = dist * ppx * s.px * 0.5;
         let c = s.col;

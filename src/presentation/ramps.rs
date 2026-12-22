@@ -57,6 +57,9 @@ pub const MAX_DROP: i32 = 3;
 pub const DROP_UNIT: f32 = 85.0;
 /// A gradient's signed byte counts this many to a voxel a column (-2 .. 2).
 pub const GRAD_UNIT: f32 = 63.0;
+/// How far over its column's top a point still sits on the drawn ground ([`RampField::sit_m`]), metres: a puff, a
+/// flash or a tracer's end born on the ground follows it down, smoke and fire higher up stay where they are.
+pub const SIT_FADE_M: f32 = 1.0;
 
 /// What a column is to the ramps.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -563,6 +566,17 @@ impl RampField {
         }
     }
 
+    /// How far to lower point `p` (metres) so what the simulation puts on a column's top (`top_m`, metres:
+    /// [`crate::systems::infantry::ground_y`]) sits on the drawn ground: the drop at its foot when it is at the top,
+    /// fading out over [`SIT_FADE_M`] above it; 0 where the column does not ramp.
+    pub fn sit_m(&self, p: Vec3, top_m: f32) -> f32 {
+        let d = self.drop_m(Vec2::new(p.x, p.z));
+        if d <= 0.0 {
+            return 0.0;
+        }
+        d * (1.0 - (p.y - top_m) / SIT_FADE_M).clamp(0.0, 1.0)
+    }
+
     /// The normal the light uses on the drawn ground at `p` (metres): up where the column does not ramp.
     pub fn normal_at(&self, p: Vec2) -> Vec3 {
         self.ramp_at(p).map_or(Vec3::Y, |(_, d, f)| d.normal(f))
@@ -717,6 +731,17 @@ mod tests {
         assert_eq!(f.drop_m(Vec2::new(0.3, 0.1)), 0.0);
         f.reach = 0.0;
         assert_eq!(f.drop_m(Vec2::new(0.125, 0.1)), 0.0);
+    }
+
+    #[test]
+    fn a_point_on_a_ramping_top_sits_on_the_drawn_ground_and_one_high_up_stays() {
+        // a column of top 8 (2 m) whose +x corners fall a voxel: half way across, the ground is drawn 0.125 m lower
+        let f = RampField { reach: 4.0, n: [2, 1], voxel_m: 0.25, texels: vec![[8 | RAMPS_BIT, 85 << 8 | 85 << 24, 0, 0], [8, 0, 0, 0]] };
+        let at = |y: f32| Vec3::new(0.125, y, 0.1);
+        assert!((f.sit_m(at(2.0), 2.0) - 0.125).abs() < 1e-4, "on the top: the whole drop");
+        assert!((f.sit_m(at(2.0 + SIT_FADE_M * 0.5), 2.0) - 0.0625).abs() < 1e-4, "half way up the fade: half");
+        assert_eq!(f.sit_m(at(2.0 + SIT_FADE_M), 2.0), 0.0, "high up: stays");
+        assert_eq!(f.sit_m(Vec3::new(0.3, 2.0, 0.1), 2.0), 0.0, "off the ramps");
     }
 
     #[test]

@@ -3,7 +3,9 @@
 //! where the drawn ground meets itself or something else ([`super::ramps::seams`]), each near and at the game's
 //! distance, the pixel filter off and on. The places are written to `<folder>/luoghi.txt` and read back from the file
 //! `RUSTLINE_RAMP_SPOTS` names, so a run after a change frames the same views. Last, a blast of [`CRATER_KG`] at the
-//! open slope (or the first place), and its crater framed the same way (`cratere-*`): the field redone round it.
+//! open slope (or the first place), and its crater framed the same way (`cratere-*`): the field redone round it. Then
+//! an order's marker and a puff of dust on the top of the column that ramps most near there (`segni-*`): both sit on
+//! the drawn ground, not the column's top.
 
 use bevy::prelude::*;
 
@@ -33,10 +35,14 @@ pub struct RampRun {
     frames: Vec<f64>,
     spots: Vec<(String, Vec2)>,
     blasted: bool,
+    /// The marks' place, once chosen (metres, the column's top).
+    marks: Option<Vec3>,
 }
 
 /// The blast at the end, kilograms of explosive.
 const CRATER_KG: f32 = 4.0;
+/// How far from the crater's middle the marks go, metres (out of its rim).
+const MARKS_OFF_CRATER_M: f32 = 5.0;
 
 /// Real seconds the run waits for the map and the first uploads; how long it measures; between a view and its photo.
 const SETTLE_S: f32 = 10.0;
@@ -112,6 +118,7 @@ pub fn drive_ramp_run(
     mut commands: Commands,
     mut exit: MessageWriter<AppExit>,
     mut run: Local<RampRun>,
+    (mut view, mut fx): (Option<ResMut<super::squad_view::CommandView>>, Option<ResMut<crate::systems::fx::Fx>>),
 ) {
     let Ok(dir) = std::env::var("RUSTLINE_RAMP_RUN") else { return };
     let dir = std::path::PathBuf::from(dir);
@@ -182,6 +189,33 @@ pub fn drive_ramp_run(
                 run.spots.push(("cratere".into(), at));
                 run.t0 = now;
                 return;
+            }
+            if p / 4 == run.spots.len() && run.blasted && run.marks.is_none() {
+                // the marks: on a gentle slope a dozen metres round the open slope, out of the crater, where the
+                // ground is drawn most under its top (a third to a whole voxel), at a column's centre
+                let at = run.spots.iter().find(|s| s.0 == "pendio").unwrap_or(&run.spots[0]).1;
+                let vm = map.voxel_m;
+                let gentle = |p: &Vec2| p.distance(at) > MARKS_OFF_CRATER_M && (0.3 * vm..=vm).contains(&field.drop_m(*p));
+                let best = (-48..=48)
+                    .flat_map(|j| (-48..=48).map(move |i| Vec2::new(i as f32 + 0.5, j as f32 + 0.5)))
+                    .map(|o| at + o * vm)
+                    .filter(gentle)
+                    .max_by(|a, b| field.drop_m(*a).total_cmp(&field.drop_m(*b)))
+                    .unwrap_or(at);
+                let top = Vec3::new(best.x, crate::systems::infantry::ground_y(&map, best), best.y);
+                println!("rustline rampe: segni a {best:?}, calo {:.3} m", field.drop_m(best));
+                if let Some(fx) = fx.as_deref_mut() {
+                    fx.dust(&cfg.fx, top);
+                    fx.flash(&cfg.fx, top, 60.0, 1.0, 0xffd080);
+                }
+                run.marks = Some(top);
+                run.spots.push(("segni".into(), best));
+                run.t0 = now;
+                return;
+            }
+            // the marker fades by the real clock: held new while the marks are shot
+            if let (Some(top), Some(view)) = (run.marks, view.as_deref_mut()) {
+                view.marker = Some((top, crate::systems::infantry::OrderKind::Move, 0.0));
             }
             let Some((name, at)) = run.spots.get(p / 4).cloned() else {
                 look.0 = None;

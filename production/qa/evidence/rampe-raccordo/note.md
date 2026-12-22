@@ -1,5 +1,7 @@
 # Rampe: il raccordo del terreno (2026-12-22)
 
+(ffeca183 nella storia riscritta del 2026-12-22 è 48c14c55; il bordo dritto è 94e7878e.)
+
 Richiesta del direttore: «triangolini scuri dove il terreno dovrebbe curvare dolcemente… voglio che i voxel si
 raccordino con più precisione». Codice: `src/presentation/ramps.rs`, `assets/shaders/voxel_env_world.wesl`.
 
@@ -95,3 +97,12 @@ sole differenze sono l'erba che ondeggia). Sull'Intel UHD 770 non ho potuto prov
   fino a un'altra parete, e i pendii tornerebbero a gradini quasi ovunque.
 - **Segni sulle cime.** Il segnalino d'ordine (`ground_y`, squad_view.rs) e gli effetti d'impatto stanno sulla cima
   della colonna, non sulla superficie disegnata: fino a 1 voxel quasi ovunque, fino a 3 nei rari tagli profondi.
+
+## Segni sul suolo disegnato
+
+Il segnalino d'ordine, gli effetti vicini al suolo (sbuffi, bagliori) e i capi delle traccianti stavano sulla cima
+della colonna, che la simulazione usa: fino a un voxel sopra il suolo disegnato, di più sui tagli profondi.
+`RampField::sit_m` li abbassa del calo sotto la cima quando stanno sulla cima, e il calo svanisce entro
+`SIT_FADE_M` (1 m) più in alto, così fumo e fiamme alti restano dove sono. Prova: `segni/<aspetto>/segni-*.png`,
+segnalino e bagliore su una colonna che cala di 0,25 m, a 5 m e più dal cratere; in montagna l'anello poggia sul
+pendio.

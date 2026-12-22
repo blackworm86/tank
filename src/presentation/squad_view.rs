@@ -1298,7 +1298,8 @@ pub fn draw_squad_gizmos(
             } else {
                 Color::srgba(1.0, 1.0, 1.0, k)
             };
-            gizmos.circle(Isometry3d::new(*at + lift, flat), 0.6 + (1.0 - k) * 1.6, col);
+            // on the drawn ground where it ramps, not the column's top it was picked on (src/presentation/ramps.rs)
+            gizmos.circle(Isometry3d::new(*at + lift - Vec3::Y * drop(Vec2::new(at.x, at.z)), flat), 0.6 + (1.0 - k) * 1.6, col);
         }
     }
     if let Some((_, t)) = view.status.as_mut() {

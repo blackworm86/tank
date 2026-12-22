@@ -221,6 +221,7 @@ pub fn draw_fx(
     mut images: ResMut<Assets<Image>>,
     mut layers: Local<FxMeshes>,
     mut buf: Local<Vec<Sprite>>,
+    (ramps, map): (Option<Res<super::ramps::RampField>>, Option<Res<crate::world::VoxelMap>>),
 ) {
     let Ok((cam, fog, camera, proj, pixel)) = cams.single() else { return };
     if layers.smoke.is_none() {
@@ -247,6 +248,14 @@ pub fn draw_fx(
     }
     buf.clear();
     fx.sprites(&cfg.fx, &mut buf);
+    // on the drawn ground, not the column's top (src/presentation/ramps.rs)
+    if let (Some(f), Some(map)) = (ramps.as_deref(), map.as_deref())
+        && f.on()
+    {
+        for s in buf.iter_mut() {
+            s.at.y -= f.sit_m(s.at, crate::systems::infantry::ground_y(map, Vec2::new(s.at.x, s.at.z)));
+        }
+    }
     let eye = cam.translation();
     // with the pixel filter on, a spark or a flash is never smaller than a block and a half, or it would fall between
     // the blocks' middles and vanish
