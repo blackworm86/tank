@@ -376,6 +376,9 @@ pub struct Soldier {
     pub climbing: Option<(Vec2, f32)>,
     /// Until when (fight seconds) a flashbang leaves him stunned: he does not fire (js `stunT`).
     pub stun_t: f32,
+    /// An order of his own, given to him alone from his card (design/soldati.md §5, «Un uomo solo»): while he has one
+    /// his squad's moves leave him be ([`crate::systems::orders::Solo`]); any order to the squad ends it.
+    pub solo: Option<crate::systems::orders::Solo>,
     /// His aim (the director, 2026-12-19, «A»; [`Soldier::take_aim`]): the bearing his weapon points to (radians, as
     /// `heading`), how long it has been raised (s, up to `aim_raise_s`), and seconds since he last aimed.
     pub aim: f32,
@@ -977,8 +980,9 @@ impl Infantry {
         let Some(squad) = self.squads.get_mut(s) else { return 0 };
         squad.order = Some((kind, at));
         squad.trail.clear();
-        // Only the men on their feet: those aboard go where their vehicle goes (transport.rs).
-        let alive: Vec<usize> = (0..squad.soldiers.len()).filter(|&i| squad.soldiers[i].afoot()).collect();
+        // Only the men on their feet: those aboard go where their vehicle goes (transport.rs); not one on an order of
+        // his own (crate::systems::orders::Solo).
+        let alive: Vec<usize> = (0..squad.soldiers.len()).filter(|&i| squad.soldiers[i].afoot() && squad.soldiers[i].solo.is_none()).collect();
         let picked = order_spots(&self.nav, kind, at, threat, alive.len(), cfg, pc);
         let covered = picked.iter().filter(|p| p.1 > 0).count();
         let spots: Vec<Vec2> = picked.into_iter().map(|p| p.0).collect();
@@ -1076,6 +1080,12 @@ impl Infantry {
                 for j in i + 1..n {
                     let (a, b) = (&squad.soldiers[i], &squad.soldiers[j]);
                     if !a.afoot() || !b.afoot() || a.held.is_some() || b.held.is_some() || a.climbing.is_some() || b.climbing.is_some() {
+                        continue;
+                    }
+                    // a man on an order of his own walking by passes his mates standing: they are not shoved along his
+                    // way (crate::systems::orders::Solo, design/soldati.md §5 «Un uomo solo»)
+                    let by = |w: &Soldier, s: &Soldier| w.solo.is_some() && w.moving() && !s.moving();
+                    if by(a, b) || by(b, a) {
                         continue;
                     }
                     let d = b.pos - a.pos;
@@ -1192,6 +1202,7 @@ impl Soldier {
             climber: false,
             climbing: None,
             stun_t: f32::NEG_INFINITY,
+            solo: None,
             face: 0,
             name: String::new(),
             aim: heading,

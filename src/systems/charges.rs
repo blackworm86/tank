@@ -120,6 +120,32 @@ pub fn set_charges(cfg: Res<GameConfig>, mut inf: ResMut<Infantry>, mut charges:
             b.say(&name, &format!("{what}: {:.0} secondi! Via, via!", cfg.charge.fuse_s));
         }
     }
+    // An engineer sent alone (orders::Solo::Charge, from his card): there (or as near as he got), his charge, a shaped
+    // one if his level opened them, then back to his squad.
+    for s in 0..inf.squads.len() {
+        if inf.squads[s].side != Side::Player {
+            continue;
+        }
+        for j in 0..inf.squads[s].soldiers.len() {
+            let m = &inf.squads[s].soldiers[j];
+            let Some(super::orders::Solo::Charge { at }) = m.solo else { continue };
+            if !m.alive() || m.moving() {
+                continue;
+            }
+            let Some(spot) = charge_spot(std::slice::from_ref(m), at, cfg.charge.reach_m) else { continue };
+            charges.0.push(Charge { at: spot, left_s: cfg.charge.fuse_s, kg: None });
+            let cave = m.job.holds(crate::systems::jobs::Power::Shaped) && shaped.as_mut().is_some_and(|sh| {
+                sh.0.push(spot);
+                true
+            });
+            super::orders::send_back(&mut inf, (s, j), false, &cfg.infantry, &cfg.pathing);
+            let name = inf.squads[s].name.clone();
+            if let Some(b) = battle.as_mut() {
+                let what = if cave { "Carica cava piazzata" } else { "Carica piazzata" };
+                b.say(&name, &format!("{what}: {:.0} secondi! Rientro.", cfg.charge.fuse_s));
+            }
+        }
+    }
 }
 
 /// The charges' fuses burn down; those at their end go off: the crater, the debris, the fireball, the blast on the men

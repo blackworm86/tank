@@ -87,6 +87,22 @@ Il medico è il controaltare del mitragliere: uno inchioda, l'altro rimette in p
 
 **Squadre omogenee: ogni uomo conta (2026-12-09).** Il comando di un mestiere lo eseguono tutti gli uomini di quel mestiere nella squadra, e l'effetto si somma da solo. Nel *Sopprimi*, 4 mitraglieri sono 4 armi nel cono; con l'*RPG*, ogni anticarro spara il suo razzo. Non ci sono regole aggiuntive.
 
+**Un uomo solo: il potere premuto sulla carta (2026-12-22).** Sulla carta espansa del soldato ci sono i tasti dei suoi poteri. Alla domanda «quando premi un potere sulla carta, chi agisce?» il direttore ha risposto: «Solo lui». Il menu del tasto destro resta com'è: agiscono tutti gli uomini di quel mestiere nella squadra.
+
+- **Agisce solo lui.** I compagni tengono l'ordine che avevano: non lo aspettano, non lo seguono, non lo richiamano. Quando ha finito torna dalla squadra, dove sono gli altri in quel momento.
+- **Un ordine nuovo alla squadra vale anche per lui** (dal menu, da un clic, da un tasto, o la ritirata da sé) e interrompe il suo.
+- **Valgono i controlli di oggi:** vivo, a piedi, il livello giusto del suo mestiere, il tempo di attesa, le scorte, la radio. Se tiene un edificio, ne esce da solo.
+- **Ricognizione** (esploratore): va al punto senza sparare, poi torna, sempre senza sparare.
+- **Carica da demolizione** (geniere): va al punto, piazza la carica (cava, dal suo livello 3) e torna.
+- **Cura qui** (medico): va al punto e cura chi è lì e i feriti vicini; quando non c'è più nessuno da curare, o le bende finiscono, torna.
+- **Stimolanti** (medico): li dà lui, con il suo livello; l'effetto è su tutta la squadra, come dal menu, e l'attesa resta quella della squadra.
+- **Sopprimi il settore** (mitragliere): va al vertice del settore e tiene il fuoco sulla punta finché la squadra non riceve un ordine nuovo.
+- **RPG** (controcarro): sul mezzo premuto si avvicina finché lo vede a tiro, tira un razzo e torna. Il razzo che tira da sé al mezzo più vicino resta.
+- **Colpo antimateriale** (cecchino, P5) e **Mine** (controcarro, P6): si scriveranno per la squadra e per il singolo; fino ad allora il tasto dice «non ancora nel gioco».
+- **Assalta l'edificio: da solo non regge, e il gioco lo rifiuta** («Da solo non entro»). Il corpo a corpo di oggi: ogni secondo ogni uomo dentro colpisce con il 45%, e due colpi uccidono. Su 20.000 prove, un uomo solo contro due difensori vince il 2% delle volte (24% con il flashbang); contro tre, quasi mai. Una squadra di quattro contro tre vince l'89% (con il flashbang il 100%). Da decidere con il direttore: vedi «Da decidere».
+
+Il tasto della carta legge lo stato del potere (`jobs::power_state`): pronto, in attesa con i secondi, non ancora aperto con il livello, fuori radio, senza scorte, non ancora nel gioco, non del suo mestiere, caduto, a bordo. Il codice dell'ordine: `orders::give_man`, la coda `orders::ManTasks`.
+
 **Albero dei mestieri (2026-12-09).** Arrivato al livello 2, un soldato può restare nel suo mestiere e prenderne il livello 2, oppure passare al mestiere avanzato:
 
 - fuciliere → mitragliere;
@@ -137,4 +153,5 @@ Le fonti non sono sempre d'accordo: i manuali e i siti danno un grado o due di d
 - Il cannone resta sempre dentro la casamatta: il modello lo libera fino a ±75°.
 
 ## Da decidere
+- L'assalto premuto sulla carta (2026-12-22): «solo lui» non regge (sezione 5, «Un uomo solo»). Proposte: (a) dalla carta il fuciliere lancia da solo il flashbang o le granate dentro dalla porta, non entra e torna; (b) il tasto dell'assalto sulla carta dà l'ordine a tutta la squadra; (c) nessun tasto d'assalto sulla carta.
 - Cosa fa il clic con trascinamento (foglio COMANDI).

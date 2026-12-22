@@ -281,6 +281,15 @@ pub enum Under {
     },
     /// The ground.
     Ground,
+    /// A raiders' vehicle, by id ([`hull_under`]): for the anti-tank's rocket from his card (design/soldati.md §5); the
+    /// menu's pick ([`what_under`]) gives none.
+    Hull(u32),
+}
+
+/// The raiders' vehicle nearest `p` within `pick_m` metres of the middle of its hull, of `hulls` (the fight's,
+/// [`crate::systems::combat::Battle::hulls`]): what the anti-tank's «RPG» on his card is pressed on.
+pub fn hull_under(hulls: &[crate::systems::combat::HullMark], p: Vec2, pick_m: f32) -> Option<u32> {
+    hulls.iter().map(|h| (h.at.xz().distance(p), h.id)).filter(|(d, _)| *d <= pick_m).min_by(|a, b| a.0.total_cmp(&b.0)).map(|(_, id)| id)
 }
 
 /// How far outside a building's footprint the pointer's point still picks it, metres: the eaves (two fine cells) and
@@ -360,6 +369,7 @@ pub fn target(what: Under) -> Target {
         Under::Building { foes, .. } if foes > 0 => Target::EnemyBuilding,
         Under::Building { .. } => Target::Building,
         Under::Ground => Target::Ground,
+        Under::Hull(_) => Target::EnemyVehicle,
     }
 }
 
@@ -389,6 +399,7 @@ pub fn command(id: &str, inf: &Infantry, what: Under, at: Vec2, face: Option<f32
         ("get_off", Under::Transport(id)) if rides(id) => Command::Unload,
         ("retreat", _) => Command::Retreat,
         ("hold", _) => Command::Hold,
+        ("rpg", Under::Hull(id)) => Command::Rpg(id),
         _ => return None,
     })
 }
@@ -424,7 +435,7 @@ pub fn vehicle_command(t: &OrderTable, what: Under, at: Vec2, face: Option<f32>)
     let cmd = match what {
         Under::Foe(f) => Command::Attack(f),
         Under::Tank | Under::Post { .. } => Command::Follow,
-        Under::Transport(_) => return None,
+        Under::Transport(_) | Under::Hull(_) => return None,
         Under::Friend(_) | Under::Building { .. } | Under::Ground => Command::Ground { kind: OrderKind::Cover, at, face, quiet: false, append: false },
     };
     t.row(cmd.id()).vehicles.then_some(cmd)

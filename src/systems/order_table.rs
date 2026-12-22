@@ -40,6 +40,7 @@ pub const IDS: &[&str] = &[
     "ambush_vehicles",
     "charge",
     "charge_shaped",
+    "rpg",
 ];
 
 /// The letters the game keeps for itself (interface v03, design/interfaccia-v01.md section 6): driving and panning, the radio held
@@ -119,6 +120,8 @@ pub enum Target {
     Post,
     /// A squad of ours not picked.
     Mate,
+    /// A raiders' vehicle (only the anti-tank's rocket from his card, design/soldati.md §5: the menu has none).
+    EnemyVehicle,
     /// Nothing: the squad where it stands (a key's order).
     None,
 }
@@ -355,7 +358,7 @@ mod tests {
         // the roles' specials, one row for each of the six roles (table 3), keyless: the order menu gives them (the
         // director, 2026-12-12)
         let e: Vec<&str> = t.rows.iter().filter(|r| r.is_special()).map(|r| r.id.as_str()).collect();
-        assert_eq!(e, ["supp_area", "storm_flash", "storm_nades", "overwatch", "recon", "heal", "stims", "ambush_vehicles", "charge", "charge_shaped"], "design/orders.md table 3");
+        assert_eq!(e, ["supp_area", "storm_flash", "storm_nades", "overwatch", "recon", "heal", "stims", "ambush_vehicles", "charge", "charge_shaped", "rpg"], "design/orders.md table 3");
         assert!(t.rows.iter().filter(|r| r.is_special()).all(|r| r.key.is_empty()), "no key for a special yet");
     }
 

@@ -145,25 +145,30 @@ status = "draft"
 [power.anti_inf]  # anti-infantry rounds (the director 2026-12-21: level 2); not in the game yet (P5)
 job = "mg"
 level = 2
+coming = true
 status = "draft"
 
 [power.anti_mat]  # the anti-materiel shot (the director 2026-12-21: from level 1); not in the game yet (P5)
 job = "sniper"
 level = 1
+coming = true
 status = "draft"
 
 [power.fifty]  # .50 rounds (the director 2026-12-21: level 2); not in the game yet (P5)
 job = "sniper"
 level = 2
+coming = true
 status = "draft"
 
-[power.rpg]  # the RPG, fired on its own (the director 2026-12-21: from level 1)
+[power.rpg]  # the RPG, fired on its own at the nearest vehicle, and pressed on his card at one (design/soldati.md §5)
 job = "at"
 level = 1
+order = "rpg"
 status = "draft"
 
 [power.mines]  # a hidden minefield (the director 2026-12-21: level 2); not in the game yet (P6)
 job = "at"
 level = 2
+coming = true
 status = "draft"
 

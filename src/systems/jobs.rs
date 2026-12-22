@@ -147,6 +147,70 @@ pub struct PowerDef {
     pub level: u32,
     /// The order row (data/base/orders, `config/orders.toml` id) it opens, if any.
     pub order: String,
+    /// Not in the game yet (`coming = true`): its card's button says so ([`PowerState::Coming`]).
+    pub coming: bool,
+}
+
+/// What a power's button on a soldier's card shows ([`power_state`], the expanded card, design/soldati.md §5).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum PowerState {
+    /// Pressed, he acts.
+    Ready,
+    /// Waiting: the seconds left of the whole wait (the medic's Stimolanti, the engineer's toolbox).
+    Wait(f32, f32),
+    /// Not open yet: the level of his Job that opens it.
+    Locked(u32),
+    /// He does not hear the radio (out of the tank's ring and a linked operator's).
+    NoRadio,
+    /// Nothing left of what it uses (the squad's flashbangs, its grenades).
+    NoStock,
+    /// Not in the game yet.
+    Coming,
+    /// Not a power of his Job.
+    NotHis,
+    /// He has fallen.
+    Down,
+    /// Aboard: in the tank's bay or on a transport's seat.
+    Aboard,
+}
+
+/// The state of power `power` (its id, `power.<id>`) of our man `(s, j)` for his card's button (the expanded card,
+/// design/soldati.md §5): not his Job's, not in the game yet, not open at his level; fallen; a power he presses (one with
+/// an order of the menu that is not an equipment's row) aboard, or out of the radio (`heard`, the caller's
+/// [`heard_at`]); without stock (`bl`, the squad's flashbangs and grenades, equipment that acts by itself); waiting
+/// (the Stimolanti, the toolbox at fight second `now`); else ready.
+#[allow(clippy::too_many_arguments)]
+pub fn power_state(cfg: &GameConfig, jobs: &Jobs, inf: &Infantry, (s, j): (usize, usize), power: &str, heard: bool, now: f32, bl: Option<&super::garrison::Buildings>) -> PowerState {
+    let Some(m) = inf.squads.get(s).and_then(|q| q.soldiers.get(j)) else { return PowerState::NotHis };
+    let Some(def) = jobs.rules.powers.get(power).filter(|d| d.job == kind_of(cfg, m.role)) else { return PowerState::NotHis };
+    let Some(p) = Power::of_id(power).filter(|_| !def.coming) else { return PowerState::Coming };
+    if !m.job.has(p) {
+        return PowerState::Locked(def.level);
+    }
+    if !m.alive() {
+        return PowerState::Down;
+    }
+    let pressed = !def.order.is_empty() && !cfg.infantry.orders.row(&def.order).equip;
+    if pressed && !m.afoot() {
+        return PowerState::Aboard;
+    }
+    if pressed && !heard {
+        return PowerState::NoRadio;
+    }
+    let gc = &cfg.infantry.garrison;
+    let left = match p {
+        Power::Flash => bl.map(|bl| super::garrison::flashes_left(bl, gc, s)),
+        Power::Grenades => bl.map(|bl| super::garrison::nades_left(bl, gc, s)),
+        _ => None,
+    };
+    if left == Some(0) {
+        return PowerState::NoStock;
+    }
+    match p {
+        Power::Stims if m.stims_cd > 0.0 => PowerState::Wait(m.stims_cd, cfg.ai.morale.stims_cd_s),
+        Power::Toolbox if !m.job.toolbox_ready(now) => PowerState::Wait(m.job.tbox_t - now, jobs.trade.eng_tbox_cd),
+        _ => PowerState::Ready,
+    }
 }
 
 /// A number in [0, 1) drawn from `seed` (splitmix64): the same seed, the same number.
@@ -299,7 +363,7 @@ impl JobRules {
         }
         let powers = c
             .of_kind("power")
-            .map(|(id, e)| (id.clone(), PowerDef { job: e.text("job").unwrap_or_default().to_owned(), level: e.num("level").unwrap_or(0.0).max(0.0) as u32, order: e.text("order").unwrap_or_default().to_owned() }))
+            .map(|(id, e)| (id.clone(), PowerDef { job: e.text("job").unwrap_or_default().to_owned(), level: e.num("level").unwrap_or(0.0).max(0.0) as u32, order: e.text("order").unwrap_or_default().to_owned(), coming: e.fields.get("coming").and_then(|v| v.as_bool()).unwrap_or(false) }))
             .collect();
         let rank = |n: &str| c.entry("rank", n).and_then(|e| e.num("xp")).unwrap_or(0.0) as f32;
         let p = |k: &str| num(c, "progression", k);
@@ -754,7 +818,9 @@ pub fn give(jobs: &Jobs, cfg: &GameConfig, inf: &mut Infantry, b: Option<&mut Ba
         let line = if r.offer(&kind, &m.job, m.face).is_empty() {
             format!("{name} ora {}.", JOB_LEVELS[rank as usize])
         } else {
-            format!("{name} pronto per un nuovo incarico: clic sulla sua scheda, con la freccia dorata.")
+            // his own name when he has one (crate::systems::names), and words that say no sex (the director, 2026-12-22)
+            let who = if m.name.is_empty() { name.clone() } else { format!("{} ({})", m.name, name.to_lowercase()) };
+            format!("{who}: nuovo incarico pronto, clic sulla sua scheda, con la freccia dorata.")
         };
         b.say(&squad, &line);
     }
@@ -964,6 +1030,10 @@ fn jobs_step(
             }
         }
         inf.squads[s].soldiers[i].job.med = Some(bag);
+        let alone = matches!(inf.squads[s].soldiers[i].solo, Some(super::orders::Solo::Heal { .. }));
+        if alone && bag <= 0.0 {
+            super::orders::send_back(&mut inf, (s, i), false, &cfg.infantry, &cfg.pathing);
+        }
         if healed > 0.0 {
             give(&jobs, &cfg, &mut inf, None, &mut floats, (s, i), healed * jobs.rules.xp_heal);
             // (a settlement's healer, a ward, is not on our radio: design/fazioni.md 4.4)
@@ -992,6 +1062,12 @@ fn jobs_step(
             if let Some((to, _)) = best.filter(|(to, _)| to.distance(at) > tr.medic_radius * 0.6) {
                 let inf = &mut *inf;
                 inf.squads[s].soldiers[i].go_to(&inf.nav, &cfg.pathing, to);
+            }
+            // sent alone to tend there (orders::Solo::Heal, from his card): nobody left to tend, back to his squad
+            if alone && best.is_none() {
+                super::orders::send_back(&mut inf, (s, i), false, &cfg.infantry, &cfg.pathing);
+                let name = inf.squads[s].name.clone();
+                b.say(&name, "Nessun altro da curare qui: rientro.");
             }
         }
     }
@@ -1068,16 +1144,23 @@ fn jobs_step(
 fn at_fire(commands: &mut Commands, cfg: &GameConfig, tr: &TradeRules, inf: &mut Infantry, hl: &super::hittable::Hulls, (map, now, said, dt): (Option<&crate::world::VoxelMap>, f32, &mut Vec<f32>, f32)) -> Vec<(String, String)> {
     let mut lines = Vec::new();
     let Some((role, w)) = cfg.role.iter().enumerate().find(|(_, r)| r.id == "at") else { return lines };
-    let Infantry { squads, nav, .. } = inf;
+    let mut back = Vec::new();
+    let Infantry { squads, nav, .. } = &mut *inf;
     for (s, q) in squads.iter_mut().enumerate().filter(|(_, q)| q.side == Side::Player) {
         // lying in wait for vehicles (the anti-tank's special, design/orders.md table 3): only at one in its sector
         let sector = q.sector.filter(|_| q.only == super::infantry::FireOnly::Vehicles && q.stops.is_empty());
         for (mi, m) in q.soldiers.iter_mut().enumerate().filter(|(_, m)| m.role == role && m.alive() && m.on_field() && m.cool <= 0.0 && !m.moving()) {
             let eye = Vec3::new(m.pos.x, m.y + 1.5, m.pos.y);
+            // sent alone at one vehicle (orders::Solo::Rpg, from his card): at that one only, whatever his squad holds
+            let told = match m.solo {
+                Some(super::orders::Solo::Rpg { veh }) => Some(veh),
+                _ => None,
+            };
+            let sector = sector.filter(|_| m.solo.is_none());
             let Some(t) = hl
                 .marks
                 .iter()
-                .filter(|k| k.id < super::hittable::PROP_BASE && k.pos.distance(m.pos) <= w.range_m && sector.is_none_or(|sec| sec.holds(k.pos)))
+                .filter(|k| k.id < super::hittable::PROP_BASE && told.is_none_or(|v| k.id == v) && k.pos.distance(m.pos) <= w.range_m && sector.is_none_or(|sec| sec.holds(k.pos)))
                 .map(|k| Vec3::new(k.pos.x, k.y + k.aim, k.pos.y))
                 .filter(|&at| super::combat::sees(nav, eye, at))
                 .min_by(|a, b| a.distance_squared(eye).total_cmp(&b.distance_squared(eye)))
@@ -1125,7 +1208,15 @@ fn at_fire(commands: &mut Commands, cfg: &GameConfig, tr: &TradeRules, inf: &mut
                 shot: Some((super::armour::DType::Heat, tr.at_pen)),
             }));
             m.cool = w.rate_s * (1.0 - m.job.rate_b);
+            if told.is_some() {
+                back.push((s, mi));
+            }
         }
+    }
+    // his rocket on the vehicle he was sent at gone: back to his squad
+    for (s, mi) in back {
+        super::orders::send_back(inf, (s, mi), false, &cfg.infantry, &cfg.pathing);
+        lines.push((inf.squads[s].name.clone(), "Razzo partito: rientro.".into()));
     }
     lines
 }
@@ -1322,7 +1413,7 @@ mod tests {
     fn rules_with_powers() -> JobRules {
         let mut r = rules();
         for (id, lvl) in [("storm", 1), ("flash", 2)] {
-            r.powers.insert(id.into(), PowerDef { job: "rifle".into(), level: lvl, order: String::new() });
+            r.powers.insert(id.into(), PowerDef { job: "rifle".into(), level: lvl, order: String::new(), coming: false });
         }
         r
     }
@@ -1334,7 +1425,7 @@ mod tests {
         // Arrange
         let mut r = rules();
         r.xp_recruit_k = 1.5;
-        r.powers.insert("learn_fast".into(), PowerDef { job: "recruit".into(), level: 0, order: String::new() });
+        r.powers.insert("learn_fast".into(), PowerDef { job: "recruit".into(), level: 0, order: String::new(), coming: false });
         let open = |kind: &str, rank: u32| JobState { rank, open: r.open_mask(kind, rank), gated: true, ..Default::default() };
         let (mut recruit, mut rifle, mut shut) = (open("recruit", 0), open("rifle", 1), JobState { gated: true, ..Default::default() });
         // Act
@@ -1712,5 +1803,137 @@ mod tests {
         let at2 = at + Vec2::new(0.0, -4.0);
         let man = at2 + Vec2::new(0.0, -2.0);
         assert_eq!(place_bags(&mut map, bag, at2, std::f32::consts::PI, Some((75.0, 2.0)), &[man], 1), 4);
+    }
+
+    /// «Un uomo solo» (design/soldati.md §5): the anti-tank sent from his card at one vehicle fires at that one, not
+    /// the nearer, then walks back to his squad; his mate fires no rocket.
+    #[test]
+    fn an_anti_tank_sent_at_a_vehicle_fires_at_that_one_not_the_nearest_then_goes_back() {
+        use crate::systems::{
+            heavy::HeavyRound,
+            hittable::{Hulls, Mark},
+            infantry::{Soldier, Squad},
+            orders::Solo,
+        };
+        use bevy::ecs::system::RunSystemOnce;
+        // Arrange: two vehicles in his reach, the one he was sent at the farther
+        let cfg = crate::config::GameConfig::load(std::path::Path::new("config/game.toml")).unwrap();
+        let (at, rifle) = (cfg.role.iter().position(|r| r.id == "at").unwrap(), cfg.role.iter().position(|r| r.id == "rifle").unwrap());
+        let tr = TradeRules { at_blast: 1.2, at_speed: 26.0, at_pen: 160.0, ..Default::default() };
+        let mut man = Soldier::new(at, Vec2::new(10.0, 10.0), 0.0, 0.0, 30.0);
+        man.solo = Some(Solo::Rpg { veh: 4 });
+        let inf = Infantry { squads: vec![Squad::new(Side::Player, vec![man, Soldier::new(rifle, Vec2::new(10.0, 4.0), 0.0, 0.0, 30.0)])], nav: crate::systems::pathing::NavGrid::flat(80, 1.0), selected: None, links: Default::default() };
+        let mark = |id: u32, x: f32| Mark { id, pos: Vec2::new(x, 10.0), y: 0.0, rad: 1.5, top: 2.0, aim: 1.0, moving: false, mm: [0.0; 3], yaw: 0.0 };
+        let mut hl = Hulls::default();
+        hl.marks = vec![mark(3, 22.0), mark(4, 38.0)];
+        let mut w = World::new();
+        w.insert_resource(inf);
+        w.insert_resource(hl);
+        // Act
+        let lines = w
+            .run_system_once(move |mut c: Commands, mut inf: ResMut<Infantry>, hl: Res<Hulls>| at_fire(&mut c, &cfg, &tr, &mut inf, &hl, (None, 0.0, &mut Vec::new(), AIMED_S)))
+            .unwrap();
+        // Assert
+        let rounds: Vec<HeavyRound> = w.query::<&HeavyRound>().iter(&w).cloned().collect();
+        assert_eq!(rounds.len(), 1, "one rocket");
+        assert!((rounds[0].to.x - 38.0).abs() < 1e-3, "at the vehicle he was sent at: {:?}", rounds[0].to);
+        let m = &w.resource::<Infantry>().squads[0].soldiers[0];
+        assert!(matches!(m.solo, Some(Solo::Rejoin { .. })) && m.moving(), "back to his squad: {:?}", m.solo);
+        assert_eq!(lines.iter().map(|l| l.1.as_str()).collect::<Vec<_>>(), ["Razzo partito: rientro."]);
+    }
+
+    /// «Un uomo solo» (design/soldati.md §5): the medic sent from his card tends whoever is there; nobody left to tend,
+    /// he walks back to his squad.
+    #[test]
+    fn a_medic_sent_alone_tends_whoever_is_there_then_goes_back_to_his_squad() {
+        use crate::systems::{
+            infantry::{Soldier, Squad},
+            orders::Solo,
+        };
+        use bevy::ecs::system::RunSystemOnce;
+        // Arrange: the medic at the point, a hurt mate beside him; his squad's other man 20 m off
+        let cfg = crate::config::GameConfig::load(std::path::Path::new("config/game.toml")).unwrap();
+        let (content, _) = crate::content::data::load(std::path::Path::new("data")).expect("the base data load");
+        let (medic, rifle) = (cfg.role.iter().position(|r| r.id == "medic").unwrap(), cfg.role.iter().position(|r| r.id == "rifle").unwrap());
+        let at = Vec2::new(30.0, 30.0);
+        let mut doc = Soldier::new(medic, at, 0.0, 0.0, 100.0);
+        doc.solo = Some(Solo::Heal { at });
+        let mut hurt = Soldier::new(rifle, at + Vec2::X, 0.0, 0.0, 100.0);
+        hurt.hp = 60.0;
+        let inf = Infantry { squads: vec![Squad::new(Side::Player, vec![doc, hurt, Soldier::new(rifle, Vec2::new(30.0, 50.0), 0.0, 0.0, 100.0)])], nav: crate::systems::pathing::NavGrid::flat(80, 1.0), selected: None, links: Default::default() };
+        let mut w = World::new();
+        let mut time = Time::<()>::default();
+        time.advance_by(std::time::Duration::from_millis(500));
+        w.insert_resource(time);
+        w.insert_resource(cfg.clone());
+        w.insert_resource(Jobs { rules: JobRules::from_content(&content), trade: TradeRules::from_content(&content), ready: true, ..Default::default() });
+        w.insert_resource(JobFloats::default());
+        w.insert_resource(Battle::new(&cfg.combat, 7));
+        w.insert_resource(inf);
+        // Act: half-second steps till he is done
+        let mut steps = 0;
+        let mut tending = true;
+        while steps < 100 {
+            w.run_system_once(jobs_step).unwrap();
+            steps += 1;
+            let q = &w.resource::<Infantry>().squads[0];
+            tending &= q.soldiers[1].hp >= q.soldiers[1].max_hp || q.soldiers[0].solo == Some(Solo::Heal { at });
+            if !matches!(q.soldiers[0].solo, Some(Solo::Heal { .. })) {
+                break;
+            }
+        }
+        // Assert: the hurt man whole before the medic left, then back toward his squad
+        let q = &w.resource::<Infantry>().squads[0];
+        assert!(tending, "he left before the hurt man was whole");
+        assert!(q.soldiers[1].hp >= q.soldiers[1].max_hp - 1e-3, "{}", q.soldiers[1].hp);
+        assert!(matches!(q.soldiers[0].solo, Some(Solo::Rejoin { .. })) && q.soldiers[0].moving(), "{:?} after {steps} steps", q.soldiers[0].solo);
+    }
+
+    /// The card's button reads its power (design/soldati.md §5): ready, waiting with its seconds, locked with its level,
+    /// out of the radio, gone (the flashbangs), not in the game yet, not his Job's, fallen, aboard.
+    #[test]
+    fn a_powers_button_reads_ready_waiting_locked_out_of_radio_finished_coming_not_his_fallen_aboard() {
+        use crate::systems::{
+            garrison::Buildings,
+            infantry::{Aboard, Soldier, Squad},
+        };
+        // Arrange: the shipped data
+        let cfg = crate::config::GameConfig::load(std::path::Path::new("config/game.toml")).unwrap();
+        let (content, _) = crate::content::data::load(std::path::Path::new("data")).expect("the base data load");
+        let jobs = Jobs { rules: JobRules::from_content(&content), trade: TradeRules::from_content(&content), ready: true, ..Default::default() };
+        let role = |id: &str| cfg.role.iter().position(|r| r.id == id).unwrap();
+        let man = |id: &str, rank: u32| {
+            let mut m = Soldier::new(role(id), Vec2::ZERO, 0.0, 0.0, 100.0);
+            (m.job.gated, m.job.rank, m.job.open) = (true, rank, jobs.rules.open_mask(id, rank));
+            m
+        };
+        let inf = Infantry {
+            squads: vec![Squad::new(Side::Player, vec![man("medic", 1), man("medic", 2), man("eng", 2), man("at", 1), man("sniper", 1), man("rifle", 2)])],
+            nav: crate::systems::pathing::NavGrid::flat(8, 1.0),
+            selected: None,
+            links: Default::default(),
+        };
+        let read = |inf: &Infantry, j: usize, p: &str, heard: bool, bl: Option<&Buildings>| power_state(&cfg, &jobs, inf, (0, j), p, heard, 100.0, bl);
+        // Act / Assert
+        assert_eq!(read(&inf, 0, "heal", true, None), PowerState::Ready);
+        assert_eq!(read(&inf, 0, "heal", false, None), PowerState::NoRadio, "pressed out of the radio");
+        assert_eq!(read(&inf, 0, "stims", true, None), PowerState::Locked(2));
+        assert_eq!(read(&inf, 0, "recon", true, None), PowerState::NotHis);
+        assert_eq!(read(&inf, 4, "anti_mat", true, None), PowerState::Coming);
+        assert_eq!(read(&inf, 3, "rpg", true, None), PowerState::Ready, "the RPG is pressed on a vehicle");
+        assert_eq!(read(&inf, 3, "mines", true, None), PowerState::Coming, "P6: not in the game yet, whatever his level");
+        let mut inf = inf;
+        inf.squads[0].soldiers[1].stims_cd = 10.0;
+        assert_eq!(read(&inf, 1, "stims", true, None), PowerState::Wait(10.0, cfg.ai.morale.stims_cd_s));
+        inf.squads[0].soldiers[2].job.tbox_t = 120.0;
+        assert_eq!(read(&inf, 2, "toolbox", false, None), PowerState::Wait(20.0, jobs.trade.eng_tbox_cd), "the toolbox acts by itself: no radio asked");
+        let mut bl = Buildings::default();
+        bl.thrown.insert(0, cfg.infantry.garrison.flashes);
+        assert_eq!(read(&inf, 5, "flash", true, Some(&bl)), PowerState::NoStock);
+        assert_eq!(read(&inf, 5, "flash", true, Some(&Buildings::default())), PowerState::Ready);
+        inf.squads[0].soldiers[3].aboard = Aboard::Tank;
+        assert_eq!(read(&inf, 3, "rpg", true, None), PowerState::Aboard);
+        inf.squads[0].soldiers[0].hp = 0.0;
+        assert_eq!(read(&inf, 0, "heal", true, None), PowerState::Down);
     }
 }

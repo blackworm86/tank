@@ -3502,6 +3502,15 @@ impl Battle {
                 !ours && b.band_of(s).is_some_and(|k| b.bands[k].state != BandState::Engaged && b.notice_m(k, target) < 100.0)
             };
             for i in 0..inf.squads[s].soldiers.len() {
+                // A man of ours on an order of his own (orders::Solo, given him alone from his card): it, not his
+                // squad's, says what he fires at.
+                let (task, ordered, sector, lurk, only, set, quiet) = match inf.squads[s].soldiers[i].solo.filter(|_| ours) {
+                    Some(o) => {
+                        let (t, sec, q) = o.fire();
+                        (t, None, sec, false, FireOnly::Any, true, q)
+                    }
+                    None => (task, ordered, sector, lurk, only, set, inf.squads[s].quiet_leg),
+                };
                 let m = &mut inf.squads[s].soldiers[i];
                 // in the tank's bay he does not fire; on a transport's seat he does, worse while it drives; nor does a
                 // man who has surrendered
@@ -3518,7 +3527,7 @@ impl Battle {
                 let (pos, moving) = (m.pos, m.moving() || m.rolling);
                 let eye = Vec3::new(pos.x, m.y + c.eye_m, pos.y);
                 // Falling back, or on a leg told not to fire: no shot (js orderRetreat, unitstep.js leg fire 'none').
-                if ours && (task == Task::Retreat || (inf.squads[s].quiet_leg && moving)) {
+                if ours && (task == Task::Retreat || (quiet && moving)) {
                     continue;
                 }
                 // Set in a sector, he fires only on who is in it or close (js `inWatch`); covering it (the sniper's

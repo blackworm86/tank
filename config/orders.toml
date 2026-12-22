@@ -576,6 +576,24 @@ depth_m = 0.0
 mark = "point"
 icon = "square"
 
+# The anti-tank's RPG pressed on his card at a raiders' vehicle (design/soldati.md §5, «Un uomo solo»): only he goes.
+# The menu has no row on a vehicle: this one is the card's.
+[[order]]
+id = "rpg"
+name = "RPG sul mezzo"
+short = "RPG"
+desc = "Speciale del controcarro, dalla sua carta: si avvicina finché vede il mezzo a tiro, tira un razzo e torna dalla squadra. Il razzo che tira da sé al mezzo più vicino resta."
+color = "#ff6a5a"
+gesture = "click"
+targets = ["enemy_vehicle"]
+roles = ["at"]
+vehicles = false
+key = ""
+arc_deg = 0.0
+depth_m = 0.0
+mark = "point"
+icon = "cross"
+
 # --- no target: the squad where it stands --------------------------------------------------------------------------
 
 [[order]]

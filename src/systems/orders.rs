@@ -12,10 +12,12 @@ use bevy::prelude::*;
 
 use super::{
     PlaySet,
-    combat::{Battle, Rules, sees},
+    combat::{Battle, HullMark, Rules, sees},
     formation::{self, Formation, TankAt, TankFormation},
     garrison::{self, Buildings},
     infantry::{FireOnly, Infantry, InfantryCfg, MarkTo, OrderKind, OrderMark, RoleDef, Side, Squad},
+    jobs::Power,
+    pathing::PathCfg,
     order_table::{MarkKind, OrderRow},
     tank::Tank,
     transport,
@@ -178,6 +180,62 @@ impl Sector {
     }
 }
 
+/// A man's own order (design/soldati.md §5, «Un uomo solo»), given to him alone from his card ([`give_man`]): he goes
+/// and acts, his mates keep the order they had; done, he walks back to them ([`Solo::Rejoin`]). While he has one his
+/// squad's moves leave him be (its march, its stops, its bounds, its posts) and [`arrived`] does not wait for him; any
+/// order to the squad, the menu's too, goes through [`clear`] and ends it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Solo {
+    /// The scout's Ricognizione: to `at` without firing, then back ([`solo_upkeep`]).
+    Recon {
+        /// Where, metres.
+        at: Vec2,
+    },
+    /// The engineer's charge: to `at`, his charge set there (crate::systems::charges), then back.
+    Charge {
+        /// Where, metres.
+        at: Vec2,
+    },
+    /// The medic's Cura qui: to `at`, tending whoever is there till nobody near needs him or his bag is empty
+    /// (crate::systems::jobs), then back.
+    Heal {
+        /// Where, metres.
+        at: Vec2,
+    },
+    /// The machine gunner's Sopprimi il settore: from the sector's apex a steady fire on `tip`, seen or not, till the
+    /// squad's next order.
+    Area {
+        /// The arrow's tip, metres.
+        tip: Vec2,
+        /// The sector he holds, as wide and deep as his role's.
+        sector: Sector,
+    },
+    /// The anti-tank's rocket on the raiders' vehicle `veh`: closer till he sees it in reach, one rocket
+    /// (crate::systems::jobs `at_fire`), then back; the vehicle gone, back.
+    Rpg {
+        /// The vehicle's id.
+        veh: u32,
+    },
+    /// Done: walking back to his squad, `quiet` without firing on the way; there, his squad's man again.
+    Rejoin {
+        /// Without firing on the way.
+        quiet: bool,
+    },
+}
+
+impl Solo {
+    /// What he fires at on it, read as a squad's order is (crate::systems::combat): the task, his sector, without firing
+    /// on the move. The scout holds his fire on the way, there and back; the machine gunner fires on his sector's tip.
+    pub fn fire(self) -> (Task, Option<Sector>, bool) {
+        match self {
+            Solo::Recon { .. } => (Task::Free, None, true),
+            Solo::Rejoin { quiet } => (Task::Free, None, quiet),
+            Solo::Area { tip, sector } => (Task::Area { tip }, Some(sector), false),
+            Solo::Charge { .. } | Solo::Heal { .. } | Solo::Rpg { .. } => (Task::Free, None, false),
+        }
+    }
+}
+
 /// An order the presentation layer asks for.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Command {
@@ -276,6 +334,9 @@ pub enum Command {
         /// The dragged bearing.
         face: f32,
     },
+    /// The anti-tank's RPG on the raiders' vehicle of this id (design/soldati.md §5): pressed on his card, besides the
+    /// rocket he fires by himself at the nearest one ([`Solo::Rpg`]); given to a squad, each of its anti-tank men.
+    Rpg(u32),
 }
 
 impl Command {
@@ -316,6 +377,7 @@ impl Command {
             Command::Heal { .. } => "heal",
             Command::Stims => "stims",
             Command::AmbushVehicles { .. } => "ambush_vehicles",
+            Command::Rpg(_) => "rpg",
         }
     }
 }
@@ -363,9 +425,24 @@ pub struct TaskRequest {
 #[derive(Resource, Clone, Debug, Default, PartialEq)]
 pub struct SquadTasks(pub Vec<TaskRequest>);
 
-/// Whether every living man of the squad is at his spot.
+/// An order for one man alone: a power pressed on his card (design/soldati.md §5, «Un uomo solo»; [`give_man`]).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ManTask {
+    /// Index of his squad.
+    pub squad: usize,
+    /// His index in it.
+    pub man: usize,
+    /// What (crate::presentation::squad_view::command for the power's row of config/orders.toml).
+    pub cmd: Command,
+}
+
+/// The men's own orders waiting to be given (written by the cards, given in `Update` after the squads').
+#[derive(Resource, Clone, Debug, Default, PartialEq)]
+pub struct ManTasks(pub Vec<ManTask>);
+
+/// Whether every living man of the squad is at his spot (one on an order of his own, [`Solo`], is not waited for).
 pub fn arrived(sq: &Squad) -> bool {
-    sq.soldiers.iter().filter(|m| m.alive()).all(|m| !m.moving())
+    sq.soldiers.iter().filter(|m| m.alive() && m.solo.is_none()).all(|m| !m.moving())
 }
 
 /// Whether the squad lies in ambush, set and not sprung (js `lurking`): the raiders see it only within
@@ -400,8 +477,9 @@ pub fn retreat_spot(inf: &Infantry, s: usize, cfg: &InfantryCfg, tank: (Vec2, f3
 
 /// The one place an order wipes what squad `s` was doing (every order goes through it: [`give`], going into a
 /// building, the recon): its task, its stops, its sector, its last order and the walk without firing, its bounds,
-/// each man's way and spot; and [`Squad::orders_n`] moves on, so what remembers an order of the squad (the recon, the
-/// soldiers' sense, crate::systems::tactics) drops it. "Seguimi" is the caller's (formation::set_follow).
+/// each man's way and spot, a man's order of his own ([`Solo`]: the squad's new order is his too); and
+/// [`Squad::orders_n`] moves on, so what remembers an order of the squad (the recon, the soldiers' sense,
+/// crate::systems::tactics) drops it. "Seguimi" is the caller's (formation::set_follow).
 pub fn clear(inf: &mut Infantry, s: usize) {
     let Some(q) = inf.squads.get_mut(s) else { return };
     (q.task, q.sector, q.order, q.quiet_leg, q.tick, q.bounding, q.mark, q.only, q.area) = (Task::Free, None, None, false, 0.0, false, None, FireOnly::Any, None);
@@ -409,6 +487,7 @@ pub fn clear(inf: &mut Infantry, s: usize) {
     q.orders_n = q.orders_n.wrapping_add(1);
     for m in q.soldiers.iter_mut().filter(|m| m.alive()) {
         m.drop_way();
+        m.solo = None;
     }
 }
 
@@ -487,6 +566,16 @@ pub fn give(inf: &mut Infantry, s: usize, cmd: Command, r: &Rules, f: &mut Field
         }
         line
     };
+    // The anti-tank's rocket on a vehicle: each of its anti-tank men as from his own card; the squad's order goes on.
+    if let Command::Rpg(_) = cmd {
+        let mut line = None;
+        for j in 0..inf.squads[s].soldiers.len() {
+            if let Some(l) = give_man(inf, (s, j), cmd, r, f) {
+                line.get_or_insert(l);
+            }
+        }
+        return line;
+    }
     // The medic's Stimolanti: on the squad where it stands, in a building or not; its order goes on.
     if cmd == Command::Stims {
         let line = stims(inf, s, &r.ai.morale);
@@ -707,9 +796,143 @@ fn squad_order(inf: &mut Infantry, s: usize, cmd: Command, r: &Rules, tank: Opti
             inf.squads[s].only = FireOnly::Vehicles;
             "Agguato ai mezzi: spariamo solo ai veicoli.".into()
         }
-        Command::Post { .. } | Command::Board | Command::Ride(_) | Command::Unload | Command::Garrison(..) | Command::Storm(_) | Command::Follow | Command::Stims => return None,
+        Command::Post { .. } | Command::Board | Command::Ride(_) | Command::Unload | Command::Garrison(..) | Command::Storm(_) | Command::Follow | Command::Stims | Command::Rpg(_) => return None,
     };
     Some(line)
+}
+
+/// The power order `cmd` asks of the man it is given to alone ([`give_man`]): the scout's Ricognizione, the engineer's
+/// charge, the medic's Cura qui and Stimolanti, the machine gunner's suppressed sector, the anti-tank's rocket, the
+/// storm. None for an order that is only the squad's.
+pub fn power_of(cmd: Command) -> Option<Power> {
+    Some(match cmd {
+        Command::Recon { .. } => Power::Recon,
+        Command::Charge { .. } => Power::Satchel,
+        Command::Heal { .. } => Power::Heal,
+        Command::Stims => Power::Stims,
+        Command::SuppArea { .. } => Power::Suppress,
+        Command::Rpg(_) => Power::Rpg,
+        Command::Storm(_) => Power::Storm,
+        _ => return None,
+    })
+}
+
+/// Gives order `cmd` to man `j` of squad `s` alone (design/soldati.md §5, «Un uomo solo»: a power pressed on his
+/// card): he goes and acts ([`Solo`]), his mates keep the order they had; done, he walks back to them. Today's checks
+/// hold: ours and not a ward, alive and on his feet, his role one the order's row admits and his level the one that
+/// opened the power, his squad not getting on a vehicle or into a building; the Stimolanti's wait ([`stims`], every
+/// living man of his squad as from the squad's menu); the radio is the caller's, as for a squad's order. Out of the
+/// building he holds first (`f.bl`). The storm alone is refused: one man at the door does not take a building held by
+/// two (the close quarters of today, design/soldati.md §5). Returns his answer, said on the radio (`f.radio`).
+pub fn give_man(inf: &mut Infantry, (s, j): (usize, usize), cmd: Command, r: &Rules, f: &mut Field) -> Option<String> {
+    let p = power_of(cmd)?;
+    let q = inf.squads.get(s).filter(|q| q.side == Side::Player && !q.ward)?;
+    let m = q.soldiers.get(j).filter(|m| m.afoot())?;
+    let role = r.roles.get(m.role).map(|d| d.id.as_str())?;
+    if !r.inf.orders.row(cmd.id()).for_roles(std::iter::once(role)) || !m.job.has(p) {
+        return None;
+    }
+    // getting into the bay, onto a transport, into a building or storming one, the squad keeps him
+    if matches!(q.task, Task::Board { .. } | Task::Inside | Task::Ride { done: false, .. } | Task::Garrison { .. } | Task::Storm { .. }) {
+        return None;
+    }
+    let name = q.name.clone();
+    let sector = r.inf.orders.sector_for(r.inf.orders.row(cmd.id()), std::iter::once(role));
+    let held = m.held.is_some();
+    let (solo, to, line) = match cmd {
+        Command::Storm(_) => (None, None, "Da solo non entro: l'assalto è della squadra.".to_string()),
+        Command::Stims => (None, None, stims(inf, s, &r.ai.morale)?),
+        Command::Recon { at } => (Some(Solo::Recon { at }), Some(at), "In ricognizione, in silenzio.".into()),
+        Command::Charge { at } => (Some(Solo::Charge { at }), Some(at), "Vado a piazzare la carica.".into()),
+        Command::Heal { at } => (Some(Solo::Heal { at }), Some(at), "Arrivo: curo chi è lì.".into()),
+        Command::SuppArea { at, tip, face } => (Some(Solo::Area { tip, sector: Sector { at, face, arc: sector.0, depth: sector.1 } }), Some(at), "Fuoco di soppressione sul settore.".into()),
+        Command::Rpg(veh) => (Some(Solo::Rpg { veh }), None, "Razzo sul mezzo!".into()),
+        _ => return None,
+    };
+    if let Some(solo) = solo {
+        // out of the building he holds, alone (garrison::exit), as the squad's order brings the squad out
+        if held {
+            let bl = f.bl.as_deref_mut()?;
+            garrison::exit(inf, bl, r.pc, r.inf, (s, j), 0);
+        }
+        let Infantry { squads, nav, .. } = &mut *inf;
+        let m = &mut squads[s].soldiers[j];
+        m.drop_way();
+        m.solo = Some(solo);
+        if let Some(at) = to {
+            m.go_to(nav, r.pc, at);
+        }
+    }
+    f.radio.push((name, line.clone()));
+    Some(line)
+}
+
+/// Man `(s, j)`, done with his own order, walks back to his squad ([`Solo::Rejoin`], `quiet` without firing on the
+/// way): to a free spot by the middle of its living men on their feet with no order of their own. With none of them he
+/// stays where he is, his order over.
+pub fn send_back(inf: &mut Infantry, (s, j): (usize, usize), quiet: bool, ic: &InfantryCfg, pc: &PathCfg) {
+    let Some(q) = inf.squads.get(s) else { return };
+    let mates: Vec<Vec2> = q.soldiers.iter().enumerate().filter(|(k, m)| *k != j && m.afoot() && m.solo.is_none()).map(|(_, m)| m.pos).collect();
+    let Infantry { squads, nav, .. } = &mut *inf;
+    let Some(m) = squads.get_mut(s).and_then(|q| q.soldiers.get_mut(j)) else { return };
+    m.drop_way();
+    if mates.is_empty() {
+        m.solo = None;
+        return;
+    }
+    let c = mates.iter().copied().sum::<Vec2>() / mates.len() as f32;
+    let to = super::infantry::claim_spot(nav, pc, c, &mates, ic).unwrap_or(c);
+    m.solo = Some(Solo::Rejoin { quiet });
+    m.go_to(nav, pc, to);
+}
+
+/// Each fixed step, our men on their own orders ([`Solo`]): the scout there turns back; the anti-tank closes on his
+/// vehicle till he sees it within his reach and stands to fire (the rocket is crate::systems::jobs's), the vehicle gone
+/// he comes back; one back by his squad is its man again, one fallen or aboard has no order. The charge and the medic's
+/// tending end in crate::systems::charges and crate::systems::jobs. `hulls`: the raiders' vehicles. The radio's lines.
+pub fn solo_upkeep(inf: &mut Infantry, r: &Rules, hulls: &[HullMark]) -> Vec<(String, String)> {
+    let mut lines = Vec::new();
+    for s in 0..inf.squads.len() {
+        if inf.squads[s].side != Side::Player {
+            continue;
+        }
+        for j in 0..inf.squads[s].soldiers.len() {
+            let m = &inf.squads[s].soldiers[j];
+            let Some(o) = m.solo else { continue };
+            if !m.afoot() {
+                inf.squads[s].soldiers[j].solo = None;
+                continue;
+            }
+            let name = inf.squads[s].name.clone();
+            match o {
+                Solo::Recon { .. } if !m.moving() => {
+                    send_back(inf, (s, j), true, r.inf, r.pc);
+                    lines.push((name, "Ricognizione fatta: rientro.".into()));
+                }
+                Solo::Rejoin { .. } if !m.moving() => inf.squads[s].soldiers[j].solo = None,
+                Solo::Rpg { veh } => {
+                    let Some(h) = hulls.iter().find(|h| h.id == veh) else {
+                        send_back(inf, (s, j), false, r.inf, r.pc);
+                        lines.push((name, "Il mezzo non c'è più: rientro.".into()));
+                        continue;
+                    };
+                    let reach = r.roles.get(m.role).map_or(0.0, |d| d.range_m) * r.inf.attack_reach_k.min(1.0);
+                    let eye = Vec3::new(m.pos.x, m.y + r.combat.eye_m, m.pos.y);
+                    let Infantry { squads, nav, .. } = &mut *inf;
+                    let m = &mut squads[s].soldiers[j];
+                    if m.pos.distance(h.at.xz()) <= reach && sees(nav, eye, h.at) {
+                        m.path.clear();
+                        let to = h.at.xz() - m.pos;
+                        m.heading = to.x.atan2(to.y);
+                    } else if !m.moving() || m.walked_s() > r.inf.repath_s {
+                        m.go_to(nav, r.pc, h.at.xz());
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+    lines
 }
 
 /// One upkeep of the orders, `dt` seconds on (js `squadUpkeep`, every `order_tick_s` a squad): the next stop once the
@@ -801,7 +1024,7 @@ pub fn upkeep(inf: &mut Infantry, r: &Rules, dt: f32) -> Vec<(String, String)> {
                     continue;
                 };
                 let Infantry { squads, nav, .. } = inf;
-                for m in squads[s].soldiers.iter_mut().filter(|m| m.alive()) {
+                for m in squads[s].soldiers.iter_mut().filter(|m| m.alive() && m.solo.is_none()) {
                     let range = r.roles.get(m.role).map_or(0.0, |d| d.range_m);
                     let d = m.pos.distance(fp);
                     let reach = d <= range * cfg.attack_reach_k;
@@ -825,8 +1048,8 @@ pub fn upkeep(inf: &mut Infantry, r: &Rules, dt: f32) -> Vec<(String, String)> {
                 let back = lp - Vec2::new(lh.sin(), lh.cos()) * cfg.escort_back_m;
                 let across = Vec2::new(lh.cos(), -lh.sin());
                 let Infantry { squads, nav, .. } = inf;
-                let n = squads[s].soldiers.iter().filter(|m| m.alive()).count() as f32;
-                for (i, m) in squads[s].soldiers.iter_mut().filter(|m| m.alive()).enumerate() {
+                let n = squads[s].soldiers.iter().filter(|m| m.alive() && m.solo.is_none()).count() as f32;
+                for (i, m) in squads[s].soldiers.iter_mut().filter(|m| m.alive() && m.solo.is_none()).enumerate() {
                     let at = back + across * (i as f32 - (n - 1.0) / 2.0) * cfg.ring_m;
                     if m.pos.distance(at) > cfg.ring_m && (!m.moving() || m.walked_s() > cfg.repath_s) {
                         m.go_to(nav, pc, at);
@@ -881,11 +1104,37 @@ fn apply_tasks(
     }
 }
 
-/// The orders' upkeep, each fixed step: the orders, then the squads on "Seguimi" on their posts round the tank; a new
-/// formation of the tank's said on the radio (js `setTankForm`).
+/// Gives the men's own orders asked for this frame ([`ManTasks`], [`give_man`]), the grid read again first; the answers
+/// on the radio.
+fn apply_man_tasks(cfg: Res<GameConfig>, map: Option<Res<VoxelMap>>, mut asks: ResMut<ManTasks>, mut inf: ResMut<Infantry>, mut battle: Option<ResMut<Battle>>, mut bl: Option<ResMut<Buildings>>) {
+    if asks.0.is_empty() {
+        return;
+    }
+    if let Some(map) = &map {
+        inf.nav.refresh(map, &cfg.pathing);
+    }
+    let r = Rules { combat: &cfg.combat, enemy: &cfg.enemy, ai: &cfg.ai, inf: &cfg.infantry, roles: &cfg.role, pc: &cfg.pathing, tank: &cfg.tank };
+    let now = battle.as_ref().map_or(0.0, |b| b.t);
+    for ask in std::mem::take(&mut asks.0) {
+        let mut f = Field { bl: bl.as_deref_mut(), map: map.as_deref(), cfg: Some(&cfg), now, ..Field::default() };
+        give_man(&mut inf, (ask.squad, ask.man), ask.cmd, &r, &mut f);
+        let said = std::mem::take(&mut f.radio);
+        if let Some(b) = battle.as_mut() {
+            for (who, line) in said {
+                b.say(&who, &line);
+            }
+        }
+    }
+}
+
+/// The orders' upkeep, each fixed step: the orders, the men on orders of their own ([`solo_upkeep`]), then the squads
+/// on "Seguimi" on their posts round the tank; a new formation of the tank's said on the radio (js `setTankForm`).
 pub(crate) fn keep_orders(cfg: Res<GameConfig>, time: Res<Time>, mut inf: ResMut<Infantry>, mut battle: Option<ResMut<Battle>>, mut form: ResMut<TankFormation>, tanks: Query<&Tank>) {
     let r = Rules { combat: &cfg.combat, enemy: &cfg.enemy, ai: &cfg.ai, inf: &cfg.infantry, roles: &cfg.role, pc: &cfg.pathing, tank: &cfg.tank };
-    for (who, line) in upkeep(&mut inf, &r, time.delta_secs()) {
+    let hulls = battle.as_ref().map(|b| b.hulls.clone()).unwrap_or_default();
+    let mut said = upkeep(&mut inf, &r, time.delta_secs());
+    said.extend(solo_upkeep(&mut inf, &r, &hulls));
+    for (who, line) in said {
         if let Some(b) = battle.as_mut() {
             b.say(&who, &line);
         }
@@ -990,8 +1239,9 @@ pub struct OrdersPlugin;
 impl Plugin for OrdersPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<SquadTasks>()
+            .init_resource::<ManTasks>()
             .init_resource::<TankFormation>()
-            .add_systems(Update, apply_tasks.run_if(resource_exists::<Infantry>))
+            .add_systems(Update, (apply_tasks, apply_man_tasks).chain().run_if(resource_exists::<Infantry>))
             .add_systems(FixedUpdate, keep_orders.in_set(PlaySet::Infantry).run_if(resource_exists::<Infantry>))
             .add_systems(FixedUpdate, sense_retreat.after(keep_orders).in_set(PlaySet::Infantry).run_if(resource_exists::<Infantry>));
     }

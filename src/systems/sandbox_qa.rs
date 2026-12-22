@@ -179,6 +179,10 @@ enum Step {
     Join(usize, usize),
     /// The pointer over our squad's card at place `j` of its row, no click.
     OverCard(usize, usize),
+    /// A power pressed on our man's card (squad, man; our squads in their order), order `id` of config/orders.toml
+    /// (`recon`, `charge`, `heal`, `stims`, `supp_area`, `rpg`) at `dx`, `dz` metres from him (the sector's tip for
+    /// `supp_area`, its apex 3 m his way; the nearest raiders' vehicle for `rpg`): «Un uomo solo», design/soldati.md §5.
+    Man(usize, usize, &'static str, f32, f32),
     /// Our man (squad, man) given this trade (`at`) by turning it as the squads' panel does.
     Trade(usize, usize, &'static str),
     /// The camera held on the nearest live man of this role (`r_rpg`, `mg`), of either side, `dist` metres off and
@@ -298,6 +302,7 @@ fn script(scenario: &str, levels: &[i32]) -> Vec<Step> {
             "medico" => medic_powers(),
         "p4" => p4_powers(),
         "carte-morti" => dead_cards(),
+        "uomo-solo" => man_alone(),
         "coassiale" => coax_look(),
         "puntamento" => aiming(),
         "demolizione" => demolition(levels),
@@ -1218,6 +1223,48 @@ fn dead_cards() -> Vec<Step> {
         Wait(0.8),
         Shot("carte-morti-puntatore-sulla-barra.png".into()),
         Wait(0.5),
+    ]
+}
+
+/// «Un uomo solo» (design/soldati.md §5; the director, 2026-12-22: «Solo lui»): the first squad made of a scout, a
+/// machine gunner, a medic at level 2 and an anti-tank; the scout sent alone on a recon, the machine gunner alone on a
+/// sector, the medic's Stimolanti, the anti-tank's rocket on the nearest vehicle; his mates keep their place; then an
+/// order to the squad calls them all back.
+fn man_alone() -> Vec<Step> {
+    use Step::*;
+    vec![
+        Wait(7.0),
+        Home,
+        Wait(1.0),
+        Squads,
+        View(22.0),
+        Note("uomo-solo: un potere premuto sulla carta, agisce solo lui; un ordine alla squadra lo richiama".into()),
+        Trade(0, 0, "scout"),
+        Trade(0, 1, "mg"),
+        Trade(0, 2, "medic"),
+        Trade(0, 3, "at"),
+        Wait(1.0),
+        Xp(0, 2, 60.0),
+        Key(KeyCode::F4),
+        View(34.0),
+        Wait(1.5),
+        Shot("uomo-solo-prima.png".into()),
+        Man(0, 0, "recon", -6.0, 28.0),
+        Wait(3.5),
+        Shot("uomo-solo-ricognizione.png".into()),
+        Man(0, 1, "supp_area", 10.0, 20.0),
+        Wait(3.0),
+        Shot("uomo-solo-soppressione.png".into()),
+        Man(0, 2, "stims", 0.0, 0.0),
+        Man(0, 3, "rpg", 0.0, 0.0),
+        Wait(3.0),
+        Shot("uomo-solo-rpg.png".into()),
+        Radio,
+        Give(0, "move_cover"),
+        Wait(5.0),
+        Shot("uomo-solo-richiamati.png".into()),
+        Radio,
+        Wait(1.0),
     ]
 }
 
@@ -2374,6 +2421,32 @@ pub(super) fn run(
                     println!("rustline qa: radio {:.1} s, {}: {}", r.t, r.who, r.text);
                 }
                 println!("rustline qa: predoni uccisi {}", b.kills);
+            });
+            advance = true;
+        }
+        Step::Man(s, j, id, dx, dz) => {
+            commands.queue(move |w: &mut World| {
+                let inf = w.resource::<Infantry>();
+                let Some(&sq) = inf.ours().get(s) else { return };
+                let Some(m) = inf.squads[sq].soldiers.get(j) else { return };
+                let at = m.pos + Vec2::new(dx, dz);
+                let toward = Vec2::new(dx, dz).normalize_or(Vec2::Y);
+                let veh = w.get_resource::<Battle>().and_then(|b| b.hulls.iter().min_by(|a, c| a.at.xz().distance(m.pos).total_cmp(&c.at.xz().distance(m.pos))).map(|h| h.id));
+                use super::orders::Command;
+                let cmd = match id {
+                    "recon" => Some(Command::Recon { at }),
+                    "charge" => Some(Command::Charge { at }),
+                    "heal" => Some(Command::Heal { at }),
+                    "stims" => Some(Command::Stims),
+                    "supp_area" => Some(Command::SuppArea { at: m.pos + toward * 3.0, tip: at, face: toward.x.atan2(toward.y) }),
+                    "rpg" => veh.map(Command::Rpg),
+                    _ => None,
+                };
+                let mates: Vec<Vec2> = inf.squads[sq].soldiers.iter().map(|x| x.pos).collect();
+                println!("rustline qa: potere {id} premuto sulla carta dell'uomo {j} della squadra {s}: {cmd:?}; la squadra è a {mates:?}");
+                if let Some(cmd) = cmd {
+                    w.resource_mut::<super::orders::ManTasks>().0.push(super::orders::ManTask { squad: sq, man: j, cmd });
+                }
             });
             advance = true;
         }

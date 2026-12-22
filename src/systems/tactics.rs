@@ -408,7 +408,7 @@ pub fn soldier_sense(
                 m.crouch = m.cover > 0;
             }
             // pinned, he crawls for cover; not one sent back to his place in the formation (he fires on the way)
-            if sup.level(m.sup) != SupLevel::Pinned || (m.morale_max > 0.0 && m.morale <= 0.0) || m.rejoin {
+            if sup.level(m.sup) != SupLevel::Pinned || (m.morale_max > 0.0 && m.morale <= 0.0) || m.rejoin || m.solo.is_some() {
                 continue;
             }
             let st = tac.men.entry((s, i)).or_default();
@@ -448,7 +448,8 @@ pub fn soldier_sense(
                 .collect()
         };
         let (f5, f6) = (fight_in(5.0), fight_in(6.0));
-        let men: Vec<usize> = (0..q.soldiers.len()).filter(|&i| q.soldiers[i].afoot() && q.soldiers[i].held.is_none()).collect();
+        // (not one on an order of his own, orders::Solo: he goes his way, his squad's bounds and places leave him be)
+        let men: Vec<usize> = (0..q.soldiers.len()).filter(|&i| q.soldiers[i].afoot() && q.soldiers[i].held.is_none() && q.soldiers[i].solo.is_none()).collect();
         let fight5 = men.iter().any(|&i| f5[i]);
         let settled = orders::arrived(q) && q.stops.is_empty() && !q.bounding;
         let centre = (!men.is_empty()).then(|| men.iter().map(|&i| q.soldiers[i].pos).sum::<Vec2>() / men.len() as f32);

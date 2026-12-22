@@ -74,6 +74,7 @@ quel ruolo.
 | Medico | **Cura qui** | click su un ferito o su un punto | cura chi è lì, poi resta al riparo vicino |
 | Medico (liv. 2) | **Stimolanti** | click dove sta la squadra | per qualche secondo la squadra ignora la soppressione, poi il morale cala un po'; il medico li ridà dopo un minuto (design/soldati.md §5) |
 | Anticarro | **Agguato ai mezzi** | clicca-trascina-rilascia | si apposta e tira solo sui mezzi che entrano nel settore |
+| Anticarro | **RPG sul mezzo** (solo dalla sua carta) | click su un mezzo nemico | agisce solo lui: si avvicina finché vede il mezzo a tiro, tira un razzo e torna dalla squadra; il menu non ha questa riga. Il razzo che tira da sé al mezzo più vicino resta (design/soldati.md §5, «Un uomo solo») |
 
 ## 4. Il settore (clicca-trascina-rilascia)
 

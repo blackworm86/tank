@@ -177,6 +177,10 @@ min = 0
 max = 2
 desc = "how much a weapon's weight slows it"
 
+["power.coming"]
+type = "bool"
+desc = "not in the game yet: the button on the soldier's card says so (src/systems/jobs.rs PowerState::Coming)"
+
 ["power.job"]
 type = "string"
 desc = "the job (unit id) the power belongs to"

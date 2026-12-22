@@ -334,8 +334,8 @@ pub fn march(inf: &mut Infantry, s: usize, cfg: &InfantryCfg, pc: &PathCfg) {
     let fc = &cfg.form;
     let Infantry { squads, nav, .. } = inf;
     let Some(q) = squads.get_mut(s) else { return };
-    // the men on their feet: those aboard ride (transport.rs)
-    let men: Vec<usize> = (0..q.soldiers.len()).filter(|&i| q.soldiers[i].afoot()).collect();
+    // the men on their feet: those aboard ride (transport.rs); one on an order of his own goes his way (orders::Solo)
+    let men: Vec<usize> = (0..q.soldiers.len()).filter(|&i| q.soldiers[i].afoot() && q.soldiers[i].solo.is_none()).collect();
     for &i in &men {
         q.soldiers[i].march_k = 1.0;
     }
@@ -446,8 +446,9 @@ pub fn escort_upkeep(
         }
         let settled = t - e.moved_t > fc.escort_settle_s;
         let post = escort_point(j, k, tank, form, n, cfg.radio_range_m, fc);
-        // the men on their feet: those aboard ride where their vehicle goes (transport.rs); the sniper on his own post
-        let men: Vec<usize> = (0..q.soldiers.len()).filter(|&i| q.soldiers[i].afoot() && !own_post(q.soldiers[i].role)).collect();
+        // the men on their feet: those aboard ride where their vehicle goes (transport.rs); the sniper on his own post;
+        // one on an order of his own goes his way (orders::Solo)
+        let men: Vec<usize> = (0..q.soldiers.len()).filter(|&i| q.soldiers[i].afoot() && !own_post(q.soldiers[i].role) && q.soldiers[i].solo.is_none()).collect();
         for m in q.soldiers.iter_mut().filter(|m| m.rejoin) {
             // sent back to his place: there (or stopped short of a place he cannot reach), his own moves again
             let there = m.fdest.is_some_and(|f| m.pos.distance(f) <= fc.redest_m);
