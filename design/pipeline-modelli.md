@@ -1111,12 +1111,14 @@ Il visore li mostra in «Mercanti / mezzi» (`[tank_model] merchants`); nel gioc
 **Blindo di scorta dei Mercanti (passo 119), fatto a mano il 2026-12-22** da `mano_src/mercanti_blindo.py`, sulla
 tavola `references/concepts/mercanti_blindo/`: lungo 5,9 m, largo 2,35 m alle gomme, tetto a 2,3 m, torretta a 2,8 m.
 Le gomme stanno in passaruota aperti: la cassa larga comincia sopra di loro, a 1,22 m; sotto ci sono un nucleo
-stretto e le fiancate fra le ruote. Viola, con la fascia bianca lungo i fianchi e dietro e la moneta bianca sul tetto.
-`mercanti_blindo.glb` (1068 triangoli) ha `HULL`, quattro `TYRE` (le due davanti sterzano), `TURRET` con `GUN`,
-`FX.muzzle` e `FX.exhaust`. `_distrutto` (924) è bruciato nero, sui cerchioni, con la torretta storta di 24° e la
+stretto e le fiancate fra le ruote. Viola, con la fascia bianca lungo i fianchi e dietro; la moneta, piena e bianca,
+sta sul coperchio della torretta (sul tetto dietro la torretta, come nella tavola, la torretta la copriva a metà e il
+filtro ne lasciava mezzo anello).
+`mercanti_blindo.glb` (988 triangoli) ha `HULL`, quattro `TYRE` (le due davanti sterzano), `TURRET` con `GUN`,
+`FX.muzzle` e `FX.exhaust`. `_distrutto` (844) è bruciato nero, sui cerchioni, con la torretta storta di 24° e la
 porta sinistra spalancata. Nel visore sta in «Mercanti / mezzi».
 
-**Guardia, mitragliere e mercante dei Mercanti (passi 120-122), fatti a mano il 2026-12-22** da
+**Guardia, mitragliere e mercante dei Mercanti (passi 120-122), PROVVISORI, fatti a mano il 2026-12-22** da
 `mano_src/mercanti_soldati.py`, sui modelli Meshy dei nostri soldati come calchi: la guardia sul fuciliere, il
 mitragliere sul mitragliere, il mercante sulla recluta. Le tavole danno i vestiti, il calco il corpo; li lega
 `soldato.py` con le ricette `ricette/mercanti_<ruolo>.toml`, con le clip dei nostri soldati.
@@ -1128,10 +1130,13 @@ mitragliere sul mitragliere, il mercante sulla recluta. Le tavole danno i vestit
   mitragliatrice.
 - Mercante: disarmato, con le mani vuote in ogni clip (`senza_arma`). Finanziera viola sul panciotto bianco,
   moneta d'ottone alla catena, cilindro porpora di 25 cm, la grande bisaccia bianca sulla schiena.
-Corpi da 1212 a 1244 triangoli, come i predoni. La tavolozza ora dà le chiavi `neutri` (pelle, stivali, acciaio,
-ottone) a ogni fazione, e `stock` e `paint` ai Mercanti solo per le armi che portano. Nel visore stanno in
-«Mercanti / uomini» (`[soldier_model] merchants`). Col filtro, a 84 e a 35 m, il viola non si confonde col nostro
-verde né col rosso dell'Orda (`production/qa/evidence/modelli-redesign/mercanti_uomini/`).
+Sono segnaposto, solo nel visore («Mercanti / uomini (provvisori)»), e il gioco non li collega. Il direttore,
+2026-12-22: le persone si fanno in Meshy e poi si ricalcano, come i predoni; nessun modello deve indicare un sesso
+(viso neutro, niente barba). Quando arrivano i GLB Meshy, si ricalcano con gli accessori e i colori di questo script
+e si sostituiscono con gli stessi nomi di file. Corpi da 1212 a 1244 triangoli, come i predoni. La tavolozza ora dà
+le chiavi `neutri` (pelle, stivali, acciaio, ottone) a ogni fazione, e `stock` e `paint` ai Mercanti solo per le armi
+che portano. Nel visore stanno in «Mercanti / uomini (provvisori)» (`[soldier_model] merchants`).
+Col filtro, a 84 e a 35 m, il viola non si confonde col nostro verde né col rosso dell'Orda (`production/qa/evidence/modelli-redesign/mercanti_uomini/`).
 
 **Persone delle altre fazioni in Meshy (passi 147-163, fase 24 «Fazioni · persone in Meshy», dal 2026-12-22).** Il
 direttore: «i modelli di esseri umani li devo fare in Meshy come sempre, e poi tu ricalchi». Ogni persona, di ogni

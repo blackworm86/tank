@@ -1,7 +1,7 @@
 """The Merchants' escort armoured car, by hand (2026-12-22, step 119; catalogo.toml mercanti_blindo), on the Studio's
 construction sheet references/concepts/mercanti_blindo/mercanti_blindo-c01.png: a high boxy hull of welded plates on
 four big wheels, a sloped nose, slit windows, side doors, a small round turret with one thick machine gun on the
-roof; purple with a broad white band along the sides and a white coin on the roof; no Meshy.
+roof; purple with a broad white band along the sides and a big white coin on the turret's lid; no Meshy.
 
 Measured on the sheet's views against its 0-6 m bar: 5.9 m from the bumper to the rear face, 2.35 m wide over the
 tyres, the roof at 2.3 m, the turret to 2.8 m. The tyres stand in open wells: the wide body starts above them (1.22 m,
@@ -75,14 +75,14 @@ def blindo(burnt=False):
     b.box(H, -1.10, 1.10, LEN, LEN + 0.12, 0.60, 0.78, 'steel')
     b.box(H, -0.02, 0.02, LEN, LEN + 0.03, 0.85, 2.10, 'mporpora')
     b.box(H, -0.08, 0.08, LEN + 0.10, LEN + 0.28, 0.62, 0.72, 'steel')
-    # the roof: the coin, a hatch at the front
-    b.cyl(H, 0.0, 4.85, ROOF + 0.01, 0.52, 0.02, 'mtela', axis='Z', sides=14)
-    b.cyl(H, 0.0, 4.85, ROOF + 0.025, 0.34, 0.02, 'mviola', axis='Z', sides=12)
+    # the roof: a hatch at the front (the coin is on the turret's lid, see below)
     b.box(H, -0.40, 0.40, 1.95, 2.55, ROOF, ROOF + 0.05, 'mporpora')
     # the turret: a low eight-sided cone, its hatch; the gun: mantlet, barrel, the ammo box
     b.m.cyl(b._name('TURRET'), tuple(b.P(0.0, TUR_S, (ROOF + TUR_TOP) / 2 + 0.03 - b.drop)), TUR_R, TUR_TOP - ROOF - 0.06,
             b.key('mviola'), axis='Z', sides=8, r1=TUR_R * 0.74)
-    b.cyl('TURRET', 0.0, TUR_S + 0.12, TUR_TOP + 0.02, 0.24, 0.05, 'mporpora', axis='Z', sides=8)
+    # the Merchants' coin on the turret's lid, whole and white, the car's highest point: from above it says «Merchants»
+    # (on the roof behind the turret the turret hid half of it, a half ring under the filter; coordinator 2026-12-22)
+    b.cyl('TURRET', 0.0, TUR_S, TUR_TOP + 0.01, TUR_R * 0.70, 0.04, 'mtela', axis='Z', sides=12)
     b.box('GUN', -0.16, 0.16, GUN_S - 0.14, GUN_S + 0.12, TRUNNION - 0.14, TRUNNION + 0.14, 'gunmetal')
     b.cyl('GUN', 0.0, GUN_S - 0.70, TRUNNION, L1 * 0.4, 1.12, 'gunmetal', axis='Y', sides=6)
     b.cyl('GUN', 0.0, GUN_S - 1.22, TRUNNION, 0.09, 0.12, 'gunmetal', axis='Y', sides=6)
