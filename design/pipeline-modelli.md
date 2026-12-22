@@ -732,6 +732,7 @@ versione; ogni modifica la aumenta e scrive il perché nel registro dello Studio
   | `m-animale` | il cane dell'Orda | davanti, lato, dietro, tre quarti, in piedi su quattro zampe dritte | il fuciliere approvato, per stile e scala (l'uomo non si disegna) |
   | `m-armifanti` | armi dei soldati | più armi in fila, lato e sopra | nessuno |
   | `m-scenografie` | scenografie | più oggetti in fila, ognuno davanti, lato, sopra, tre quarti | nessuno |
+  | `m-struttura` (v1, 2026-12-22) | strutture dell'Orda (posto radio, deposito, palo e antenna, gabbia, tenda, impalcatura) | tavola di costruzione per Blender: fronte al centro, sopra in alto, lato a destra, retro a sinistra, barra di scala e omino grigio di 1,8 m; in fondo, a parte, lo stato distrutto, abbattuto o aperto; pali, sbarre e tralicci di almeno 18 cm (L1), niente fili sottili | le tavole approvate del carro leggero (stile), del predone fuciliere (colori) e del camion dei predoni (come l'Orda costruisce) |
 
 - **La tavola di costruzione (mezzi e armi, `m-scafo` v2 e `m-arma` v4):** perché Blender la usi come
   riferimento deve avere:
@@ -889,6 +890,7 @@ Per questo ogni parte è una mesh sola con un materiale, e i triangoli si ferman
 | Cane | 500 | 220 | 80 | 1 mesh con scheletro | ≤ 4 | 12 | 6 clip (fermo, passo, corsa, morso, colpito, morte) |
 | Scenografia piccola (barile, balla, sacchi, cassa) | 150 | 60 | — | 1 mesh | ≤ 4 | — | — |
 | Scenografia grande (relitto, cavallo di frisia) | 400 | 150 | 60 | 1 mesh | ≤ 4 | — | — |
+| Struttura dell'Orda (posto radio, deposito, palo, antenna, gabbia, tenda, impalcatura) | 1200 | 500 | 180 | 1 mesh, più quella dello stato distrutto o aperto | ≤ 8 | — | — |
 
 **Texture:** nessuna, zero megabyte. Rispetto a oggi:
 - il soldato scende da 1487 a 1200 triangoli. Sotto il filtro 3108 e 800 triangoli danno gli stessi blocchi (prova
@@ -1044,6 +1046,22 @@ nello Studio, dopo gli otto del pilota: 9 APC, 10 MBT, 11-19 le armi degli scafi
 - **Il cane si anima a mano:** Mixamo ha solo umani. Proposta: in Blender lo scheletro a quattro zampe del metarig
   «lupo» di Rigify, e quattro-cinque cicli corti fatti a mano con Blender MCP (fermo, trotto, corsa, morso, morte),
   dentro il suo `.glb`. Il gioco li suona come le clip dei soldati.
+
+**Strutture dell'Orda (dal 2026-12-22, il direttore: «Sì, le strutture»), passi 111-117, fase 18 «Orda · strutture,
+tavole di costruzione»:** sette pezzi poligonali che si distruggono interi, come i mezzi: tavola `m-struttura` in Gemini,
+poi a mano in Blender, senza Meshy. Muri di cinta, torri, baracca, soletta e muri del cantiere restano a voxel. Le misure
+sono quelle dei provvisori di oggi, così il modello prende il loro posto:
+- posto radio e deposito: oggi il mezzo `depot`, una cassa scura di 6,1 m per 3,8 m alta 2,2 m (raggio 3,2 m, preso da
+  6 m);
+- palo radio della base: 12 m su 2 m per 2 m;
+- antenna del ponte radio: 20 m su 2 m per 2 m;
+- gabbia: 5 m per 5 m, alta 2,5 m, porta larga 1 m;
+- tenda: al posto dei container di 6 m per 3 m;
+- impalcatura: lungo il muro del cantiere di 8 m per 6 m, alta 3 m, con l'attrezzatura dei genieri.
+
+Ogni pezzo ha anche il suo stato distrutto o aperto (antenna e palo abbattuti, gabbia aperta). Il convoglio usa il
+camion `orda_camion`: le sue sponde alte nascondono chi c'è a bordo, quindi non serve una variante con i prigionieri.
+Il collegamento nel gioco si decide quando i modelli sono pronti.
 
 **Armi da mano dell'Orda (dal 2026-12-21), passi 97-98, fase 15 «Orda · armi da mano»:** la lancia del predone
 lanciafiamme e il mortaio del predone mortaista sono armi nuove (direttore: «Armi nuove»), non le nostre armi da scafo.

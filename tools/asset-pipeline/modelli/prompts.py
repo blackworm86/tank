@@ -175,6 +175,33 @@ TEMPLATES_M = {
             "blocky shapes, no small parts, no thin rails, no slings. " + _VIEWS_NOTE + "\n\nThe weapons, in this order: "
             "{SUBJECT}. Old, worn, repaired by hand. Original designs: do not draw an AK-47, an RPG-7, an M1911 or any "
             "other real weapon you could recognise.\n\n" + STYLE_M)},
+    # v1 (2026-12-22): the Horde's structures, polygons destroyed whole (director «Sì, le strutture»), from Gemini
+    # straight to Blender like the vehicles: one piece per sheet, its size in the subject, its destroyed (or open)
+    # state drawn apart, every pole and bar thick enough for the pixel filter (L1: 18 cm)
+    'm-struttura': {'name': "Modelli · struttura dell'Orda", 'v': 1,
+        'attach': "Allega la tavola approvata del carro leggero (stile e misura delle parti), quella del predone fuciliere (i colori dell'Orda) e quella del camion dei predoni (come l'Orda costruisce con il rottame). Se Gemini disegna fili sottili, persone vere, la prospettiva nelle viste o dimentica lo stato distrutto, rigenera.",
+        'text': (
+            "Construction sheet (a blueprint-style concept) for one original structure of the Horde's camps in a "
+            "post-apocalyptic real-time tactics video game, to be modelled in 3D by hand over its views. The first "
+            "attached image is the approved concept of a tank from the same game: copy its drawing style, its level of "
+            "detail, its wear and the size of its parts. The second is a raider of the Horde: copy his blood red, his "
+            "yellow and his rusted scrap metal. The third is a Horde truck: copy how the Horde builds, with mismatched "
+            "scrap plates, welded pipes and hand paint. Do not copy any of them: draw the structure described below. "
+            "Layout, on a plain light grey background with a faint square grid: the orthographic front view in the "
+            "middle of the sheet; the orthographic top view directly above it, exactly as wide and lined up with it; "
+            "the orthographic side view to the right of the front view and the orthographic back view to the left of "
+            "it, all standing on the same ground line, at the same scale. These four views are strict orthographic "
+            "projections: no perspective, no foreshortening, no tilt, every part in the same place in every view, so "
+            "they can be used as the reference images to build the 3D model. Under the front view, a thin horizontal "
+            "scale bar in metres with a tick at every metre: the only numbers on the sheet; beside the front view, a "
+            "plain grey featureless human figure 1.8 m tall standing on the ground line, only for scale. In a strip "
+            "along the bottom of the sheet, well apart from the four views and at the same scale, the structure once "
+            "more in the second state the description gives (destroyed, fallen or open), in one orthographic front or "
+            "side view; in a corner, smaller, one three-quarter view of the intact structure from the front left and "
+            "above, only as an overall reference. Every pole, bar, mast, lattice member, rail and rope at least 18 cm "
+            "thick, drawn about twice its real thickness; a lattice made of few chunky members, never a fine grid; no "
+            "thin wires or cables. Soft even light, no cast shadows, no labels, no logos, nobody but the grey scale "
+            "figure.\n\nThe structure: {SUBJECT}. An original design.\n\n" + STYLE_M)},
     'm-scenografie': {'name': 'Modelli · scenografie', 'v': 1,
         'attach': "Nessun allegato.",
         'text': (
@@ -228,7 +255,7 @@ def catalogue():
 
 # LOD0 triangles per budget class (section 10).
 BUDGET = {'scafo': 2500, 'arma': 400, 'leggero': 1500, 'medio': 2000, 'pesante': 2500, 'boss': 3500, 'moto': 700,
-          'soldato': 800, 'armafanti': 120, 'cane': 500, 'scena_piccola': 150, 'scena_grande': 400}
+          'soldato': 800, 'armafanti': 120, 'cane': 500, 'scena_piccola': 150, 'scena_grande': 400, 'struttura': 1200}
 
 
 def studio_cards(today):
@@ -256,7 +283,7 @@ VIEW_EN = {'fronte': 'front view', 'lato': 'left side view', 'retro': 'back view
            'tre_quarti': 'three-quarter view from the front left and above'}
 OBJECT_EN = {'m-scafo': 'armoured vehicle', 'm-mezzo': 'vehicle', 'm-arma': 'tank gun with its mantlet',
              'm-personaggio': 'soldier figure', 'm-armifanti': 'hand weapon', 'm-scenografie': 'object',
-             'm-animale': 'animal'}
+             'm-animale': 'animal', 'm-struttura': 'structure'}
 
 
 def meshy_msg(a, views):
@@ -424,6 +451,16 @@ HORDE_VEHICLES = [('orda_moto', 99), ('orda_buggy', 100), ('orda_tecnica', 101),
 OUR_HULLS = [HULL_SHEET,
              {'asset': '62b0ae5f54ba713f8f0a66c3f156045b', 'label': 'APC approvato', 'file': 'scafo_apc-c01.png'},
              {'asset': '417bbcdcc2a9dca51b146760cea80775', 'label': 'Carro principale approvato', 'file': 'scafo_mbt-c01.png'}]
+# The Horde's structures (director 2026-12-22, «Sì, le strutture»): construction sheets, then by hand in Blender, no
+# Meshy. Attached: the light hull (style, part sizes), the raider (the Horde's colours) and the Horde truck's approved
+# sheet (how the Horde builds with scrap). The convoy keeps orda_camion: its high sides hide whoever rides in it.
+HORDE_TRUCK_SHEET = {'asset': '7453bad930ab552e2a101026a114385f', 'label': 'Camion predoni approvato', 'file': 'orda_camion-c01.png'}
+HORDE_STRUCTURES = [('orda_posto_radio', 111), ('orda_deposito', 112), ('orda_palo_radio', 113), ('orda_antenna_ponte', 114),
+                    ('orda_gabbia', 115), ('orda_tenda', 116), ('orda_impalcatura', 117)]
+STRUCT_NOTE = ("Allega le tre immagini. Controlla: le quattro viste piatte e allineate (fronte al centro, sopra in alto, "
+               "lato a destra, retro a sinistra), la barra di scala in metri, l'omino grigio di 1,8 m, lo stato "
+               "distrutto (o aperto) in fondo, a parte; pali, sbarre e tralicci grossi, niente fili sottili; rosso, "
+               "giallo e rottame dell'Orda. Se manca lo stato distrutto o c'è la prospettiva, rigenera.")
 ALLIED_VEHICLES = [('alleato_jeep', 106), ('alleato_semicingolato', 107), ('alleato_carro', 108),
                    ('alleato_cacciacarri', 109), ('alleato_camion', 110)]
 SOLDIER_STEPS = [
@@ -456,6 +493,8 @@ SOLDIER_STEPS = [
     ('Orda · armi da mano', [('sheet', i, [WEAPONS_SHEET, raider], sid) for i, raider, sid in HORDE_WEAPONS]),
     ('Orda · mezzi, tavole di costruzione', [('sheet', i, [HULL_SHEET, RAIDER_SHEET], sid) for i, sid in HORDE_VEHICLES]),
     ('Nostri mezzi, tavole di costruzione', [('sheet', i, OUR_HULLS, sid) for i, sid in ALLIED_VEHICLES]),
+    ("Orda · strutture, tavole di costruzione", [('sheet', i, [HULL_SHEET, RAIDER_SHEET, HORDE_TRUCK_SHEET], sid)
+                                                 for i, sid in HORDE_STRUCTURES]),
 ]
 
 
@@ -519,6 +558,10 @@ def studio_steps():
                     m = a['misura']
                     ref = '; about %g m long and %g m wide' % (m['lunghezza'], m['larghezza'])
                     note = BLUEPRINT_NOTE['m-mezzo-noi' if a['fazione'] == 'noi' else 'm-mezzo']
+                elif a['tavola'] == 'm-struttura':     # the size to keep: the stand-in's place in the game
+                    m = a['misura']
+                    ref = '; about %g m long, %g m wide and %g m tall' % (m['lunghezza'], m['larghezza'], m['altezza'])
+                    note = STRUCT_NOTE
                 elif a['tavola'] == 'm-animale':
                     ref, note = '', DOG_NOTE
                 elif a['fazione'] == 'orda' and a['tavola'] == 'm-armifanti':
@@ -528,7 +571,7 @@ def studio_steps():
                 else:
                     ref = (MG_REF if MG_SHEET in att else RIFLEMAN_REF) if a['tavola'] == 'm-personaggio' else ''
                     note = SOLDIER_NOTE[a['tavola']]
-                what = ': la tavola di costruzione in Gemini' if a['tavola'] == 'm-mezzo' else ': la tavola in Gemini'
+                what = ': la tavola di costruzione in Gemini' if a['tavola'] in ('m-mezzo', 'm-struttura') else ': la tavola in Gemini'
                 d = {'title': a['nome'] + what, 'tpl': a['tavola'], 'card': 'mod:' + i, 'ready': True,
                      'subject': a['soggetto'] + ref, 'attach': att, 'done': False, 'note': note}
             d.update(ord=n, phase=ph, phaseName=group, phaseEnd=j == len(items) - 1)

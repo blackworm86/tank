@@ -552,6 +552,86 @@ misura = { lunghezza = 7.0, larghezza = 2.5 }
 uso = "nessuna unità ancora (icona 8b, telonato): il collegamento si decide dopo"
 soggetto = "a military cargo truck: a flat-nosed cab with a flat windscreen, three axles with six big wheels, a long cargo bed under a canvas tilt stretched over hoops, the canvas a darker olive green; painted all over in faded olive drab with grey details, the weapons dark gunmetal steel: no red, no yellow, no spikes, no chains, rust only in a few patches, clean straight military lines, so it can never be mistaken for a Horde vehicle"
 
+# ---- The Horde's structures: polygons destroyed whole (director 2026-12-22, «Sì, le strutture»; design/ia-generale.md
+# §4.1, steps G5c, G5d, G6c). Walls, towers, hut, slab and the site's walls stay voxels. Sizes are the stand-ins' of today
+# (src/world/modular.rs, data/base/units.toml depot: radius 3.2 m, taken from 6 m), so each model takes its place. -------
+[asset.orda_posto_radio]
+nome = "Posto radio dell'Orda"
+famiglia = "scena"
+classe = "struttura"
+tavola = "m-struttura"
+fazione = "orda"
+stato = "da_fare"
+misura = { lunghezza = 6.0, larghezza = 3.8, altezza = 2.2 }
+uso = "il posto radio del generale e del ponte radio (unità depot, titolo POSTO RADIO / PONTE RADIO), oggi una cassa scura"
+soggetto = "the field radio post of the Horde's warlord: a two-wheeled trailer of welded scrap carrying a big boxy radio set of bolted scrap plates with three big dials and a row of chunky knobs, a petrol generator, two big batteries, a folding table and a stool for the operator under a canvas awning on two thick posts, and one short thick whip antenna 3 m tall painted in red and yellow bands; everything within 6 m by 3.8 m and no higher than 2.2 m but the antenna. Destroyed state: the radio set burst open and blackened, the awning torn down, the trailer tilted on a broken wheel"
+
+[asset.orda_deposito]
+nome = "Deposito dell'Orda"
+famiglia = "scena"
+classe = "struttura"
+tavola = "m-struttura"
+fazione = "orda"
+stato = "da_fare"
+misura = { lunghezza = 6.0, larghezza = 3.8, altezza = 2.6 }
+uso = "il deposito (unità depot, titolo DEPOSITO), nei cortili-deposito, nelle basi e sulle piste, oggi una cassa scura"
+soggetto = "the Horde's supply dump: oil drums standing and lying in a group, some red, some yellow, some bare rusted metal; wooden crates and ammunition boxes in uneven piles two or three high; a rack of jerrycans; half of it under a sagging patched tarpaulin on four thick timber posts; within 6 m by 3.8 m, the piles no higher than 2.2 m, the tarpaulin's top at 2.6 m. Destroyed state: the drums burst, scattered and blackened, the crates smashed to planks, the tarpaulin burnt to a few rags on the posts"
+
+[asset.orda_palo_radio]
+nome = "Palo radio della base"
+famiglia = "scena"
+classe = "struttura"
+tavola = "m-struttura"
+fazione = "orda"
+stato = "da_fare"
+misura = { lunghezza = 2.0, larghezza = 2.0, altezza = 12.0 }
+uso = "il palo della radio di una base dell'Orda (modular.rs BASE_MAST_M), oggi un palo a voxel"
+soggetto = "the radio mast of a Horde base, 12 m tall: one steel pole of welded pipe sections of different widths, 30 cm thick at the foot and 20 cm at the top, on a square concrete block 1.2 m wide, held up by three thick steel struts at its foot instead of guy wires; two cross arms 2 m wide near the top carrying short thick antenna rods, a ragged red and yellow raider pennant at the very top, red and yellow hand-painted bands round the pole every few metres; footprint 2 m by 2 m. Fallen state: the pole snapped just above its struts and lying flat on the ground, 12 m long, its cross arms bent"
+
+[asset.orda_antenna_ponte]
+nome = "Antenna del ponte radio"
+famiglia = "scena"
+classe = "struttura"
+tavola = "m-struttura"
+fazione = "orda"
+stato = "da_fare"
+misura = { lunghezza = 2.0, larghezza = 2.0, altezza = 20.0 }
+uso = "l'antenna del ponte radio dell'Orda (modular.rs RELAY_MAST_M), vista da lontano, oggi un palo a voxel"
+soggetto = "the antenna of the Horde's radio relay, 20 m tall, the tallest thing on the battlefield: a three-sided lattice tower of welded scrap steel tubes, 1.8 m wide at the foot and 0.8 m at the top, made of few chunky members (cross braces only every 2 m, no fine lattice), standing on three concrete feet; a scrap ladder up one face; at the top four cross arms with thick dipole rods and a small dish of scrap sheet, a red lamp box at the very top; red and yellow hand-painted bands round the tower every few metres; footprint 2 m by 2 m. Fallen state: the tower buckled at a third of its height and lying on the ground, 20 m long, its top twisted"
+
+[asset.orda_gabbia]
+nome = "Gabbia dei prigionieri"
+famiglia = "scena"
+classe = "struttura"
+tavola = "m-struttura"
+fazione = "orda"
+stato = "da_fare"
+misura = { lunghezza = 5.0, larghezza = 5.0, altezza = 2.5 }
+uso = "la gabbia dei prigionieri dell'Orda (modular.rs cage, Made::prison), oggi sbarre a voxel"
+soggetto = "the Horde's prisoner cage, 5 m by 5 m and 2.5 m high: upright steel bars of pipe and rebar a metre apart, welded to a top rail and a bottom rail, a few bars across the top, a floor of scrap plates; in the middle of one side a barred door 1 m wide on two big hinges, shut with a heavy chain and a padlock block; the four corner posts painted blood red with yellow stripes, a scrap sign hung on one side; empty, nobody inside. Open state: the same cage, its door swung wide open outward and the chain hanging cut"
+
+[asset.orda_tenda]
+nome = "Tenda dell'Orda"
+famiglia = "scena"
+classe = "struttura"
+tavola = "m-struttura"
+fazione = "orda"
+stato = "da_fare"
+misura = { lunghezza = 6.0, larghezza = 3.0, altezza = 2.6 }
+uso = "gli alloggi di una base dell'Orda, al posto dei container (modular.rs horde_base)"
+soggetto = "a Horde quarters tent: a big ridge tent of patched canvas in faded blood red with dirty yellow and rust-brown patches, 6 m long, 3 m wide and 2.6 m high at the ridge, on thick timber poles, its front flap rolled up over a dark doorway, thick guy ropes to chunky stakes; a few bedrolls, a crate and a cooking pot on a tripod by the door; footprint 6 m by 3 m, 1 m more round it for the stakes. Destroyed state: the tent collapsed flat over its poles, one pole snapped, burnt holes in the canvas"
+
+[asset.orda_impalcatura]
+nome = "Impalcatura del cantiere"
+famiglia = "scena"
+classe = "struttura"
+tavola = "m-struttura"
+fazione = "orda"
+stato = "da_fare"
+misura = { lunghezza = 8.0, larghezza = 6.0, altezza = 3.0 }
+uso = "il cantiere dell'avamposto dell'Orda (modular.rs building_site): l'impalcatura e l'attrezzatura dei genieri sulla soletta, accanto ai muri a voxel"
+soggetto = "the scaffold of a Horde building site with the engineers' gear: a scaffold of thick timber poles and scrap pipes 5.75 m long, 1 m deep and 3 m high, two decks of rough planks, a ladder, braced with chunky X braces, made to stand along a half-built wall (the wall is not part of it); at its foot the engineers' gear: a stack of grey concrete blocks 1.5 m by 2 m and 1 m high, a rusty cement mixer drum on its frame, a wheelbarrow, a coil of wire, shovels and a pick leaning on the scaffold; all within 8 m by 6 m. Destroyed state: the scaffold collapsed sideways, its poles and planks scattered on the ground, the blocks spilled"
+
 # ---- Props: polygons destroyed whole (section 7) ----------------------------------------------------------------------
 [asset.scena_kit1]
 nome = "Scenografie, primo kit"
