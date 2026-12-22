@@ -360,13 +360,13 @@ vedere anche sotto ai soldati amici, e al carro del giocatore».
   lanciafiamme, mortaio, kamikaze e cane per i predoni di quei mestieri; moto, buggy, tecnica, camion corazzato, carro
   di rottami, semovente e carro del capo per i mezzi dell'Orda (un mezzo col titolo di signore della guerra prende
   «capo»; deposito e posto radio, strutture ferme, nessuna icona e solo la scritta: il direttore, 21 dicembre, «Togli
-  la corona»); jeep e semicingolato per i nostri trasporti; guaritrice, mercante e lettore per i civili delle fazioni
+  la corona»); jeep e semicingolato per i nostri trasporti; guaritore, mercante e lettore per i civili delle fazioni
   (coloni, mercanti, ratti). I nostri otto ruoli e i predoni dello stesso mestiere restano sulle celle di `Units_Small`;
   il carro del giocatore non ha icona. «camion» è pronta ma non c'è ancora un nostro camion (`truck` è dell'Orda).
   Stati: `allerta` («!» della banda ingaggiata), `indaga` e `indaga_cerca` («?» giallo e rosso), `inchiodato`,
   `ritirata` (girata verso dove fugge), `resa` (la bandiera), `radio_0`-`radio_3` (fermo a 0, le onde girano mentre
   trasmette), `occhio_0`-`occhio_4` (l'avvistamento, rosso a 100), `in_cura` (la croce verde mentre la salute di un
-  uomo sale: medico, guaritrice, infermeria). Nessuna icona per «fuori portata radio» né per la fazione. Lo scosso
+  uomo sale: medico, guaritore, infermeria). Nessuna icona per «fuori portata radio» né per la fazione. Lo scosso
   resta il «!» arancio disegnato a pixel finché non c'è la sua icona. I tipi dei predoni solo in pausa tattica, come i
   nostri; quelli dei mezzi e dei trasporti sempre.
 - **Il riquadro dei segnati** (ricognizione) gira intorno alla figura, 3 px fuori.

@@ -330,7 +330,7 @@ pub fn veh_icon(id: &str, titled: bool, inert: bool) -> Option<TypeIcon> {
 /// Peoples' healer, the merchants' merchant, the rats' reader).
 pub fn person_icon(faction: &str) -> Option<TypeIcon> {
     Some(TypeIcon::Icon(match faction {
-        "coloni" => "guaritrice",
+        "coloni" => "guaritore",
         "mercanti" => "mercante",
         "ratti" => "lettore",
         _ => return None,

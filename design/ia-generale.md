@@ -1270,7 +1270,7 @@ veicoli e oggetti di scena.
 
 | Fazione | Unità | Veicoli | Edifici (lotti) e oggetti |
 |---|---|---|---|
-| Popoli Liberi | miliziano con fucile da caccia; guaritrice | furgone agricolo con cassone | borgo con pozzo e torre dell'acqua, palizzata con cancello, orti e serre, infermeria |
+| Popoli Liberi | miliziano con fucile da caccia; guaritore | furgone agricolo con cassone | borgo con pozzo e torre dell'acqua, palizzata con cancello, orti e serre, infermeria |
 | Mercanti | guardia di carovana; mercante (non combatte) | autotreno corazzato, che è il negozio; blindo di scorta | mercato sotto tettoie e container, sbarra del pedaggio |
 | Disertori | i nostri otto mestieri con le insegne strappate (modelli che ci sono) | jeep e semicingolato dell'Esercito (ci sono) | posto di blocco con garitta e sacchi, tende militari |
 | Culto della Ruggine | zelota con lama e bottiglie; profeta, che dà coraggio ai suoi e paura ai nostri; il kamikaze c'è | nessuno: rifiuta le macchine | santuario di rottami con totem, pira, recinto |
@@ -1279,7 +1279,7 @@ veicoli e oggetti di scena.
 
 **Modelli nuovi da passare alla pipeline** (Studio per le tavole, Meshy come calco dei soldati, Blender per tutti):
 
-- **Soldati, 7:** miliziano, guaritrice, guardia di carovana, mercante, zelota, profeta, tecnico dei Ratti.
+- **Soldati, 7:** miliziano, guaritore, guardia di carovana, mercante, zelota, profeta, tecnico dei Ratti.
 - **Veicoli, 4:** furgone agricolo, autotreno corazzato, blindo di scorta, rover dei Ratti.
 - **Oggetti, circa 10:** torretta automatica, pozzo e torre dell'acqua, sbarra, totem, pira, cupola con antenne,
   generatore, container, insegne e bandiere delle cinque fazioni.

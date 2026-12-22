@@ -8,7 +8,7 @@
 dove = "strada"
 figura = "r_rifle"
 titolo = "Disertori dell'Orda"
-testo = "Due uomini con le insegne dell'Orda strappate alzano le mani. \"Ne abbiamo abbastanza del Capo. Prendeteci con voi, sappiamo sparare.\""
+testo = "Due predoni con le insegne dell'Orda strappate alzano le mani. \"Ne abbiamo abbastanza del Capo. Prendeteci con voi, sappiamo sparare.\""
 scelte = [
   { testo = "Accoglili nel gruppo", nascondi_rischio = true, esiti = [{ se = [["settore", 2]], p = 0.2, testo = "Era una trappola! Altri predoni escono dai cespugli.", effetti = [["imboscata", 5]] }, { p = 0.8, testo = "Si mettono in fila dietro al carro: due reclute in più.", effetti = [["arruola", ["recruit", "recruit"], "Disertori"]] }] },
   { testo = "Prendi le loro armi e mandali via (+20 rottami)", effetti = [["rottami", 20]], esito = "Lasciano fucili e munizioni e spariscono tra le rovine." },
@@ -35,9 +35,9 @@ dove = "strada"
 fazione = "coloni"
 figura = "medic"
 titolo = "Coloni affamati"
-testo = "Una famiglia di coloni accanto a un fuoco spento. \"Non mangiamo da giorni. Se ci aiutate, mio figlio viene con voi: è sveglio e sa curare.\""
+testo = "Una famiglia di coloni accanto a un fuoco spento. \"Non mangiamo da giorni. Se ci aiutate, uno di noi viene con voi: impara in fretta e sa curare.\""
 scelte = [
-  { testo = "Dividi le scorte (30 rottami)", costo = 30, effetti = [["arruola", ["medic"], "Medico dei coloni", { d = 3 }]], esito = "Il ragazzo prende la borsa del medico e sale dietro al carro." },
+  { testo = "Dividi le scorte (30 rottami)", costo = 30, effetti = [["arruola", ["medic"], "Medico dei coloni", { d = 3 }]], esito = "Qualcuno prende la borsa del medico e sale dietro al carro." },
   { testo = "Indica loro un avamposto e prosegui", uscita = true, esito = "Ti ringraziano comunque." },
 ]
 status = "tested"
@@ -51,7 +51,7 @@ titolo = "Il capo villaggio"
 testo = "\"I predoni del campo qui vicino ci portano via tutto. Distruggetelo e vi pagheremo, e i nostri giovani vi seguiranno.\""
 scelte = [
   { testo = "Accetta l'incarico", richiede = [["campo_vicino"]], effetti = [["incarico", { kind = "camp", site = "campo_vicino", scrap = 45, recruits = ["recruit", "recruit"], giver = "Capo villaggio", text = "Distruggi {campo}" }]], esito = "Incarico: distruggi {campo}. Ricompensa: 45 rottami e due volontari." },
-  { testo = "Non abbiamo tempo", uscita = true, esito = "Il vecchio abbassa lo sguardo." },
+  { testo = "Non abbiamo tempo", uscita = true, esito = "Il capo villaggio abbassa lo sguardo." },
 ]
 status = "tested"
 source = "JS @35266ce"
@@ -101,7 +101,7 @@ dove = "strada"
 figura = "rifle"
 figure = 1
 titolo = "Il deposito sepolto"
-testo = "Un vecchio indica una botola mezza sepolta. \"Roba dell'esercito, prima della fine. Io non ci scendo: potrebbe essere minata.\""
+testo = "Qualcuno del posto indica una botola mezza sepolta. \"Roba dell'esercito, prima della fine. Io non ci scendo: potrebbe essere minata.\""
 scelte = [
   { testo = "Apri la botola", aiuto = [{ se = ["gruppo", "eng"], p = 0.3, chi = "il geniere" }], esiti = [{ p = 0.6, testo = "Casse intatte: 35 rottami.", effetti = [["rottami", 35]] }, { p = 0.4, testo = "Una mina! Il carro è danneggiato.", effetti = [["danno_carro", 0.18]] }] },
   { testo = "Lascia stare", uscita = true, esito = "Meglio non rischiare." },
@@ -127,7 +127,7 @@ dove = "strada"
 figura = "rifle"
 figure = 1
 titolo = "Il radioamatore"
-testo = "Un uomo con un'antenna fatta di rottami. \"Ascolto le frequenze dell'Orda da mesi. Per 30 rottami vi dico dove sono i loro campi.\""
+testo = "Una voce esce da un rifugio con un'antenna fatta di rottami. \"Ascolto le frequenze dell'Orda da mesi. Per 30 rottami vi dico dove sono i loro campi.\""
 scelte = [
   { testo = "Paga 30 rottami", costo = 30, effetti = [["campi_noti"]], esito = "Segna i campi sulla tua mappa: ora sono cerchiati sulla minimappa." },
   { testo = "Abbiamo i nostri occhi", uscita = true, esito = "Torna alle sue cuffie." },
@@ -181,7 +181,7 @@ aggiunte = [{ se = [["qualita", "coloni_rob", ">=", 1], ["non", ["amici"]]], tes
 scelte = [
   { testo = "Lascia loro delle scorte (30 rottami)", costo = 30, ripeti = "insediamento", chiave = "gift", effetti = [["rep", "fazione", 15]], esiti = [{ se = [["non", ["fatto", "campagna", "medic"]]], testo = "Ti ringraziano. Il loro medico viene con te.", effetti = [["arruola", ["medic"], "Medico dei pozzi", { d = 3 }], ["segna", "campagna", "medic"]] }, { testo = "Ti ringraziano con le lacrime agli occhi." }] },
   { testo = "Incarico: difendi il borgo dalla prossima razzia", ripeti = "insediamento", chiave = "def", effetti = [["incarico", { kind = "defend", site = "qui", at = "+raid_delay", scrap = "tune.job_scrap", giver = "fazione", text = "Difendi il borgo dei coloni" }]], esito = "I predoni arriveranno tra poco. Prepara le difese attorno al borgo." },
-  { testo = "Chiedi di nascondere il carro all'Orda", mostra = [["amici"], ["fatto", "insediamento", "fo_nascondiglio"]], ripeti = "insediamento", chiave = "nascondi", effetti = [["obiettivo", "accordo_nascondiglio"]], esito = "I ragazzi del borgo cancellano le tracce dei cingoli e mandano i predoni su una pista falsa." },
+  { testo = "Chiedi di nascondere il carro all'Orda", mostra = [["amici"], ["fatto", "insediamento", "fo_nascondiglio"]], ripeti = "insediamento", chiave = "nascondi", effetti = [["obiettivo", "accordo_nascondiglio"]], esito = "I giovani del borgo cancellano le tracce dei cingoli e mandano i predoni su una pista falsa." },
   { testo = "Chiedi dei volontari", mostra = [["amici"]], ripeti = "insediamento", chiave = "vol", effetti = [["arruola", ["recruit", "recruit"], "Volontari dei pozzi", { d = 4 }]], esito = "Due giovani prendono i fucili e salgono dietro al carro." },
   { testo = "I fabbri del borgo: +30% integrità ({costo})", costo = { base = 30, fazione = true }, richiede = [["scafo_danneggiato"]], effetti = [["ripara", 0.3]], esito = "Lamiere battute a mano, ma reggono." },
   { testo = "Requisisci le provviste (+30 rottami, li tradisci)", effetti = [["rottami", 30], ["stato_insediamento", "derubato"], ["qualita", "coloni_rob", "+", 1], ["rep", "fazione", -45]], esito = "Prendi tutto. Ti guardano andare via in silenzio." },
@@ -209,7 +209,7 @@ source = "JS @35266ce"
 
 [scheda.ins_culto]
 insediamento = "culto"
-testi = [{ se = [["amici"]], testo = "\"Il Ferro ti riconosce, fratello. Le macchine antiche parlano di te.\"" }, { testo = "Totem di lamiera, fuochi e uomini con maschere di rottami che cantano attorno a un mucchio di relitti. \"Il Ferro dorme qui. Non svegliarlo.\"" }]
+testi = [{ se = [["amici"]], testo = "\"Il Ferro ti riconosce, comandante. Le macchine antiche parlano di te.\"" }, { testo = "Totem di lamiera, fuochi e fedeli con maschere di rottami che cantano attorno a un mucchio di relitti. \"Il Ferro dorme qui. Non svegliarlo.\"" }]
 scelte = [
   { testo = "Offerta di rottami al Ferro (40)", costo = 40, ripeti = "insediamento", chiave = "gift", effetti = [["rep", "fazione", 15]], esito = "Il sacerdote annuisce. Il Culto ti guarda con meno sospetto." },
   { testo = "Baratta un sistema antico ({costo})", mostra = [["rep", "fazione", ">=", 0]], ripeti = "insediamento", chiave = "sys", costo = { tune = "sys_cost", k = 1.1, fazione = true }, richiede = [["sistema_libero", true]], effetti = [["sistema", true], ["rep", "fazione", 5]], esito = "Ti consegnano una reliquia funzionante: {sistema}." },
@@ -224,7 +224,7 @@ source = "JS @35266ce"
 
 [scheda.ins_ratti]
 insediamento = "ratti"
-testi = [{ se = [["amici"]], testo = "\"Ehi, socio! Abbiamo trovato roba buona, ne vuoi una parte?\"" }, { testo = "Moto truccate, tende e cumuli di ferraglia. Un tipo magro con gli occhiali da saldatore ti squadra. \"Questi relitti sono nostri. Chi arriva prima, prende.\"" }]
+testi = [{ se = [["amici"]], testo = "\"Ehi, socio! Abbiamo trovato roba buona, ne vuoi una parte?\"" }, { testo = "Moto truccate, tende e cumuli di ferraglia. Una figura magra con gli occhiali da saldatore ti squadra. \"Questi relitti sono nostri. Chi arriva prima, prende.\"" }]
 scelte = [
   { testo = "Spartisci il bottino (+20 rottami)", ripeti = "insediamento", chiave = "share", effetti = [["rottami", 20], ["rep", "fazione", 15]], esito = "Ti passano una parte del bottino: 20 rottami. \"Alla prossima, socio.\"" },
   { testo = "Assolda i loro esploratori ({costo}): rivelano la zona", ripeti = "insediamento", chiave = "scout", costo = { base = 50, fazione = true }, effetti = [["rivela", "tune.scout_reveal"], ["campi_noti"], ["rep", "fazione", 5]], esito = "Ti segnano campi e strade: la zona attorno è scoperta, i campi cerchiati." },
@@ -255,7 +255,7 @@ figura = "recruit"
 figure = 3
 titolo = "Profughi"
 priorita = 10
-testo = "Carretti, bambini, un vecchio con un fucile. \"Eravamo dei {orig}. I nuovi padroni ci hanno cacciati dalle nostre case.\""
+testo = "Carretti, bambini, un solo fucile per tutti. \"Eravamo dei {orig}. I nuovi padroni ci hanno cacciati dalle nostre case.\""
 richiede = [["stato_settore", "occupato"]]
 scelte = [
   { testo = "Prendi con te chi sa combattere", effetti = [["arruola", ["recruit", "recruit"], "Profughi armati", { d = 3 }], ["gesta", "accolti"]], esito = "Due di loro salgono sul carro. Gli altri riprendono la strada." },
@@ -298,7 +298,7 @@ source = "JS @35266ce"
 dove = "obiettivo"
 fazione = "esercito"
 titolo = "Una pattuglia dell'Esercito"
-testo = "Il sergente guarda i tuoi uomini uno per uno. \"Hai con te un disertore. L'Esercito lo cerca: consegnalo, e ti riforniamo.\""
+testo = "Il sergente guarda i tuoi soldati uno per uno. \"Hai con te un disertore. L'Esercito lo cerca: consegnalo, e ti riforniamo.\""
 scelte = [
   { testo = "Consegna il disertore", mostra = [["fatto", "insediamento", "fo_dis"]], ripeti = "insediamento", chiave = "ricercato", effetti = [["obiettivo", "ricercato"]], esito = "Il disertore sale sul loro camion senza una parola. Il sergente ti passa una cassa." },
   { testo = "Non consegni nessuno", uscita = true, esito = "\"Come vuoi. Ce ne ricorderemo.\"" },

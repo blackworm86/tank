@@ -146,6 +146,11 @@ blocco del filtro misura 18 cm su mezzi e scenografie e 12,5 cm sul modello del 
 **Regola comune a tutti.** Gli uomini delle fazioni usano le stesse regole dei nostri e dell'Orda: balistica,
 soppressione, morale (`design/nemici.md` §3). Le differenze vengono da qualità, mestieri e unità proprie.
 
+**I personaggi non hanno un sesso definito** (il direttore, 2026-12-22: «non voglio definire sessualmente i personaggi in
+gioco, quello lo fanno i ritratti delle unità»). Vale per i modelli, i nomi, le finestre e la radio. I mestieri si dicono
+al maschile generico (guaritore, mercante, tecnico); niente «un uomo», «un vecchio», «il ragazzo», «mio figlio»,
+«fratello». Solo i ritratti delle unità lo dicono.
+
 ### 3.1 Popoli Liberi
 
 **Chi sono.** Una rete semi-anarchica di sopravvissuti di seconda e terza generazione. Stanziali, poca tecnologia; la
@@ -176,7 +181,7 @@ lasciano. Fuori dal borgo non attaccano mai per primi.
 |---|---|---|
 | **Miliziano** | fucile da caccia, il grosso della milizia | poncho blu a trapezio largo, coppola; sagoma più larga dei nostri, niente elmetto |
 | **Vedetta** | fucile lungo, sta in alto (torre, tetti) | poncho blu, fucile lungo oltre la testa, fazzoletto bruno noce sul capo |
-| **Guaritrice** | cura i feriti, anche i nostri se siamo amici | poncho blu con croce bianca grande sulla schiena (25 × 25 cm), borsa a tracolla, disarmata |
+| **Guaritore** | cura i feriti, anche i nostri se siamo amici | poncho blu con croce bianca grande sulla schiena (25 × 25 cm), borsa a tracolla, disarmata |
 
 **Veicoli.** Nessuno in combattimento. Il furgone agricolo con il cassone è uno sfondo e porta le reclute. Il trattore
 è un oggetto di scena.
@@ -207,7 +212,7 @@ il telo cambia e salgono i drappi; un insediamento distrutto non ha bandiera. As
 distruggono interi: l'asta cade (anche sotto i cingoli) e il drappo brucia. Contano solo per l'aspetto.
 
 **Che cosa offrono:**
-- reclute e una guaritrice;
+- reclute e un guaritore;
 - cure ai feriti tra le tappe;
 - riparazioni povere (+30%);
 - notizie: quali operazioni ha in corso l'Orda nei settori vicini (§4.3);
@@ -708,9 +713,11 @@ Come erano stati proposti i fili:
 ## 5. I modelli nuovi
 
 **La pipeline:**
-- tavola di concept di Gemini nello Studio, poi il modello fatto a mano in Blender con l'MCP;
-- per i soldati, il GLB di Meshy già pagato come calco, quando c'è, e le animazioni di Mixamo;
-- una generazione Meshy nuova costa: si chiede solo con l'accordo del direttore.
+- veicoli, edifici e oggetti: tavola di concept di Gemini nello Studio, poi il modello fatto a mano in Blender con l'MCP;
+- **soldati** (il direttore, 2026-12-22: «i modelli di esseri umani li devo fare in Meshy come sempre, e poi tu
+  ricalchi»): ogni soldato di fazione ha il **suo** GLB Meshy, generato dal direttore dalla sua tavola, poi il ricalco
+  in Blender e le animazioni di Mixamo. Non si parte dal calco di un altro mestiere;
+- nessuno genera in Meshy al posto del direttore.
 
 Le regole di lettura sono quelle della pipeline (`design/pipeline-modelli.md` §2, §6, §8).
 
@@ -722,29 +729,29 @@ popoli liberi»):
 
 | # | Modello | Tipo | Fazione | Riuso | Controfigura |
 |---|---|---|---|---|---|
-| 1 | Miliziano | soldato | Popoli Liberi | il calco della recluta più poncho e coppola fatti a mano | recluta ricolorata blu |
-| 2 | Guaritrice | soldato | Popoli Liberi | il calco del medico più poncho | medico ricolorato blu |
-| 3 | Vedetta | soldato | Popoli Liberi | il calco del cecchino senza ghillie, più poncho | cecchino ricolorato blu |
+| 1 | Miliziano | soldato | Popoli Liberi | il suo GLB Meshy, poi il ricalco: poncho e coppola | recluta ricolorata blu |
+| 2 | Guaritore | soldato | Popoli Liberi | il suo GLB Meshy, poi il ricalco: poncho | medico ricolorato blu |
+| 3 | Vedetta | soldato | Popoli Liberi | il suo GLB Meshy, poi il ricalco: poncho, niente ghillie | cecchino ricolorato blu |
 | 4 | Palizzata con cancello | riparo a voxel | Popoli Liberi | lotto nuovo | muretto del borgo |
 | 5 | Bandiera e insegna con icona, sei varianti di colore | oggetto | tutte | una sola mesh | cartello di oggi |
-| 6 | Guardia di carovana | soldato | Mercanti | il calco del fuciliere più spolverino e tesa | fuciliere ricolorato viola |
-| 7 | Mercante | soldato, non combatte | Mercanti | il calco della recluta, cappello alto e bisaccia | recluta ricolorata, disarmata |
-| 8 | Mitragliere di scorta | soldato | Mercanti | il calco del mitragliere più spolverino | mitragliere ricolorato viola |
+| 6 | Guardia di carovana | soldato | Mercanti | il suo GLB Meshy, poi il ricalco: spolverino e tesa | fuciliere ricolorato viola |
+| 7 | Mercante | soldato, non combatte | Mercanti | il suo GLB Meshy, poi il ricalco: cappello alto e bisaccia | recluta ricolorata, disarmata |
+| 8 | Mitragliere di scorta | soldato | Mercanti | il suo GLB Meshy, poi il ricalco: spolverino | mitragliere ricolorato viola |
 | 9 | Autotreno-negozio corazzato | mezzo | Mercanti | nuovo; il camion dell'Orda dà la scala | camion dell'Orda ricolorato |
 | 10 | Blindo di scorta | mezzo | Mercanti | nuovo | jeep ricolorata |
 | 11 | Tettoia a strisce, container | oggetti | Mercanti | da `settlements.rs` | quelli in codice |
 | 11b | Drappo dell'Orda, sulle facciate | oggetto poligonale, distrutto intero | Orda, negli insediamenti occupati | nuovo | nessuna |
 | 11c | Bandiera dell'Orda su asta | oggetto poligonale, distrutto intero | Orda, negli insediamenti occupati | l'asta della n. 5, un telo in più | nessuna |
-| 12 | Fuciliere, mitragliere, anticarro disertori | soldati | Disertori | i nostri modelli rifatti a mano, tinti di nero, più cappotto e bandoliere | i nostri ricolorati di nero |
-| 13 | Predone disertore | soldato | Disertori | il predone senza spuntoni | predone ricolorato |
+| 12 | Fuciliere, mitragliere, anticarro disertori | soldati | Disertori | il suo GLB Meshy, poi il ricalco: neri, cappotto e bandoliere | i nostri ricolorati di nero |
+| 13 | Predone disertore | soldato | Disertori | il suo GLB Meshy, poi il ricalco: il predone senza spuntoni | predone ricolorato |
 | 14 | Semicingolato e jeep neri | mezzi | Disertori | `unit_htrack`, `unit_jeep` con insegne raschiate | ricolorati |
-| 15 | Zelota | soldato | Culto | nuovo: tunica e cappuccio; serve una base (§5.1) | predone straccione ricolorato osso |
-| 16 | Profeta | soldato | Culto | nuovo: tunica, ruota dentata, bastone | predone ricolorato osso |
-| 17 | Portatore di ruggine, fiamma del Culto | soldati | Culto | kamikaze e lanciafiamme dell'Orda nella tunica | ricolorati osso |
+| 15 | Zelota | soldato | Culto | il suo GLB Meshy, poi il ricalco: tunica e cappuccio | predone straccione ricolorato osso |
+| 16 | Profeta | soldato | Culto | il suo GLB Meshy, poi il ricalco: tunica, ruota dentata, bastone | predone ricolorato osso |
+| 17 | Portatore di ruggine, fiamma del Culto | soldati | Culto | il suo GLB Meshy, poi il ricalco: kamikaze e lanciafiamme dell'Orda nella tunica | ricolorati osso |
 | 18 | Totem, pira, cumulo di relitti | oggetti | Culto | relitti esistenti; totem e pira nuovi | scatole e fuoco di oggi |
-| 19 | Tecnico | soldato | Ratti | nuovo: tuta e casco a cupola; serve una base (§5.1) | esploratore ricolorato grigio e rosa |
-| 20 | Guardiano | soldato | Ratti | nuovo: corazza a piastre leggera sopra la tuta, mantella corta; mai un esoscheletro | mitragliere ricolorato |
-| 20b | Lettore | soldato, non combatte | Ratti | il tecnico con mantella lunga, senza arma | tecnico ricolorato, disarmato |
+| 19 | Tecnico | soldato | Ratti | il suo GLB Meshy, poi il ricalco: tuta e casco a cupola | esploratore ricolorato grigio e rosa |
+| 20 | Guardiano | soldato | Ratti | il suo GLB Meshy, poi il ricalco: corazza a piastre leggera sopra la tuta, mantella corta; mai un esoscheletro | mitragliere ricolorato |
+| 20b | Lettore | soldato, non combatte | Ratti | il suo GLB Meshy, poi il ricalco: il tecnico con mantella lunga, senza arma | tecnico ricolorato, disarmato |
 | 21 | Torretta automatica | oggetto che spara | Ratti | nuovo | — (entra con i modelli veri) |
 | 22 | Rover a sei ruote | mezzo | Ratti | nuovo, con `arma_laser.glb` come torretta | buggy dell'Orda ricolorato |
 | 23 | Cupola, antenne, generatore | lotto e oggetti | Ratti | nuovi | campo dei Ratti di oggi |
@@ -761,15 +768,15 @@ popoli liberi»):
 
 Ogni lotto ha le varianti di stato: fiorente, in crisi, occupato, distrutto.
 
-**In tutto:** 14 soldati, di cui 6 nuovi e 8 da calchi che ci sono; 6 mezzi, di cui 3 nuovi e 3 ricolorati; circa 10
+**In tutto:** 14 soldati, ognuno con il suo GLB Meshy; 6 mezzi, di cui 3 nuovi e 3 ricolorati; circa 10
 oggetti; 6 lotti. A questi si sommano i modelli del generale (base, gabbia, antenna, cantiere, camion dei convogli),
 che non sono in questa lista.
 
-### 5.1 Le basi dei soldati nuovi
+### 5.1 Le basi dei soldati
 
-Zelota, profeta, tecnico, lettore e guardiano non hanno un calco Meshy pagato con il loro nome. **Deciso il 2026-12-22**
-(coordinamento, secondo la regola di sempre): si parte da un calco che c'è (straccione, esploratore, mitragliere), con
-gli abiti fatti a mano in Blender. Nessuna generazione Meshy nuova.
+**Deciso dal direttore il 2026-12-22:** ogni soldato di fazione ha il suo GLB Meshy, fatto dal direttore, e poi il
+ricalco in Blender. Vale per tutti, anche per quelli già rifatti sui calchi vecchi (guardia, mitragliere e mercante;
+miliziano, vedetta e guaritore): si rifanno. Fino ad allora in gioco restano le controfigure ricolorate.
 
 ---
 
@@ -786,7 +793,7 @@ verdi.
 
 | Passo | Che cosa | Si misura | Modello e impegno |
 |---|---|---|---|
-| **F0** | **I Popoli Liberi si vedono, con le controfigure.** Il terzo lato (fazione, amica, neutrale o ostile dalla reputazione); il borgo del pozzo come lotto nelle tappe a moduli dei loro settori; miliziani, vedetta e guaritrice come controfigure ricolorate nel blu della bibbia; la palette nuova nei dati per tutte e cinque; nomi nuovi; la tabella delle relazioni nei dati; la razzia «difendi il borgo» con i miliziani che combattono accanto a noi | su 10 semi della campagna: il borgo c'è in ogni settore dei Popoli Liberi e si vede dalla telecamera di gioco; i miliziani non sono rossi; con reputazione −40 sparano, con +40 combattono l'Orda; foto da vicino, normale e lontano col filtro F12 | Opus 5.5, alto |
+| **F0** | **I Popoli Liberi si vedono, con le controfigure.** Il terzo lato (fazione, amica, neutrale o ostile dalla reputazione); il borgo del pozzo come lotto nelle tappe a moduli dei loro settori; miliziani, vedetta e guaritore come controfigure ricolorate nel blu della bibbia; la palette nuova nei dati per tutte e cinque; nomi nuovi; la tabella delle relazioni nei dati; la razzia «difendi il borgo» con i miliziani che combattono accanto a noi | su 10 semi della campagna: il borgo c'è in ogni settore dei Popoli Liberi e si vede dalla telecamera di gioco; i miliziani non sono rossi; con reputazione −40 sparano, con +40 combattono l'Orda; foto da vicino, normale e lontano col filtro F12 | Opus 5.5, alto |
 | **F1** | **Le altre fazioni si vedono, con le controfigure:** mercato e autotreno parcheggiato, posto di blocco con i disertori in nero, santuario con gli zeloti, enclave con i tecnici; la pattuglia dell'Esercito sulla strada. Le finestre di oggi restano, aperte dalla gente vera | come F0, per ogni fazione; una foto per fazione col filtro; le sei si distinguono a colpo d'occhio, anche in modalità daltonici | Sonnet 5.5, alto |
 | **F2** | **Gli obiettivi di fazione** del §4.1 sopra gli obiettivi sbloccabili del generale: borgo sotto attacco, posto di blocco, santuario, relitto conteso, pattuglia dispersa, disertore ricercato | ogni obiettivo si sblocca, si compie e paga sul banco; foto della lista sotto la minimappa | Opus 5.5, alto |
 | **F3** | **I ganci con le operazioni:** prigionieri della fazione, carico rubato, base sul borgo occupato, il capo che conoscono, accordi (sabotaggio, nascondiglio, ponte zittito, pedaggio), notizie; l'«Assedio a un insediamento» (§4.2) | un'operazione fermata cambia reputazione e pressione come scritto; banco | Opus 5.5, alto |
@@ -802,9 +809,10 @@ verdi.
 con le controfigure, poi in profondità Mercanti, Disertori, Culto, Ratti, Esercito.
 
 **Dal 2026-12-22 l'ordine tiene conto dei modelli.** Il direttore: «aspetta i modelli; aggiorna lo Studio Asset così
-posso generarli con gemini». F4 parte quando ci sono i modelli definitivi (6-11c), non con le controfigure.
+posso generarli con gemini». Lo stesso giorno, visti bandiera, drappo, autotreno e blindo: F4 comincia da ciò che non ha
+bisogno dei soldati dei Mercanti; loro arrivano dopo, ognuno con il suo GLB Meshy (§5.1).
 
-### 6.1 F4, i Mercanti in profondità (deciso: dopo i modelli)
+### 6.1 F4, i Mercanti in profondità (in corso)
 
 1. **L'autotreno viaggia.** Percorre la strada principale verso l'uscita e si ferma una volta, a metà via, a fare
    mercato: da fermo la finestra dei Mercanti si apre lì. Passata la sosta riparte.
@@ -833,17 +841,16 @@ posso generarli con gemini». F4 parte quando ci sono i modelli definitivi (6-11
 | **F7, Ratti** | torrette automatiche agli accessi dell'enclave; carabine a energia che passano la corazza leggera; il rover; armi a energia a prezzo d'amico; i reperti, da trovare e consegnare; l'obiettivo «Il tecnico disperso» | enclave, esploratori, ponte radio zittito, prototipo, lo sconto tenuto nel salvataggio |
 | **F8, Esercito** | più reputazione, più difensori amici nel campo finale; reputazione anche per un posto radio qualunque preso intero; mezzi militari in vendita | pattuglia sulla strada, pattuglia dispersa, disertore ricercato, ponte radio preso intero |
 
-**I modelli.** «Da calco» vuol dire che il corpo Meshy pagato c'è già (`references/meshy/`): serve la tavola, non una
-generazione. Dal 2026-12-21 ci sono i calchi di tutti i nostri mestieri e di quelli dell'Orda, quindi anche i soldati del
-§5.1 possono partire da un calco.
+**I modelli.** Ogni soldato ha il suo GLB Meshy fatto dal direttore, poi il ricalco in Blender (§5). Un passo comincia
+da ciò che non ha bisogno dei suoi soldati.
 
-| Passo | Da calco | Nuovi | Senza tavola |
+| Passo | Soldati, ognuno con il suo GLB Meshy | Nuovi, fatti in Blender | Senza tavola |
 |---|---|---|---|
-| **F5** | fuciliere, mitragliere e anticarro disertori (dai nostri tre); predone disertore (dal fuciliere dell'Orda) | tenda militare nera | jeep e semicingolato, ricolorati con la X bianca; nidi e bunker di sacchi, a voxel |
-| **F6** | zelota e profeta (dallo straccione, con tunica e cappuccio a mano); portatore di ruggine (dal kamikaze); fiamma del Culto (dal lanciafiamme) | totem di lamiera, pira | cumulo di relitti e recinto di pali |
-| **F7** | tecnico e lettore (dall'esploratore); guardiano (dal mitragliere) | torretta automatica, rover a sei ruote, antenna a traliccio, generatore | la cupola, a voxel; il laser del rover (`arma_laser.glb`) |
+| **F4** | guardia, mitragliere, mercante | fatti: bandiera, drappo, autotreno, blindo | — |
+| **F5** | fuciliere, mitragliere e anticarro disertori; predone disertore | tenda militare nera | jeep e semicingolato, ricolorati con la X bianca; nidi e bunker di sacchi, a voxel |
+| **F6** | zelota, profeta, portatore di ruggine, fiamma del Culto | totem di lamiera, pira | cumulo di relitti e recinto di pali |
+| **F7** | tecnico, lettore, guardiano | torretta automatica, rover a sei ruote, antenna a traliccio, generatore | la cupola, a voxel; il laser del rover (`arma_laser.glb`) |
 | **F8** | — | — | tutto c'è |
-| **Tutte** | — | l'asta con bandiera (n. 5): una mesh sola, un telo per fazione e uno per l'Orda | — |
 
 **Il primo passo, F0:**
 - mostra i Popoli Liberi in gioco senza modelli nuovi: ricolori, lotti che ci sono e una regola nuova, il terzo lato;
@@ -899,6 +906,6 @@ F0-F9 del §6.
 | D5 | Le relazioni tra fazioni | **Deciso il 2026-12-20: «Le mie idee, ma esercito e mercanti non sono alleati e i disertori sono disprezzati da tutti (ma non nemici) e nemici dell'orda e dell'esercito».** Nemici: Popoli Liberi e Mercanti, Culto e Ratti, Disertori ed Esercito; Disertori e Orda in campo. Esercito e Mercanti neutri. Che cosa vuol dire «disprezzati» nelle regole: proposta al §2.1 | — |
 | D6 | I poteri del Culto | **Deciso il 2026-12-20: «Poteri psionici».** Abilità di squadra, una per squadra, dal santuario: «Senza paura», «Occhi della ruggine», «Pelle di ferro»; valori nei dati. Proposta: si usano dal menu contestuale, come gli speciali dei mestieri (§3.4.1) | — |
 | D7 | L'«Assedio a un insediamento» | **Deciso il 2026-12-20: «Si».** Settima operazione dell'Orda: riuscita, il borgo diventa una base. Si attacca alle operazioni del generale come scritto al §4.2; il coordinamento avvisa quella sessione | — |
-| D8 | F4 con le controfigure o con i modelli | **Deciso il 2026-12-22: «aspetta i modelli; aggiorna lo Studio Asset così posso generarli con gemini».** F4 parte con i modelli definitivi (§6.1) | — |
+| D8 | F4 con le controfigure o con i modelli | **Deciso il 2026-12-22: «aspetta i modelli; aggiorna lo Studio Asset così posso generarli con gemini».** I mezzi e le bandiere ci sono: F4 è partito da lì (§6.1); i soldati dei Mercanti dopo, dai loro GLB Meshy (§5.1) | — |
 
 Altre domande, quando si arriva lì: i prezzi (§8). Le basi dei soldati nuovi sono decise (§5.1).

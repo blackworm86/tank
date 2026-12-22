@@ -25,8 +25,8 @@ Le risposte del direttore, una per icona:
    - 8a **Jeep:** bianca scoperta di lato, due ruote, parabrezza verticale davanti, ruota di scorta dietro; più bassa del buggy, senza rollbar.
    - 8b **Camion:** bianco di lato, cabina a sinistra, tre ruote, cassone con telone ad arco (diverso dal camion a piastre dell'Orda).
    - 8c **Semicingolato:** bianco di lato, una ruota davanti a sinistra e un cingolo corto dietro, vano scoperto a sponde basse.
-9. **Non combattenti delle fazioni:** un'icona per tipo (guaritrice, mercante, lettore).
-   - 9a **Guaritrice:** foglia bianca con la nervatura nera al centro (non la croce del medico).
+9. **Non combattenti delle fazioni:** un'icona per tipo (guaritore, mercante, lettore).
+   - 9a **Guaritore:** foglia bianca con la nervatura nera al centro (non la croce del medico).
    - 9b **Mercante:** moneta, cerchio bianco con un segno nero al centro (un bullone: i rottami sono la moneta del gioco).
    - 9c **Lettore dei Ratti:** libro aperto bianco, due pagine a V larga, costola al centro, due righe nere per pagina.
 10. **Allerta** (stato): il «!» rosso di `Enemy_Alert` rifatto uguale a 16×16, asta di 2 pixel e punto 2×2, contorno nero.
