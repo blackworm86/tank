@@ -31,13 +31,20 @@ class Kit:
         self.m = Model('STRUTTURA_' + name)
         self.n = 0
         self.xf = Matrix.Identity(4)      # where the next pieces go (a wreck's tilt, a fallen mast's lie)
+        self.group = None                 # the part the next pieces join (None: the model's own mesh)
+        self.groups = {}                  # piece name -> its part
 
     def _id(self):
         self.n += 1
         return '%s.%03d' % (self.name, self.n)
 
     def solid(self, pts, key):
-        return self.m.solid(self._id(), [self.xf @ Vector(p) for p in pts], key)
+        return self.note(self.m.solid(self._id(), [self.xf @ Vector(p) for p in pts], key))
+
+    def note(self, o):
+        """Mark a piece made outside `solid` (a drum, a face) as part of the current group."""
+        self.groups[o.name] = self.group
+        return o
 
     def box(self, x0, x1, y0, y1, z0, z1, key):
         return self.solid([(x, y, z) for x in (x0, x1) for y in (y0, y1) for z in (z0, z1)], key)
@@ -72,7 +79,7 @@ class Kit:
         o = self.m.cyl(self._id(), (0, 0, 0), r, h, key, axis=axis, sides=sides)
         o.data.transform(self.xf @ Matrix.Translation(c) @ Matrix.Rotation(math.radians(rz), 4, 'Z')
                          @ Matrix.Rotation(math.radians(tilt), 4, 'Y'))
-        return o
+        return self.note(o)
 
     def tris(self):
         return tris(self.m.objs)
@@ -81,16 +88,26 @@ class Kit:
         return sorted({o.data.materials[0].name for o in self.m.objs if o.type == 'MESH'})
 
     def finish(self):
-        """All the pieces joined into one mesh named after the model (one colour a material, merged)."""
-        meshes = [o for o in self.m.objs if o.type == 'MESH']
+        """The pieces joined, one colour a material: the model's own into one mesh named after it, each group's
+        (`self.group` when they were made: a flag's cloths) into one mesh named after its group. The model's own first."""
+        parts = {}
+        for o in [o for o in self.m.objs if o.type == 'MESH']:
+            parts.setdefault(self.groups.get(o.name), []).append(o)
+        out = []
+        for g in [None] + sorted(k for k in parts if k is not None):
+            if g in parts:
+                out.append(self._join(parts[g], self.name if g is None else g))
+        self.m.objs = out
+        return out[0]
+
+    def _join(self, meshes, name):
         slots, bm = {}, bmesh.new()
         for o in meshes:
             part = bmesh.new()
             part.from_mesh(o.data)
             part.transform(o.matrix_world)
-            idx = slots.setdefault(o.data.materials[0].name, len(slots))
             for f in part.faces:
-                f.material_index = idx
+                f.material_index = slots.setdefault(o.data.materials[f.material_index].name, len(slots))
             tmp = bpy.data.meshes.new('_tmp')
             part.to_mesh(tmp); part.free()
             bm.from_mesh(tmp)
@@ -99,16 +116,15 @@ class Kit:
             me = o.data
             bpy.data.objects.remove(o, do_unlink=True)
             bpy.data.meshes.remove(me)
-        old = bpy.data.objects.get(self.name)
+        old = bpy.data.objects.get(name)
         if old is not None:
             bpy.data.objects.remove(old, do_unlink=True)
-        me = bpy.data.meshes.new(self.name)
+        me = bpy.data.meshes.new(name)
         bm.to_mesh(me); bm.free()
         for nm in slots:
             me.materials.append(bpy.data.materials[nm])
-        one = bpy.data.objects.new(self.name, me)
+        one = bpy.data.objects.new(name, me)
         self.m.c.objects.link(one)
-        self.m.objs = [one]
         return one
 
     def export(self, path):

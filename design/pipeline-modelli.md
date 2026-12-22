@@ -1078,6 +1078,18 @@ abbattuti giacciono verso +X, così il gioco li gira nel verso della caduta. Il 
 disegnato alto circa 7,5 m e l'antenna circa 15 m, ma i modelli sono alti 12 m e 20 m come nel gioco. Confronti con le
 tavole in `production/qa/evidence/modelli-redesign/orda_strutture/`.
 
+**Bandiera delle fazioni e drappo dell'Orda (passi 123-124), fatti a mano il 2026-12-22** da `mano_src/bandiere.py`,
+per i borghi occupati. La bandiera (`bandiera_fazioni.glb`, 320 triangoli più il telo) è un fusto di 6 m in un bidone,
+con una traversa di 2,4 m da cui pende un telo di 2,2 m per 1,5 m. I sette teli sono sette mesh sovrapposte,
+`TELO.<fazione>` con gli id di `data/base/factions.toml` più `orda` (108-300 triangoli): il gioco ne accende uno e
+spegne gli altri. Abbattuta, il bidone giace, il fusto è piegato e il telo è steso a terra. Il drappo dell'Orda
+(`orda_drappo.glb`, 400 triangoli) è un tubo di 1,56 m su due staffe al muro, con un drappo rosso di 1,2 m per 2,4 m,
+il rombo giallo, tre lingue in fondo e l'orlo bruciato. L'origine sta sulla faccia del muro, al centro del tubo.
+Bruciato, restano due brandelli alle cinghie. I colori dei teli sono in `palette.toml` (`m*` per i Mercanti, `f*` per
+le altre fazioni). Il visore mostra un telo per voce nel gruppo «Fazioni / bandiera» e il drappo in
+«Orda / strutture» (`[tank_model] banners`). Col filtro a 84 m il viola col disco bianco dei Mercanti e il rosso col
+rombo giallo dell'Orda si distinguono (`production/qa/evidence/modelli-redesign/bandiere/`).
+
 **Armi da mano dell'Orda (dal 2026-12-21), passi 97-98, fase 15 «Orda · armi da mano»:** la lancia del predone
 lanciafiamme e il mortaio del predone mortaista sono armi nuove (direttore: «Armi nuove»), non le nostre armi da scafo.
 Un passo Gemini ciascuna, con la tavola delle nostre armi (stile e viste) e la tavola del predone che la porta (scala e

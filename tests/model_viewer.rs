@@ -47,6 +47,7 @@ fn the_list_holds_every_model_of_the_values_file() {
         .chain(m.units.values())
         .chain(m.riders.values())
         .chain(m.structures.values())
+        .chain(m.banners.values())
         .chain(m.weapon_models.values())
         .chain(m.projectile_models.values())
         .chain(cfg.infantry.ride.model.values())

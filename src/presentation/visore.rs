@@ -207,6 +207,15 @@ pub fn catalogue(cfg: &GameConfig, factions: &[FactionMen]) -> Vec<Entry> {
     for (k, p) in sorted(&m.structures) {
         add("Orda / strutture", &k, &p, Kind::Thing, Vec::new());
     }
+    for (k, p) in sorted(&m.banners) {
+        if k.starts_with("bandiera") {
+            for id in factions.iter().map(|f| f.id.as_str()).chain(["orda"]) {
+                add("Fazioni / bandiera", &format!("{k} {id}"), &p, Kind::Thing, Vec::new());
+            }
+        } else {
+            add("Orda / strutture", &k, &p, Kind::Thing, Vec::new());
+        }
+    }
     for f in factions {
         for role in &f.roles {
             if let Some(p) = soldiers.get(role) {
@@ -264,6 +273,16 @@ pub fn clip_order(mut names: Vec<String>) -> Vec<String> {
 /// The nodes a soldier's model keeps for the far view: not shown on the stand (the game shows them only far away).
 fn far_node(name: &str) -> bool {
     name.ends_with("_LOD1") || name.ends_with("_LOD2")
+}
+
+/// Whether a node is a flag's cloth (`TELO.<faction>`, and its meshes under it) of another faction than `shown`.
+///
+/// ```
+/// use rustline::presentation::visore::other_cloth;
+/// assert!(other_cloth("TELO.ratti", "coloni") && !other_cloth("TELO.coloni.001", "coloni") && !other_cloth("asta", "coloni"));
+/// ```
+pub fn other_cloth(name: &str, shown: &str) -> bool {
+    name.strip_prefix("TELO.").is_some_and(|rest| rest.split('.').next() != Some(shown))
 }
 
 /// Whether a clip loops on the stand (a death, a hit or the surrender plays once and holds).
@@ -463,8 +482,9 @@ fn rig_figure(
         return;
     }
     let player = kids.iter_descendants(root).find(|d| players.contains(*d));
+    let cloth = if e.group == "Fazioni / bandiera" { e.key.rsplit(' ').next().unwrap_or_default().to_string() } else { String::new() };
     for d in kids.iter_descendants(root) {
-        if names.get(d).is_ok_and(|n| far_node(n.as_str()))
+        if names.get(d).is_ok_and(|n| far_node(n.as_str()) || (!cloth.is_empty() && other_cloth(n.as_str(), &cloth)))
             && let Ok(mut vv) = vis.get_mut(d)
         {
             *vv = Visibility::Hidden;

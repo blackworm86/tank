@@ -92,6 +92,11 @@ pub struct TankModelCfg {
     /// they are linked.
     #[serde(default)]
     pub structures: std::collections::HashMap<String, String>,
+    /// The flags and drapes of the occupied villages (tools/asset-pipeline/modelli/mano_src/bandiere.py), by id: the
+    /// factions' flag (`bandiera`, its seven cloths the meshes `TELO.<faction>`, one shown at a time), the Horde's
+    /// drape (`drappo`) and their second states (`bandiera_abbattuta`, `drappo_bruciato`). The viewer shows them.
+    #[serde(default)]
+    pub banners: std::collections::HashMap<String, String>,
     /// The fitted modules (design/asset-pipeline.md, Modules), by look id: their model (`{hull}` the hull model's
     /// name), the socket types they fit and their size (assets/specs/<id>.json `fits`, `size`).
     #[serde(default)]

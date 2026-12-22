@@ -247,3 +247,85 @@ hex = "#e3b21f"
 L = 75
 fazioni = ["orda"]
 nota = "il giallo dell'Orda (bibbia artistica, sezione 4): segni e cariche"
+
+# === The factions' colours (the coordinator, 2026-12-22: the Merchants and the flags' cloths, Studio steps 118-124) ===
+# Hex as the steps give them. Olive, blood red and yellow of the cloths are paint, rred and helmet_y above. Four of these
+# are darker than rule L7's 22 (mporpora 17, fcarbone 14, fpece 9, fcatrame 10): written as asked, marked below.
+
+[colore.mviola]
+hex = "#5e3f94"
+L = 34
+fazioni = ["mercanti"]
+nota = "il viola dei Mercanti: soprabiti, mezzi, il telo della bandiera"
+
+[colore.mtela]
+hex = "#f3efe6"
+L = 95
+fazioni = ["mercanti"]
+nota = "il bianco tela dei Mercanti: strisce, la moneta, la bisaccia"
+
+[colore.mporpora]
+hex = "#33204f"
+L = 17
+fazioni = ["mercanti"]
+nota = "la porpora scura dei Mercanti; sotto L7 (22)"
+
+[colore.fblu]
+hex = "#2e63b8"
+L = 43
+fazioni = ["fazioni"]
+nota = "il telo dei Popoli Liberi"
+
+[colore.fpervinca]
+hex = "#9aaee6"
+L = 71
+fazioni = ["fazioni"]
+nota = "la casa dei Popoli Liberi sul telo"
+
+[colore.fcarbone]
+hex = "#222327"
+L = 14
+fazioni = ["fazioni"]
+nota = "il telo dei Disertori; sotto L7 (22)"
+
+[colore.fgesso]
+hex = "#eeede8"
+L = 94
+fazioni = ["fazioni"]
+nota = "la X dei Disertori"
+
+[colore.fosso]
+hex = "#e2d8c0"
+L = 87
+fazioni = ["fazioni"]
+nota = "il telo del Culto della Ruggine"
+
+[colore.fpece]
+hex = "#1d1719"
+L = 9
+fazioni = ["fazioni"]
+nota = "l'ingranaggio del Culto della Ruggine; sotto L7 (22)"
+
+[colore.frosa]
+hex = "#d47fa3"
+L = 63
+fazioni = ["fazioni"]
+nota = "il telo dei Topi del Deserto"
+
+[colore.fcatrame]
+hex = "#1e1b1c"
+L = 10
+fazioni = ["fazioni"]
+nota = "la mezzaluna dei Topi del Deserto; sotto L7 (22)"
+
+[colore.fsabbia]
+hex = "#d9d2b4"
+L = 84
+fazioni = ["fazioni"]
+nota = "lo chevron dell'Esercito, sul telo oliva (paint)"
+
+[colore.fasta]
+hex = "#4a4b4d"
+L = 32
+fazioni = ["fazioni"]
+nota = "l'asta e il fusto della bandiera, grigio scuro"
