@@ -406,6 +406,10 @@ pub enum Target {
 /// Who fired a coax round ([`Tracer::by`]): the tank's coax, apart from a vehicle's gunner and the men aboard.
 pub const COAX_BY: (usize, usize) = (usize::MAX, 1);
 
+/// Who fired a round of a local faction's vehicle (the Merchants' road-train, design/fazioni.md §6.1): not ours, so the
+/// band it hits reports nobody of ours there, and the Horde's sappers do not work round it.
+pub const FACTION_BY: (usize, usize) = (usize::MAX, 2);
+
 /// A round's track for the screen.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Tracer {
@@ -3987,7 +3991,7 @@ impl Battle {
                         // F3 (design/percezione-informazione.md §6.3): the band knows where the shot came from only when it
                         // has seen the one who fired (its counter on him at 100); else it guesses the direction, off by
                         // up to `hit_err_m`, not seen
-                        if let Some(b) = self.band_of(s) {
+                        if let Some(b) = self.band_of(s).filter(|_| round.by != FACTION_BY) {
                             let t = self.t;
                             let shooter = if round.by == COAX_BY {
                                 Some(TargetId::Tank)
@@ -4232,13 +4236,15 @@ pub struct ForeignRound {
     pub damage: f32,
     /// See `hit`.
     pub sup: f32,
+    /// Fired by a local faction's vehicle ([`FACTION_BY`]).
+    pub faction: bool,
 }
 
 impl Battle {
     /// The vehicles' rounds of this step join the men's, as a raider's from no man of a band; our transports' as ours.
     fn take_foreign(&mut self, rounds: &mut Vec<Round>) {
         rounds.extend(self.foreign.drain(..).map(|f| Round { side: Side::Raider, by: (usize::MAX, 0), from: f.from, target: f.target, to: f.to, hit: f.hit, damage: f.damage, sup: f.sup, exact: false }));
-        rounds.extend(self.carried.drain(..).map(|f| Round { side: Side::Player, by: (usize::MAX, 0), from: f.from, target: f.target, to: f.to, hit: f.hit, damage: f.damage, sup: f.sup, exact: false }));
+        rounds.extend(self.carried.drain(..).map(|f| Round { side: Side::Player, by: if f.faction { FACTION_BY } else { (usize::MAX, 0) }, from: f.from, target: f.target, to: f.to, hit: f.hit, damage: f.damage, sup: f.sup, exact: false }));
     }
 
     /// Whether a man of squad `s` of ours was hit by the foe within `within` seconds (js `attackedT`).

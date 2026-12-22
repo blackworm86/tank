@@ -30,6 +30,27 @@ pub struct TransportModel {
     pub last: Vec2,
     /// Charred already.
     pub charred: bool,
+    /// The key of the model drawn ([`look_key`]), and the frame of its drawbar (a trailer).
+    pub key: String,
+    /// See `key`.
+    pub tongue: Option<Entity>,
+}
+
+/// The key of the model a transport of kind `id` is drawn with: its own wreck's (`<id>_wreck`) once destroyed, where it
+/// has one, else its look of the moment, else its kind.
+pub fn look_key(ride: &crate::systems::transport::RideCfg, id: &str, look: Option<&str>, alive: bool) -> String {
+    let wreck = format!("{id}_wreck");
+    if !alive && ride.faction_model.contains_key(&wreck) {
+        return wreck;
+    }
+    look.unwrap_or(id).to_owned()
+}
+
+/// The model of `key`: one of ours (`[infantry.ride.model]`) or a faction's (`faction_model`, in `[tank_model]
+/// merchants`).
+pub fn model_of<'a>(cfg: &'a GameConfig, key: &str) -> Option<&'a String> {
+    let ride = &cfg.infantry.ride;
+    ride.model.get(key).or_else(|| cfg.tank_model.merchants.get(ride.faction_model.get(key)?))
 }
 
 /// A painted part of a transport's model (charred when it is a wreck).
@@ -41,7 +62,10 @@ pub fn load_models(cfg: Res<GameConfig>, server: Res<AssetServer>, mut models: R
     if tr.list.is_empty() {
         return;
     }
-    for path in cfg.infantry.ride.model.values() {
+    // (a faction's only once one of its is on the stage)
+    let theirs = tr.list.iter().any(|t| t.faction.is_some());
+    let keys = cfg.infantry.ride.model.keys().chain(cfg.infantry.ride.faction_model.keys().filter(|_| theirs));
+    for path in keys.filter_map(|k| model_of(&cfg, k)) {
         if !models.asked.contains_key(path) {
             models.asked.insert(path.clone(), server.load(path.clone()));
         }
@@ -63,14 +87,16 @@ pub fn spawn_models(mut commands: Commands, cfg: Res<GameConfig>, tr: Res<Transp
     let Some(mat) = models.material.clone() else { return };
     let have: Vec<u32> = made.iter().map(|m| m.id).collect();
     for t in tr.list.iter().filter(|t| !have.contains(&t.d.id)) {
-        let def = tr.def(t);
-        let Some(p) = cfg.infantry.ride.model.get(&def.id).and_then(|path| models.built.get(path)) else { continue };
-        let (Some(hull_part), Some(tur_part)) = (p.parts.get("HULL"), p.parts.get("TURRET")) else { continue };
+        let key = look_key(&cfg.infantry.ride, &tr.def(t).id, t.look, t.hit.alive());
+        let Some(p) = model_of(&cfg, &key).and_then(|path| models.built.get(path)) else { continue };
+        let Some(hull_part) = p.parts.get("HULL") else { continue };
+        // (a trailer has no gun: an empty frame)
+        let tur_at = p.parts.get("TURRET").map_or(Vec3::ZERO, |t| t.at.translation);
         let mesh_of = |part: &Part, at: Transform| part.mesh.clone().map(|h| (Mesh3d(h), MeshMaterial3d(mat.clone()), at, TransportPaint));
         let root = commands.spawn((Transform::from_xyz(t.d.pos.x, t.vy, t.d.pos.y), Visibility::default())).id();
         let hull = commands.spawn((Transform::IDENTITY, Visibility::default())).id();
         commands.entity(root).add_child(hull);
-        let turret = commands.spawn((Transform::from_translation(hull_part.at.transform_point(tur_part.at.translation)), Visibility::default())).id();
+        let turret = commands.spawn((Transform::from_translation(hull_part.at.transform_point(tur_at)), Visibility::default())).id();
         commands.entity(root).add_child(turret);
         let gun = commands.spawn((p.parts.get("GUN").map_or(Transform::IDENTITY, |g| Transform::from_translation(g.at.translation)), Visibility::default())).id();
         commands.entity(turret).add_child(gun);
@@ -86,6 +112,7 @@ pub fn spawn_models(mut commands: Commands, cfg: Res<GameConfig>, tr: Res<Transp
                 commands.entity(f).add_child(e);
             }
         }
+        let mut tongue = None;
         let running = p.running.clone().unwrap_or_default();
         let mut tyres = Vec::new();
         for (name, part) in p.parts.iter().filter(|(n, _)| shown(n)) {
@@ -93,6 +120,9 @@ pub fn spawn_models(mut commands: Commands, cfg: Res<GameConfig>, tr: Res<Transp
             let Some(b) = mesh_of(part, part.at) else { continue };
             let e = commands.spawn(b).id();
             commands.entity(f).add_child(e);
+            if name == "TIMONE" {
+                tongue = Some(e);
+            }
             if name.starts_with("TYRE.") || name.starts_with("WHEEL.") {
                 let r = if name.starts_with("WHEEL.") { running.wheel_r } else { part.at.translation.y.max(0.3) };
                 tyres.push((e, part.at, r));
@@ -114,7 +144,7 @@ pub fn spawn_models(mut commands: Commands, cfg: Res<GameConfig>, tr: Res<Transp
                 }
             }
         }
-        commands.entity(root).insert(TransportModel { id: t.d.id, turret, tyres, rolled: 0.0, last: t.d.pos, charred: false });
+        commands.entity(root).insert(TransportModel { id: t.d.id, turret, tyres, rolled: 0.0, last: t.d.pos, charred: key.ends_with("_wreck"), key, tongue });
     }
 }
 
@@ -123,7 +153,7 @@ pub fn spawn_models(mut commands: Commands, cfg: Res<GameConfig>, tr: Res<Transp
 #[allow(clippy::type_complexity, clippy::too_many_arguments)]
 pub fn pose_models(
     mut commands: Commands,
-    tr: Res<Transports>,
+    (tr, cfg): (Res<Transports>, Res<GameConfig>),
     mut mats: ResMut<Assets<StandardMaterial>>,
     mut roots: Query<(Entity, &mut TransportModel, &mut Transform, &mut Visibility), Without<TransportPaint>>,
     mut frames: Query<&mut Transform, (Without<TransportModel>, Without<TransportPaint>)>,
@@ -144,6 +174,11 @@ pub fn pose_models(
             *vis = Visibility::Hidden;
             continue;
         }
+        // another look (a shop open, a wreck of its own): made anew
+        if look_key(&cfg.infantry.ride, &tr.def(t).id, t.look, !wreck) != m.key {
+            commands.entity(root).despawn();
+            continue;
+        }
         *vis = Visibility::Inherited;
         let list = match (wreck, t.d.id % 2 == 0) {
             (false, _) => 0.0,
@@ -160,6 +195,9 @@ pub fn pose_models(
         at.rotation = Quat::from_rotation_y(heading) * Quat::from_rotation_x(t.pitch) * Quat::from_rotation_z(t.roll + list);
         if let Ok(mut tt) = frames.get_mut(m.turret) {
             tt.rotation = Quat::from_rotation_y(t.turret_yaw - heading);
+        }
+        if let Some(mut tt) = m.tongue.and_then(|e| painted.get_mut(e).ok()) {
+            tt.rotation = Quat::from_rotation_y(t.tongue);
         }
         // the tyres roll with the way it goes, backward when it backs
         let step = pos - m.last;

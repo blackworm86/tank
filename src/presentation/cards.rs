@@ -424,7 +424,7 @@ pub fn card_input(
                 view.vehicles.clear();
             }
             // our vehicles inside it too (design/orders.md section 6)
-            for t in tr.as_deref().into_iter().flat_map(|tr| tr.list.iter()).filter(|t| t.hit.alive()) {
+            for t in tr.as_deref().into_iter().flat_map(|tr| tr.list.iter()).filter(|t| t.hit.alive() && t.faction.is_none()) {
                 let on = super::interface::to_screen(cam, gt, Vec3::new(t.d.pos.x, t.vy + 1.0, t.d.pos.y), paint.scale).is_some_and(|p| r.contains(p));
                 if on && !view.vehicles.contains(&t.d.id) {
                     view.vehicles.push(t.d.id);

@@ -826,11 +826,18 @@ bisogno dei soldati dei Mercanti; loro arrivano dopo, ognuno con il suo GLB Mesh
 
 «Il carico rubato» è fatto (F3). Si misura sul banco: quante carovane arrivano all'uscita, con e senza la scorta.
 
-**Il movimento, proposto al generale il 2026-12-22, in attesa della sua risposta** (il suo convoglio è `convoy.rs`):
-- la stessa via del convoglio (`route`), percorsa al contrario, in un modulo a parte;
-- un lato sui mezzi (Orda o fazione): oggi tutti i mezzi in campo sono dell'Orda;
-- il rimorchio segue la motrice sulla stessa traccia, con una vita sola per tutti e due;
-- mai una carovana e un convoglio dell'Orda sulla stessa tappa.
+**L'autotreno, com'è costruito** (F4 passo 2, 2026-12-22, `src/campaign/caravan.rs`):
+- capita su una parte delle tappe della grande strada (`caravan_p`), se i Mercanti ci sono ancora e non ci sono ostili,
+  mai insieme a un convoglio dell'Orda;
+- la via è quella del convoglio dell'Orda (`convoy::route`) percorsa al contrario, dal lato del nostro carro all'uscita.
+  `convoy.rs` e la flotta dell'Orda non cambiano: motrice e rimorchio stanno fra i nostri mezzi (`transport.rs`) con la
+  loro fazione, quindi l'Orda li vede e spara loro, ma noi non li selezioniamo, non ci saliamo e i nostri genieri non li
+  riparano con i nostri rottami;
+- parte dopo `caravan_start_s` secondi, si ferma nel punto della strada più vicino alla metà che ha terreno piano
+  intorno, e lì il rimorchio si apre a negozio e il mercante (per ora la controfigura del mercato) scende al banco, dal lato del nostro carro. Il mercato dura
+  `caravan_market_s` secondi: colpi, riparazioni, un sistema, le notizie sull'Orda. Poi risale e l'autotreno esce;
+- il rimorchio segue il gancio e taglia le curve; i due hanno una vita sola;
+- rapinato, chiude e scappa subito.
 
 ### 6.2 Gli altri quattro passi in breve (proposta, 2026-12-22)
 
@@ -889,6 +896,7 @@ Tutti in `data/base/rules/factions.toml` o `data/base/factions.toml`. Gli esiste
 | `deal_sabotage`, `deal_jam`, `deal_toll` | 60, 80, 50 | gli accordi |
 | `hide_s` | 120 | il nascondiglio dei Popoli Liberi |
 | `obj_fac_max`, `obj_fac_max_home` | 1, 2 | gli obiettivi di fazione per tappa |
+| `caravan_*` | 30% delle tappe della grande strada; parte a 45 s; mercato di 90 s; 1200 punti vita, 5,5 m/s (`unit.m_truck`) | la carovana dei Mercanti (§6.1): quante volte la si incontra, e se si fa in tempo a raggiungerla |
 
 ---
 

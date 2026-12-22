@@ -319,3 +319,21 @@ scelte = [
 ]
 status = "draft"
 source = "design/fazioni.md 3.1"
+
+# design/fazioni.md 6.1 (step F4, src/campaign/caravan.rs): the Merchants' caravan standing on the great road, its
+# trailer open as a shop; its window is open as long as it stands
+[scheda.carovana_mercato]
+dove = "carovana"
+fazione = "mercanti"
+titolo = "La carovana dei Mercanti"
+testi = [{ se = [["amici"]], testo = "Il fianco del rimorchio è già abbassato. \"Comandante! Per te si apre anche in mezzo alla strada, e ai prezzi giusti.\"" }, { testo = "Il telone a strisce sta sopra un banco di casse. \"Si vende finché il motore è fermo. Poi si riparte, con o senza i tuoi rottami.\"" }]
+aggiunte = [{ se = [["qualita", "mercanti_rob", ">=", 1], ["non", ["amici"]]], testo = " Il mitragliere sul tetto non ti toglie gli occhi di dosso." }]
+scelte = [
+  { testo = "Compra 10 colpi, HE e AP ({costo} rottami)", costo = { base = 45, fazione = true }, richiede = [["munizioni_spazio"]], effetti = [["colpi", "he", 5], ["colpi", "ap", 5], ["rep", "fazione", 3]], esito = "{colpi} colpi caricati nelle rastrelliere." },
+  { testo = "Riparazioni, +50% integrità ({costo})", costo = { base = 50, fazione = true }, richiede = [["scafo_danneggiato"]], effetti = [["ripara", 0.5], ["rep", "fazione", 3]], esito = "Saldature fresche sullo scafo." },
+  { testo = "Un sistema avanzato dal rimorchio ({costo})", costo = { tune = "sys_cost", fazione = true }, ripeti = "insediamento", chiave = "sys", richiede = [["sistema_libero"]], effetti = [["sistema", false], ["rep", "fazione", 5]], esito = "Affare fatto: {sistema}." },
+  { testo = "Che cosa prepara l'Orda? ({costo} rottami)", mostra = [["fatto", "insediamento", "fo_notizie"]], costo = { tune = "tip_news", fazione = true }, ripeti = "insediamento", chiave = "notizie", effetti = [["obiettivo", "sapere_notizie"]], esito = "\"Le notizie sono merce come il resto. Questa è fresca.\" Il mercante indica un punto sulla tua carta." },
+  { testo = "Rapina la carovana (+60 rottami, diventano ostili)", effetti = [["rottami", 60], ["qualita", "mercanti_rob", "+", 1], ["gesta", "rapine"], ["rep", "fazione", -60], ["attacco", "fazione", 4]], esito = "Prendi quello che puoi. Le guardie aprono il fuoco!" },
+]
+status = "draft"
+source = "proposta F4 2026-12-22"

@@ -61,7 +61,7 @@ pub fn is_contract(name: &str) -> bool {
     let digits = |s: &str, n: Option<usize>| !s.is_empty() && n.is_none_or(|n| s.len() == n) && s.bytes().all(|b| b.is_ascii_digit());
     let word = |s: &str| !s.is_empty() && s.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_');
     match (head, rest.as_slice()) {
-        ("HULL" | "TURRET" | "GUN" | "MODULE" | "MANT" | "PILOT", []) => true,
+        ("HULL" | "TURRET" | "GUN" | "MODULE" | "MANT" | "PILOT" | "TIMONE", []) => true,
         ("WHEEL", [s, n]) => matches!(*s, "L" | "R") && digits(n, Some(2)),
         ("TYRE", [s, n]) => matches!(*s, "L" | "R" | "C") && digits(n, Some(2)),
         ("SPROCKET" | "IDLER", [s]) => matches!(*s, "L" | "R"),

@@ -636,6 +636,13 @@ max = 300
 step = 5
 desc = "TODO: describe"
 
+["rules.ai.hull_turn_m_truck"]
+type = "int"
+min = 5
+max = 300
+step = 5
+desc = "design/fazioni.md 6.1: degrees a second the Merchants' tractor turns while driving"
+
 ["rules.ai.hull_turn_jeep"]
 type = "int"
 min = 5
@@ -2511,6 +2518,66 @@ type = "float"
 min = 2.6
 max = 15
 desc = "... to this, metres"
+
+["rules.factions.caravan_p"]
+type = "float"
+min = 0
+max = 1
+desc = "design/fazioni.md 6.1 (F4): the share of the stages of the great road with a caravan of the Merchants'"
+
+["rules.factions.caravan_start_s"]
+type = "float"
+min = 0
+max = 600
+desc = "seconds into the stage when the caravan leaves"
+
+["rules.factions.caravan_market_s"]
+type = "float"
+min = 5
+max = 600
+desc = "seconds it stops half way to hold its market"
+
+["rules.factions.caravan_room_m"]
+type = "float"
+min = 2
+max = 15
+desc = "level ground round the place where it stops, metres"
+
+["rules.factions.caravan_step_m"]
+type = "float"
+min = 2
+max = 60
+desc = "a point of its way every this many metres of road at most"
+
+["rules.factions.caravan_ahead_m"]
+type = "float"
+min = 2
+max = 40
+desc = "this near a point of its way it goes for the next, metres"
+
+["rules.factions.caravan_skip_s"]
+type = "float"
+min = 2
+max = 120
+desc = "a point it cannot reach in this many seconds is passed over"
+
+["rules.factions.caravan_gone_m"]
+type = "float"
+min = 2
+max = 40
+desc = "this near the way out it leaves the stage, metres"
+
+["rules.factions.caravan_board_s"]
+type = "float"
+min = 0
+max = 60
+desc = "seconds it waits for the merchant at most, the market over"
+
+["rules.factions.caravan_talk_m"]
+type = "float"
+min = 5
+max = 20
+desc = "the tank this near the counter talks with the merchant, metres"
 
 ["rules.factions.outpost_rep"]
 type = "int"

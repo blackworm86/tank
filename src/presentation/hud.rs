@@ -905,7 +905,10 @@ pub fn draw_world_marks(
                 super::unit_marks::draw_type(&mut paint, ty, f.over(gap, mb.icon, mb.icon, 0.0), Color::WHITE);
             }
             let r = f.bar(gap, mb.veh_bar.w, mb.veh_bar.h);
-            paint.bar(r.min.x, r.min.y, r.width(), r.height(), v.hit.hp / v.hit.max_hp.max(1e-3), hex("#8fd86a"), None);
+            // (a trailer has its tractor's life: one bar for the two)
+            if v.towed_by.is_none() {
+                paint.bar(r.min.x, r.min.y, r.width(), r.height(), v.hit.hp / v.hit.max_hp.max(1e-3), hex("#8fd86a"), None);
+            }
         }
     }
     // Our tank's bar under it (the director, 2026-12-20: «e al carro del giocatore»); no icon over it (design/

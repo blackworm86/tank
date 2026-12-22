@@ -83,6 +83,7 @@ hull_turn_boss = 22  # deg/s a still hull turns to face its enemy
 hull_turn_technical = 80
 hull_turn_enemy = 90  # the Horde's other vehicles (bikes and buggies turn on the spot, tanks slowly: see enemies.js)
 hull_turn_jeep = 130
+hull_turn_m_truck = 50  # design/fazioni.md 6.1: the Merchants' tractor, long and laden
 hull_turn_ltank = 45
 hull_turn_td = 40
 hull_turn_htrack = 80

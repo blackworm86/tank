@@ -363,7 +363,7 @@ pub fn aim_fire(
                 if matches!(target, Target::Man(..)) {
                     p *= b.hull_aid.guard_cover(at.xz(), crate::systems::combat::cover_k(cc, plunge(cc, dh, cover)));
                 }
-                b.foreign.push(ForeignRound { from, target, to: at, hit: roll() < p, damage: w.damage, sup: cfg.ai.sup.mg });
+                b.foreign.push(ForeignRound { from, target, to: at, hit: roll() < p, damage: w.damage, sup: cfg.ai.sup.mg, faction: false });
             }
             WKind::Shell => {
                 // its cannon heard (js enemies.js:89, unitstep.js:738)

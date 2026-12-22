@@ -161,6 +161,27 @@ speed_mps = 8  # htrack_speed
 status = "tested"
 source = "JS @d96207a"
 
+[unit.m_truck]  # design/fazioni.md 6.1 (F4): the Merchants' road-train, its tractor with the roof gun
+team = "neutral"
+vehicle = true
+radius_m = 2.5
+weapon = "jeepmg"
+armour = "m_truck"
+hp = 1200  # an armoured road-train: twice the half-track, the trailer's life its own too
+speed_mps = 5.5  # laden: under the Horde's truck (6.5), a squad on foot can go with it at a run
+status = "draft"
+source = "proposta F4 2026-12-22"
+
+[unit.m_trailer]  # ... its trailer, the shop: drawn along, no gun
+team = "neutral"
+vehicle = true
+radius_m = 2.5
+armour = "m_truck"
+hp = 1200  # what it takes goes on the tractor (caravan.rs share_life)
+speed_mps = 5.5
+status = "draft"
+source = "proposta F4 2026-12-22"
+
 [unit.r_rifle]
 color = 0x7a4a32  # porting: the soldier's colour in the Rust port
 team = "horde"

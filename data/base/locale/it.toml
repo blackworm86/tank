@@ -206,6 +206,8 @@
 "unit.eng.name" = "Geniere"
 "unit.htrack.name" = "Half Track"
 "unit.jeep.name" = "Jeep"
+"unit.m_trailer.name" = "Rimorchio dei Mercanti"
+"unit.m_truck.name" = "Autotreno dei Mercanti"
 "unit.ltank.name" = "Carro leggero"
 "unit.medic.name" = "Medico"
 "unit.mg.name" = "Mitragliere"

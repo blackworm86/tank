@@ -1634,6 +1634,8 @@ pub(crate) mod tests {
                 line_back_m: 3.0,
             },
             ride: RideCfg {
+                faction_kinds: Vec::new(),
+                faction_model: Default::default(),
                 kinds: vec!["jeep".into(), "htrack".into()],
                 seats_at: [
                     ("jeep".to_string(), vec![[0.32, 0.02], [-0.4, -1.15], [0.4, -1.15], [-0.32, 0.02]]),

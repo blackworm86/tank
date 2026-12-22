@@ -23,7 +23,7 @@ use super::{
 };
 
 /// The schede in the order the JS registers them (the order the roadside pick walks them); others after.
-pub const SCHEDA_ORDER: [&str; 23] = [
+pub const SCHEDA_ORDER: [&str; 24] = [
     "disertori",
     "cecchino",
     "affamati",
@@ -47,6 +47,7 @@ pub const SCHEDA_ORDER: [&str; 23] = [
     "ins_mercanti_chiuso",
     "esercito_ricercato",
     "ins_occupato",
+    "carovana_mercato",
 ];
 
 /// A text with the conditions it needs (`testi`, `aggiunte`).
@@ -197,6 +198,8 @@ pub struct Npc {
     pub fac: Option<String>,
     /// A settlement.
     pub settle: bool,
+    /// A shop on the road, open again while there is something left to do there (the Merchants' caravan standing).
+    pub shop: bool,
     /// Talked to; seen; hostile (the window stays shut); nothing left to do there.
     pub done: bool,
     /// See `done`.
@@ -1014,7 +1017,7 @@ mod tests {
     #[test]
     fn the_schede_are_read_from_data_in_the_js_order() {
         let c = cat();
-        assert_eq!(c.schede.len(), 23);
+        assert_eq!(c.schede.len(), 24, "the JS's 23 and the Merchants' travelling market");
         assert_eq!(c.schede.iter().map(|s| s.id.as_str()).collect::<Vec<_>>(), SCHEDA_ORDER.to_vec());
         assert!(c.schede[0].road());
         assert_eq!(scheda(&c, "ins_crisi").insediamento.as_deref(), Some("*"));

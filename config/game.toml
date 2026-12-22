@@ -1329,6 +1329,8 @@ line_back_m = 3.0            # escortPoint: in a line the squads stand 3 m back 
 # The kinds' numbers (radius, hp, speed, seats, gun) are their unit.<id>, weapon.<id> and rules entries in data/.
 [infantry.ride]
 kinds = ["jeep", "htrack"]   # ride.js RIDE_SEATS: the kinds that carry riders (TRANSPORTS)
+faction_kinds = ["m_truck", "m_trailer"]   # design/fazioni.md 6.1 (F4): the Merchants' road-train, tractor and trailer, not ours to ride
+faction_model = { m_truck = "motrice", m_truck_wreck = "motrice_distrutta", m_trailer = "rimorchio", m_trailer_shop = "rimorchio_negozio", m_trailer_wreck = "rimorchio_distrutto" }   # their models, by the key of [tank_model] merchants
 unload_off_m = 1.6           # squads.js unloadSquad: out at tk.rad + 1.6 behind the tank
 board_back_m = 1.2           # squads.js squadUpkeep 'board': they walk to tk.rad + 1.2 behind it
 dismount_off_m = 1.1         # ride.js dismount: down at v.rad + 1.1 on the seat's side

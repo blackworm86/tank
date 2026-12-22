@@ -53,6 +53,16 @@ hull_height_m = 2
 status = "tested"
 source = "JS @d96207a"
 
+[armour.m_truck]  # the Merchants' road-train (design/fazioni.md 6.1): plated against rifles and machine guns
+hull_front = [20, 0]
+hull_side = [15, 0]
+hull_rear = [15, 0]
+hull_top = [5, 0]
+hull_bottom = [5, 0]
+hull_height_m = 2.6
+status = "draft"
+source = "proposta F4 2026-12-22"
+
 [armour.htrack]
 hull_front = [30, 0]
 hull_side = [15, 0]

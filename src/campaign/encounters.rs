@@ -578,7 +578,7 @@ pub fn step(
     // a settlement to talk to again, while something is left to do there (iteration 156)
     for i in 0..enc.npcs.len() {
         let p = &enc.npcs[i];
-        if p.settle && p.done && !p.hostile && !p.spent && p.at.distance(tk.pos) > p.r.unwrap_or(r0) + 8.0 {
+        if (p.settle || p.shop) && p.done && !p.hostile && !p.spent && p.at.distance(tk.pos) > p.r.unwrap_or(r0) + 8.0 {
             let left = open_window(&run, &mut enc, i, i64::from(scrap.0)).is_some_and(|w| w.choices.iter().any(|c| !c.leave && c.i != usize::MAX));
             if left {
                 enc.npcs[i].done = false;

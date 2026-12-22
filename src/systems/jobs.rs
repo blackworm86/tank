@@ -1020,7 +1020,7 @@ fn jobs_step(
                     l.list
                         .iter()
                         .enumerate()
-                        .find(|(_, v)| v.hit.alive() && v.hit.hp < v.hit.max_hp && at.distance(v.d.pos) <= tr.eng_radius + v.hit.rad)
+                        .find(|(_, v)| v.hit.alive() && v.faction.is_none() && v.hit.hp < v.hit.max_hp && at.distance(v.d.pos) <= tr.eng_radius + v.hit.rad)
                         .map(|(k, v)| (Some(k), Vec3::new(v.d.pos.x, v.y, v.d.pos.y)))
                 })
             });

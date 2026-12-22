@@ -65,3 +65,15 @@ drape_reach_m = 30  # ... on the buildings this near the people's place, metres
 drape_up_m = 3.3  # ... their pipe this high over the ground floor, metres
 drape_up_min_m = 2.6  # ... as near that as the wall allows, from this
 drape_up_max_m = 5.5  # ... to this
+
+# ---- The Merchants' caravan on the great road (design/fazioni.md 6.1, step F4; src/campaign/caravan.rs) ----
+caravan_p = 0.3  # the share of the stages of the great road with a caravan
+caravan_start_s = 45  # it leaves this many seconds into the stage
+caravan_market_s = 90  # half way it stops this long to hold its market
+caravan_room_m = 5  # ... where there is level ground for this far round it, metres
+caravan_step_m = 12  # its way has a point every this many metres of road at most
+caravan_ahead_m = 8  # this near a point it goes for the next, metres
+caravan_skip_s = 20  # a point it cannot reach in this long is passed over
+caravan_gone_m = 8  # this near the way out it leaves the stage, metres
+caravan_board_s = 12  # the market over, it waits for the merchant this long at most
+caravan_talk_m = 10  # the tank this near the counter talks with the merchant, metres (npc_radius, 7, would not reach round the trailer)

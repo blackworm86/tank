@@ -69,6 +69,11 @@ pub struct RideCfg {
     pub floor_m: HashMap<String, f32>,
     /// Each kind's Blender model (view.js `modelFor`), an asset path.
     pub model: HashMap<String, String>,
+    /// The local factions' kinds, after ours: they carry no riders of ours (the Merchants' road-train,
+    /// design/fazioni.md §6.1).
+    pub faction_kinds: Vec<String>,
+    /// Their models, and their other looks (`<id>_shop`, `<id>_wreck`), by the key of `[tank_model] merchants`.
+    pub faction_model: HashMap<String, String>,
     /// Men let out of the tank stand this far past its tail (squads.js `unloadSquad`: `tk.rad + 1.6`).
     pub unload_off_m: f32,
     /// Men boarding walk to this far past its tail (squads.js squadUpkeep 'board': `tk.rad + 1.2`).
@@ -140,8 +145,12 @@ impl TDef {
     pub fn from_content(c: &Content, cfg: &RideCfg, id: &str) -> Option<Self> {
         let u = c.entry("unit", id)?;
         let num = |k: &str| u.num(k).map(|v| v as f32);
-        let w = c.entry("weapon", u.text("weapon")?)?;
-        let wn = |k: &str| w.num(k).map(|v| v as f32);
+        // (a kind with no weapon, a trailer: no reach, no fire)
+        let w = match u.text("weapon") {
+            Some(w) => Some(c.entry("weapon", w)?),
+            None => None,
+        };
+        let wn = |k: &str| w.map_or(Some(0.0), |w| w.num(k).map(|v| v as f32));
         let rule = |area: &str, k: &str| c.rule(area, k).and_then(|v| v.as_float().or_else(|| v.as_integer().map(|i| i as f64))).map(|v| v as f32);
         let drawn: Vec<Vec2> = cfg.seats_at.get(id).map(|v| v.iter().map(|s| Vec2::new(s[0], s[1])).collect()).unwrap_or_default();
         let n = (rule("vehicles", &format!("{id}_seats")).unwrap_or(0.0).max(0.0) as usize).min(drawn.len());
@@ -198,6 +207,14 @@ pub struct Transport {
     pub depart_t: f32,
     /// Its own order, given to it picked (design/orders.md section 6); `None`: it serves its squad.
     pub order: Option<VehOrder>,
+    /// A local faction's (the Merchants' caravan, design/fazioni.md §6.1), not ours to pick, to order or to board.
+    pub faction: Option<String>,
+    /// The one that draws it along (a trailer: it does not drive, and the two are no obstacle to each other).
+    pub towed_by: Option<u32>,
+    /// Another model than its kind's, by its key in `[infantry.ride] faction_model` (a trailer open as a shop).
+    pub look: Option<&'static str>,
+    /// Its drawbar's turn off its nose, radians (a trailer).
+    pub tongue: f32,
 }
 
 /// An order given to one of our vehicles itself (design/orders.md section 6).
@@ -274,7 +291,7 @@ impl Transports {
             return;
         }
         self.loaded = true;
-        self.defs = cfg.kinds.iter().filter_map(|k| TDef::from_content(c, cfg, k)).collect();
+        self.defs = cfg.kinds.iter().chain(&cfg.faction_kinds).filter_map(|k| TDef::from_content(c, cfg, k)).collect();
         self.plates = self.defs.iter().map(|d| Plates::of(c, &d.armour, false)).collect();
         self.rules = Some(crate::horde::drive_rules(c));
         self.board_r = crate::horde::rule(c, "tank", "board_radius");
@@ -290,7 +307,7 @@ impl Transports {
         let top = self.plates.get(k).map_or(1.5, |p| p.height);
         let hit = Hittable::new(id, &def.armour, false, def.hp, def.rad, top);
         let d = Drive { id, pos: at, heading, rad: def.rad, ..Default::default() };
-        self.list.push(Transport { kind: k, squad: s, d, y, vy: y, pitch: 0.0, roll: 0.0, turret_yaw: heading, hit, cool: 0.0, aim: None, goal: None, path_t: 0.0, depart_t: 0.0, order: None });
+        self.list.push(Transport { kind: k, squad: s, d, y, vy: y, pitch: 0.0, roll: 0.0, turret_yaw: heading, hit, cool: 0.0, aim: None, goal: None, path_t: 0.0, depart_t: 0.0, order: None, faction: None, towed_by: None, look: None, tongue: 0.0 });
         id
     }
 
@@ -322,11 +339,11 @@ impl Transports {
         Vec3::new(p.x, t.vy + def.floor, p.y)
     }
 
-    /// The live transport whose body is within `pick_m` past its radius of `at` (ride.js `rideAt`).
+    /// Our live transport (never a faction's) whose body is within `pick_m` past its radius of `at` (ride.js `rideAt`).
     pub fn at_point(&self, at: Vec2, pick_m: f32) -> Option<&Transport> {
         self.list
             .iter()
-            .filter(|t| t.hit.alive() && t.d.pos.distance(at) < t.d.rad + pick_m)
+            .filter(|t| t.hit.alive() && t.faction.is_none() && t.d.pos.distance(at) < t.d.rad + pick_m)
             .min_by(|a, b| a.d.pos.distance(at).total_cmp(&b.d.pos.distance(at)))
     }
 }
@@ -749,10 +766,11 @@ pub fn follow_posts(tr: &mut Transports, tank: TankAt, cfg: &RideCfg) {
     }
 }
 
-/// The drive's view of every hull: our transports, the Horde's vehicles and the command tank (id 0).
-fn others(tr: &Transports, fleet: Option<&Fleet>, tank: Option<(&Tank, f32)>) -> Vec<Other> {
+/// The drive's view of every hull for transport `me`: our transports but the one it tows, the Horde's vehicles and the
+/// command tank (id 0).
+fn others(tr: &Transports, me: u32, fleet: Option<&Fleet>, tank: Option<(&Tank, f32)>) -> Vec<Other> {
     let hull = |d: &Drive| Other { id: d.id, pos: d.pos, rad: d.rad, going: d.moving && d.vs.abs() > 0.2, underway: d.pi < d.path.len(), tank: false };
-    let mut out: Vec<Other> = tr.list.iter().filter(|t| t.hit.alive()).map(|t| hull(&t.d)).collect();
+    let mut out: Vec<Other> = tr.list.iter().filter(|t| t.hit.alive() && t.towed_by != Some(me)).map(|t| hull(&t.d)).collect();
     if let Some(f) = fleet {
         out.extend(f.vehs.iter().filter(|v| v.hit.alive()).map(|v| hull(&v.d)));
     }
@@ -917,10 +935,10 @@ fn drive_step(cfg: &GameConfig, tr: &mut Transports, w: &World, inf: &mut Infant
     let mut backs = Vec::new();
     let mut sent = Vec::new();
     for i in 0..tr.list.len() {
-        if !tr.list[i].hit.alive() {
+        if !tr.list[i].hit.alive() || tr.list[i].towed_by.is_some() {
             continue;
         }
-        let all = others(tr, w.fleet, w.tank.map(|t| (t, tank_rad)));
+        let all = others(tr, tr.list[i].d.id, w.fleet, w.tank.map(|t| (t, tank_rad)));
         if let Some(to) = goal_of(inf, tr, i, &posts, rc)
             && tr.list[i].goal.is_none_or(|g| g.distance(to) > rc.goal_move_m)
         {
@@ -979,10 +997,10 @@ fn drive_step(cfg: &GameConfig, tr: &mut Transports, w: &World, inf: &mut Infant
     }
     // Hulls never sit inside one another: an overlapping transport eases off (the others stand firm).
     for i in 0..tr.list.len() {
-        if !tr.list[i].hit.alive() {
+        if !tr.list[i].hit.alive() || tr.list[i].towed_by.is_some() {
             continue;
         }
-        let all = others(tr, w.fleet, w.tank.map(|t| (t, tank_rad)));
+        let all = others(tr, tr.list[i].d.id, w.fleet, w.tank.map(|t| (t, tank_rad)));
         let a = &mut tr.list[i];
         for o in all.iter().filter(|o| o.id != a.d.id) {
             let dv = a.d.pos - o.pos;
@@ -1057,7 +1075,12 @@ pub fn fire_all(time: Res<Time>, cfg: Res<GameConfig>, mut tr: ResMut<Transports
     for t in tr.list.iter_mut().filter(|t| t.hit.alive()) {
         let def = &tr.defs[t.kind];
         t.cool -= dt;
-        let Some(q) = inf.squads.get(t.squad) else { continue };
+        // (a faction's gun fires at will on the Horde, the faction's own business)
+        let roe = match inf.squads.get(t.squad) {
+            Some(q) => q.posture.roe(),
+            None if t.faction.is_some() && def.range > 0.0 => Roe::Free,
+            None => continue,
+        };
         let from = Vec3::new(t.d.pos.x, t.vy + def.floor + 1.2, t.d.pos.y);
         // told to watch a sector, it fires only into it; told to attack a raider, on him first (its own orders)
         let sector = match t.order {
@@ -1089,7 +1112,7 @@ pub fn fire_all(time: Res<Time>, cfg: Res<GameConfig>, mut tr: ResMut<Transports
                 best = Some((d, Target::Hull(h.id), h.at, h.moving, 0, true));
             }
         }
-        let allowed = on_told || match q.posture.roe() {
+        let allowed = on_told || match roe {
             Roe::Free => true,
             Roe::Return => b.attacked_within(t.squad, cfg.infantry.posture_memory_s),
             Roe::Hold => false,
@@ -1109,7 +1132,7 @@ pub fn fire_all(time: Res<Time>, cfg: Res<GameConfig>, mut tr: ResMut<Transports
         let p = (hit_chance(c, def.acc, d, def.range, t.d.moving && t.d.vs.abs() > 0.5, t_moving, plunge(c, dh, cover), vehicle) * high_aim(c, dh)).min(1.0);
         let (k, j) = (super::hittable::next(&mut dice), super::hittable::next(&mut dice));
         t.cool = def.rate * (1.0 + c.rate_jitter * (2.0 * j - 1.0));
-        b.carried.push(ForeignRound { from, to: at, target, hit: k < p, damage: def.damage, sup: cfg.ai.sup.mg });
+        b.carried.push(ForeignRound { from, to: at, target, hit: k < p, damage: def.damage, sup: cfg.ai.sup.mg, faction: t.faction.is_some() });
     }
 }
 
@@ -1166,7 +1189,10 @@ pub fn take_hits(
         if t.hit.settle(now) {
             t.d.path.clear();
             (t.d.moving, t.d.vs, t.aim) = (false, 0.0, None);
-            dead.push((t.squad, t.d.id, tr.defs[t.kind].name.clone()));
+            // (a faction's is its own loss, told by who minds it)
+            if t.faction.is_none() {
+                dead.push((t.squad, t.d.id, tr.defs[t.kind].name.clone()));
+            }
             if let Some(f) = fx.as_deref_mut() {
                 f.blast(&cfg.fx, at, 2.0);
             }

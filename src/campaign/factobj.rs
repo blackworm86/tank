@@ -524,7 +524,7 @@ pub fn step(
     for t in TIPS {
         let open = hooks::tip_open(&cat, run.camp(), t, wave_ahead);
         for i in 0..enc.npcs.len() {
-            if enc.npcs[i].settle && enc.npcs[i].fac.as_deref() == Some(t.faction()) {
+            if (enc.npcs[i].settle || enc.npcs[i].shop) && enc.npcs[i].fac.as_deref() == Some(t.faction()) {
                 set_mark(&mut enc, Some(i), tip_mark(t), open);
             }
         }

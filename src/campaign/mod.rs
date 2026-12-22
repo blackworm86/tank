@@ -23,6 +23,7 @@
 
 pub mod banners;
 pub mod barracks;
+pub mod caravan;
 pub mod catalog;
 pub mod convoy;
 pub mod dice;
@@ -669,7 +670,7 @@ impl Plugin for CampaignPlugin {
         app.add_systems(Update, pay_structures.after(pay_prisoners).run_if(resource_exists::<CampaignRun>));
         app.add_systems(Update, intel::vehicle_wrecks.after(crate::systems::hittable::HitSet::Take).before(pay_kills).run_if(resource_exists::<CampaignRun>));
         app.add_systems(PreUpdate, title::leave_shot.after(bevy::input::InputSystems).run_if(resource_exists::<CampaignRun>));
-        app.init_resource::<screen::Hover>().init_resource::<economy::Scrap>().init_resource::<squads::SquadLink>().init_resource::<field::Hits>().init_resource::<Welcome>().init_resource::<sector::SectorPlay>().init_resource::<encounters::Encounters>().init_resource::<hidden::HiddenObjs>().init_resource::<factobj::FacObjs>().init_resource::<trails::SideTrail>().init_resource::<intel::Intel>().init_resource::<recon::Recon>().init_resource::<CampaignSfx>().add_systems(
+        app.init_resource::<screen::Hover>().init_resource::<economy::Scrap>().init_resource::<squads::SquadLink>().init_resource::<field::Hits>().init_resource::<Welcome>().init_resource::<sector::SectorPlay>().init_resource::<encounters::Encounters>().init_resource::<caravan::Caravans>().init_resource::<hidden::HiddenObjs>().init_resource::<factobj::FacObjs>().init_resource::<trails::SideTrail>().init_resource::<intel::Intel>().init_resource::<recon::Recon>().init_resource::<CampaignSfx>().add_systems(
             Update,
             (title::title_input, title::draw_title, title::title_shot, apply_carry, restore_tank, squads::place_squads, sector_welcome, sector::setup, sector::step, sector::draw, pay_kills.after(crate::systems::hittable::HitSet::Take), horde_clock, watch_mission, screen::screen_input, field::shop_input, enter_sector, screen::draw_screen, screen::sector_line, screen::auto_run)
                 .chain()
@@ -687,6 +688,9 @@ impl Plugin for CampaignPlugin {
         .add_systems(Update, (hidden::setup, factobj::setup, hidden::step, factobj::step, hidden::draw).chain().after(intel::field_step).before(watch_mission).run_if(resource_exists::<CampaignRun>))
         // what the stage tells of the Horde's operations on the region (§3.1, step G6)
         .add_systems(Update, (ops::field_step, ops::hunt_step, ops::relay_step, ops::site_step, convoy::step, siege::step).before(watch_mission).run_if(resource_exists::<CampaignRun>))
+        // the Merchants' caravan (design/fazioni.md §6.1): sent and drawn along with the hulls' own drive
+        .add_systems(Update, (caravan::setup, caravan::step, caravan::draw).chain().after(encounters::setup).after(crate::systems::hittable::HitSet::Take).before(watch_mission).run_if(resource_exists::<CampaignRun>))
+        .add_systems(FixedUpdate, (caravan::lead.before(crate::systems::transport::drive_all), caravan::draw_trailer.after(crate::systems::transport::drive_all)).run_if(resource_exists::<CampaignRun>))
         // the settlement's flag and the Horde's drapes, after a siege that ended this frame (design/fazioni.md §3.1)
         .add_systems(Update, banners::step.after(siege::step).after(encounters::setup).run_if(resource_exists::<CampaignRun>));
     }
