@@ -47,6 +47,10 @@ use crate::{
 
 /// The shader, under assets/. A file of the code, not a tuning value.
 pub const VOXEL_SHADER: &str = "embedded://rustline/shaders/voxel_env_world.wesl";
+/// Set, the ground is drawn in the colours of what drew each pixel, for development only (the shader's `who_drew`,
+/// `fog_end.w`): the slope's cut surface green, a flat top blue, the side of a cut column red, a side bared under a cut
+/// neighbour's top yellow, a plain side grey; a lit face the sun's shadow ray finds blocked darker.
+pub const TERRAIN_VIEW_ENV: &str = "RUSTLINE_VISTA_TERRENO";
 
 /// The renderer's values, from `[render]` in config/game.toml.
 #[derive(Deserialize, Clone, Debug, PartialEq)]
@@ -493,7 +497,7 @@ pub fn voxel_params(map: &VoxelMap, cfg: &RenderCfg, ad: UVec3, lights: &Lights,
         hemi_ground: lambert_light(lights.hemi_ground, lights.hemi_k),
         face: Vec4::new(cfg.side_dark, cfg.cliff_rim, cfg.cliff_foot, cfg.cliff_m / vm),
         fog: linear_rgb(cfg.fog_color).extend(fog_m.0 / vm),
-        fog_end: Vec4::new(fog_m.1 / vm, 0.0, 0.0, 0.0),
+        fog_end: Vec4::new(fog_m.1 / vm, 0.0, 0.0, if std::env::var_os(TERRAIN_VIEW_ENV).is_some() { 1.0 } else { 0.0 }),
         water: Vec4::new(f32::from(map.ids.water), cfg.water_clear, cfg.water_absorb_m * vm, 0.0),
         palette,
         lamps: [Vec4::ZERO; 8],

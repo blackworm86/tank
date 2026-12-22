@@ -42,7 +42,8 @@ struct VoxelParams {
     face: vec4<f32>,     // ground sides (x), cliff rim (y), cliff foot (z), cliff height in voxels (w)
     fog: vec4<f32>,      // fog colour, linear (rgb); fog start in voxels (w)
     fog_end: vec4<f32>,  // fog end in voxels (x); the pixel filter asks for the built mask in alpha, 1 / 0 (y); the
-                         // ramps on, 1 / 0 (z, ramps_tex)
+                         // ramps on, 1 / 0 (z, ramps_tex); the development view of who drew each pixel, 1 / 0 (w,
+                         // who_drew; voxel_render.rs TERRAIN_VIEW_ENV)
     water: vec4<f32>,    // water material id (x, 0 = none), clearest share (y), absorption a voxel of depth (z)
     palette: array<vec4<f32>, 256>, // linear colour per material id (rgb); its tag (w): 1 natural ground, 2 + the JS
                                     // fine material index for what is built, 0 water and the ids not defined
@@ -803,23 +804,79 @@ fn mesh_shadow(world: vec3<f32>, n: vec3<f32>, frag_xy: vec2<f32>) -> f32 {
     return fetch_directional_shadow(0u, vec4<f32>(world, 1.0), n, view_z, frag_xy);
 }
 
+// A step's sliver (ramps.rs SeamCause::RimStep): where gentle ground meets a wall's straight rim it keeps its top and
+// closes its step within a column, so the side of a ramping column shows as a thin triangle over its gentle neighbour,
+// drawn dark as a rock face: on a finger of ground seen across, two of them make a dark spike (the director,
+// 2026-12-22: dark triangles at the base of the rock terraces; production/qa/evidence/rampe-raccordo/piede/). Such a
+// side, inside the column's cut and over a ramping neighbour a voxel lower at most, is lit and patched as the slope it
+// closes: its normal and height from the column's surface at that point. A wall's side (a neighbour two voxels or
+// more down, or not ramping) stays a side.
+const SLIVER_SHUT: f32 = 0.02; // voxels: a step this low at a corner is shut there
+fn step_sliver(ro: vec3<f32>, rd: vec3<f32>, h: Hit) -> Hit {
+    if (p.fog_end.z < 0.5 || dot(h.n, h.n) > 0.0 || h.axis == 1u) {
+        return h;
+    }
+    let tx = textureLoad(ramps_tex, h.vox.xz, 0);
+    let top = i32(tx.r & 0xffffu);
+    if ((tx.r & RAMPS_BIT) == 0u || tx.g == 0u || h.vox.y < top - ramp_deep(tx.g)) {
+        return h;
+    }
+    // the column in front of the face, on the ray's side
+    let back = select(vec2<i32>(0, select(1, -1, rd.z > 0.0)), vec2<i32>(select(1, -1, rd.x > 0.0), 0), h.axis == 0u);
+    let nb = h.vox.xz + back;
+    if (any(nb < vec2<i32>(0)) || any(nb >= vec2<i32>(p.dims.xz))) {
+        return h;
+    }
+    let tn = textureLoad(ramps_tex, nb, 0);
+    let ntop = i32(tn.r & 0xffffu);
+    if ((tn.r & RAMPS_BIT) == 0u || ntop < top - 1) {
+        return h;
+    }
+    // the two corners of the shared side, the column's and the neighbour's: a sliver tapers to nothing at one of them
+    // (a whole step of a voxel, the rocks' cubes, stays a side)
+    let ec = ramp_heights(tx.g) + vec4<f32>(f32(top));
+    let en = ramp_heights(tn.g) + vec4<f32>(f32(ntop));
+    var gaps = vec2<f32>(0.0);
+    if (back.x > 0) {
+        gaps = vec2<f32>(ec.y - en.x, ec.w - en.z);
+    } else if (back.x < 0) {
+        gaps = vec2<f32>(ec.x - en.y, ec.z - en.w);
+    } else if (back.y > 0) {
+        gaps = vec2<f32>(ec.z - en.x, ec.w - en.y);
+    } else {
+        gaps = vec2<f32>(ec.x - en.z, ec.y - en.w);
+    }
+    let shut = abs(gaps) < vec2<f32>(SLIVER_SHUT);
+    if (shut.x == shut.y) {
+        return h;
+    }
+    let q = ro + rd * h.t;
+    var out = h;
+    out.n = ramp_normal(h.vox.xz, (tx.r & DIAG_BC_BIT) != 0u, q.x - f32(h.vox.x), q.z - f32(h.vox.z));
+    out.sy = q.y;
+    return out;
+}
+
 // The colour of a hit as three.js lights a Lambert face: the material's colour times the face's shade, times the
 // hemisphere light (sky from above, ground from below) and the sun (with its shadow ray), darkened by damage.
-fn shade(ro: vec3<f32>, rd: vec3<f32>, h: Hit, frag_xy: vec2<f32>) -> vec3<f32> {
+fn shade(ro: vec3<f32>, rd: vec3<f32>, h_in: Hit, frag_xy: vec2<f32>) -> vec3<f32> {
     let sgn = -sign(rd);
-    var n = vec3<f32>(
-        select(0.0, sgn.x, h.axis == 0u),
-        select(0.0, sgn.y, h.axis == 1u),
-        select(0.0, sgn.z, h.axis == 2u),
+    let face_n = vec3<f32>(
+        select(0.0, sgn.x, h_in.axis == 0u),
+        select(0.0, sgn.y, h_in.axis == 1u),
+        select(0.0, sgn.z, h_in.axis == 2u),
     );
+    let h = step_sliver(ro, rd, h_in);
+    var n = face_n;
     if (dot(h.n, h.n) > 0.0) {
-        n = h.n; // a ramp's surface
+        n = h.n; // a ramp's surface, or a step's sliver drawn as the slope it closes
     }
     var lambert = max(dot(n, p.sun.xyz), 0.0);
     // Shadow: a second ray from just off the lit face towards the sun; anything solid blocks it, water lets the light
-    // through. Faces turned away from the sun skip it.
+    // through. Faces turned away from the sun skip it. A sliver's ray leaves off its own side, not its slope's normal.
     if (p.scale.w > 0.5 && lambert > 0.0) {
-        let s = trace(ro + rd * h.t + n * SHADOW_LIFT, safe_dir(p.sun.xyz), u32(p.water.x));
+        let lift = select(n, face_n, dot(h_in.n, h_in.n) == 0.0 && h_in.axis != 1u);
+        let s = trace(ro + rd * h.t + lift * SHADOW_LIFT, safe_dir(p.sun.xyz), u32(p.water.x));
         lambert = select(lambert, 0.0, s.hit);
     }
     if (lambert > 0.0) {
@@ -1063,6 +1120,37 @@ fn plumes_shadow(at_m: vec3<f32>) -> f32 {
 // anything under one half as built).
 const MASK_BUILT: f32 = 0.0;
 
+// The development view (fog_end.w, voxel_render.rs TERRAIN_VIEW_ENV): what drew the pixel, in a colour each, its
+// light kept as brightness. Green: a slope's cut surface; blue: a flat top; red: the side of a column inside its own
+// cut; yellow: a side bared under the top of a cut column in front of it; grey: a plain side. A face turned to the sun
+// whose shadow ray is blocked is drawn at WHO_SHADOW of its brightness.
+const WHO_SHADOW: f32 = 0.45;
+fn who_drew(ro: vec3<f32>, rd: vec3<f32>, h: Hit, lit: vec3<f32>) -> vec3<f32> {
+    let lum = 0.35 + 0.65 * clamp(dot(lit, vec3<f32>(0.3, 0.6, 0.1)) * 1.6, 0.0, 1.0);
+    let sgn = -sign(rd);
+    var n = vec3<f32>(select(0.0, sgn.x, h.axis == 0u), select(0.0, sgn.y, h.axis == 1u), select(0.0, sgn.z, h.axis == 2u));
+    var c = vec3<f32>(0.6);
+    if (dot(h.n, h.n) > 0.0) {
+        n = h.n;
+        c = vec3<f32>(0.15, 0.85, 0.15);
+    } else if (h.axis == 1u) {
+        c = vec3<f32>(0.2, 0.35, 0.95);
+    } else {
+        let tx = textureLoad(ramps_tex, h.vox.xz, 0);
+        let own = (tx.r & RAMPS_BIT) != 0u && tx.g != 0u && h.vox.y >= i32(tx.r & 0xffffu) - ramp_deep(tx.g);
+        // the column in front of the face, on the ray's side
+        let back = select(vec2<i32>(0, select(1, -1, rd.z > 0.0)), vec2<i32>(select(1, -1, rd.x > 0.0), 0), h.axis == 0u);
+        let tn = textureLoad(ramps_tex, h.vox.xz + back, 0);
+        let bared = (tn.r & RAMPS_BIT) != 0u && tn.g != 0u && h.vox.y < i32(tn.r & 0xffffu);
+        c = select(select(vec3<f32>(0.6), vec3<f32>(1.0, 0.85, 0.1), bared), vec3<f32>(0.95, 0.15, 0.15), own);
+    }
+    var k = lum;
+    if (max(dot(n, p.sun.xyz), 0.0) > 0.0 && trace(ro + rd * h.t + n * SHADOW_LIFT, safe_dir(p.sun.xyz), u32(p.water.x)).hit) {
+        k *= WHO_SHADOW;
+    }
+    return c * k;
+}
+
 @fragment
 fn fragment(in: FragIn) -> FragOut {
     let vm = p.scale.x;
@@ -1074,6 +1162,9 @@ fn fragment(in: FragIn) -> FragOut {
         discard; // the sky: the clear colour shows (the smoke before it is post_fx_plumes.wesl's)
     }
     var c = shade(ro, rd, h, in.frag_coord.xy);
+    if (p.fog_end.w > 0.5) {
+        c = who_drew(ro, rd, h, c);
+    }
     // Water: a moving surface over what lies under it (water_look).
     let water = u32(p.water.x);
     if (water != 0u && h.mat == water) {
