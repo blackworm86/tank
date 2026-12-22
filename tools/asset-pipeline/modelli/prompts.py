@@ -212,6 +212,20 @@ TEMPLATES_M = {
             "that read from high above. " + _VIEWS_NOTE + "\n\nThe objects, in this order: {SUBJECT}. Old, worn, "
             "abandoned.\n\n" + STYLE_M)},
 }
+# v1 (2026-12-22): the other factions' structures and objects (coordinator: the flag of every faction, then the
+# Free Peoples, Deserters, Cult and Rats, design/fazioni.md 6.2): the same construction sheet as the Horde's, but its
+# colours and its way of building come from the subject, not from the Horde's raider and truck
+_LAYOUT = TEMPLATES_M['m-struttura']['text'][TEMPLATES_M['m-struttura']['text'].index('Layout, on a plain'):]
+TEMPLATES_M['m-oggetto'] = {'name': 'Modelli · struttura delle fazioni', 'v': 1,
+    'attach': "Allega la tavola approvata del carro leggero (stile e misura delle parti) e, se il passo la porta, la tavola del soldato da cui la fazione prende i colori. Se Gemini disegna fili sottili, persone vere, la prospettiva nelle viste, il rosso e il giallo dell'Orda dove non vanno, o dimentica lo stato in fondo, rigenera.",
+    'text': (
+        "Construction sheet (a blueprint-style concept) for one original structure or object of the factions of a "
+        "post-apocalyptic real-time tactics video game, to be modelled in 3D by hand over its views. The first attached "
+        "image is the approved concept of a tank from the same game: copy its drawing style, its level of detail, its "
+        "wear and the size of its parts. Any further attached image is an approved figure of the same game: copy only "
+        "its drawing style and how worn its colours are. Do not copy any of them: draw the structure described below, "
+        "built and painted only as described, in the colours given as hex codes; never the Horde's blood red and yellow "
+        "unless the description asks for them. " + _LAYOUT)}
 
 
 def meshy_polys(a):
@@ -283,7 +297,7 @@ VIEW_EN = {'fronte': 'front view', 'lato': 'left side view', 'retro': 'back view
            'tre_quarti': 'three-quarter view from the front left and above'}
 OBJECT_EN = {'m-scafo': 'armoured vehicle', 'm-mezzo': 'vehicle', 'm-arma': 'tank gun with its mantlet',
              'm-personaggio': 'soldier figure', 'm-armifanti': 'hand weapon', 'm-scenografie': 'object',
-             'm-animale': 'animal', 'm-struttura': 'structure'}
+             'm-animale': 'animal', 'm-struttura': 'structure', 'm-oggetto': 'structure'}
 
 
 def meshy_msg(a, views):
@@ -465,7 +479,7 @@ STRUCT_NOTE = ("Allega le tre immagini. Controlla: le quattro viste piatte e all
 # gemini»): one Gemini sheet each, steps 118-124 after the Horde's structures. The vehicles are made by hand in Blender
 # over their construction sheet; the men on the calchi we have (no Meshy): the guard on the rifleman, the machine gunner
 # on ours, the merchant on the recruit, so each sheet attaches the mannequin and the soldier it starts from. The Horde's
-# drape and flag (the sign of a taken settlement) are m-struttura sheets like the Horde's camps.
+# drape (the sign of a taken settlement) is an m-struttura sheet like the Horde's camps; the flag is every faction's.
 RECRUIT_SHEET = {'asset': 'f4b8e566a12b12e1cac932f554130b5c', 'label': 'Recluta approvata', 'file': 'soldato_recluta-c01.png'}
 MERCHANT_REF = (". The second attached image is our approved soldier this figure is built on, from the same game: copy its "
                 "body, its drawing style, its level of detail, its four views and the size of its gear. Do NOT copy its "
@@ -487,7 +501,20 @@ MERCHANT_STEPS = [('mercanti_autotreno', [HULL_SHEET], 118), ('mercanti_blindo',
                   ('mercanti_guardia', [MANNEQUIN, RIFLEMAN_SHEET], 120), ('mercanti_mitragliere', [MANNEQUIN, MG_SHEET], 121),
                   ('mercanti_mercante', [MANNEQUIN, RECRUIT_SHEET], 122),
                   ('orda_drappo', [HULL_SHEET, RAIDER_SHEET, HORDE_TRUCK_SHEET], 123),
-                  ('orda_bandiera', [HULL_SHEET, RAIDER_SHEET, HORDE_TRUCK_SHEET], 124)]
+                  ('bandiera_fazioni', [HULL_SHEET], 124)]
+OBJECT_NOTE = ("Allega le immagini del passo. Controlla: le quattro viste piatte e allineate (fronte al centro, sopra in "
+               "alto, lato a destra, retro a sinistra), la barra di scala in metri, l'omino grigio di 1,8 m, lo stato "
+               "distrutto o abbattuto in fondo, a parte; pali, sbarre e tralicci grossi, niente fili sottili; i colori "
+               "scritti nel soggetto, senza il rosso e il giallo dell'Orda. Se manca lo stato in fondo o c'è la "
+               "prospettiva, rigenera.")
+# The flag of every faction (coordinator 2026-12-22, fazioni.md 5 n. 5 and 6.2): one mesh, the pole and seven cloths in
+# a row, the six factions and the Horde; it takes the Horde's flag's place, step 124.
+FLAG_NOTE = ("Allega la tavola del carro leggero. Controlla: le quattro viste dell'asta col telo blu, poi la fila dei "
+             "sette teli piatti, tutti della stessa forma e misura, ciascuno nei suoi due colori con un segno solo e "
+             "grande (pentagono a casa, cerchio, X, ingranaggio, mezzaluna, chevron, rombo); in fondo l'asta abbattuta; "
+             "asta e traversa grosse. Se i teli cambiano forma, hanno segni piccoli, bordi o scritte, o manca un telo, "
+             "rigenera.")
+STEP_NOTE = {'bandiera_fazioni': FLAG_NOTE}
 ALLIED_VEHICLES = [('alleato_jeep', 106), ('alleato_semicingolato', 107), ('alleato_carro', 108),
                    ('alleato_cacciacarri', 109), ('alleato_camion', 110)]
 SOLDIER_STEPS = [
@@ -587,10 +614,10 @@ def studio_steps():
                     ref = '; about %g m long and %g m wide' % (m['lunghezza'], m['larghezza'])
                     note = (MERCHANT_VEHICLE_NOTE if a['fazione'] == 'mercanti' else
                             BLUEPRINT_NOTE['m-mezzo-noi' if a['fazione'] == 'noi' else 'm-mezzo'])
-                elif a['tavola'] == 'm-struttura':     # the size to keep: the stand-in's place in the game
+                elif a['tavola'] in ('m-struttura', 'm-oggetto'):     # the size to keep: its place in the game
                     m = a['misura']
                     ref = '; about %g m long, %g m wide and %g m tall' % (m['lunghezza'], m['larghezza'], m['altezza'])
-                    note = STRUCT_NOTE
+                    note = STRUCT_NOTE if a['tavola'] == 'm-struttura' else OBJECT_NOTE
                 elif a['tavola'] == 'm-animale':
                     ref, note = '', DOG_NOTE
                 elif a['fazione'] == 'orda' and a['tavola'] == 'm-armifanti':
@@ -602,9 +629,9 @@ def studio_steps():
                 else:
                     ref = (MG_REF if MG_SHEET in att else RIFLEMAN_REF) if a['tavola'] == 'm-personaggio' else ''
                     note = SOLDIER_NOTE[a['tavola']]
-                what = ': la tavola di costruzione in Gemini' if a['tavola'] in ('m-mezzo', 'm-struttura') else ': la tavola in Gemini'
+                what = ': la tavola di costruzione in Gemini' if a['tavola'] in ('m-mezzo', 'm-struttura', 'm-oggetto') else ': la tavola in Gemini'
                 d = {'title': a['nome'] + what, 'tpl': a['tavola'], 'card': 'mod:' + i, 'ready': True,
-                     'subject': a['soggetto'] + ref, 'attach': att, 'done': False, 'note': note}
+                     'subject': a['soggetto'] + ref, 'attach': att, 'done': False, 'note': STEP_NOTE.get(i, note)}
             d.update(ord=n, phase=ph, phaseName=group, phaseEnd=j == len(items) - 1)
             steps['modpassi/m%02d' % sid] = d
     return steps

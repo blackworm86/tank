@@ -726,13 +726,14 @@ misura = { lunghezza = 1.5, larghezza = 0.3, altezza = 2.6 }
 uso = "il segno dell'Orda su un insediamento preso (fazioni.md 3.1, stato «occupato»), appeso sotto le finestre"
 soggetto = "a Horde drape to hang under a window of a taken house: a thick horizontal scrap pipe 1.5 m long and 18 cm thick on two chunky welded brackets that fix to a wall under a window sill; from it hangs a long cloth drape 1.2 m wide and 2.4 m long, blood red, with one big yellow diamond (the Horde's sign) roughly painted in the middle and filling most of the width; its bottom edge cut into three big ragged tongues; a few big dark burn patches; the cloth drawn as a flat thick panel with two or three big folds, never fine creases; footprint 1.5 m by 0.3 m out from the wall, 2.6 m tall in all. Destroyed state: the drape torn half away and burnt: the pipe on its brackets with only a blackened ragged scrap of cloth, a third of its length, hanging from it"
 
-[asset.orda_bandiera]
-nome = "Bandiera dell'Orda"
+[asset.bandiera_fazioni]
+nome = "Bandiera delle fazioni"
 famiglia = "scena"
 classe = "scena_grande"
-tavola = "m-struttura"
-fazione = "orda"
+tavola = "m-oggetto"
+fazione = "tutte"
 stato = "da_fare"
 misura = { lunghezza = 2.6, larghezza = 1.0, altezza = 6.5 }
-uso = "la bandiera dell'Orda su un insediamento preso e nelle sue basi (fazioni.md 3.1, stato «occupato»)"
-soggetto = "a Horde flag on a pole: a pole of welded scrap pipe sections 6 m tall, 20 cm thick at the foot, set in an oil drum filled with concrete and painted in blood red and yellow bands, a few short spikes welded round the drum's rim; at the top a thick crossbar 2.4 m long from which a big rectangular flag 2.2 m wide and 1.5 m tall hangs straight down with one or two big waves, blood red with one big yellow diamond (the Horde's sign) filling most of it, its free edge ragged; footprint 1 m by 1 m round the drum, the crossbar reaching out 2.4 m. Fallen state: the pole snapped just above the drum and lying flat on the ground, the flag crumpled under it and half burnt"
+uso = "la bandiera su asta di ogni fazione e dell'Orda, una sola mesh con sette teli (fazioni.md 5 n. 5, 5 n. 11c, 6.2): borghi, mercati, posti di blocco, santuari, enclavi, avamposti e insediamenti presi"
+soggetto = "one flag on a pole, the same mesh for every faction of the game, with seven interchangeable cloths. The pole: one straight steel pipe 6 m tall and 20 cm thick, set in a steel drum 0.9 m tall filled with concrete, both painted plain dark grey #4A4B4D and worn; at the top a crossbar 2.4 m long and 18 cm thick, from which the cloth hangs straight down: a plain rectangle 2.2 m wide and 1.5 m tall with straight edges, drawn as one thick flat panel with one big gentle wave, never fine creases. In the four views the pole flies the first cloth below. Above the bottom strip, in a row of their own at the same scale, the seven cloths laid flat and seen from the front, side by side with a clear gap between them, all exactly the same shape and size, each in two flat colours with one big sign in the middle filling about two thirds of its height, no text, no border, no small detail: 1) ultramarine blue #2E63B8 with a pale periwinkle #9AAEE6 house-shaped pentagon (the Free Peoples); 2) deep purple #5E3F94 with a canvas white #F3EFE6 disc, a coin (the Merchants); 3) charcoal black #222327 with a chalk white #EEEDE8 X from corner to corner (the Deserters); 4) bone white #E2D8C0 with a pitch black #1D1719 toothed gear wheel (the Rust Cult); 5) tail pink #D47FA3 with a tar black #1E1B1C crescent moon (the Desert Rats); 6) faded olive green #5F6B3B with a pale sand #D9D2B4 chevron pointing up (the Army); 7) dark blood red #7A3122 with a yellow #C49A2E diamond (the Horde). Footprint 1 m by 1 m round the drum, the crossbar reaching out 2.4 m. Fallen state: the pole bent and lying flat on the ground beside its drum, the cloth crumpled under it"
+
