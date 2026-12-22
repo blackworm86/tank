@@ -15,6 +15,8 @@ mezzi (5), l'attacco delle armi (4.1), le regole di leggibilità (2) e i control
 
 1. **Leggere la tavola.** Una tavola Gemini con le viste di lato, dall'alto, di fronte e di dietro, il tre quarti, la
    striscia del distrutto e la barra in metri. Se manca una vista o la barra, si chiede una tavola nuova: non si inventa.
+   I riquadri delle viste e i loro centri si scrivono in `tools/asset-pipeline/modelli/ricalco/<id>.toml`: li leggono gli
+   script della sezione 3.
 2. **Misurare prima di modellare.** Dalla barra si ricavano i pixel per metro (nel rover 78,3). Si scrivono in testa
    allo script: lunghezza, altezza del tetto, assi, raggio e larghezza delle gomme o dei cingoli, larghezza dello scafo,
    dei parafanghi e fuori tutto, posizione della torretta. Se due viste non concordano, il profilo viene da quella di
@@ -25,15 +27,20 @@ mezzi (5), l'attacco delle armi (4.1), le regole di leggibilità (2) e i control
    larghezze da quella di fronte. Lo scafo è un corpo solo, chiuso fra le ruote, con smussi e piani inclinati.
 5. **Aggiungere i pezzi**, nell'ordine in cui si vedono da lontano:
    - parafanghi larghi e sfaccettati, parte dello scafo;
-   - ruote: 20 lati, fianco aperto su un cerchio incassato di circa 9 cm, largo metà della gomma e un po' più chiaro
-     della carrozzeria, con mozzo e bulloni; battistrada in due file sfalsate di tasselli sporgenti 4 cm. Una mesh per
-     ruota: una ruota condivisa e girata, nel gioco rotolerebbe al contrario;
+   - ruote: 20 lati, fianco aperto su un cerchio incassato di circa 9 cm, di diametro metà di quello della gomma
+     (rover: raggio 0,30 su 0,58) e un po' più chiaro della carrozzeria, con mozzo e bulloni; battistrada in due file sfalsate di tasselli sporgenti 4 cm. Una mesh per
+     ruota: una ruota condivisa e girata, nel gioco rotolerebbe al contrario. Le
+     parti pronte sono in `mano_src/ruote.py`;
    - per i cingoli, ruote e maglie vere;
    - vetri nella forma giusta, porte e pannelli in rilievo con il contorno scuro;
    - fari chiari in una cornice scura, griglie, ganci, gradini, se la tavola li ha.
 6. **Fare il distrutto dalla striscia della tavola.** È la stessa carrozzeria piegata: muso a terra, tetto ceduto, vetri
-   rotti, ruote squarciate. Il colore si dà faccia per faccia: fuliggine, ruggine bruna, vernice sporca. A 35 m deve
-   distinguersi subito dall'intero.
+   rotti, ruote squarciate. A 35 m deve distinguersi subito dall'intero. Si fa con `mano_src/brucia.py`:
+   - **piega:** il relitto si costruisce intero e si piega dopo. Ogni pezzo si taglia alle linee di piega, poi si spostano
+     i vertici: così portelli, pannelli e anello seguono la carrozzeria. Con i soli solidi convessi la V non viene;
+   - **colore faccia per faccia:** fuliggine, ruggine bruna, vernice sporca. Le facce grandi si tagliano con tre famiglie
+     di piani obliqui a passo irregolare (rover 0,45-0,9 m, meno sugli oggetti piccoli), poi ogni faccia prende il colore
+     da due rumori morbidi. Una griglia diritta dà toppe quadrate.
 7. **Controllare** (sezione 3) e correggere. Un secondo giro è normale: il rover ne ha avuti due.
 8. **Mostrare il foglio.** La sessione lo manda al coordinatore, che lo guarda e poi lo porta al direttore.
    **Si pubblica solo dopo il sì del direttore.**
@@ -44,7 +51,8 @@ mezzi (5), l'attacco delle armi (4.1), le regole di leggibilità (2) e i control
 |---|---|
 | Scarto della sagoma dalla tavola | al massimo 5 cm |
 | Triangoli di un mezzo, per versione (intero, distrutto) | fino a 5000 (rover: 4718 e 4966) |
-| Colori | solo voci della palette, confrontate con la tavola |
+| Colori | solo voci della palette, confrontate con la tavola; una voce nuova entra in `palette.toml` con la sua L |
+| Mesh e colori del rover, per confronto | 7 mesh, sei sono ruote; 8 colori intero, 10 distrutto |
 | Filtro pixel | leggibile a 84 m e a 35 m |
 
 Il limite di 5000 sostituisce, per i veicoli, i budget per classe della sezione 10 della pipeline. La stessa sezione
@@ -53,6 +61,9 @@ crescere senza motivo. Il costo con molti mezzi in campo non è ancora misurato:
 con i primi mezzi dell'Orda nuovi, prima di pubblicarli.
 
 ## 3. Controlli prima di mostrare il foglio
+
+Gli script sono in `tools/asset-pipeline/modelli/`: `ricalco_viste.py`, `ricalco_sovrapponi.py`, `viste_luce.py` (un solo
+sole girato con la camera, così la luce è la stessa in tutte le viste) e `ricalco_foglio.py`.
 
 - **Sovrapposizione:** le quattro viste ortogonali del modello sulla tavola, con i contorni.
 - **Foglio affiancato:** tavola a sinistra e modello a destra, stessa scala e stessa luce in tutte le viste, intero e
