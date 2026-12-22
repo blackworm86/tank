@@ -57,6 +57,7 @@
     "labels": { "x": 38, "size": 7 }
   },
   "hover_delay_s": 1.0,
+  "card_open": { "open_s": 0.3, "next_s": 0.12, "close_s": 0.25 },
   "line_px": 4,
   "radio_hide_s": 0.0,
   "sign": { "w": 16, "h": 16, "size": 14, "gap": 2, "step": 4, "pad": 22 },

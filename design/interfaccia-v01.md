@@ -373,3 +373,49 @@ vedere anche sotto ai soldati amici, e al carro del giocatore».
 - La prova è `tests/unit_marks.rs` (la camera del gioco ai due capi dello zoom, con e senza «unità grandi», l'uomo in
   piedi e accucciato, un mezzo, il capo e il carro con il cannone girato, in cinque punti dello schermo; ogni icona caricata è un PNG 16 × 16 sul disco); le foto in
   `production/qa/evidence/segni-unita/`.
+
+### Carta espansa del soldato (22 dicembre 2026)
+
+**Decisione del direttore.** Passando col mouse sulla carta di un soldato si apre la sua carta espansa: nome (dal
+generatore di nomi), simbolo e specializzazione, grado, salute, esperienza, poteri come tasti, e la descrizione del
+potere sotto il mouse. Sta sopra la fila delle carte, larga come il blocco della squadra (264 × 182 px a 1280 × 720),
+nel colore della squadra; grigia fuori radio. Prende il posto della DETAIL. Mockup:
+`design/interfaccia-v01/carta-espansa/` (`gioco.js` misure e regole, `icone.js` le icone).
+
+- **Tempi** (`card_open` in `config/interfaccia.json`, separati da `hover_delay_s`, che resta per i suggerimenti):
+  si apre dopo 0,3 s, passa alla carta vicina dopo 0,12 s, si chiude 0,25 s dopo che il mouse è uscito da carta e
+  carta espansa. Non si apre mentre si trascina una carta, mentre un potere aspetta il punto o con un menu aperto.
+- **Il mouse è della carta.** Con il mouse sopra, nessun clic, tasto destro, trascinamento, rotella o tiro del carro
+  arriva al campo o ai pulsanti sotto; un clic a vuoto dentro non fa niente. Vale anche in pausa tattica
+  (`Paint::grab`, `src/presentation/expanded_card.rs`).
+- **Chi agisce: solo lui.** Un potere premuto sulla carta lo esegue quel soldato soltanto, non la squadra: va
+  all'ordine del singolo uomo (`orders::ManTasks`, design/soldati.md §5 «Un uomo solo»); i compagni restano al loro
+  ordine e lui torna da loro. Il menu del tasto destro resta com'è: dà lo speciale a tutti gli uomini scelti di quel
+  mestiere. L'assalto da solo è rifiutato («Da solo non entro»): sulla carta è automatico finché il direttore non
+  decide. Il razzo e il colpo antimateriale vanno al mezzo dei predoni sotto il punto; la soppressione è un settore
+  da dove sta lui al punto.
+- **Stato dei tasti dal gioco** (`jobs::power_state`): pronto, in attesa con i secondi, non aperto (livello), fuori
+  radio («Fuori radio» sul tasto, «Lontano» sulla riga del nome), finite (flashbang e granate della squadra), a bordo
+  di un mezzo, caduto, in arrivo. Il perché sta sulla riga del nome, a destra; sotto, la descrizione in due righe al
+  massimo (prova `every_powers_words_fit_the_card`).
+- **Tasti**: pronto, sotto il mouse, premuto, in attesa (con i secondi), non ancora aperto (con il livello), fuori
+  radio, automatico (scuro, non si preme), in arrivo (non ancora nel gioco). Quali si premono e quali non sono ancora
+  nel gioco lo dicono i dati: `press` e `coming` in `[power.*]` di `data/base/jobs.toml`; nomi e descrizioni in
+  `data/base/locale/it.toml` (`power.<id>.name`, `.desc`, `.aim`).
+- **Icone**: 28 × 28 px, una per potere più il lucchetto, in `assets/ui/v01/poteri/<id>.png`, pixel per pixel dal
+  mockup, da ritoccare in Aseprite. La versione grigia (non aperto, fuori radio, in arrivo) la ricava il gioco.
+- Un potere con bersaglio chiude la carta e mette il cursore in attesa del punto; la radio dice, a nome suo, che cosa
+  indicare («indica dove piazzarla. Destro annulla.»); il tasto destro annulla. Gli Stimolanti partono subito.
+- **Prova col cursore vero** (`RUSTLINE_CARD_RUN=<cartella>`, src/presentation/card_run.rs): il cursore della finestra
+  e i suoi tasti, non un puntatore finto. Un clic sinistro e uno destro su un punto vuoto della carta aperta non danno
+  ordini, non scelgono squadre, non aprono menu; lo stesso clic destro, a carta chiusa, dà l'ordine sul campo (il
+  controllo che la prova dimostri qualcosa); la carica data dalla carta dell'ingegnere è sua soltanto.
+- Soldato pronto per la promozione: tasto dorato «Scegli la specialità», che apre la scelta di oggi. La freccia
+  dorata sulla carta piccola resta.
+- **Nomi**: `data/base/names.toml` (nomi maschili, femminili, cognomi), pescati dal seme del ritratto, nome secondo il
+  sesso della testa, nessun nome e nessun cognome due volte nella stessa campagna finché gli elenchi bastano
+  (`src/systems/names.rs`). Solo i nostri soldati. Il nome resta nel salvataggio (`CarryMan.name`) e passa da una
+  tappa all'altra; un salvataggio vecchio si carica e i suoi uomini ricevono un nome in campo.
+
+**Regola che cambia.** Lo speciale del mestiere non sta più «solo nel menu contestuale» (design/orders.md §§ 3-4,
+design/regolamento.md, design/fazioni.md): ora sta **in tutti e due**, nel menu contestuale e nella carta espansa.

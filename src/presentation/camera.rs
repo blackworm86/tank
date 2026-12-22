@@ -286,15 +286,18 @@ pub fn rts_control(
     scroll: Res<AccumulatedMouseScroll>,
     mut q: Query<&mut RtsCamera>,
     ui: Option<ResMut<super::interface::UiState>>,
+    paint: Option<Res<super::paint::Paint>>,
 ) {
     let c = &cfg.camera;
+    // the mouse on the soldier's expanded card is the card's alone: no wheel, no drag of the view
+    let grabbed = paint.is_some_and(|p| p.grabbed());
     let step = c.turn_step_deg.to_radians();
     // E clockwise, Q counter-clockwise, and the view's buttons (interface v03)
     let clicked = ui.map_or(0, |mut u| std::mem::take(&mut u.turn));
     let turn = f32::from(u8::from(keys.just_pressed(KeyCode::KeyE))) - f32::from(u8::from(keys.just_pressed(KeyCode::KeyQ))) + clicked as f32;
-    let drag = if buttons.pressed(MouseButton::Middle) { motion.delta.x } else { 0.0 };
+    let drag = if buttons.pressed(MouseButton::Middle) && !grabbed { motion.delta.x } else { 0.0 };
     for mut rig in &mut q {
-        rig.zoom(scroll.delta.y, c);
+        rig.zoom(if grabbed { 0.0 } else { scroll.delta.y }, c);
         rig.yaw_target += turn * step;
         if drag != 0.0 {
             rig.drag(drag, c.drag_deg_px, c.drag_boost_px);

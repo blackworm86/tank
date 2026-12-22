@@ -202,6 +202,25 @@ pub struct SoldierCard {
 }
 
 /// The whole layout.
+/// When the soldier's expanded card opens and closes, seconds (the director's mockup, design/interfaccia-v01/
+/// carta-espansa/gioco.js `tick`).
+#[derive(Deserialize, Serialize, Clone, Copy, Debug, PartialEq)]
+#[serde(default)]
+pub struct CardTimes {
+    /// The mouse rests this long on a soldier's card before his expanded card opens.
+    pub open_s: f32,
+    /// With a card open, the mouse rests this long on the card beside it before the expanded card moves there.
+    pub next_s: f32,
+    /// The mouse off both cards this long, the expanded card closes.
+    pub close_s: f32,
+}
+
+impl Default for CardTimes {
+    fn default() -> Self {
+        Self { open_s: 0.3, next_s: 0.12, close_s: 0.25 }
+    }
+}
+
 #[derive(Deserialize, Serialize, Clone, Debug, Default, PartialEq)]
 #[serde(default)]
 pub struct Layout {
@@ -220,6 +239,9 @@ pub struct Layout {
     /// Seconds the mouse rests on a thing before its tooltip, the other states of its button or a soldier's detail
     /// card open (the director, 2026-12-15: "almeno un secondo").
     pub hover_delay_s: f32,
+    /// The soldier's expanded card (the director, 2026-12-22; super::expanded_card): its own times, apart from
+    /// `hover_delay_s`, which stays for the tooltips.
+    pub card_open: CardTimes,
     /// Seconds the closed radio stays after its last message, then it fades in a second to its tab alone (legibility
     /// test of 2026-12-15); 0, as shipped, it never fades: the director's four blocks (2026-12-17) keep the radio
     /// always between the two top ones. Open (R or the tab) it always shows.

@@ -1503,7 +1503,7 @@ pub fn draw_cards_and_log(
         Res<ButtonInput<MouseButton>>,
         Option<ResMut<super::cards::Cards>>,
     ),
-    (lay, faces, watch): (Res<super::ui_layout::UiLayout>, Res<super::portrait::Faces>, Res<HudWatch>),
+    (lay, faces, watch, mut xc, houses): (Res<super::ui_layout::UiLayout>, Res<super::portrait::Faces>, Res<HudWatch>, ResMut<super::expanded_card::Expanded>, Option<Res<crate::systems::garrison::Buildings>>),
 ) -> Result<(), String> {
     if *screen != Screen::Play {
         return Ok(());
@@ -1582,6 +1582,8 @@ pub fn draw_cards_and_log(
         // the card under the mouse: its corner, its squad's tint, whether its soldier lives, his face and whether he
         // speaks on the radio
         let mut over: Option<(f32, f32, Color, bool, u64, bool)> = None;
+        // the living men the row shows, for the expanded card (super::expanded_card), and the one under the mouse
+        let mut seen: Vec<SeenMan> = Vec::new();
         // a squad's first man alive speaks its radio lines: his mouth moves for `talk_s` after one (design/ritratti.md)
         let talk_s = super::portrait::PortraitCfg::builtin().anim.talk_s;
         let speaks = |name: &str| log.0.iter().rev().take(8).any(|l| l.who == name && (0.0..talk_s).contains(&(now - l.t)));
@@ -1680,7 +1682,7 @@ pub fn draw_cards_and_log(
                 let talking = speaks(&sq.name) && sq.soldiers.iter().position(|o| o.alive()) == Some(j);
                 soldier_card(p, pal, role, m, level, tint, Some(bx), cx, y, alpha, faces.draw(m.face, m.alive(), talking, now, true));
                 let card = Rect::new(cx, y, cx + cv.card_w, y + cv.h);
-                if (card.contains(p.mouse) || (*DETAIL_PHOTO && over.is_none())) && dragged.is_none() {
+                if (card.contains(p.mouse) || (*DETAIL_PHOTO && over.is_none())) && dragged.is_none() && m.alive() {
                     over = Some((cx, y, tint, m.alive(), m.face, talking));
                 }
                 // taken: it may become a drag (a soldier on his feet)
@@ -1706,11 +1708,16 @@ pub fn draw_cards_and_log(
                 // the experience toward the next level under the mouse; a new Job waiting, a click opens the choice
                 // (a man in a building or a vehicle too: the choice is the player's wherever his man is)
                 let prog = m.alive().then(|| jobs.as_deref().and_then(|jb| jb.rules.progress(role, cfg.role.get(m.role).map_or("", |r| r.name.as_str()), &m.job))).flatten();
-                if let Some((_, ready, line)) = prog {
+                if m.alive() {
+                    let (xp, ready) = prog.as_ref().map_or((0.0, false), |g| (g.0, g.1));
+                    seen.push(SeenMan { man: (si, j), block: s, tint, heard, level, role: role.to_owned(), xp, ready, under: card.contains(p.mouse) });
+                }
+                if let Some((_, ready, _line)) = prog {
                     if ready {
                         ready_arrow(p, cx, y, cv.card_w, cv.h, now);
                     }
-                    p.command(card.min.x, card.min.y, card.width(), card.height(), line);
+                    // the card is the interface's; what the old tooltip said (the experience) the expanded card shows
+                    p.solid(card.min.x, card.min.y, card.width(), card.height());
                     if ready
                         && p.click
                         && card.contains(p.mouse)
@@ -1812,18 +1819,85 @@ pub fn draw_cards_and_log(
                 c.hold = None;
             }
         }
-        // the detail card (SQUAD_Soldier_Detail, the director's answer R20): over the card under the mouse, from its
-        // corner rightwards over the cards beside it, the big portrait (design/ritratti.md) and the black box the
-        // director will fill
-        if let Some((cx, y, tint, alive, face, talking)) = over
-            && (*DETAIL_PHOTO || p.rested(Paint::key(("detail", cx.to_bits(), y.to_bits())), Rect::new(cx, y, cx + cv.card_w, y + cv.h), Rect::new(cx, y, cx + cv.card_w, y + cv.h)))
-        {
-            let d = &super::v01::layout().slots.detail;
-            p.v01_sprite("DETAIL", None, cx, y, d.w, d.h, tint);
-            let [qx, qy, qw, qh] = d.portrait;
-            match faces.draw(face, alive, talking, now, false) {
-                Some(f) => p.sprite(&f.img, f.src, (cx + qx + f.dx).round(), (y + qy).round(), qw, qh, f.tint),
-                None => p.v01_sprite("PORTRAIT_DETAIL_TEST", None, cx + qx, y + qy, qw, qh, if alive { Color::WHITE } else { pal.dim }),
+        // the soldier's expanded card (the director, 2026-12-22; super::expanded_card) in place of the old detail card:
+        // over the row of cards, as wide as his squad's block, opening once the mouse rested on his card
+        let _ = over;
+        let under = seen.iter().find(|x| x.under).map(|x| x.man);
+        let on_card = xc.grabs(p.mouse_screen());
+        let choosing = pick.as_deref().is_some_and(|k| k.0.is_some());
+        let blocked = dragged.is_some() || xc.aim.is_some() || choosing;
+        xc.tick(under, on_card, blocked, now, &lay.l.card_open);
+        if *DETAIL_PHOTO && xc.open.is_none() {
+            xc.open = seen.first().map(|x| x.man);
+        }
+        match xc.open.and_then(|o| seen.iter().find(|x| x.man == o)) {
+            None => {
+                if xc.open.is_some() {
+                    xc.close();
+                }
+            }
+            Some(x) => {
+                use super::expanded_card::{self as ec, Hot, KeyState};
+                let (si, j) = x.man;
+                let m = &inf.squads[si].soldiers[j];
+                let job = cfg.role.iter().find(|r| r.id == x.role).map_or(x.role.clone(), |r| r.name.clone());
+                let at = ec::corner(cv.slot(x.block, 0).map_or(0.0, |c| c.1), cv.y);
+                let rows = content.as_deref().map(|c| ec::power_rows(c, &cfg.infantry.orders)).unwrap_or_default();
+                let mut keys = ec::keys_of(&rows, &x.role, x.level, x.heard, |_| None);
+                // each key as the game reads his power (Armi's jobs::power_state): waiting, finished, aboard, fallen
+                if let Some(jb) = jobs.as_deref() {
+                    let t = battle.as_deref().map_or(0.0, |b| b.t);
+                    for k in &mut keys {
+                        k.state = ec::from_power(k.press, crate::systems::jobs::power_state(&cfg, jb, &inf, (si, j), &k.id, x.heard, t, houses.as_deref()));
+                    }
+                }
+                let view = ec::CardView {
+                    name: if m.name.is_empty() { job.clone() } else { m.name.clone() },
+                    kind: x.role.clone(),
+                    job,
+                    level: x.level,
+                    hp: if m.max_hp > 0.0 { (m.hp / m.max_hp).clamp(0.0, 1.0) } else { 0.0 },
+                    xp: x.xp,
+                    ready: x.ready,
+                    tint: x.tint,
+                    keys,
+                };
+                let hot = ec::hot_at(at, p.mouse, view.keys.len(), view.ready);
+                if hot.is_some() {
+                    p.mark_hot();
+                }
+                // a click on it: a ready key goes down a moment, then its power is used; the golden key opens the
+                // choice of a new Job (the old one); anywhere else on it, nothing
+                if p.card_click {
+                    match hot {
+                        Some(Hot::Key(i)) if view.keys[i].press && view.keys[i].state == KeyState::Ready => xc.down = Some((i, now + ec::PRESS_S)),
+                        Some(Hot::Promo) => {
+                            if let Some(pk) = pick.as_deref_mut() {
+                                pk.0 = Some((si, j, cv.y));
+                            }
+                            xc.close();
+                        }
+                        _ => {}
+                    }
+                }
+                let face = faces.draw(m.face, true, false, now, false).map(|f| (f.img, f.src, f.tint, f.dx));
+                let symbol = super::v01::role_cell(&x.role).map(|cell| {
+                    let [_, _, sw, sh] = cv.icon;
+                    (Rect::new(cell as f32 * sw, 0.0, (cell + 1) as f32 * sw, sh), sw)
+                });
+                ec::draw(p, at, &view, hot, xc.down.map(|d| d.0), face, symbol);
+                xc.grab = Some(p.zoned(ec::grab_box(at)));
+                // the key let go: its power used, by him alone
+                if let Some((i, t)) = xc.down
+                    && now >= t
+                {
+                    xc.down = None;
+                    if let (Some(k), true) = (view.keys.get(i), xc.open.is_some()) {
+                        if let Some(r) = rows.iter().find(|r| r.id == k.id) {
+                            xc.use_power((si, j), &view.name, r);
+                        }
+                    }
+                }
             }
         }
     }
@@ -2021,6 +2095,29 @@ pub fn draw_cards_and_log(
         }
     }
     Ok(())
+}
+
+/// A living man the row of cards shows, as the expanded card needs him (super::expanded_card).
+#[derive(Clone, Debug)]
+struct SeenMan {
+    /// His squad and place.
+    man: (usize, usize),
+    /// His squad's block, 0-3.
+    block: usize,
+    /// His squad's colour, grey out of the radio, and whether the tank's radio reaches it.
+    tint: Color,
+    /// See `tint`.
+    heard: bool,
+    /// His level and his Job's unit kind.
+    level: u32,
+    /// See `level`.
+    role: String,
+    /// The share of the way to his next level, and a new Job waiting for him.
+    xp: f32,
+    /// See `xp`.
+    ready: bool,
+    /// The mouse on his card.
+    under: bool,
 }
 
 /// `text` in rows no wider than `w` by `measure`, broken between words (a word wider than a row is cut by letters).
@@ -2248,9 +2345,11 @@ pub fn draw_pointer(
     lay: Res<super::ui_layout::UiLayout>,
     (controls, inf, fleet): (Res<PlayerControls>, Option<Res<Infantry>>, Option<Res<crate::horde::Fleet>>),
     keys: Res<ButtonInput<KeyCode>>,
-    (view, real): (Option<Res<super::squad_view::CommandView>>, Res<Time<Real>>),
+    (view, real, xc): (Option<Res<super::squad_view::CommandView>>, Res<Time<Real>>, Option<Res<super::expanded_card::Expanded>>),
 ) {
     let p = &mut *paint;
+    // a power of the expanded card waiting for its point (super::expanded_card): the red pointer over the field
+    let aiming = xc.as_deref().is_some_and(|x| x.aim.is_some());
     // the tooltip once the mouse has rested on the command (hover_delay_s)
     if let Some((text, at)) = p.tip.clone()
         && p.rested(Paint::key(("tip", at.min.x.to_bits(), at.min.y.to_bits())), at, at)
@@ -2269,7 +2368,7 @@ pub fn draw_pointer(
         }
     }
     let field = *screen == Screen::Play && super::reticle::on_field(state.as_deref()) && mission.as_deref().is_none_or(|m| m.outcome == Outcome::Playing);
-    let command = super::reticle::command_cursor(&vt, menu.as_deref());
+    let command = super::reticle::command_cursor(&vt, menu.as_deref()) || aiming;
     if !field || p.mouse.x < -1e5 || !(command || p.over_ui()) {
         return;
     }
@@ -2285,7 +2384,7 @@ pub fn draw_pointer(
     let add = keys.any_pressed([KeyCode::ShiftLeft, KeyCode::ShiftRight]);
     // the order a right click would give, on the map only: going in (a building, the bay, a vehicle) or out
     let aim = if p.over_ui() { None } else { view.as_deref().and_then(|v| v.aim.as_ref()) };
-    let name = cursor_name(enemy, p.hot_ui(), add, aim);
+    let name = if aiming && !p.over_ui() { "Cursor_Attack" } else { cursor_name(enemy, p.hot_ui(), add, aim) };
     let (x, y) = (p.mouse.x.round(), p.mouse.y.round());
     if p.art.as_ref().is_some_and(|a| a.v01.contains_key(name)) {
         // Load and Unload are strips of three 32 x 48 frames, 100 ms each (Cursor_Load.aseprite)

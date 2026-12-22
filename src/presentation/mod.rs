@@ -48,6 +48,8 @@ pub mod focus_run;
 pub mod command_view;
 pub mod command_run;
 pub mod ramp_run;
+pub mod expanded_card;
+pub mod card_run;
 pub mod recon_run;
 pub mod intercept_run;
 pub mod convoy_run;
@@ -205,6 +207,12 @@ impl Plugin for PresentationPlugin {
             .add_systems(Update, command_run::hold_camera.after(camera::follow_tank).before(camera::rts_apply))
             // the ramps' photo run (RUSTLINE_RAMP_RUN=<folder>: production/qa/evidence/rampe-raccordo)
             .init_resource::<ramp_run::RampLook>()
+            // the soldier's expanded card (design/interfaccia-v01.md, 2026-12-22): where it is, its grey icons
+            .init_resource::<expanded_card::Expanded>()
+            .add_systems(Update, (expanded_card::grey_icons, expanded_card::give_asked))
+            // a power waiting for its point takes the click before the tank and the squads (the input read first)
+            .add_systems(PreUpdate, expanded_card::drive_aim.after(bevy::input::InputSystems))
+            .add_systems(Last, card_run::drive_card_run)
             .add_systems(Last, ramp_run::drive_ramp_run)
             .add_systems(Update, ramp_run::hold_camera.after(camera::follow_tank).before(camera::rts_apply))
             .add_systems(Update, command_view::draw_command.after(paint::begin_paint).before(aids::draw_order_fans).run_if(resource_exists::<crate::world::VoxelMap>))

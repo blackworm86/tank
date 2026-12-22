@@ -239,6 +239,12 @@ pub struct Paint {
     off: Vec2,
     /// The mouse on the screen ([`Paint::mouse`] is it in the block being drawn).
     mouse_raw: Vec2,
+    /// The soldier's expanded card's box on the screen, the mouse in it (super::expanded_card): the mouse is the card's
+    /// alone, no other box is under it ([`Paint::hover`]), it is over the interface ([`Paint::over_ui`]) and the
+    /// left click goes to [`Paint::card_click`] only.
+    pub grab: Option<Rect>,
+    /// The left click, the mouse on the expanded card (see `grab`).
+    pub card_click: bool,
 }
 
 impl Paint {
@@ -663,9 +669,20 @@ impl Paint {
         self.solid.push(r);
     }
 
-    /// The mouse is over the interface (the boxes of the frame before).
+    /// The mouse is over the interface (the boxes of the frame before, the expanded card).
     pub fn over_ui(&self) -> bool {
-        self.solid_was.iter().chain(self.cards.iter()).any(|r| r.contains(self.mouse_raw))
+        self.grabbed() || self.solid_was.iter().chain(self.cards.iter()).any(|r| r.contains(self.mouse_raw))
+    }
+
+    /// The mouse is over something to click this frame that is not a command (a key of the expanded card): the
+    /// pointer turns white.
+    pub fn mark_hot(&mut self) {
+        self.hot = true;
+    }
+
+    /// The mouse is the expanded card's alone ([`Paint::grab`]).
+    pub fn grabbed(&self) -> bool {
+        self.grab.is_some_and(|r| r.contains(self.mouse_raw))
     }
 
     /// The mouse is over a command of the interface (the frame before): the pointer turns white.
@@ -783,9 +800,9 @@ pub fn tab_zone(b: [f32; 4], pad: f32) -> [f32; 4] {
         false
     }
 
-    /// True while the mouse is over the box.
+    /// True while the mouse is over the box (never with the mouse on the expanded card, [`Paint::grab`]).
     pub fn hover(&self, x: f32, y: f32, w: f32, h: f32) -> bool {
-        self.mouse.x >= x && self.mouse.x <= x + w && self.mouse.y >= y && self.mouse.y <= y + h
+        !self.grabbed() && self.mouse.x >= x && self.mouse.x <= x + w && self.mouse.y >= y && self.mouse.y <= y + h
     }
 
     /// js/hud.js `button`: draws it (active, off, hovered) and returns true when the left button went down on it this
@@ -1060,6 +1077,7 @@ pub fn begin_paint(
     real: Res<Time<Real>>,
     lay: Option<Res<super::ui_layout::UiLayout>>,
     script: Option<ResMut<ScriptPointer>>,
+    card: Option<Res<super::expanded_card::Expanded>>,
 ) {
     let Ok(win) = windows.single() else { return };
     paint.now = real.elapsed_secs();
@@ -1072,6 +1090,9 @@ pub fn begin_paint(
         (paint.mouse_raw, paint.mouse) = (at, at);
         paint.click |= std::mem::take(&mut s.click);
     }
+    // the mouse on the expanded card is the card's alone: its click too
+    paint.grab = card.as_deref().filter(|c| c.open.is_some()).and_then(|c| c.grab);
+    paint.card_click = paint.grabbed() && std::mem::take(&mut paint.click);
 }
 
 fn set<T: PartialEq + Component<Mutability = bevy::ecs::component::Mutable>>(c: &mut Mut<T>, v: T) {

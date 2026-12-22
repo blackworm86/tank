@@ -320,7 +320,7 @@ pub fn draw_reticle(
     tanks: Query<(&Tank, &Gun, &Sight)>,
     cams: Query<(&Camera, &GlobalTransform), With<Camera3d>>,
     (mut mem, script): (Local<RetMemory>, Res<ScriptCursor>),
-    state: Option<Res<State<GameState>>>,
+    (state, xc): (Option<Res<State<GameState>>>, Option<Res<super::expanded_card::Expanded>>),
 ) -> Result<(), String> {
     if *screen != Screen::Play || !on_field(state.as_deref()) || mission.as_ref().is_some_and(|m| m.outcome != Outcome::Playing) {
         return Ok(());
@@ -333,7 +333,9 @@ pub fn draw_reticle(
         return Ok(());
     }
     // over the interface, and in the tactical pause, the director's pointer (hud.rs `draw_pointer`), not the sight
-    if command_cursor(&vt, menu.as_deref()) || (scripted.is_none() && p.over_ui()) {
+    // a power of the soldier's expanded card waiting for its point: the pointer too (super::expanded_card)
+    let aiming = xc.as_deref().is_some_and(|x| x.aim.is_some());
+    if command_cursor(&vt, menu.as_deref()) || aiming || (scripted.is_none() && p.over_ui()) {
         return Ok(());
     }
     let tm = &cfg.tank_model;
