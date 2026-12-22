@@ -726,6 +726,8 @@ popoli liberi»):
 | 9 | Autotreno-negozio corazzato | mezzo | Mercanti | nuovo; il camion dell'Orda dà la scala | camion dell'Orda ricolorato |
 | 10 | Blindo di scorta | mezzo | Mercanti | nuovo | jeep ricolorata |
 | 11 | Tettoia a strisce, container | oggetti | Mercanti | da `settlements.rs` | quelli in codice |
+| 11b | Drappo dell'Orda, sulle facciate | oggetto poligonale, distrutto intero | Orda, negli insediamenti occupati | nuovo | nessuna |
+| 11c | Bandiera dell'Orda su asta | oggetto poligonale, distrutto intero | Orda, negli insediamenti occupati | l'asta della n. 5, un telo in più | nessuna |
 | 12 | Fuciliere, mitragliere, anticarro disertori | soldati | Disertori | i nostri modelli rifatti a mano, tinti di nero, più cappotto e bandoliere | i nostri ricolorati di nero |
 | 13 | Predone disertore | soldato | Disertori | il predone senza spuntoni | predone ricolorato |
 | 14 | Semicingolato e jeep neri | mezzi | Disertori | `unit_htrack`, `unit_jeep` con insegne raschiate | ricolorati |
@@ -758,8 +760,8 @@ che non sono in questa lista.
 
 ### 5.1 Le basi dei soldati nuovi
 
-Zelota, profeta, tecnico e guardiano non hanno un calco Meshy pagato. Due strade, da chiedere al direttore quando si
-arriva lì, non ora:
+Zelota, profeta, tecnico e guardiano non hanno un calco Meshy pagato con il loro nome. Due strade, da chiedere al
+direttore (dal 2026-12-22 la proposta è la seconda, §6.2):
 - Meshy nuovo, che costa;
 - un calco che c'è (straccione, esploratore, mitragliere) con abiti fatti a mano in Blender.
 
@@ -782,7 +784,7 @@ verdi.
 | **F1** | **Le altre fazioni si vedono, con le controfigure:** mercato e autotreno parcheggiato, posto di blocco con i disertori in nero, santuario con gli zeloti, enclave con i tecnici; la pattuglia dell'Esercito sulla strada. Le finestre di oggi restano, aperte dalla gente vera | come F0, per ogni fazione; una foto per fazione col filtro; le sei si distinguono a colpo d'occhio, anche in modalità daltonici | Sonnet 5.5, alto |
 | **F2** | **Gli obiettivi di fazione** del §4.1 sopra gli obiettivi sbloccabili del generale: borgo sotto attacco, posto di blocco, santuario, relitto conteso, pattuglia dispersa, disertore ricercato | ogni obiettivo si sblocca, si compie e paga sul banco; foto della lista sotto la minimappa | Opus 5.5, alto |
 | **F3** | **I ganci con le operazioni:** prigionieri della fazione, carico rubato, base sul borgo occupato, il capo che conoscono, accordi (sabotaggio, nascondiglio, ponte zittito, pedaggio), notizie; l'«Assedio a un insediamento» (§4.2) | un'operazione fermata cambia reputazione e pressione come scritto; banco | Opus 5.5, alto |
-| **M1** | Modelli veri dei Popoli Liberi (1-5), poi Mercanti (6-11) | controlli della pipeline; foto in gioco | tavole e prompt: Sonnet 5.5, medio; Blender: Opus 5.5, alto |
+| **M1** | Modelli veri dei Popoli Liberi (1-5), poi Mercanti e bandiere dell'Orda (6-11c) | controlli della pipeline; foto in gioco | tavole e prompt: Sonnet 5.5, medio; Blender: Opus 5.5, alto |
 | **F4** | **Mercanti in profondità:** l'autotreno che viaggia sulla strada e si ferma a fare mercato; la scorta alla carovana con l'autotreno in movimento (sopra il convoglio del generale, G6c); il carico rubato | la carovana arriva all'uscita in N partite su M con il giocatore che scorta; banco | Opus 5.5, alto |
 | **M2, F5** | Disertori: modelli (12-14) e i veterani in campo | come sopra | Sonnet 5.5, alto |
 | **M3, F6** | Culto: modelli (15-18), profeta e poteri (§3.4.1) | il morale dei fanatici sul banco; foto | Opus 5.5, alto |
@@ -792,6 +794,50 @@ verdi.
 
 **L'ordine** è deciso dal direttore il 2026-12-20 (D3, «Inizia coi popoli liberi»): F0 i Popoli Liberi, F1 le altre
 con le controfigure, poi in profondità Mercanti, Disertori, Culto, Ratti, Esercito.
+
+**Dal 2026-12-22 l'ordine tiene conto dei modelli.** Il direttore: «aspetta i modelli; aggiorna lo Studio Asset così
+posso generarli con gemini». F4 parte quando ci sono i modelli definitivi (6-11c), non con le controfigure.
+
+### 6.1 F4, i Mercanti in profondità (deciso: dopo i modelli)
+
+1. **L'autotreno viaggia.** Percorre la strada principale verso l'uscita e si ferma una volta, a metà via, a fare
+   mercato: da fermo la finestra dei Mercanti si apre lì. Passata la sosta riparte.
+2. **«Scorta alla carovana»** (§4.1). La carovana chiama alla radio, l'Orda le tende un agguato. All'uscita: rottami, uno
+   sconto del 10% per tre tappe, un'informazione. Perso l'autotreno, il carico conta come un convoglio di
+   rifornimenti arrivato all'Orda.
+3. **Le guardie** difendono il carico e non inseguono: con l'autotreno al sicuro smettono di sparare.
+4. **Con i Mercanti amici**, una loro banda tende l'agguato al convoglio di rifornimenti insieme a noi (§4.2).
+5. **Vendono gli obiettivi della tappa dopo** (§3.2). Le notizie sulle operazioni ci sono già.
+6. **Un mercato in crisi** chiude le serrande e se ne va (§3.2).
+
+«Il carico rubato» è fatto (F3). Si misura sul banco: quante carovane arrivano all'uscita, con e senza la scorta.
+
+**Il movimento, proposto al generale il 2026-12-22, in attesa della sua risposta** (il suo convoglio è `convoy.rs`):
+- la stessa via del convoglio (`route`), percorsa al contrario, in un modulo a parte;
+- un lato sui mezzi (Orda o fazione): oggi tutti i mezzi in campo sono dell'Orda;
+- il rimorchio segue la motrice sulla stessa traccia, con una vita sola per tutti e due;
+- mai una carovana e un convoglio dell'Orda sulla stessa tappa.
+
+### 6.2 Gli altri quattro passi in breve (proposta, 2026-12-22)
+
+| Passo | Regole nuove | Già in gioco |
+|---|---|---|
+| **F5, Disertori** | al posto di blocco combattono da soldati: ripari usati con metodo, due nidi, un anticarro; con reputazione bassa, agguato sulla strada; jeep e semicingolato neri quando la fazione è forte; il capo della caccia raccontato anche da un disertore accolto sulla strada o da una banda arresa | posto di blocco, pedaggio, veterani che attaccano con noi, sabotaggio, il capo raccontato al posto di blocco |
+| **F6, Culto** | i tre poteri psionici dal menu contestuale, uno per squadra (§3.4.1); fanatici che non cedono finché vive il profeta; assalti corti con lame e bottiglie incendiarie; da amici, un agguato contro un mezzo dell'Orda | santuario, pira, il dono tenuto nel salvataggio, l'agguato vicino all'uscita |
+| **F7, Ratti** | torrette automatiche agli accessi dell'enclave; carabine a energia che passano la corazza leggera; il rover; armi a energia a prezzo d'amico; i reperti, da trovare e consegnare; l'obiettivo «Il tecnico disperso» | enclave, esploratori, ponte radio zittito, prototipo, lo sconto tenuto nel salvataggio |
+| **F8, Esercito** | più reputazione, più difensori amici nel campo finale; reputazione anche per un posto radio qualunque preso intero; mezzi militari in vendita | pattuglia sulla strada, pattuglia dispersa, disertore ricercato, ponte radio preso intero |
+
+**I modelli.** «Da calco» vuol dire che il corpo Meshy pagato c'è già (`references/meshy/`): serve la tavola, non una
+generazione. Dal 2026-12-21 ci sono i calchi di tutti i nostri mestieri e di quelli dell'Orda, quindi anche i soldati del
+§5.1 possono partire da un calco.
+
+| Passo | Da calco | Nuovi | Senza tavola |
+|---|---|---|---|
+| **F5** | fuciliere, mitragliere e anticarro disertori (dai nostri tre); predone disertore (dal fuciliere dell'Orda) | tenda militare nera | jeep e semicingolato, ricolorati con la X bianca; nidi e bunker di sacchi, a voxel |
+| **F6** | zelota e profeta (dallo straccione, con tunica e cappuccio a mano); portatore di ruggine (dal kamikaze); fiamma del Culto (dal lanciafiamme) | totem di lamiera, pira | cumulo di relitti e recinto di pali |
+| **F7** | tecnico e lettore (dall'esploratore); guardiano (dal mitragliere) | torretta automatica, rover a sei ruote, antenna a traliccio, generatore | la cupola, a voxel; il laser del rover (`arma_laser.glb`) |
+| **F8** | — | — | tutto c'è |
+| **Tutte** | — | l'asta con bandiera (n. 5): una mesh sola, un telo per fazione e uno per l'Orda | — |
 
 **Il primo passo, F0:**
 - mostra i Popoli Liberi in gioco senza modelli nuovi: ricolori, lotti che ci sono e una regola nuova, il terzo lato;
@@ -832,7 +878,7 @@ Tutti in `data/base/rules/factions.toml` o `data/base/factions.toml`. Gli esiste
 
 ## 9. Decisioni del direttore
 
-Tutte e sette risposte il 2026-12-20. Le decisioni si chiamano D1-D7, per non confonderle con i passi di build
+Le prime sette risposte il 2026-12-20, D8 il 2026-12-22. Le decisioni si chiamano D1-D8, per non confonderle con i passi di build
 F0-F9 del §6.
 
 | # | Domanda | Opzioni | Consiglio |
@@ -844,5 +890,6 @@ F0-F9 del §6.
 | D5 | Le relazioni tra fazioni | **Deciso il 2026-12-20: «Le mie idee, ma esercito e mercanti non sono alleati e i disertori sono disprezzati da tutti (ma non nemici) e nemici dell'orda e dell'esercito».** Nemici: Popoli Liberi e Mercanti, Culto e Ratti, Disertori ed Esercito; Disertori e Orda in campo. Esercito e Mercanti neutri. Che cosa vuol dire «disprezzati» nelle regole: proposta al §2.1 | — |
 | D6 | I poteri del Culto | **Deciso il 2026-12-20: «Poteri psionici».** Abilità di squadra, una per squadra, dal santuario: «Senza paura», «Occhi della ruggine», «Pelle di ferro»; valori nei dati. Proposta: si usano dal menu contestuale, come gli speciali dei mestieri (§3.4.1) | — |
 | D7 | L'«Assedio a un insediamento» | **Deciso il 2026-12-20: «Si».** Settima operazione dell'Orda: riuscita, il borgo diventa una base. Si attacca alle operazioni del generale come scritto al §4.2; il coordinamento avvisa quella sessione | — |
+| D8 | F4 con le controfigure o con i modelli | **Deciso il 2026-12-22: «aspetta i modelli; aggiorna lo Studio Asset così posso generarli con gemini».** F4 parte con i modelli definitivi (§6.1) | — |
 
 Altre domande, quando si arriva lì: le basi dei soldati nuovi (§5.1, Meshy o calco), i prezzi (§8).
