@@ -137,7 +137,7 @@ pub fn cargo(cat: &Catalog, given_back: bool) -> (i64, i32) {
 /// A deal to slow the Horde (§4.3, design/nemici.md §1).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Deal {
-    /// The deserters sabotage an operation known: it fails, the pressure drops.
+    /// The deserters sabotage an operation known on another sector: it fails, the pressure drops.
     Sabotage,
     /// The Free Peoples hide the tank: more time on the Horde's clock in their stage.
     Hide,
@@ -170,14 +170,22 @@ impl Deal {
     }
 }
 
+/// The sector of the operation the deserters would sabotage, asked from sector `here`: the nearest known and not yet in
+/// force, never the one on `here` itself. That one is before the tank's eyes and its men and vehicles are on the stage
+/// already: the player stops it there. `None` with no other.
+fn sabotage_spot(c: &Camp, here: usize) -> Option<usize> {
+    c.ops.iter().filter(|o| o.known && !o.up && o.node != here).min_by_key(|o| (ops::steps(c, here, o.node).unwrap_or(u32::MAX), o.node)).map(|o| o.node)
+}
+
 /// Whether deal `d` can be made now: its faction not hostile (the Free Peoples only as friends), and something for it
-/// to work on (an operation known and not yet in force to sabotage, a radio relay known and in force to silence).
+/// to work on (an operation known and not yet in force on another sector to sabotage, a radio relay known and in force
+/// to silence).
 pub fn deal_open(cat: &Catalog, c: &Camp, d: Deal) -> bool {
     let st = rep_label(cat, c, d.faction());
     let willing = if d == Deal::Hide { st == "amici" } else { st != "ostili" };
     willing
         && match d {
-            Deal::Sabotage => c.ops.iter().any(|o| o.known && !o.up),
+            Deal::Sabotage => sabotage_spot(c, c.cur).is_some(),
             Deal::Jam => c.ops.iter().any(|o| o.kind == OpKind::Relay && o.known && o.up),
             Deal::Hide | Deal::Toll => true,
         }
@@ -191,14 +199,14 @@ pub const JAM_KEY: &str = "deal_jam_stages";
 /// The save's mark of the merchants' toll: the next stage of the main road with no more patrols.
 pub const TOLL_KEY: &str = "deal_toll";
 
-/// Deal `d` made from sector `here`: the sabotage stops the known operation nearest it ([`ops::stop`], the pressure a
-/// point down), the others leave their mark in the save. The rats' silence holds for the next `jam_stages` stages:
-/// the one being played, whose clock is already set, is counted on top. Returns the sector of the operation
-/// sabotaged.
+/// Deal `d` made from sector `here`: the sabotage stops the known operation nearest it on another sector
+/// ([`ops::stop`], the pressure a point down), the others leave their mark in the save. The rats' silence holds for
+/// the next `jam_stages` stages: the one being played, whose clock is already set, is counted on top. Returns the
+/// sector of the operation sabotaged.
 pub fn deal_made(cat: &Catalog, c: &mut Camp, d: Deal, here: usize) -> Option<usize> {
     match d {
         Deal::Sabotage => {
-            let n = c.ops.iter().filter(|o| o.known && !o.up).min_by_key(|o| (ops::steps(c, here, o.node).unwrap_or(u32::MAX), o.node)).map(|o| o.node)?;
+            let n = sabotage_spot(c, here)?;
             ops::stop(c, n);
             Some(n)
         }

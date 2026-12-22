@@ -580,7 +580,7 @@ questa sessione o quella del generale, lo decide il coordinamento.
 
   | Fazione | Accordo | Prezzo | Effetto |
   |---|---|---|---|
-  | Disertori | sabotano un'operazione scoperta | 60 rottami | l'operazione fallisce; pressione −1 |
+  | Disertori | sabotano un'operazione scoperta su un altro settore, mai quella della tappa in corso | 60 rottami | l'operazione fallisce; pressione −1 |
   | Popoli Liberi | nascondono il carro | amici | +120 s all'orologio nella loro tappa |
   | Ratti | zittiscono un ponte radio | un reperto o 80 rottami | il ponte radio tace per una tappa |
   | Mercanti | pagano il pedaggio all'Orda per te | 50 rottami | la prossima tappa sulla strada principale senza pattuglie in più |
@@ -640,8 +640,9 @@ e −10), i quattro accordi con prezzo e condizioni, le notizie degli amici.
 di `siege_spots`, riuscito ne fa una base, fermato per ora con la missione della tappa); il 3 in `territory.rs`
 (l'insediamento in crisi cade solo all'assedio; uno preso dall'Orda non è travolto di nuovo dal fronte né razziato da
 una fazione forte). Del 6, negli incontri: la finestra dei Disertori offre il sabotaggio (60 rottami) finché c'è
-un'operazione nota ancora in corso, e quella dei Popoli Liberi amici il nascondiglio finché i cacciatori non sono
-arrivati: +120 s all'orologio della tappa in corso, «nella loro tappa». Quella dei Ratti offre il silenzio (80
+un'operazione nota ancora in corso su un altro settore (quella della tappa in corso, di qualunque tipo, la ferma il
+giocatore: da sola non fa offrire l'accordo), e quella dei Popoli Liberi amici il nascondiglio finché i cacciatori non
+sono arrivati: +120 s all'orologio della tappa in corso, «nella loro tappa». Quella dei Ratti offre il silenzio (80
 rottami) finché c'è un ponte radio noto e in funzione: nella tappa dopo (`jam_stages`) l'orologio dell'Orda non sente
 i ponti radio (la tappa in corso ha l'orologio già fissato). Il reperto come prezzo aspetta che il gioco abbia i
 reperti. Del 5, i prigionieri: il convoglio del generale (`bb62446f`, `convoy.rs`) preso intero chiama

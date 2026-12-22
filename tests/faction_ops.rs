@@ -216,6 +216,30 @@ fn a_deal_needs_a_willing_faction_and_something_to_work_on() {
 }
 
 #[test]
+fn the_deserters_never_sabotage_the_operation_on_the_stage_being_played() {
+    // Arrange: every kind of operation, known and under way
+    for kind in OpKind::STARTS.into_iter().chain([OpKind::Siege]) {
+        let (cat, mut c, ahead) = bare();
+        c.rep.clear();
+        c.pressure = 3;
+        let (here, far) = (c.cur, *ahead.last().expect("a sector ahead"));
+        let on = |node: usize| Op { kind, node, left: 2, known: true, up: false };
+
+        // Act, assert: the only one known is before the tank's eyes, no deal and nothing stopped
+        c.ops = vec![on(here)];
+        assert!(!deal_open(&cat, &c, Deal::Sabotage), "{kind:?} on this stage alone: not offered");
+        assert_eq!(deal_made(&cat, &mut c, Deal::Sabotage, here), None, "{kind:?}: nothing to sabotage");
+        assert_eq!((c.ops.clone(), c.pressure), (vec![on(here)], 3), "{kind:?}: still under way");
+
+        // Act, assert: another one on a sector farther on, that is the one sabotaged
+        c.ops.push(on(far));
+        assert!(deal_open(&cat, &c, Deal::Sabotage), "{kind:?} on another sector: offered");
+        assert_eq!(deal_made(&cat, &mut c, Deal::Sabotage, here), Some(far), "{kind:?}: the other one");
+        assert_eq!((c.ops.clone(), c.pressure), (vec![on(here)], 2), "{kind:?}: this stage's untouched");
+    }
+}
+
+#[test]
 fn the_deals_work_on_the_save() {
     let (cat, mut c, ahead) = bare();
     c.ops.push(Op { kind: OpKind::Supply, node: ahead[1], left: 2, known: true, up: false });
