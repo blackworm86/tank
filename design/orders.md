@@ -66,6 +66,8 @@ quel ruolo.
 | Ruolo | Ordine speciale | Gesto | Effetto |
 |---|---|---|---|
 | Fucilieri (liv. 2) | *Flashbang* (equipaggiamento, nessun comando) | — | nell'assalto a un edificio tenuto dal nemico lanciano da sé le granate stordenti dalla porta, poi irrompono; la riga «Assalta l'edificio» dice quanti flashbang restano. Sotto il livello 2 il menu mostra solo la riga grigia «Liv.2 · Flashbang» (design/soldati.md §5) |
+| Fucilieri (liv. 3) | *Granate* (equipaggiamento, nessun comando) | — | nello stesso assalto ogni fuciliere di livello 3 lancia da sé una granata dentro, sui nemici: li ferisce e danneggia l'edificio; la riga dice «(flashbang 2, granate 3)». Prima del livello 3, la riga grigia «Liv.3 · Granate» |
+| Geniere (liv. 3) | *Cariche cave* (equipaggiamento, nessun comando) | — | la sua carica da demolizione diventa da sé una carica cava: varco più grande, danno anticarro ai mezzi vicini; la riga dice «Carica da demolizione (cava)». Prima del livello 3, la riga grigia «Liv.3 · Cariche cave» |
 | Mitragliere | **Sopprimi settore** | clicca-trascina-rilascia | fuoco di soppressione su un ventaglio, finché non cambia ordine |
 | Cecchino | **Copri settore** | clicca-trascina-rilascia | sceglie un posto alto e tira solo nel settore [?] |
 | Esploratore | **Ricognizione** | click su un punto | va avanti in silenzio, rivela e torna [?] |

@@ -3307,6 +3307,27 @@ max = 3
 step = 0.05
 desc = "scrap each hp his repairs cost"
 
+["rules.jobs.eng_still"]
+type = "float"
+min = 0
+max = 3
+step = 0.1
+desc = "m/s: the tank this slow counts as stopped, the only way an engineer repairs it"
+
+["rules.jobs.eng_tbox_cd"]
+type = "int"
+min = 0
+max = 300
+step = 5
+desc = "seconds it takes to put an engineer's toolbox in order again (design/soldati.md §5)"
+
+["rules.jobs.eng_tbox_hp"]
+type = "int"
+min = 0
+max = 400
+step = 5
+desc = "hp an engineer's toolbox repairs before it must be put in order (his level 2)"
+
 ["rules.jobs.foe_bld_give"]
 type = "int"
 min = 5
@@ -4273,6 +4294,34 @@ max = 0.9
 step = 0.05
 desc = "share of its walls left below which a building throws its soldiers out"
 
+["rules.squads.nade_blast"]
+type = "float"
+min = 0.5
+max = 6
+step = 0.1
+desc = "metres a grenade's blast reaches (the rifleman's level 3, design/soldati.md §5)"
+
+["rules.squads.nade_bld"]
+type = "float"
+min = 0
+max = 2
+step = 0.05
+desc = "share of a shell's harm to the building's voxels a grenade does"
+
+["rules.squads.nade_dmg"]
+type = "int"
+min = 0
+max = 400
+step = 1
+desc = "a grenade's damage at its middle, less to none at nade_blast"
+
+["rules.squads.nade_wait"]
+type = "float"
+min = 0
+max = 6
+step = 0.1
+desc = "seconds the squad waits at the door for its grenades before it goes in"
+
 ["rules.squads.smart_soldiers"]
 type = "int"
 min = 0
@@ -4286,6 +4335,13 @@ min = 0
 max = 6
 step = 1
 desc = "flashbangs each squad has per sector"
+
+["rules.squads.squad_nades"]
+type = "int"
+min = 0
+max = 8
+step = 1
+desc = "grenades each squad has per sector, thrown in a storm by its riflemen from their level 3"
 
 ["rules.squads.storm_time"]
 type = "int"

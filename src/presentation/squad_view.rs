@@ -264,7 +264,7 @@ pub enum Under {
     /// One of our transports, by id (phase 6, slice 4).
     Transport(u32),
     /// A building standing, by index (js `buildingAt`): `occ` men in it of `cap`, `foes` of them the enemy's, the
-    /// picked squads' flashbangs left.
+    /// picked squads' flashbangs and grenades left.
     Building {
         /// The building.
         b: usize,
@@ -276,6 +276,8 @@ pub enum Under {
         foes: usize,
         /// The picked squads' flashbangs left.
         flashes: u32,
+        /// The picked squads' grenades left (only of squads with a man who throws them).
+        nades: u32,
     },
     /// The ground.
     Ground,
@@ -295,7 +297,9 @@ pub fn on_building(inf: &Infantry, bl: &Buildings, c: &garrison::GarrisonCfg, wh
     let Some(b) = bl.near(at, PICK_PAD_M).filter(|&b| !bl.list[b].ruined) else { return what };
     // (only a squad with a man who may throw one: a rifleman from his level 2, design/soldati.md §5)
     let flashes = picked.iter().filter(|&&s| garrison::can_flash(inf, s)).map(|&s| garrison::flashes_left(bl, c, s)).sum();
-    Under::Building { b, occ: bl.list[b].occ.len(), cap: bl.list[b].cap, foes: garrison::foes_in(inf, bl, b, Side::Player), flashes }
+    // (and grenades: a rifleman from his level 3)
+    let nades = picked.iter().filter(|&&s| !garrison::grenadiers(inf, s).is_empty()).map(|&s| garrison::nades_left(bl, c, s)).sum();
+    Under::Building { b, occ: bl.list[b].occ.len(), cap: bl.list[b].cap, foes: garrison::foes_in(inf, bl, b, Side::Player), flashes, nades }
 }
 
 /// What is under `at` (metres): the nearest living raider within `pick_foe_m`, a post of the tank's formation within
@@ -375,9 +379,9 @@ pub fn command(id: &str, inf: &Infantry, what: Under, at: Vec2, face: Option<f32
         ("enter_watch", Under::Building { b, foes: 0, .. }) => Command::Garrison(b, Some(face?)),
         ("storm", Under::Building { b, .. }) => Command::Storm(b),
         ("follow", _) => Command::Follow,
-        ("storm_flash", Under::Building { b, foes, .. }) if foes > 0 => Command::Storm(b),
+        ("storm_flash" | "storm_nades", Under::Building { b, foes, .. }) if foes > 0 => Command::Storm(b),
         ("recon", Under::Ground | Under::Friend(_)) => Command::Recon { at },
-        ("charge", Under::Ground | Under::Building { .. }) => Command::Charge { at },
+        ("charge" | "charge_shaped", Under::Ground | Under::Building { .. }) => Command::Charge { at },
         ("heal", Under::Ground | Under::Friend(_)) => Command::Heal { at },
         ("stims", Under::Ground | Under::Friend(_)) => Command::Stims,
         ("post", Under::Post { j, n, form }) => Command::Post { j, n, form },
@@ -472,6 +476,12 @@ pub fn locked_orders(t: &OrderTable, cfg: &GameConfig, rules: &crate::systems::j
         .collect()
 }
 
+/// What the storm's row says the squads carry: « (flashbang 2)», « (granate 3)», « (flashbang 2, granate 3)».
+fn storm_kit(flashes: u32, nades: u32) -> String {
+    let kit: Vec<String> = [("flashbang", flashes), ("granate", nades)].iter().filter(|x| x.1 > 0).map(|(k, n)| format!("{k} {n}")).collect();
+    format!(" ({})", kit.join(", "))
+}
+
 /// The level that opens special `id` among the `locked` ones ([`locked_orders`]).
 fn locked_at(locked: &[(String, u32)], id: &str) -> Option<u32> {
     locked.iter().find(|(k, _)| k == id).map(|(_, l)| *l)
@@ -552,7 +562,9 @@ pub fn menu_rows_locked(t: &OrderTable, inf: &Infantry, what: Under, at: Vec2, f
     let detail = |cmd: Command| match (cmd, what) {
         (Command::Attack(f) | Command::Suppress(f), _) => name(f),
         (Command::Garrison(..), Under::Building { occ, cap, .. }) => format!("{occ}/{cap}"),
-        (Command::Storm(_), Under::Building { flashes, .. }) if flashes > 0 => format!(" (flashbang {flashes})"),
+        (Command::Storm(_), Under::Building { flashes, nades, .. }) if flashes + nades > 0 => storm_kit(flashes, nades),
+        // the engineer's level 3: his charge is a shaped one by itself (design/soldati.md §5)
+        (Command::Charge { .. }, _) if picked.iter().any(|&s| crate::systems::charges::sets_shaped(inf, s)) => " (cava)".into(),
         (Command::Escort(f), _) => inf.squads[f].name.clone(),
         (Command::Post { j, form, .. }, _) => formation::post_name(j, form).to_string(),
         _ => String::new(),
@@ -2081,8 +2093,9 @@ mod tests {
     }
 
     #[test]
-    fn a_rifleman_storms_with_one_row_and_below_level_2_a_grey_row_says_the_flashbangs_come() {
-        // Arrange: the shipped orders, roles and powers (design/soldati.md §5: the flashbang at the rifleman's level 2)
+    fn a_rifleman_storms_with_one_row_and_grey_rows_say_the_flashbangs_come_at_level_2_and_the_grenades_at_3() {
+        // Arrange: the shipped orders, roles and powers (design/soldati.md §5: the flashbang at the rifleman's level 2,
+        // the grenades at his level 3)
         let t = OrderTable::builtin();
         let cfg = GameConfig::load(concat!(env!("CARGO_MANIFEST_DIR"), "/config/game.toml").as_ref()).expect("the shipped config");
         let (content, _) = crate::content::data::load(std::path::Path::new("data")).expect("the base data load");
@@ -2094,29 +2107,69 @@ mod tests {
             (j.rank, j.open, j.gated) = (rank, rules.open_mask("rifle", rank), true);
         };
         let fill = Fill { flash_s: 4.0, flashes: 2, area_r: 12.0, roles: vec!["rifle".into()] };
-        // a house one raider holds, with the flashbangs the squad can throw (on_building: none below level 2)
+        // a house one raider holds, with the flashbangs and grenades the squad can throw (on_building: none before
+        // their levels)
         let rows = |inf: &Infantry| {
-            let held = Under::Building { b: 0, occ: 1, cap: 6, foes: 1, flashes: if crate::systems::garrison::can_flash(inf, 0) { 2 } else { 0 } };
+            let flashes = if crate::systems::garrison::can_flash(inf, 0) { 2 } else { 0 };
+            let nades = if crate::systems::garrison::grenadiers(inf, 0).is_empty() { 0 } else { 3 };
+            let held = Under::Building { b: 0, occ: 1, cap: 6, foes: 1, flashes, nades };
             let locked = locked_orders(&t, &cfg, &rules, inf, &[0]);
             (locked.clone(), menu_rows_locked(&t, inf, held, Vec2::new(5.0, 5.0), None, &[0], |_| String::new(), fill.clone(), &locked))
         };
-        // Act: a rifleman at level 1, then at level 2
+        // Act: a rifleman at level 1, 2, 3
         set(&mut inf, 1);
         let (locked1, rows1) = rows(&inf);
         let flash1 = crate::systems::garrison::can_flash(&inf, 0);
         set(&mut inf, 2);
         let (locked2, rows2) = rows(&inf);
         let flash2 = crate::systems::garrison::can_flash(&inf, 0);
-        // Assert: one storm row; at level 1 a grey row under it says the flashbangs come at level 2, and does nothing
+        let nades2 = crate::systems::garrison::grenadiers(&inf, 0);
+        set(&mut inf, 3);
+        let (locked3, rows3) = rows(&inf);
+        let nades3 = crate::systems::garrison::grenadiers(&inf, 0);
+        // Assert: one storm row; at level 1 grey rows under it say the flashbangs come at level 2, the grenades at 3,
+        // and do nothing
         let labels = |rows: &[OrderItem]| rows.iter().map(|r| r.label.clone()).collect::<Vec<_>>();
         let storms = |rows: &[OrderItem]| rows.iter().filter(|r| r.act == OrderAct::Task(Command::Storm(0))).count();
-        assert_eq!(locked1, vec![("storm_flash".to_owned(), 2)]);
-        assert_eq!(labels(&rows1)[..2], ["Assalta l'edificio", "Liv.2 · Flashbang"], "{:?}", labels(&rows1));
-        assert_eq!((rows1[1].act, storms(&rows1)), (OrderAct::Locked, 1));
+        assert_eq!(locked1, vec![("storm_flash".to_owned(), 2), ("storm_nades".to_owned(), 3)]);
+        assert_eq!(labels(&rows1)[..3], ["Assalta l'edificio", "Liv.2 · Flashbang", "Liv.3 · Granate"], "{:?}", labels(&rows1));
+        assert_eq!((rows1[1].act, rows1[2].act, storms(&rows1)), (OrderAct::Locked, OrderAct::Locked, 1));
         assert!(!flash1, "no flashbang thrown at the door");
-        // at level 2 the grey row is gone: the storm throws them by itself, its row counts those left
-        assert!(locked2.is_empty() && rows2.iter().all(|r| r.act != OrderAct::Locked) && flash2);
-        assert_eq!((labels(&rows2)[0].as_str(), storms(&rows2)), ("Assalta l'edificio (flashbang 2)", 1), "{:?}", labels(&rows2));
+        // at level 2 the flashbangs' grey row is gone: the storm throws them by itself, its row counts those left
+        assert_eq!(locked2, vec![("storm_nades".to_owned(), 3)]);
+        assert!(flash2 && nades2.is_empty(), "the flashbangs, no grenades yet");
+        assert_eq!(labels(&rows2)[..2], ["Assalta l'edificio (flashbang 2)", "Liv.3 · Granate"], "{:?}", labels(&rows2));
+        assert_eq!(storms(&rows2), 1);
+        // at level 3 the grenades too: no grey row, the storm's row counts both
+        assert!(locked3.is_empty() && rows3.iter().all(|r| r.act != OrderAct::Locked) && nades3 == [0]);
+        assert_eq!((labels(&rows3)[0].as_str(), storms(&rows3)), ("Assalta l'edificio (flashbang 2, granate 3)", 1), "{:?}", labels(&rows3));
+    }
+
+    #[test]
+    fn an_engineers_charge_is_a_shaped_one_from_his_level_3_and_before_a_grey_row_says_it_comes() {
+        // Arrange: the shipped orders, roles and powers (design/soldati.md §5: the shaped charges at the engineer's
+        // level 3, an equipment: no order of their own)
+        let t = OrderTable::builtin();
+        let cfg = GameConfig::load(concat!(env!("CARGO_MANIFEST_DIR"), "/config/game.toml").as_ref()).expect("the shipped config");
+        let (content, _) = crate::content::data::load(std::path::Path::new("data")).expect("the base data load");
+        let rules = crate::systems::jobs::JobRules::from_content(&content);
+        let mut inf = three();
+        inf.squads[0].soldiers[0].role = cfg.role.iter().position(|r| r.id == "eng").expect("an engineer");
+        let fill = Fill { flash_s: 4.0, flashes: 2, area_r: 12.0, roles: vec!["eng".into()] };
+        let rows = |inf: &Infantry, rank: u32| {
+            let mut inf = inf.clone();
+            let j = &mut inf.squads[0].soldiers[0].job;
+            (j.rank, j.open, j.gated) = (rank, rules.open_mask("eng", rank), true);
+            let locked = locked_orders(&t, &cfg, &rules, &inf, &[0]);
+            menu_rows_locked(&t, &inf, Under::Ground, Vec2::new(8.0, 8.0), None, &[0], |_| String::new(), fill.clone(), &locked)
+        };
+        let labels = |rows: &[OrderItem]| rows.iter().filter(|r| r.act == OrderAct::Locked || matches!(r.act, OrderAct::Task(Command::Charge { .. }))).map(|r| r.label.clone()).collect::<Vec<_>>();
+        // Act
+        let (l2, l3) = (rows(&inf, 2), rows(&inf, 3));
+        // Assert: at level 2 the charge, and grey under it the shaped charges to come; at level 3 the charge is a
+        // shaped one, no grey row
+        assert_eq!(labels(&l2), ["Carica da demolizione", "Liv.3 · Cariche cave"], "{:?}", labels(&l2));
+        assert_eq!(labels(&l3), ["Carica da demolizione (cava)"], "{:?}", labels(&l3));
     }
 
     #[test]
@@ -2129,14 +2182,14 @@ mod tests {
         let mut bl = Buildings::default();
         bl.list.push(crate::systems::garrison::Bld::new(&rec, c.cap).expect("a house"));
         let at = Vec2::new(5.0, 5.0);
-        let what = Under::Building { b: 0, occ: 0, cap: 6, foes: 0, flashes: 2 };
+        let what = Under::Building { b: 0, occ: 0, cap: 6, foes: 0, flashes: 2, nades: 0 };
         // Act / Assert: a free house is entered, its row says how full it is
         assert_eq!(primary(&t, &inf, what, at, None, &[0]), Some(Command::Garrison(0, None)));
         let rows = menu_rows(&t, &inf, what, at, None, &[0], |_| String::new());
         assert_eq!(rows[0].label, "Entra nell'edificio (0/6)");
         assert_eq!(rows.last().map(|r| r.label.as_str()), Some("Ripiega sul carro"));
         // a house the enemy holds is stormed, with the flashbangs left in the row
-        let held = Under::Building { b: 0, occ: 1, cap: 6, foes: 1, flashes: 2 };
+        let held = Under::Building { b: 0, occ: 1, cap: 6, foes: 1, flashes: 2, nades: 0 };
         assert_eq!(primary(&t, &inf, held, at, None, &[0]), Some(Command::Storm(0)));
         assert_eq!(menu_rows(&t, &inf, held, at, None, &[0], |_| String::new())[0].label, "Assalta l'edificio (flashbang 2)");
         // a man inside: "Esci dall'edificio" among the rows for getting out

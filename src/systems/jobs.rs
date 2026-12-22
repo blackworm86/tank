@@ -201,6 +201,29 @@ pub struct JobState {
     pub nest: bool,
     /// See `nest`.
     pub still_t: Option<f32>,
+    /// An engineer's toolbox (design/soldati.md §5, his level 2): the hit points it repaired since it was last put in
+    /// order, and the fight second it is ready again ([`JobState::toolbox_ready`], [`JobState::toolbox_used`]).
+    pub tbox_hp: f32,
+    /// See `tbox_hp`.
+    pub tbox_t: f32,
+}
+
+impl JobState {
+    /// Whether his toolbox repairs at fight second `now`: not while it waits to be put in order.
+    pub fn toolbox_ready(&self, now: f32) -> bool {
+        now >= self.tbox_t
+    }
+
+    /// His toolbox repaired `hp` at fight second `now`: past `tr.eng_tbox_hp` since it was last in order it waits
+    /// `tr.eng_tbox_cd` seconds. Whether it now waits.
+    pub fn toolbox_used(&mut self, tr: &TradeRules, hp: f32, now: f32) -> bool {
+        self.tbox_hp += hp;
+        if tr.eng_tbox_hp <= 0.0 || self.tbox_hp < tr.eng_tbox_hp {
+            return false;
+        }
+        (self.tbox_hp, self.tbox_t) = (0.0, now + tr.eng_tbox_cd);
+        true
+    }
 }
 
 /// The progression's and the trades' numbers.
@@ -486,6 +509,13 @@ pub struct TradeRules {
     pub eng_calm: f32,
     /// See `eng_radius`.
     pub eng_scrap_hp: f32,
+    /// His toolbox (design/soldati.md §5): the hit points it repairs before it waits `eng_tbox_cd` seconds to be put
+    /// in order, and the tank's top speed for it to count as stopped, m/s (he repairs the tank only stopped).
+    pub eng_tbox_hp: f32,
+    /// See `eng_tbox_hp`.
+    pub eng_tbox_cd: f32,
+    /// See `eng_tbox_hp`.
+    pub eng_still: f32,
     /// A radio operator's own ring, metres.
     pub radio_op_range: f32,
     /// How far a soldier, a scout and a sniper spot enemies, and the eye's height.
@@ -550,6 +580,9 @@ impl TradeRules {
             eng_repair: j("eng_repair"),
             eng_calm: j("eng_calm"),
             eng_scrap_hp: j("eng_scrap_hp"),
+            eng_tbox_hp: j("eng_tbox_hp"),
+            eng_tbox_cd: j("eng_tbox_cd"),
+            eng_still: j("eng_still"),
             radio_op_range: j("radio_op_range"),
             sight: num(c, "sight", "sight_range").max(num(c, "soldiers", "sight_range")),
             scout_sight: j("scout_sight"),
@@ -969,8 +1002,8 @@ fn jobs_step(
         for (s, q) in inf.squads.iter().enumerate().filter(|(_, q)| q.side == Side::Player) {
             for (i, m) in q.soldiers.iter().enumerate() {
                 let calm = m.calm >= tr.eng_calm && now - m.job.combat_t > tr.eng_calm && m.sup <= 0.0;
-                // the toolbox: an engineer's from his level 2 (design/soldati.md §5)
-                if m.alive() && !m.inside() && calm && kind_of(&cfg, m.role) == "eng" && m.job.has(Power::Toolbox) {
+                // the toolbox: an engineer's from his level 2, not while it waits to be put in order (design/soldati.md §5)
+                if m.alive() && !m.inside() && calm && kind_of(&cfg, m.role) == "eng" && m.job.has(Power::Toolbox) && m.job.toolbox_ready(now) {
                     fix.push((s, i, m.pos));
                 }
             }
@@ -980,7 +1013,8 @@ fn jobs_step(
                 break;
             }
             // the tank (None) or a transport (its index): where, how far it reaches, its hit points and their top
-            let tank_need = tk.filter(|t| b.tank_hp < b.tank_max && at.distance(t.pos) <= tr.eng_radius + TANK_REACH_M).map(|t| (None, Vec3::new(t.pos.x, t.y, t.pos.y)));
+            // the tank stopped (design/soldati.md §5: «accanto al carro fermo»)
+            let tank_need = tk.filter(|t| b.tank_hp < b.tank_max && t.speed.abs() <= tr.eng_still && at.distance(t.pos) <= tr.eng_radius + TANK_REACH_M).map(|t| (None, Vec3::new(t.pos.x, t.y, t.pos.y)));
             let need = tank_need.or_else(|| {
                 trs.as_deref().and_then(|l| {
                     l.list
@@ -1012,9 +1046,14 @@ fn jobs_step(
             }
             let m = &mut inf.squads[s].soldiers[i];
             m.job.acc += h;
-            if m.job.acc >= 8.0 {
+            let rest = m.job.toolbox_used(&tr, h, now);
+            if m.job.acc >= 8.0 || (rest && m.job.acc >= 1.0) {
                 floats.0.push((vat + Vec3::Y * 3.0, format!("+{} riparato", m.job.acc.round() as i32), 0x9fd8ff));
                 m.job.acc = 0.0;
+            }
+            if rest {
+                let name = inf.squads[s].name.clone();
+                b.say(&name, &format!("Cassetta attrezzi da rimettere in ordine: {:.0} secondi.", tr.eng_tbox_cd));
             }
             give(&jobs, &cfg, &mut inf, None, &mut floats, (s, i), h * jobs.rules.xp_repair);
         }
@@ -1306,6 +1345,29 @@ mod tests {
         assert_eq!((recruit.xp, rose), (15.0, Some(1)));
         assert_eq!(rifle.xp, 10.0);
         assert_eq!(shut.xp, 10.0, "with the power shut he learns at the plain pace");
+    }
+
+    /// P4 (design/soldati.md §5): the engineer's toolbox repairs `eng_tbox_hp`, then waits `eng_tbox_cd` seconds to be
+    /// put in order; a rule of 0 hp never makes it wait.
+    #[test]
+    fn an_engineers_toolbox_repairs_its_share_then_waits_to_be_put_in_order() {
+        // Arrange: the shipped numbers
+        let (content, _) = crate::content::data::load(std::path::Path::new("data")).expect("the base data load");
+        let tr = TradeRules::from_content(&content);
+        assert!(tr.eng_tbox_hp > 0.0 && tr.eng_tbox_cd > 0.0 && tr.eng_still > 0.0, "{tr:?}");
+        let mut st = JobState::default();
+        // Act: he repairs a share short of the toolbox's, then the rest of it at fight second 100
+        let early = st.toolbox_used(&tr, tr.eng_tbox_hp - 1.0, 90.0);
+        let ready_before = st.toolbox_ready(100.0);
+        let full = st.toolbox_used(&tr, 1.0, 100.0);
+        // Assert: ready until its share is done; then it waits its seconds, and starts again from nothing
+        assert!(!early && ready_before && full);
+        assert!(!st.toolbox_ready(100.0 + tr.eng_tbox_cd - 0.1));
+        assert!(st.toolbox_ready(100.0 + tr.eng_tbox_cd));
+        assert_eq!(st.tbox_hp, 0.0);
+        let free = TradeRules { eng_tbox_hp: 0.0, ..tr.clone() };
+        let mut st2 = JobState::default();
+        assert!(!st2.toolbox_used(&free, 1000.0, 5.0) && st2.toolbox_ready(5.0), "no share: it never waits");
     }
 
     #[test]

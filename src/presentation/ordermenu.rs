@@ -504,10 +504,10 @@ mod tests {
     /// keeps the drawing's.
     #[test]
     fn every_row_of_the_menu_is_read_whole_and_short_rows_keep_the_drawings_width() {
-        // Arrange: the shipped table, what a row names as long as the storm's flashbangs left
+        // Arrange: the shipped table, what a row names as long as the storm's flashbangs and grenades left
         let t = OrderTable::builtin();
         let row = |label: String| OrderItem { key: "1".into(), label, col: Color::WHITE, desc: String::new(), act: OrderAct::Task(Command::Hold) };
-        let labels: Vec<String> = t.rows.iter().flat_map(|r| [r.label(" (flashbang 12)"), format!("Liv.3 · {}", r.short)]).collect();
+        let labels: Vec<String> = t.rows.iter().flat_map(|r| [r.label(if r.id == "storm" { " (flashbang 12, granate 12)" } else { " (flashbang 12)" }), format!("Liv.3 · {}", r.short)]).collect();
         // Act / Assert
         for l in &labels {
             let w = width(&[row(l.clone())]);

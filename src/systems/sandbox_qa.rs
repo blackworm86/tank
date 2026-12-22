@@ -166,6 +166,11 @@ enum Step {
     GroundMenu(usize),
     /// Our squad given the order `id` (config/orders.toml) where it stands, as a click on the ground sends it.
     Give(usize, &'static str),
+    /// The building nearest our squad held by the nearest live raider (in by its door, as he would go in), and the
+    /// squad sent to storm it (P4: its riflemen of level 3 throw their grenades in).
+    StormHeld(usize),
+    /// The radio's lines so far and the raiders killed, in the log.
+    Radio,
     /// Our man (squad, man) given this trade (`at`) by turning it as the squads' panel does.
     Trade(usize, usize, &'static str),
     /// The camera held on the nearest live man of this role (`r_rpg`, `mg`), of either side, `dist` metres off and
@@ -283,6 +288,7 @@ fn script(scenario: &str, levels: &[i32]) -> Vec<Step> {
         "recluta" => recruit_choice(),
         "poteri" => powers_by_level(),
             "medico" => medic_powers(),
+        "p4" => p4_powers(),
         "coassiale" => coax_look(),
         "puntamento" => aiming(),
         "demolizione" => demolition(levels),
@@ -1098,6 +1104,71 @@ fn medic_powers() -> Vec<Step> {
         Give(0, "stims"),
         Wait(1.0),
         Shot("medico-stimolanti-non-pronti.png".into()),
+        Wait(1.0),
+    ]
+}
+
+/// P4 (design/soldati.md §5): the rifleman's grenades and the engineer's shaped charges grey in the menu before
+/// their level 3, then in its rows by themselves; a storm by a rifleman of level 3 on a house a raider holds, its
+/// grenades thrown in from the door.
+fn p4_powers() -> Vec<Step> {
+    use Step::*;
+    vec![
+        Wait(7.0),
+        Home,
+        Wait(1.0),
+        Key(KeyCode::F4),
+        View(16.0),
+        Note("p4: fuciliere al livello 1 e 3, geniere al 2 e 3, poi un assalto con le granate".into()),
+        Trade(0, 0, "rifle"),
+        Trade(0, 1, "eng"),
+        Wait(1.0),
+        Xp(0, 0, 0.0),
+        Xp(0, 1, 60.0),
+        Key(KeyCode::Space),
+        Wait(0.3),
+        StormMenu(0),
+        Wait(0.8),
+        Shot("p4-assalto-livello-1.png".into()),
+        Key(KeyCode::Escape),
+        Wait(0.3),
+        GroundMenu(0),
+        Wait(0.8),
+        Shot("p4-geniere-livello-2.png".into()),
+        Key(KeyCode::Escape),
+        Wait(0.3),
+        Key(KeyCode::Space),
+        Xp(0, 0, 400.0),
+        Xp(0, 1, 400.0),
+        Wait(1.0),
+        Key(KeyCode::Space),
+        Wait(0.3),
+        StormMenu(0),
+        Wait(0.8),
+        Shot("p4-assalto-livello-3.png".into()),
+        Key(KeyCode::Escape),
+        Wait(0.3),
+        GroundMenu(0),
+        Wait(0.8),
+        Shot("p4-geniere-livello-3.png".into()),
+        Key(KeyCode::Escape),
+        Wait(0.3),
+        Key(KeyCode::Space),
+        Band(&["r_rifle"], 30.0, 0.0),
+        Wait(0.5),
+        StormHeld(0),
+        Spot("rifle", 14.0),
+        Wait(1.0),
+        Shot("p4-assalto-1.png".into()),
+        Wait(0.6),
+        Shot("p4-assalto-2.png".into()),
+        Wait(0.6),
+        Shot("p4-assalto-3.png".into()),
+        Wait(1.5),
+        Shot("p4-assalto-4.png".into()),
+        Wait(3.0),
+        Shot("p4-assalto-5.png".into()),
+        Radio,
         Wait(1.0),
     ]
 }
@@ -2175,7 +2246,8 @@ pub(super) fn run(
                 let Some((b, bd)) = bl.list.iter().enumerate().filter(|(_, x)| !x.ruined).min_by(|a, b| a.1.centre().distance(mid).total_cmp(&b.1.centre().distance(mid))) else { return };
                 let gc = &cfg.infantry.garrison;
                 let flashes = if super::garrison::can_flash(inf, s) { super::garrison::flashes_left(bl, gc, s) } else { 0 };
-                let what = Under::Building { b, occ: bd.occ.len(), cap: bd.cap, foes: 1, flashes };
+                let nades = if super::garrison::grenadiers(inf, s).is_empty() { 0 } else { super::garrison::nades_left(bl, gc, s) };
+                let what = Under::Building { b, occ: bd.occ.len(), cap: bd.cap, foes: 1, flashes, nades };
                 let roles = crate::presentation::squad_view::squad_roles(&cfg, inf, s).into_iter().map(str::to_owned).collect();
                 let fill = Fill { flash_s: gc.flash_time_s, flashes: gc.flashes, area_r: cfg.ai.doctrine.area_r_m, roles };
                 let locked = locked_orders(&cfg.infantry.orders, &cfg, &jobs.rules, inf, &[s]);
@@ -2224,6 +2296,36 @@ pub(super) fn run(
                 if let Some(cmd) = cmd {
                     w.resource_mut::<super::orders::SquadTasks>().0.push(super::orders::TaskRequest { squad: s, cmd });
                 }
+            });
+            advance = true;
+        }
+        Step::StormHeld(s) => {
+            commands.queue(move |w: &mut World| {
+                w.resource_scope(|w, mut bl: Mut<super::garrison::Buildings>| {
+                    w.resource_scope(|w, mut inf: Mut<Infantry>| {
+                        let (cfg, map, battle) = (w.resource::<GameConfig>(), w.resource::<VoxelMap>(), w.resource::<Battle>());
+                        let Some(q) = inf.squads.get(s) else { return };
+                        let mid = q.soldiers.iter().map(|m| m.pos).sum::<Vec2>() / q.soldiers.len().max(1) as f32;
+                        let Some(b) = (0..bl.list.len()).filter(|&b| !bl.list[b].ruined && bl.list[b].centre().distance(mid) > 8.0).min_by(|&a, &c| bl.list[a].centre().distance(mid).total_cmp(&bl.list[c].centre().distance(mid))) else { return };
+                        let at = bl.list[b].centre();
+                        let foe = (0..inf.squads.len()).filter(|&k| inf.squads[k].side == Side::Raider).flat_map(|k| (0..inf.squads[k].soldiers.len()).map(move |i| (k, i))).filter(|&(k, i)| inf.squads[k].soldiers[i].alive()).min_by(|a, c| inf.squads[a.0].soldiers[a.1].pos.distance(at).total_cmp(&inf.squads[c.0].soldiers[c.1].pos.distance(at)));
+                        let Some(foe) = foe else { return println!("rustline qa: nessun predone da mettere nell'edificio") };
+                        super::garrison::enter(&mut inf, &mut bl, map, cfg, battle, b, foe);
+                        let nades = super::garrison::grenadiers(&inf, s).len();
+                        println!("rustline qa: edificio {b} a {at} tenuto dal predone {foe:?} ({} dentro); la squadra {s} lo assalta, {nades} lanciatori di granate", bl.list[b].occ.len());
+                        w.resource_mut::<super::orders::SquadTasks>().0.push(super::orders::TaskRequest { squad: s, cmd: super::orders::Command::Storm(b) });
+                    });
+                });
+            });
+            advance = true;
+        }
+        Step::Radio => {
+            commands.queue(|w: &mut World| {
+                let Some(b) = w.get_resource::<Battle>() else { return };
+                for r in &b.radio {
+                    println!("rustline qa: radio {:.1} s, {}: {}", r.t, r.who, r.text);
+                }
+                println!("rustline qa: predoni uccisi {}", b.kills);
             });
             advance = true;
         }

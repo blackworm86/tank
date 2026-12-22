@@ -83,6 +83,19 @@ pub struct GarrisonCfg {
     pub flash_r_m: f32,
     /// See `flashes`.
     pub flash_mor: f32,
+    /// Grenades a squad has (`squad_nades`), thrown in a storm, one by each of its riflemen from his level 3
+    /// (design/soldati.md §5, [`crate::systems::jobs::Power::Grenades`]): from the door's sill at the enemy inside, a
+    /// burst of `nade_dmg` at its middle reaching `nade_blast` metres, `nade_bld` × a shell's harm to the building's
+    /// voxels; the squad waits `nade_wait` seconds at the door for them before it goes in.
+    pub nades: u32,
+    /// See `nades`.
+    pub nade_dmg: f32,
+    /// See `nades`.
+    pub nade_blast_m: f32,
+    /// See `nades`.
+    pub nade_bld: f32,
+    /// See `nades`.
+    pub nade_wait_s: f32,
     /// Seconds a storm may take before it is called off (`storm_time`).
     pub storm_s: f32,
     /// The most men one building takes (`garrison_cap`).
@@ -144,6 +157,11 @@ impl GarrisonCfg {
             flash_time_s: 4.0,
             flash_r_m: 4.0,
             flash_mor: 25.0,
+            nades: 3,
+            nade_dmg: 133.0,
+            nade_blast_m: 2.0,
+            nade_bld: 1.0,
+            nade_wait_s: 2.0,
             storm_s: 40.0,
             cap: 6,
             ruin: 0.45,
@@ -347,6 +365,10 @@ pub struct Buildings {
     pub thrown: HashMap<usize, u32>,
     /// Flashbangs thrown (false) and gone off (true) since the sound last heard them, where.
     pub bangs: Vec<(Vec2, bool)>,
+    /// Grenades each squad has thrown in its storms.
+    pub nades: HashMap<usize, u32>,
+    /// Grenades thrown this step, from where to where: the fixed step's system makes them rounds in flight.
+    pub lobs: Vec<(Vec3, Vec3)>,
     /// When each squad of ours last took a building on its own (js `senseT`).
     pub sensed: HashMap<usize, f32>,
     /// A door a raider gave up, and when (js `bldNo`, `bldNoT`).
@@ -764,6 +786,63 @@ pub fn flashes_left(bl: &Buildings, c: &GarrisonCfg, s: usize) -> u32 {
     c.flashes.saturating_sub(bl.thrown.get(&s).copied().unwrap_or(0))
 }
 
+/// The grenades squad `s` has left.
+pub fn nades_left(bl: &Buildings, c: &GarrisonCfg, s: usize) -> u32 {
+    c.nades.saturating_sub(bl.nades.get(&s).copied().unwrap_or(0))
+}
+
+/// The men of squad `s` who throw grenades in a storm: those alive on their feet whose level opened them (a rifleman
+/// from his level 3, design/soldati.md §5; `holds`: none before the levels gate the powers, and never a raider).
+pub fn grenadiers(inf: &Infantry, s: usize) -> Vec<usize> {
+    inf.squads.get(s).map_or(Vec::new(), |q| (0..q.soldiers.len()).filter(|&i| q.soldiers[i].afoot() && q.soldiers[i].job.holds(crate::systems::jobs::Power::Grenades)).collect())
+}
+
+/// Squad `s` at the door of building `b` throws its grenades in: one by each of its [`grenadiers`] while it has any
+/// left, from the door's sill at an enemy inside in turn (the building's middle with none seen), into `bl.lobs`.
+/// How many it threw.
+pub fn throw_nades(inf: &Infantry, bl: &mut Buildings, c: &GarrisonCfg, s: usize, b: usize) -> u32 {
+    let n = (grenadiers(inf, s).len() as u32).min(nades_left(bl, c, s));
+    if n == 0 {
+        return 0;
+    }
+    let (door, mid) = (bl.list[b].door, bl.list[b].centre());
+    let sill = door + (mid - door).normalize_or_zero() * 0.6;
+    let inside: Vec<Vec3> = inf.squads.iter().filter(|q| q.side == Side::Raider).flat_map(|q| q.soldiers.iter()).filter(|m| m.alive() && m.held.is_some_and(|h| h.b == b)).map(|m| Vec3::new(m.pos.x, m.y, m.pos.y)).collect();
+    let men = grenadiers(inf, s);
+    for k in 0..n as usize {
+        let m = &inf.squads[s].soldiers[men[k]];
+        let to = inside.get(k % inside.len().max(1)).copied().unwrap_or(Vec3::new(mid.x, m.y, mid.y));
+        bl.lobs.push((Vec3::new(sill.x, m.y + 1.0, sill.y), to));
+    }
+    *bl.nades.entry(s).or_default() += n;
+    n
+}
+
+/// A grenade thrown from `from` to `to` as a round in flight (as the engineer's, jobs.rs): a short lob that bursts on
+/// what it strikes inside, the men round it and the building's voxels hurt.
+pub fn nade_round(c: &GarrisonCfg, from: Vec3, to: Vec3) -> super::heavy::HeavyRound {
+    let flight = 0.4 + from.distance(to) / 16.0;
+    super::heavy::HeavyRound {
+        cloud: None,
+        wire: false,
+        lay: None,
+        pos: from,
+        vel: super::heavy::lob(from, to, flight, 14.0),
+        g: 14.0,
+        dmg: c.nade_dmg,
+        blast: c.nade_blast_m,
+        bld_k: c.nade_bld,
+        from,
+        to,
+        life: flight + 2.0,
+        ground_k: 0.5,
+        column: false,
+        home: None,
+        turn: 0.0,
+        shot: None,
+    }
+}
+
 /// Whether squad `s` may throw a flashbang: one of its men alive has the power (a rifleman from his level 2,
 /// design/soldati.md §5; [`crate::systems::jobs::Power::Flash`]).
 pub fn can_flash(inf: &Infantry, s: usize) -> bool {
@@ -865,13 +944,25 @@ fn squads_upkeep(inf: &mut Infantry, bl: &mut Buildings, map: &VoxelMap, cfg: &G
                         if !near {
                             continue;
                         }
-                        if flashes_left(bl, c, s) > 0 && foes > 0 && can_flash(inf, s) {
+                        // the flashbang and the grenades go in by themselves: equipment, no order of its own
+                        let flash = flashes_left(bl, c, s) > 0 && foes > 0 && can_flash(inf, s);
+                        let nades = if foes > 0 { throw_nades(inf, bl, c, s, b) } else { 0 };
+                        if flash {
                             *bl.thrown.entry(s).or_default() += 1;
                             let at = door + (bl.list[b].centre() - door) * 0.5;
                             bl.flashes.push((b, at, now + c.flash_fuse_s));
                             bl.bangs.push((out, false));
-                            battle.say(&name, "Flashbang!");
-                            inf.squads[s].task = Task::Storm { b, phase: StormPhase::Wait, t0, tf: now };
+                        }
+                        if flash || nades > 0 {
+                            battle.say(&name, match (flash, nades) {
+                                (true, 0) => "Flashbang!",
+                                (false, _) => "Granate!",
+                                _ => "Flashbang e granate!",
+                            });
+                            // the wait at the door: the flashbang's fuse, longer for the grenades (`tf` set later by
+                            // what they need more)
+                            let more = if nades > 0 { (c.nade_wait_s - c.flash_fuse_s - 0.3).max(0.0) } else { 0.0 };
+                            inf.squads[s].task = Task::Storm { b, phase: StormPhase::Wait, t0, tf: now + more };
                         } else {
                             inf.squads[s].task = Task::Storm { b, phase: StormPhase::In, t0, tf: now };
                         }
@@ -1165,10 +1256,11 @@ fn setup(cfg: Res<GameConfig>, map: Option<Res<VoxelMap>>, land: Option<Res<MapL
     }
 }
 
-/// Each fixed step: the flashbangs, our squads going in or storming, and every `tick_s` the raiders taking buildings
-/// and the buildings held.
+/// Each fixed step: the flashbangs, our squads going in or storming (their grenades thrown made rounds in flight), and
+/// every `tick_s` the raiders taking buildings and the buildings held.
 #[allow(clippy::too_many_arguments)]
 fn step(
+    mut commands: Commands,
     cfg: Res<GameConfig>,
     time: Res<Time>,
     map: Option<Res<VoxelMap>>,
@@ -1180,6 +1272,10 @@ fn step(
 ) {
     let (Some(map), Some(mut inf), Some(mut battle)) = (map, inf, battle) else { return };
     tick(&mut inf, &mut bl, &map, fires.as_deref(), &cfg, &mut battle, time.delta_secs());
+    let c = &cfg.infantry.garrison;
+    for (from, to) in bl.lobs.drain(..) {
+        commands.spawn(nade_round(c, from, to));
+    }
     if let Some(j) = jobs.filter(|j| j.ready)
         && !bl.list.is_empty()
     {
@@ -1251,6 +1347,48 @@ mod tests {
 
     fn rec(w: i32, d: i32, door: [i32; 2]) -> plot::Building {
         plot::Building { x0: 10, z0: 20, w, d, g: 2, floors: 2, door }
+    }
+
+    #[test]
+    fn in_a_storm_each_rifleman_of_level_3_throws_a_grenade_from_the_sill_at_an_enemy_inside_while_the_squad_has_any() {
+        use crate::systems::{infantry::Squad, jobs::Power};
+        // Arrange: a house a raider holds; our squad of three at its door: two riflemen whose level opened the
+        // grenades, one whose level did not (design/soldati.md §5: the grenades at the rifleman's level 3)
+        let c = GarrisonCfg::js();
+        let mut bl = Buildings::default();
+        bl.list.push(Bld::new(&rec(6, 6, [0, 3]), c.cap).expect("a house"));
+        let (door, mid) = (bl.list[0].door, bl.list[0].centre());
+        let man = |open: u32| {
+            let mut m = Soldier::new(0, bl.list[0].out, 1.0, 0.0, 100.0);
+            (m.job.open, m.job.gated) = (open, true);
+            m
+        };
+        let mut foe = Soldier::new(0, mid + Vec2::new(1.0, 0.0), 3.0, 0.0, 100.0);
+        foe.held = Some(Held { b: 0, spot: foe.pos, y: 3.0, go: None });
+        let nades = Power::Grenades.bit() | Power::Flash.bit();
+        let mut inf = Infantry {
+            squads: vec![Squad::new(Side::Player, vec![man(nades), man(Power::Flash.bit()), man(nades)]), Squad::new(Side::Raider, vec![foe])],
+            nav: NavGrid::flat(40, 1.0),
+            selected: None,
+            links: Default::default(),
+        };
+        // Act: the squad throws at the door, twice
+        let first = throw_nades(&inf, &mut bl, &c, 0, 0);
+        let lobs = std::mem::take(&mut bl.lobs);
+        let second = throw_nades(&inf, &mut bl, &c, 0, 0);
+        // Assert: one grenade each by the two riflemen of level 3, from the sill inside the door at the raider's feet
+        assert_eq!(first, 2);
+        let sill = door + (mid - door).normalize() * 0.6;
+        assert!(lobs.iter().all(|&(from, to)| from == Vec3::new(sill.x, 2.0, sill.y) && to == Vec3::new(mid.x + 1.0, 3.0, mid.y)), "{lobs:?}");
+        // then the one of the three the squad has left; then none
+        assert_eq!((second, bl.lobs.len(), nades_left(&bl, &c, 0)), (1, 1, 0));
+        assert_eq!(throw_nades(&inf, &mut bl, &c, 0, 0), 0);
+        // a squad whose levels are not yet gated (before the first step), or a raider, never throws one
+        inf.squads[0].soldiers.iter_mut().for_each(|m| m.job.gated = false);
+        assert!(grenadiers(&inf, 0).is_empty() && grenadiers(&inf, 1).is_empty());
+        // the round: a short lob of the grenade's damage, blast and harm to the walls
+        let r = nade_round(&c, lobs[0].0, lobs[0].1);
+        assert_eq!((r.dmg, r.blast, r.bld_k, r.shot), (c.nade_dmg, c.nade_blast_m, c.nade_bld, None));
     }
 
     #[test]

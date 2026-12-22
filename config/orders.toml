@@ -447,6 +447,23 @@ mark = "point"
 icon = "house"
 
 [[order]]
+id = "storm_nades"
+name = "Granate"
+short = "Granate"
+desc = "Equipaggiamento dei fucilieri: nell'assalto a un edificio ogni fuciliere lancia da sé una granata dentro, che ferisce i nemici e danneggia l'edificio, poi entrano."
+equip = true
+color = "#ff8a6a"
+gesture = "click"
+targets = ["enemy_building"]
+roles = ["rifle"]
+vehicles = false
+key = ""
+arc_deg = 0.0
+depth_m = 0.0
+mark = "point"
+icon = "house"
+
+[[order]]
 id = "overwatch"
 name = "Copri il settore"
 short = "Copri il settore"
@@ -528,9 +545,26 @@ icon = "eye"
 
 [[order]]
 id = "charge"
-name = "Carica da demolizione"
+name = "Carica da demolizione{x}"
 short = "Carica"
 desc = "Speciale del geniere. Piazzano una carica e tornano indietro: esplode dopo pochi secondi e apre muri, pilastri, paratoie."
+color = "#ff6a5a"
+gesture = "click"
+targets = ["ground", "building", "enemy_building"]
+roles = ["eng"]
+vehicles = false
+key = ""
+arc_deg = 0.0
+depth_m = 0.0
+mark = "point"
+icon = "square"
+
+[[order]]
+id = "charge_shaped"
+name = "Cariche cave"
+short = "Cariche cave"
+desc = "Equipaggiamento dei genieri: la loro carica da demolizione diventa da sé una carica cava, che apre varchi più grandi nei muri e fa danno anticarro ai mezzi vicini."
+equip = true
 color = "#ff6a5a"
 gesture = "click"
 targets = ["ground", "building", "enemy_building"]

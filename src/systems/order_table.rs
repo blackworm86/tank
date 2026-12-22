@@ -32,12 +32,14 @@ pub const IDS: &[&str] = &[
     "post",
     "hold",
     "storm_flash",
+    "storm_nades",
     "overwatch",
     "recon",
     "heal",
     "stims",
     "ambush_vehicles",
     "charge",
+    "charge_shaped",
 ];
 
 /// The letters the game keeps for itself (interface v03, design/interfaccia-v01.md section 6): driving and panning, the radio held
@@ -353,7 +355,7 @@ mod tests {
         // the roles' specials, one row for each of the six roles (table 3), keyless: the order menu gives them (the
         // director, 2026-12-12)
         let e: Vec<&str> = t.rows.iter().filter(|r| r.is_special()).map(|r| r.id.as_str()).collect();
-        assert_eq!(e, ["supp_area", "storm_flash", "overwatch", "recon", "heal", "stims", "ambush_vehicles", "charge"], "design/orders.md table 3");
+        assert_eq!(e, ["supp_area", "storm_flash", "storm_nades", "overwatch", "recon", "heal", "stims", "ambush_vehicles", "charge", "charge_shaped"], "design/orders.md table 3");
         assert!(t.rows.iter().filter(|r| r.is_special()).all(|r| r.key.is_empty()), "no key for a special yet");
     }
 

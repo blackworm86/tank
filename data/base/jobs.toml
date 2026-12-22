@@ -80,9 +80,10 @@ level = 2
 order = "storm_flash"
 status = "draft"
 
-[power.grenades]  # grenades that hurt the men and the building; not in the game yet (P4)
+[power.grenades]  # grenades thrown in a storm, that hurt the men and the building (squads.squad_nades, nade_*)
 job = "rifle"
 level = 3
+order = "storm_nades"
 status = "draft"
 
 [power.recon]  # to the point at full speed, unseen, holding fire
@@ -107,14 +108,15 @@ level = 1
 order = "charge"
 status = "draft"
 
-[power.toolbox]  # repairs our vehicles beside him when calm
+[power.toolbox]  # repairs our vehicles beside him when calm, the tank stopped; then waits (rules.jobs.eng_tbox_*)
 job = "eng"
 level = 2
 status = "draft"
 
-[power.shaped]  # shaped charges: anti-tank damage and wider breaches; not in the game yet (P4)
+[power.shaped]  # shaped charges: anti-tank damage and wider breaches (config/game.toml [charge] shaped_*)
 job = "eng"
 level = 3
+order = "charge_shaped"
 status = "draft"
 
 [power.heal]  # heals the wounded

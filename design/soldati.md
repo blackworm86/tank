@@ -57,6 +57,10 @@ Dalla bozza `RUSTLINE_Soldati.xlsx` (foglio UNITA). Il radiofonista è eliminato
   - la recluta impara in fretta: XP ×1,5 (`progression.xp_recruit_k`);
   - *Stimolanti*: 10 secondi senza soppressione per tutta la squadra, poi −15 di morale a testa; il medico li ridà dopo 60 secondi (`jobs.mor_stims_s`, `mor_stims_after`, `mor_stims_cd`). Si danno dal menu, cliccando sul terreno; la squadra continua l'ordine che aveva;
   - *Sangue freddo*: la squadra recupera il morale 1,5 volte più in fretta e ne perde solo il 60% (`jobs.mor_cold_regen_k`, `mor_cold_loss_k`).
+- I numeri del passo P4 (proposte da provare):
+  - *Granate* (fuciliere, livello 3): 3 per squadra a settore (`squads.squad_nades`). Nell'assalto, alla porta, ogni fuciliere di livello 3 ne lancia una dalla soglia verso un nemico dentro; scoppia su ciò che colpisce, 133 di danno al centro e 2 m di raggio, e rompe i voxel dell'edificio come un colpo (`nade_dmg`, `nade_blast`, `nade_bld`). La squadra aspetta 2 s alla porta, poi entra (`nade_wait`);
+  - *Cassetta attrezzi* (geniere, livello 2): ripara 60 hp, poi va rimessa in ordine per 45 s (`jobs.eng_tbox_hp`, `eng_tbox_cd`); la radio lo dice. Il carro lo ripara solo fermo, sotto 0,5 m/s (`jobs.eng_still`);
+  - *Cariche cave* (geniere, livello 3): la carica fa il cratere di 2 volte il suo esplosivo, quindi un varco più grande, e sui mezzi vicini 1,5 volte il danno, attraverso 90 mm di corazza (`config/game.toml [charge] shaped_*`). Sugli uomini colpisce come la carica normale.
 
 **Comandi base** (foglio COMANDI):
 - con un clic: *Muovi qui*, *Attacca*, *Entra nell'edificio*, *Entra nel mezzo*;
