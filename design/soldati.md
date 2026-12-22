@@ -98,7 +98,12 @@ Il medico è il controaltare del mitragliere: uno inchioda, l'altro rimette in p
 - **Stimolanti** (medico): li dà lui, con il suo livello; l'effetto è su tutta la squadra, come dal menu, e l'attesa resta quella della squadra.
 - **Sopprimi il settore** (mitragliere): va al vertice del settore e tiene il fuoco sulla punta finché la squadra non riceve un ordine nuovo.
 - **RPG** (controcarro): sul mezzo premuto si avvicina finché lo vede a tiro, tira un razzo e torna. Il razzo che tira da sé al mezzo più vicino resta.
-- **Colpo antimateriale** (cecchino, P5) e **Mine** (controcarro, P6): si scriveranno per la squadra e per il singolo; fino ad allora il tasto dice «non ancora nel gioco».
+- **Colpo antimateriale** (cecchino): si avvicina finché vede il mezzo a tiro, un colpo, poi torna. Un mezzo non corazzato (nessuna faccia dello scafo oltre 15 mm: moto, buggy, tecnica, jeep, camion) va al 50% della velocità per 10 s; su uno corazzato il colpo non basta e lo dice alla radio. Dato alla squadra, lo tira ogni suo cecchino. Il colpo dopo aspetta 20 s (proposta, `rules.jobs.amat_cd`).
+- **Mine** (controcarro, P6): si scriveranno per la squadra e per il singolo; fino ad allora il tasto dice «non ancora nel gioco».
+
+**Gli effetti di P5, come sono scritti (2026-12-22).** Numeri in `data/base/rules/jobs.toml`, il codice in `src/systems/combat.rs` e `src/systems/jobs.rs`.
+- *Sopprimi* (mitragliere, liv. 1): mentre tiene il settore, sul nemico visto nel cono mira al 50%; ogni nemico nel cono scende al 50% del suo morale massimo, e non risale oltre finché il fuoco continua. Con le *Munizioni antifanteria* (liv. 2) scende al 25%.
+- *Munizioni .50* (cecchino, liv. 2): un riparo leggero non lo protegge più dal suo colpo; ogni colpo su un uomo al riparo toglie uno strato di voxel costruiti (alto un voxel) dalla cella che lo copre, in cima a un riparo basso, a 1,2 m dai piedi su uno alto. Il terreno naturale resta. Proposta: su un sacco da 1 m basta un colpo perché non copra più.
 - **Assalta l'edificio: da solo non regge, e il gioco lo rifiuta** («Da solo non entro»). Il corpo a corpo di oggi: ogni secondo ogni uomo dentro colpisce con il 45%, e due colpi uccidono. Su 20.000 prove, un uomo solo contro due difensori vince il 2% delle volte (24% con il flashbang); contro tre, quasi mai. Una squadra di quattro contro tre vince l'89% (con il flashbang il 100%). Da decidere con il direttore: vedi «Da decidere».
 
 Il tasto della carta legge lo stato del potere (`jobs::power_state`): pronto, in attesa con i secondi, non ancora aperto con il livello, fuori radio, senza scorte, non ancora nel gioco, non del suo mestiere, caduto, a bordo. Il codice dell'ordine: `orders::give_man`, la coda `orders::ManTasks`.

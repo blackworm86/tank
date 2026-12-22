@@ -303,6 +303,7 @@ fn script(scenario: &str, levels: &[i32]) -> Vec<Step> {
         "p4" => p4_powers(),
         "carte-morti" => dead_cards(),
         "uomo-solo" => man_alone(),
+        "poteri-p5" => powers_p5(),
         "coassiale" => coax_look(),
         "puntamento" => aiming(),
         "demolizione" => demolition(levels),
@@ -1263,6 +1264,38 @@ fn man_alone() -> Vec<Step> {
         Give(0, "move_cover"),
         Wait(5.0),
         Shot("uomo-solo-richiamati.png".into()),
+        Radio,
+        Wait(1.0),
+    ]
+}
+
+/// P5 of the powers (design/soldati.md §5): a sniper and a machine gunner of level 2, each from his card: the
+/// anti-materiel shot at the nearest raiders' vehicle, the suppression cone with its anti-infantry rounds.
+fn powers_p5() -> Vec<Step> {
+    use Step::*;
+    vec![
+        Wait(7.0),
+        Home,
+        Wait(1.0),
+        Squads,
+        View(22.0),
+        Note("poteri-p5: colpo antimateriale del cecchino e cono di soppressione del mitragliere, dalle loro carte".into()),
+        Trade(0, 0, "sniper"),
+        Trade(0, 1, "mg"),
+        Wait(1.0),
+        Xp(0, 0, 60.0),
+        Xp(0, 1, 60.0),
+        Key(KeyCode::F4),
+        View(34.0),
+        Wait(1.5),
+        Shot("p5-prima.png".into()),
+        Man(0, 0, "anti_mat", 0.0, 0.0),
+        Wait(12.0),
+        Shot("p5-antimateriale.png".into()),
+        Radio,
+        Man(0, 1, "supp_area", 10.0, 20.0),
+        Wait(5.0),
+        Shot("p5-soppressione.png".into()),
         Radio,
         Wait(1.0),
     ]
@@ -2440,6 +2473,7 @@ pub(super) fn run(
                     "stims" => Some(Command::Stims),
                     "supp_area" => Some(Command::SuppArea { at: m.pos + toward * 3.0, tip: at, face: toward.x.atan2(toward.y) }),
                     "rpg" => veh.map(Command::Rpg),
+                    "anti_mat" => veh.map(Command::AntiMat),
                     _ => None,
                 };
                 let mates: Vec<Vec2> = inf.squads[sq].soldiers.iter().map(|x| x.pos).collect();

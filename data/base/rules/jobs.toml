@@ -94,3 +94,13 @@ bld_acc = 1.2  # aim from a window
 bld_cover = 0.55  # aim at a man behind a window
 bld_taken = 0.7  # what gets through to a man inside (walls)
 scout_sight = 54
+# P5 (design/soldati.md §5), the director's numbers where they gave them, the rest proposals
+amat_slow_k = 0.5  # the sniper's anti-materiel shot: an unarmoured vehicle at this share of its speed
+amat_slow_s = 10  # for this many seconds
+amat_max_mm = 15  # unarmoured: no hull face thicker, mm (bike, buggy, technical, jeep, truck; the half-track has 30)
+amat_cd = 20  # seconds before his next shot (a proposal)
+supp_acc_k = 0.5  # the machine gunner's suppression cone: his aim on a raider seen in it
+supp_morale_k = 0.5  # the raiders in his cone down to this share of their morale
+anti_inf_morale_k = 0.25  # with his anti-infantry rounds («calo di morale al 75%»)
+fifty_cover = 1  # the sniper's .50 rounds: cover up to this as none (1 light, 2 heavy)
+fifty_chip_m = 1.2  # a .50 round on a tall cover chips it this high over the man's feet (a low one at its top), metres

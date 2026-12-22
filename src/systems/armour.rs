@@ -624,6 +624,11 @@ pub struct Comps {
     pub stun_t: f32,
     /// The last component hit and when, for the label over it.
     pub hit: Option<(Comp, f32)>,
+    /// Fight seconds until a sniper's anti-materiel shot wears off (design/soldati.md §5): its speed × `slow_k` till
+    /// then ([`Comps::slow`]).
+    pub slow_t: f32,
+    /// See `slow_t`.
+    pub slow_k: f32,
 }
 
 impl Comps {
@@ -655,8 +660,13 @@ impl Comps {
         false
     }
 
+    /// Slowed by a sniper's anti-materiel shot at `now`: × `k` of its speed for `secs` seconds (design/soldati.md §5).
+    pub fn slow(&mut self, now: f32, k: f32, secs: f32) {
+        (self.slow_t, self.slow_k) = (now + secs, k);
+    }
+
     /// The speed share its components leave (`cmpSpeedK`): none with a track off, none with the engine wrecked, the
-    /// engine's share when damaged, less with the driver hurt.
+    /// engine's share when damaged, less with the driver hurt; × `slow_k` while a sniper's shot slows it.
     pub fn speed_k(&self, r: &ArmRules, now: f32) -> f32 {
         if now < self.stun_t || (self.tracks > 0 && now < self.tracks_t) {
             return 0.0;
@@ -666,7 +676,8 @@ impl Comps {
             1 => r.engine_k,
             _ => 0.0,
         };
-        eng * if self.driver > 0 { 0.5 + 0.5 * crew_k(r, self.driver) } else { 1.0 }
+        let k = eng * if self.driver > 0 { 0.5 + 0.5 * crew_k(r, self.driver) } else { 1.0 };
+        if now < self.slow_t { k * self.slow_k } else { k }
     }
 
     /// True while its gun cannot fire (`gunDown`).
@@ -810,6 +821,19 @@ mod tests {
         for x in [0.01, 0.5, 0.99] {
             assert_eq!(strike(&r, &g(35.0, 0.0), DType::Ap, 110.0, 75.0, &mut fixed(x)).res, Res::Pen);
         }
+    }
+
+    #[test]
+    fn a_vehicle_a_sniper_slowed_goes_at_its_share_of_speed_till_the_shot_wears_off() {
+        // Arrange
+        let r = ArmRules::from_content(&data());
+        let mut cm = Comps::default();
+        // Act
+        cm.slow(20.0, 0.5, 10.0);
+        // Assert
+        assert_eq!(cm.speed_k(&r, 19.0), 0.5, "slowed from the shot");
+        assert_eq!(cm.speed_k(&r, 29.9), 0.5);
+        assert_eq!(cm.speed_k(&r, 30.1), 1.0, "its full speed again 10 s on");
     }
 
     #[test]

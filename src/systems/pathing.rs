@@ -272,6 +272,24 @@ impl NavGrid {
         best
     }
 
+    /// The cell beside `c` that gives it its cover against `threat` ([`Self::cover_at`]): the best of them; none where it
+    /// has no cover.
+    pub fn cover_cell(&self, c: IVec2, threat: Option<Vec2>, cfg: &PathCfg) -> Option<IVec2> {
+        if !self.inside(c) {
+            return None;
+        }
+        let h = self.top[self.idx(c)];
+        NEIGHBOURS
+            .iter()
+            .filter(|d| threat.is_none_or(|t| d.as_vec2().normalize().dot(t.normalize_or_zero()) > cfg.cover_face))
+            .map(|d| c + *d)
+            .filter(|q| self.inside(*q))
+            .map(|q| (self.cover_quality(q, h, cfg), q))
+            .filter(|(k, _)| *k > 0)
+            .max_by_key(|(k, _)| *k)
+            .map(|(_, q)| q)
+    }
+
     /// The cover cell `q` gives a man whose feet are at `h` (js world.js `coverQuality`): 0 none, 1 light (soft built),
     /// 2 heavy; a top `cover_min_m` over his feet at least, bare ground only from `cliff_m` and to `cover_max_m` (a
     /// built top however high, see [`Self::cover_at`]).

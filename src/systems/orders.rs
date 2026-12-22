@@ -216,6 +216,12 @@ pub enum Solo {
         /// The vehicle's id.
         veh: u32,
     },
+    /// The sniper's anti-materiel shot on the raiders' vehicle `veh`: closer till he sees it in reach, one shot
+    /// (crate::systems::jobs `amat_fire`), then back; the vehicle gone, back.
+    AntiMat {
+        /// The vehicle's id.
+        veh: u32,
+    },
     /// Done: walking back to his squad, `quiet` without firing on the way; there, his squad's man again.
     Rejoin {
         /// Without firing on the way.
@@ -231,7 +237,7 @@ impl Solo {
             Solo::Recon { .. } => (Task::Free, None, true),
             Solo::Rejoin { quiet } => (Task::Free, None, quiet),
             Solo::Area { tip, sector } => (Task::Area { tip }, Some(sector), false),
-            Solo::Charge { .. } | Solo::Heal { .. } | Solo::Rpg { .. } => (Task::Free, None, false),
+            Solo::Charge { .. } | Solo::Heal { .. } | Solo::Rpg { .. } | Solo::AntiMat { .. } => (Task::Free, None, false),
         }
     }
 }
@@ -337,6 +343,9 @@ pub enum Command {
     /// The anti-tank's RPG on the raiders' vehicle of this id (design/soldati.md §5): pressed on his card, besides the
     /// rocket he fires by himself at the nearest one ([`Solo::Rpg`]); given to a squad, each of its anti-tank men.
     Rpg(u32),
+    /// The sniper's anti-materiel shot on the raiders' vehicle of this id (design/soldati.md §5, his level 1): given to
+    /// one man, the shot is his alone ([`Solo::AntiMat`]); given to a squad, each of its snipers.
+    AntiMat(u32),
 }
 
 impl Command {
@@ -378,6 +387,7 @@ impl Command {
             Command::Stims => "stims",
             Command::AmbushVehicles { .. } => "ambush_vehicles",
             Command::Rpg(_) => "rpg",
+            Command::AntiMat(_) => "anti_mat",
         }
     }
 }
@@ -566,8 +576,9 @@ pub fn give(inf: &mut Infantry, s: usize, cmd: Command, r: &Rules, f: &mut Field
         }
         line
     };
-    // The anti-tank's rocket on a vehicle: each of its anti-tank men as from his own card; the squad's order goes on.
-    if let Command::Rpg(_) = cmd {
+    // The anti-tank's rocket, the sniper's anti-materiel shot on a vehicle: each of its men of that trade as from his
+    // own card; the squad's order goes on.
+    if let Command::Rpg(_) | Command::AntiMat(_) = cmd {
         let mut line = None;
         for j in 0..inf.squads[s].soldiers.len() {
             if let Some(l) = give_man(inf, (s, j), cmd, r, f) {
@@ -796,7 +807,7 @@ fn squad_order(inf: &mut Infantry, s: usize, cmd: Command, r: &Rules, tank: Opti
             inf.squads[s].only = FireOnly::Vehicles;
             "Agguato ai mezzi: spariamo solo ai veicoli.".into()
         }
-        Command::Post { .. } | Command::Board | Command::Ride(_) | Command::Unload | Command::Garrison(..) | Command::Storm(_) | Command::Follow | Command::Stims | Command::Rpg(_) => return None,
+        Command::Post { .. } | Command::Board | Command::Ride(_) | Command::Unload | Command::Garrison(..) | Command::Storm(_) | Command::Follow | Command::Stims | Command::Rpg(_) | Command::AntiMat(_) => return None,
     };
     Some(line)
 }
@@ -812,6 +823,7 @@ pub fn power_of(cmd: Command) -> Option<Power> {
         Command::Stims => Power::Stims,
         Command::SuppArea { .. } => Power::Suppress,
         Command::Rpg(_) => Power::Rpg,
+        Command::AntiMat(_) => Power::AntiMat,
         Command::Storm(_) => Power::Storm,
         _ => return None,
     })
@@ -847,6 +859,7 @@ pub fn give_man(inf: &mut Infantry, (s, j): (usize, usize), cmd: Command, r: &Ru
         Command::Heal { at } => (Some(Solo::Heal { at }), Some(at), "Arrivo: curo chi è lì.".into()),
         Command::SuppArea { at, tip, face } => (Some(Solo::Area { tip, sector: Sector { at, face, arc: sector.0, depth: sector.1 } }), Some(at), "Fuoco di soppressione sul settore.".into()),
         Command::Rpg(veh) => (Some(Solo::Rpg { veh }), None, "Razzo sul mezzo!".into()),
+        Command::AntiMat(veh) => (Some(Solo::AntiMat { veh }), None, "Colpo antimateriale sul mezzo.".into()),
         _ => return None,
     };
     if let Some(solo) = solo {
@@ -910,7 +923,7 @@ pub fn solo_upkeep(inf: &mut Infantry, r: &Rules, hulls: &[HullMark]) -> Vec<(St
                     lines.push((name, "Ricognizione fatta: rientro.".into()));
                 }
                 Solo::Rejoin { .. } if !m.moving() => inf.squads[s].soldiers[j].solo = None,
-                Solo::Rpg { veh } => {
+                Solo::Rpg { veh } | Solo::AntiMat { veh } => {
                     let Some(h) = hulls.iter().find(|h| h.id == veh) else {
                         send_back(inf, (s, j), false, r.inf, r.pc);
                         lines.push((name, "Il mezzo non c'è più: rientro.".into()));

@@ -400,6 +400,7 @@ pub fn command(id: &str, inf: &Infantry, what: Under, at: Vec2, face: Option<f32
         ("retreat", _) => Command::Retreat,
         ("hold", _) => Command::Hold,
         ("rpg", Under::Hull(id)) => Command::Rpg(id),
+        ("anti_mat", Under::Hull(id)) => Command::AntiMat(id),
         _ => return None,
     })
 }

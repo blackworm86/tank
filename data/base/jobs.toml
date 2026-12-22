@@ -142,22 +142,20 @@ level = 1
 order = "supp_area"
 status = "draft"
 
-[power.anti_inf]  # anti-infantry rounds (the director 2026-12-21: level 2); not in the game yet (P5)
+[power.anti_inf]  # anti-infantry rounds (the director 2026-12-21: level 2): the cone's morale down to rules.jobs.anti_inf_morale_k
 job = "mg"
 level = 2
-coming = true
 status = "draft"
 
-[power.anti_mat]  # the anti-materiel shot (the director 2026-12-21: from level 1); not in the game yet (P5)
+[power.anti_mat]  # the anti-materiel shot (the director 2026-12-21: from level 1), from his card at a vehicle
 job = "sniper"
 level = 1
-coming = true
+order = "anti_mat"
 status = "draft"
 
-[power.fifty]  # .50 rounds (the director 2026-12-21: level 2); not in the game yet (P5)
+[power.fifty]  # .50 rounds (the director 2026-12-21: level 2): through light cover, a voxel of cover off a shot
 job = "sniper"
 level = 2
-coming = true
 status = "draft"
 
 [power.rpg]  # the RPG, fired on its own at the nearest vehicle, and pressed on his card at one (design/soldati.md §5)

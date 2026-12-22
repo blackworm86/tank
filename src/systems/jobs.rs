@@ -209,6 +209,7 @@ pub fn power_state(cfg: &GameConfig, jobs: &Jobs, inf: &Infantry, (s, j): (usize
     match p {
         Power::Stims if m.stims_cd > 0.0 => PowerState::Wait(m.stims_cd, cfg.ai.morale.stims_cd_s),
         Power::Toolbox if !m.job.toolbox_ready(now) => PowerState::Wait(m.job.tbox_t - now, jobs.trade.eng_tbox_cd),
+        Power::AntiMat if now < m.job.amat_t => PowerState::Wait(m.job.amat_t - now, jobs.trade.amat_cd),
         _ => PowerState::Ready,
     }
 }
@@ -270,6 +271,8 @@ pub struct JobState {
     pub tbox_hp: f32,
     /// See `tbox_hp`.
     pub tbox_t: f32,
+    /// A sniper's anti-materiel shot (design/soldati.md §5, his level 1): the fight second his next one is ready.
+    pub amat_t: f32,
 }
 
 impl JobState {
@@ -626,6 +629,19 @@ pub struct TradeRules {
     pub nest_rate: f32,
     /// An engineer in the squad: nest and sandbag time, x.
     pub eng_nest_k: f32,
+    /// The sniper's anti-materiel shot (design/soldati.md §5, his level 1): a vehicle with no hull face over
+    /// `amat_max_mm` is slowed to `amat_slow_k` of its speed for `amat_slow_s` seconds; his next shot `amat_cd` s on.
+    pub amat_slow_k: f32,
+    /// See `amat_slow_k`.
+    pub amat_slow_s: f32,
+    /// See `amat_slow_k`.
+    pub amat_max_mm: f32,
+    /// See `amat_slow_k`.
+    pub amat_cd: f32,
+    /// A .50 round on a tall cover chips it this high over the man's feet, metres (a low one at its top).
+    pub fifty_chip_m: f32,
+    /// The powers on the fight's fire ([`PowerFx`]).
+    pub fx: PowerFx,
 }
 
 impl TradeRules {
@@ -669,6 +685,12 @@ impl TradeRules {
             nest_radius: j("nest_radius"),
             nest_rate: j("nest_rate"),
             eng_nest_k: j("eng_nest_k"),
+            amat_slow_k: j("amat_slow_k"),
+            amat_slow_s: j("amat_slow_s"),
+            amat_max_mm: j("amat_max_mm"),
+            amat_cd: j("amat_cd"),
+            fifty_chip_m: j("fifty_chip_m"),
+            fx: PowerFx { supp_acc: j("supp_acc_k"), supp_morale: j("supp_morale_k"), anti_inf_morale: j("anti_inf_morale_k"), fifty_cover: j("fifty_cover").max(0.0) as u8 },
         }
     }
 
@@ -696,6 +718,22 @@ pub struct MedicRule {
     pub cost: f32,
     /// See `cost`.
     pub power: f32,
+}
+
+/// The trades' powers on our men's fire (design/soldati.md §5), for the fight ([`crate::systems::combat`] reads it from
+/// `Battle::fx`): the machine gunner's suppression cone (his aim on a raider seen in it × `supp_acc`, the raiders in
+/// it down to `supp_morale` of their morale, `anti_inf_morale` with his anti-infantry rounds), the sniper's .50
+/// rounds (a cover up to `fifty_cover` as none).
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct PowerFx {
+    /// See [`PowerFx`].
+    pub supp_acc: f32,
+    /// See [`PowerFx`].
+    pub supp_morale: f32,
+    /// See [`PowerFx`].
+    pub anti_inf_morale: f32,
+    /// See [`PowerFx`]: 1 light, 2 heavy.
+    pub fifty_cover: u8,
 }
 
 /// Our man `(s, i)` would fall (`medicSave`): with a medic of ours near enough and with enough in his bag, and the
@@ -835,6 +873,7 @@ type JobsWorld<'w> = (
     Option<ResMut<'w, crate::world::VoxelMap>>,
     Option<ResMut<'w, super::transport::Transports>>,
     Option<ResMut<'w, Messages<crate::presentation::sound::Sfx>>>,
+    Option<ResMut<'w, crate::horde::Fleet>>,
 );
 
 /// Each fight step, after the fire: our men's hits and kills, the first sightings, the medics' healing and the
@@ -842,7 +881,7 @@ type JobsWorld<'w> = (
 #[allow(clippy::too_many_arguments)]
 fn jobs_step(
     mut commands: Commands,
-    (hulls, map, mut trs, mut sfx): JobsWorld,
+    (hulls, mut map, mut trs, mut sfx, mut fleet): JobsWorld,
     time: Res<Time>,
     cfg: Res<GameConfig>,
     content: Option<Res<Content>>,
@@ -869,6 +908,7 @@ fn jobs_step(
     // the medics' save from death, for the fire's next step; the saves of this one (loadout.js `medicSave`)
     let tr = &jobs.trade;
     b.medic = cfg.role.iter().position(|r| r.id == "medic").map(|role| MedicRule { role, radius: tr.medic_save_radius, chance: tr.medic_save, cost: tr.medic_save_cost, power: tr.medic_power });
+    b.fx = Some(tr.fx);
     for (by, man) in std::mem::take(&mut b.saves) {
         let squad = inf.squads.get(man.0).map(|q| q.name.clone()).unwrap_or_default();
         if let Some(m) = inf.squads.get(man.0).and_then(|q| q.soldiers.get(man.1)) {
@@ -980,6 +1020,32 @@ fn jobs_step(
         jobs.block_say = said;
         for (who, line) in lines {
             b.say(&who, &line);
+        }
+        // the snipers sent at a vehicle: the anti-materiel shot, an unarmoured one slowed (design/soldati.md §5)
+        let (lines, hits) = amat_fire(&cfg, &jobs.trade, &mut inf, hl, now, dt);
+        for &id in &hits {
+            if let Some(f) = fleet.as_deref_mut() {
+                let t = f.now;
+                if let Some(v) = f.vehs.iter_mut().find(|v| v.hit.id == id) {
+                    v.hit.comps.slow(t, jobs.trade.amat_slow_k, jobs.trade.amat_slow_s);
+                }
+            }
+            if let Some(k) = hl.marks.iter().find(|k| k.id == id) {
+                floats.0.push((Vec3::new(k.pos.x, k.y + k.top + 1.0, k.pos.y), "rallentato".into(), 0xffd070));
+            }
+        }
+        for (who, line) in lines {
+            b.say(&who, &line);
+        }
+    }
+    // the covers our .50 rounds chipped (crate::systems::combat), off the map
+    let chips = std::mem::take(&mut b.chips);
+    if let Some(map) = map.as_deref_mut()
+        && !chips.is_empty()
+    {
+        let n = chips.iter().filter(|&&(at, from)| chip_cover(map, &inf.nav, &cfg.pathing, at, from, jobs.trade.fifty_chip_m)).count();
+        if n > 0 {
+            map.world.commit(cfg.world.skip_boxes_per_commit);
         }
     }
     // the engineers' sandbags and grenades, the machine gunners' nests (loadout.js `engSkill`, `engGrenade`, `mgNest`)
@@ -1219,6 +1285,65 @@ fn at_fire(commands: &mut Commands, cfg: &GameConfig, tr: &TradeRules, inf: &mut
         lines.push((inf.squads[s].name.clone(), "Razzo partito: rientro.".into()));
     }
     lines
+}
+
+/// Each of our snipers sent at a raiders' vehicle (orders::Solo::AntiMat, design/soldati.md §5, his level 1), standing,
+/// ready and his shot's wait over: once he sees it within his weapon's reach and his weapon is on it, the
+/// anti-materiel shot. A vehicle with no hull face over `amat_max_mm` is slowed (its id returned, for the fleet); an
+/// armoured one is not, and he says so. Either way he walks back to his squad. The radio's lines, the vehicles slowed.
+fn amat_fire(cfg: &GameConfig, tr: &TradeRules, inf: &mut Infantry, hl: &super::hittable::Hulls, now: f32, dt: f32) -> (Vec<(String, String)>, Vec<u32>) {
+    let (mut lines, mut hits, mut back) = (Vec::new(), Vec::new(), Vec::new());
+    let Infantry { squads, nav, .. } = &mut *inf;
+    for (s, q) in squads.iter_mut().enumerate().filter(|(_, q)| q.side == Side::Player) {
+        for (mi, m) in q.soldiers.iter_mut().enumerate() {
+            let Some(super::orders::Solo::AntiMat { veh }) = m.solo else { continue };
+            if !m.alive() || !m.on_field() || m.cool > 0.0 || m.moving() || now < m.job.amat_t {
+                continue;
+            }
+            let Some(w) = cfg.role.get(m.role) else { continue };
+            let eye = Vec3::new(m.pos.x, m.y + cfg.combat.eye_m, m.pos.y);
+            let Some(k) = hl.marks.iter().find(|k| k.id == veh && k.pos.distance(m.pos) <= w.range_m) else { continue };
+            let at = Vec3::new(k.pos.x, k.y + k.aim, k.pos.y);
+            if !super::combat::sees(nav, eye, at) || !m.take_aim(at.xz(), &cfg.combat, dt) {
+                continue;
+            }
+            m.cool = w.rate_s * (1.0 - m.job.rate_b);
+            m.job.amat_t = now + tr.amat_cd;
+            let light = k.mm.iter().all(|&mm| mm <= tr.amat_max_mm);
+            if light {
+                hits.push(veh);
+            }
+            let line = if light { "Colpo antimateriale a segno: il mezzo rallenta. Rientro." } else { "Mezzo corazzato: il colpo non lo ferma. Rientro." };
+            lines.push((q.name.clone(), line.to_string()));
+            back.push((s, mi));
+        }
+    }
+    for (s, mi) in back {
+        super::orders::send_back(inf, (s, mi), false, &cfg.infantry, &cfg.pathing);
+    }
+    (lines, hits)
+}
+
+/// A .50 round struck the cover of a man at `at`, fired from `from` (design/soldati.md §5, the sniper's level 2): the
+/// cell beside him that covers him on that side loses a layer of its built voxels, a voxel high, at its top or, on a
+/// tall cover, `chip_m` over his feet; natural ground stays. Whether a voxel went; the caller commits the map.
+pub fn chip_cover(map: &mut crate::world::VoxelMap, nav: &super::pathing::NavGrid, pc: &super::pathing::PathCfg, at: Vec2, from: Vec2, chip_m: f32) -> bool {
+    let Some(c) = nav.cell_at(at) else { return false };
+    let Some(q) = nav.cover_cell(c, Some(from - at), pc) else { return false };
+    let vm = map.voxel_m;
+    let feet = nav.top[nav.idx_of(c)];
+    let y = (nav.top[nav.idx_of(q)].min(feet + chip_m) / vm).round() as i32 - 1;
+    let (lo, hi) = ((nav.centre(q) - Vec2::splat(nav.cell_m * 0.5)) / vm, (nav.centre(q) + Vec2::splat(nav.cell_m * 0.5)) / vm);
+    let mut n = 0;
+    for z in lo.y.round() as i32..hi.y.round() as i32 {
+        for x in lo.x.round() as i32..hi.x.round() as i32 {
+            let m = map.world.get(x, y, z).0;
+            if m != 0 && map.world.is_built(m) && map.world.set(x, y, z, 0, 0).is_ok() {
+                n += 1;
+            }
+        }
+    }
+    n > 0
 }
 
 /// Sandbags in front of a man at `at` toward bearing `a` (`placeBags`): a row of three 1 m cells 1.4 m ahead (an
@@ -1842,6 +1967,89 @@ mod tests {
         assert_eq!(lines.iter().map(|l| l.1.as_str()).collect::<Vec<_>>(), ["Razzo partito: rientro."]);
     }
 
+    /// The sniper's anti-materiel shot (design/soldati.md §5, P5): sent at an unarmoured vehicle he slows it, at an
+    /// armoured one he says the shot does not stop it; both walk back to their squad, their next shot waiting.
+    #[test]
+    fn a_sniper_sent_at_an_unarmoured_vehicle_slows_it_at_an_armoured_one_says_so_and_both_go_back() {
+        use crate::systems::{
+            hittable::{Hulls, Mark},
+            infantry::{Soldier, Squad},
+            orders::Solo,
+        };
+        use bevy::ecs::system::RunSystemOnce;
+        // Arrange: a sniper at each vehicle, both 50 m off, in his reach; the one at the limit counts as unarmoured
+        let cfg = crate::config::GameConfig::load(std::path::Path::new("config/game.toml")).unwrap();
+        let (content, _) = crate::content::data::load(std::path::Path::new("data")).expect("the base data load");
+        let tr = TradeRules::from_content(&content);
+        let (sniper, rifle) = (cfg.role.iter().position(|r| r.id == "sniper").unwrap(), cfg.role.iter().position(|r| r.id == "rifle").unwrap());
+        let man = |x: f32, veh: u32| {
+            let mut m = Soldier::new(sniper, Vec2::new(x, 10.0), 0.0, 0.0, 30.0);
+            m.solo = Some(Solo::AntiMat { veh });
+            m
+        };
+        let squad = Squad::new(Side::Player, vec![man(10.0, 4), man(14.0, 5), Soldier::new(rifle, Vec2::new(12.0, 4.0), 0.0, 0.0, 30.0)]);
+        let inf = Infantry { squads: vec![squad], nav: crate::systems::pathing::NavGrid::flat(120, 1.0), selected: None, links: Default::default() };
+        let mark = |id: u32, x: f32, mm: f32| Mark { id, pos: Vec2::new(x, 60.0), y: 0.0, rad: 1.5, top: 2.0, aim: 1.0, moving: false, mm: [mm; 3], yaw: 0.0 };
+        let mut hl = Hulls::default();
+        hl.marks = vec![mark(4, 10.0, tr.amat_max_mm), mark(5, 14.0, tr.amat_max_mm + 1.0)];
+        let mut w = World::new();
+        w.insert_resource(inf);
+        w.insert_resource(hl);
+        let (cfg2, tr2) = (cfg.clone(), tr.clone());
+        // Act
+        let (lines, hits) = w.run_system_once(move |mut inf: ResMut<Infantry>, hl: Res<Hulls>| amat_fire(&cfg2, &tr2, &mut inf, &hl, 5.0, AIMED_S)).unwrap();
+        // Assert
+        assert_eq!(hits, [4], "only the unarmoured one is slowed");
+        assert_eq!(lines.iter().map(|l| l.1.as_str()).collect::<Vec<_>>(), ["Colpo antimateriale a segno: il mezzo rallenta. Rientro.", "Mezzo corazzato: il colpo non lo ferma. Rientro."]);
+        let men = &w.resource::<Infantry>().squads[0].soldiers;
+        for m in &men[..2] {
+            assert!(matches!(m.solo, Some(Solo::Rejoin { .. })) && m.moving(), "back to his squad: {:?}", m.solo);
+            assert_eq!(m.job.amat_t, 5.0 + tr.amat_cd, "his next shot waits");
+        }
+        // a vehicle beyond his weapon's reach: no shot (he closes in: crate::systems::orders `solo_upkeep`)
+        let far = Infantry { squads: vec![Squad::new(Side::Player, vec![man(10.0, 4)])], nav: crate::systems::pathing::NavGrid::flat(200, 1.0), selected: None, links: Default::default() };
+        let mut hl = Hulls::default();
+        hl.marks = vec![Mark { pos: Vec2::new(10.0, 10.0 + cfg.role[sniper].range_m + 5.0), ..mark(4, 10.0, 0.0) }];
+        let mut w = World::new();
+        w.insert_resource(far);
+        w.insert_resource(hl);
+        let (lines, hits) = w.run_system_once(move |mut inf: ResMut<Infantry>, hl: Res<Hulls>| amat_fire(&cfg, &tr, &mut inf, &hl, 5.0, AIMED_S)).unwrap();
+        assert!(lines.is_empty() && hits.is_empty(), "out of his reach he does not fire");
+    }
+
+    /// The .50 rounds (design/soldati.md §5, P5): a round on a man behind a row of sandbags takes a voxel's layer off
+    /// their top; a man with no cover on that side leaves the map as it is.
+    #[test]
+    fn a_fifty_round_on_a_man_behind_sandbags_takes_a_layer_off_their_top() {
+        // Arrange: a row of sandbags 1.4 m ahead of him (+z), the shooter farther on
+        let cfg = crate::config::GameConfig::load(std::path::Path::new("config/game.toml")).unwrap();
+        let (content, _) = crate::content::data::load(std::path::Path::new("data")).expect("the base data load");
+        let tr = TradeRules::from_content(&content);
+        let mut map = crate::world::generate_map(&cfg, 1955).unwrap();
+        let bag = map.materials.id_of("BAG").expect("sandbags are a material");
+        let side = map.side_m();
+        let at = (8..side as i32 - 8)
+            .flat_map(|z| (8..side as i32 - 8).map(move |x| Vec2::new(x as f32 + 0.5, z as f32 + 0.5)))
+            .find(|p| {
+                let g = map.height_at(p.x, p.y);
+                (-3..=3).all(|dz| (-3..=3).all(|dx| (map.height_at(p.x + dx as f32, p.y + dz as f32) - g).abs() < 0.05))
+            })
+            .expect("a flat spot");
+        assert_eq!(place_bags(&mut map, bag, at, 0.0, None, &[at], 1), 3);
+        let nav = crate::systems::pathing::NavGrid::from_map(&map, &cfg.pathing);
+        let row = |nav: &crate::systems::pathing::NavGrid| (-1..=1).map(|dx| nav.top_at(nav.cell_at(at + Vec2::new(dx as f32, 1.0)).unwrap())).sum::<f32>();
+        let before = row(&nav);
+        // Act
+        let open = chip_cover(&mut map, &nav, &cfg.pathing, at, at + Vec2::new(0.0, -30.0), tr.fifty_chip_m);
+        let chipped = chip_cover(&mut map, &nav, &cfg.pathing, at, at + Vec2::new(0.0, 30.0), tr.fifty_chip_m);
+        map.world.commit(1);
+        // Assert
+        assert!(chipped, "the round struck the bags");
+        assert!(!open, "from behind him the bags do not cover him: nothing to chip");
+        let after = row(&crate::systems::pathing::NavGrid::from_map(&map, &cfg.pathing));
+        assert!((before - after - map.voxel_m).abs() < 1e-3, "one bag a voxel lower: {before} -> {after}");
+    }
+
     /// «Un uomo solo» (design/soldati.md §5): the medic sent from his card tends whoever is there; nobody left to tend,
     /// he walks back to his squad.
     #[test]
@@ -1919,12 +2127,14 @@ mod tests {
         assert_eq!(read(&inf, 0, "heal", false, None), PowerState::NoRadio, "pressed out of the radio");
         assert_eq!(read(&inf, 0, "stims", true, None), PowerState::Locked(2));
         assert_eq!(read(&inf, 0, "recon", true, None), PowerState::NotHis);
-        assert_eq!(read(&inf, 4, "anti_mat", true, None), PowerState::Coming);
+        assert_eq!(read(&inf, 4, "anti_mat", true, None), PowerState::Ready, "P5: the anti-materiel shot is pressed on a vehicle");
         assert_eq!(read(&inf, 3, "rpg", true, None), PowerState::Ready, "the RPG is pressed on a vehicle");
         assert_eq!(read(&inf, 3, "mines", true, None), PowerState::Coming, "P6: not in the game yet, whatever his level");
         let mut inf = inf;
         inf.squads[0].soldiers[1].stims_cd = 10.0;
         assert_eq!(read(&inf, 1, "stims", true, None), PowerState::Wait(10.0, cfg.ai.morale.stims_cd_s));
+        inf.squads[0].soldiers[4].job.amat_t = 110.0;
+        assert_eq!(read(&inf, 4, "anti_mat", true, None), PowerState::Wait(10.0, jobs.trade.amat_cd), "his next shot waits");
         inf.squads[0].soldiers[2].job.tbox_t = 120.0;
         assert_eq!(read(&inf, 2, "toolbox", false, None), PowerState::Wait(20.0, jobs.trade.eng_tbox_cd), "the toolbox acts by itself: no radio asked");
         let mut bl = Buildings::default();

@@ -839,6 +839,12 @@ pub struct Battle {
     pub keep_off: Option<(Vec2, f32)>,
     /// The medics' save from death ([`crate::systems::jobs`] sets it each step; js loadout.js `medicSave`).
     pub medic: Option<crate::systems::jobs::MedicRule>,
+    /// The trades' powers on our men's fire ([`crate::systems::jobs`] sets it each step, design/soldati.md §5): the
+    /// machine gunner's suppression cone, the sniper's .50 rounds.
+    pub fx: Option<crate::systems::jobs::PowerFx>,
+    /// The covers our .50 rounds struck since the trades last looked: where the man behind it stood, where the shooter
+    /// did (crate::systems::jobs `chip_cover`).
+    pub chips: Vec<(Vec2, Vec2)>,
     /// Our men a medic saved since the trades last looked: the medic, the man.
     pub saves: Vec<((usize, usize), (usize, usize))>,
     /// Rounds fired and rounds that hit, all sides.
@@ -1164,6 +1170,8 @@ impl Battle {
             keep_off: None,
             prison: None,
             medic: None,
+            fx: None,
+            chips: Vec::new(),
             saves: Vec::new(),
             shots: 0,
             hits: 0,
@@ -3526,8 +3534,19 @@ impl Battle {
                 let Some(w) = r.roles.get(m.role).filter(|w| !w.special) else { continue }; // a trade's weapon: crate::horde::trades
                 let (pos, moving) = (m.pos, m.moving() || m.rolling);
                 let eye = Vec3::new(pos.x, m.y + c.eye_m, pos.y);
-                // Falling back, or on a leg told not to fire: no shot (js orderRetreat, unitstep.js leg fire 'none').
-                if ours && (task == Task::Retreat || (quiet && moving)) {
+                // the trades' powers on his fire (design/soldati.md §5): the machine gunner's suppression cone (his
+                // level 1) and anti-infantry rounds (2), the sniper's .50 rounds (2); ours only
+                let job = &inf.squads[s].soldiers[i].job;
+                let fx = self.fx.filter(|_| ours);
+                let supp = fx.filter(|_| sc.mg_roles.iter().any(|id| *id == w.id) && job.holds(crate::systems::jobs::Power::Suppress));
+                let fifty = fx.filter(|_| w.id == "sniper" && job.holds(crate::systems::jobs::Power::Fifty));
+                let anti_inf = job.holds(crate::systems::jobs::Power::AntiInf);
+                // his round on the suppressed sector, aimed at a raider seen there
+                let mut cone = false;
+                // Falling back, or on a leg told not to fire: no shot (js orderRetreat, unitstep.js leg fire 'none'); nor
+                // the sniper sent at a vehicle, his weapon kept for the anti-materiel shot (crate::systems::jobs).
+                let keep = ours && matches!(inf.squads[s].soldiers[i].solo, Some(orders::Solo::AntiMat { .. }));
+                if ours && (task == Task::Retreat || (quiet && moving) || keep) {
                     continue;
                 }
                 // Set in a sector, he fires only on who is in it or close (js `inWatch`); covering it (the sniper's
@@ -3644,6 +3663,18 @@ impl Battle {
                     && pos.distance(tip) <= w.range_m
                 {
                     let rr = r.ai.doctrine.area_r_m;
+                    // the suppression cone: the raiders in his sector (round the tip from a window) lose heart, down
+                    // to `supp_morale` of theirs, `anti_inf_morale` with his anti-infantry rounds
+                    if let Some(fx) = supp {
+                        let k = if anti_inf { fx.anti_inf_morale } else { fx.supp_morale };
+                        for q in inf.squads.iter_mut().filter(|q| q.side != side) {
+                            for f in q.soldiers.iter_mut().filter(|f| f.alive() && f.on_field() && f.morale_max > 0.0) {
+                                if sector.map_or(f.pos.distance(tip) <= rr, |sec| sec.holds(f.pos)) {
+                                    f.morale = f.morale.min(f.morale_max * k);
+                                }
+                            }
+                        }
+                    }
                     let foe = inf
                         .squads
                         .iter()
@@ -3657,6 +3688,7 @@ impl Battle {
                         let cover = inf.nav.cell_at(fp).map_or(0, |cell| inf.nav.cover_at(cell, Some((pos - fp).normalize_or_zero()), r.pc));
                         best = Some((fp.distance(pos), Target::Man(fs, fi), at, fm, cover, false));
                         told = true;
+                        cone = true;
                     } else {
                         let d = &r.ai.doctrine;
                         let centre = foe.map_or(tip, |f| f.2);
@@ -3695,6 +3727,9 @@ impl Battle {
                     }
                     continue;
                 };
+                // the .50 rounds: light cover as none
+                let covered = cover;
+                let cover = if fifty.is_some_and(|fx| cover <= fx.fifty_cover) { 0 } else { cover };
                 // Suppressed he aims worse, shaken worse still; pinned he fires only close; in rout not at all.
                 let (lvl, shaken) = (sc.level(inf.squads[s].soldiers[i].sup), inf.squads[s].soldiers[i].morale < r.ai.morale.shaken && inf.squads[s].soldiers[i].morale_max > 0.0);
                 if (lvl == SupLevel::Pinned && d > sc.pin_fire_m) || routed.contains(&s) {
@@ -3769,6 +3804,10 @@ impl Battle {
                 if shaken {
                     p *= r.ai.morale.shaken_aim;
                 }
+                // the suppression cone: a steady fire on the sector, not an aimed one
+                if cone && let Some(fx) = supp {
+                    p *= fx.supp_acc;
+                }
                 // the aim (the director, 2026-12-19, «A»): his weapon turned on him and raised first, then the shot
                 if !inf.squads[s].soldiers[i].take_aim(at.xz(), c, dt) {
                     continue;
@@ -3781,6 +3820,13 @@ impl Battle {
                 // a man is aimed at his body as he is, standing or crouched: at his eyes a good roll passed over a
                 // crouched man's head (design/bilanciamento.md); the low cover at his feet does not stop it, the roll
                 // weighed it
+                // a .50 round chips the cover the man is behind, hit or not
+                if fifty.is_some()
+                    && covered > 0
+                    && let Target::Man(fs, fi) = target
+                {
+                    self.chips.push((inf.squads[fs].soldiers[fi].pos, pos));
+                }
                 let (at, pass) = match target {
                     Target::Man(fs, fi) => {
                         let f = &inf.squads[fs].soldiers[fi];

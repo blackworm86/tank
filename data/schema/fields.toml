@@ -3816,6 +3816,69 @@ max = 60
 step = 1
 desc = "and at most this often (seconds)"
 
+["rules.jobs.amat_slow_k"]
+type = "float"
+min = 0
+max = 1
+step = 0.05
+desc = "the sniper's anti-materiel shot: an unarmoured vehicle at this share of its speed (design/soldati.md §5)"
+
+["rules.jobs.amat_slow_s"]
+type = "int"
+min = 0
+max = 60
+step = 1
+desc = "seconds the anti-materiel shot slows a vehicle"
+
+["rules.jobs.amat_max_mm"]
+type = "int"
+min = 0
+max = 100
+step = 5
+desc = "mm: a vehicle with no hull face thicker counts as unarmoured for the anti-materiel shot"
+
+["rules.jobs.amat_cd"]
+type = "int"
+min = 0
+max = 120
+step = 5
+desc = "seconds before a sniper's next anti-materiel shot"
+
+["rules.jobs.supp_acc_k"]
+type = "float"
+min = 0
+max = 1
+step = 0.05
+desc = "the machine gunner's suppression cone: his aim on a raider seen in it"
+
+["rules.jobs.supp_morale_k"]
+type = "float"
+min = 0
+max = 1
+step = 0.05
+desc = "the raiders in a machine gunner's suppression cone down to this share of their morale"
+
+["rules.jobs.anti_inf_morale_k"]
+type = "float"
+min = 0
+max = 1
+step = 0.05
+desc = "the same with his anti-infantry rounds (his level 2)"
+
+["rules.jobs.fifty_cover"]
+type = "int"
+min = 0
+max = 2
+step = 1
+desc = "the sniper's .50 rounds: cover up to this counts as none (1 light, 2 heavy)"
+
+["rules.jobs.fifty_chip_m"]
+type = "float"
+min = 0.5
+max = 3
+step = 0.1
+desc = "metres over the man's feet a .50 round chips a tall cover at (a low one at its top)"
+
 ["rules.jobs.scout_sight"]
 type = "int"
 min = 10
