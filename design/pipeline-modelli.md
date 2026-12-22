@@ -1090,6 +1090,24 @@ le altre fazioni). Il visore mostra un telo per voce nel gruppo «Fazioni / band
 «Orda / strutture» (`[tank_model] banners`). Col filtro a 84 m il viola col disco bianco dei Mercanti e il rosso col
 rombo giallo dell'Orda si distinguono (`production/qa/evidence/modelli-redesign/bandiere/`).
 
+**Autotreno-negozio dei Mercanti (passo 118), fatto a mano il 2026-12-22** da `mano_src/mercanti_autotreno.py`,
+sulla tavola `references/concepts/mercanti_autotreno/`, senza Meshy. Motrice e rimorchio sono due file, staccati
+come nella tavola: la motrice è lunga 6,8 m fino al perno del gancio e alta 3,05 m alla cabina; il rimorchio ha un
+cassone di 6,2 m per 2,7 m e il colmo della tenda a 3,45 m; col timone di 0,85 m fanno 14 m in tutto.
+- `mercanti_motrice.glb` (1100 triangoli) e `_distrutta` (900): `HULL` con sei gomme `TYRE` (le due davanti
+  sterzano), `TURRET` con la mitragliatrice dietro lo scudo tondo, `GUN`, `ANT.1` e tre punti: `FX.muzzle`,
+  `FX.exhaust` e `FX.hitch`, il perno del gancio a cui il gioco attacca l'occhio del timone;
+- `mercanti_rimorchio.glb` (1168) in marcia, `_negozio` (1468) parcheggiato e `_distrutto` (644): `HULL` con quattro
+  gomme e `TIMONE`, il timone come pezzo a sé, col perno sull'asse anteriore, così il gioco lo gira verso la motrice.
+  Nel negozio i due pannelli laterali sono abbassati a banco, a 1,1 m su due gambe, con casse sopra e sugli scaffali
+  dentro, e l'orlo della tenda è calato sopra come una pensilina.
+
+I relitti sono bruciati neri: le gomme ridotte ai cerchioni, la mitragliatrice piegata, della tenda restano stracci
+sugli archi nudi. Colori: viola, bianco tela e porpora dei Mercanti, acciaio pulito; mai oliva, rosso o giallo.
+Il visore li mostra in «Mercanti / mezzi» (`[tank_model] merchants`); nel gioco li collega F4. Col filtro, a 84 e a
+35 m, il viola e la tenda a strisce non si confondono col nostro carro né col camion dell'Orda
+(`production/qa/evidence/modelli-redesign/mercanti_autotreno/`).
+
 **Armi da mano dell'Orda (dal 2026-12-21), passi 97-98, fase 15 «Orda · armi da mano»:** la lancia del predone
 lanciafiamme e il mortaio del predone mortaista sono armi nuove (direttore: «Armi nuove»), non le nostre armi da scafo.
 Un passo Gemini ciascuna, con la tavola delle nostre armi (stile e viste) e la tavola del predone che la porta (scala e

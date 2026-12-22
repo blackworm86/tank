@@ -97,6 +97,12 @@ pub struct TankModelCfg {
     /// drape (`drappo`) and their second states (`bandiera_abbattuta`, `drappo_bruciato`). The viewer shows them.
     #[serde(default)]
     pub banners: std::collections::HashMap<String, String>,
+    /// The Merchants' vehicles modelled by hand (tools/asset-pipeline/modelli/mano_src/mercanti_*.py), by id: the
+    /// road-train's tractor (`motrice`, its pin `FX.hitch`) and trailer (`rimorchio`, its drawbar `TIMONE`) apart, the
+    /// trailer parked as a shop (`rimorchio_negozio`), their wrecks (`_distrutta`, `_distrutto`). The vehicle
+    /// contract's nodes; the viewer shows them, play links them with the Merchants (F4).
+    #[serde(default)]
+    pub merchants: std::collections::HashMap<String, String>,
     /// The fitted modules (design/asset-pipeline.md, Modules), by look id: their model (`{hull}` the hull model's
     /// name), the socket types they fit and their size (assets/specs/<id>.json `fits`, `size`).
     #[serde(default)]

@@ -216,6 +216,9 @@ pub fn catalogue(cfg: &GameConfig, factions: &[FactionMen]) -> Vec<Entry> {
             add("Orda / strutture", &k, &p, Kind::Thing, Vec::new());
         }
     }
+    for (k, p) in sorted(&m.merchants) {
+        add("Mercanti / mezzi", &k, &p, Kind::Vehicle, Vec::new());
+    }
     for f in factions {
         for role in &f.roles {
             if let Some(p) = soldiers.get(role) {
