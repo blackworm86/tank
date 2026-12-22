@@ -397,6 +397,8 @@ pub struct Soldier {
     /// His face's seed: his portrait on the cards (design/ritratti.md), fixed when he is made (his squad, place and
     /// role, or his name in the campaign) and moving with him from squad to squad.
     pub face: u64,
+    /// His name, ours only (crate::systems::names, the expanded card); empty until he is named.
+    pub name: String,
 }
 
 /// A man inside a building (js garrison.js): which, where he stands, and where he is walking to across the floor.
@@ -1191,6 +1193,7 @@ impl Soldier {
             climbing: None,
             stun_t: f32::NEG_INFINITY,
             face: 0,
+            name: String::new(),
             aim: heading,
             aim_up: 0.0,
             aim_idle: f32::INFINITY,

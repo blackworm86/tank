@@ -26,6 +26,7 @@ pub mod hittable;
 pub mod hulldown;
 pub mod infantry;
 pub mod mission;
+pub mod names;
 pub mod obstacles;
 pub mod orders;
 pub mod order_table;
@@ -156,6 +157,8 @@ impl Plugin for SystemsPlugin {
             .add_systems(Update, spawn_squad.run_if(resource_exists::<VoxelMap>).run_if(not(resource_exists::<Infantry>)))
             .add_systems(Update, apply_orders.run_if(resource_exists::<Infantry>))
             .add_systems(Update, infantry::number_new_squads.run_if(resource_exists::<Infantry>))
+            // our men named by their portraits (the expanded card, crate::systems::names)
+            .add_systems(Update, names::name_our_men.run_if(resource_exists::<Infantry>))
             .add_systems(FixedUpdate, march.in_set(PlaySet::Infantry).run_if(resource_exists::<Infantry>))
             .add_systems(Update, start_mission.run_if(resource_exists::<Infantry>).run_if(not(resource_exists::<Mission>)))
             .add_systems(FixedUpdate, fight.in_set(PlaySet::Combat).run_if(resource_exists::<Battle>).run_if(resource_exists::<Mission>))

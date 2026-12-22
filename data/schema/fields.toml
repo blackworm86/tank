@@ -192,6 +192,10 @@ desc = "the level of its job that opens the power"
 type = "string"
 desc = "the menu's special order the power opens (config/orders.toml id)"
 
+["names.list"]
+type = "list"
+desc = "names to draw our soldiers' from (entries male, female, surname; src/systems/names.rs)"
+
 ["job.draw"]
 type = "list"
 desc = "jobs one of which is drawn for the offer, with draw_odds"

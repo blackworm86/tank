@@ -137,6 +137,7 @@ pub fn place_squads(
     tanks: Query<&Tank>,
     mut link: ResMut<SquadLink>,
     trs: Option<ResMut<crate::systems::transport::Transports>>,
+    mut commands: Commands,
 ) {
     let (Some(map), Some(mut inf), Some(_)) = (map, inf, battle) else { return };
     if link.placed {
@@ -145,6 +146,8 @@ pub fn place_squads(
     let Ok(t) = tanks.single() else { return };
     link.placed = true;
     let carry = run.carry();
+    // the campaign's names, kept apart from those the field gives its new men (crate::systems::names)
+    commands.insert_resource(crate::systems::names::TakenNames(carry.squads.iter().flat_map(|q| &q.mem).map(|m| m.name.clone()).filter(|n| !n.is_empty()).collect()));
     let roles: Vec<&str> = cfg.role.iter().map(|r| r.id.as_str()).collect();
     if run.save.camp.played <= 1 && carry.squads.is_empty() {
         return; // the APC's kit: a new squad, made at the sector's end
@@ -183,6 +186,8 @@ pub fn place_squads(
                     }
                     // his face as he carried it: the same man, the same portrait, sector after sector
                     x.face = face_of(man, run.save.camp.sector, s, idx.len());
+                    // his name as he carried it; none (a new man, an old save): crate::systems::names gives him one
+                    x.name = man.name.clone();
                     // his morale by his training and experience (`moraleCap`): a recruit 55, a regular 65, +8 a level
                     let cap = morale_cap(&run.cat, train_of(&man.kind, false, None), exp_of(&man.kind, man.rank));
                     (x.morale, x.morale_max) = (cap, cap);

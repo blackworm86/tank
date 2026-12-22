@@ -384,6 +384,14 @@ pub const ICONS16: [&str; 34] = [
     "in_cura",
 ];
 
+/// The powers' icons of the soldier's expanded card (the director's mockup, design/interfaccia-v01/carta-espansa/
+/// icone.js: 12 x 12 cells of 2 px with their white edge, 28 px), each its own picture in `ui/v01/poteri/`, named
+/// `poteri/<power id>` among the art; `lock` the padlock of a power not yet opened.
+pub const POWER_ICONS: [&str; 20] = [
+    "learn_fast", "storm", "flash", "grenades", "recon", "binoculars", "thermal", "satchel", "toolbox", "shaped", "heal",
+    "stims", "cold_blood", "suppress", "anti_inf", "anti_mat", "fifty", "rpg", "mines", "lock",
+];
+
 /// Loads every piece and sprite, sampled pixel by pixel (a pixel of the drawing stays one block at any scale).
 pub fn load_art(assets: &AssetServer) -> HashMap<String, Handle<Image>> {
     layout()
@@ -393,6 +401,7 @@ pub fn load_art(assets: &AssetServer) -> HashMap<String, Handle<Image>> {
         .chain(SPRITES)
         .map(str::to_owned)
         .chain(ICONS16.iter().map(|n| format!("icone16/{n}")))
+        .chain(POWER_ICONS.iter().map(|n| format!("poteri/{n}")))
         .chain(layout().buttons.keys().flat_map(|k| {
             let frame = k.starts_with("SQ_").then(|| format!("{k}_FRAME"));
             std::iter::once(k.clone()).chain(frame)

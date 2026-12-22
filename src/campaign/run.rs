@@ -54,7 +54,7 @@ impl CarryMan {
     /// assert_eq!(CarryMan::of_soldier("rifle".into(), &x).face, 7);
     /// ```
     pub fn of_soldier(kind: String, x: &crate::systems::infantry::Soldier) -> Self {
-        Self { kind, rank: x.job.rank, xp: f64::from(x.job.xp), hp: 1.0, name: String::new(), face: x.face, stay: x.job.stay }
+        Self { kind, rank: x.job.rank, xp: f64::from(x.job.xp), hp: 1.0, name: x.name.clone(), face: x.face, stay: x.job.stay }
     }
 }
 

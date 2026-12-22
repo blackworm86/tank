@@ -1018,6 +1018,8 @@ fn watch_mission(
                                 }
                                 // his face as the field gave it, for the next sector (design/ritratti.md)
                                 m.face = x.face;
+                                // and his name (crate::systems::names)
+                                m.name = x.name.clone();
                                 m.xp += play.xp;
                                 (x.alive(), heard && x.pos.distance(tank_pos) <= cfg.infantry.radio_range_m, m)
                             }

@@ -1,0 +1,43 @@
+# Rustline Commander - game data (ADR-0002). Edit by hand or with tools/balance/ (python tools/balance/server.py).
+# Our soldiers' names (the expanded card, design/interfaccia-v01.md): a first name by the sex of his portrait's head,
+# then a surname, drawn from his portrait's seed; no first name and no surname twice in one campaign while the lists
+# last (src/systems/names.rs). A pack adds names by giving the same entry a longer list.
+
+[names.male]
+list = [
+    "Dario", "Ivo", "Marek", "Teo", "Bruno", "Kofi", "Anton", "Elia", "Rashid", "Nils", "Oscar", "Pavel", "Joao",
+    "Sandro", "Hiro", "Luca", "Emil", "Tomas", "Yusuf", "Arne", "Bogdan", "Chidi", "Dmitri", "Enzo", "Farid", "Goran",
+    "Hugo", "Ilya", "Jonas", "Kenji", "Leon", "Malik", "Nico", "Omar", "Piet", "Quentin", "Raul", "Stefan", "Tariq",
+    "Umberto", "Viktor", "Wim", "Xavi", "Yann", "Zoran", "Aldo", "Basil", "Cyril", "Duje", "Edin", "Fabio", "Gael",
+    "Hamid", "Isak", "Jiri", "Kwame", "Lior", "Mato", "Nuno", "Otto", "Rafa", "Sami", "Taro", "Vito",
+]
+status = "draft"
+source = "design/interfaccia-v01/carta-espansa/gioco.js (the mockup's names, more of the same kind)"
+
+[names.female]
+list = [
+    "Mira", "Nadia", "Greta", "Iris", "Ayo", "Lena", "Zoe", "Marta", "Suna", "Vera", "Kaya", "Olga", "Rosa", "Ines",
+    "Dunja", "Amal", "Agata", "Bea", "Chiara", "Dana", "Edda", "Fatou", "Gaia", "Hana", "Ida", "Jana", "Kira", "Lidia",
+    "Maja", "Noor", "Oda", "Petra", "Rania", "Sara", "Tilde", "Ulla", "Vesna", "Wanda", "Yara", "Zara", "Alma", "Bianca",
+    "Clea", "Daria", "Elif", "Freya", "Gemma", "Hira", "Ilse", "Jun", "Katja", "Leila", "Mei", "Nika", "Ona", "Pia",
+    "Rut", "Sol", "Tove", "Uma", "Valia", "Yoko", "Zelda", "Ebba",
+]
+status = "draft"
+source = "design/interfaccia-v01/carta-espansa/gioco.js (the mockup's names, more of the same kind)"
+
+[names.surname]
+list = [
+    "Okafor", "Brandt", "Ferri", "Novak", "Moretti", "Sato", "Haddad", "Lind", "Costa", "Varga", "Diallo", "Reyes",
+    "Kovac", "Serra", "Petrov", "Amin", "Falk", "Rinaldi", "Osei", "Bauer", "Marin", "Tran", "Weiss", "Conti", "Adeyemi",
+    "Berg", "Castro", "Dahl", "Esposito", "Fischer", "Galli", "Horvat", "Ibrahim", "Jansen", "Karaca", "Lombardi",
+    "Mensah", "Nagy", "Olsen", "Popescu", "Quist", "Rossi", "Sokolov", "Toure", "Ulrich", "Vidal", "Wolff", "Yilmaz",
+    "Zanetti", "Abara", "Bianchi", "Cerny", "Duarte", "Engel", "Fontana", "Greco", "Holm", "Ivanov", "Jovic", "Keller",
+    "Laine", "Mazur", "Nilsen", "Orsini", "Pavlov", "Ricci", "Silva", "Tanaka", "Urbano", "Valli", "Wagner", "Zielinski",
+    "Asante", "Barbieri", "Coulibaly", "Draganov", "Eriksen", "Farah", "Gallo", "Hansen", "Ito", "Juric", "Kraus",
+    "Lehto", "Mancini", "Nowak", "Ortiz", "Park", "Rahman", "Santos", "Takeda", "Vasquez", "Werner", "Achebe", "Benali",
+    "Colombo", "Dimitrov", "Ekstrom", "Ferraro", "Grunwald", "Hakimi", "Iversen", "Kamara", "Lucchesi", "Medina",
+    "Nakamura", "Oyelaran", "Pellegrini", "Radu", "Strand", "Tesfaye", "Vukovic", "Wojcik", "Zubiri", "Bassi", "Corvi",
+    "Dossou", "Elsner", "Frey", "Grassi", "Hoxha", "Kirby", "Lupo", "Moser", "Ndiaye", "Pace",
+]
+status = "draft"
+source = "design/interfaccia-v01/carta-espansa/gioco.js (the mockup's surnames, more of the same kind)"
