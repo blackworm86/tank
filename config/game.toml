@@ -1021,6 +1021,9 @@ fuse_s = 10.0                 # from set to blast: the squad has this long to ge
 reach_m = 3.0                 # set at the point if a man got this near it, else where the nearest stands
 men_dmg = 160.0               # to a man at its middle, less to 0 at its reach (3.8 m × cube root of the kg: 7.6 m)
 hull_dmg = 220.0              # to a vehicle or an obstacle at its middle
+shaped_kg_k = 2.0             # a shaped charge (the engineer's level 3, design/soldati.md §5): its crater as of this × the kg, a wider breach
+shaped_hull_k = 1.5           # and × hull_dmg on a vehicle round it, anti-tank
+shaped_pen_mm = 90.0          # through this much plate (a plain charge's blast only the thin plate of rules.damage.pen_he)
 
 [flood_men]                   # what a flood's water does to the men in it (S4, design/montagna.md M7)
 wade_m = 0.5                  # over this depth over his feet ...
