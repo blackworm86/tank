@@ -716,15 +716,13 @@ def mixer(k, x, y, tip=0.0):
 
 def impalcatura(k, broken=False):
     """The scaffold of a Horde building site with the engineers' gear (step 117), within 8 by 6 m: the scaffold along
-    the back (scaffold_frame); in front of it the stack of grey concrete blocks 1.5 by 2 m and 1 m high, the rusty
-    cement mixer, a wheelbarrow, a coil of wire, a shovel and a pick leaning on the scaffold. Destroyed: the scaffold
-    fallen forward on its side, its poles and planks scattered, the blocks spilled, the mixer tipped over."""
+    the back (scaffold_frame); in front of it the rusty cement mixer, a wheelbarrow, a coil of wire, a shovel and a
+    pick leaning on the scaffold. The stack of concrete blocks the sheet draws at its right front (x 2.2 to 3.7, y -0.6
+    to 1.4) is the game's, voxels, as the site's slab and walls are: it is cover (coordinator 2026-12-22), so the model
+    leaves its place empty. Destroyed: the scaffold fallen forward on its side, its poles and planks scattered, the
+    mixer tipped over."""
     if not broken:
         scaffold_frame(k)
-        k.box(2.2, 3.7, -0.6, 1.4, 0.0, 0.5, 'grey')                              # the concrete blocks
-        k.box(2.25, 3.65, -0.55, 0.9, 0.5, 1.0, 'grey')
-        for y in (-0.2, 0.45):
-            k.box(2.2, 3.7, y - 0.02, y + 0.02, 0.0, 1.0, 'rgrey')
         mixer(k, -1.2, -0.3)
         # the wheelbarrow, its tray, wheel and handles
         k.solid([(-2.7, -0.75, 0.35), (-2.7, -0.15, 0.35), (-3.35, -0.8, 0.7), (-3.35, -0.1, 0.7),
@@ -750,10 +748,7 @@ def impalcatura(k, broken=False):
             k.cbox((2.0 + 2.4 * t, -1.9 + 0.6 * t, 0.05), (0.08, 0.5, 0.08), 'rbrown', rz=14)
         for i, (x, y, rz) in enumerate([(-2.8, 1.8, 15), (-0.9, 2.3, -10), (0.8, 1.9, 30), (-1.8, 2.6, 80), (2.5, 2.3, -40)]):
             k.cbox((x, y, 0.04), (1.6, 0.22, 0.06), 'rope', rz=rz)
-        # the blocks spilled, the mixer over on its side, the barrow upturned, the coil
-        k.box(2.2, 3.7, -0.6, 1.4, 0.0, 0.5, 'grey')
-        for (x, y, rz) in [(3.0, -1.1, 20), (2.1, -1.6, -35), (3.6, -1.8, 50), (1.6, -0.8, 10), (2.7, -2.3, -15)]:
-            k.cbox((x, y, 0.13), (0.45, 0.25, 0.25), 'grey', rz=rz)
+        # the mixer over on its side, the barrow upturned, the coil
         mixer(k, -1.4, -1.4, tip=70)
         k.cbox((-3.0, -1.4, 0.18), (1.2, 0.7, 0.3), 'rgrey', rz=25)
         k.drum((-2.3, -2.0, 0.2), 0.2, 0.1, 'rubber', axis='Y', sides=8, rz=25)
