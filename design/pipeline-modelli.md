@@ -1133,6 +1133,24 @@ ottone) a ogni fazione, e `stock` e `paint` ai Mercanti solo per le armi che por
 «Mercanti / uomini» (`[soldier_model] merchants`). Col filtro, a 84 e a 35 m, il viola non si confonde col nostro
 verde né col rosso dell'Orda (`production/qa/evidence/modelli-redesign/mercanti_uomini/`).
 
+**Persone delle altre fazioni in Meshy (passi 147-163, fase 24 «Fazioni · persone in Meshy», dal 2026-12-22).** Il
+direttore: «i modelli di esseri umani li devo fare in Meshy come sempre, e poi tu ricalchi». Ogni persona, di ogni
+fazione, ha il suo GLB Meshy fatto dal direttore, dalle quattro viste tagliate dalla sua tavola (fronte, lato,
+retro, tre quarti); il ricalco a mano parte solo da quel GLB, mai dai calchi dei nostri soldati né dalla tavola da
+sola. Sono 17 passi: i 3 Mercanti, poi Popoli Liberi, Disertori, Culto e Ratti. Il predone disertore ha la simmetria
+spenta (porta pezzi diversi a destra e a sinistra).
+- **Nessun sesso nei modelli del gioco, per tutte le fazioni.** Corpo generico, viso neutro: niente barba, niente
+  trucco, niente petto o fianchi che lo indichino. Il messaggio per Meshy lo chiede (`NEUTRAL_EN` in `prompts.py`)
+  e il ricalco toglie quello che Meshy lascia. Il sesso lo dicono solo i ritratti delle unità. Per questo la
+  guaritrice dei Popoli Liberi è diventata il guaritore (`coloni_guaritore`); la tavola 127 resta, la barba si
+  toglie nel ricalco.
+- Mezzi e oggetti restano a mano dalle tavole, senza Meshy: il furgone agricolo dei Popoli Liberi (passo 128,
+  `mano_src/coloni_furgone.py`, 732 triangoli, bruciato 476) e la tenda nera dei Disertori (passo 133,
+  `mano_src/disertori_tenda.py`, 612, distrutta 352). Nel visore stanno in «Fazioni / <id> / mezzi» e
+  «Fazioni / <id> / oggetti» (`[tank_model] faction_vehicles`, `faction_things`); gli uomini ricalcati andranno in
+  «Fazioni / <id> / uomini» (`[soldier_model] faction_men`). Il gruppo «Fazioni / <id>» resta quello delle
+  controfigure della milizia (`tests/model_viewer.rs`).
+
 **Armi da mano dell'Orda (dal 2026-12-21), passi 97-98, fase 15 «Orda · armi da mano»:** la lancia del predone
 lanciafiamme e il mortaio del predone mortaista sono armi nuove (direttore: «Armi nuove»), non le nostre armi da scafo.
 Un passo Gemini ciascuna, con la tavola delle nostre armi (stile e viste) e la tavola del predone che la porta (scala e

@@ -762,15 +762,15 @@ misura = { altezza = 1.79 }
 uso = "la vedetta dei Popoli Liberi, in alto su torre e tetti (fazioni.md 3.1, 5 n. 3), sul calco del cecchino senza ghillie; oggi il cecchino ricolorato blu"
 soggetto = "a lookout of the Free Peoples, who keeps watch from the water tower and the roofs: the same wide ultramarine blue #2E63B8 poncho as their militia but shorter, to the hips, its hem one broad pale periwinkle #9AAEE6 band (the one pattern allowed); a walnut brown #4A3324 kerchief tied tight over the head, its knot and two short thick tails at the back, no hat, no helmet; walnut brown trousers and boots; a long walnut brown spyglass case slung across the back from the right shoulder to the left hip. No ghillie suit, no fringes, no straw: only the body of the attached sniper is kept"
 
-[asset.coloni_guaritrice]
-nome = "Guaritrice"
+[asset.coloni_guaritore]
+nome = "Guaritore"
 famiglia = "soldato"
 classe = "soldato"
 tavola = "m-personaggio"
 fazione = "coloni"
 stato = "da_fare"
 misura = { altezza = 1.79 }
-uso = "la guaritrice dei Popoli Liberi, cura i feriti, disarmata (fazioni.md 3.1, 5 n. 2), sul calco del medico; oggi il medico ricolorato blu"
+uso = "il guaritore dei Popoli Liberi, cura i feriti, disarmato (direttore 2026-12-22: un guaritore generico, nessun sesso definito) (fazioni.md 3.1, 5 n. 2), sul calco del medico; oggi il medico ricolorato blu"
 soggetto = "a healer of the Free Peoples, who tends the wounded and carries no weapon (the body stays the mannequin's, unchanged): the same wide ultramarine blue #2E63B8 poncho as their militia, to mid-thigh, with one big plain white cross on its back, at least 25 cm by 25 cm and as big as the back allows, the cross the one pattern allowed; a pale periwinkle #9AAEE6 headscarf, no helmet; walnut brown #4A3324 trousers and boots; one big walnut brown satchel on a broad strap across the chest, resting at the hip. No backpack, no medical box from our side"
 
 [asset.coloni_furgone]

@@ -50,6 +50,11 @@ pub struct SoldierModelCfg {
     /// viewer shows them; play links them with the Merchants (F4).
     #[serde(default)]
     pub merchants: HashMap<String, String>,
+    /// The other factions' men, retopologised by hand over their Meshy models (design/pipeline-modelli.md 6.1), by
+    /// faction id (`coloni`, `disertori`, `culto`, `ratti`) then by role, with our soldiers' clips. The viewer shows
+    /// them in «Fazioni / <id> / uomini»; play keeps the stand-ins until they are linked.
+    #[serde(default)]
+    pub faction_men: HashMap<String, HashMap<String, String>>,
     /// Seconds a clip takes to fade into the next (js/soldiers.js soldierLayers' 0.22).
     pub fade_s: f32,
     /// Seconds he keeps aiming after a shot (the target held 1.5 s, iteration 170).

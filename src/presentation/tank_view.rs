@@ -103,6 +103,17 @@ pub struct TankModelCfg {
     /// contract's nodes; the viewer shows them, play links them with the Merchants (F4).
     #[serde(default)]
     pub merchants: std::collections::HashMap<String, String>,
+    /// The other factions' vehicles modelled by hand (tools/asset-pipeline/modelli/mano_src/coloni_furgone.py ...),
+    /// by faction id then by id: the whole one and its wreck (`furgone`, `furgone_distrutto`), with the vehicle
+    /// contract's nodes. The viewer shows them in «Fazioni / <id> / mezzi»; play keeps its stand-ins until they are
+    /// linked.
+    #[serde(default)]
+    pub faction_vehicles: std::collections::HashMap<String, std::collections::HashMap<String, String>>,
+    /// The other factions' structures and objects modelled by hand (a tent, a totem, a generator ...), by faction id
+    /// then by id, with their second state (`tenda_distrutta`), polygonal and destroyed whole. The viewer shows them in
+    /// «Fazioni / <id> / oggetti».
+    #[serde(default)]
+    pub faction_things: std::collections::HashMap<String, std::collections::HashMap<String, String>>,
     /// The fitted modules (design/asset-pipeline.md, Modules), by look id: their model (`{hull}` the hull model's
     /// name), the socket types they fit and their size (assets/specs/<id>.json `fits`, `size`).
     #[serde(default)]

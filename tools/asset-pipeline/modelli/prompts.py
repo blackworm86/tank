@@ -242,8 +242,18 @@ def textured(a):
 
 
 def uneven(a):
-    """True for a model Meshy must not mirror: the Horde's raiders, built asymmetric (section 6); not their dog."""
-    return a['fazione'] == 'orda' and a['tavola'] != 'm-animale'
+    """True for a model Meshy must not mirror: the Horde's raiders, built asymmetric (section 6), and the raider who
+    joined the Deserters (his plates on one shoulder); not their dog."""
+    return a['fazione'] == 'orda' and a['tavola'] != 'm-animale' or a['nome'] == 'Predone disertore'
+
+
+# No character has a sex in its model, for every faction (director 2026-12-22): a generic body and a neutral face; who
+# the unit is, its portrait says. In every character's Meshy message, and in the notes of the factions' Meshy steps.
+NEUTRAL_EN = ('Body: neutral and ungendered. A generic body and a plain neutral face: no beard, no stubble, no '
+              'make-up, no chest or hips that show a sex. If the images show any of these, leave them out.')
+NEUTRAL_NOTE = ("Nessun personaggio ha un sesso definito (direttore, 2026-12-22): corpo generico, viso neutro senza barba "
+                "né trucco, niente petto o fianchi che lo indichino; il messaggio lo chiede a Meshy. Se il modello li ha "
+                "lo stesso, il ricalco in Blender li toglie. Scarica il GLB e mandalo a Claude: il ricalco parte da lì.")
 
 
 def meshy_settings(a):
@@ -316,6 +326,8 @@ def meshy_msg(a, views):
              'Then remesh that model: topology Triangle, target polycount Custom, exactly %d faces. Not one of the '
              'presets (3K, 10K, 30K): the custom number.' % meshy_polys(a),
              'No rigging, no animation.']
+    if person:
+        steps.insert(3, NEUTRAL_EN)
     return ('Make exactly ONE 3D model from the %d images I attached. They are views of the same %s, drawn at the '
             'same scale: %s.\n\nDo it like this, and nothing else:\n' % (len(views), OBJECT_EN[a['tavola']], order)
             + '\n'.join('%d. %s' % (i + 1, t) for i, t in enumerate(steps))
@@ -549,7 +561,7 @@ RABBLE_SHEET = _S('bb9e08b06dd4f7da27d0bbc80bbf3d92', 'Straccione approvato', 'o
 BOMBER_SHEET = _S('9549eee6b1163942f5620146a3baef99', 'Kamikaze approvato', 'orda_kamikaze-c01.png')
 FLAMER_SHEET = _S('2554051b685ea840521a8f1f36de092e', 'Lanciafiamme approvato', 'orda_lanciafiamme-c01.png')
 FREE_STEPS = [('coloni_miliziano', [MANNEQUIN, RECRUIT_SHEET], 125), ('coloni_vedetta', [MANNEQUIN, SNIPER_SHEET], 126),
-              ('coloni_guaritrice', [MANNEQUIN, MEDIC_SHEET], 127), ('coloni_furgone', [HULL_SHEET], 128)]
+              ('coloni_guaritore', [MANNEQUIN, MEDIC_SHEET], 127), ('coloni_furgone', [HULL_SHEET], 128)]
 DESERTER_STEPS = [('disertori_fuciliere', [MANNEQUIN, RIFLEMAN_SHEET], 129), ('disertori_mitragliere', [MANNEQUIN, MG_SHEET], 130),
                   ('disertori_anticarro', [MANNEQUIN, AT_SHEET], 131), ('disertori_predone', [MANNEQUIN, RAIDER_SHEET], 132),
                   ('disertori_tenda', [HULL_SHEET, RIFLEMAN_SHEET], 133)]
@@ -559,6 +571,34 @@ CULT_STEPS = [('culto_zelota', [MANNEQUIN, RABBLE_SHEET], 134), ('culto_profeta'
 RAT_STEPS = [('ratti_tecnico', [MANNEQUIN, SCOUT_SHEET], 140), ('ratti_lettore', [MANNEQUIN, SCOUT_SHEET], 141),
              ('ratti_guardiano', [MANNEQUIN, MG_SHEET], 142), ('ratti_torretta', [HULL_SHEET], 143),
              ('ratti_rover', [HULL_SHEET], 144), ('ratti_antenna', [HULL_SHEET], 145), ('ratti_generatore', [HULL_SHEET], 146)]
+# The factions' people on Meshy (director 2026-12-22: «i modelli di esseri umani li devo fare in Meshy come sempre, e poi
+# tu ricalchi»): one Meshy step each from its approved Gemini sheet's four cut views, as the Horde's raiders; then the
+# hand retopology over that GLB. Vehicles and objects stay by hand from their sheets. Catalogue entry, step id.
+FACTION_MESHY = [('mercanti_guardia', 147), ('mercanti_mitragliere', 148), ('mercanti_mercante', 149),
+                 ('coloni_miliziano', 150), ('coloni_vedetta', 151), ('coloni_guaritore', 152),
+                 ('disertori_fuciliere', 153), ('disertori_mitragliere', 154), ('disertori_anticarro', 155),
+                 ('disertori_predone', 156), ('culto_zelota', 157), ('culto_profeta', 158), ('culto_portatore', 159),
+                 ('culto_fiamma', 160), ('ratti_tecnico', 161), ('ratti_lettore', 162), ('ratti_guardiano', 163)]
+# Their views cut from the approved sheets (references/concepts/<id>/viste), in Meshy's order.
+FACTION_VIEWS = {
+    'mercanti_guardia': _V4('6180f37dde4fcabdcdf702da3f370b69', '65677b93734c027f0f5bae72fc60c633', 'cf71dcccdb7380bb8857da03b165f872', '4835bb71d64507e25ae3901279340126'),
+    'mercanti_mitragliere': _V4('028ef5f4b715184bad56e4928e91d391', 'ce53cca6a7bd8019697d22ba64f4fd86', '1869e2d67d07b064f613385be84cd434', 'daed1cc2e561bd82f6772d96422db045'),
+    'mercanti_mercante': _V4('aa372d8c4d21e3c06582a1ada0de5fc9', '03c585f5212b0aabc1725dac712ac4a8', '550c02f37278621e6003abbe573973c0', 'c21cde30e344e052cc49c8637ab70a54'),
+    'coloni_miliziano': _V4('de5e7c9f1273b3b7e46919ad05c88739', '2930ac68ef37a263e0407b9608d64977', '8d86035da8afeabaf2573444fe696375', '13b8e180e318556784d0c1d0236c5fdd'),
+    'coloni_vedetta': _V4('f81b6a143e13c75c57be36b81f9d1397', '626ea189b3c723a54c39fe28e5892003', '9c947dd38a3669944fb42442292f41e1', '505a489bcdc1a2a5a372cf4c17fb14f1'),
+    'coloni_guaritore': _V4('db70d833e317fac914a61af71c173540', 'b371e491719cf3db087b1de66841932e', '21ad48f65c53f2ae561b8d1f6654975a', '3bdcb92b83cb7882a564f37c729ee0a3'),
+    'disertori_fuciliere': _V4('003c2e942815f59d5161a01e16eb87c2', '2abece9442e5e4e12db33f830d139f8b', '7a290ed92283f75351cd80cd0f24f8c5', '043c0d09220a440db71420217ea1d2b6'),
+    'disertori_mitragliere': _V4('7f38c5898b7e1c2901976e2d52468a2f', '4ce8d1aae88e59a4bd891456eb887b65', '7691300191322c69d81079096a49102a', '4d7fcc3ad5f421455d9214f91dee29f1'),
+    'disertori_anticarro': _V4('e511c82cb368af1882537fcc5ae60d77', 'a9e890b72df09a4c9369fd8f87198cf4', '69fb5db8c11d0e6fe19c080854e61618', '0b13268bfef82d9b10bafa829e2082f3'),
+    'disertori_predone': _V4('1bad4e05dccca669e1004ea2f03377e3', '6a99933601bdad18e9ac3d545319656f', 'd9efb6e0cc34fd5f88ea561d1df85d5e', 'c1b810d762ecd9b5f3283671322bab08'),
+    'culto_zelota': _V4('55233017f5ee002be95fb10d110282bd', 'ebaa3f6aa36c2983f1281056f330049f', '4fceb8b34483e723a23c0403e5942ef4', 'ae67b721fd8d016699e01d72c2d9e769'),
+    'culto_profeta': _V4('eba31adf57ace0d06619f0fe4b112aef', '523cb6ababa6b215197741d1141bdf0c', '86079ec0f4000cf37c445b719ac0d16b', '0bba2f9e737891c0bddc153a58c7a4a2'),
+    'culto_portatore': _V4('cbb8bf92167a879cc7c1a08e89303f0a', '54bccba675e26d2251eea57e13118b13', '251b9c96875cf4d22525ec05004392cd', 'a47a18c5dbbcaf145c9d8b7104949a8d'),
+    'culto_fiamma': _V4('2be23e7dbc724d335935ea73cb9b443d', '0e335d736e17dce60d0893ba55f9439d', 'ef5865f7d1ba425efb5b309c44e385ba', '6a83c038bbe0567d12e1080cfb27bde0'),
+    'ratti_tecnico': _V4('2d11a27eab441b6f217505eeb3325df7', '76f298982eb716b4e47cba241eadee8b', 'cb3957f1d297aeb9a3b36eb77c4ff1ce', '4b248849e177b89a46f761bae411e56c'),
+    'ratti_lettore': _V4('98d844ded140e3c3913eb087cb9fdfc9', '73d59ddaadbf760e9834fb383c75e4e0', 'debe33e15a66f0fd8712c61e58767ba2', '3f36e7d536681ff92d5b428f8af7725e'),
+    'ratti_guardiano': _V4('c49ee85bec2ec5e97bda14aef098962a', '4ea674ef02f66a615d12b1d42d909ce1', '98ec85a24aa5514786988e125c0cab2f', '96308faf3c9f8e0f8fb3b8186c3d4fd0'),
+}
 ALLIED_VEHICLES = [('alleato_jeep', 106), ('alleato_semicingolato', 107), ('alleato_carro', 108),
                    ('alleato_cacciacarri', 109), ('alleato_camion', 110)]
 SOLDIER_STEPS = [
@@ -598,6 +638,8 @@ SOLDIER_STEPS = [
     ('Disertori · tavole in Gemini (F5)', [('sheet', i, att, sid) for i, att, sid in DESERTER_STEPS]),
     ('Culto della Ruggine · tavole in Gemini (F6)', [('sheet', i, att, sid) for i, att, sid in CULT_STEPS]),
     ('Ratti del Deserto · tavole in Gemini (F7)', [('sheet', i, att, sid) for i, att, sid in RAT_STEPS]),
+    ('Fazioni · persone in Meshy', [('meshy', i, None, SHEET_VIEWS['m-personaggio'], FACTION_VIEWS.get(i), sid)
+                                    for i, sid in FACTION_MESHY]),
 ]
 
 
@@ -653,7 +695,8 @@ def studio_steps():
                      'ready': bool(ready),
                      'attach': [{'asset': x, 'label': LABEL_IT[v], 'file': '%d-%s-%s.png' % (k + 1, stem, v)}
                                 for k, (v, x) in enumerate(ready or [])],
-                     'msg': meshy_msg(cat[i], views), 'done': False, 'note': '' if ready else MESHY_NOTE}
+                     'msg': meshy_msg(cat[i], views), 'done': False,
+                     'note': (NEUTRAL_NOTE if i in FACTION_VIEWS or not ready else '') if ready else MESHY_NOTE}
             else:
                 i, att = item[1:3]
                 a = cat[i]

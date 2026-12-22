@@ -220,7 +220,7 @@ pub fn catalogue(cfg: &GameConfig, factions: &[FactionMen]) -> Vec<Entry> {
         add("Mercanti / mezzi", &k, &p, Kind::Vehicle, Vec::new());
     }
     for (k, p) in sorted(&cfg.soldier_model.merchants) {
-        add("Mercanti / uomini", &k, &p, Kind::Figure, Vec::new());
+        add("Mercanti / uomini (provvisori)", &k, &p, Kind::Figure, Vec::new());
     }
     for f in factions {
         for role in &f.roles {
@@ -228,6 +228,23 @@ pub fn catalogue(cfg: &GameConfig, factions: &[FactionMen]) -> Vec<Entry> {
                 add(&format!("Fazioni / {}", f.id), &format!("controfigura {role}"), p, Kind::Figure, f.wear.clone());
             }
         }
+    }
+    // the factions' own models, each faction's in groups of their own after its stand-ins (the stand-ins' group holds
+    // only its militia's roles: tests/model_viewer.rs)
+    let by_faction = |map: &HashMap<String, HashMap<String, String>>| -> Vec<(String, String, String)> {
+        let mut v: Vec<(String, String, String)> =
+            map.iter().flat_map(|(f, m)| m.iter().map(move |(k, p)| (f.clone(), k.clone(), p.clone()))).collect();
+        v.sort();
+        v
+    };
+    for (f, k, p) in by_faction(&cfg.soldier_model.faction_men) {
+        add(&format!("Fazioni / {f} / uomini"), &k, &p, Kind::Figure, Vec::new());
+    }
+    for (f, k, p) in by_faction(&m.faction_vehicles) {
+        add(&format!("Fazioni / {f} / mezzi"), &k, &p, Kind::Vehicle, Vec::new());
+    }
+    for (f, k, p) in by_faction(&m.faction_things) {
+        add(&format!("Fazioni / {f} / oggetti"), &k, &p, Kind::Thing, Vec::new());
     }
     out
 }

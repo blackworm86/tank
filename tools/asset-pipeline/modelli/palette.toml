@@ -97,7 +97,7 @@ fazioni = ["noi", "orda", "neutri"]
 [colore.paint]
 hex = "#5f6b3b"
 L = 43
-fazioni = ["noi", "orda", "mercanti"]   # mercanti: only on the weapons they carry, ours
+fazioni = ["noi", "orda", "mercanti", "fazioni"]   # mercanti, fazioni: only on the weapons they carry, ours
 
 [colore.paint2]
 hex = "#525d33"
@@ -137,7 +137,7 @@ fazioni = ["noi"]
 [colore.stock]
 hex = "#7a4527"
 L = 35
-fazioni = ["noi", "orda", "mercanti"]   # mercanti: only on the weapons they carry, ours
+fazioni = ["noi", "orda", "mercanti", "fazioni"]   # mercanti, fazioni: only on the weapons they carry, ours
 
 [colore.white]
 hex = "#c9c5b6"
@@ -323,6 +323,12 @@ hex = "#d9d2b4"
 L = 84
 fazioni = ["fazioni"]
 nota = "lo chevron dell'Esercito, sul telo oliva (paint)"
+
+[colore.fardesia]
+hex = "#3b4a63"
+L = 31
+fazioni = ["fazioni"]
+nota = "il blu ardesia dei Disertori: pantaloni, sciarpe, i bordi della tenda"
 
 [colore.fasta]
 hex = "#4a4b4d"
