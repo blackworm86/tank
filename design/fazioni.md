@@ -647,8 +647,10 @@ i ponti radio (la tappa in corso ha l'orologio già fissato). Il reperto come pr
 reperti. Del 5, i prigionieri: il convoglio del generale (`bb62446f`, `convoy.rs`) preso intero chiama
 `prisoners_freed` una volta sola, e i nemici di quella fazione perdono un terzo dei punti. La fazione è quella del
 settore da cui il convoglio parte: con due mosse (`ops_moves_prisoners`) lo si incontra solo lì, e una prova lo
-controlla. Restano il 4 (G6d), del 5 il carico dei Mercanti (il convoglio di rifornimenti di G6c) e del 6 il pedaggio
-dei Mercanti, che entra con l'effetto che lo legge.
+controlla. Il carico dei Mercanti: il convoglio di rifornimenti (`f03e6170`, `supply_taken`) preso intero chiama `cargo`
+una volta sola: agli amici il riscatto (50 rottami, +15, e −5 con i Popoli Liberi), agli altri il carico (70 rottami,
+−10, e +3 con i Popoli Liberi; la cassa di colpi solo quando i colpi si contano). Prove `tests/faction_cargo.rs`, con
+il sistema della tappa. Restano il 4 (G6d) e del 6 il pedaggio dei Mercanti, che entra con l'effetto che lo legge.
 Come erano stati proposti:
 1. `ops.rs`, `start`: l'assedio tra i tipi tirati a sorte solo sui settori di `siege_spots`; partito, `siege_started`.
 2. `ops.rs`, `advance`: un assedio arrivato alla fine chiama `siege_fallen`, e il settore preso ha la base dell'Orda

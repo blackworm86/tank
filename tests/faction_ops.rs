@@ -177,6 +177,7 @@ fn the_merchants_cargo_is_worth_more_to_their_friendship_given_back() {
     let (back_scrap, back_rep) = cargo(&cat, true);
     let (kept_scrap, kept_rep) = cargo(&cat, false);
     assert_eq!((back_scrap, back_rep), (50, 15));
+    assert_eq!((kept_scrap, kept_rep), (70, -10));
     assert!(kept_scrap > back_scrap && kept_rep < 0, "kept: more scrap, their standing lost ({kept_scrap}, {kept_rep})");
 }
 
