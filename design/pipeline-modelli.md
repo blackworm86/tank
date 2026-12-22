@@ -285,6 +285,10 @@ Ogni errore dice parte, posizione e misura, per esempio: «TURRET a 135° tocca 
 
 ### 5.1 I mezzi dell'Orda a mano (dal 2026-12-21)
 
+> **Dal 2026-12-22 tutti i veicoli si rifanno con [procedura-veicoli.md](procedura-veicoli.md)**, approvata dal
+> direttore sul rover dei Ratti: la tavola si ricalca, non si riassume con i pezzi di `forme.py`. Di questa sezione
+> restano validi il contratto, i controlli e le foto.
+
 Tavola di costruzione in Gemini (`m-mezzo` v2, passi m99-m105), poi un modello fatto a mano in Blender, senza Meshy:
 - **Lo script:** `tools/asset-pipeline/modelli/mano_src/orda_<mezzo>.py`, con i pezzi di `forme.py` misurati sulle viste
   della tavola, portata alla misura del catalogo. Scrive direttamente `assets/models/orda_<mezzo>.glb` col contratto
@@ -866,6 +870,9 @@ legge la ricetta (sezione 11) e fa, in ordine:
 ---
 
 ## 10. Budget, per la UHD 770 a qualità bassa
+
+> **Veicoli, dal 2026-12-22:** fino a 5000 triangoli per versione, intero e distrutto, al posto dei LOD0 per classe della
+> tabella. Vedi [procedura-veicoli.md](procedura-veicoli.md), sezione 2.
 
 **I triangoli non sono il collo di bottiglia.** Una scena piena pesa circa 110 000 triangoli: 16 dei nostri e 40
 predoni a 1200, 15 mezzi a circa 2000, 200 scenografie a 200 (circa 135 000). La UHD 770 ne regge molti di più.
