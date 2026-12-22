@@ -3511,6 +3511,9 @@ pub fn build(cfg: &GameConfig, c: &ModCfg, seed: u32, stage: &mut dyn FnMut(usiz
         let lands = [Some(ids.dirt), Some(ids.rock), Some(ids.sand), Some(bg.grass), Some(bg.grass_thin)];
         paint_snow(&mut world, &land.hf, n, g0 + above, cfg.world.voxel_m, &lands, snow, u64::from(seed)).map_err(|e| e.to_string())?;
     }
+    // the kinds again: the beds, the fields and the snow were shaded after the world first took them, and were empty to
+    // it (the ramps never drew them as slopes; tests/ramp_seams.rs)
+    world.set_kinds(materials.kinds(ids.water));
     stage(6);
     world.settle();
     world.rebuild();

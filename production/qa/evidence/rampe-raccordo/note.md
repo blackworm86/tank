@@ -125,3 +125,19 @@ della colonna, che la simulazione usa: fino a un voxel sopra il suolo disegnato,
 `SIT_FADE_M` (1 m) più in alto, così fumo e fiamme alti restano dove sono. Prova: `segni/<aspetto>/segni-*.png`,
 segnalino e bagliore su una colonna che cala di 0,25 m, a 5 m e più dal cratere; in montagna l'anello poggia sul
 pendio.
+
+## Neve e campi
+
+La neve della montagna restava a gradini accanto alla terra liscia. Non è ripida: su 568 927 colonne di neve (seme 3,
+cima media 99,7 voxel) il salto massimo verso i vicini è 0/1/2/3/4+ voxel nell'87,3 / 8,8 / 0,5 / 1,7 / 1,6 % dei
+casi, come il resto del suolo (84,8 / 10,1 / 0,8 / 1,7 / 2,7 % su 737 382 colonne). Era esclusa per errore: il mondo
+prendeva i tipi dei materiali (`world.set_kinds`, src/world/modular.rs) prima che fossero tinti la neve
+(`GRASS~e9edf1`), il letto di terra dei corsi, la terra arata, i solchi, il grano e il muro a secco; per il mondo
+erano vuoti e le rampe li trattavano come costruito. La correzione rilegge i tipi dopo l'ultima tinta. Prove:
+`the_mountains_snow_is_ground_to_the_world` e `the_greens_fields_are_ground_to_the_world` (tests/ramp_seams.rs),
+rosse prima e verdi dopo; tutte le prove delle giunture restano verdi. Foto: `neve/<aspetto>/`, confronti
+`confronto/neve-{montagna-ripido,montagna-accanto-parete,verde-bordo-costruito,verde-pendio}-{vicino,gioco}.png`
+(a sinistra 94e7878e, a destra con la correzione).
+
+Effetti collaterali: anche campi e letti dei corsi ora fanno rampa; `natural_top` (src/systems/destruction.rs) sotto
+la neve trova il suolo un voxel più in alto, cioè la neve stessa, che ora conta come suolo.

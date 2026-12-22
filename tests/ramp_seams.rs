@@ -431,3 +431,30 @@ fn probe_the_seams_of_real_stages() {
         }
     }
 }
+
+
+/// Every material a stage's ground is painted with is known to the world as the table knows it: the snow, the fields'
+/// soil and wheat, the beds, shaded after the world took the table's kinds, were empty to it, so they never ramped
+/// (the mountain's snow stayed in steps beside smooth ground, 2026-12-22).
+fn kinds_known(look: &str) {
+    // Arrange
+    let (_cfg, map) = stage(look, 3);
+    // Act
+    let table = map.materials.kinds(map.ids.water);
+    // Assert
+    let wrong: Vec<(u8, String)> = (1..=255u8)
+        .filter(|&i| map.materials.get(i).is_some() && map.world.kind(i) != table[i as usize])
+        .map(|i| (i, map.materials.get(i).map(|m| m.name.clone()).unwrap_or_default()))
+        .collect();
+    assert!(wrong.is_empty(), "{look}: materials the world does not know as the table does: {wrong:?}");
+}
+
+#[test]
+fn the_mountains_snow_is_ground_to_the_world() {
+    kinds_known("montagna");
+}
+
+#[test]
+fn the_greens_fields_are_ground_to_the_world() {
+    kinds_known("verde");
+}
