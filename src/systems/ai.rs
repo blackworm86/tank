@@ -292,6 +292,24 @@ pub struct CommandCfg {
     pub eng_bands: [f32; 5],
     /// The men of a band of engineers.
     pub eng_men: u32,
+    /// An engineer lays a mine in this many seconds, kneeling by it (design/ia-generale.md §2.9).
+    pub eng_mine_s: f32,
+    /// The mines each engineer carries.
+    pub eng_mines_carried: u32,
+    /// The mines the engineers lay on a stage, at most.
+    pub eng_mines_max: u32,
+    /// A mine is never laid within this many metres of one of ours known.
+    pub eng_mine_clear_m: f32,
+    /// An engineer sets his barrier (two hedgehogs across the road) in this many seconds; one each.
+    pub eng_barrier_s: f32,
+    /// In alarm and battle the engineers' work goes this far up the main road from the player's latest report, toward the exit, metres.
+    pub eng_ahead_m: f32,
+    /// The engineer works this near his spot, metres.
+    pub eng_work_m: f32,
+    /// His band come, the engineer steps out of its line onto the spot from this near, metres.
+    pub eng_step_m: f32,
+    /// Two works of the engineers stand this far apart or more, metres.
+    pub eng_gap_m: f32,
     /// A band at ease half of whose men have stood this long on a waypoint of its round walks on without the men who
     /// have not come, seconds.
     pub round_wait_s: f32,

@@ -340,7 +340,7 @@ impl Plugin for PropsViewPlugin {
         if !app.is_plugin_added::<ObstaclesPlugin>() {
             app.add_plugins(ObstaclesPlugin);
         }
-        app.add_systems(MapReady, (spawn_props, spawn_wires).after(super::ramps::build_field)).add_systems(Update, (drop_props, burn_wrecks, lift_barrier));
+        app.add_systems(MapReady, (spawn_props, spawn_wires).after(super::ramps::build_field)).add_systems(Update, (drop_props, burn_wrecks, lift_barrier, spawn_late_props));
     }
 }
 
@@ -433,6 +433,34 @@ pub fn spawn_props(
         }
         if p.kind == PropKind::Barrier {
             e.insert(BarrierPole);
+        }
+    }
+}
+
+/// The props set down while the stage is played (the Horde engineers' barrier, design/ia-generale.md §2.9, step
+/// G2b): each made as [`spawn_props`] makes the map's, its obstacle's id after the map's props.
+pub fn spawn_late_props(
+    mut commands: Commands,
+    land: Option<Res<MapLand>>,
+    content: Option<Res<Content>>,
+    late: Option<ResMut<crate::horde::sapper::LateProps>>,
+    mut meshes: ResMut<Assets<Mesh>>,
+    mut materials: ResMut<Assets<StandardMaterial>>,
+) {
+    let (Some(land), Some(mut late)) = (land, late) else { return };
+    if late.props.is_empty() {
+        return;
+    }
+    for p in std::mem::take(&mut late.props) {
+        let i = land.props.len() + late.made;
+        late.made += 1;
+        let at = Vec3::new(p.at[0] as f32, p.at[1] as f32, p.at[2] as f32);
+        let tf = Transform::from_translation(at).with_rotation(Quat::from_rotation_y(drawn_yaw(&p)));
+        let col = p.col.unwrap_or(0xffffff);
+        let mat = materials.add(StandardMaterial { base_color: rgb(col), perceptual_roughness: 0.9, ..default() });
+        let mut e = commands.spawn((Mesh3d(meshes.add(model(p.kind, p.variant))), MeshMaterial3d(mat), tf, PropPart { anchor: p.anchor }));
+        if let Some((h, o)) = content.as_ref().and_then(|c| obstacle_for(c, &p, i, drawn_yaw(&p))) {
+            e.insert((h, o));
         }
     }
 }

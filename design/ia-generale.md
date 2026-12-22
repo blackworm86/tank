@@ -506,6 +506,42 @@ Nelle ondate solo con pressione 3 o più.
 intercettazioni lo dicono («Gruppo Chiodo, genieri: minate il guado»); un geniere visto al lavoro lascia il segno della
 mina sul punto. I predoni conoscono le proprie mine e non le fanno scattare, come oggi.
 
+**Come è costruito (passo G2b, prima parte: la mina e lo sbarramento).** In `src/horde/sapper.rs`, nel passo fisso
+subito dopo il combattimento:
+
+- **Chi lavora.** Ogni banda di genieri che il generale mette sulla tappa (`eng_bands`, anche quelle delle ondate)
+  prende un lavoro alla volta. Ne porta `eng_mines_carried` (2); sulla tappa al massimo `eng_mines_max` (4) in tutto.
+- **Quale lavoro.** In quiete solo mine. Dall'allarme in poi prima lo sbarramento (uno per banda), poi le mine che le
+  restano. Finito tutto, la banda torna al suo posto.
+- **Dove.** Sempre sulla strada maestra. In quiete dal posto della banda verso l'ingresso del giocatore, al primo punto
+  libero. Dall'allarme in poi dal punto dove il giocatore è stato riferito l'ultima volta (lavagna dei rapporti, uomini
+  e carro) verso l'uscita, `eng_ahead_m` (60 m) più avanti. Il punto è libero se è a `eng_mine_clear_m` (40 m) o più da
+  ogni nostro uomo noto e a `eng_gap_m` (8 m) o più da ogni altro lavoro. Oltre la fine della strada il lavoro si lascia.
+- **Come.** La banda va sul punto: il compito del comandante non la distoglie, il lavoro in mano viene prima. Il
+  geniere, entro `eng_step_m` (15 m), esce dalla fila e va sul punto; entro `eng_work_m` (2,5 m) si ferma, si
+  inginocchia e lavora `eng_mine_s` (12 s) per una mina, `eng_barrier_s` (20 s) per lo sbarramento. I fucilieri della
+  banda lo coprono: se la banda combatte lui continua; solo se la banda ripiega il lavoro si ferma.
+- **Che cosa lascia.** La mina è la mina anticarro di sempre (467 danni), che i predoni non fanno scattare. Lo
+  sbarramento sono due ricci di ferro di traverso sulla strada, 1,6 m dal centro per parte: ostacoli come quelli della
+  mappa, il carro non passa, gli uomini sì.
+- **Il geniere morto.** Il lavoro in corso è perso e la banda resta una banda di fucilieri.
+- **La terra smossa.** Il carro che non va più forte di `tank_slow_m_s` (1,5 m/s) vede una mina non ancora vista entro
+  `tank_spot_m` (6 m): la mina diventa segnata, con la riga «Terra smossa davanti al carro: una mina, segnata.». Vale per
+  tutte le mine della tappa.
+- **La prova.** `RUSTLINE_SAPPER=<prefisso>` con la campagna automatica: la prima mina in quiete, il carro riferito
+  all'Orda, lo sbarramento in allarme, il carro fermo a 4 m dalla mina; tre foto in
+  `production/qa/evidence/generale-g2b-geniere/` (`genieri-mina.png`, `genieri-sbarramento.png`, `genieri-terra.png`).
+- **Rimandato alla seconda parte di G2b:** il nido di sacchi, la carica sui ripari, il ponte o il guado, i lavori in
+  crisi, le intercettazioni («Gruppo Chiodo, genieri: minate il guado») e il segno lasciato da un geniere visto al lavoro.
+
+**Scelte da confermare (G2b, prima parte):**
+
+1. Mine e sbarramento vanno su tutta la strada maestra, non solo sulle strettoie: le strettoie non sono ancora segnate
+   sulle mappe.
+2. In allarme il lavoro va 60 m avanti dall'ultimo rapporto, al posto di «due luoghi più avanti».
+3. Il geniere lavora anche mentre la sua banda combatte; si ferma solo se la banda ripiega.
+4. In quiete le mine vanno dal posto della banda verso l'ingresso del giocatore, cioè sulla via da cui arriverà.
+
 ---
 
 ## 3. Il generale di tappa in tappa
@@ -1272,10 +1308,13 @@ Tutti in `data/base/rules/ai.toml`, collegati in `src/content/rules_map.rs`. Son
 | `gen_attacks` | 1, 1, 1, 2, 2 | scontri che attacca insieme, per livello |
 | `gen_stuck_m` | 5 | una banda mandata a uno scontro che in `gen_search_s` non si è mossa di tanto torna al suo compito |
 | `eng_bands`, `eng_men` | 0,5 / 1 / 1-2 / 1-2 / 2, e 4 | bande di genieri per tappa, per livello; uomini per banda (uno è il geniere) |
-| `eng_mine_s`, `eng_mines`, `eng_mines_stage` | 12, 2, 4 | tempo per una mina, mine per geniere, mine per tappa |
-| `eng_mine_clear_m` | 40 | mai una mina più vicino di così a un nostro uomo noto |
-| `eng_mine_seen_slow_m` | 6 | il carro a passo d'uomo vede la terra smossa |
-| `eng_block_s` | 20 | tempo per uno sbarramento |
+| `eng_mine_s`, `eng_mines_carried`, `eng_mines_max` | 12, 2, 4 | tempo per una mina, mine per banda di genieri, mine per tappa |
+| `eng_mine_clear_m` | 40 | mai una mina o uno sbarramento più vicino di così a un nostro uomo noto |
+| `minefield.tank_spot_m`, `minefield.tank_slow_m_s` | 6, 1,5 | il carro non più veloce di così vede la terra smossa di una mina entro questa distanza |
+| `eng_barrier_s` | 20 | tempo per uno sbarramento |
+| `eng_ahead_m` | 60 | dall'allarme in poi, quanto più avanti dell'ultimo rapporto sul giocatore, verso l'uscita |
+| `eng_work_m`, `eng_step_m` | 2,5, 15 | il geniere lavora entro questa distanza dal punto; entro la seconda esce dalla fila e ci va |
+| `eng_gap_m` | 8 | distanza minima tra due lavori dei genieri |
 | `eng_bridge_s`, `eng_bridge_blow_m` | 25, 80 | tempo per la carica sul ponte; distanza dei nostri a cui salta |
 | `eng_breach_s`, `eng_breach_fuse_s`, `eng_breach_level` | 6, 10, 3 | carica sui ripari: posa, miccia, livello minimo |
 | `eng_nest_s` | 8 | tempo per un nido di sacchi |
@@ -1421,7 +1460,8 @@ Poi la prova del direttore, giocando.
 | G0 | La sonda nel banco come scenario «tappa», con gli obiettivi del §7 (oggi rossi) | Sonnet 5.5, medio |
 | G1 | Bande piccole con specialisti e ruoli, composizione di campi, ondate e pattuglie, posti di sosta, ogni campo un luogo, luoghi di città; il geniere dell'Orda come unità, con il modello provvisorio; le due verifiche del §1.2 | Opus 5.5, alto |
 | G2 | Il quadro, l'allerta, il bilancio delle forze, i gruppi, i compiti dati per ruolo, «Appoggia»; il generale può cambiare ogni compito | Opus 5.5, alto |
-| G2b | I lavori del geniere: mina, sbarramento, nido, carica sui ripari, ponte; la terra smossa vista dal carro lento | Opus 5.5, alto |
+| G2b, mina e sbarramento (fatto) | La banda di genieri posa mine sulla strada maestra in quiete; dall'allarme sbarra la strada avanti al giocatore con due ricci; il geniere in ginocchio lavora coperto dalla banda; la terra smossa vista dal carro lento (§2.9) | — |
+| G2b, il resto | Il nido, la carica sui ripari, il ponte o il guado, i lavori in crisi, le intercettazioni dei genieri e il segno del geniere visto al lavoro | Opus 5.5, alto |
 | M | Il modello del geniere dell'Orda, dalla sessione Modelli (Studio, Meshy come base, Blender a mano, Mixamo); non blocca G1-G2b | — |
 | G3 | Attacco coordinato, ripiegamento sulle strutture, resa, pausa, stallo, caccia senza preda; servono una posa «mani alzate» e il segno bianco | Opus 5.5, alto |
 | G4a (fatto) | Livelli su otto colonne, attacchi insieme per livello, ondate comandate che battute senza rifugio escono dal bordo; chi è mandato e non si muove torna al suo compito | — |

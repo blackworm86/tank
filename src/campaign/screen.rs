@@ -805,7 +805,8 @@ pub fn auto_run(
         if recon.auto_done && st.recon_t == 0.0 {
             st.recon_t = now;
         }
-        if now > 5.0 && link.placed && ready && (recon.auto_done && now - st.recon_t > 0.5 || now > 60.0) {
+        // (the engineers' proof, step G2b, needs its minutes: it ends the run itself)
+        if now > 5.0 && link.placed && ready && (recon.auto_done && now - st.recon_t > 0.5 || now > 60.0) && std::env::var_os("RUSTLINE_SAPPER").is_none() {
             let inf = inf.as_deref();
             let player: Vec<usize> = inf.map(|i| i.squads.iter().filter(|q| q.side == crate::systems::infantry::Side::Player).map(|q| q.soldiers.len()).collect()).unwrap_or_default();
             println!("rustline campagna: settore {} ripreso dal salvataggio, squadre a terra {:?}, {} rottami", run.save.node, player, scrap.0);

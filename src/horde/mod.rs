@@ -28,6 +28,7 @@ pub mod fortress;
 pub mod trades;
 pub mod hit;
 pub mod path;
+pub mod sapper;
 pub mod view;
 
 use bevy::prelude::*;
@@ -1074,6 +1075,10 @@ impl Plugin for HordePlugin {
             app.add_plugins(HittablePlugin);
         }
         app.init_resource::<Fleet>()
+            // the engineers at work (design/ia-generale.md §2.9, step G2b): their mines and barriers
+            .init_resource::<sapper::Sappers>()
+            .init_resource::<sapper::LateProps>()
+            .add_systems(FixedUpdate, sapper::engineers_work.after(crate::systems::PlaySet::Combat).before(crate::systems::PlaySet::Shells).run_if(crate::core::battle_runs))
             // the Horde's commander (design/percezione-informazione.md §8, P10): it deploys once the bands stand, and
             // its radio post's fall cuts it off
             .add_systems(Update, (command::deploy_commander, command::cut_commander, command::depots).chain().run_if(crate::core::battle_runs))

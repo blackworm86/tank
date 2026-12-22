@@ -10781,6 +10781,62 @@ min = 2
 max = 12
 desc = "the men of a band of engineers"
 
+["rules.ai.eng_mine_s"]
+type = "float"
+min = 1
+max = 120
+desc = "an engineer lays a mine in this many seconds, kneeling by it (2.9, step G2b)"
+
+["rules.ai.eng_mines_carried"]
+type = "int"
+min = 0
+max = 8
+step = 1
+desc = "each engineer carries this many mines ..."
+
+["rules.ai.eng_mines_max"]
+type = "int"
+min = 0
+max = 20
+step = 1
+desc = "... and a stage has at most this many laid by them"
+
+["rules.ai.eng_mine_clear_m"]
+type = "float"
+min = 0
+max = 200
+desc = "never laid within this many metres of one of ours known"
+
+["rules.ai.eng_barrier_s"]
+type = "float"
+min = 1
+max = 120
+desc = "an engineer sets two hedgehogs across the road in this many seconds, one barrier each"
+
+["rules.ai.eng_ahead_m"]
+type = "float"
+min = 0
+max = 300
+desc = "in alarm and battle the work goes this far up the main road from the player's latest report, toward the exit"
+
+["rules.ai.eng_work_m"]
+type = "float"
+min = 0.5
+max = 10
+desc = "the engineer works this near his spot"
+
+["rules.ai.eng_step_m"]
+type = "float"
+min = 0
+max = 60
+desc = "his band come, he steps out of its line onto the spot from this near"
+
+["rules.ai.eng_gap_m"]
+type = "float"
+min = 0
+max = 50
+desc = "two works of theirs stand this far apart or more"
+
 ["rules.ai.gen_known_s"]
 type = "float"
 min = 1

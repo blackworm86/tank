@@ -49,6 +49,23 @@ pub struct MineCfg {
     pub go_m: f32,
     /// ... and makes it safe in this many seconds beside it.
     pub clear_s: f32,
+    /// The tank going no faster than `tank_slow_m_s` sees the stirred earth of a mine this near, metres
+    /// (design/ia-generale.md §2.9, step G2b).
+    #[serde(default = "tank_spot_m")]
+    pub tank_spot_m: f32,
+    /// See `tank_spot_m`, metres a second.
+    #[serde(default = "tank_slow_m_s")]
+    pub tank_slow_m_s: f32,
+}
+
+/// `tank_spot_m` for a config written before it.
+fn tank_spot_m() -> f32 {
+    6.0
+}
+
+/// `tank_slow_m_s` for a config written before it.
+fn tank_slow_m_s() -> f32 {
+    1.5
 }
 
 /// One mine of the stage's minefields, as it stands in play.
@@ -77,6 +94,12 @@ impl Mine {
     /// A mine already seen and marked at `at`, for the staged scenes of the proof runs (src/presentation/vetrina.rs).
     pub fn seen_at(at: Vec2, anti_tank: bool) -> Self {
         Self { at, anti_tank, seen: true, dead: false, ours: false, dmg: 0.0, pen: 0.0, clear_t: 0.0, go_t: -9.0 }
+    }
+
+    /// An anti-tank mine an engineer of the Horde's has just laid at `at` (design/ia-generale.md §2.9, step G2b):
+    /// not seen, set off by our hull only.
+    pub fn laid(at: Vec2) -> Self {
+        Self { at, anti_tank: true, seen: false, dead: false, ours: false, dmg: 0.0, pen: 0.0, clear_t: 0.0, go_t: -9.0 }
     }
 
     /// One of ours at `at`, laid by the mine layer: `dmg` harm, `pen` mm from below.
@@ -146,6 +169,8 @@ pub fn mines_step(
     state.tick = dt;
     let mc = &cfg.minefield;
     let tank = tanks.iter().next().map(|t| t.pos);
+    // the tank at a walk sees the stirred earth of a mine close ahead (step G2b)
+    let slow = tanks.iter().next().is_some_and(|t| t.speed.abs() <= mc.tank_slow_m_s);
     let eye = cfg.combat.eye_m;
     let sight = cfg.ai.sight_m;
     let raiders: Vec<Vec2> = inf.squads.iter().filter(|q| q.side == Side::Raider).flat_map(|q| q.soldiers.iter().filter(|x| x.alive()).map(|x| x.pos)).collect();
@@ -180,6 +205,14 @@ pub fn mines_step(
             mn.dead = true;
             blows.push((mi, true));
             continue;
+        }
+        if let Some(tp) = tank
+            && slow
+            && !mn.seen
+            && tp.distance(mn.at) < mc.tank_spot_m
+        {
+            mn.seen = true;
+            lines.push("Terra smossa davanti al carro: una mina, segnata.".to_owned());
         }
         let g = ground_y(&map, mn.at);
         for &(pos, y, man, eng, idle) in &ours {
@@ -307,7 +340,7 @@ mod tests {
     #[test]
     fn one_of_our_mines_goes_off_under_the_enemy_and_never_under_us() {
         // Arrange: the triggers of a hull and of a man
-        let c = MineCfg { hull_trigger_m: 2.0, man_trigger_m: 0.8, at_dmg: 0.0, at_r_m: 0.0, at_crater_m: 0.0, ap_dmg: 0.0, ap_r_m: 0.0, ap_crater_m: 0.0, spot_m: 0.0, go_m: 0.0, clear_s: 0.0 };
+        let c = MineCfg { hull_trigger_m: 2.0, man_trigger_m: 0.8, at_dmg: 0.0, at_r_m: 0.0, at_crater_m: 0.0, ap_dmg: 0.0, ap_r_m: 0.0, ap_crater_m: 0.0, spot_m: 0.0, go_m: 0.0, clear_s: 0.0, tank_spot_m: 0.0, tank_slow_m_s: 0.0 };
         let at = Vec2::new(10.0, 10.0);
         // Act / Assert: a raider vehicle 1.5 m off sets it off on itself; a raider 0.5 m off on foot; nothing farther
         assert_eq!(foe_trip(&c, at, &[], &[(7, Vec2::new(11.5, 10.0))]), Some(Some(7)));
@@ -318,7 +351,7 @@ mod tests {
     }
 
     fn cfg() -> MineCfg {
-        MineCfg { hull_trigger_m: 2.35, man_trigger_m: 0.9, at_dmg: 467.0, at_r_m: 2.4, at_crater_m: 1.8, ap_dmg: 140.0, ap_r_m: 1.6, ap_crater_m: 1.0, spot_m: 10.0, go_m: 25.0, clear_s: 3.0 }
+        MineCfg { hull_trigger_m: 2.35, man_trigger_m: 0.9, at_dmg: 467.0, at_r_m: 2.4, at_crater_m: 1.8, ap_dmg: 140.0, ap_r_m: 1.6, ap_crater_m: 1.0, spot_m: 10.0, go_m: 25.0, clear_s: 3.0, tank_spot_m: 6.0, tank_slow_m_s: 1.5 }
     }
 
     /// Our hull over any mine sets it off; a man sets off only an anti-personnel one, and only right over it.
