@@ -199,9 +199,9 @@ references/meshy/
 # Mixamo clips as downloaded: Adobe lets them ship inside the game, not be handed on as they are
 references/anim/mixamo/
 
-# === Test evidence: pictures and films stay on the director's PC (2026-12-22) ===
-# They were 2 GB of the 2.2 GB on GitHub. The notes, measures and tables beside them are still committed.
-# Files committed before this rule stay tracked.
+# === Pictures and films that the game does not need: only on the director's PC (2026-12-22) ===
+# Test evidence, reference pictures, the portraits' source sheets and the old prototypes' assets were 2.3 GB of the
+# repository. They stay on disk; the notes, measures and tables beside them are still committed.
 /production/qa/**/*.png
 /production/qa/**/*.jpg
 /production/qa/**/*.jpeg
@@ -209,3 +209,31 @@ references/anim/mixamo/
 /production/qa/**/*.gif
 /production/qa/**/*.mp4
 /production/qa/**/*.webm
+/production/qa/**/*.glb
+/references/**/*.png
+/references/**/*.jpg
+/references/**/*.jpeg
+/references/**/*.webp
+/references/**/*.gif
+/references/**/*.mp4
+/references/**/*.webm
+/references/**/*.glb
+/design/ritratti/gemini/**/*.png
+/design/ritratti/gemini/**/*.jpg
+/design/ritratti/gemini/**/*.jpeg
+/design/ritratti/gemini/**/*.webp
+/design/ritratti/gemini/**/*.gif
+/design/ritratti/gemini/**/*.mp4
+/design/ritratti/gemini/**/*.webm
+/design/ritratti/gemini/**/*.glb
+/production/qa/evidence/**/*.html
+/prototypes/**/*.png
+/prototypes/**/*.jpg
+/prototypes/**/*.webp
+/prototypes/**/*.mp4
+/prototypes/**/*.webm
+/prototypes/**/*.glb
+/prototypes/rustline-commander/assets/
+/prototypes/*/evidence/**
+!/prototypes/*/evidence/**/
+!/prototypes/*/evidence/**/*.md
