@@ -321,7 +321,7 @@ nota = "la lamiera grigia neutra dei Topi del Deserto (la tavola: #7C7F84; plate
 [colore.fcatrame]
 hex = "#1e1b1c"
 L = 10
-fazioni = ["fazioni"]
+fazioni = ["fazioni", "mercanti"]
 nota = "la mezzaluna dei Topi del Deserto; sotto L7 (22)"
 
 [colore.frosporca]

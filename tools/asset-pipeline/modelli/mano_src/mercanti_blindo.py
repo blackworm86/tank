@@ -60,10 +60,13 @@ COIN = 'torretta' if 'moneta_torretta' in sys.argv else 'botola'
 
 class Blindo(A.Build):
     """The Merchants' builder: in the wreck every piece but the tyres sits DROP lower, and the colours stay as built
-    (brucia paints them afterwards)."""
+    (brucia paints them afterwards) but two: the steel scorched to gunmetal, the dark holes (broken glass, open doors,
+    torn panels: rubber) black as pitch (fcatrame), darker than the soot round them so that they read."""
 
     def key(self, k):
-        return 'gunmetal' if self.burnt and k == 'steel' else k
+        if self.burnt:
+            return {'steel': 'gunmetal', 'rubber': 'fcatrame'}.get(k, k)
+        return k
 
     def sym(self, part, pts, k):
         """One solid of `pts` (x, s, z) and their mirror across the middle."""
@@ -292,20 +295,20 @@ def gun(b):
 
 
 def paint_purple(n1, n2):
-    """The purple burnt: scorched grey steel, darker blackened patches, the brown rust (fruggine, as the rover's), a
-    little soot; no purple left, no sand (the director: no camouflage). The grey stays lighter than the dark holes of
-    the broken glass, the open door and the torn panel, so that they read."""
-    return 'fruggine' if n1 > 0.80 else 'gunmetal' if n2 < 0.30 else 'steel'
+    """The purple burnt, as the sheet's strip (the coordinator, 2026-12-22: not stripped, burnt): dark soot all over
+    (rubber and gunmetal, as the rover's and the van's), the brown rust (fruggine) on about a quarter, a scorched mid
+    grey on few faces; no purple left, no sand. The holes stay blacker (fcatrame, Blindo.key)."""
+    return 'fruggine' if n1 > 0.60 else 'steel' if n2 > 0.84 else 'rubber' if n2 < 0.45 else 'gunmetal'
 
 
 def paint_dark(n1, n2):
-    """The dark purple of the outlines and the underside burnt: soot and blackened steel."""
-    return 'rubber' if n1 < 0.5 else 'gunmetal'
+    """The dark purple of the outlines and the underside burnt: soot and blackened steel, a little rust."""
+    return 'fruggine' if n1 > 0.70 else 'rubber' if n2 < 0.5 else 'gunmetal'
 
 
 def paint_white(n1, n2):
-    """The band burnt: a dirty light grey in streaks over scorched grey, blackened and rusted in patches."""
-    return 'fruggine' if n1 > 0.85 else 'bare' if n2 > 0.35 else 'steel' if n2 > 0.15 else 'gunmetal'
+    """The band burnt: a scorched mid grey in streaks, under soot and rust like the rest."""
+    return 'fruggine' if n1 > 0.62 else 'steel' if n2 > 0.55 else 'gunmetal' if n2 > 0.25 else 'rubber'
 
 
 BUDGET = 5000
