@@ -90,6 +90,70 @@ fn breaks(f: &RampField, tops: &[Vec<i32>]) -> Vec<(Vec2, f32, f32)> {
         .collect()
 }
 
+/// Every place on a wall's top edge where the drawn ground stands under its column's top: (column x, z, how far under,
+/// voxels). A natural column over a side two voxels or more down keeps its top along that side (the director,
+/// 2026-12-22: «Bordo dritto»), whatever the gentle ground behind it does.
+fn crooked_rims(world: &VoxelWorld, f: &RampField, voxel_m: f32) -> Vec<(i32, i32, f32)> {
+    let [nx, _, nz] = world.dims();
+    let (nx, nz) = (nx as i32, nz as i32);
+    let top = |x: i32, z: i32| (x >= 0 && z >= 0 && x < nx && z < nz).then(|| world.heights()[(x + nx * z) as usize] as i32);
+    let eps = 1e-3;
+    let mut out = Vec::new();
+    for z in 0..nz {
+        for x in 0..nx {
+            let Some(h) = top(x, z) else { continue };
+            if h == 0 || world.kind(world.get(x, h - 1, z).0) != VoxelKind::Natural {
+                continue;
+            }
+            for (dx, dz) in [(1, 0), (-1, 0), (0, 1), (0, -1)] {
+                if top(x + dx, z + dz).is_none_or(|q| h - q < 2) {
+                    continue;
+                }
+                // a hair inside the column, along the side
+                for k in [0.001f32, 0.5, 0.999] {
+                    let (ox, oz) = if dx != 0 { (dx as f32 * (0.5 - eps), k - 0.5) } else { (k - 0.5, dz as f32 * (0.5 - eps)) };
+                    let p = Vec2::new(x as f32 + 0.5 + ox, z as f32 + 0.5 + oz) * voxel_m;
+                    let under = h as f32 - f.surface_m(p).unwrap_or(h as f32 * voxel_m) / voxel_m;
+                    if under > 0.01 {
+                        out.push((x, z, under));
+                        break;
+                    }
+                }
+            }
+        }
+    }
+    out
+}
+
+/// The seams that are not the steps a straight rim leaves where gentle ground meets it, and the rim steps taller than a
+/// voxel.
+fn bad_seams(s: &[rustline::presentation::ramps::Seam]) -> Vec<rustline::presentation::ramps::Seam> {
+    s.iter().filter(|s| s.cause != SeamCause::RimStep || s.gap > 1.0 + 1e-3).copied().collect()
+}
+
+#[test]
+fn a_wall_keeps_a_straight_rim_where_a_gentle_slope_meets_it() {
+    // Arrange: a terrace stepping down a voxel along its rim (12, then 11), its far end over a sunken road two voxels
+    // down (built), over a row of level ground at 8; beyond it a slope across both axes ending on that row in a wall,
+    // and on level ground at 4 in another
+    let tops = grid(24, 24, |x, z| match (x, z) {
+        (20.., 0..6) => -9,
+        (_, 0..6) => if x < 10 { 12 } else { 11 },
+        (_, 6..8) => 8,
+        (_, 8..20) => 30 - (x + z) / 2,
+        _ => 4,
+    });
+    let world = world_of(&tops);
+    // Act
+    let f = RampField::of(&world, VOXEL_M, REACH);
+    let s = seams(&world, 0, 0, 24, 24, REACH);
+    // Assert: every wall's rim at its column's top; where gentle ground meets a rim, a step of a voxel at most
+    let r = crooked_rims(&world, &f, VOXEL_M);
+    assert!(r.is_empty(), "{} crooked rims, the first {:?}", r.len(), r.first());
+    let bad = bad_seams(&s);
+    assert!(bad.is_empty(), "{} seams, the first {:?}", bad.len(), bad.first());
+}
+
 #[test]
 fn a_slope_across_both_axes_is_drawn_as_one_surface() {
     // Arrange: a slope falling a voxel every two columns along x and along z (the scree, the dunes, the banks drawn
@@ -122,16 +186,20 @@ fn a_gentle_step_beside_a_bank_joins_its_columns_and_the_bank_stays_a_wall() {
 }
 
 #[test]
-fn a_group_that_goes_round_a_bank_three_voxels_deep_still_joins() {
-    // Arrange: the desert's dune of seed 3 (column 415, 136): the corner's four columns 37, 38, 39, 40 join round three
-    // gentle sides while the fourth, 37 against 40, is a bank
+fn a_group_that_goes_round_a_bank_three_voxels_deep_keeps_the_bank_straight() {
+    // Arrange: the desert's dune of seed 3 (column 415, 136): the corner's four columns 37, 38, 39, 40 are joined round
+    // three gentle sides while the fourth, 37 against 40, is a bank
     let rows: [[i32; 6]; 5] = [[35, 35, 35, 36, 36, 36], [37, 37, 37, 38, 38, 38], [40, 40, 40, 39, 39, 39], [42, 42, 42, 41, 41, 41], [43, 43, 43, 42, 42, 42]];
     let tops: Vec<Vec<i32>> = (0..16).map(|z| (0..16).map(|x| rows[(z as usize * 5 / 16).min(4)][(x as usize * 6 / 16).min(5)] - 20).collect()).collect();
     let world = world_of(&tops);
     // Act
+    let f = RampField::of(&world, VOXEL_M, REACH);
     let s = seams(&world, 0, 0, 16, 16, REACH);
-    // Assert
-    assert!(s.is_empty(), "{} seams, the first {:?}", s.len(), s.first());
+    // Assert: the bank's rim straight, the gentle sides joined but where they meet it, by a voxel at most
+    let bad = bad_seams(&s);
+    assert!(bad.is_empty(), "{} seams, the first {:?}", bad.len(), bad.first());
+    let r = crooked_rims(&world, &f, VOXEL_M);
+    assert!(r.is_empty(), "{} crooked rims, the first {:?}", r.len(), r.first());
 }
 
 #[test]
@@ -209,8 +277,8 @@ fn stage(look: &str, seed: u32) -> (GameConfig, rustline::world::VoxelMap) {
     (cfg, map)
 }
 
-/// No seam between gentle columns on two stages of a look (the director, 2026-12-22: no wall's piece where the ground
-/// should bend gently).
+/// No seam between gentle columns on two stages of a look but a rim's step of a voxel at most, and every wall's rim
+/// straight (the director, 2026-12-22: no wall's piece where the ground should bend gently; «Bordo dritto»).
 fn stages_join(look: &str) {
     for seed in [3, 77] {
         // Arrange
@@ -218,8 +286,12 @@ fn stages_join(look: &str) {
         let [nx, _, nz] = map.world.dims();
         // Act
         let s = seams(&map.world, 0, 0, nx as i32, nz as i32, cfg.render.ramp_reach_cols);
+        let f = RampField::of(&map.world, map.voxel_m, cfg.render.ramp_reach_cols);
         // Assert
-        assert!(s.is_empty(), "{look} seed {seed}: {} seams, the first {:?}", s.len(), s.first());
+        let bad = bad_seams(&s);
+        assert!(bad.is_empty(), "{look} seed {seed}: {} seams, the first {:?}", bad.len(), bad.first());
+        let r = crooked_rims(&map.world, &f, map.voxel_m);
+        assert!(r.is_empty(), "{look} seed {seed}: {} crooked rims, the first {:?}", r.len(), r.first());
     }
 }
 
@@ -267,7 +339,8 @@ fn a_blast_on_a_real_slope_leaves_its_crater_joined_and_the_field_redone() {
     // Assert: a crater, its gentle sides joined, the field as if made whole
     assert!(gone > 100, "the blast took {gone} voxels");
     let s = seams(&map.world, x0, z0, x1, z1, reach);
-    assert!(s.is_empty(), "{} seams round the crater, the first {:?}", s.len(), s.first());
+    let bad = bad_seams(&s);
+    assert!(bad.is_empty(), "{} seams round the crater, the first {:?}", bad.len(), bad.first());
     let whole = RampField::of(&map.world, vm, reach);
     assert_eq!(f.texels.iter().zip(&whole.texels).position(|(a, b)| a != b), None);
 }
@@ -301,6 +374,9 @@ fn probe_the_seams_of_real_stages() {
             }
             let ramping = rustline::presentation::ramps::texels(&map.world, 0, 0, nx as i32, nz as i32, reach).iter().filter(|t| t[0] & rustline::presentation::ramps::RAMPS_BIT != 0 && t[1] != 0).count();
             println!("SONDA {look} seme {seed}: {nx}x{nz} colonne, {ramping} in pendio, cuciture {by:?}");
+            let tri = s.iter().filter(|s| s.low < 0.01).count();
+            let whole = s.iter().filter(|s| s.low > s.gap - 0.01).count();
+            println!("SONDA   a triangolo {tri}, gradini interi {whole}, a trapezio {}", s.len() - tri - whole);
             // the walls between natural columns two voxels or more apart: whole at both ends, tapering to nothing at one,
             // gone at both
             let t = rustline::presentation::ramps::texels(&map.world, 0, 0, nx as i32, nz as i32, reach);

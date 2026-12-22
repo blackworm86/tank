@@ -32,19 +32,41 @@ Ritagli dei due tipi: `prima/tipo-1-diagonale-*.png`, `prima/tipo-2-accanto-pare
   colonna.
 - **Normali lisce condivise.** Ogni angolo porta la pendenza del suo gruppo; la luce si fonde fra le colonne.
 - La texture delle rampe passa a 16 byte per colonna (Rgba32Uint). La simulazione tiene le cime delle colonne.
+- **Bordo dritto** (il direttore, 2026-12-22, dopo ffeca183: «Bordo dritto»). Una colonna naturale con un lato che
+  scende di 2 voxel o più, verso qualunque colonna, è sul ciglio: resta piana alla sua cima, come un cubo. Ogni gruppo
+  di cui fa parte tiene le cime a quell'angolo. Le pareti non si assottigliano più e il ciglio non ondeggia; il pendio
+  dolce riparte dalla colonna dietro. Dove il pendio cambia quota contro il ciglio resta uno scalino di un voxel al
+  massimo: quasi sempre una faccia intera di cubo, a volte un triangolo lungo una colonna. Una prima prova, che teneva
+  in cima solo gli angoli sulla parete, faceva una sega di dentini lungo i cigli in diagonale: scartata
+  (`confronto/bordo-dritto-*.png`).
 
 ## Prove
 
-- Test (`tests/ramp_seams.rs`): due semi (3 e 77) per verde, deserto, allagato e montagna, zero bordi staccati; un
+Sonda dopo il bordo dritto (seme 3): nessun bordo staccato fra colonne dolci lontano dai cigli; pareti di 2+ voxel
+tutte intere (prima di ffeca183 nel verde 3 519 si assottigliavano e 524 sparivano); scalini sul ciglio, al massimo 1
+voxel:
+
+| aspetto | gradini interi | a triangolo |
+|---|---|---|
+| verde | 24 498 | 7 089 |
+| montagna | 6 743 | 1 789 |
+| deserto | 687 | 320 |
+| allagato | 6 095 | 1 487 |
+
+- Test (`tests/ramp_seams.rs`): due semi (3 e 77) per verde, deserto, allagato e montagna, zero bordi staccati se non
+  gli scalini sul ciglio, alti un voxel al massimo, e ogni ciglio alla cima della sua colonna lungo tutta la parete;
+  `a_wall_keeps_a_straight_rim_where_a_gentle_slope_meets_it` fallisce su ffeca183 (51 cigli storti); un
   cratere vero su un pendio del verde, zero bordi staccati e la texture rifatta nel riquadro uguale a quella
   ricostruita intera. I test sui casi piccoli falliscono sul codice vecchio, tranne quello del cratere piccolo, che
   resta come guardia; sulle tappe vere il codice vecchio dava le migliaia di bordi della tabella. Il gruppo che gira intorno a un argine
   profondo 3 voxel l'ha trovato la sonda nel deserto: con un taglio massimo di 2 voxel restava 1 bordo staccato.
-- Foto: `confronto/<aspetto>-<luogo>-<vicino|gioco>.png`, prima a sinistra e dopo a destra, filtro acceso, stessa
-  inquadratura (i luoghi in `prima/<aspetto>/luoghi.txt`), a metà scala e 256 colori. `confronto/crateri-dopo.png`:
-  verde, deserto e montagna dopo una carica da 4 kg sul pendio. Le foto intere (1920x1080, filtro spento e acceso,
-  183 MB) sono rimaste fuori dal repo. Si rifanno con `RUSTLINE_RAMP_RUN=<cartella> RUSTLINE_FOG=0
-  RUSTLINE_RAMP_SPOTS=prima/<aspetto>/luoghi.txt rustline --moduli --test --biome <aspetto> --seed 3`.
+- Foto (sul disco, non in git: `.gitignore` tiene fuori le immagini delle prove): `prima/<aspetto>/`, `dopo/<aspetto>/`
+  (bordo dritto), `ffeca183/<aspetto>/` (prima del bordo dritto) e `scartato-dentini/<aspetto>/` (la prova scartata),
+  stessi luoghi (`prima/<aspetto>/luoghi.txt`), vicino e alla distanza di gioco, filtro spento e acceso, 1920x1080;
+  `*/cratere-*` dopo una carica da 4 kg sul pendio. Affiancate in `confronto/`: `<aspetto>-<luogo>-<vicino|gioco>.png`
+  (prima | dopo), `bordo-dritto-<aspetto>.png` (prima | ffeca183 | dopo), `crateri-dopo.png`. Si rifanno con
+  `RUSTLINE_RAMP_RUN=<cartella> RUSTLINE_FOG=0 RUSTLINE_RAMP_SPOTS=prima/<aspetto>/luoghi.txt rustline --moduli --test
+  --biome <aspetto> --seed 3`.
 - Diagonale: `confronto/diagonale-scelta-ad-bc-argine.png` mette a confronto l'argine del verde con la diagonale
   scelta colonna per colonna, sempre a-d e sempre b-c. Le tre foto sono uguali: il motivo a V su quell'argine è la
   forma delle sue tacche, non la diagonale.
@@ -68,8 +90,8 @@ sole differenze sono l'erba che ondeggia). Sull'Intel UHD 770 non ho potuto prov
 
 ## Punti aperti
 
-- **Bordi dei muri.** Dove un pendio dolce finisce contro un muro di 2 o più voxel, il bordo del muro segue il
-  pendio e assottiglia il muro fino a zero (montagna: 1 300 muri che si assottigliano su 25 600; verde: 3 500 su
-  30 000). Sulle terrazze di roccia fa una trama a rombi (`confronto/montagna-ripido.png`).
+- **Scalini a triangolo sul ciglio.** Dove il pendio dolce cambia quota contro un ciglio, lo scalino si chiude in
+  una colonna (verde: 7 089). Toglierli del tutto vorrebbe dire continuare lo scalino lungo tutta la curva di livello
+  fino a un'altra parete, e i pendii tornerebbero a gradini quasi ovunque.
 - **Segni sulle cime.** Il segnalino d'ordine (`ground_y`, squad_view.rs) e gli effetti d'impatto stanno sulla cima
   della colonna, non sulla superficie disegnata: fino a 1 voxel quasi ovunque, fino a 3 nei rari tagli profondi.

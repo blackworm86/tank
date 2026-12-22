@@ -54,6 +54,7 @@ fn find_spots(map: &VoxelMap, f: &RampField) -> Vec<(String, Vec2)> {
         match x.cause {
             super::ramps::SeamCause::Steep => return "ripido",
             super::ramps::SeamCause::BesideWall => return "accanto-parete",
+            super::ramps::SeamCause::RimStep => return "ciglio",
             super::ramps::SeamCause::NotNatural => {}
         }
         let (bx, bz) = if x.along_x { (x.x + 1, x.z) } else { (x.x, x.z + 1) };

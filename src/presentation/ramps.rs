@@ -21,6 +21,10 @@
 //!   of `reach`. A staircase of runs then becomes one even slope. With no step up nearby (a plateau's edge) it falls
 //!   `1 - d_down / reach`. No step down within `reach`, or something built or water at the corner (the ground meets it
 //!   flush): `h`.
+//! - one of its columns is on a wall's rim (it has a side two voxels or more down, to any column): every column of the
+//!   group keeps its top. A column on a rim is so drawn flat like a voxel, and the wall's top edge stays straight (the
+//!   director, 2026-12-22: «Bordo dritto»); the gentle ground behind it starts its slope from the next column, and
+//!   where it steps it meets the rim with a step of a voxel at most.
 //!
 //! Each column is drawn as two flat triangles over its four corners, cut along the diagonal whose two corners lie
 //! closer in height (a diagonal slope stays one plane; a corner that sticks up is no pyramid). Its light uses the
@@ -59,8 +63,8 @@ pub const GRAD_UNIT: f32 = 63.0;
 enum Col {
     /// Past the world's edge: it takes no part.
     Out,
-    /// Built, water or nothing: the ground beside it meets it flush.
-    Fixed,
+    /// Built, water or nothing, its top + 1: the ground beside it meets it flush.
+    Fixed(i32),
     /// Natural ground, its top + 1.
     Nat(i32),
 }
@@ -73,10 +77,10 @@ fn column(world: &VoxelWorld, x: i32, z: i32) -> Col {
     }
     let h = world.heights()[x as usize + nx * z as usize] as i32;
     if h == 0 {
-        return Col::Fixed;
+        return Col::Fixed(0);
     }
     let (m, _) = world.get(x, h - 1, z);
-    if world.kind(m) == VoxelKind::Natural { Col::Nat(h) } else { Col::Fixed }
+    if world.kind(m) == VoxelKind::Natural { Col::Nat(h) } else { Col::Fixed(h) }
 }
 
 /// The top of column (x, z) + 1 when its top voxel is natural ground, else `None` (built, water, nothing, outside).
@@ -134,11 +138,19 @@ const SIDES: [(usize, usize); 4] = [(0, 1), (2, 3), (0, 2), (1, 3)];
 /// ground), and its group (the place in [`AROUND`] of the group's first column).
 type Corner = ([Option<f32>; 4], [u8; 4]);
 
+/// Whether column (x, z) is on a wall's rim: natural ground with a side two voxels or more down, to a column of any
+/// kind but past the world's edge. `at` gives a column.
+fn on_wall(at: impl Fn(i32, i32) -> Col, x: i32, z: i32) -> bool {
+    let Col::Nat(h) = at(x, z) else { return false };
+    [(1, 0), (-1, 0), (0, 1), (0, -1)].into_iter().any(|(dx, dz)| matches!(at(x + dx, z + dz), Col::Nat(q) | Col::Fixed(q) if h - q >= 2))
+}
+
 /// Corner (cx, cz): its columns' groups and the groups' heights (see the module).
 fn corner(t: &Tops, cx: i32, cz: i32, reach: f32) -> Corner {
     let cols = AROUND.map(|(i, j)| t.at(cx + i, cz + j));
     let tops = cols.map(|c| if let Col::Nat(h) = c { Some(h) } else { None });
-    let flush = cols.contains(&Col::Fixed);
+    let flush = cols.iter().any(|c| matches!(c, Col::Fixed(_)));
+    let rim = AROUND.map(|(i, j)| on_wall(|x, z| t.at(x, z), cx + i, cz + j));
     // the groups: joined by gentle sides
     let mut group = [0u8, 1, 2, 3];
     for _ in 0..2 {
@@ -156,9 +168,15 @@ fn corner(t: &Tops, cx: i32, cz: i32, reach: f32) -> Corner {
             }
         }
     }
+    // a group with a column on a rim: each keeps its top, and stands alone for its slope's light
+    let on_rim = (0..4).map(|k| (0..4).any(|j| rim[j] && group[j] == group[k])).collect::<Vec<_>>();
     let mut out = [None; 4];
     for k in 0..4 {
         let Some(h) = tops[k] else { continue };
+        if on_rim[k] {
+            out[k] = Some(h as f32);
+            continue;
+        }
         let (mut lo, mut hi) = (h, h);
         for j in 0..4 {
             if let Some(q) = tops[j]
@@ -174,6 +192,11 @@ fn corner(t: &Tops, cx: i32, cz: i32, reach: f32) -> Corner {
         } else {
             level(t, cx, cz, h, reach)
         });
+    }
+    for k in 0..4 {
+        if on_rim[k] {
+            group[k] = k as u8;
+        }
     }
     (out, group)
 }
@@ -308,9 +331,9 @@ pub fn texels(world: &VoxelWorld, x0: i32, z0: i32, x1: i32, z1: i32, reach: f32
 }
 
 /// How many columns round a changed one have their texels redone: a column's texel reads the columns this far off
-/// (its corners' groups and heights, and their neighbours' for the gradients).
+/// (its corners' groups and heights, and their neighbours' for the gradients; a rim three columns off).
 pub fn redo_margin(reach: f32) -> i32 {
-    reach.ceil() as i32 + 2
+    (reach.ceil() as i32 + 2).max(4)
 }
 
 /// Why the drawn ground opens between two columns that step by a voxel or less: at one of their two shared corners
@@ -325,6 +348,9 @@ pub enum SeamCause {
     BesideWall,
     /// One of the corner's columns is not natural ground: built, water, empty or past the world's edge.
     NotNatural,
+    /// One of the corner's columns is on a wall's rim, drawn flat so the wall's top edge stays straight (the director,
+    /// 2026-12-22: «Bordo dritto»): the gentle ground that meets it there keeps its tops, a step of a voxel at most.
+    RimStep,
 }
 
 /// A seam: the edge between column (`x`, `z`) and the next one along x (`along_x`) or along z, and why.
@@ -340,6 +366,9 @@ pub struct Seam {
     pub cause: SeamCause,
     /// How far apart the two surfaces stand at that corner, voxels.
     pub gap: f32,
+    /// How far apart they stand at the edge's other corner, voxels: 0, the wall's piece between them is a triangle;
+    /// as much as `gap`, a whole step.
+    pub low: f32,
 }
 
 /// The drawn height of corner `k` (0 -x-z, 1 +x-z, 2 -x+z, 3 +x+z) of a texel, voxels.
@@ -354,6 +383,9 @@ pub fn seams(world: &VoxelWorld, x0: i32, z0: i32, x1: i32, z1: i32, reach: f32)
     let w = x1 - x0;
     let at = |x: i32, z: i32| t[((x - x0) + w * (z - z0)) as usize];
     let cause = |cx: i32, cz: i32| {
+        if AROUND.iter().any(|&(i, j)| on_wall(|x, z| column(world, x, z), cx + i, cz + j)) {
+            return SeamCause::RimStep;
+        }
         let around = [natural_top(world, cx - 1, cz - 1), natural_top(world, cx, cz - 1), natural_top(world, cx - 1, cz), natural_top(world, cx, cz)];
         let [a, b, c, d] = around;
         let (Some(a), Some(b), Some(c), Some(d)) = (a, b, c, d) else { return SeamCause::NotNatural };
@@ -379,7 +411,7 @@ pub fn seams(world: &VoxelWorld, x0: i32, z0: i32, x1: i32, z1: i32, reach: f32)
                 let gaps = [0, 1].map(|i| (texel_corner(a, ka[i]) - texel_corner(b, kb[i])).abs());
                 let i = if gaps[0] >= gaps[1] { 0 } else { 1 };
                 if gaps[i] > 1e-3 {
-                    out.push(Seam { x, z, along_x, cause: cause(pts[i].0, pts[i].1), gap: gaps[i] });
+                    out.push(Seam { x, z, along_x, cause: cause(pts[i].0, pts[i].1), gap: gaps[i], low: gaps[1 - i] });
                 }
             }
         }
