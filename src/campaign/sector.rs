@@ -468,7 +468,7 @@ pub fn wave_start(side_m: f32, road: &[Vec2], exit: Vec2, board: &[Contact], now
 }
 
 /// Where we are, that a wave keeps away from ([`wave_start`]): the tank at `tank`, and our living men.
-fn ours_at(inf: &Infantry, tank: Vec2) -> Vec<Vec2> {
+pub(super) fn ours_at(inf: &Infantry, tank: Vec2) -> Vec<Vec2> {
     let men = inf.squads.iter().filter(|q| q.side == crate::systems::infantry::Side::Player).flat_map(|q| q.soldiers.iter().filter(|m| m.alive()).map(|m| m.pos));
     std::iter::once(tank).chain(men).collect()
 }
@@ -516,10 +516,15 @@ pub const DEPOT_YARD_M: f32 = 16.0;
 /// A warlord's escort on foot (js missions.js `warlord`: two rifles, a rocket, a kamikaze; two bikes ride with him).
 pub const ESCORT: [&str; 4] = ["r_rifle", "r_rifle", "r_rpg", "r_bomber"];
 
+/// The vehicle of a raider warlord of `tier`: a scrap tank from tier 2, a technical below.
+pub fn warlord_kind(tier: u8) -> &'static str {
+    if tier >= 2 { "r_tank" } else { "technical" }
+}
+
 /// A raider warlord in his vehicle with his escort (missions.js `warlord`): a scrap tank from tier 2, a technical
 /// below, `warlord_hp` times its hit points and his name, in band `band` (the escort's men) with two bikes beside him.
 pub fn warlord(fleet: &mut crate::horde::Fleet, cat: &super::catalog::Catalog, at: Vec2, tier: u8, band: usize, wps: Vec<Vec2>, title: &str) {
-    let kind = if tier >= 2 { "r_tank" } else { "technical" };
+    let kind = warlord_kind(tier);
     let spawn = |kind: &str, hp_k: f32, title: Option<String>| crate::horde::Spawn { kind: kind.into(), at, spread: 6.0, tier, band: Some(band), wps: wps.clone(), alert: None, hp_k, title };
     fleet.ask(spawn(kind, cat.r("campaign.warlord_hp") as f32, Some(title.into())));
     fleet.ask(spawn("bike", 1.0, None));

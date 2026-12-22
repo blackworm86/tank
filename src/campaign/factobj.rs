@@ -34,7 +34,8 @@ use super::{
     factions::add_rep,
     hidden::{Hid, HiddenObjs, Kind, State},
     intel::Intel,
-    sector::{SectorPlay, along, horde_band},
+    ops,
+    sector::{SectorPlay, along, horde_band, ours_at, warlord_kind, wave_start, wave_tier},
     squads::SquadLink,
     storylets::Npc,
     territory::set_settle,
@@ -44,6 +45,7 @@ use crate::{
     horde::trades::squad_kinds,
     systems::{
         combat::Battle,
+        command::wind,
         infantry::{Infantry, OrderKind, Posture, Side},
         loadout::{Catalog as LCatalog, Loadout},
         mission::{Mission, Outcome},
@@ -224,6 +226,17 @@ pub enum Pay {
     Band,
 }
 
+/// The village of sector `n` did not hold against the raid: it falls into crisis, unless a siege has given it to the
+/// Horde meanwhile (`ops::horde_holds`), whose it stays. Returns what the radio says.
+pub fn raid_lost(c: &mut super::region::Camp, n: usize) -> &'static str {
+    if ops::horde_holds(c, n) {
+        return "Il borgo non ha retto: ora è dell'Orda.";
+    }
+    let why = format!("{} non ha retto alla razzia dell'Orda: ora e' in crisi.", super::territory::place_name(&c.nodes[n]));
+    set_settle(c, n, "crisi", Some(why));
+    "Il borgo non ha retto: ora è in crisi."
+}
+
 /// What `kind` done `how` pays, from the shipped numbers (`factions.fobj_*`).
 pub fn pays(cat: &Catalog, kind: FKind, how: How) -> Vec<Pay> {
     let n = |k: &str| cat.r(&format!("factions.{k}")).round() as i32;
@@ -264,6 +277,27 @@ pub fn deal_of(id: &str) -> Option<hooks::Deal> {
         "accordo_silenzio" => Some(hooks::Deal::Jam),
         "accordo_pedaggio" => Some(hooks::Deal::Toll),
         _ => None,
+    }
+}
+
+/// What the factions tell at their settlements (design/fazioni.md §4.2, §4.3): the deserters the hunt's leader, the
+/// merchants their news of the Horde.
+pub const TIPS: [hooks::Tip; 2] = [hooks::Tip::Leader, hooks::Tip::News];
+
+/// What a scheda's choice asks to be told (the `obiettivo` effect with a `sapere_` id).
+pub fn tip_of(id: &str) -> Option<hooks::Tip> {
+    match id {
+        "sapere_capo" => Some(hooks::Tip::Leader),
+        "sapere_notizie" => Some(hooks::Tip::News),
+        _ => None,
+    }
+}
+
+/// The mark a settlement's people get while `t` can be told there ([`hooks::tip_open`]).
+pub fn tip_mark(t: hooks::Tip) -> &'static str {
+    match t {
+        hooks::Tip::Leader => "fo_capo",
+        hooks::Tip::News => "fo_notizie",
     }
 }
 
@@ -462,7 +496,7 @@ pub fn step(
     mut scrap: ResMut<Scrap>,
     (map, mission, battle, inf): Field,
     mut link: ResMut<SquadLink>,
-    intel: Res<Intel>,
+    (intel, play, land): (Res<Intel>, Res<SectorPlay>, Option<Res<crate::world::MapLand>>),
     (mut lo, lcat): (Option<ResMut<Loadout>>, Option<Res<LCatalog>>),
     tanks: Query<&Tank>,
 ) {
@@ -481,6 +515,46 @@ pub fn step(
         for i in 0..enc.npcs.len() {
             if enc.npcs[i].settle && enc.npcs[i].fac.as_deref() == Some(d.faction()) {
                 set_mark(&mut enc, Some(i), deal_mark(d), open);
+            }
+        }
+    }
+    // what they tell: the hunt's leader while he is still to come in, with the stage's first wave; the operations not
+    // known yet
+    let wave_ahead = play.wave_n == 0;
+    for t in TIPS {
+        let open = hooks::tip_open(&cat, run.camp(), t, wave_ahead);
+        for i in 0..enc.npcs.len() {
+            if enc.npcs[i].settle && enc.npcs[i].fac.as_deref() == Some(t.faction()) {
+                set_mark(&mut enc, Some(i), tip_mark(t), open);
+            }
+        }
+    }
+    // where the leader told of would come in, were it now: by the road's end the waves come from
+    let entry = || {
+        let road: Vec<Vec2> = land.as_ref().map_or(Vec::new(), |l| l.roads.main.iter().map(|c| Vec2::new(c[0] as f32 + 0.5, c[1] as f32 + 0.5)).collect());
+        wave_start(map.side_m(), &road, m.exit, &[], b.t, &cfg.ai.perception, &ours_at(&inf, tank)).0
+    };
+    if enc.leader_at.is_some() {
+        enc.leader_at = (wave_ahead && ops::hunt(run.camp()).is_some()).then(entry);
+    }
+    let told_at = acts.iter().any(|a| tip_of(a) == Some(hooks::Tip::Leader)).then(entry);
+    for t in acts.iter().filter_map(|a| tip_of(a)) {
+        let who = cat.t(&format!("faction.{}.short", t.faction()));
+        match t {
+            hooks::Tip::Leader => {
+                let (Some(at), Some(name)) = (told_at, hooks::leader_told(&mut run.save.camp)) else { continue };
+                let veh = cat.t(&format!("unit.{}.name", warlord_kind(wave_tier(&cat, run.camp().nodes[run.save.node].col, 1)))).to_lowercase();
+                let side = wind(Vec2::splat(map.side_m() * 0.5), at);
+                enc.leader_at = Some(at);
+                b.say(&who, &format!("Vi dà la caccia {name}. Mezzo: {veh}, con due moto. Arriva con la prima ondata, da {side}: ve lo segniamo sulla mappa."));
+                println!("rustline campagna: i Disertori raccontano il capo della caccia: {name}, {veh}, da {side} ({at:.0})");
+            }
+            hooks::Tip::News => {
+                let here = run.save.node;
+                if let Some((place, what)) = hooks::news_told(&cat, &mut run.save.camp, here) {
+                    b.say(&who, &format!("L'Orda verso {place}: {what}. È segnata sulla carta."));
+                    println!("rustline campagna: i Mercanti vendono una notizia: {what} verso {place}");
+                }
             }
         }
     }
@@ -562,9 +636,7 @@ pub fn step(
                     Some(RaidEnd::Held) => lost.push((k, "La milizia ha respinto da sola i predoni.")),
                     Some(RaidEnd::Fallen) => {
                         let n = run.save.node;
-                        let why = format!("{} non ha retto alla razzia dell'Orda: ora e' in crisi.", super::territory::place_name(&run.save.camp.nodes[n]));
-                        set_settle(&mut run.save.camp, n, "crisi", Some(why));
-                        lost.push((k, "Il borgo non ha retto: ora è in crisi."));
+                        lost.push((k, raid_lost(&mut run.save.camp, n)));
                     }
                     None => {}
                 }

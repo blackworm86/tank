@@ -2465,6 +2465,34 @@ max = 300
 step = 5
 desc = "... the merchants' price to pay the Horde's toll for the tank"
 
+["rules.factions.outpost_rep"]
+type = "int"
+min = 0
+max = 50
+step = 5
+desc = "design/fazioni.md 4.2: standing with the Free Peoples for an outpost of the Horde's stopped or destroyed by a village of theirs"
+
+["rules.factions.relay_rep"]
+type = "int"
+min = 0
+max = 50
+step = 5
+desc = "design/fazioni.md 4.2: standing with the army for a radio relay taken whole"
+
+["rules.factions.tip_leader"]
+type = "int"
+min = 0
+max = 300
+step = 5
+desc = "design/fazioni.md 4.1: what one not their friend pays the deserters to know the leader of the hunt"
+
+["rules.factions.tip_news"]
+type = "int"
+min = 0
+max = 300
+step = 5
+desc = "design/fazioni.md 4.3: the merchants' price for the news of an operation of the Horde's"
+
 ["rules.factions.hide_s"]
 type = "int"
 min = 0

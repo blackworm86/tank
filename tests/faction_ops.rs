@@ -1,7 +1,7 @@
 //! Step F3 of design/fazioni.md (§4.2-4.3): the factions' hooks on the Horde's operations, the rules alone on the
 //! campaign's save. The siege of a settlement (where it can start, who calls for help, done and stopped), the
-//! convoys' people and cargo, the four deals and the friends' news. What of their wiring into the general's
-//! operations is still to come is in §4.5.
+//! convoys' people and cargo, the four deals, the news of the friends and of the merchants, the hunt's leader told by
+//! the deserters, and who thanks the tank for an outpost gone or a relay taken whole.
 
 use std::path::PathBuf;
 
@@ -10,7 +10,7 @@ use rustline::{
         catalog::Catalog,
         convoy::{End, convoy_end},
         factions::rep,
-        factobj::hooks::{Call, Deal, HIDE_KEY, JAM_KEY, SIEGE_FACS, TOLL_KEY, besiegeable, cargo, convoy_people, deal_made, deal_open, friends_tell, siege_call, siege_fallen, siege_spots, siege_started, siege_stopped},
+        factobj::hooks::{self, Call, Deal, HIDE_KEY, JAM_KEY, SIEGE_FACS, TOLL_KEY, besiegeable, cargo, convoy_people, deal_made, deal_open, friends_tell, siege_call, siege_fallen, siege_spots, siege_started, siege_stopped},
         ops::{self, Op, OpKind},
         region::Camp,
         siege,
@@ -420,4 +420,106 @@ fn a_strong_faction_does_not_raid_a_settlement_the_horde_holds() {
         assert_eq!(c.nodes[held].st.as_deref(), Some("occupato"), "the Horde's, not raided back into a crisis");
         assert!(ops::horde_holds(&c, held));
     }
+}
+
+/// A campaign with nothing on it, a village of the Free Peoples' (`st`) on sector `v` and an outpost of the Horde's,
+/// built or not, on sector `n`.
+fn outpost_by(n: usize, v: usize, st: &str, up: bool) -> (Catalog, Camp) {
+    let (cat, mut c, _) = bare();
+    c.rep.clear();
+    c.ops.clear();
+    settle(&mut c, v, "coloni", st);
+    c.ops.push(Op { kind: OpKind::Fob, node: n, left: u32::from(!up), known: true, up });
+    (cat, c)
+}
+
+#[test]
+fn an_outpost_gone_by_a_village_of_the_free_peoples_is_thanked_for_and_its_foes_lose_a_third() {
+    let (cat, _, ahead) = bare();
+    let n = ahead[0];
+    let next = bare().1.nodes[n].next[0];
+    let far = ahead.iter().copied().find(|&m| !ops::beside(&bare().1, n, m)).expect("a sector ahead not beside it");
+    let rep = cat.r("factions.outpost_rep").round() as i32;
+    assert!(rep > 0);
+    for (v, st, paid) in [(n, "tranquillo", true), (next, "tranquillo", true), (next, "crisi", true), (far, "tranquillo", false), (next, "distrutto", false), (next, "occupato", false)] {
+        let (cat, mut c) = outpost_by(n, v, st, true);
+        let mut lines = Vec::new();
+        let got = hooks::outpost_gone(&cat, &mut c, n, &mut lines);
+        assert_eq!(got, paid.then_some(v), "village on {v}, {st}");
+        assert_eq!(c.rep.get("coloni").copied().unwrap_or(0), if paid { rep } else { 0 }, "village on {v}, {st}");
+        assert_eq!(c.rep.get("mercanti").copied().unwrap_or(0), if paid { -rep / 3 } else { 0 }, "their foes, village on {v}, {st}");
+        assert_eq!(lines.is_empty(), !paid);
+    }
+    // another faction's settlement beside it thanks nobody
+    let (cat, mut c) = outpost_by(n, next, "tranquillo", true);
+    settle(&mut c, next, "ratti", "tranquillo");
+    assert_eq!(hooks::outpost_gone(&cat, &mut c, n, &mut Vec::new()), None);
+}
+
+#[test]
+fn an_outpost_stopped_by_the_stages_mission_is_thanked_for_once() {
+    let n = bare().2[0];
+    let (cat, mut c) = outpost_by(n, n, "tranquillo", false);
+    let mut lines = Vec::new();
+    assert_eq!(ops::stop_here(&cat, &mut c, n, &mut lines), Some(OpKind::Fob));
+    let rep = cat.r("factions.outpost_rep").round() as i32;
+    assert_eq!(c.rep.get("coloni").copied(), Some(rep));
+    assert_eq!(ops::stop_here(&cat, &mut c, n, &mut lines), None, "off the list, nothing more to stop");
+    assert_eq!(c.rep.get("coloni").copied(), Some(rep), "thanked for once");
+}
+
+#[test]
+fn the_army_thanks_only_for_a_relay_taken_whole() {
+    let (cat, mut c, _) = bare();
+    c.rep.clear();
+    let mut lines = Vec::new();
+    hooks::relay_whole(&cat, &mut c, false, &mut lines);
+    assert!(c.rep.values().all(|v| *v == 0) && lines.is_empty(), "destroyed, no thanks");
+    hooks::relay_whole(&cat, &mut c, true, &mut lines);
+    let rep = cat.r("factions.relay_rep").round() as i32;
+    assert!(rep > 0);
+    assert_eq!((c.rep.get("esercito").copied(), c.rep.get("disertori").copied()), (Some(rep), Some(-rep / 3)));
+    assert!(!lines.is_empty());
+}
+
+#[test]
+fn the_deserters_know_the_leader_only_with_a_hunt_on_our_track_and_himself_to_come() {
+    let (cat, mut c, ahead) = bare();
+    c.rep.clear();
+    c.ops.clear();
+    let open = |c: &Camp, wave: bool| hooks::tip_open(&cat, c, hooks::Tip::Leader, wave);
+    assert!(!open(&c, true), "no hunt");
+    c.ops.push(Op { kind: OpKind::Hunt, node: ahead[0], left: 1, known: true, up: false });
+    assert!(!open(&c, true), "a hunt still setting off is not on our track");
+    assert_eq!(hooks::leader_told(&mut c), None);
+    (c.ops[0].up, c.ops[0].known) = (true, false);
+    assert!(open(&c, true));
+    assert!(!open(&c, false), "he is on the stage already");
+    assert_eq!(hooks::leader_told(&mut c), Some(ops::hunt_name(&c)));
+    assert!(c.ops[0].known, "told, the hunt is known");
+    assert!(open(&c, true), "known, there is still where he comes in from");
+    c.rep.insert("disertori".into(), -60);
+    assert!(!open(&c, true), "hostile, they say nothing");
+}
+
+#[test]
+fn the_merchants_news_make_known_the_nearest_operation_not_known_yet() {
+    let (cat, mut c, ahead) = bare();
+    c.rep.clear();
+    c.ops.clear();
+    let here = c.cur;
+    let far = *ahead.iter().max_by_key(|&&n| ops::steps(&c, here, n)).expect("a sector ahead");
+    assert!(ops::steps(&c, here, far) > ops::steps(&c, here, ahead[0]));
+    let op = |node, known| Op { kind: OpKind::Relay, node, left: 0, known, up: true };
+    c.ops.push(op(ahead[1], true));
+    assert!(!hooks::tip_open(&cat, &c, hooks::Tip::News, true), "all known, nothing to sell");
+    assert_eq!(hooks::news_told(&cat, &mut c, here), None);
+    c.ops.extend([op(far, false), op(ahead[0], false)]);
+    assert!(hooks::tip_open(&cat, &c, hooks::Tip::News, false), "whatever the stage's waves");
+    let (place, what) = hooks::news_told(&cat, &mut c, here).expect("news");
+    assert_eq!(place, c.region_name(&cat, ahead[0]));
+    assert!(what.contains(OpKind::Relay.name()), "{what}");
+    assert_eq!(c.ops.iter().map(|o| o.known).collect::<Vec<_>>(), [true, false, true], "one operation a purchase, the nearest");
+    c.rep.insert("mercanti".into(), -60);
+    assert!(!hooks::tip_open(&cat, &c, hooks::Tip::News, true), "hostile, they sell nothing");
 }

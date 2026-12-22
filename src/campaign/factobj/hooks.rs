@@ -1,6 +1,6 @@
 //! The factions' hooks on the Horde's operations (design/fazioni.md §4.2 and §4.3, step F3): the rules alone, on the
-//! campaign's save. What calls them from the general's operations ([`crate::campaign::ops`]) is still to be wired, by
-//! agreement with the general's session (design/fazioni.md §4.5).
+//! campaign's save. The general's operations ([`crate::campaign::ops`]), the convoys, the sieges and the settlements'
+//! windows call them (design/fazioni.md §4.5).
 //!
 //! - **The siege of a settlement** (the seventh operation, D7): it starts only on a sector ahead with a settlement of
 //!   a faction that has one to lose (the Free Peoples, the cult, the rats, the deserters), those in crisis first.
@@ -12,7 +12,10 @@
 //!   where none does); the supplies are the merchants', and taken back to them pay a ransom.
 //! - **The deals**: the deserters sabotage an operation known, the Free Peoples hide the tank, the rats silence a radio
 //!   relay, the merchants pay the Horde's toll; each at its price, each with its effect on the save.
-//! - **The news**: a friendly faction holding a sector next to an operation tells of it.
+//! - **The news**: a friendly faction holding a sector next to an operation tells of it; the merchants sell what they
+//!   know of the nearest one ([`Tip::News`]), the deserters know who leads the hunt for the tank ([`Tip::Leader`]).
+//! - **What the tank does to the Horde's works**: an outpost stopped or destroyed by a village of the Free Peoples' is
+//!   thanked for ([`outpost_gone`]), a radio relay taken whole is what the army wants ([`relay_whole`]).
 
 use super::super::{
     catalog::Catalog,
@@ -236,6 +239,94 @@ pub fn deal_made(cat: &Catalog, c: &mut Camp, d: Deal, here: usize) -> Option<us
             None
         }
     }
+}
+
+/// The village of the Free Peoples' an outpost of the Horde's on sector `n` weighs on (§4.2): on that sector, else on
+/// one a road away from it (the lowest); not one the Horde holds or burnt down.
+fn village_by(c: &Camp, n: usize) -> Option<usize> {
+    let lives = |m: usize| {
+        let x = &c.nodes[m];
+        !x.fin && x.faction.as_deref() == Some("coloni") && x.st.as_deref() != Some("distrutto") && !ops::horde_holds(c, m)
+    };
+    c.nodes.get(n)?;
+    std::iter::once(n).chain((0..c.nodes.len()).filter(|&m| m != n)).find(|&m| ops::beside(c, n, m) && lives(m))
+}
+
+/// The Horde's outpost on sector `n` is no more by the tank's hand, its building site stopped or its base fallen
+/// (§4.2): by a village of the Free Peoples' ([`village_by`]) it is worth `outpost_rep` with them, a third of it lost
+/// with their foes. Called once an outpost, as it leaves the list. The radio's lines are added to `lines`. Returns the
+/// village's sector, `None` with none near.
+pub fn outpost_gone(cat: &Catalog, c: &mut Camp, n: usize, lines: &mut Vec<(String, String)>) -> Option<usize> {
+    let v = village_by(c, n)?;
+    lines.push((cat.t("faction.coloni.short"), format!("Quell'avamposto era addosso a {}. Grazie a voi si torna ai campi.", place_name(&c.nodes[v]))));
+    add_rep(cat, c, "coloni", cat.r("factions.outpost_rep").round() as i32, true, lines);
+    Some(v)
+}
+
+/// The Horde's radio relay brought down on its stage, `whole` when its post was taken and not destroyed: the army
+/// wants it whole (§4.2), `relay_rep` with it, a third of it lost with its foes. Called once a relay, as it leaves the
+/// list ([`ops::relay_field`]).
+pub fn relay_whole(cat: &Catalog, c: &mut Camp, whole: bool, lines: &mut Vec<(String, String)>) {
+    if !whole {
+        return;
+    }
+    lines.push((cat.t("faction.esercito.short"), "Il loro ponte radio intero nelle nostre mani: adesso li ascoltiamo noi. Ben fatto.".into()));
+    add_rep(cat, c, "esercito", cat.r("factions.relay_rep").round() as i32, true, lines);
+}
+
+/// What a faction tells the tank at its settlement (§4.2, §4.3).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Tip {
+    /// The deserters know the leader of the hunt on the tank's track: his name, his vehicle, where he comes in from.
+    /// Free to a friend, `tip_leader` scrap to the others.
+    Leader,
+    /// The merchants sell the news of the Horde's operation nearest the tank, `tip_news` scrap.
+    News,
+}
+
+impl Tip {
+    /// The faction that knows.
+    pub fn faction(self) -> &'static str {
+        match self {
+            Tip::Leader => "disertori",
+            Tip::News => "mercanti",
+        }
+    }
+}
+
+/// Whether `t` can be told now: its faction not hostile, and something to tell. Of the leader, with a hunt on the
+/// tank's track and himself still to come on this stage (`wave_ahead`: he enters with its first wave); of the
+/// operations, with one not known yet.
+pub fn tip_open(cat: &Catalog, c: &Camp, t: Tip, wave_ahead: bool) -> bool {
+    rep_label(cat, c, t.faction()) != "ostili"
+        && match t {
+            Tip::Leader => wave_ahead && ops::hunt(c).is_some(),
+            Tip::News => c.ops.iter().any(|o| !o.known),
+        }
+}
+
+/// The deserters have told of the hunt's leader: the hunt on the tank's track is known. Returns his name, `None` with
+/// no hunt.
+pub fn leader_told(c: &mut Camp) -> Option<&'static str> {
+    c.ops.iter_mut().find(|o| o.kind == OpKind::Hunt && o.up)?.known = true;
+    Some(ops::hunt_name(c))
+}
+
+/// Where operation `i` of the list is and what it is, in words: a hunt on the tank's track is where the tank is (or is
+/// going), not on the sector it began on.
+fn told_of(cat: &Catalog, c: &Camp, i: usize) -> (String, String) {
+    let o = &c.ops[i];
+    let n = if o.kind == OpKind::Hunt && o.up { c.dest.unwrap_or(c.cur) } else { o.node };
+    (c.region_name(cat, n), ops::label(o))
+}
+
+/// The merchants have sold their news, asked from sector `here`: the operation nearest it not known yet is known
+/// ([`ops::reveal`]) and the region's news say it. Returns where it is and what it is, `None` with nothing to tell.
+pub fn news_told(cat: &Catalog, c: &mut Camp, here: usize) -> Option<(String, String)> {
+    let i = ops::reveal(c, here)?;
+    let (place, what) = told_of(cat, c, i);
+    c.say_news(format!("{}: «L'Orda prepara qualcosa verso {place}: {what}.»", cat.t("faction.mercanti.short")), NEWS_COL);
+    Some((place, what))
 }
 
 /// The news of the friends (§4.3 «Notizie»): a faction friendly to the tank, holding the sector of an operation not

@@ -98,6 +98,9 @@ pub struct Encounters {
     /// What the schede's choices told the factions' objectives since they last looked (the «obiettivo» effect,
     /// [`super::factobj`], design/fazioni.md §4.1).
     pub acts: Vec<String>,
+    /// Where the leader of the hunt the deserters told of would come in, metres, till he does ([`super::factobj`],
+    /// design/fazioni.md §4.2).
+    pub leader_at: Option<Vec2>,
     dice: Option<Dice>,
 }
 
@@ -621,6 +624,7 @@ pub fn step(
         if job.kind == "defend" && defence_over(run.camp(), run.save.node) {
             enc.jobs[j].done = true;
             b.say("Radio", "Il borgo che dovevamo difendere è caduto: niente paga.");
+            println!("rustline campagna: incarico finito senza paga, il borgo è caduto ({})", job.text);
             continue;
         }
         let done = match job.kind.as_str() {
@@ -1000,6 +1004,9 @@ pub fn draw(enc: Res<Encounters>, play: Res<SectorPlay>, marks: Option<ResMut<cr
     for s in enc.jobs.iter().filter(|j| !j.done).filter_map(|j| j.site) {
         marks.next.push(MiniMark::Ring { at: s, r: 9.0, col: hex(GOLD, 1.0) });
     }
+    if let Some(at) = enc.leader_at {
+        marks.next.push(MiniMark::Far { at, r: 14.0, col: hex("#ff5a40", 1.0) });
+    }
     if enc.camps_known {
         for c in play.camps.iter().filter(|c| c.how.is_none()) {
             marks.next.push(MiniMark::Ring { at: c.at, r: 11.0, col: hex("#ff5a40", 1.0) });
@@ -1025,7 +1032,8 @@ pub fn auto_scheda(mut commands: Commands, real: Res<Time<Real>>, mut enc: ResMu
     // the look at a settlement's window (`RUSTLINE_AUTO_FAC` with `RUSTLINE_AUTO_TALK`, design/fazioni.md F3's photos):
     // the settlement's window opened 2 s after the sector is ready (the automatic run's Horde clock is 8 s), its
     // choices on the console, a screenshot (`fazione-finestra.png`), the window shut; some of a choice's words (four letters at least) in
-    // `RUSTLINE_AUTO_TALK` make that choice first, its outcome taken too (`fazione-esito.png`)
+    // `RUSTLINE_AUTO_TALK` make that choice first, its outcome taken too (`fazione-esito.png`). A settlement that falls
+    // to the Horde during the stage (`RUSTLINE_SIEGE_FALL`) has its window opened once more (`fazione-caduto.png`)
     if std::env::var_os("RUSTLINE_AUTO_FAC").is_some() && std::env::var_os("RUSTLINE_AUTO_TALK").is_some() {
         if ctx.run.screen != super::ScreenMode::Shut || !enc.ready {
             return;
@@ -1070,6 +1078,25 @@ pub fn auto_scheda(mut commands: Commands, real: Res<Time<Real>>, mut enc: ResMu
             10 if now - st.1 > 1.0 => {
                 close(&mut enc, &mut vt);
                 st.0 = 9;
+            }
+            // free as the stage began, the Horde's now: a moment for the side jobs to see it, then its window
+            9 if enc.npcs.iter().any(|p| p.settle && p.stato.as_deref() != Some("occupato")) && super::ops::horde_holds(ctx.run.camp(), ctx.run.save.node) => (st.0, st.1) = (11, now),
+            11 if now - st.1 > 0.2 => {
+                st.0 = 13;
+                let Some(i) = enc.npcs.iter().rposition(|p| p.settle) else { return };
+                let scrap = i64::from(ctx.scrap.0);
+                if let Some(win) = open_window(&ctx.run, &mut enc, i, scrap) {
+                    let jobs: Vec<String> = enc.jobs.iter().map(|j| format!("{} ({})", j.text, if j.done { "chiuso" } else { "aperto" })).collect();
+                    println!("rustline campagna: prova, borgo caduto, la finestra di {}: {}; incarichi: {}; rottami {scrap}", win.title, win.choices.iter().map(|c| c.label.clone()).collect::<Vec<_>>().join(" | "), jobs.join(", "));
+                    enc.open = Some(Open { npc: i, win, res: None });
+                    enc.dirty = true;
+                    vt.pause();
+                    (st.0, st.1) = (12, now);
+                }
+            }
+            12 if now - st.1 > 0.4 => {
+                commands.spawn(Screenshot::primary_window()).observe(save_to_disk(dir.join("fazione-caduto.png")));
+                st.0 = 13;
             }
             _ => {}
         }

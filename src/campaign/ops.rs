@@ -366,17 +366,28 @@ pub fn site_step(mut run: ResMut<CampaignRun>, play: Option<Res<SectorPlay>>, ba
         println!("rustline campagna: cantiere dell'Orda fermato ({}): pressione {}, il fronte perde una mossa", if dead { "genieri morti" } else { "campo caduto" }, run.save.camp.pressure);
         b.say("Radio", "Il cantiere dell'Orda è fermo: niente avamposto su questo settore, e il suo fronte perde una mossa.");
         run.save.camp.say_news("Fermato il cantiere di un avamposto dell'Orda: il fronte perde una mossa.".to_owned(), GOOD_COL);
+        // by a village of the Free Peoples', their thanks (design/fazioni.md §4.2)
+        let (cat, mut lines) = (run.cat.clone(), Vec::new());
+        hooks::outpost_gone(&cat, &mut run.save.camp, node, &mut lines);
+        for (who, what) in lines {
+            b.say(&who, &what);
+        }
     }
 }
 
 /// The stage's mission done stops the operation still under way on sector `node` ([`stop`]); a siege broken so
 /// leaves its settlement quiet and its faction grateful ([`hooks::siege_stopped`], the radio's lines of the standing
-/// in `lines`). Returns its kind, `None` with none under way there.
+/// in `lines`), an outpost being built stopped so is thanked for as on the stage ([`hooks::outpost_gone`]). Returns its kind, `None` with none under way there.
 pub fn stop_here(cat: &Catalog, c: &mut Camp, node: usize, lines: &mut Vec<(String, String)>) -> Option<OpKind> {
     match running_at(c, node)? {
         OpKind::Siege => hooks::siege_stopped(cat, c, node, lines).map(|_| OpKind::Siege),
         // a convoy has its own objective on the stage, its truck (step G6c)
         OpKind::Prisoners | OpKind::Supply => None,
+        OpKind::Fob => {
+            let kind = stop(c, node);
+            hooks::outpost_gone(cat, c, node, lines);
+            kind
+        }
         _ => stop(c, node),
     }
 }
@@ -543,7 +554,7 @@ pub fn relay_here(c: &Camp, n: usize) -> Option<&Op> {
 }
 
 /// Whether sectors `a` and `b` are the same or have a road between them.
-fn beside(c: &Camp, a: usize, b: usize) -> bool {
+pub fn beside(c: &Camp, a: usize, b: usize) -> bool {
     a == b || c.nodes.get(a).is_some_and(|x| x.next.contains(&b)) || c.nodes.get(b).is_some_and(|x| x.next.contains(&a))
 }
 
@@ -666,11 +677,18 @@ pub fn relay_step(mut run: ResMut<CampaignRun>, battle: Option<ResMut<Battle>>, 
     }
     let (node, cat) = (run.save.camp.cur, run.cat.clone());
     let down = b.command.as_ref().is_some_and(|c| c.cut || c.radio_taken());
+    let whole = b.command.as_ref().is_some_and(|c| c.radio_taken() && !c.cut);
     if relay_field(&cat, &mut run.save.camp, node, down) {
         let (late, stages) = (cat.r("campaign.ops_relay_late_s"), cat.r("campaign.ops_relay_late_stages").round() as u32);
         println!("rustline campagna: ponte radio dell'Orda abbattuto: pressione {}, cacciatori in ritardo di {late:.0} s per {stages} tappe", run.save.camp.pressure);
         b.say("Radio", &format!("Il ponte radio dell'Orda tace: per le prossime {stages} tappe i cacciatori arriveranno {late:.0} secondi più tardi."));
         run.save.camp.say_news(format!("Abbattuto il ponte radio dell'Orda: cacciatori in ritardo per {stages} tappe."), GOOD_COL);
+        // taken whole, what the army wants (design/fazioni.md §4.2)
+        let mut lines = Vec::new();
+        hooks::relay_whole(&cat, &mut run.save.camp, whole, &mut lines);
+        for (who, what) in lines {
+            b.say(&who, &what);
+        }
     }
 }
 

@@ -1120,6 +1120,12 @@ fn watch_mission(
                 let here = run.save.camp.cur;
                 if ops::fob_fallen(&mut run.save.camp, here) {
                     println!("rustline campagna: l'avamposto dell'Orda non c'è più");
+                    // by a village of the Free Peoples', their thanks (design/fazioni.md §4.2)
+                    let mut lines = Vec::new();
+                    factobj::hooks::outpost_gone(&cat, &mut run.save.camp, here, &mut lines);
+                    for (who, what) in lines {
+                        run.save.camp.say_news(format!("{who}: {what}"), "#9fe3a0");
+                    }
                 }
             }
             // an operation still under way on this sector is stopped by the stage's mission done (`ops_stop_mission`:

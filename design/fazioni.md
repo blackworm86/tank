@@ -660,17 +660,27 @@ davanti; la prossima di quelle non ha le pattuglie in più del fronte rinforzato
 - il pedaggio si perde se si esce dalla tappa della strada grande e la si riprende: il segno è speso all'ingresso, prima
   del salvataggio (`mod.rs`, del generale);
 - il pedaggio si consuma anche su una tappa senza pattuglie in più: su 400 campagne simulate a strade scelte a caso
-  serve nell'8,5% dei casi;
-- dal §4.2, non costruiti: la reputazione con i Popoli Liberi per un avamposto distrutto accanto a un loro borgo, il capo
-  della caccia raccontato dai Disertori, il ponte radio preso intatto per l'Esercito; dal §4.3, le notizie vendute dai
-  Mercanti.
+  serve nell'8,5% dei casi.
 
 **L'insediamento occupato** (fatto il 2026-12-22, `encounters.rs` `settlement` e `peopled`, scheda `ins_occupato`).
 Dove l'Orda tiene il borgo (`horde_holds`: preso con un assedio) non c'è più la gente della fazione, né la sua milizia,
 né il posto di blocco: c'è la base dell'Orda, che si abbatte come le altre. La finestra dice che il posto è occupato e
 offre solo di andarsene: niente commercio, cure, incarichi o accordi, qualunque fosse la reputazione. Vale subito anche
-se il borgo cade durante la tappa, e l'incarico di difenderlo finisce senza paga. Un insediamento che una fazione ha
+se il borgo cade durante la tappa: l'incarico di difenderlo finisce senza paga, e la razzia di «Borgo sotto attacco»
+persa nello stesso momento non lo riporta in crisi (`raid_lost`). Un insediamento che una fazione ha
 tolto a un'altra è «occupato» anche lui, ma non è dell'Orda: tiene la finestra di chi lo ha preso.
+
+**Le ultime righe del §4.2 e del §4.3** (fatte il 2026-12-22, `hooks.rs`, numeri in `factions.toml`):
+- *Avamposto accanto a un borgo:* fermato il cantiere sulla tappa (genieri, campo o missione) o abbattuta la base di
+  quello costruito, se sul settore o su uno collegato c'è un borgo dei Popoli Liberi vivo e non dell'Orda: +10 con loro
+  (`outpost_rep`), −3 con i Mercanti. Una volta sola. Il sabotaggio dei Disertori non lo paga: non è opera del carro.
+- *Ponte radio per l'Esercito:* il posto radio preso intero, non distrutto: +10 con l'Esercito (`relay_rep`), −3 con i
+  Disertori.
+- *Il capo della caccia:* con una caccia sulle tracce del carro, e il capo ancora da entrare nella tappa, i Disertori lo
+  raccontano: nome, mezzo e da dove entra, con un anello rosso sulle mappe (una freccia sul bordo, se è fuori da
+  quel che la mappa mostra) che si sposta se il carro sta vicino a quel lato. Gratis agli amici, 15 rottami ai neutrali (`tip_leader`). La caccia diventa nota.
+- *Le notizie dei Mercanti:* finché c'è un'operazione non nota ne vendono una, la più vicina (`tip_news`, 25 rottami,
+  con lo sconto o il rincaro della reputazione). Una per insediamento.
 
 Come erano stati proposti i fili:
 1. `ops.rs`, `start`: l'assedio tra i tipi tirati a sorte solo sui settori di `siege_spots`; partito, `siege_started`.

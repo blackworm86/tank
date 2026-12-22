@@ -60,6 +60,9 @@ pub enum MiniMark {
     Diamond { at: Vec2, col: Color },
     /// A mine seen: a small cross.
     Cross { at: Vec2, col: Color },
+    /// A ring of `r` metres; out of what the map shows, an arrow on its rim toward it ([`on_rim`]): what must be known
+    /// however far (where the hunt's leader comes in from, design/fazioni.md §4.2).
+    Far { at: Vec2, r: f32, col: Color },
 }
 
 /// The minimap's marks: the campaign's systems fill `next` during a frame, and at the start of the next frame they
@@ -258,13 +261,38 @@ pub struct MiniView<'a> {
     pub marks: &'a [MiniMark],
 }
 
-/// One campaign mark on the minimap, `k` pixels a metre.
-fn draw_mark(p: &mut Paint, m: &MiniMark, to_mini: &dyn Fn(Vec2) -> Vec2, k: f32) {
+/// Where a point `d` pixels from a map's middle shows on its rim, `half` pixels from the middle to a side: the point of
+/// the rim on the way to it, `None` when it is on the map itself.
+///
+/// ```
+/// use bevy::math::Vec2;
+/// use rustline::presentation::minimap::on_rim;
+/// assert_eq!(on_rim(Vec2::new(30.0, -90.0), 100.0), None, "on the map");
+/// assert_eq!(on_rim(Vec2::new(100.0, -400.0), 100.0), Some(Vec2::new(25.0, -100.0)), "out by the top, on the way");
+/// assert_eq!(on_rim(Vec2::new(-200.0, 100.0), 100.0), Some(Vec2::new(-100.0, 50.0)), "out by the left");
+/// ```
+pub fn on_rim(d: Vec2, half: f32) -> Option<Vec2> {
+    let far = d.abs().max_element();
+    (far > half).then(|| d * (half / far))
+}
+
+/// One campaign mark on the minimap, `k` pixels a metre; the map's middle at `c`, `half` pixels from it to a side.
+fn draw_mark(p: &mut Paint, m: &MiniMark, to_mini: &dyn Fn(Vec2) -> Vec2, k: f32, c: Vec2, half: f32) {
     const S: f32 = 4.5; // the symbols' half size, pixels (the JS's 13 px letters)
     match *m {
         MiniMark::Ring { at, r, col } => {
             let q = to_mini(at);
             p.circle(q.x, q.y, r * k, None, Some((col, 2.0)));
+        }
+        MiniMark::Far { at, r, col } => {
+            let q = to_mini(at);
+            match on_rim(q - c, half - 2.0 * S) {
+                None => p.circle(q.x, q.y, r * k, None, Some((col, 2.0))),
+                Some(d) => {
+                    let (at, to) = (c + d, d.normalize_or_zero());
+                    p.triangle(at + to * 2.0 * S, at - to * S + to.perp() * 1.5 * S, at - to * S - to.perp() * 1.5 * S, col);
+                }
+            }
         }
         MiniMark::Zone { at, r, col } => {
             let q = to_mini(at);
@@ -385,7 +413,7 @@ pub fn draw_minimap_bare(p: &mut Paint, v: &MiniView, x0: f32, y0: f32, sz: f32,
     }
     // The campaign's marks (the people, the jobs, the camps, what intel found, the trail, the calls for fire).
     for m in v.marks {
-        draw_mark(p, m, &to_mini, k);
+        draw_mark(p, m, &to_mini, k, c, sz / 2.0);
     }
     // The radio ring, dashed.
     if let Some(t) = v.tank {

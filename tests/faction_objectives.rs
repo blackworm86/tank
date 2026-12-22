@@ -11,7 +11,7 @@ use rustline::{
         catalog::Catalog,
         dice::Dice,
         encounters::{defence_over, peopled, settlement},
-        factobj::{DEALS, FKind, How, Pay, RaidEnd, Stage, act_of, deal_mark, deal_of, deserters, first_state, hooks::Deal, mark_of, offers, pays, raid_end},
+        factobj::{DEALS, FKind, How, Pay, RaidEnd, Stage, TIPS, act_of, deal_mark, deal_of, deserters, first_state, hooks::{Deal, Tip}, mark_of, offers, pays, raid_end, raid_lost, tip_mark, tip_of},
         hidden::{Hid, HiddenObjs, Kind, State},
         region::Camp,
         storylets::{Npc, Order, Scheda, Sv, act, settlement_scheda, window},
@@ -385,4 +385,58 @@ fn a_hostile_factions_settlement_and_the_last_stand_as_before() {
     assert_eq!(p.r, Some(12.0), "and the checkpoint is there");
     camp.nodes[1].fin = true;
     assert!(settlement(&cat, &camp, 1, Vec2::ZERO, true).is_none() && !peopled(&cat, &camp, 1), "none at the last stand");
+}
+
+#[test]
+fn the_deserters_tell_of_the_hunts_leader_free_to_a_friend_only_while_he_is_to_come() {
+    let cat = catalog();
+    let start = "Chi ci dà la caccia?";
+    for (rep, label) in [(40, start.to_owned()), (0, format!("{start} ({} rottami)", cat.r("factions.tip_leader") as i64))] {
+        let (_, _, shut) = labels_at(&cat, "disertori", &[], rep);
+        assert!(!shut.iter().any(|(_, l)| l.starts_with(start)), "standing {rep}: nothing to tell, {shut:?}");
+        let (sch, mut p, open) = labels_at(&cat, "disertori", &[tip_mark(Tip::Leader)], rep);
+        let asks: Vec<&(usize, String)> = open.iter().filter(|(_, l)| l.starts_with(start)).collect();
+        assert_eq!(asks.len(), 1, "standing {rep}: asked in one way, {open:?}");
+        assert_eq!(asks[0].1, label);
+        let said = told(&cat, &sch, asks[0].0, &mut p);
+        assert_eq!(said.iter().map(|a| tip_of(a)).collect::<Vec<_>>(), vec![Some(Tip::Leader)]);
+    }
+}
+
+#[test]
+fn the_merchants_sell_the_news_only_while_there_is_some() {
+    let cat = catalog();
+    let start = "Che cosa prepara l'Orda?";
+    let (_, _, shut) = labels(&cat, "mercanti", &[]);
+    assert!(!shut.iter().any(|(_, l)| l.starts_with(start)), "nothing to sell: {shut:?}");
+    let (sch, mut p, open) = labels(&cat, "mercanti", &[tip_mark(Tip::News)]);
+    let (i, l) = open.iter().find(|(_, l)| l.starts_with(start)).expect("the news for sale");
+    assert_eq!(l, &format!("{start} ({} rottami)", cat.r("factions.tip_news") as i64));
+    assert_eq!(told(&cat, &sch, *i, &mut p).iter().map(|a| tip_of(a)).collect::<Vec<_>>(), vec![Some(Tip::News)]);
+}
+
+#[test]
+fn what_the_factions_tell_is_no_deal_nor_an_objective() {
+    for t in TIPS {
+        let id = match t {
+            Tip::Leader => "sapere_capo",
+            Tip::News => "sapere_notizie",
+        };
+        assert_eq!(tip_of(id), Some(t));
+        assert!(deal_of(id).is_none() && act_of(id).is_none(), "{id}");
+        assert!(DEALS.iter().all(|d| deal_mark(*d) != tip_mark(t)), "{id}: a mark of its own");
+    }
+    assert_eq!(tip_of("accordo_pedaggio"), None);
+}
+
+#[test]
+fn a_raid_lost_puts_the_village_in_crisis_but_never_takes_it_back_from_the_horde() {
+    let cat = catalog();
+    for (st, after) in [("tranquillo", "crisi"), ("crisi", "crisi"), ("occupato", "occupato")] {
+        let mut camp = Camp::new(&cat, 11);
+        (camp.nodes[1].faction, camp.nodes[1].orig, camp.nodes[1].st) = (Some("coloni".into()), Some("coloni".into()), Some(st.into()));
+        let said = raid_lost(&mut camp, 1);
+        assert_eq!(camp.nodes[1].st.as_deref(), Some(after), "from {st}");
+        assert_eq!(said.contains("dell'Orda"), st == "occupato", "from {st}: «{said}»");
+    }
 }
