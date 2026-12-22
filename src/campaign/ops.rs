@@ -36,8 +36,12 @@
 //! [`super::base_on`]); its sector and the ones beside it have `ops_fob_camps` camps more and the general
 //! `ops_fob_level` levels higher ([`fob_camps`], [`stage_level`]); its base fallen takes it with it ([`fob_fallen`]).
 //!
-//! What the convoys and the siege put on their stage and what stops each come with the rest of step G6c and with G6d. Until then an operation still under way on a sector is
-//! stopped by that stage's mission done (`ops_stop_mission`, [`stop_here`]).
+//! The **convoys** (step G6c): under way, the stage of their sector has the truck and its escort on the main road
+//! ([`convoy_here`], [`super::convoy`]); taken or destroyed, the convoy is stopped. The convoy of prisoners goes a
+//! sector a move behind the front ([`convoy_next`], [`advance`]).
+//!
+//! What the siege puts on its stage comes with G6d. Until then an operation still under way on a sector, the
+//! convoys apart, is stopped by that stage's mission done (`ops_stop_mission`, [`stop_here`]).
 
 use std::collections::VecDeque;
 
@@ -214,6 +218,17 @@ pub fn advance(c: &mut Camp, cat: &Catalog) {
         }
     }
     c.ops.retain(|o| !o.up || o.kind.stands());
+    // the convoys of prisoners still on their way go a sector behind the front; the one on the sector the tank goes to
+    // waits there for it
+    for i in 0..c.ops.len() {
+        if c.ops[i].kind == OpKind::Prisoners
+            && !c.ops[i].up
+            && c.ops[i].node != from
+            && let Some(to) = convoy_next(c, c.ops[i].node)
+        {
+            c.ops[i].node = to;
+        }
+    }
     for o in ended {
         c.pressure = c.pressure.saturating_add(1).min(top);
         println!("rustline campagna: operazione dell'Orda riuscita, {} sul settore {}: pressione {}", o.kind.name(), o.node, c.pressure);
@@ -353,8 +368,30 @@ pub fn site_step(mut run: ResMut<CampaignRun>, play: Option<Res<SectorPlay>>, ba
 pub fn stop_here(cat: &Catalog, c: &mut Camp, node: usize, lines: &mut Vec<(String, String)>) -> Option<OpKind> {
     match running_at(c, node)? {
         OpKind::Siege => hooks::siege_stopped(cat, c, node, lines).map(|_| OpKind::Siege),
+        // a convoy has its own objective on the stage, its truck (step G6c)
+        OpKind::Prisoners | OpKind::Supply => None,
         _ => stop(c, node),
     }
+}
+
+/// The convoy still under way on sector `n`, of prisoners or of supplies: its stage has the truck and its escort on
+/// the main road ([`super::convoy`]).
+pub fn convoy_here(c: &Camp, n: usize) -> Option<OpKind> {
+    c.ops.iter().find(|o| o.node == n && !o.up && matches!(o.kind, OpKind::Prisoners | OpKind::Supply)).map(|o| o.kind)
+}
+
+/// Where a convoy of prisoners on sector `n` goes at the next move, behind the front: a sector a road away from it,
+/// in its column or one behind, not played, not where the tank is or goes, not the last stand, with no operation on
+/// it; the farthest behind first, then the lowest. `None` with nowhere to go: it stays.
+pub fn convoy_next(c: &Camp, n: usize) -> Option<usize> {
+    let col = c.nodes.get(n)?.col;
+    let here = [c.cur, c.dest.unwrap_or(c.cur)];
+    c.nodes
+        .iter()
+        .filter(|x| x.id != n && beside(c, n, x.id) && x.col <= col && !x.fin && !c.visited.contains(&x.id) && !here.contains(&x.id))
+        .filter(|x| c.ops.iter().all(|o| o.node != x.id))
+        .min_by_key(|x| (x.col, x.id))
+        .map(|x| x.id)
 }
 
 /// Whether the Horde holds the settlement of sector `n`: taken by a siege ([`hooks::siege_fallen`]), occupied and

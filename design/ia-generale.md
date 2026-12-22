@@ -715,6 +715,50 @@ Deciso dal direttore il 2026-12-21 («Approvo»), sulle cinque scelte fatte cost
   cantiere, la banda dei genieri nel campo e il generale al livello 2 invece di 1. Il cantiere fermato in campagna
   (genieri uccisi o campo preso) è provato dalle prove, non rigiocato.
 
+**Come è costruito il convoglio di prigionieri (passo G6c, terza parte).**
+
+- **Nella tappa.** La tappa del settore di un convoglio in corso ha un camion blindato dell'Orda con i suoi uomini a
+  bordo e due moto di scorta (`ops_convoy_bikes`). Partono 60 s dopo l'inizio della tappa (`ops_convoy_start_s`)
+  dal capo della strada maestra verso l'uscita e la percorrono fino all'altro capo, quello da cui siamo entrati: il
+  convoglio ci viene incontro, e si può preparare l'agguato. Sopra il camion c'è scritto «CONVOGLIO». Il camion è
+  quello delle ondate: quando ci vede viene verso di noi e fa scendere i suoi sei uomini.
+- **Si legge.** Un convoglio noto: entrando nella tappa il Comando dice quando parte, da dove e che cosa si guadagna;
+  alla partenza la radio lo ripete. Uno non ancora noto si scopre vedendo il camion: la radio dice che cos'è, ed è
+  segnato sulla carta.
+- **Fermato.** Il camion è preso quando uno dei nostri (il carro o un uomo) gli arriva a 10 m (`ops_convoy_take_m`)
+  e attorno al camion, entro 25 m (`ops_convoy_guard_m`), non c'è più nessun uomo o mezzo vivo dell'Orda. Preso, il
+  convoglio è fermato: esce dalla lista e la pressione scende di 1. I prigionieri scendono e si uniscono a noi come
+  squadra: due reclute (`ops_convoy_recruits`), oppure uno specialista se la scorta è stata presa di sorpresa, cioè
+  se i suoi uomini erano ancora a bordo. Lo specialista è tirato dal dado del settore tra infermiere, geniere,
+  cecchino, mitragliere, esploratore e anticarro. Senza posto per un'altra squadra i prigionieri se ne vanno per la
+  loro strada. La loro fazione (quella del settore, se no i Popoli Liberi) ci è grata: reputazione +10
+  (`design/fazioni.md` §4.2). Il camion preso esce dalla mappa: il suo autista scappa.
+- **Distrutto.** Il camion distrutto ferma il convoglio come se fosse preso, ma i prigionieri muoiono con lui: niente
+  reclute, niente reputazione.
+- **Passato.** Arrivato a 12 m dall'altro capo della strada (`ops_convoy_gone_m`) il camion esce dalla mappa: il
+  convoglio continua.
+- **Sulla carta.** A ogni mossa il convoglio di prigionieri ancora in corso va un settore indietro, verso il fronte:
+  su un settore collegato da una strada, nella sua colonna o in una più indietro, non ancora giocato, non quello dove
+  il carro sta o va, e senza un'altra operazione; prima il più indietro. Se non ha dove andare, resta. Quello sul
+  settore dove va il carro lo aspetta lì.
+- **La missione della tappa** non ferma più un convoglio: il convoglio ha il suo obiettivo (la regola provvisoria
+  `ops_stop_mission` vale ancora per le altre operazioni).
+- **Scelte fatte costruendo, da confermare dal direttore:** il convoglio parte dall'uscita e viene verso di noi, dopo
+  60 s; la scorta è il camion blindato con i suoi uomini più due moto, non due bande a piedi (non terrebbero il passo
+  del camion); «presa di sorpresa» vuol dire con gli uomini ancora a bordo; il camion distrutto ferma il convoglio ma
+  uccide i prigionieri; il camion preso esce dalla mappa, invece di restare come preda.
+- **Non ancora:** il convoglio di rifornimenti (lo stesso camion, con il suo premio), e un modello del camion dei
+  prigionieri: oggi è il camion blindato dell'Orda. Sulle mappe di città la strada maestra è corta (un centinaio di
+  metri): lì il convoglio la percorre in fretta.
+- **Prove:** `tests/general_convoy.rs` (10, viste fallire a regola spenta). In gioco, tre campagne con
+  `RUSTLINE_AUTO_OPS=convoy` (un convoglio di prigionieri noto sul settore giocato) e la prova `RUSTLINE_CONVOY`, che fa
+  partire il convoglio a 5 s, mette fuori combattimento le sue moto e porta la nostra prima squadra accanto al camion
+  con gli uomini ancora a bordo: in tutte e tre il camion è preso di sorpresa e lo specialista liberato (cecchino o
+  anticarro) entra come nostra squadra «Ex prigionieri». Foto in `production/qa/evidence/generale-g6c-convoglio/`:
+  `g6c-convoglio-camion.png` (il camion con la scritta sulla strada di montagna, vicino all'uscita),
+  `g6c-convoglio-preso.png` (le moto in fiamme, la squadra nuova nella barra), `g6c-convoglio-citta.png` (lo stesso in
+  città, il camion tra i palazzi). Il camion distrutto e quello passato sono provati dalle prove, non rigiocati.
+
 **I fili delle fazioni nelle regole del generale (passo F3 di `design/fazioni.md` §4.5).** Le regole sono delle
 fazioni (`src/campaign/factobj/hooks.rs`); qui c'è solo dove il generale le chiama.
 
@@ -1196,7 +1240,7 @@ Tutti in `data/base/rules/ai.toml`, collegati in `src/content/rules_map.rs`. Son
 | `ops_pressure_max` | 5 | il massimo della pressione |
 | `ops_moves_fob`, `_prisoners`, `_supply`, `_siege` | 2 | mosse che durano avamposto, convogli e assedio |
 | `ops_moves_reinforce`, `_hunt`, `_relay` | 1 | mosse che durano rinforzo, caccia e ponte radio |
-| `ops_stop_mission` | 1 | provvisorio: la missione compiuta ferma l'operazione in corso sul settore (fino a G6c) |
+| `ops_stop_mission` | 1 | provvisorio: la missione compiuta ferma l'operazione in corso sul settore, non un convoglio (fino a G6c) |
 | `ops_reinforce_patrols` | 0,5 | quota di pattuglie in più su un settore con il fronte rinforzato |
 | `ops_reinforce_floor` | 0,35 | quota minima di pattuglie su un settore rinforzato, anche se era vuoto |
 | `ops_hunt_s` | 120 | secondi di anticipo dei cacciatori in ogni tappa con una caccia sulle nostre tracce |
@@ -1207,6 +1251,13 @@ Tutti in `data/base/rules/ai.toml`, collegati in `src/content/rules_map.rs`. Son
 | `ops_relay_s` | 60 | secondi di anticipo dei cacciatori sul settore di un ponte radio in atto e su quelli accanto |
 | `ops_relay_late_s` | 120 | ponte radio abbattuto o preso: secondi di ritardo dei cacciatori nelle tappe dopo |
 | `ops_relay_late_stages` | 2 | per quante tappe dura quel ritardo |
+| `ops_convoy_start_s` | 60 | secondi dopo l'inizio della tappa in cui un convoglio parte dal capo della strada verso l'uscita |
+| `ops_convoy_step_m` | 20 | la via del convoglio lungo la strada, un punto ogni tanti metri |
+| `ops_convoy_bikes` | 2 | moto di scorta, oltre agli uomini del camion |
+| `ops_convoy_take_m` | 10 | a quanti metri uno dei nostri prende il camion ... |
+| `ops_convoy_guard_m` | 25 | ... se entro questo raggio non c'è più nessuno dell'Orda vivo |
+| `ops_convoy_gone_m` | 12 | a quanti metri dall'altro capo della strada il camion è passato |
+| `ops_convoy_recruits` | 2 | reclute liberate da un convoglio di prigionieri fermato (uno specialista se la scorta è presa di sorpresa) |
 
 ---
 
@@ -1306,7 +1357,8 @@ Poi la prova del direttore, giocando.
 | G6b (fatto) | Le operazioni senza obiettivo nuovo nella tappa: rinforzo del fronte (più pattuglie finché il settore non è giocato o superato), caccia al carro (capo con nome nella prima ondata, cacciatori 120 s prima, finita quando il capo muore) (§3.2) | — |
 | G6c, ponte radio (fatto) | Il ponte radio: i settori accanto con i cacciatori 60 s prima, l'antenna alta e il posto radio «PONTE RADIO» nella tappa, abbattuto o preso dà 120 s di ritardo per due tappe; zittito dall'accordo dei Ratti; pulsante nel menu Sviluppo: mappe (§3.2) | — |
 | G6c, cantiere (fatto) | L'avamposto: in costruzione il cantiere nella tappa con i suoi genieri, fermato (genieri morti o campo caduto) lascia il fronte indietro di una mossa; finito è una base, con un livello e un campo in più sul settore e su quelli accanto; pulsante nel menu Sviluppo: mappe (§3.2) | — |
-| G6c, resto | Le altre operazioni con un obiettivo nella tappa: convoglio di prigionieri e convoglio di rifornimenti (camion e scorta in moto sulla strada) | Opus 5.5, alto; servono i modelli di cantiere, antenna e camion |
+| G6c, convoglio di prigionieri (fatto) | Il camion blindato con due moto parte dall'uscita lungo la strada; preso libera due reclute (uno specialista se la scorta è presa di sorpresa), distrutto ferma il convoglio senza liberare nessuno, passato esce dalla mappa; sulla carta va un settore indietro a ogni mossa (§3.2) | — |
+| G6c, resto | Il convoglio di rifornimenti: lo stesso camion sulla strada, con il suo premio e il suo effetto | Opus 5.5, alto; servono i modelli di cantiere, antenna e camion |
 | G7 | Taratura sul banco, poi la prova del direttore. Da tarare: la pressione troppo alta a fine campagna (§3.2), le tredici pattuglie di un settore rinforzato di livello 3, quanti assedi avvia l'Orda (Q17), e per ultimi C1, C3 e U4 del banco | Sonnet 5.5, medio |
 | G6d | **Gancio, con le fazioni:** l'«Assedio a un insediamento» (§3.1). Fatto sulla carta (§3.2 «I fili delle fazioni»): parte solo dove c'è un insediamento da prendere, riuscito lo occupa e ne fa una base, fermato lo salva. Resta la tappa: due bande e un mezzo attaccano il borgo che si difende | Opus 5.5, alto |
 | F | **Le fazioni, in una sessione a parte:** prima `design/fazioni.md` con il direttore, poi le tavole e i modelli, poi il build una fazione alla volta | design: Opus 5.5, alto; tavole e prompt: Sonnet 5.5, medio; build: Opus 5.5, alto per la prima fazione, Sonnet 5.5, alto per le altre |

@@ -48,6 +48,7 @@ pub mod command_view;
 pub mod command_run;
 pub mod recon_run;
 pub mod intercept_run;
+pub mod convoy_run;
 pub mod v01;
 pub mod v03;
 pub mod portrait;
@@ -189,6 +190,8 @@ impl Plugin for PresentationPlugin {
             .add_systems(Last, recon_run::drive_recon_run)
             // P11's proof, the intercepts (RUSTLINE_P11=<prefix> on any stage)
             .add_systems(Last, intercept_run::drive_intercept_run)
+            // the convoy's proof (RUSTLINE_CONVOY=<prefix> on a campaign stage with a convoy, step G6c)
+            .add_systems(Last, convoy_run::drive_convoy_run)
             .init_resource::<command_run::P10Look>()
             .add_systems(Update, command_run::hold_camera.after(camera::follow_tank).before(camera::rts_apply))
             .add_systems(Update, command_view::draw_command.after(paint::begin_paint).before(aids::draw_order_fans).run_if(resource_exists::<crate::world::VoxelMap>))

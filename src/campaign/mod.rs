@@ -23,6 +23,7 @@
 
 pub mod barracks;
 pub mod catalog;
+pub mod convoy;
 pub mod dice;
 pub mod doctrine;
 pub mod economy;
@@ -218,6 +219,14 @@ pub fn prepare_run(cli: &Cli, root: &Path, content: &Content, config: &mut GameC
                 if let Some(&by) = c.nodes[node].next.iter().find(|&&m| m != c.cur && !c.nodes[m].fin) {
                     c.ops.push(ops::Op { kind: ops::OpKind::Fob, node: by, left: 0, known: true, up: true });
                 }
+            }
+        } else if let Ok(v @ ("convoy" | "supply")) = std::env::var("RUSTLINE_AUTO_OPS").as_deref() {
+            // step G6c: a convoy, of prisoners (`convoy`) or of supplies (`supply`), known, on the sector the run
+            // plays (two moves left: the move there spends one)
+            let kind = if v == "convoy" { ops::OpKind::Prisoners } else { ops::OpKind::Supply };
+            c.ops.clear();
+            if let Some(node) = auto_road(c) {
+                c.ops.push(ops::Op { kind, node, left: 2, known: true, up: false });
             }
         } else {
             c.ops.push(ops::Op { kind: ops::OpKind::Hunt, node: c.cur, left: 0, known: true, up: true });
@@ -661,7 +670,7 @@ impl Plugin for CampaignPlugin {
         // the stage's unlockable objectives (design/ia-generale.md §4.2, step G5b)
         .add_systems(Update, (hidden::setup, factobj::setup, hidden::step, factobj::step, hidden::draw).chain().after(intel::field_step).before(watch_mission).run_if(resource_exists::<CampaignRun>))
         // what the stage tells of the Horde's operations on the region (§3.1, step G6)
-        .add_systems(Update, (ops::field_step, ops::hunt_step, ops::relay_step, ops::site_step).before(watch_mission).run_if(resource_exists::<CampaignRun>));
+        .add_systems(Update, (ops::field_step, ops::hunt_step, ops::relay_step, ops::site_step, convoy::step).before(watch_mission).run_if(resource_exists::<CampaignRun>));
     }
 }
 

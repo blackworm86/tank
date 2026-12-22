@@ -1344,6 +1344,50 @@ max = 8
 step = 1
 desc = "... on this many of the stages after it"
 
+["rules.campaign.ops_convoy_start_s"]
+type = "float"
+min = 0
+max = 600
+desc = "a convoy of the Horde's sets off from the exit's end of the main road this long after the stage begins, seconds"
+
+["rules.campaign.ops_convoy_step_m"]
+type = "float"
+min = 5
+max = 100
+desc = "... its way along the road, a point every this many metres"
+
+["rules.campaign.ops_convoy_bikes"]
+type = "int"
+min = 0
+max = 6
+step = 1
+desc = "... the bikes of its escort, beside the armoured truck's men"
+
+["rules.campaign.ops_convoy_take_m"]
+type = "float"
+min = 2
+max = 40
+desc = "the truck is stopped once one of ours is this near it ..."
+
+["rules.campaign.ops_convoy_guard_m"]
+type = "float"
+min = 0
+max = 100
+desc = "... with none of the Horde's alive this near it but the truck"
+
+["rules.campaign.ops_convoy_gone_m"]
+type = "float"
+min = 2
+max = 60
+desc = "... and it is gone, escaped, once this near the far end of its way"
+
+["rules.campaign.ops_convoy_recruits"]
+type = "int"
+min = 0
+max = 6
+step = 1
+desc = "a convoy of prisoners stopped: this many recruits join, or one specialist if its escort was taken by surprise"
+
 ["rules.campaign.ops_stop_mission"]
 type = "int"
 min = 0

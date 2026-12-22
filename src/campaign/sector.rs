@@ -218,6 +218,9 @@ pub struct SectorPlay {
     pub prison_kinds: Vec<String>,
     /// See `prison_camp`.
     pub prison_paid: bool,
+    /// The convoy of the Horde's on its way across the stage, if one is under way on its sector (design/ia-generale.md
+    /// §3.1, step G6c, [`super::convoy`]).
+    pub convoy: Option<super::convoy::Convoy>,
     cap_t: f32,
     dice: Option<Dice>,
 }
@@ -286,6 +289,8 @@ pub const PRISON_SPECIALISTS: [&str; 6] = ["medic", "eng", "sniper", "mg", "scou
 
 /// What the dice of [`base_prisoners`] are seeded with, beside the sector's seed.
 const PRISON_ROLL: u32 = 0x9a15_0e77;
+/// ... and the dice of the specialist a convoy frees, taken by surprise.
+const CONVOY_ROLL: u32 = 0xc0_7e11;
 
 /// Whether the base of the Horde's on the sector of seed `seed` holds prisoners, and how many (the director,
 /// 2026-12-21: a base has a reward of its own, for now prisoners or scrap): with chance `base_prison_chance` a cage
@@ -919,6 +924,18 @@ pub fn setup(
         }
         if super::ops::relay_here(c, run.save.node).is_some_and(|x| x.known) && land.as_ref().is_some_and(|l| l.made.relay.is_some()) {
             b.say("Comando", "Su questo settore c'è il ponte radio dell'Orda, sotto l'antenna alta. Abbattilo o prendilo: i cacciatori arriveranno in ritardo per le prossime tappe.");
+        }
+        // a convoy of the Horde's on its way across this stage (§3.1, step G6c): its truck and escort on the main road
+        let road: Vec<Vec2> = land.as_ref().map_or(Vec::new(), |l| l.roads.main.iter().map(|c| Vec2::new(c[0] as f32 + 0.5, c[1] as f32 + 0.5)).collect());
+        if super::ops::convoy_here(c, run.save.node).is_some() {
+            let mut d = Dice::new(run.save.sector_seed() as u32 ^ CONVOY_ROLL);
+            play.convoy = super::convoy::plan(cat, c, run.save.node, &road, m.exit, PRISON_SPECIALISTS[d.below(PRISON_SPECIALISTS.len())]);
+            if let Some(cv) = &play.convoy {
+                println!("rustline campagna: un convoglio dell'Orda su questa tappa, parte a {:.0} s da {:.0}", cv.start_t, cv.way[0]);
+                if let Some(kind) = cv.kind.filter(|_| c.ops.iter().any(|x| x.node == run.save.node && !x.up && x.known)) {
+                    b.say("Comando", &super::convoy::briefing(kind, cv.start_t));
+                }
+            }
         }
     }
     println!(
