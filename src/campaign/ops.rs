@@ -40,6 +40,9 @@
 //! ([`convoy_here`], [`super::convoy`]); taken or destroyed, the convoy is stopped. The convoy of prisoners goes a
 //! sector a move behind the front ([`convoy_next`], [`advance`]).
 //!
+//! The convoy of supplies at its end gives the hunters more rockets on the next stages ([`SUPPLY_KEY`],
+//! [`rocket_share`]).
+//!
 //! What the siege puts on its stage comes with G6d. Until then an operation still under way on a sector, the
 //! convoys apart, is stopped by that stage's mission done (`ops_stop_mission`, [`stop_here`]).
 
@@ -231,6 +234,10 @@ pub fn advance(c: &mut Camp, cat: &Catalog) {
     }
     for o in ended {
         c.pressure = c.pressure.saturating_add(1).min(top);
+        // the supplies arrived: the hunters carry more rockets on the next stages (step G6c)
+        if o.kind == OpKind::Supply {
+            c.q.insert(SUPPLY_KEY.into(), cat.r("campaign.ops_supply_stages").round().max(0.0) as i32);
+        }
         println!("rustline campagna: operazione dell'Orda riuscita, {} sul settore {}: pressione {}", o.kind.name(), o.node, c.pressure);
         if o.kind == OpKind::Siege {
             hooks::siege_fallen(cat, c, o.node);
@@ -409,8 +416,9 @@ pub fn carry_delay(cat: &Catalog, c: &mut Camp, radio_s: f64) {
     // a relay brought down still counts: its lateness and the radio post's do not add up, the longer one holds
     let relay_s = if c.q.get(RELAY_LATE_KEY).copied().unwrap_or(0) > 0 { cat.r("campaign.ops_relay_late_s").max(0.0) } else { 0.0 };
     spend(c, RELAY_LATE_KEY);
-    // and a stage of the rats' silence on the relays is spent
+    // and a stage of the rats' silence on the relays is spent, and one of the supplies the Horde has had
     spend(c, hooks::JAM_KEY);
+    spend(c, SUPPLY_KEY);
     c.wave_delay_s = radio_s.max(0.0).max(relay_s) + f64::from(c.q.remove(hooks::HIDE_KEY).unwrap_or(0).max(0));
 }
 
@@ -502,6 +510,17 @@ pub fn hunt_cut(cat: &Catalog, c: &Camp) -> f64 {
 
 /// The save's mark of a relay brought down: the stages on which the hunters still come late for it.
 pub const RELAY_LATE_KEY: &str = "relay_late_stages";
+
+/// The save's mark of a convoy of supplies arrived: the stages on which the hunters carry more rockets
+/// ([`rocket_share`]), a stage spent each time one is left ([`carry_delay`]).
+pub const SUPPLY_KEY: &str = "supply_stages";
+
+/// The share of the hunters' men who carry rockets (`horde.hunter_rpg`), `ops_supply_rpg` more of it while the
+/// supplies of a convoy arrived last ([`SUPPLY_KEY`]).
+pub fn rocket_share(cat: &Catalog, c: &Camp) -> f32 {
+    let more = if c.q.get(SUPPLY_KEY).copied().unwrap_or(0) > 0 { cat.r("campaign.ops_supply_rpg").max(0.0) } else { 0.0 };
+    (cat.r("horde.hunter_rpg") * (1.0 + more)) as f32
+}
 
 /// The radio relay on sector `n`, in force or still being set up: what that stage has under its high antenna.
 pub fn relay_here(c: &Camp, n: usize) -> Option<&Op> {

@@ -3,11 +3,15 @@
 //! `ops_convoy_start_s` after the stage begins and drive it to the other end ([`route`]).
 //!
 //! How it ends ([`judge`]): the truck **taken**, once one of ours is within `ops_convoy_take_m` of it with nobody of
-//! the Horde's alive within `ops_convoy_guard_m` but the truck itself (taken by surprise if its men were still
-//! aboard); **destroyed**; or **gone**, within `ops_convoy_gone_m` of the far end of its way. Taken or destroyed, the
+//! the Horde's alive within `ops_convoy_guard_m` but the truck itself (its escort taken by surprise if the first
+//! blow to the convoy came while the truck knew nothing of us, [`surprise`]); **destroyed**; or **gone**, within `ops_convoy_gone_m` of the far end of its way. Taken or destroyed, the
 //! operation is stopped ([`convoy_end`]); taken, a convoy of prisoners frees them: `ops_convoy_recruits` recruits, or
 //! a specialist when its escort was taken by surprise ([`prisoners`]), and their faction's standing
 //! ([`hooks::prisoners_freed`]). Gone, the operation goes on.
+//!
+//! A convoy of supplies is the same truck and escort; taken, its cargo is the merchants' ([`supply_taken`]): their
+//! friends give it back for the ransom, the others keep its scrap and a crate of rounds and lose standing with them.
+//! Destroyed, the cargo burns with it.
 //!
 //! One of ours seeing the truck makes the convoy known ([`step`]).
 
@@ -36,9 +40,9 @@ const NEWS_COL: &str = "#ff7a6a";
 /// How a convoy's truck ends on its stage.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum End {
-    /// Stopped and taken whole; by surprise if its men were still aboard.
+    /// Stopped and taken whole; its escort taken by surprise or not ([`surprise`]).
     Taken {
-        /// Its escort was taken by surprise: its men never got down.
+        /// Its escort was taken by surprise: the first blow came while the truck knew nothing of us.
         surprised: bool,
     },
     /// Destroyed.
@@ -54,8 +58,8 @@ pub struct Look {
     pub alive: bool,
     /// Where it is, metres.
     pub at: Vec2,
-    /// Its men got down to fight.
-    pub unloaded: bool,
+    /// Its escort was taken by surprise ([`surprise`]).
+    pub surprised: bool,
     /// The Horde's men and vehicles alive within `ops_convoy_guard_m` of it, itself apart.
     pub guards: usize,
     /// The nearest of ours, the tank or a man, metres away.
@@ -91,7 +95,14 @@ pub fn judge(t: &Look, end: Vec2, take_m: f32, gone_m: f32) -> Option<End> {
     if t.at.distance(end) <= gone_m {
         return Some(End::Escaped);
     }
-    (t.ours_d <= take_m && t.guards == 0).then_some(End::Taken { surprised: !t.unloaded })
+    (t.ours_d <= take_m && t.guards == 0).then_some(End::Taken { surprised: t.surprised })
+}
+
+/// Whether the convoy's escort was taken by surprise: the first blow to it (to the truck or one of its bikes) came
+/// while the truck knew nothing of us, `calm` at the step before. `seen` is what was settled already, which holds;
+/// `None` while no blow has come.
+pub fn surprise(seen: Option<bool>, calm: bool, hurt: bool) -> Option<bool> {
+    seen.or(hurt.then_some(calm))
 }
 
 /// The convoy on sector `n` ended `end`: taken or destroyed, the operation is stopped ([`ops::stop`]: off the list,
@@ -119,6 +130,31 @@ pub fn prisoners(cat: &Catalog, surprised: bool, specialist: &str) -> Vec<String
     vec!["recruit".to_owned(); cat.r("campaign.ops_convoy_recruits").round().max(0.0) as usize]
 }
 
+/// The merchants, whose cargo a convoy of supplies carries (design/fazioni.md §4.1).
+const MERCHANTS: &str = "mercanti";
+
+/// What the cargo of a convoy of supplies taken brings ([`supply_taken`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Cargo {
+    /// Scrap: the merchants' ransom, or what the cargo kept is worth.
+    pub scrap: i64,
+    /// A crate of rounds by the truck, for the tank: the cargo kept.
+    pub rounds: bool,
+    /// The cargo went back to the merchants.
+    pub back: bool,
+}
+
+/// The cargo of a convoy of supplies taken: it is the merchants' (design/fazioni.md §4.1 «Il carico rubato»). Their
+/// friends give it back, for the ransom and their standing ([`hooks::cargo`] given back); the others keep it, its
+/// scrap and a crate of rounds, and the merchants think the worse of them. The radio's lines of the standing in
+/// `lines`.
+pub fn supply_taken(cat: &Catalog, c: &mut Camp, lines: &mut Vec<(String, String)>) -> Cargo {
+    let back = super::factions::rep_label(cat, c, MERCHANTS) == "amici";
+    let (scrap, rep) = hooks::cargo(cat, back);
+    super::factions::add_rep(cat, c, MERCHANTS, rep, true, lines);
+    Cargo { scrap, rounds: !back, back }
+}
+
 /// A convoy on the stage being played.
 #[derive(Clone, Debug, Default)]
 pub struct Convoy {
@@ -134,6 +170,10 @@ pub struct Convoy {
     pub end: Option<End>,
     /// The specialist among its prisoners, by the sector's dice.
     pub specialist: String,
+    /// The truck knew nothing of us at the last step, and whether its escort was taken by surprise ([`surprise`]).
+    pub calm: bool,
+    /// See `calm`.
+    pub surprised: Option<bool>,
 }
 
 /// The convoy on sector `n` of campaign `c`, if one is under way there and the stage has a road for it: its way
@@ -142,7 +182,7 @@ pub struct Convoy {
 pub fn plan(cat: &Catalog, c: &Camp, n: usize, road: &[Vec2], exit: Vec2, specialist: &str) -> Option<Convoy> {
     let kind = ops::convoy_here(c, n)?;
     let way = route(road, exit, cat.r("campaign.ops_convoy_step_m").max(1.0) as f32);
-    (way.len() >= 2).then(|| Convoy { kind: Some(kind), way, start_t: cat.r("campaign.ops_convoy_start_s").max(0.0) as f32, set_off: false, end: None, specialist: specialist.to_owned() })
+    (way.len() >= 2).then(|| Convoy { kind: Some(kind), way, start_t: cat.r("campaign.ops_convoy_start_s").max(0.0) as f32, set_off: false, end: None, specialist: specialist.to_owned(), calm: true, surprised: None })
 }
 
 /// What the Comando says of a known convoy as the stage begins.
@@ -164,6 +204,7 @@ pub fn step(
     battle: Option<ResMut<Battle>>,
     (fleet, inf, map, seen): (Option<ResMut<Fleet>>, Option<ResMut<Infantry>>, Option<Res<VoxelMap>>, Option<Res<SeenVehs>>),
     mut link: ResMut<SquadLink>,
+    (mut scrap, mut intel): (ResMut<super::economy::Scrap>, Option<ResMut<super::intel::Intel>>),
     tanks: Query<&Tank>,
 ) {
     let (Some(mut play), Some(mut b), Some(mut fleet), Some(mut inf), Some(map)) = (play, battle, fleet, inf, map) else { return };
@@ -212,7 +253,12 @@ pub fn step(
     let vehs = fleet.vehs.iter().filter(|v| v.d.id != truck.d.id && v.hit.alive() && v.d.pos.distance(at) <= guard_m).count();
     let ours = inf.ours().into_iter().filter_map(|s| inf.squads.get(s)).filter(|q| !q.ward).flat_map(|q| q.soldiers.iter()).filter(|m| m.alive() && m.on_field()).map(|m| m.pos.distance(at));
     let ours_d = tanks.iter().map(|t| t.pos.distance(at)).chain(ours).fold(f32::INFINITY, f32::min);
-    let look = Look { alive: truck.hit.alive(), at, unloaded: truck.unloaded, guards: men + vehs, ours_d };
+    // the first blow to the convoy settles whether its escort was taken by surprise: the truck still unaware of us
+    let calm = truck.alert.is_none() && truck.foe.is_none() && truck.notice < 100.0 && !truck.unloaded;
+    let bike_down = fleet.vehs.iter().any(|v| v.title.is_none() && v.wps == cv.way && !v.hit.alive());
+    cv.surprised = surprise(cv.surprised, cv.calm, truck.hit.hp < truck.hit.max_hp || bike_down);
+    cv.calm = calm;
+    let look = Look { alive: truck.hit.alive(), at, surprised: cv.surprised.unwrap_or(calm), guards: men + vehs, ours_d };
     let Some(end) = judge(&look, *cv.way.last().unwrap_or(&at), take_m, gone_m) else {
         play.convoy = Some(cv);
         return;
@@ -227,10 +273,26 @@ pub fn step(
             b.say("Radio", &format!("Il camion del convoglio è nostro{}: l'autista scappa a piedi.", if surprised { ", preso di sorpresa" } else { "" }));
             if kind == OpKind::Prisoners {
                 free(&cfg, &cat, &mut inf, &map, &mut b, &mut link, at, &prisoners(&cat, surprised, &cv.specialist));
+            } else {
+                // the supplies: the merchants' cargo, given back to their friends or kept
+                let cargo = supply_taken(&cat, &mut run.save.camp, &mut lines);
+                scrap.0 += cargo.scrap as i32;
+                let rounds = if cargo.rounds { super::economy::depot_loot(&cat).1 } else { 0 };
+                if let Some(i) = intel.as_mut().filter(|_| rounds > 0) {
+                    i.wrecks.push(super::intel::Wreck { at: at + Vec2::new(-3.0, -3.0), stripped: true, loot: None, rounds, scrap: 0 });
+                }
+                b.say("Radio", &if cargo.back {
+                    format!("Il carico era dei Mercanti: glielo rendiamo, ci pagano {} rottami di riscatto.", cargo.scrap)
+                } else if rounds > 0 {
+                    format!("Il carico è nostro: +{} rottami e una cassa di colpi. Passaci col carro. I Mercanti non gradiranno.", cargo.scrap)
+                } else {
+                    format!("Il carico è nostro: +{} rottami. I Mercanti non gradiranno.", cargo.scrap)
+                });
+                println!("rustline campagna: carico del convoglio di rifornimenti {}, {} rottami", if cargo.back { "reso ai Mercanti" } else { "tenuto" }, cargo.scrap);
             }
         }
         End::Destroyed if kind == OpKind::Prisoners => b.say("Radio", "Il camion del convoglio è distrutto: i prigionieri non ce l'hanno fatta. Il convoglio però è fermato."),
-        End::Destroyed => b.say("Radio", "Il camion del convoglio è distrutto: il convoglio è fermato."),
+        End::Destroyed => b.say("Radio", "Il camion del convoglio è distrutto con il suo carico: il convoglio è fermato, i cacciatori non avranno i suoi razzi."),
         End::Escaped => {
             fleet.vehs.retain(|v| v.d.id != truck.d.id);
             b.say("Radio", &format!("Il {} dell'Orda ha lasciato la mappa: è passato.", kind.name()));

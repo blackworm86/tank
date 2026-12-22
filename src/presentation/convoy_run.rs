@@ -1,9 +1,9 @@
 //! The convoy's proof (`RUSTLINE_CONVOY=<prefix>`, a campaign stage with a convoy of the Horde's, design/ia-generale.md
 //! §3.1, step G6c): the convoy set off 5 s into the fight (the automatic run leaves the stage soon); once its truck is
 //! on the road, from above, `<prefix>-camion.png`, the truck with its name
-//! and its bikes; then its bikes put out of the fight and our first squad set by the truck, its men still aboard, so
-//! it is taken by surprise; once it ends, `<prefix>-preso.png`, and the verdict in the log: taken by surprise, the
-//! prisoners a squad of ours. The exit code 1 if it is not. Our men and the tank are kept alive and hold their fire.
+//! and its bikes; then, the truck made unaware of us, its bikes put out of the fight (the first blow, so its escort is
+//! taken by surprise), our first squad set by the truck and the Horde's men and vehicles by it out of the fight too; once it ends, `<prefix>-preso.png`, and the verdict in the log: taken by surprise, the
+//! prisoners a squad of ours (a convoy of supplies: its cargo paid in scrap). The exit code 1 if it is not. Our men and the tank are kept alive and hold their fire.
 
 use bevy::{
     prelude::*,
@@ -41,6 +41,8 @@ pub struct ConvoyRun {
     joined0: usize,
     /// The verdict.
     ok: bool,
+    /// The scrap before the truck was taken.
+    scrap0: i32,
 }
 
 /// The convoy's proof, in Last (see the module).
@@ -48,6 +50,7 @@ pub struct ConvoyRun {
 pub fn drive_convoy_run(
     real: Res<Time<Real>>,
     (inf, battle, fleet, play, link): (Option<ResMut<Infantry>>, Option<ResMut<Battle>>, Option<ResMut<Fleet>>, Option<ResMut<SectorPlay>>, Option<Res<SquadLink>>),
+    scrap: Option<Res<crate::campaign::economy::Scrap>>,
     mut held: ResMut<P10Look>,
     mut commands: Commands,
     mut exit: MessageWriter<AppExit>,
@@ -96,11 +99,20 @@ pub fn drive_convoy_run(
             }
             if now - st.t > 4.0 {
                 shot(&mut commands, format!("{prefix}-camion.png"));
+                (st.step, st.t) = (6, now);
+            }
+        }
+        // the truck unaware of us: what it may have heard of the fight before is forgotten, a second ahead of the blow
+        6 => {
+            for v in fleet.vehs.iter_mut().filter(|v| v.title.as_deref() == Some(TRUCK_TITLE)) {
+                (v.alert, v.foe, v.notice) = (None, None, 0.0);
+            }
+            if now - st.t > 1.0 {
                 (st.step, st.t) = (2, now);
             }
         }
-        // its bikes out of the fight, our first squad by it: taken by surprise
-        2 if now - st.t > 1.0 => {
+        // the ambush: its bikes out of the fight while the truck knows nothing, our first squad by it
+        2 => {
             let Some((at, wps)) = truck else {
                 eprintln!("rustline convoglio: il camion non c'è più prima della presa");
                 st.step = 9;
@@ -120,13 +132,37 @@ pub fn drive_convoy_run(
                 }
             }
             st.joined0 = link.joined.len();
+            st.scrap0 = scrap.as_ref().map_or(0, |s| s.0);
             st.at = at;
             println!("rustline convoglio: moto di scorta fuori combattimento, la squadra {ours:?} accanto al camion a {at:.0}");
             (st.step, st.t) = (3, now);
         }
+        // the escort that got down out of the fight too, till the truck is taken
         3 => {
             held.0 = Some((st.at, 50.0));
+            let guard = 30.0;
+            let by = truck.map_or(st.at, |t| t.0);
+            for m in inf.squads.iter_mut().filter(|q| q.side == Side::Raider).flat_map(|q| q.soldiers.iter_mut()).filter(|m| m.alive() && m.pos.distance(by) <= guard) {
+                m.hp = 0.0;
+            }
+            let t = fleet.now;
+            for v in fleet.vehs.iter_mut().filter(|v| v.title.as_deref() != Some(TRUCK_TITLE) && v.hit.alive() && v.d.pos.distance(by) <= guard) {
+                (v.hit.hp, v.hit.dead_t) = (0.0, Some(t));
+            }
+            // our first squad stays by the truck, which may still roll on after it unloads
+            if let Some(s) = inf.squads.iter().position(|q| q.side == Side::Player && !q.ward && q.soldiers.iter().any(|m| m.alive())) {
+                for (i, m) in inf.squads[s].soldiers.iter_mut().enumerate().filter(|(_, m)| m.alive() && m.pos.distance(by) > 6.0) {
+                    let p = by + Vec2::new(4.0 + i as f32 * 0.8, 3.0);
+                    (m.pos, m.prev, m.dest) = (p, p, None);
+                    m.path.clear();
+                }
+            }
             let end = play.convoy.as_ref().and_then(|c| c.end);
+            if end.is_none() && now - st.t > 20.0 {
+                let men = inf.squads.iter().filter(|q| q.side == Side::Raider).flat_map(|q| q.soldiers.iter()).filter(|m| m.alive() && m.on_field() && m.pos.distance(by) <= guard).count();
+                let vehs: Vec<_> = fleet.vehs.iter().filter(|v| v.title.as_deref() != Some(TRUCK_TITLE) && v.hit.alive() && v.d.pos.distance(by) <= guard).map(|v| (v.title.clone(), v.d.pos)).collect();
+                println!("rustline convoglio: non preso, camion a {by:.0}, uomini dell'Orda vicini {men}, mezzi vicini {vehs:?}");
+            }
             if end.is_some() || now - st.t > 20.0 {
                 (st.step, st.t) = (4, now);
             }
@@ -135,8 +171,11 @@ pub fn drive_convoy_run(
             shot(&mut commands, format!("{prefix}-preso.png"));
             let end = play.convoy.as_ref().and_then(|c| c.end);
             let joined = link.joined.len() > st.joined0;
-            let ok = end == Some(End::Taken { surprised: true }) && joined;
-            println!("rustline convoglio: verdetto {ok} (fine {end:?}, una squadra di ex prigionieri {joined}: {:?})", link.joined.last());
+            let paid = scrap.as_ref().map_or(0, |s| s.0) - st.scrap0;
+            // a convoy of prisoners frees them; one of supplies pays its cargo
+            let supply = play.convoy.as_ref().and_then(|c| c.kind) == Some(crate::campaign::ops::OpKind::Supply);
+            let ok = end == Some(End::Taken { surprised: true }) && if supply { paid > 0 } else { joined };
+            println!("rustline convoglio: verdetto {ok} (fine {end:?}, rifornimenti {supply}, rottami +{paid}, una squadra di ex prigionieri {joined}: {:?})", link.joined.last());
             (st.step, st.t, st.ok) = (5, now, ok);
         }
         // the photo saved, the game shuts

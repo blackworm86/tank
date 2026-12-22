@@ -44,10 +44,10 @@ fn region(cat: &Catalog) -> (Camp, usize) {
     (c, here)
 }
 
-/// The truck as the stage sees it: alive, at `at`, its men still aboard, nobody of the Horde's near it, the nearest of
-/// ours `ours_d` metres away.
+/// The truck as the stage sees it: alive, at `at`, its escort taken by surprise, nobody of the Horde's near it, the
+/// nearest of ours `ours_d` metres away.
 fn look(at: Vec2, ours_d: f32) -> Look {
-    Look { alive: true, at, unloaded: false, guards: 0, ours_d }
+    Look { alive: true, at, surprised: true, guards: 0, ours_d }
 }
 
 #[test]
@@ -90,7 +90,7 @@ fn the_convoys_way_runs_the_main_road_from_the_exits_end_to_the_other_whichever_
 }
 
 #[test]
-fn the_truck_reached_by_ours_with_its_escort_gone_is_stopped_and_taken_by_surprise_if_its_men_were_aboard() {
+fn the_truck_reached_by_ours_with_its_escort_gone_is_stopped_and_says_whether_its_escort_was_taken_by_surprise() {
     // Arrange
     let cat = catalog();
     let (take, gone) = (rule(&cat, "ops_convoy_take_m") as f32, rule(&cat, "ops_convoy_gone_m") as f32);
@@ -98,12 +98,22 @@ fn the_truck_reached_by_ours_with_its_escort_gone_is_stopped_and_taken_by_surpri
     let at = Vec2::new(100.0, 0.0);
 
     // Act, assert
-    assert_eq!(convoy::judge(&look(at, take - 1.0), end, take, gone), Some(End::Taken { surprised: true }), "its men still aboard: a surprise");
-    let down = Look { unloaded: true, ..look(at, take - 1.0) };
-    assert_eq!(convoy::judge(&down, end, take, gone), Some(End::Taken { surprised: false }), "its men got down to fight: no surprise");
+    assert_eq!(convoy::judge(&look(at, take - 1.0), end, take, gone), Some(End::Taken { surprised: true }), "taken by surprise");
+    let ready = Look { surprised: false, ..look(at, take - 1.0) };
+    assert_eq!(convoy::judge(&ready, end, take, gone), Some(End::Taken { surprised: false }), "it knew of us: no surprise");
     assert_eq!(convoy::judge(&look(at, take + 1.0), end, take, gone), None, "none of ours near enough");
     let guarded = Look { guards: 1, ..look(at, take - 1.0) };
     assert_eq!(convoy::judge(&guarded, end, take, gone), None, "a man of its escort still by it");
+}
+
+#[test]
+fn the_escort_is_taken_by_surprise_when_the_first_blow_comes_while_the_truck_knows_nothing_of_us() {
+    // Act, assert: no blow yet, nothing settled; the first blow settles it, and it holds
+    assert_eq!(convoy::surprise(None, true, false), None, "no blow yet");
+    assert_eq!(convoy::surprise(None, true, true), Some(true), "the first blow while it knew nothing: a surprise");
+    assert_eq!(convoy::surprise(None, false, true), Some(false), "the first blow once it knew of us: no surprise");
+    assert_eq!(convoy::surprise(Some(true), false, true), Some(true), "settled: it holds once the truck is alert");
+    assert_eq!(convoy::surprise(Some(false), true, true), Some(false), "settled: no surprise holds too");
 }
 
 #[test]

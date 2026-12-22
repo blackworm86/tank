@@ -1403,6 +1403,19 @@ max = 6
 step = 1
 desc = "a convoy of prisoners stopped: this many recruits join, or one specialist if its escort was taken by surprise"
 
+["rules.campaign.ops_supply_rpg"]
+type = "float"
+min = 0
+max = 2
+desc = "a convoy of supplies at its end: the hunters' waves carry this share more rockets ..."
+
+["rules.campaign.ops_supply_stages"]
+type = "int"
+min = 0
+max = 8
+step = 1
+desc = "... on this many of the stages after it"
+
 ["rules.campaign.ops_stop_mission"]
 type = "int"
 min = 0

@@ -925,6 +925,10 @@ pub fn setup(
         if super::ops::relay_here(c, run.save.node).is_some_and(|x| x.known) && land.as_ref().is_some_and(|l| l.made.relay.is_some()) {
             b.say("Comando", "Su questo settore c'è il ponte radio dell'Orda, sotto l'antenna alta. Abbattilo o prendilo: i cacciatori arriveranno in ritardo per le prossime tappe.");
         }
+        // the supplies of a convoy arrived: the hunters carry more rockets (§3.1, step G6c)
+        if c.q.get(super::ops::SUPPLY_KEY).copied().unwrap_or(0) > 0 {
+            b.say("Comando", "I rifornimenti dell'Orda sono arrivati: i suoi cacciatori portano più razzi.");
+        }
         // a convoy of the Horde's on its way across this stage (§3.1, step G6c): its truck and escort on the main road
         let road: Vec<Vec2> = land.as_ref().map_or(Vec::new(), |l| l.roads.main.iter().map(|c| Vec2::new(c[0] as f32 + 0.5, c[1] as f32 + 0.5)).collect());
         if super::ops::convoy_here(c, run.save.node).is_some() {
@@ -1000,8 +1004,9 @@ pub fn step(
             // rabble, a truck, a buggy or a scrap tank with a flamer
             let flavour = d.next();
             let mut kinds = wave_kinds(q, &run.doc, n, play.wave_n, tier, flavour, &mut || d.next() as f32);
-            // they hunt the tank: more of them carry rockets (horde.hunter_rpg, design/bilanciamento.md C1)
-            crate::horde::trades::hunters(&mut kinds, cat.r("horde.hunter_rpg") as f32);
+            // they hunt the tank: more of them carry rockets (horde.hunter_rpg, design/bilanciamento.md C1), more
+            // still after a convoy of supplies arrived (design/ia-generale.md §3.1, step G6c)
+            crate::horde::trades::hunters(&mut kinds, super::ops::rocket_share(&cat, &run.save.camp));
             // parted into small bands, the anti-tank band first (design/ia-generale.md §2.1), side by side where they
             // come in
             let gen_k = &cfg.ai.command;
