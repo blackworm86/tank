@@ -3950,7 +3950,9 @@ impl Battle {
             }
             return;
         }
-        self.coax_cool = c.coax_rate_s;
+        // the step's remainder kept (a step at most): a round every coax_rate_s on average, not rounded up to whole
+        // fixed steps (at 1/64 s, 0.09 s was fired as 0.094 and levels 2 and 3 as one rate)
+        self.coax_cool = c.coax_rate_s + self.coax_cool.max(-dt);
         let hot = 1.0 + self.coax_heat * c.mg_heat_spread;
         self.coax_shot(c);
         self.hear(NoiseKind::Mg, tank.pos);

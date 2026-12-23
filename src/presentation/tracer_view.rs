@@ -163,6 +163,19 @@ pub fn rod(cfg: &FxCfg, s: &Streak) -> Option<(Vec3, Vec3, f32, f32)> {
     Some((s.from + d * h - u * len * 0.5, u, len, fade))
 }
 
+/// How many bullets draw one coax round fired every `rate_s` seconds, for about `bullets_s` on screen a second
+/// (fx_coax_bullets_s), one at least: the coax's rate grows with its level, the bullets seen stay about the same.
+///
+/// ```
+/// use rustline::presentation::tracer_view::coax_burst;
+/// assert_eq!(coax_burst(13.0, 0.23), 3);
+/// assert_eq!(coax_burst(13.0, 0.15), 2);
+/// assert_eq!(coax_burst(13.0, 0.09), 1);
+/// ```
+pub fn coax_burst(bullets_s: f32, rate_s: f32) -> u32 {
+    (bullets_s * rate_s).round().max(1.0) as u32
+}
+
 /// The gun's flash at the muzzle by its calibre (production/piano-armi.md I): the 75 mm's [`GUN_MUZZLE`], smaller for
 /// the 25 mm, bigger for the 120 mm.
 pub fn muzzle_size(calibre_mm: f32) -> f32 {
@@ -217,10 +230,10 @@ pub fn catch_rounds(
             (None, None) => Some(Land::Spark(tr.to - dir * 0.1, spark_s, spark_m)),
         });
         if coax {
-            // one round of the battle drawn as `fx_coax_burst` bullets over its interval, each landing a little
-            // apart (the hit and the damage are the round's, once): every bullet drawn, the tracer ones (one in
-            // `n`) brighter
-            let burst = cfg.fx.coax_burst.max(1);
+            // one round of the battle drawn as bullets over its interval, about `fx_coax_bullets_s` a second whatever
+            // the coax's rate by level, each landing a little apart (the hit and the damage are the round's, once):
+            // every bullet drawn, the tracer ones (one in `n`) brighter
+            let burst = coax_burst(cfg.fx.coax_bullets_s, cfg.combat.coax_rate_s);
             let gap = cfg.combat.coax_rate_s / burst as f32;
             let c = coax_color(lvl, b.coax_heat);
             for k in 0..burst {

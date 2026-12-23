@@ -166,6 +166,9 @@ pub struct Catalog {
     pub k: [f32; 9],
     /// `std_armor_hp`: integrity a level of armour adds.
     pub armor_hp: f32,
+    /// `std_coax_rate_k`: the coax's rounds a second a level adds, a share of its level-0 rate (the director,
+    /// 2026-12-23: «cadenza che aumenta col miglioramento della coassiale»).
+    pub coax_rate_k: f32,
     /// `mod_rack_ammo`, `mod_thermal`, `mod_skirts`: the passive systems.
     pub rack_ammo: f32,
     /// See `rack_ammo`.
@@ -331,6 +334,7 @@ impl Catalog {
             std_cost: num(c, "upgrades", "std_cost")?,
             k,
             armor_hp: num(c, "upgrades", "std_armor_hp")?,
+            coax_rate_k: num(c, "upgrades", "std_coax_rate_k")?,
             rack_ammo: num(c, "upgrades", "mod_rack_ammo")?,
             thermal: num(c, "upgrades", "mod_thermal")?,
             skirts: num(c, "upgrades", "mod_skirts")?,
@@ -664,7 +668,7 @@ impl Loadout {
         s.spread_k *= fire_spread;
         let mg_heat = 1.0 + l("coax");
         let mg_cool = 1.0 + l("coax") * 0.5;
-        s.coax_rate *= 1.0 / (1.0 + l("coax") * 0.12);
+        s.coax_rate /= 1.0 + self.lvl("coax") as f32 * cat.coax_rate_k;
         s.hp += self.lvl("armor") as f32 * cat.armor_hp;
         s.speed *= 1.0 + l("engine");
         s.reverse *= 1.0 + l("engine");
@@ -909,6 +913,7 @@ mod tests {
             std_cost: 50.0,
             k: [0.35, 0.2, 0.06, 0.6, 0.12, 0.1, 0.1, 2.0, 0.35],
             armor_hp: 40.0,
+            coax_rate_k: 0.22,
             rack_ammo: 1.5,
             thermal: 1.4,
             skirts: 0.3,
@@ -1068,7 +1073,7 @@ mod tests {
         assert!(close(s.live.turret, b.turret * 1.35), "turret {}", s.live.turret);
         assert!(close(s.move_spread, 0.8) && close(s.aim, 0.9));
         assert!(close(s.live.reload, 2.2 * 0.94) && close(s.live.damage, 110.0 * 1.048));
-        assert!(close(s.mg_heat, 1.6) && close(s.live.coax_rate, 0.1 / 1.072));
+        assert!(close(s.mg_heat, 1.6) && close(s.live.coax_rate, 0.1 / 1.22));
         assert!(close(s.live.hp, 340.0));
         assert!(close(s.live.speed, 8.75 * 1.1) && close(s.live.accel, 6.0 * 1.4));
         assert!(close(s.live.turn, 75.0 * 1.1) && close(s.live.climb, 1.65));

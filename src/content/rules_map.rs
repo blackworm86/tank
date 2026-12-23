@@ -625,7 +625,7 @@ pub const LINKS: &[(&str, Src)] = &[
     ("fx.coax_ball", Rule("fire.fx_coax_ball")),
     ("fx.coax_spark_m", Rule("fire.fx_coax_spark_m")),
     ("fx.coax_spark_s", Rule("fire.fx_coax_spark_s")),
-    ("fx.coax_burst", Rule("fire.fx_coax_burst")),
+    ("fx.coax_bullets_s", Rule("fire.fx_coax_bullets_s")),
     ("fx.coax_jitter_m", Rule("fire.fx_coax_jitter_m")),
     ("fx.fire_light", Rule("fire.fire_light")),
     ("build.mud_patches", Rule("world.mud_patches")),

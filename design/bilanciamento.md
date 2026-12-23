@@ -22,7 +22,7 @@ direttore del 2026-12-17.
 |---|---|---|
 | D-1 | Un fuciliere Base vale **2 predoni** | scala dei gradi 2,0 / 2,4 / 2,9 / 3,5; squadra di 4 al riparo leggero contro 8 / 12 / 14 |
 | D-2 | L'Orda cresce **solo per numero** e composizione | niente moltiplicatori di vita per settore; fino a 60-90 predoni sulla mappa |
-| D-3 | La coassiale scende a **un terzo** | 30-35 danni al secondo continuati, 30 m di gittata |
+| D-3 | La coassiale scende a **un terzo** (2026-12-17); la cadenza è superata il **2026-12-23**: «Più cadenza, con cadenza che aumenta col miglioramento della coassiale dal menu k» | 30 m di gittata e 16,7 di danno restano; un colpo ogni 0,150 s al livello 0, 0,123 al 1, 0,104 al 2, 0,090 al 3 (`std_coax_rate_k` 0,22 a livello) |
 | D-4 | I caduti sono **persi per sempre** | recupero dopo aver perso le squadre in tre o quattro settori |
 | D-5 | **Élite a metà corsa** (settore 4-5) | l'esperienza va ritarata perché resti vero con il doppio dei predoni |
 
@@ -77,8 +77,10 @@ C1 prima diceva «vince al più 4 volte su 10» contro una banda qualunque: con 
 una banda di 6 non lo distrugge mai, e la misura giusta di «temere» è lo scafo che perde. La banda qualunque contro
 il carro solo gli toglie il 9% (`tests/bench.rs`, cacciatori contro banda).
 
-La coassiale ora è a un terzo (D-3): un colpo ogni 0,23 s invece di 0,09, 30 m di gittata invece di 46; col calore
-fa circa 32 danni al secondo continuati.
+La coassiale è passata a un terzo (D-3, 2026-12-17): un colpo ogni 0,23 s invece di 0,09, 30 m di gittata invece di
+46; col calore faceva circa 32 danni al secondo continuati. Dal 2026-12-23 la cadenza cresce col livello della
+coassiale nel menu K: 6,7 colpi al secondo al livello 0, 8,1 al 1, 9,6 al 2, 11,1 al 3 (la cadenza di prima del 17).
+Il calore dipende dal tempo di fuoco, non dai colpi: si inceppa dopo gli stessi secondi a ogni cadenza.
 
 ### Mezzi: razzi dell'Orda per distruggere il nostro carro (fonte: piano)
 
@@ -244,7 +246,7 @@ ferma i colpi sbagliati. Da riguardare giocando.
 
 | Valore | Prima | Ora | Perché |
 |---|---|---|---|
-| `weapon.ltcoax.interval_s` | 0,09 | 0,23 | D-3: la coassiale a un terzo, circa 32 danni al secondo continuati |
+| `weapon.ltcoax.interval_s` | 0,09 | 0,23 | D-3: la coassiale a un terzo, circa 32 danni al secondo continuati (superata: 0,15 dal 2026-12-23, più veloce di `rules.upgrades.std_coax_rate_k` a livello) |
 | `weapon.ltcoax.range_m` | 46 | 30 | D-3 |
 | `damage.armor_front` / `armor_side` / `armor_rear` | 1 / 1 / 1 | 0,4 / 0,7 / 1 | MAf-MPr: di fronte il carro incassa due volte e mezzo più che da dietro |
 | `damage.pen_heat` | 120 | 160 | MPf: il razzo buca anche il fronte del Pesante (prima 58 razzi) |

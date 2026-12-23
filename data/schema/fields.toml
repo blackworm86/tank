@@ -2957,12 +2957,12 @@ max = 1
 step = 0.02
 desc = "how thick a puff of smoke is"
 
-["rules.fire.fx_coax_burst"]
-type = "int"
+["rules.fire.fx_coax_bullets_s"]
+type = "float"
 min = 1
-max = 6
+max = 40
 step = 1
-desc = "each coax round drawn as this many bullets over its interval (the damage stays one round's)"
+desc = "the coax's drawn bullets a second: each round drawn as this many times its interval, one at least (the damage stays one round's)"
 
 ["rules.fire.fx_coax_jitter_m"]
 type = "float"
@@ -6881,7 +6881,14 @@ type = "float"
 min = 0
 max = 2
 step = 0.05
-desc = "coax heat it bears per level (cooling half, rate 0.12)"
+desc = "coax heat it bears per level (cooling half)"
+
+["rules.upgrades.std_coax_rate_k"]
+type = "float"
+min = 0
+max = 1
+step = 0.01
+desc = "coax rounds a second per level: interval_s / (1 + level x this)"
 
 ["rules.upgrades.std_cost"]
 type = "int"

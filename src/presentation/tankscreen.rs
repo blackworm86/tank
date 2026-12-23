@@ -75,7 +75,7 @@ pub fn std_preview(c: &PanelCtx, id: &str) -> Vec<(String, String, Option<String
             "turret" => vec![("Brandeggio", format!("{:.0}°/s", l.turret))],
             "stab" => vec![("Dispersione in moto", format!("x{:.2}", s.move_spread)), ("Tempo di mira", format!("x{:.2}", s.aim))],
             "gun" => vec![("Ricarica", format!("{:.2} s", l.reload)), ("Danno", format!("{:.0}", l.damage)), ("Dispersione", format!("x{:.2}", s.fire_spread))],
-            "coax" => vec![("Calore sopportato", format!("x{:.2}", s.mg_heat)), ("Cadenza", format!("x{:.2}", c.base.coax_rate / l.coax_rate.max(1e-4)))],
+            "coax" => vec![("Calore sopportato", format!("x{:.2}", s.mg_heat)), ("Cadenza", format!("{:.1} colpi/s", 1.0 / l.coax_rate.max(1e-4)))],
             "armor" => vec![("Danni frontali", format!("-{:.0}%", (1.0 - l.armor[0] / c.base.armor[0].max(1e-4)) * 100.0)), ("Integrità", format!("{:.0}", l.hp))],
             "engine" => vec![("Velocità", format!("{:.1} m/s", l.speed)), ("Accelerazione", format!("{:.1}", l.accel))],
             "tracks" => vec![("Rotazione", format!("{:.0}°/s", l.turn)), ("Sale gradini fino a", format!("{:.2} m", l.climb))],

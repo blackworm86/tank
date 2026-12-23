@@ -74,11 +74,12 @@ pub struct FxCfg {
     /// See `coax_spark_m`.
     #[serde(default = "coax_spark_s")]
     pub coax_spark_s: f32,
-    /// Each coax round the battle fires is drawn as this many bullets, spread over its interval (fx_coax_burst; the
-    /// coax fires a round every 0.23 s since 2026-12-17: one streak a round left the screen almost empty). The hit
-    /// and the damage stay the battle's, one a round.
-    #[serde(default = "coax_burst")]
-    pub coax_burst: u32,
+    /// The coax's drawn bullets a second (fx_coax_bullets_s): each round the battle fires is drawn as about this
+    /// many times its interval, one at least (a streak a round left the screen almost empty at a round every
+    /// 0.23 s; the rate grows with the coax's level since 2026-12-23). The hit and the damage stay the battle's, one
+    /// a round.
+    #[serde(default = "coax_bullets_s")]
+    pub coax_bullets_s: f32,
     /// How far round the round's end the drawn bullets land, metres (fx_coax_jitter_m).
     #[serde(default = "coax_jitter_m")]
     pub coax_jitter_m: f32,
@@ -122,8 +123,8 @@ fn coax_spark_m() -> f32 {
 fn coax_spark_s() -> f32 {
     0.1
 }
-fn coax_burst() -> u32 {
-    3
+fn coax_bullets_s() -> f32 {
+    13.0
 }
 fn coax_jitter_m() -> f32 {
     0.35
@@ -876,7 +877,7 @@ mod tests {
             coax_ball: coax_ball(),
             coax_spark_m: coax_spark_m(),
             coax_spark_s: coax_spark_s(),
-            coax_burst: coax_burst(),
+            coax_bullets_s: coax_bullets_s(),
             coax_jitter_m: coax_jitter_m(),
             fire_light: 30.0,
             fire_occlude: 0.35,
