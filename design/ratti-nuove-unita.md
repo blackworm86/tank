@@ -87,7 +87,11 @@ Com'è fatto, deciso dal direttore (2026-12-23), che ha scartato la prima tavola
 impedisce alla torretta di girare»; dev'essere «più massiccio, una specie di T90 senza cingoli e con reattori posteriori».
 Quindi scafo basso e pesante, grosse piastre laterali al posto dei cingoli, due reattori incassati nel retro e il ponte
 vuoto intorno alla torretta, che gira di 360° con qualsiasi arma. Lo Scudo a impulsi esce da quattro piastre piatte a filo
-del ponte (**proposta**). Misure: 7,6 × 3,9 m, 2,7 m di altezza (**proposta**).
+del ponte (**proposta**).
+
+Le misure del modello (2026-12-23): 7,66 × 3,90 m senza il cannone, 2,46 m al tetto della torretta, sospeso
+a 0,29 m dal suolo. La torretta sta 0,24 m più alta che nella tavola, perché tutte le 21 armi girino per 360° senza
+toccare lo scafo; i suoi fianchi scendono fin quasi al ponte e coprono l'anello. Approvato dal direttore (2026-12-24).
 
 **Deciso.** Scafo veloce. Passa su ogni terreno senza perdere velocità e sale i pendii medi senza malus; non scala
 scogliere né pareti verticali. A ogni sparo arretra nel verso opposto al tiro, tanto più quanto è potente l'arma.

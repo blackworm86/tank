@@ -1,0 +1,46 @@
+# Rustline Commander, vehicles redone by hand (design/procedura-veicoli.md): where the Rats' hovertank's views lie on
+# its second sheet (c02, 2026-12-23; the first, c01, was discarded), for ricalco_viste.py, ricalco_sovrapponi.py and
+# ricalco_foglio.py (the fields as in ratti_rover.toml). The sheet draws the hovertank against its 0-7.6 m bar (67.14 px
+# a metre) and the model is at the sheet's scale (mano_src/ratti_hovertank.py). The side view's middle at x 654.5 and
+# ground at y 513; the top view's middle at y 179.5; the front view's middle at x 1140.3, the back view's at x 203; the
+# wreck's ground at y 719. The model's turret stands 0.3 m higher than the sheet's (LIFT): its overlays show it so.
+
+tavola = "references/concepts/ratti_hovertank/ratti_hovertank-c02.png"
+px_m = 67.14
+
+[vista.lato]
+box = [395, 335, 925, 520]
+scala = 2
+guarda = [1, 0, 0]
+centro = [0.0, 0.0819, 1.2735]
+
+[vista.alto]
+box = [395, 50, 925, 310]
+scala = 2
+guarda = [0, 0, 1]
+centro = [0.0074, 0.0819, 2.5]
+su = 90
+
+[vista.fronte]
+box = [1000, 335, 1285, 520]
+scala = 3
+guarda = [0, -1, 0]
+centro = [0.0328, 0.0, 1.2735]
+
+[vista.retro]
+box = [60, 335, 345, 520]
+scala = 3
+guarda = [0, 1, 0]
+centro = [0.0074, 0.0, 1.2735]
+
+[vista.distrutto]
+box = [365, 560, 940, 725]
+scala = 2
+guarda = [1, 0, 0]
+centro = [0.0, -0.0298, 1.1394]
+stato = "secondo"
+
+[vista.tre_quarti]
+box = [970, 70, 1310, 305]
+scala = 2
+solo_tavola = true
