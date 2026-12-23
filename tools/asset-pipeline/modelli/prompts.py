@@ -351,6 +351,9 @@ def meshy_msg(a, views):
              'No rigging, no animation.']
     if person:
         steps.insert(3, NEUTRAL_EN)
+    if a['tavola'] == 'm-esoscheletro':
+        steps.insert(4, 'It is an open machine with a pilot standing inside it: keep the roll cage open, with empty space '
+                        'between its bars, and keep the pilot separate from the cage. Do not fill or close the front.')
     return ('Make exactly ONE 3D model from the %d images I attached. They are views of the same %s, drawn at the '
             'same scale: %s.\n\nDo it like this, and nothing else:\n' % (len(views), OBJECT_EN[a['tavola']], order)
             + '\n'.join('%d. %s' % (i + 1, t) for i, t in enumerate(steps))
@@ -691,13 +694,17 @@ RATS_NEW = {
     'armafanti_ratti_plasma': (RAT_GUN_REF, RAT_GUN_NOTE),
     'armafanti_ratti_railgun': (RAT_GUN_REF, RAT_GUN_NOTE),
     'ratti_drone': ('', RAT_DRONE_NOTE)}
+# the views cut from the director's sheets (viste.py), for the Meshy steps of the super specialists
+RATS_NEW_VIEWS = {
+    'ratti_armatura': _V4('cc7823cd9984bf08305683a9e0b552bc', '05e505be7c640502a21435b24fa2ed99', '33f60d80893871da9972b159700d340d', '78b2a3c2ce6296a715170d452b5fdd89'),
+}
 RATS_NEW_STEPS = [('sheet', 'ratti_mech', [HULL_SHEET, RAT_ROVER_SHEET], 164),
                   ('sheet', 'ratti_hovertank', [HULL_SHEET, RAT_ROVER_SHEET], 165),
                   ('sheet', 'ratti_carro_modulare', [HULL_SHEET, RAT_ROVER_SHEET], 166),
                   ('sheet', 'ratti_armatura', [MANNEQUIN, RAT_TECH_SHEET], 167),
-                  ('meshy', 'ratti_armatura', None, SHEET_VIEWS['m-esoscheletro'], None, 168),
+                  ('meshy', 'ratti_armatura', None, SHEET_VIEWS['m-esoscheletro'], RATS_NEW_VIEWS.get('ratti_armatura'), 168),
                   ('sheet', 'ratti_mimetico', [MANNEQUIN, RAT_TECH_SHEET], 169),
-                  ('meshy', 'ratti_mimetico', None, SHEET_VIEWS['m-personaggio'], None, 170),
+                  ('meshy', 'ratti_mimetico', None, SHEET_VIEWS['m-personaggio'], RATS_NEW_VIEWS.get('ratti_mimetico'), 170),
                   ('sheet', 'armafanti_ratti_plasma', [WEAPONS_SHEET, RAT_TECH_SHEET], 171),
                   ('sheet', 'armafanti_ratti_railgun', [WEAPONS_SHEET, RAT_TECH_SHEET], 172),
                   ('sheet', 'ratti_drone', [HULL_SHEET, RAT_TECH_SHEET], 173)]
@@ -799,7 +806,7 @@ def studio_steps():
                      'attach': [{'asset': x, 'label': LABEL_IT[v], 'file': '%d-%s-%s.png' % (k + 1, stem, v)}
                                 for k, (v, x) in enumerate(ready or [])],
                      'msg': meshy_msg(cat[i], views), 'done': False,
-                     'note': (NEUTRAL_NOTE if i in FACTION_VIEWS or not ready else '') if ready else MESHY_NOTE}
+                     'note': (NEUTRAL_NOTE if i in FACTION_VIEWS or i in RATS_NEW_VIEWS or not ready else '') if ready else MESHY_NOTE}
             else:
                 i, att = item[1:3]
                 a = cat[i]
