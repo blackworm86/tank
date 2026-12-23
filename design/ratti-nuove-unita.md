@@ -38,7 +38,8 @@ su altri scafi:
 
 **Deciso.** Scafo veloce. Passa su ogni terreno senza perdere velocità e sale i pendii medi senza malus; non scala
 scogliere né pareti verticali. A ogni sparo arretra nel verso opposto al tiro, tanto più quanto è potente l'arma.
-Parte con lo Scudo a impulsi.
+Parte con lo Scudo a impulsi. «Solo l'acqua» (2026-12-23): attraversa anche fiumi e laghi profondi, ma le mine esplodono
+sotto di lui come sotto gli altri scafi.
 
 > Nel testo c'è «non vola sopra a qualsiasi tipo di terreno senza penalità»: è letto come «vola sopra».
 
@@ -125,8 +126,7 @@ direttore ha scritto «inizio a girarti», quindi altre descrizioni possono arri
 
 ## 5. Da decidere, una domanda alla volta
 
-1. L'hovertank sull'acqua profonda e sui campi minati.
-2. Il mech che atterra su un edificio.
-3. Le voci del §4.
+1. Il mech che atterra su un edificio.
+2. Le voci del §4.
 
 Rimandato dal direttore: come si sblocca ogni scafo.
