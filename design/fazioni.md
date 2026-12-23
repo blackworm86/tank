@@ -294,7 +294,7 @@ metodo. Al posto di blocco: due nidi di mitragliatrice e un anticarro.
 
 | Unità | Lettura |
 |---|---|
-| **Fuciliere disertore** | il nostro elmetto, cappotto lungo nero, bandoliere bianche incrociate a X sulla schiena |
+| **Fuciliere disertore** | il nostro fuciliere in nero: due larghe fasce bianche incrociate a X su petto e schiena, la X anche sull'elmetto. Niente cappotto lungo (il direttore, 2026-12-23) |
 | **Mitragliere disertore** | come il nostro mitragliere, in nero con la X |
 | **Anticarro disertore** | come il nostro anticarro, in nero con la X |
 | **Predone disertore** | un predone senza spuntoni, camicia tinta di nero, X bianca sul petto (chi viene dall'Orda) |
@@ -742,8 +742,8 @@ popoli liberi»):
 | 11 | Tettoia a strisce, container | oggetti | Mercanti | da `settlements.rs` | quelli in codice |
 | 11b | Drappo dell'Orda, sulle facciate | oggetto poligonale, distrutto intero | Orda, negli insediamenti occupati | nuovo | nessuna |
 | 11c | Bandiera dell'Orda su asta | oggetto poligonale, distrutto intero | Orda, negli insediamenti occupati | l'asta della n. 5, un telo in più | nessuna |
-| 12 | Fuciliere, mitragliere, anticarro disertori | soldati | Disertori | il suo GLB Meshy, poi il ricalco: neri, cappotto e bandoliere | i nostri ricolorati di nero |
-| 13 | Predone disertore | soldato | Disertori | il suo GLB Meshy, poi il ricalco: il predone senza spuntoni | predone ricolorato |
+| 12 | Fuciliere, mitragliere, anticarro disertori | soldati | Disertori | i nostri modelli dipinti di nero con la X bianca, senza GLB loro né cappotto (il direttore, 2026-12-23) | i nostri ricolorati di nero |
+| 13 | Predone disertore | soldato | Disertori | il fuciliere dell'Orda senza spuntoni, dipinto di nero con la X bianca | predone ricolorato |
 | 14 | Semicingolato e jeep neri | mezzi | Disertori | `unit_htrack`, `unit_jeep` con insegne raschiate | ricolorati |
 | 15 | Zelota | soldato | Culto | il suo GLB Meshy, poi il ricalco: tunica e cappuccio ruggine floscio | predone straccione ricolorato osso |
 | 16 | Profeta | soldato | Culto | il suo GLB Meshy, poi il ricalco: tunica, ruota dentata, bastone | predone ricolorato osso |

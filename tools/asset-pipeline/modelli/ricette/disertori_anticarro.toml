@@ -1,0 +1,20 @@
+# The Deserters' anti-tank soldier (catalogo.toml disertori_anticarro): our anti-tank soldier, painted black
+# with the white X (mano_src/disertori_soldati.py; the director, 2026-12-23: no models of their own), bound as the source.
+#   <blender> -b --factory-startup -P tools/asset-pipeline/modelli/soldato.py -- <this file>
+id = "disertori_anticarro"
+v = 1
+meshy = "references/meshy/soldato_anticarro/soldato_anticarro-m01.glb"
+mano = "tools/asset-pipeline/modelli/mano/disertori_anticarro.glb"
+scheletro = "assets/models/soldier_at.glb"
+famiglia = "soldato"
+classe = "soldato"
+fazione = "fazioni"
+scala_su = "altezza"
+misura = { altezza = 1.79 }
+# charcoal black, the chalk white X, the uniform's lighter black, skin, metal
+colori = ["fcarbone", "fgesso", "fcarbone2", "skin", "gunmetal", "steel", "stock"]
+arma = "armafanti_lanciarazzi"
+# our weapon with its olive painted black
+arma_colori = { paint = "fcarbone" }
+animazioni = { cartella = "references/anim/mixamo", clip = { idle = "fuciliere_fermo.fbx", walk = "fuciliere_camminata.fbx", aim = "fuciliere_mira.fbx", fire = "fuciliere_fuoco.fbx", run = "fucile_corsa.fbx", crouch = "fucile_accovacciato.fbx", crouch_walk = "fucile_accovacciato_cammina.fbx", crouch_aim = "fucile_accovacciato_mira.fbx", reload = "fucile_ricarica.fbx", hit = "fucile_colpito.fbx", death_1 = "fucile_morte_1.fbx", death_2 = "fucile_morte_2.fbx.fbx" } }
+senza_clip = ["prone", "crawl"]

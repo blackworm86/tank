@@ -235,7 +235,7 @@ Approvata dal direttore il 2026-12-04.
 |---|---|---|---|---|
 | **Mercanti** | viola porpora #5E3F94 / bianco tela #F3EFE6 / porpora scura #33204F | cappello a tesa larga (disco), spolverino a strisce, bisaccia | cerchio (moneta) | camion carovana con telone a strisce e insegna dipinta |
 | **Comune** (Coloni) | blu oltremare #2E63B8 / bruno noce #4A3324 / pervinca #9AAEE6 | poncho (trapezio largo), fazzoletto o coppola | pentagono a casa | nessuno in combattimento; trattore come prop |
-| **Disertori** | nero carbone #222327 / bianco gesso #EEEDE8 / blu ardesia #3B4A63 | il nostro elmetto, cappotto lungo, bandoliere bianche a X sulla schiena | X | da decidere nel gameplay (proposta: semicingolato nero, insegne raschiate) |
+| **Disertori** | nero carbone #222327 / bianco gesso #EEEDE8 / blu ardesia #3B4A63 | il nostro elmetto, fasce bianche incrociate a X su petto, schiena ed elmetto | X | da decidere nel gameplay (proposta: semicingolato nero, insegne raschiate) |
 | **Culto della Ruggine** | bianco osso #E2D8C0 / nero pece #1D1719 / ruggine #8A4A2B | cappuccio ruggine basso e floscio, ruota dentata sulla schiena; ieratici, lenti | ingranaggio | nessuno; relitti-santuario e totem come props |
 | **Ratti di Ferro** | rosa coda #D47FA3 / nero catrame #1E1B1C / grigio lamiera #7C7F84 | chini, sacco del bottino asimmetrico, occhiali sulla fronte | mezzaluna | moto e sidecar a serbatoi rosa, sagoma bassa |
 
@@ -249,7 +249,7 @@ Approvata dal direttore il 2026-12-04.
   - Base: `soldier_kit.py` e `raider_kit.py`, senza spuntoni.
   - **Mercanti:** tesa, spolverino e bisaccia. Telone e insegna sul camion.
   - **Comune:** poncho e fazzoletto. Il medico porta la croce sul poncho.
-  - **Disertori:** il kit dei nostri tinto di nero, con cappotto e bandoliere.
+  - **Disertori:** i nostri modelli tinti di nero, con la X di fasce bianche; niente cappotto.
   - **Culto:** tunica e cappuccio nuovi. Il lanciarazzi viene dall'Orda.
   - **Ratti:** postura e stracci dell'Orda. La moto deriva da quella del biker.
 - **Lettura per bioma**

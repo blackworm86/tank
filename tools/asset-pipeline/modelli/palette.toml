@@ -306,6 +306,12 @@ L = 14
 fazioni = ["fazioni"]
 nota = "il telo dei Disertori; sotto L7 (22)"
 
+[colore.fcarbone2]
+hex = "#383a40"
+L = 24
+fazioni = ["fazioni"]
+nota = "il nero appena più chiaro dei Disertori: divisa, pantaloni"
+
 [colore.fgesso]
 hex = "#eeede8"
 L = 94
