@@ -24,7 +24,8 @@ tutti gli scafi si scelgono a inizio campagna**, così il direttore può provarl
 **Deciso.** Ispirato ai mech di MechWarrior. Le due armi principali puntano sempre nella stessa direzione: una spara con
 il tasto sinistro, l'altra con il destro. Parte con i **Jump Jets**, che non si ottengono in altro modo e non si montano
 su altri scafi:
-- il giocatore sceglie un punto entro 50 m e il mech ci salta;
+- il giocatore sceglie un punto entro 50 m e il mech ci salta. «Solo a terra» (2026-12-23): il punto è terreno libero, largo
+  abbastanza per il mech, mai un edificio; muri ed edifici in mezzo li scavalca;
 - schiaccia i soldati su cui atterra e fa danni da impatto ai veicoli nemici;
 - subisce il 50% del danno inflitto;
 - ricarica 1 minuto.
@@ -126,7 +127,6 @@ direttore ha scritto «inizio a girarti», quindi altre descrizioni possono arri
 
 ## 5. Da decidere, una domanda alla volta
 
-1. Il mech che atterra su un edificio.
-2. Le voci del §4.
+1. Le voci del §4: descrizioni in arrivo, oppure si tolgono.
 
 Rimandato dal direttore: come si sblocca ogni scafo.
