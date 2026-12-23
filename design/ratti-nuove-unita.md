@@ -1,7 +1,8 @@
 # Ratti del Deserto: scafi, super specialisti e moduli nuovi
 
-Descrizioni del direttore del 2026-12-23. **Niente è costruito**: si costruisce dopo l'approvazione delle schede.
-In ogni scheda, «Deciso» è quello che ha scritto il direttore; «Proposta» è del coordinatore e può cambiare.
+Descrizioni del direttore del 2026-12-23. **Schede approvate dal direttore lo stesso giorno** («Approvo»), proposte comprese.
+Niente è ancora costruito. In ogni scheda, «Deciso» è quello che ha scritto il direttore; «Proposta» è del coordinatore,
+approvata come punto di partenza: i numeri si ritoccano giocando.
 
 Questo documento sostituisce la riga di `fazioni.md` §3.5 che vietava armature potenziate ed esoscheletri.
 
