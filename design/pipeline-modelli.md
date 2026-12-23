@@ -1190,6 +1190,18 @@ fuciliere dell'Orda senza spuntoni e con la cresta corta. Niente cappotto lungo.
   predone sulle placche delle spalle. Così si legge anche dall'alto.
 - Corpi: 1404, 1416, 1812 e 1724 triangoli. Nel visore in «Fazioni / disertori / uomini».
 
+**Operativo mimetico dei Topi del Deserto col suo railgun di precisione (passi 169-170 e 172), approvati dal direttore il
+2026-12-23**, da `mano_src/ratti_mimetico.py` e `mano_src/ratti_armi.py`: l'uomo ricalcato sul GLB Meshy del direttore,
+l'arma a mano sulla vista di lato della sua tavola.
+- 1,79 m. Cappuccio, mantellina e tuta a grandi pannelli piatti in tre grigi (`fgrigio`, con i nuovi `fgrigiochiaro` e
+  `fgrigioscuro`), un oculare, poco rosa.
+- Railgun di 1,8 m: due rotaie piatte una sopra l'altra col vuoto in mezzo, cella rosa, un cannocchiale solo. Sta in un
+  nodo suo (`ARMA`) con i suoi LOD, come ogni arma.
+- Triangoli: corpo 1197, arma 204; intero 1421 / 500 / 316. Nel visore in «Fazioni / ratti / uomini»; in partita non
+  c'è ancora.
+- **Da fare, più avanti:** la posa sdraiata e le sue clip (`prone`, `crawl`) mancano a tutti i soldati fatti a mano.
+  Servono soprattutto ai cecchini: il nostro, la vedetta dei Popoli Liberi e questo.
+
 **Gli uomini delle fazioni in partita (dal 2026-12-23).** `SoldierModelCfg::figure` sceglie il modello da fazione e
 ruolo insieme (`[soldier_model] faction_trades`, `faction_people`; tabella in `design/fazioni.md` 5.1). Hanno già i loro
 colori, quindi il gioco non li ritinge (`SoldierFitted::own`). Test: `tests/faction_figures.rs`.

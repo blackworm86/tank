@@ -342,6 +342,18 @@ L = 53
 fazioni = ["fazioni"]
 nota = "la lamiera grigia neutra dei Topi del Deserto (la tavola: #7C7F84; plate tira al verde)"
 
+[colore.fgrigiochiaro]
+hex = "#a3a6a8"
+L = 68
+fazioni = ["fazioni"]
+nota = "il più chiaro dei tre grigi della tuta mimetica dei Topi del Deserto (la tavola)"
+
+[colore.fgrigioscuro]
+hex = "#55585c"
+L = 37
+fazioni = ["fazioni"]
+nota = "il più scuro dei tre grigi della tuta mimetica dei Topi del Deserto (la tavola)"
+
 [colore.fcatrame]
 hex = "#1e1b1c"
 L = 10

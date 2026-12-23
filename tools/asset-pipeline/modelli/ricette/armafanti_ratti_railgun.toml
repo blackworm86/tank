@@ -1,0 +1,16 @@
+# The precision railgun of the Desert Rats' covert operative (catalogo.toml armafanti_ratti_railgun), drawn by hand on the
+# side view of its sheet (mano_src/ratti_armi.py) at the catalogue's 1.8 m: two flat rails one above the other, the gap
+# between them empty. Built into the operative by soldato.py (his recipe's `arma`), held by hand.R.
+id = "armafanti_ratti_railgun"
+v = 1
+mano = "tools/asset-pipeline/modelli/mano/armafanti_ratti_railgun.glb"
+famiglia = "armafanti"
+classe = "armafanti"
+fazione = "fazioni"
+misura = { lunghezza = 1.8 }
+canna = [-1.0, 0.0, 0.0]
+sotto = [0.0, 0.0, -1.0]
+triangoli = [210]
+colori = ["gunmetal", "fgrigio", "frosa"]
+# where the hands hold it and where it meets the shoulder, in this model's own frame (metres)
+presa = { destra = [0.483, 0, -0.127], sinistra = [0.07, -0.011, -0.11], calcio = [0.90, 0, -0.05], spalla = [-0.02, -0.05, -0.035] }

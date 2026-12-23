@@ -1,0 +1,20 @@
+# The Desert Rats' covert operative (catalogo.toml ratti_mimetico), retraced by hand (mano_src/ratti_mimetico.py) over the
+# director's Meshy model, the sheet's flat panels, eyepiece and greys; with his precision railgun.
+#   <blender> -b --factory-startup -P tools/asset-pipeline/modelli/soldato.py -- <this file>
+id = "ratti_mimetico"
+v = 1
+meshy = "references/meshy/ratti_mimetico/ratti_mimetico-m01.glb"
+mano = "tools/asset-pipeline/modelli/mano/ratti_mimetico.glb"
+scheletro = "assets/models/soldier_sniper.glb"
+famiglia = "soldato"
+classe = "soldato"
+fazione = "fazioni"
+scala_su = "altezza"
+misura = { altezza = 1.79 }
+# the three greys of the panels, pink, dark gloves, boots and eyepiece, the dark bands, skin
+colori = ["fgrigio", "fgrigiochiaro", "fgrigioscuro", "frosa", "fcatrame", "gunmetal", "skin"]
+arma = "armafanti_ratti_railgun"
+# the sheet's own length (1.8 m), not today's rifle's
+arma_avanti = 0.0
+animazioni = { cartella = "references/anim/mixamo", clip = { idle = "fuciliere_fermo.fbx", walk = "fuciliere_camminata.fbx", aim = "fuciliere_mira.fbx", fire = "fuciliere_fuoco.fbx", run = "fucile_corsa.fbx", crouch = "fucile_accovacciato.fbx", crouch_walk = "fucile_accovacciato_cammina.fbx", crouch_aim = "fucile_accovacciato_mira.fbx", reload = "fucile_ricarica.fbx", hit = "fucile_colpito.fbx", death_1 = "fucile_morte_1.fbx", death_2 = "fucile_morte_2.fbx.fbx", death_3 = "morte_esplosione.fbx" } }
+senza_clip = ["prone", "crawl"]
