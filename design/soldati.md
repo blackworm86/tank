@@ -122,6 +122,12 @@ Il medico non ha evoluzioni.
 
 Nel gioco (2026-12-21) la scelta ha come ultima riga «Resta [mestiere]»: il soldato tiene il suo mestiere, sale fino a Élite e non gli si offre più nulla. La scelta è definitiva (il direttore, 2026-12-21). La carta del soldato pronto mostra una freccia dorata. La stessa scelta si fa anche nella base, fra le tappe: la caserma ha la sezione «Promozioni».
 
+**Dalle buche si esce sempre (2026-12-23).** Dopo la partita di prova il direttore ha scritto che i soldati restavano chiusi nelle buche: un geniere, rientrato nel cratere della sua carica, ne ha piazzata un'altra e non è riuscito a scappare. Le regole, per noi e per l'Orda:
+- *Un uomo chiuso in una buca ne esce arrampicandosi con le mani.* È chiuso quando, camminando senza arrampicarsi, non arriva fuori da un tratto di al massimo 600 celle da 1 m (`pathing.pit_max_cells`): un cratere, crateri uno nell'altro, una trincea chiusa. Allora sale ogni parete di terreno naturale alta fino a 8 m per cella (`scramble_max_m`), dalla buca o a 2 celle da essa (`pit_grow`), a 0,5 m/s (`infantry.scramble_rate`, lo scalatore 1,1). Se una via a piedi c'è, la prende: una rampa, un lato basso.
+- *Non diventa un modo per salire.* Una scarpata o una parete di roccia in campo aperto, un muro, un edificio restano come prima: si sale solo per uscire da una buca chiusa. Gli scalatori (cecchino, esploratore) salgono le pareti di roccia come prima.
+- *Chi piazza una carica ha una via di fuga.* La miccia dura quanto serve all'uomo più lento per uscire dal raggio della carica sui soldati, più 2 s (`charge.fuse_spare_s`), e mai meno dei 10 s di prima. Chi finirebbe la corsa dentro il raggio va 1,5 m oltre (`charge.clear_m`). Se servirebbero più di 30 s (`charge.fuse_max_s`), per esempio dentro un cortile chiuso da muri, la carica non si piazza e la radio lo dice.
+- *Chi è fermo ricalcola.* Un uomo la cui strada finiva prima della meta, dopo che il terreno cambia (una breccia, un cratere), dopo 3 s cerca di nuovo la strada (`infantry.stall_s`).
+
 ### 6. I mezzi alleati (2026-12-09)
 
 - **Un mezzo lo guida la squadra che ci sale**: da solo non si muove.

@@ -4,6 +4,11 @@
 //! `fuse_s` the charge goes off: a crater in the voxels as a shell's of its mass (so it opens a wall, a pillar, the
 //! sluice gate of a dam), the blast on the men of both sides and on the bodies round it.
 //!
+//! - **The way out** (the director, 2026-12-23, design/soldati.md «Dalle buche si esce sempre»): the fuse is `fuse_s`,
+//!   or as long as the slowest of the men who set it needs to get out of its reach on men along his way back (a climb
+//!   out of the crater he set it in, [`fuse_for`]); one whose way back ends inside the reach runs past it; with no way
+//!   out in `fuse_max_s` the charge is not set.
+//!
 //! - **The shaped charges** (design/soldati.md §5, the engineer's level 3, [`crate::systems::jobs::Power::Shaped`]):
 //!   a squad with an engineer of that level sets a shaped charge ([`Shaped`]): its crater is `shaped_kg_k` × the
 //!   charge's, a wider breach in a wall, and on the vehicles round it `shaped_hull_k` × the damage, through
@@ -19,6 +24,7 @@ use super::{
     hittable::{Burst, Hulls},
     infantry::{Infantry, OrderKind, Side, Soldier},
     orders::{Task, arrived},
+    pathing::{NavGrid, PathCfg},
 };
 use crate::{config::GameConfig, world::VoxelMap};
 
@@ -41,6 +47,14 @@ pub struct ChargeCfg {
     pub shaped_hull_k: f32,
     /// A shaped charge: the plate it goes through on a vehicle near it, mm (a plain charge's blast only thin plate).
     pub shaped_pen_mm: f32,
+    /// The way out (the director, 2026-12-23, [`fuse_for`]): a fuse `fuse_spare_s` longer than the slowest man's run out
+    /// of the charge's reach on men, when that is longer than `fuse_s`; never longer than `fuse_max_s` (no way out in
+    /// that long: no charge). A man whose way back ends inside the reach goes `clear_m` past it.
+    pub fuse_spare_s: f32,
+    /// See `fuse_spare_s`.
+    pub fuse_max_s: f32,
+    /// See `fuse_spare_s`.
+    pub clear_m: f32,
 }
 
 /// What a charge of `kg` does when it goes off ([`blow_of`]): the explosive its crater is of, its damage to a body,
@@ -99,7 +113,66 @@ pub fn charge_spot(men: &[Soldier], at: Vec2, reach: f32) -> Option<Vec3> {
     Some(Vec3::new(spot.x, y + 0.5, spot.y))
 }
 
-/// The engineers there set their charges and head back (fixed step, after the orders' upkeep).
+/// How long man `m`, along his way, takes to get farther than `reach_m` from `at` (metres), walking at `speed` and
+/// going up or down a face of his way at `rate` metres a second; `None` when his way ends inside that reach.
+pub fn escape_s(nav: &NavGrid, pc: &PathCfg, m: &Soldier, at: Vec2, reach_m: f32, speed: f32, rate: f32) -> Option<f32> {
+    if m.pos.distance(at) > reach_m {
+        return Some(0.0);
+    }
+    let (mut p, mut t) = (m.pos, 0.0);
+    for &q in &m.path {
+        let face = match (nav.cell_at(p), nav.cell_at(q)) {
+            (Some(a), Some(b)) if nav.is_climb(a, b, pc) => (nav.top_at(b) - nav.top_at(a)).abs() / rate,
+            _ => 0.0,
+        };
+        let d = p.distance(q);
+        if q.distance(at) > reach_m {
+            // the part of this leg still inside the reach: where the line from p to q crosses its circle
+            let dir = (q - p) / d.max(1e-4);
+            let f = p - at;
+            let (b, c) = (f.dot(dir), f.length_squared() - reach_m * reach_m);
+            return Some(t + face + (-b + (b * b - c).max(0.0).sqrt()).clamp(0.0, d) / speed);
+        }
+        (t, p) = (t + face + d / speed, q);
+    }
+    None
+}
+
+/// The fuse for a charge at `at` whose men `who` of squad `s` are on their ways off it (the director, 2026-12-23: «chi
+/// piazza una carica deve avere una via di fuga»): `fuse_s`, or longer when one of them needs longer to get out of its
+/// reach (`fuse_spare_s` more than his run: a climb out of a hole, a long way round), at most `fuse_max_s`. A man whose
+/// way ends inside the reach goes instead to a spot `clear_m` past it, beyond where his way ended. `None` when one of
+/// them has no way out in `fuse_max_s` (shut in): the charge is not set.
+pub fn fuse_for(inf: &mut Infantry, s: usize, who: &[usize], at: Vec2, cfg: &GameConfig) -> Option<f32> {
+    let c = &cfg.charge;
+    let reach = crate::world::damage::men_reach_m(&cfg.damage, c.kg, 0.0);
+    let Infantry { squads, nav, .. } = inf;
+    let q = squads.get_mut(s)?;
+    let (side, pace, retreat) = (q.side, q.pace, q.task == Task::Retreat);
+    let mut run = 0.0f32;
+    for &j in who {
+        let Some(m) = q.soldiers.get_mut(j) else { continue };
+        let speed = super::infantry::walk_speed(&cfg.infantry, &cfg.role, side, pace, retreat, false, m).max(0.3);
+        let rate = if m.climber { cfg.infantry.climb_rate } else { cfg.infantry.scramble_rate };
+        let t = match escape_s(nav, &cfg.pathing, m, at, reach, speed, rate) {
+            Some(t) => t,
+            None => {
+                let end = m.path.back().copied().unwrap_or(m.pos);
+                let away = (end - at).try_normalize().or_else(|| (m.pos - at).try_normalize()).unwrap_or(Vec2::X);
+                let dest = m.dest;
+                m.go_to_anew(nav, &cfg.pathing, at + away * (reach + c.clear_m));
+                m.dest = dest.or(m.dest);
+                escape_s(nav, &cfg.pathing, m, at, reach, speed, rate)?
+            }
+        };
+        run = run.max(t);
+    }
+    let fuse = c.fuse_s.max(run + c.fuse_spare_s);
+    (fuse <= c.fuse_max_s).then_some(fuse)
+}
+
+/// The engineers there set their charges and head back (fixed step, after the orders' upkeep): the fuse long enough
+/// for them to get out of its reach ([`fuse_for`]); none where they have no way out.
 pub fn set_charges(cfg: Res<GameConfig>, mut inf: ResMut<Infantry>, mut charges: ResMut<Charges>, mut battle: Option<ResMut<Battle>>, mut shaped: Option<ResMut<Shaped>>) {
     for s in 0..inf.squads.len() {
         let Task::Charge { at, from, set: false } = inf.squads[s].task else { continue };
@@ -107,17 +180,26 @@ pub fn set_charges(cfg: Res<GameConfig>, mut inf: ResMut<Infantry>, mut charges:
             continue;
         }
         let Some(spot) = charge_spot(&inf.squads[s].soldiers, at, cfg.charge.reach_m) else { continue };
-        charges.0.push(Charge { at: spot, left_s: cfg.charge.fuse_s, kg: None });
+        inf.order_on_grid(s, OrderKind::Move, from, None, &cfg.infantry, &cfg.pathing);
+        let who: Vec<usize> = (0..inf.squads[s].soldiers.len()).filter(|&j| inf.squads[s].soldiers[j].afoot() && inf.squads[s].soldiers[j].solo.is_none()).collect();
+        let fuse = fuse_for(&mut inf, s, &who, spot.xz(), &cfg);
+        let name = inf.squads[s].name.clone();
+        let Some(fuse) = fuse else {
+            inf.squads[s].task = Task::Free;
+            if let Some(b) = battle.as_mut() {
+                b.say(&name, "Da qui non ne usciamo in tempo: niente carica.");
+            }
+            continue;
+        };
+        charges.0.push(Charge { at: spot, left_s: fuse, kg: None });
         let cave = sets_shaped(&inf, s) && shaped.as_mut().is_some_and(|sh| {
             sh.0.push(spot);
             true
         });
-        inf.order_on_grid(s, OrderKind::Move, from, None, &cfg.infantry, &cfg.pathing);
         inf.squads[s].task = Task::Charge { at, from, set: true };
-        let name = inf.squads[s].name.clone();
         if let Some(b) = battle.as_mut() {
             let what = if cave { "Carica cava piazzata" } else { "Carica piazzata" };
-            b.say(&name, &format!("{what}: {:.0} secondi! Via, via!", cfg.charge.fuse_s));
+            b.say(&name, &format!("{what}: {fuse:.0} secondi! Via, via!"));
         }
     }
     // An engineer sent alone (orders::Solo::Charge, from his card): there (or as near as he got), his charge, a shaped
@@ -133,16 +215,24 @@ pub fn set_charges(cfg: Res<GameConfig>, mut inf: ResMut<Infantry>, mut charges:
                 continue;
             }
             let Some(spot) = charge_spot(std::slice::from_ref(m), at, cfg.charge.reach_m) else { continue };
-            charges.0.push(Charge { at: spot, left_s: cfg.charge.fuse_s, kg: None });
-            let cave = m.job.holds(crate::systems::jobs::Power::Shaped) && shaped.as_mut().is_some_and(|sh| {
+            let holds = m.job.holds(crate::systems::jobs::Power::Shaped);
+            super::orders::send_back(&mut inf, (s, j), false, &cfg.infantry, &cfg.pathing);
+            let fuse = fuse_for(&mut inf, s, &[j], spot.xz(), &cfg);
+            let name = inf.squads[s].name.clone();
+            let Some(fuse) = fuse else {
+                if let Some(b) = battle.as_mut() {
+                    b.say(&name, "Da qui non esco in tempo: niente carica.");
+                }
+                continue;
+            };
+            charges.0.push(Charge { at: spot, left_s: fuse, kg: None });
+            let cave = holds && shaped.as_mut().is_some_and(|sh| {
                 sh.0.push(spot);
                 true
             });
-            super::orders::send_back(&mut inf, (s, j), false, &cfg.infantry, &cfg.pathing);
-            let name = inf.squads[s].name.clone();
             if let Some(b) = battle.as_mut() {
                 let what = if cave { "Carica cava piazzata" } else { "Carica piazzata" };
-                b.say(&name, &format!("{what}: {:.0} secondi! Rientro.", cfg.charge.fuse_s));
+                b.say(&name, &format!("{what}: {fuse:.0} secondi! Rientro."));
             }
         }
     }

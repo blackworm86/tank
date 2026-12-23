@@ -453,6 +453,7 @@ fn script(scenario: &str, levels: &[i32]) -> Vec<Step> {
         "uomo-solo" => man_alone(),
         "poteri-p5" => powers_p5(),
         "poteri-p6" => powers_p6(),
+        "buche" => holes(),
         "coassiale" => coax_look(),
         "puntamento" => aiming(),
         "demolizione" => demolition(levels),
@@ -1484,6 +1485,46 @@ fn powers_p6() -> Vec<Step> {
         Wait(4.0),
         Shot("p6-ricognizione.png".into()),
         Radio,
+        Wait(1.0),
+    ]
+}
+
+/// The holes (the director, 2026-12-23: «un geniere che ho fatto rientrare in un cratere creato da una sua carica
+/// satchel; ha piazzato un'altra carica, e non è riuscito a scappare»): our engineer, at his level 3, sets a shaped
+/// charge ahead from his card; once it has gone off he is sent back into its crater, sets another at its bottom and
+/// climbs out with his hands before it goes. Filmed when `RUSTLINE_PLUME_VIDEO` is set.
+fn holes() -> Vec<Step> {
+    use Step::*;
+    vec![
+        Wait(7.0),
+        Home,
+        Wait(1.0),
+        Squads,
+        View(22.0),
+        Note("buche: il geniere rientra nel cratere della sua carica cava, ne piazza un'altra e ne esce prima dello scoppio".into()),
+        Trade(0, 0, "eng"),
+        Wait(1.0),
+        Xp(0, 0, 120.0),
+        Key(KeyCode::F4),
+        View(18.0),
+        Wait(1.5),
+        Man(0, 0, "charge", 0.0, 9.0),
+        Wait(24.0),
+        Shot("buche-cratere.png".into()),
+        Radio,
+        Film(true),
+        Man(0, 0, "charge", 0.0, 9.0),
+        Wait(7.0),
+        Shot("buche-dentro.png".into()),
+        Wait(3.0),
+        Shot("buche-esce.png".into()),
+        Wait(4.0),
+        Shot("buche-fuori.png".into()),
+        Radio,
+        Wait(8.0),
+        Shot("buche-scoppio.png".into()),
+        Radio,
+        Film(false),
         Wait(1.0),
     ]
 }

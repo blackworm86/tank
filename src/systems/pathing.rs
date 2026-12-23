@@ -73,6 +73,19 @@ pub struct PathCfg {
     pub climb_max_m: f32,
     /// See `climb_max_m`.
     pub climb_cost: f32,
+    /// A man shut in a hole always climbs out of it (the director, 2026-12-23: a crater, a trench): a search whose every
+    /// way stays inside `pit_max_cells` cells or fewer walked without a climb is searched again, its man going up with
+    /// his hands any straight face of natural ground no taller than `scramble_max_m` (a crater dug twice in the same
+    /// spot rises 3.5-5.5 m a cell), at `scramble_cost` metres of walking a metre climbed, from a cell of the hole or within `pit_grow` cells of
+    /// it ([`NavGrid::scramble_face`]). Nowhere else: a bank or a rock face on open ground, a wall, a building stay
+    /// what they were.
+    pub pit_max_cells: usize,
+    /// See `pit_max_cells`.
+    pub scramble_max_m: f32,
+    /// See `pit_max_cells`.
+    pub scramble_cost: f32,
+    /// See `pit_max_cells`.
+    pub pit_grow: i32,
 }
 
 /// What a cell's top is made of, for cover.
@@ -121,6 +134,9 @@ pub struct NavGrid {
     pub veil: Vec<f32>,
     /// Within this many metres an eye sees through the bushes.
     pub veil_see_m: f32,
+    /// How many times the grid has changed (cells read again after a commit, an obstacle stamped or lifted): a man
+    /// whose way fell short searches again once it has (crate::systems::infantry, the director 2026-12-23).
+    pub edits: u32,
 }
 
 /// A hull on the field, for cover (see [`NavGrid::hulls`]).
@@ -157,6 +173,7 @@ impl NavGrid {
             hull_reach_m: 0.0,
             veil: Vec::new(),
             veil_see_m: 0.0,
+            edits: 0,
         };
         g.read(map, cfg, [0, 0], n);
         g
@@ -165,7 +182,7 @@ impl NavGrid {
     /// A flat, dry grid of `n` x `n` cells of `cell_m` metres, 1 m high, bare ground: for tests and tools. It follows
     /// no map ([`Self::refresh`] does nothing).
     pub fn flat(n: usize, cell_m: f32) -> Self {
-        Self { n: [n, n], cell_m, top: vec![1.0; n * n], water: vec![0.0; n * n], made: vec![TOP_GROUND; n * n], dune: Vec::new(), k: 1, gens: Vec::new(), smokes: Vec::new(), bld: Vec::new(), props: Default::default(), hulls: Vec::new(), hull_reach_m: 0.0, veil: Vec::new(), veil_see_m: 0.0 }
+        Self { n: [n, n], cell_m, top: vec![1.0; n * n], water: vec![0.0; n * n], made: vec![TOP_GROUND; n * n], dune: Vec::new(), k: 1, gens: Vec::new(), smokes: Vec::new(), bld: Vec::new(), props: Default::default(), hulls: Vec::new(), hull_reach_m: 0.0, veil: Vec::new(), veil_see_m: 0.0, edits: 0 }
     }
 
     /// Reads the cells [lo, hi) from the map.
@@ -243,6 +260,9 @@ impl NavGrid {
             let lo = [bx * b / self.k, bz * b / self.k];
             let hi = [(bx * b + b).div_ceil(self.k), (bz * b + b).div_ceil(self.k)];
             self.read(map, cfg, lo, hi);
+        }
+        if redone > 0 {
+            self.edits = self.edits.wrapping_add(1);
         }
         redone
     }
@@ -498,6 +518,32 @@ impl NavGrid {
         Some(len + ford + jump)
     }
 
+    /// Whether a man climbs with his hands from cell `a` up to its neighbour `b` when shut in a hole (see
+    /// [`PathCfg::pit_max_cells`]): a straight step up of more than a step and at most `scramble_max_m`, natural ground
+    /// at both ends, no obstacle on either, `b` dry enough to stand in.
+    pub fn scramble_face(&self, a: IVec2, b: IVec2, cfg: &PathCfg) -> bool {
+        self.inside(a) && self.standable(b, cfg) && (b - a).abs().element_sum() == 1 && {
+            let (ia, ib) = (self.idx(a), self.idx(b));
+            let dh = self.top[ib] - self.top[ia];
+            dh > cfg.max_step_m
+                && dh <= cfg.scramble_max_m
+                && self.made[ia] == TOP_GROUND
+                && self.made[ib] == TOP_GROUND
+                && !self.props.contains_key(&ia)
+                && !self.props.contains_key(&ib)
+        }
+    }
+
+    /// [`Self::step_climbing`], and from a cell inside `pit` (the box round a hole, its corners) a climb out with the
+    /// hands ([`Self::scramble_face`]) at `scramble_cost` a metre.
+    fn step_out(&self, a: IVec2, b: IVec2, cfg: &PathCfg, climb: bool, pit: Option<[IVec2; 2]>) -> Option<f32> {
+        self.step_climbing(a, b, cfg, climb).or_else(|| {
+            let [lo, hi] = pit?;
+            (a.cmpge(lo).all() && a.cmple(hi).all() && self.scramble_face(a, b, cfg))
+                .then(|| (b - a).as_vec2().length() * self.cell_m + (self.top_at(b) - self.top_at(a)) * cfg.scramble_cost)
+        })
+    }
+
     /// The index of cell `c` in [`Self::top`], [`Self::water`], [`Self::made`] (`c` on the grid).
     pub fn idx_of(&self, c: IVec2) -> usize {
         self.idx(c)
@@ -566,6 +612,11 @@ impl NavGrid {
 
     /// [`Self::search`] for a climber when `climb` (rock faces up to `climb_max_m` are ways too). The path keeps a
     /// corner at the foot and at the lip of each face it climbs: the string pull never crosses one.
+    ///
+    /// A man shut in a hole (the search ran out of cells to open before `pit_max_cells`, the goal not among them: a
+    /// crater, a trench, craters one in another) is searched for again, the faces of natural ground up to
+    /// `scramble_max_m` round the hole climbable with his hands ([`PathCfg::pit_max_cells`]): he climbs out instead of
+    /// standing at its bottom. A search with a way out on foot never takes one.
     pub fn search_climbing(&self, from: Vec2, to: Vec2, cfg: &PathCfg, climb: bool) -> Option<(Vec<Vec2>, bool)> {
         let start = self.cell_at(from)?;
         // A goal with no cell to stand in near it (the middle of a river, a lake): the first one on the line back from
@@ -584,26 +635,64 @@ impl NavGrid {
                 *from_of = vec![u32::MAX; len];
                 touched.clear();
             }
-            let out = self.search_in(start, goal, goal_p, cfg, climb, g, from_of, touched);
-            for &i in touched.iter() {
-                g[i as usize] = f32::INFINITY;
-                from_of[i as usize] = u32::MAX;
+            let mut shut = false;
+            let mut out = self.search_in(start, goal, goal_p, cfg, climb, None, g, from_of, touched, &mut shut);
+            // shut in a hole: the box round the cells it reached, grown by `pit_grow`, and the search again; cells
+            // shut against the map's edge are no hole (the map's end is no wall to climb)
+            let pit = (shut && matches!(out, Some((_, false))) && touched.len() <= cfg.pit_max_cells)
+                .then(|| {
+                    let (mut lo, mut hi) = (start, start);
+                    for &i in touched.iter() {
+                        let c = IVec2::new(i as i32 % self.n[0] as i32, i as i32 / self.n[0] as i32);
+                        (lo, hi) = (lo.min(c), hi.max(c));
+                    }
+                    [lo, hi]
+                })
+                .filter(|[lo, hi]| lo.min_element() > 0 && hi.x < self.n[0] as i32 - 1 && hi.y < self.n[1] as i32 - 1)
+                .map(|[lo, hi]| [lo - IVec2::splat(cfg.pit_grow), hi + IVec2::splat(cfg.pit_grow)]);
+            Self::reset(g, from_of, touched);
+            if pit.is_some() {
+                out = self.search_in(start, goal, goal_p, cfg, climb, pit, g, from_of, touched, &mut shut);
+                Self::reset(g, from_of, touched);
             }
-            touched.clear();
             out
         })
     }
 
-    /// [`Self::search`] from `start` to `goal` with the scratch `g`, `from_of` (all unset) and `touched` (empty).
+    /// The scratch back to unset after a search: the cells it touched.
+    fn reset(g: &mut [f32], from_of: &mut [u32], touched: &mut Vec<u32>) {
+        for &i in touched.iter() {
+            g[i as usize] = f32::INFINITY;
+            from_of[i as usize] = u32::MAX;
+        }
+        touched.clear();
+    }
+
+    /// [`Self::search`] from `start` to `goal` with the scratch `g`, `from_of` (all unset) and `touched` (empty), the
+    /// climbs out of the box `pit` allowed when there is one ([`Self::step_out`]). `shut` is set when it ran out of
+    /// cells to open (every cell it reached opened, the goal not among them).
     #[allow(clippy::too_many_arguments)]
-    fn search_in(&self, start: IVec2, goal: IVec2, goal_p: Vec2, cfg: &PathCfg, climb: bool, g: &mut [f32], from_of: &mut [u32], touched: &mut Vec<u32>) -> Option<(Vec<Vec2>, bool)> {
+    fn search_in(
+        &self,
+        start: IVec2,
+        goal: IVec2,
+        goal_p: Vec2,
+        cfg: &PathCfg,
+        climb: bool,
+        pit: Option<[IVec2; 2]>,
+        g: &mut [f32],
+        from_of: &mut [u32],
+        touched: &mut Vec<u32>,
+        shut: &mut bool,
+    ) -> Option<(Vec<Vec2>, bool)> {
+        *shut = false;
         let mut heap = BinaryHeap::new();
         let h = |c: IVec2| (c - goal).as_vec2().length() * self.cell_m;
         g[self.idx(start)] = 0.0;
         touched.push(self.idx(start) as u32);
         heap.push(Open { f: h(start), c: start });
         let mut opened = 0;
-        let mut found = false;
+        let (mut found, mut ran_out) = (false, false);
         let mut closest = (h(start), start);
         while let Some(Open { f, c }) = heap.pop() {
             if c == goal {
@@ -619,6 +708,7 @@ impl NavGrid {
             }
             opened += 1;
             if opened > cfg.max_nodes {
+                ran_out = true;
                 break;
             }
             let gc = g[self.idx(c)];
@@ -627,9 +717,9 @@ impl NavGrid {
             for (k, d) in NEIGHBOURS.into_iter().enumerate() {
                 let q = c + d;
                 let step = if k < 4 {
-                    straight[k] = self.step_climbing(c, q, cfg, climb);
+                    straight[k] = self.step_out(c, q, cfg, climb, pit);
                     straight[k]
-                } else if if climb {
+                } else if if climb || pit.is_some() {
                     // a climb goes straight at its face: a diagonal needs both its corners walkable
                     self.step(c, c + IVec2::new(d.x, 0), cfg).is_some() && self.step(c, c + IVec2::new(0, d.y), cfg).is_some()
                 } else {
@@ -651,6 +741,7 @@ impl NavGrid {
                 }
             }
         }
+        *shut = !found && !ran_out;
         let (end, end_p) = if found { (goal, goal_p) } else { (closest.1, self.centre(closest.1)) };
         if end == start {
             return Some((vec![end_p], found));
@@ -768,6 +859,10 @@ mod tests {
             fail_r_m: 8.0,
             climb_max_m: 12.0,
             climb_cost: 1.2,
+            pit_max_cells: 600,
+            scramble_max_m: 8.0,
+            scramble_cost: 3.0,
+            pit_grow: 2,
         }
     }
 

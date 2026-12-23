@@ -217,6 +217,13 @@ pub struct InfantryCfg {
     pub crowd_skip_m: f32,
     /// The climb rate's share while suppressed (js climbStep, 0.5).
     pub climb_sup_k: f32,
+    /// Metres a second a man who is no climber goes up a face out of a hole with his hands ([`PathCfg::pit_max_cells`],
+    /// the director 2026-12-23: «si arrampica più lento, con le mani»): slower than a climber's `climb_rate`.
+    pub scramble_rate: f32,
+    /// A man whose way fell short of his spot, standing at its end, searches for it again `stall_s` seconds after the
+    /// ground changed ([`crate::systems::pathing::NavGrid::edits`]: a breach, a crater): a hole he is shut in, the
+    /// search climbs him out of.
+    pub stall_s: f32,
     /// A soldier within `near_end_m` of his last point for `near_end_s` stops there.
     pub near_end_m: f32,
     /// See `near_end_m`.
@@ -320,6 +327,10 @@ pub struct Soldier {
     pub crouch: bool,
     stuck_s: f32,
     near_s: f32,
+    /// Seconds he has stood at the end of a way that fell short since the ground changed, and the grid's edits at his
+    /// last search ([`InfantryCfg::stall_s`]).
+    short_s: f32,
+    seen_edits: u32,
     repaths: u32,
     /// The goal his last search could not reach and the seconds before he searches for it again (`fail_wait_s`).
     no_way: Option<(Vec2, f32)>,
@@ -1048,13 +1059,7 @@ impl Infantry {
         }
         let nav = &self.nav;
         for squad in &mut self.squads {
-            // The pace (design/percezione-informazione.md §4.1): the run's speed (`run_k`) × the pace's share, for a squad of ours; the raiders have none.
-            let gait_k = match squad.side {
-                Side::Player => cfg.run_k * squad.pace.share(cfg),
-                _ => 1.0,
-            };
-            // Falling back on the tank they run faster still (js `retreat_speed`).
-            let gait_k = gait_k * if squad.task == Task::Retreat { cfg.retreat_k } else { 1.0 };
+            let (side, pace, retreat, recon_all) = (squad.side, squad.pace, squad.task == Task::Retreat, matches!(squad.task, Task::Recon { .. }));
             // The men aboard are put where their vehicle is by transport.rs; a man in a building walks across its floor
             // to his place (js unitstep.js:34, `garrisonSlide`).
             for man in squad.soldiers.iter_mut().filter(|m| m.afoot()) {
@@ -1076,11 +1081,7 @@ impl Infantry {
             for man in squad.soldiers.iter_mut().filter(|m| m.afoot() && m.held.is_none()) {
                 man.prev = man.pos;
                 man.climber = roles.get(man.role).is_some_and(|r| r.climb);
-                // a level's quicker step (js entities.js:69, `rankK(e, 'rank_speed')`; crate::systems::jobs)
-                // the scout's Ricognizione at a run, whatever the squad's pace (design/soldati.md §5)
-                let recon = squad.side == Side::Player && (matches!(squad.task, Task::Recon { .. }) || matches!(man.solo, Some(super::orders::Solo::Recon { .. })));
-                let gait_k = if recon { cfg.run_k * Pace::Run.share(cfg) } else { gait_k };
-                let speed = cfg.speed * gait_k * roles.get(man.role).map_or(1.0, |r| r.speed_k) * man.pace * man.march_k * man.hull_k * (1.0 + man.job.speed_b);
+                let speed = walk_speed(cfg, roles, side, pace, retreat, recon_all, man);
                 man.walk(nav, pc, cfg, speed, dt);
             }
             // Keep apart: a pair too close each step half the overlap away, onto ground a step from where they stand.
@@ -1184,6 +1185,8 @@ impl Soldier {
             cover: 0,
             crouch: false,
             stuck_s: 0.0,
+            short_s: 0.0,
+            seen_edits: 0,
             near_s: 0.0,
             repaths: 0,
             no_way: None,
@@ -1274,6 +1277,7 @@ impl Soldier {
             return;
         }
         self.searches += 1;
+        (self.seen_edits, self.short_s) = (nav.edits, 0.0);
         let found = nav.search_climbing(self.pos, spot, pc, self.climber);
         self.no_way = match &found {
             Some((_, false)) => Some((spot, pc.fail_wait_s)),
@@ -1305,9 +1309,11 @@ impl Soldier {
         if let Some((_, left)) = &mut self.no_way {
             *left -= dt;
         }
-        // On a face he finishes the climb he started, even when his way changed meanwhile (js climbStep).
+        // On a face he finishes the climb he started, even when his way changed meanwhile (js climbStep); one who is no
+        // climber, out of a hole, slower, with his hands.
         if let Some((to, y1)) = self.climbing {
-            let st = cfg.climb_rate * dt * if self.pace < 1.0 { cfg.climb_sup_k } else { 1.0 };
+            let rate = if self.climber { cfg.climb_rate } else { cfg.scramble_rate };
+            let st = rate * dt * if self.pace < 1.0 { cfg.climb_sup_k } else { 1.0 };
             if (y1 - self.y).abs() > st {
                 self.y += (y1 - self.y).signum() * st;
                 self.stuck_s = 0.0;
@@ -1322,10 +1328,26 @@ impl Soldier {
         if self.hold || self.pace <= 0.0 {
             return;
         }
-        let Some(&next) = self.path.front() else { return };
-        // At the foot (or the lip) of a face taller than a step: he starts the climb (js moveAlong, iteration 56).
-        if self.climber
-            && let (Some(a), Some(b)) = (nav.cell_at(self.pos), nav.cell_at(next))
+        let Some(&next) = self.path.front() else {
+            // His way fell short of his spot and the ground has changed since he searched (a breach, a crater, the
+            // director 2026-12-23): `stall_s` after, he searches again, shut in a hole or not.
+            match self.no_way {
+                Some((goal, _)) if nav.edits != self.seen_edits && self.pos.distance(goal) > cfg.near_end_m => {
+                    self.short_s += dt;
+                    if self.short_s > cfg.stall_s {
+                        let dest = self.dest;
+                        self.go_to_anew(nav, pc, goal);
+                        self.dest = dest;
+                    }
+                }
+                _ => self.short_s = 0.0,
+            }
+            return;
+        };
+        // At the foot (or the lip) of a face taller than a step: he starts the climb (js moveAlong, iteration 56); one
+        // who is no climber only up a face out of a hole his way climbs ([`NavGrid::scramble_face`]).
+        if let (Some(a), Some(b)) = (nav.cell_at(self.pos), nav.cell_at(next))
+            && (self.climber || nav.scramble_face(a, b, pc))
             && (b - a).abs().element_sum() == 1
             && nav.is_climb(a, b, pc)
             && self.pos.distance(next) < nav.cell_m * 0.5 + 0.2
@@ -1393,6 +1415,22 @@ impl Soldier {
             self.dest = dest;
         }
     }
+}
+
+/// Metres a second man `man` of a squad of `side` at `pace` walks, the squad falling back on the tank when `retreat`
+/// and on its Ricognizione when `recon`: what [`Infantry::walk_all`] walks him at.
+pub fn walk_speed(cfg: &InfantryCfg, roles: &[RoleDef], side: Side, pace: Pace, retreat: bool, recon: bool, man: &Soldier) -> f32 {
+    // The pace (design/percezione-informazione.md §4.1): the run's speed (`run_k`) × the pace's share, for a squad of
+    // ours; the raiders have none. Falling back on the tank they run faster still (js `retreat_speed`).
+    let gait_k = match side {
+        Side::Player => cfg.run_k * pace.share(cfg),
+        _ => 1.0,
+    } * if retreat { cfg.retreat_k } else { 1.0 };
+    // the scout's Ricognizione at a run, whatever the squad's pace (design/soldati.md §5)
+    let recon = side == Side::Player && (recon || matches!(man.solo, Some(super::orders::Solo::Recon { .. })));
+    let gait_k = if recon { cfg.run_k * Pace::Run.share(cfg) } else { gait_k };
+    // a level's quicker step (js entities.js:69, `rankK(e, 'rank_speed')`; crate::systems::jobs)
+    cfg.speed * gait_k * roles.get(man.role).map_or(1.0, |r| r.speed_k) * man.pace * man.march_k * man.hull_k * (1.0 + man.job.speed_b)
 }
 
 /// The height of the ground (under any water) at (x, z) metres: the top of the voxel column there.
@@ -1551,6 +1589,10 @@ pub(crate) mod tests {
             fail_r_m: 8.0,
             climb_max_m: 12.0,
             climb_cost: 1.2,
+            pit_max_cells: 600,
+            scramble_max_m: 8.0,
+            scramble_cost: 3.0,
+            pit_grow: 2,
         }
     }
 
@@ -1610,6 +1652,8 @@ pub(crate) mod tests {
             headway_k: 0.25,
             crowd_skip_m: 0.6,
             climb_sup_k: 0.5,
+            scramble_rate: 0.5,
+            stall_s: 3.0,
             near_end_m: 2.5,
             near_end_s: 1.2,
             separation_m: 0.8,

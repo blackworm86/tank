@@ -1025,6 +1025,9 @@ hull_dmg = 220.0              # to a vehicle or an obstacle at its middle
 shaped_kg_k = 2.0             # a shaped charge (the engineer's level 3, design/soldati.md §5): its crater as of this × the kg, a wider breach
 shaped_hull_k = 1.5           # and × hull_dmg on a vehicle round it, anti-tank
 shaped_pen_mm = 90.0          # through this much plate (a plain charge's blast only the thin plate of rules.damage.pen_he)
+fuse_spare_s = 2.0            # the director 2026-12-23: the fuse is the slowest man's run out of its reach + 2 s, when longer than fuse_s ...
+fuse_max_s = 30.0             # ... at most 30 s: with no way out in that long the charge is not set
+clear_m = 1.5                 # a man whose way back ends inside the reach goes 1.5 m past it
 
 [flood_men]                   # what a flood's water does to the men in it (S4, design/montagna.md M7)
 wade_m = 0.5                  # over this depth over his feet ...
@@ -1209,6 +1212,10 @@ cover_face = 0.3             # world.js:1442 findCoverSpots: the cover faces the
 cover_score_k = 0.8          # world.js:1442: score d - q x 0.8
 fail_wait_s = 4.0            # config.js path_fail_wait @3061b22 (iteration 191): a goal not reached is not searched again for 4 s ...
 fail_r_m = 8.0               # config.js path_fail_r: ... while the goal stays within 8 m of it (or 0.3 of the way)
+pit_max_cells = 600          # the director 2026-12-23: a man whose every way stays inside 600 cells or fewer (a crater, a trench) ...
+scramble_max_m = 8.0         # ... climbs out with his hands any face of natural ground up to 8 m (a crater dug twice: 3.5-5.5 m a cell) ...
+scramble_cost = 3.0          # ... costing 3 m of walking a metre climbed ...
+pit_grow = 2                 # ... from the hole or 2 cells round it; never a bank on open ground, a wall, a building
 
 # ---- Map redesign, phase 0: how the map's tactical quality is measured (src/world/quality.rs, design/map-quality.md) ----
 # Rules of the measure, not thresholds: the thresholds come from the playtests (phase 8). Our estimates, [STIMA].
@@ -1290,6 +1297,8 @@ unstick_jitter_m = 0.75      # ... a new path to the spot moved by 0.75 m
 headway_k = 0.25             # unitstep.js moveAlong: a step gaining under 0.25 of its length is no headway
 crowd_skip_m = 0.6           # unitstep.js moveAlong: a middle point within 0.6 m is passed by (others crowd it)
 climb_sup_k = 0.5            # unitstep.js climbStep: half the climb rate while suppressed
+scramble_rate = 0.5          # the director 2026-12-23: out of a hole with his hands, slower than a climber (1.1 m/s)
+stall_s = 3.0                # a man whose way fell short searches again 3 s after the ground changed (a breach, a crater)
 near_end_m = 2.5             # unitstep.js: within 2.5 m of the end ...
 near_end_s = 1.2             # ... for 1.2 s: stop
 separation_m = 0.8           # unitstep.js:89: closer than 0.8 m push apart
