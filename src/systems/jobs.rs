@@ -210,6 +210,7 @@ pub fn power_state(cfg: &GameConfig, jobs: &Jobs, inf: &Infantry, (s, j): (usize
         Power::Stims if m.stims_cd > 0.0 => PowerState::Wait(m.stims_cd, cfg.ai.morale.stims_cd_s),
         Power::Toolbox if !m.job.toolbox_ready(now) => PowerState::Wait(m.job.tbox_t - now, jobs.trade.eng_tbox_cd),
         Power::AntiMat if now < m.job.amat_t => PowerState::Wait(m.job.amat_t - now, jobs.trade.amat_cd),
+        Power::Mines if now < m.job.mines_t => PowerState::Wait(m.job.mines_t - now, jobs.trade.mines_cd),
         _ => PowerState::Ready,
     }
 }
@@ -273,6 +274,8 @@ pub struct JobState {
     pub tbox_t: f32,
     /// A sniper's anti-materiel shot (design/soldati.md §5, his level 1): the fight second his next one is ready.
     pub amat_t: f32,
+    /// An anti-tank's Mine (his level 2): the fight second his next field is ready.
+    pub mines_t: f32,
 }
 
 impl JobState {
@@ -640,6 +643,18 @@ pub struct TradeRules {
     pub amat_cd: f32,
     /// A .50 round on a tall cover chips it this high over the man's feet, metres (a low one at its top).
     pub fifty_chip_m: f32,
+    /// The anti-tank's Mine (design/soldati.md §5, his level 2): `mines_n` mines round the point within `mines_r_m`,
+    /// each `mines_dmg` harm and `mines_pen` mm from below (our mines: crate::systems::minefield, the enemy sets them
+    /// off, on foot or on wheels); his next field `mines_cd` s on.
+    pub mines_n: u32,
+    /// See `mines_n`.
+    pub mines_r_m: f32,
+    /// See `mines_n`.
+    pub mines_dmg: f32,
+    /// See `mines_n`.
+    pub mines_pen: f32,
+    /// See `mines_n`.
+    pub mines_cd: f32,
     /// The powers on the fight's fire ([`PowerFx`]).
     pub fx: PowerFx,
 }
@@ -690,7 +705,12 @@ impl TradeRules {
             amat_max_mm: j("amat_max_mm"),
             amat_cd: j("amat_cd"),
             fifty_chip_m: j("fifty_chip_m"),
-            fx: PowerFx { supp_acc: j("supp_acc_k"), supp_morale: j("supp_morale_k"), anti_inf_morale: j("anti_inf_morale_k"), fifty_cover: j("fifty_cover").max(0.0) as u8 },
+            mines_n: j("mines_n").max(1.0) as u32,
+            mines_r_m: j("mines_r_m"),
+            mines_dmg: j("mines_dmg"),
+            mines_pen: j("mines_pen"),
+            mines_cd: j("mines_cd"),
+            fx: PowerFx { supp_acc: j("supp_acc_k"), supp_morale: j("supp_morale_k"), anti_inf_morale: j("anti_inf_morale_k"), fifty_cover: j("fifty_cover").max(0.0) as u8, recon_seen: j("recon_seen_k") },
         }
     }
 
@@ -723,7 +743,8 @@ pub struct MedicRule {
 /// The trades' powers on our men's fire (design/soldati.md §5), for the fight ([`crate::systems::combat`] reads it from
 /// `Battle::fx`): the machine gunner's suppression cone (his aim on a raider seen in it × `supp_acc`, the raiders in
 /// it down to `supp_morale` of their morale, `anti_inf_morale` with his anti-infantry rounds), the sniper's .50
-/// rounds (a cover up to `fifty_cover` as none).
+/// rounds (a cover up to `fifty_cover` as none); the scout's Ricognizione (the raiders notice a man on it at
+/// `recon_seen` of their pace).
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct PowerFx {
     /// See [`PowerFx`].
@@ -734,6 +755,8 @@ pub struct PowerFx {
     pub anti_inf_morale: f32,
     /// See [`PowerFx`]: 1 light, 2 heavy.
     pub fifty_cover: u8,
+    /// See [`PowerFx`].
+    pub recon_seen: f32,
 }
 
 /// Our man `(s, i)` would fall (`medicSave`): with a medic of ours near enough and with enough in his bag, and the
@@ -874,6 +897,7 @@ type JobsWorld<'w> = (
     Option<ResMut<'w, super::transport::Transports>>,
     Option<ResMut<'w, Messages<crate::presentation::sound::Sfx>>>,
     Option<ResMut<'w, crate::horde::Fleet>>,
+    Option<ResMut<'w, super::minefield::Mines>>,
 );
 
 /// Each fight step, after the fire: our men's hits and kills, the first sightings, the medics' healing and the
@@ -881,7 +905,7 @@ type JobsWorld<'w> = (
 #[allow(clippy::too_many_arguments)]
 fn jobs_step(
     mut commands: Commands,
-    (hulls, mut map, mut trs, mut sfx, mut fleet): JobsWorld,
+    (hulls, mut map, mut trs, mut sfx, mut fleet, mut mines): JobsWorld,
     time: Res<Time>,
     cfg: Res<GameConfig>,
     content: Option<Res<Content>>,
@@ -1035,6 +1059,12 @@ fn jobs_step(
             }
         }
         for (who, line) in lines {
+            b.say(&who, &line);
+        }
+    }
+    // the anti-tank men sent to mine a point: their hidden fields (design/soldati.md §5)
+    if let Some(ms) = mines.as_deref_mut() {
+        for (who, line) in lay_field(&cfg, &jobs.trade, &mut inf, ms, now) {
             b.say(&who, &line);
         }
     }
@@ -1322,6 +1352,32 @@ fn amat_fire(cfg: &GameConfig, tr: &TradeRules, inf: &mut Infantry, hl: &super::
         super::orders::send_back(inf, (s, mi), false, &cfg.infantry, &cfg.pathing);
     }
     (lines, hits)
+}
+
+/// Each of our anti-tank men sent to mine a point (orders::Solo::Mines, design/soldati.md §5, his level 2), there and
+/// standing, his field's wait over: `mines_n` of our mines round where he stands within `mines_r_m` (hidden from the
+/// raiders, marked for us), then back to his squad. The radio's lines.
+pub fn lay_field(cfg: &GameConfig, tr: &TradeRules, inf: &mut Infantry, ms: &mut super::minefield::Mines, now: f32) -> Vec<(String, String)> {
+    let (mut lines, mut back) = (Vec::new(), Vec::new());
+    for (s, q) in inf.squads.iter_mut().enumerate().filter(|(_, q)| q.side == Side::Player) {
+        for (j, m) in q.soldiers.iter_mut().enumerate() {
+            if !matches!(m.solo, Some(super::orders::Solo::Mines { .. })) || !m.afoot() || m.moving() || now < m.job.mines_t {
+                continue;
+            }
+            let turn = (m.pos.x * 12.9898 + m.pos.y * 78.233).sin() * std::f32::consts::PI;
+            // lay_mines keeps its ring at 0.67 of the radius it is given: the field's edge at mines_r_m
+            for p in super::heavy::lay_mines(m.pos, tr.mines_n, tr.mines_r_m / 0.67, turn) {
+                ms.mines.push(super::minefield::Mine::ours(p, tr.mines_dmg, tr.mines_pen));
+            }
+            m.job.mines_t = now + tr.mines_cd;
+            lines.push((q.name.clone(), format!("Campo minato pronto: {} mine nel raggio di {:.0} m. Rientro.", tr.mines_n, tr.mines_r_m)));
+            back.push((s, j));
+        }
+    }
+    for (s, j) in back {
+        super::orders::send_back(inf, (s, j), false, &cfg.infantry, &cfg.pathing);
+    }
+    lines
 }
 
 /// A .50 round struck the cover of a man at `at`, fired from `from` (design/soldati.md §5, the sniper's level 2): the
@@ -2129,7 +2185,7 @@ mod tests {
         assert_eq!(read(&inf, 0, "recon", true, None), PowerState::NotHis);
         assert_eq!(read(&inf, 4, "anti_mat", true, None), PowerState::Ready, "P5: the anti-materiel shot is pressed on a vehicle");
         assert_eq!(read(&inf, 3, "rpg", true, None), PowerState::Ready, "the RPG is pressed on a vehicle");
-        assert_eq!(read(&inf, 3, "mines", true, None), PowerState::Coming, "P6: not in the game yet, whatever his level");
+        assert_eq!(read(&inf, 3, "mines", true, None), PowerState::Locked(2), "P6: the mines from his level 2");
         let mut inf = inf;
         inf.squads[0].soldiers[1].stims_cd = 10.0;
         assert_eq!(read(&inf, 1, "stims", true, None), PowerState::Wait(10.0, cfg.ai.morale.stims_cd_s));

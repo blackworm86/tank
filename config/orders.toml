@@ -594,6 +594,23 @@ depth_m = 0.0
 mark = "point"
 icon = "cross"
 
+# The anti-tank's Mine (design/soldati.md §5, his level 2): from his card he alone, to the squad each of its anti-tank men.
+[[order]]
+id = "mines"
+name = "Mine"
+short = "Mine"
+desc = "Comando del controcarro: va al punto e ci posa un campo minato nascosto di 10 m di raggio, contro mezzi e fanteria, poi torna dalla squadra."
+color = "#d08a4a"
+gesture = "click"
+targets = ["ground"]
+roles = ["at"]
+vehicles = false
+key = ""
+arc_deg = 0.0
+depth_m = 0.0
+mark = "point"
+icon = "cross"
+
 # The sniper's anti-materiel shot on a raiders' vehicle (design/soldati.md §5, his level 1): from his card he alone, to
 # the squad each of its snipers. The menu has no row on a vehicle: this one is the card's.
 [[order]]

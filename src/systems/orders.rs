@@ -186,8 +186,22 @@ impl Sector {
 /// order to the squad, the menu's too, goes through [`clear`] and ends it.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Solo {
-    /// The scout's Ricognizione: to `at` without firing, then back ([`solo_upkeep`]).
+    /// The scout's Ricognizione: to `at` at a run, half as easy to notice, without firing, then back
+    /// ([`solo_upkeep`]); at an empty building `house` (its door `at`) in it instead, holding his fire ([`Solo::Watch`]).
     Recon {
+        /// Where, metres.
+        at: Vec2,
+        /// The empty building he goes into, if the point was one.
+        house: Option<usize>,
+    },
+    /// The scout's Ricognizione ended in an empty building `b`: in it (crate::systems::orders `watch_enter`), he holds
+    /// his fire and looks out, till his squad's next order.
+    Watch {
+        /// The building.
+        b: usize,
+    },
+    /// The anti-tank's Mine: to `at`, a hidden minefield laid there (crate::systems::jobs `lay_field`), then back.
+    Mines {
         /// Where, metres.
         at: Vec2,
     },
@@ -234,10 +248,10 @@ impl Solo {
     /// on the move. The scout holds his fire on the way, there and back; the machine gunner fires on his sector's tip.
     pub fn fire(self) -> (Task, Option<Sector>, bool) {
         match self {
-            Solo::Recon { .. } => (Task::Free, None, true),
+            Solo::Recon { .. } | Solo::Watch { .. } => (Task::Free, None, true),
             Solo::Rejoin { quiet } => (Task::Free, None, quiet),
             Solo::Area { tip, sector } => (Task::Area { tip }, Some(sector), false),
-            Solo::Charge { .. } | Solo::Heal { .. } | Solo::Rpg { .. } | Solo::AntiMat { .. } => (Task::Free, None, false),
+            Solo::Charge { .. } | Solo::Heal { .. } | Solo::Rpg { .. } | Solo::AntiMat { .. } | Solo::Mines { .. } => (Task::Free, None, false),
         }
     }
 }
@@ -326,6 +340,12 @@ pub enum Command {
         /// Where, metres.
         at: Vec2,
     },
+    /// The anti-tank's "Mine" (design/soldati.md §5, his level 2): to `at`, a hidden minefield laid round it, then back;
+    /// given to a squad, each of its anti-tank men ([`Solo::Mines`]).
+    Mines {
+        /// Where, metres.
+        at: Vec2,
+    },
     /// The medic's "Cura qui": to `at` into cover, the medic tending whoever is there.
     Heal {
         /// Where, metres.
@@ -383,6 +403,7 @@ impl Command {
             Command::Overwatch { .. } => "overwatch",
             Command::Recon { .. } => "recon",
             Command::Charge { .. } => "charge",
+            Command::Mines { .. } => "mines",
             Command::Heal { .. } => "heal",
             Command::Stims => "stims",
             Command::AmbushVehicles { .. } => "ambush_vehicles",
@@ -517,7 +538,7 @@ pub fn mark_of(cmd: Command, row: &OrderRow, centre: Option<Vec2>, sector: (f32,
     let (at, face) = match cmd {
         Command::Ground { at, face, .. } | Command::Ambush { at, face } => (Some(at), face),
         Command::SuppArea { at, face, .. } | Command::Overwatch { at, face } | Command::AmbushVehicles { at, face } => (Some(at), Some(face)),
-        Command::Recon { at } | Command::Heal { at } | Command::Charge { at } => (Some(at), None),
+        Command::Recon { at } | Command::Heal { at } | Command::Charge { at } | Command::Mines { at } => (Some(at), None),
         Command::Garrison(_, face) => (centre, face),
         Command::Storm(_) => (centre, None),
         _ => (None, None),
@@ -578,7 +599,7 @@ pub fn give(inf: &mut Infantry, s: usize, cmd: Command, r: &Rules, f: &mut Field
     };
     // The anti-tank's rocket, the sniper's anti-materiel shot on a vehicle: each of its men of that trade as from his
     // own card; the squad's order goes on.
-    if let Command::Rpg(_) | Command::AntiMat(_) = cmd {
+    if let Command::Rpg(_) | Command::AntiMat(_) | Command::Mines { .. } = cmd {
         let mut line = None;
         for j in 0..inf.squads[s].soldiers.len() {
             if let Some(l) = give_man(inf, (s, j), cmd, r, f) {
@@ -637,6 +658,14 @@ pub fn give(inf: &mut Infantry, s: usize, cmd: Command, r: &Rules, f: &mut Field
         && garrison::leave(inf, bl, r.pc, r.inf, s) > 0
     {
         said(f, Some("Usciamo!".into()));
+    }
+    // the scout's Ricognizione on an empty building (design/soldati.md §5): in, and the squad holds its fire there
+    if let (Command::Recon { at }, Some(bl), Some(map), Some(cfg)) = (cmd, f.bl.as_deref_mut(), f.map, f.cfg)
+        && let Some(b) = bl.at(at).filter(|&b| garrison::foes_in(inf, bl, b, Side::Player) == 0)
+        && garrison::order_garrison(inf, bl, map, cfg, s, b).is_some()
+    {
+        inf.squads[s].posture = super::infantry::Posture::Hold;
+        return said(f, Some("Edificio vuoto: entriamo e osserviamo, senza sparare.".into()));
     }
     if let (Command::Garrison(..) | Command::Storm(_), Some(bl), Some(map), Some(cfg)) = (cmd, f.bl.as_deref_mut(), f.map, f.cfg) {
         // going in or storming wipes the old order first, as every order does
@@ -807,7 +836,7 @@ fn squad_order(inf: &mut Infantry, s: usize, cmd: Command, r: &Rules, tank: Opti
             inf.squads[s].only = FireOnly::Vehicles;
             "Agguato ai mezzi: spariamo solo ai veicoli.".into()
         }
-        Command::Post { .. } | Command::Board | Command::Ride(_) | Command::Unload | Command::Garrison(..) | Command::Storm(_) | Command::Follow | Command::Stims | Command::Rpg(_) | Command::AntiMat(_) => return None,
+        Command::Post { .. } | Command::Board | Command::Ride(_) | Command::Unload | Command::Garrison(..) | Command::Storm(_) | Command::Follow | Command::Stims | Command::Rpg(_) | Command::AntiMat(_) | Command::Mines { .. } => return None,
     };
     Some(line)
 }
@@ -824,6 +853,7 @@ pub fn power_of(cmd: Command) -> Option<Power> {
         Command::SuppArea { .. } => Power::Suppress,
         Command::Rpg(_) => Power::Rpg,
         Command::AntiMat(_) => Power::AntiMat,
+        Command::Mines { .. } => Power::Mines,
         Command::Storm(_) => Power::Storm,
         _ => return None,
     })
@@ -854,7 +884,14 @@ pub fn give_man(inf: &mut Infantry, (s, j): (usize, usize), cmd: Command, r: &Ru
     let (solo, to, line) = match cmd {
         Command::Storm(_) => (None, None, "Da solo non entro: l'assalto è della squadra.".to_string()),
         Command::Stims => (None, None, stims(inf, s, &r.ai.morale)?),
-        Command::Recon { at } => (Some(Solo::Recon { at }), Some(at), "In ricognizione, in silenzio.".into()),
+        Command::Recon { at } => {
+            // an empty building at the point: to its door, and in (design/soldati.md §5)
+            match f.bl.as_deref().and_then(|bl| bl.at(at).filter(|&b| garrison::foes_in(inf, bl, b, Side::Player) == 0).map(|b| (b, bl.list[b].out))) {
+                Some((b, door)) => (Some(Solo::Recon { at: door, house: Some(b) }), Some(door), "In ricognizione all'edificio, in silenzio.".into()),
+                None => (Some(Solo::Recon { at, house: None }), Some(at), "In ricognizione, in silenzio.".into()),
+            }
+        }
+        Command::Mines { at } => (Some(Solo::Mines { at }), Some(at), "Vado a minare il punto.".into()),
         Command::Charge { at } => (Some(Solo::Charge { at }), Some(at), "Vado a piazzare la carica.".into()),
         Command::Heal { at } => (Some(Solo::Heal { at }), Some(at), "Arrivo: curo chi è lì.".into()),
         Command::SuppArea { at, tip, face } => (Some(Solo::Area { tip, sector: Sector { at, face, arc: sector.0, depth: sector.1 } }), Some(at), "Fuoco di soppressione sul settore.".into()),
@@ -918,6 +955,10 @@ pub fn solo_upkeep(inf: &mut Infantry, r: &Rules, hulls: &[HullMark]) -> Vec<(St
             }
             let name = inf.squads[s].name.clone();
             match o {
+                Solo::Recon { house: Some(b), .. } if !m.moving() => {
+                    inf.squads[s].soldiers[j].solo = Some(Solo::Watch { b });
+                    lines.push((name, "Edificio vuoto: entro e osservo, senza sparare.".into()));
+                }
                 Solo::Recon { .. } if !m.moving() => {
                     send_back(inf, (s, j), true, r.inf, r.pc);
                     lines.push((name, "Ricognizione fatta: rientro.".into()));
@@ -1140,6 +1181,34 @@ fn apply_man_tasks(cfg: Res<GameConfig>, map: Option<Res<VoxelMap>>, mut asks: R
     }
 }
 
+/// Our men whose Ricognizione ended at an empty building's door ([`Solo::Watch`]) go in, alone (garrison::enter); a
+/// raider in it first, they come back to their squad instead.
+pub fn enter_watchers(inf: &mut Infantry, bl: &mut Buildings, map: &VoxelMap, cfg: &GameConfig, battle: &Battle) {
+    let going: Vec<(usize, usize, usize)> = inf
+        .squads
+        .iter()
+        .enumerate()
+        .filter(|(_, q)| q.side == Side::Player)
+        .flat_map(|(s, q)| q.soldiers.iter().enumerate().filter_map(move |(j, m)| match m.solo {
+            Some(Solo::Watch { b }) if m.afoot() && m.held.is_none() => Some((s, j, b)),
+            _ => None,
+        }))
+        .collect();
+    for (s, j, b) in going {
+        if b < bl.list.len() && garrison::foes_in(inf, bl, b, Side::Player) == 0 {
+            garrison::enter(inf, bl, map, cfg, battle, b, (s, j));
+        } else {
+            send_back(inf, (s, j), true, &cfg.infantry, &cfg.pathing);
+        }
+    }
+}
+
+/// [`enter_watchers`], each frame.
+fn watch_enter(cfg: Res<GameConfig>, map: Option<Res<VoxelMap>>, mut inf: ResMut<Infantry>, battle: Option<Res<Battle>>, mut bl: Option<ResMut<Buildings>>) {
+    let (Some(map), Some(battle), Some(bl)) = (map, battle, bl.as_deref_mut()) else { return };
+    enter_watchers(&mut inf, bl, &map, &cfg, &battle);
+}
+
 /// The orders' upkeep, each fixed step: the orders, the men on orders of their own ([`solo_upkeep`]), then the squads
 /// on "Seguimi" on their posts round the tank; a new formation of the tank's said on the radio (js `setTankForm`).
 pub(crate) fn keep_orders(cfg: Res<GameConfig>, time: Res<Time>, mut inf: ResMut<Infantry>, mut battle: Option<ResMut<Battle>>, mut form: ResMut<TankFormation>, tanks: Query<&Tank>) {
@@ -1254,7 +1323,7 @@ impl Plugin for OrdersPlugin {
         app.init_resource::<SquadTasks>()
             .init_resource::<ManTasks>()
             .init_resource::<TankFormation>()
-            .add_systems(Update, (apply_tasks, apply_man_tasks).chain().run_if(resource_exists::<Infantry>))
+            .add_systems(Update, (apply_tasks, apply_man_tasks, watch_enter).chain().run_if(resource_exists::<Infantry>))
             .add_systems(FixedUpdate, keep_orders.in_set(PlaySet::Infantry).run_if(resource_exists::<Infantry>))
             .add_systems(FixedUpdate, sense_retreat.after(keep_orders).in_set(PlaySet::Infantry).run_if(resource_exists::<Infantry>));
     }

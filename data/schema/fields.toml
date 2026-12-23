@@ -3879,6 +3879,48 @@ max = 3
 step = 0.1
 desc = "metres over the man's feet a .50 round chips a tall cover at (a low one at its top)"
 
+["rules.jobs.mines_n"]
+type = "int"
+min = 1
+max = 20
+step = 1
+desc = "the anti-tank's Mine: mines in his field (design/soldati.md §5)"
+
+["rules.jobs.mines_r_m"]
+type = "int"
+min = 2
+max = 30
+step = 1
+desc = "metres: the radius of an anti-tank's minefield"
+
+["rules.jobs.mines_dmg"]
+type = "int"
+min = 0
+max = 1000
+step = 10
+desc = "each mine of an anti-tank's field: its harm"
+
+["rules.jobs.mines_pen"]
+type = "int"
+min = 0
+max = 300
+step = 5
+desc = "mm: each mine of an anti-tank's field, its penetration from below"
+
+["rules.jobs.mines_cd"]
+type = "int"
+min = 0
+max = 600
+step = 10
+desc = "seconds before an anti-tank's next minefield"
+
+["rules.jobs.recon_seen_k"]
+type = "float"
+min = 0
+max = 1
+step = 0.05
+desc = "the scout's Ricognizione: the raiders notice a man on it at this share of their pace"
+
 ["rules.jobs.scout_sight"]
 type = "int"
 min = 10

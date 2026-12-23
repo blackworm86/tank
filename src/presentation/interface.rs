@@ -595,7 +595,7 @@ pub fn fog_eyes(cfg: &GameConfig, fc: &FogCfg, inf: &Infantry, tank: Option<&Tan
                 // design/soldati.md §5, crate::systems::jobs::Power
                 use crate::systems::jobs::Power;
                 let (r, hide_k) = match role {
-                    "scout" => (if m.job.has(Power::Binoculars) { fc.scout_sight } else { fc.sight }, if m.job.has(Power::Thermal) { p.hide_see_scout_k } else { p.hide_see_k }),
+                    "scout" => (if m.job.has(Power::Binoculars) { fc.scout_sight } else { fc.sight }, if m.job.has(Power::Thermal) { 1.0 } else { p.hide_see_scout_k }),
                     "sniper" => (fc.sniper_sight, p.hide_see_k),
                     _ => (fc.sight, p.hide_see_k),
                 };
@@ -1193,9 +1193,9 @@ mod tests {
             (e[0].r, e[0].hide_k)
         };
         // Act / Assert: level 1 sees as far as any man; level 2 with the binoculars; level 3 the hidden farther
-        assert_eq!(eye(&mut inf, 1), (fc.sight, p.hide_see_k));
-        assert_eq!(eye(&mut inf, 2), (fc.scout_sight, p.hide_see_k));
-        assert_eq!(eye(&mut inf, 3), (fc.scout_sight, p.hide_see_scout_k));
+        assert_eq!(eye(&mut inf, 1), (fc.sight, p.hide_see_scout_k), "a scout sees the hidden farther than any man");
+        assert_eq!(eye(&mut inf, 2), (fc.scout_sight, p.hide_see_scout_k));
+        assert_eq!(eye(&mut inf, 3), (fc.scout_sight, 1.0), "the thermal sight: the hidden as far as he sees, as the tank's");
     }
 
     #[test]

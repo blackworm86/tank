@@ -97,7 +97,7 @@ job = "scout"
 level = 2
 status = "draft"
 
-[power.thermal]  # hidden men seen farther (ai.perception hide_see_scout_k)
+[power.thermal]  # the thermal sight: a raider hidden in a veil seen as far as he sees, as with the tank's (design/percezione-informazione.md §2.3)
 job = "scout"
 level = 3
 status = "draft"
@@ -164,9 +164,9 @@ level = 1
 order = "rpg"
 status = "draft"
 
-[power.mines]  # a hidden minefield (the director 2026-12-21: level 2); not in the game yet (P6)
+[power.mines]  # a hidden minefield (the director 2026-12-21: level 2), pressed on a point: rules.jobs.mines_*
 job = "at"
 level = 2
-coming = true
+order = "mines"
 status = "draft"
 

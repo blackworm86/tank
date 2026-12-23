@@ -104,3 +104,10 @@ supp_morale_k = 0.5  # the raiders in his cone down to this share of their moral
 anti_inf_morale_k = 0.25  # with his anti-infantry rounds («calo di morale al 75%»)
 fifty_cover = 1  # the sniper's .50 rounds: cover up to this as none (1 light, 2 heavy)
 fifty_chip_m = 1.2  # a .50 round on a tall cover chips it this high over the man's feet (a low one at its top), metres
+# P6
+mines_n = 6  # the anti-tank's Mine: mines in his field (a proposal)
+mines_r_m = 10  # the field's radius, metres (the director)
+mines_dmg = 300  # each mine's harm, as the tank's mine layer's (weapon.minelayer damage)
+mines_pen = 80  # mm from below, as the mine layer's
+mines_cd = 90  # seconds before his next field (a proposal)
+recon_seen_k = 0.5  # the scout's Ricognizione: the raiders notice a man on it at this share of their pace (the director)

@@ -392,6 +392,7 @@ pub fn command(id: &str, inf: &Infantry, what: Under, at: Vec2, face: Option<f32
         ("storm_flash" | "storm_nades", Under::Building { b, foes, .. }) if foes > 0 => Command::Storm(b),
         ("recon", Under::Ground | Under::Friend(_)) => Command::Recon { at },
         ("charge" | "charge_shaped", Under::Ground | Under::Building { .. }) => Command::Charge { at },
+        ("mines", Under::Ground) => Command::Mines { at },
         ("heal", Under::Ground | Under::Friend(_)) => Command::Heal { at },
         ("stims", Under::Ground | Under::Friend(_)) => Command::Stims,
         ("post", Under::Post { j, n, form }) => Command::Post { j, n, form },

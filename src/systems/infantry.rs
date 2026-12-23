@@ -1077,6 +1077,9 @@ impl Infantry {
                 man.prev = man.pos;
                 man.climber = roles.get(man.role).is_some_and(|r| r.climb);
                 // a level's quicker step (js entities.js:69, `rankK(e, 'rank_speed')`; crate::systems::jobs)
+                // the scout's Ricognizione at a run, whatever the squad's pace (design/soldati.md §5)
+                let recon = squad.side == Side::Player && (matches!(squad.task, Task::Recon { .. }) || matches!(man.solo, Some(super::orders::Solo::Recon { .. })));
+                let gait_k = if recon { cfg.run_k * Pace::Run.share(cfg) } else { gait_k };
                 let speed = cfg.speed * gait_k * roles.get(man.role).map_or(1.0, |r| r.speed_k) * man.pace * man.march_k * man.hull_k * (1.0 + man.job.speed_b);
                 man.walk(nav, pc, cfg, speed, dt);
             }

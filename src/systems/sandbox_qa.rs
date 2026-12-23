@@ -304,6 +304,7 @@ fn script(scenario: &str, levels: &[i32]) -> Vec<Step> {
         "carte-morti" => dead_cards(),
         "uomo-solo" => man_alone(),
         "poteri-p5" => powers_p5(),
+        "poteri-p6" => powers_p6(),
         "coassiale" => coax_look(),
         "puntamento" => aiming(),
         "demolizione" => demolition(levels),
@@ -1296,6 +1297,38 @@ fn powers_p5() -> Vec<Step> {
         Man(0, 1, "supp_area", 10.0, 20.0),
         Wait(5.0),
         Shot("p5-soppressione.png".into()),
+        Radio,
+        Wait(1.0),
+    ]
+}
+
+/// P6 of the powers (design/soldati.md §5): an anti-tank man of level 2 lays his minefield ahead, a scout runs his
+/// Ricognizione out and back, both from their cards.
+fn powers_p6() -> Vec<Step> {
+    use Step::*;
+    vec![
+        Wait(7.0),
+        Home,
+        Wait(1.0),
+        Squads,
+        View(22.0),
+        Note("poteri-p6: campo minato del controcarro e ricognizione di corsa dell'esploratore, dalle loro carte".into()),
+        Trade(0, 0, "at"),
+        Trade(0, 1, "scout"),
+        Wait(1.0),
+        Xp(0, 0, 60.0),
+        Xp(0, 1, 120.0),
+        Key(KeyCode::F4),
+        View(34.0),
+        Wait(1.5),
+        Shot("p6-prima.png".into()),
+        Man(0, 0, "mines", 0.0, 14.0),
+        Wait(8.0),
+        Shot("p6-mine.png".into()),
+        Radio,
+        Man(0, 1, "recon", -8.0, 26.0),
+        Wait(4.0),
+        Shot("p6-ricognizione.png".into()),
         Radio,
         Wait(1.0),
     ]
@@ -2469,6 +2502,7 @@ pub(super) fn run(
                 let cmd = match id {
                     "recon" => Some(Command::Recon { at }),
                     "charge" => Some(Command::Charge { at }),
+                    "mines" => Some(Command::Mines { at }),
                     "heal" => Some(Command::Heal { at }),
                     "stims" => Some(Command::Stims),
                     "supp_area" => Some(Command::SuppArea { at: m.pos + toward * 3.0, tip: at, face: toward.x.atan2(toward.y) }),

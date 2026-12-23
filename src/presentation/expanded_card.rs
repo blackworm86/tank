@@ -789,16 +789,17 @@ mod tests {
         assert_eq!(ids("mg"), vec![("suppress".into(), true), ("anti_inf".into(), false)]);
         // the anti-materiel shot is pressed once its order is in the table (Armi's P5): which powers, not whether
         assert_eq!(ids("sniper").into_iter().map(|k| k.0).collect::<Vec<String>>(), vec!["anti_mat".to_owned(), "fifty".to_owned()]);
-        assert_eq!(ids("at"), vec![("rpg".into(), true), ("mines".into(), false)], "the mines are not in the game yet: no order");
+        assert_eq!(ids("at"), vec![("rpg".into(), true), ("mines".into(), true)], "P6: the mines are pressed on a point");
         for r in &rows {
             assert!(!r.name.is_empty() && !r.desc.is_empty(), "power.{} has no words", r.id);
             assert!(!r.press || r.coming || r.id == "stims" || !r.aim.is_empty(), "power.{}: pressed, what does he point at?", r.id);
             let png = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(format!("assets/ui/v01/poteri/{}.png", r.id));
             assert!(png.exists() && super::super::v01::POWER_ICONS.contains(&r.id.as_str()), "power.{} has no icon", r.id);
         }
-        // the powers not in the game yet are off whatever his level; a rifleman of level 1 has his storm only
+        // every power is in the game since P6: an anti-tank man of level 3 has his mines; a rifleman of level 1 has his
+        // storm only
         let at = keys_of(&rows, "at", 3, true, |_| None);
-        assert_eq!(at[1].state, KeyState::Coming);
+        assert_eq!(at[1].state, KeyState::Ready);
         let rifle = keys_of(&rows, "rifle", 1, true, |_| None);
         assert_eq!(rifle.iter().map(|k| k.state).collect::<Vec<_>>(), vec![KeyState::Auto, KeyState::Locked(2), KeyState::Locked(3)], "the storm is the squad's: by itself on his card");
         let deaf = keys_of(&rows, "medic", 2, false, |id| (id == "stims").then_some((30.0, 60.0)));

@@ -482,6 +482,8 @@ struct Foe {
     fired: bool,
     /// Beyond this he is not noticed at all (a squad in ambush, `ambush_reveal_m`).
     reach: f32,
+    /// His notice's pace × this (a man on the scout's Ricognizione: `PowerFx::recon_seen`).
+    seen_k: f32,
 }
 
 /// Whether the `k`-th band, of squad `squad` and `men` men, has a radio under a commander of `level` (§8.5, P7): its
@@ -950,9 +952,15 @@ pub fn field_eyes(r: &Rules, inf: &Infantry, tank: &Tank, tank_alive: bool) -> V
     for (s, q) in inf.squads.iter().enumerate().filter(|(_, q)| q.our_eyes()) {
         // (not the Horde's prisoners held in its cage, `yielded`: no lookouts of ours)
         for (i, m) in q.soldiers.iter().enumerate().filter(|(_, m)| m.on_field() && !m.yielded) {
-            // a scout's eye for the hidden is his thermal sight, from his level 3 (design/soldati.md §5)
-            let scout = r.roles.get(m.role).is_some_and(|d| d.id == "scout") && m.job.has(crate::systems::jobs::Power::Thermal);
-            v.push(Eye { hide_k: if scout { p.hide_see_scout_k } else { p.hide_see_k }, by: Some((s, i)), ..Eye::all_round(m.pos, m.y + r.combat.eye_m, r.ai.sight_m) });
+            // a scout sees a hidden man farther than any man, as far as he sees with his thermal sight (his level 3,
+            // design/soldati.md §5)
+            let scout = r.roles.get(m.role).is_some_and(|d| d.id == "scout");
+            let hide_k = match (scout, m.job.has(crate::systems::jobs::Power::Thermal)) {
+                (true, true) => 1.0,
+                (true, false) => p.hide_see_scout_k,
+                _ => p.hide_see_k,
+            };
+            v.push(Eye { hide_k, by: Some((s, i)), ..Eye::all_round(m.pos, m.y + r.combat.eye_m, r.ai.sight_m) });
         }
     }
     if tank_alive {
@@ -2707,7 +2715,9 @@ impl Battle {
         let mut foes: Vec<Foe> = Vec::new();
         for (si, s) in inf.squads.iter().enumerate().filter(|(_, s)| s.side == Side::Player) {
             let recon = self.quiet_squads.get(si).copied().unwrap_or(false);
-            let pace = if recon && s.pace.index() < Pace::Slow.index() { Pace::Slow } else { s.pace };
+            // the scout's Ricognizione (design/soldati.md §5): at a run, yet seen as the slow advance (§3.2, §15) and
+            // half as easy to notice
+            let hush = self.fx.map_or(1.0, |f| f.recon_seen);
             let reach = if orders::lurking(s) { r.inf.ambush_reveal_m } else { f32::INFINITY };
             for (mi, m) in s.soldiers.iter().enumerate().filter(|(_, m)| m.afoot()) {
                 let fired = self.fired.get(&(si, mi)).is_some_and(|&ft| self.t - ft < r.combat.fired_seen_s);
@@ -2718,7 +2728,9 @@ impl Battle {
                 };
                 let veiled = inf.nav.cell_at(m.pos).is_some_and(|c| inf.nav.veil_at(c) > 0.0);
                 let at = Vec3::new(m.pos.x, m.y + r.combat.eye_m, m.pos.y);
-                foes.push(Foe { at, target: TargetId::Squad(si), kind, pace, moving: m.moving(), veiled, fired, reach });
+                let on_recon = recon || matches!(m.solo, Some(orders::Solo::Recon { .. }));
+                let (pace, seen_k) = if on_recon { (Pace::Slow, hush) } else { (s.pace, 1.0) };
+                foes.push(Foe { at, target: TargetId::Squad(si), kind, pace, moving: m.moving(), veiled, fired, reach, seen_k });
             }
         }
         if tank_alive {
@@ -2726,7 +2738,7 @@ impl Battle {
             let pace = if speed > r.tank.march_m_s { Pace::Run } else { Pace::Walk };
             let fired = self.gun_t.is_some_and(|(at, t)| self.t - t < r.combat.fired_seen_s && at.distance(tank.pos) < r.tank.half_length_m.max(1.0) * 2.0);
             let at = Vec3::new(tank.pos.x, tank.y + r.combat.tank_mid_m, tank.pos.y);
-            foes.push(Foe { at, target: TargetId::Tank, kind: TargetKind::Tank, pace, moving: speed > 0.5, veiled: false, fired, reach: f32::INFINITY });
+            foes.push(Foe { at, target: TargetId::Tank, kind: TargetKind::Tank, pace, moving: speed > 0.5, veiled: false, fired, reach: f32::INFINITY, seen_k: 1.0 });
         }
         // What was heard since the last step: a point off by the noise's error, for each band whose representative (its
         // leader, else its first living man) is in earshot, each kind at most every half second (js bandai.js
@@ -2736,7 +2748,9 @@ impl Battle {
         if (self.t / STEP_NOISE_S).floor() != ((self.t - dt) / STEP_NOISE_S).floor() {
             for q in inf.squads.iter().filter(|q| q.side == Side::Player) {
                 for m in q.soldiers.iter().filter(|m| m.afoot() && m.moving()) {
-                    self.noises.push(Noise { at: m.pos, kind: NoiseKind::Steps(q.pace) });
+                    // on the scout's Ricognizione he runs, yet is heard as the slow advance (design/soldati.md §5)
+                    let recon = matches!(q.task, Task::Recon { .. }) || matches!(m.solo, Some(orders::Solo::Recon { .. }));
+                    self.noises.push(Noise { at: m.pos, kind: NoiseKind::Steps(if recon { Pace::Slow } else { q.pace }) });
                 }
             }
         }
@@ -3042,7 +3056,7 @@ impl Battle {
                 f32::INFINITY
             } else {
                 let cover = if f.kind == TargetKind::Tank { 0 } else { inf.nav.cell_at(at).map_or(0, |c| inf.nav.cover_at(c, Some((pos - at).normalize_or_zero()), r.pc)) };
-                notice_rate(&r.ai.perception, d, r.ai.sight_m * k, f.pace, f.moving, cover, f.veiled, f.kind, state, storm)
+                notice_rate(&r.ai.perception, d, r.ai.sight_m * k, f.pace, f.moving, cover, f.veiled, f.kind, state, storm) * f.seen_k
             };
             if rate <= 0.0 {
                 continue;
@@ -3544,8 +3558,9 @@ impl Battle {
                 // his round on the suppressed sector, aimed at a raider seen there
                 let mut cone = false;
                 // Falling back, or on a leg told not to fire: no shot (js orderRetreat, unitstep.js leg fire 'none'); nor
-                // the sniper sent at a vehicle, his weapon kept for the anti-materiel shot (crate::systems::jobs).
-                let keep = ours && matches!(inf.squads[s].soldiers[i].solo, Some(orders::Solo::AntiMat { .. }));
+                // the sniper sent at a vehicle, his weapon kept for the anti-materiel shot (crate::systems::jobs); the scout
+                // watching from the empty building his Ricognizione took him into.
+                let keep = ours && matches!(inf.squads[s].soldiers[i].solo, Some(orders::Solo::AntiMat { .. } | orders::Solo::Watch { .. }));
                 if ours && (task == Task::Retreat || (quiet && moving) || keep) {
                     continue;
                 }
