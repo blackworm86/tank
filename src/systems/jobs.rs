@@ -2172,7 +2172,7 @@ mod tests {
             m
         };
         let inf = Infantry {
-            squads: vec![Squad::new(Side::Player, vec![man("medic", 1), man("medic", 2), man("eng", 2), man("at", 1), man("sniper", 1), man("rifle", 2)])],
+            squads: vec![Squad::new(Side::Player, vec![man("medic", 1), man("medic", 2), man("eng", 2), man("at", 1), man("sniper", 1), man("rifle", 2), man("mg", 2), man("sniper", 2), man("at", 2)])],
             nav: crate::systems::pathing::NavGrid::flat(8, 1.0),
             selected: None,
             links: Default::default(),
@@ -2201,5 +2201,10 @@ mod tests {
         assert_eq!(read(&inf, 3, "rpg", true, None), PowerState::Aboard);
         inf.squads[0].soldiers[0].hp = 0.0;
         assert_eq!(read(&inf, 0, "heal", true, None), PowerState::Down);
+        // P5-P6: the powers once «coming» are on at their level (the card shows «Auto» for those that work by
+        // themselves, src/presentation/expanded_card.rs from_power)
+        assert_eq!(read(&inf, 6, "anti_inf", true, None), PowerState::Ready, "the anti-infantry rounds");
+        assert_eq!(read(&inf, 7, "fifty", true, None), PowerState::Ready, "the .50 rounds");
+        assert_eq!(read(&inf, 8, "mines", true, None), PowerState::Ready, "the mines");
     }
 }
