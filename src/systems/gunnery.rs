@@ -276,18 +276,23 @@ pub fn surface_hit(map: &VoxelMap, p: Vec3, q: Vec3) -> Surface {
     Surface { c, n, u }
 }
 
-/// Where the coax would hit (js tank.js `state.aimS`, `state.fireLine2`): on the gun's bearing as far as its range,
-/// its straight line and the surface it meets.
+/// Where the coax's rounds go now (js tank.js `state.aimS`, `state.fireLine2`; the director, 2026-12-23: the sight
+/// shows where the rounds really go): the point on the turret's line at the distance and height the coax is laid at
+/// ([`coax_point`]), wherever the turret points while it turns; its straight line on past it; where that line ends.
 #[derive(Clone, Debug, PartialEq)]
 pub struct CoaxSight {
-    /// The point, metres.
+    /// The point on the turret's line, metres.
     pub p: Vec3,
-    /// The gun's point is past the coax's range (js `short`: "MG fuori portata").
+    /// The point is past the coax's longest flight (js `short`: "MG fuori portata").
     pub short: bool,
-    /// The coax's straight line.
+    /// The coax's straight line, from its muzzle through the point and on.
     pub line: LineOfFire,
-    /// What it meets: the first thing in the way, or the point.
+    /// Where the line ends: the first thing in its way, or the ground past the point, or its longest flight.
     pub surface: Surface,
+    /// The ground under the point, where the sight's ring lies (or what stands in the way short of it).
+    pub under: Surface,
+    /// Something stands in the line's way short of the point.
+    pub blocked: bool,
 }
 
 impl LineOfFire {
@@ -473,6 +478,12 @@ impl DrawnMan {
 /// assert_eq!(man_under_ray(origin, dir, 40.0, &[man]), None);
 /// ```
 pub fn man_under_ray(origin: Vec3, dir: Vec3, until: f32, men: &[DrawnMan]) -> Option<usize> {
+    figure_under_ray(origin, dir, until, men).map(|(i, _, _)| i)
+}
+
+/// [`man_under_ray`] with where along the ray it is inside his figure: the index, and the ray's lengths where it
+/// enters and leaves the figure's cylinder.
+pub fn figure_under_ray(origin: Vec3, dir: Vec3, until: f32, men: &[DrawnMan]) -> Option<(usize, f32, f32)> {
     let flat = dir.xz();
     let a = flat.length_squared();
     men.iter()
@@ -506,18 +517,15 @@ pub fn man_under_ray(origin: Vec3, dir: Vec3, until: f32, men: &[DrawnMan]) -> O
                 (ua.min(ub), ua.max(ub))
             };
             let (t_in, t_out) = (t0.max(u0).max(0.0), t1.min(u1));
-            (t_in <= t_out && t_in < until).then_some((t_in, i))
+            (t_in <= t_out && t_in < until).then_some((i, t_in, t_out))
         })
-        .min_by(|x, y| x.0.total_cmp(&y.0))
-        .map(|(_, i)| i)
+        .min_by(|x, y| x.1.total_cmp(&y.1))
 }
 
-/// What the cursor aims the tank's weapons at (pure): the feet of the man whose drawn figure the camera's ray meets
-/// before `ground` (the voxel the ray meets first, if any), so the turret, the gun and the coax lay on the man under
-/// the cursor at whatever size he is drawn; else `ground`. A figure drawn over the ground behind it was read as that
-/// ground, 2-4 m past the man and to his side seen down the camera's pitch.
-/// With `snap_m` over 0 (the coax held: combat.coax_snap_m), a cursor on the ground within that of a man's feet is on
-/// him too, so the turret lays on him and not on the ground beside him.
+/// What the cursor aims the turret and the gun at (pure): the feet of the man whose drawn figure the camera's ray
+/// meets before `ground` (the voxel the ray meets first, if any), so they lay on the man under the cursor at whatever
+/// size he is drawn; else `ground`. A figure drawn over the ground behind it was read as that ground, 2-4 m past the
+/// man and to his side seen down the camera's pitch. The coax lays on [`coax_point`] on the same bearing.
 ///
 /// ```
 /// use bevy::math::Vec3;
@@ -526,68 +534,94 @@ pub fn man_under_ray(origin: Vec3, dir: Vec3, until: f32, men: &[DrawnMan]) -> O
 /// let dir = Vec3::new(0.0, -1.0, 1.0).normalize();
 /// // the cursor on his drawn chest: the ground behind him is 2.3 m past his feet, the aim is his feet
 /// let ground = Vec3::new(10.0, 0.0, 2.3);
-/// assert_eq!(cursor_aim(Vec3::new(10.0, 2.3, 0.0) - dir * 50.0, dir, Some(ground), &[man], 0.0), Some(man.feet));
-/// // the cursor on the ground a metre off him: the ground, or his feet with the coax's snap
+/// assert_eq!(cursor_aim(Vec3::new(10.0, 2.3, 0.0) - dir * 50.0, dir, Some(ground), &[man]), Some(man.feet));
+/// // the cursor on the ground a metre off him: the ground, never his feet
 /// let off = Vec3::new(11.0, 0.0, 0.0);
-/// let o = off - dir * 50.0;
-/// assert_eq!(cursor_aim(o, dir, Some(off), &[man], 0.0), Some(off));
-/// assert_eq!(cursor_aim(o, dir, Some(off), &[man], 1.5), Some(man.feet));
+/// assert_eq!(cursor_aim(off - dir * 50.0, dir, Some(off), &[man]), Some(off));
 /// ```
-pub fn cursor_aim(origin: Vec3, dir: Vec3, ground: Option<Vec3>, men: &[DrawnMan], snap_m: f32) -> Option<Vec3> {
+pub fn cursor_aim(origin: Vec3, dir: Vec3, ground: Option<Vec3>, men: &[DrawnMan]) -> Option<Vec3> {
     let until = ground.map_or(f32::INFINITY, |g| (g - origin).length() + 1e-3);
-    if let Some(i) = man_under_ray(origin, dir, until, men) {
-        return Some(men[i].feet);
+    match man_under_ray(origin, dir, until, men) {
+        Some(i) => Some(men[i].feet),
+        None => ground,
     }
-    let g = ground?;
-    let near = men.iter().map(|m| (m.feet.xz().distance(g.xz()), m.feet)).filter(|(d, _)| *d <= snap_m).min_by(|a, b| a.0.total_cmp(&b.0));
-    Some(near.map_or(g, |(_, f)| f))
 }
 
-/// Whether the coax fires this step (pure): held, and the turret's line passing within `within_m` (half a man's body,
-/// infantry.body_r_m / 2, so the cone's scatter still lands on him) of `at`, the point it is laid on ([`coax_lay`]). The coax fires along the turret's line; while
-/// the turret swung toward a new mark its rounds flew wherever the line swept, the cursor and the ring on the man (the
-/// director, 2026-12-20: «impreciso da usare»): it waits, at most the swing's time (tank.turret_deg_s).
+/// The height over the ground the coax is laid at when the cursor is on the ground: the chest of a crouched man
+/// (`body_h_m` x `crouch_k` x combat.aim_body_k, 0.88 m), inside the body of a man standing or crouched. A line laid
+/// there at the cursor's distance comes down from the muzzle through anyone standing near that distance, before or
+/// past the cursor, so a burst swept over a group crosses their bodies; laid on the ground, it struck the ground in
+/// front of a man whenever the cursor fell a little short of his feet (the director, 2026-12-23).
+pub fn coax_line_h(c: &crate::systems::combat::CombatCfg, ic: &crate::systems::infantry::InfantryCfg) -> f32 {
+    ic.body_h_m * ic.crouch_k * c.aim_body_k
+}
+
+/// Where the coax is laid for the cursor (pure; the director, 2026-12-23: no snap, the coax «spara ai piedi»): the
+/// cursor stays where the mouse is.
+/// - On a man's drawn figure (the first the camera's ray meets before `ground`): his body, at the share of his real
+///   height the cursor is at on the figure (the figure is his body times `draw_k`: world.fig_scale, times
+///   aids.fig_big_scale with «unità grandi»), between a tenth of it and 95%.
+/// - On the top of the ground, a roof or a heap (`on_top`): `line_h` over it ([`coax_line_h`]).
+/// - On the face of a wall: the wall.
+///
+/// The coax fires along the turret's line to this point's distance and height ([`crate::systems::combat::coax_dir`]),
+/// at once and while the turret turns: wherever the turret points, rounds go.
 ///
 /// ```
-/// use bevy::math::{Vec2, Vec3};
-/// use rustline::systems::gunnery::coax_fires;
-/// use rustline::systems::tank::{Ground, Tank};
-/// struct Flat;
-/// impl Ground for Flat {
-///     fn sample(&self, _: f32, _: f32) -> Option<(f32, f32)> { Some((0.0, 0.0)) }
-/// }
-/// let cfg = rustline::config::GameConfig::load(concat!(env!("CARGO_MANIFEST_DIR"), "/config/game.toml").as_ref()).unwrap();
-/// let mut t = Tank::new(&cfg.tank, &Flat, Vec2::ZERO, 0.0);
-/// let at = Vec3::new(t.pivot().x, 1.3, t.pivot().y + 20.0);
-/// assert!(coax_fires(true, &t, Some(at), 0.4));
-/// t.turret_yaw = 0.05; // a metre off at 20 m
-/// assert!(!coax_fires(true, &t, Some(at), 0.4));
-/// assert!(!coax_fires(false, &t, Some(at), 0.4));
+/// use bevy::math::Vec3;
+/// use rustline::systems::gunnery::{DrawnMan, coax_point};
+/// // a man 1.8 m tall drawn 1.3 x 1.4 times: 3.28 m on screen
+/// let man = DrawnMan { feet: Vec3::new(10.0, 0.0, 0.0), h: 1.8 * 1.82, r: 0.73 };
+/// let dir = Vec3::new(0.0, -1.0, 1.0).normalize();
+/// // the cursor at three quarters of his drawn figure: three quarters of his body, 1.35 m
+/// let on = Vec3::new(10.0, man.h * 0.75, 0.0);
+/// let p = coax_point(on - dir * 50.0, dir, Some(Vec3::new(10.0, 0.0, on.y)), true, &[man], 1.82, 0.88).unwrap();
+/// assert!((p.y - 1.35).abs() < 0.05 && p.x == 10.0 && p.z == 0.0);
+/// // the cursor on the ground beside him: the body's line over the ground there
+/// let g = Vec3::new(12.0, 0.0, 0.0);
+/// assert_eq!(coax_point(g - dir * 50.0, dir, Some(g), true, &[man], 1.82, 0.88), Some(Vec3::new(12.0, 0.88, 0.0)));
+/// // on a wall's face: the wall
+/// assert_eq!(coax_point(g - dir * 50.0, dir, Some(g), false, &[], 1.82, 0.88), Some(g));
 /// ```
-pub fn coax_fires(held: bool, tank: &Tank, at: Option<Vec3>, within_m: f32) -> bool {
-    held && at.is_some_and(|p| {
-        let off = p.xz() - tank.pivot();
-        let want = off.x.atan2(off.y);
-        let miss = off.length() * crate::systems::tank::ang_diff(tank.turret_yaw, want).abs().min(std::f32::consts::FRAC_PI_2).sin();
-        miss <= within_m
-    })
+pub fn coax_point(origin: Vec3, dir: Vec3, ground: Option<Vec3>, on_top: bool, men: &[DrawnMan], draw_k: f32, line_h: f32) -> Option<Vec3> {
+    let until = ground.map_or(f32::INFINITY, |g| (g - origin).length() + 1e-3);
+    if let Some((i, t_in, t_out)) = figure_under_ray(origin, dir, until, men) {
+        let m = &men[i];
+        // where the ray crosses his figure's middle
+        let y = origin.y + dir.y * (t_in + t_out) * 0.5;
+        let share = ((y - m.feet.y) / m.h.max(1e-3)).clamp(0.1, 0.95);
+        return Some(Vec3::new(m.feet.x, m.feet.y + share * m.h / draw_k.max(1e-3), m.feet.z));
+    }
+    ground.map(|g| if on_top { g + Vec3::Y * line_h } else { g })
 }
 
-/// Where the coax is laid for the point `at` the tank aims at (pure): the body of the nearest raider alive and out in
-/// the open within `coax_snap_m` of it, at `aim_body_k` of his height crouched, inside his body whether he stands or
-/// crouches (at his eyes, 1.5 m, the rounds flew over a crouched man 1.17 m tall; and a man the fight finds standing
-/// may crouch in the same step, before the round flies, as the sandbox showed: design/bilanciamento.md, the cover
-/// defect); else `at`.
-pub fn coax_lay(c: &crate::systems::combat::CombatCfg, ic: &crate::systems::infantry::InfantryCfg, inf: &crate::systems::infantry::Infantry, at: Vec3) -> Vec3 {
-    inf.squads
-        .iter()
-        .filter(|q| q.side == crate::systems::infantry::Side::Raider)
-        .flat_map(|q| q.soldiers.iter())
-        .filter(|m| m.alive() && !m.inside())
-        .map(|m| (m.pos.distance(at.xz()), m))
-        .filter(|(d, _)| *d <= c.coax_snap_m)
-        .min_by(|a, b| a.0.total_cmp(&b.0))
-        .map_or(at, |(_, m)| Vec3::new(m.pos.x, m.y + ic.body_h_m * ic.crouch_k * c.aim_body_k, m.pos.y))
+/// The coax's sight for the point `at` it is laid at (pure over the map): the point on the turret's line at `at`'s
+/// distance from the turret's ring and at its height (where [`crate::systems::combat::coax_dir`] lays the rounds,
+/// before their scatter), the straight line from the coax's muzzle through it, marched a voxel at a time out to
+/// `range` metres till it meets the ground or a wall ([`blocks_line`], clear of our own hull), and the ground under
+/// the point (or what stands in the way short of it). `line` is reused: its points are the muzzle and the line's end.
+pub fn coax_sight(cfg: &GunCfg, map: &VoxelMap, tank: &Tank, at: Vec3, range: f32, mut line: LineOfFire) -> CoaxSight {
+    let pv = tank.pivot();
+    let d = (at.xz() - pv).length().max(3.0);
+    let (bx, bz) = (pv.x + tank.turret_yaw.sin() * d, pv.y + tank.turret_yaw.cos() * d);
+    let p = Vec3::new(bx, at.y, bz);
+    let from = coax_muzzle(cfg, tank);
+    let u = (p - from).normalize_or(Vec3::Z);
+    let step = map.voxel_m.max(0.1);
+    let end = (1..=(range / step) as i32).map(|k| from + u * (k as f32 * step)).find(|q| (q.xz() - tank.pos).length() > cfg.line_clear_m && blocks_line(map, *q));
+    let to = end.unwrap_or(from + u * range);
+    line.pts.clear();
+    line.pts.extend([from, to]);
+    line.block = end.map(|_| 1);
+    line.curved = false;
+    let surface = match end {
+        Some(q) => surface_hit(map, q - u * step, q),
+        None => Surface::level(to, tank.turret_yaw),
+    };
+    // something in the way short of the point: the ring lies on it, and says so
+    let blocked = end.is_some_and(|q| (q - from).length() < (p - from).length() - 0.5);
+    let under = if blocked { surface } else { Surface::level(Vec3::new(p.x, map.height_at(p.x, p.z), p.z), tank.turret_yaw) };
+    CoaxSight { p, short: (p.xz() - pv).length() > range, line, surface, under, blocked }
 }
 
 /// The line of fire from `m` to `to` for a round flying `path` (js lineOfFire), into `out`.
@@ -706,10 +740,11 @@ impl Gun {
         self.sight_path(cfg, map, tank, mouse, dt, Path::Shell, None, out);
     }
 
-    /// [`Gun::sight`] for a round flying `path`, with the coax's sight out to `coax_range` metres (js tank.js
-    /// `updateTank`: `state.aimP`, `fireLine`, `aimS`, `fireLine2`), and the surfaces each meets (js view.js).
+    /// [`Gun::sight`] for a round flying `path`, and with `coax` (the point the coax is laid at, [`coax_point`], and its
+    /// longest flight, metres) the coax's sight (js tank.js `updateTank`: `state.aimP`, `fireLine`, `aimS`,
+    /// `fireLine2`), and the surfaces each meets (js view.js).
     #[allow(clippy::too_many_arguments)]
-    pub fn sight_path(&mut self, cfg: &GunCfg, map: &VoxelMap, tank: &Tank, mouse: Option<Vec3>, dt: f32, path: Path, coax_range: Option<f32>, out: &mut Sight) {
+    pub fn sight_path(&mut self, cfg: &GunCfg, map: &VoxelMap, tank: &Tank, mouse: Option<Vec3>, dt: f32, path: Path, coax: Option<(Vec3, f32)>, out: &mut Sight) {
         let Some(m) = mouse else {
             out.aim = None;
             out.surface = None;
@@ -734,21 +769,9 @@ impl Gun {
         let bi = out.line.block.filter(|&b| b >= 1).unwrap_or(last);
         let to = if bi == last && matches!(path, Path::Straight) { aim.p } else { pts[bi] };
         out.surface = Some(surface_hit(map, pts[bi - 1], to + (to - pts[bi - 1]).normalize_or_zero() * 0.05));
-        // the coax: the same bearing, as far as its range, a straight line
-        let coax = out.coax.take();
-        out.coax = coax_range.map(|range| {
-            let d2 = d.min(range);
-            let (bx, bz) = (tank.pos.x + tank.turret_yaw.sin() * d2, tank.pos.y + tank.turret_yaw.cos() * d2);
-            let p = Vec3::new(bx, if d2 < d { map.height_at(bx, bz) } else { ay }, bz);
-            let mut line = coax.map(|c| c.line).unwrap_or_default();
-            path_into(cfg, map, tank, coax_muzzle(cfg, tank), p, Path::Straight, &mut line);
-            let n = line.pts.len() - 1;
-            let surface = match line.block.filter(|&b| b >= 1 && b < n) {
-                Some(b) => surface_hit(map, line.pts[b - 1], line.pts[b]),
-                None => Surface { c: p, ..surface_hit(map, line.pts[n - 1], p + (p - line.pts[n - 1]).normalize_or_zero() * 0.05) },
-            };
-            CoaxSight { p, short: d > range, line, surface }
-        });
+        // the coax: the turret's bearing, at the distance and height it is laid at, the line on till it ends
+        let old = out.coax.take();
+        out.coax = coax.map(|(at, range)| coax_sight(cfg, map, tank, at, range, old.map(|c| c.line).unwrap_or_default()));
     }
 
     /// Tab: the next kind of round that has any left; the crew needs `cycle_reload_s` to change it.
@@ -1036,21 +1059,31 @@ mod tests {
     }
 
     #[test]
-    fn the_coax_sight_stops_at_its_range_and_says_so() {
-        // Arrange: the coax reaches 10 m, the mouse is 12 m ahead.
+    fn the_coax_sight_lies_on_the_turrets_line_and_ends_where_the_rounds_come_down() {
+        // Arrange: the coax laid at the body's line over the ground 12 m ahead, the turret facing it
         let (cfg, m, mut t) = setup();
-        t.aligned = true;
+        let g = m.height_at(32.0, 32.0);
+        let at = Vec3::new(32.0, g + 0.88, 32.0);
         let mut gun = Gun::new(&cfg.gun, &cfg.shell, 7);
         let mut s = Sight::default();
         // Act
-        gun.sight_path(&cfg.gun, &m, &t, Some(Vec3::new(32.0, 4.0, 32.0)), 1.0 / 60.0, Path::Shell, Some(10.0), &mut s);
-        // Assert: on the gun's bearing at 10 m, short of the point (js `aimS.short`: "MG fuori portata").
-        let c = s.coax.as_ref().expect("the coax's sight");
-        assert!(c.short);
-        assert!(((c.p.xz() - t.pos).length() - 10.0).abs() < 1e-3);
-        assert!((c.surface.c - c.p).length() < 1e-4, "a clear line: the ring at the point");
-        gun.sight_path(&cfg.gun, &m, &t, Some(Vec3::new(32.0, 4.0, 26.0)), 1.0 / 60.0, Path::Shell, Some(10.0), &mut s);
-        assert!(!s.coax.unwrap().short);
+        gun.sight_path(&cfg.gun, &m, &t, Some(at), 1.0 / 60.0, Path::Shell, Some((at, 150.0)), &mut s);
+        // Assert: the point at the laid distance and height, the ring on the ground under it, the line coming down
+        // to the ground past it
+        let c = s.coax.clone().expect("the coax's sight");
+        let pv = t.pivot();
+        assert!(((c.p.xz() - pv).length() - (at.xz() - pv).length()).abs() < 1e-3 && (c.p.y - at.y).abs() < 1e-4);
+        assert!((c.under.c.y - g).abs() < 0.3 && (c.under.c.xz() - c.p.xz()).length() < 1e-3, "the ring under the point");
+        assert!(!c.short && !c.blocked);
+        assert!((c.surface.c.xz() - pv).length() > (c.p.xz() - pv).length() + 3.0, "the rounds come down past the point: {:?}", c.surface.c);
+        // the turret turned away: the sight goes with it, not with the cursor
+        t.turret_yaw = 0.4;
+        gun.sight_path(&cfg.gun, &m, &t, Some(at), 1.0 / 60.0, Path::Shell, Some((at, 150.0)), &mut s);
+        let c = s.coax.clone().expect("the coax's sight");
+        assert!(c.p.x - pv.x > 3.0, "on the turret's line: {:?}", c.p);
+        // past the coax's longest flight it says so ("MG fuori portata")
+        gun.sight_path(&cfg.gun, &m, &t, Some(at), 1.0 / 60.0, Path::Shell, Some((at, 10.0)), &mut s);
+        assert!(s.coax.unwrap().short);
     }
 
     #[test]

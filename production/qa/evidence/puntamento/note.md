@@ -1,5 +1,9 @@
 # Puntamento della coassiale (2026-12-20)
 
+> **Superata il 2026-12-23** (il direttore: «spara solo quando è allineata con il cursore ... si "aggancia" ai piedi
+> del soldato»): la coassiale non aspetta più la torretta e non aggancia più. La regola di oggi è in
+> `design/carro.md` §4, le misure nuove in `production/qa/evidence/puntamento-2/` (solo sul PC).
+
 Il direttore: «dopo un sacco di fix, la mitragliatrice coassiale é ancora impreciso da usare, e usando lo zoom dei
 soldati, non colpisce nulla».
 

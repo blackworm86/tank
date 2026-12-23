@@ -35,6 +35,14 @@ Resta la struttura attuale:
 - **Slot per i potenziamenti speciali**, in numero diverso per scafo: APC 4, leggero 3, pesante 2.
 - **Caratteristiche del carro migliorabili a livelli, da 0 a 3**: torretta, cingoli, corazza, radio, eccetera.
 - **La mitragliatrice coassiale non spara mai in automatico**, a nessun livello e con nessun potenziamento.
+  - **Come mira (2026-12-23).** Tasto destro tenuto: spara subito e di continuo (cadenza, calore e inceppamento
+    restano), lungo la linea vera della torretta, anche mentre gira. Niente attesa dell'allineamento e niente
+    aggancio: il cursore resta dove è il mouse. Sulla figura di un soldato la coassiale mira al suo corpo, all'altezza
+    che il cursore indica sulla figura, riportata dal disegno ingrandito (anche con «unità grandi») al corpo vero. Sul
+    terreno la linea resta all'altezza di un petto accucciato (0,88 m) alla distanza del cursore, così una raffica
+    passata su un gruppo attraversa i corpi invece di finire a terra davanti agli uomini. Il cannone mira come prima.
+    Il mirino della coassiale mostra dove vanno davvero i colpi: l'anello gira con la torretta, e una linea
+    tratteggiata porta al punto dove cadono. Il direttore: «non posso "annaffiare" i nemici con i proiettili».
 
 - **Migliorare una caratteristica costa solo rottami, senza contropartite.**
   - Il costo però cambia da una caratteristica all'altra: oggi è 50/100/150 per tutte, che sia la radio o la corazza.

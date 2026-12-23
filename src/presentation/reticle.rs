@@ -479,13 +479,14 @@ pub fn draw_reticle(
     {
         draw_faces(p, &proj, &map, &cfg, tk, gun, f, seen_vehs.as_deref(), surf.c, !line.curved);
     }
-    // the coax held: its own dashed ring and its heat round it
+    // the coax held: its own dashed ring where its rounds go now, on the turret's line (it swings with the turret, not
+    // with the cursor: the coax fires at once, gunnery::coax_sight), its heat round it, and the line to where they land
     if coax && let Some(s) = &sight.coax {
         let (heat, jam) = battle.as_deref().map_or((0.0, false), |b| (b.coax_heat, b.coax_jam));
         let blink = (t * 6.0).floor() as i64 % 2 == 1;
-        let s_hit = s.line.obstructed().is_some();
-        let c2 = s.surface.c;
-        let d2 = (c2.xz() - tk.pos).length();
+        let s_hit = s.blocked;
+        let c2 = s.under.c;
+        let d2 = (s.p.xz() - tk.pos).length();
         // past its useful range the rounds still fly but hit weaker (B3): the ring goes grey and says so
         let far = d2 > cfg.combat.coax_range_m;
         let cc = if jam {
@@ -500,7 +501,16 @@ pub fn draw_reticle(
         // the ring is the coax's own cone at that distance (B3): wider hot and on the move
         let moving = if tk.speed.abs() > 0.5 { cfg.combat.coax_move_k } else { 1.0 };
         let r2 = cfg.combat.coax_spread_mrad * 0.001 * (1.0 + heat * cfg.combat.mg_heat_spread) * moving * d2 + 0.25;
-        stroke(p, &projs(&mut s.surface.ellipse(r2, r2, 0.25, 40, 0.0, TAU)), cc, 1.8, Some([4.0, 4.0]), true);
+        stroke(p, &projs(&mut s.under.ellipse(r2, r2, 0.25, 40, 0.0, TAU)), cc, 1.8, Some([4.0, 4.0]), true);
+        // the rounds' line from the muzzle, and a cross where they come down (on what stands in the way, if anything)
+        if let (Some(&a0), Some(&a1)) = (s.line.pts.first(), s.line.pts.last()) {
+            stroke(p, &projs(&mut [a0, a1].into_iter()), cc.with_alpha(0.55), 1.0, Some([2.0, 5.0]), false);
+            if let Some(q) = proj(s.surface.c) {
+                let k = if s_hit { 5.0 } else { 3.0 };
+                stroke(p, &[q + Vec2::new(-k, -k), q + Vec2::new(k, k)], cc, 1.4, None, false);
+                stroke(p, &[q + Vec2::new(-k, k), q + Vec2::new(k, -k)], cc, 1.4, None, false);
+            }
+        }
         let hcol = if jam {
             if blink { ret::bad() } else { hex("#7a2a1a") }
         } else if heat > 0.75 {

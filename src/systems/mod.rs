@@ -80,6 +80,9 @@ pub struct PlayerControls {
     pub cycles: u32,
     /// The right button is held while driving: the coax fires at the mouse (P5).
     pub coax: bool,
+    /// Where the coax is laid for the cursor ([`gunnery::coax_point`]), with the `mouse` it was found for: a run that
+    /// writes `mouse` itself leaves it stale, and the coax then lays on `mouse`.
+    pub coax_at: Option<(Vec3, Vec3)>,
     /// Enter presses not yet handled: leave by the exit (P5).
     pub leaves: u32,
     /// A round's box clicked, not yet loaded: its kind (design/interfaccia-v01.md).
@@ -357,15 +360,22 @@ fn fight(
         battle.hear(crate::systems::ai::NoiseKind::Gun, tank.pos);
     }
     *gun_heard = gun.shots;
-    // the coax fires only while the right button is held, laid on the mouse (the director, 2026-12-11: no fire of
-    // its own at any level), once the turret is laid on it (gunnery::coax_fires), on the man there as he stands or
-    // crouches (gunnery::coax_lay)
+    // the coax fires only while the right button is held (the director, 2026-12-11: no fire of its own at any level),
+    // at once and on along the turret's line, turning or not, laid at the cursor's point (gunnery::coax_point; the
+    // director, 2026-12-23: «non posso annaffiare i nemici»)
     battle.coax_auto = None;
-    let lay = controls.mouse.map(|p| crate::systems::gunnery::coax_lay(&cfg.combat, &cfg.infantry, &inf, p));
-    let coax = lay.filter(|_| crate::systems::gunnery::coax_fires(controls.coax, tank, lay, cfg.infantry.body_r_m * 0.5));
+    let coax = coax_target(&controls);
     battle.coax_from = Some(crate::systems::gunnery::coax_muzzle(&cfg.gun, tank));
     battle.step(&rules, &mut inf, tank, coax, dt);
     mission.update(&battle, tank.pos, leave, dt);
+}
+
+/// Where the coax fires this step: nowhere unless the right button is held (`coax`); else the cursor's coax point
+/// (`coax_at`) when it was found for the mouse as it is, else the mouse. Nothing waits for the turret: the rounds go
+/// along its line wherever it points (the director, 2026-12-23: «spara solo quando è allineata»).
+pub fn coax_target(c: &PlayerControls) -> Option<Vec3> {
+    let m = c.mouse.filter(|_| c.coax)?;
+    Some(c.coax_at.filter(|(at, _)| *at == m).map_or(m, |(_, p)| p))
 }
 
 /// Every frame, paused or not: the orders the player gave are turned into spots and paths (in the tactical pause the
@@ -522,7 +532,7 @@ fn drive_tank(
     gun.tick(&cfg.gun, &cfg.tank, &tank, dt);
     let dist = controls.mouse.map_or(0.0, |m| (m.xz() - tank.pos).length().clamp(cfg.gun.min_range_m, cfg.gun.range_m));
     let path = weapon_path(heavy.as_deref(), hcfg.as_deref(), dist);
-    gun.sight_path(&cfg.gun, &map, &tank, controls.mouse, dt, path, Some(cfg.combat.coax_max_m), &mut sight);
+    gun.sight_path(&cfg.gun, &map, &tank, controls.mouse, dt, path, coax_target(&controls).map(|p| (p, cfg.combat.coax_max_m)), &mut sight);
     let jammed = controls.trigger && own.as_deref_mut().is_some_and(|o| o.gun_jam_say(battle.as_deref_mut()));
     let mut fired = false;
     // a spinning gun spins and heats while held (the Gatling, production/piano-armi.md E)

@@ -14,7 +14,7 @@ use crate::{
     systems::{
         PlayerControls, TankPrev,
         fog::Fog,
-        gunnery::{DrawnMan, Gun, Shell, cursor_aim},
+        gunnery::{DrawnMan, Gun, Shell, coax_line_h, coax_point, cursor_aim},
         infantry::{Infantry, Side},
         tank::Tank,
     },
@@ -179,8 +179,10 @@ pub fn rgb(hex: u32) -> Color {
 /// right button the coax (neither while Shift is held, the multi-target aim) and Enter to leave by the exit (outside the tactical pause, where the right button gives
 /// orders), and the point under the mouse, found by marching the camera's ray through the voxels (js/view.js
 /// pickWorld). A raider the player sees whose figure, at the size it is drawn, the ray meets first is the point: his
-/// feet ([`cursor_aim`]; the director, 2026-12-20: the coax «non colpisce nulla» with «unità grandi»), so every weapon
-/// lays on the man under the cursor; with the coax held a cursor within `coax_snap_m` of his feet is on him too.
+/// feet ([`cursor_aim`]; the director, 2026-12-20: the coax «non colpisce nulla» with «unità grandi»), so the cannon
+/// lays on the man under the cursor. The coax gets a point of its own ([`coax_point`], `PlayerControls::coax_at`):
+/// the man's body at the height the cursor shows on his figure, else the cursor's ground lifted to a chest, never a
+/// snap to a man the cursor is not on (the director, 2026-12-23: «si aggancia ai piedi del soldato»).
 #[allow(clippy::too_many_arguments)]
 pub fn read_controls(
     cfg: Res<GameConfig>,
@@ -251,12 +253,16 @@ pub fn read_controls(
     let hit = ray_hit(&map.world, ray.origin / vm, *ray.direction, cfg.tank_model.pick_max_m / vm, |_| true).map(|(_, p)| p * vm);
     // the men as drawn, in the field and not in the tactical pause (its orders read the ground)
     let men = match inf.as_deref().filter(|_| !vt.is_paused()) {
-        Some(inf) => drawn_raiders(&cfg, inf, fog.as_deref(), big.and_then(|b| b.0).unwrap_or(cfg.aids.fig_big)),
+        Some(inf) => drawn_raiders(&cfg, inf, fog.as_deref(), big.as_ref().and_then(|b| b.0).unwrap_or(cfg.aids.fig_big)),
         None => Vec::new(),
     };
-    let snap = if c.coax { cfg.combat.coax_snap_m } else { 0.0 };
-    if let Some(p) = cursor_aim(ray.origin, *ray.direction, hit, &men, snap) {
+    if let Some(p) = cursor_aim(ray.origin, *ray.direction, hit, &men) {
         c.mouse = Some(p);
+        // the ray ends on a top (ground, a roof): the coax holds its line a chest high there; on a face, the face
+        let on_top = hit.is_some_and(|h| h.y >= map.height_at(h.x, h.z) - vm * 0.5);
+        let k = cfg.soldier_model.fig_scale * if big.as_ref().and_then(|b| b.0).unwrap_or(cfg.aids.fig_big) { cfg.aids.fig_big_scale } else { 1.0 };
+        let line_h = coax_line_h(&cfg.combat, &cfg.infantry);
+        c.coax_at = coax_point(ray.origin, *ray.direction, hit, on_top, &men, k, line_h).map(|q| (p, q));
     }
 }
 
