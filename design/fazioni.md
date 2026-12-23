@@ -823,6 +823,20 @@ bisogno dei soldati dei Mercanti; loro arrivano dopo, ognuno con il suo GLB Mesh
 
 «Il carico rubato» è fatto (F3). Si misura sul banco: quante carovane arrivano all'uscita, con e senza la scorta.
 
+**La scorta, com'è costruita** (F4 passo 3, 2026-12-22, `src/campaign/caravan/escort.rs`, prove
+`tests/faction_escort.rs`):
+- nasce con ogni carovana, se la tappa ha posto per un altro obiettivo di fazione (`obj_fac_max`); è scoperta subito,
+  perché la carovana chiama alla radio, e ha il segno sul posto del mercato;
+- l'agguato è una banda dell'Orda ferma accanto alla strada, oltre il mercato (circa `escort_k` della via che resta),
+  dove vede meglio la strada e, se può, lontano dai nostri amici (`escort_clear_m`), fin dall'inizio: si può cercarla e batterla
+  prima;
+- a `escort_halt_m` da quegli uomini, se lo vedono, l'autotreno si ferma sotto il fuoco e dice dov'è: il punto resta segnato sulla
+  minimappa. Riparte quando l'agguato è battuto, o dopo `escort_halt_s` secondi in tutto;
+- uscito dalla tappa con il carro passato vicino a lui o all'agguato (`escort_near_m`): rottami, lo sconto dei Mercanti
+  per tre tappe, una notizia sull'Orda se ce n'è una. Uscito da solo: niente, né premio né danno;
+- distrutto, o lasciato indietro finendo la tappa: il carico è dell'Orda, come un convoglio di rifornimenti arrivato (un
+  punto di pressione, più razzi ai cacciatori). Rapinato: la scorta si chiude senza premio.
+
 **L'autotreno, com'è costruito** (F4 passo 2, 2026-12-22, `src/campaign/caravan.rs`):
 - capita su una parte delle tappe della grande strada (`caravan_p`), se i Mercanti ci sono ancora e non ci sono ostili,
   mai insieme a un convoglio dell'Orda;
@@ -891,6 +905,8 @@ Tutti in `data/base/rules/factions.toml` o `data/base/factions.toml`. Gli esiste
 | `settle_fort_by_str` | forza 1-2: livello 0; 3-4: 1; 5: 2 | la fortificazione dell'insediamento |
 | `raid_hold_s` | 120 | borgo sotto attacco |
 | `escort_disc_k`, `escort_disc_stages` | 0,10 e 3 | lo sconto della scorta |
+| `escort_men`, `escort_men_col`, `escort_rpg` | 6; 0,6 per colonna; 0,3 | l'agguato alla carovana e quanti dei suoi hanno i razzi |
+| `escort_halt_m`, `escort_halt_s`, `escort_hold_s`, `escort_near_m` | 22 m, 120 s, 12 s, 60 m | dove l'autotreno si ferma sotto il fuoco, quanto al massimo, quanto resta giù dopo che non lo vedono più, e quanto vicino vale come scorta |
 | `cargo_ransom` | 50 | il riscatto del carico riportato |
 | `deal_sabotage`, `deal_jam`, `deal_toll` | 60, 80, 50 | gli accordi |
 | `hide_s` | 120 | il nascondiglio dei Popoli Liberi |

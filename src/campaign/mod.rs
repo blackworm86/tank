@@ -689,7 +689,7 @@ impl Plugin for CampaignPlugin {
         // what the stage tells of the Horde's operations on the region (§3.1, step G6)
         .add_systems(Update, (ops::field_step, ops::hunt_step, ops::relay_step, ops::site_step, convoy::step, siege::step).before(watch_mission).run_if(resource_exists::<CampaignRun>))
         // the Merchants' caravan (design/fazioni.md §6.1): sent and drawn along with the hulls' own drive
-        .add_systems(Update, (caravan::setup, caravan::step, caravan::draw).chain().after(encounters::setup).after(crate::systems::hittable::HitSet::Take).before(watch_mission).run_if(resource_exists::<CampaignRun>))
+        .add_systems(Update, (caravan::setup, caravan::escort::setup, caravan::step, caravan::draw).chain().after(encounters::setup).after(crate::systems::hittable::HitSet::Take).before(watch_mission).run_if(resource_exists::<CampaignRun>))
         .add_systems(FixedUpdate, (caravan::lead.before(crate::systems::transport::drive_all), caravan::draw_trailer.after(crate::systems::transport::drive_all)).run_if(resource_exists::<CampaignRun>))
         // the settlement's flag and the Horde's drapes, after a siege that ended this frame (design/fazioni.md §3.1)
         .add_systems(Update, banners::step.after(siege::step).after(encounters::setup).run_if(resource_exists::<CampaignRun>));
@@ -1119,6 +1119,10 @@ fn watch_mission(
             // and the Free Peoples' hiding, if it was dealt for on this stage (design/fazioni.md §4.3)
             let cat = run.cat.clone();
             ops::carry_delay(&cat, &mut run.save.camp, if b.command.as_ref().is_some_and(|c| c.cut) { f64::from(cfg.ai.command.radio_cut_next_s) } else { 0.0 });
+            // a caravan of the Merchants' left to the Horde, a stage of their discount spent (design/fazioni.md §4.1)
+            if factobj::hooks::stage_left(&cat, &mut run.save.camp) {
+                println!("rustline campagna: la carovana dei Mercanti lasciata all'Orda, pressione {}", run.save.camp.pressure);
+            }
             // its base fallen: the front loses a move (§4), so the next move only brings it back where it was
             if play.base_fell {
                 run.save.camp.front -= run.save.camp.front_step;

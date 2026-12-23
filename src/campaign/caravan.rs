@@ -12,6 +12,8 @@
 
 use bevy::prelude::*;
 
+pub mod escort;
+
 use super::{
     CampaignRun, ScreenMode,
     catalog::Catalog,
@@ -114,6 +116,10 @@ pub struct Caravan {
     pub back_t: f32,
     /// Its market among the people to talk to.
     pub npc: Option<usize>,
+    /// Whether the escort has been thought of, and the escort asked of the tank ([`escort`]).
+    pub asked: bool,
+    /// See `asked`.
+    pub escort: Option<escort::Escort>,
 }
 
 /// The stage's caravan, once asked for.
@@ -322,6 +328,12 @@ pub fn lead(run: Res<CampaignRun>, mut cs: ResMut<Caravans>, tr: Option<ResMut<T
     let Some(t) = tr.list.iter_mut().find(|t| t.d.id == c.truck && t.hit.alive()) else { return };
     let last = match c.phase {
         Phase::Going => c.stop,
+        // (pinned by the ambush: it stands where it is)
+        Phase::Leaving if c.escort.is_some_and(|e| e.halted) => {
+            c.since = b.t;
+            t.order = Some(VehOrder::Move { at: t.d.pos, sector: None });
+            return;
+        }
         Phase::Leaving if c.man.is_none() => c.way.len() - 1,
         _ => {
             c.since = b.t;
@@ -377,6 +389,7 @@ pub fn step(
     mut enc: ResMut<Encounters>,
     (map, mission, battle, inf, tr): (Option<Res<VoxelMap>>, Option<Res<Mission>>, Option<ResMut<Battle>>, Option<ResMut<Infantry>>, Option<ResMut<Transports>>),
     tanks: Query<&Tank>,
+    time: Res<Time>,
 ) {
     let (Some(map), Some(m), Some(mut b), Some(mut inf), Some(mut tr)) = (map, mission, battle, inf, tr) else { return };
     if run.screen != ScreenMode::Shut || m.outcome != Outcome::Playing {
@@ -404,6 +417,22 @@ pub fn step(
     {
         q.soldiers.retain(|x| !x.alive());
         c.man = None;
+    }
+    // the escort (the ambush's men still in the fight: living, not given up, the road-train in their sight)
+    if let Some(e) = c.escort {
+        let mut foes: Vec<Vec2> = inf.squads.get(e.squad).map_or(Vec::new(), |q| q.soldiers.iter().filter(|x| x.alive() && !x.yielded).map(|x| x.pos).collect());
+        let standing = !foes.is_empty();
+        foes.retain(|p| escort::in_sight(&inf.nav, *p, t.d.pos, cfg.combat.eye_m));
+        let tank = tanks.single().map_or(Vec2::INFINITY, |t| t.pos);
+        let end = escort::step(c, t.d.pos, tank, &foes, standing, wary, time.delta_secs(), &escort::Limits::read(cat));
+        if c.escort.is_some_and(|x| x.halted) && !e.halted && e.halted_s <= 0.0 {
+            b.say(&cat.t(&format!("faction.{MERCHANTS}.short")), "Imboscata! Siamo fermi sotto il fuoco, aiutateci!");
+            println!("rustline campagna: scorta, la carovana è bloccata a {:.0} ({:.0} s, {:.0} pv)", t.d.pos, b.t, t.hit.hp);
+        }
+        if let Some(end) = end {
+            enc.acts.push(end.act().into());
+            println!("rustline campagna: scorta, {end:?} ({:.0} s fermi)", e.halted_s);
+        }
     }
     if c.phase == was {
         return;
@@ -460,7 +489,8 @@ pub fn step(
 }
 
 /// The caravan on the minimap, in the Merchants' colour `col`: a dot for each of the two while one of ours sees it, and
-/// while the market is open its place, told on the radio, seen or not (from afar, an arrow on the rim toward it).
+/// while the market is open, or the ambush pins it, its place, told on the radio, seen or not (from afar, an arrow on
+/// the rim toward it).
 pub fn marks(c: &Caravan, tr: &Transports, seen: Option<&SeenVehs>, col: Color) -> Vec<MiniMark> {
     if matches!(c.phase, Phase::Gone | Phase::Lost) {
         return Vec::new();
@@ -469,6 +499,10 @@ pub fn marks(c: &Caravan, tr: &Transports, seen: Option<&SeenVehs>, col: Color) 
     let mut v: Vec<MiniMark> = two.map(|t| MiniMark::Dot { at: t.d.pos, r: 3.0, col }).collect();
     if matches!(c.phase, Phase::Market(_)) {
         v.extend(c.way.get(c.stop).map(|&at| MiniMark::Far { at, r: 9.0, col }));
+    }
+    // pinned by the ambush, it calls where it is
+    if c.escort.is_some_and(|e| e.halted) {
+        v.extend(tr.by_id(c.truck).map(|t| MiniMark::Far { at: t.d.pos, r: 9.0, col }));
     }
     v
 }

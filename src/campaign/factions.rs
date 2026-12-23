@@ -56,7 +56,8 @@ pub fn add_rep(cat: &Catalog, c: &mut Camp, f: &str, d: i32, spread: bool, out: 
 
 /// A price of `base` scrap at faction `f`'s, in sector `n` (`fprice`): friends pay up to `rep_discount` less, enemies
 /// as much more; a thriving settlement of theirs `thrive_discount` less; on the great road the merchants hold (`toll`),
-/// `toll_k` more, or less for their friends.
+/// `toll_k` more, or less for their friends; the merchants' own lower for a caravan of theirs seen through
+/// ([`super::factobj::hooks::merchants_k`]).
 pub fn fprice(cat: &Catalog, c: &Camp, n: &Node, f: &str, base: i64) -> i64 {
     let thrive = if n.faction.as_deref() == Some(f) && n.st.as_deref() == Some("fiorente") { 1.0 - cat.r("campaign.thrive_discount") } else { 1.0 };
     let toll = if c.toll && n.road {
@@ -65,7 +66,7 @@ pub fn fprice(cat: &Catalog, c: &Camp, n: &Node, f: &str, base: i64) -> i64 {
         1.0
     };
     let k = (f64::from(rep(c, f)) / 100.0).clamp(-1.0, 1.0);
-    (base as f64 * (1.0 - k * cat.r("factions.rep_discount")) * thrive * toll).round() as i64
+    (base as f64 * (1.0 - k * cat.r("factions.rep_discount")) * thrive * toll * super::factobj::hooks::merchants_k(cat, c, f)).round() as i64
 }
 
 /// The SITREP of the sector's holder, entering it (`setupFactions`): whose zone, how they stand, the settlement and

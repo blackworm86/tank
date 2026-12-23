@@ -137,6 +137,60 @@ pub fn cargo(cat: &Catalog, given_back: bool) -> (i64, i32) {
     if given_back { (n("cargo_ransom") as i64, n("cargo_rep") as i32) } else { (n("cargo_keep_scrap") as i64, n("cargo_keep_rep") as i32) }
 }
 
+/// The save's mark of the Merchants' caravan asking for an escort on the stage being played (§4.1 «Scorta alla
+/// carovana»): still there as the stage is left, the caravan was left to the Horde ([`stage_left`]).
+pub const ESCORT_KEY: &str = "scorta_aperta";
+/// The save's mark of the Merchants' lower prices: the stages they still hold for, the one being played counted
+/// ([`merchants_k`], a stage spent each time one is left, [`stage_left`]).
+pub const DISCOUNT_KEY: &str = "mercanti_sconto";
+
+/// The caravan has asked for an escort ([`ESCORT_KEY`]).
+pub fn escort_asked(c: &mut Camp) {
+    c.q.insert(ESCORT_KEY.into(), 1);
+}
+
+/// The escort is over, however it ended ([`ESCORT_KEY`]).
+pub fn escort_closed(c: &mut Camp) {
+    c.q.remove(ESCORT_KEY);
+}
+
+/// The caravan seen out of the stage: the Merchants' prices are lower for the next `stages` stages, and for what is left
+/// of this one.
+pub fn escort_paid(c: &mut Camp, stages: i32) {
+    c.q.insert(DISCOUNT_KEY.into(), stages.max(0) + 1);
+}
+
+/// What the escort's discount makes of a price at faction `f`'s: `escort_disc_k` less at the Merchants' while it holds
+/// ([`DISCOUNT_KEY`]), 1 otherwise.
+pub fn merchants_k(cat: &Catalog, c: &Camp, f: &str) -> f64 {
+    if f == "mercanti" && c.q.get(DISCOUNT_KEY).copied().unwrap_or(0) > 0 { 1.0 - cat.r("factions.escort_disc_k") } else { 1.0 }
+}
+
+/// The caravan's cargo is the Horde's (§4.1 «Se lo ignora»): as a convoy of supplies arrived, a point of pressure and
+/// more rockets for the hunters on the next stages ([`ops::SUPPLY_KEY`]); `playing`, the stage being played is counted
+/// on top, as it is spent when it is left.
+pub fn cargo_lost(cat: &Catalog, c: &mut Camp, playing: bool) {
+    let top = cat.r("campaign.ops_pressure_max").round().clamp(0.0, 255.0) as u8;
+    c.pressure = c.pressure.saturating_add(1).min(top);
+    let stages = cat.r("campaign.ops_supply_stages").round().max(0.0) as i32 + i32::from(playing);
+    let k = c.q.entry(ops::SUPPLY_KEY.into()).or_insert(0);
+    *k = (*k).max(stages);
+}
+
+/// As a stage is left: a stage of the Merchants' discount is spent, and a caravan still waiting for its escort is lost
+/// ([`cargo_lost`]). Returns whether it was. Called after [`ops::carry_delay`], which spends the stage's supplies.
+pub fn stage_left(cat: &Catalog, c: &mut Camp) -> bool {
+    if let Some(k) = c.q.remove(DISCOUNT_KEY).filter(|k| *k > 1) {
+        c.q.insert(DISCOUNT_KEY.into(), k - 1);
+    }
+    let lost = c.q.remove(ESCORT_KEY).is_some();
+    if lost {
+        cargo_lost(cat, c, false);
+        c.say_news("La carovana dei Mercanti, lasciata sola, è caduta nell'agguato: il carico è dell'Orda.".into(), NEWS_COL);
+    }
+    lost
+}
+
 /// A deal to slow the Horde (§4.3, design/nemici.md §1).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Deal {

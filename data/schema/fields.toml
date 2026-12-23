@@ -2583,6 +2583,86 @@ min = 5
 max = 20
 desc = "the tank this near the counter talks with the merchant, metres"
 
+["rules.factions.escort_k"]
+type = "float"
+min = 0.1
+max = 0.9
+desc = "the ambush on the caravan lies this far along the way from its market to the exit"
+
+["rules.factions.escort_off_m"]
+type = "float"
+min = 0
+max = 30
+desc = "... this far off the road, metres"
+
+["rules.factions.escort_clear_m"]
+type = "float"
+min = 0
+max = 120
+desc = "... this far from any friend of ours, or as far as it can, metres"
+
+["rules.factions.escort_men"]
+type = "float"
+min = 1
+max = 12
+desc = "the men of that ambush in the first column"
+
+["rules.factions.escort_men_col"]
+type = "float"
+min = 0
+max = 2
+desc = "... and this many more for each column further"
+
+["rules.factions.escort_rpg"]
+type = "float"
+min = 0
+max = 1
+desc = "... the share of them with rockets"
+
+["rules.factions.escort_halt_m"]
+type = "float"
+min = 10
+max = 80
+desc = "the caravan this near a man of the ambush stops, pinned, metres"
+
+["rules.factions.escort_halt_s"]
+type = "float"
+min = 0
+max = 300
+desc = "... for this long at most, seconds in all"
+
+["rules.factions.escort_hold_s"]
+type = "float"
+min = 0
+max = 60
+desc = "... and stays so this long after they last saw it, seconds"
+
+["rules.factions.escort_near_m"]
+type = "float"
+min = 10
+max = 150
+desc = "the tank this near the caravan on its way out, or the ambush, is its escort, metres"
+
+["rules.factions.escort_scrap"]
+type = "int"
+min = 0
+max = 300
+step = 5
+desc = "the caravan seen out of the stage: scrap"
+
+["rules.factions.escort_disc_k"]
+type = "float"
+min = 0
+max = 0.5
+desc = "... the merchants' prices lower by this share"
+
+["rules.factions.escort_disc_stages"]
+type = "int"
+min = 0
+max = 10
+step = 1
+desc = "... for this many stages after this one"
+
 ["rules.factions.outpost_rep"]
 type = "int"
 min = 0

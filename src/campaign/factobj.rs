@@ -69,6 +69,8 @@ pub enum FKind {
     Patrol,
     /// A deserter among our men, wanted by the army.
     Wanted,
+    /// The Merchants' caravan to see out of the stage, the Horde in wait for it ([`super::caravan::escort`]).
+    Escort,
 }
 
 impl FKind {
@@ -81,6 +83,7 @@ impl FKind {
             FKind::Relic => "Il relitto conteso",
             FKind::Patrol => "La pattuglia dispersa",
             FKind::Wanted => "Il disertore ricercato",
+            FKind::Escort => "Scorta alla carovana",
         }
     }
 
@@ -93,6 +96,7 @@ impl FKind {
             FKind::Relic => "ai Ratti un'arma a energia scontata, al Culto un potere",
             FKind::Patrol => "una squadra veterana fino al campo",
             FKind::Wanted => "reputazione con l'Esercito, rifornimenti",
+            FKind::Escort => "rottami, sconto dai Mercanti, notizie sull'Orda",
         }
     }
 }
@@ -163,7 +167,7 @@ pub fn first_state(kind: FKind, settle_st: Option<&str>) -> State {
     match kind {
         FKind::Raid if settle_st == Some("crisi") => State::Found,
         FKind::Raid | FKind::Relic | FKind::Patrol => State::Rumour,
-        FKind::Checkpoint | FKind::Wanted => State::Found,
+        FKind::Checkpoint | FKind::Wanted | FKind::Escort => State::Found,
         FKind::Shrine => State::Hidden,
     }
 }
@@ -227,6 +231,10 @@ pub enum Pay {
     Join,
     /// A band of the deserters' veterans goes at the Horde with the tank.
     Band,
+    /// The Merchants' prices lower for these stages, the one being played apart ([`hooks::escort_paid`]).
+    Cheaper(i32),
+    /// What the Merchants know of the Horde ([`hooks::news_told`]).
+    News,
 }
 
 /// The village of sector `n` did not hold against the raid: it falls into crisis, unless a siege has given it to the
@@ -251,6 +259,7 @@ pub fn pays(cat: &Catalog, kind: FKind, how: How) -> Vec<Pay> {
         (FKind::Relic, How::Burnt) => vec![Pay::Rep("culto".into(), n("fobj_relic_rep"), true), Pay::Rep("ratti".into(), n("fobj_relic_other"), false), Pay::Power],
         (FKind::Patrol, How::Won) => vec![Pay::Join],
         (FKind::Wanted, How::Won) => vec![Pay::Rep("esercito".into(), n("fobj_wanted_rep"), true), Pay::Rep("disertori".into(), n("fobj_wanted_dis"), false), Pay::Scrap(i64::from(n("fobj_wanted_scrap")))],
+        (FKind::Escort, How::Won) => vec![Pay::Scrap(i64::from(n("escort_scrap"))), Pay::Cheaper(n("escort_disc_stages")), Pay::News],
         _ => Vec::new(),
     }
 }
@@ -264,6 +273,7 @@ pub fn act_of(id: &str) -> Option<(FKind, How)> {
         "proto_ratti" => Some((FKind::Relic, How::ToRats)),
         "proto_pira" => Some((FKind::Relic, How::Burnt)),
         "ricercato" => Some((FKind::Wanted, How::Won)),
+        "scorta_salva" => Some((FKind::Escort, How::Won)),
         _ => None,
     }
 }
@@ -321,7 +331,7 @@ pub fn mark_of(kind: FKind) -> &'static str {
         FKind::Shrine => "fo_pira",
         FKind::Relic => "fo_proto",
         FKind::Wanted => "fo_dis",
-        FKind::Raid | FKind::Patrol => "",
+        FKind::Raid | FKind::Patrol | FKind::Escort => "",
     }
 }
 
@@ -372,6 +382,27 @@ pub struct FacObjs {
     pub list: Vec<FObj>,
     /// They are placed.
     pub ready: bool,
+}
+
+/// Whether the stage has room for one more objective of a faction's: `obj_fac_max` of them, `obj_fac_max_home` with the
+/// settlement of the sector's faction `holder` on the field.
+pub fn has_room(cat: &Catalog, fo: &FacObjs, enc: &Encounters, holder: Option<&str>) -> bool {
+    let home = holder.is_some_and(|f| enc.npcs.iter().any(|p| p.settle && p.fac.as_deref() == Some(f)) && enc.militia.iter().any(|(_, g)| g == f));
+    (fo.list.len() as f64) < cat.r(if home { "factions.obj_fac_max_home" } else { "factions.obj_fac_max" }).round()
+}
+
+/// The escort of the caravan joins the stage's objectives, found, its mark at the market `at`, in a sector of column
+/// `col`: in the general's list its last one (the camps go last) gives way if the list is full.
+pub fn join_escort(cat: &Catalog, hid: &mut HiddenObjs, fo: &mut FacObjs, at: Vec2, col: u8) {
+    let n = super::hidden::count(cat, super::sector::sector_tier(col));
+    if hid.list.len() >= n && hid.list.last().is_some_and(|h| h.kind != Kind::Faction) {
+        hid.list.pop();
+    }
+    let kind = FKind::Escort;
+    let mut h = Hid::new(Kind::Faction, at, kind.name(), kind.prize(), fo.list.len());
+    h.state = first_state(kind, None);
+    hid.list.push(h);
+    fo.list.push(FObj::new(kind, super::caravan::MERCHANTS, at, hid.list.len() - 1));
 }
 
 /// The seed of the factions' objectives' dice, beside the sector's.
@@ -433,6 +464,8 @@ pub fn setup(
             FKind::Raid | FKind::Checkpoint | FKind::Shrine => settler.map(|i| enc.npcs[i].at),
             FKind::Relic => wreck.map(|w| intel.wrecks[w].at),
             FKind::Wanted => patrol.and_then(|s| inf.squads[s].soldiers.first()).map(|x| x.pos),
+            // (the caravan's own: super::caravan::escort)
+            FKind::Escort => None,
             FKind::Patrol => Some(along(start, m.exit, 0.82, if dice.next() < 0.5 { 16.0 } else { -16.0 }, map.side_m())),
         };
         let Some(at) = at else { continue };
@@ -447,6 +480,7 @@ pub fn setup(
         hid.list.push(h);
         let mut o = FObj::new(kind, &f, at, hid.list.len() - 1);
         match kind {
+            FKind::Escort => {}
             FKind::Raid | FKind::Checkpoint | FKind::Shrine | FKind::Relic => o.npc = settler,
             FKind::Wanted => {
                 o.squad = patrol;
@@ -697,6 +731,23 @@ pub fn step(
                     _ => lost.push((k, "La pattuglia dell'Esercito è perduta: i cacciatori sono arrivati prima.")),
                 }
             }
+            // the caravan tells how it ended (super::caravan::escort::End)
+            FKind::Escort => {
+                let told = |a: &str| acts.iter().any(|x| x == a);
+                if told("scorta_salva") {
+                    done.push((k, How::Won));
+                } else if told("scorta_persa") {
+                    hooks::cargo_lost(&cat, &mut run.save.camp, true);
+                    lost.push((k, "La carovana è perduta e il suo carico va all'Orda: i cacciatori avranno più razzi."));
+                } else if told("scorta_sola") {
+                    lost.push((k, "La carovana è uscita da sola. Niente scorta, niente premio."));
+                } else if told("scorta_chiusa") {
+                    lost.push((k, "I Mercanti non si fidano più: niente scorta."));
+                }
+                if done.iter().any(|d| d.0 == k) || lost.iter().any(|l| l.0 == k) {
+                    hooks::escort_closed(&mut run.save.camp);
+                }
+            }
             FKind::Wanted => {
                 if acts.iter().any(|a| a == "ricercato") {
                     // one deserter of ours goes over to the army's patrol
@@ -738,6 +789,16 @@ pub fn step(
                     }
                 }
                 Pay::Scrap(v) => scrap.0 += v as i32,
+                Pay::Cheaper(stages) => {
+                    hooks::escort_paid(&mut run.save.camp, stages);
+                    lines.push((cat.t("faction.mercanti.short"), format!("Avete la nostra parola: per {stages} tappe, prezzi più bassi.")));
+                }
+                Pay::News => {
+                    let here = run.save.node;
+                    if let Some((place, what)) = hooks::news_told(&cat, &mut run.save.camp, here) {
+                        lines.push((cat.t("faction.mercanti.short"), format!("L'Orda verso {place}: {what}. È segnata sulla carta.")));
+                    }
+                }
                 Pay::Power => *run.save.camp.q.entry("culto_poteri".into()).or_insert(0) += 1,
                 Pay::Discount => {
                     run.save.camp.q.insert("ratti_sconto_energia".into(), 1);

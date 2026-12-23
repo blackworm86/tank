@@ -15,6 +15,8 @@ use rustline::{
         caravan::{self, Caravan, Caravans, MERCHANTS, Phase, SHOP, TRAILER, TRUCK, WINDOW},
         catalog::Catalog,
         encounters::Encounters,
+        factobj::FacObjs,
+        hidden::HiddenObjs,
         new_save,
         region::Camp,
         runsave::{SaveAt, sector_seed},
@@ -215,13 +217,10 @@ fn stage(cfg: &GameConfig, content: &Content, cat: &Catalog, tr: &mut Transports
     panic!("no stage with a caravan in ten campaigns");
 }
 
-#[test]
-fn a_caravan_drives_its_road_holds_its_market_half_way_and_leaves_the_stage() {
-    // Arrange: the stage, the caravan by the road's start
-    let (cfg, content, cat) = shipped();
+/// The stage of [`stage`] as the game holds it while it is played, nobody on it but the caravan (and its schedule).
+fn played(cfg: &GameConfig, content: Content, cat: &Catalog) -> (World, Schedule) {
     let mut tr = Transports::default();
-    let (camp, n, map, land, nav, cv, exit) = stage(&cfg, &content, &cat, &mut tr);
-    let (stop, start) = (cv.way[cv.stop], tr.by_id(cv.truck).unwrap().d.pos);
+    let (camp, n, map, land, nav, cv, exit) = stage(cfg, &content, cat, &mut tr);
     let run = CampaignRun {
         save: new_save(&cat, camp, None, SaveAt::Sector, n, "light"),
         cat: cat.clone(),
@@ -262,14 +261,97 @@ fn a_caravan_drives_its_road_holds_its_market_half_way_and_leaves_the_stage() {
     w.insert_resource(Time::<()>::default());
     let mut s = Schedule::default();
     s.add_systems((caravan::lead, transport::drive_all, caravan::draw_trailer, caravan::step).chain());
+    (w, s)
+}
+
+/// A fixed step of `w`.
+fn tick(w: &mut World, s: &mut Schedule) {
+    w.resource_mut::<Time>().advance_by(Duration::from_secs_f32(DT));
+    w.resource_mut::<Battle>().t += DT;
+    s.run(w);
+}
+
+#[test]
+fn the_ambush_beyond_the_market_pins_the_caravan_till_it_is_beaten_and_the_escort_is_paid() {
+    // (`near`: the tank by the ambush; otherwise far from everything)
+    let trip = |near: bool| {
+        // Arrange: the escort asked for and its ambush set down, the market already over
+        let (cfg, content, cat) = shipped();
+        let (mut w, mut s) = played(&cfg, content, &cat);
+        w.insert_resource(HiddenObjs::default());
+        w.insert_resource(FacObjs { ready: true, ..Default::default() });
+        let mut ask = Schedule::default();
+        ask.add_systems(caravan::escort::setup);
+        ask.run(&mut w);
+        let e = w.resource::<Caravans>().c.as_ref().unwrap().escort.expect("room for the escort: it is asked");
+        assert_eq!(w.resource::<FacObjs>().list.len(), 1);
+        assert!(w.resource::<Infantry>().squads[e.squad].soldiers.len() >= cat.r("factions.escort_men") as usize);
+        // it sees the road before it
+        let c = w.resource::<Caravans>().c.clone().unwrap();
+        let nav = &w.resource::<Infantry>().nav;
+        let halt = cat.r("factions.escort_halt_m") as f32;
+        let road = c.way[c.stop..].iter().filter(|p| p.distance(e.at) <= halt).collect::<Vec<_>>();
+        assert!(road.iter().any(|p| caravan::escort::in_sight(nav, e.at, **p, cfg.combat.eye_m)), "{:?} sees none of {road:?}", e.at);
+        let mut tank = Tank::spawn(&cfg.tank, &Flat, 200.0).expect("the tank on flat ground");
+        tank.pos = if near { e.at } else { Vec2::splat(-900.0) };
+        w.spawn(tank);
+        w.resource_mut::<Caravans>().c.as_mut().unwrap().phase = Phase::Leaving;
+        let at = |w: &World| {
+            let c = w.resource::<Caravans>().c.clone().unwrap();
+            (c.clone(), w.resource::<Transports>().by_id(c.truck).map(|t| t.d.pos))
+        };
+
+        // Act, assert: it drives up to the ambush and stands there, far from the exit
+        let mut n = 0;
+        while !at(&w).0.escort.unwrap().halted {
+            tick(&mut w, &mut s);
+            n += 1;
+            assert!(n < (240.0 / DT) as u32, "never pinned: {:?}", at(&w).1);
+        }
+        // (it may roll on out of their sight, and stop again where they see it)
+        let mut stands = false;
+        for _ in 0..8 {
+            let from = at(&w).1.unwrap();
+            (0..(5.0 / DT) as u32).for_each(|_| tick(&mut w, &mut s));
+            stands = at(&w).0.escort.unwrap().halted && at(&w).1.unwrap().distance(from) < 0.5;
+            if stands {
+                break;
+            }
+        }
+        assert!(stands, "it stands pinned");
+        assert!(at(&w).1.unwrap().distance(e.at) < halt + 6.0, "by the ambush");
+        assert!(at(&w).0.escort.unwrap().halted_s > 5.0 && w.resource::<Encounters>().acts.is_empty());
+
+        // Act: the ambush beaten; it goes on and out
+        w.resource_mut::<Infantry>().squads[e.squad].soldiers.iter_mut().for_each(|m| m.hp = 0.0);
+        let mut n = 0;
+        while at(&w).0.phase == Phase::Leaving {
+            tick(&mut w, &mut s);
+            n += 1;
+            assert!(n < (240.0 / DT) as u32, "never out: {:?}", at(&w).1);
+        }
+        assert_eq!(at(&w).0.phase, Phase::Gone);
+        w.resource::<Encounters>().acts.clone()
+    };
+
+    // Assert
+    assert_eq!(trip(true), ["scorta_salva"]);
+    assert_eq!(trip(false), ["scorta_sola"], "nobody saw it through");
+}
+
+#[test]
+fn a_caravan_drives_its_road_holds_its_market_half_way_and_leaves_the_stage() {
+    // Arrange: the stage, the caravan by the road's start
+    let (cfg, content, cat) = shipped();
+    let (mut w, mut s) = played(&cfg, content, &cat);
+    let cv = w.resource::<Caravans>().c.clone().unwrap();
+    let (stop, start) = (cv.way[cv.stop], w.resource::<Transports>().by_id(cv.truck).unwrap().d.pos);
 
     // Act: up to ten minutes of the stage
     let (mut met, mut left, mut gone) = (None, None, None);
     let mut apart: f32 = 0.0;
     for k in 0..(600.0 / DT) as u32 {
-        w.resource_mut::<Time>().advance_by(Duration::from_secs_f32(DT));
-        w.resource_mut::<Battle>().t += DT;
-        s.run(&mut w);
+        tick(&mut w, &mut s);
         let now = k as f32 * DT;
         let c = w.resource::<Caravans>().c.clone().unwrap();
         let tr = w.resource::<Transports>();
