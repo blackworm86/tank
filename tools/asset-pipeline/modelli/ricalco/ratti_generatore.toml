@@ -1,0 +1,44 @@
+# Rustline Commander, models redone by hand (design/procedura-veicoli.md): where the Desert Rats' generator's views lie
+# on its sheet, for ricalco_viste.py, ricalco_sovrapponi.py and ricalco_foglio.py (the keys: ratti_rover.toml).
+# The sheet's bar: 0 m at x 500, 3 m at x 780 (93.3 px a metre); the ground at y 557 under the side, front and rear
+# views; the wreck's ground at y 718.
+
+tavola = "references/concepts/ratti_generatore/ratti_generatore-c01.png"
+px_m = 93.3
+
+[vista.lato]
+box = [930, 355, 1220, 565]
+scala = 2
+guarda = [1, 0, 0]
+centro = [0.0, 0.0, 1.04]
+
+[vista.alto]
+box = [490, 35, 700, 325]
+scala = 2
+guarda = [0, 0, 1]
+centro = [0.0, 0.0, 1.0]
+su = 0
+
+[vista.fronte]
+box = [490, 355, 700, 565]
+scala = 2
+guarda = [0, -1, 0]
+centro = [0.0, 0.0, 1.04]
+
+[vista.retro]
+box = [125, 355, 320, 565]
+scala = 2
+guarda = [0, 1, 0]
+centro = [0.0, 0.0, 1.04]
+
+[vista.distrutto]
+box = [450, 615, 860, 725]
+scala = 2
+guarda = [1, 0, 0]
+centro = [0.0, 0.0, 0.58]
+stato = "secondo"
+
+[vista.tre_quarti]
+box = [970, 40, 1270, 310]
+scala = 2
+solo_tavola = true

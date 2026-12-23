@@ -1,0 +1,44 @@
+# Rustline Commander, models redone by hand (design/procedura-veicoli.md): where the Desert Rats' lattice antenna's
+# views lie on its sheet, for ricalco_viste.py, ricalco_sovrapponi.py and ricalco_foglio.py (the keys: ratti_rover.toml).
+# The sheet's bar: 0 m at x 403, 9 m at x 749 (38.4 px a metre); the ground at y 557 under the front, back and side
+# views; the fallen tower's ground at y 718, the footing's middle at x 819.
+
+tavola = "references/concepts/ratti_antenna/ratti_antenna-c01.png"
+px_m = 38.4
+
+[vista.fronte]
+box = [495, 225, 685, 565]
+scala = 3
+guarda = [0, -1, 0]
+centro = [0.0, 0.0, 4.22]
+
+[vista.retro]
+box = [130, 225, 315, 565]
+scala = 3
+guarda = [0, 1, 0]
+centro = [0.0, 0.0, 4.22]
+
+[vista.lato]
+box = [845, 225, 1025, 565]
+scala = 3
+guarda = [1, 0, 0]
+centro = [0.0, 0.0, 4.22]
+
+[vista.alto]
+box = [500, 35, 680, 210]
+scala = 3
+guarda = [0, 0, 1]
+centro = [0.0, 0.0, 1.0]
+su = 0
+
+[vista.distrutto]
+box = [430, 615, 935, 725]
+scala = 2
+guarda = [0, 1, 0]
+centro = [3.55, 0.0, 1.25]
+stato = "secondo"
+
+[vista.tre_quarti]
+box = [1075, 40, 1285, 390]
+scala = 2
+solo_tavola = true

@@ -1,0 +1,45 @@
+# Rustline Commander, models redone by hand (design/procedura-veicoli.md): where the Cult's pyre's views lie on its
+# sheet, for ricalco_viste.py, ricalco_sovrapponi.py and ricalco_foglio.py (the keys: ratti_rover.toml).
+# The sheet's bar (0 m at x 538, 3 m at x 806) makes its man 1.49 m tall: the model is measured on the man, 1.8 m
+# (133 px, 74.4 px a metre), as the second round was; the ground at y 503 under the front, back and side
+# views, y 716 under the burnt heap.
+
+tavola = "references/concepts/culto_pira/culto_pira-c01.png"
+px_m = 74.4
+
+[vista.fronte]
+box = [515, 360, 830, 510]
+scala = 2
+guarda = [0, -1, 0]
+centro = [0.0, 0.0, 0.91]
+
+[vista.retro]
+box = [105, 360, 415, 510]
+scala = 2
+guarda = [0, 1, 0]
+centro = [-0.03, 0.0, 0.91]
+
+[vista.lato]
+box = [930, 360, 1240, 510]
+scala = 2
+guarda = [1, 0, 0]
+centro = [0.0, 0.0, 0.91]
+
+[vista.alto]
+box = [520, 40, 825, 330]
+scala = 2
+guarda = [0, 0, 1]
+centro = [0.0, 0.0, 1.0]
+su = 0
+
+[vista.distrutto]
+box = [495, 610, 850, 720]
+scala = 2
+guarda = [0, -1, 0]
+centro = [0.0, 0.0, 0.69]
+stato = "secondo"
+
+[vista.tre_quarti]
+box = [1000, 540, 1255, 730]
+scala = 2
+solo_tavola = true

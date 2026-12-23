@@ -1,0 +1,45 @@
+# Rustline Commander, models redone by hand (design/procedura-veicoli.md): where the Cult's totem's views lie on its
+# sheet, for ricalco_viste.py, ricalco_sovrapponi.py and ricalco_foglio.py (the keys: ratti_rover.toml).
+# The sheet's bar (0 m at x 538, 4 m at x 806) makes its man 2.7 m tall: the model is measured on the man, 1.8 m
+# (180 px, 100 px a metre), as the second round was; the ground at y 545 under the front, back and side
+# views; the fallen post's ground at y 718, the cairn's middle at x 720 (the post lies toward the left, +X).
+
+tavola = "references/concepts/culto_totem/culto_totem-c01.png"
+px_m = 100.0
+
+[vista.fronte]
+box = [560, 215, 760, 550]
+scala = 2
+guarda = [0, -1, 0]
+centro = [0.03, 0.0, 1.625]
+
+[vista.retro]
+box = [240, 215, 440, 550]
+scala = 2
+guarda = [0, 1, 0]
+centro = [-0.02, 0.0, 1.625]
+
+[vista.lato]
+box = [895, 215, 1070, 550]
+scala = 2
+guarda = [1, 0, 0]
+centro = [0.0, 0.0, 1.625]
+
+[vista.alto]
+box = [555, 30, 760, 195]
+scala = 2
+guarda = [0, 0, 1]
+centro = [0.0, 0.0, 1.0]
+su = 0
+
+[vista.distrutto]
+box = [465, 610, 880, 725]
+scala = 2
+guarda = [0, 1, 0]
+centro = [0.475, 0.0, 0.5]
+stato = "secondo"
+
+[vista.tre_quarti]
+box = [1140, 450, 1300, 730]
+scala = 2
+solo_tavola = true
