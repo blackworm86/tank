@@ -294,7 +294,8 @@ pub fn drive_command_run(
             shot(&mut commands, format!("{}-posto-radio.png", path.display()));
             println!("rustline p10: posto radio tagliato {}, ordini {}", c.cut, c.orders.len());
             // the surrender: every structure of the Horde taken, and a band that may give up (not of a wave, not the
-            // élite, no bomber nor dog), the nearest to our men
+            // élite, no bomber nor dog), the one with the most men left, then the nearest to our men; a man alone
+            // gives up too, as the rule has it (a small band of a low general keeps one in five after the losses)
             let never = crate::systems::command::BandRole::Pack.specialists();
             let places: Vec<Vec2> = c.places.iter().map(|p| p.at).collect();
             for at in places {
@@ -305,10 +306,10 @@ pub fn drive_command_run(
                 .filter(|&bi| {
                     let band = &b.bands[bi];
                     let men = inf.squads.get(band.squad).map(|q| q.soldiers.iter().filter(|m| m.alive()).collect::<Vec<_>>()).unwrap_or_default();
-                    !band.wave && band.quality <= cfg.ai.command.surrender_q_max && men.len() >= 2 && !men.iter().any(|m| cfg.role.get(m.role).is_some_and(|d| never.contains(&d.id.as_str())))
+                    !band.wave && band.quality <= cfg.ai.command.surrender_q_max && !men.is_empty() && !men.iter().any(|m| cfg.role.get(m.role).is_some_and(|d| never.contains(&d.id.as_str())))
                 })
-                .filter_map(|bi| Some((bi, b.rep(&inf, bi)?)))
-                .min_by(|x, y| x.1.distance(ours.unwrap_or(x.1)).total_cmp(&y.1.distance(ours.unwrap_or(y.1))))
+                .filter_map(|bi| Some((bi, b.rep(&inf, bi)?, inf.squads[b.bands[bi].squad].soldiers.iter().filter(|m| m.alive()).count())))
+                .min_by(|x, y| y.2.cmp(&x.2).then(x.1.distance(ours.unwrap_or(x.1)).total_cmp(&y.1.distance(ours.unwrap_or(y.1)))))
                 .map(|x| x.0);
             println!("rustline p10: strutture dell'Orda tolte; la banda della resa: {:?}", st.band);
             (st.step, st.t, st.seen, st.shot) = (5, now, None, false);
