@@ -1150,6 +1150,15 @@ con `ricette/mercanti_<ruolo>.toml`, con le clip dei nostri soldati.
   li collega ancora. Foto a 35 e 84 m nella luce di inizio partita, accanto al nostro fuciliere, in
   `production/qa/evidence/modelli-redesign/uomini-fazioni/`.
 
+**Miliziano, vedetta e guaritore dei Popoli Liberi (passi 150-152), rifatti sui GLB Meshy del direttore e approvati
+il 2026-12-23**, da `mano_src/coloni_soldati.py`.
+- Il poncho è quattro pezzi: il tronco, una mezza manica larga per braccio e due teli davanti e dietro le gambe
+  (`PONCHO`), aperti ai lati, che seguono le cosce quando l'uomo corre. Blu oltremare `fblu` con l'orlo pervinca
+  `fpervinca`: a 84 m resta un trapezio blu.
+- Armi provvisorie, le nostre: il fucile della recluta al miliziano, quello di precisione alla vedetta. Il guaritore è
+  disarmato e porta una grande croce bianca sulla schiena, dipinta sul telo.
+- Corpi: 1512, 1476 e 1616 triangoli. Nel visore in «Fazioni / coloni / uomini» (`[soldier_model] faction_men`).
+
 **Persone delle altre fazioni in Meshy (passi 147-163, fase 24 «Fazioni · persone in Meshy», dal 2026-12-22).** Il
 direttore: «i modelli di esseri umani li devo fare in Meshy come sempre, e poi tu ricalchi». Ogni persona, di ogni
 fazione, ha il suo GLB Meshy fatto dal direttore, dalle quattro viste tagliate dalla sua tavola (fronte, lato,
@@ -1164,7 +1173,7 @@ spenta (porta pezzi diversi a destra e a sinistra).
 - Mezzi e oggetti restano a mano dalle tavole, senza Meshy: il furgone agricolo dei Popoli Liberi (passo 128,
   `mano_src/coloni_furgone.py`, 732 triangoli, bruciato 476) e la tenda nera dei Disertori (passo 133,
   `mano_src/disertori_tenda.py`, 612, distrutta 352). Nel visore stanno in «Fazioni / <id> / mezzi» e
-  «Fazioni / <id> / oggetti» (`[tank_model] faction_vehicles`, `faction_things`); gli uomini ricalcati andranno in
+  «Fazioni / <id> / oggetti» (`[tank_model] faction_vehicles`, `faction_things`); gli uomini ricalcati stanno in
   «Fazioni / <id> / uomini» (`[soldier_model] faction_men`). Il gruppo «Fazioni / <id>» resta quello delle
   controfigure della milizia (`tests/model_viewer.rs`).
 - Il rover a sei ruote dei Topi del Deserto (passo 144, `mano_src/ratti_rover.py`), il campione della procedura

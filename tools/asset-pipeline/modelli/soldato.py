@@ -325,7 +325,9 @@ PIECE_BONES = {'LEG': ('thigh', 'shin'), 'BOOT': ('shin', 'foot'), 'ARM': ('uppe
                'BINO_BRIDGE': ('chest',), 'BINO_STRAP': ('chest', 'neck'),
                'COLLAR': ('chest', 'neck'), 'HAIR': ('head',), 'CAP': ('head',), 'CAP_PEAK': ('head',),
                'TANK': ('chest',), 'TANK_BAND': ('chest',), 'TANK_TOP': ('chest',), 'HOSE': ('spine', 'hips'),
-               'COATTAIL': ('hips', 'thigh')}
+               'COATTAIL': ('hips', 'thigh'),
+               # a cloth hanging before or behind both legs (a poncho, an apron): mano_src/uomini.py drape
+               'PONCHO': ('spine', 'hips', 'thigh.L', 'thigh.R')}
 
 
 def piece_weights(meshes, arm):

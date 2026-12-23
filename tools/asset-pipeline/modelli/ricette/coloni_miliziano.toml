@@ -1,0 +1,20 @@
+# The Free Peoples' militiaman (catalogo.toml coloni_miliziano), retraced by hand (mano_src/coloni_soldati.py) over the director's
+# Meshy model of the Studio's sheet, on the game's skeleton, as our soldiers (pipeline 6.1).
+#   <blender> -b --factory-startup -P tools/asset-pipeline/modelli/soldato.py -- <this file>
+id = "coloni_miliziano"
+v = 1
+meshy = "references/meshy/coloni_miliziano/coloni_miliziano-m01.glb"
+mano = "tools/asset-pipeline/modelli/mano/coloni_miliziano.glb"
+scheletro = "assets/models/soldier_recruit.glb"
+famiglia = "soldato"
+classe = "soldato"
+fazione = "fazioni"
+scala_su = "altezza"
+misura = { altezza = 1.79 }
+# the blue poncho and its periwinkle band, walnut cap, trousers, boots and bag (boot), the shirt's sleeves, dark soles, skin
+colori = ["fblu", "fpervinca", "boot", "canvas", "rubber", "skin"]
+# his hunting rifle: the recruit's old rifle (design/fazioni.md 3.1)
+arma = "armafanti_recluta"
+arma_avanti = 0.0
+animazioni = { cartella = "references/anim/mixamo", clip = { idle = "fuciliere_fermo.fbx", walk = "fuciliere_camminata.fbx", aim = "fuciliere_mira.fbx", fire = "fuciliere_fuoco.fbx", run = "fucile_corsa.fbx", crouch = "fucile_accovacciato.fbx", crouch_walk = "fucile_accovacciato_cammina.fbx", crouch_aim = "fucile_accovacciato_mira.fbx", reload = "fucile_ricarica.fbx", hit = "fucile_colpito.fbx", death_1 = "fucile_morte_1.fbx", death_2 = "fucile_morte_2.fbx.fbx" } }
+senza_clip = ["prone", "crawl"]

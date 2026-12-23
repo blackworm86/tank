@@ -1,0 +1,20 @@
+# The Free Peoples' healer (catalogo.toml coloni_guaritore), retraced by hand (mano_src/coloni_soldati.py) over the director's
+# Meshy model of the Studio's sheet, on the game's skeleton, as our soldiers (pipeline 6.1). No weapon: the
+# hands empty in every clip.
+#   <blender> -b --factory-startup -P tools/asset-pipeline/modelli/soldato.py -- <this file>
+id = "coloni_guaritore"
+v = 1
+meshy = "references/meshy/coloni_guaritore/coloni_guaritore-m01.glb"
+mano = "tools/asset-pipeline/modelli/mano/coloni_guaritore.glb"
+scheletro = "assets/models/soldier_medic.glb"
+famiglia = "soldato"
+classe = "soldato"
+fazione = "fazioni"
+scala_su = "altezza"
+misura = { altezza = 1.79 }
+# the blue poncho, the periwinkle scarf, the white cross, walnut trousers, boots, gloves and bag (boot), sleeves, soles, the
+# buckle, skin
+colori = ["fblu", "fpervinca", "fgesso", "boot", "canvas", "rubber", "steel", "skin"]
+senza_arma = true
+animazioni = { cartella = "references/anim/mixamo", clip = { idle = "fuciliere_fermo.fbx", walk = "fuciliere_camminata.fbx", aim = "fuciliere_mira.fbx", fire = "fuciliere_fuoco.fbx", run = "fucile_corsa.fbx", crouch = "fucile_accovacciato.fbx", crouch_walk = "fucile_accovacciato_cammina.fbx", crouch_aim = "fucile_accovacciato_mira.fbx", reload = "fucile_ricarica.fbx", hit = "fucile_colpito.fbx", death_1 = "fucile_morte_1.fbx", death_2 = "fucile_morte_2.fbx.fbx" } }
+senza_clip = ["prone", "crawl"]
