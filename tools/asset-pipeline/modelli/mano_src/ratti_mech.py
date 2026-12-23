@@ -29,7 +29,9 @@ panels and the shoulders' bosses, the guns `gunmetal`; the arms' pods and links 
 
 The contract (a proposal: the code is not started, design/ratti-nuove-unita.md 1.1): HULL (extras: budget, collision,
 walker: the joints' places), PELVIS (the ring and the hips) under it; TURRET (the torso, turning about Z on the ring)
-and LEG.<L|R>.THIGH > LEG.<L|R>.SHIN > LEG.<L|R>.FOOT (turning about X on the hip, the knee, the ankle) under the pelvis;
+and LEG.<L|R>.THIGH > LEG.<L|R>.SHIN > LEG.<L|R>.FOOT under the pelvis: the thigh swings, turns and rolls on the hip,
+the shin folds on the knee, the foot pitches, turns and rolls on the ankle's ball (HULL's walker: the joints' places,
+the segments' lengths, the joints' free ranges LIMITS, the poses tried);
 ARM.<L|R> (lifting about X on the shoulder) under the torso, and on each arm GUN.<L|R> with SOCK.gun.<1|2> (the
 standard mount, where the workshop's weapon goes) and WEAPON.<L|R>, the sheet's gun, which the code hides when a weapon
 is fitted, with FX.muzzle.<L|R> at its mouth; the modules' sockets SOCK.turret.roof.1, .2 (the hatches) and
@@ -59,11 +61,18 @@ HEIGHT = 4.4                     # the mech's height, the director's (2026-12-23
 F = HEIGHT * PXM / (GROUND - TOP)  # the sheet's measure to the model's, about 1.67
 
 LX, FOOT_X = 0.73, 0.80          # the legs' and the feet's middle off the middle, sheet metres (front view)
+SOLE = 501                       # the foot block's top (px): under the ankle's ball, so the foot rolls and turns on it
 HIP, KNEE, ANKLE = (693, 420), (740, 447), (700, 492)   # side view px (s, z)
 RING = (381, 398, 0.60, 0.50)    # the neck: its top, its foot (px), the torso's ring's and the pelvis' radius (sheet m)
 SHOULDER, SH_X = (697, 343), 1.0  # the shoulder's axis (px) and how far out it turns (sheet metres)
 GUN_X, GUN_Z, GUN_ROOT = 1.37, 407, 643   # the gun's axis: off the middle (m), its height and its root (px)
 BUDGET = 5000
+# the joints' free ranges, measured turning each joint alone from rest until a piece enters another one deeper than
+# 4 cm beyond the joint's cover (pose_test and sweep, 2026-12-23), in degrees about the node's own glTF axes (x across,
+# y up, z back; positive x lifts what is behind the joint); the ankle's pitch is the range with the foot flat on the
+# ground (beyond +25 the shin's foot touches the ground), its roll the range at any pitch from -40 to +20
+LIMITS = {'hip': {'x': [-95, 45], 'y': [-20, 20], 'z': [-20, 20]}, 'knee': {'x': [-40, 120]},
+          'ankle': {'x': [-40, 25], 'y': [-60, 60], 'z': [-30, 30]}}
 
 
 def Y(s):
@@ -208,10 +217,12 @@ def pelvis(b):
     T = 'PEL'
     top, foot, r0, r1 = RING
     b.m.cyl(b._name(T), tuple(P(0.0, AXIS_S, (389 + foot) / 2)), W(r1), L(foot - 389), 'fasta', axis='Z', sides=16)
-    b.mirror(T, [(x, s, z) for s, z, x in ((668, 397, 0.42), (712, 397, 0.42), (668, 430, 0.30), (712, 430, 0.30),
+    b.mirror(T, [(x, s, z) for s, z, x in ((668, 397, 0.38), (712, 397, 0.38), (668, 430, 0.30), (712, 430, 0.30),
                                          (673, 437, 0.27), (707, 437, 0.27))], 'fgrigio')
-    for sx in (1, -1):       # the hips' joints, dark and thick, filling the gap from the pelvis to the thigh
-        b.disc(T, sx * 0.28, sx * 0.49, *HIP, 15, 'fasta', sides=12)
+    for sx in (1, -1):       # the hips' joints, dark: a short stub, then a thin axle into the thigh's disc, so the
+        # thigh has room to turn (15 degrees) and roll (10) on the hip as well as swing
+        b.disc(T, sx * 0.28, sx * 0.37, *HIP, 15, 'fasta', sides=8)
+        b.disc(T, sx * 0.37, sx * 0.50, *HIP, 8, 'fasta', sides=6)
 
 
 def leg(b, sx):
@@ -219,25 +230,34 @@ def leg(b, sx):
     down to the ankle, the foot. Three meshes, each on its joint; returns their prefixes and the jet's flame point."""
     th, sh, ft = 'TH' + 'LR'[sx < 0], 'SH' + 'LR'[sx < 0], 'FT' + 'LR'[sx < 0]
     a, c = LX - 0.24, LX + 0.24
-    b.disc(th, sx * (LX - 0.26), sx * (LX + 0.26), *HIP, 22, 'fgrigio', sides=14)
-    b.limb(th, sx, HIP, KNEE, 14, a, c, 'fgrigio')
-    # the knee: the joint, the armour round it with the jump jet on its back
-    b.disc(sh, sx * (LX - 0.28), sx * (LX + 0.28), *KNEE, 12, 'fasta', sides=12)
-    b.side(sh, sx, LX - 0.26, LX + 0.26, [(727, 430), (752, 430), (768, 445), (768, 466), (752, 475), (735, 470)], 'fgrigio')
-    b.limb(sh, sx, KNEE, ANKLE, 13, a, c, 'fgrigio')
+    b.disc(th, sx * (LX - 0.26), sx * (LX + 0.26), *HIP, 22, 'fgrigio', sides=12)
+    # the thigh a fork of two cheeks, the shin's tongue between them: the knee folds 40 degrees and opens freely
+    for x0, x1 in ((LX - 0.26, LX - 0.17), (LX + 0.17, LX + 0.26)):
+        b.limb(th, sx, HIP, KNEE, 14, x0, x1, 'fgrigio')
+    # the knee: the joint, the armour two cheeks outside the fork with the jump jet between them on its back
+    b.disc(sh, sx * (LX - 0.34), sx * (LX + 0.34), *KNEE, 12, 'fasta', sides=10)
+    for x0, x1 in ((LX - 0.32, LX - 0.27), (LX + 0.27, LX + 0.32)):
+        b.side(sh, sx, x0, x1, [(727, 430), (752, 430), (768, 445), (768, 466), (752, 475)], 'fgrigio')
+    mid = (KNEE[0] + 0.78 * (ANKLE[0] - KNEE[0]), KNEE[1] + 0.78 * (ANKLE[1] - KNEE[1]))
+    b.limb(sh, sx, KNEE, mid, 13, LX - 0.16, LX + 0.16, 'fgrigio')
+    d = Vector((ANKLE[0] - KNEE[0], ANKLE[1] - KNEE[1])).normalized(); n = Vector((-d.y, d.x)) * 9
+    low = [(x, mid[0] + e * n.x, mid[1] + e * n.y) for x in (LX - 0.24, LX + 0.24) for e in (-1, 1)]
+    low += [(x, ANKLE[0] + 8 * math.cos(k * math.pi / 3), ANKLE[1] + 8 * math.sin(k * math.pi / 3))
+            for x in (LX - 0.11, LX + 0.11) for k in range(6)]
+    b.hull(sh, [(sx * x, s_, z) for x, s_, z in low], 'fgrigio')         # wide, then narrowing into the ankle's ball
     root = P(sx * LX, 766, 457)
     b.tube(sh, root, Vector((0, 1, 0)), L(13), L(9), 'fgrigio', sides=12)
     b.tube(sh, root + Vector((0, L(8), 0)), Vector((0, 1, 0)), L(9.5), L(2.5), 'fcatrame', sides=12)
     # the ankle and the foot: a block in the middle, bevelled, and four thick toes splayed out from it, each its own
     # wedge sloping down to the ground (the sheet's three-quarter view)
-    b.disc(ft, sx * (LX - 0.20), sx * (LX + 0.20), *ANKLE, 9, 'fasta', sides=10)
+    b.disc(ft, sx * (LX - 0.12), sx * (LX + 0.12), *ANKLE, 9, 'fasta', sides=8)
     fs = ANKLE[0]
-    b.cbox(ft, sx, FOOT_X - 0.22, FOOT_X + 0.22, fs - 17, fs + 17, 496, 513, 0.06, 4, 'fgrigio')
+    b.cbox(ft, sx, FOOT_X - 0.22, FOOT_X + 0.22, fs - 17, fs + 17, SOLE, 513, 0.06, 4, 'fgrigio')
     for ux, us in ((1, -1), (-1, -1), (1, 1), (-1, 1)):
         d = Vector((ux * 0.62, us * 1.0)).normalized()          # in plan, sheet metres across and along
         n = Vector((-d.y, d.x))
         pts = []
-        for q, (zt, w) in ((d * 0.12, (496, 0.13)), (d * 0.64, (505, 0.10))):
+        for q, (zt, w) in ((d * 0.12, (SOLE, 0.13)), (d * 0.64, (506, 0.10))):
             for e in (-1, 1):
                 x, a = FOOT_X + q.x + e * n.x * w, fs + (q.y + e * n.y * w) * PXM
                 pts += [(x, a, zt), (x, a, 513)]
@@ -309,6 +329,13 @@ def mech():
         s = b.empty('SOCK.side.%s.1' % sd, P(sx * 0.90, (p0 + p1) / 2, (q0 + q1) / 2), tur)
         s['size'] = [round(L(p1 - p0), 2), round(L(q1 - q0), 2), 0.4]
         out.append(s)
+    seg = lambda a, b: round((P(LX, *a) - P(LX, *b)).length, 3)
+    walker['segments'] = {'thigh': seg(HIP, KNEE), 'shin': seg(KNEE, ANKLE), 'hip_height': round(L(GROUND - HIP[1]), 3),
+                          'ankle_height': round(L(GROUND - ANKLE[1]), 3)}
+    walker['limits_deg'] = LIMITS
+    walker['tested'] = ('stride 2.0 m (pelvis +0.2), a foot 1 m higher (pelvis +0.3), crouch for the jump (pelvis -0.6), '
+                        'turn 20 degrees a step, ground tilted 25 degrees every 45 (pelvis +0.4 to 0), no piece in '
+                        'another, no leg under the ground')
     hull['walker'] = json.dumps(walker)
     meshes = [o for o in out if o.type == 'MESH']
     span = max(abs(v) for o in meshes for c in o.bound_box for v in (o.matrix_world @ Vector(c)).xy)

@@ -40,6 +40,13 @@ La misura, decisa dal direttore sul foglio di confronto (2026-12-23): «4,4 metr
 cannoni al retro. Gli attacchi standard delle armi (0,8 × 0,6 × 0,35 m) restano a misura vera, sulle capsule larghe
 0,84 m e alte 0,81 m. Con le braccia passa nei varchi da 5,5 m dei muri, ma di misura: restano 4 cm.
 
+Le armi sulle due braccia (**proposta**, con il codice; 2026-12-23): le armi non sono simmetriche e sporgono da un lato
+solo, così sul braccio sinistro andrebbero verso l'esterno (fino a 5,76 m con la gat40). Il gioco specchia l'arma
+montata sul braccio sinistro: le parti che sporgono vanno verso il busto su tutti e due i bracci e gli attacchi restano
+dove sono. Misurato con l'arma sinistra specchiata, su tutte le 21 e in sei coppie: nessun contatto, largo 5,46 m con
+quasi tutte; superano comunque i 5,5 m dei varchi la gas (5,55 m), la c120 e la rl (5,51 m), e due gas insieme fanno
+5,64 m. Come passa nei varchi con queste armi si decide con il codice.
+
 La camminata, decisa dal direttore (2026-12-23): l'animazione «deve essere fluida, con camminata a velocità bassa e
 alta, deve adattarsi alle curve che fa il giocatore e al terreno».
 
@@ -52,6 +59,14 @@ Come si fa (**proposta**, con il codice):
 - ogni piede si posa all'altezza vera del suolo e ne prende la pendenza; il bacino sale, scende e si inclina di
   conseguenza, su pendii, gradini, macerie e crateri;
 - salto dei Jump Jets: gambe piegate prima, raccolte in volo, molleggio all'atterraggio.
+
+Le giunture del modello, misurate (2026-12-23): la coscia è una forcella e lo stinco ci gira in mezzo, la caviglia è
+una sfera. Libere senza che un pezzo entri in un altro: l'anca da −95° a +45° avanti e indietro, ±20° di rotazione e di
+rollio; il ginocchio da −40° a +120°; la caviglia da −40° a +25° col piede a terra, ±30° di rollio, rotazione libera.
+Dentro questi limiti il mech fa un passo di 2 m, posa un piede 1 m più in alto dell'altro, si accovaccia di 0,6 m per
+il salto, gira di 20° a ogni passo e sta su pendii di 25° in ogni direzione, alzando o abbassando il bacino fino a
+0,4 m. Su un pendio di sbieco in salita le canne toccano il suolo davanti: le braccia le alzano di qualche grado. I
+numeri sono nel modello (`walker` dello scafo: lunghezze, limiti, pose provate).
 
 I Jump Jets:
 - il giocatore sceglie un punto entro 50 m e il mech ci salta. «Solo a terra» (2026-12-23): il punto è terreno libero, largo
