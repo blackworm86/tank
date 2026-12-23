@@ -8,3 +8,21 @@
 debris_max = 500
 debris_life = 5  # seconds a debris cube stays
 shake = 0.6
+
+# ---- The weapon a dead man drops (the director, 2026-12-23; src/presentation/dropped_weapon.rs) ----
+drop_after_s = 0.45  # seconds after he fell that his hand lets go of his weapon (the death clip's grip loosening)
+drop_gravity_mps2 = 9.8  # the dropped weapon's gravity, metres a second squared
+drop_hand_k = 0.6  # the share of the hand's speed the dropped weapon keeps
+drop_bounce_k = 0.22  # the share of its landing speed a landing throws the weapon back up
+drop_bounce_max_m = 0.04  # the highest a dropped weapon bounces, metres
+drop_bounce_min_mps = 0.6  # a weapon landing slower than this does not bounce, metres a second
+drop_slide_k = 0.3  # the share of its speed along the ground a weapon keeps on landing
+drop_stop_mps2 = 6.0  # how fast the ground stops a dropped weapon sliding, metres a second squared
+drop_turn_air = 2.5  # how fast a falling weapon turns toward lying flat in the air (1 - e^-k dt a step)
+drop_turn_ground = 14.0  # how fast a landed weapon turns toward how it will lie
+drop_settle_s = 1.4  # at the latest a dropped weapon lies still this long after it left the hand, seconds
+drop_blast_mps = 2.8  # a blast's death throws the weapon this fast away from the man, metres a second
+drop_blast_up_mps = 2.2  # and this fast up, metres a second
+drop_step_m = 0.01  # the length of the pieces a dropped weapon's edges are cut in against the ground, metres
+drop_sink_depth_m = 0.5  # water deeper than this swallows a dropped weapon, metres
+drop_sink_s = 1.0  # seconds a swallowed weapon takes to go under

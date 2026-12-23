@@ -2179,6 +2179,118 @@ max = 2000
 step = 50
 desc = "TODO: describe"
 
+["rules.effects.drop_after_s"]
+type = "float"
+min = 0
+max = 2
+step = 0.05
+desc = "seconds after he fell that his hand lets go of his weapon (the death clip's grip loosening)"
+
+["rules.effects.drop_blast_mps"]
+type = "float"
+min = 0
+max = 10
+step = 0.1
+desc = "a blast's death throws the weapon this fast away from the man, metres a second"
+
+["rules.effects.drop_blast_up_mps"]
+type = "float"
+min = 0
+max = 10
+step = 0.1
+desc = "and this fast up, metres a second"
+
+["rules.effects.drop_bounce_k"]
+type = "float"
+min = 0
+max = 0.8
+step = 0.01
+desc = "the share of its landing speed a landing throws the weapon back up"
+
+["rules.effects.drop_bounce_max_m"]
+type = "float"
+min = 0
+max = 0.2
+step = 0.005
+desc = "the highest a dropped weapon bounces, metres"
+
+["rules.effects.drop_bounce_min_mps"]
+type = "float"
+min = 0
+max = 3
+step = 0.05
+desc = "a weapon landing slower than this does not bounce, metres a second"
+
+["rules.effects.drop_gravity_mps2"]
+type = "float"
+min = 1
+max = 20
+step = 0.1
+desc = "the dropped weapon's gravity, metres a second squared"
+
+["rules.effects.drop_hand_k"]
+type = "float"
+min = 0
+max = 1.5
+step = 0.05
+desc = "the share of the hand's speed the dropped weapon keeps"
+
+["rules.effects.drop_settle_s"]
+type = "float"
+min = 0.3
+max = 5
+step = 0.1
+desc = "at the latest a dropped weapon lies still this long after it left the hand, seconds"
+
+["rules.effects.drop_sink_depth_m"]
+type = "float"
+min = 0
+max = 3
+step = 0.05
+desc = "water deeper than this swallows a dropped weapon, metres"
+
+["rules.effects.drop_sink_s"]
+type = "float"
+min = 0.1
+max = 5
+step = 0.1
+desc = "seconds a swallowed weapon takes to go under"
+
+["rules.effects.drop_slide_k"]
+type = "float"
+min = 0
+max = 1
+step = 0.05
+desc = "the share of its speed along the ground a weapon keeps on landing"
+
+["rules.effects.drop_step_m"]
+type = "float"
+min = 0.002
+max = 0.05
+step = 0.001
+desc = "the length of the pieces a dropped weapon's edges are cut in against the ground, metres"
+
+["rules.effects.drop_stop_mps2"]
+type = "float"
+min = 0
+max = 30
+step = 0.5
+desc = "how fast the ground stops a dropped weapon sliding, metres a second squared"
+
+["rules.effects.drop_turn_air"]
+type = "float"
+min = 0
+max = 20
+step = 0.5
+desc = "how fast a falling weapon turns toward lying flat in the air (1 - e^-k dt a step)"
+
+["rules.effects.drop_turn_ground"]
+type = "float"
+min = 0
+max = 40
+step = 1
+desc = "how fast a landed weapon turns toward how it will lie"
+
 ["rules.effects.shake"]
 type = "float"
 min = 0

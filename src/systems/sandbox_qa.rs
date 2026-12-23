@@ -443,6 +443,8 @@ fn script(scenario: &str, levels: &[i32]) -> Vec<Step> {
         "tracce" => tread_fade(),
         "morti" => deaths(),
         "morte-esplosione" => blast_deaths(),
+        "armi-cadute" => dropped_weapons(),
+        "armi-cadute-30" => thirty_dead(),
         "mestieri" => job_choice(),
         "squadre-libere" => free_squads(),
         "recluta" => recruit_choice(),
@@ -1165,6 +1167,61 @@ fn blast_deaths() -> Vec<Step> {
         Watch(3.0),
         Wait(0.5),
     ]
+}
+
+/// The weapons the dead drop (the director, 2026-12-23: «quando un soldato muore, lascia cadere l'arma»): four of
+/// the Horde with a weapon of their own (rifleman, sniper, machine gunner, rabble) shot down (`death_1`, `death_2`
+/// by turns), four thrown back by a blast (`death_3`), four torn apart, four run over; the pixel filter on, the
+/// camera close, a frame every 0.1 s.
+fn dropped_weapons() -> Vec<Step> {
+    use Step::*;
+    const MEN: &[&str] = &["r_rifle", "r_sniper", "r_mg", "r_rabble"];
+    vec![
+        Wait(7.0),
+        Home,
+        Wait(1.0),
+        Key(KeyCode::F4),
+        Key(KeyCode::F12),
+        View(9.0),
+        Note("colpiti: death_1 e death_2 a turno, l'arma lascia la mano e si ferma a terra".into()),
+        Band(MEN, 10.0, 4.0),
+        Wait(1.0),
+        ShotEvery(0.1),
+        Doom(super::infantry::Fell::Shot),
+        Watch(2.5),
+        Note("sbalzati da uno scoppio (death_3): l'arma vola un po' piu' lontano".into()),
+        Band(MEN, 12.0, 11.0),
+        Wait(1.0),
+        ShotEvery(0.1),
+        Doom(super::infantry::Fell::Blast(0.3)),
+        Watch(2.5),
+        Note("dilaniati: il corpo sparisce, l'arma vola e resta".into()),
+        Band(MEN, 16.0, 5.0),
+        Wait(1.0),
+        ShotEvery(0.1),
+        Doom(super::infantry::Fell::Blast(4.0)),
+        Watch(2.5),
+        Note("schiacciati: l'arma resta accanto".into()),
+        Band(MEN, 6.0, 7.0),
+        Wait(1.0),
+        ShotEvery(0.1),
+        Doom(super::infantry::Fell::Crushed),
+        Watch(2.5),
+        Wait(0.5),
+    ]
+}
+
+/// Thirty of the Horde lying dead round the tank, their weapons dropped, then the field watched 20 s at the quality
+/// asked: the frame times with them (with `RUSTLINE_DROP=0` the weapons stay in the hands, the time before).
+fn thirty_dead() -> Vec<Step> {
+    use Step::*;
+    const SIX: &[&str] = &["r_rifle", "r_sniper", "r_mg", "r_rabble", "r_rpg", "r_rifle"];
+    let mut s = vec![Wait(7.0), Home, Wait(1.0), Key(KeyCode::F4), View(22.0)];
+    for (ahead, right) in [(10.0, 6.0), (10.0, -6.0), (16.0, 0.0), (6.0, 10.0), (6.0, -10.0)] {
+        s.extend([Band(SIX, ahead, right), Wait(0.5), Doom(super::infantry::Fell::Shot), Wait(0.3)]);
+    }
+    s.extend([Note("trenta morti a terra con le loro armi".into()), Wait(3.0), ShotEvery(10.0), Watch(20.0), Wait(0.5)]);
+    s
 }
 
 /// The choice of a new Job (the director, 2026-12-21: «non é più possibile al momento farò avanzare di grado i

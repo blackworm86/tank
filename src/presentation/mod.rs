@@ -11,6 +11,7 @@ pub mod notice_view;
 pub mod view_paint;
 pub mod camera;
 pub mod debris_view;
+pub mod dropped_weapon;
 pub mod fx_view;
 pub mod hud;
 pub mod ui_layout;
@@ -230,6 +231,7 @@ impl Plugin for PresentationPlugin {
             .add_systems(Last, (drive_shot_run, report_shots, drive_collapse_run, drive_fx_run));
         app.add_plugins(vehicle_model::VehicleModelPlugin);
         app.add_plugins(soldier_model::SoldierModelPlugin);
+        app.add_plugins(dropped_weapon::DroppedWeaponPlugin);
         // The Horde's riders in sight: the bike's biker on his saddle (rider_view.rs).
         app.add_plugins(rider_view::RiderViewPlugin);
         // Visual parity V4: the bloom, the shoulder, the lights of blasts and fires, the tracers and the muzzle flashes.

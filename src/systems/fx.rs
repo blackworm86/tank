@@ -83,6 +83,9 @@ pub struct FxCfg {
     /// How far round the round's end the drawn bullets land, metres (fx_coax_jitter_m).
     #[serde(default = "coax_jitter_m")]
     pub coax_jitter_m: f32,
+    /// The weapon a dead man drops (data/base/rules/effects.toml `drop_*`; src/presentation/dropped_weapon.rs).
+    #[serde(default)]
+    pub drop: crate::presentation::dropped_weapon::DropCfg,
     /// The flickering light a fire or a blast throws on the ground and the models (fire_light).
     pub fire_light: f32,
     /// How much a flame dims what is behind it, so it still reads on pale sand (fx_fire_occlude; 0: pure glow).
@@ -879,6 +882,7 @@ mod tests {
             coax_spark_s: coax_spark_s(),
             coax_bullets_s: coax_bullets_s(),
             coax_jitter_m: coax_jitter_m(),
+            drop: Default::default(),
             fire_light: 30.0,
             fire_occlude: 0.35,
             bullet_puff: 1.0,
