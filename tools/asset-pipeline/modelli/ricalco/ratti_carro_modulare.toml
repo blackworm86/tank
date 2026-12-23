@@ -1,0 +1,45 @@
+# Rustline Commander, vehicles redone by hand (design/procedura-veicoli.md): where the Rats' modular tank's views lie
+# on its sheet, for ricalco_viste.py, ricalco_sovrapponi.py and ricalco_foglio.py (the fields as in ratti_rover.toml).
+# The sheet draws the hull 7.92 m long against its 0-8 m bar; the model is 7.6 m (mano_src/ratti_carro_modulare.py),
+# so a model metre is 66.45 sheet px. The side view's middle at x 657.5 and ground at y 513; the top view's middle at
+# y 169.5; the front view's middle at x 1141, the back view's at x 202.5; the wreck's ground at y 719.
+
+tavola = "references/concepts/ratti_carro_modulare/ratti_carro_modulare-c01.png"
+px_m = 66.45
+
+[vista.lato]
+box = [390, 310, 930, 520]
+scala = 2
+guarda = [1, 0, 0]
+centro = [0.0, 0.0376, 1.4748]
+
+[vista.alto]
+box = [390, 40, 930, 300]
+scala = 2
+guarda = [0, 0, 1]
+centro = [0.0075, 0.0376, 3.2]
+su = 90
+
+[vista.fronte]
+box = [1010, 310, 1270, 520]
+scala = 3
+guarda = [0, -1, 0]
+centro = [-0.015, 0.0, 1.4748]
+
+[vista.retro]
+box = [75, 310, 335, 520]
+scala = 3
+guarda = [0, 1, 0]
+centro = [-0.0376, 0.0, 1.4748]
+
+[vista.distrutto]
+box = [370, 570, 970, 725]
+scala = 2
+guarda = [1, 0, 0]
+centro = [0.0, 0.1881, 1.076]
+stato = "secondo"
+
+[vista.tre_quarti]
+box = [975, 40, 1310, 285]
+scala = 2
+solo_tavola = true

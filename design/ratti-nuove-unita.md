@@ -130,6 +130,14 @@ robotizzato** passa all'arma successiva anche in combattimento; ricarica 10 seco
 Com'è fatto, deciso dal direttore (2026-12-23): «una via di mezzo tra un Bradley e un autoblindo, con otto ruote al posto
 dei cingoli». Niente cassa dietro la torretta, che deve poter girare; la truppa sta dentro lo scafo.
 
+Le misure del modello, approvato dal direttore (2026-12-24): 7,79 m di lunghezza col cannone (lo scafo 7,6 m), 3,73 m
+di larghezza sui mozzi delle ruote (lo scafo 2,8 m, sui parafanghi 3,2 m), 2,8 m al tetto della torretta e 3,11 m in
+cima al braccio ripiegato; ruote di 1,28 m, larghe 0,57 m. La torretta sta 0,24 m più alta che nella tavola, perché
+tutte le 21 armi girino per 360° e scendano a −8° in ogni direzione; i suoi fianchi scendono fino a 3 cm dal ponte e
+coprono l'anello. Le due armi di riserva stanno su un portapacchi aperto dietro la torretta, fissato a lei, e puntano
+indietro sopra il ponte; il braccio, più lungo che nella tavola, sta su una ralla più avanti, così raggiunge le due
+riserve e l'attacco in tiro (la prova delle armi, 2026-12-23 e 24).
+
 **Proposta.**
 - È l'eccezione alla regola di `carro.md` §9, per cui le armi si cambiano solo fuori dal combattimento.
 - Il modulo occupa uno dei 6 slot. I sistemi attivi oggi usano i tasti 1-4: per montarne di più servono anche 5 e 6.
