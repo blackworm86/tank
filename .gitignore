@@ -237,3 +237,6 @@ references/anim/mixamo/
 /prototypes/*/evidence/**
 !/prototypes/*/evidence/**/
 !/prototypes/*/evidence/**/*.md
+
+# What stopped the game, on the PC where it happened (src/core/crash.rs)
+saves/crolli.txt

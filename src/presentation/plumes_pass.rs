@@ -104,6 +104,8 @@ fn init_pipeline(mut commands: Commands, fullscreen: Res<FullscreenShader>, asse
         "plumes_layout",
         &BindGroupLayoutEntries::sequential(ShaderStages::FRAGMENT, (texture_depth_2d(), uniform_buffer::<PlumeView>(true))),
     );
+    // the renderer started again (recover.rs): the pipelines made for the old one go
+    commands.insert_resource(SpecializedRenderPipelines::<PlumePipeline>::default());
     commands.insert_resource(PlumePipeline { layout, fullscreen: fullscreen.clone(), shader: assets.load(PLUME_SHADER) });
 }
 

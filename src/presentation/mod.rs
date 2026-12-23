@@ -40,6 +40,7 @@ pub mod tracer_view;
 pub mod props_view;
 pub mod loading_view;
 pub mod quality;
+pub mod recover;
 pub mod transport_view;
 pub mod fog_view;
 pub mod sound;
@@ -149,6 +150,7 @@ impl Plugin for PresentationPlugin {
                     voxel_render::scorch_blasts,
                     voxel_render::scorch_fires,
                     voxel_render::feed_marks,
+                    voxel_render::resend_after_loss,
                     voxel_render::queue_voxel_uploads,
                     voxel_render::follow_fog,
                     (camera::rts_control, camera::follow_tank, camera::rts_apply).chain(),
@@ -168,6 +170,7 @@ impl Plugin for PresentationPlugin {
             .add_systems(Update, (debris_view::draw_debris, fx_view::draw_fx))
             .add_systems(Update, (hud::update_hud, hud::draw_battle, hud::end_of_mission))
             .add_systems(Last, hud::drive_mission_run)
+            .add_plugins(recover::RecoverPlugin)
             .add_plugins(interface::InterfacePlugin)
             .add_plugins(trees_view::TreesViewPlugin)
             .add_plugins(bushes_view::BushesViewPlugin)

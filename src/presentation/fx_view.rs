@@ -126,7 +126,7 @@ fn picture(n: u32, alpha: impl Fn(f32, f32) -> f32) -> Image {
         TextureDimension::D2,
         data,
         TextureFormat::Rgba8Unorm,
-        RenderAssetUsages::RENDER_WORLD,
+        RenderAssetUsages::default(),
     )
 }
 

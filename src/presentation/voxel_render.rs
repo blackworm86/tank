@@ -521,7 +521,7 @@ fn texture_3d(size: UVec3, data: Vec<u8>, format: TextureFormat) -> Image {
         TextureDimension::D3,
         data,
         format,
-        RenderAssetUsages::RENDER_WORLD,
+        RenderAssetUsages::default(),
     )
 }
 
@@ -558,7 +558,7 @@ pub fn spawn_world_view(
         Extent3d { width: ts.x, height: ts.y, depth_or_array_layers: ts.z },
         TextureDimension::D3,
         TextureFormat::Rg8Uint,
-        RenderAssetUsages::RENDER_WORLD,
+        RenderAssetUsages::default(),
     ));
     {
         let mut u = uploads.lock();
@@ -574,7 +574,7 @@ pub fn spawn_world_view(
         TextureDimension::D2,
         feet.iter().flat_map(|f| f.to_le_bytes()).collect(),
         TextureFormat::R32Float,
-        RenderAssetUsages::RENDER_WORLD,
+        RenderAssetUsages::default(),
     ));
     let burnt = crate::world::scorch::Scorch::new(fd.x, fd.y);
     let scorch = images.add(Image::new(
@@ -582,7 +582,7 @@ pub fn spawn_world_view(
         TextureDimension::D2,
         burnt.cells.clone(),
         TextureFormat::R8Unorm,
-        RenderAssetUsages::RENDER_WORLD,
+        RenderAssetUsages::default(),
     ));
     uploads.lock().scorch = Some(scorch.id());
     commands.insert_resource(burnt);
@@ -604,7 +604,7 @@ pub fn spawn_world_view(
         TextureDimension::D2,
         vec![0u8; (mw * mw * 8) as usize],
         TextureFormat::Rg32Float,
-        RenderAssetUsages::RENDER_WORLD,
+        RenderAssetUsages::default(),
     ));
     uploads.lock().marks = Some(marks.id());
     params.marks = Vec4::new(0.0, cfg.treads.fade_s, cfg.treads.texel_m, cfg.treads.strength);
@@ -615,7 +615,7 @@ pub fn spawn_world_view(
     } else {
         (1, 1, (vec![0u8; 8], vec![0u8; 8]))
     };
-    let ramp_image = |bytes: Vec<u8>| Image::new(Extent3d { width: rw, height: rh, depth_or_array_layers: 1 }, TextureDimension::D2, bytes, TextureFormat::Rg32Uint, RenderAssetUsages::RENDER_WORLD);
+    let ramp_image = |bytes: Vec<u8>| Image::new(Extent3d { width: rw, height: rh, depth_or_array_layers: 1 }, TextureDimension::D2, bytes, TextureFormat::Rg32Uint, RenderAssetUsages::default());
     let ramps = images.add(ramp_image(ramp_bytes));
     let ramp_light = images.add(ramp_image(light_bytes));
     let reach = if ramp_field.on() { ramp_field.reach } else { 0.0 };
@@ -803,6 +803,10 @@ pub struct Uploads {
     /// texel's z, their bytes).
     pub fill: std::ops::Range<u32>,
     pub layers: VecDeque<(u32, Vec<u8>)>,
+    /// The whole grid to write, after the renderer started again.
+    pub grid_all: Option<Vec<u8>>,
+    /// The renderer started again (recover.rs): everything goes up again ([`resend_after_loss`]).
+    pub resend: bool,
     /// The textures, once the world's view is spawned.
     pub textures: Option<VoxelTextures>,
     /// The grid as the GPU has it (the cells sent last), so a cell held under the fog of war keeps its brick: a brick
@@ -973,6 +977,47 @@ pub fn queue_voxel_uploads(
     u.items.extend(items);
 }
 
+/// Main world, when the renderer started again (recover.rs): the new textures hold the map as it was made, so the voxels,
+/// the burnt ground, the tread marks and the ramps all go up as they are now. The cells held under the fog of war go up
+/// with the rest: what they showed is gone with the old card.
+pub fn resend_after_loss(
+    map: Option<Res<VoxelMap>>,
+    uploads: Res<UploadQueue>,
+    scorch: Option<Res<crate::world::scorch::Scorch>>,
+    treads: Option<Res<crate::systems::treads::Treads>>,
+    field: Option<Res<super::ramps::RampField>>,
+    held: Option<ResMut<super::fog_view::HeldCells>>,
+) {
+    let mut u = uploads.lock();
+    if !u.resend {
+        return;
+    }
+    let (Some(map), Some(t)) = (map, u.textures) else { return };
+    u.resend = false;
+    u.items.clear();
+    u.layers.clear();
+    u.fill = 0..(map.world.brick_slots() as u32).div_ceil(t.atlas_bricks.x * t.atlas_bricks.y);
+    u.gpu_grid = map.world.grid().to_vec();
+    u.grid_all = Some(grid_bytes(&map.world));
+    if let Some(mut h) = held {
+        h.cells.clear();
+    }
+    u.scorch_rows.clear();
+    if let Some(s) = scorch {
+        u.scorch_rows.push_back((0, s.cells.clone()));
+    }
+    u.marks_boxes.clear();
+    if let Some(m) = treads.filter(|m| !m.cells.is_empty()) {
+        let bytes = m.cells.iter().flat_map(|c| c.iter().flat_map(|v| v.to_le_bytes())).collect();
+        u.marks_boxes.push_back((UVec2::ZERO, UVec2::new(m.w as u32, m.h as u32), bytes));
+    }
+    u.ramp_boxes.clear();
+    if let Some(f) = field.filter(|f| f.on()) {
+        let (cut, light) = super::ramps::bytes(&f.texels);
+        u.ramp_boxes.push_back((UVec2::ZERO, UVec2::new(f.n[0] as u32, f.n[1] as u32), cut, light));
+    }
+}
+
 /// Main world, every frame: each blast that digs burns the ground round it (A4, js/world.js blastVoxels), and the rows
 /// it changed go to the queue.
 pub fn scorch_blasts(mut blasts: MessageReader<crate::systems::Blast>, scorch: Option<ResMut<crate::world::scorch::Scorch>>, uploads: Res<UploadQueue>) {
@@ -1091,11 +1136,20 @@ pub fn upload_voxels(uploads: Res<UploadQueue>, images: Res<RenderAssets<GpuImag
             }
         }
     }
-    if u.items.is_empty() && u.layers.is_empty() {
+    if u.items.is_empty() && u.layers.is_empty() && u.grid_all.is_none() {
         return;
     }
     let Some(t) = u.textures else { return };
     let (Some(grid), Some(atlas)) = (images.get(t.grid), images.get(t.atlas)) else { return };
+    if let Some(bytes) = u.grid_all.take() {
+        let size = grid.texture.size();
+        queue.write_texture(
+            TexelCopyTextureInfo { texture: &grid.texture, mip_level: 0, origin: Origin3d::ZERO, aspect: TextureAspect::All },
+            &bytes,
+            TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(4 * size.width), rows_per_image: Some(size.height) },
+            size,
+        );
+    }
     let t0 = std::time::Instant::now();
     // the first fill's layers before the cells: a cell's brick is never older than its layer
     let (tw, th) = (t.atlas_bricks.x * B as u32, t.atlas_bricks.y * B as u32);
@@ -1221,6 +1275,49 @@ mod tests {
         assert_eq!(bytes.len(), 2 * 512);
         assert_eq!(bytes[2 * (1 + 8 * 7)], 0, "voxel (9, 7, 0) is air in the brick");
         assert_eq!(Cell::decode(up.value), Cell::Brick(0));
+    }
+
+    /// The card lost (recover.rs) after a cell was dug under the fog and the ground burnt: all goes up as it is now, not
+    /// as the map was made, and what waited for the old card is dropped; asked once, it goes once.
+    #[test]
+    fn after_a_lost_card_the_world_goes_up_again_as_it_is_now() {
+        let mut map = zoned_map(&shipped());
+        map.world.put_cell(1, 0, 0, &[3; 512]).unwrap();
+        map.world.rebuild();
+        map.world.set(9, 7, 0, 0, 0).unwrap();
+        map.world.commit(1);
+        let now = grid_bytes(&map.world);
+        let mut scorch = crate::world::scorch::Scorch::new(8, 8);
+        scorch.burn(Vec2::new(4.0, 4.0), 2.0);
+        let _ = scorch.take_rows();
+        let burnt = scorch.cells.clone();
+        assert!(burnt.iter().any(|&c| c > 0));
+        let uploads = UploadQueue::default();
+        {
+            let mut u = uploads.lock();
+            let id = AssetId::<Image>::default();
+            u.textures = Some(VoxelTextures { grid: id, atlas: id, atlas_bricks: UVec3::new(2, 2, 16) });
+            u.layers.push_back((0, vec![1]));
+            u.scorch_rows.push_back((3, vec![1]));
+            u.resend = true;
+        }
+        let mut world = World::new();
+        world.insert_resource(map);
+        world.insert_resource(scorch);
+        world.insert_resource(uploads.clone());
+        world.insert_resource(super::super::fog_view::HeldCells { cells: [1].into_iter().collect() });
+        let run = world.register_system(resend_after_loss);
+        world.run_system(run).unwrap();
+        {
+            let mut u = uploads.lock();
+            assert!(!u.resend && u.layers.is_empty(), "asked once, and nothing left of the old card's");
+            assert_eq!(u.grid_all.take(), Some(now));
+            assert_eq!(u.fill, 0..1, "every brick again");
+            assert_eq!(u.scorch_rows.drain(..).collect::<Vec<_>>(), [(0, burnt)]);
+        }
+        assert!(world.resource::<super::super::fog_view::HeldCells>().cells.is_empty(), "nothing held: the old look is gone");
+        world.run_system(run).unwrap();
+        assert!(uploads.lock().grid_all.is_none(), "not a second time");
     }
 
     #[test]

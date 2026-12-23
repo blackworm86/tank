@@ -4,6 +4,7 @@
 //! over by ADR-0001, Decision 3); the other layers read what it inserts.
 
 mod cli;
+pub mod crash;
 mod frame_stats;
 
 use bevy::{diagnostic::FrameCount, prelude::*};

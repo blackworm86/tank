@@ -81,7 +81,7 @@ pub fn piece_mesh(vol: &[u8], size: IVec3, vm: f32, mats: &MaterialTable, solid:
         return None;
     }
     Some(
-        Mesh::new(PrimitiveTopology::TriangleList, RenderAssetUsages::RENDER_WORLD)
+        Mesh::new(PrimitiveTopology::TriangleList, RenderAssetUsages::default())
             .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, pos)
             .with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, nor)
             .with_inserted_attribute(Mesh::ATTRIBUTE_COLOR, col)

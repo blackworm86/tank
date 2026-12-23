@@ -880,6 +880,8 @@ fn init_pipeline(mut commands: Commands, fullscreen: Res<FullscreenShader>, asse
             (color, texture_depth_2d(), color, texture_depth_2d(), uniform_buffer::<PixelView>(true)),
         ),
     );
+    // the renderer started again (recover.rs): the pipelines made for the old one go
+    commands.insert_resource(SpecializedRenderPipelines::<PixelPipeline>::default());
     commands.insert_resource(PixelPipeline { layout, fullscreen: fullscreen.clone(), shader: assets.load(PIXEL_SHADER) });
 }
 

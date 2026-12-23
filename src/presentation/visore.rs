@@ -667,6 +667,7 @@ pub fn run(cfg: GameConfig, root: &Path) -> AppExit {
     app.add_plugins(
         DefaultPlugins
             .set(super::window_plugin(&window))
+            .set(bevy::render::RenderPlugin { render_creation: super::recover::gpu_settings().into(), ..default() })
             .set(AssetPlugin { file_path: root.join("assets").to_string_lossy().into_owned(), ..default() }),
     );
     // the pixel filter as the game has it: its shader built in, the map's material kinds it looks for
@@ -687,7 +688,7 @@ pub fn run(cfg: GameConfig, root: &Path) -> AppExit {
         .insert_resource(Visore::new(list))
         .insert_resource(PhotoRun { dir: photos, picks, ..default() })
         .insert_resource(ClearColor(Color::srgb(0.53, 0.62, 0.70)))
-        .add_plugins((VisoreCorePlugin, PixelUnitsPlugin))
+        .add_plugins((VisoreCorePlugin, PixelUnitsPlugin, super::recover::RecoverPlugin))
         .add_systems(Startup, spawn_stand)
         .add_systems(Update, (stand_keys, frame_model, orbit_camera, write_text).chain().after(count_tris))
         .add_systems(Last, drive_photos);

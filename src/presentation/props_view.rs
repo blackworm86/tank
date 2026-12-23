@@ -207,7 +207,7 @@ pub fn model(k: PropKind, variant: u8) -> Mesh {
         nor.extend_from_slice(n);
     }
     let n = pos.len() as u32;
-    Mesh::new(PrimitiveTopology::TriangleList, RenderAssetUsages::RENDER_WORLD)
+    Mesh::new(PrimitiveTopology::TriangleList, RenderAssetUsages::default())
         .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, pos)
         .with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, nor)
         .with_inserted_attribute(Mesh::ATTRIBUTE_COLOR, col)
@@ -404,7 +404,7 @@ pub fn spawn_props(
                         TextureDimension::D2,
                         data,
                         TextureFormat::Rgba8UnormSrgb,
-                        RenderAssetUsages::RENDER_WORLD,
+                        RenderAssetUsages::default(),
                     );
                     materials.add(StandardMaterial { base_color_texture: Some(images.add(img)), perceptual_roughness: 0.9, ..default() })
                 })
@@ -537,7 +537,7 @@ pub fn spawn_wires(mut commands: Commands, land: Option<Res<MapLand>>, mut meshe
     }
     let mat = materials.add(StandardMaterial { base_color: rgb(0x1c1915), unlit: true, ..default() });
     for w in &land.wires {
-        let line = Mesh::new(PrimitiveTopology::LineList, RenderAssetUsages::RENDER_WORLD).with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, wire_points(w));
+        let line = Mesh::new(PrimitiveTopology::LineList, RenderAssetUsages::default()).with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, wire_points(w));
         commands.spawn((Mesh3d(meshes.add(line)), MeshMaterial3d(mat.clone()), Transform::default(), WirePart { held: [w.a.at, w.b.at] }));
     }
 }
