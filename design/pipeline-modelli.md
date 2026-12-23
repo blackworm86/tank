@@ -1196,8 +1196,8 @@ coordinatore. Grigio lamiera, rosa sulle superfici viste dall'alto, la mezzaluna
 nessun nome di film, gioco o modello esistente. La torretta automatica non ha passi: il suo modello è la torretta dei
 Ratti che c'è già.
 - Scafi da pilotare, tavole di costruzione per il ricalco ([procedura-veicoli.md](procedura-veicoli.md)), senza Meshy,
-  con allegate la tavola del carro leggero e quella del rover dei Ratti: 164 mech bipede (due armi parallele, quattro
-  attacchi vuoti per i moduli, ugelli dei Jump Jets), 165 hovertank d'assalto (sospeso, senza ruote né cingoli, un'arma,
+  con allegate la tavola del carro leggero e quella del rover dei Ratti: 164 mech bipede (busto che gira
+  indipendente dalle gambe, un'arma principale per braccio, quattro attacchi vuoti per i moduli, ugelli dei Jump Jets), 165 hovertank d'assalto (sospeso, senza ruote né cingoli, un'arma,
   il generatore dello Scudo a impulsi), 166 carro modulare (fiancate sottili, tre armi di cui una in tiro, il braccio
   robotico, il vano truppa).
 - Super specialisti, due passi ciascuno: la tavola in Gemini, poi il GLB di Meshy del direttore, da cui parte il

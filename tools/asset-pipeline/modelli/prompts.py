@@ -636,8 +636,9 @@ RAT_DRONE_NOTE = ("Allega la tavola del carro leggero e quella del tecnico dei R
                   "ginocchio), il rosa sopra con la mezzaluna, gli anelli dei rotori grossi; in fondo il drone caduto e "
                   "rotto. Se mette la prospettiva o dimentica lo stato in fondo, rigenera.")
 RATS_NEW = {
-    'ratti_mech': (RAT_HULL_REF, RAT_HULL_NOTE % "Due armi uguali, una per lato, parallele e in avanti; i quattro "
-                   "attacchi quadrati vuoti per i moduli; gli ugelli dei Jump Jets grandi e scuri, sul dorso e dietro le "
+    'ratti_mech': (RAT_HULL_REF, RAT_HULL_NOTE % "Il busto staccato dalle gambe, con l'anello su cui gira e il "
+                   "bacino sotto; un braccio destro e uno sinistro, senza mani, ognuno con il suo attacco e la sua arma "
+                   "principale, uguali, parallele e in avanti; i quattro attacchi quadrati vuoti per i moduli; gli ugelli dei Jump Jets grandi e scuri, sul dorso e dietro le "
                    "gambe."),
     'ratti_hovertank': (RAT_HULL_REF, RAT_HULL_NOTE % "Niente ruote né cingoli, lo spazio fra scafo e terreno in tutte le "
                         "viste; una sola arma principale; il tamburo del generatore dello Scudo a impulsi dietro la "

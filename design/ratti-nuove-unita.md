@@ -24,7 +24,12 @@ tutti gli scafi si scelgono a inizio campagna**, così il direttore può provarl
 
 **Deciso.** Ispirato ai mech di MechWarrior. Le due armi principali puntano sempre nella stessa direzione: una spara con
 il tasto sinistro, l'altra con il destro. Parte con i **Jump Jets**, che non si ottengono in altro modo e non si montano
-su altri scafi:
+su altri scafi.
+
+Com'è fatto, deciso dal direttore (2026-12-23): come un mech di MechWarrior, «con il tronco superiore indipendente
+dalle gambe e i due attacchi per le due armi principali sul braccio destro e sul braccio sinistro».
+
+I Jump Jets:
 - il giocatore sceglie un punto entro 50 m e il mech ci salta. «Solo a terra» (2026-12-23): il punto è terreno libero, largo
   abbastanza per il mech, mai un edificio; muri ed edifici in mezzo li scavalca;
 - schiaccia i soldati su cui atterra e fa danni da impatto ai veicoli nemici;
