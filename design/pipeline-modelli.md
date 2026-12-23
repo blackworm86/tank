@@ -1206,7 +1206,7 @@ Ratti che c'è già.
   ricalco. 167-168 soldato in armatura potenziata (dal 2026-12-23 con una tavola sua, `m-esoscheletro`:
   una macchina aperta di 2,7 m con il pilota in piedi dentro; con `m-personaggio` Gemini vestiva il manichino e usciva una
   tuta sottile), 169-170
-  operativo mimetico (tuta liscia grigia, maschera con visiera nera, due fasce rosa). Mani vuote come ogni personaggio:
+  operativo mimetico (cecchino tecnologico: cappuccio e mantellina a grandi pannelli in tre grigi, un oculare, poco rosa). Mani vuote come ogni personaggio:
   le loro armi hanno i loro passi. Corpo neutro, nessun sesso.
 - 171 mitragliatore al plasma e 172 railgun di precisione, armi da mano a parte (`m-armifanti`); 173 drone
   esploratore (`m-oggetto`, 0,9 m, con il drone caduto in fondo).

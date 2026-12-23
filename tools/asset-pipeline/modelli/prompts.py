@@ -640,6 +640,10 @@ RAT_MAN_REF = (". The second attached image is an approved %s of the Desert Rats
                "drawing style, its level of detail, its four views and its colours; dress the figure only as described "
                "above. Never olive, never the Horde's blood red and yellow. An original design of this game: not a copy of "
                "any suit or armour from a film or game")
+RAT_SNIPER_REF = (". The second attached image is the approved six-wheeled rover of the Desert Rats, from the same game: it gives ONLY "
+                  "the faction's colours, grey and pink, and how clean its things are; do not draw it and take no shape from it. Never "
+                  "olive, never the Horde's blood red and yellow. An original design of this game: not a copy of any suit or armour "
+                  "from a film or game")
 RAT_EXO_REF = (". The second attached image is the approved technician of the Desert Rats, from the same game: copy its "
                "drawing style, its level of detail and its colours, and use its one-piece suit for the pilot; it does not "
                "give the size or the shape of the machine. Never olive, never the Horde's blood red and yellow. An original "
@@ -689,8 +693,13 @@ RATS_NEW = {
                              "tiro e due nella rastrelliera attaccata alla torretta; il braccio robotico ripiegato sul suo "
                              "fianco."),
     'ratti_armatura': (RAT_EXO_REF, RAT_EXO_NOTE),
-    'ratti_mimetico': (RAT_MAN_REF % 'technician', RAT_MAN_NOTE % "la tuta liscia e intera grigio lamiera, la maschera con "
-                       "la visiera nera, niente casco, le due fasce rosa larghe sulle spalle; snello e senza piastre"),
+    'ratti_mimetico': (RAT_SNIPER_REF, "Allega il manichino e la tavola del rover dei Ratti (solo i colori), non più quella "
+                       "del tecnico: il suo casco faceva uscire un motociclista. Controlla: un cecchino con cappuccio largo e "
+                       "mantellina a punte irregolari, la tuta a grandi pannelli in tre grigi, un solo oculare tondo sull'occhio "
+                       "destro, il computer sull'avambraccio, il rosa solo su bordo del cappuccio, spalle e scatola dietro; "
+                       "niente casco né visiera intera; mani vuote, l'arma si fa a parte; corpo neutro, viso senza barba né "
+                       "trucco. Se esce una tuta liscia e lucida, un'arma in mano o foglie vere, rigenera. Poi carica la tavola: "
+                       "Claude ne taglia le quattro viste e apre il passo di Meshy che segue."),
     'armafanti_ratti_plasma': (RAT_GUN_REF, RAT_GUN_NOTE),
     'armafanti_ratti_railgun': (RAT_GUN_REF, RAT_GUN_NOTE),
     'ratti_drone': ('', RAT_DRONE_NOTE)}
@@ -703,7 +712,7 @@ RATS_NEW_STEPS = [('sheet', 'ratti_mech', [HULL_SHEET, RAT_ROVER_SHEET], 164),
                   ('sheet', 'ratti_carro_modulare', [HULL_SHEET, RAT_ROVER_SHEET], 166),
                   ('sheet', 'ratti_armatura', [MANNEQUIN, RAT_TECH_SHEET], 167),
                   ('meshy', 'ratti_armatura', None, SHEET_VIEWS['m-esoscheletro'], RATS_NEW_VIEWS.get('ratti_armatura'), 168),
-                  ('sheet', 'ratti_mimetico', [MANNEQUIN, RAT_TECH_SHEET], 169),
+                  ('sheet', 'ratti_mimetico', [MANNEQUIN, RAT_ROVER_SHEET], 169),
                   ('meshy', 'ratti_mimetico', None, SHEET_VIEWS['m-personaggio'], RATS_NEW_VIEWS.get('ratti_mimetico'), 170),
                   ('sheet', 'armafanti_ratti_plasma', [WEAPONS_SHEET, RAT_TECH_SHEET], 171),
                   ('sheet', 'armafanti_ratti_railgun', [WEAPONS_SHEET, RAT_TECH_SHEET], 172),

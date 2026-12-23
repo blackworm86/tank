@@ -138,6 +138,10 @@ la prima tavola, troppo sottile): una macchina d'acciaio aperta e pesante con br
 dentro e visibile davanti, due pinze al posto delle mani, piastre corazzate, niente aspetto da cantiere. La sagoma è
 nostra.
 
+L'operativo mimetico è «un cecchino tecnologico con una tuta mimetizzante» (il direttore, 2026-12-23, dopo la prima tavola:
+«sembra un motociclista»): cappuccio largo e mantellina a grandi pannelli grigi che piegano la luce, un oculare di mira
+sull'occhio destro, niente casco né visiera.
+
 **Proposta.**
 - L'armatura potenziata è alta 2,7 m e larga 1,8 m (un soldato è alto 1,8 m); il mitragliatore al plasma è lungo 2 m e lo
   reggono le pinze. Se passa dalle porte e come usa i ripari si decide con il codice.
