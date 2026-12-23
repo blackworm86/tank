@@ -60,9 +60,10 @@ Come si fa (**proposta**, con il codice):
   conseguenza, su pendii, gradini, macerie e crateri;
 - salto dei Jump Jets: gambe piegate prima, raccolte in volo, molleggio all'atterraggio.
 
-Le giunture del modello, misurate (2026-12-23): la coscia è una forcella e lo stinco ci gira in mezzo, la caviglia è
-una sfera. Libere senza che un pezzo entri in un altro: l'anca da −95° a +45° avanti e indietro, ±20° di rotazione e di
-rollio; il ginocchio da −40° a +120°; la caviglia da −40° a +25° col piede a terra, ±30° di rollio, rotazione libera.
+Le giunture del modello, misurate (2026-12-23): la coscia è una forcella e lo stinco ci gira in mezzo, largo quasi come
+nel modello approvato; la caviglia è una sfera seduta in un collare tondo sul piede, alto davanti e ai lati. Libere senza
+che un pezzo entri in un altro: l'anca da −95° a +45° avanti e indietro, ±20° di rotazione e di rollio; il ginocchio da
+−40° a +120°; la caviglia da −40° a +25° col piede a terra, ±30° di rollio, ±85° di rotazione.
 Dentro questi limiti il mech fa un passo di 2 m, posa un piede 1 m più in alto dell'altro, si accovaccia di 0,6 m per
 il salto, gira di 20° a ogni passo e sta su pendii di 25° in ogni direzione, alzando o abbassando il bacino fino a
 0,4 m. Su un pendio di sbieco in salita le canne toccano il suolo davanti: le braccia le alzano di qualche grado. I

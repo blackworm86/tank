@@ -21,8 +21,10 @@ Shapes that make it read (procedura-veicoli.md 1.3):
   thick dark joints at its sides;
 - the arms: a round boss on each side of the torso, a thick upper arm, a link, the gun pod under it, its gun long and
   dark (the sleeve, the thin barrel, the fat muzzle);
-- the legs bending backwards: the thigh from the hip back to the knee, its armour with a jump jet on its back, the shin
-  forward down to the ankle, the foot a bevelled block with four thick toes splayed out (the three-quarter view).
+- the legs bending backwards: the thigh from the hip back to the knee, a fork of two cheeks, the shin's wide tongue
+  turning between them, the knee's armour closing onto it with a jump jet on its back, the shin forward down to the
+  ankle, square from the front almost to the ankle's ball; the foot a bevelled block with four thick toes splayed out
+  (the three-quarter view) and a round collar on it holding the ball, high before and at the sides, low behind.
 Sheet grey `fgrigio`, pink `frosa`, tar black `fcatrame` for the crescent, the slit, the ring and the nozzles' mouths,
 dark grey `fasta` for the joints (hips, knees, ankles, shoulders' shafts), mid grey `fcerchio` for the hatches, the
 panels and the shoulders' bosses, the guns `gunmetal`; the arms' pods and links and the shoulders' drums bevelled wide.
@@ -62,17 +64,24 @@ F = HEIGHT * PXM / (GROUND - TOP)  # the sheet's measure to the model's, about 1
 
 LX, FOOT_X = 0.73, 0.80          # the legs' and the feet's middle off the middle, sheet metres (front view)
 SOLE = 501                       # the foot block's top (px): under the ankle's ball, so the foot rolls and turns on it
+# the leg's widths across, sheet metres off the leg's middle: the thigh's fork (inner, outer), the shin's tongue between
+# its cheeks, the knee's armour just outside the fork, the ankle's ball, its collar on the foot (its inner and outer
+# radius in plan and its top, px), and the web closing the armour onto the tongue under the fork's reach (side px)
+FORK, TONGUE, KNEE_X = (0.225, 0.295), 0.215, (0.30, 0.355)
+BALL_X, COLLAR = 0.125, (21.5, 26.5, 487)
+WEB = [(752, 455), (766, 449), (768, 466), (752, 475), (746, 467)]
 HIP, KNEE, ANKLE = (693, 420), (740, 447), (700, 492)   # side view px (s, z)
 RING = (381, 398, 0.60, 0.50)    # the neck: its top, its foot (px), the torso's ring's and the pelvis' radius (sheet m)
 SHOULDER, SH_X = (697, 343), 1.0  # the shoulder's axis (px) and how far out it turns (sheet metres)
 GUN_X, GUN_Z, GUN_ROOT = 1.37, 407, 643   # the gun's axis: off the middle (m), its height and its root (px)
 BUDGET = 5000
 # the joints' free ranges, measured turning each joint alone from rest until a piece enters another one deeper than
-# 4 cm beyond the joint's cover (pose_test and sweep, 2026-12-23), in degrees about the node's own glTF axes (x across,
-# y up, z back; positive x lifts what is behind the joint); the ankle's pitch is the range with the foot flat on the
-# ground (beyond +25 the shin's foot touches the ground), its roll the range at any pitch from -40 to +20
-LIMITS = {'hip': {'x': [-95, 45], 'y': [-20, 20], 'z': [-20, 20]}, 'knee': {'x': [-40, 120]},
-          'ankle': {'x': [-40, 25], 'y': [-60, 60], 'z': [-30, 30]}}
+# 4 cm beyond the joint's cover (pose_test and sweep, 2026-12-23, the round 10 legs), in degrees about the node's own
+# glTF axes (x across, y up, z back; positive x lifts what is behind the joint); the ankle's pitch is the range with
+# the foot flat on the ground (beyond +25 the shin's foot touches the ground), its roll the range at any pitch from
+# -40 to +10 (the collar round the ball stops it at -30 beyond)
+LIMITS = {'hip': {'x': [-95, 45], 'y': [-20, 25], 'z': [-40, 30]}, 'knee': {'x': [-40, 120]},
+          'ankle': {'x': [-40, 25], 'y': [-85, 85], 'z': [-30, 30]}}
 
 
 def Y(s):
@@ -221,8 +230,8 @@ def pelvis(b):
                                          (673, 437, 0.27), (707, 437, 0.27))], 'fgrigio')
     for sx in (1, -1):       # the hips' joints, dark: a short stub, then a thin axle into the thigh's disc, so the
         # thigh has room to turn (15 degrees) and roll (10) on the hip as well as swing
-        b.disc(T, sx * 0.28, sx * 0.37, *HIP, 15, 'fasta', sides=8)
-        b.disc(T, sx * 0.37, sx * 0.50, *HIP, 8, 'fasta', sides=6)
+        b.disc(T, sx * 0.28, sx * 0.32, *HIP, 15, 'fasta', sides=8)
+        b.disc(T, sx * 0.32, sx * 0.36, *HIP, 8, 'fasta', sides=6)
 
 
 def leg(b, sx):
@@ -230,28 +239,46 @@ def leg(b, sx):
     down to the ankle, the foot. Three meshes, each on its joint; returns their prefixes and the jet's flame point."""
     th, sh, ft = 'TH' + 'LR'[sx < 0], 'SH' + 'LR'[sx < 0], 'FT' + 'LR'[sx < 0]
     a, c = LX - 0.24, LX + 0.24
-    b.disc(th, sx * (LX - 0.26), sx * (LX + 0.26), *HIP, 22, 'fgrigio', sides=12)
+    b.disc(th, sx * (LX - 0.26), sx * (LX + 0.26), *HIP, 22, 'fgrigio', sides=12)    # clear of the neck's ring
     # the thigh a fork of two cheeks, the shin's tongue between them: the knee folds 40 degrees and opens freely
-    for x0, x1 in ((LX - 0.26, LX - 0.17), (LX + 0.17, LX + 0.26)):
+    for x0, x1 in ((LX - FORK[1], LX - FORK[0]), (LX + FORK[0], LX + FORK[1])):
         b.limb(th, sx, HIP, KNEE, 14, x0, x1, 'fgrigio')
-    # the knee: the joint, the armour two cheeks outside the fork with the jump jet between them on its back
-    b.disc(sh, sx * (LX - 0.34), sx * (LX + 0.34), *KNEE, 12, 'fasta', sides=10)
-    for x0, x1 in ((LX - 0.32, LX - 0.27), (LX + 0.27, LX + 0.32)):
+    # the knee: the joint, the armour two cheeks just outside the fork with the jump jet between them on its back
+    b.disc(sh, sx * (LX - KNEE_X[1] - 0.01), sx * (LX + KNEE_X[1] + 0.01), *KNEE, 12, 'fasta', sides=10)
+    for x0, x1 in ((LX - KNEE_X[1], LX - KNEE_X[0]), (LX + KNEE_X[0], LX + KNEE_X[1])):
         b.side(sh, sx, x0, x1, [(727, 430), (752, 430), (768, 445), (768, 466), (752, 475)], 'fgrigio')
-    mid = (KNEE[0] + 0.78 * (ANKLE[0] - KNEE[0]), KNEE[1] + 0.78 * (ANKLE[1] - KNEE[1]))
-    b.limb(sh, sx, KNEE, mid, 13, LX - 0.16, LX + 0.16, 'fgrigio')
-    d = Vector((ANKLE[0] - KNEE[0], ANKLE[1] - KNEE[1])).normalized(); n = Vector((-d.y, d.x)) * 9
-    low = [(x, mid[0] + e * n.x, mid[1] + e * n.y) for x in (LX - 0.24, LX + 0.24) for e in (-1, 1)]
+    # under the fork's reach the armour's foot closes onto the tongue, so no light shows between them from the front
+    for x0, x1 in ((LX - KNEE_X[0] - 0.005, LX - TONGUE + 0.01), (LX + TONGUE - 0.01, LX + KNEE_X[0] + 0.005)):
+        b.side(sh, sx, x0, x1, WEB, 'fgrigio')
+    # the tongue ends high enough that its corners stay over the ankle's collar, the shin's foot below it
+    mid = (KNEE[0] + 0.68 * (ANKLE[0] - KNEE[0]), KNEE[1] + 0.68 * (ANKLE[1] - KNEE[1]))
+    b.limb(sh, sx, KNEE, mid, 13, LX - TONGUE, LX + TONGUE, 'fgrigio')
+    d = Vector((ANKLE[0] - KNEE[0], ANKLE[1] - KNEE[1])).normalized(); n = Vector((-d.y, d.x)) * 11
+    low = [(x, mid[0] + e * n.x, mid[1] + e * n.y) for x in (LX - 0.25, LX + 0.25) for e in (-1, 1)]
+    # still wide close over the ankle, so from the front the shin goes down square into the collar, not to a point;
+    # every point of it nearer the ankle than the collar's hole (21 px), so it turns freely inside it
+    q = (KNEE[0] + 0.82 * (ANKLE[0] - KNEE[0]), KNEE[1] + 0.82 * (ANKLE[1] - KNEE[1])); m = n * (10 / 11)
+    low += [(x, q[0] + e * m.x, q[1] + e * m.y) for x in (LX - 0.20, LX + 0.20) for e in (-1, 1)]
     low += [(x, ANKLE[0] + 8 * math.cos(k * math.pi / 3), ANKLE[1] + 8 * math.sin(k * math.pi / 3))
-            for x in (LX - 0.11, LX + 0.11) for k in range(6)]
+            for x in (LX - BALL_X + 0.01, LX + BALL_X - 0.01) for k in range(6)]
     b.hull(sh, [(sx * x, s_, z) for x, s_, z in low], 'fgrigio')         # wide, then narrowing into the ankle's ball
     root = P(sx * LX, 766, 457)
     b.tube(sh, root, Vector((0, 1, 0)), L(13), L(9), 'fgrigio', sides=12)
     b.tube(sh, root + Vector((0, L(8), 0)), Vector((0, 1, 0)), L(9.5), L(2.5), 'fcatrame', sides=12)
     # the ankle and the foot: a block in the middle, bevelled, and four thick toes splayed out from it, each its own
     # wedge sloping down to the ground (the sheet's three-quarter view)
-    b.disc(ft, sx * (LX - 0.12), sx * (LX + 0.12), *ANKLE, 9, 'fasta', sides=8)
+    b.disc(ft, sx * (LX - BALL_X), sx * (LX + BALL_X), *ANKLE, 9, 'fasta', sides=8)
     fs = ANKLE[0]
+    # the ball's seat: a round collar on the foot, eight blocks round the ankle's upright, as high as the ball's lower
+    # half, so from every side the leg sits in the foot; wide enough inside that the shin's foot turns, rolls and
+    # pitches in it through the measured ranges; lower behind, where the shin comes down from the knee
+    r0, r1, top = COLLAR
+    for i in range(8):
+        a0, a1 = math.radians(45 * i - 22.5), math.radians(45 * i + 22.5)
+        t = {1: 501, 2: 501, 3: 501, 0: 493, 4: 493}.get(i, top)
+        pts = [(LX + r * math.cos(a) / PXM, fs + r * math.sin(a), z) for r in (r0, r1) for a in (a0, a1)
+               for z in (t, SOLE + 1)]
+        b.hull(ft, [(sx * x, s_, z) for x, s_, z in pts], 'fgrigio')
     b.cbox(ft, sx, FOOT_X - 0.22, FOOT_X + 0.22, fs - 17, fs + 17, SOLE, 513, 0.06, 4, 'fgrigio')
     for ux, us in ((1, -1), (-1, -1), (1, 1), (-1, 1)):
         d = Vector((ux * 0.62, us * 1.0)).normalized()          # in plan, sheet metres across and along
