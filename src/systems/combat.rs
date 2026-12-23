@@ -139,8 +139,6 @@ pub struct CombatCfg {
     pub coax_move_k: f32,
     /// See `coax_damage`.
     pub coax_max_m: f32,
-    /// See `coax_damage`: a raider within this of the mouse is the coax's mark (his chest), else the ground under it.
-    pub coax_snap_m: f32,
     /// See `coax_damage`.
     pub coax_hull_r_m: f32,
     /// A man's bullet flies this far past the man it was aimed at (B4), metres.
@@ -4271,21 +4269,6 @@ pub fn coax_dir(from: Vec3, pivot: Vec2, at: Vec3, turret_yaw: f32, cone: f32, r
 /// The coax's scatter along the range, a share of the one across it.
 pub const COAX_RANGE_SCATTER: f32 = 0.6;
 
-/// Where the coax is laid for the mouse on `at` (the ground or a wall under it, pure): the chest of the nearest raider
-/// alive and out in the open within `coax_snap_m` of it, else `at` itself, so the rounds strike where the mouse is
-/// and do not fly on over it.
-pub fn coax_mark(c: &CombatCfg, inf: &Infantry, at: Vec3) -> Vec3 {
-    inf.squads
-        .iter()
-        .filter(|q| q.side == Side::Raider)
-        .flat_map(|q| q.soldiers.iter())
-        .filter(|m| m.alive() && !m.inside())
-        .map(|m| (m.pos.distance(at.xz()), Vec3::new(m.pos.x, m.y + c.eye_m, m.pos.y)))
-        .filter(|(d, _)| *d <= c.coax_snap_m)
-        .min_by(|a, b| a.0.total_cmp(&b.0))
-        .map_or(at, |(_, p)| p)
-}
-
 /// A coax round's flight from `from` along `dir` (pure over the world as the soldiers' grid holds it): the first wall
 /// or ground (a cell's top over the round), man's body or hull it meets, out to `coax_max_m`.
 pub fn coax_flight(c: &CombatCfg, ic: &InfantryCfg, inf: &Infantry, hulls: &[HullMark], from: Vec3, dir: Vec3) -> CoaxHit {
@@ -4429,7 +4412,6 @@ mod tests {
             coax_spread_mrad: 15.0,
             coax_move_k: 2.0,
             coax_max_m: 150.0,
-            coax_snap_m: 1.5,
             coax_hull_r_m: 1.6,
             bullet_past_m: 30.0,
             aim_body_k: 0.75,
@@ -4576,16 +4558,12 @@ mod tests {
         let yaw = (mouse.x - pivot.x).atan2(mouse.z - pivot.y);
         let m = pivot + crate::systems::tank::turn(Vec2::new(0.3, 1.6), yaw);
         let from = Vec3::new(m.x, 2.1, m.y);
-        let dir = coax_dir(from, pivot, coax_mark(&c, &inf, mouse), yaw, 0.0, (0.5, 0.5, 0.5, 0.5));
+        let dir = coax_dir(from, pivot, mouse, yaw, 0.0, (0.5, 0.5, 0.5, 0.5));
         let p = match coax_flight(&c, &ic, &inf, &[], from, dir) {
             CoaxHit::Wall(p) | CoaxHit::Nothing(p) => p,
             h => panic!("nothing but the ground there, got {h:?}"),
         };
         assert!(p.xz().distance(mouse.xz()) < 1.0, "the round struck {p}, the mouse at {mouse}");
-        // a raider a metre off the mouse: the coax is laid on his chest and he takes the round
-        let inf = coax_field(Some(Vec2::new(57.7, 58.7)));
-        let dir = coax_dir(from, pivot, coax_mark(&c, &inf, mouse), yaw, 0.0, (0.5, 0.5, 0.5, 0.5));
-        assert!(matches!(coax_flight(&c, &ic, &inf, &[], from, dir), CoaxHit::Man(0, 0, _)));
     }
 
     #[test]
