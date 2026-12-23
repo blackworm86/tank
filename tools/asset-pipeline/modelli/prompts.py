@@ -675,9 +675,11 @@ RATS_NEW = {
                    "bacino sotto; un braccio destro e uno sinistro, senza mani, ognuno con il suo attacco e la sua arma "
                    "principale, uguali, parallele e in avanti; i quattro attacchi quadrati vuoti per i moduli; gli ugelli dei Jump Jets grandi e scuri, sul dorso e dietro le "
                    "gambe."),
-    'ratti_hovertank': (RAT_HULL_REF, RAT_HULL_NOTE % "Niente ruote né cingoli, lo spazio fra scafo e terreno in tutte le "
-                        "viste; una sola arma principale; il tamburo del generatore dello Scudo a impulsi dietro la "
-                        "torretta."),
+    'ratti_hovertank': (RAT_HULL_REF, RAT_HULL_NOTE % "Massiccio e basso come un carro pesante, non un cuneo leggero; "
+                        "niente ruote né cingoli, le grosse piastre laterali al loro posto, lo spazio fra scafo e terreno in "
+                        "tutte le viste; due reattori grandi incassati nel retro; una sola arma principale; il ponte piatto "
+                        "e vuoto tutto intorno alla torretta: nessuna cupola, tamburo o cassa dietro, perché col cannone "
+                        "deve fare il giro completo."),
     'ratti_carro_modulare': (RAT_HULL_REF, RAT_HULL_NOTE % "Otto ruote, quattro per lato, niente cingoli; il tetto dello "
                              "scafo piatto, senza nessuna cassa dietro la torretta, che deve poter girare tutta intorno; la "
                              "truppa dentro lo scafo, con la rampa dietro; tre armi principali, una sola in posizione di "

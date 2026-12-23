@@ -20,6 +20,12 @@ tutti gli scafi si scelgono a inizio campagna**, così il direttore può provarl
 | Truppe, vano di livello 0 / 1 / 2 / 3 | nessuna, vano non migliorabile | 0 / 2 / 4 / 6 | 2 / 4 / 6 / 8 |
 | Punto debole | non trasporta, il salto lo danneggia | arretra a ogni sparo | poco corazzato |
 
+**Armi principali, regola per tutti e tre** (il direttore, 2026-12-23: «devono essere compatibili con le armi principali
+che il giocatore può installare; il mech ne deve montare due, anche diverse, una per braccio»). Ogni scafo nuovo monta
+tutte le 21 armi principali del gioco (`assets/models/arma_*.glb`) a misura vera sull'attacco standard, senza che
+tocchino scafo, torretta, braccio o terreno. Sul mech ogni braccio sceglie la sua arma da solo; sul carro modulare vale
+per l'arma in tiro e per le due di riserva.
+
 ### 1.1 Mech bipede con doppia arma principale
 
 **Deciso.** Ispirato ai mech di MechWarrior. Le due armi principali puntano sempre nella stessa direzione: una spara con
@@ -28,6 +34,19 @@ su altri scafi.
 
 Com'è fatto, deciso dal direttore (2026-12-23): come un mech di MechWarrior, «con il tronco superiore indipendente
 dalle gambe e i due attacchi per le due armi principali sul braccio destro e sul braccio sinistro».
+
+La camminata, decisa dal direttore (2026-12-23): l'animazione «deve essere fluida, con camminata a velocità bassa e
+alta, deve adattarsi alle curve che fa il giocatore e al terreno».
+
+Come si fa (**proposta**, con il codice):
+- il passo segue la velocità vera: piano passi corti e lenti, forte falcate lunghe con più molleggio; fra i due si passa
+  senza scatti, anche in partenza, in frenata e in retromarcia;
+- il piede a terra resta fermo dove si è posato: non scivola mai più di 5 cm;
+- in curva il piede esterno fa il passo più lungo e i piedi si girano a ogni passo; da fermo il mech si gira a piccoli
+  passi, non ruota sul posto come una torretta. Il busto resta libero di mirare altrove;
+- ogni piede si posa all'altezza vera del suolo e ne prende la pendenza; il bacino sale, scende e si inclina di
+  conseguenza, su pendii, gradini, macerie e crateri;
+- salto dei Jump Jets: gambe piegate prima, raccolte in volo, molleggio all'atterraggio.
 
 I Jump Jets:
 - il giocatore sceglie un punto entro 50 m e il mech ci salta. «Solo a terra» (2026-12-23): il punto è terreno libero, largo
@@ -42,6 +61,12 @@ I Jump Jets:
 - Il danno da impatto parte da 300, come un colpo del 105. Il mech ne subisce quindi 150.
 
 ### 1.2 Hovertank d'assalto
+
+Com'è fatto, deciso dal direttore (2026-12-23), che ha scartato la prima tavola e il suo modello: «quel radome posteriore
+impedisce alla torretta di girare»; dev'essere «più massiccio, una specie di T90 senza cingoli e con reattori posteriori».
+Quindi scafo basso e pesante, grosse piastre laterali al posto dei cingoli, due reattori incassati nel retro e il ponte
+vuoto intorno alla torretta, che gira di 360° con qualsiasi arma. Lo Scudo a impulsi esce da quattro piastre piatte a filo
+del ponte (**proposta**). Misure: 7,6 × 3,9 m, 2,7 m di altezza (**proposta**).
 
 **Deciso.** Scafo veloce. Passa su ogni terreno senza perdere velocità e sale i pendii medi senza malus; non scala
 scogliere né pareti verticali. A ogni sparo arretra nel verso opposto al tiro, tanto più quanto è potente l'arma.

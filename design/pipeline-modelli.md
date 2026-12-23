@@ -1197,8 +1197,9 @@ nessun nome di film, gioco o modello esistente. La torretta automatica non ha pa
 Ratti che c'è già.
 - Scafi da pilotare, tavole di costruzione per il ricalco ([procedura-veicoli.md](procedura-veicoli.md)), senza Meshy,
   con allegate la tavola del carro leggero e quella del rover dei Ratti: 164 mech bipede (busto che gira
-  indipendente dalle gambe, un'arma principale per braccio, quattro attacchi vuoti per i moduli, ugelli dei Jump Jets), 165 hovertank d'assalto (sospeso, senza ruote né cingoli, un'arma,
-  il generatore dello Scudo a impulsi), 166 carro modulare
+  indipendente dalle gambe, un'arma principale per braccio, quattro attacchi vuoti per i moduli, ugelli dei Jump Jets), 165 hovertank d'assalto (rifatto il
+  2026-12-23: massiccio come un carro pesante, sospeso, senza ruote né cingoli, due reattori dietro, il ponte vuoto perché
+  la torretta giri tutta intorno), 166 carro modulare
   (otto ruote, tetto piatto perché la torretta giri tutta intorno, tre armi di cui una in tiro, il braccio robotico, la
   truppa dentro lo scafo).
 - Super specialisti, due passi ciascuno: la tavola in Gemini, poi il GLB di Meshy del direttore, da cui parte il
