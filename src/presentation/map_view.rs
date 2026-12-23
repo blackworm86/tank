@@ -61,15 +61,13 @@ fn no_ui() -> bool {
     std::env::var("RUSTLINE_NO_UI").is_ok_and(|v| v == "1")
 }
 
-/// The map run with `RUSTLINE_NO_UI=1`: every root of the interface hidden and the gizmos off, each frame after the
-/// game's own systems have set them (the HUD builds its panels as the map comes in; the screens' keys show the
-/// development overlay in this run).
+/// Any run with `RUSTLINE_NO_UI=1` (the map run's T12 views, a proof's photos): every root of the interface hidden
+/// and the gizmos off, each frame after the game's own systems have set them (the HUD builds its panels as the map
+/// comes in; the screens' keys show the development overlay in the map run).
 pub fn hide_ui_for_t12(
-    mode: Res<RunMode>,
     mut roots: Query<&mut Visibility, (With<Node>, Without<ChildOf>)>,
     gizmos: Option<ResMut<bevy::gizmos::config::GizmoConfigStore>>,
 ) {
-    let RunMode::Map { .. } = &*mode else { return };
     if !no_ui() {
         return;
     }

@@ -92,8 +92,10 @@ fn parts(k: PropKind, variant: u8) -> Vec<(Part, [f32; 3], u32)> {
             (Cuboid([2.4, 0.5, 0.9]), [0.0, 1.6, 0.0], 0x8f3b26),
             (Cyl([0.12, 1.9]), [0.0, 1.2, 0.0], 0x3a3a3a),
         ],
-        // (a flag and a drape are models of their own, banners_view.rs)
+        // (a flag and a drape are models of their own, banners_view.rs; the Horde's structures too,
+        // horde_structures_view.rs)
         PropKind::Sign | PropKind::Flag | PropKind::Drape => Vec::new(),
+        PropKind::HordeMast | PropKind::HordeRelay | PropKind::HordeCage | PropKind::HordeTent | PropKind::HordeScaffold => Vec::new(),
         // js/structs.js `fineCar`: a body 4 × 2 m and 0.75 tall over the hubs, a cab of four pillars and a roof, no
         // glass, no wheels (along x)
         PropKind::Wreck => vec![
@@ -383,6 +385,14 @@ pub fn spawn_props(
         let tag = PropPart { anchor: p.anchor };
         // an obstacle: hit and destroyed whole
         let obstacle = content.as_ref().and_then(|c| obstacle_for(c, p, i, drawn_yaw(p)));
+        // a structure of the Horde's: no mesh here, its model by hand drawn by horde_structures_view.rs
+        if let Some(piece) = super::horde_structures_view::HordePiece::of(p.kind) {
+            let mut e = commands.spawn((tf, Visibility::default(), tag, piece));
+            if let Some((h, o)) = obstacle {
+                e.insert((h, o));
+            }
+            continue;
+        }
         if let Some(s) = p.sign {
             let (w, h) = (s.w as f32, s.h as f32);
             let board = boards

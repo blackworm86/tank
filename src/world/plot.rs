@@ -517,6 +517,18 @@ pub enum PropKind {
     Flag,
     /// The Horde's drape on a house's front, in a settlement it holds (see `Flag`).
     Drape,
+    /// The radio mast of the Horde's base, 12 m (design/ia-generale.md §4): a model by hand
+    /// ([`crate::presentation::horde_structures_view`]), fallen whole once destroyed.
+    HordeMast,
+    /// The antenna of the Horde's radio relay, 20 m (§3.1): standing until the relay falls (its radio post destroyed
+    /// or taken), then shown fallen; a hit on it counts for nothing.
+    HordeRelay,
+    /// The Horde's cage (§4), its door toward the camp at its own +Z: shown open once its prisoners are out.
+    HordeCage,
+    /// A Horde quarters tent in a raiders' camp, flattened once destroyed.
+    HordeTent,
+    /// The scaffold and the engineers' gear of the Horde's building site (§3.1), fallen once destroyed.
+    HordeScaffold,
 }
 
 /// A painted board (js/biomes.js `signTex`): what it says, and its size, metres.
@@ -692,6 +704,9 @@ pub struct Plot<'a> {
     pub village_streets: Vec<super::lots::Rect>,
     /// T8 (phase 9): the footprints levelled, with their cut and base.
     pub founds: Vec<Found>,
+    /// The Horde's structures' footprints, (x0, z0, w, d, their ground), cells: levelled again once the stage is
+    /// dressed, so its models stand on what is there ([`crate::world::modular`]).
+    pub flats: Vec<[i32; 5]>,
     /// The draws.
     pub rng: LandRng,
     /// The rules.
@@ -741,6 +756,7 @@ impl<'a> Plot<'a> {
             cover: Vec::new(),
             village_streets: Vec::new(),
             founds: Vec::new(),
+            flats: Vec::new(),
             rng: LandRng::new(seed),
             cfg,
             shell_a: None,

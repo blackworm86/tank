@@ -110,6 +110,11 @@ pub fn kind_id(k: PropKind) -> Option<&'static str> {
         PropKind::Well => "well",
         PropKind::Flag => "flag",
         PropKind::Drape => "drape",
+        PropKind::HordeMast => "horde_mast",
+        PropKind::HordeRelay => "horde_relay",
+        PropKind::HordeCage => "horde_cage",
+        PropKind::HordeTent => "horde_tent",
+        PropKind::HordeScaffold => "horde_scaffold",
         PropKind::Crate | PropKind::Tyres | PropKind::Fire | PropKind::Beacon | PropKind::Bike | PropKind::Barrier | PropKind::Paint => return None,
     })
 }

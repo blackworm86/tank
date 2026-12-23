@@ -3,6 +3,7 @@
 
 pub mod aids;
 pub mod banners_view;
+pub mod horde_structures_view;
 pub mod bushes_view;
 pub mod cards;
 pub mod ai_view;
@@ -172,6 +173,7 @@ impl Plugin for PresentationPlugin {
             .add_plugins(bushes_view::BushesViewPlugin)
             .add_plugins(props_view::PropsViewPlugin)
             .add_plugins(banners_view::BannersViewPlugin)
+            .add_plugins(horde_structures_view::HordeStructuresViewPlugin)
             .add_plugins(loading_view::LoadingViewPlugin)
             .init_resource::<ai_view::AiDebug>()
             .init_resource::<ai_view::ElemDebug>()

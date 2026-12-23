@@ -165,10 +165,11 @@ pub fn drive_command_run(
         }
         1 if now - st.t > 3.0 => {
             shot(&mut commands, format!("{}-schieramento.png", path.display()));
-            // the Horde's base, on a stage that has one (`RUSTLINE_BASE=1`): from above, close
+            // the Horde's base, on a stage that has one (`RUSTLINE_BASE=1`): from above, close (64 m, or
+            // `RUSTLINE_P10_QUOTA` metres)
             match b.command.as_ref().and_then(|c| c.fob.map(|p| c.places[p].at)) {
                 Some(at) => {
-                    look(&mut held, at, 64.0);
+                    look(&mut held, at, std::env::var("RUSTLINE_P10_QUOTA").ok().and_then(|v| v.parse().ok()).unwrap_or(64.0));
                     (st.step, st.t) = (11, now);
                 }
                 // its radio relay, on a stage that has one and no base (`RUSTLINE_RELAY=1`): from above, close

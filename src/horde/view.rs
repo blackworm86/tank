@@ -3,8 +3,14 @@
 //! `spawn_unit`). A kind without a model, or whose model cannot be read, is drawn as boxes: a hull the length and
 //! width of the vehicle's body, a turret box on the armed ones, in a colour by kind (the JS's raider palette: rust
 //! red, sand, scrap grey). Only the look: the boxes' sizes and colours are no rule of the game.
+//!
+//! The Horde's buildings the fleet holds as vehicles (kind `depot`: the radio post, its relay's too, and a depot) are
+//! drawn as their models by hand instead ([`VehStructure`], `[tank_model] structures`, mano_src/orda_strutture.py),
+//! whole, then destroyed; their rules (life, plate, the take, the icons) are the vehicle's.
 
-use bevy::prelude::*;
+use std::collections::HashMap;
+
+use bevy::{gltf::Gltf, prelude::*, world_serialization::WorldAssetRoot};
 
 use super::Fleet;
 
@@ -19,6 +25,28 @@ pub struct VehPaint(pub u32);
 /// The turret of a [`VehBox`].
 #[derive(Component, Clone, Copy, Debug, PartialEq)]
 pub struct VehTurret(pub u32);
+
+/// A [`VehBox`] that is a building of the Horde's, drawn as its model ([`structures`]).
+#[derive(Component, Clone, Copy, Debug, PartialEq)]
+pub struct VehStructure {
+    /// Its vehicle's id.
+    pub id: u32,
+    /// Its model's key in `[tank_model] structures`, whole; destroyed, the key with `_distrutto`.
+    pub key: &'static str,
+}
+
+/// What a [`VehStructure`] is drawn as now: its model's scene, and whether destroyed.
+#[derive(Component, Clone, Copy, Debug)]
+pub struct VehStructureDrawn {
+    root: Entity,
+    down: bool,
+}
+
+/// The model of vehicle kind `kind` titled `title` when it is a building of the Horde's: the radio post (a relay's
+/// too), else a depot; `None` for the other kinds.
+pub fn structure_key(kind: &str, title: Option<&str>) -> Option<&'static str> {
+    (kind == "depot").then(|| if super::command::is_radio(title) { "posto_radio" } else { "deposito" })
+}
 
 /// A kind's stand-in look: hull height (m), width as a share of its radius, colour, and a turret (its size, m).
 fn look(kind: &str) -> (f32, f32, Color, Option<f32>) {
@@ -42,7 +70,7 @@ pub fn sync(
     (cfg, server, models, mut charred_mat): (Option<Res<crate::config::GameConfig>>, Option<Res<AssetServer>>, Option<ResMut<crate::presentation::vehicle_model::VehicleModels>>, Local<Option<Handle<StandardMaterial>>>),
     meshes: Option<ResMut<Assets<Mesh>>>,
     mats: Option<ResMut<Assets<StandardMaterial>>>,
-    mut boxes: Query<(&VehBox, &mut Transform, &mut Visibility), Without<VehTurret>>,
+    mut boxes: Query<(&VehBox, &mut Transform, &mut Visibility, Option<&VehStructure>), Without<VehTurret>>,
     mut turrets: Query<(&VehTurret, &mut Transform), Without<VehBox>>,
     paints: Query<(Entity, &VehPaint, &MeshMaterial3d<StandardMaterial>)>,
     fixed: Option<Res<Time<Fixed>>>,
@@ -60,6 +88,11 @@ pub fn sync(
     let drawn: Vec<u32> = boxes.iter().map(|b| b.0.0).collect();
     for v in fleet.vehs.iter().filter(|v| !drawn.contains(&v.d.id)) {
         let Some(def) = fleet.defs.get(v.kind) else { continue };
+        // a building of the Horde's with its model: no boxes, its model by `structures`
+        if let Some(key) = structure_key(&def.id, v.title.as_deref()).filter(|k| cfg.as_ref().is_some_and(|c| c.tank_model.structures.contains_key(*k))) {
+            commands.spawn((VehBox(v.d.id), VehStructure { id: v.d.id, key }, Transform::from_xyz(v.d.pos.x, v.vy, v.d.pos.y), Visibility::default()));
+            continue;
+        }
         // its Blender model: asked for once, waited for, put together when read; a model that cannot be read leaves the boxes
         let path = cfg.as_ref().and_then(|c| c.tank_model.units.get(&def.id)).cloned();
         if let (Some(path), Some(m)) = (path, models.as_deref_mut()) {
@@ -94,12 +127,18 @@ pub fn sync(
             }
         });
     }
-    for (b, mut tr, mut vis) in &mut boxes {
+    for (b, mut tr, mut vis, building) in &mut boxes {
         match fleet.vehs.iter().find(|v| v.d.id == b.0) {
             Some(v) if v.hit.alive() => {
                 let (p, h, y) = pose(v);
                 tr.translation = Vec3::new(p.x, y, p.y);
                 tr.rotation = Quat::from_rotation_y(h) * Quat::from_rotation_x(v.pitch) * Quat::from_rotation_z(v.roll);
+                *vis = Visibility::Inherited;
+            }
+            // a building's destroyed model stands where it stood: neither sunk nor listing
+            Some(v) if building.is_some() && v.hit.wreck(fleet.now, fleet.wreck_s) => {
+                tr.translation = Vec3::new(v.d.pos.x, v.vy, v.d.pos.y);
+                tr.rotation = Quat::from_rotation_y(v.d.heading);
                 *vis = Visibility::Inherited;
             }
             Some(v) if v.hit.wreck(fleet.now, fleet.wreck_s) => {
@@ -122,6 +161,38 @@ pub fn sync(
         if let Some(v) = fleet.vehs.iter().find(|v| v.d.id == t.0) {
             tr.rotation = Quat::from_rotation_y(v.turret_yaw - v.d.heading);
         }
+    }
+}
+
+/// Each frame: each building of the Horde's ([`VehStructure`]) gets its model once read, whole, and its destroyed one
+/// once its vehicle is dead (or with `RUSTLINE_ORDA_GIU=1`, for the photos); the two asked for at once, so the second
+/// is ready when it is needed.
+pub fn structures(
+    mut commands: Commands,
+    fleet: Res<Fleet>,
+    (cfg, server, gltfs): (Option<Res<crate::config::GameConfig>>, Option<Res<AssetServer>>, Option<Res<Assets<Gltf>>>),
+    mut asked: Local<HashMap<String, Handle<Gltf>>>,
+    q: Query<(Entity, &VehStructure, Option<&VehStructureDrawn>)>,
+) {
+    let (Some(cfg), Some(server), Some(gltfs)) = (cfg, server, gltfs) else { return };
+    for (e, s, drawn) in &q {
+        let keys = [s.key.to_string(), format!("{}_distrutto", s.key)];
+        for k in &keys {
+            if let (false, Some(p)) = (asked.contains_key(k), cfg.tank_model.structures.get(k)) {
+                asked.insert(k.clone(), server.load(p.clone()));
+            }
+        }
+        let down = fleet.vehs.iter().find(|v| v.d.id == s.id).is_some_and(|v| v.hit.dead_t.is_some()) || crate::presentation::horde_structures_view::all_down();
+        if drawn.is_some_and(|d| d.down == down) {
+            continue;
+        }
+        let Some(gltf) = asked.get(&keys[usize::from(down)]).filter(|h| server.is_loaded_with_dependencies(*h)).and_then(|h| gltfs.get(h)) else { continue };
+        let Some(scene) = gltf.default_scene.clone().or_else(|| gltf.scenes.first().cloned()) else { continue };
+        if let Some(d) = drawn {
+            commands.entity(d.root).despawn();
+        }
+        let root = commands.spawn((WorldAssetRoot(scene), Transform::IDENTITY, Visibility::default())).id();
+        commands.entity(e).add_child(root).insert(VehStructureDrawn { root, down });
     }
 }
 

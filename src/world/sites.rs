@@ -10,6 +10,8 @@
 // The JS's 6.28 and 3.14 are its own values, not TAU and PI: the same numbers make the same maps.
 #![allow(clippy::approx_constant)]
 
+use bevy::math::Vec2;
+
 use super::{
     fine::{fm, jround},
     house::{self, House, Lived},
@@ -417,6 +419,165 @@ pub fn build_camp(p: &mut Plot, s: Site) {
     let (x, z) = (f64::from(s.x), f64::from(s.z));
     p.props.push(on_ground(PropKind::Fire, x + 4.5, s.g, z + 3.5, None));
     p.props.push(on_ground(PropKind::Fire, x - 3.5, s.g, z + 3.5, None));
+}
+
+/// The radio post's spot's side, cells: the post comes in play as a vehicle 3.2 m round (`[unit.depot] radius_m`).
+const POST_PAD: i32 = 7;
+/// How far its way out runs beyond it, cells.
+const POST_WAY: i32 = 9;
+/// The farthest the radio post's spot's middle stands from its camp's, metres (the post set down by the camp's middle
+/// before came to rest 5.7 to 7 m off it).
+const POST_FAR_M: f32 = 7.3;
+/// The farthest a round spot's middle stands from its camp's ([`round_pad`]), metres: on a side of the house's corner a
+/// disc clears it only that far out.
+const ROUND_FAR_M: f32 = 7.9;
+
+/// The raiders' camps' spots for the Horde's radio post ([`super::kit::Made::posts`], by the camps' order, four at
+/// most), for the camps `now` picks that have none yet: `POST_PAD` cells a side whose middle stands 7 m from the
+/// camp's, a cell beyond its house (5 by 5) toward +z, else -z, +x, -x, slid a cell or two along that side; then
+/// against the house, slid up to four, its middle never more than [`POST_FAR_M`] off; with none, a round one
+/// ([`round_pad`]). On no other structure's cells or spot (one may touch it), no road, water, prop or depot's reach,
+/// its ground within a metre; levelled to its middle's ground, kept and stood on, and left out of every other
+/// structure's spot ([`Plot::flats`]), and so is the way out from it, `POST_WAY` cells straight on beyond it with
+/// nothing built or standing on them but a yard's wall or fence or sandbags and their ground no more than a metre over
+/// the spot's (the tank reaches it and hits it). A camp with none keeps the post where the game set it down before.
+pub fn post_pads(p: &mut Plot, out: &mut [Option<[i32; 2]>; 4], now: impl Fn(&Site) -> bool) {
+    let camps: Vec<Site> = p.sites.iter().filter(|s| s.kind == SiteKind::Camp).copied().collect();
+    for (k, s) in camps.into_iter().take(out.len()).enumerate() {
+        if out[k].is_some() || !now(&s) {
+            continue;
+        }
+        // (each with its way out: the cells beyond it, away from the house)
+        let w = POST_WAY;
+        // (a cell off the house's side, slid along it a cell or two; then against it, slid up to four: its middle
+        // never more than POST_FAR_M from the camp's)
+        let p_ = POST_PAD;
+        let spots: Vec<((i32, i32), [i32; 4])> = [(4, 2), (3, 4)]
+            .into_iter()
+            .flat_map(|(d, r)| [0].into_iter().chain((1..=r).flat_map(|k| [-k, k])).map(move |o| (d, o)))
+            .flat_map(|(d, o)| [((s.x - 3 + o, s.z + d), [s.x - 3 + o, s.z + d + p_, p_, w]), ((s.x - 3 + o, s.z - d - p_ + 1), [s.x - 3 + o, s.z - d - p_ + 1 - w, p_, w]), ((s.x + d, s.z - 4 + o), [s.x + d + p_, s.z - 4 + o, w, p_]), ((s.x - d - p_ + 1, s.z - 4 + o), [s.x - d - p_ + 1 - w, s.z - 4 + o, w, p_])])
+            .filter(|&((x0, z0), _)| ((x0 + p_ / 2 - s.x).pow(2) + (z0 + p_ / 2 - s.z).pow(2)) as f32 <= POST_FAR_M * POST_FAR_M)
+            .collect();
+        // (no other structure's spot on it, though one may touch it: the cage's beside it leaves room for both)
+        let open = |p: &Plot, x0: i32, z0: i32| {
+            let (x1, z1) = (x0 + POST_PAD, z0 + POST_PAD);
+            let cells = || (z0..z1).flat_map(move |z| (x0..x1).map(move |x| (x, z)));
+            x0 >= 2 && z0 >= 2 && x1 <= p.n - 2 && z1 <= p.n - 2
+                && !p.flats.iter().any(|&[fx, fz, fw, fd, _]| x0 < fx + fw && fx < x1 && z0 < fz + fd && fz < z1)
+                && cells().all(|(x, z)| { let i = p.idx(x, z); p.sown[i] == 0 && p.road[i] == 0 && p.land.wt[i] < 0.0 && !p.bld[i] && !p.stand[i] && !p.keep[i] })
+                && { let (lo, hi) = cells().map(|(x, z)| p.ground(x, z)).fold((i32::MAX, i32::MIN), |(l, h), g| (l.min(g), h.max(g))); hi - lo <= 1 }
+                && !p.props.iter().any(|q| (f64::from(x0)..f64::from(x0 + POST_PAD)).contains(&q.at[0]) && (f64::from(z0)..f64::from(z0 + POST_PAD)).contains(&q.at[2]))
+                && super::modular::off_depots(p, x0, z0, POST_PAD, POST_PAD)
+        };
+        // (and the way out bare: nothing built or standing on it but what is low, a yard's wall or fence, sandbags,
+        // its ground no more than a metre over the spot's)
+        let low = |p: &Plot, i: usize| p.sown[i] == 0 || p.structs.get(p.sown[i] as usize - 1).is_some_and(|f| ["muro di cinta", "staccionata", "sacchi di sabbia"].contains(&f.name.as_str()));
+        let bare = |p: &Plot, x0: i32, z0: i32, [wx, wz, ww, wd]: [i32; 4]| {
+            let g = p.ground(x0 + POST_PAD / 2, z0 + POST_PAD / 2);
+            (wz..wz + wd).all(|z| (wx..wx + ww).all(|x| p.in_map(x, z) && { let i = p.idx(x, z); low(p, i) && !p.bld[i] && !p.stand[i] && p.ground(x, z) <= g + 1 }))
+        };
+        let Some(((x0, z0), way)) = spots.into_iter().find(|&((x, z), w)| open(p, x, z) && bare(p, x, z, w)) else {
+            out[k] = round_pad(p, &s);
+            continue;
+        };
+        let g = p.ground(x0 + POST_PAD / 2, z0 + POST_PAD / 2);
+        p.level_ground(x0, z0, POST_PAD, POST_PAD, g, 1);
+        for z in z0..z0 + POST_PAD {
+            for x in x0..x0 + POST_PAD {
+                let i = p.idx(x, z);
+                p.keep[i] = true;
+                p.stand[i] = true;
+            }
+        }
+        p.flats.push([x0, z0, POST_PAD, POST_PAD, g]);
+        p.flats.push([way[0], way[1], way[2], way[3], super::modular::KEEP_OFF]);
+        out[k] = Some([x0 + POST_PAD / 2, z0 + POST_PAD / 2]);
+    }
+}
+
+/// A camp's radio post's spot when no square one is free round its house: the disc the vehicle turns in (3.5 m round
+/// its middle, its model's corners 3.2 m off) on any side of the camp, its middle 5.5 to [`ROUND_FAR_M`] from the
+/// camp's, the nearest to 7 m first; nothing built, kept, standing or levelled for another on it, no prop, road or
+/// water, its ground within a metre, off the depots; the way out from it, away from the camp, bare 3 cells wide for 9 m
+/// and kept off by every other structure for 16. Its cells levelled one by one (a square round it would cut the
+/// house's corner), kept and stood on, and the ring round it levelled where nothing stands, else at its height already. Returns its middle cell.
+fn round_pad(p: &mut Plot, s: &Site) -> Option<[i32; 2]> {
+    const R2: i32 = 12;
+    let disc: Vec<(i32, i32)> = (-3..=3).flat_map(|b| (-3..=3).map(move |a| (a, b))).filter(|(a, b)| a * a + b * b <= R2).collect();
+    // (the ring round it its ground meets: levelled too where nothing stands, else already at its height)
+    let ring: Vec<(i32, i32)> = (-4..=4).flat_map(|b| (-4..=4).map(move |a| (a, b))).filter(|(a, b)| (R2 + 1..=18).contains(&(a * a + b * b))).collect();
+    let free = |p: &Plot, x: i32, z: i32, g: i32| p.in_map(x, z) && { let i = p.idx(x, z); p.sown[i] == 0 && p.road[i] == 0 && p.land.wt[i] < 0.0 && !p.bld[i] && !p.stand[i] && !p.keep[i] && (p.ground(x, z) - g).abs() <= 1 };
+    let mut at: Vec<(i32, i32)> = (-8..=8).flat_map(|dz| (-8..=8).map(move |dx| (dx, dz))).filter(|&(dx, dz)| { let d = ((dx * dx + dz * dz) as f32).sqrt(); (5.5..=ROUND_FAR_M).contains(&d) }).collect();
+    at.sort_by_key(|&(dx, dz)| ((((dx * dx + dz * dz) as f32).sqrt() - 7.0).abs() * 100.0) as i32);
+    let low = |p: &Plot, i: usize| p.sown[i] == 0 || p.structs.get(p.sown[i] as usize - 1).is_some_and(|f| ["muro di cinta", "staccionata", "sacchi di sabbia"].contains(&f.name.as_str()));
+    let in_flat = |p: &Plot, x: i32, z: i32| p.flats.iter().any(|&[fx, fz, fw, fd, _]| (fx..fx + fw).contains(&x) && (fz..fz + fd).contains(&z));
+    let (cx, cz) = at.into_iter().map(|(dx, dz)| (s.x + dx, s.z + dz)).find(|&(cx, cz)| {
+        let g = p.ground(cx, cz);
+        let fits = disc.iter().all(|&(a, b)| {
+            let (x, z) = (cx + a, cz + b);
+            x >= 2 && z >= 2 && x < p.n - 2 && z < p.n - 2 && { let i = p.idx(x, z); p.sown[i] == 0 && p.road[i] == 0 && p.land.wt[i] < 0.0 && !p.bld[i] && !p.stand[i] && !p.keep[i] && (p.ground(x, z) - g).abs() <= 1 } && !in_flat(p, x, z)
+        });
+        let met = ring.iter().all(|&(a, b)| { let (x, z) = (cx + a, cz + b); (free(p, x, z, g) && !in_flat(p, x, z)) || p.in_map(x, z) && (p.land.hf[p.idx(x, z)] - g as f32).abs() < 0.05 });
+        let (mx, mz) = (f64::from(cx) + 0.5, f64::from(cz) + 0.5);
+        let u = Vec2::new((cx - s.x) as f32, (cz - s.z) as f32).normalize();
+        let way = (3..=9).all(|t| (-1..=1).all(|l| {
+            let q = Vec2::new(cx as f32 + 0.5, cz as f32 + 0.5) + u * t as f32 + u.perp() * l as f32;
+            let (x, z) = (q.x.floor() as i32, q.y.floor() as i32);
+            p.in_map(x, z) && { let i = p.idx(x, z); low(p, i) && !p.bld[i] && !p.stand[i] && p.ground(x, z) <= g + 1 }
+        }));
+        fits && met && way && !p.props.iter().any(|q| (q.at[0] - mx).hypot(q.at[2] - mz) < 4.0) && super::modular::off_depots(p, cx - 3, cz - 3, 7, 7)
+    })?;
+    let g = p.ground(cx, cz);
+    for &(a, b) in &disc {
+        let i = p.idx(cx + a, cz + b);
+        p.land.hf[i] = g as f32;
+        p.keep[i] = true;
+        p.stand[i] = true;
+        p.flats.push([cx + a, cz + b, 1, 1, g]);
+    }
+    for &(a, b) in &ring {
+        let (x, z) = (cx + a, cz + b);
+        if free(p, x, z, g) && !in_flat(p, x, z) {
+            let i = p.idx(x, z);
+            p.land.hf[i] = g as f32;
+        }
+    }
+    let u = Vec2::new((cx - s.x) as f32, (cz - s.z) as f32).normalize();
+    for t in (4..=16).step_by(2) {
+        let q = Vec2::new(cx as f32 + 0.5, cz as f32 + 0.5) + u * t as f32;
+        p.flats.push([q.x.floor() as i32 - 1, q.y.floor() as i32 - 1, 3, 3, super::modular::KEEP_OFF]);
+    }
+    Some([cx, cz])
+}
+
+/// The raiders' camps' tents, once everything else round them is built ([`build_all`] builds the camps, the lots and
+/// the rest come after): a Horde quarters tent, its model 8 by 5.5 m (crate::presentation::horde_structures_view), on
+/// the first spot of 8 by 6 cells round the camp's house (5 by 5) that nothing else takes, its door toward the house:
+/// 2 cells off its side, then 5, 8 and 11, east, west, behind and in front, level with the house or a side's half
+/// further along either way; with none, no tent. With `posts` (the map keeps the radio post's spots,
+/// [`post_pads`]), none by a camp with no spot for the post.
+pub fn camp_tents(p: &mut Plot, posts: Option<&[Option<[i32; 2]>; 4]>) {
+    use std::f64::consts::{FRAC_PI_2, PI};
+    let camps: Vec<Site> = p.sites.iter().filter(|s| s.kind == SiteKind::Camp).copied().collect();
+    for (k, s) in camps.into_iter().enumerate() {
+        // (none by a camp of a map that keeps the radio post's spots and has none for it: the post comes to rest out
+        // from the camp's middle as it did, where the tent would stand)
+        if posts.is_some_and(|ps| k < ps.len() && ps[k].is_none()) {
+            continue;
+        }
+        let mut spots = Vec::new();
+        for gap in [2, 5, 8, 11] {
+            for along in [0, -6, 6] {
+                spots.push((s.x + 3 + gap, s.z - 4 + along, 6, 8, -FRAC_PI_2));
+                spots.push((s.x - 8 - gap, s.z - 4 + along, 6, 8, FRAC_PI_2));
+                spots.push((s.x - 4 + along, s.z - 8 - gap, 8, 6, 0.0));
+                spots.push((s.x - 4 + along, s.z + 3 + gap, 8, 6, PI));
+            }
+        }
+        if let Some((tx, tz, w, d, yaw)) = spots.into_iter().find(|&(tx, tz, w, d, _)| super::modular::clear_spot(p, tx, tz, w, d)) {
+            super::modular::structure(p, PropKind::HordeTent, tx, tz, w, d, 0.0, yaw, [8.0, 2.8, 5.5]);
+        }
+    }
 }
 
 /// A sector's exit (js `buildExit`): a dashed yellow ring on the ground 7.5 to 9 m out, and at its four corners a

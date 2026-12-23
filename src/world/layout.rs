@@ -104,6 +104,7 @@ pub fn plan(land: &mut Relief, b: &BuildCfg, seed: u32, sites_in: Vec<Site>, roa
     // T8 (phase 9): the hollows before the foundations, so the fill after takes only the new ones
     let before = super::drain::deep(p.land, FOUND_HOLLOW_M);
     sites::build_all(&mut p, sector.is_some());
+    sites::camp_tents(&mut p, None);
     // the bridges before the layout's buildings, which keep off their ends
     let (bridges, unbridged) = super::bridges::build(&mut p, roads);
     // the raiders' wall on the road as the bridges' ramps left it (laid before them, it hung over a lowered ramp)

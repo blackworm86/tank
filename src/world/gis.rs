@@ -519,6 +519,7 @@ fn plan_gis(
     p.road = roads.mask.clone();
     p.settle_maps();
     sites::build_all(&mut p, false);
+    sites::camp_tents(&mut p, None);
     for pb in &pack.vectors.buildings {
         let Some(r) = footprint_rect(pb, ni, g) else { continue };
         let (mut on_road, mut cells, mut free) = (0usize, 0usize, true);

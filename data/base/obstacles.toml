@@ -126,3 +126,53 @@ crush = false
 dies = "wreck"
 status = "draft"
 source = "proposta bandiere dei borghi 2026-12-22: come il cartello"
+
+[obstacle.horde_mast]  # the radio mast of the Horde's base, 12 m on its block (design/ia-generale.md §4, model orda_palo_radio); falls whole to a gun's round or a blast, never to bullets (20 mm plate, pen_bullet 4: a twentieth of a bullet)
+hp = 150
+armour = "obstacle_steel_thick"
+cover = 0
+blocks = true
+crush = false
+dies = "wreck"
+status = "draft"
+source = "proposta strutture dell'Orda in gioco 2026-12-22: il generale e il coordinamento, cade intero a un colpo di cannone o a un'esplosione, non a mitragliatrici e fucili"
+
+[obstacle.horde_relay]  # the Horde's relay antenna, 20 m (§3.1, model orda_antenna_ponte): a hit counts for nothing, it falls with the relay
+hp = 2000
+armour = "obstacle_steel_thick"
+cover = 0
+blocks = true
+crush = false
+dies = "wreck"
+status = "draft"
+source = "proposta strutture dell'Orda in gioco 2026-12-22: il generale, la abbatte solo il posto radio distrutto o preso"
+
+[obstacle.horde_cage]  # the Horde's cage (§4, model orda_gabbia): open once its prisoners are out; men walk in and out of it
+hp = 2000
+armour = "obstacle_steel_thick"
+cover = 0
+blocks = false
+crush = false
+dies = "wreck"
+status = "draft"
+source = "proposta strutture dell'Orda in gioco 2026-12-22: non si distrugge, si apre"
+
+[obstacle.horde_tent]  # a Horde quarters tent in a raiders' camp (model orda_tenda); a vehicle drives it flat
+hp = 60
+armour = "obstacle_soft"
+cover = 0
+blocks = false
+crush = true
+dies = "wreck"
+status = "draft"
+source = "proposta strutture dell'Orda in gioco 2026-12-22: tela, come il drappo"
+
+[obstacle.horde_scaffold]  # the scaffold and gear of the Horde's building site (§3.1, model orda_impalcatura); its slab and walls stay voxels, cover; men and vehicles pass
+hp = 200
+armour = "obstacle_steel_thin"
+cover = 0
+blocks = false
+crush = false
+dies = "wreck"
+status = "draft"
+source = "proposta strutture dell'Orda in gioco 2026-12-22: tubi e tavole"

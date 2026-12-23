@@ -1765,6 +1765,9 @@ pub struct Made {
     /// The raiders' camp the Horde's outpost is being built by, metres, when the stage has its building site
     /// (design/ia-generale.md §3.1, step G6c).
     pub site: Option<[i32; 2]>,
+    /// The radio post's spot by each raiders' camp, its middle cell (crate::world::sites::post_pads): where the
+    /// Horde's radio post is set down when its camp is the post's (crate::horde::command), clear of everything else.
+    pub posts: [Option<[i32; 2]>; 4],
 }
 
 /// T8 (phase 9): a fenced garden on a free lot, `GARDEN_W` x `GARDEN_D` metres, its fence following the ground: no

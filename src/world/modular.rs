@@ -2101,9 +2101,14 @@ fn roads_of(lay: &Layout, hf: &[f32], wt: &[f32], wl: f32, profiles: &[Vec<f32>]
     Roads { mask, paths, main, ford_cells, lines, spans, stone_lines: named(|w| w.stone), foot_lines: named(|w| w.foot), fallen_lines: named(|w| w.fallen), always_lines: named(|w| !w.ford), ..Default::default() }
 }
 
-/// Whether the rectangle is on the map, off the roads (with `clear` cells to spare), the water and the buildings,
-/// and on one terrace.
+/// Whether the rectangle is on the map, off the roads (with `clear` cells to spare), the water, the buildings and the
+/// Horde's structures (with a cell to spare: [`Plot::flats`], so what is built after keeps off them), and on one
+/// terrace.
 pub(super) fn free(p: &Plot, x0: i32, z0: i32, w: i32, d: i32, clear: i32) -> bool {
+    let (ax, az, bx, bz) = (x0 - clear, z0 - clear, x0 + w + clear, z0 + d + clear);
+    if p.flats.iter().any(|&[fx, fz, fw, fd, _]| ax < fx + fw + 1 && fx - 1 < bx && az < fz + fd + 1 && fz - 1 < bz) {
+        return false;
+    }
     let mut lo = i32::MAX;
     let mut hi = i32::MIN;
     for z in z0 - clear..z0 + d + clear {
@@ -2175,20 +2180,84 @@ const BASE_MAST_M: i32 = 12;
 /// The height of a radio relay's antenna, metres: over every roof and tree of the stage, seen from far.
 const RELAY_MAST_M: i32 = 20;
 
-/// A radio mast on the 2 by 2 cells at (`ax`, `az`): a steel pole `h` metres tall with a cross arm every two metres
-/// from its top, two of them on the base's, and on a relay's taller one four, the top two crossed. A stand-in until
-/// it has its model.
+/// The cells a side a mast `h` metres tall stands on: 3 the base's (its model 2.4 m wide), 4 a relay's antenna (4 m).
+fn mast_cells(h: i32) -> i32 {
+    if h > BASE_MAST_M { 4 } else { 3 }
+}
+
+/// How far from a depot's point of the map ([`Plot::depots`]) a structure of the Horde's keeps, metres: the depot
+/// comes in play as a vehicle 3.2 m round, set down within 2 m of its point (src/campaign/sector.rs), and a metre
+/// more.
+const DEPOT_CLEAR_M: f32 = 6.2;
+
+/// A [`Plot::flats`] entry's ground for cells only kept off (a radio post's way out): never levelled.
+pub(super) const KEEP_OFF: i32 = i32::MIN;
+
+/// Whether no depot's point of the map lies within [`DEPOT_CLEAR_M`] of the `w` by `d` cells at (`x0`, `z0`).
+pub(super) fn off_depots(p: &Plot, x0: i32, z0: i32, w: i32, d: i32) -> bool {
+    !p.depots.iter().any(|q| {
+        let (nx, nz) = (q[0].clamp(x0 as f32, (x0 + w) as f32), q[1].clamp(z0 as f32, (z0 + d) as f32));
+        (q[0] - nx).hypot(q[1] - nz) < DEPOT_CLEAR_M
+    })
+}
+
+/// Whether the `w` by `d` cells at (`x0`, `z0`) are a spot for a structure of the Horde's: [`free`], neither they nor
+/// a cell round them taken by another structure, a building, a kept area (another structure of the Horde's, a house's
+/// yard) or a prop, whatever was built first, and no depot's point within [`DEPOT_CLEAR_M`].
+pub(super) fn clear_spot(p: &Plot, x0: i32, z0: i32, w: i32, d: i32) -> bool {
+    if !free(p, x0, z0, w, d, 0) {
+        return false;
+    }
+    if !off_depots(p, x0, z0, w, d) {
+        return false;
+    }
+    for z in z0 - 1..z0 + d + 1 {
+        for x in x0 - 1..x0 + w + 1 {
+            if !p.in_map(x, z) {
+                return false;
+            }
+            let i = p.idx(x, z);
+            if p.sown[i] != 0 || p.keep[i] || p.bld[i] || p.stand[i] || p.road[i] != 0 {
+                return false;
+            }
+        }
+    }
+    let (lo_x, hi_x, lo_z, hi_z) = (f64::from(x0 - 1), f64::from(x0 + w + 1), f64::from(z0 - 1), f64::from(z0 + d + 1));
+    !p.props.iter().any(|q| (lo_x..hi_x).contains(&q.at[0]) && (lo_z..hi_z).contains(&q.at[2]))
+}
+
+/// A radio mast on the [`mast_cells`] square at (`ax`, `az`): the base's, a steel pole `h` metres tall on its block,
+/// or a relay's lattice antenna, taller ([`RELAY_MAST_M`]); a model by hand each
+/// (crate::presentation::horde_structures_view), not voxels.
 fn mast(p: &mut Plot, ax: i32, az: i32, h: i32) {
-    let g = p.ground(ax, az);
-    let s = p.obj_struct("antenna", ax, az, 2, 2, g, h + 1);
-    let (xf, zf, gf, hf) = (f64::from(ax), f64::from(az), f64::from(g), f64::from(h));
-    p.structs[s].fbox(xf + 0.75, gf, zf + 0.75, xf + 1.25, gf + hf, zf + 1.25, fm::METAL);
-    let tall = h > BASE_MAST_M;
-    for k in 0..if tall { 4 } else { 2 } {
-        let y = gf + hf - 1.5 - 2.0 * f64::from(k);
-        p.structs[s].fbox(xf, y, zf + 0.875, xf + 2.0, y + 0.25, zf + 1.125, fm::METAL);
-        if tall && k < 2 {
-            p.structs[s].fbox(xf + 0.875, y, zf, xf + 1.125, y + 0.25, zf + 2.0, fm::METAL);
+    let w = mast_cells(h);
+    let (kind, foot) = if h > BASE_MAST_M { (PropKind::HordeRelay, 4.0) } else { (PropKind::HordeMast, 2.4) };
+    structure(p, kind, ax, az, w, w, 0.0, 0.0, [foot, f64::from(h), foot]);
+}
+
+/// A structure of the Horde's as a prop of the map in the middle of the `w` by `d` cells at (`x0`, `z0`), `lift` over
+/// their ground, turned `yaw` (its front, the model's +Z, toward +Z at 0), its body `size` (along its x, its height,
+/// along its z); the ground under them and two cells round them levelled to their middle's, so the model stands on it
+/// to its edges;
+/// its cells kept and stood on: no tree grows there, nothing else is built, and what is levelled after leaves their
+/// ground as it is.
+#[allow(clippy::too_many_arguments)]
+pub(super) fn structure(p: &mut Plot, kind: PropKind, x0: i32, z0: i32, w: i32, d: i32, lift: f64, yaw: f64, size: [f64; 3]) {
+    let g = p.ground(x0 + w / 2, z0 + d / 2);
+    p.level_ground(x0 - 1, z0 - 1, w + 2, d + 2, g, 1);
+    p.flats.push([x0 - 1, z0 - 1, w + 2, d + 2, g]);
+    let mut s = Prop::new(kind, f64::from(x0) + f64::from(w) / 2.0, f64::from(g) + lift, f64::from(z0) + f64::from(d) / 2.0);
+    s.anchor[1] = g - 1;
+    s.yaw = yaw;
+    s.size = size;
+    p.props.push(s);
+    for z in z0..z0 + d {
+        for x in x0..x0 + w {
+            if p.in_map(x, z) {
+                let i = p.idx(x, z);
+                p.keep[i] = true;
+                p.stand[i] = true;
+            }
         }
     }
 }
@@ -2197,18 +2266,29 @@ fn mast(p: &mut Plot, ax: i32, az: i32, h: i32) {
 /// with no base: its high antenna on the first free and level spot round the camp; with none, the stage has no
 /// relay. The camp is [`Made::relay`].
 fn relay_mast(p: &mut Plot, cx: i32, cz: i32, made: &mut Made) {
-    let Some((x, z)) = [(cx - 10, cz + 1), (cx + 8, cz + 1), (cx - 1, cz - 10), (cx - 1, cz + 8), (cx - 7, cz - 7), (cx + 6, cz + 6)].into_iter().find(|&(x, z)| free(p, x, z, 2, 2, 0)) else { return };
+    let spots = [(cx - 10, cz + 1), (cx + 8, cz + 1), (cx - 1, cz - 10), (cx - 1, cz + 8), (cx - 7, cz - 7), (cx + 6, cz + 6), (cx + 9, cz - 6), (cx - 12, cz - 6), (cx + 9, cz + 8), (cx - 12, cz + 8), (cx - 1, cz - 13), (cx - 1, cz + 11), (cx + 12, cz + 1), (cx - 14, cz + 1)];
+    let Some((x, z)) = spots.into_iter().find(|&(x, z)| clear_spot(p, x, z, mast_cells(RELAY_MAST_M), mast_cells(RELAY_MAST_M))) else { return };
     mast(p, x, z, RELAY_MAST_M);
     made.relay = Some([cx, cz]);
 }
 
 /// The building site of the Horde's outpost (design/ia-generale.md §3.1, step G6c) by the raiders' camp at (`cx`,
-/// `cz`): on the first free and level 8 by 6 spot round the camp, a concrete slab, two walls half raised, four
-/// scaffold poles with a plank and a pile of blocks; with none, the stage has no site. The camp is [`Made::site`]. A
-/// stand-in until it has its model.
+/// `cz`): on the first free and level 8 by 6 spot round the camp, a concrete slab, two walls half raised and a pile of
+/// blocks, voxels (they are cover), and on the slab the scaffold along the long wall with the engineers' gear, a model
+/// by hand (crate::presentation::horde_structures_view); with no spot, the stage has no site. The camp is
+/// [`Made::site`].
 fn building_site(p: &mut Plot, cx: i32, cz: i32, made: &mut Made) {
-    let Some((x, z)) = [(cx + 6, cz - 4), (cx - 14, cz - 4), (cx - 4, cz + 7), (cx - 4, cz - 13)].into_iter().find(|&(x, z)| free(p, x, z, 8, 6, 0)) else { return };
-    let g = p.ground(x, z);
+    // east, west, north and south of the camp, then a side's half along either way and up to 9 m further out
+    let mut spots = vec![(cx + 6, cz - 4), (cx - 14, cz - 4), (cx - 4, cz + 7), (cx - 4, cz - 13)];
+    for r in [0, 3, 6, 9] {
+        for along in [-6, 6, 0] {
+            spots.extend([(cx + 6 + r, cz - 4 + along), (cx - 14 - r, cz - 4 + along), (cx - 4 + along, cz + 7 + r), (cx - 4 + along, cz - 13 - r)]);
+        }
+    }
+    let Some((x, z)) = spots.into_iter().find(|&(x, z)| clear_spot(p, x, z, 8, 6)) else { return };
+    // the ground levelled first, so the slab rests on it whole (one a voxel over the ground is loose, and goes)
+    let g = p.ground(x + 4, z + 3);
+    p.level_ground(x, z, 8, 6, g, 1);
     let s = p.obj_struct("cantiere", x, z, 8, 6, g, 4);
     let (xf, zf, gf) = (f64::from(x), f64::from(z), f64::from(g));
     let st = &mut p.structs[s];
@@ -2217,14 +2297,12 @@ fn building_site(p: &mut Plot, cx: i32, cz: i32, made: &mut Made) {
     st.fbox(xf, gf + 0.25, zf, xf + 5.0, gf + 1.75, zf + 0.5, fm::CONC);
     st.fbox(xf + 5.0, gf + 0.25, zf, xf + 6.5, gf + 1.0, zf + 0.5, fm::CONC);
     st.fbox(xf, gf + 0.25, zf + 0.5, xf + 0.5, gf + 1.25, zf + 4.0, fm::CONC);
-    // the scaffold: four poles along the long wall, a plank across their tops
-    for k in 0..4 {
-        let px = xf + 0.25 + 1.75 * f64::from(k);
-        st.fbox(px, gf + 0.25, zf + 1.0, px + 0.25, gf + 3.0, zf + 1.25, fm::WOOD);
-    }
-    st.fbox(xf, gf + 2.75, zf + 0.75, xf + 5.75, gf + 3.0, zf + 1.5, fm::WOOD);
-    // the blocks waiting, stacked by the open side
-    st.fbox(xf + 6.0, gf + 0.25, zf + 3.5, xf + 7.5, gf + 1.25, zf + 5.5, fm::CONC);
+    // the blocks waiting, stacked in two steps where the scaffold's model leaves them room (cover, so voxels)
+    st.fbox(xf + 6.25, gf + 0.25, zf + 1.5, xf + 7.75, gf + 0.75, zf + 3.5, fm::CONC);
+    st.fbox(xf + 6.25, gf + 0.75, zf + 2.0, xf + 7.75, gf + 1.25, zf + 3.5, fm::CONC);
+    // the scaffold and the mixer: the model's back (its -Z) along the long wall
+    // (on the slab, 25 cm over the levelled ground)
+    structure(p, PropKind::HordeScaffold, x, z, 8, 6, 0.25, 0.0, [8.0, 3.0, 6.0]);
     made.site = Some([cx, cz]);
 }
 
@@ -2235,7 +2313,7 @@ fn building_site(p: &mut Plot, cx: i32, cz: i32, made: &mut Made) {
 /// gate's lane leaves free, the rest of the yard open for the vehicles. Each piece only where the ground is free and
 /// level. Stand-ins of the kit's pieces until the base has its own models. With `relay`, the stage's radio relay is
 /// here: the mast is a relay's, taller ([`Made::relay`]).
-fn horde_base(p: &mut Plot, cx: i32, cz: i32, t: i32, made: &mut Made, relay: bool) {
+fn horde_base(p: &mut Plot, cx: i32, cz: i32, t: i32, made: &mut Made, relay: bool, prison: bool) {
     let (w, d) = (t - 6, t - 6);
     let (x0, z0) = (cx - w / 2, cz - d / 2);
     let face = face_road(p, x0, z0, w, d);
@@ -2245,6 +2323,14 @@ fn horde_base(p: &mut Plot, cx: i32, cz: i32, t: i32, made: &mut Made, relay: bo
     kit::plot_fence(p, x0, z0 + d - 1, w, true, true, gate([0.0, 1.0], gx));
     kit::plot_fence(p, x0, z0 + 1, d - 2, false, true, gate([-1.0, 0.0], gz));
     kit::plot_fence(p, x0 + w - 1, z0 + 1, d - 2, false, true, gate([1.0, 0.0], gz));
+    // the depot away from the gate's lane: west of the camp when the gate looks east, else east of it; then the cage on
+    // a stage with prisoners and the radio post's spot, before the rest of the yard (all of it keeps off them)
+    let ux = if face == [1.0, 0.0] { cx - 8 } else { cx + 8 };
+    p.depots.push([ux as f32 + 0.5, (cz - 3) as f32 + 0.5]);
+    if prison {
+        cage(p, cx, cz, made);
+    }
+    super::sites::post_pads(p, &mut made.posts, |s| (s.x - cx).abs() <= 1 && (s.z - cz).abs() <= 1);
     for (x, z) in [(cx - 11, cz - 11), (cx + 7, cz + 7)] {
         if free(p, x, z, 4, 4, 0) {
             let g = p.ground(x, z);
@@ -2259,50 +2345,29 @@ fn horde_base(p: &mut Plot, cx: i32, cz: i32, t: i32, made: &mut Made, relay: bo
     }
     // the radio mast: a steel pole 12 m tall with two cross arms, seen from far; a relay's taller one if the stage's
     // relay is here
-    let (ax, az) = (cx - 10, cz + 1);
-    if free(p, ax, az, 2, 2, 0) {
-        mast(p, ax, az, if relay { RELAY_MAST_M } else { BASE_MAST_M });
+    // (west of the camp, else east, north or south, in the yard)
+    let h = if relay { RELAY_MAST_M } else { BASE_MAST_M };
+    if let Some((ax, az)) = [(cx - 10, cz + 1), (cx + 7, cz + 1), (cx - 1, cz + 8), (cx - 1, cz - 10)].into_iter().find(|&(x, z)| clear_spot(p, x, z, mast_cells(h), mast_cells(h))) {
+        mast(p, ax, az, h);
     }
     if relay {
         made.relay = Some([cx, cz]);
     }
-    // the depot away from the gate's lane: west of the camp when the gate looks east, else east of it
-    let ux = if face == [1.0, 0.0] { cx - 8 } else { cx + 8 };
-    p.depots.push([ux as f32 + 0.5, (cz - 3) as f32 + 0.5]);
     made.base = Some([cx, cz]);
     made.places += 1;
 }
 
-/// The Horde's cage (design/ia-generale.md §4, step G5d) by the raiders' camp at (`cx`, `cz`): steel bars a metre apart round a
-/// floor of 5 m by 5 m with a rail on top, its door (a frame with no bars) toward the camp's house; north of the
-/// house, else south of it, and with neither free and level the stage has no cage. Its middle cell is
-/// [`Made::prison`]. A stand-in until the cage has its model.
+/// The Horde's cage (design/ia-generale.md §4, step G5d) by the raiders' camp at (`cx`, `cz`): a cage of steel bars 5 m
+/// by 5 m and 2.5 m high, a model by hand (crate::presentation::horde_structures_view), its door toward the camp's
+/// house, its middle 7 m from the camp's: north of the house, else south of it, east, west, and with none free and
+/// level the stage has no cage. Its middle cell is [`Made::prison`].
 fn cage(p: &mut Plot, cx: i32, cz: i32, made: &mut Made) {
-    let Some((x, z, door_z)) = [(cx - 2, cz - 9, 4), (cx - 2, cz + 5, 0)].into_iter().find(|&(x, z, _)| free(p, x, z, 5, 5, 0)) else { return };
-    let g = p.ground(x, z);
-    let s = p.obj_struct("gabbia", x, z, 5, 5, g, 3);
-    let (xf, zf, gf) = (f64::from(x), f64::from(z), f64::from(g));
-    let st = &mut p.structs[s];
-    let top = gf + 2.5;
-    // a bar every metre along each side and one in each corner, so the prisoners show between them; none in the
-    // door's metre
-    for a in [0.0, 1.0, 2.0, 2.75, 3.75, 4.75] {
-        for (j, zl) in [(0, zf), (4, zf + 4.75)] {
-            if !(j == door_z && (2.0..3.0).contains(&a) && a != 2.0) {
-                st.fbox(xf + a, gf, zl, xf + a + 0.25, top, zl + 0.25, fm::METAL);
-            }
-        }
-        for xl in [xf, xf + 4.75] {
-            st.fbox(xl, gf, zf + a, xl + 0.25, top, zf + a + 0.25, fm::METAL);
-        }
-    }
-    // the rail on top, over the door too
-    for zl in [zf, zf + 4.75] {
-        st.fbox(xf, top, zl, xf + 5.0, top + 0.25, zl + 0.25, fm::METAL);
-    }
-    for xl in [xf, xf + 4.75] {
-        st.fbox(xl, top, zf, xl + 0.25, top + 0.25, zf + 5.0, fm::METAL);
-    }
+    use std::f64::consts::{FRAC_PI_2, PI};
+    // (the model's door is on its +Z, toward +Z as it stands: north of the house it is turned so, south of it half
+    // round, east and west a quarter)
+    let spots = [(cx - 2, cz - 9, 0.0), (cx - 2, cz + 5, PI), (cx + 5, cz - 2, -FRAC_PI_2), (cx - 9, cz - 2, FRAC_PI_2)];
+    let Some((x, z, yaw)) = spots.into_iter().find(|&(x, z, _)| clear_spot(p, x, z, 5, 5)) else { return };
+    structure(p, PropKind::HordeCage, x, z, 5, 5, 0.0, yaw, [5.0, 2.75, 5.0]);
     made.prison = Some([x + 2, z + 2]);
 }
 
@@ -2771,10 +2836,7 @@ fn fill_lots(p: &mut Plot, lay: &Layout, c: &ModCfg, seed: u64, wood: &mut [u8],
                 // the Horde's base instead, on a stage that has one: round the camp, on the outpost's tile it stands in
                 Lot::Outpost if c.horde_base && made.base.is_none() && camp_here.is_some() => {
                     let (cx, cz) = camp_here.unwrap_or_default();
-                    horde_base(p, cx, cz, t, made, c.relay && made.relay.is_none());
-                    if c.prison {
-                        cage(p, cx, cz, made);
-                    }
+                    horde_base(p, cx, cz, t, made, c.relay && made.relay.is_none(), c.prison);
                 }
                 Lot::Outpost => {
                     // the raiders' camp (a site) in the middle; containers and sandbags round it, a watchtower
@@ -2801,6 +2863,10 @@ fn fill_lots(p: &mut Plot, lay: &Layout, c: &ModCfg, seed: u64, wood: &mut [u8],
                     // the Horde's radio relay, on a stage that has one and no base: its antenna by the camp
                     if let (true, false, None, Some((kx, kz))) = (c.relay, c.horde_base, made.relay, camp_here) {
                         relay_mast(p, kx, kz, made);
+                    }
+                    // the radio post's spot by the camp, after the Horde's structures round it
+                    if let Some((kx, kz)) = camp_here {
+                        super::sites::post_pads(p, &mut made.posts, |s| (s.x - kx).abs() <= 1 && (s.z - kz).abs() <= 1);
                     }
                     // the outpost the Horde is building, on a stage that has one and no base: its site by the camp
                     if let (true, false, None, Some((kx, kz))) = (c.site, c.horde_base, made.site, camp_here) {
@@ -3244,6 +3310,9 @@ pub fn build(cfg: &GameConfig, c: &ModCfg, seed: u32, stage: &mut dyn FnMut(usiz
         let mut made = Made::default();
         let mut wood = vec![0u8; n * n];
         fill_lots(&mut p, &lay, c, u64::from(seed), &mut wood, &mut made);
+        // the radio post's spot by the depot yard's camp, once its yard is built (the base's and the outposts' are kept
+        // as their lots are built, after their cages and antennas)
+        super::sites::post_pads(&mut p, &mut made.posts, |_| true);
         if let Some(m) = &lay.mount {
             super::mountain::dress(&mut p, &lay, m, c, u64::from(seed));
         }
@@ -3369,6 +3438,19 @@ pub fn build(cfg: &GameConfig, c: &ModCfg, seed: u32, stage: &mut dyn FnMut(usiz
                     let (rx, rzz) = ((rz.at.x + rz.dir.x * 4.5) as i32, (rz.at.y + rz.dir.y * 4.5) as i32);
                     kit::rock_outcrop(&mut p, rx, rzz, 1.6, 1.2);
                     p.cover.push([cx, cz]);
+                }
+            }
+        }
+        // the raiders' tents last, on what everything else built left free round their camps
+        super::sites::camp_tents(&mut p, Some(&made.posts));
+        // the Horde's structures' ground as they were set on it, whatever the stage's dressing did to it after
+        for [x0, z0, w, d, g] in p.flats.clone().into_iter().filter(|f| f[4] != KEEP_OFF) {
+            for z in z0..z0 + d {
+                for x in x0..x0 + w {
+                    if p.in_map(x, z) && p.road[p.idx(x, z)] == 0 {
+                        let i = p.idx(x, z);
+                        p.land.hf[i] = g as f32;
+                    }
                 }
             }
         }

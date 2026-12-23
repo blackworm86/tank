@@ -220,9 +220,17 @@ pub fn deploy_commander(
     let relay = land.as_deref().and_then(|l| l.made.relay).map(cell);
     let title = land.as_deref().map_or(RADIO_TITLE, |l| radio_title(&l.made));
     if let Some(at) = take_command_sited(&cfg, &mut b, &mut inf, places, start, m.exit, base, relay) {
+        let at = land.as_deref().map_or(at, |l| radio_spot(&l.made, at));
         let tier = b.cmd_level.max(1);
         fleet.ask(Spawn { kind: "depot".into(), at, spread: 0.0, tier, band: None, wps: vec![at], alert: None, hp_k: 1.0, title: Some(title.into()) });
     }
+}
+
+/// Where the radio post of the place at `at` is set down: on the spot the map keeps for it by its camp
+/// (crate::world::sites::post_pads) the nearest within [`CAMP_SAME_M`], else at `at` itself. The place stays the camp's.
+pub fn radio_spot(made: &crate::world::kit::Made, at: Vec2) -> Vec2 {
+    let cell = |c: [i32; 2]| Vec2::new(c[0] as f32 + 0.5, c[1] as f32 + 0.5);
+    made.posts.iter().flatten().map(|&c| cell(c)).filter(|p| p.distance(at) <= CAMP_SAME_M).min_by(|a, b| a.distance(at).total_cmp(&b.distance(at))).unwrap_or(at)
 }
 
 /// The radio post fallen: the commander is cut off (no order more, §8.4), said once. Not once the post is ours,

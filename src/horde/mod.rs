@@ -1112,7 +1112,7 @@ impl Plugin for HordePlugin {
             .add_systems(FixedUpdate, trades::work.run_if(crate::core::battle_runs).run_if(enemies_act).after(crate::systems::PlaySet::Combat).before(fire::burst_inert))
             .add_systems(Update, fortress::auto_fort.after(fortress::garrison))
             .add_systems(Update, (trades::auto_trades, trades::auto_climb))
-            .add_systems(Update, (hit::take_hits.in_set(HitSet::Take), hit::crush_props, view::sync, view::rounds).chain());
+            .add_systems(Update, (hit::take_hits.in_set(HitSet::Take), hit::crush_props, view::sync, view::structures, view::rounds).chain());
     }
 }
 
