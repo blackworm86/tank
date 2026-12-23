@@ -1,0 +1,122 @@
+# Ratti del Deserto: scafi, super specialisti e moduli nuovi
+
+Descrizioni del direttore del 2026-12-23. **Niente è costruito**: si costruisce dopo l'approvazione delle schede.
+In ogni scheda, «Deciso» è quello che ha scritto il direttore; «Proposta» è del coordinatore e può cambiare.
+
+Questo documento sostituisce la riga di `fazioni.md` §3.5 che vietava armature potenziate ed esoscheletri.
+
+## 1. Scafi da pilotare
+
+Sono sbloccabili, e i Ratti li schierano anche in combattimento.
+
+| | Mech bipede | Hovertank d'assalto | Carro modulare |
+|---|---|---|---|
+| Slot modulo | 4 | fino a 4 | fino a 6 |
+| Modulo di partenza | Jump Jets, solo suo | Scudo a impulsi | Sistema d'arma robotizzato |
+| Armi principali | 2 insieme | 1 | fino a 3, una alla volta |
+| Coassiale | no | come gli altri scafi | come gli altri scafi |
+| Truppe, vano di livello 0 / 1 / 2 / 3 | nessuna, vano non migliorabile | 0 / 2 / 4 / 6 | 2 / 4 / 6 / 8 |
+| Punto debole | non trasporta, il salto lo danneggia | arretra a ogni sparo | **da decidere** (§5) |
+
+### 1.1 Mech bipede con doppia arma principale
+
+**Deciso.** Ispirato ai mech di MechWarrior. Le due armi principali puntano sempre nella stessa direzione: una spara con
+il tasto sinistro, l'altra con il destro. Parte con i **Jump Jets**, che non si ottengono in altro modo e non si montano
+su altri scafi:
+- il giocatore sceglie un punto entro 50 m e il mech ci salta;
+- schiaccia i soldati su cui atterra e fa danni da impatto ai veicoli nemici;
+- subisce il 50% del danno inflitto;
+- ricarica 1 minuto.
+
+**Proposta.**
+- Il tasto destro è già libero: guidando oggi spara la coassiale, che il mech non ha. Con squadre scelte resta l'ordine.
+- L'aspetto e le insegne sono nostri; di MechWarrior si prende il tipo di macchina, non un modello.
+- Il danno da impatto parte da 300, come un colpo del 105. Il mech ne subisce quindi 150.
+
+### 1.2 Hovertank d'assalto
+
+**Deciso.** Scafo veloce. Passa su ogni terreno senza perdere velocità e sale i pendii medi senza malus; non scala
+scogliere né pareti verticali. A ogni sparo arretra nel verso opposto al tiro, tanto più quanto è potente l'arma.
+Parte con lo Scudo a impulsi.
+
+> Nel testo c'è «non vola sopra a qualsiasi tipo di terreno senza penalità»: è letto come «vola sopra».
+
+**Proposta: arretramento per arma.** I valori seguono la spinta reale dei calibri, ridotti per restare guidabili. Le armi
+a razzo e a energia non spingono quasi nulla. Il gioco non ha un 130: il più grosso è il 120.
+
+| Arma | Arretra a ogni sparo |
+|---|---|
+| Laser, arco elettrico, lancia-mine | 0 |
+| Lanciarazzi, filoguidato, missile a ricerca | 0,1 m |
+| Cannone a gas, lanciafiamme | 0,2 m (il lanciafiamme ogni secondo) |
+| 25 mm | 0,3 m a raffica |
+| Lanciarazzi multiplo | 0,4 m a salva |
+| Lanciagranate da 40 | 0,4 m a raffica |
+| Super Gatling 40 | 0,6 m ogni secondo di fuoco |
+| Alta velocità 60, 75 mm | 1,2 m |
+| Mortaio, tamburo 80 | 1,5 m |
+| Doppia canna 85 | 1,7 m per canna |
+| 105 mm | 2,5 m |
+| Obice, railgun a piena carica | 3,5 m |
+| 120 mm | 3,5 m |
+
+Contro un muro o un albero si ferma: non lo attraversa e non subisce danni.
+
+### 1.3 Carro modulare
+
+**Deciso.** Monta fino a 3 armi principali, da scegliere nell'officina (menu K, da modificare). Il modulo **Sistema d'arma
+robotizzato** passa all'arma successiva anche in combattimento; ricarica 10 secondi.
+
+**Proposta.**
+- È l'eccezione alla regola di `carro.md` §9, per cui le armi si cambiano solo fuori dal combattimento.
+- Il modulo occupa uno dei 6 slot. I sistemi attivi oggi usano i tasti 1-4: per montarne di più servono anche 5 e 6.
+
+## 2. Super specialisti
+
+**Deciso.** Sono soldati dei Ratti, che li schierano in battaglia. Alcune missioni dei Ratti permettono di averne nelle
+proprie squadre in due modi: un soldato dei Ratti già formato, oppure un «addestramento speciale» per un nostro soldato.
+
+| | Soldato in armatura potenziata | Operativo mimetico |
+|---|---|---|
+| Unisce | Fuciliere e Mitragliere, tutte le abilità | Esploratore e Cecchino, tutte le abilità |
+| Arma | mitragliatore al plasma: danni ingenti a strutture e veicoli poco corazzati | railgun di precisione: ignora ogni copertura, perfora anche i veicoli molto corazzati |
+| Tratto unico | esoscheletro: corre a 1,5 volte la velocità di ogni altra truppa, salute 150% | mimetica ottica: quasi invisibile finché non spara |
+
+L'esoscheletro è «simile a quello di Aliens»: si prende il tipo (telaio esterno aperto, uomo visibile dentro), con una
+sagoma nostra.
+
+> Nel testo dell'armatura la frase «dotato di» è rimasta a metà: manca una dotazione, da chiedere al direttore.
+
+**Proposta.**
+- Occupano un posto in squadra come tutti: massimo quattro uomini.
+- L'operativo che spara resta visibile per 5 secondi, poi sparisce di nuovo.
+- Come ogni essere umano del gioco, i modelli partono dal GLB Meshy del direttore, poi il ricalco.
+
+## 3. Moduli per il carro
+
+| Modulo | Deciso | Dura | Ricarica |
+|---|---|---|---|
+| **Scudo a impulsi** | una cupola protegge il carro e tutti gli amici entro 15 m | 10 s | 2 min |
+| **Drone esploratore** | vola, invisibile ai nemici; si seleziona e si guida con il movimento, anche tracciando un percorso; alla fine esplode | 60 s | 2 min |
+| **Torretta automatica** | si schiera cliccando un punto del terreno; attacca ogni nemico | 30 s | 2 min |
+
+**Proposta.**
+- Lo scudo ferma tutto ciò che viene sparato da fuori, cannonate comprese; chi entra a piedi nella cupola combatte
+  normalmente, e da dentro si spara fuori.
+- L'esplosione finale del drone è solo scenica, senza danni.
+- La torretta si schiera entro 30 m dal carro; il suo modello c'è già (la torretta dei Ratti).
+- Lo Scudo a impulsi si può trovare e montare su ogni scafo; l'hovertank lo ha già dall'inizio.
+
+## 4. Voci dell'elenco senza descrizione
+
+Portascudo, robot da soma, fucile laser, granata a impulsi, cannone sonico, designatore laser. Restano in attesa: il
+direttore ha scritto «inizio a girarti», quindi altre descrizioni possono arrivare.
+
+## 5. Da decidere, una domanda alla volta
+
+1. Il punto debole del carro modulare: ha più slot, più armi e più posti di tutti.
+2. I super specialisti: abilità tutte subito, o a livelli come gli altri mestieri.
+3. Come si sbloccano i tre scafi.
+4. L'hovertank sull'acqua profonda e sui campi minati.
+5. Il mech che atterra su un edificio.
+6. Le voci del §4.

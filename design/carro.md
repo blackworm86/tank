@@ -24,7 +24,8 @@ L'obiettivo è arrivare a **8 scafi**, ciascuno con un twist legato alle meccani
 | **Leggero** | cacciatore | veloce, gira in fretta | fragile, pochi posti |
 | **Pesante** | sfondatore | corazza e cannone pesanti | lento, quasi senza posti, guada a fatica |
 
-Idee per i successivi: un hovercraft, un mech bipede.
+I successivi, sbloccabili e legati ai Ratti del Deserto (il direttore, 2026-12-23): mech bipede, hovertank d'assalto, carro
+modulare. Le schede sono in `ratti-nuove-unita.md`; niente è ancora costruito.
 
 ### 4. Come si monta (2026-12-09)
 

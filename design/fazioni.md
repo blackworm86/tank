@@ -409,8 +409,11 @@ morale del §3.4.
 
 Deciso dal direttore il 2026-12-20 (D1): «Confermo, sono scienziati e militari». Il direttore ha portato un
 riferimento esterno per dire il **tipo** di fazione: un ordine armato che custodisce la tecnologia. Del riferimento si
-prende solo il tipo. Nomi, simboli, gradi, divise e sagome sono nostri e seguono la bibbia artistica. In particolare
-niente armature potenziate: la protezione dei Ratti è una corazza a piastre leggera sopra la tuta, non un esoscheletro.
+prende solo il tipo. Nomi, simboli, gradi, divise e sagome sono nostri e seguono la bibbia artistica. La protezione del
+Tecnico e del Guardiano è una corazza a piastre leggera sopra la tuta.
+
+Dal 2026-12-23 il direttore aggiunge ai Ratti tre scafi, due super specialisti (uno con esoscheletro potenziato) e tre
+moduli per il carro: `ratti-nuove-unita.md`. Il divieto di armature potenziate scritto qui prima non vale più.
 
 **Chi sono.** Un ordine di scienziati in armi. Discendono dalle unità di ricerca dell'Esercito e dagli scienziati di
 prima del Disastro, e hanno tenuto di entrambi: il metodo del laboratorio e la disciplina della caserma. Credono che il
