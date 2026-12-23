@@ -776,7 +776,23 @@ che non sono in questa lista.
 
 **Deciso dal direttore il 2026-12-22:** ogni soldato di fazione ha il suo GLB Meshy, fatto dal direttore, e poi il
 ricalco in Blender. Vale per tutti, anche per quelli già rifatti sui calchi vecchi (guardia, mitragliere e mercante;
-miliziano, vedetta e guaritore): si rifanno. Fino ad allora in gioco restano le controfigure ricolorate.
+miliziano, vedetta e guaritore): si rifanno.
+
+**In partita dal 2026-12-23.** Il gioco sceglie il modello da fazione e ruolo insieme, mai dal ruolo da solo: le tabelle
+sono `faction_trades` e `faction_people` in `config/game.toml` (`[soldier_model]`). I nostri soldati e l'Orda non le
+guardano. Una coppia che non c'è tiene la controfigura ricolorata.
+
+| Fazione | Chi combatte | Chi non combatte |
+|---|---|---|
+| Mercanti | fuciliere: guardia; mitragliere: mitragliere | mercante |
+| Popoli Liberi | recluta: miliziano; cecchino: vedetta | guaritore |
+| Disertori | fuciliere, mitragliere, anticarro: i loro tre | nessuno |
+| Culto | fuciliere predone: zelota; lanciafiamme: fiamma | nessuno |
+| Ratti | esploratore: tecnico; mitragliere: guardiano | lettore |
+
+Lo zelota spara, quindi per ora ha in mano il fucile dell'Orda: è provvisorio, finché non c'è la sua lama. Predone
+disertore, profeta e portatore stanno solo nel visore: le milizie non li mandano. I kamikaze che il Culto manda negli
+attacchi restano la controfigura ricolorata.
 
 ---
 

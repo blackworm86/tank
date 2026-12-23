@@ -46,15 +46,23 @@ pub struct SoldierModelCfg {
     #[serde(default)]
     pub faction_mats: HashMap<String, f32>,
     /// The Merchants' men, retraced by hand over the director's Meshy models (tools/asset-pipeline/modelli/mano_src/
-    /// mercanti_soldati.py), by role: `guardia`, `mitragliere`, `mercante` (unarmed), with our soldiers' clips. In the
-    /// viewer only: play does not link them yet.
+    /// mercanti_soldati.py), by name: `guardia`, `mitragliere`, `mercante` (unarmed), with our soldiers' clips. Play
+    /// draws those that `faction_trades` and `faction_people` name.
     #[serde(default)]
     pub merchants: HashMap<String, String>,
     /// The other factions' men, retopologised by hand over their Meshy models (design/pipeline-modelli.md 6.1), by
-    /// faction id (`coloni`, `disertori`, `culto`, `ratti`) then by role, with our soldiers' clips. The viewer shows
-    /// them in «Fazioni / <id> / uomini»; play keeps the stand-ins until they are linked.
+    /// faction id (`coloni`, `disertori`, `culto`, `ratti`) then by name, with our soldiers' clips. The viewer shows
+    /// them in «Fazioni / <id> / uomini»; play draws those that `faction_trades` and `faction_people` name.
     #[serde(default)]
     pub faction_men: HashMap<String, HashMap<String, String>>,
+    /// Which of its own men a faction's fighter is, by faction id then by the role he fights as (`mercanti.mg` =
+    /// `mitragliere`): [`SoldierModelCfg::figure`]. A pair that is not here keeps the stand-in in its clothes.
+    #[serde(default)]
+    pub faction_trades: HashMap<String, HashMap<String, String>>,
+    /// Which of its men a faction's person who does not fight is (the merchant, the healer, the reader), by faction id:
+    /// the role he stands on may be a fighter's too (the Rats' reader and technicians are both scouts).
+    #[serde(default)]
+    pub faction_people: HashMap<String, String>,
     /// Seconds a clip takes to fade into the next (js/soldiers.js soldierLayers' 0.22).
     pub fade_s: f32,
     /// Seconds he keeps aiming after a shot (the target held 1.5 s, iteration 170).
@@ -98,6 +106,43 @@ pub struct SoldierModelCfg {
     pub burnt_col: u32,
     /// ... and smoking this long, seconds (a plume, plumes.rs).
     pub smolder_s: f32,
+}
+
+/// The model a man is drawn from: its path under assets/, and whether it is a faction's own, already in its colours
+/// (then `tint_faction_men` leaves it alone).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Figure<'a> {
+    pub path: &'a str,
+    pub own: bool,
+}
+
+impl SoldierModelCfg {
+    /// The model of a man of `role`: his faction's own when he is of one and the tables name one for him (`person`: one
+    /// of its people who do not fight), else the role's, which for a faction is its stand-in; `None` keeps the boxes.
+    /// Ours and the Horde's have no faction, so they never look at the tables.
+    pub fn figure(&self, faction: Option<&str>, person: bool, role: &str) -> Option<Figure<'_>> {
+        faction
+            .and_then(|f| {
+                let name = if person { self.faction_people.get(f) } else { self.faction_trades.get(f)?.get(role) }?;
+                self.own_man(f, name)
+            })
+            .map(|path| Figure { path, own: true })
+            .or_else(|| self.models.get(role).map(|path| Figure { path, own: false }))
+    }
+
+    /// The model of faction `f`'s man called `name`.
+    pub fn own_man(&self, f: &str, name: &str) -> Option<&str> {
+        let men = if f == crate::campaign::caravan::MERCHANTS { &self.merchants } else { self.faction_men.get(f)? };
+        men.get(name).map(String::as_str)
+    }
+
+    /// Every faction's man play may draw, by the two tables: (faction, name).
+    pub fn linked_men(&self) -> impl Iterator<Item = (&str, &str)> {
+        self.faction_trades
+            .iter()
+            .flat_map(|(f, m)| m.values().map(move |n| (f.as_str(), n.as_str())))
+            .chain(self.faction_people.iter().map(|(f, n)| (f.as_str(), n.as_str())))
+    }
 }
 
 // js/soldiers.js soldierAnimate's own numbers.
@@ -313,10 +358,12 @@ pub struct SoldierModels {
 #[derive(Component)]
 pub struct FigRoot;
 
-/// A soldier drawn from a model: the path, the model's scene under him.
+/// A soldier drawn from a model: the path, the model's scene under him, and whether it is his faction's own, already in
+/// its colours ([`Figure`]).
 #[derive(Component)]
 pub struct SoldierFitted {
     pub path: String,
+    pub own: bool,
 }
 
 /// A fitted soldier's animation once his scene is in: the player, the three bodies, the clips playing and their
@@ -383,11 +430,12 @@ impl Plugin for SoldierModelPlugin {
     }
 }
 
-/// Asks for every role's model.
+/// Asks for every role's model and for the factions' own men play draws.
 pub fn load_soldier_models(cfg: Res<GameConfig>, server: Res<AssetServer>, mut models: ResMut<SoldierModels>) {
-    for path in cfg.soldier_model.models.values() {
+    let c = &cfg.soldier_model;
+    for path in c.models.values().map(String::as_str).chain(c.linked_men().filter_map(|(f, n)| c.own_man(f, n))) {
         if !models.asked.contains_key(path) {
-            models.asked.insert(path.clone(), server.load(path.clone()));
+            models.asked.insert(path.to_owned(), server.load(path.to_owned()));
         }
     }
 }
@@ -398,6 +446,7 @@ pub fn fit_soldier_models(
     mut commands: Commands,
     cfg: Res<GameConfig>,
     inf: Res<Infantry>,
+    enc: Option<Res<crate::campaign::encounters::Encounters>>,
     server: Res<AssetServer>,
     mut models: ResMut<SoldierModels>,
     gltfs: Res<Assets<Gltf>>,
@@ -408,15 +457,17 @@ pub fn fit_soldier_models(
 ) {
     let c = &cfg.soldier_model;
     for (e, key, children) in &men {
-        let Some(role) = inf.squads.get(key.0).and_then(|s| s.soldiers.get(key.1)).and_then(|m| cfg.role.get(m.role)) else { continue };
-        let Some(path) = c.models.get(&role.id) else { continue };
+        let Some(squad) = inf.squads.get(key.0) else { continue };
+        let Some(role) = squad.soldiers.get(key.1).and_then(|m| cfg.role.get(m.role)) else { continue };
+        let person = enc.as_deref().is_some_and(|e| e.people.iter().any(|(s, _)| *s == key.0));
+        let Some(Figure { path, own }) = c.figure(squad.faction.as_deref(), person, &role.id) else { continue };
         let Some(h) = models.asked.get(path).cloned() else { continue };
         if !server.is_loaded_with_dependencies(&h) {
             continue;
         }
         let Some(gltf) = gltfs.get(&h) else { continue };
         // Once a model: its faces drawn flat, each with its own normal, as three's flatShading draws them.
-        if models.flat.insert(path.clone()) {
+        if models.flat.insert(path.to_owned()) {
             for p in gltf.meshes.iter().filter_map(|m| gmeshes.get(m)).flat_map(|m| m.primitives.iter()) {
                 if let Some(mut mesh) = meshes.get_mut(&p.mesh) {
                     mesh.duplicate_vertices();
@@ -430,12 +481,13 @@ pub fn fit_soldier_models(
         }
         let s = c.man_scale * c.fig_scale;
         let fig = commands.spawn((WorldAssetRoot(scene), Transform::from_scale(Vec3::splat(s)), Visibility::default(), FigRoot)).id();
-        commands.entity(e).add_child(fig).insert(SoldierFitted { path: path.clone() });
+        commands.entity(e).add_child(fig).insert(SoldierFitted { path: path.to_owned(), own });
     }
 }
 
 /// A local faction's man drawn from our model (design/fazioni.md 5, step F0): once his scene is in, the materials
 /// `faction_mats` names take his faction's colour (data/base/factions.toml), so he never reads as ours or the Horde's.
+/// One drawn from his faction's own model is in its colours already and is left as he was modelled.
 #[allow(clippy::too_many_arguments)]
 pub fn tint_faction_men(
     cfg: Res<GameConfig>,
@@ -443,15 +495,15 @@ pub fn tint_faction_men(
     run: Option<Res<crate::campaign::CampaignRun>>,
     mut done: Local<HashSet<Entity>>,
     mut made: Local<HashMap<(String, String), Handle<StandardMaterial>>>,
-    men: Query<(Entity, &SoldierModel), With<SoldierFitted>>,
+    men: Query<(Entity, &SoldierModel, &SoldierFitted)>,
     kids: Query<&Children>,
     mut meshes: Query<(&bevy::gltf::GltfMaterialName, &mut MeshMaterial3d<StandardMaterial>)>,
     mut materials: ResMut<Assets<StandardMaterial>>,
 ) {
     let Some(run) = run else { return };
     let k = &cfg.soldier_model.faction_mats;
-    for (e, key) in &men {
-        if done.contains(&e) {
+    for (e, key, fitted) in &men {
+        if fitted.own || done.contains(&e) {
             continue;
         }
         let Some(f) = inf.squads.get(key.0).and_then(|q| q.faction.as_deref()) else { continue };

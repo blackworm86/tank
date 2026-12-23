@@ -1146,8 +1146,7 @@ con `ricette/mercanti_<ruolo>.toml`, con le clip dei nostri soldati.
   ferro grigio-azzurro `mferro`. Le righe bianche del cappotto sono più larghe di quelle della tavola.
 - La guardia ha il nostro fucile e il mitragliere la nostra mitragliatrice, finché i Mercanti non hanno armi loro. Il
   mercante è disarmato in ogni clip (`senza_arma`).
-- Corpi: 1818, 1922 e 1820 triangoli. Nel visore in «Mercanti / uomini» (`[soldier_model] merchants`); il gioco non
-  li collega ancora. Foto a 35 e 84 m nella luce di inizio partita, accanto al nostro fuciliere, in
+- Corpi: 1818, 1922 e 1820 triangoli. Nel visore in «Mercanti / uomini» (`[soldier_model] merchants`). Foto a 35 e 84 m nella luce di inizio partita, accanto al nostro fuciliere, in
   `production/qa/evidence/modelli-redesign/uomini-fazioni/`.
 
 **Miliziano, vedetta e guaritore dei Popoli Liberi (passi 150-152), rifatti sui GLB Meshy del direttore e approvati
@@ -1167,8 +1166,8 @@ il 2026-12-23**, da `mano_src/coloni_soldati.py`.
   il catalogo, già corretto, non le tavole vecchie. Il profeta resta com'è nella tavola.
 - La tunica chiusa fino agli stinchi è un pezzo solo (`TUNIC`), che segue cosce e stinchi.
 - Armi provvisorie dell'Orda ricolorate con `arma_colori` nella ricetta: il detonatore al portatore, il lanciafiamme
-  alla fiamma, il rosso cambiato in ruggine. La lama dello zelota e il bastone del profeta non ci sono ancora: tutti e
-  due hanno le mani vuote (`senza_arma`).
+  alla fiamma, il rosso cambiato in ruggine. La lama dello zelota e il bastone del profeta non ci sono ancora: lo zelota,
+  che in partita spara, ha per ora il fucile dell'Orda; il profeta ha le mani vuote (`senza_arma`).
 - Corpi: 1696, 1780, 1836 e 1948 triangoli. Nel visore in «Fazioni / culto / uomini».
 
 **Tecnico, lettore e guardiano dei Topi del Deserto (passi 161-163), approvati dal direttore il 2026-12-23**, da
@@ -1190,6 +1189,10 @@ fuciliere dell'Orda senza spuntoni e con la cresta corta. Niente cappotto lungo.
 - La X è di fasce bianche `fgesso` stese sul corpo: petto, spalle, schiena o zaino, sopra lo zaino, sull'elmetto; sul
   predone sulle placche delle spalle. Così si legge anche dall'alto.
 - Corpi: 1404, 1416, 1812 e 1724 triangoli. Nel visore in «Fazioni / disertori / uomini».
+
+**Gli uomini delle fazioni in partita (dal 2026-12-23).** `SoldierModelCfg::figure` sceglie il modello da fazione e
+ruolo insieme (`[soldier_model] faction_trades`, `faction_people`; tabella in `design/fazioni.md` 5.1). Hanno già i loro
+colori, quindi il gioco non li ritinge (`SoldierFitted::own`). Test: `tests/faction_figures.rs`.
 
 **Persone delle altre fazioni in Meshy (passi 147-163, fase 24 «Fazioni · persone in Meshy», dal 2026-12-22).** Il
 direttore: «i modelli di esseri umani li devo fare in Meshy come sempre, e poi tu ricalchi». Ogni persona, di ogni

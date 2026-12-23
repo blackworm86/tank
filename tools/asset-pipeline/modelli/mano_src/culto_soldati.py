@@ -19,7 +19,7 @@ import uomini as U                                                 # noqa: E402
 from soldati import EX, EZ, hands, prism_x, box, strap, loft, clear  # noqa: E402
 
 U.use('fazioni')
-SKELETON = {'zelota': 'assets/models/soldier_medic.glb', 'profeta': 'assets/models/soldier_medic.glb',
+SKELETON = {'zelota': 'assets/models/soldier_rifle.glb', 'profeta': 'assets/models/soldier_medic.glb',
             'portatore': 'assets/models/soldier_medic.glb', 'fiamma': 'assets/models/soldier_rifle.glb'}
 # the calco's whole height: under its pointed hoods the shoulders and the eyes come at our soldiers' height
 HEIGHT = {'zelota': 1.89, 'profeta': 1.79, 'portatore': 1.88, 'fiamma': 1.89}

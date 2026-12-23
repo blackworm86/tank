@@ -1,12 +1,12 @@
 # The Rust Cult's zealot (catalogo.toml culto_zelota), retraced by hand (mano_src/culto_soldati.py) over the director's
-# Meshy model of the Studio's sheet, on the game's skeleton, as our soldiers (pipeline 6.1). No weapon of
-# his own drawn yet: the hands empty in every clip, he runs with the empty-handed run.
+# Meshy model of the Studio's sheet, on the game's skeleton, as our soldiers (pipeline 6.1). In play he
+# shoots, so until his blade is drawn he holds the Horde's rifle, as orda_fuciliere.
 #   <blender> -b --factory-startup -P tools/asset-pipeline/modelli/soldato.py -- <this file>
 id = "culto_zelota"
 v = 1
 meshy = "references/meshy/culto_zelota/culto_zelota-m01.glb"
 mano = "tools/asset-pipeline/modelli/mano/culto_zelota.glb"
-scheletro = "assets/models/soldier_medic.glb"
+scheletro = "assets/models/soldier_rifle.glb"
 famiglia = "soldato"
 classe = "soldato"
 fazione = "fazioni"
@@ -14,6 +14,11 @@ scala_su = "altezza"
 misura = { altezza = 1.89 }
 # the bone tunic, its black stripes, the rust hood, rope, bag and mouth cloth, the bottles, skin
 colori = ["fosso", "fpece", "rust", "skin", "glass", "canvas"]
-senza_arma = true
-animazioni = { cartella = "references/anim/mixamo", clip = { idle = "pistola_fermo.fbx", walk = "pistola_camminata.fbx", run = "corsa_disarmato.fbx", aim = "pistola_mira.fbx", fire = "pistola_mira.fbx", crouch = "pistola_accovacciato.fbx", crouch_walk = "fucile_accovacciato_cammina.fbx", crouch_aim = "fucile_accovacciato_mira.fbx", reload = "fucile_ricarica.fbx", hit = "fucile_colpito.fbx", death_1 = "fucile_morte_1.fbx", death_2 = "fucile_morte_2.fbx.fbx", death_3 = "morte_esplosione.fbx" } }
+arma = "armafanti_noi"
+animazioni = { cartella = "references/anim/mixamo", clip = { idle = "fuciliere_fermo.fbx", walk = "fuciliere_camminata.fbx", aim = "fuciliere_mira.fbx", fire = "fuciliere_fuoco.fbx", run = "fucile_corsa.fbx", crouch = "fucile_accovacciato.fbx", crouch_walk = "fucile_accovacciato_cammina.fbx", crouch_aim = "fucile_accovacciato_mira.fbx", reload = "fucile_ricarica.fbx", hit = "fucile_colpito.fbx", death_1 = "fucile_morte_1.fbx", death_2 = "fucile_morte_2.fbx.fbx", death_3 = "morte_esplosione.fbx" } }
 senza_clip = ["prone", "crawl"]
+
+# the surrender made by hand (clip_mano.py): his hands raised over his head, palms out, the elbows wide; the game
+# hides his weapon while he has surrendered (src/presentation/soldier_model.rs)
+[clip_mano.resa]
+mani = [0.36, -0.03, 1.82]

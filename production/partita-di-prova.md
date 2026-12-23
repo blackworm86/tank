@@ -95,6 +95,6 @@ Chiudi la finestra di prima e apri il gioco normalmente. Queste cose capitano da
 - Chi è inchiodato dal fuoco non riesce a scappare da una carica.
 - Qualche deposito dell'Orda nei cortili stretti ha un angolo staccato da terra, e intorno alle piazzole spianate c'è
   qualche lineetta scura.
-- I tre uomini dei Mercanti sono controfigure, finché non ci sono i loro modelli.
+- Lo zelota del Culto impugna il fucile dell'Orda, finché non c'è la sua lama.
 - Le icone di alcuni poteri sono da ritoccare.
 - Il potere del Culto e lo sconto dei Ratti si guadagnano, ma non si possono ancora usare.
