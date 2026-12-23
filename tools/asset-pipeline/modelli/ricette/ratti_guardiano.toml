@@ -1,0 +1,22 @@
+# The Desert Rats' warden (catalogo.toml ratti_guardiano), by hand (mano_src/ratti_soldati.py) over the director's one
+# Meshy model of the Rats, the technician, with the things of his own sheet on, on the game's skeleton (pipeline 6.1). The machine
+# gun in his hands until the Rats' own weapon is drawn.
+#   <blender> -b --factory-startup -P tools/asset-pipeline/modelli/soldato.py -- <this file>
+id = "ratti_guardiano"
+v = 1
+meshy = "references/meshy/ratti_tecnico/ratti_tecnico-m01.glb"
+mano = "tools/asset-pipeline/modelli/mano/ratti_guardiano.glb"
+scheletro = "assets/models/soldier_mg.glb"
+famiglia = "soldato"
+classe = "soldato"
+fazione = "fazioni"
+scala_su = "altezza"
+misura = { altezza = 1.82 }
+# the pink helmet and shoulder plates, the grey suit and chest plate, the dark cape, the tar black visor, gloves and boots
+colori = ["frosa", "fgrigio", "fcatrame", "gunmetal", "stock"]
+arma = "armafanti_mitragliatrice"
+# our weapon with its olive in the Rats' grey
+arma_colori = { paint = "fgrigio" }
+arma_avanti = -0.07
+animazioni = { cartella = "references/anim/mixamo", clip = { idle = "fuciliere_fermo.fbx", walk = "fuciliere_camminata.fbx", aim = "fuciliere_mira.fbx", fire = "fuciliere_fuoco.fbx", run = "fucile_corsa.fbx", crouch = "fucile_accovacciato.fbx", crouch_walk = "fucile_accovacciato_cammina.fbx", crouch_aim = "fucile_accovacciato_mira.fbx", reload = "fucile_ricarica.fbx", hit = "fucile_colpito.fbx", death_1 = "fucile_morte_1.fbx", death_2 = "fucile_morte_2.fbx.fbx", death_3 = "morte_esplosione.fbx" } }
+senza_clip = ["prone", "crawl"]

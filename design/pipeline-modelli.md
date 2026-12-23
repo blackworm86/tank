@@ -1171,6 +1171,16 @@ il 2026-12-23**, da `mano_src/coloni_soldati.py`.
   due hanno le mani vuote (`senza_arma`).
 - Corpi: 1696, 1780, 1836 e 1948 triangoli. Nel visore in «Fazioni / culto / uomini».
 
+**Tecnico, lettore e guardiano dei Topi del Deserto (passi 161-163), approvati dal direttore il 2026-12-23**, da
+`mano_src/ratti_soldati.py`. Solo il tecnico ha un GLB Meshy; lettore e guardiano sono lo stesso corpo con le cose
+delle loro tavole («minime variazioni che puoi generare dal modello e dai concept»): al lettore il mantello lungo
+orlato di rosa, il colletto alto e la custodia; al guardiano le piastre, il mantello corto e due spallacci rosa.
+- Il casco grande e liscio è rosa `frosa` con la visiera nera: è la cosa che si vede da lontano. Tuta grigio
+  `fgrigio`, il grigio della tavola.
+- Armi provvisorie, le nostre, con la vernice cambiata in grigio (`arma_colori`): il fucile dell'esploratore al
+  tecnico, la mitragliatrice al guardiano. Il lettore ha le mani vuote.
+- Corpi: 1372, 1672 e 1582 triangoli. Nel visore in «Fazioni / ratti / uomini».
+
 **Persone delle altre fazioni in Meshy (passi 147-163, fase 24 «Fazioni · persone in Meshy», dal 2026-12-22).** Il
 direttore: «i modelli di esseri umani li devo fare in Meshy come sempre, e poi tu ricalchi». Ogni persona, di ogni
 fazione, ha il suo GLB Meshy fatto dal direttore, dalle quattro viste tagliate dalla sua tavola (fronte, lato,

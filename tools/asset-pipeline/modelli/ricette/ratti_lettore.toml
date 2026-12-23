@@ -1,0 +1,19 @@
+# The Desert Rats' reader (catalogo.toml ratti_lettore), by hand (mano_src/ratti_soldati.py) over the director's one
+# Meshy model of the Rats, the technician, with the things of his own sheet on, on the game's skeleton (pipeline 6.1). Unarmed: the hands empty in every
+# clip, he runs with the empty-handed run.
+#   <blender> -b --factory-startup -P tools/asset-pipeline/modelli/soldato.py -- <this file>
+id = "ratti_lettore"
+v = 1
+meshy = "references/meshy/ratti_tecnico/ratti_tecnico-m01.glb"
+mano = "tools/asset-pipeline/modelli/mano/ratti_lettore.glb"
+scheletro = "assets/models/soldier_medic.glb"
+famiglia = "soldato"
+classe = "soldato"
+fazione = "fazioni"
+scala_su = "altezza"
+misura = { altezza = 1.82 }
+# the pink helmet, rank patches and hem, the grey suit and case, the tar black cape, visor, gloves and boots, dark strap
+colori = ["frosa", "fgrigio", "fcatrame", "gunmetal"]
+senza_arma = true
+animazioni = { cartella = "references/anim/mixamo", clip = { idle = "pistola_fermo.fbx", walk = "pistola_camminata.fbx", run = "corsa_disarmato.fbx", aim = "pistola_mira.fbx", fire = "pistola_mira.fbx", crouch = "pistola_accovacciato.fbx", crouch_walk = "fucile_accovacciato_cammina.fbx", crouch_aim = "fucile_accovacciato_mira.fbx", reload = "fucile_ricarica.fbx", hit = "fucile_colpito.fbx", death_1 = "fucile_morte_1.fbx", death_2 = "fucile_morte_2.fbx.fbx", death_3 = "morte_esplosione.fbx" } }
+senza_clip = ["prone", "crawl"]
