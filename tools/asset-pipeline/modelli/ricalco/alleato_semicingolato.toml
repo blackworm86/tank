@@ -1,0 +1,39 @@
+# Rustline Commander, vehicles redone by hand (design/procedura-veicoli.md): where our half-track's views lie on its
+# sheet, for ricalco_viste.py, ricalco_sovrapponi.py and ricalco_foglio.py (the keys: ratti_rover.toml).
+# The sheet's bar: 0 m at x 402.5, 6 m at x 920.5 (86.33 px a metre); the model is the sheet scaled to the catalogue's
+# 6.2 m (K = 6.2 / 6.25), so a model metre is 87.03 px; the front bumper at x 402.5, the ground at y 671 under the side
+# and back views, y 333 under the front view; the middle line at y 209.5 in the top view, x 1145 in the front view,
+# x 199 in the back view.
+
+tavola = "references/concepts/alleato_semicingolato/alleato_semicingolato-c01.png"
+px_m = 87.03
+
+[vista.lato]
+box = [395, 410, 965, 680]
+scala = 2
+guarda = [1, 0, 0]
+centro = [0.0, 0.089, 1.448]
+
+[vista.alto]
+box = [395, 95, 945, 325]
+scala = 2
+guarda = [0, 0, 1]
+centro = [0.006, 0.074, 1.0]
+su = 90
+
+[vista.fronte]
+box = [1000, 65, 1290, 340]
+scala = 2
+guarda = [0, -1, 0]
+centro = [0.0, 0.0, 1.500]
+
+[vista.retro]
+box = [55, 405, 345, 680]
+scala = 2
+guarda = [0, 1, 0]
+centro = [-0.011, 0.0, 1.476]
+
+[vista.tre_quarti]
+box = [985, 480, 1305, 700]
+scala = 2
+solo_tavola = true

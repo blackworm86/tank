@@ -1,0 +1,38 @@
+# Rustline Commander, vehicles redone by hand (design/procedura-veicoli.md): where our jeep's views lie on its sheet, for
+# ricalco_viste.py, ricalco_sovrapponi.py and ricalco_foglio.py (the keys: ratti_rover.toml).
+# The sheet's bar: 0 m at x 427, 4 m at x 917 (122.5 px a metre); the model is the sheet scaled to the catalogue's
+# 3.6 m (K = 3.6 / 4.29), so a model metre is 146 px; the front bumper at x 412.5, the ground at y 670 under the side
+# and back views, y 333 under the front view.
+
+tavola = "references/concepts/alleato_jeep/alleato_jeep-c01.png"
+px_m = 146.0
+
+[vista.lato]
+box = [400, 400, 950, 680]
+scala = 2
+guarda = [1, 0, 0]
+centro = [0.0, 0.0, 0.89]
+
+[vista.alto]
+box = [400, 75, 950, 340]
+scala = 2
+guarda = [0, 0, 1]
+centro = [0.0, 0.0, 1.0]
+su = 90
+
+[vista.fronte]
+box = [990, 60, 1290, 340]
+scala = 2
+guarda = [0, -1, 0]
+centro = [0.034, 0.0, 0.91]
+
+[vista.retro]
+box = [70, 400, 345, 680]
+scala = 2
+guarda = [0, 1, 0]
+centro = [0.0, 0.0, 0.89]
+
+[vista.tre_quarti]
+box = [985, 500, 1300, 700]
+scala = 2
+solo_tavola = true

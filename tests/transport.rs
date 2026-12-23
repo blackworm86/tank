@@ -102,6 +102,23 @@ fn the_kinds_are_the_js_jeep_and_half_track() {
     assert!((tr.board_r - 3.0).abs() < 1e-6 && (tr.walk_max - 40.0).abs() < 1e-6, "board_radius, order_walk_max");
 }
 
+/// The half-track's bay as its model draws it (tools/asset-pipeline/modelli/mano_src/alleato_semicingolato.py: the cab
+/// ends at BAY_S0 3.95 m, the back wall at 6.07 m of the sheet, 0.82 m and 2.92 m behind the middle in the model),
+/// metres forward of the middle: its back and its front.
+const HTRACK_BAY: (f32, f32) = (-2.92, -0.82);
+
+#[test]
+fn the_half_track_s_riders_sit_in_its_bay_never_in_its_cab() {
+    let cfg = shipped_config();
+    let (.., tr) = setup(&cfg, &[], &[], Vec2::splat(50.0), 1e9);
+    let ht = tr.defs.iter().find(|d| d.id == "htrack").expect("the half-track's kind");
+    assert!(!ht.seats_at.is_empty(), "the half-track carries riders");
+    for s in &ht.seats_at {
+        // a rider's body is about 0.4 m deep: half of it on each side of his seat stays in the bay
+        assert!(s.y < HTRACK_BAY.1 - 0.2 && s.y > HTRACK_BAY.0 + 0.2, "a seat at {s} is out of the bay {HTRACK_BAY:?}");
+    }
+}
+
 #[test]
 fn a_squad_told_to_board_walks_to_the_tail_and_climbs_in_while_there_are_seats() {
     // Arrange: three men 15 m behind the tank, two seats in its bay.

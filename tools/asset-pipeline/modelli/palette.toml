@@ -104,6 +104,12 @@ hex = "#525d33"
 L = 38
 fazioni = ["noi"]
 
+[colore.paint3]
+hex = "#434b2d"
+L = 31
+fazioni = ["noi"]
+nota = "le macchie scure della mimetica dei nostri mezzi (mano_src/mimetica.py): oliva scuro, piu' scuro di paint2"
+
 [colore.wheel]
 hex = "#5a643b"
 L = 41

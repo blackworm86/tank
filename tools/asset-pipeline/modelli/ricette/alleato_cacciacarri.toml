@@ -9,19 +9,19 @@ mano = "tools/asset-pipeline/modelli/mano/alleato_cacciacarri.glb"
 famiglia = "mezzo"
 classe = "medio"
 fazione = "noi"
-misura = { lunghezza = 6.6, larghezza = 3.0 }
+misura = { lunghezza = 6.6, larghezza = 3.36 }
 colori = ["paint", "paint2", "wheel", "gunmetal", "rust", "plate", "steel", "rubber", "track", "mud"]
 cannone = "tieni"
 
 [taglio]
-anello = { y = 1.60, centro = [0.0, 2.15], raggio = 0.36 }  # the collar's floor in the slot, its axis in the glacis
+anello = { y = 1.50, centro = [0.0, 2.10], raggio = 0.36 }  # the block turns on its own middle
 torretta_r = 0.5
-orecchioni = [0.0, 1.84, 2.49]       # the elevation axis just inside the collar's face (rule M8)
-mantelletto_z = 2.51
+orecchioni = [0.0, 1.82, 2.366]       # just behind the block's face
+mantelletto_z = 1.92
 
 [rodiggio]
 # five big road wheels, the toothed sprocket in front and the idler at the back, measured on the side view
-kit = 2
+kit = 3
 colore_ruote = "rubber"
 mozzo = 0.62
 colore_mozzo = "paint"
@@ -29,10 +29,10 @@ ruote = 5
 raggio = 0.40
 passo = 0.898
 prima_z = 1.836
-cingolo_x = 1.155
-cingolo_largo = 0.42
+cingolo_x = 1.34
+cingolo_largo = 0.58
 spessore = 0.07
-motrice = [2.76, 0.81, 0.30]
-tenditore = [-2.75, 0.81, 0.30]
+motrice = [2.77, 0.80, 0.32]
+tenditore = [-2.72, 0.78, 0.30]
 maglia = 0.2
 corsa = 0.15

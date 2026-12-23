@@ -1,198 +1,231 @@
-"""Our jeep, by hand (2026-12-21), on the director's construction sheet
-references/concepts/alleato_jeep/alleato_jeep-c01.png (catalogo.toml alleato_jeep, step m106): an open 4x4, a flat
-hood with the windscreen folded down on it, round wings over big tyres, two front seats, a heavy machine gun on a post
-behind them, side benches in the open back, the spare wheel on the tail.
+"""Our jeep, by hand, redone on 2026-12-22 by the vehicles' procedure (design/procedura-veicoli.md, the Rats' rover its
+sample): traced point by point on the director's construction sheet references/concepts/alleato_jeep/alleato_jeep-c01.png
+(catalogo.toml alleato_jeep, step m106); the first version (2026-12-21) summed it up in boxes.
 
-Measured on the sheet's side and top views (its bar gives 4.24 m) and scaled to the catalogue's 3.6 m (x 0.849): the
-tyres come out at 0.36 m on a 2.2 m wheelbase and the post 0.7 m behind the middle, as the old model had them
-(unit_jeep.glb), so the riders' seats and floor stay where config/game.toml [infantry.ride] puts them (floor 0.53 m,
-front seats at the middle, back seats 1.15 m behind it). The origin is on the ground at the middle of the length. The
-sheet's camouflage and fine detail are left out (rules L3, L8): olive with a few big patches of darker olive and rust.
+Measured on the sheet against its 0-4 m bar (122.5 px a metre), the side view for the profile, the top and front views
+for the widths (ricalco/alleato_jeep.toml places the views): 4.29 m from the front bumper to the spare wheel, the tyres
+0.43 m in radius on a 2.6 m wheelbase. The whole is drawn in the sheet's metres and scaled by K to the catalogue's
+3.6 m, as the first version was, so that the riders' seats and floor stay where config/game.toml [infantry.ride] puts
+them (floor 0.53 m, front seats at the middle, back seats 1.15 m behind it): the tyres come out at 0.36 m.
+- an open 4x4: the bumper with its two hooks, the hood narrowing to its face (the grille of five slots, the round lamps
+  on it), the flat wings standing apart over the front tyres, the windscreen folded down on the hood;
+- the body dipping low at the doorway between the hood and the tub, the dash, the steering wheel on the left, two
+  front seats with their backs, the benches along the open tub's sides, the rear wings over the tyres;
+- the spare wheel on the tail, the grab handles, the mirrors on their arms;
+- the heavy machine gun on its post behind the seats, braced to the tub, with its finned jacket, its handle and its
+  ammunition box.
+The hulls' olive `paint` with the common spots of rust and darker olive (mimetica.py), the seats brown `rope`, the
+benches the body's, rims and fittings `steel`, the gun `gunmetal`; the tail as the sheet's back view, the spare wheel
+off to the right, the hatch on the left, two red lamps. Wheels: ruote.py, the rover's.
 
-Out: assets/models/alleato_jeep.glb with the vehicle contract (src/presentation/vehicle_model.rs): HULL (an empty, its
-extras: budget, collision, running), the pieces under it, TYRE.L.01/R.01 (front, steering), TYRE.L.02/R.02 (rear)
-round their axles, TURRET on the post with GUN on the pintle and FX.muzzle at the barrel's mouth, FX.exhaust.
-Frame: Blender's, front -Y, x the jeep's left, metres.
+Out: assets/models/alleato_jeep.glb with the vehicle contract (src/presentation/vehicle_model.rs): HULL (extras: budget,
+collision, running), TYRE.L.01/R.01 (front, steering), TYRE.L.02/R.02 round their axles, TURRET on the post with GUN on
+the pintle and FX.muzzle at the barrel's mouth, FX.exhaust. Origin on the ground at the middle of the length; Blender's
+frame, front -Y, x the jeep's left, metres. No wreck: the sheet draws none.
     <blender> -b --factory-startup -P tools/asset-pipeline/modelli/mano_src/alleato_jeep.py -- export"""
 import os, sys, json
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import importlib, forme
-importlib.reload(forme)
+import importlib
+import mercanti_autotreno as A
+importlib.reload(A)
+import mercanti_blindo as Bl
+importlib.reload(Bl)
 import bpy
-from mathutils import Matrix, Vector
-from forme import Model, tris, patches, ROOT
+from mathutils import Vector
+import ruote
+import mimetica
 
-OUT = os.path.join(ROOT, 'assets', 'models', 'alleato_jeep.glb')
-LEN = 3.6                        # the catalogue's length, metres
-TYRE_R, TYRE_W, TYRE_X = 0.36, 0.28, 0.72
-FRONT_D, REAR_D = 0.58, 2.78     # the axles' distance from the front end
-TRAVEL = 0.10                    # the springs' travel the motion check moves the tyres by
-FLOOR_H = 0.53                   # the tub's floor (config/game.toml [infantry.ride.floor_m] jeep)
-TUB_TOP = 1.02                   # the open back's sides
-HOOD_TOP = 1.07
-MOUNT_D = 2.50                   # the gun's post, from the front
-FLOOR = FLOOR_H + 0.025          # the turret's floor, over the tub's floor (rule M3)
-TRUNNION = 1.68                  # the gun's elevation axis
-POST = 0.16                      # the post, thick enough to read (rule L1)
-
-
-def Y(d):
-    """Blender's y of a point `d` metres behind the front end."""
-    return d - LEN / 2
+LEN = 3.6                                     # the catalogue's length, metres
+LENB = 4.29                                   # the sheet's, by its bar
+K = LEN / LENB                                # the sheet's metres to the model's
+TYRE_R, TYRE_W, TYRE_X, RIM_R = 0.43, 0.31, 0.86, 0.24
+AXLES = (('01', 0.67), ('02', 3.27))
+TRAVEL = 0.10                                 # the springs' travel (model metres)
+FLOOR = 0.66                                  # the tub's floor (0.55 m in the model: config [infantry.ride.floor_m] 0.53)
+TUB, BODY_X = 1.22, 0.90
+MOUNT_S, TRUNNION, MUZZLE_S = 2.98, 2.02, 1.74
+BUDGET = 5000                                 # vehicles: up to 5000 a version (procedura-veicoli.md)
 
 
-def P(x, d, h):
-    return Vector((x, Y(d), h))
+class Jeep(Bl.Blindo):
+    """The builder in the sheet's metres: every point, radius and thickness scaled by K."""
+
+    def P(self, x, s, z):
+        return Vector((x * K, (s - LENB / 2) * K, z * K))
+
+    def cyl(self, part, x, s, z, r, depth, k, axis='X', sides=10):
+        return super().cyl(part, x, s, z, r * K, depth * K, k, axis=axis, sides=sides)
+
+    def beam(self, part, a, b, w, k, sides=4):
+        return super().beam(part, a, b, w * K, k, sides=sides)
 
 
-m = Model('ALLEATO_JEEP')
-
-# ---- the tyres: dark rubber round an olive hub ------------------------------------------------------------------------
-for tag, d in (('01', FRONT_D), ('02', REAR_D)):
-    for side, sx in (('L', 1), ('R', -1)):
-        c = (sx * TYRE_X, Y(d), TYRE_R)
-        m.cyl('TYRE_%s%s_rubber' % (side, tag), c, TYRE_R, TYRE_W, 'rubber', axis='X', sides=12)
-        m.cyl('TYRE_%s%s_hub' % (side, tag), c, 0.21, TYRE_W + 0.01, 'wheel', axis='X', sides=8)
-
-# ---- the chassis, the bumpers ------------------------------------------------------------------------------------------
-m.box('HULL_chassis', -0.34, 0.34, Y(0.10), Y(3.40), 0.36, 0.48, 'paint2')
-m.box('HULL_bumper_front', -0.80, 0.80, Y(0.0), Y(0.13), 0.34, 0.52, 'paint2')
-m.box('HULL_bumper_rear', -0.74, 0.74, Y(3.30), Y(3.42), 0.36, 0.50, 'paint2')
-
-# ---- the bonnet: the engine's block narrow between the front tyres (they steer 35 degrees), the bonnet's top as wide
-# as the body over them, a little higher at the windscreen; the grille on the block's face ---------------------------------
-m.box('HULL_engine', -0.36, 0.36, Y(0.17), Y(1.36), 0.48, 0.92, 'paint2')
-m.solid('HULL_bonnet', [P(x, d, h) for x in (0.60, -0.60) for d, h in ((0.17, 0.92), (0.17, 1.02), (1.36, 0.92), (1.36, HOOD_TOP))], 'paint')
-m.box('HULL_grille', -0.34, 0.34, Y(0.13), Y(0.18), 0.52, 0.90, 'gunmetal')
-for s in (1, -1):
-    m.cyl('HULL_lamp.%d' % s, tuple(P(s * 0.50, 0.15, 0.86)), 0.09, 0.06, 'plate', axis='Y', sides=8)
-
-# ---- the wings: plates over the tyres, high enough for the springs' 15 cm, their ends sloping down ------------------------
-WING = ((0.0, 0.80), (0.24, 0.97), (0.86, 0.97), (1.06, 0.80))     # (from the axle's front reach, top height)
+def side_box(b, part, sx, x0, x1, s0, s1, z0, z1, k):
+    b.box(part, *sorted((sx * x0, sx * x1)), s0, s1, z0, z1, k)
 
 
-def wing(name, d0, x0, x1):
-    """A wing as three plates, its front slope, its flat top and its back slope: an arch is not convex, so one hull of
-    its points would fill it down to its ends."""
-    top = [(d0 + a, h) for a, h in WING]
-    for k, (u, v) in enumerate(zip(top, top[1:])):
-        m.solid('%s.%d' % (name, k), [P(x, d, h - dz) for x in (x0, x1) for d, h in (u, v) for dz in (0.0, 0.06)], 'paint')
+def wheel(b, tag, sd, sx, s):
+    part = 'TYRE_%s%s' % (sd, tag)
+    ruote.tyre(b.m, lambda: b._name(part), b.P(sx * TYRE_X, s, TYRE_R), sx, TYRE_R * K, TYRE_W * K, rim='steel',
+               hub='paint2', rim_r=RIM_R * K, closed=False)
 
 
-for sx in (1, -1):
-    wing('HULL_wing_front.%d' % sx, 0.10, sx * 0.56, sx * 0.90)
-    wing('HULL_wing_rear.%d' % sx, 2.26, sx * 0.54, sx * 0.90)
-
-# ---- the windscreen, folded down on the bonnet ----------------------------------------------------------------------------
-m.box('HULL_screen_frame', -0.60, 0.60, Y(0.80), Y(1.38), HOOD_TOP - 0.01, HOOD_TOP + 0.05, 'paint2')
-m.box('HULL_screen_glass', -0.50, 0.50, Y(0.86), Y(1.32), HOOD_TOP + 0.05, HOOD_TOP + 0.06, 'glass')
-
-# ---- the open tub: its floor, the low sides of the cab, the back's sides and tail ------------------------------------------
-m.box('HULL_floor', -0.54, 0.54, Y(1.36), Y(3.36), 0.44, FLOOR_H, 'paint2')
-for s in (1, -1):
-    # the cab's low sides as wide as the body, between the wheels; the back's sides inside the rear tyres
-    m.box('HULL_cab_side.%d' % s, *sorted((s * 0.62, s * 0.74)), Y(1.36), Y(2.30), 0.44, 0.66, 'paint')
-    m.box('HULL_tub_side.%d' % s, *sorted((s * 0.46, s * 0.54)), Y(2.30), Y(3.36), 0.44, TUB_TOP, 'paint')
-m.box('HULL_tail', -0.74, 0.74, Y(3.24), Y(3.36), 0.44, TUB_TOP, 'paint')
-m.box('HULL_dash', -0.62, 0.62, Y(1.36), Y(1.46), FLOOR_H, 0.98, 'paint2')
-
-# ---- the seats: two in front, a bench down each side of the back ------------------------------------------------------------
-for s in (1, -1):
-    m.box('HULL_seat.%d' % s, *sorted((s * 0.12, s * 0.52)), Y(1.66), Y(2.06), FLOOR_H, 0.76, 'canvas')
-    m.slab('HULL_backrest.%d' % s, P(s * 0.32, 2.10, 0.98), (0.38, 0.10, 0.44), 'canvas', rx=10)
-    m.box('HULL_bench.%d' % s, *sorted((s * 0.24, s * 0.46)), Y(2.40), Y(3.20), FLOOR_H, 0.74, 'canvas')
-
-# ---- the spare wheel on the tail ----------------------------------------------------------------------------------------
-m.cyl('HULL_spare', tuple(P(0, 3.47, 0.82)), 0.33, 0.20, 'rubber', axis='Y', sides=12)
-m.cyl('HULL_spare_hub', tuple(P(0, 3.47, 0.82)), 0.19, 0.21, 'wheel', axis='Y', sides=8)
-
-# ---- the machine gun: TURRET (its foot and post), GUN (receiver, barrel, flash hider, ammo box) ------------------------------
-m.cyl('TURRET_base', tuple(P(0, MOUNT_D, FLOOR + 0.02)), 0.14, 0.04, 'gunmetal', sides=8)
-m.box('TURRET_post', -POST / 2, POST / 2, Y(MOUNT_D - POST / 2), Y(MOUNT_D + POST / 2), FLOOR + 0.04, TRUNNION - 0.24, 'gunmetal')
-m.box('GUN_receiver', -0.11, 0.11, Y(MOUNT_D - 0.30), Y(MOUNT_D + 0.25), TRUNNION - 0.11, TRUNNION + 0.11, 'gunmetal')
-m.cyl('GUN_barrel', tuple(P(0, MOUNT_D - 0.72, TRUNNION + 0.02)), 0.07, 0.84, 'gunmetal', axis='Y', sides=8)
-m.cyl('GUN_hider', tuple(P(0, MOUNT_D - 1.18, TRUNNION + 0.02)), 0.09, 0.10, 'gunmetal', axis='Y', sides=8)
-m.box('GUN_ammo', 0.11, 0.27, Y(MOUNT_D - 0.10), Y(MOUNT_D + 0.12), TRUNNION - 0.12, TRUNNION + 0.06, 'paint2')
-
-# ---- the patches: darker olive and rust, big enough to read (rule L3) ----------------------------------------------------------
-paint = [o for o in m.c.objects if o.name.startswith('HULL_') and o.data.materials[0].name == 'VC.paint']
-m.camo(paint, patches(23, 18, (-0.9, Y(0.1), 0.4), (0.9, Y(3.4), 1.1), ['paint2', 'paint2', 'rust'], r=(0.25, 0.42)))
+def front(b):
+    """The bumper and its hooks, the hood narrowing to its face, the grille, the lamps, the folded windscreen."""
+    H = 'HULL'
+    b.box(H, -0.40, 0.40, 0.15, 4.00, 0.40, 0.58, 'paint2')                                   # the frame
+    b.box(H, -0.88, 0.88, 0.0, 0.14, 0.47, 0.66, 'paint')                                     # the bumper
+    for sx in (1, -1):
+        side_box(b, H, sx, 0.36, 0.46, -0.04, 0.02, 0.50, 0.62, 'steel')                       # its hooks
+    b.sym(H, [(0.69, 0.26, 0.62), (0.69, 0.26, 1.20), (0.58, 0.31, 1.28), (0.85, 1.58, 0.62), (0.85, 1.58, 1.30),
+              (0.74, 1.58, 1.34)], 'paint')                                                    # the hood
+    b.box(H, -0.42, 0.42, 0.235, 0.26, 0.70, 1.20, 'paint')                                    # the grille's face
+    for i in range(5):                                                                          # its five wide slots
+        z = 0.78 + i * 0.09
+        b.box(H, -0.36, 0.36, 0.225, 0.24, z, z + 0.055, 'gunmetal')
+    for sx in (1, -1):                                                                          # the lamps in their rims
+        b.cyl(H, sx * 0.56, 0.22, 1.02, 0.14, 0.07, 'paint2', axis='Y', sides=12)
+        b.cyl(H, sx * 0.56, 0.20, 1.02, 0.10, 0.04, 'lens', axis='Y', sides=12)
+        b.cyl(H, sx * 0.50, 0.225, 0.82, 0.045, 0.02, 'rust', axis='Y', sides=8)               # the indicators
+    b.cyl(H, 0.84, 0.62, 1.13, 0.075, 0.10, 'paint2', axis='Y', sides=10)                      # the small lamp on the
+    b.cyl(H, 0.84, 0.565, 1.13, 0.055, 0.02, 'lens', axis='Y', sides=10)                       # left wing
+    b.box(H, -0.78, 0.78, 0.84, 1.49, 1.30, 1.37, 'paint2')                                   # the folded windscreen
+    for sx in (1, -1):
+        side_box(b, H, sx, 0.04, 0.70, 0.90, 1.43, 1.37, 1.385, 'glass')
 
 
-# ---- the contract -------------------------------------------------------------------------------------------------------
-def deselect():
-    for o in bpy.context.view_layer.objects:
-        o.select_set(False)
+def wings(b):
+    """The flat front wings standing apart over the tyres, the rear wings on the tub's sides."""
+    H = 'HULL'
+    for sx in (1, -1):
+        for (sa, za), (sb, zb) in (((0.27, 0.72), (0.44, 1.04)), ((1.30, 1.04), (1.50, 0.62))):
+            b.solid(H, [(sx * x, s, z + dz) for x in (0.69, 0.96) for s, z in ((sa, za), (sb, zb)) for dz in (-0.07, 0.0)],
+                    'paint')
+        b.solid(H, [(sx * x, s, z) for x in (0.69, 0.96) for s in (0.44, 1.30) for z in (0.98, 1.04)], 'paint')
+        side_box(b, H, sx, 0.95, 0.97, 0.44, 1.30, 0.98, 1.02, 'paint2')                         # the wing's edge
+        for (sa, za), (sb, zb) in (((2.70, 0.62), (2.95, 1.04)), ((3.62, 1.04), (3.86, 0.62))):
+            b.solid(H, [(sx * x, s, z + dz) for x in (BODY_X - 0.02, 0.98) for s, z in ((sa, za), (sb, zb))
+                        for dz in (-0.07, 0.0)], 'paint')
+        b.solid(H, [(sx * x, s, z) for x in (BODY_X - 0.02, 0.98) for s in (2.95, 3.62) for z in (0.98, 1.04)], 'paint')
 
 
-def join(prefix, name, pivot, parent):
-    """The pieces whose names start with `prefix` joined into one object `name` round `pivot`, under `parent`."""
-    parts = [o for o in m.c.objects if o.name.startswith(prefix)]
-    deselect()
-    for o in parts:
-        o.select_set(True)
-    bpy.context.view_layer.objects.active = parts[0]
-    if len(parts) > 1:
-        bpy.ops.object.join()
-    o = bpy.context.active_object
-    o.data.transform(Matrix.Translation(-pivot)); o.location = pivot
-    o.name = o.data.name = name
-    if parent is not None:
-        o.parent = parent; o.matrix_parent_inverse = parent.matrix_world.inverted()
-    return o
+def body(b):
+    """The doorway dipping low between the hood and the tub, the dash, the floor, the tub's sides over the rear tyres,
+    the tail."""
+    H = 'HULL'
+    b.box(H, -BODY_X, BODY_X, 1.55, 3.98, 0.58, FLOOR, 'paint2')                             # the floor
+    b.box(H, -BODY_X + 0.05, BODY_X - 0.05, 1.56, 1.66, FLOOR, 1.30, 'paint2')               # the dash
+    for sx in (1, -1):
+        b.solid(H, [(sx * x, s, z) for x in (BODY_X - 0.08, BODY_X) for s, z in ((1.55, 0.58), (1.55, 1.02), (1.78, 0.58),
+                                                                               (1.80, 0.84))], 'paint')   # the cowl
+        side_box(b, H, sx, BODY_X - 0.08, BODY_X, 1.78, 2.50, 0.58, 0.82, 'paint')            # the sill
+        b.solid(H, [(sx * x, s, z) for x in (BODY_X - 0.08, BODY_X) for s, z in ((2.46, 0.58), (2.46, 0.82), (2.70, 0.58),
+                                                                               (2.70, TUB))], 'paint')    # the tub's nose
+        side_box(b, H, sx, BODY_X - 0.08, BODY_X, 2.70, 3.98, 1.04, TUB, 'paint')                # over the tyre
+        side_box(b, H, sx, BODY_X - 0.08, BODY_X, 3.86, 3.98, 0.58, 1.04, 'paint')
+        side_box(b, H, sx, 0.64, 0.69, 2.70, 3.86, 0.58, 1.04, 'paint2')                       # the wheel well's wall
+        side_box(b, H, sx, 0.64, BODY_X, 2.70, 3.86, 1.00, 1.04, 'paint2')                     # and its roof, closed
+        side_box(b, H, sx, BODY_X - 0.10, BODY_X + 0.01, 1.80, 3.98, TUB - 0.04, TUB, 'paint2')  # the top's edge
+    b.box(H, -BODY_X, BODY_X, 3.92, 3.99, 0.58, TUB, 'paint')                                 # the tail
+    # the hatch on its left half, its outline and handle, as the sheet's back view
+    b.box(H, 0.13, 0.65, 3.99, 4.01, 0.72, 1.39, 'paint2')
+    b.box(H, 0.16, 0.62, 4.00, 4.02, 0.75, 1.36, 'paint')
+    b.box(H, 0.44, 0.62, 4.01, 4.06, 1.09, 1.15, 'steel')
+    for sx in (1, -1):
+        b.cyl(H, sx * 0.76, 4.00, 0.80, 0.075, 0.03, 'red', axis='Y', sides=10)              # the two red tail lamps
+        side_box(b, H, sx, 0.35, 0.65, 3.95, 4.10, 0.50, 0.66, 'paint2')                      # the rear bumpers
 
 
-def empty(name, at, parent):
-    e = bpy.data.objects.new(name, None); m.c.objects.link(e)
-    e.location = at
-    if parent is not None:
-        e.parent = parent; e.matrix_parent_inverse = parent.matrix_world.inverted()
-    return e
+def cab(b):
+    """The steering wheel on the left, the two front seats and their backs, the benches along the tub's sides, the
+    mirrors on their arms."""
+    H = 'HULL'
+    b.beam(H, (0.44, 1.66, 1.02), (0.44, 1.92, 1.22), 0.06, 'gunmetal')
+    b.cyl(H, 0.44, 1.94, 1.24, 0.17, 0.04, 'gunmetal', axis='Y', sides=8)
+    for sx in (1, -1):
+        side_box(b, H, sx, 0.18, 0.71, 2.10, 2.45, FLOOR, 0.86, 'rope')                         # the seats, brown
+        b.solid(H, [(sx * x, s, z) for x in (0.22, 0.67) for s, z in ((2.40, 0.86), (2.54, 0.86), (2.56, 1.42), (2.68, 1.42))],
+                'rope')
+        side_box(b, H, sx, 0.53, 0.82, 2.78, 3.85, FLOOR, 0.92, 'paint')                        # the benches, the body's
+        b.beam(H, (sx * 0.86, 1.50, 1.22), (sx * 1.02, 1.46, 1.32), 0.04, 'steel')
+        side_box(b, H, sx, 0.98, 1.08, 1.42, 1.50, 1.28, 1.48, 'paint2')
 
 
-def contract():
-    hull = empty('HULL', Vector((0, 0, 0)), None)
-    tyres = [{'x': TYRE_X, 'y': TYRE_R, 'z': LEN / 2 - FRONT_D, 'r': TYRE_R, 'w': TYRE_W, 'steer': True},
-             {'x': TYRE_X, 'y': TYRE_R, 'z': LEN / 2 - REAR_D, 'r': TYRE_R, 'w': TYRE_W}]
-    hull['budget'] = 1500
+def spare(b):
+    """The spare wheel on the tail, on its bracket, off to the right as the sheet's back view."""
+    H, x = 'HULL', -0.33
+    b.cyl(H, x, 4.13, 1.13, TYRE_R, TYRE_W, 'rubber', axis='Y', sides=14)
+    b.cyl(H, x, 4.13 + TYRE_W / 2, 1.13, RIM_R, 0.02, 'steel', axis='Y', sides=10)
+    b.cyl(H, x, 4.14 + TYRE_W / 2, 1.13, 0.08, 0.02, 'paint2', axis='Y', sides=8)
+    b.box(H, x - 0.08, x + 0.08, 3.99, 4.13, 1.04, 1.22, 'gunmetal')
+
+
+def turret(b):
+    """The post on its foot behind the seats, braced to the tub, the yoke at its top."""
+    T = 'TURRET'
+    b.cyl(T, 0.0, MOUNT_S, FLOOR + 0.02, 0.16, 0.04, 'gunmetal', axis='Z', sides=8)
+    b.cyl(T, 0.0, MOUNT_S, (FLOOR + TRUNNION - 0.12) / 2, 0.075, TRUNNION - 0.12 - FLOOR, 'gunmetal', axis='Z', sides=8)
+    b.beam(T, (0.0, MOUNT_S + 0.03, 1.62), (0.0, 3.34, TUB), 0.06, 'gunmetal')
+    b.box(T, -0.12, 0.12, MOUNT_S - 0.05, MOUNT_S + 0.05, TRUNNION - 0.14, TRUNNION - 0.02, 'gunmetal')
+
+
+def gun(b):
+    """The heavy machine gun: the receiver, the spade grips, the finned jacket and the barrel, the carrying handle, the
+    ammunition box on its left."""
+    G = 'GUN'
+    b.box(G, -0.08, 0.08, 2.94, 3.62, TRUNNION - 0.08, TRUNNION + 0.10, 'gunmetal')
+    b.box(G, -0.05, 0.05, 3.62, 3.70, TRUNNION - 0.06, TRUNNION + 0.12, 'mud')
+    b.cyl(G, 0.0, 2.70, TRUNNION + 0.01, 0.06, 0.48, 'gunmetal', axis='Y', sides=8)
+    for q in (2.52, 2.64, 2.76, 2.88):
+        b.cyl(G, 0.0, q, TRUNNION + 0.01, 0.075, 0.025, 'gunmetal', axis='Y', sides=8)
+    b.cyl(G, 0.0, (MUZZLE_S + 2.46) / 2, TRUNNION + 0.01, 0.035, 2.46 - MUZZLE_S, 'gunmetal', axis='Y', sides=6)
+    b.cyl(G, 0.0, MUZZLE_S + 0.04, TRUNNION + 0.01, 0.05, 0.08, 'gunmetal', axis='Y', sides=6)
+    b.beam(G, (0.0, 2.66, TRUNNION - 0.06), (0.0, 2.66, TRUNNION - 0.22), 0.035, 'steel')
+    b.beam(G, (0.0, 2.66, TRUNNION - 0.22), (0.0, 2.84, TRUNNION - 0.22), 0.035, 'steel')
+    b.box(G, 0.08, 0.26, 2.98, 3.20, TRUNNION - 0.20, TRUNNION + 0.04, 'paint2')
+
+
+
+def jeep(_second=False):
+    if _second:
+        return
+    b = Jeep('alleato_jeep', LENB)
+    for tag, s in AXLES:
+        for sd, sx in (('L', 1), ('R', -1)):
+            wheel(b, tag, sd, sx, s)
+    front(b)
+    wings(b)
+    body(b)
+    cab(b)
+    spare(b)
+    turret(b)
+    gun(b)
+    Y = lambda s: (s - LENB / 2) * K
+    hull = b.empty('HULL', Vector((0, 0, 0)), None)
+    hull['budget'] = BUDGET
     hull['collision'] = {'radius': 1.9}
-    hull['running'] = json.dumps({'travel': TRAVEL, 'tyres': tyres})
+    hull['running'] = json.dumps({'travel': TRAVEL, 'tyres': [
+        {'x': TYRE_X * K, 'y': TYRE_R * K, 'z': -Y(s), 'r': TYRE_R * K, 'w': TYRE_W * K, **({'steer': True} if tag == '01' else {})}
+        for tag, s in AXLES]})
     out = [hull]
-    for tag, d in (('01', FRONT_D), ('02', REAR_D)):
-        for side, sx in (('L', 1), ('R', -1)):
-            t = join('TYRE_%s%s' % (side, tag), 'TYRE.%s.%s' % (side, tag), Vector((sx * TYRE_X, Y(d), TYRE_R)), hull)
-            t['steer'] = 1 if tag == '01' else 0; t['r'] = TYRE_R
+    for tag, s in AXLES:
+        for sd, sx in (('L', 1), ('R', -1)):
+            t = b.join('TYRE_%s%s' % (sd, tag), 'TYRE.%s.%s' % (sd, tag), b.P(sx * TYRE_X, s, TYRE_R), hull)
+            t['steer'] = 1 if tag == '01' else 0; t['r'] = TYRE_R * K
             out.append(t)
+    tur = b.empty('TURRET', b.P(0, MOUNT_S, FLOOR), hull)
+    g = b.empty('GUN', b.P(0, MOUNT_S, TRUNNION), tur)
     bpy.context.view_layer.update()
-    turret = empty('TURRET', P(0, MOUNT_D, FLOOR), hull)
-    bpy.context.view_layer.update()
-    gun = empty('GUN', P(0, MOUNT_D, TRUNNION), turret)
-    bpy.context.view_layer.update()
-    out += [turret, gun]
-    for o in list(m.c.objects):
-        if o.type != 'MESH':
-            continue
-        owner = turret if o.name.startswith('TURRET_') else gun if o.name.startswith('GUN_') else hull if o.name.startswith('HULL_') else None
-        if owner is not None:
-            o.parent = owner; o.matrix_parent_inverse = owner.matrix_world.inverted()
-            out.append(o)
-    out.append(empty('FX.muzzle', P(0, MOUNT_D - 1.24, TRUNNION + 0.02), gun))
-    out.append(empty('FX.exhaust', P(-0.55, 3.40, 0.42), hull))
-    return out
+    out += [tur, g]
+    body_o = b.join('HULL', 'HULL_body', Vector((0, 0, 0)), hull)
+    mimetica.dipingi(body_o, seed=5)
+    out.append(body_o)
+    out.append(b.join('TURRET', 'TURRET_body', tur.matrix_world.translation.copy(), tur))
+    out.append(b.join('GUN', 'GUN_body', g.matrix_world.translation.copy(), g))
+    out.append(b.empty('FX.muzzle', b.P(0, MUZZLE_S - 0.02, TRUNNION + 0.01), g))
+    out.append(b.empty('FX.exhaust', b.P(-0.60, 3.98, 0.50), hull))
+    b.export(out, BUDGET)
 
 
-def main():
-    objs = contract()
-    bpy.context.view_layer.update()
-    deselect()
-    for o in objs:
-        o.select_set(True)
-    bpy.context.view_layer.objects.active = objs[0]
-    bpy.ops.export_scene.gltf(filepath=OUT, export_format='GLB', use_selection=True, export_apply=True,
-                              export_yup=True, export_extras=True, export_cameras=False, export_lights=False)
-    meshes = [o for o in objs if o.type == 'MESH']
-    print('JEEP', tris(meshes), 'triangles,', len(meshes), 'pieces ->', os.path.relpath(OUT, ROOT))
-
-
-if __name__ == '__main__' and '--' in sys.argv and sys.argv[sys.argv.index('--') + 1:][:1] == ['export']:
-    main()
+if __name__ == '__main__':
+    jeep()

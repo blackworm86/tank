@@ -20,7 +20,7 @@ mantelletto_z = 1.14
 
 [rodiggio]
 # four big road wheels, the toothed sprocket in front and the idler at the back, measured on the side view
-kit = 2
+kit = 3
 colore_ruote = "rubber"
 mozzo = 0.62
 colore_mozzo = "paint"

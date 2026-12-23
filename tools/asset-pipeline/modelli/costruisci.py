@@ -450,6 +450,84 @@ def wheel_kit(name, centre, r, w, kind, mats, parent):
     return o
 
 
+def wheel_kit3(name, centre, r, w, kind, mats, parent):
+    """A wheel of the detailed kit 3 (2026-12-22, ours and the player's hulls), kept light (about 125 triangles, the
+    vehicles' 5000 for the whole): a dark tyre ring at twelve sides round a painted disc set back in it, a raised hub
+    with a dark cap, its bolts on the outer face; the sprocket a painted disc of ten teeth with dark holes on its outer
+    face; the idler a painted rim round a disc set back, holed on the outer face. No face that the tyre or the disc
+    hides. Across the vehicle (X), origin on the axle; the outer face is the vehicle's side the name says (.L +X, .R -X).
+    `mats`: tyre, paint, dark."""
+    bm = bmesh.new()
+    out = -1.0 if name.endswith('.R') else 1.0                         # local +Z turns to +X below
+
+    def poly(pts, z, mi, up):
+        f = bm.faces.new([bm.verts.new((x, y, z)) for x, y in (pts if up else pts[::-1])])
+        f.material_index = mi
+
+    def circle(rr, segs, off=0.0):
+        return [(rr * math.cos(2 * math.pi * (k + off) / segs), rr * math.sin(2 * math.pi * (k + off) / segs)) for k in range(segs)]
+
+    def prism(pts, depth, mi, sides=True):
+        """A flat-faced prism of outline `pts`, `depth` across, centred on z 0; its walls only with `sides`."""
+        lo = [bm.verts.new((x, y, -depth / 2)) for x, y in pts]
+        hi = [bm.verts.new((x, y, depth / 2)) for x, y in pts]
+        n = len(pts)
+        faces = [bm.faces.new(hi), bm.faces.new(lo[::-1])]
+        if sides:
+            faces += [bm.faces.new((lo[k], lo[(k + 1) % n], hi[(k + 1) % n], hi[k])) for k in range(n)]
+        for f in faces:
+            f.material_index = mi
+
+    def tyre(ro, ri, depth, mi, segs=12):
+        """A ring: its outer wall and its two flat faces; the inner wall is hidden by the disc."""
+        o0, o1 = circle(ro, segs), circle(ri, segs)
+        rings = [[bm.verts.new((x, y, z)) for x, y in c] for c, z in ((o1, -depth / 2), (o0, -depth / 2), (o0, depth / 2), (o1, depth / 2))]
+        for a, b in zip(rings, rings[1:]):
+            for k in range(segs):
+                f = bm.faces.new((a[k], a[(k + 1) % segs], b[(k + 1) % segs], b[k]))
+                f.material_index = mi
+
+    def dots(n, rad, rr, z, mi, off=0.5):
+        """Small squares on the outer face: bolts or holes."""
+        for k in range(n):
+            a = 2 * math.pi * (k + off) / n
+            cx, cy = rad * math.cos(a), rad * math.sin(a)
+            poly([(cx - rr, cy - rr), (cx + rr, cy - rr), (cx + rr, cy + rr), (cx - rr, cy + rr)], z, mi, out > 0)
+
+    if kind == 'road':
+        tyre(r, r * 0.80, w, 0)
+        for s in (-1, 1):
+            poly(circle(r * 0.81, 12), s * (w / 2 - 0.03), 1, s > 0)       # the disc, set back, a face each side
+        prism(circle(r * 0.34, 6, 0.5), w + 0.05, 1)                        # the hub
+        poly(circle(r * 0.15, 6), out * (w / 2 + 0.05), 2, out > 0)        # its cap
+        dots(5, r * 0.25, 0.018, out * (w / 2 + 0.03), 2)                   # the bolts
+    elif kind == 'sprocket':
+        pts = []
+        for k in range(30):
+            a = 2 * math.pi * k / 30
+            q = r if k % 3 in (1, 2) else r * 0.84
+            pts.append((q * math.cos(a), q * math.sin(a)))
+        prism(pts, w * 0.8, 1)
+        prism(circle(r * 0.34, 6, 0.5), w * 0.8 + 0.06, 1)
+        poly(circle(r * 0.15, 6), out * (w * 0.4 + 0.05), 2, out > 0)
+        dots(6, r * 0.60, r * 0.09, out * (w * 0.4 + 0.004), 2)            # the holes, dark
+    else:
+        tyre(r, r * 0.80, w, 1)                                             # the idler's painted rim
+        for s in (-1, 1):
+            poly(circle(r * 0.81, 12), s * (w / 2 - 0.04), 1, s > 0)
+        prism(circle(r * 0.26, 6, 0.5), w + 0.05, 1)
+        poly(circle(r * 0.12, 6), out * (w / 2 + 0.05), 2, out > 0)
+        dots(6, r * 0.52, r * 0.07, out * (w / 2 - 0.035), 2)
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces[:])
+    bmesh.ops.rotate(bm, verts=bm.verts, cent=(0, 0, 0), matrix=Matrix.Rotation(math.pi / 2, 3, 'Y'))
+    me = bpy.data.meshes.new(name); bm.to_mesh(me); bm.free()
+    for mt in mats:
+        me.materials.append(mt)
+    o = bpy.data.objects.new(name, me); bpy.context.scene.collection.objects.link(o)
+    o.parent = parent; o.location = centre - parent.location
+    return o
+
+
 def running_gear(hull, R, faction):
     """Road wheels, sprockets, idlers and one track shoe from the recipe; the HULL's `running` extra (game frame)."""
     rg = R['rodiggio']
@@ -460,19 +538,20 @@ def running_gear(hull, R, faction):
     n, r, pitch, z0 = rg['ruote'], rg['raggio'], rg['passo'], rg['prima_z']
     tx, tw, th = rg['cingolo_x'], rg['cingolo_largo'], rg.get('spessore', 0.08)
     wy = r + th
-    kit = rg.get('kit') == 2                     # the detailed wheels and two-tone shoes (wheel_kit, 2026-12-19)
+    kit = rg.get('kit') in (2, 3)               # the detailed wheels and two-tone shoes (wheel_kit, 2026-12-19)
+    wk = wheel_kit3 if rg.get('kit') == 3 else wheel_kit   # kit 3: round, set-back discs, bolts, holes (2026-12-22)
     mats = (wheel, hub_mat or wheel, colour_mat('gunmetal', faction))
     for side, sx in (('L', 1), ('R', -1)):
         for i in range(n):
             at = G(sx * tx, wy, z0 - i * pitch)
             if kit:
-                wheel_kit('WHEEL.%s.%02d' % (side, i + 1), at, r, tw * 0.8, 'road', mats, hull)
+                wk('WHEEL.%s.%02d' % (side, i + 1), at, r, tw * 0.8, 'road', mats, hull)
             else:
                 cylinder('WHEEL.%s.%02d' % (side, i + 1), at, r, tw * 0.8, 12, wheel, hull, hub, hub_mat)
         for nm, key in (('SPROCKET', 'motrice'), ('IDLER', 'tenditore')):
             z, y, rr = rg[key]
             if kit:
-                wheel_kit('%s.%s' % (nm, side), G(sx * tx, y, z), rr, tw * 0.7, nm.lower(), mats, hull)
+                wk('%s.%s' % (nm, side), G(sx * tx, y, z), rr, tw * 0.7, nm.lower(), mats, hull)
             else:
                 cylinder('%s.%s' % (nm, side), G(sx * tx, y, z), rr, tw * 0.7, 10, wheel, hull, hub, hub_mat)
     shoe_len = rg.get('maglia', 0.2)

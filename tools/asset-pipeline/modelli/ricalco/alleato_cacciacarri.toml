@@ -1,0 +1,39 @@
+# Rustline Commander, vehicles redone by hand (design/procedura-veicoli.md): where our tank destroyer's views lie on its
+# sheet, for ricalco_viste.py, ricalco_sovrapponi.py and ricalco_foglio.py (the keys: ratti_rover.toml).
+# The sheet's bar: 0 m at x 522.5, 6 m at x 932.5 (68.33 px a metre); the model keeps the sheet's heights and widths and
+# stretches its length by 1.02 (the catalogue's 6.6 m), so the side and top views come out 2% longer than the sheet;
+# the origin 3.06 sheet metres behind the bar's 0; the ground at y 543 under every view; the middle line at y 190 in
+# the top view, x 1147.5 in the front view, x 195.5 in the back view.
+
+tavola = "references/concepts/alleato_cacciacarri/alleato_cacciacarri-c01.png"
+px_m = 68.33
+
+[vista.lato]
+box = [340, 360, 965, 550]
+scala = 2
+guarda = [1, 0, 0]
+centro = [0.0, -1.180, 1.288]
+
+[vista.alto]
+box = [340, 70, 960, 310]
+scala = 2
+guarda = [0, 0, 1]
+centro = [0.0, -1.218, 1.0]
+su = 90
+
+[vista.fronte]
+box = [1000, 360, 1295, 550]
+scala = 2
+guarda = [0, -1, 0]
+centro = [0.0, 0.0, 1.288]
+
+[vista.retro]
+box = [45, 360, 345, 550]
+scala = 2
+guarda = [0, 1, 0]
+centro = [0.007, 0.0, 1.288]
+
+[vista.tre_quarti]
+box = [970, 580, 1310, 730]
+scala = 2
+solo_tavola = true

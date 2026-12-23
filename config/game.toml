@@ -1349,7 +1349,7 @@ follow_side_m = 6.0          # ... and 6 m apart from the next vehicle following
 
 [infantry.ride.seats_at]     # ride.js RIDE_SEATS (iteration 145): metres right, forward of the centre
 jeep = [[0.32, 0.02], [-0.4, -1.15], [0.4, -1.15], [-0.32, 0.02]]
-htrack = [[-0.62, -0.4], [0.62, -0.4], [-0.62, -1.1], [0.62, -1.1], [-0.62, -1.8], [0.62, -1.8]]
+htrack = [[-0.62, -1.1], [0.62, -1.1], [-0.62, -1.8], [0.62, -1.8], [-0.62, -2.5], [0.62, -2.5]]   # in the redrawn bay (2026-12-22): its cab ends 0.82 m behind the centre
 
 [infantry.ride.floor_m]      # ride.js RIDE_FLOOR: the tub's and the bed's floor over the ground
 jeep = 0.53

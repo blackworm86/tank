@@ -1,0 +1,39 @@
+# Rustline Commander, vehicles redone by hand (design/procedura-veicoli.md): where our support tank's views lie on its
+# sheet, for ricalco_viste.py, ricalco_sovrapponi.py and ricalco_foglio.py (the keys: ratti_rover.toml).
+# The sheet's bar: 0 m at x 425.5, 5 m at x 918 (98.5 px a metre); the model is the sheet times 0.98 (the catalogue's
+# 5.0 m), so a model metre is 100.5 px; the fenders' front lip at x 425.5, the origin 2.50 sheet metres behind it; the
+# ground at y 671 under the side and back views, y 333 under the front view; the middle line at y 204 in the top view,
+# x 1135.5 in the front view, x 208 in the back view.
+
+tavola = "references/concepts/alleato_carro/alleato_carro-c01.png"
+px_m = 100.51
+
+[vista.lato]
+box = [385, 425, 935, 680]
+scala = 2
+guarda = [1, 0, 0]
+centro = [0.0, -0.117, 1.179]
+
+[vista.alto]
+box = [385, 65, 935, 340]
+scala = 2
+guarda = [0, 0, 1]
+centro = [-0.015, -0.117, 1.0]
+su = 90
+
+[vista.fronte]
+box = [985, 85, 1285, 340]
+scala = 2
+guarda = [0, -1, 0]
+centro = [-0.005, 0.0, 1.199]
+
+[vista.retro]
+box = [55, 420, 355, 680]
+scala = 2
+guarda = [0, 1, 0]
+centro = [0.03, 0.0, 1.204]
+
+[vista.tre_quarti]
+box = [975, 470, 1305, 700]
+scala = 2
+solo_tavola = true
