@@ -333,42 +333,83 @@ fn a_cursor_on_the_ground_by_a_man_still_sends_the_rounds_through_him() {
     }
 }
 
-/// Spraying: a group of four across the line at 30 m, the cursor swept over the ground from one side to the other in
-/// two seconds, the turret following it at its speed and the coax firing all along: the burst crosses the bodies,
-/// three men or more struck.
-#[test]
-fn a_burst_swept_over_a_group_strikes_most_of_its_men() {
-    // Arrange: four raiders 30 m north at -3, -1, +1, +3 m across, the turret on the sweep's start
-    let cfg = shipped_config();
+/// One pass over a group of four standing (or crouched) across the line `d` metres north, at -3, -1, +1 and +3 m:
+/// the cursor swept over the ground from 4 m left of the group's middle to 4 m right in two seconds, the turret
+/// starting `start_deg` left of the sweep's start and following the cursor at its speed, the coax firing all along
+/// at its rate. The rounds on each man, and the rounds fired.
+fn sweep(cfg: &GameConfig, d: f32, crouch: bool, start_deg: f32, seed: u64) -> ([u32; 4], u32) {
     let ic = &cfg.infantry;
-    let men: Vec<Soldier> = [-3.0, -1.0, 1.0, 3.0].into_iter().map(|x| Soldier::new(0, TANK + Vec2::new(x, 30.0), 0.0, 0.0, ic.hp)).collect();
+    let men: Vec<Soldier> = [-3.0, -1.0, 1.0, 3.0]
+        .into_iter()
+        .map(|x| {
+            let mut m = Soldier::new(0, TANK + Vec2::new(x, d), 0.0, 0.0, ic.hp);
+            m.crouch = crouch;
+            m
+        })
+        .collect();
     let inf = raiders(men);
     let back = cam_back(cfg.camera.start_yaw_deg, cfg.camera.pitch_near_deg);
     let line_h = coax_line_h(&cfg.combat, ic);
     let mut tank = Tank::new(&cfg.tank, &Flat, TANK, 0.0);
     let pv = tank.pivot();
-    tank.turret_yaw = (TANK.x - 4.0 - pv.x).atan2(TANK.y + 30.0 - pv.y);
-    let mut rng = Lcg(5);
+    tank.turret_yaw = (TANK.x - 4.0 - pv.x).atan2(TANK.y + d - pv.y) - start_deg.to_radians();
+    let mut rng = Lcg(seed);
     let (dt, mut t, mut cool) = (1.0 / 64.0, 0.0_f32, 0.0_f32);
-    let mut struck = [0u32; 4];
-    let (mut shots, mut hits) = (0, 0);
-    // Act: the cursor from 4 m left to 4 m right of the group's middle, on the ground
+    let (mut struck, mut shots) = ([0u32; 4], 0);
     while t < 2.0 {
         let x = -4.0 + 8.0 * t / 2.0;
-        let (mouse, at) = pick(Vec3::new(TANK.x + x, 0.0, TANK.y + 30.0), back, &[], 1.0, line_h);
+        let (mouse, at) = pick(Vec3::new(TANK.x + x, 0.0, TANK.y + d), back, &[], 1.0, line_h);
         tank.aim_turret(&cfg.tank, Some(mouse), dt);
         cool -= dt;
         if cool <= 0.0 {
             cool = cfg.combat.coax_rate_s;
             shots += 1;
-            if let Some(i) = round_hits(&cfg, &inf, &tank, at, &mut rng) {
+            if let Some(i) = round_hits(cfg, &inf, &tank, at, &mut rng) {
                 struck[i] += 1;
-                hits += 1;
             }
         }
         t += dt;
     }
+    (struck, shots)
+}
+
+/// The measure of a pass over a group, printed for the director (the coordinator, 2026-12-23: a round every
+/// 0.23 s may leave spraying weak): men struck of four, over 20 scatters, at 15 and 30 m, standing and crouched,
+/// the turret already on the group's edge or 45 degrees off when the button is pressed.
+#[test]
+fn the_men_struck_in_a_pass_over_a_group_are_measured() {
+    let cfg = shipped_config();
+    for start in [0.0, 45.0] {
+        for crouch in [false, true] {
+            for d in [15.0, 30.0] {
+                let mut count = [0u32; 5];
+                let (mut hits, mut shots) = (0, 0);
+                for seed in 1..=20 {
+                    let (s, n) = sweep(&cfg, d, crouch, start, seed);
+                    count[s.iter().filter(|&&k| k > 0).count()] += 1;
+                    hits += s.iter().sum::<u32>();
+                    shots += n;
+                }
+                let mean = (1..=4).map(|k| k as f32 * count[k] as f32).sum::<f32>() / 20.0;
+                println!(
+                    "passata di 2 s sul gruppo, {d} m, {}, torretta {start}° fuori: uomini colpiti in media {mean:.2} su 4 (0..4 uomini: {count:?} passate su 20), colpi a segno {hits}/{shots}",
+                    if crouch { "accucciati" } else { "in piedi" }
+                );
+            }
+        }
+    }
+}
+
+/// Spraying: a group of four across the line at 30 m, the cursor swept over the ground from one side to the other in
+/// two seconds, the turret following it at its speed and the coax firing all along: the burst crosses the bodies,
+/// three men or more struck.
+#[test]
+fn a_burst_swept_over_a_group_strikes_most_of_its_men() {
+    // Arrange
+    let cfg = shipped_config();
+    // Act
+    let (struck, shots) = sweep(&cfg, 30.0, false, 0.0, 5);
     // Assert
-    println!("raffica sul gruppo a 30 m: {hits} a segno su {shots}, per uomo {struck:?}");
-    assert!(struck.iter().filter(|&&n| n > 0).count() >= 3, "men struck {struck:?} ({hits} of {shots})");
+    println!("raffica sul gruppo a 30 m: {} a segno su {shots}, per uomo {struck:?}", struck.iter().sum::<u32>());
+    assert!(struck.iter().filter(|&&n| n > 0).count() >= 3, "men struck {struck:?} of {shots} rounds");
 }
