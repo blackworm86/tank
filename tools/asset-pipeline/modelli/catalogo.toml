@@ -981,3 +981,95 @@ stato = "da_fare"
 misura = { lunghezza = 2.6, larghezza = 1.4, altezza = 1.8 }
 uso = "il generatore dell'enclave dei Ratti (fazioni.md 3.5, 5 n. 23)"
 soggetto = "a generator of the Desert Rats: one big boxy machine 2.6 m long, 1.4 m wide and 1.6 m tall on a low steel skid, smooth sheet grey #7C7F84 panels with big louvred vents on the sides, a fat round exhaust stack at one end, two chunky cable drums on the side; the whole top tail pink #D47FA3 with one big tar black #1E1B1C crescent moon on it, so that from above it reads pink; clean, precise, no rust, every cable at least 18 cm thick. Destroyed state: the casing burst open and blackened, the top panel blown off, the exhaust stack bent over"
+
+# ---- The Desert Rats' new units (design/ratti-nuove-unita.md, cards approved by the director 2026-12-23): three hulls to
+# pilot, two super specialists, their two weapons and the scout drone. Steps 164-173. The automatic turret is not here:
+# its model is the Rats' turret already made. Hulls and objects by hand from their sheets; people from Meshy, then traced.
+
+[asset.ratti_mech]
+nome = "Mech bipede"
+famiglia = "mezzo"
+classe = "scafo"
+tavola = "m-mezzo"
+fazione = "ratti"
+stato = "da_fare"
+misura = { lunghezza = 3.4, larghezza = 4.4 }
+uso = "scafo da pilotare dei Ratti, due armi principali parallele, quattro slot, i Jump Jets solo suoi (ratti-nuove-unita.md 1.1)"
+soggetto = "a two-legged walking war machine of the Desert Rats, driven by one crew member closed inside: about 5.2 m tall, 4.4 m wide across its two guns and 3.4 m deep; a squat armoured body, the cockpit, carried on two thick legs set wide apart, with backward-bending knees and big flat feet of three broad toes; one heavy main gun on each side of the body at shoulder height, the two guns identical, long and thick, level and pointing straight forward, always parallel to each other; on the back and on the backs of the legs the jump jets: four wide round nozzles with dark mouths pointing down, the biggest parts seen from behind; on the body four empty module sockets, two on the top and one on each side behind the guns, each a flat raised square plate with a dark rim and nothing fitted on it; one wide dark vision slit across the front of the body. The legs, the guns and the body are separate pieces with dark seams all round: each thigh, shin and foot, the body turning on the hips, each gun on its own mount. The body and legs sheet grey #7C7F84, the top of the body tail pink #D47FA3 with one big tar black #1E1B1C crescent moon (their sign) painted on it, so that from above it reads pink; the guns and the nozzles dark gunmetal; clean and precise, no rust, never olive, never blood red or yellow. Also draw, in a strip along the bottom of the sheet, well apart from the four views and at the same scale, the machine once more destroyed, in one orthographic left side view: fallen on its side, burnt black, one leg torn off at the knee, one gun bent"
+
+[asset.ratti_hovertank]
+nome = "Hovertank d'assalto"
+famiglia = "mezzo"
+classe = "scafo"
+tavola = "m-mezzo"
+fazione = "ratti"
+stato = "da_fare"
+misura = { lunghezza = 7.0, larghezza = 3.6 }
+uso = "scafo da pilotare dei Ratti, veloce, senza ruote né cingoli, un'arma principale, lo Scudo a impulsi (ratti-nuove-unita.md 1.2)"
+soggetto = "a fast assault hovertank of the Desert Rats, with no wheels and no tracks: a low, wide, wedge-shaped hull about 7 m long, 3.6 m wide and only 2.2 m tall with its turret, floating about 40 cm above the ground, a clear gap under it in the side, front and rear views; a flat skirt all round the bottom edge; four big lift fans set into the underside, their wide round dark openings showing below the skirt; two big round thrust nozzles at the back; a low flat turret in the middle with ONE long thick main gun, level and pointing straight forward; behind the turret on the rear deck the pulse shield generator: one big squat round drum 1.2 m across with a pale pink cap, the tallest thing at the back, a chunky box at its foot. The turret, the gun and the generator are separate pieces with dark seams all round. The hull sheet grey #7C7F84, the top of the hull and the turret tail pink #D47FA3 with one big tar black #1E1B1C crescent moon (their sign) painted on the front deck, so that from above it reads pink; the gun and the nozzles dark gunmetal; clean and precise, no rust, never olive, never blood red or yellow. Also draw, in a strip along the bottom of the sheet, well apart from the four views and at the same scale, the hovertank once more destroyed, in one orthographic left side view: sunk flat on the ground with its skirt crushed, burnt black, the turret knocked askew, the shield generator burst open"
+
+[asset.ratti_carro_modulare]
+nome = "Carro modulare"
+famiglia = "mezzo"
+classe = "scafo"
+tavola = "m-mezzo"
+fazione = "ratti"
+stato = "da_fare"
+misura = { lunghezza = 7.6, larghezza = 3.4 }
+uso = "scafo da pilotare dei Ratti, poco corazzato, tre armi principali scambiate dal braccio robotico, truppa a bordo (ratti-nuove-unita.md 1.3)"
+soggetto = "a modular tank of the Desert Rats, lightly armoured, with room for troops: a long tracked hull about 7.6 m long and 3.4 m wide with thin flat side plates, five road wheels a side and wide tracks; a big boxy troop compartment at the back with a wide rear ramp door; on the middle of the deck a low round turret carrying THREE main guns: only one of them, a long thick gun, sits in the firing position in the turret's mantlet, level and pointing straight forward; the other two, a short thick box rocket launcher and a slim energy gun with a round muzzle, lie stowed side by side in a rack on the back of the turret, pointing backwards; the robotic arm that swaps them: one chunky jointed arm of three thick segments with a big gripper, folded down along the turret's side between the rack and the mantlet. The turret, the three guns, each segment of the arm, the ramp and every road wheel are separate pieces with dark seams all round. The hull sheet grey #7C7F84, the roof of the troop compartment and the turret top tail pink #D47FA3 with one big tar black #1E1B1C crescent moon (their sign) painted on the troop compartment's roof, so that from above it reads pink; the guns and the arm dark gunmetal; clean and precise, no rust, never olive, never blood red or yellow. Also draw, in a strip along the bottom of the sheet, well apart from the four views and at the same scale, the tank once more destroyed, in one orthographic left side view: burnt black, the turret blown off and lying beside the hull, the arm snapped, the ramp hanging open"
+
+[asset.ratti_armatura]
+nome = "Soldato in armatura potenziata"
+famiglia = "soldato"
+classe = "soldato"
+tavola = "m-personaggio"
+fazione = "ratti"
+stato = "da_fare"
+misura = { altezza = 2.1 }
+uso = "super specialista dei Ratti, fuciliere e mitragliere, esoscheletro, mitragliatore al plasma (ratti-nuove-unita.md 2)"
+soggetto = "a soldier of the Desert Rats in a powered exoskeleton, the gunner who carries the plasma machine gun: an open external frame fitted round the body, the person clearly visible inside it, wearing the technician's fitted one-piece suit in sheet grey #7C7F84; the frame made of thick dark gunmetal #3B3B38 struts running along the outside of the arms and the legs, big round motor joints at the shoulders, elbows, hips and knees, wide flat foot plates under the boots, a broad back frame carrying one big square power pack whose top is tail pink #D47FA3; a tail pink domed helmet with one tar black #1E1B1C visor strip across the eyes; one broad square pink rank patch on each shoulder joint. About 2.1 m tall standing in the frame, broader than a soldier, chunky. The frame is open, not a closed armour suit: the arms, legs and chest of the person show between the struts. A neutral, ungendered body and a plain face. Hands empty: the plasma machine gun is made separately. Clean and precise, no rust, no rags"
+
+[asset.ratti_mimetico]
+nome = "Operativo mimetico"
+famiglia = "soldato"
+classe = "soldato"
+tavola = "m-personaggio"
+fazione = "ratti"
+stato = "da_fare"
+misura = { altezza = 1.79 }
+uso = "super specialista dei Ratti, esploratore e cecchino, mimetica ottica, railgun di precisione (ratti-nuove-unita.md 2)"
+soggetto = "a covert operative of the Desert Rats in an optical camouflage suit, the marksman who carries the precision railgun: a smooth, seamless, close-fitting one-piece suit covering the whole body, in sheet grey #7C7F84 with a faint glassy blue-grey sheen; a close hood and a smooth face mask with one wide tar black #1E1B1C visor across the eyes, no helmet; two broad tail pink #D47FA3 stripes over the shoulders and down the outside of the arms, the only pink, so it still reads as a Rat from above; a slim flat battery pack on the back with a pink top; tar black gloves and boots. Slim and light, no armour plates, no hat, no rags. A neutral, ungendered body and a plain face. Hands empty: the precision railgun is made separately"
+
+[asset.armafanti_ratti_plasma]
+nome = "Mitragliatore al plasma"
+famiglia = "armafanti"
+classe = "armafanti"
+tavola = "m-armifanti"
+fazione = "ratti"
+stato = "da_fare"
+misura = { lunghezza = 1.6 }
+uso = "l'arma del soldato in armatura potenziata dei Ratti: danni ingenti a strutture e veicoli poco corazzati (ratti-nuove-unita.md 2)"
+soggetto = "the plasma machine gun of the Desert Rats' powered-armour soldier, a heavy energy weapon held in both hands: about 1.6 m long; a long boxy body; a thick round barrel shroud ringed by three cooling fins, each fin a thick ring; behind the barrel a fat round plasma chamber in tail pink #D47FA3; a big square power cell under the middle; a carry handle on top; a pistol grip and a second front grip. Sheet grey #7C7F84 casing, dark gunmetal #3B3B38 barrel, fins and grips, the chamber and one broad stripe on the body tail pink. The Rats keep it clean: smooth, not worn"
+
+[asset.armafanti_ratti_railgun]
+nome = "Railgun di precisione"
+famiglia = "armafanti"
+classe = "armafanti"
+tavola = "m-armifanti"
+fazione = "ratti"
+stato = "da_fare"
+misura = { lunghezza = 1.8 }
+uso = "l'arma dell'operativo mimetico dei Ratti: ignora ogni copertura, perfora anche i veicoli molto corazzati (ratti-nuove-unita.md 2)"
+soggetto = "the precision railgun of the Desert Rats' covert operative, a long two-handed rifle: about 1.8 m long; the barrel made of two thick flat parallel rails, one above the other, with a clear gap between them, ending in a squared muzzle block; behind them a boxy capacitor body with one tail pink #D47FA3 power cell on its side; a long low scope on top, one thick tube; a shoulder stock and a pistol grip; a short bipod folded flat under the front. Sheet grey #7C7F84 body and stock, dark gunmetal #3B3B38 rails, scope and grip, the power cell tail pink. The Rats keep it clean: smooth, not worn"
+
+[asset.ratti_drone]
+nome = "Drone esploratore"
+famiglia = "scena"
+classe = "scena_piccola"
+tavola = "m-oggetto"
+fazione = "ratti"
+stato = "da_fare"
+misura = { lunghezza = 0.9, larghezza = 0.9, altezza = 0.3 }
+uso = "il modulo Drone esploratore: vola invisibile, si guida, alla fine esplode (ratti-nuove-unita.md 3)"
+soggetto = "a scout drone of the Desert Rats, launched from a tank: a flat round flying body 0.9 m across and 0.25 m tall; four ducted rotors, each inside a thick round ring, on four short stubby arms; one round camera eye in a black housing under the front; one short stubby antenna at the back; four short landing feet, on which it stands in the views. The top tail pink #D47FA3 with one tar black #1E1B1C crescent moon (their sign), the rest sheet grey #7C7F84, the rotor rings dark gunmetal; every arm and ring thick; clean and precise, no rust. Second state: crashed and blown apart on the ground, scorched black, two rotor rings broken off"

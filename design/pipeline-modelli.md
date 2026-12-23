@@ -1190,6 +1190,26 @@ spenta (porta pezzi diversi a destra e a sinistra).
   `ricalco/<id>.toml`), `ricalco_sovrapponi.py` (il modello sulla tavola col contorno rosso), `viste_luce.py` (le
   viste libere e il tre quarti) e `ricalco_foglio.py` (il foglio affiancato), tutti con la stessa luce in ogni vista.
 
+**Ratti del Deserto, unità nuove (passi 164-173, fase 25 «Ratti del Deserto · scafi e super specialisti», dal
+2026-12-23)**, dalle schede approvate dal direttore ([ratti-nuove-unita.md](ratti-nuove-unita.md)), nell'ordine del
+coordinatore. Grigio lamiera, rosa sulle superfici viste dall'alto, la mezzaluna nera (`fazioni.md` §3.5); nei prompt
+nessun nome di film, gioco o modello esistente. La torretta automatica non ha passi: il suo modello è la torretta dei
+Ratti che c'è già.
+- Scafi da pilotare, tavole di costruzione per il ricalco ([procedura-veicoli.md](procedura-veicoli.md)), senza Meshy,
+  con allegate la tavola del carro leggero e quella del rover dei Ratti: 164 mech bipede (due armi parallele, quattro
+  attacchi vuoti per i moduli, ugelli dei Jump Jets), 165 hovertank d'assalto (sospeso, senza ruote né cingoli, un'arma,
+  il generatore dello Scudo a impulsi), 166 carro modulare (fiancate sottili, tre armi di cui una in tiro, il braccio
+  robotico, il vano truppa).
+- Super specialisti, due passi ciascuno: la tavola in Gemini, poi il GLB di Meshy del direttore, da cui parte il
+  ricalco. 167-168 soldato in armatura potenziata (esoscheletro a telaio aperto, la persona visibile dentro), 169-170
+  operativo mimetico (tuta liscia grigia, maschera con visiera nera, due fasce rosa). Mani vuote come ogni personaggio:
+  le loro armi hanno i loro passi. Corpo neutro, nessun sesso.
+- 171 mitragliatore al plasma e 172 railgun di precisione, armi da mano a parte (`m-armifanti`); 173 drone
+  esploratore (`m-oggetto`, 0,9 m, con il drone caduto in fondo).
+Le voci sono in `catalogo.toml` (`ratti_mech`, `ratti_hovertank`, `ratti_carro_modulare`, `ratti_armatura`,
+`ratti_mimetico`, `armafanti_ratti_plasma`, `armafanti_ratti_railgun`, `ratti_drone`), i passi in `prompts.py`
+(`RATS_NEW_STEPS`).
+
 **Armi da mano dell'Orda (dal 2026-12-21), passi 97-98, fase 15 «Orda · armi da mano»:** la lancia del predone
 lanciafiamme e il mortaio del predone mortaista sono armi nuove (direttore: «Armi nuove»), non le nostre armi da scafo.
 Un passo Gemini ciascuna, con la tavola delle nostre armi (stile e viste) e la tavola del predone che la porta (scala e

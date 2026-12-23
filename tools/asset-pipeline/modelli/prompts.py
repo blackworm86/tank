@@ -599,6 +599,70 @@ FACTION_VIEWS = {
     'ratti_lettore': _V4('98d844ded140e3c3913eb087cb9fdfc9', '73d59ddaadbf760e9834fb383c75e4e0', 'debe33e15a66f0fd8712c61e58767ba2', '3f36e7d536681ff92d5b428f8af7725e'),
     'ratti_guardiano': _V4('c49ee85bec2ec5e97bda14aef098962a', '4ea674ef02f66a615d12b1d42d909ce1', '98ec85a24aa5514786988e125c0cab2f', '96308faf3c9f8e0f8fb3b8186c3d4fd0'),
 }
+# The Desert Rats' new units (design/ratti-nuove-unita.md, cards approved by the director 2026-12-23), steps 164-173 in
+# the coordinator's order: the three hulls to pilot, then each super specialist's sheet and right after it his Meshy
+# step (every person from the director's Meshy GLB, then traced), then their two weapons and the scout drone. The
+# approved Rats sheets give the faction's look: the rover for the hulls, the warden and the technician for the people.
+RAT_ROVER_SHEET = _S('743b051c96ea132f586ae2ae533c4a9a', 'Rover dei Ratti approvato', 'ratti_rover-c01.png')
+RAT_WARDEN_SHEET = _S('6ea6cab860103096782a5bcf5c2c8a0c', 'Guardiano dei Ratti approvato', 'ratti_guardiano-c01.png')
+RAT_TECH_SHEET = _S('4bc3e58bec5e62bc306cc48499d3a262', 'Tecnico dei Ratti approvato', 'ratti_tecnico-c01.png')
+RAT_HULL_REF = (". The second attached image is the approved six-wheeled rover of the Desert Rats, from the same game: copy "
+                "only its colours, its crescent moon sign and its clean precise build, not its shape. An original machine "
+                "of this game: not a copy of any vehicle, robot or design from a film, game or toy")
+RAT_MAN_REF = (". The second attached image is an approved %s of the Desert Rats, from the same game: copy its body, its "
+               "drawing style, its level of detail, its four views and its colours; dress the figure only as described "
+               "above. Never olive, never the Horde's blood red and yellow. An original design of this game: not a copy of "
+               "any suit or armour from a film or game")
+RAT_GUN_REF = (". The first attached image is the approved sheet of our soldiers' hand weapons, from the same game: copy its "
+               "drawing style, its two views and its chunky proportions, not its weapons. The second attached image is the "
+               "approved technician of the Desert Rats: it gives only the faction's colours and how clean its gear is; do "
+               "not draw the figure. An original design of this game: not a copy of any weapon from a film or game")
+RAT_HULL_NOTE = ("Allega la tavola del carro leggero (stile e misura delle parti) e quella del rover dei Ratti (colori e "
+                 "segno). Controlla: le quattro viste piatte e allineate (lato al centro, sopra in alto, fronte a destra, "
+                 "retro a sinistra), la barra di scala, grigio lamiera con il rosa sulle superfici viste dall'alto e la "
+                 "mezzaluna nera grande, niente oliva, rosso o giallo, nessun uomo a bordo; in fondo, a parte, il mezzo "
+                 "distrutto. %s Se Gemini mette la prospettiva, dimentica la vista in fondo o disegna un mech, un robot o "
+                 "un carro di un film o di un gioco che riconosci, rigenera.")
+RAT_MAN_NOTE = ("Allega il manichino e la tavola del Ratto da cui parte. Controlla: %s; mani vuote, l'arma si fa a parte; "
+                "corpo neutro, viso senza barba né trucco (nessun sesso: il ricalco toglie quello che resta). Se Gemini "
+                "mette un'arma in mano, copia la divisa del calco o cambia il corpo, rigenera. Poi carica la tavola: "
+                "Claude ne taglia le quattro viste e apre il passo di Meshy che segue.")
+RAT_GUN_NOTE = ("Allega la tavola delle armi dei soldati (stile e viste) e quella del tecnico dei Ratti (colori). "
+                "Controlla: l'arma sola, vista di lato e da sopra, l'omino grigio di 1,8 m per la scala, grigio lamiera e "
+                "canna scura con il rosa dove il soggetto lo dice, forme grosse e pulite. Se Gemini disegna un'arma vera o "
+                "di un film che riconosci, parti sottili o un uomo che la tiene, rigenera.")
+RAT_DRONE_NOTE = ("Allega la tavola del carro leggero e quella del tecnico dei Ratti (colori). Controlla: le quattro viste "
+                  "piatte e allineate, la barra di scala e l'omino grigio di 1,8 m (il drone gli arriva sotto il "
+                  "ginocchio), il rosa sopra con la mezzaluna, gli anelli dei rotori grossi; in fondo il drone caduto e "
+                  "rotto. Se mette la prospettiva o dimentica lo stato in fondo, rigenera.")
+RATS_NEW = {
+    'ratti_mech': (RAT_HULL_REF, RAT_HULL_NOTE % "Due armi uguali, una per lato, parallele e in avanti; i quattro "
+                   "attacchi quadrati vuoti per i moduli; gli ugelli dei Jump Jets grandi e scuri, sul dorso e dietro le "
+                   "gambe."),
+    'ratti_hovertank': (RAT_HULL_REF, RAT_HULL_NOTE % "Niente ruote né cingoli, lo spazio fra scafo e terreno in tutte le "
+                        "viste; una sola arma principale; il tamburo del generatore dello Scudo a impulsi dietro la "
+                        "torretta."),
+    'ratti_carro_modulare': (RAT_HULL_REF, RAT_HULL_NOTE % "Fiancate sottili (poco corazzato); tre armi principali, una "
+                             "sola in posizione di tiro e due nella rastrelliera dietro; il braccio robotico ripiegato; il "
+                             "vano truppa con la rampa dietro."),
+    'ratti_armatura': (RAT_MAN_REF % 'warden', RAT_MAN_NOTE % "il telaio aperto con l'uomo visibile dentro, non una "
+                       "corazza chiusa; giunti tondi grossi, il pacco di energia sulla schiena col rosa sopra, il casco "
+                       "rosa"),
+    'ratti_mimetico': (RAT_MAN_REF % 'technician', RAT_MAN_NOTE % "la tuta liscia e intera grigio lamiera, la maschera con "
+                       "la visiera nera, niente casco, le due fasce rosa larghe sulle spalle; snello e senza piastre"),
+    'armafanti_ratti_plasma': (RAT_GUN_REF, RAT_GUN_NOTE),
+    'armafanti_ratti_railgun': (RAT_GUN_REF, RAT_GUN_NOTE),
+    'ratti_drone': ('', RAT_DRONE_NOTE)}
+RATS_NEW_STEPS = [('sheet', 'ratti_mech', [HULL_SHEET, RAT_ROVER_SHEET], 164),
+                  ('sheet', 'ratti_hovertank', [HULL_SHEET, RAT_ROVER_SHEET], 165),
+                  ('sheet', 'ratti_carro_modulare', [HULL_SHEET, RAT_ROVER_SHEET], 166),
+                  ('sheet', 'ratti_armatura', [MANNEQUIN, RAT_WARDEN_SHEET], 167),
+                  ('meshy', 'ratti_armatura', None, SHEET_VIEWS['m-personaggio'], None, 168),
+                  ('sheet', 'ratti_mimetico', [MANNEQUIN, RAT_TECH_SHEET], 169),
+                  ('meshy', 'ratti_mimetico', None, SHEET_VIEWS['m-personaggio'], None, 170),
+                  ('sheet', 'armafanti_ratti_plasma', [WEAPONS_SHEET, RAT_TECH_SHEET], 171),
+                  ('sheet', 'armafanti_ratti_railgun', [WEAPONS_SHEET, RAT_TECH_SHEET], 172),
+                  ('sheet', 'ratti_drone', [HULL_SHEET, RAT_TECH_SHEET], 173)]
 ALLIED_VEHICLES = [('alleato_jeep', 106), ('alleato_semicingolato', 107), ('alleato_carro', 108),
                    ('alleato_cacciacarri', 109), ('alleato_camion', 110)]
 SOLDIER_STEPS = [
@@ -640,6 +704,7 @@ SOLDIER_STEPS = [
     ('Ratti del Deserto · tavole in Gemini (F7)', [('sheet', i, att, sid) for i, att, sid in RAT_STEPS]),
     ('Fazioni · persone in Meshy', [('meshy', i, None, SHEET_VIEWS['m-personaggio'], FACTION_VIEWS.get(i), sid)
                                     for i, sid in FACTION_MESHY]),
+    ('Ratti del Deserto · scafi e super specialisti', RATS_NEW_STEPS),
 ]
 
 
@@ -700,7 +765,12 @@ def studio_steps():
             else:
                 i, att = item[1:3]
                 a = cat[i]
-                if a['tavola'] == 'm-mezzo':     # the length the scale bar must run, and the footprint to keep
+                if i in RATS_NEW:                # the Rats' new units: their own reference sentence and checks
+                    ref, note = RATS_NEW[i]
+                    if a['tavola'] == 'm-oggetto':
+                        m = a['misura']
+                        ref = '; about %g m long, %g m wide and %g m tall' % (m['lunghezza'], m['larghezza'], m['altezza'])
+                elif a['tavola'] == 'm-mezzo':     # the length the scale bar must run, and the footprint to keep
                     m = a['misura']
                     ref = '; about %g m long and %g m wide' % (m['lunghezza'], m['larghezza'])
                     note = (MERCHANT_VEHICLE_NOTE if a['fazione'] == 'mercanti' else
