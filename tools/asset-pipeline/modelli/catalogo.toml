@@ -1022,13 +1022,13 @@ soggetto = "a modular armoured fighting vehicle of the Desert Rats on EIGHT WHEE
 [asset.ratti_armatura]
 nome = "Soldato in armatura potenziata"
 famiglia = "soldato"
-classe = "soldato"
-tavola = "m-personaggio"
+classe = "esoscheletro"
+tavola = "m-esoscheletro"
 fazione = "ratti"
 stato = "da_fare"
-misura = { altezza = 2.1 }
-uso = "super specialista dei Ratti, fuciliere e mitragliere, esoscheletro, mitragliatore al plasma (ratti-nuove-unita.md 2)"
-soggetto = "a soldier of the Desert Rats in a powered exoskeleton, the gunner who carries the plasma machine gun: an open external frame fitted round the body, the person clearly visible inside it, wearing the technician's fitted one-piece suit in sheet grey #7C7F84; the frame made of thick dark gunmetal #3B3B38 struts running along the outside of the arms and the legs, big round motor joints at the shoulders, elbows, hips and knees, wide flat foot plates under the boots, a broad back frame carrying one big square power pack whose top is tail pink #D47FA3; a tail pink domed helmet with one tar black #1E1B1C visor strip across the eyes; one broad square pink rank patch on each shoulder joint. About 2.1 m tall standing in the frame, broader than a soldier, chunky. The frame is open, not a closed armour suit: the arms, legs and chest of the person show between the struts. A neutral, ungendered body and a plain face. Hands empty: the plasma machine gun is made separately. Clean and precise, no rust, no rags"
+misura = { altezza = 2.7 }
+uso = "super specialista dei Ratti, fuciliere e mitragliere, esoscheletro militare pesante con il pilota dentro, mitragliatore al plasma (ratti-nuove-unita.md 2)"
+soggetto = "the powered armour of the Desert Rats, a heavy walk-in military combat exoskeleton with its pilot, a big open steel frame about 2.7 m tall and about 1.8 m wide, one and a half times as tall as the pilot and far broader. The pilot stands upright inside the machine, with the boots on its foot plates about 0.4 m above the ground, and is clearly visible from the front: face, chest, arms and legs show through the open frame; the pilot wears the technician's fitted one-piece suit in sheet grey #7C7F84 and a simple tail pink #D47FA3 helmet with an open face. The machine's own limbs are massive, two or three times as thick as the pilot's: two big box-section steel legs in dark gunmetal #3B3B38 with large round motor joints at the hips and knees, one thick hydraulic piston on each shin and wide heavy flat feet; two long thick arms hanging from big round shoulder joints, reaching down to the machine's knees, each ending in one big blunt two-jaw steel gripper, open and empty. A strong roll cage of thick square bars arches over the pilot's head and shoulders, and one armoured bar closes across the waist. It is a war machine, not a loading machine: thick angular armour plates in sheet grey #7C7F84 on the outside of the shoulders, forearms, thighs and shins; on the back one big square armoured power pack, its flat top and the tops of the two shoulder plates tail pink #D47FA3 with one big tar black #1E1B1C crescent moon on the pack; no yellow, no hazard stripes, no warning beacon, no loading forks. The front stays open: not a closed armour, not a robot with a cockpit. A neutral, ungendered pilot with a plain face. Clean and precise, no rust, no rags"
 
 [asset.ratti_mimetico]
 nome = "Operativo mimetico"
@@ -1048,9 +1048,9 @@ classe = "armafanti"
 tavola = "m-armifanti"
 fazione = "ratti"
 stato = "da_fare"
-misura = { lunghezza = 1.6 }
+misura = { lunghezza = 2.0 }
 uso = "l'arma del soldato in armatura potenziata dei Ratti: danni ingenti a strutture e veicoli poco corazzati (ratti-nuove-unita.md 2)"
-soggetto = "the plasma machine gun of the Desert Rats' powered-armour soldier, a heavy energy weapon held in both hands: about 1.6 m long; a long boxy body; a thick round barrel shroud ringed by three cooling fins, each fin a thick ring; behind the barrel a fat round plasma chamber in tail pink #D47FA3; a big square power cell under the middle; a carry handle on top; a pistol grip and a second front grip. Sheet grey #7C7F84 casing, dark gunmetal #3B3B38 barrel, fins and grips, the chamber and one broad stripe on the body tail pink. The Rats keep it clean: smooth, not worn"
+soggetto = "the plasma machine gun of the Desert Rats' powered-armour soldier, a very heavy energy weapon carried by a 2.7 m exoskeleton, too big for a man, held in its two steel grippers: about 2 m long; a long boxy body; a thick round barrel shroud ringed by three cooling fins, each fin a thick ring; behind the barrel a fat round plasma chamber in tail pink #D47FA3; a big square power cell under the middle; two thick straight steel bars to be held by the grippers, one under the rear and one on the side near the front, no pistol grip and no small trigger. Sheet grey #7C7F84 casing, dark gunmetal #3B3B38 barrel, fins and grips, the chamber and one broad stripe on the body tail pink. The Rats keep it clean: smooth, not worn"
 
 [asset.armafanti_ratti_railgun]
 nome = "Railgun di precisione"

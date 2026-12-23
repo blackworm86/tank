@@ -1202,7 +1202,9 @@ Ratti che c'è già.
   (otto ruote, tetto piatto perché la torretta giri tutta intorno, tre armi di cui una in tiro, il braccio robotico, la
   truppa dentro lo scafo).
 - Super specialisti, due passi ciascuno: la tavola in Gemini, poi il GLB di Meshy del direttore, da cui parte il
-  ricalco. 167-168 soldato in armatura potenziata (esoscheletro a telaio aperto, la persona visibile dentro), 169-170
+  ricalco. 167-168 soldato in armatura potenziata (dal 2026-12-23 con una tavola sua, `m-esoscheletro`:
+  una macchina aperta di 2,7 m con il pilota in piedi dentro; con `m-personaggio` Gemini vestiva il manichino e usciva una
+  tuta sottile), 169-170
   operativo mimetico (tuta liscia grigia, maschera con visiera nera, due fasce rosa). Mani vuote come ogni personaggio:
   le loro armi hanno i loro passi. Corpo neutro, nessun sesso.
 - 171 mitragliatore al plasma e 172 railgun di precisione, armi da mano a parte (`m-armifanti`); 173 drone

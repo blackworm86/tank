@@ -149,6 +149,28 @@ TEMPLATES_M = {
             "pockets with flaps: a chest rig is one flat plain plate, a pack is one simple box. Chunky proportions for a "
             "game seen from high above: the headgear about 15 percent bigger than real, the pack and the role's equipment "
             "big and simple. " + _VIEWS_NOTE + "\n\nThe figure: {SUBJECT}.\n\n" + STYLE_M)},
+    # the Rats' powered armour (director 2026-12-23: «più simile all'esoscheletro del film Aliens, ma militare»): on the
+    # m-personaggio sheet Gemini dressed our mannequin and the machine came out as a thin suit; here the mannequin is only
+    # the pilot, and the machine has its own size and limbs. The film is never named: the design is ours
+    'm-esoscheletro': {'name': 'Modelli · esoscheletro con pilota', 'v': 1,
+        'attach': "Allega il manichino (solo il corpo del pilota) e la tavola del tecnico dei Ratti (tuta e colori). Se la macchina esce sottile, aderente al corpo o grande come il pilota, rigenera.",
+        'text': (
+            "Character concept sheet for one original walking combat machine worn by a soldier, for a post-apocalyptic "
+            "real-time tactics video game, made to be turned into a 3D model and rigged. It is a heavy walk-in military "
+            "exoskeleton: a big open steel machine with its own massive arms and legs, and a pilot standing inside it. The "
+            "first attached image is the game's body mannequin: it gives ONLY the body of the pilot, 1.8 m tall. It does "
+            "not give the size, the outline or the proportions of the machine, which is much taller, much broader and much "
+            "heavier than the pilot. Not a suit, not a brace, not thin struts strapped to a body: a machine the pilot "
+            "climbs into. Four separate full-body views of the same machine with its pilot at the same scale, side by side "
+            "with wide empty space between them: orthographic front view, orthographic left side view, orthographic back "
+            "view, and one three-quarter view from the front left and above. The machine stands upright in an A-pose: its "
+            "arms straight down and out at about 20 degrees, clear of the body, its legs slightly apart, facing straight "
+            "ahead; the pilot's arms and legs lie along the machine's arms and legs, in the same pose. Its joints sit in "
+            "the same order as a man's (shoulder, elbow, wrist, hip, knee, ankle), so it can walk and run like one. The "
+            "grippers are open and empty: no weapon anywhere, the weapon is made separately. Plain solid colours: no "
+            "camouflage blotches, no pattern, no lettering. Chunky proportions for a game seen from high above: few big "
+            "simple parts, every limb thick, at most two or three thick hoses, no thin rods, no loose cables, no small "
+            "bolts. " + _VIEWS_NOTE + "\n\nThe machine and its pilot: {SUBJECT}.\n\n" + STYLE_M)},
     # the Horde's dog (2026-12-20): four legs, so no mannequin; the approved rifleman gives the style and the scale
     'm-animale': {'name': 'Modelli · animale', 'v': 1,
         'attach': "Allega il fuciliere approvato: Gemini ne copia stile e scala, senza disegnare l'uomo.",
@@ -259,7 +281,7 @@ NEUTRAL_NOTE = ("Nessun personaggio ha un sesso definito (direttore, 2026-12-22)
 def meshy_settings(a):
     """The settings list a Meshy step shows the director (section 9.2), for catalogue entry `a`: the polygons follow
     the class's budget; the pose (characters) and the symmetry (the Horde's broken shapes) follow the entry."""
-    person = a['tavola'] in ('m-personaggio', 'm-animale')
+    person = a['tavola'] in ('m-personaggio', 'm-esoscheletro', 'm-animale')
     sym = 'spenta (sagoma asimmetrica)' if uneven(a) else 'attiva'
     rows = [['Modello', 'il più recente (Meshy 7)'], ['Simmetria', sym], ['Topologia', 'triangoli'],
             ['Numero di poligoni', '{:,}'.format(meshy_polys(a)).replace(',', ' ')], ['Low poly', 'no'],
@@ -279,7 +301,7 @@ def catalogue():
 
 # LOD0 triangles per budget class (section 10).
 BUDGET = {'scafo': 2500, 'arma': 400, 'leggero': 1500, 'medio': 2000, 'pesante': 2500, 'boss': 3500, 'moto': 700,
-          'soldato': 800, 'armafanti': 120, 'cane': 500, 'scena_piccola': 150, 'scena_grande': 400, 'struttura': 1200}
+          'soldato': 800, 'esoscheletro': 1400, 'armafanti': 120, 'cane': 500, 'scena_piccola': 150, 'scena_grande': 400, 'struttura': 1200}
 
 
 def studio_cards(today):
@@ -306,7 +328,8 @@ def studio_templates(today):
 VIEW_EN = {'fronte': 'front view', 'lato': 'left side view', 'retro': 'back view', 'sopra': 'top view',
            'tre_quarti': 'three-quarter view from the front left and above'}
 OBJECT_EN = {'m-scafo': 'armoured vehicle', 'm-mezzo': 'vehicle', 'm-arma': 'tank gun with its mantlet',
-             'm-personaggio': 'soldier figure', 'm-armifanti': 'hand weapon', 'm-scenografie': 'object',
+             'm-personaggio': 'soldier figure', 'm-esoscheletro': 'big open exoskeleton with its pilot standing inside',
+             'm-armifanti': 'hand weapon', 'm-scenografie': 'object',
              'm-animale': 'animal', 'm-struttura': 'structure', 'm-oggetto': 'structure'}
 
 
@@ -314,7 +337,7 @@ def meshy_msg(a, views):
     """The message for Meshy's Agent for catalogue entry `a` and its cut views (names of VIEW_EN, in the order they are
     attached): one model from all the views, symmetry by faction, A-pose for characters, base colour only, then one
     remesh to triangles at meshy_polys(a); the Agent must say the credits before it spends them."""
-    person = a['tavola'] == 'm-personaggio'
+    person = a['tavola'] in ('m-personaggio', 'm-esoscheletro')
     order = ', '.join('image %d = %s' % (i + 1, VIEW_EN[v]) for i, v in enumerate(views))
     steps = ['Image to 3D with Multi-view, model Meshy 7.5, using all %d images in this order. Do not generate new '
              'concept images and do not make variants: one model only.' % len(views),
@@ -351,7 +374,8 @@ LABEL_IT = {'fronte': 'Fronte', 'lato': 'Lato', 'retro': 'Retro', 'sopra': 'Sopr
 SHEET_VIEWS = {'m-scafo': ['fronte', 'lato', 'retro', 'tre_quarti'], 'm-mezzo': ['fronte', 'lato', 'retro', 'tre_quarti'],
                'm-arma': ['fronte', 'lato', 'sopra', 'tre_quarti'], 'm-personaggio': ['fronte', 'lato', 'retro', 'tre_quarti'],
                'm-armifanti': ['lato', 'sopra'], 'm-scenografie': ['fronte', 'lato', 'sopra', 'tre_quarti'],
-               'm-animale': ['fronte', 'lato', 'retro', 'tre_quarti']}
+               'm-animale': ['fronte', 'lato', 'retro', 'tre_quarti'],
+               'm-esoscheletro': ['fronte', 'lato', 'retro', 'tre_quarti']}
 
 # The pilot (section 14), asset by asset: the Gemini sheet, then the Meshy model. Document ids stay as first made
 # (m01-m04 the sheets, m05-m08 the models); `ord` is the order the director meets them in.
@@ -613,6 +637,10 @@ RAT_MAN_REF = (". The second attached image is an approved %s of the Desert Rats
                "drawing style, its level of detail, its four views and its colours; dress the figure only as described "
                "above. Never olive, never the Horde's blood red and yellow. An original design of this game: not a copy of "
                "any suit or armour from a film or game")
+RAT_EXO_REF = (". The second attached image is the approved technician of the Desert Rats, from the same game: copy its "
+               "drawing style, its level of detail and its colours, and use its one-piece suit for the pilot; it does not "
+               "give the size or the shape of the machine. Never olive, never the Horde's blood red and yellow. An original "
+               "design of this game: not a copy of any machine from a film or game")
 RAT_GUN_REF = (". The first attached image is the approved sheet of our soldiers' hand weapons, from the same game: copy its "
                "drawing style, its two views and its chunky proportions, not its weapons. The second attached image is the "
                "approved technician of the Desert Rats: it gives only the faction's colours and how clean its gear is; do "
@@ -627,6 +655,13 @@ RAT_MAN_NOTE = ("Allega il manichino e la tavola del Ratto da cui parte. Control
                 "corpo neutro, viso senza barba né trucco (nessun sesso: il ricalco toglie quello che resta). Se Gemini "
                 "mette un'arma in mano, copia la divisa del calco o cambia il corpo, rigenera. Poi carica la tavola: "
                 "Claude ne taglia le quattro viste e apre il passo di Meshy che segue.")
+RAT_EXO_NOTE = ("Allega il manichino (solo il corpo del pilota) e la tavola del tecnico dei Ratti (tuta e colori), non più "
+                "quella del guardiano. Controlla: una macchina grande, circa una volta e mezza il pilota e molto più larga, "
+                "con braccia e gambe sue, grosse; il pilota in piedi dentro, visibile davanti, con i piedi sulle pedane e "
+                "non a terra; due pinze vuote; piastre militari, niente giallo da cantiere, strisce, lampeggianti o forche; "
+                "viso neutro senza barba né trucco. Se viene sottile o aderente al corpo, chiusa come un robot o uguale a "
+                "quella del film, rigenera. Poi carica la tavola: Claude ne taglia le quattro viste e apre il passo di Meshy "
+                "che segue.")
 RAT_GUN_NOTE = ("Allega la tavola delle armi dei soldati (stile e viste) e quella del tecnico dei Ratti (colori). "
                 "Controlla: l'arma sola, vista di lato e da sopra, l'omino grigio di 1,8 m per la scala, grigio lamiera e "
                 "canna scura con il rosa dove il soggetto lo dice, forme grosse e pulite. Se Gemini disegna un'arma vera o "
@@ -648,9 +683,7 @@ RATS_NEW = {
                              "truppa dentro lo scafo, con la rampa dietro; tre armi principali, una sola in posizione di "
                              "tiro e due nella rastrelliera attaccata alla torretta; il braccio robotico ripiegato sul suo "
                              "fianco."),
-    'ratti_armatura': (RAT_MAN_REF % 'warden', RAT_MAN_NOTE % "il telaio aperto con l'uomo visibile dentro, non una "
-                       "corazza chiusa; giunti tondi grossi, il pacco di energia sulla schiena col rosa sopra, il casco "
-                       "rosa"),
+    'ratti_armatura': (RAT_EXO_REF, RAT_EXO_NOTE),
     'ratti_mimetico': (RAT_MAN_REF % 'technician', RAT_MAN_NOTE % "la tuta liscia e intera grigio lamiera, la maschera con "
                        "la visiera nera, niente casco, le due fasce rosa larghe sulle spalle; snello e senza piastre"),
     'armafanti_ratti_plasma': (RAT_GUN_REF, RAT_GUN_NOTE),
@@ -659,8 +692,8 @@ RATS_NEW = {
 RATS_NEW_STEPS = [('sheet', 'ratti_mech', [HULL_SHEET, RAT_ROVER_SHEET], 164),
                   ('sheet', 'ratti_hovertank', [HULL_SHEET, RAT_ROVER_SHEET], 165),
                   ('sheet', 'ratti_carro_modulare', [HULL_SHEET, RAT_ROVER_SHEET], 166),
-                  ('sheet', 'ratti_armatura', [MANNEQUIN, RAT_WARDEN_SHEET], 167),
-                  ('meshy', 'ratti_armatura', None, SHEET_VIEWS['m-personaggio'], None, 168),
+                  ('sheet', 'ratti_armatura', [MANNEQUIN, RAT_TECH_SHEET], 167),
+                  ('meshy', 'ratti_armatura', None, SHEET_VIEWS['m-esoscheletro'], None, 168),
                   ('sheet', 'ratti_mimetico', [MANNEQUIN, RAT_TECH_SHEET], 169),
                   ('meshy', 'ratti_mimetico', None, SHEET_VIEWS['m-personaggio'], None, 170),
                   ('sheet', 'armafanti_ratti_plasma', [WEAPONS_SHEET, RAT_TECH_SHEET], 171),

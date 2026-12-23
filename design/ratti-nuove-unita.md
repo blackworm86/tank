@@ -103,10 +103,14 @@ Le abilità arrivano **a livelli** (il direttore, 2026-12-23), ognuna al livello
 | 2 | Flashbang, Munizioni antifanteria | Binocolo, Munizioni .50 |
 | 3 | Granate | Visore termico |
 
-L'esoscheletro è «simile a quello di Aliens»: si prende il tipo (telaio esterno aperto, uomo visibile dentro), con una
-sagoma nostra.
+L'esoscheletro è «più simile all'esoscheletro del film Aliens, ma militare, non civile» (il direttore, 2026-12-23, dopo
+la prima tavola, troppo sottile): una macchina d'acciaio aperta e pesante con braccia e gambe sue, il pilota in piedi
+dentro e visibile davanti, due pinze al posto delle mani, piastre corazzate, niente aspetto da cantiere. La sagoma è
+nostra.
 
 **Proposta.**
+- L'armatura potenziata è alta 2,7 m e larga 1,8 m (un soldato è alto 1,8 m); il mitragliatore al plasma è lungo 2 m e lo
+  reggono le pinze. Se passa dalle porte e come usa i ripari si decide con il codice.
 - Occupano un posto in squadra come tutti: massimo quattro uomini.
 - Chi esce dall'addestramento speciale entra al livello 1, come chi prende un mestiere nuovo. L'arma e il tratto unico li
   ha da subito.

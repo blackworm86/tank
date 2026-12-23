@@ -21,7 +21,7 @@ from mathutils import Vector, Matrix
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.abspath(os.path.join(HERE, '..', '..', '..'))
 BUDGET = {'scafo': 2500, 'arma': 400, 'leggero': 1500, 'medio': 2000, 'pesante': 2500, 'boss': 3500, 'moto': 700,
-          'soldato': 800, 'armafanti': 120, 'cane': 500, 'scena_piccola': 150, 'scena_grande': 400}
+          'soldato': 800, 'esoscheletro': 1400, 'armafanti': 120, 'cane': 500, 'scena_piccola': 150, 'scena_grande': 400}
 BLOCK = 0.18                       # B on vehicles and props (section 2); the soldiers' model takes B / 1.43
 LIFT = 0.025                       # rules M2-M3: the turret's floor this far over the hull's roof
 MOUNT_PLATE = (0.8, 0.6, 0.35)     # section 4.1: every main weapon's plate, across, up, deep behind the elevation axis
