@@ -7,7 +7,8 @@ Questo documento sostituisce la riga di `fazioni.md` §3.5 che vietava armature 
 
 ## 1. Scafi da pilotare
 
-Sono sbloccabili, e i Ratti li schierano anche in combattimento.
+Sono sbloccabili, e i Ratti li schierano anche in combattimento. Come si sblocca ognuno si decide più avanti: **per ora
+tutti gli scafi si scelgono a inizio campagna**, così il direttore può provarli (2026-12-23).
 
 | | Mech bipede | Hovertank d'assalto | Carro modulare |
 |---|---|---|---|
@@ -16,7 +17,7 @@ Sono sbloccabili, e i Ratti li schierano anche in combattimento.
 | Armi principali | 2 insieme | 1 | fino a 3, una alla volta |
 | Coassiale | no | come gli altri scafi | come gli altri scafi |
 | Truppe, vano di livello 0 / 1 / 2 / 3 | nessuna, vano non migliorabile | 0 / 2 / 4 / 6 | 2 / 4 / 6 / 8 |
-| Punto debole | non trasporta, il salto lo danneggia | arretra a ogni sparo | **da decidere** (§5) |
+| Punto debole | non trasporta, il salto lo danneggia | arretra a ogni sparo | poco corazzato |
 
 ### 1.1 Mech bipede con doppia arma principale
 
@@ -65,7 +66,8 @@ Contro un muro o un albero si ferma: non lo attraversa e non subisce danni.
 ### 1.3 Carro modulare
 
 **Deciso.** Monta fino a 3 armi principali, da scegliere nell'officina (menu K, da modificare). Il modulo **Sistema d'arma
-robotizzato** passa all'arma successiva anche in combattimento; ricarica 10 secondi.
+robotizzato** passa all'arma successiva anche in combattimento; ricarica 10 secondi. Il suo punto debole è la corazza:
+«è poco corazzato» (2026-12-23). Non è detto lento.
 
 **Proposta.**
 - È l'eccezione alla regola di `carro.md` §9, per cui le armi si cambiano solo fuori dal combattimento.
@@ -114,9 +116,10 @@ direttore ha scritto «inizio a girarti», quindi altre descrizioni possono arri
 
 ## 5. Da decidere, una domanda alla volta
 
-1. Il punto debole del carro modulare: ha più slot, più armi e più posti di tutti.
-2. I super specialisti: abilità tutte subito, o a livelli come gli altri mestieri.
-3. Come si sbloccano i tre scafi.
-4. L'hovertank sull'acqua profonda e sui campi minati.
-5. Il mech che atterra su un edificio.
-6. Le voci del §4.
+1. I super specialisti: abilità tutte subito, o a livelli come gli altri mestieri.
+2. L'hovertank sull'acqua profonda e sui campi minati.
+3. Il mech che atterra su un edificio.
+4. La dotazione mancante dell'armatura potenziata.
+5. Le voci del §4.
+
+Rimandato dal direttore: come si sblocca ogni scafo.
