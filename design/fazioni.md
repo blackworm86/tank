@@ -595,7 +595,7 @@ questa sessione o quella del generale, lo decide il coordinamento.
   | Disertori | sabotano un'operazione scoperta su un altro settore, mai quella della tappa in corso | 60 rottami | l'operazione fallisce; pressione −1 |
   | Popoli Liberi | nascondono il carro | amici | +120 s all'orologio nella loro tappa |
   | Ratti | zittiscono un ponte radio | un reperto o 80 rottami | il ponte radio tace per una tappa |
-  | Mercanti | pagano il pedaggio all'Orda per te | 50 rottami | la prossima tappa sulla strada principale senza pattuglie in più |
+  | Mercanti | pagano il pedaggio all'Orda per te | 50 rottami | la prima tappa della strada principale dove l'Orda ha pattuglie in più, senza quelle |
 
 - **Uomini in campo.** Una fazione amica che tiene il settore mette una sua banda accanto al giocatore quando l'Orda
   entra. Non la comanda il giocatore: difende il suo insediamento e spara all'Orda.
@@ -620,7 +620,9 @@ questa sessione o quella del generale, lo decide il coordinamento.
    Le bande usano gli stessi stati delle bande dell'Orda (`src/horde/`).
 4. **Gli uomini di fazione non sono ondate**: pagano secondo la tabella di ciascuna fazione, e uccidere un amico costa
    reputazione.
-5. **La nebbia vale per tutti:** una fazione si vede solo quando uno dei nostri la vede.
+5. **La nebbia vale per tutti:** una fazione si vede solo quando uno dei nostri la vede. I suoi uomini, anche amici, non
+   ci fanno da occhi (fatto il 2026-12-22, `Squad::our_eyes`, prove `tests/faction_fog.rs`): fuori vista non si vedono né
+   i loro uomini, né i loro mezzi, né le barre, né i punti sulla minimappa; il terreno già scoperto resta scoperto.
 
 ### 4.5 Come è costruito (F2) e che cosa resta da collegare (F3)
 
@@ -666,13 +668,8 @@ una volta sola: agli amici il riscatto (50 rottami, +15, e −5 con i Popoli Lib
 il sistema della tappa. Il 4 è del generale (`820b7fd0`, `siege.rs`): l'assedio rotto sulla tappa chiama
 `siege_stopped` una volta sola (+20 con la fazione, −6 con i suoi nemici). Il pedaggio: la finestra dei Mercanti lo offre
 (50 rottami) se non sono ostili, se non ce n'è già uno pagato che aspetta e se c'è ancora una tappa della strada grande
-davanti; la prossima di quelle non ha le pattuglie in più del fronte rinforzato (`toll_here`). I sette fili sono fatti.
-
-**F3, che cosa resta** (visto il 2026-12-22):
-- il pedaggio si perde se si esce dalla tappa della strada grande e la si riprende: il segno è speso all'ingresso, prima
-  del salvataggio (`mod.rs`, del generale);
-- il pedaggio si consuma anche su una tappa senza pattuglie in più: su 400 campagne simulate a strade scelte a caso
-  serve nell'8,5% dei casi.
+davanti; la prima di quelle con le pattuglie in più del fronte rinforzato non le ha (`toll_stage`, del generale: il segno
+aspetta quella tappa e si spende quando la si lascia). I sette fili sono fatti.
 
 **L'insediamento occupato** (fatto il 2026-12-22, `encounters.rs` `settlement` e `peopled`, scheda `ins_occupato`).
 Dove l'Orda tiene il borgo (`horde_holds`: preso con un assedio) non c'è più la gente della fazione, né la sua milizia,
@@ -837,7 +834,9 @@ bisogno dei soldati dei Mercanti; loro arrivano dopo, ognuno con il suo GLB Mesh
   intorno, e lì il rimorchio si apre a negozio e il mercante (per ora la controfigura del mercato) scende al banco, dal lato del nostro carro. Il mercato dura
   `caravan_market_s` secondi: colpi, riparazioni, un sistema, le notizie sull'Orda. Poi risale e l'autotreno esce;
 - il rimorchio segue il gancio e taglia le curve; i due hanno una vita sola;
-- rapinato, chiude e scappa subito.
+- rapinato, chiude e scappa subito;
+- si vede, anche sulla minimappa, solo quando uno dei nostri lo vede (§4.4, regola 5). Il posto del mercato, annunciato
+  per radio, resta segnato finché il banco è aperto.
 
 ### 6.2 Gli altri quattro passi in breve (proposta, 2026-12-22)
 

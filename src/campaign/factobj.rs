@@ -592,7 +592,7 @@ pub fn step(
             hooks::Deal::Toll => {
                 let here = run.save.node;
                 hooks::deal_made(&cat, &mut run.save.camp, d, here);
-                b.say(&who, "Paghiamo noi l'Orda: alla prossima tappa sulla strada grande le pattuglie in più guarderanno altrove.");
+                b.say(&who, "Paghiamo noi l'Orda: alla prima tappa della strada grande con pattuglie in più, quelle guarderanno altrove.");
                 println!("rustline campagna: accordo, i Mercanti pagano il pedaggio: {} = {:?}", hooks::TOLL_KEY, run.save.camp.q.get(hooks::TOLL_KEY));
             }
         }

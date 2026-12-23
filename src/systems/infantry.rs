@@ -668,6 +668,12 @@ pub struct Squad {
 }
 
 impl Squad {
+    /// Whether its men are ours, so see for us and are always shown: not a local faction's, friendly or not
+    /// (design/fazioni.md §4.4 rule 5: the fog holds for all, a faction is seen only when one of ours sees it).
+    pub fn our_eyes(&self) -> bool {
+        self.side == Side::Player && self.faction.is_none()
+    }
+
     /// A squad of `side` with `soldiers`, no order, named "Squadra", posture Normale, not picked.
     pub fn new(side: Side, soldiers: Vec<Soldier>) -> Self {
         Self {

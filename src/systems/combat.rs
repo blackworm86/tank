@@ -947,7 +947,7 @@ pub fn seen_by_player(r: &Rules, inf: &Infantry, tank: &Tank, tank_alive: bool, 
 pub fn field_eyes(r: &Rules, inf: &Infantry, tank: &Tank, tank_alive: bool) -> Vec<Eye> {
     let p = &r.ai.perception;
     let mut v: Vec<Eye> = Vec::new();
-    for (s, q) in inf.squads.iter().enumerate().filter(|(_, q)| q.side == Side::Player) {
+    for (s, q) in inf.squads.iter().enumerate().filter(|(_, q)| q.our_eyes()) {
         // (not the Horde's prisoners held in its cage, `yielded`: no lookouts of ours)
         for (i, m) in q.soldiers.iter().enumerate().filter(|(_, m)| m.on_field() && !m.yielded) {
             // a scout's eye for the hidden is his thermal sight, from his level 3 (design/soldati.md §5)

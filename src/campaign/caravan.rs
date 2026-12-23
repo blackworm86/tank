@@ -28,6 +28,10 @@ use crate::{
     config::GameConfig,
     content::data::Content,
     horde::drive,
+    presentation::{
+        interface::SeenVehs,
+        minimap::{MiniMark, MiniMarks},
+    },
     systems::{
         combat::Battle,
         infantry::{Infantry, OrderKind, Side},
@@ -455,18 +459,25 @@ pub fn step(
     }
 }
 
-/// The caravan on the minimap, in the Merchants' colour, while it is on the stage.
-pub fn draw(run: Res<CampaignRun>, cs: Res<Caravans>, tr: Option<Res<Transports>>, marks: Option<ResMut<crate::presentation::minimap::MiniMarks>>) {
-    let (Some(c), Some(tr), Some(mut marks)) = (cs.c.as_ref(), tr, marks) else { return };
+/// The caravan on the minimap, in the Merchants' colour `col`: a dot for each of the two while one of ours sees it, and
+/// while the market is open its place, told on the radio, seen or not (from afar, an arrow on the rim toward it).
+pub fn marks(c: &Caravan, tr: &Transports, seen: Option<&SeenVehs>, col: Color) -> Vec<MiniMark> {
     if matches!(c.phase, Phase::Gone | Phase::Lost) {
-        return;
+        return Vec::new();
     }
+    let two = [c.truck, c.trailer].into_iter().filter_map(|id| tr.by_id(id)).filter(|t| seen.is_none_or(|s| s.shows_transport(t)));
+    let mut v: Vec<MiniMark> = two.map(|t| MiniMark::Dot { at: t.d.pos, r: 3.0, col }).collect();
+    if matches!(c.phase, Phase::Market(_)) {
+        v.extend(c.way.get(c.stop).map(|&at| MiniMark::Far { at, r: 9.0, col }));
+    }
+    v
+}
+
+/// The stage's caravan on the minimap ([`marks`]).
+pub fn draw(run: Res<CampaignRun>, cs: Res<Caravans>, tr: Option<Res<Transports>>, seen: Option<Res<SeenVehs>>, out: Option<ResMut<MiniMarks>>) {
+    let (Some(c), Some(tr), Some(mut out)) = (cs.c.as_ref(), tr, out) else { return };
     let col = u32::from_str_radix(super::territory::fac_col(&run.cat, MERCHANTS).trim_start_matches('#'), 16).unwrap_or(0xffffff);
-    for id in [c.truck, c.trailer] {
-        if let Some(t) = tr.by_id(id) {
-            marks.next.push(crate::presentation::minimap::MiniMark::Dot { at: t.d.pos, r: 3.0, col: crate::presentation::tank_view::rgb(col) });
-        }
-    }
+    out.next.extend(marks(c, &tr, seen.as_deref(), crate::presentation::tank_view::rgb(col)));
 }
 
 /// The market's window shut for good.

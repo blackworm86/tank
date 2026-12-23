@@ -859,8 +859,8 @@ pub fn draw_world_marks(
                 }
             }
         }
-        // Every man's health bar under his figure (the director, 2026-12-20: ours too): ours, the wards (refugees, a
-        // friendly militia) and every raider while seen, each on his feet and out of the buildings.
+        // Every man's health bar under his figure (the director, 2026-12-20: ours too): ours and the refugees, a
+        // faction's men and every raider while seen, each on his feet and out of the buildings.
         for (si, sq) in inf.squads.iter().enumerate() {
             for (mi, m) in sq.soldiers.iter().enumerate() {
                 if !m.alive() || !m.afoot() || m.inside() || !seen.get(si).and_then(|v| v.get(mi)).copied().unwrap_or(true) {
@@ -895,9 +895,9 @@ pub fn draw_world_marks(
             }
         }
     }
-    // Our transports: their type's icon over them, their bar under them, green.
+    // Our transports, and the factions' while seen: their type's icon over them, their bar under them, green.
     if let Some(trs) = trs.as_deref() {
-        for v in trs.list.iter().filter(|v| v.hit.alive()) {
+        for v in trs.list.iter().filter(|v| v.hit.alive() && seen_vehs.as_deref().is_none_or(|sv| sv.shows_transport(v))) {
             let def = trs.defs.get(v.kind);
             let feet = Vec3::new(v.d.pos.x, v.y, v.d.pos.y);
             let Some(f) = mk.transport(v.d.id, feet, def.map_or(2.0, |d| d.rad)) else { continue };

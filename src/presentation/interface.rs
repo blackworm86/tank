@@ -351,7 +351,7 @@ impl Plugin for InterfacePlugin {
             .add_systems(Update, (super::heavy_view::draw_beams, super::heavy_view::draw_landings, super::heavy_view::draw_marks, super::heavy_view::draw_blips, super::heavy_view::auto_heavy, super::heavy_view::auto_damage, super::heavy_view::auto_jobs, super::heavy_view::auto_active, super::heavy_view::salvo_input.after(super::tank_view::read_controls), super::heavy_view::active_input.after(super::tank_view::read_controls)))
             .add_systems(Startup, (paint::load_fonts, paint::spawn_paint_root))
             .add_systems(Update, (setup_loadout, apply_loadout).chain())
-            .add_systems(Update, (update_fog, hide_unseen_raiders.after(squad_view::draw_soldiers), hide_unseen_vehicles.after(update_fog).after(crate::horde::view::sync)).run_if(resource_exists::<Infantry>))
+            .add_systems(Update, (update_fog, hide_unseen_raiders.after(squad_view::draw_soldiers), hide_unseen_vehicles.after(update_fog).after(crate::horde::view::sync).after(super::transport_view::pose_models)).run_if(resource_exists::<Infantry>))
             .init_resource::<SeenVehs>()
             .init_resource::<SeenMen>()
             .init_state::<GameState>()
@@ -574,7 +574,8 @@ pub fn our_cones(cfg: &GameConfig, inf: &Infantry, battle: Option<&crate::system
 /// all round; each sees a raider hidden in a veil only within its `hide_k` of its reach (design/percezione-
 /// informazione.md §2.3: a scout's `hide_see_scout_k`, everyone else's `hide_see_k`; the tank's crew with the thermal
 /// sight, `fc.thermal`, as far as it sees, P8). Each of our men's eyes knows whose it is (`Eye::by`). The Horde's
-/// prisoners held in its cage are ours but see nothing for us till they are free.
+/// prisoners held in its cage are ours but see nothing for us till they are free; a local faction's men never do
+/// ([`crate::systems::infantry::Squad::our_eyes`]).
 pub fn fog_eyes(cfg: &GameConfig, fc: &FogCfg, inf: &Infantry, tank: Option<&Tank>, cones: &[Vec<(f32, f32)>]) -> Vec<Eye> {
     let p = &cfg.ai.perception;
     let mut eyes = Vec::new();
@@ -584,7 +585,7 @@ pub fn fog_eyes(cfg: &GameConfig, fc: &FogCfg, inf: &Infantry, tank: Option<&Tan
     }
     // the radio operators linked to the tank stretch its ring (js `relays`, `heardAt`)
     let links = tank.map(|t| crate::systems::jobs::relays(&crate::systems::jobs::radio_ops(cfg, inf), t.pos, cfg.infantry.radio_range_m, fc.radio_op_range)).unwrap_or_default();
-    for (si, s) in inf.squads.iter().enumerate().filter(|(_, s)| s.side == Side::Player) {
+    for (si, s) in inf.squads.iter().enumerate().filter(|(_, s)| s.our_eyes()) {
         // (not a prisoner of the Horde's still in its cage, `yielded`: he is no lookout of ours, design/ia-generale.md §4)
         for (mi, m) in s.soldiers.iter().enumerate().filter(|(_, m)| m.alive() && !m.inside() && !m.yielded) {
             let role = cfg.role.get(m.role).map_or("", |r| r.id.as_str());
@@ -684,7 +685,8 @@ pub fn update_fog(
     }
 }
 
-/// The raiders an eye sees now, by squad and man (our men always true). With the fog off, all true.
+/// The raiders and the local factions' men an eye of ours sees now, by squad and man (our men always true). With the
+/// fog off, all true.
 #[allow(clippy::too_many_arguments)]
 pub fn seen_men(cfg: &GameConfig, content: Option<&Content>, cat: Option<&Catalog>, lo: Option<&Loadout>, inf: &Infantry, fog: Option<&Fog>, tank: Option<&Tank>, out: &mut Vec<Vec<bool>>) {
     let fc = content.map(|c| fog_cfg(c, cat, lo));
@@ -699,7 +701,7 @@ pub fn seen_men(cfg: &GameConfig, content: Option<&Content>, cat: Option<&Catalo
         for (mi, m) in s.soldiers.iter().enumerate() {
             // a raider hidden in a veil, still and silent, only close (design/percezione-informazione.md §2.3)
             let hid = fog.and_then(|f| f.hidden.get(si)).and_then(|h| h.get(mi)).copied().unwrap_or(false);
-            out[si].push(!on || s.side == Side::Player || fog.is_some_and(|f| f.sees(&eyes, m.pos, m.y + crate::systems::combat::MAN_HEAD_M, hid)));
+            out[si].push(!on || s.our_eyes() || fog.is_some_and(|f| f.sees(&eyes, m.pos, m.y + crate::systems::combat::MAN_HEAD_M, hid)));
         }
     }
 }
@@ -727,19 +729,27 @@ pub fn hide_unseen_raiders(
 }
 
 /// The Horde's vehicles an eye of ours sees now, by id (C2: the fog hides them as it hides the raiders afoot). With
-/// the fog off, all of them; a wreck is "seen" where its cell was ever explored, so the remembered zones keep it.
+/// the fog off, all of them; a wreck is "seen" where its cell was ever explored, so the remembered zones keep it. The
+/// local factions' vehicles, among our transports, the same (the Merchants' road-train, design/fazioni.md §4.4 rule 5).
 #[derive(Resource, Clone, Debug, Default)]
 pub struct SeenVehs {
     /// Whether the fog is on at all.
     pub fog: bool,
     /// The ids seen.
     pub ids: std::collections::HashSet<u32>,
+    /// The ids of the factions' transports seen.
+    pub theirs: std::collections::HashSet<u32>,
 }
 
 impl SeenVehs {
     /// Whether vehicle `id` is shown: always with the fog off.
     pub fn shows(&self, id: u32) -> bool {
         !self.fog || self.ids.contains(&id)
+    }
+
+    /// Whether transport `t` is shown: ours always, a faction's only while seen.
+    pub fn shows_transport(&self, t: &crate::systems::transport::Transport) -> bool {
+        !self.fog || t.faction.is_none() || self.theirs.contains(&t.d.id)
     }
 }
 
@@ -751,25 +761,32 @@ pub fn hide_unseen_vehicles(
     (content, cat, lo): (Option<Res<Content>>, Option<Res<Catalog>>, Option<Res<Loadout>>),
     inf: Res<Infantry>,
     fog: Option<Res<Fog>>,
-    fleet: Option<Res<crate::horde::Fleet>>,
+    (fleet, transports): (Option<Res<crate::horde::Fleet>>, Option<Res<crate::systems::transport::Transports>>),
     tanks: Query<&Tank>,
     mut seen: ResMut<SeenVehs>,
     mut boxes: Query<(&crate::horde::view::VehBox, &mut Visibility)>,
+    mut models: Query<(&super::transport_view::TransportModel, &mut Visibility), Without<crate::horde::view::VehBox>>,
 ) {
-    let Some(fleet) = fleet else { return };
     let fc = content.as_deref().map(|c| fog_cfg(c, cat.as_deref(), lo.as_deref()));
     let on = fc.is_some_and(|f| f.on) && fog.is_some();
     seen.fog = on;
     seen.ids.clear();
+    seen.theirs.clear();
     if !on {
         return;
     }
     let (Some(fc), Some(fog)) = (fc, fog.as_deref()) else { return };
     let eyes = fog_eyes(&cfg, &fc, &inf, tanks.single().ok(), &fog.cones);
-    for v in &fleet.vehs {
-        let shown = if v.hit.alive() { fog.sees(&eyes, v.d.pos, v.y + 2.0, false) } else { fog.explored(v.d.pos) };
-        if shown {
-            seen.ids.insert(v.d.id);
+    let shown = |alive: bool, at: Vec2, y: f32| if alive { fog.sees(&eyes, at, y + 2.0, false) } else { fog.explored(at) };
+    for v in fleet.iter().flat_map(|f| &f.vehs).filter(|v| shown(v.hit.alive(), v.d.pos, v.y)) {
+        seen.ids.insert(v.d.id);
+    }
+    for t in transports.iter().flat_map(|t| &t.list).filter(|t| t.faction.is_some() && shown(t.hit.alive(), t.d.pos, t.y)) {
+        seen.theirs.insert(t.d.id);
+    }
+    for (m, mut vis) in &mut models {
+        if *vis != Visibility::Hidden && transports.as_ref().and_then(|t| t.by_id(m.id)).is_some_and(|t| !seen.shows_transport(t)) {
+            *vis = Visibility::Hidden;
         }
     }
     for (b, mut vis) in &mut boxes {
