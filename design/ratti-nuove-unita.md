@@ -35,6 +35,11 @@ su altri scafi.
 Com'è fatto, deciso dal direttore (2026-12-23): come un mech di MechWarrior, «con il tronco superiore indipendente
 dalle gambe e i due attacchi per le due armi principali sul braccio destro e sul braccio sinistro».
 
+La misura, decisa dal direttore sul foglio di confronto (2026-12-23): «4,4 metri» di altezza. Il modello
+(`assets/models/ratti_mech.glb`) è largo 5,46 m con le braccia e le armi, 4,1 m ai piedi, lungo 6,4 m dalle bocche dei
+cannoni al retro. Gli attacchi standard delle armi (0,8 × 0,6 × 0,35 m) restano a misura vera, sulle capsule larghe
+0,84 m e alte 0,81 m. Con le braccia passa nei varchi da 5,5 m dei muri, ma di misura: restano 4 cm.
+
 La camminata, decisa dal direttore (2026-12-23): l'animazione «deve essere fluida, con camminata a velocità bassa e
 alta, deve adattarsi alle curve che fa il giocatore e al terreno».
 

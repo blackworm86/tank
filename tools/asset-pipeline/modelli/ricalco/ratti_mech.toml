@@ -1,0 +1,45 @@
+# Rustline Commander, vehicles redone by hand (design/procedura-veicoli.md): where the Rats' mech's views lie on its
+# sheet, for ricalco_viste.py, ricalco_sovrapponi.py and ricalco_foglio.py (the fields as in ratti_rover.toml). The sheet
+# draws the mech 2.63 m tall against its 0-5 m bar (78.4 px a metre); the model is 1.675 times the sheet (4.4 m tall,
+# mano_src/ratti_mech.py), so a model metre is 46.82 px. The side view's ring axis at x 690 and ground at y 513; the
+# front view's middle at x 1133.3, the back view's at x 211.7, the top view's at y 154.
+
+tavola = "references/concepts/ratti_mech/ratti_mech-c01.png"
+px_m = 46.8182
+
+[vista.lato]
+box = [480, 295, 800, 520]
+scala = 2
+guarda = [1, 0, 0]
+centro = [0.0000, -1.0679, 2.2534]
+
+[vista.alto]
+box = [480, 25, 810, 285]
+scala = 2
+guarda = [0, 0, 1]
+centro = [0.0213, -0.9611, 2.2000]
+su = 90
+
+[vista.fronte]
+box = [995, 295, 1275, 520]
+scala = 3
+guarda = [0, -1, 0]
+centro = [0.0363, 0.0000, 2.2534]
+
+[vista.retro]
+box = [70, 295, 350, 520]
+scala = 3
+guarda = [0, 1, 0]
+centro = [0.0363, 0.0000, 2.2534]
+
+[vista.distrutto]
+box = [380, 565, 965, 725]
+scala = 2
+guarda = [1, 0, 0]
+centro = [0.0000, -0.3737, 1.5592]
+stato = "secondo"
+
+[vista.tre_quarti]
+box = [975, 40, 1265, 270]
+scala = 2
+solo_tavola = true
