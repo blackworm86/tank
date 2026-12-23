@@ -1,0 +1,181 @@
+# The Desert Rats' powered armour (catalogo.toml ratti_armatura), retraced by hand (mano_src/ratti_armatura.py) over the
+# director's Meshy model, at its real 2.7 m. A machine of steel with its pilot strapped inside: macchina.py binds it.
+#   <blender> -b --factory-startup -P tools/asset-pipeline/modelli/macchina.py -- <this file>
+id = "ratti_armatura"
+v = 1
+meshy = "references/meshy/arrivi/SoldatoPotenziato.glb"
+mano = "tools/asset-pipeline/modelli/mano/ratti_armatura.glb"
+scheletro = "assets/models/soldier_mg.glb"
+famiglia = "soldato"
+classe = "esoscheletro"
+fazione = "fazioni"
+scala_su = "altezza"
+misura = { altezza = 2.7 }
+# sheet grey plates, dark steel, the pistons' rods, the pink helmet, lid and shoulder plates, tar, skin
+colori = ["frosa", "fgrigio", "fcatrame", "gunmetal", "fcerchio", "skin"]
+# with the weapon: near, LOD1, LOD2
+triangoli = [2520, 900, 320]
+# its own weapon, on the hip under the right arm (ricette/armafanti_ratti_plasma.toml)
+arma = "armafanti_ratti_plasma"
+# the legs of these from our soldiers' Mixamo clips; the machine's own five are under [passi]
+animazioni = { cartella = "references/anim/mixamo", clip = { crouch = "fucile_accovacciato.fbx", crouch_walk = "fucile_accovacciato_cammina.fbx", crouch_aim = "fucile_accovacciato_mira.fbx", reload = "fucile_ricarica.fbx", hit = "fucile_colpito.fbx", death_1 = "fucile_morte_1.fbx", death_2 = "fucile_morte_2.fbx.fbx", death_3 = "morte_esplosione.fbx" } }
+
+# the machine's joints on the calco, metres, the left side, in the A-pose it is drawn in
+[giunti]
+bacino = [0.0, -0.04, 1.36]
+vita = [0.0, -0.04, 1.52]
+petto = [0.0, -0.03, 1.74]
+collo = [0.0, -0.06, 2.16]
+testa = [0.0, -0.10, 2.32]
+spalla = [0.405, 0.02, 2.07]
+gomito = [0.565, 0.03, 1.70]
+polso = [0.715, -0.14, 1.235]
+pinza = [0.73, -0.20, 1.02]
+anca = [0.25, -0.06, 1.315]
+ginocchio = [0.25, -0.11, 0.775]
+caviglia = [0.265, 0.045, 0.215]
+
+# The machine's own clips (macchina.py own_clips), 24 frames a second: a rifleman's do not give a weapon carried on the hip
+# (the director, 2026-12-23). `anche`: how far the hips sink (m), their turn (+ to the left) and lean (degrees), across
+# and back (m). `piedi`: each ankle's place (m, across and back) and how far the toes turn out (degrees).
+[passi.idle]
+modo = "fermo"
+fotogrammi = 120
+anche = [-0.045, -6.0, 2.0, 0.0, 0.0]
+piedi = { L = [0.34, -0.10, 9.0], R = [-0.36, 0.12, 14.0] }
+ginocchia = 8.0
+respiro = [0.006, 0.014, 0.7, 0.8]       # the hips up and down, from leg to leg (m); the chest's nod and turn (degrees)
+[passi.aim]
+modo = "fermo"
+fotogrammi = 72
+anche = [-0.145, -12.0, 5.0, 0.0, 0.02]
+piedi = { L = [0.42, -0.34, 8.0], R = [-0.46, 0.30, 26.0] }
+ginocchia = 14.0
+respiro = [0.003, 0.004, 0.3, 0.3]
+[passi.fire]
+modo = "colpo"
+fotogrammi = 29
+anche = [-0.145, -12.0, 5.0, 0.0, 0.02]
+piedi = { L = [0.42, -0.34, 8.0], R = [-0.46, 0.30, 26.0] }
+ginocchia = 14.0
+rinculo = [0.045, -0.02, -4.5, -3.5]     # the hips back and down (m), the chest thrown back and to the weapon's side (degrees)
+arma_m = 0.05                            # the weapon back against the machine (m)
+torna_s = 0.12
+[passi.walk]
+modo = "passo"
+fotogrammi = 30
+passo_m = 0.86                           # what a foot covers on the ground (m)
+appoggio = 0.62                          # the share of the stride it is on the ground
+alza_m = 0.15
+tallone = 8.0
+punta = 20.0
+largo = 0.30
+punte = 7.0
+avanti = 0.0
+ginocchia = 7.0
+anche = [-0.105, -4.0, 4.0, 0.0, 0.0]
+peso = [0.045, 0.045, 4.0, 2.0, 1.3]     # each landing: the hips sink (m), go over the foot (m), turn, roll; the chest nods (degrees)
+cede = 0.09                              # when after the landing they are lowest (of the stride)
+[passi.run]
+modo = "passo"
+fotogrammi = 18
+passo_m = 1.06
+appoggio = 0.34
+alza_m = 0.25
+pende = 22.0                             # how far the toe hangs in the air (degrees)
+tallone = 4.0
+punta = 32.0
+largo = 0.27
+punte = 5.0
+avanti = 0.05
+ginocchia = 1.0
+anche = [-0.085, -4.0, 9.0, 0.0, 0.0]
+peso = [0.085, 0.03, 6.0, 2.5, 2.2]
+cede = 0.13
+
+# how it is carried: the right gripper's place on the chest at rest (metres); the right hand's line in the weapon's own
+# axes (barrel, down, left); where the elbows go; the most the left wrist bends to hold the handle square (degrees);
+# the share of a borrowed clip's own moves the chest keeps, of the barrel's turn the pilot's head follows; the most a
+# thigh rises from the chest's down (degrees)
+[porto]
+impugnatura = [-0.42, -0.58, 1.303]
+mano_destra = [0.751, 0.761, 0.422]
+polso_max_deg = 38.0
+quota = 0.4
+sguardo = 0.8
+# reloading, the left gripper leaves the handle this far (barrel, down, left; metres), toward the power cell
+ricarica = [-0.12, 0.24, 0.10]
+ricarica_alza_deg = 3.0                  # the barrel goes up this much meanwhile
+anca_max_deg = 102.0
+# the chest's turn (+ to the left: the left shoulder goes ahead when it is minus) and lean (degrees)
+[porto.busto]
+_ = [-24.0, 10.0]
+idle = [-24.0, 3.8]
+walk = [-24.7, 8.8]
+run = [-25.2, 13.0]
+aim = [-24.6, 10.3]
+fire = [-24.6, 10.3]
+crouch = [-23.631, 11.996]
+crouch_aim = [-22.933, 14.217]
+crouch_walk = [-25.597, 11.201]
+hit = [-24.604, 9.540]
+reload = [-23.992, 11.044]
+# where the elbows go, on the chest: the right one back, close to the flank; the left one out, its forearm before the cage
+[porto.gomiti]
+_ = { R = [-0.80, 1.0, 0.35], L = [1.04, -0.33, -0.07] }
+idle = { R = [-0.80, 1.0, 0.30], L = [0.87, -0.41, -0.22] }
+walk = { R = [-0.72, 1.0, 0.27], L = [1.20, -0.47, -1.20] }
+run = { R = [-0.78, 1.0, 0.25], L = [0.72, -0.74, -0.16] }
+crouch = { R = [-0.800, 1.000, 0.188], L = [0.873, -0.426, -0.186] }
+crouch_aim = { R = [-0.439, 1.000, 0.356], L = [0.749, -0.498, 0.014] }
+crouch_walk = { R = [-0.800, 1.000, 0.400], L = [0.512, -0.244, -0.222] }
+hit = { R = [-0.599, 1.000, 0.383], L = [1.200, -0.845, -0.272] }
+reload = { R = [-0.742, 1.000, 0.354], L = [0.506, -0.222, -0.134] }
+# where the barrel points: turned (+ to the left) and lowered (degrees)
+[porto.canna]
+_ = [0.0, 6.0]
+idle = [0.0, 9.0]
+walk = [0.0, 6.4]
+run = [0.8, 6.0]
+aim = [0.0, 0.0]
+fire = [0.0, 0.0]
+crouch = [1.179, 2.602]
+crouch_aim = [0.952, 0.000]
+crouch_walk = [0.763, 2.278]
+hit = [0.779, 1.821]
+reload = [0.441, 0.000]
+# the weapon moved on the chest in these clips (metres)
+[porto.alza]
+idle = [-0.029, 0.187, -0.008]
+walk = [0.0, 0.043, 0.041]
+run = [-0.02, 0.013, 0.07]
+crouch = [0.0, -0.045, 0.092]
+crouch_aim = [0.000, -0.075, 0.122]
+crouch_walk = [0.000, 0.010, -0.009]
+hit = [0.0, 0.0, 0.08]
+reload = [0.000, -0.005, 0.021]
+# the feet's share of the clip's own pitch: the kneeling clips keep it, the rear foot stands on its toe
+[porto.piede]
+_ = 0.3
+crouch = 1.0
+crouch_aim = 1.0
+death_1 = 0.7
+death_2 = 0.7
+death_3 = 0.7
+# the thighs turned outward (degrees)
+[porto.cosce_aperte]
+_ = 4.0
+crouch = 8.0
+crouch_aim = 8.0
+crouch_walk = 6.0
+# the hips' share of the clip's own turn
+[porto.bacino]
+reload = 0.3
+hit = 0.3
+crouch = 0.2
+crouch_aim = 0.2
+# a knee up points this far out from dead ahead (degrees)
+[porto.ginocchio_avanti]
+crouch = 6.0
+crouch_aim = 6.0
+crouch_walk = 4.0

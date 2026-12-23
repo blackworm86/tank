@@ -1202,6 +1202,22 @@ l'arma a mano sulla vista di lato della sua tavola.
 - **Da fare, più avanti:** la posa sdraiata e le sue clip (`prone`, `crawl`) mancano a tutti i soldati fatti a mano.
   Servono soprattutto ai cecchini: il nostro, la vedetta dei Popoli Liberi e questo.
 
+**Armatura potenziata dei Topi del Deserto col mitragliatore al plasma (passi 167-168 e 171), approvata dal direttore il
+2026-12-24**: la macchina e il pilota da `mano_src/ratti_armatura.py`, ricalcati sul GLB Meshy del direttore; l'arma da
+`mano_src/ratti_armi.py`; scheletro, clip e controlli da `macchina.py`, perché un corpo d'acciaio non si piega come un
+uomo.
+- 2,7 m. L'arma, 2,0 m, sta contro il fianco sotto il braccio destro, che la tiene per l'impugnatura posteriore; la mano
+  sinistra stringe la maniglia tonda che esce di traverso a sinistra della canna, come il bipiede di una MG42. Nel
+  brandeggio girano insieme busto e arma. È più snella della tavola: retro più stretto e cella più corta, perché il
+  braccio sinistro passi davanti senza toccare il pilota.
+- Cinque clip sue, scritte nella ricetta (`[passi]`): fermo, mira, fuoco, cammino, corsa. Le altre prendono le gambe
+  dalle clip Mixamo.
+- L'arma sta in un nodo suo (`ARMA`) con i suoi LOD, separata dal corpo.
+- Triangoli: macchina 2081, arma 428; intera 2509 / 900 / 320. Nel visore in «Fazioni / ratti / uomini»; in partita non
+  c'è ancora.
+- **Da fare, più avanti:** qualche pezzo si tocca ancora nella corsa, in ginocchio, quando è colpita e nella ricarica;
+  nelle tre morti le braccia attraversano la gabbia e le gambe.
+
 **Gli uomini delle fazioni in partita (dal 2026-12-23).** `SoldierModelCfg::figure` sceglie il modello da fazione e
 ruolo insieme (`[soldier_model] faction_trades`, `faction_people`; tabella in `design/fazioni.md` 5.1). Hanno già i loro
 colori, quindi il gioco non li ritinge (`SoldierFitted::own`). Test: `tests/faction_figures.rs`.

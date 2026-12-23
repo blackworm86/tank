@@ -1,0 +1,16 @@
+# The plasma machine gun of the Desert Rats' powered armour (catalogo.toml armafanti_ratti_plasma), drawn by hand on its
+# sheet (mano_src/ratti_armi.py) at the catalogue's 2 m. Built into the armour by macchina.py (its recipe's `arma`), carried
+# on the hip under the right arm, the left gripper on the handle that stands out to the left of the barrel.
+id = "armafanti_ratti_plasma"
+v = 1
+mano = "tools/asset-pipeline/modelli/mano/armafanti_ratti_plasma.glb"
+famiglia = "armafanti"
+classe = "armafanti"
+fazione = "fazioni"
+misura = { lunghezza = 2.0 }
+canna = [-1.0, 0.0, 0.0]
+sotto = [0.0, 0.0, -1.0]
+colori = ["gunmetal", "fgrigio", "frosa", "fcatrame"]
+# the middles of the rear grip and of the handle the grippers close on (mano_src/ratti_armi.py GRIP, HANDLE), in this
+# model's own frame, metres
+prese = { destra = [0.60, 0.115, -0.225], sinistra = [-0.045, -0.435, 0.0] }

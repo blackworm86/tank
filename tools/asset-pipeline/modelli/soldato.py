@@ -803,4 +803,5 @@ def finish(R, aid, arm, lods, weapon, report, out_dir):
     print('SOLDATO', json.dumps(report, ensure_ascii=False))
 
 
-main()
+if __name__ == '__main__':
+    main()
