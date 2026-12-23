@@ -1198,8 +1198,9 @@ Ratti che c'è già.
 - Scafi da pilotare, tavole di costruzione per il ricalco ([procedura-veicoli.md](procedura-veicoli.md)), senza Meshy,
   con allegate la tavola del carro leggero e quella del rover dei Ratti: 164 mech bipede (busto che gira
   indipendente dalle gambe, un'arma principale per braccio, quattro attacchi vuoti per i moduli, ugelli dei Jump Jets), 165 hovertank d'assalto (sospeso, senza ruote né cingoli, un'arma,
-  il generatore dello Scudo a impulsi), 166 carro modulare (fiancate sottili, tre armi di cui una in tiro, il braccio
-  robotico, il vano truppa).
+  il generatore dello Scudo a impulsi), 166 carro modulare
+  (otto ruote, tetto piatto perché la torretta giri tutta intorno, tre armi di cui una in tiro, il braccio robotico, la
+  truppa dentro lo scafo).
 - Super specialisti, due passi ciascuno: la tavola in Gemini, poi il GLB di Meshy del direttore, da cui parte il
   ricalco. 167-168 soldato in armatura potenziata (esoscheletro a telaio aperto, la persona visibile dentro), 169-170
   operativo mimetico (tuta liscia grigia, maschera con visiera nera, due fasce rosa). Mani vuote come ogni personaggio:

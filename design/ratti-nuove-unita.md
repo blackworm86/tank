@@ -77,6 +77,9 @@ Contro un muro o un albero si ferma: non lo attraversa e non subisce danni.
 robotizzato** passa all'arma successiva anche in combattimento; ricarica 10 secondi. Il suo punto debole è la corazza:
 «è poco corazzato» (2026-12-23). Non è detto lento.
 
+Com'è fatto, deciso dal direttore (2026-12-23): «una via di mezzo tra un Bradley e un autoblindo, con otto ruote al posto
+dei cingoli». Niente cassa dietro la torretta, che deve poter girare; la truppa sta dentro lo scafo.
+
 **Proposta.**
 - È l'eccezione alla regola di `carro.md` §9, per cui le armi si cambiano solo fuori dal combattimento.
 - Il modulo occupa uno dei 6 slot. I sistemi attivi oggi usano i tasti 1-4: per montarne di più servono anche 5 e 6.

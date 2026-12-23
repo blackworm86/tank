@@ -643,9 +643,11 @@ RATS_NEW = {
     'ratti_hovertank': (RAT_HULL_REF, RAT_HULL_NOTE % "Niente ruote né cingoli, lo spazio fra scafo e terreno in tutte le "
                         "viste; una sola arma principale; il tamburo del generatore dello Scudo a impulsi dietro la "
                         "torretta."),
-    'ratti_carro_modulare': (RAT_HULL_REF, RAT_HULL_NOTE % "Fiancate sottili (poco corazzato); tre armi principali, una "
-                             "sola in posizione di tiro e due nella rastrelliera dietro; il braccio robotico ripiegato; il "
-                             "vano truppa con la rampa dietro."),
+    'ratti_carro_modulare': (RAT_HULL_REF, RAT_HULL_NOTE % "Otto ruote, quattro per lato, niente cingoli; il tetto dello "
+                             "scafo piatto, senza nessuna cassa dietro la torretta, che deve poter girare tutta intorno; la "
+                             "truppa dentro lo scafo, con la rampa dietro; tre armi principali, una sola in posizione di "
+                             "tiro e due nella rastrelliera attaccata alla torretta; il braccio robotico ripiegato sul suo "
+                             "fianco."),
     'ratti_armatura': (RAT_MAN_REF % 'warden', RAT_MAN_NOTE % "il telaio aperto con l'uomo visibile dentro, non una "
                        "corazza chiusa; giunti tondi grossi, il pacco di energia sulla schiena col rosa sopra, il casco "
                        "rosa"),
