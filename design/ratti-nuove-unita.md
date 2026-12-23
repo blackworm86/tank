@@ -84,6 +84,14 @@ proprie squadre in due modi: un soldato dei Ratti già formato, oppure un «adde
 | Arma | mitragliatore al plasma: danni ingenti a strutture e veicoli poco corazzati | railgun di precisione: ignora ogni copertura, perfora anche i veicoli molto corazzati |
 | Tratto unico | esoscheletro: corre a 1,5 volte la velocità di ogni altra truppa, salute 150% | mimetica ottica: quasi invisibile finché non spara |
 
+Le abilità arrivano **a livelli** (il direttore, 2026-12-23), ognuna al livello che ha nel suo mestiere (`soldati.md` §5):
+
+| Livello | Armatura potenziata | Operativo mimetico |
+|---|---|---|
+| 1 | Assalta l'edificio, Sopprimi | Ricognizione, Colpo antimateriale |
+| 2 | Flashbang, Munizioni antifanteria | Binocolo, Munizioni .50 |
+| 3 | Granate | Visore termico |
+
 L'esoscheletro è «simile a quello di Aliens»: si prende il tipo (telaio esterno aperto, uomo visibile dentro), con una
 sagoma nostra.
 
@@ -91,6 +99,9 @@ sagoma nostra.
 
 **Proposta.**
 - Occupano un posto in squadra come tutti: massimo quattro uomini.
+- Chi esce dall'addestramento speciale entra al livello 1, come chi prende un mestiere nuovo. L'arma e il tratto unico li
+  ha da subito.
+- Il railgun ignora già ogni copertura: le Munizioni .50 all'operativo aggiungono solo il voxel di riparo distrutto.
 - L'operativo che spara resta visibile per 5 secondi, poi sparisce di nuovo.
 - Come ogni essere umano del gioco, i modelli partono dal GLB Meshy del direttore, poi il ricalco.
 
@@ -116,10 +127,9 @@ direttore ha scritto «inizio a girarti», quindi altre descrizioni possono arri
 
 ## 5. Da decidere, una domanda alla volta
 
-1. I super specialisti: abilità tutte subito, o a livelli come gli altri mestieri.
-2. L'hovertank sull'acqua profonda e sui campi minati.
-3. Il mech che atterra su un edificio.
-4. La dotazione mancante dell'armatura potenziata.
-5. Le voci del §4.
+1. L'hovertank sull'acqua profonda e sui campi minati.
+2. Il mech che atterra su un edificio.
+3. La dotazione mancante dell'armatura potenziata.
+4. Le voci del §4.
 
 Rimandato dal direttore: come si sblocca ogni scafo.
