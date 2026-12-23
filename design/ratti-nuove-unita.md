@@ -120,13 +120,8 @@ sagoma nostra.
 - La torretta si schiera entro 30 m dal carro; il suo modello c'è già (la torretta dei Ratti).
 - Lo Scudo a impulsi si può trovare e montare su ogni scafo; l'hovertank lo ha già dall'inizio.
 
-## 4. Voci dell'elenco senza descrizione
+## 4. Rimandato dal direttore
 
-Portascudo, robot da soma, fucile laser, granata a impulsi, cannone sonico, designatore laser. Restano in attesa: il
-direttore ha scritto «inizio a girarti», quindi altre descrizioni possono arrivare.
+Come si sblocca ogni scafo. Per ora si scelgono tutti a inizio campagna (§1).
 
-## 5. Da decidere, una domanda alla volta
-
-1. Le voci del §4: descrizioni in arrivo, oppure si tolgono.
-
-Rimandato dal direttore: come si sblocca ogni scafo.
+La lista è completa: fuori da questo documento non c'è altro da aggiungere ai Ratti (il direttore, 2026-12-23).
