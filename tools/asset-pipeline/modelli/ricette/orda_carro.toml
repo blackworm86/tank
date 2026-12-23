@@ -1,6 +1,7 @@
-# The Horde's tank (catalogo.toml orda_carro), modelled by hand in Blender (2026-12-21, mano_src/orda_carro.py) on the
-# Studio's sheet references/concepts/orda_carro/orda_carro-c01.png, measured on its 0-6 m bar; the colours are the
-# Horde's and the gun short and thick, as the step asks. Its gun stays on it: the game's r_tank fires horde_r_gun.
+# The Horde's tank (catalogo.toml orda_carro), modelled by hand in Blender (2026-12-21, retraced 2026-12-22 by
+# design/procedura-veicoli.md, mano_src/orda_carro.py) on the Studio's sheet references/concepts/orda_carro/
+# orda_carro-c01.png, measured on its 0-6 m bar and its rear view; the colours are the Horde's and the gun short and
+# thick, as the step asks. Its gun stays on it: the game's r_tank fires horde_r_gun.
 # Coordinates in the game's frame: x left, y up, z forward, metres (design/pipeline-modelli.md section 9.3).
 id = "orda_carro"
 v = 1
@@ -8,15 +9,15 @@ mano = "tools/asset-pipeline/modelli/mano/orda_carro.glb"
 famiglia = "mezzo"
 classe = "pesante"
 fazione = "orda"
-misura = { lunghezza = 6.5, larghezza = 3.2 }
-colori = ["rred", "rred2", "rgrey", "rbrown", "ryel", "gunmetal", "steel", "plate", "bare", "rubber", "track", "mud"]
+misura = { lunghezza = 6.6, larghezza = 3.4 }
+colori = ["rred", "rred2", "rvivo", "rocra", "rgrey", "rbrown", "ryel", "gunmetal", "steel", "plate", "bare", "rubber", "track", "mud"]
 cannone = "tieni"
 
 [taglio]
-anello = { y = 1.88, centro = [0.0, -0.30], raggio = 0.95 }  # the turret's floor on the deck, its ring under the middle
+anello = { y = 1.95, centro = [0.0, -0.15], raggio = 0.95 }  # the turret's floor on the deck, its ring under the middle
 torretta_r = 1.7
-orecchioni = [0.0, 2.30, 1.10]       # the elevation axis inside the mantlet, 0.42 m above the ring
-mantelletto_z = 1.20
+orecchioni = [0.0, 2.30, 1.26]       # the elevation axis just inside the mantlet face (1.30)
+mantelletto_z = 1.30
 
 [rodiggio]
 # five road wheels, the toothed sprocket in front and the idler at the back, measured on the side view
@@ -27,11 +28,11 @@ colore_mozzo = "mud"
 ruote = 5
 raggio = 0.34
 passo = 0.84
-prima_z = 1.58
-cingolo_x = 1.33
-cingolo_largo = 0.50
+prima_z = 1.75
+cingolo_x = 1.38
+cingolo_largo = 0.52
 spessore = 0.07
-motrice = [2.39, 0.84, 0.37]
-tenditore = [-2.61, 0.84, 0.37]
+motrice = [2.54, 0.86, 0.37]
+tenditore = [-2.40, 0.86, 0.36]
 maglia = 0.2
 corsa = 0.12

@@ -9,15 +9,15 @@ mano = "tools/asset-pipeline/modelli/mano/orda_semovente.glb"
 famiglia = "mezzo"
 classe = "pesante"
 fazione = "orda"
-misura = { lunghezza = 6.8, larghezza = 3.1 }
-colori = ["rred", "rred2", "rgrey", "rbrown", "ryel", "gunmetal", "steel", "plate", "bare", "rubber", "track", "mud"]
+misura = { lunghezza = 6.9, larghezza = 3.9 }
+colori = ["rred", "rred2", "rvivo", "rocra", "rgrey", "rbrown", "ryel", "gunmetal", "steel", "plate", "bare", "rubber", "track", "mud"]
 cannone = "tieni"
 
 [taglio]
-anello = { y = 2.12, centro = [0.0, -1.45], raggio = 1.0 }   # the shield's floor on the deck, its ring under its middle
+anello = { y = 2.22, centro = [0.0, -1.48], raggio = 1.0 }   # the shield's floor on the deck, its ring under its middle
 torretta_r = 1.95
-orecchioni = [0.0, 3.00, 0.05]       # the elevation axis in the mantlet, 0.88 m above the ring
-mantelletto_z = 0.18
+orecchioni = [0.0, 2.93, 0.58]       # the elevation axis just inside the mantlet face (0.62), 0.71 m above the ring
+mantelletto_z = 0.62
 
 [rodiggio]
 # five road wheels, the toothed sprocket at the back and the idler in front, measured on the side view
@@ -26,13 +26,13 @@ colore_ruote = "rubber"
 mozzo = 0.62
 colore_mozzo = "mud"
 ruote = 5
-raggio = 0.39
-passo = 0.99
-prima_z = 1.93
-cingolo_x = 1.26
-cingolo_largo = 0.48
+raggio = 0.42
+passo = 1.00
+prima_z = 2.00
+cingolo_x = 1.65
+cingolo_largo = 0.60
 spessore = 0.08
-motrice = [-2.98, 0.98, 0.42]
-tenditore = [2.89, 0.95, 0.40]
+motrice = [-2.95, 0.97, 0.44]
+tenditore = [2.90, 0.97, 0.42]
 maglia = 0.2
 corsa = 0.12

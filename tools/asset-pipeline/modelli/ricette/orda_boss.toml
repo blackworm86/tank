@@ -9,15 +9,15 @@ famiglia = "mezzo"
 classe = "boss"
 fazione = "orda"
 misura = { lunghezza = 9.0, larghezza = 4.0 }
-colori = ["rred", "rred2", "rgrey", "rust", "rbrown", "ryel", "rgiallo", "gunmetal", "steel", "plate", "lens", "bare",
+colori = ["rred", "rred2", "rocra", "rgrey", "rust", "rbrown", "ryel", "rgiallo", "gunmetal", "steel", "plate", "lens", "bare",
           "rubber", "track", "mud"]
 cannone = "tieni"
 
 [taglio]
-anello = { y = 2.04, centro = [0.0, 0.25], raggio = 1.2 }    # the turret's floor on the deck, its ring under the middle
+anello = { y = 2.08, centro = [0.0, -0.10], raggio = 1.2 }    # the turret's floor on the deck, its ring under the middle
 torretta_r = 2.0
-orecchioni = [0.0, 2.48, 1.98]       # the elevation axis inside the mantlet, 0.44 m above the ring
-mantelletto_z = 2.10
+orecchioni = [0.0, 2.47, 1.88]       # the elevation axis just inside the mantlet face (1.91), 0.39 m above the ring
+mantelletto_z = 1.91
 
 [rodiggio]
 # seven road wheels, the toothed sprocket at the back and the idler in front, measured on the side view
@@ -26,13 +26,13 @@ colore_ruote = "rubber"
 mozzo = 0.62
 colore_mozzo = "mud"
 ruote = 7
-raggio = 0.36
-passo = 0.73
-prima_z = 2.48
-cingolo_x = 1.51
-cingolo_largo = 0.70
+raggio = 0.32
+passo = 0.71
+prima_z = 2.13
+cingolo_x = 1.49
+cingolo_largo = 0.67
 spessore = 0.07
-motrice = [-2.62, 0.94, 0.36]
-tenditore = [3.26, 0.94, 0.36]
+motrice = [-2.80, 0.92, 0.36]
+tenditore = [3.10, 0.92, 0.35]
 maglia = 0.2
 corsa = 0.12
