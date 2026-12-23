@@ -265,8 +265,10 @@ def textured(a):
 
 def uneven(a):
     """True for a model Meshy must not mirror: the Horde's raiders, built asymmetric (section 6), and the raider who
-    joined the Deserters (his plates on one shoulder); not their dog."""
-    return a['fazione'] == 'orda' and a['tavola'] != 'm-animale' or a['nome'] == 'Predone disertore'
+    joined the Deserters (his plates on one shoulder); not their dog. And the Rats' stealth operative: one eyepiece
+    on the right eye, the computer on the left forearm only."""
+    return (a['fazione'] == 'orda' and a['tavola'] != 'm-animale'
+            or a['nome'] in ('Predone disertore', 'Operativo mimetico'))
 
 
 # No character has a sex in its model, for every faction (director 2026-12-22): a generic body and a neutral face; who
@@ -354,6 +356,10 @@ def meshy_msg(a, views):
     if a['tavola'] == 'm-esoscheletro':
         steps.insert(4, 'It is an open machine with a pilot standing inside it: keep the roll cage open, with empty space '
                         'between its bars, and keep the pilot separate from the cage. Do not fill or close the front.')
+    if a['nome'] == 'Operativo mimetico':
+        steps.insert(4, 'The hood and the cape are separate layers over the body: keep the hood open and deep around the '
+                        'face, and keep the cape a thin layer with empty space between it and the legs and arms. Do not '
+                        'melt the cape into the body.')
     return ('Make exactly ONE 3D model from the %d images I attached. They are views of the same %s, drawn at the '
             'same scale: %s.\n\nDo it like this, and nothing else:\n' % (len(views), OBJECT_EN[a['tavola']], order)
             + '\n'.join('%d. %s' % (i + 1, t) for i, t in enumerate(steps))
@@ -706,6 +712,7 @@ RATS_NEW = {
 # the views cut from the director's sheets (viste.py), for the Meshy steps of the super specialists
 RATS_NEW_VIEWS = {
     'ratti_armatura': _V4('cc7823cd9984bf08305683a9e0b552bc', '05e505be7c640502a21435b24fa2ed99', '33f60d80893871da9972b159700d340d', '78b2a3c2ce6296a715170d452b5fdd89'),
+    'ratti_mimetico': _V4('e1eb32c2ea426c7da30568e49862ed61', 'ba307b9f738c3bceba540429bcc3c596', 'a3a808a873288ae47dc235260d3245ee', '401e1157f24493d96d2a3467312e001f'),
 }
 RATS_NEW_STEPS = [('sheet', 'ratti_mech', [HULL_SHEET, RAT_ROVER_SHEET], 164),
                   ('sheet', 'ratti_hovertank', [HULL_SHEET, RAT_ROVER_SHEET], 165),
