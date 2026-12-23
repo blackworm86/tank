@@ -848,7 +848,7 @@ fazione = "culto"
 stato = "da_fare"
 misura = { altezza = 1.79 }
 uso = "lo zelota del Culto della Ruggine, lama e bottiglie (fazioni.md 3.4, 5 n. 15), sul calco dello straccione con tunica e cappuccio a mano; oggi lo straccione ricolorato osso"
-soggetto = "a zealot of the Rust Cult, a fanatic who runs at the enemy: a long tunic of coarse cloth to the shins in bone white #E2D8C0 with three broad horizontal pitch black #1D1719 stripes round it (the one pattern allowed); a tall pointed hood of the same bone white cloth rising at least 40 cm above the head, so the point sticks out of the outline from every side; the face in the hood's shadow, a rust #8A4A2B cloth over the mouth; a thick rust-coloured rope belt; three fat bottles stuffed with rags in a rust-coloured bag at the hip; legs wrapped in bone white rags, bare feet. No metal, no armour, no machine part on him"
+soggetto = "a zealot of the Rust Cult, a fanatic who runs at the enemy: a long tunic of coarse cloth to the shins in bone white #E2D8C0 with three broad horizontal pitch black #1D1719 stripes round it (the one pattern allowed); a low, limp rust #8A4A2B cloth hood, close round the head, its soft point fallen back behind it (never a tall pointed hood, never a white one); the eyes bare, a rust cloth over the mouth, no white mask; a thick rust-coloured rope belt; three fat bottles stuffed with rags in a rust-coloured bag at the hip; legs wrapped in bone white rags, bare feet. No metal, no armour, no machine part on him"
 
 [asset.culto_profeta]
 nome = "Profeta"
@@ -859,7 +859,7 @@ fazione = "culto"
 stato = "da_fare"
 misura = { altezza = 1.79 }
 uso = "il profeta del Culto, tiene il morale dei suoi (fazioni.md 3.4, 3.4.1, 5 n. 16), sul calco dello straccione; oggi il predone ricolorato osso"
-soggetto = "the prophet of the Rust Cult, a slow old preacher: a long bone white #E2D8C0 tunic to the feet with one broad pitch black #1D1719 band down the front and one round the hem (the one pattern allowed); a bone white hood, lower than a zealot's; one great toothed wheel of rusted iron, rust #8A4A2B, about 70 cm across, strapped upright on his back so that its toothed rim rises above his head and reads from high above; a necklace of big rusted bolts; bare feet. His staff is made separately: hands empty"
+soggetto = "the prophet of the Rust Cult, a slow old preacher: a long bone white #E2D8C0 tunic to the feet with one broad pitch black #1D1719 band down the front and one round the hem (the one pattern allowed); a bone white hood, round and low, without a point; one great toothed wheel of rusted iron, rust #8A4A2B, about 70 cm across, strapped upright on his back so that its toothed rim rises above his head and reads from high above; a necklace of big rusted bolts; bare feet. His staff is made separately: hands empty"
 
 [asset.culto_portatore]
 nome = "Portatore di ruggine"
@@ -870,7 +870,7 @@ fazione = "culto"
 stato = "da_fare"
 misura = { altezza = 1.79 }
 uso = "il kamikaze dell'Orda nella tunica del Culto (fazioni.md 3.4, 5 n. 17), sul calco del kamikaze; oggi il kamikaze ricolorato osso"
-soggetto = "a rust bearer of the Rust Cult, a fanatic who blows himself up: built like the attached suicide bomber, dressed instead in a bone white #E2D8C0 tunic to the knees with two broad pitch black #1D1719 stripes (the one pattern allowed) and a bone white pointed hood rising about 30 cm above the head; over the tunic, strapped round the chest and on the back, big chunky explosive charges painted rust #8A4A2B, the rust the biggest colour on his front; no loose wires, no blood red, no yellow anywhere"
+soggetto = "a rust bearer of the Rust Cult, a fanatic who blows himself up: built like the attached suicide bomber, dressed instead in a bone white #E2D8C0 tunic to the knees with two broad pitch black #1D1719 stripes (the one pattern allowed) and a low, limp rust #8A4A2B cloth hood, close round the head, its soft point fallen back behind it (never a tall pointed hood, never a white one); the eyes bare, a rust cloth over the mouth, no white mask; over the tunic, strapped round the chest and on the back, big chunky explosive charges painted rust #8A4A2B, the rust the biggest colour on his front; no loose wires, no blood red, no yellow anywhere"
 
 [asset.culto_fiamma]
 nome = "Fiamma del Culto"
@@ -881,7 +881,7 @@ fazione = "culto"
 stato = "da_fare"
 misura = { altezza = 1.79 }
 uso = "il lanciafiamme dell'Orda nella tunica del Culto (fazioni.md 3.4, 5 n. 17), sul calco del lanciafiamme; il fuoco è pennacchi (plumes.rs)"
-soggetto = "a flame of the Rust Cult: built like the attached flamethrower man, dressed instead in a bone white #E2D8C0 tunic to the knees with two broad pitch black #1D1719 stripes (the one pattern allowed) and a bone white pointed hood rising about 30 cm above the head, his face behind the attached man's black gas mask with its big round filter; on his back the same two big fat fuel tanks side by side, painted rust #8A4A2B, and the thick hose to the right hip; a scorched leather apron; no blood red, no yellow, no fire and no smoke drawn"
+soggetto = "a flame of the Rust Cult: built like the attached flamethrower man, dressed instead in a bone white #E2D8C0 tunic to the knees with two broad pitch black #1D1719 stripes (the one pattern allowed) and a low, limp rust #8A4A2B cloth hood, close round the head, its soft point fallen back behind it (never a tall pointed hood, never a white one), his face behind the attached man's black gas mask with its big round filter; on his back the same two big fat fuel tanks side by side, painted rust #8A4A2B, and the thick hose to the right hip; a scorched leather apron; no blood red, no yellow, no fire and no smoke drawn"
 
 [asset.culto_totem]
 nome = "Totem di lamiera"

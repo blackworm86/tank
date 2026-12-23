@@ -1,0 +1,23 @@
+# The Rust Cult's rust bearer (catalogo.toml culto_portatore), retraced by hand (mano_src/culto_soldati.py) over the director's
+# Meshy model of the Studio's sheet, on the game's skeleton, as our soldiers (pipeline 6.1). The Horde bomber's
+# dead man's switch in the right fist.
+#   <blender> -b --factory-startup -P tools/asset-pipeline/modelli/soldato.py -- <this file>
+id = "culto_portatore"
+v = 1
+meshy = "references/meshy/culto_portatore/culto_portatore-m01.glb"
+mano = "tools/asset-pipeline/modelli/mano/culto_portatore.glb"
+scheletro = "assets/models/soldier_medic.glb"
+famiglia = "soldato"
+classe = "soldato"
+fazione = "fazioni"
+scala_su = "altezza"
+misura = { altezza = 1.88 }
+# the bone tunic, its black stripes, the rust hood, mouth cloth and charges, dark straps and trousers, boots, skin; the switch's own
+colori = ["fosso", "fpece", "rust", "rubber", "boot", "skin", "gunmetal"]
+arma = "armafanti_orda_detonatore"
+arma_avanti = 0.0
+# the Horde's weapon in the Cult's colours: its red is the Horde's alone
+arma_colori = { rred = "rust" }
+sinistra_libera = ["run"]
+animazioni = { cartella = "references/anim/mixamo", clip = { idle = "pistola_fermo.fbx", walk = "pistola_camminata.fbx", run = "corsa_disarmato.fbx", aim = "pistola_mira.fbx", fire = "pistola_mira.fbx", crouch = "pistola_accovacciato.fbx", crouch_walk = "fucile_accovacciato_cammina.fbx", crouch_aim = "fucile_accovacciato_mira.fbx", reload = "fucile_ricarica.fbx", hit = "fucile_colpito.fbx", death_1 = "fucile_morte_1.fbx", death_2 = "fucile_morte_2.fbx.fbx", death_3 = "morte_esplosione.fbx" } }
+senza_clip = ["prone", "crawl"]

@@ -570,7 +570,7 @@ FACTION_LOOK = {
     'disertori': ('a deserter, a trained soldier who left the war', 'charcoal black #222327, chalk white #EEEDE8 and slate blue #3B4A63',
                   "cappotto lungo nero, X bianca larga sul petto e sulla schiena, nessuna insegna"),
     'culto': ('a fanatic of the Rust Cult', 'bone white #E2D8C0, pitch black #1D1719 and rust #8A4A2B',
-              "tunica bianco osso a strisce nere larghe, cappuccio a punta che sporge, ruggine e niente rosso o giallo"),
+              "tunica bianco osso a strisce nere larghe, cappuccio ruggine basso e floscio (mai bianco a punta), niente rosso o giallo"),
     'ratti': ('a member of the Desert Rats, an order of scientists in arms', 'sheet grey #7C7F84, tail pink #D47FA3 and tar black #1E1B1C',
               "tuta grigio lamiera, casco a cupola rosa (il rosa si vede dall'alto), niente stracci e niente esoscheletro")}
 FACTION_REF = (". The second attached image is the approved soldier this figure is built on, from the same game: copy its "

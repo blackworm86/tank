@@ -296,12 +296,13 @@ def upright_report(arm, d_o, f_o):
     return rep
 
 
-def palette_mats(o, faction, allowed=None):
+def palette_mats(o, faction, allowed=None, swap=None):
     """A hand-made mesh's materials (VC.<key>, maybe VC.<key>.001 after an import) put back on the palette's own
-    VC.<key> materials."""
+    VC.<key> materials; `swap` {key: other key} for a weapon another faction made (a recipe's `arma_colori`)."""
     for sl in o.material_slots:
         if sl.material and sl.material.name.startswith('VC.'):
-            sl.material = C.colour_mat(sl.material.name.split('.')[1], faction, allowed)
+            key = sl.material.name.split('.')[1]
+            sl.material = C.colour_mat((swap or {}).get(key, key), faction, allowed)
 
 
 # A hand-made body's pieces (their object names, PIECE[.side]) and the bones that may hold them. Bone heat fails on a
@@ -327,7 +328,9 @@ PIECE_BONES = {'LEG': ('thigh', 'shin'), 'BOOT': ('shin', 'foot'), 'ARM': ('uppe
                'TANK': ('chest',), 'TANK_BAND': ('chest',), 'TANK_TOP': ('chest',), 'HOSE': ('spine', 'hips'),
                'COATTAIL': ('hips', 'thigh'),
                # a cloth hanging before or behind both legs (a poncho, an apron): mano_src/uomini.py drape
-               'PONCHO': ('spine', 'hips', 'thigh.L', 'thigh.R')}
+               'PONCHO': ('spine', 'hips', 'thigh.L', 'thigh.R'),
+               # a closed tunic to the shins (mano_src/culto_soldati.py)
+               'TUNIC': ('hips', 'thigh.L', 'thigh.R', 'shin.L', 'shin.R')}
 
 
 def piece_weights(meshes, arm):
@@ -355,7 +358,7 @@ def piece_weights(meshes, arm):
                 g.add([int(i)], float(w[i]), 'REPLACE')
 
 
-def hand_made(path, faction, allowed=None, arm=None):
+def hand_made(path, faction, allowed=None, arm=None, swap=None):
     """A mesh retopologised by hand over Meshy's model (`mano` in a recipe, design/pipeline-modelli.md 9.3): imported,
     joined, its palette materials kept, flat. It is already at the budget: no collapse, no painting. With `arm`, a
     body of named pieces: each piece weighted to its bones before the join (piece_weights)."""
@@ -376,7 +379,7 @@ def hand_made(path, faction, allowed=None, arm=None):
     for n in others:
         if n in bpy.data.objects:
             bpy.data.objects.remove(bpy.data.objects[n], do_unlink=True)
-    palette_mats(o, faction, allowed)
+    palette_mats(o, faction, allowed, swap)
     C.flat(o)
     return o
 
@@ -387,7 +390,7 @@ def meshy_weapon(W, old, arm, fx, faction, own=None, palm=None):
     the palette, every vertex held by hand.R; the far LODs keep today's rifle pieces. With `mano` in the recipe the
     hand-made mesh (in Meshy's frame) takes the place of Meshy's, as it is."""
     if W.get('mano'):
-        return place_weapon(W, hand_made(W['mano'], faction, W.get('colori')), old, arm, fx, faction, False, own, palm)
+        return place_weapon(W, hand_made(W['mano'], faction, W.get('colori'), swap=W.get('scambi')), old, arm, fx, faction, False, own, palm)
     keep = set(bpy.data.objects)
     bpy.ops.import_scene.gltf(filepath=os.path.join(C.ROOT, W['meshy']))
     new = [o for o in bpy.data.objects if o not in keep]
@@ -642,6 +645,8 @@ def main():
         bpy.context.view_layer.update()
         with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'ricette', R['arma'] + '.toml'), 'rb') as f:
             W = tomllib.load(f)
+        if R.get('arma_colori'):                                     # another faction's weapon: its colours in this one's
+            sw = R['arma_colori']; W = dict(W, scambi=sw, colori=[sw.get(k, k) for k in W.get('colori', [])] or None)
         fx = bpy.data.objects['FX.muzzle'].matrix_world.translation
         palm = (arm.matrix_world @ AN.palm_world(arm, 'R')) if anim else None
         weapon, report['arma'] = meshy_weapon(W, weapon, arm, fx, R['fazione'], R.get('arma_avanti'), palm)

@@ -1,0 +1,19 @@
+# The Rust Cult's prophet (catalogo.toml culto_profeta), retraced by hand (mano_src/culto_soldati.py) over the director's
+# Meshy model of the Studio's sheet, on the game's skeleton, as our soldiers (pipeline 6.1). No weapon: the
+# hands empty in every clip (his staff is made apart).
+#   <blender> -b --factory-startup -P tools/asset-pipeline/modelli/soldato.py -- <this file>
+id = "culto_profeta"
+v = 1
+meshy = "references/meshy/culto_profeta/culto_profeta-m01.glb"
+mano = "tools/asset-pipeline/modelli/mano/culto_profeta.glb"
+scheletro = "assets/models/soldier_medic.glb"
+famiglia = "soldato"
+classe = "soldato"
+fazione = "fazioni"
+scala_su = "altezza"
+misura = { altezza = 1.79 }
+# the bone tunic and hood, its black bands, the rusted wheel and bolts, the cord, skin
+colori = ["fosso", "fpece", "rust", "gunmetal", "boot", "skin"]
+senza_arma = true
+animazioni = { cartella = "references/anim/mixamo", clip = { idle = "pistola_fermo.fbx", walk = "pistola_camminata.fbx", run = "corsa_disarmato.fbx", aim = "pistola_mira.fbx", fire = "pistola_mira.fbx", crouch = "pistola_accovacciato.fbx", crouch_walk = "fucile_accovacciato_cammina.fbx", crouch_aim = "fucile_accovacciato_mira.fbx", reload = "fucile_ricarica.fbx", hit = "fucile_colpito.fbx", death_1 = "fucile_morte_1.fbx", death_2 = "fucile_morte_2.fbx.fbx", death_3 = "morte_esplosione.fbx" } }
+senza_clip = ["prone", "crawl"]

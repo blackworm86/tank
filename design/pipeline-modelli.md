@@ -1159,6 +1159,18 @@ il 2026-12-23**, da `mano_src/coloni_soldati.py`.
   disarmato e porta una grande croce bianca sulla schiena, dipinta sul telo.
 - Corpi: 1512, 1476 e 1616 triangoli. Nel visore in «Fazioni / coloni / uomini» (`[soldier_model] faction_men`).
 
+**Zelota, profeta, portatore e fiamma del Culto (passi 157-160), rifatti sui GLB Meshy del direttore e approvati il
+2026-12-23**, da `mano_src/culto_soldati.py`.
+- **Zelota, portatore e fiamma non hanno il cappuccio bianco a punta delle tavole** (il direttore, «Versione 2»):
+  portano un cappuccio ruggine `rust`, basso, con la punta floscia che ricade dietro. Niente maschera bianca: zelota e
+  portatore hanno un panno ruggine sulla bocca, la fiamma la maschera antigas nera. Tavole e ritratti futuri seguono
+  il catalogo, già corretto, non le tavole vecchie. Il profeta resta com'è nella tavola.
+- La tunica chiusa fino agli stinchi è un pezzo solo (`TUNIC`), che segue cosce e stinchi.
+- Armi provvisorie dell'Orda ricolorate con `arma_colori` nella ricetta: il detonatore al portatore, il lanciafiamme
+  alla fiamma, il rosso cambiato in ruggine. La lama dello zelota e il bastone del profeta non ci sono ancora: tutti e
+  due hanno le mani vuote (`senza_arma`).
+- Corpi: 1696, 1780, 1836 e 1948 triangoli. Nel visore in «Fazioni / culto / uomini».
+
 **Persone delle altre fazioni in Meshy (passi 147-163, fase 24 «Fazioni · persone in Meshy», dal 2026-12-22).** Il
 direttore: «i modelli di esseri umani li devo fare in Meshy come sempre, e poi tu ricalchi». Ogni persona, di ogni
 fazione, ha il suo GLB Meshy fatto dal direttore, dalle quattro viste tagliate dalla sua tavola (fronte, lato,

@@ -340,10 +340,10 @@ bianca e con il fuoco. Niente mezzi.
 
 | Unità | Ruolo | Lettura |
 |---|---|---|
-| **Zelota** | lama e bottiglie incendiarie, corre addosso | tunica bianco osso con strisce nere, cappuccio a punta (sporge di almeno 2 blocchi) |
+| **Zelota** | lama e bottiglie incendiarie, corre addosso | tunica bianco osso con strisce nere, cappuccio ruggine basso e floscio, panno ruggine sulla bocca; mai il cappuccio bianco a punta né la maschera bianca (il direttore, 2026-12-23) |
 | **Profeta** | dà coraggio ai suoi e paura ai nostri vicino a lui; usa «Senza paura» sui suoi (§3.4.1) | tunica osso, grande ruota dentata sulla schiena (almeno 50 cm), bastone; si muove lento |
-| **Portatore di ruggine** | il kamikaze dell'Orda nella tunica del Culto | tunica osso, cariche color ruggine sul petto |
-| **Fiamma del Culto** | il lanciafiamme dell'Orda nella tunica; il fuoco è pennacchi (`plumes.rs`) | tunica osso, bombole ruggine sulla schiena |
+| **Portatore di ruggine** | il kamikaze dell'Orda nella tunica del Culto | tunica osso, cappuccio ruggine basso e floscio, panno ruggine sulla bocca, cariche color ruggine sul petto; niente maschera bianca |
+| **Fiamma del Culto** | il lanciafiamme dell'Orda nella tunica; il fuoco è pennacchi (`plumes.rs`) | tunica osso, cappuccio ruggine basso e floscio, maschera antigas nera, bombole ruggine sulla schiena |
 
 **Veicoli.** Nessuno: rifiutano le macchine.
 
@@ -745,7 +745,7 @@ popoli liberi»):
 | 12 | Fuciliere, mitragliere, anticarro disertori | soldati | Disertori | il suo GLB Meshy, poi il ricalco: neri, cappotto e bandoliere | i nostri ricolorati di nero |
 | 13 | Predone disertore | soldato | Disertori | il suo GLB Meshy, poi il ricalco: il predone senza spuntoni | predone ricolorato |
 | 14 | Semicingolato e jeep neri | mezzi | Disertori | `unit_htrack`, `unit_jeep` con insegne raschiate | ricolorati |
-| 15 | Zelota | soldato | Culto | il suo GLB Meshy, poi il ricalco: tunica e cappuccio | predone straccione ricolorato osso |
+| 15 | Zelota | soldato | Culto | il suo GLB Meshy, poi il ricalco: tunica e cappuccio ruggine floscio | predone straccione ricolorato osso |
 | 16 | Profeta | soldato | Culto | il suo GLB Meshy, poi il ricalco: tunica, ruota dentata, bastone | predone ricolorato osso |
 | 17 | Portatore di ruggine, fiamma del Culto | soldati | Culto | il suo GLB Meshy, poi il ricalco: kamikaze e lanciafiamme dell'Orda nella tunica | ricolorati osso |
 | 18 | Totem, pira, cumulo di relitti | oggetti | Culto | relitti esistenti; totem e pira nuovi | scatole e fuoco di oggi |
