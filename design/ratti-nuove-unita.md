@@ -95,8 +95,6 @@ Le abilità arrivano **a livelli** (il direttore, 2026-12-23), ognuna al livello
 L'esoscheletro è «simile a quello di Aliens»: si prende il tipo (telaio esterno aperto, uomo visibile dentro), con una
 sagoma nostra.
 
-> Nel testo dell'armatura la frase «dotato di» è rimasta a metà: manca una dotazione, da chiedere al direttore.
-
 **Proposta.**
 - Occupano un posto in squadra come tutti: massimo quattro uomini.
 - Chi esce dall'addestramento speciale entra al livello 1, come chi prende un mestiere nuovo. L'arma e il tratto unico li
@@ -129,7 +127,6 @@ direttore ha scritto «inizio a girarti», quindi altre descrizioni possono arri
 
 1. L'hovertank sull'acqua profonda e sui campi minati.
 2. Il mech che atterra su un edificio.
-3. La dotazione mancante dell'armatura potenziata.
-4. Le voci del §4.
+3. Le voci del §4.
 
 Rimandato dal direttore: come si sblocca ogni scafo.
