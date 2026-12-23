@@ -84,8 +84,12 @@ def build_fuciliere(S):
                    (1.75, 0.02, -0.02, 0.02)], 'skin')
     # the red bandana over the neck, the mouth and the nose to 1.60, hanging in a point onto the chest over the collar
     # (the calco's front at y -0.15 at 1.40): a cone, not a tube as wide as the head
-    stack('HOOD', [(1.375, 0.135, -0.155, 0.10), (1.45, 0.075, -0.115, 0.068), (1.50, 0.078, -0.122, 0.07),
-                   (1.555, 0.092, -0.127, 0.085), (1.59, 0.097, -0.122, 0.095)], 'hshirt')
+    scarf = stack('HOOD', [(1.375, 0.135, -0.155, 0.10), (1.45, 0.075, -0.115, 0.068), (1.50, 0.078, -0.122, 0.07),
+                           (1.555, 0.092, -0.127, 0.085), (1.59, 0.097, -0.122, 0.095)], 'hshirt')
+    # round the nape and the sides it lay on the skin (within 1-4 mm, 2026-12-23): 2.6 cm out from the neck's middle
+    for v in scarf.data.vertices:
+        if v.co.y > -0.03:
+            k = 1 + 0.026 / max(0.05, math.hypot(v.co.x, v.co.y)); v.co.x *= k; v.co.y *= k
     # the mohawk: a fan of spikes along the skull's middle from the brow (y -0.17) over the crown (1.815) to the nape
     # (y 0.145); 11 cm across where the calco's is 5, so the filter keeps a yellow line from above (L9)
     prism_x('HAIR', [(-0.085, 1.69), (-0.17, 1.745), (-0.11, 1.752), (-0.10, 1.80), (-0.055, 1.772), (-0.02, 1.815),

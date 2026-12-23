@@ -52,11 +52,6 @@ class Disertore:
             for i, m in enumerate(o.data.materials):
                 k = m.name.split('.')[1]
                 o.data.materials[i] = C.colour_mat(self.keys.get(o.name.split('.')[0], self.keys.get(k, k)), 'fazioni')
-        scarf = bpy.data.objects.get('HOOD')
-        if scarf:                                                      # round the back of the neck too: it cut into the head
-            for v in scarf.data.vertices:
-                if v.co.y > -0.03:
-                    k = 1 + 0.026 / max(0.05, (v.co.x ** 2 + v.co.y ** 2) ** 0.5); v.co.x *= k; v.co.y *= k
         hair = bpy.data.objects.get('HAIR')
         if hair:                                                       # the crest cut short
             z = min(v.co.z for v in hair.data.vertices)
