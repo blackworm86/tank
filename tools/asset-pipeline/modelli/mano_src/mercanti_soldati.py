@@ -1,62 +1,32 @@
-"""The Merchants' men by hand (2026-12-22, steps 120-122), on our soldiers' Meshy models as calchi, the way the Horde's
-raiders are made (predoni.py, design/pipeline-modelli.md 6.1): the caravan guard on the rifleman's calco, the machine
-gunner on the machine gunner's, the trader on the recruit's; their sheets (references/concepts/mercanti_<role>/) give
-the clothes, the calco the body. Every piece in the Merchants' palette keys (VC.<key>, faction mercanti) and the
-neutral ones, flat, in the game's frame (front -Y); piece names are soldato.py PIECE_BONES prefixes.
+"""The Merchants' men by hand (2026-12-23), each over his own Meshy model (references/meshy/mercanti_<role>/, uomini.py;
+design/pipeline-modelli.md 6.1): the caravan guard, the machine gunner, the trader; their sheets
+(references/concepts/mercanti_<role>/) only check. The Merchants' palette keys (faction mercanti) and the neutral ones,
+flat, the game's frame (front -Y); piece names are soldato.py PIECE_BONES prefixes.
 
-The long coats' stripes: six purple and six white round the body, broad and few (the one pattern the sheets allow),
-each stripe its own piece of a twelve-sided loft, so the filter keeps them as bands (2 pixel blocks wide at 84 m). The
-guard's and the machine gunner's wide flat hats are discs 46 cm across, the mark from above (L9); the trader's mark is
-his tall hat and the big white satchel on his back.
+The long coat is one closed trunk and two open skirts hanging from the waist, one a leg, split at the middle of the back:
+in front the trousers show, as on the sheets. The stripes are sides of the rings themselves, their corner angles read
+off the calco's texture: from each front edge purple, white, purple over the side, white, purple, white in the middle
+of the back. Seen from above the guards are a wide dark hat with a white band, the trader a tall hat and a wide white
+satchel.
 
 Headless:
     <blender> -b --factory-startup -P tools/asset-pipeline/modelli/mano_src/mercanti_soldati.py -- export <role ...>
 writes tools/asset-pipeline/modelli/mano/mercanti_<role>.glb; soldato.py then binds it (ricette/mercanti_<role>.toml)."""
 import os, sys, math
 import numpy as np
-import bmesh
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import soldati as SD                                               # noqa: E402
-import predoni as PR                                               # noqa: E402
-from soldati import (EX, EY, EZ, legs, arms, hands, boots, stack, prism_x, box, strap, loft, new_obj, clear)  # noqa: E402
-from predoni import front_panel, bare_head                         # noqa: E402
+import uomini as U                                                 # noqa: E402
+from soldati import EX, EZ, hands, prism_x, box, strap, loft, clear  # noqa: E402
 
-C = SD.C
-FACTION = 'mercanti'
-CALCO = {'guardia': 'fuciliere', 'mitragliere': 'mitragliere', 'mercante': 'recluta'}
+U.use('mercanti')
 SKELETON = {'guardia': 'assets/models/soldier_rifle.glb', 'mitragliere': 'assets/models/soldier_mg.glb',
             'mercante': 'assets/models/soldier_recruit.glb'}
-
-
-def finish(o, me, bm, key):
-    """soldati.finish with the Merchants' palette (the pieces call it through the module)."""
-    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
-    bm.to_mesh(me); bm.free()
-    me.materials.append(C.colour_mat(key, FACTION))
-    return o
-
-
-SD.finish = finish
-PR.finish = finish
-
-
-class Merchant(SD.Soldier):
-    """A Merchant role on one of our soldiers' calchi (references/meshy/soldato_<calco>/)."""
-
-    def __init__(self, role):
-        super().__init__(CALCO[role], SKELETON[role])
-        self.calco_id = self.id                                    # soldato_<calco>: where its Meshy model is
-        self.id = 'mercanti_' + role
-
-    def meshy_path(self):
-        saved, self.id = self.id, self.calco_id
-        try:
-            return super().meshy_path()
-        finally:
-            self.id = saved
-
-
+HEIGHT = {'guardia': 1.79, 'mitragliere': 1.79, 'mercante': 1.86}          # the trader's tall hat stands over the others'
+# the coat's purple (and the hats'), its white, the plum of trousers, boots and vest: lighter than the sheets', so the
+# men read at 84 m under the filter (the director, 2026-12-23: «Versione 2»)
+P, W, PLUM = 'mviola', 'mtela', 'mprugna'
 ROLES = {}
 
 
@@ -65,143 +35,190 @@ def role(fn):
     return fn
 
 
-def striped(name, rows, keys=('mviola', 'mtela'), n=12):
-    """A trunk-like loft of horizontal `n`-sided rings, rows [(z, half_x, y_front, y_back[, x0])] as soldati.stack, cut
-    into vertical stripes: each side of the rings its own piece (`name`.s<k>), the keys taking turns round the body."""
-    K = 1.0 / math.cos(math.pi / n)
-    rings = []
-    for r in rows:
-        z, xh, yf, yb = r[:4]
-        x0 = r[4] if len(r) > 4 else 0.0
-        c = np.array([x0, (yf + yb) / 2, z])
-        rings.append([tuple(c + EX * xh * K * math.cos(2 * math.pi * k / n) + EY * (yb - yf) / 2 * K * math.sin(2 * math.pi * k / n))
-                      for k in range(n)])
-    for k in range(n):
-        o, me = new_obj('%s.s%02d' % (name, k))
-        bm = bmesh.new()
-        cols = [[bm.verts.new(r[k]), bm.verts.new(r[(k + 1) % n])] for r in rings]
-        for a, b in zip(cols, cols[1:]):
-            bm.faces.new([a[0], a[1], b[1], b[0]])
-        top = bm.verts.new(tuple(np.mean(rings[-1], axis=0)))
-        bot = bm.verts.new(tuple(np.mean(rings[0], axis=0)))
-        bm.faces.new([cols[-1][0], cols[-1][1], top])
-        bm.faces.new([cols[0][1], cols[0][0], bot])
-        finish(o, me, bm, keys[k % len(keys)])
+# the corners of the coat's rings, the left half: from +x round to the back, and from the front edge round to +x
+# (the white stripes wider than the calco's, to read at 84 m under the filter: the director, 2026-12-23)
+SKIRT = ((0, 15, 48, 66), (293, 311, 342))
+CHEST = ((8, 28, 54, 70), (293, 311, 354))
 
 
-def wide_hat(crown_top=1.84, brim=0.23):
-    """The guards' hat: a flat round brim a disc 46 cm across at the brow, a low crown, a white band round it; purple,
-    not the sheet's dark plum, which the filter lost on the dark body (first look at 35 m, 2026-12-22)."""
-    stack('HAT_BRIM', [(1.665, brim, -brim, brim), (1.69, brim, -brim, brim)], 'mviola', n=12)
-    stack('HAT', [(1.68, 0.112, -0.118, 0.118), (crown_top - 0.03, 0.104, -0.11, 0.11), (crown_top, 0.085, -0.09, 0.09)],
-          'mviola', n=10)
-    stack('HAT_BAND', [(1.69, 0.117, -0.123, 0.123), (1.735, 0.113, -0.119, 0.119)], 'mtela', n=10)
-
-
-def coat_tails(rows, keys=('mviola', 'mtela')):
-    """The coat's skirt to the knees cut in two, one round each thigh (so the legs carry it, as the Horde biker's):
-    rows [(z, half_x, y_front, y_back, x_centre)] for the left tail, mirrored for the right."""
+def coat(S, stripes=True, front='rubber', hem=0.46, cut=0.53, vent=0.0, yf=-0.13):
+    """The trunk of the coat and its two skirts on the calco. `front`: the key of what shows between the coat's edges;
+    `cut` the
+    height the hem's ring is read at, over the calco's own ragged edge; `vent`: how far (m) the back seam opens at the hem; `yf` how far forward the trunk goes under a plate."""
+    half = [P, W, P, W] if stripes else [P] * 4                       # from +x to the middle of the back
+    fore = [P, W, P] if stripes else [P] * 3                          # from the front edge to +x
+    keys = half + half[::-1] + fore[::-1] + [front, front] + fore
+    lo, hi = U.mirrored(*SKIRT), U.mirrored(*CHEST)
+    rings = [S.ring(0.96, angles=lo, xm=0.20, yf=yf, yb=0.15), S.ring(1.08, angles=lo, xm=0.187, yf=yf, yb=0.14),
+             S.ring(1.20, angles=lo, xm=0.195, yf=yf, yb=0.145), S.ring(1.30, angles=hi, xm=0.21, yf=yf + 0.01, yb=0.145),
+             S.ring(1.38, angles=hi, xm=0.195, yf=yf + 0.035, yb=0.14), S.ring(1.44, angles=hi, xm=0.145, yf=-0.07, yb=0.11)]
+    U.skin('TORSO', rings, keys)
+    ang = [306, *SKIRT[1][1:], *SKIRT[0], 90]
+    rows = []
+    for z, edge in ((0.985, 292), (0.80, 295), (0.66, 300), (hem, 305)):
+        q = S.ring(max(z, cut), angles=ang, xm=0.265, yf=-0.24, yb=0.24, grow=0.014 if z < 0.9 else 0.008)
+        ex, ey = q[0][0], q[0][1]
+        q[0] = ((0.02 - ey) * math.tan(math.radians(edge - 270)), ey, 0)
+        q[-1] = (vent * max(0.0, (0.72 - z) / (0.72 - hem)), q[-2][1] + 0.008 if vent else q[-1][1], 0)
+        # the hem hangs lower in front than behind
+        dz = 0.022 if z == hem else 0.0
+        rows.append([(x, y, z + dz * (1 + math.sin(math.radians(a)))) for (x, y, _), a in zip(q, ang)])
     for side, sx in (('L', 1), ('R', -1)):
-        striped('COATTAIL.' + side, [(z, xh, yf, yb, x0 * sx) for z, xh, yf, yb, x0 in rows], keys, n=8)
+        U.sheet('COATTAIL.' + side, [[(x * sx, y, z) for x, y, z in r] for r in rows], fore + half,
+                inside=PLUM, t=0.026)
+    # the trousers' seat and belly between the skirts
+    U.seat(PLUM)
+
+
+def collar(S, key=P, shirt='rubber', z=(1.405, 1.485)):
+    """The coat's turned-up collar round the neck, open in front, and the shirt's neck inside it."""
+    ang = [-52, -20, 20, 55, 90, 125, 160, 200, 232]
+    lo = [(0.142 * math.cos(math.radians(a)), 0.02 + 0.118 * math.sin(math.radians(a)), z[0]) for a in ang]
+    hi = [(0.092 * math.cos(math.radians(a)), 0.012 + 0.092 * math.sin(math.radians(a)),
+           z[1] - 0.03 * max(0.0, -math.sin(math.radians(a)))) for a in ang]
+    U.sheet('COLLAR.coat', [lo, hi], key, t=0.012)
+    U.skin('COLLAR.shirt', [U.oval(1.37, 0.085, 0.07, -0.02, n=8), U.oval(1.455, 0.066, 0.062, 0.0, n=8)], shirt)
+
+
+def coat_sleeves(S, stripes=True, shirt=None):
+    """Sleeves on the calco's arms, a broad white stripe down the front and the back, a plain turned cuff; `shirt` the key of
+    the shirt's edge under the cuff."""
+    def keys(side):
+        def at(r, k):
+            if shirt and r == 7:
+                return shirt
+            return W if stripes and k in (2, 3, 6, 7) and r < 5 else P
+        return at
+    U.sleeve(S, keys, ts=(0.0, 0.1, 0.3, 0.5, 0.58, 0.80, 0.82, 0.95, 1.0) if shirt else
+             (0.0, 0.1, 0.3, 0.5, 0.58, 0.80, 0.82, 1.0))
+
+
+def face(S):
+    U.head(S, hair='boot')
+
+
+def wide_hat(S):
+    """The guards' hat: a flat brim 58 cm across, tipped back as the calco's, a low crown, a white band."""
+    z, s, yc, rx, ry = U.brim(S, 1.56, 0.24)
+    n = 14
+    U.skin('HAT_BRIM', [U.oval(z + 0.004, 0.10, 0.115, 0.0, n, s), U.oval(z - 0.008, rx, ry, yc, n, s),
+                        U.oval(z + 0.008, rx, ry, yc, n, s), U.oval(z + 0.03, 0.12, 0.14, -0.005, n, s)], P)
+    c = [(z + 0.012, 0.124, 0.147), (z + 0.072, 0.104, 0.126), (z + 0.118, 0.088, 0.106), (z + 0.135, 0.06, 0.075)]
+    U.skin('HAT', [U.oval(q, a, b, -0.005, 10, s * k) for (q, a, b), k in zip(c, (1, 0.8, 0.3, 0.1))],
+           lambda r, k: W if r <= 1 else P)
+
+
+def pack(S, w=0.15, y=(0.13, 0.295), z=(1.04, 1.41), key='mferro', flap=0.52):
+    """The back pack with its flap, sizes off the calco."""
+    y0, y1 = y; a, b = z
+    prism_x('PACK', [(y0, a + 0.01), (y1 - 0.03, a), (y1, a + 0.04), (y1 - 0.006, b - 0.06), (y1 - 0.04, b), (y0, b)], 0.0, w, key)
+    f = a + (b - a) * flap
+    prism_x('FLAP', [(y1 - 0.02, f + 0.012), (y1 + 0.024, f), (y1 + 0.018, b - 0.055), (y1 - 0.04, b + 0.012), (y0, b + 0.012),
+                     (y0, b - 0.02)], 0.0, w * 0.93, key)
+
+
+def shoulder_straps(S, x=0.12, key=PLUM, w=0.04, down=1.34):
+    for side, sx in (('L', 1), ('R', -1)):
+        strap('STRAP.' + side, [(x * sx, 0.15, 1.39), (x * sx, 0.06, 1.452), (x * sx, -0.03, 1.445),
+                                (x * sx, U.front_y(S, x, down) + 0.0, down)], w, 0.014, key, normal=(0, 0, 1))
+
+
+def belt(S, front_z=(0.925, 0.965)):
+    """The belt over the trousers, its flat grey buckle, seen between the coat's edges."""
+    a, b = front_z
+    U.skin('BELT.b', [U.oval(a, 0.16, 0.121, -0.013, n=10), U.oval(b, 0.16, 0.121, -0.013, n=10)], 'rubber')
+    box('BELT.k', (-0.032, -0.145, a - 0.004), (0.032, -0.125, b + 0.004), 'mferro')
 
 
 @role
 def build_guardia(S):
-    """The caravan guard (catalogo.toml mercanti_guardia) on the rifleman's calco: a striped duster to the knees, open
-    over a plain flat steel plate on the chest, the wide flat hat, dark plum trousers and boots, a small steel box pack.
-    The trunk's numbers are the rifleman's (predoni.build_fuciliere: the calco's sections), a centimetre out for the
-    coat's cloth; the tails the biker's."""
-    legs(S, key='mporpora')
-    boots(S, [(0.135, 0.0), (-0.15, 0.0), (-0.155, 0.06), (-0.07, 0.10), (-0.045, 0.30), (0.135, 0.30), (0.135, 0.12)],
-          0.145, 0.07, key='mporpora')
-    striped('TORSO', [(0.86, 0.207, -0.146, 0.188), (0.93, 0.202, -0.141, 0.184), (1.05, 0.196, -0.139, 0.182),
-                      (1.20, 0.21, -0.147, 0.20), (1.32, 0.22, -0.122, 0.196), (1.43, 0.165, -0.09, 0.15)])
-    coat_tails([(0.92, 0.106, -0.158, 0.176, 0.112), (0.75, 0.108, -0.168, 0.184, 0.128),
-                (0.58, 0.11, -0.17, 0.188, 0.135), (0.47, 0.112, -0.17, 0.19, 0.138)])
-    stack('BELT', [(0.915, 0.212, -0.152, 0.19), (0.955, 0.212, -0.152, 0.19)], 'mporpora')
-    # the steel plate on the chest: flat, polished, out over the coat's front
-    front_panel('VEST', [(1.02, 0.13, -0.158), (1.16, 0.15, -0.165), (1.30, 0.145, -0.148), (1.39, 0.12, -0.12)],
-                'steel', t=0.03)
-    arms(S, key='mviola', k=1.06)
+    """The caravan guard: the striped coat to the knees open over plum trousers, one big flat grey steel plate from
+    the collar to the belt held by a dark strap round the ribs, a grey pack, the wide flat hat."""
+    U.trousers(S, PLUM, ((0.86, -0.04), (0.70, -0.058), (0.60, -0.02), 0.50, 0.41, 0.33, 0.285))
+    U.boots(S, PLUM)
+    coat(S)
+    collar(S)
+    belt(S)
+    ring = [(x * 1.03, y * 1.03, z) for x, y, z in S.ring(1.075, n=12, xm=0.187, yf=-0.13, yb=0.14)]
+    U.skin('BELT.rib', [ring, [(x, y, 1.115) for x, y, _ in ring]], 'rubber')
+    U.panel('VEST', [(0.975, 0.105, -0.166), (1.02, 0.152, -0.168), (1.17, 0.162, -0.163), (1.30, 0.142, -0.143),
+                     (1.375, 0.112, -0.115)], 'mferro', bulge=0.038, t=0.03)
+    coat_sleeves(S)
     hands(S)
-    bare_head(S, top=1.73)
-    stack('HAIR', [(1.58, 0.092, -0.02, 0.105), (1.67, 0.1, -0.06, 0.112)], 'boot')
-    wide_hat()
-    prism_x('PACK', [(0.17, 1.04), (0.31, 1.06), (0.31, 1.36), (0.17, 1.38)], 0.0, 0.13, 'steel')
-    for sx in (1, -1):
-        strap('STRAP.' + ('L' if sx > 0 else 'R'), [(0.12 * sx, 0.18, 1.37), (0.13 * sx, 0.05, 1.445),
-                                                     (0.13 * sx, -0.10, 1.40)], 0.045, 0.012, 'mporpora', normal=(0, 0, 1))
+    face(S)
+    wide_hat(S)
+    pack(S)
 
 
 @role
 def build_mitragliere(S):
-    """The Merchants' machine gunner (catalogo.toml mercanti_mitragliere) on our machine gunner's calco, broad and
-    heavy: the striped duster open over a thick padded dark plum vest that widens the body, the guards' wide hat, a
-    big steel ammunition bag on the right hip, a big steel box pack on the back. Trunk numbers: our machine gunner's
-    (soldati.build_mitragliere, the calco's sections), the coat over them."""
-    legs(S, key='mporpora', k=1.05)
-    boots(S, [(0.145, 0.0), (-0.155, 0.0), (-0.16, 0.06), (-0.075, 0.11), (-0.05, 0.30), (0.15, 0.30), (0.15, 0.12)],
-          0.15, 0.07, key='mporpora')
-    striped('TORSO', [(0.80, 0.205, -0.145, 0.16), (0.92, 0.20, -0.14, 0.16), (1.05, 0.20, -0.155, 0.17),
-                      (1.22, 0.215, -0.165, 0.175), (1.34, 0.225, -0.145, 0.16), (1.43, 0.17, -0.085, 0.12)])
-    coat_tails([(0.86, 0.11, -0.15, 0.168, 0.112), (0.72, 0.112, -0.16, 0.178, 0.128),
-                (0.58, 0.114, -0.164, 0.184, 0.136), (0.47, 0.116, -0.164, 0.186, 0.14)])
-    # the padded vest: thick, wide, where the coat hangs open on the chest and the belly
-    front_panel('VEST', [(0.90, 0.15, -0.165), (1.05, 0.17, -0.18), (1.22, 0.18, -0.19), (1.34, 0.17, -0.17),
-                         (1.41, 0.13, -0.13)], 'mporpora', t=0.05)
-    stack('BELT', [(0.93, 0.208, -0.17, 0.168), (0.99, 0.207, -0.172, 0.172)], 'mporpora')
-    arms(S, key='mviola', k=1.06)
+    """The machine gunner: the guard's coat and hat, a thick padded plum vest that widens him in place of the
+    plate, dark straps and belt, a grey ammunition pouch at the right hip."""
+    U.trousers(S, PLUM, ((0.86, -0.04), (0.70, -0.058), (0.60, -0.02), 0.50, 0.41, 0.33, 0.285))
+    U.boots(S, PLUM)
+    coat(S)
+    collar(S)
+    belt(S)
+    ring = S.ring(1.0, n=12, xm=0.18, yf=-0.13, yb=0.14, grow=0.024)
+    U.skin('BELT.coat', [[(x, y, 0.975) for x, y, _ in ring], [(x, y, 1.015) for x, y, _ in ring]], PLUM)
+    U.panel('VEST', [(0.955, 0.13, -0.196), (1.0, 0.192, -0.204), (1.18, 0.20, -0.196), (1.29, 0.165, -0.168),
+                     (1.405, 0.128, -0.125)], PLUM, bulge=0.055, t=0.055)
+    for side, sx in (('L', 1), ('R', -1)):                             # the vest's side tabs round to the back
+        prism_x('VEST.%s' % side, [(-0.09, 1.075), (0.11, 1.075), (0.11, 1.14), (-0.09, 1.14)], 0.186 * sx, 0.014, PLUM)
+    coat_sleeves(S)
     hands(S)
-    bare_head(S, top=1.73)
-    stack('HAIR', [(1.58, 0.092, -0.02, 0.105), (1.67, 0.1, -0.06, 0.112)], 'boot')
-    wide_hat()
-    box('AMMO', (-0.34, -0.10, 0.74), (-0.20, 0.20, 1.00), 'steel')
-    prism_x('PACK', [(0.13, 1.00), (0.32, 1.03), (0.335, 1.33), (0.30, 1.44), (0.13, 1.44)], 0.0, 0.165, 'steel')
-    for sx in (1, -1):
-        strap('STRAP.' + ('L' if sx > 0 else 'R'), [(0.12 * sx, 0.16, 1.40), (0.13 * sx, 0.05, 1.455),
-                                                     (0.13 * sx, -0.11, 1.41)], 0.05, 0.012, 'mporpora', normal=(0, 0, 1))
+    face(S)
+    wide_hat(S)
+    shoulder_straps(S)
+    pack(S, w=0.15)
+    # the pouch at his right hip: the calco's x -0.20..-0.29, y -0.13..0.03, z 0.79..1.0, its flap
+    prism_x('AMMO', [(-0.125, 0.80), (0.035, 0.80), (0.035, 0.985), (-0.125, 0.985)], -0.243, 0.042, 'mferro')
+    prism_x('AMMO.flap', [(-0.137, 0.90), (0.045, 0.90), (0.045, 0.998), (-0.137, 0.998)], -0.245, 0.048, 'mferro')
 
 
 @role
 def build_mercante(S):
-    """The trader (catalogo.toml mercanti_mercante) on the recruit's calco, unarmed: a long purple frock coat to the
-    knees over a white waistcoat, a big brass coin on a chain on his chest, a tall dark plum stovepipe hat, dark plum
-    trousers and brown polished boots, a big flat white canvas satchel on his back (his mark from above and behind).
-    Trunk numbers: the recruit's (soldati.build_recluta, the calco's sections)."""
-    legs(S, key='mporpora')
-    boots(S, [(0.13, 0.0), (-0.145, 0.0), (-0.15, 0.06), (-0.07, 0.11), (-0.04, 0.24), (0.145, 0.24), (0.14, 0.12)],
-          0.155, 0.07, key='boot')
-    stack('TORSO', [(0.84, 0.212, -0.142, 0.188), (0.92, 0.205, -0.138, 0.185), (1.02, 0.19, -0.137, 0.174),
-                    (1.20, 0.20, -0.133, 0.18), (1.32, 0.212, -0.105, 0.176), (1.43, 0.165, -0.062, 0.127)], 'mviola')
+    """The trader, unarmed: a plain purple frock coat, open, its vent behind, over a white waistcoat ending in two points;
+    a brass coin on a chain, a tall plum hat, white straps and a wide white satchel, brown shoes."""
+    U.trousers(S, PLUM, ((0.86, -0.03), (0.68, -0.042), 0.50, 0.36, 0.22, 0.095))
+    U.boots(S, 'boot', shoe=True)
+    coat(S, stripes=False, front='mtela', hem=0.485, cut=0.60, vent=0.035, yf=-0.20)
+    collar(S, shirt='mtela', z=(1.405, 1.478))
+    U.on_front(S, 'BELT.points', [(-0.075, 1.0), (-0.068, 0.945), (-0.036, 0.905), (0.0, 0.94), (0.036, 0.905), (0.068, 0.945),
+                                  (0.075, 1.0)], 'mtela', out=0.006, t=0.03)
+    for side, sx in (('L', 1), ('R', -1)):                             # the lapels turned back over the coat
+        U.on_front(S, 'COLLAR.' + side, [(0.052 * sx, 1.43), (0.098 * sx, 1.415), (0.128 * sx, 1.345), (0.104 * sx, 1.32),
+                                         (0.062 * sx, 1.10)], P, out=0.014, t=0.03)
+    # the coin 9 cm across on the waistcoat, its chain round the neck
+    yc = U.front_y(S, 0.0, 1.24)
+    loft('PATCH_CHEST.coin', [(np.array([0.0, yc - 0.028, 1.245]), EX, EZ, 0.047, 0.047),
+                              (np.array([0.0, yc - 0.004, 1.245]), EX, EZ, 0.047, 0.047)], 'brass', n=10)
     for side, sx in (('L', 1), ('R', -1)):
-        stack('COATTAIL.' + side, [(0.90, 0.108, -0.15, 0.19, 0.115 * sx), (0.72, 0.11, -0.16, 0.20, 0.13 * sx),
-                                   (0.55, 0.112, -0.162, 0.205, 0.137 * sx), (0.46, 0.114, -0.162, 0.207, 0.14 * sx)],
-              'mviola')
-    # the white waistcoat where the coat is open, the lapels turned back over it
-    front_panel('PATCH_CHEST', [(0.90, 0.07, -0.148), (1.02, 0.085, -0.146), (1.20, 0.095, -0.142),
-                                (1.32, 0.09, -0.114), (1.38, 0.07, -0.09)], 'mtela', t=0.014)
-    for sx in (1, -1):
-        box('COLLAR.' + ('L' if sx > 0 else 'R'), (min(0.08 * sx, 0.15 * sx), -0.15, 1.22),
-            (max(0.08 * sx, 0.15 * sx), -0.135, 1.40), 'mviola')
-    # the brass coin on its chain: a disc 13 cm across on the waistcoat, the chain round the neck
-    loft('PATCH_CHEST.coin', [(np.array([0.0, -0.152, 1.17]), EX, EZ, 0.068, 0.068),
-                              (np.array([0.0, -0.172, 1.17]), EX, EZ, 0.068, 0.068)], 'brass', n=10)
-    for sx in (1, -1):
-        strap('STRAP.chain' + ('L' if sx > 0 else 'R'), [(0.0, -0.165, 1.235), (0.05 * sx, -0.135, 1.33),
-                                                         (0.075 * sx, -0.07, 1.42)], 0.025, 0.01, 'brass', normal=(0, -1, 0))
-    arms(S, key='mviola', k=1.04)
+        strap('PATCH_CHEST.chain' + side, [(0.0, yc - 0.016, 1.285), (0.042 * sx, U.front_y(S, 0.042, 1.345) - 0.012, 1.345),
+                                           (0.066 * sx, -0.045, 1.435)], 0.024, 0.012, 'brass', normal=(0, -1, 0))
+    coat_sleeves(S, stripes=False, shirt=W)
     hands(S)
-    bare_head(S, top=1.73)
-    stack('HAIR', [(1.58, 0.092, -0.02, 0.105), (1.67, 0.1, -0.06, 0.112)], 'boot')
-    # the stovepipe hat: a narrow brim at the brow, the crown 25 cm tall, a purple band
-    stack('HAT_BRIM', [(1.665, 0.15, -0.16, 0.15), (1.685, 0.15, -0.16, 0.15)], 'mporpora', n=10)
-    stack('HAT', [(1.675, 0.104, -0.112, 0.11), (1.93, 0.104, -0.112, 0.11)], 'mporpora', n=10)
-    stack('HAT_BAND', [(1.685, 0.109, -0.117, 0.115), (1.73, 0.109, -0.117, 0.115)], 'mviola', n=10)
-    # the big flat white satchel on his back on two white straps: from above a white rectangle 0.56 by 0.2
-    prism_x('PACK', [(0.15, 0.96), (0.35, 0.98), (0.36, 1.40), (0.15, 1.44)], 0.0, 0.28, 'mtela')
-    for sx in (1, -1):
-        strap('STRAP.' + ('L' if sx > 0 else 'R'), [(0.11 * sx, 0.17, 1.40), (0.12 * sx, 0.05, 1.445),
-                                                     (0.13 * sx, -0.10, 1.38)], 0.045, 0.012, 'mtela', normal=(0, 0, 1))
+    face(S)
+    tall_hat(S)
+    pack(S, w=0.195, y=(0.13, 0.29), z=(1.05, 1.39), key='mtela', flap=0.42)
+    for side, sx in (('L', 1), ('R', -1)):
+        strap('STRAP.' + side, [(0.115 * sx, 0.16, 1.38), (0.122 * sx, 0.06, 1.455), (0.13 * sx, -0.035, 1.445),
+                                (0.138 * sx, U.front_y(S, 0.138, 1.35) - 0.006, 1.35)], 0.042, 0.014, W, normal=(0, 0, 1))
+        strap('STRAP.%s.front' % side, [(0.138 * sx, U.front_y(S, 0.138, 1.36) - 0.006, 1.36),
+                                        (0.15 * sx, U.front_y(S, 0.15, 1.24) - 0.006, 1.24), (0.172 * sx, -0.055, 1.13),
+                                        (0.186 * sx, 0.01, 1.08)], 0.04, 0.014, W, normal=(0.45 * sx, -1, 0))
+
+
+def tall_hat(S):
+    """The trader's top hat: the brim's sides curled up, the crown a little wider at the top and tipped back."""
+    n = 12
+    z, s = 1.655, -0.05
+    curl = lambda r: [(x, y, q + 0.45 * max(0.0, abs(x) - 0.09)) for x, y, q in r]
+    U.skin('HAT_BRIM', [U.oval(z - 0.006, 0.10, 0.115, -0.005, n, s), curl(U.oval(z - 0.004, 0.146, 0.172, -0.008, n, s)),
+                        curl(U.oval(z + 0.012, 0.146, 0.172, -0.008, n, s)), U.oval(z + 0.012, 0.112, 0.128, -0.008, n, s)],
+           P)
+    U.skin('HAT', [U.oval(z + 0.004, 0.108, 0.124, -0.008, n, s), U.oval(z + 0.06, 0.104, 0.12, -0.003, n, s),
+                   U.oval(1.846, 0.113, 0.127, 0.012, n, -0.14)], P)
 
 
 if __name__ == '__main__' and '--' in sys.argv:
@@ -209,6 +226,6 @@ if __name__ == '__main__' and '--' in sys.argv:
     if args and args[0] == 'export':
         for r in args[1:]:
             clear()
-            S = Merchant(r).load()
+            S = U.Uomo('mercanti_' + r, SKELETON[r], HEIGHT[r]).load()
             ROLES[r](S)
             S.export()

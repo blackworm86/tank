@@ -1136,25 +1136,19 @@ strisce `mcrema`, i fanali `frosso` e `farancio`, il legno marrone di casse e ba
 `fruggine` vale anche per i Mercanti. Foto col filtro a 35 m in
 `production/qa/evidence/modelli-redesign/mercanti_*/filtro-35m/`.
 
-**Guardia, mitragliere e mercante dei Mercanti (passi 120-122), PROVVISORI, fatti a mano il 2026-12-22** da
-`mano_src/mercanti_soldati.py`, sui modelli Meshy dei nostri soldati come calchi: la guardia sul fuciliere, il
-mitragliere sul mitragliere, il mercante sulla recluta. Le tavole danno i vestiti, il calco il corpo; li lega
-`soldato.py` con le ricette `ricette/mercanti_<ruolo>.toml`, con le clip dei nostri soldati.
-- Guardia e mitragliere: spolverino al ginocchio, a strisce verticali viola e bianche, sei per colore, ognuna un
-  pezzo di un loft a dodici lati, così il filtro le tiene come fasce. Sotto, pantaloni e stivali porpora. Il
-  cappello largo, un disco di 46 cm, è viola con la fascia bianca: in porpora, come nella tavola, a 35 m spariva
-  sul corpo scuro. La guardia porta una piastra d'acciaio sul petto e uno zainetto, e ha il nostro fucile. Il
-  mitragliere porta il gilet imbottito porpora, la borsa delle munizioni sul fianco, lo zaino grande e la nostra
-  mitragliatrice.
-- Mercante: disarmato, con le mani vuote in ogni clip (`senza_arma`). Finanziera viola sul panciotto bianco,
-  moneta d'ottone alla catena, cilindro porpora di 25 cm, la grande bisaccia bianca sulla schiena.
-Sono segnaposto, solo nel visore («Mercanti / uomini (provvisori)»), e il gioco non li collega. Il direttore,
-2026-12-22: le persone si fanno in Meshy e poi si ricalcano, come i predoni; nessun modello deve indicare un sesso
-(viso neutro, niente barba). Quando arrivano i GLB Meshy, si ricalcano con gli accessori e i colori di questo script
-e si sostituiscono con gli stessi nomi di file. Corpi da 1212 a 1244 triangoli, come i predoni. La tavolozza ora dà
-le chiavi `neutri` (pelle, stivali, acciaio, ottone) a ogni fazione, e `stock` e `paint` ai Mercanti solo per le armi
-che portano. Nel visore stanno in «Mercanti / uomini (provvisori)» (`[soldier_model] merchants`).
-Col filtro, a 84 e a 35 m, il viola non si confonde col nostro verde né col rosso dell'Orda (`production/qa/evidence/modelli-redesign/mercanti_uomini/`).
+**Guardia, mitragliere e mercante dei Mercanti (passi 147-149), rifatti sui GLB Meshy del direttore e approvati il
+2026-12-23** («Versione 2»), da `mano_src/mercanti_soldati.py`; sostituiscono i segnaposto del 2026-12-22 con gli
+stessi nomi di file. Le parti comuni a tutti gli uomini delle fazioni (tronco, braccia, gambe, stivali, testa,
+cappucci, teli) stanno in `mano_src/uomini.py`: leggono le sezioni del GLB, quota per quota. Li lega `soldato.py`
+con `ricette/mercanti_<ruolo>.toml`, con le clip dei nostri soldati.
+- **Colori più chiari delle tavole**, perché a 84 m col filtro il porpora scuro diventava nero: i cappelli hanno il
+  viola del cappotto (`mviola`), pantaloni, stivali e gilet la prugna nuova `mprugna` (L 27), piastra e zaini il
+  ferro grigio-azzurro `mferro`. Le righe bianche del cappotto sono più larghe di quelle della tavola.
+- La guardia ha il nostro fucile e il mitragliere la nostra mitragliatrice, finché i Mercanti non hanno armi loro. Il
+  mercante è disarmato in ogni clip (`senza_arma`).
+- Corpi: 1818, 1922 e 1820 triangoli. Nel visore in «Mercanti / uomini» (`[soldier_model] merchants`); il gioco non
+  li collega ancora. Foto a 35 e 84 m nella luce di inizio partita, accanto al nostro fuciliere, in
+  `production/qa/evidence/modelli-redesign/uomini-fazioni/`.
 
 **Persone delle altre fazioni in Meshy (passi 147-163, fase 24 «Fazioni · persone in Meshy», dal 2026-12-22).** Il
 direttore: «i modelli di esseri umani li devo fare in Meshy come sempre, e poi tu ricalchi». Ogni persona, di ogni

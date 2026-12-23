@@ -45,10 +45,9 @@ pub struct SoldierModelCfg {
     /// faction's colour times the shade given (the uniform's darker parts darker).
     #[serde(default)]
     pub faction_mats: HashMap<String, f32>,
-    /// The Merchants' men modelled by hand on our soldiers' calchi (tools/asset-pipeline/modelli/mano_src/
-    /// mercanti_soldati.py), by role: `guardia`, `mitragliere`, `mercante` (unarmed), with our soldiers' clips.
-    /// Provisional, in the viewer only: the director's Meshy models replace them under the same file names (men are
-    /// traced from Meshy, 2026-12-22); play does not link these.
+    /// The Merchants' men, retraced by hand over the director's Meshy models (tools/asset-pipeline/modelli/mano_src/
+    /// mercanti_soldati.py), by role: `guardia`, `mitragliere`, `mercante` (unarmed), with our soldiers' clips. In the
+    /// viewer only: play does not link them yet.
     #[serde(default)]
     pub merchants: HashMap<String, String>,
     /// The other factions' men, retopologised by hand over their Meshy models (design/pipeline-modelli.md 6.1), by

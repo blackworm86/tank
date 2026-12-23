@@ -1,10 +1,9 @@
-# The Merchants' machine gunner (catalogo.toml mercanti_mitragliere), from the Studio's sheet
-# (references/concepts/mercanti_mitragliere/mercanti_mitragliere-c01.png) and our machine gunner's Meshy model as the
-# calco, built by hand over it (mano_src/mercanti_soldati.py) on the game's skeleton, as our soldiers (pipeline 6.1).
+# The Merchants' machine gunner (catalogo.toml mercanti_mitragliere), retraced by hand (mano_src/mercanti_soldati.py) over the
+# director's Meshy model of the Studio's sheet, on the game's skeleton, as our soldiers (pipeline 6.1).
 #   <blender> -b --factory-startup -P tools/asset-pipeline/modelli/soldato.py -- <this file>
 id = "mercanti_mitragliere"
 v = 1
-meshy = "references/meshy/soldato_mitragliere/soldato_mitragliere-m01.glb"
+meshy = "references/meshy/mercanti_mitragliere/mercanti_mitragliere-m01.glb"
 mano = "tools/asset-pipeline/modelli/mano/mercanti_mitragliere.glb"
 scheletro = "assets/models/soldier_mg.glb"
 famiglia = "soldato"
@@ -12,9 +11,9 @@ classe = "soldato"
 fazione = "mercanti"
 scala_su = "altezza"
 misura = { altezza = 1.79 }
-# the coat's stripes, the padded dark plum vest, hat, trousers and boots, the steel bag and pack, skin, hair; the
-# machine gun's own colours come with it
-colori = ["mviola", "mtela", "mporpora", "steel", "skin", "boot", "gunmetal", "brass"]
+# the coat's stripes, the padded plum vest, trousers and boots, the steel pouch and pack, skin, hair, the dark
+# shirt; the machine gun's own colours come with it
+colori = ["mviola", "mtela", "mprugna", "mferro", "skin", "boot", "rubber", "gunmetal", "brass"]
 arma = "armafanti_mitragliatrice"
 arma_avanti = -0.07
 animazioni = { cartella = "references/anim/mixamo", clip = { idle = "fuciliere_fermo.fbx", walk = "fuciliere_camminata.fbx", aim = "fuciliere_mira.fbx", fire = "fuciliere_fuoco.fbx", run = "fucile_corsa.fbx", crouch = "fucile_accovacciato.fbx", crouch_walk = "fucile_accovacciato_cammina.fbx", crouch_aim = "fucile_accovacciato_mira.fbx", reload = "fucile_ricarica.fbx", hit = "fucile_colpito.fbx", death_1 = "fucile_morte_1.fbx", death_2 = "fucile_morte_2.fbx.fbx" } }

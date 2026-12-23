@@ -220,7 +220,7 @@ pub fn catalogue(cfg: &GameConfig, factions: &[FactionMen]) -> Vec<Entry> {
         add("Mercanti / mezzi", &k, &p, Kind::Vehicle, Vec::new());
     }
     for (k, p) in sorted(&cfg.soldier_model.merchants) {
-        add("Mercanti / uomini (provvisori)", &k, &p, Kind::Figure, Vec::new());
+        add("Mercanti / uomini", &k, &p, Kind::Figure, Vec::new());
     }
     for f in factions {
         for role in &f.roles {

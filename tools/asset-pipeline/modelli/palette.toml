@@ -276,6 +276,18 @@ L = 17
 fazioni = ["mercanti"]
 nota = "la porpora scura dei Mercanti; sotto L7 (22)"
 
+[colore.mprugna]
+hex = "#4b3272"
+L = 27
+fazioni = ["mercanti"]
+nota = "la prugna dei loro uomini, seconda versione: pantaloni, stivali, giubbotto; si legge a 84 m"
+
+[colore.mferro]
+hex = "#7a838a"
+L = 54
+fazioni = ["mercanti"]
+nota = "il ferro grigio-azzurro dei loro uomini: piastra, zaino, fibbie (dalle tavole)"
+
 [colore.fblu]
 hex = "#2e63b8"
 L = 43
