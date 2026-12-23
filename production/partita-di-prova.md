@@ -44,6 +44,7 @@ Dal titolo: **Sviluppo: mappe (M)**.
 - [ ] 3.3 Riga «Orda», **Base e prigione** (gabbia, palo, tenda, posto radio e deposito sono modelli nuovi: ti piacciono in
   partita?): prendi la base, libera i prigionieri, arrivano le reclute. Se l'allarme dura
   più di 90 secondi, i prigionieri vengono portati via.
+  Prova anche a distruggere prima il posto radio: il suo fumo nero copre la gabbia lì accanto. Ti dà fastidio?
 - [ ] 3.4 Riga «Orda», **Ponte radio**: distruggi il posto radio; la radio dice che le ondate tarderanno.
 - [ ] 3.5 Riga «Orda», **Cantiere**: uccidi i genieri o prendi il campo accanto; il cantiere si ferma.
 
