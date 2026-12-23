@@ -1,0 +1,41 @@
+# Rustline Commander, vehicles redone by hand (design/procedura-veicoli.md): where the player's light hull's views lie
+# on its sheet, for ricalco_viste.py, ricalco_sovrapponi.py and ricalco_foglio.py (the keys: ratti_rover.toml).
+# The sheet has no bar: the scale is the game's hull (5.14 m from the front mudguards to the back ones, 2.9 m over the
+# guards, assets/models/scafo_leggero.glb). The side and top views 88.9 px a metre (the front mudguards at x 129, the
+# ground at y 673, the middle line at y 217 in the top view); the front and back views drawn bigger, 95.2 px a metre
+# (the ground at y 354, the middle at x 805 and x 1151).
+
+tavola = "references/concepts/scafo_leggero/scafo_leggero-c01.png"
+px_m = 88.9
+
+[vista.lato]
+box = [110, 430, 610, 690]
+scala = 2
+guarda = [1, 0, 0]
+centro = [0.0, -0.022, 1.271]
+
+[vista.alto]
+box = [110, 85, 610, 350]
+scala = 2
+guarda = [0, 0, 1]
+centro = [0.0, 0.023, 1.0]
+su = 90
+
+[vista.fronte]
+box = [655, 110, 955, 365]
+scala = 2
+px_m = 95.2
+guarda = [0, -1, 0]
+centro = [0.0, 0.0, 1.224]
+
+[vista.retro]
+box = [1000, 110, 1300, 365]
+scala = 2
+px_m = 95.2
+guarda = [0, 1, 0]
+centro = [0.0105, 0.0, 1.224]
+
+[vista.tre_quarti]
+box = [640, 420, 1180, 700]
+scala = 1
+solo_tavola = true

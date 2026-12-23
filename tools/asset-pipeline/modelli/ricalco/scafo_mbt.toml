@@ -1,0 +1,41 @@
+# Rustline Commander, the player's hulls redone by hand (design/procedura-veicoli.md): where the main battle tank's
+# views lie on its sheet, for ricalco_viste.py, ricalco_sovrapponi.py and ricalco_foglio.py (the keys: ratti_rover.toml).
+# The sheet's bar is wrong (it draws the hull 9 m): the scale is the game's hull, 7.8 m from the nose to the rear plate,
+# 59.6 px a metre in the side and top views (the ground at y 541.5, the hull from x 486 to 951 in the top view, its
+# middle line at y 189); the end views drawn a little bigger, 61.3 px a metre over the skirts' 3.93 m (the middle at
+# x 1148.5 in front, x 195 behind).
+
+tavola = "references/concepts/scafo_mbt/scafo_mbt-c01.png"
+px_m = 59.6
+
+[vista.lato]
+box = [460, 355, 960, 545]
+scala = 2
+guarda = [1, 0, 0]
+centro = [0.0, -0.05, 1.535]
+
+[vista.alto]
+box = [470, 60, 960, 315]
+scala = 2
+guarda = [0, 0, 1]
+centro = [0.0, -0.06, 0.0]
+su = 90
+
+[vista.fronte]
+box = [1010, 355, 1290, 545]
+scala = 2
+px_m = 61.3
+guarda = [0, -1, 0]
+centro = [0.024, 0.0, 1.49]
+
+[vista.retro]
+box = [60, 355, 330, 545]
+scala = 2
+px_m = 61.3
+guarda = [0, 1, 0]
+centro = [0.0, 0.0, 1.49]
+
+[vista.tre_quarti]
+box = [990, 555, 1310, 705]
+scala = 1
+solo_tavola = true

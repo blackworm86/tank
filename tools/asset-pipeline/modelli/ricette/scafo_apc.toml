@@ -10,32 +10,32 @@ mano = "tools/asset-pipeline/modelli/mano/scafo_apc.glb"
 famiglia = "scafo"
 classe = "scafo"
 fazione = "noi"
-misura = { lunghezza = 6.3, larghezza = 2.9 }
-colori = ["paint", "paint2", "gunmetal", "rubber", "verde", "rust", "steel", "wheel", "white", "red", "glass"]
+misura = { lunghezza = 6.32, larghezza = 3.60 }
+colori = ["paint", "paint2", "gunmetal", "rubber", "verde", "rust", "steel", "wheel", "white", "red", "glass", "stock", "paint3"]
 # the main weapon is its own asset on the standard mount (section 4.1): the turret's front face, 0.75 m wide at its foot,
 # carries the plate; the hull keeps GUN as an empty pivot and SOCK.gun.1 on the axis
 cannone = "togli"
 
 [taglio]
-anello = { y = 2.61, centro = [0.30, -0.19], raggio = 0.85 }   # the turret's floor on its ring collar, off to the left
+anello = { y = 2.61, centro = [0.50, -0.27], raggio = 0.85 }   # the turret's floor on its ring collar, off to the left
 torretta_r = 1.1
-orecchioni = [0.30, 2.93, 0.60]      # the elevation axis on the turret's front face, 0.32 m above the ring
-mantelletto_z = 0.60
+orecchioni = [0.50, 2.93, 0.53]      # the elevation axis on the turret's front face, 0.32 m above the ring
+mantelletto_z = 0.53
 
 [rodiggio]
 # five road wheels, the sprocket in front and the idler at the back, measured on the sheet's side view
-kit = 2
+kit = 3
 colore_ruote = "rubber"
 mozzo = 0.62
 colore_mozzo = "paint"
 ruote = 5
-raggio = 0.37
+raggio = 0.36
 passo = 0.89
-prima_z = 1.84
-cingolo_x = 1.2
-cingolo_largo = 0.5
-spessore = 0.05
-motrice = [2.70, 0.74, 0.30]
-tenditore = [-2.55, 0.74, 0.27]
+prima_z = 1.75
+cingolo_x = 1.43
+cingolo_largo = 0.58
+spessore = 0.06
+motrice = [2.61, 0.73, 0.33]
+tenditore = [-2.63, 0.73, 0.26]
 maglia = 0.2
 corsa = 0.15

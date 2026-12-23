@@ -50,10 +50,13 @@ def _area(poly):
     return 0.5 * abs(sum(p[0] * q[1] - q[0] * p[1] for p, q in zip(poly, poly[1:] + poly[:1])))
 
 
-def dipingi(o, seed=5, keys=('VC.paint',), ground=None, fine=1.0, colours=('stock', 'paint3')):
+def dipingi(o, seed=5, keys=('VC.paint',), ground=None, fine=1.0, colours=('stock', 'paint3'), hidden=None, corners=8):
     """Lay the common spots on the joined mesh object `o`, on its faces of the materials `keys`; with `ground`, those
     faces first take that colour (a canvas built in its own key). `fine` divides the density (above 1, fewer spots).
-    `colours`: the rust spots' key and the dark ones' (ours: stock and paint3; other uses, their own stains)."""
+    `colours`: the rust spots' key and the dark ones' (ours: stock and paint3; other uses, their own stains).
+    `hidden(centre, normal)`, in the object's frame: True for a face no one sees (a belly, a skirt's inner face), which
+    takes no spot. `corners`: a spot's corners (8; 6 on the player's big hulls, 4 triangles a spot instead of 6, to
+    keep them in the 5000)."""
     me = o.data
     names = [m.name for m in me.materials]
     want = {i for i, nm in enumerate(names) if nm in keys}
@@ -81,6 +84,8 @@ def dipingi(o, seed=5, keys=('VC.paint',), ground=None, fine=1.0, colours=('stoc
         if area < MIN_AREA:
             continue
         n = f.normal.normalized()
+        if hidden and hidden(f.calc_center_median(), n):
+            continue
         u = (f.verts[1].co - f.verts[0].co).normalized()
         v = n.cross(u)
         o0 = f.verts[0].co.copy()
@@ -100,8 +105,8 @@ def dipingi(o, seed=5, keys=('VC.paint',), ground=None, fine=1.0, colours=('stoc
             cx, cy = (a[0] + (b[0] - a[0]) * r1 + (c[0] - a[0]) * r2, a[1] + (b[1] - a[1]) * r1 + (c[1] - a[1]) * r2)
             r = rng.uniform(*RADIUS)
             turn = rng.uniform(0, math.pi)
-            disc = [(cx + r * rng.uniform(0.65, 1.15) * math.cos(turn + 2 * math.pi * k / 8),
-                     cy + r * rng.uniform(0.65, 1.15) * math.sin(turn + 2 * math.pi * k / 8)) for k in range(8)]
+            disc = [(cx + r * rng.uniform(0.65, 1.15) * math.cos(turn + 2 * math.pi * k / corners),
+                     cy + r * rng.uniform(0.65, 1.15) * math.sin(turn + 2 * math.pi * k / corners)) for k in range(corners)]
             for i in range(len(outline)):
                 disc = _clip(disc, outline[i], outline[(i + 1) % len(outline)])
                 if len(disc) < 3:

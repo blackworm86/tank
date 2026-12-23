@@ -1,0 +1,41 @@
+# Rustline Commander, the player's hulls redone by hand (design/procedura-veicoli.md): where the APC hull's views lie
+# on its sheet, for ricalco_viste.py, ricalco_sovrapponi.py and ricalco_foglio.py (the keys: ratti_rover.toml).
+# The sheet's bar is wrong (it draws the hull 8 m): the scale is the hull's own 6.32 m from the front fenders' tip to
+# the back ones', 78.8 px a metre in the side and top views (the ground at y 671, the tracks' middle at x 668, the
+# middle line at y 201.7 in the top view); the end views drawn at their own scales, the front 75.6 px a metre (the
+# roof's 2.49 m; the ground at y 333.3, the middle at x 1135.5), the back 75.1 (its width; the middle at x 208.3).
+
+tavola = "references/concepts/scafo_apc/scafo_apc-c01.png"
+px_m = 78.8
+
+[vista.lato]
+box = [410, 395, 930, 680]
+scala = 2
+guarda = [1, 0, 0]
+centro = [0.0, 0.025, 1.694]
+
+[vista.alto]
+box = [410, 60, 930, 335]
+scala = 2
+guarda = [0, 0, 1]
+centro = [-0.053, 0.025, 1.0]
+su = 90
+
+[vista.fronte]
+box = [990, 60, 1290, 340]
+scala = 2
+px_m = 75.6
+guarda = [0, -1, 0]
+centro = [0.06, 0.0, 1.763]
+
+[vista.retro]
+box = [60, 395, 350, 680]
+scala = 2
+px_m = 75.1
+guarda = [0, 1, 0]
+centro = [0.044, 0.0, 1.778]
+
+[vista.tre_quarti]
+box = [985, 470, 1300, 700]
+scala = 2
+solo_tavola = true

@@ -9,31 +9,31 @@ famiglia = "scafo"
 classe = "scafo"
 fazione = "noi"
 misura = { lunghezza = 7.8, larghezza = 3.9 }
-colori = ["paint", "paint2", "gunmetal", "rubber", "verde", "rust", "steel", "wheel", "white", "red", "glass", "canvas2"]
+colori = ["paint", "paint2", "gunmetal", "rubber", "verde", "rust", "steel", "wheel", "white", "red", "glass", "canvas2", "stock", "paint3"]
 # the main weapon (the c105 on the sheet) is its own asset on the standard mount (section 4.1): the wedge turret's
 # nose, 0.94 m wide, carries the plate
 cannone = "togli"
 
 [taglio]
-anello = { y = 1.86, centro = [0.0, 0.0], raggio = 1.0 }     # the turret's floor on its ring collar over the deck
+anello = { y = 1.79, centro = [0.0, 0.0], raggio = 1.0 }     # the turret's floor on its ring collar over the deck
 torretta_r = 2.6
-orecchioni = [0.0, 2.29, 2.15]       # the elevation axis on the wedge's nose, 0.43 m above the ring
+orecchioni = [0.0, 2.12, 2.15]       # the elevation axis in the nose's face, 0.33 m above the ring (2026-12-23)
 mantelletto_z = 2.15
 
 [rodiggio]
 # six road wheels under the skirts, the sprocket at the back and the idler in front, measured on the side view
-kit = 2
+kit = 3
 colore_ruote = "rubber"
 mozzo = 0.62
 colore_mozzo = "paint"
 ruote = 6
-raggio = 0.40
-passo = 0.97
-prima_z = 2.42
+raggio = 0.39
+passo = 0.95
+prima_z = 2.54
 cingolo_x = 1.55
 cingolo_largo = 0.65
 spessore = 0.06
-motrice = [-3.35, 0.92, 0.32]
-tenditore = [3.49, 0.92, 0.29]
+motrice = [-3.15, 0.90, 0.32]
+tenditore = [3.53, 0.75, 0.31]
 maglia = 0.2
 corsa = 0.15

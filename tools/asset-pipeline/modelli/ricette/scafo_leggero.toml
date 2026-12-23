@@ -15,7 +15,7 @@ scala_su = "larghezza"
 misura = { larghezza = 2.8 }
 # the colours this model may take (palette.toml): olive paint in two tones, gunmetal, rust, the green stripe; no grey
 # steel, or Meshy's grey-olive paint would turn into it
-colori = ["paint", "paint2", "gunmetal", "rust", "rubber", "verde", "steel", "wheel"]
+colori = ["paint", "paint2", "gunmetal", "rust", "rubber", "verde", "steel", "wheel", "white", "stock", "paint3"]
 # The main gun is its own asset on the standard mount (section 4.1): the hull keeps GUN as an empty pivot and
 # SOCK.gun.1 on the trunnions, the plate's size in its extras.
 cannone = "togli"
@@ -23,7 +23,7 @@ cannone = "togli"
 # Measured with misura.py on the placed model (out/modelli/scafo_leggero/misura/).
 [taglio]
 # the ring's plane just over the engine deck's hump (1.62): the turret's skirt below it, 8 cm, stays on the hull
-anello = { y = 1.60, centro = [0.0, -0.15], raggio = 0.75 }
+anello = { y = 1.57, centro = [0.0, -0.15], raggio = 0.75 }
 torretta_r = 1.4                     # the turret's farthest corners and the mantlet, from the ring's centre
 # the elevation axis on the turret's front face (the sheet's views, 2026-12-19); the weapon brings its own mantlet
 orecchioni = [0.0, 1.95, 0.85]
@@ -33,7 +33,7 @@ parafanghi_y = 0.98                  # the track guards' underside
 ventre_x = 0.85                      # the lower hull's half width
 
 [rodiggio]
-kit = 2                              # the detailed wheels and two-tone shoes (costruisci.py wheel_kit)
+kit = 3
 # dark tyres round a painted hub (the director rejected plain drums, 2026-12-18)
 colore_ruote = "rubber"
 mozzo = 0.62

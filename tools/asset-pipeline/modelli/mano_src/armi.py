@@ -21,6 +21,14 @@ def plate(m, key='paint'):
     m.box('MANT_rim', -0.36, 0.36, -0.02, 0.0, -0.26, 0.26, 'paint2' if key == 'paint' else 'gunmetal')
 
 
+def trunnion_drum(m, r, half):
+    """A dark drum on the elevation axis, fixed with the plate, half sunk in it: the elevating part's root turns
+    inside it at every elevation, so no gap opens between the plate and what elevates (the coordinator, 2026-12-23:
+    the starting guns came away from their plates at +35 degrees). `r` past the root's farthest corner from the axis,
+    `half` its half length across."""
+    m.cyl('MANT_drum', (0.0, 0.0, 0.0), r, 2 * half, 'gunmetal', axis='X', sides=12)
+
+
 def wear(m, names, seed, keys=('rust', 'paint2'), n=10, base='paint', lo=(-0.6, -3.2, -0.4), hi=(0.6, 0.4, 0.4)):
     """Rust and darker patches on the pieces of `base` colour, in cells of 2 x 2 blocks."""
     objs = [o for o in m.objs if o.type == 'MESH' and o.name in names]
@@ -33,6 +41,7 @@ def c75(m):
     plate(m, 'gunmetal')
     m.box('MANT_face', -0.34, 0.34, -0.14, 0.0, -0.26, 0.22, 'gunmetal')
     m.box('MANT_sight', 0.20, 0.30, -0.16, -0.14, 0.02, 0.10, 'rubber')
+    trunnion_drum(m, 0.28, 0.28)                       # the yoke's root, cut 0.16 m ahead (M8), turns 0.26 m out
     m.solid('GUN_yoke', [(x, y, z) for x in (-0.26, 0.26) for y, z in ((-0.14, 0.20), (-0.14, -0.20), (-0.27, 0.15),
                                                                        (-0.27, -0.16))], 'gunmetal')
     m.lathe('GUN_barrel', [(-0.22, 0.14), (-0.35, 0.14), (-0.35, 0.11), (-1.19, 0.10), (-1.19, 0.075), (-1.82, 0.075)],
@@ -50,6 +59,7 @@ def ac25(m):
     left, an armoured ring, a thick barrel jacket then the long barrel, the flash hider."""
     plate(m)
     m.box('MANT_neck', -0.13, 0.13, -0.21, 0.0, -0.10, 0.15, 'gunmetal')
+    trunnion_drum(m, 0.30, 0.18)                       # the receiver's root, cut 0.20 m ahead (M8), turns 0.30 m out
     Z = 0.03                                                          # the barrel's line, a little over the axis
     m.box('GUN_receiver', -0.16, 0.16, -0.86, -0.11, -0.15, 0.22, 'paint')
     m.box('GUN_top', -0.11, 0.11, -0.80, -0.20, 0.22, 0.25, 'gunmetal')
@@ -67,17 +77,20 @@ def ac25(m):
 
 
 def c105(m):
-    """The 105 mm gun (arma_c105-c01.png): an olive breech housing fixed on the plate, a big leaning shield with a
-    sight, the collar, the barrel with its fume extractor, olive with rust."""
+    """The 105 mm gun (arma_c105-c01.png): an olive breech housing on the plate, a big leaning shield with a
+    sight, the collar, the barrel with its fume extractor, olive with rust. The housing elevates with the gun and runs
+    into the shield (2026-12-23: fixed, it left a slit before the shield at 0 degrees and fell 0.4 m below it at +35),
+    its back turning in the dark drum on the plate."""
     plate(m)
-    m.box('MANT_housing', -0.20, 0.20, -0.56, 0.0, -0.19, 0.20, 'paint')
-    m.box('MANT_band', -0.21, 0.21, -0.30, -0.22, -0.20, 0.21, 'paint2')
+    trunnion_drum(m, 0.30, 0.24)                       # the housing's root, cut 0.17 m ahead (M8), turns 0.27 m out
+    m.box('GUN_housing', -0.20, 0.20, -0.72, 0.0, -0.19, 0.20, 'paint')
+    m.box('GUN_band', -0.21, 0.21, -0.30, -0.22, -0.20, 0.21, 'paint2')
     m.slab('GUN_shield', (0.0, -0.73, 0.0), (0.82, 0.12, 0.58), 'paint', rx=-12)
     m.box('GUN_sight', -0.36, -0.24, -0.81, -0.74, 0.04, 0.16, 'glass')
     m.lathe('GUN_barrel', [(-0.62, 0.15), (-0.88, 0.15), (-0.88, 0.115), (-1.22, 0.115), (-1.22, 0.08), (-1.57, 0.08),
                            (-1.57, 0.115), (-1.98, 0.115), (-1.98, 0.08), (-3.00, 0.08), (-3.00, 0.095), (-3.06, 0.095)],
             'gunmetal')
-    wear(m, ('MANT_plate', 'MANT_housing', 'GUN_shield'), 105)
+    wear(m, ('MANT_plate', 'GUN_housing', 'GUN_shield'), 105)
     m.empty('FX.muzzle', (0.0, -3.06, 0.0))
 
 
@@ -596,7 +609,8 @@ if __name__ == '__main__':
         print('ARMA', i, len([o for o in m.objs if o.type == 'MESH']), 'pezzi,', tris(m.objs), 'triangoli')
         if 'export' in args:
             if i in BUILD:
-                export(m, os.path.join(ROOT, 'tools', 'asset-pipeline', 'modelli', 'mano', 'arma_%s.glb' % i))
+                export(m, os.path.join(os.environ.get('ARMI_OUT') or os.path.join(ROOT, 'tools', 'asset-pipeline', 'modelli', 'mano'),
+                                       'arma_%s.glb' % i))      # ARMI_OUT: a trial build elsewhere
             else:
                 # a prop goes straight to the game, its palette colours as they are (the noi faction's)
                 export(m, os.path.join(ROOT, 'assets', 'models', '%s.glb' % i))
