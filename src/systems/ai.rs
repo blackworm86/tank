@@ -328,6 +328,18 @@ pub struct CommandCfg {
     pub eng_breach_off_m: f32,
     /// Ours within this of a charge set hear its fuse: the radio warns, metres.
     pub eng_fuse_hear_m: f32,
+    /// «Scappano da soli» (design/ia-generale.md §2.9): this long after the charge on our cover is set, ours near it
+    /// run from it, seconds.
+    pub eng_flee_after_s: f32,
+    /// ... to a spot this far past the reach of its blast on men, metres.
+    pub eng_flee_margin_m: f32,
+    /// ... a spot in cover up to this much farther is taken over one in the open before the enemy, metres.
+    pub eng_flee_cover_m: f32,
+    /// ... a spot in the open is before the enemy with one of theirs this near it, metres.
+    pub eng_flee_foe_m: f32,
+    /// A barrier goes only where the tank cannot pass beside its hedgehogs: no gap as wide as its hull and this, metres
+    /// (§2.9, provisional).
+    pub eng_barrier_margin_m: f32,
     /// Seconds to wire the bridge of the player's way, in a crisis.
     pub eng_bridge_s: f32,
     /// The wired bridge blows when ours are reported this near it (never with the tank on it), metres.

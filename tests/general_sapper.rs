@@ -8,9 +8,11 @@ use std::path::Path;
 use bevy::math::{Vec2, Vec3};
 use rustline::{
     config::GameConfig,
-    horde::sapper::{Work, barrier_props, breach_spot, bridge_blows, bridge_spot, cut_span, first_work, nest_due, next_work, road_spot, work_from, work_spot},
+    horde::sapper::{BARRIER_EDGE_M, FleeCall, Flight, Was, Work, away_bearing, barrier_closed, barrier_spot, hull_steps, barrier_props, breach_spot, bridge_blows, bridge_spot, cut_span, first_work, flee_call, flee_spot, flight_holds, nest_due, next_work, road_spot, work_from, work_spot},
     systems::{
         command::Alert,
+        infantry::{OrderKind, Pace},
+        orders::Task,
         gunnery::blast_crater,
         minefield::{Mine, trips},
     },
@@ -237,4 +239,128 @@ fn the_hordes_mine_is_anti_tank_unseen_and_only_our_hull_sets_it_off() {
     assert!(trips(&c, m.anti_tank, true, 1.0), "our hull on it goes off");
     assert!(!trips(&c, m.anti_tank, false, 0.1), "a man on it does not");
     assert_eq!((c.tank_spot_m, c.tank_slow_m_s), (6.0, 1.5), "the tank at a walk sees it at 6 m");
+}
+
+/// The blast's reach on men of the engineers' charge on our cover, as the game counts it.
+fn breach_reach(c: &GameConfig) -> f32 {
+    rustline::world::damage::men_reach_m(&c.damage, c.charge.kg, 0.0)
+}
+
+#[test]
+fn near_their_charge_a_squad_runs_holding_a_sector_or_from_a_building_and_one_in_ambush_stays() {
+    // Arrange: «Scappano da soli» (§2.9), the coordination's choice for the ambush
+    let c = cfg().ai.command;
+    let held = Task::Garrisoned { b: 0, focus: None };
+
+    // Act / Assert
+    assert_eq!(flee_call(&Task::Free), FleeCall::Flee, "standing still with no order: it runs");
+    assert_eq!(flee_call(&held), FleeCall::Flee, "in a building: it runs, out on the far side");
+    assert_eq!(flee_call(&Task::Ambush { set: true, sprung: None }), FleeCall::Warn, "in ambush: it stays, the radio warns");
+    assert_eq!((c.eng_flee_after_s, c.eng_flee_margin_m), (2.0, 3.0), "a couple of seconds after the warning, 3 m past the blast");
+}
+
+#[test]
+fn a_squad_by_the_charge_runs_past_the_blasts_reach_on_the_side_away_from_it() {
+    // Arrange: one of ours 2 m north of the charge, open ground all round, nobody of theirs
+    let (cf, charge, man) = (cfg(), Vec2::new(50.0, 50.0), Vec2::new(50.0, 52.0));
+    let (c, reach) = (&cf.ai.command, breach_reach(&cf));
+
+    // Act
+    let spot = flee_spot(charge, man, reach, c.eng_flee_margin_m, c.eng_flee_cover_m, |_| true, |_| false, |_| false).expect("somewhere to run");
+
+    // Assert
+    assert!(spot.distance(charge) >= reach + c.eng_flee_margin_m - 0.01, "out of the blast: {spot} at {:.1} m, reach {reach:.1}", spot.distance(charge));
+    assert!(spot.y > charge.y, "away from the charge, not past it: {spot}");
+}
+
+#[test]
+fn the_run_takes_cover_a_little_farther_rather_than_the_open_before_the_enemy() {
+    // Arrange: a raider east of the charge sees the near ring; past it, west, a wall gives cover
+    let (cf, charge, man) = (cfg(), Vec2::new(50.0, 50.0), Vec2::new(50.0, 52.0));
+    let (c, reach) = (&cf.ai.command, breach_reach(&cf));
+    let r0 = reach + c.eng_flee_margin_m;
+    let covered = |p: Vec2| p.distance(charge) > r0 + 1.0 && p.x < 50.0;
+
+    // Act
+    let open = flee_spot(charge, man, reach, c.eng_flee_margin_m, c.eng_flee_cover_m, |_| true, |_| false, |_| true).expect("a spot");
+    let safe = flee_spot(charge, man, reach, c.eng_flee_margin_m, c.eng_flee_cover_m, |_| true, covered, |_| true).expect("a spot");
+
+    // Assert
+    assert!(open.distance(charge) < r0 + 0.5, "with no cover anywhere the nearest spot: {open}");
+    assert!(covered(safe), "with cover a little farther, there: {safe}");
+}
+
+#[test]
+fn an_order_of_the_players_during_the_fuse_wins_over_the_flight() {
+    // Arrange: a squad running for cover at (60, 60)
+    let run = Some((OrderKind::Cover, Vec2::new(60.0, 60.0)));
+    let was = Was { order: Some((OrderKind::Move, Vec2::new(40.0, 40.0))), sector: None, task: Task::Free, pace: Pace::Walk };
+    let f = Flight { squad: 0, charge: bevy::math::Vec3::new(50.0, 0.0, 50.0), order: run, was };
+
+    // Act / Assert
+    assert!(flight_holds(&f, run), "still on its flight: back to its order once the charge has gone");
+    assert!(!flight_holds(&f, Some((OrderKind::Move, Vec2::new(10.0, 80.0)))), "the player sent it elsewhere: his order stands");
+}
+
+#[test]
+fn from_a_building_they_come_out_on_the_side_away_from_the_charge() {
+    // Arrange: a building's middle 6 m north of the charge
+    let (centre, charge) = (Vec2::new(50.0, 56.0), Vec2::new(50.0, 50.0));
+
+    // Act
+    let face = away_bearing(centre, charge);
+
+    // Assert: north is bearing 0 (toward +z)
+    assert!(face.abs() < 1e-4, "out on the north side, away from it: {face}");
+}
+
+/// The tank's hull with the barrier's margin, as the game counts it.
+fn hull_w(c: &GameConfig) -> f32 {
+    c.tank.half_width_m * 2.0 + c.ai.command.eng_barrier_margin_m
+}
+
+/// Flat ground with deep water where `wet` says, as the tank reads it.
+struct Water<F: Fn(f32, f32) -> bool>(F);
+
+impl<F: Fn(f32, f32) -> bool> rustline::systems::tank::Ground for Water<F> {
+    fn sample(&self, x: f32, z: f32) -> Option<(f32, f32)> {
+        Some((0.0, if (self.0)(x, z) { 2.0 } else { 0.0 }))
+    }
+}
+
+#[test]
+fn in_the_open_no_barrier_between_walls_one() {
+    // Arrange: the road up x = 50; walls a tank cannot climb 4 m off its middle between y = 95 and y = 115
+    let cf = cfg();
+    let c = &cf.ai.command;
+    let walls = |b: Vec2| (95.0..=115.0).contains(&b.y) && (b.x - 50.0).abs() > 4.0;
+    let closed = |p: Vec2, d: Vec2| barrier_closed(p, d, BARRIER_EDGE_M, hull_w(&cf), |_, b: Vec2| !walls(b));
+    let open = |p: Vec2, d: Vec2| barrier_closed(p, d, BARRIER_EDGE_M, hull_w(&cf), |_, _| true);
+
+    // Act
+    let narrow = barrier_spot(&road(), Vec2::new(50.0, 40.0), Vec2::new(50.0, 199.0), 30.0, c.eng_choke_reach_m, &[], c.eng_mine_clear_m, &[], c.eng_gap_m, closed);
+    let field = barrier_spot(&road(), Vec2::new(50.0, 40.0), Vec2::new(50.0, 199.0), 30.0, c.eng_choke_reach_m, &[], c.eng_mine_clear_m, &[], c.eng_gap_m, open);
+
+    // Assert
+    let at = narrow.expect("the barrier between the walls");
+    assert!((97.0..=113.0).contains(&at.y), "where the tank cannot pass beside it: {at}");
+    assert_eq!(field, None, "in the open a tank drives round it: no barrier");
+}
+
+#[test]
+fn one_side_open_is_no_narrow_and_a_bridge_over_deep_water_is_one() {
+    // Arrange: a wall on the west side only; then a deck 6 m wide over deep water
+    let cf = cfg();
+    let (at, dir) = (Vec2::new(50.0, 100.0), Vec2::Y);
+    let west_wall = |b: Vec2| b.x < 46.0;
+    let bridge = Water(|x: f32, _z: f32| (x - 50.0).abs() > 3.0);
+
+    // Act
+    let half = barrier_closed(at, dir, BARRIER_EDGE_M, hull_w(&cf), |_, b: Vec2| !west_wall(b));
+    let deck = barrier_closed(at, dir, BARRIER_EDGE_M, hull_w(&cf), |a, b| hull_steps(&bridge, a, b, cf.tank.step_max_m, cf.tank.deep_water_m));
+
+    // Assert
+    assert!(!half, "the tank goes round on the open side");
+    assert!(deck, "off the deck the water is too deep: the tank cannot go round");
+    assert!((cf.tank.half_width_m * 2.0 - 2.6).abs() < 1e-4, "a hull 2.6 m wide");
 }

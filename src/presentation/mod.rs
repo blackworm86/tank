@@ -203,6 +203,8 @@ impl Plugin for PresentationPlugin {
             .add_systems(Last, siege_run::drive_siege_run)
             // the engineers' proof (RUSTLINE_SAPPER=<prefix> on a stage with the Horde's engineers, step G2b)
             .add_systems(Last, sapper_run::drive_sapper_run)
+            .init_resource::<sapper_run::SapperDrive>()
+            .add_systems(RunFixedMainLoop, sapper_run::push_drive.after(tank_view::read_controls).in_set(RunFixedMainLoopSystems::BeforeFixedMainLoop))
             .init_resource::<command_run::P10Look>()
             .add_systems(Update, command_run::hold_camera.after(camera::follow_tank).before(camera::rts_apply))
             // the ramps' photo run (RUSTLINE_RAMP_RUN=<folder>: production/qa/evidence/rampe-raccordo)

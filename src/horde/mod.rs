@@ -1079,6 +1079,8 @@ impl Plugin for HordePlugin {
             .init_resource::<sapper::Sappers>()
             .init_resource::<sapper::LateProps>()
             .add_systems(FixedUpdate, sapper::engineers_work.after(crate::systems::PlaySet::Combat).before(crate::systems::PlaySet::Shells).run_if(crate::core::battle_runs))
+            // «Scappano da soli» (§2.9): ours run from their charge on our cover
+            .add_systems(FixedUpdate, sapper::flee_charges.after(sapper::engineers_work).before(crate::systems::PlaySet::Shells).run_if(crate::core::battle_runs))
             // the Horde's commander (design/percezione-informazione.md §8, P10): it deploys once the bands stand, and
             // its radio post's fall cuts it off
             .add_systems(Update, (command::deploy_commander, command::cut_commander, command::depots).chain().run_if(crate::core::battle_runs))

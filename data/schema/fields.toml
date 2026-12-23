@@ -11164,6 +11164,36 @@ min = 0
 max = 100
 desc = "ours within this of a charge set hear its fuse and the radio warns"
 
+["rules.ai.eng_flee_after_s"]
+type = "float"
+min = 0
+max = 10
+desc = "«Scappano da soli»: this long after the charge on our cover is set, ours near it run from it"
+
+["rules.ai.eng_flee_margin_m"]
+type = "float"
+min = 0
+max = 20
+desc = "... to a spot this far past the reach of its blast on men"
+
+["rules.ai.eng_flee_cover_m"]
+type = "float"
+min = 0
+max = 30
+desc = "... a spot in cover up to this much farther is taken over one in the open before the enemy"
+
+["rules.ai.eng_flee_foe_m"]
+type = "float"
+min = 5
+max = 150
+desc = "... a spot in the open is before the enemy with one of theirs this near it"
+
+["rules.ai.eng_barrier_margin_m"]
+type = "float"
+min = 0
+max = 3
+desc = "a barrier only where the tank cannot pass beside it: no gap as wide as its hull and this"
+
 ["rules.ai.eng_bridge_s"]
 type = "float"
 min = 0

@@ -5,15 +5,18 @@
 //! set by that spot too, the two hedgehogs up, `<prefix>-sbarramento.png`; the tank brought 70 m from it hears the
 //! band's next order. Then its next mine: our first squad set 25 m down the road watching the engineer at it, the mine
 //! is laid marked, `<prefix>-segnata.png`. Last, the tank stopped 4 m from
-//! the first mine must see its stirred earth. The verdict in the log: a mine laid, two hedgehogs standing as obstacles,
-//! the engineers' order caught by our radio, the watched mine marked, the first mine seen by the tank. The exit code 1
-//! if not. Our men and the tank hold their fire and are kept alive.
+//! the first mine must see its stirred earth. Then the tank is driven straight at the barrier from 25 m, at the middle of
+//! the road, `<prefix>-carro.png`, and 5 m to its side. The verdict in the log: a mine laid, two hedgehogs standing as
+//! obstacles, the engineers' order caught by our radio, the watched mine marked, the first mine seen by the tank, the
+//! tank stopped at the middle of the road (driven round at the side is told, not judged). The exit code 1 if not. Our
+//! men and the tank hold their fire and are kept alive.
 //!
 //! With `RUSTLINE_SAPPER_CARICA` set the run proves the nest and the charge on our cover instead: the band's mines taken
 //! from it, at quiet it builds its nest of sandbags at its post, `<prefix>-nido.png`; then the general at level 3, our
 //! first squad set behind the bags and reported, the tank reported (the battle), and the band 35 m off: its engineer
-//! sets a charge 2 m short of ours, `<prefix>-carica.png`, the radio warns, and it goes off, `<prefix>-scoppio.png`.
-//! The verdict: the nest made, the charge set and gone off, the warning said.
+//! sets a charge 2 m short of ours, `<prefix>-carica.png`, the radio warns, ours run from it by themselves («Scappano
+//! da soli», `<prefix>-fuga.png`), and it goes off, `<prefix>-scoppio.png`. The verdict: the nest made, the charge set
+//! and gone off, the warning said, ours out of its blast's reach as it goes.
 
 use bevy::{
     prelude::*,
@@ -29,8 +32,9 @@ use crate::{
         combat::Battle,
         infantry::{Infantry, Posture, Side},
         minefield::Mines,
+        PlayerControls,
         obstacles::Obstacle,
-        tank::Tank,
+        tank::{DriveInput, Tank},
     },
     world::plot::PropKind,
 };
@@ -38,6 +42,18 @@ use crate::{
 /// The proof's prefix (`RUSTLINE_SAPPER`), if it runs.
 pub fn prefix() -> Option<String> {
     std::env::var("RUSTLINE_SAPPER").ok().filter(|s| !s.is_empty())
+}
+
+/// The tank's drive the proof asks for, put into [`PlayerControls`] after the keys are read ([`push_drive`]); `None`:
+/// the keys'.
+#[derive(Resource, Default)]
+pub struct SapperDrive(pub Option<DriveInput>);
+
+/// The proof's drive into the controls, before the fixed steps read them and after the keys wrote theirs.
+pub fn push_drive(drive: Res<SapperDrive>, mut controls: ResMut<PlayerControls>) {
+    if let Some(d) = drive.0 {
+        controls.drive = d;
+    }
 }
 
 /// Where the engineers' proof is.
@@ -60,6 +76,29 @@ pub struct SapperRun {
     heard: bool,
     /// The mine our squad watched being laid is marked.
     watched: bool,
+    /// The barrier's spot and the way along the road the tank drives at it (away from the mines laid).
+    bar: Vec2,
+    /// See [`Self::bar`].
+    along: Vec2,
+    /// The tank set at its start for the drive at the barrier.
+    set: bool,
+    /// The farthest the tank got past the hedgehogs' line on this drive, metres (negative short of it).
+    gone: f32,
+    /// Whether it got past, driving 5 m to the road's one side, 5 m to its other, and at its middle.
+    passed: [Option<bool>; 3],
+    /// The tank's top speed on this drive, m/s.
+    top: f32,
+    /// The band gave its barrier up: no narrow within reach where the tank cannot pass beside it (§2.9, provisional).
+    no_bar: bool,
+    /// The charge on our cover: our first squad's men nearest it as it goes off, metres («Scappano da soli»).
+    near_m: f32,
+    /// The photo of their run taken.
+    ran_shot: bool,
+    /// Our first squad's suppression as the charge was set, the highest: under fire a pinned man crawls instead of
+    /// running (the rules as they are); the proof clears it during the fuse, to see the run itself.
+    sup0: Option<f32>,
+    /// The men's line as it goes said.
+    told: bool,
 }
 
 /// The engineers' proof, in Last (see the module).
@@ -70,6 +109,9 @@ pub fn drive_sapper_run(
     charges: Res<Charges>,
     obstacles: Query<&Obstacle>,
     mut tanks: Query<&mut Tank>,
+    mut drive: ResMut<SapperDrive>,
+    cfg: Res<crate::config::GameConfig>,
+    mut debug: ResMut<crate::presentation::ai_view::AiDebug>,
     mut held: ResMut<P10Look>,
     mut commands: Commands,
     mut exit: MessageWriter<AppExit>,
@@ -94,6 +136,8 @@ pub fn drive_sapper_run(
         }
     }
     let now = real.elapsed_secs();
+    // the photos without the debug view's lines (F3)
+    debug.0 = false;
     let shot = |commands: &mut Commands, name: String| {
         if let Some(d) = name.rsplit_once(['/', '\\']).map(|x| x.0) {
             let _ = std::fs::create_dir_all(d);
@@ -104,9 +148,10 @@ pub fn drive_sapper_run(
     // our side kept alive and silent
     for q in inf.squads.iter_mut().filter(|q| q.side == Side::Player) {
         q.posture = Posture::Hold;
-        q.soldiers.iter_mut().filter(|m| m.alive()).for_each(|m| m.hp = m.max_hp);
+        // (a mortar or a molotov kills in one go: the proof's men cannot die, so where they stand can be measured)
+        q.soldiers.iter_mut().filter(|m| m.alive()).for_each(|m| (m.max_hp, m.hp) = (m.max_hp.max(1.0e6), m.max_hp.max(1.0e6)));
     }
-    b.tank_hp = b.tank_hp.max(1.0);
+    b.tank_hp = b.tank_max;
     // a meeting on the way is not this proof's: its card closed, so the photos show the work
     if let Some(mut enc) = enc
         && enc.open.is_some()
@@ -187,6 +232,16 @@ pub fn drive_sapper_run(
                 }
                 println!("rustline genieri: la banda allo sbarramento a {:.0}", j.at);
                 (run.step, run.t) = (4, now);
+            } else if st.crews.iter().any(|k| k.band == run.band && k.barrier) && !st.done.iter().any(|d| d.0 == Work::Barrier) {
+                // no narrow where the tank cannot pass beside it: no barrier in the open, its next work
+                println!("rustline genieri: nessuno sbarramento, nessuna strettoia chiusa ai lati entro la portata: la banda passa alla mina");
+                run.no_bar = true;
+                // the tank 70 m off the band, within our radio's reach of its next order
+                let band_at = b.bands.get(run.band).and_then(|bd| inf.squads.get(bd.squad)).and_then(|q| q.soldiers.iter().find(|m| m.alive())).map_or(run.first, |m| m.pos);
+                if let Ok(mut t) = tanks.single_mut() {
+                    (t.pos, t.speed) = (band_at - Vec2::new(0.0, 70.0), 0.0);
+                }
+                (run.step, run.t) = (7, now);
             } else if now - run.t > 30.0 {
                 eprintln!("rustline genieri: nessuno sbarramento in allarme");
                 run.step = 9;
@@ -255,13 +310,75 @@ pub fn drive_sapper_run(
             if now - run.t > 3.0 {
                 let laid = st.done.iter().find(|d| d.0 == Work::Mine).map(|d| d.1);
                 let seen = laid.is_some_and(|at| mines.mines.iter().any(|m| m.at == at && m.seen && !m.dead));
-                let ok = st.laid > 0 && hedgehogs >= run.h0 + 2 && seen && run.heard && run.watched;
+                let ok = st.laid > 0 && (run.no_bar || hedgehogs >= run.h0 + 2) && seen && run.heard && run.watched;
                 shot(&mut commands, format!("{prefix}-terra.png"));
                 println!(
                     "rustline genieri: verdetto {ok} (mine posate {}, ricci in piedi {hedgehogs} (prima {}), mina vista dal carro fermo {seen}, ordine intercettato {}, mina segnata vedendo il geniere {})",
                     st.laid, run.h0, run.heard, run.watched
                 );
-                (run.step, run.t, run.ok) = (6, now, ok);
+                // then the tank driven at the barrier: its two hedgehogs, which way the road runs through them
+                let at = st.done.iter().rev().find(|d| d.0 == Work::Barrier).map_or(run.bar, |d| d.1);
+                let mut hh: Vec<Vec2> = obstacles.iter().filter(|o| o.kind == PropKind::Hedgehog).map(|o| o.at.xz()).collect();
+                hh.sort_by(|a, z| a.distance(at).total_cmp(&z.distance(at)));
+                let along = if hh.len() >= 2 { (hh[1] - hh[0]).normalize_or(Vec2::X).perp() } else { Vec2::Y };
+                // from the side whose 25 m of road before the barrier has no mine on it
+                let clear = |w: Vec2| !mines.mines.iter().any(|m| !m.dead && (0.0..=27.0).contains(&(at - m.at).dot(w)) && (m.at - at).perp_dot(w).abs() < 8.0);
+                run.along = if clear(along) || !clear(-along) { along } else { -along };
+                run.bar = at;
+                if hh.len() >= 2 && !run.no_bar {
+                    println!(
+                        "rustline genieri: sbarramento a {at:.1}: ricci a {:.1} e {:.1}, a {:.1} e {:.1} m dal punto del lavoro, {:.1} m fra i centri",
+                        hh[0],
+                        hh[1],
+                        hh[0].distance(at),
+                        hh[1].distance(at),
+                        hh[0].distance(hh[1])
+                    );
+                }
+                (run.step, run.t, run.ok) = (if run.no_bar { 6 } else { 10 }, now, ok);
+            }
+        }
+        // the tank driven straight at the barrier from 25 m, 5 m to the road's one side (10), 5 m to its other (11), at
+        // its middle (12): the middle must be stopped by the hedgehogs; the sides say whether it is driven round easily
+        10..=12 => {
+            const SIDE: [f32; 3] = [5.0, -5.0, 0.0];
+            let k = usize::from(run.step - 10);
+            let Ok(mut t) = tanks.single_mut() else { return };
+            if !run.set {
+                (t.pos, t.speed, t.heading) = (run.bar - run.along * 25.0 + run.along.perp() * SIDE[k], 0.0, run.along.x.atan2(run.along.y));
+                held.0 = Some((run.bar, 35.0));
+                (run.set, run.t, run.gone, run.top) = (true, now, f32::MIN, 0.0);
+            }
+            b.tank_hp = b.tank_max;
+            drive.0 = Some(DriveInput { fwd: 1.0, turn: 0.0, fast: true });
+            let gone = (t.pos - run.bar).dot(run.along);
+            run.gone = run.gone.max(gone);
+            run.top = run.top.max(t.speed.abs());
+            // past the hedgehogs' line by 3 m: alongside them and through
+            if gone > 3.0 || now - run.t > 14.0 {
+                let passed = gone > 3.0;
+                println!(
+                    "rustline genieri: il carro guidato dritto contro lo sbarramento, {}: {} (al massimo {:.1} m oltre la linea dei ricci, {:.1} m di lato, velocità massima {:.1} m/s)",
+                    if SIDE[k] == 0.0 { "al centro della strada".to_owned() } else { format!("{:+.0} m di lato", SIDE[k]) },
+                    if passed { "passa" } else if run.top < 0.5 { "non è partito" } else { "fermato" },
+                    run.gone,
+                    (t.pos - run.bar).perp_dot(run.along),
+                    run.top
+                );
+                if SIDE[k] == 0.0 {
+                    shot(&mut commands, format!("{prefix}-carro.png"));
+                }
+                run.passed[k] = Some(passed);
+                drive.0 = None;
+                run.set = false;
+                if k < 2 {
+                    (run.step, run.t) = (run.step + 1, now);
+                } else {
+                    // the barrier must stop a tank on the road; round its sides is the map's (open ground or not)
+                    run.ok &= run.passed[2] == Some(false);
+                    println!("rustline genieri: verdetto con il carro {} (al centro passa {:?}, di lato passa {:?} e {:?})", run.ok, run.passed[2], run.passed[0], run.passed[1]);
+                    (run.step, run.t) = (6, now);
+                }
             }
         }
         // the charge's run: the nest taken, the band by it
@@ -310,8 +427,18 @@ pub fn drive_sapper_run(
                 exit.write(AppExit::from_code(1));
             }
         }
-        // the charge set by our cover
+        // the charge set by our cover; till then our first squad kept behind the bags, no order of its own to walk to
         22 => {
+            if let Some(q) = inf.squads.iter_mut().find(|q| q.side == Side::Player)
+                && !charges.0.iter().any(|ch| ch.kg.is_none() && ch.at.xz().distance(run.first) < 6.0)
+            {
+                (q.order, q.sector) = (None, None);
+                for (i, m) in q.soldiers.iter_mut().enumerate().filter(|(_, m)| m.alive()) {
+                    let p = run.first + Vec2::new(i as f32 * 0.6 - 0.6, 0.0);
+                    (m.pos, m.prev, m.dest) = (p, p, None);
+                    m.path.clear();
+                }
+            }
             if let Some(ch) = charges.0.iter().find(|ch| ch.kg.is_none() && ch.at.xz().distance(run.first) < 6.0) {
                 println!("rustline genieri: carica posata a {:.0}, {:.0} s di miccia", ch.at.xz(), ch.left_s);
                 shot(&mut commands, format!("{prefix}-carica.png"));
@@ -323,20 +450,45 @@ pub fn drive_sapper_run(
                 exit.write(AppExit::from_code(1));
             }
         }
-        // its blast
+        // its blast; meanwhile ours run from it by themselves («Scappano da soli»): how near they are as it goes
         23 => {
-            if !charges.0.iter().any(|ch| ch.kg.is_none() && ch.at.xz().distance(run.first) < 6.0) {
+            if let Some(ch) = charges.0.iter().find(|ch| ch.kg.is_none() && ch.at.xz().distance(run.first) < 6.0) {
+                let at = ch.at.xz();
+                if let Some(q) = inf.squads.iter_mut().find(|q| q.side == Side::Player) {
+                    run.sup0.get_or_insert(q.soldiers.iter().filter(|m| m.alive()).map(|m| m.sup).fold(0.0, f32::max));
+                    q.soldiers.iter_mut().for_each(|m| m.sup = 0.0);
+                }
+                if ch.left_s < 0.3 && run.ran_shot && !run.told {
+                    run.told = true;
+                    // each of our first squad's men as it goes: how far, his suppression, his way left (the run's why)
+                    let men: Vec<String> = inf.squads.iter().find(|q| q.side == Side::Player).map(|q| q.soldiers.iter().filter(|m| m.alive()).map(|m| format!("{:.1} m sop {:.0} via {} ordine {:?}", m.pos.distance(at), m.sup, m.path.len(), q.order)).collect()).unwrap_or_default();
+                    println!("rustline genieri: allo scoppio i nostri: {men:?}");
+                }
+                run.near_m = inf.squads.iter().find(|q| q.side == Side::Player).map_or(f32::MAX, |q| q.soldiers.iter().filter(|m| m.alive()).map(|m| m.pos.distance(at)).fold(f32::MAX, f32::min));
+                if !run.ran_shot && ch.left_s < 3.0 {
+                    shot(&mut commands, format!("{prefix}-fuga.png"));
+                    run.ran_shot = true;
+                }
+                if now - run.t > 20.0 {
+                    eprintln!("rustline genieri: la carica non è scoppiata");
+                    run.step = 9;
+                    exit.write(AppExit::from_code(1));
+                }
+            } else {
                 shot(&mut commands, format!("{prefix}-scoppio.png"));
                 let warned = b.radio.iter().any(|r| r.text.contains("Carica sul muro!"));
                 let nest = st.crews.iter().any(|k| k.nest);
                 let breach = st.crews.iter().any(|k| k.breach);
-                run.ok = nest && breach && warned;
-                println!("rustline genieri: verdetto {} (nido {nest}, carica posata e scoppiata {breach}, avviso alla radio {warned})", run.ok);
+                let reach = crate::world::damage::men_reach_m(&cfg.damage, cfg.charge.kg, 0.0);
+                // nobody of ours left to measure is no proof
+                let ran = run.near_m < f32::MAX && run.near_m > reach;
+                let fled = b.radio.iter().any(|r| r.text.contains("via dalla carica"));
+                run.ok = nest && breach && warned && ran && fled;
+                println!(
+                    "rustline genieri: verdetto {} (nido {nest}, carica posata e scoppiata {breach}, avviso alla radio {warned}, i nostri scappati da soli {fled}, il più vicino a {:.1} m allo scoppio, raggio {reach:.1} m; soppressione dei nostri alla carica {:.0}, tolta per la prova)",
+                    run.ok, run.near_m, run.sup0.unwrap_or(0.0)
+                );
                 (run.step, run.t) = (6, now);
-            } else if now - run.t > 20.0 {
-                eprintln!("rustline genieri: la carica non è scoppiata");
-                run.step = 9;
-                exit.write(AppExit::from_code(1));
             }
         }
         // the photo saved, the game shuts

@@ -30,7 +30,9 @@ use crate::{
         charges::{Charge, Charges},
         combat::{Battle, Rules, seen_by_player},
         command::{Alert, BandRole, PlaceKind},
-        infantry::{Infantry, Side, ground_y},
+        garrison::{Buildings, facade},
+        infantry::{Infantry, OrderKind, Pace, Side, claim_spot, ground_y},
+        orders::{Sector, Task},
         jobs::{Jobs, place_bags},
         minefield::{Mine, Mines},
         mission::Mission,
@@ -183,6 +185,55 @@ pub fn work_from(alert: Alert, latest: Option<Vec2>, home: Vec2, start: Vec2, po
     }
 }
 
+/// How far a barrier's hedgehogs reach from the road's middle, metres: their middles 1.6 m off ([`barrier_props`]), a
+/// metre wide each.
+pub const BARRIER_EDGE_M: f32 = 2.1;
+
+/// Whether a hull steps from `a` to `b` on `ground` (as [`crate::systems::tank::Tank::drive`] judges it): no rise or drop
+/// over `step_max_m` between the tallest columns (a wall, a house, an obstacle, a tree), no water `deep_m` deep, on the
+/// map.
+pub fn hull_steps(ground: &impl crate::systems::tank::Ground, a: Vec2, b: Vec2, step_max_m: f32, deep_m: f32) -> bool {
+    let (Some(ta), Some(tb), Some((_, w))) = (ground.top(a.x, a.y), ground.top(b.x, b.y), ground.sample(b.x, b.y)) else { return false };
+    w < deep_m && (tb - ta).abs() <= step_max_m
+}
+
+/// Whether a barrier at `at` on a road running along `dir` shuts the way to a hull `hull_w` wide with its margin
+/// (§2.9, the coordination's choice 2026-12-22, provisional): on both sides, past its hedgehogs' outer edge `edge_m`
+/// off the road's middle, the hull meets a step it cannot take (`pass(a, b)`, [`hull_steps`]) within `hull_w`, on the
+/// barrier's line and 2 m before and after it. A hedge the hull crushes is no step.
+pub fn barrier_closed(at: Vec2, dir: Vec2, edge_m: f32, hull_w: f32, pass: impl Fn(Vec2, Vec2) -> bool) -> bool {
+    let along = dir.normalize_or(Vec2::Y);
+    let across = along.perp();
+    let n = (hull_w / 0.5).ceil() as i32;
+    [-1.0f32, 1.0].into_iter().all(|side| {
+        [-2.0f32, 0.0, 2.0].into_iter().all(|o| {
+            let base = at + along * o;
+            let mut prev = base + across * side * edge_m;
+            (1..=n).any(|k| {
+                let p = base + across * side * (edge_m + k as f32 * 0.5);
+                let stop = !pass(prev, p);
+                prev = p;
+                stop
+            })
+        })
+    })
+}
+
+/// Where the barrier goes (§2.9, provisional): the first point of the main road from `ahead_m` to `ahead_m + reach_m`
+/// on, free as for [`road_spot`], where the tank cannot get round it (`closed(p, dir)`, [`barrier_closed`]): a bridge,
+/// a ford, the road between houses, walls or a deep ditch. `None` in the open: no barrier there.
+#[allow(clippy::too_many_arguments)]
+pub fn barrier_spot(road: &[Vec2], from: Vec2, toward: Vec2, ahead_m: f32, reach_m: f32, ours: &[Vec2], clear_m: f32, taken: &[Vec2], gap_m: f32, closed: impl Fn(Vec2, Vec2) -> bool) -> Option<Vec2> {
+    let free = |p: Vec2| ours.iter().all(|o| o.distance(p) >= clear_m) && taken.iter().all(|t| t.distance(p) >= gap_m);
+    let walk = road_walk(road, from, toward);
+    (0..walk.len())
+        .find(|&k| {
+            let (gone, p) = walk[k];
+            gone >= ahead_m && gone <= ahead_m + reach_m && free(p) && closed(p, walk[(k + 1).min(walk.len() - 1)].1 - walk[k.saturating_sub(1)].1)
+        })
+        .map(|k| walk[k].1)
+}
+
 /// The two hedgehogs of a barrier at `at` on a road running along `dir`: across it, 1.6 m either side, on the ground
 /// at height `y`.
 pub fn barrier_props(at: Vec2, dir: Vec2, y: f32) -> [Prop; 2] {
@@ -254,6 +305,84 @@ pub struct Sappers {
     pub done: Vec<(Work, Vec2)>,
     /// Bridges wired and not blown yet: the deck's middle, half its length.
     pub wired: Vec<(Vec2, f32)>,
+    /// Their charges set on our cover, where ([`Charge::at`]): what ours run from ([`flee_charges`]).
+    pub breaches: Vec<Vec3>,
+    /// Our squads running from one of those charges.
+    pub flights: Vec<Flight>,
+    /// Our squads in ambush told on the radio of a charge by them, which: once each.
+    pub warned: Vec<(usize, Vec3)>,
+}
+
+/// One of our squads running from the Horde's charge on our cover («Scappano da soli», §2.9): what it had before, to
+/// go back to once the charge has gone off, unless the player gave it an order meanwhile.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Flight {
+    /// The squad.
+    pub squad: usize,
+    /// The charge it runs from.
+    pub charge: Vec3,
+    /// Its order of flight, as given: another one there means the player's ([`flight_holds`]).
+    pub order: Option<(OrderKind, Vec2)>,
+    /// What it had before.
+    pub was: Was,
+}
+
+/// A squad's order before its flight ([`Flight`]).
+#[derive(Clone, Debug, PartialEq)]
+pub struct Was {
+    /// Its order.
+    pub order: Option<(OrderKind, Vec2)>,
+    /// Its sector to hold.
+    pub sector: Option<Sector>,
+    /// Its task.
+    pub task: Task,
+    /// Its pace.
+    pub pace: Pace,
+}
+
+/// What one of our squads does near the Horde's charge on our cover once its fuse has burnt `eng_flee_after_s`
+/// («Scappano da soli», §2.9; the coordination's choice, 2026-12-22, provisional): in ambush it stays, as a move would
+/// give it away, and the radio warns the player; else it runs, holding a sector or not, from a building too.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FleeCall {
+    /// It runs.
+    Flee,
+    /// It stays, the radio warns.
+    Warn,
+}
+
+/// See [`FleeCall`]: by the squad's task.
+pub fn flee_call(task: &Task) -> FleeCall {
+    if matches!(task, Task::Ambush { .. }) { FleeCall::Warn } else { FleeCall::Flee }
+}
+
+/// Where one of ours at `from` runs to from a charge at `charge` whose blast reaches `reach_m` on men: on the ring
+/// `margin_m` past that reach, or `cover_m` farther still, the spot nearest him that he can stand on (`stand`); one in
+/// the open before the enemy (`exposed`) only if no spot in cover (`covered`) is there on the farther ring. `None`
+/// with nowhere to stand.
+pub fn flee_spot(charge: Vec2, from: Vec2, reach_m: f32, margin_m: f32, cover_m: f32, stand: impl Fn(Vec2) -> bool, covered: impl Fn(Vec2) -> bool, exposed: impl Fn(Vec2) -> bool) -> Option<Vec2> {
+    let away = (from - charge).normalize_or(Vec2::Y);
+    let r0 = reach_m + margin_m;
+    let spots: Vec<Vec2> = [r0, r0 + cover_m * 0.5, r0 + cover_m]
+        .into_iter()
+        .flat_map(|r| (0..16).map(move |k| charge + Vec2::from_angle(k as f32 * std::f32::consts::TAU / 16.0).rotate(away) * r))
+        .filter(|&p| stand(p))
+        .collect();
+    let far = |p: &Vec2| p.distance(from);
+    let safe = spots.iter().filter(|&&p| covered(p) || !exposed(p)).min_by(|a, b| far(a).total_cmp(&far(b)));
+    safe.or_else(|| spots.iter().min_by(|a, b| far(a).total_cmp(&far(b)))).copied()
+}
+
+/// Whether a squad's flight still holds: its order is still the flight's (`now`), the player has not given another.
+pub fn flight_holds(f: &Flight, now: Option<(OrderKind, Vec2)>) -> bool {
+    now == f.order
+}
+
+/// The side of building of middle `centre` away from a charge at `charge`: the bearing its men come out by
+/// ([`facade`]), 0 toward +z.
+pub fn away_bearing(centre: Vec2, charge: Vec2) -> f32 {
+    let d = (centre - charge).normalize_or(Vec2::Y);
+    d.x.atan2(d.y)
 }
 
 /// Each fixed step of a fight, right after the fight's own (whose band moves must not carry the engineer off his
@@ -262,7 +391,7 @@ pub struct Sappers {
 pub fn engineers_work(
     time: Res<Time>,
     cfg: Res<GameConfig>,
-    (land, map, jobs): (Option<Res<MapLand>>, Option<ResMut<VoxelMap>>, Option<Res<Jobs>>),
+    (land, map, jobs, blockers): (Option<Res<MapLand>>, Option<ResMut<VoxelMap>>, Option<Res<Jobs>>, Option<Res<crate::systems::obstacles::Blockers>>),
     tanks: Query<&crate::systems::tank::Tank>,
     mut charges: ResMut<Charges>,
     mission: Option<Res<Mission>>,
@@ -356,8 +485,17 @@ pub fn engineers_work(
                 };
                 let (from, toward, ahead) = work_from(alert, latest, crew.home, start, post, m.exit, c.eng_ahead_m);
                 let taken: Vec<Vec2> = st.done.iter().map(|d| d.1).chain(st.crews.iter().filter_map(|x| x.job.as_ref().map(|j| j.at))).collect();
-                let Some(at) = work_spot(&road, from, toward, ahead, &ours, c.eng_mine_clear_m, &taken, c.eng_gap_m, &chokes, c.eng_choke_m, c.eng_choke_reach_m) else {
-                    // nowhere to work: the work is given up
+                let spot = if work == Work::Barrier {
+                    // the barrier only where the tank cannot pass beside it, within the narrows' reach (provisional)
+                    let ground = crate::systems::obstacles::Over(&*map, blockers.as_deref());
+                    let hull_w = cfg.tank.half_width_m * 2.0 + c.eng_barrier_margin_m;
+                    let pass = |a: Vec2, z: Vec2| hull_steps(&ground, a, z, cfg.tank.step_max_m, cfg.tank.deep_water_m);
+                    barrier_spot(&road, from, toward, ahead, c.eng_choke_reach_m, &ours, c.eng_mine_clear_m, &taken, c.eng_gap_m, |p, d| barrier_closed(p, d, BARRIER_EDGE_M, hull_w, &pass))
+                } else {
+                    work_spot(&road, from, toward, ahead, &ours, c.eng_mine_clear_m, &taken, c.eng_gap_m, &chokes, c.eng_choke_m, c.eng_choke_reach_m)
+                };
+                let Some(at) = spot else {
+                    // nowhere to work: the work is given up (a barrier: none in the open, the next work)
                     if work == Work::Barrier {
                         st.crews[k].barrier = true;
                     } else {
@@ -456,7 +594,9 @@ pub fn engineers_work(
                     Work::Breach => {
                         // the charge set; ours near hear its fuse; he and his band get clear of it
                         st.crews[k].breach = true;
-                        charges.0.push(Charge { at: Vec3::new(job.at.x, ground_y(&map, job.at) + 0.5, job.at.y), left_s: c.eng_breach_fuse_s, kg: None });
+                        let spot = Vec3::new(job.at.x, ground_y(&map, job.at) + 0.5, job.at.y);
+                        charges.0.push(Charge { at: spot, left_s: c.eng_breach_fuse_s, kg: None });
+                        st.breaches.push(spot);
                         if squads.iter().filter(|q| q.side == Side::Player).flat_map(|q| q.soldiers.iter()).any(|x| x.alive() && x.pos.distance(job.at) <= c.eng_fuse_hear_m) {
                             b.say("Radio", "Carica sul muro!");
                         }
@@ -475,6 +615,121 @@ pub fn engineers_work(
                     }
                 }
             }
+        }
+    }
+}
+
+/// «Scappano da soli» (§2.9): each fixed step, after the engineers' own. `eng_flee_after_s` after the Horde's charge
+/// on our cover is set, each squad of ours with a man within the reach of its blast and `eng_flee_margin_m` runs
+/// ([`flee_call`]): from a building out on its side away from the charge, at a run to a spot past that reach
+/// ([`flee_spot`], in cover rather than in the open before the enemy); pinned men keep their own rules (they crawl).
+/// A squad in ambush stays and the radio warns. The charge gone off, a squad still on its flight goes back to its
+/// order, its sector, its task and its pace; an order of the player's meanwhile wins ([`flight_holds`]).
+#[allow(clippy::too_many_arguments)]
+pub fn flee_charges(
+    cfg: Res<GameConfig>,
+    map: Option<Res<VoxelMap>>,
+    charges: Res<Charges>,
+    (battle, inf, bl): (Option<ResMut<Battle>>, Option<ResMut<Infantry>>, Option<ResMut<Buildings>>),
+    mut st: ResMut<Sappers>,
+) {
+    if st.breaches.is_empty() && st.flights.is_empty() {
+        return;
+    }
+    let (Some(map), Some(mut b), Some(mut inf)) = (map, battle, inf) else { return };
+    let mut bl = bl;
+    let c = &cfg.ai.command;
+    let reach = crate::world::damage::men_reach_m(&cfg.damage, cfg.charge.kg, 0.0);
+    // the charges gone off: their flights end, back to what they had unless the player spoke meanwhile
+    let live = |at: Vec3| charges.0.iter().any(|ch| ch.at == at);
+    let ended: Vec<Flight> = st.flights.iter().filter(|f| !live(f.charge)).cloned().collect();
+    st.flights.retain(|f| live(f.charge));
+    st.breaches.retain(|&at| live(at));
+    for f in ended {
+        let Some(q) = inf.squads.get(f.squad) else { continue };
+        if !flight_holds(&f, q.order) {
+            continue;
+        }
+        let w = f.was;
+        let back = w.order.map(|o| o.1).or(w.sector.as_ref().map(|s| s.at));
+        if let Some(at) = back {
+            inf.order(&map, f.squad, w.order.map_or(OrderKind::Move, |o| o.0), at, None, &cfg.infantry, &cfg.pathing);
+        }
+        let q = &mut inf.squads[f.squad];
+        (q.sector, q.pace) = (w.sector, w.pace);
+        let task = w.task;
+        match task {
+            Task::Garrison { b: bi, .. } | Task::Garrisoned { b: bi, .. } => {
+                if let Some(bl) = bl.as_mut() {
+                    let _ = crate::systems::garrison::order_garrison(&mut inf, bl, &map, &cfg, f.squad, bi);
+                }
+            }
+            Task::Attack { .. } | Task::Suppress { .. } | Task::Area { .. } | Task::Escort { .. } => inf.squads[f.squad].task = task,
+            _ => {}
+        }
+        println!("rustline orda: la squadra {} torna al suo ordine dopo la carica", f.squad);
+    }
+    // the charges whose fuse has burnt long enough: ours near them run
+    let due: Vec<Vec3> = charges.0.iter().filter(|ch| st.breaches.contains(&ch.at) && c.eng_breach_fuse_s - ch.left_s >= c.eng_flee_after_s).map(|ch| ch.at).collect();
+    for at in due {
+        let p = at.xz();
+        for s in 0..inf.squads.len() {
+            let q = &inf.squads[s];
+            if q.side != Side::Player || q.ward || st.flights.iter().any(|f| f.squad == s && f.charge == at) || st.warned.contains(&(s, at)) {
+                continue;
+            }
+            let near: Vec<usize> = (0..q.soldiers.len()).filter(|&i| q.soldiers[i].alive() && q.soldiers[i].riding().is_none() && !q.soldiers[i].inside() && q.soldiers[i].pos.distance(p) <= reach + c.eng_flee_margin_m).collect();
+            if near.is_empty() {
+                continue;
+            }
+            let name = q.name.clone();
+            if flee_call(&q.task) == FleeCall::Warn {
+                st.warned.push((s, at));
+                b.say("Radio", &format!("{name}: carica vicina! Siamo in agguato e restiamo fermi: spostateci voi."));
+                println!("rustline orda: la squadra {s} in agguato resta ferma vicino alla carica");
+                continue;
+            }
+            let was = Was { order: q.order, sector: q.sector, task: q.task, pace: q.pace };
+            // from a building: out on its side away from the charge
+            if let Some(bl) = bl.as_mut() {
+                let inside: Vec<usize> = (0..inf.squads[s].soldiers.len()).filter(|&i| inf.squads[s].soldiers[i].alive() && inf.squads[s].soldiers[i].held.is_some()).collect();
+                for (k, i) in inside.into_iter().enumerate() {
+                    let Some(h) = inf.squads[s].soldiers[i].held else { continue };
+                    let bd = &mut bl.list[h.b];
+                    bd.occ.retain(|&o| o != (s, i));
+                    let side = facade(bd, away_bearing(bd.centre(), p), 1.0 + k as f32 * 0.4);
+                    let taken: Vec<Vec2> = inf.squads.iter().flat_map(|q| q.soldiers.iter().filter(|m| m.afoot() && m.held.is_none()).map(|m| m.pos)).collect();
+                    let out = claim_spot(&inf.nav, &cfg.pathing, side, &taken, &cfg.infantry).unwrap_or(side);
+                    let m = &mut inf.squads[s].soldiers[i];
+                    m.held = None;
+                    (m.pos, m.prev, m.dest) = (out, out, None);
+                    m.path.clear();
+                }
+            }
+            let men: Vec<Vec2> = inf.squads[s].soldiers.iter().filter(|m| m.alive()).map(|m| m.pos).collect();
+            let from = men.iter().copied().sum::<Vec2>() / men.len().max(1) as f32;
+            let foes: Vec<Vec2> = inf.squads.iter().filter(|q| q.side == Side::Raider).flat_map(|q| q.soldiers.iter()).filter(|m| m.alive()).map(|m| m.pos).collect();
+            let nav = &inf.nav;
+            let near_foe = |x: Vec2| foes.iter().copied().filter(|f| f.distance(x) <= c.eng_flee_foe_m).min_by(|a, z| a.distance(x).total_cmp(&z.distance(x)));
+            let spot = flee_spot(
+                p,
+                from,
+                reach,
+                c.eng_flee_margin_m,
+                c.eng_flee_cover_m,
+                |x| nav.cell_at(x).is_some_and(|cl| nav.standable(cl, &cfg.pathing)),
+                |x| near_foe(x).is_some_and(|f| nav.cover_from(x, f, &cfg.pathing) > 0),
+                |x| near_foe(x).is_some(),
+            );
+            let Some(spot) = spot else { continue };
+            // an order as the player's are: each man's own errand (his trade's, a medic's round) dropped with the rest
+            crate::systems::orders::clear(&mut inf, s);
+            inf.order(&map, s, OrderKind::Cover, spot, None, &cfg.infantry, &cfg.pathing);
+            let q = &mut inf.squads[s];
+            q.pace = Pace::Run;
+            st.flights.push(Flight { squad: s, charge: at, order: q.order, was });
+            b.say("Radio", &format!("{name}: via dalla carica!"));
+            println!("rustline orda: la squadra {s} scappa dalla carica verso {spot:.0}");
         }
     }
 }

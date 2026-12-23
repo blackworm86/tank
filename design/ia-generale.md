@@ -592,8 +592,29 @@ da soli»). Le scelte dei tre elenchi che seguono restano come sono, tranne la t
    corrono al riparo più vicino fuori dallo scoppio; restano solo se il giocatore ha ordinato di tenere la posizione.
    Un ordine nuovo vince sempre sulla fuga, e passato lo scoppio la squadra torna all'ordine che aveva; chi è
    inchiodato o a terra ferito non corre; da un edificio escono dal lato opposto alla carica; non corrono allo
-   scoperto davanti ai nemici se c'è un riparo sicuro poco più lontano. Da costruire dopo il commit piccolo e lo
-   sbarramento.
+   scoperto davanti ai nemici se c'è un riparo sicuro poco più lontano. Costruita, vedi «La fuga dalla carica» qui
+   sotto.
+
+**La fuga dalla carica («Scappano da soli», costruita il 2026-12-22).**
+
+- **Quando.** `eng_flee_after_s` (2 s) dopo che il geniere ha posato la carica sui ripari (la radio ha già detto
+  «Carica sul muro!»), ogni nostra squadra con un uomo entro il raggio dello scoppio sugli uomini più
+  `eng_flee_margin_m` (3 m) scappa. La radio dice «<squadra>: via dalla carica!».
+- **Chi resta** (scelta del coordinamento il 2026-12-22, provvisoria, da provare con il direttore): solo la squadra in
+  agguato, perché muoversi la scopre; la radio avvisa («carica vicina! Siamo in agguato e restiamo fermi: spostateci
+  voi»). Scappano tutte le altre: ferme senza ordine, con un settore da tenere, in marcia, in un edificio. Gli uomini
+  inchiodati seguono le regole che ci sono (strisciano); nel gioco non c'è uno stato «a terra ferito».
+- **Dove.** Di corsa, con l'ordine «al riparo», verso un punto sull'anello appena fuori dallo scoppio, dal lato
+  opposto alla carica, il più vicino a loro. Un punto allo scoperto con un predone entro `eng_flee_foe_m` (40 m) è
+  preso solo se nessun punto al riparo da lui c'è fino a `eng_flee_cover_m` (8 m) più in là.
+- **Da un edificio** escono dal lato opposto alla carica, non dalla porta.
+- **Dopo lo scoppio** la squadra torna da sola al suo ordine: il punto dove andava, il settore da tenere, l'edificio
+  da tenere, il bersaglio da attaccare o sopprimere, il passo. Se intanto il giocatore le ha dato un ordine, vince il
+  suo e la squadra non torna.
+- **Prove:** `tests/general_sapper.rs` (cinque prove: chi scappa e chi resta, il punto fuori dallo scoppio dal lato
+  opposto, il riparo poco più lontano invece dello scoperto, l'ordine del giocatore che vince, l'uscita dal lato
+  opposto di un edificio). In gioco la prova `RUSTLINE_SAPPER_CARICA=1` con `RUSTLINE_SAPPER=<prefisso>`: la nostra
+  squadra dietro i sacchi scappa prima dello scoppio (`genieri-fuga.png`).
 
 **Scelte della seconda parte di G2b, prima metà (decise):**
 
@@ -609,6 +630,19 @@ da soli»). Le scelte dei tre elenchi che seguono restano come sono, tranne la t
 2. In allarme il lavoro va 60 m avanti dall'ultimo rapporto, al posto di «due luoghi più avanti».
 3. Il geniere lavora anche mentre la sua banda combatte; si ferma solo se la banda ripiega.
 4. In quiete le mine vanno dal posto della banda verso l'ingresso del giocatore, cioè sulla via da cui arriverà.
+
+**Regola provvisoria, da provare nella partita del direttore (scelta del coordinamento il 2026-12-22): lo sbarramento
+solo dove il carro non passa ai lati.** Provato con il carro vero, lo sbarramento in campo aperto non serviva: al centro
+della strada il carro si fermava a 2 m dai ricci, ma 5 m di lato passava, da tutte e due le parti. Ora il geniere
+mette i ricci solo in un punto della strada maestra, entro `eng_choke_reach_m` (120 m) dal suo inizio, dove da tutte e
+due le parti, oltre i ricci, il carro non trova un varco largo quanto lo scafo (2,6 m) più `eng_barrier_margin_m`
+(0,5 m): un muro, una casa o un salto più alto del gradino che il carro supera (`step_max_m`, 1,5 m), oppure acqua
+profonda (`deep_water_m`, 1,3 m), sulla linea dei ricci e 2 m prima e dopo. È il controllo che il carro stesso fa
+quando guida (`sapper::hull_steps`). Le siepi il carro le schiaccia: non chiudono niente. Senza un punto così la banda
+rinuncia allo sbarramento e passa al lavoro dopo, le mine, con le regole e i numeri di sempre. Prove:
+`tests/general_sapper.rs` (fra due muri sì, in campo aperto no, con un lato aperto no, su un ponte sopra acqua
+profonda sì). La prova `RUSTLINE_SAPPER`, sulla sua mappa che non ha strettoie, mostra la banda che rinuncia
+allo sbarramento e passa alle mine; il carro fermato in una strettoia vera resta da vedere nella partita del direttore.
 
 ---
 
@@ -1396,6 +1430,11 @@ Tutti in `data/base/rules/ai.toml`, collegati in `src/content/rules_map.rs`. Son
 | `eng_nest_s` | 8 | tempo per un nido di sacchi |
 | `eng_breach_near_m`, `eng_breach_off_m` | 4, 2 | carica sui ripari: un nostro al riparo entro la prima distanza da un rapporto; la carica la seconda distanza prima di lui |
 | `eng_fuse_hear_m` | 20 | i nostri entro questa distanza sentono la miccia e la radio avvisa |
+| `eng_flee_after_s` | 2 | secondi dopo la carica sui ripari, i nostri vicini scappano da soli |
+| `eng_flee_margin_m` | 3 | scappano fino a questi metri oltre il raggio dello scoppio |
+| `eng_flee_cover_m` | 8 | un punto al riparo fino a questi metri più in là batte uno allo scoperto davanti al nemico |
+| `eng_flee_foe_m` | 40 | un punto allo scoperto è davanti al nemico con un predone entro questi metri |
+| `eng_barrier_margin_m` | 0,5 | lo sbarramento solo dove ai lati non c'è un varco largo quanto lo scafo più questo (provvisoria) |
 | `eng_bridge_kg` | 60 | lo scoppio della carica sul ponte, per gli uomini vicini (la campata si taglia comunque) |
 | `gen_stall_s` | 30 | stallo che chiede un ordine nuovo |
 | `gen_think_s` | 10, 8, 6, 4, 3 | pensiero, per livello |
