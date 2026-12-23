@@ -1,0 +1,46 @@
+# Rustline Commander, vehicles redone by hand (design/procedura-veicoli.md): where the Rats' scout drone's views lie on
+# its sheet, for ricalco_viste.py, ricalco_sovrapponi.py and ricalco_foglio.py (the fields as in ratti_rover.toml). The
+# model's body is 0.9 m across, as the catalogue wants; the sheet draws it 173.3 px across, so 192.6 px a metre in
+# every view (the sheet's own bar and little man draw it twice as big and are not followed). The top view's middle at
+# (673.3, 200), front down; the front view's middle at x 672.5, the back view's at 251.7, the side view's at 1133.8
+# (front to the left), their ground at y 521.7; the strip's wreck seen from the front, its ground at y 716.
+
+tavola = "references/concepts/ratti_drone/ratti_drone-c01.png"
+px_m = 192.6
+
+[vista.alto]
+box = [490, 55, 860, 335]
+scala = 3
+guarda = [0, 0, 1]
+centro = [0.0088, 0.026, 2.0]
+su = 0
+
+[vista.fronte]
+box = [495, 370, 850, 525]
+scala = 3
+guarda = [0, -1, 0]
+centro = [0.0, 0.0, 0.3853]
+
+[vista.retro]
+box = [70, 370, 430, 525]
+scala = 3
+guarda = [0, 1, 0]
+centro = [0.0088, 0.0, 0.3853]
+
+[vista.lato]
+box = [995, 370, 1275, 525]
+scala = 3
+guarda = [1, 0, 0]
+centro = [0.0, 0.0062, 0.3853]
+
+[vista.distrutto]
+box = [430, 615, 900, 725]
+scala = 2
+guarda = [0, -1, 0]
+centro = [-0.036, 0.0, 0.2388]
+stato = "secondo"
+
+[vista.tre_quarti]
+box = [1000, 565, 1310, 740]
+scala = 2
+solo_tavola = true

@@ -1070,6 +1070,6 @@ classe = "scena_piccola"
 tavola = "m-oggetto"
 fazione = "ratti"
 stato = "da_fare"
-misura = { lunghezza = 0.9, larghezza = 0.9, altezza = 0.3 }
+misura = { lunghezza = 1.4, larghezza = 1.8, altezza = 0.55 }
 uso = "il modulo Drone esploratore: vola invisibile, si guida, alla fine esplode (ratti-nuove-unita.md 3)"
-soggetto = "a scout drone of the Desert Rats, launched from a tank: a flat round flying body 0.9 m across and 0.25 m tall; four ducted rotors, each inside a thick round ring, on four short stubby arms; one round camera eye in a black housing under the front; one short stubby antenna at the back; four short landing feet, on which it stands in the views. The top tail pink #D47FA3 with one tar black #1E1B1C crescent moon (their sign), the rest sheet grey #7C7F84, the rotor rings dark gunmetal; every arm and ring thick; clean and precise, no rust. Second state: crashed and blown apart on the ground, scorched black, two rotor rings broken off"
+soggetto = "a scout drone of the Desert Rats, launched from a tank: a flat round flying body 0.9 m across and 0.4 m tall; four ducted rotors, each inside a thick round ring 0.5 m across, on four short stubby arms, 1.8 m wide and 1.4 m long over the rings; one round camera eye in a black housing under the front; one short stubby antenna at the back; four short landing feet, on which it stands in the views. The top tail pink #D47FA3 with one tar black #1E1B1C crescent moon (their sign), the rest sheet grey #7C7F84, the rotor rings dark gunmetal; every arm and ring thick; clean and precise, no rust. Second state: crashed and blown apart on the ground, scorched black, two rotor rings broken off"
