@@ -650,3 +650,139 @@ fn a_hostile_rats_hull_that_never_knew_of_us_sends_no_drone() {
     // Assert
     assert!(w.resource::<Fleet>().kit.drone_of(4).is_none(), "no drone till it searches for us");
 }
+
+/// A wall 4 m high and 1 m thick across the whole map at z = 60..61 (no way round it).
+fn wall_across(w: &mut World, cfg: &GameConfig) {
+    let mut m = w.remove_resource::<VoxelMap>().unwrap();
+    let vm = m.voxel_m;
+    let n = (96.0 / vm) as i32;
+    let stone = m.ids.dirt;
+    for z in (60.0 / vm) as i32..(61.0 / vm) as i32 {
+        for x in 0..n {
+            for y in (GROUND / vm) as i32..((GROUND + 4.0) / vm) as i32 {
+                m.world.set(x, y, z, stone, 0).unwrap();
+            }
+        }
+    }
+    m.world.commit(0);
+    m.world.flush_skip();
+    m.world.take_changed();
+    w.resource_mut::<Infantry>().nav = NavGrid::from_map(&m, &cfg.pathing);
+    w.insert_resource(m);
+}
+
+/// `s` seconds of thought, drive, modules and fire.
+fn fight_for(w: &mut World, s: f32) {
+    for _ in 0..(s / DT) as usize {
+        w.resource_mut::<Time>().advance_by(std::time::Duration::from_secs_f32(DT));
+        w.resource_mut::<Battle>().t += DT;
+        w.run_system_once(think).unwrap();
+        w.run_system_once(drive_all).unwrap();
+        w.run_system_once(rustline::horde::rats::modules).unwrap();
+    }
+}
+
+#[test]
+fn the_rats_mech_is_the_players_mech_with_two_different_arms_and_its_jump_jets() {
+    // Arrange
+    let (_, c) = shipped();
+
+    // Act
+    let def = VehDef::from_content(&c, "ratti_mech").expect("the Rats' mech in data/");
+
+    // Assert: the player's hull, its Jump Jets (its hull's own), a weapon on each arm, not the same, each for its foe
+    assert_eq!((def.team.as_str(), def.hull.as_deref()), ("ratti", Some("mech")));
+    assert!(def.systems.iter().any(|s| s == "jump_jets"), "{:?}", def.systems);
+    let right = def.arm_weapon.as_deref().expect("its right arm's weapon");
+    assert_ne!(def.weapon, right, "two different weapons");
+    assert_eq!(def.arm_for, vec!["hull".to_string(), "men".to_string()]);
+}
+
+#[test]
+fn its_left_arm_fires_on_our_tank_and_its_right_on_a_man_each_from_its_own_side() {
+    // Arrange: a hostile mech facing our tank 30 m ahead
+    let (cfg, c) = shipped();
+    let at = Vec2::new(48.0, 30.0);
+    let mut w = world(&cfg, &c, "ratti_mech", at, 0.0, Vec2::new(48.0, 60.0), false, None);
+    w.resource_mut::<Fleet>().vehs[0].cool = 0.0;
+    let arm_x = c.entry("hull", "mech").and_then(|e| e.num("arm_x_m")).expect("hull.mech arm_x_m") as f32;
+    let aim = |w: &mut World, s: f32| {
+        for _ in 0..(s / DT) as usize {
+            w.resource_mut::<Time>().advance_by(std::time::Duration::from_secs_f32(DT));
+            w.resource_mut::<Battle>().t += DT;
+            w.run_system_once(aim_fire).unwrap();
+        }
+    };
+
+    // Act: on our tank
+    aim(&mut w, 1.0);
+    let shells = w.resource::<Volley>().rounds.len();
+    let bullets_on_tank = w.resource::<Battle>().foreign.len();
+    // then our tank far off and one of our men in the open 25 m ahead
+    for mut t in w.query::<&mut Tank>().iter_mut(&mut w) {
+        t.pos = Vec2::new(90.0, 90.0);
+    }
+    w.resource_mut::<Infantry>().squads[0].soldiers[0].pos = Vec2::new(48.0, 55.0);
+    aim(&mut w, 2.0);
+
+    // Assert: the left arm's cannon on the tank, the right arm silent; on the man the right arm's rounds, from the
+    // right arm's side (hull.mech arm_x_m off the torso's line; facing +z the right is -x)
+    assert!(shells > 0, "the left arm's cannon fired on our tank");
+    assert_eq!(bullets_on_tank, 0, "the right arm holds its fire on a hull");
+    let b = w.resource::<Battle>();
+    let on_man: Vec<_> = b.foreign.iter().filter(|r| matches!(r.target, rustline::systems::combat::Target::Man(0, 0))).collect();
+    assert!(!on_man.is_empty(), "the right arm fired on the man");
+    assert!((on_man[0].from.x - (at.x - arm_x)).abs() < 0.5, "from its right arm: {}", on_man[0].from);
+}
+
+#[test]
+fn the_rats_mech_jumps_a_wall_on_its_way_to_its_foe_with_the_players_jump_jets() {
+    // Arrange: a hostile mech that knows our tank behind a wall with no way round
+    let (cfg, c) = shipped();
+    let at = Vec2::new(48.0, 40.0);
+    let tank = Vec2::new(48.0, 90.0);
+    let mut w = world(&cfg, &c, "ratti_mech", at, 0.0, tank, false, None);
+    wall_across(&mut w, &cfg);
+    let reach = c.entry("system", "jump_jets").and_then(|e| e.num("range_m")).unwrap() as f32;
+
+    // Act: 6 s
+    let mut jumped = None;
+    for _ in 0..12 {
+        fight_for(&mut w, 0.5);
+        let f = w.resource::<Fleet>();
+        if jumped.is_none() && f.kit.jump_of(4).is_some() {
+            jumped = Some(f.kit.jump_of(4).unwrap());
+        }
+    }
+
+    // Assert: it jumped, within the Jump Jets' reach, and stands past the wall
+    let j = jumped.expect("it jumped");
+    assert!(j.from.distance(j.to) <= reach + 0.01, "{j:?}");
+    assert!(the_veh(&w).d.pos.y > 61.0, "past the wall: {}", the_veh(&w).d.pos);
+}
+
+#[test]
+fn a_rats_mech_landing_crushes_the_men_of_its_foe_under_it_and_takes_its_share() {
+    use rustline::systems::mech::{Jump, MechRules};
+    // Arrange: a hostile mech about to land on one of our men
+    let (cfg, c) = shipped();
+    let at = Vec2::new(48.0, 40.0);
+    let mut w = world(&cfg, &c, "ratti_mech", at, 0.0, Vec2::new(48.0, 90.0), false, None);
+    let to = Vec2::new(48.0, 60.0);
+    w.resource_mut::<Infantry>().squads[0].soldiers[0].pos = to;
+    let r = MechRules::from_content(&c, "mech").unwrap();
+    let j = Jump::start(&r, &*w.resource::<VoxelMap>(), at, GROUND, to, 0.0);
+    w.resource_mut::<Fleet>().kit.start_jump(4, j);
+    let hp = w.resource::<Infantry>().squads[0].soldiers[0].hp;
+
+    // Act: past its crouch and flight
+    for _ in 0..((r.crouch_s + r.flight_s + 0.2) / DT) as usize {
+        w.resource_mut::<Time>().advance_by(std::time::Duration::from_secs_f32(DT));
+        w.resource_mut::<Battle>().t += DT;
+        w.run_system_once(rustline::horde::rats::modules).unwrap();
+    }
+
+    // Assert: there, our man crushed; it is where it landed
+    assert!(w.resource::<Infantry>().squads[0].soldiers[0].hp < hp - r.crush_damage * 0.5, "crushed");
+    assert!(the_veh(&w).d.pos.distance(to) < 0.1, "landed: {}", the_veh(&w).d.pos);
+}

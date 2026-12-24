@@ -122,6 +122,14 @@ pub fn rack_slot(rack_for: &[String], k: FoeKind) -> Option<usize> {
     find(k.key()).or_else(|| (k == FoeKind::Cover).then(|| find("men")).flatten())
 }
 
+/// Whether arm `arm` of a hull with two arms (the Rats' mech) fires on a foe of kind `k`: the arm whose `arm_for`
+/// names it; a man behind cover with no arm for cover, the arm for hulls (its cannon digs him out).
+pub fn arm_fires(arm_for: &[String], arm: usize, k: FoeKind) -> bool {
+    let named = |key: &str| arm_for.iter().any(|f| f == key);
+    let key = if k == FoeKind::Cover && !named("cover") { "hull" } else { k.key() };
+    arm_for.get(arm).is_some_and(|f| f == key)
+}
+
 /// The weapons of a hull with a robot arm on the field (the Rats' modular tank): the one in use, the swap under way
 /// (the weapon put on, and the arm's own [`Swap`](crate::systems::arsenal::Swap)), when the next may start.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -410,6 +418,8 @@ pub const TURRET: &str = "auto_turret";
 pub const TURRET_UNIT: &str = "ratti_torretta";
 /// The player's scout drone, as a Rats hull's system id (`system.scout_drone`).
 pub const DRONE: &str = "scout_drone";
+/// The player's Jump Jets, as a Rats hull's system id (the mech's own, `system.jump_jets`).
+pub const JUMP: &str = crate::systems::mech::JUMP_ID;
 
 /// A Rats module's gun, the player's system's: the automatic turret's machine gun (`rules.upgrades.turret_*`).
 pub fn module_weapon(c: &Content, d: &VehDef) -> Option<super::fire::Weapon> {
@@ -441,6 +451,8 @@ pub struct KitRules {
     pub drone: Option<crate::systems::drone::DroneRules>,
     /// See `drone`.
     pub drone_cool: f32,
+    /// The Jump Jets, the player's: reach, damage, the hull's share, cooldown (`system.jump_jets`).
+    pub jump_cool: f32,
 }
 
 impl KitRules {
@@ -458,6 +470,7 @@ impl KitRules {
             turret_cool: cool(TURRET),
             drone: Some(crate::systems::drone::DroneRules::from_content(c)),
             drone_cool: cool(DRONE),
+            jump_cool: cool(JUMP),
         }
     }
 }
@@ -480,12 +493,25 @@ pub struct Kit {
     drone_goal: HashMap<u32, Vec2>,
     /// When a foe's drone first found us this fight (the radio said so then; a fight's clock gone back is a new one).
     found_said: Option<f32>,
+    /// Each hull's jump under way (the mech's Jump Jets, the player's `crate::systems::mech::Jump`), by id.
+    jumps: HashMap<u32, crate::systems::mech::Jump>,
+    jump_ready: HashMap<u32, f32>,
 }
 
 impl Kit {
     /// The drone hull `id` has in the air.
     pub fn drone_of(&self, id: u32) -> Option<&crate::systems::drone::Drone> {
         self.drones.get(&id).and_then(|d| d.drone.as_ref())
+    }
+
+    /// Where hull `id`'s jump is, for the drawing (the mech's legs: crouch, flight, landing, how far into each).
+    pub fn jump_of(&self, id: u32) -> Option<crate::systems::mech::JumpState> {
+        self.jumps.get(&id).map(|j| j.state())
+    }
+
+    /// Hull `id` sets off on jump `j` (its waiting time starts now as the system's).
+    pub fn start_jump(&mut self, id: u32, j: crate::systems::mech::Jump) {
+        self.jumps.insert(id, j);
     }
 
     /// Every Rats hull's drone and wreck, by the hull's id.
@@ -515,10 +541,11 @@ pub fn modules(
     time: Res<Time>,
     mut fleet: ResMut<Fleet>,
     battle: Option<ResMut<Battle>>,
-    inf: Option<Res<Infantry>>,
+    mut inf: Option<ResMut<Infantry>>,
     tanks: Query<&Tank>,
     ours: Option<ResMut<crate::systems::drone::Drones>>,
     (cfg, mut fx): (Option<Res<crate::config::GameConfig>>, Option<ResMut<crate::systems::fx::Fx>>),
+    (map, blockers, mut hulls): (Option<Res<crate::world::VoxelMap>>, Option<Res<crate::systems::obstacles::Blockers>>, Option<ResMut<crate::systems::hittable::Hulls>>),
 ) {
     let (Some(c), Some(mut b)) = (content, battle) else { return };
     let fleet = &mut *fleet;
@@ -665,6 +692,11 @@ pub fn modules(
             }
         }
     }
+    // the Jump Jets (the mech): a jump under way rides its arc; one to start when the way to its foe is barred
+    if let (Some(m), Some(g)) = (map.as_deref(), cfg.as_deref()) {
+        let ground = crate::systems::obstacles::Over(m, blockers.as_deref());
+        jumps(fleet, &mut b, inf.as_deref_mut(), hulls.as_deref_mut(), &ground, g, &c, &r, tank.map(|t| t.0), now, time.delta_secs());
+    }
     for s in asks {
         fleet.ask(s);
     }
@@ -674,9 +706,106 @@ pub fn modules(
     }
 }
 
+/// The Rats hulls' Jump Jets (the mech's, [`JUMP`]), the player's rules (`crate::systems::mech`): each jump under way
+/// ticks and carries its hull along its arc; landed, it strikes as the player's does: the men of its foes under it
+/// crushed, our tank (a foe's) or the Horde's hulls (an ally's) within reach struck, its own share of it taken. A
+/// hull not jumping, ready, that knows its foe more than 12 m off with the straight way there barred (a wall, a
+/// building, a crest, at a man's chest), jumps toward it: within the Jump Jets' reach, short of its standoff, on the nearest free ground on that line
+/// the player's landing rules allow.
+#[allow(clippy::too_many_arguments)]
+fn jumps(fleet: &mut Fleet, b: &mut Battle, mut inf: Option<&mut Infantry>, mut hulls: Option<&mut crate::systems::hittable::Hulls>, ground: &impl Ground, cfg: &crate::config::GameConfig, c: &Content, r: &KitRules, tank_at: Option<Vec2>, now: f32, dt: f32) {
+    use crate::systems::mech::{Jump, JumpPhase, MechRules, crushed, jump_target, landing_ok, self_damage, struck};
+    let ally = fleet.rats_ally;
+    for v in fleet.vehs.iter_mut().filter(|v| v.hit.alive()) {
+        let Some(d) = fleet.defs.get(v.kind).filter(|d| d.team == TEAM && d.systems.iter().any(|s| s == JUMP)) else { continue };
+        let Some(mr) = d.hull.as_deref().and_then(|h| MechRules::from_content(c, h)) else { continue };
+        let id = v.d.id;
+        if let Some(mut j) = fleet.kit.jumps.remove(&id) {
+            j.tick(&mr, dt);
+            if let Some((p, y)) = j.pose() {
+                (v.d.pos, v.y, v.vy) = (p, y, y);
+                v.d.path.clear();
+            }
+            if std::mem::take(&mut j.touched) {
+                // the landing's blows: the foe side's men crushed, the foe's hulls struck, its share taken
+                let side = if ally { Side::Raider } else { Side::Player };
+                let mut men = 0;
+                if let Some(i) = inf.as_deref_mut() {
+                    let all: Vec<(usize, usize, Vec2)> = i.squads.iter().enumerate().filter(|(_, q)| q.side == side).flat_map(|(s, q)| q.soldiers.iter().enumerate().filter(|(_, m)| m.afoot()).map(move |(k, m)| (s, k, m.pos))).collect();
+                    let under = crushed(&mr, j.to, all.iter().map(|m| m.2));
+                    men = under.len();
+                    for k in under {
+                        let (s, m, _) = all[k];
+                        b.strike_man(&cfg.ai, i, s, m, mr.crush_damage, j.from);
+                    }
+                }
+                let mut hit = 0;
+                if ally {
+                    if let Some(h) = hulls.as_deref_mut() {
+                        let ids = struck(&mr, j.to, h.marks.iter().filter(|m| m.id < crate::systems::transport::TRANSPORT_BASE && m.id != id).map(|m| (m.id, m.pos, m.rad)));
+                        hit = ids.len();
+                        for on in ids {
+                            let own = crate::systems::hittable::OwnHit { damage: mr.jump_damage, pen: mr.jump_pen_mm, dtype: crate::systems::armour::DType::He, stun_s: 0.0 };
+                            h.bursts.push(crate::systems::hittable::Burst { at: Vec3::new(j.to.x, j.y_to + 1.0, j.to.y), on: Some(on), vel: Vec3::NEG_Y * 10.0, range: 0.0, pierce: false, dmg: None, blast: Some(0.0), horde: false, shot: None, shock: None, own: Some(own) });
+                        }
+                    }
+                } else if let Some(t) = tank_at
+                    && !struck(&mr, j.to, [(0, t, cfg.tank.half_length_m)]).is_empty()
+                {
+                    b.hurt_tank(mr.jump_damage);
+                    hit = 1;
+                }
+                v.hit.hp -= self_damage(&mr, hit);
+                println!("rustline ratti: {} atterra a ({:.1}, {:.1}), {men} schiacciati, {hit} mezzi colpiti", d.id, j.to.x, j.to.y);
+            }
+            if j.phase != JumpPhase::Idle {
+                fleet.kit.jumps.insert(id, j);
+            }
+            continue;
+        }
+        if fleet.kit.jump_ready.get(&id).is_some_and(|&t| now < t) {
+            continue;
+        }
+        // its foe, as it knows him; the way there barred
+        let Some(foe) = v.alert else { continue };
+        let standoff = d.standoff.max(8.0);
+        let goal = foe + (v.d.pos - foe).normalize_or_zero() * standoff;
+        let gap = goal.distance(v.d.pos);
+        if gap < 12.0 || v.d.pos.distance(foe) <= standoff + 2.0 {
+            continue;
+        }
+        let low = |p: Vec2| Vec3::new(p.x, ground.top(p.x, p.y).unwrap_or(v.y) + 1.2, p.y);
+        if line_clear(ground, low(v.d.pos), low(goal)) {
+            continue;
+        }
+        // the farthest free landing on the line, within reach
+        let far = jump_target(&mr, v.d.pos, goal);
+        let step = far.distance(v.d.pos);
+        let Some(to) = (0..=(step / 2.0) as usize).map(|k| far + (v.d.pos - far).normalize_or_zero() * (k as f32 * 2.0)).find(|p| p.distance(v.d.pos) > 6.0 && landing_ok(&cfg.tank, &mr, ground, *p)) else { continue };
+        let heading = (to - v.d.pos).to_angle();
+        let heading = std::f32::consts::FRAC_PI_2 - heading;
+        let j = Jump::start(&mr, ground, v.d.pos, v.y, to, heading);
+        println!("rustline ratti: {} salta da ({:.1}, {:.1}) a ({:.1}, {:.1}), {:.0} m", d.id, v.d.pos.x, v.d.pos.y, to.x, to.y, to.distance(v.d.pos));
+        v.d.heading = heading;
+        v.d.path.clear();
+        fleet.kit.jumps.insert(id, j);
+        fleet.kit.jump_ready.insert(id, now + r.jump_cool);
+    }
+}
+
+/// Whether the straight line from `a` to `b` stays over the ground's tops (nothing standing in the way), in half-metre
+/// steps.
+fn line_clear(ground: &impl Ground, a: Vec3, b: Vec3) -> bool {
+    let n = (a.distance(b) / 0.5).ceil().max(1.0) as usize;
+    (1..n).all(|k| {
+        let p = a.lerp(b, k as f32 / n as f32);
+        ground.top(p.x, p.z).is_none_or(|t| t < p.y)
+    })
+}
+
 impl Plugin for RatsPlugin {
     fn build(&self, app: &mut App) {
-        app.add_systems(FixedUpdate, (mark_allies, modules).after(crate::systems::transport::fire_all).before(super::fire::aim_fire).run_if(crate::core::battle_runs))
+        app.add_systems(FixedUpdate, (mark_allies, modules.after(super::drive_all)).after(crate::systems::transport::fire_all).before(super::fire::aim_fire).run_if(crate::core::battle_runs))
             .add_systems(Update, (announce, minimap_marks).run_if(crate::core::battle_runs))
             .add_systems(Update, sandbox_scene.run_if(resource_exists::<crate::systems::sandbox::Sandbox>).run_if(crate::core::battle_runs));
     }

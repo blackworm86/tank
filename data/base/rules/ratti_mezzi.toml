@@ -4,7 +4,7 @@
 # Rules: the Rats' hulls on the field (design/ratti-nuove-unita.md §4, src/horde/rats.rs). Rare and known by sight: one
 # at a time, in the late stages or in the Rats' sectors. Every number a proposal (Proposta, 2026-12-24).
 [ratti_mezzi]
-kinds = ["ratti_hovertank", "ratti_carro_modulare"]  # the hulls they field, one drawn at random; the mech joins later
+kinds = ["ratti_hovertank", "ratti_carro_modulare", "ratti_mech"]  # the hulls they field, one drawn at random
 stage_min = 4  # from this stage of the route the Rats may field one in any sector
 chance = 0.1  # the chance a sector from stage_min fields one
 chance_rats = 0.35  # the chance in a sector of the Rats' own, at any stage

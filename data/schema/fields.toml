@@ -12430,6 +12430,18 @@ desc = "what each of the rack's weapons is for: hull, men (in the open) or cover
 type = "list"
 desc = "a Rats hull on the field: the player's systems it carries (system ids), else its hull's own (hull.<id>.start)"
 
+["unit.arm_gun"]
+type = "string"
+desc = "a Rats hull with two arms (the mech): the player's weapon on its right arm, for its model"
+
+["unit.arm_weapon"]
+type = "string"
+desc = "a Rats hull with two arms: its right arm's weapon (a weapon id); the left arm's is its weapon"
+
+["unit.arm_for"]
+type = "list"
+desc = "what each arm fires at: hull (and men behind cover) or men"
+
 ["unit.module"]
 type = "string"
 desc = "a Rats module on the field as a hull of its own: the player's system it is (auto_turret), whose numbers it takes"

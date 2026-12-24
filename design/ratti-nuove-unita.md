@@ -558,3 +558,21 @@ la flotta con `team = "ratti"` (`unit_marks::fleet_foe`), quindi anche per il ca
   di contratto: con l'arma montata se ne vedono due finché il contratto non le tiene come parti da nascondere.
 - **Proposta:** 1600 punti; 5 m/s; c75 180 danni ogni 4 s, ac25 40 danni ogni 0,35 s con precisione 0,45, lanciagranate
   90 danni ogni 2,5 s con scoppio di 4 m, tutte a 40 m.
+
+**Mech, costruito il 2026-12-24** (unità `ratti_mech`, lo scafo `mech` del giocatore). Il coordinatore: la testa non
+dipende dal disegno, che la sessione del mech sta rifacendo; nessuna misura del modello di oggi nel codice.
+- Avanza: sta a `standoff_m` (20 m) dal nemico, più vicino degli altri (la funzione `keep_standoff` dell'Orda).
+- Salta coi Jump Jets del giocatore (quelli del suo scafo, `hull.mech start`), con le sue regole e i suoi numeri:
+  portata 50 m (`system.jump_jets`), arco e tempi di carica, volo e atterraggio da `hull.mech`, atterra solo dove le
+  regole del giocatore lo lasciano (terreno libero, niente edifici né acqua profonda né gradini); poi aspetta il
+  minuto del sistema. Salta quando sa dov'è il nemico, a più di 12 m dalla sua distanza, e la via dritta è sbarrata
+  all'altezza del petto (un muro, un edificio, una cresta): verso il nemico, sul punto libero più lontano di quella
+  linea entro la portata, mai oltre la sua distanza. Atterrando schiaccia gli uomini dei suoi nemici sotto di sé e
+  colpisce il nostro carro (da nemico) o i mezzi dell'Orda (da alleato) entro la portata del colpo, e ne prende la
+  sua parte, come il giocatore.
+- Due armi diverse, una per braccio (il direttore): il sinistro la c75 per i mezzi e per gli uomini al riparo, il
+  destro l'ac25 per gli uomini allo scoperto (`arm_for`). Il busto punta il nemico più vicino; spara il braccio la cui
+  arma è per lui, ognuno con la sua ricarica, dal suo lato del busto (`hull.mech arm_x_m`, letto dai dati).
+- Per chi disegna: `Kit::jump_of` dice dove è il salto (carica, volo, atterraggio e quanto), `arm_gun` quale arma del
+  giocatore sta sul braccio destro.
+- **Proposta:** 1400 punti; 4,5 m/s.

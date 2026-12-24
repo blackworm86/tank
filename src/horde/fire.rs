@@ -248,7 +248,8 @@ pub fn aim_fire(
         fleet.weapons = fleet.defs.iter().map(|d| Weapon::of(&c, &d.weapon).or_else(|| super::rats::module_weapon(&c, d))).collect();
     }
     // the racks' weapons (the Rats' modular tank, src/horde/rats.rs)
-    let racked: Vec<String> = fleet.defs.iter().flat_map(|d| d.rack.iter()).filter(|id| !fleet.rack_weapons.contains_key(*id)).cloned().collect();
+    // and the right arms' (the Rats' mech)
+    let racked: Vec<String> = fleet.defs.iter().flat_map(|d| d.rack.iter().chain(d.arm_weapon.iter())).filter(|id| !fleet.rack_weapons.contains_key(*id)).cloned().collect();
     for id in racked {
         let w = Weapon::of(&c, &id);
         fleet.rack_weapons.insert(id, w);
@@ -294,6 +295,9 @@ pub fn aim_fire(
         // one of the Rats' hulls beside us (src/horde/rats.rs): its foes are the raiders and the Horde's hulls
         let ally = rats_ally && def.team == super::rats::TEAM;
         v.cool -= dt;
+        if let Some(c) = fleet.arm_cool.get_mut(&v.d.id) {
+            *c -= dt;
+        }
         let eye = Vec3::new(v.d.pos.x, v.y + 1.8, v.d.pos.y);
         // its foe: the nearest it sees within reach; the howitzer, the point its band (or itself) knows
         let mut best: Option<(f32, Foe, Vec3)> = None;
@@ -371,15 +375,15 @@ pub fn aim_fire(
         // a hull with a robot arm: the arm swaps to the rack's weapon for this foe (the cannon on a hull, the
         // autocannon on a man in the open, the grenades on one behind cover), the gun silent meanwhile, by the player's
         // arm's rules (src/horde/rats.rs, crate::systems::arsenal)
+        let k = match foe {
+            Foe::Man(s, i) => {
+                let m = &inf.squads[s].soldiers[i];
+                let cover = inf.nav.cell_at(m.pos).map_or(0, |cell| inf.nav.cover_at(cell, Some((v.d.pos - m.pos).normalize_or_zero()), &cfg.pathing));
+                if cover > 0 { super::rats::FoeKind::Cover } else { super::rats::FoeKind::Men }
+            }
+            _ => super::rats::FoeKind::Hull,
+        };
         if !def.rack.is_empty() {
-            let k = match foe {
-                Foe::Man(s, i) => {
-                    let m = &inf.squads[s].soldiers[i];
-                    let cover = inf.nav.cell_at(m.pos).map_or(0, |cell| inf.nav.cover_at(cell, Some((v.d.pos - m.pos).normalize_or_zero()), &cfg.pathing));
-                    if cover > 0 { super::rats::FoeKind::Cover } else { super::rats::FoeKind::Men }
-                }
-                _ => super::rats::FoeKind::Hull,
-            };
             let want = super::rats::rack_slot(&def.rack_for, k);
             if let Some(r) = def.hull.as_deref().and_then(|h| crate::systems::arsenal::SwapRules::from_content(&c, h))
                 && !fleet.racks.entry(v.d.id).or_default().step(want, &r, now, dt)
@@ -387,14 +391,37 @@ pub fn aim_fire(
                 continue;
             }
         }
-        if v.cool > 0.0 || !aligned || !in_reach || v.hit.comps.gun_down(now) {
+        // a hull with two arms (the Rats' mech): each arm fires its own weapon, on its own reload, at the foes its
+        // `arm_for` names, from its own side of the torso (hull.mech `arm_x_m`); every other hull its one gun
+        let arms = if def.arm_weapon.is_some() { 2 } else { 1 };
+        let arm_x = if arms > 1 { def.hull.as_deref().and_then(|h| crate::systems::mech::MechRules::from_content(&c, h)).map_or(0.0, |r| r.arm_x_m) } else { 0.0 };
+        let main = w;
+        for arm in 0..arms {
+        let w = if arm == 0 { main } else {
+            match def.arm_weapon.as_deref().and_then(|id| fleet.rack_weapons.get(id)).and_then(Option::as_ref) {
+                Some(x) => x,
+                None => continue,
+            }
+        };
+        if arms > 1 && !super::rats::arm_fires(&def.arm_for, arm, k) {
             continue;
         }
-        v.cool = w.interval * (0.85 + roll() * 0.3);
+        let cool_now = if arm == 0 { v.cool } else { fleet.arm_cool.get(&v.d.id).copied().unwrap_or(0.0) };
+        if cool_now > 0.0 || !aligned || !in_reach || v.hit.comps.gun_down(now) || d > w.range {
+            continue;
+        }
+        let next = w.interval * (0.85 + roll() * 0.3);
+        if arm == 0 {
+            v.cool = next;
+        } else {
+            fleet.arm_cool.insert(v.d.id, next);
+        }
         if w.kind != WKind::Bullet {
             println!("rustline orda: {} spara ({:?}) a {:?}, {:.0} m", def.id, w.kind, foe, d);
         }
         let off = Vec2::new(v.turret_yaw.sin(), v.turret_yaw.cos());
+        // an arm's side: the left (-) or the right (+) of the torso's line; facing +z the right is -x
+        let side = Vec3::new(-off.y, 0.0, off.x) * if arms > 1 { if arm == 0 { -arm_x } else { arm_x } } else { 0.0 };
         // a hull with its player hull's recoil table (the Rats' hovertank) backs against its shot, as the player's
         // does (crate::systems::recoil); the drive spends the push (super::drive_all)
         if let (Some(hull), Some(gun)) = (def.hull.as_deref(), def.gun.as_deref()) {
@@ -404,7 +431,7 @@ pub fn aim_fire(
         }
         match w.kind {
             WKind::Bullet => {
-                let from = eye + Vec3::new(off.x, 0.0, off.y) * 1.6 - Vec3::Y * 0.2;
+                let from = eye + Vec3::new(off.x, 0.0, off.y) * 1.6 - Vec3::Y * 0.2 + side;
                 let (target, t_moving, cover, vehicle) = match foe {
                     Foe::Tank => (Target::Tank, tank.is_some_and(|t| t.speed.abs() > 0.5), 0, true),
                     Foe::Man(s, i) => {
@@ -431,7 +458,7 @@ pub fn aim_fire(
                 if let Some(out) = sfx.as_deref_mut() {
                     out.write(Sfx::at(SfxKind::Cannon, v.d.pos));
                 }
-                let from = Vec3::new(v.d.pos.x + off.x * v.d.rad * 1.1, v.y + 1.75, v.d.pos.y + off.y * v.d.rad * 1.1);
+                let from = Vec3::new(v.d.pos.x + off.x * v.d.rad * 1.1, v.y + 1.75, v.d.pos.y + off.y * v.d.rad * 1.1) + side;
                 let (a, r) = (roll() * std::f32::consts::TAU, roll().sqrt() * rr.shell_scatter * d);
                 let to = at + Vec3::new(a.cos() * r, 0.0, a.sin() * r);
                 let (vel, tt) = launch(from, to, 60.0, 10.0);
@@ -460,6 +487,7 @@ pub fn aim_fire(
                 volley.throws.push(Throw { by: v.d.id, at: now + rr.throw_delay, to });
             }
             WKind::Rocket | WKind::Mortar => {} // men's weapons (crate::horde::trades), no vehicle's
+        }
         }
     }
     fleet.dice = dice;

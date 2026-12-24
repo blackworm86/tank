@@ -113,6 +113,13 @@ pub struct VehDef {
     /// A Rats module on the field as a hull of its own (`module`: `auto_turret`, the player's automatic turret):
     /// its hit points, gun and turn are the player's system's ([`rats::module_weapon`]).
     pub module: Option<String>,
+    /// A hull with two arms (the Rats' mech): its right arm's weapon (`arm_weapon`; the left's is `weapon`), the
+    /// player's weapon it is (`arm_gun`, its model), and what each arm fires at (`arm_for`: hull, men).
+    pub arm_weapon: Option<String>,
+    /// See `arm_weapon`.
+    pub arm_gun: Option<String>,
+    /// See `arm_weapon`.
+    pub arm_for: Vec<String>,
 }
 
 impl VehDef {
@@ -148,6 +155,9 @@ impl VehDef {
             rack_guns: list("rack_guns"),
             rack_for: list("rack_for"),
             module,
+            arm_weapon: e.text("arm_weapon").map(str::to_owned),
+            arm_gun: e.text("arm_gun").map(str::to_owned),
+            arm_for: list("arm_for"),
             systems: e.fields.get("systems").or_else(|| e.text("hull").and_then(|h| c.entry("hull", h)).and_then(|h| h.fields.get("start"))).and_then(|v| v.as_array()).map(|a| a.iter().filter_map(|t| t.as_str().map(str::to_owned)).collect()).unwrap_or_default(),
         })
     }
@@ -369,6 +379,8 @@ pub struct Fleet {
     pub rack_weapons: std::collections::HashMap<String, Option<fire::Weapon>>,
     /// What the Rats hulls' modules are doing (their pulse shield), by id.
     pub kit: rats::Kit,
+    /// The right arm's reload of each hull with two arms (the Rats' mech), by id: seconds till it fires again.
+    pub arm_cool: std::collections::HashMap<u32, f32>,
     rng: u32,
 }
 

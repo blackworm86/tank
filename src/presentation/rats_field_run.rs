@@ -53,6 +53,10 @@ pub struct FieldRun {
     turret_cool: f32,
     turret_shots: u32,
     drone: Option<f32>,
+    arm_cool: f32,
+    arm_shots: u32,
+    jumps: u32,
+    jumping: bool,
 }
 
 /// The proof, in Last (see the module).
@@ -98,6 +102,18 @@ pub fn drive_field_run(
         run.shots += 1;
     }
     run.cool = v.cool;
+    // a hull with two arms (the mech): its right arm's shots; its jumps (rats::modules)
+    let ac = fleet.arm_cool.get(&v.d.id).copied().unwrap_or(0.0);
+    if ac > run.arm_cool + 0.05 {
+        run.arm_shots += 1;
+    }
+    run.arm_cool = ac;
+    let jumping = fleet.kit.jump_of(v.d.id).is_some();
+    if jumping && !run.jumping {
+        run.jumps += 1;
+        println!("rustline ratti mezzo: salto a {up:.1} s");
+    }
+    run.jumping = jumping;
     run.saw_men |= matches!(v.foe, Some(Foe::Man(..)));
     // its pulse shield (rats::modules): when its dome rose, how many rounds stopped on a dome since the start
     let stops0 = *run.stops0.get_or_insert(b.dome_hits);
@@ -214,7 +230,7 @@ pub fn drive_field_run(
         let stops = b.dome_hits - stops0;
         let ok = (!droned || run.drone.is_some()) && (!turreted || (run.turret.is_some() && run.turret_shots > 0)) && (!shielded || (run.domed.is_some() && (ally || stops > 0))) && run.shots > 0 && run.foes_ok && !run.foes_bad && (!flanks || (run.moved > 5.0 && (ally || run.off_line > 30.0))) && (!racked || !run.saw_men || run.guns.len() > 1);
         println!(
-            "rustline ratti mezzo: verdetto {ok} ({}, si è mosso {:.0} m, colpi {}, bersagli giusti {}, sbagliati {}, fuori linea {:.0}°, acqua {}, armi {:?}, scudo {}, fermati {stops}, nostri colpi {}, {:.0} pv, torretta {:?}, suoi colpi {}, drone {:?})",
+            "rustline ratti mezzo: verdetto {ok} ({}, si è mosso {:.0} m, colpi {}, bersagli giusti {}, sbagliati {}, fuori linea {:.0}°, acqua {}, armi {:?}, scudo {}, fermati {stops}, nostri colpi {}, {:.0} pv, torretta {:?}, suoi colpi {}, drone {:?}, braccio destro {}, salti {})",
             if ally { "alleato" } else { "nemico" },
             run.moved,
             run.shots,
@@ -228,7 +244,9 @@ pub fn drive_field_run(
             v.hit.hp,
             run.turret.map(|t| t.1),
             run.turret_shots,
-            run.drone
+            run.drone,
+            run.arm_shots,
+            run.jumps
         );
         exit.write(if ok { AppExit::Success } else { AppExit::from_code(1) });
     }
