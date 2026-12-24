@@ -1378,20 +1378,22 @@ pub fn mount_weapon(
 pub struct FxNode(pub String);
 
 /// Each frame, once the places are worked out: the mounted weapon's effect points in the world, each with the way
-/// it looks (its +z, the barrel's way), for the weapons' effects (heavy.rs FxPoints). None while the weapon has no
-/// model with points: the effects keep their fixed points.
+/// it looks (its +z, the barrel's way), for the weapons' effects (heavy.rs FxPoints). Only our tank's own, the ones
+/// [`mount_weapon`] drew for it (the mech's right arm's `.R` among them), never another model's in the field, so a
+/// shot of ours never leaves from a Rats hull's barrel. None while the weapon has no model with points: the effects
+/// keep their fixed points.
 pub fn track_fx_nodes(
     rigs: Query<&TankRig>,
     nodes: Query<(&FxNode, &GlobalTransform)>,
     heavy: Option<ResMut<crate::systems::heavy::Heavy>>,
 ) {
     let Some(mut heavy) = heavy else { return };
-    let weapon = rigs
-        .iter()
-        .find_map(|r| r.weapon.as_ref().map(|(k, _)| k.clone()))
-        .unwrap_or_default();
-    let at: Vec<(String, Vec3, Vec3)> = nodes
-        .iter()
+    let mounted = rigs.iter().find_map(|r| r.weapon.as_ref());
+    let weapon = mounted.map(|(k, _)| k.clone()).unwrap_or_default();
+    let at: Vec<(String, Vec3, Vec3)> = mounted
+        .into_iter()
+        .flat_map(|(_, drawn)| drawn.iter())
+        .filter_map(|e| nodes.get(*e).ok())
         .map(|(n, g)| (n.0.clone(), g.translation(), g.rotation() * Vec3::Z))
         .collect();
     if heavy.fx_points.weapon != weapon && !at.is_empty() {

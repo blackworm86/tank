@@ -5,6 +5,7 @@
 //! The mech as the player's hull: its torso on its pelvis, its main gun on its left arm, each arm its own weapon, its legs
 //! walking. The modular tank, the player's or the Rats', with a weapon on its mount: the sheet's gun in firing position
 //! hidden under it, its two reserves on their racks kept.
+//! Our weapons' effects start only from our tank's own effect points, never from a Rats hull's in the field.
 
 use std::{
     path::PathBuf,
@@ -15,12 +16,12 @@ use bevy::{
     asset::AssetPlugin, ecs::system::RunSystemOnce, gltf::GltfPlugin, mesh::MeshPlugin, prelude::*, world_serialization::WorldSerializationPlugin,
 };
 use rustline::horde::view::{VehGun, VehTurret, hide_sheet_guns};
-use rustline::systems::{loadout::Loadout, mech::MechArms};
+use rustline::systems::{heavy::Heavy, loadout::Loadout, mech::MechArms};
 use rustline::presentation::{
     tank_view::{BarrelModel, BarrelRest, GunModel, TankModel, TurretModel},
     vehicle_model::{
         FxNode, MovingPart, RaisedArm, TankRig, VehicleModels, Walker, build_vehicle_models, fit_tank_model, is_moving, mount_weapon, raise_arms, spawn_unit,
-        walk_mechs, weapon_model,
+        track_fx_nodes, walk_mechs, weapon_model,
     },
 };
 
@@ -377,4 +378,59 @@ fn the_rats_modular_tank_with_a_weapon_on_its_mount_hides_the_sheets_gun_and_wit
         [row(7, "WEAPON.1", true), row(7, "WEAPON.2", false), row(7, "WEAPON.3", false), row(8, "WEAPON.1", false), row(8, "WEAPON.2", false), row(8, "WEAPON.3", false)],
         "armed: the sheet's gun hidden, the reserves kept; unarmed: all kept"
     );
+}
+
+/// Our weapons' effects start only from our tank's own effect points (vehicle_model::track_fx_nodes; Armi,
+/// 2026-12-24: a shot of ours must never leave from the barrel of one of their hulls): the mech as our hull with the
+/// 75 mm on both arms, a Rats modular tank in the field with the same 75 mm on its mount and an effect point on it,
+/// and our FxPoints hold the two arms' muzzles, the right one's (`.R`) too, and none of the Rats'. The Rats' mount
+/// draws no effect point of its own today (horde::view::mount_gun): the one here stands for one it would draw.
+#[test]
+fn our_weapon_effects_take_only_our_tanks_effect_points_never_a_rats_hulls_in_the_field() {
+    // Arrange: the mech as our hull, the 75 mm on both arms
+    let mut cfg = rustline::config::GameConfig::load(&root().join("config/game.toml")).expect("the values file");
+    let gun_path = weapon_model(&cfg.tank_model, "c75").expect("the 75 mm's model").clone();
+    let mut app = read(&["models/ratti_mech.glb", "models/ratti_carro_modulare.glb", gun_path.as_str()]);
+    cfg.tank_model.model = "models/ratti_mech.glb".into();
+    cfg.tank_model.model_scale = 1.0;
+    app.insert_resource(cfg);
+    app.init_resource::<Heavy>();
+    app.insert_resource(arms_with("c75"));
+    let world = app.world_mut();
+    let barrel = world.spawn((BarrelModel, BarrelRest(0.0), Transform::default())).id();
+    let gun = world.spawn((GunModel, Transform::default())).add_child(barrel).id();
+    let turret = world.spawn((TurretModel, Transform::default())).add_child(gun).id();
+    let tank = world.spawn((TankModel, Transform::default(), Visibility::default())).add_child(turret).id();
+    world.run_system_once(fit_tank_model).expect("the mech fits");
+    app.update();
+    app.world_mut().run_system_once(mount_weapon).expect("the weapons mount");
+    app.update();
+    // a Rats modular tank 60 m off, the 75 mm on its mount, an effect point on its gun
+    const OFF: Vec3 = Vec3::new(60.0, 0.0, 0.0);
+    app.world_mut()
+        .run_system_once(|mut commands: Commands, models: Res<VehicleModels>| {
+            let mat = models.material.clone().expect("the vehicles' material");
+            let root = commands.spawn((Transform::from_translation(OFF), Visibility::default())).id();
+            let (turret, _) = spawn_unit(&mut commands, root, &models.built["models/ratti_carro_modulare.glb"], &mat, ());
+            commands.entity(turret).insert(VehTurret(9));
+            let g = commands.spawn((Transform::IDENTITY, Visibility::default(), VehGun(9, "c75".into()))).id();
+            let muzzle = commands.spawn((Transform::from_xyz(0.0, 0.5, 3.0), Visibility::default(), FxNode("FX.muzzle".into()))).id();
+            commands.entity(g).add_child(muzzle);
+            commands.entity(turret).add_child(g);
+        })
+        .expect("the Rats hull spawns");
+    app.update();
+    // Act
+    app.world_mut().run_system_once(track_fx_nodes).expect("the effect points are read");
+    // Assert
+    let ours = app
+        .world_mut()
+        .run_system_once(move |q: Query<Entity, With<FxNode>>, up: Query<&ChildOf>| q.iter().filter(|e| up.iter_ancestors(*e).any(|a| a == tank)).count())
+        .unwrap();
+    let pts = app.world().resource::<Heavy>().fx_points.at.clone();
+    let names: Vec<&str> = pts.iter().map(|p| p.0.as_str()).collect();
+    assert!(names.iter().any(|n| n.ends_with(".R")) && names.iter().any(|n| !n.ends_with(".R")), "both arms' muzzles: {names:?}");
+    let far: Vec<String> = pts.iter().filter(|p| p.1.distance(OFF) < p.1.length()).map(|p| format!("{} at {}", p.0, p.1)).collect();
+    assert!(far.is_empty(), "our effects would start from the Rats hull: {far:?}");
+    assert_eq!(pts.len(), ours, "our FxPoints are not our tank's own effect points: {names:?}");
 }
