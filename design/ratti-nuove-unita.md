@@ -96,6 +96,19 @@ il salto, gira di 20° a ogni passo e sta su pendii di 25° in ogni direzione, a
 0,4 m. Su un pendio di sbieco in salita le canne toccano il suolo davanti: le braccia le alzano di qualche grado. I
 numeri sono nel modello (`walker` dello scafo: lunghezze, limiti, pose provate).
 
+**Deciso, mech ridisegnato (2026-12-24).** Il direttore, provato in gioco: «le animazioni sono grossolane, il salto non
+sembra un salto, la geometria del mech é poco sexy. Voglio ridisegnarlo, in particolare zampe e "piedi", che devono essere
+articolari». Fra tre tipi di gamba ha scelto «A», la zampa a tre segmenti: coscia in avanti, stinco all'indietro fino al
+tallone alzato, terzo segmento in avanti fino alla caviglia; piede con tre dita davanti e una dietro, ognuna di due pezzi.
+La tavola nuova è il Passo 174 dello Studio; quella del Passo 164 è superata. Restano altezza, attacchi delle armi, busto
+che gira, moduli e colori. Il modello, le giunture misurate e la camminata descritti qui sopra sono quelli vecchi: valgono
+finché il modello nuovo non è approvato.
+
+Come si anima quello nuovo (**proposta**): cicli fatti a mano in Blender (piano, forte, curva, giro sul posto, partenza,
+frenata, retromarcia) mescolati secondo la velocità vera, e sopra una correzione che posa ogni piede e ogni dito sul suolo.
+Il salto ha cinque tempi: si carica, spinge, vola, tocca, ammortizza. Ogni giuntura si prova su tutta la corsa, senza che
+un pezzo entri in un altro.
+
 I Jump Jets:
 - il giocatore sceglie un punto entro 50 m e il mech ci salta. «Solo a terra» (2026-12-23): il punto è terreno libero, largo
   abbastanza per il mech, mai un edificio; muri ed edifici in mezzo li scavalca;

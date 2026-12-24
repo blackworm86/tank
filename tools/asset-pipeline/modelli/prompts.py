@@ -684,8 +684,11 @@ RAT_DRONE_NOTE = ("Allega la tavola del carro leggero e quella del tecnico dei R
                   "ginocchio), il rosa sopra con la mezzaluna, gli anelli dei rotori grossi; in fondo il drone caduto e "
                   "rotto. Se mette la prospettiva o dimentica lo stato in fondo, rigenera.")
 RATS_NEW = {
-    'ratti_mech': (RAT_HULL_REF, RAT_HULL_NOTE % "Il busto staccato dalle gambe, con l'anello su cui gira e il "
-                   "bacino sotto; un braccio destro e uno sinistro, senza mani, ognuno con il suo attacco e la sua arma "
+    'ratti_mech': (RAT_HULL_REF, RAT_HULL_NOTE % "Le zampe prima di tutto: tre segmenti a Z visti di lato, "
+                   "ginocchio in avanti, tallone alzato e all'indietro, giunture tonde e grosse che si possono piegare senza "
+                   "toccarsi; piedi con tre dita separate davanti e una dietro, ognuna di due pezzi, mai una piastra piatta; "
+                   "le due gambe nella stessa posa. Il corpo affilato e spinto in avanti, non una scatola, staccato dal "
+                   "bacino con l'anello su cui gira; un braccio destro e uno sinistro, senza mani, ognuno con il suo attacco e la sua arma "
                    "principale, uguali, parallele e in avanti; i quattro attacchi quadrati vuoti per i moduli; gli ugelli dei Jump Jets grandi e scuri, sul dorso e dietro le "
                    "gambe."),
     'ratti_hovertank': (RAT_HULL_REF, RAT_HULL_NOTE % "Massiccio e basso come un carro pesante, non un cuneo leggero; "
@@ -714,7 +717,10 @@ RATS_NEW_VIEWS = {
     'ratti_armatura': _V4('cc7823cd9984bf08305683a9e0b552bc', '05e505be7c640502a21435b24fa2ed99', '33f60d80893871da9972b159700d340d', '78b2a3c2ce6296a715170d452b5fdd89'),
     'ratti_mimetico': _V4('e1eb32c2ea426c7da30568e49862ed61', 'ba307b9f738c3bceba540429bcc3c596', 'a3a808a873288ae47dc235260d3245ee', '401e1157f24493d96d2a3467312e001f'),
 }
-RATS_NEW_STEPS = [('sheet', 'ratti_mech', [HULL_SHEET, RAT_ROVER_SHEET], 164),
+# Passo 164, the mech's first sheet, is done and stays in the Studio: the director had the mech redrawn (2026-12-24,
+# three-segment legs and articulated feet), and its new sheet is Passo 174.
+STEP_TITLE = {174: 'Mech nuovo: la tavola di costruzione in Gemini'}
+RATS_NEW_STEPS = [('closed', 'ratti_mech', 164),
                   ('sheet', 'ratti_hovertank', [HULL_SHEET, RAT_ROVER_SHEET], 165),
                   ('sheet', 'ratti_carro_modulare', [HULL_SHEET, RAT_ROVER_SHEET], 166),
                   ('sheet', 'ratti_armatura', [MANNEQUIN, RAT_TECH_SHEET], 167),
@@ -723,7 +729,8 @@ RATS_NEW_STEPS = [('sheet', 'ratti_mech', [HULL_SHEET, RAT_ROVER_SHEET], 164),
                   ('meshy', 'ratti_mimetico', None, SHEET_VIEWS['m-personaggio'], RATS_NEW_VIEWS.get('ratti_mimetico'), 170),
                   ('sheet', 'armafanti_ratti_plasma', [WEAPONS_SHEET, RAT_TECH_SHEET], 171),
                   ('sheet', 'armafanti_ratti_railgun', [WEAPONS_SHEET, RAT_TECH_SHEET], 172),
-                  ('sheet', 'ratti_drone', [HULL_SHEET, RAT_TECH_SHEET], 173)]
+                  ('sheet', 'ratti_drone', [HULL_SHEET, RAT_TECH_SHEET], 173),
+                  ('sheet', 'ratti_mech', [HULL_SHEET, RAT_ROVER_SHEET], 174)]
 ALLIED_VEHICLES = [('alleato_jeep', 106), ('alleato_semicingolato', 107), ('alleato_carro', 108),
                    ('alleato_cacciacarri', 109), ('alleato_camion', 110)]
 SOLDIER_STEPS = [
@@ -813,6 +820,8 @@ def studio_steps():
         for j, item in enumerate(items):
             n += 1
             sid = item[-1] if isinstance(item[-1], int) else n     # an explicit step id, or the running number
+            if item[0] == 'closed':     # a step made and replaced by a later one: it keeps its number, the Studio its text
+                continue
             if item[0] == 'meshy':
                 i, title, views, ready = item[1:5]
                 title = title or cat[i]['nome'] + ': il modello in Meshy'
@@ -858,6 +867,7 @@ def studio_steps():
                 what = ': la tavola di costruzione in Gemini' if a['tavola'] in ('m-mezzo', 'm-struttura', 'm-oggetto') else ': la tavola in Gemini'
                 d = {'title': a['nome'] + what, 'tpl': a['tavola'], 'card': 'mod:' + i, 'ready': True,
                      'subject': a['soggetto'] + ref, 'attach': att, 'done': False, 'note': STEP_NOTE.get(i, note)}
+            d['title'] = STEP_TITLE.get(sid, d['title'])
             d.update(ord=n, phase=ph, phaseName=group, phaseEnd=j == len(items) - 1)
             steps['modpassi/m%02d' % sid] = d
     return steps
