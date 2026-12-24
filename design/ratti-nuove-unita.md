@@ -104,6 +104,12 @@ La tavola nuova è il Passo 174 dello Studio; quella del Passo 164 è superata. 
 che gira, moduli e colori. Il modello, le giunture misurate e la camminata descritti qui sopra sono quelli vecchi: valgono
 finché il modello nuovo non è approvato.
 
+**Deciso, torso compatto (2026-12-24).** Il direttore ha scartato la prima tavola: «il torso/torretta è troppo allungato e
+simile ai mezzi a ruote dei Ratti; voglio che sia più compatto, in modo da non coprire troppo il movimento delle gambe
+viste dalla prospettiva dall'alto del gioco!». Misure della sagoma allegata al Passo 174 (**proposta**): torso lungo 2 m,
+largo 1,9 m, alto 1,5 m, come un casco chiuso; le gambe stanno fuori dal torso, nel vuoto fra il torso e i cannoni, a
+1,4 m dal centro, così dall'alto ginocchia, talloni e dita si vedono sempre.
+
 Come si anima quello nuovo (**proposta**): cicli fatti a mano in Blender (piano, forte, curva, giro sul posto, partenza,
 frenata, retromarcia) mescolati secondo la velocità vera, e sopra una correzione che posa ogni piede e ogni dito sul suolo.
 Il salto ha cinque tempi: si carica, spinge, vola, tocca, ammortizza. Ogni giuntura si prova su tutta la corsa, senza che

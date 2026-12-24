@@ -642,6 +642,11 @@ RAT_TECH_SHEET = _S('4bc3e58bec5e62bc306cc48499d3a262', 'Tecnico dei Ratti appro
 RAT_HULL_REF = (". The second attached image is the approved six-wheeled rover of the Desert Rats, from the same game: copy "
                 "only its colours, its crescent moon sign and its clean precise build, not its shape. An original machine "
                 "of this game: not a copy of any vehicle, robot or design from a film, game or toy")
+RAT_MECH_SHAPE = _S('e451ec3144fbc940d2bb1e0645a46899', 'Sagoma in scala del mech', 'mech-sagoma-compatta.png')
+RAT_MECH_REF = (". The second attached image is the approved technician of the Desert Rats, from the same game: it gives only the "
+                "faction's grey and pink, its clean precise build and the feeling of its closed helmet; do not draw the figure. "
+                "The third attached image is the massing diagram described above. An original machine of this game: not a copy "
+                "of any vehicle, robot or design from a film, game or toy")
 RAT_MAN_REF = (". The second attached image is an approved %s of the Desert Rats, from the same game: copy its body, its "
                "drawing style, its level of detail, its four views and its colours; dress the figure only as described "
                "above. Never olive, never the Horde's blood red and yellow. An original design of this game: not a copy of "
@@ -684,13 +689,16 @@ RAT_DRONE_NOTE = ("Allega la tavola del carro leggero e quella del tecnico dei R
                   "ginocchio), il rosa sopra con la mezzaluna, gli anelli dei rotori grossi; in fondo il drone caduto e "
                   "rotto. Se mette la prospettiva o dimentica lo stato in fondo, rigenera.")
 RATS_NEW = {
-    'ratti_mech': (RAT_HULL_REF, RAT_HULL_NOTE % "Le zampe prima di tutto: tre segmenti a Z visti di lato, "
-                   "ginocchio in avanti, tallone alzato e all'indietro, giunture tonde e grosse che si possono piegare senza "
-                   "toccarsi; piedi con tre dita separate davanti e una dietro, ognuna di due pezzi, mai una piastra piatta; "
-                   "le due gambe nella stessa posa. Il corpo affilato e spinto in avanti, non una scatola, staccato dal "
-                   "bacino con l'anello su cui gira; un braccio destro e uno sinistro, senza mani, ognuno con il suo attacco e la sua arma "
-                   "principale, uguali, parallele e in avanti; i quattro attacchi quadrati vuoti per i moduli; gli ugelli dei Jump Jets grandi e scuri, sul dorso e dietro le "
-                   "gambe."),
+    'ratti_mech': (RAT_MECH_REF, "Allega le tre immagini: la tavola del carro leggero (stile e misura delle parti), quella del "
+                   "tecnico dei Ratti (solo colori e pulizia) e la sagoma in scala (proporzioni e giunture). Il rover non serve più: "
+                   "tirava il torso verso la forma dei mezzi a ruote. Controlla: 1) il torso è compatto, lungo quanto largo, come un "
+                   "casco chiuso, senza muso né parabrezza; 2) nella vista dall'alto le due gambe si vedono, fra il torso e i "
+                   "cannoni; 3) di lato ogni gamba ha tre segmenti e quattro giunture, ginocchio in avanti e tallone alzato "
+                   "all'indietro; 4) i piedi hanno tre dita separate davanti e una dietro, mai una piastra piatta; 5) le due gambe "
+                   "nella stessa posa e il torso staccato dal bacino con l'anello su cui gira; 6) quattro viste piatte e allineate, "
+                   "barra di scala, rosa sopra con la mezzaluna nera, quattro attacchi vuoti per i moduli, ugelli dei Jump Jets; in "
+                   "fondo il mech distrutto. Se il torso si allunga, le gambe hanno due segmenti o somiglia a un mech di un film o di "
+                   "un gioco che riconosci, rigenera."),
     'ratti_hovertank': (RAT_HULL_REF, RAT_HULL_NOTE % "Massiccio e basso come un carro pesante, non un cuneo leggero; "
                         "niente ruote né cingoli, le grosse piastre laterali al loro posto, lo spazio fra scafo e terreno in "
                         "tutte le viste; due reattori grandi incassati nel retro; una sola arma principale; il ponte piatto "
@@ -730,7 +738,7 @@ RATS_NEW_STEPS = [('closed', 'ratti_mech', 164),
                   ('sheet', 'armafanti_ratti_plasma', [WEAPONS_SHEET, RAT_TECH_SHEET], 171),
                   ('sheet', 'armafanti_ratti_railgun', [WEAPONS_SHEET, RAT_TECH_SHEET], 172),
                   ('sheet', 'ratti_drone', [HULL_SHEET, RAT_TECH_SHEET], 173),
-                  ('sheet', 'ratti_mech', [HULL_SHEET, RAT_ROVER_SHEET], 174)]
+                  ('sheet', 'ratti_mech', [HULL_SHEET, RAT_TECH_SHEET, RAT_MECH_SHAPE], 174)]
 ALLIED_VEHICLES = [('alleato_jeep', 106), ('alleato_semicingolato', 107), ('alleato_carro', 108),
                    ('alleato_cacciacarri', 109), ('alleato_camion', 110)]
 SOLDIER_STEPS = [
