@@ -1585,6 +1585,39 @@ mg_roles = ["mg", "r_mg", "exo"]    # weapon snd: 'mg' (units.js mg, raiders.js 
 sniper_roles = ["r_sniper", "cloak"]  # snd: 'sniper' (the covert operative's railgun)
 fall_gap_s = 0.4             # a collapse crunches now and then, not each frame (structs.js: one a collapse, one a big piece)
 
+# the walking and flying hulls' own sounds (the coordinator, 2026-12-24: «il mech salta e cammina in silenzio»), none of
+# the JS's; every number Proposta (2026-12-24). The tanks on tracks have no sound of their own, as before.
+[sound.hull]
+run_mps = 5.5                # a foot set down at this speed or faster is a running step (the march is 3.8 m/s)
+jump_feet_m = 12.0           # while our mech jumps, no steps from its feet in the air (its landing thuds instead)
+brake_frac = 0.8             # the Jump Jets brake at 80 % of the flight; their roar eases from there ...
+jet_vol = 0.55               # ... from this loudness ...
+jet_low = 0.35               # ... to this share of it as it lands
+jet_pitch = [0.85, 1.1]      # the roar's pitch leaving the ground and at the top of the climb
+fan_vol = [0.18, 0.4]        # the hovertank's fans standing and at fan_ref_mps ...
+fan_pitch = [0.8, 1.45]      # ... their pitch (higher with the speed) ...
+fan_ref_mps = 9.0            # ... at its full speed
+puff_accel = 3.0             # a puff of air as the hovertank sets off or brakes harder than 3 m/s2 ...
+puff_gap_s = 1.2             # ... at most one in 1.2 s
+accel_ease = 8.0             # the speed change eased over about an eighth of a second
+servo_vol = 0.08             # the mech's torso turning on its legs, softly ...
+servo_ref = 1.2              # ... loudest from 1.2 rad/s ...
+servo_pitch = [0.85, 1.2]    # ... and higher
+
+# each sound's voices: boom (noise whose low-pass cut falls from freq to 50 Hz), whoosh (noise whose cut rises to freq,
+# swelling then fading), sine/square/triangle (a tone); the loops (jet, fans, servo) hold them steady, hiss a noise at
+# its cut freq
+[sound.hull.voices]
+step = [{ part = "boom", vol = 0.7, dur = 0.32, freq = 700.0 }, { part = "sine", vol = 0.35, dur = 0.28, freq = 52.0 }]
+step_run = [{ part = "boom", vol = 0.95, dur = 0.4, freq = 850.0 }, { part = "sine", vol = 0.55, dur = 0.34, freq = 46.0 }]
+jet_on = [{ part = "whoosh", vol = 0.6, dur = 0.7, freq = 3200.0 }, { part = "boom", vol = 0.45, dur = 0.5, freq = 900.0 }]
+jet_brake = [{ part = "whoosh", vol = 0.55, dur = 0.45, freq = 2400.0 }]
+land = [{ part = "boom", vol = 0.95, dur = 0.9, freq = 520.0 }, { part = "sine", vol = 0.6, dur = 0.6, freq = 38.0 }]
+puff = [{ part = "whoosh", vol = 0.4, dur = 0.6, freq = 1600.0 }]
+jet = [{ part = "hiss", vol = 0.9, freq = 2200.0 }, { part = "hiss", vol = 1.0, freq = 350.0 }]
+fans = [{ part = "hiss", vol = 0.45, freq = 900.0 }, { part = "triangle", vol = 0.1, freq = 118.0 }, { part = "sine", vol = 0.08, freq = 236.0 }]
+servo = [{ part = "square", vol = 0.05, freq = 160.0 }, { part = "triangle", vol = 0.12, freq = 320.0 }, { part = "hiss", vol = 0.3, freq = 3000.0 }]
+
 # ---- The camera's shake (js play.js cam.shake, view.js @35266ce; src/presentation/camera.rs) ----------------------------
 [camera_shake]
 # shake_m: from data effects.shake (js tune.shake)

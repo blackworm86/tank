@@ -1,0 +1,222 @@
+//! The two new hulls' sounds (the coordinator, 2026-12-24: «In gioco il mech salta e cammina in silenzio»): the mech's
+//! heavy step at each foot set down, louder running, its torso's servo, its Jump Jets lit, roaring up, braking and its
+//! landing's thud; the hovertank's fans, higher as it goes faster, and a puff of air as it sets off and brakes. Made as
+//! the game's other sounds are (src/presentation/sound.rs, synthesised, no recordings), their numbers in
+//! `[sound.hull]` (config/game.toml).
+
+use std::path::PathBuf;
+
+use bevy::prelude::*;
+use rustline::{
+    config::GameConfig,
+    presentation::sound::{self, Footfall, HullEar, HullNow, LoopKind, Motion, RATE, Sfx, SfxKind},
+    systems::mech::JumpPhase,
+};
+
+fn shipped_config() -> GameConfig {
+    GameConfig::load(&PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("config/game.toml")).expect("config/game.toml loads")
+}
+
+/// The root mean square of a stretch of samples.
+fn rms(s: &[f32]) -> f32 {
+    (s.iter().map(|x| x * x).sum::<f32>() / s.len().max(1) as f32).sqrt()
+}
+
+/// A hull standing at the origin, its torso still, no jump.
+fn still(motion: Motion) -> HullNow {
+    HullNow { motion, at: Vec2::ZERO, speed: 0.0, turn: 0.0, jump: None }
+}
+
+/// The one-shot sounds a run of frames made (60 a second), each frame's `now` given by `at(frame)`.
+fn run(cfg: &GameConfig, frames: usize, at: impl Fn(usize) -> HullNow) -> (Vec<(usize, SfxKind)>, Vec<Vec<(LoopKind, f32, f32)>>) {
+    let mut ear = HullEar::default();
+    let (mut shots, mut loops) = (Vec::new(), Vec::new());
+    for i in 0..frames {
+        let out = sound::hull_hear(&cfg.sound.hull, &mut ear, &at(i), 1.0 / 60.0);
+        shots.extend(out.shots.into_iter().map(|k| (i, k)));
+        loops.push(out.loops);
+    }
+    (shots, loops)
+}
+
+#[test]
+fn which_hulls_walk_hover_or_roll_on_tracks_by_the_data() {
+    // Arrange
+    let content = rustline::content::data::load(&PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("data")).expect("data/ loads").0;
+    // Act and assert
+    assert_eq!(sound::motion_of(&content, "mech"), Motion::Walks);
+    assert_eq!(sound::motion_of(&content, "hovertank"), Motion::Hovers);
+    for tracked in ["apc", "light", "mbt", "carro_modulare"] {
+        assert_eq!(sound::motion_of(&content, tracked), Motion::Tracks, "{tracked}");
+    }
+}
+
+#[test]
+fn a_foot_set_down_thuds_a_walking_step_and_running_a_heavier_one_where_it_landed() {
+    // Arrange: the mech walk's two feet set down, one walking, one running, written as the walk writes them.
+    let cfg = shipped_config();
+    let run_mps = cfg.sound.hull.run_mps;
+    let mut app = App::new();
+    app.add_plugins(MinimalPlugins).insert_resource(cfg.clone()).add_message::<Footfall>().add_message::<Sfx>().add_systems(Update, sound::hear_footfalls);
+    app.world_mut().write_message(Footfall { at: Vec2::new(3.0, 4.0), speed_mps: run_mps * 0.4 });
+    app.world_mut().write_message(Footfall { at: Vec2::new(5.0, 6.0), speed_mps: run_mps * 1.2 });
+    // Act
+    app.update();
+    // Assert: a step, then a running step, each where its foot landed.
+    let heard: Vec<Sfx> = app.world_mut().resource_mut::<Messages<Sfx>>().drain().collect();
+    assert_eq!(heard, vec![Sfx::at(SfxKind::Step, Vec2::new(3.0, 4.0)), Sfx::at(SfxKind::StepRun, Vec2::new(5.0, 6.0))]);
+    // and the running step is the louder, both low thuds, not a gun's crack
+    let (step, step_run) = (sound::render_hull(&cfg.sound.hull, SfxKind::Step), sound::render_hull(&cfg.sound.hull, SfxKind::StepRun));
+    let head = |s: &[f32]| rms(&s[..s.len() / 4]);
+    assert!(!step.is_empty() && head(&step) > 0.01, "a step is heard: {}", head(&step));
+    assert!(head(&step_run) > head(&step) * 1.2, "running {} over walking {}", head(&step_run), head(&step));
+    let crossings = |s: &[f32]| s.windows(2).filter(|w| (w[0] < 0.0) != (w[1] < 0.0)).count() as f32 / (s.len() as f32 / RATE as f32);
+    let mg = sound::render(SfxKind::Mg);
+    assert!(crossings(&step[..step.len() / 4]) * 3.0 < crossings(&mg), "a step rumbles far lower than a machine gun");
+}
+
+#[test]
+fn in_the_air_of_a_jump_our_mechs_swinging_feet_make_no_steps_another_hulls_still_do() {
+    // Arrange: our mech in the air of a jump, a foot "set down" under it and one of a Rats' mech 40 m off.
+    let cfg = shipped_config();
+    let map = rustline::world::generate_map(&cfg, 1).expect("the map generates");
+    let mid = Vec2::splat(map.side_m() * 0.5);
+    let tank = rustline::systems::tank::Tank::new(&cfg.tank, &map, mid, 0.0);
+    let jump = rustline::systems::mech::Jump { phase: JumpPhase::Flight, t: 0.5, frac: 0.4, from: mid, to: mid + Vec2::Y * 20.0, y_from: 0.0, y_to: 0.0, lift: 6.0, heading: 0.0, touched: false };
+    let mut arms = rustline::systems::mech::MechArms::default();
+    arms.jump = Some(jump);
+    let mut app = App::new();
+    app.add_plugins(MinimalPlugins).insert_resource(cfg.clone()).insert_resource(arms).add_message::<Footfall>().add_message::<Sfx>().add_systems(Update, sound::hear_footfalls);
+    app.world_mut().spawn(tank);
+    app.world_mut().write_message(Footfall { at: mid + Vec2::X, speed_mps: 8.0 });
+    app.world_mut().write_message(Footfall { at: mid + Vec2::X * 40.0, speed_mps: 1.0 });
+    // Act
+    app.update();
+    // Assert: only the far one's step.
+    let heard: Vec<Sfx> = app.world_mut().resource_mut::<Messages<Sfx>>().drain().collect();
+    assert_eq!(heard, vec![Sfx::at(SfxKind::Step, mid + Vec2::X * 40.0)]);
+}
+
+#[test]
+fn a_jump_lights_its_jets_roars_while_it_flies_brakes_before_it_lands_and_thuds_down() {
+    // Arrange: a jump as the Jump Jets run it, a fifth of a second crouched, a second and a half in the air, half a
+    // second landing.
+    let cfg = shipped_config();
+    let c = &cfg.sound.hull;
+    let phase = |i: usize| -> Option<(JumpPhase, f32)> {
+        match i {
+            0..10 => None,
+            10..22 => Some((JumpPhase::Crouch, (i - 10) as f32 / 12.0)),
+            22..112 => Some((JumpPhase::Flight, (i - 22) as f32 / 90.0)),
+            112..142 => Some((JumpPhase::Land, (i - 112) as f32 / 30.0)),
+            _ => None,
+        }
+    };
+    // Act
+    let (shots, loops) = run(&cfg, 160, |i| HullNow { jump: phase(i), ..still(Motion::Walks) });
+    // Assert: the jets lit as it leaves the ground, braked once late in the flight, the thud as it lands, nothing else.
+    let kinds: Vec<SfxKind> = shots.iter().map(|&(_, k)| k).collect();
+    assert_eq!(kinds, vec![SfxKind::JetOn, SfxKind::JetBrake, SfxKind::Land], "{shots:?}");
+    assert_eq!(shots[0].0, 22, "lit as it leaves the ground");
+    let brake_at = 22 + (c.brake_frac * 90.0).ceil() as usize;
+    assert!(shots[1].0.abs_diff(brake_at) <= 1, "braked at {} not {brake_at}", shots[1].0);
+    assert_eq!(shots[2].0, 112, "the thud as it lands");
+    // the jets roar only in the air
+    let jet = |f: &Vec<(LoopKind, f32, f32)>| f.iter().find(|l| l.0 == LoopKind::Jet).map_or(0.0, |l| l.1);
+    assert_eq!(jet(&loops[5]), 0.0, "on its feet");
+    assert_eq!(jet(&loops[15]), 0.0, "crouched");
+    assert!(jet(&loops[60]) > 0.0, "in the air");
+    assert!(jet(&loops[60]) > jet(&loops[108]), "the roar eases as it brakes: {} then {}", jet(&loops[60]), jet(&loops[108]));
+    assert_eq!(jet(&loops[150]), 0.0, "landed");
+}
+
+#[test]
+fn the_mechs_torso_whines_softly_only_while_it_turns() {
+    // Arrange
+    let cfg = shipped_config();
+    let c = &cfg.sound.hull;
+    // Act
+    let (_, standing) = run(&cfg, 3, |_| still(Motion::Walks));
+    let (_, turning) = run(&cfg, 3, |_| HullNow { turn: c.servo_ref, ..still(Motion::Walks) });
+    let (_, tank) = run(&cfg, 3, |_| HullNow { turn: c.servo_ref, ..still(Motion::Tracks) });
+    // Assert: none still; soft turning (under the fans' quietest); none on a tracked hull, whose turret is not the
+    // mech's torso.
+    let servo = |f: &Vec<(LoopKind, f32, f32)>| f.iter().find(|l| l.0 == LoopKind::Servo).map_or(0.0, |l| l.1);
+    assert_eq!(servo(&standing[2]), 0.0);
+    assert!(servo(&turning[2]) > 0.0 && servo(&turning[2]) <= c.fan_vol[0], "{}", servo(&turning[2]));
+    assert_eq!(servo(&tank[2]), 0.0);
+}
+
+#[test]
+fn the_hovertanks_fans_hum_standing_rise_in_pitch_with_its_speed_and_puff_as_it_sets_off_and_brakes() {
+    // Arrange: standing a second, setting off to its full speed in half a second, cruising two seconds, braking to a
+    // stop in half a second, standing.
+    let cfg = shipped_config();
+    let c = &cfg.sound.hull;
+    let top = c.fan_ref_mps;
+    let speed = |i: usize| -> f32 {
+        match i {
+            0..60 => 0.0,
+            60..90 => top * (i - 60) as f32 / 30.0,
+            90..210 => top,
+            210..240 => top * (240 - i) as f32 / 30.0,
+            _ => 0.0,
+        }
+    };
+    // Act
+    let (shots, loops) = run(&cfg, 300, |i| HullNow { speed: speed(i), ..still(Motion::Hovers) });
+    // Assert: a puff setting off and one braking, none standing or cruising, nothing else.
+    let puffs: Vec<usize> = shots.iter().filter(|s| s.1 == SfxKind::Puff).map(|s| s.0).collect();
+    assert_eq!(shots.len(), puffs.len(), "only puffs: {shots:?}");
+    assert_eq!(puffs.len(), 2, "{puffs:?}");
+    assert!((60..90).contains(&puffs[0]), "setting off: {puffs:?}");
+    assert!((210..240).contains(&puffs[1]), "braking: {puffs:?}");
+    // the fans always, higher and louder at speed
+    let fans = |f: &Vec<(LoopKind, f32, f32)>| *f.iter().find(|l| l.0 == LoopKind::Fans).expect("the fans hum");
+    let (rest, cruise) = (fans(&loops[30]), fans(&loops[180]));
+    assert!(rest.1 > 0.0, "standing they hum");
+    assert!(cruise.1 > rest.1, "louder at speed: {} over {}", cruise.1, rest.1);
+    assert!(cruise.2 > rest.2 * 1.2, "higher at speed: {} over {}", cruise.2, rest.2);
+    assert!((fans(&loops[290]).2 - rest.2).abs() < 0.05, "down again once stopped");
+    // no jets, no servo, and nothing from tracks on the hovertank
+    assert!(loops.iter().flatten().all(|l| l.0 == LoopKind::Fans), "only its fans");
+}
+
+#[test]
+fn a_tracked_tank_keeps_quiet_as_before_and_its_puffs_are_the_hovertanks_only() {
+    // Arrange: the battle tank setting off and braking as the hovertank did.
+    let cfg = shipped_config();
+    let top = cfg.sound.hull.fan_ref_mps;
+    // Act
+    let (shots, loops) = run(&cfg, 120, |i| HullNow { speed: if (20..80).contains(&i) { top } else { 0.0 }, ..still(Motion::Tracks) });
+    // Assert
+    assert!(shots.is_empty(), "{shots:?}");
+    assert!(loops.iter().all(|f| f.is_empty()));
+}
+
+#[test]
+fn every_new_sound_is_heard_and_none_clips_its_loops_join_without_a_click() {
+    // Arrange
+    let cfg = shipped_config();
+    let c = &cfg.sound.hull;
+    // Act and assert: each one-shot starts loud and fades.
+    for k in SfxKind::HULL {
+        let s = sound::render_hull(c, k);
+        assert!(s.len() > RATE as usize / 20, "{k:?} lasts");
+        assert!(s.iter().all(|x| x.is_finite() && x.abs() < 1.5), "{k:?} clips");
+        let tenth = s.len() / 10;
+        assert!(rms(&s[..tenth * 3]) > 0.01 && rms(&s[s.len() - tenth..]) < rms(&s[..tenth * 3]) * 0.2, "{k:?} fades");
+    }
+    // each loop is steady and its end meets its start
+    for k in LoopKind::ALL {
+        let s = sound::render_loop(c, k);
+        assert_eq!(s.len(), RATE as usize, "{k:?}: a second");
+        assert!(s.iter().all(|x| x.is_finite() && x.abs() < 1.5), "{k:?} clips");
+        let half = s.len() / 2;
+        let (a, b) = (rms(&s[..half]), rms(&s[half..]));
+        assert!(a > 0.005 && (a - b).abs() < a * 0.25, "{k:?} steady: {a} then {b}");
+        let step = (s[0] - s[s.len() - 1]).abs();
+        let typical = s.windows(2).map(|w| (w[0] - w[1]).abs()).fold(0.0f32, f32::max);
+        assert!(step <= typical, "{k:?}: the seam jumps {step}, the largest step inside is {typical}");
+    }
+}

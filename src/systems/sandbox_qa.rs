@@ -479,6 +479,7 @@ fn script(scenario: &str, levels: &[i32]) -> Vec<Step> {
         "ratti-abilita" => rats_super_powers(),
         "ratti-misure" => rats_super_sizes(),
         "ratti-colori" => rats_super_colours(),
+        "suoni-scafi" => hull_sounds(),
         "mestieri" => job_choice(),
         "squadre-libere" => free_squads(),
         "recluta" => recruit_choice(),
@@ -1369,6 +1370,24 @@ fn rats_super_specialists() -> Vec<Step> {
 /// the operative gives himself up.
 /// The Rats' two super specialists in our squad in our colours (the director, 2026-12-24: «I miei colori»), beside one
 /// of our riflemen, the operative out of his camouflage: at 30 and 84 m, the pixel filter on and off.
+/// The walking and flying hulls' sounds heard (the coordinator, 2026-12-24), with `--hull mech` or `--hull hovertank`
+/// and `RUSTLINE_SOUND_LOG=1`: setting off, cruising, a turn, braking to a stop, setting off again, stopping (with
+/// `RUSTLINE_MECH_DEMO=1 RUSTLINE_MECH_DEMO_JUMP_S=16` the mech jumps when it has stopped; with a Rats hull put down,
+/// `RUSTLINE_RATTI_MEZZO=<kind>[:alleato]`, F5 lets it act and the scene lasts half a minute more).
+fn hull_sounds() -> Vec<Step> {
+    use Step::*;
+    let mut v = vec![Wait(7.0), Home, Wait(1.0)];
+    let rats = std::env::var_os("RUSTLINE_RATTI_MEZZO").is_some();
+    if rats {
+        v.push(Key(KeyCode::F5));
+    }
+    v.extend([Drive(1.0, 0.0), Wait(3.0), Drive(1.0, 0.7), Wait(1.5), Drive(0.0, 0.0), Wait(2.5), Drive(1.0, 0.0), Wait(2.0), Drive(0.0, 0.0), Wait(6.0)]);
+    if rats {
+        v.push(Wait(30.0));
+    }
+    v
+}
+
 fn rats_super_colours() -> Vec<Step> {
     use Step::*;
     let mut v = vec![
