@@ -469,8 +469,8 @@ si cambia solo la voce del ruolo.
   Dal 2026-12-24 anche i nostri otto (fuciliere, mitragliere, cecchino, anticarro, medico, geniere, esploratore,
   recluta) hanno `ARMA`: nel nodo sta solo ciò che l'uomo impugna per sparare. Borsa, attrezzi, nastro, cassetta, razzi
   di scorta e binocolo restano nel corpo. Così l'arma cade quando l'uomo muore (`src/presentation/dropped_weapon.rs`).
-  Il foro del pugno chiuso ad anello ha un tappo color pelle a metà (`animazioni.py`, `_plug`): senza arma non si vede
-  dentro la mano. Prove: `tests/surrender_look.rs`, `tests/faction_figures.rs`.
+  Il foro del pugno chiuso ad anello ha un tappo a metà, del colore della mano (`animazioni.py`, `_plug`): senza arma non
+  si vede dentro il pugno. Vale per i nostri otto, per l'Orda e per le fazioni. Prove: `tests/surrender_look.rs`, `tests/faction_figures.rs`.
 - **Anticarro:** usa le clip del fucile. Il tubo va sulla spalla con le chiavi `spalla` e `dita_sinistra` della sua
   presa.
 - **Geniere:** usa le clip del fucile.
