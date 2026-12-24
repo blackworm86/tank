@@ -385,7 +385,7 @@ pub enum Flight {
 pub fn muzzle(cfg: &GunCfg, tank: &Tank) -> Vec3 {
     let off = cfg.muzzle_ahead_m + cfg.barrel_m;
     let c = tank.pivot();
-    Vec3::new(c.x + tank.turret_yaw.sin() * off, tank.vy + cfg.muzzle_y_m, c.y + tank.turret_yaw.cos() * off)
+    Vec3::new(c.x + tank.turret_yaw.sin() * off, tank.vy + tank.lift_m + cfg.muzzle_y_m, c.y + tank.turret_yaw.cos() * off)
 }
 
 /// The launch velocity of a shell from `from` to land at `to`: constant across, an arc up and down (launch).
@@ -430,11 +430,11 @@ pub fn coax_muzzle(cfg: &GunCfg, tank: &Tank) -> Vec3 {
     match tank.coax_at {
         Some(m) => {
             let p = c + crate::systems::tank::turn(Vec2::new(m.x, m.z), tank.turret_yaw);
-            Vec3::new(p.x, tank.vy + m.y, p.y)
+            Vec3::new(p.x, tank.vy + tank.lift_m + m.y, p.y)
         }
         None => {
             let off = cfg.coax_muzzle_m;
-            Vec3::new(c.x + tank.turret_yaw.sin() * off, tank.vy + cfg.muzzle_y_m, c.y + tank.turret_yaw.cos() * off)
+            Vec3::new(c.x + tank.turret_yaw.sin() * off, tank.vy + tank.lift_m + cfg.muzzle_y_m, c.y + tank.turret_yaw.cos() * off)
         }
     }
 }

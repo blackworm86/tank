@@ -1489,7 +1489,7 @@ pub fn fire_heavy(
         if !h.queue.is_empty() {
             h.q_t -= dt;
             let off = cfg.gun.muzzle_ahead_m + barrel;
-            let m0 = Vec3::new(tank.pos.x + tank.turret_yaw.sin() * off, tank.vy + cfg.gun.muzzle_y_m, tank.pos.y + tank.turret_yaw.cos() * off);
+            let m0 = Vec3::new(tank.pos.x + tank.turret_yaw.sin() * off, tank.vy + tank.lift_m + cfg.gun.muzzle_y_m, tank.pos.y + tank.turret_yaw.cos() * off);
             while h.q_t <= 0.0 && !h.queue.is_empty() && h.pod.unwrap_or(0) > 0 {
                 // each rocket from its own tube (the model's FX.launch.N), the pod emptied in turn
                 let m = h.fx_points.nth(&lo.weapon, "FX.launch", h.pod.unwrap_or(0) as usize, m0);
@@ -1588,7 +1588,7 @@ pub fn fire_heavy(
         };
         let dmg = cfg.gun.damage * cfg.shell.get(k).map_or(1.0, |d| d.damage_k);
         let off = cfg.gun.muzzle_ahead_m + barrel;
-        let m = Vec3::new(tank.pos.x + tank.turret_yaw.sin() * off, tank.vy + cfg.gun.muzzle_y_m, tank.pos.y + tank.turret_yaw.cos() * off);
+        let m = Vec3::new(tank.pos.x + tank.turret_yaw.sin() * off, tank.vy + tank.lift_m + cfg.gun.muzzle_y_m, tank.pos.y + tank.turret_yaw.cos() * off);
         let m = h.fx_points.nth(&lo.weapon, "FX.muzzle", 0, m);
         let sc = hc.how_scatter_m(lvl);
         let (ang, rr) = (h.roll() * std::f32::consts::TAU, h.roll().sqrt() * sc);
@@ -1658,7 +1658,7 @@ pub fn fire_heavy(
         (h.seek, h.seek_t) = (None, 0.0);
         let Some(aim) = sight.aim else { return };
         let off = cfg.gun.muzzle_ahead_m + barrel;
-        let m = Vec3::new(tank.pos.x + tank.turret_yaw.sin() * off, tank.vy + cfg.gun.muzzle_y_m, tank.pos.y + tank.turret_yaw.cos() * off);
+        let m = Vec3::new(tank.pos.x + tank.turret_yaw.sin() * off, tank.vy + tank.lift_m + cfg.gun.muzzle_y_m, tank.pos.y + tank.turret_yaw.cos() * off);
         // from its tube (the model's FX.launch.N), the tubes in turn
         let m = h.fx_points.nth(&lo.weapon, "FX.launch", if free { gun.shots as usize } else { left as usize }, m);
         let speed = cfg.gun.shell_speed;
@@ -1726,7 +1726,7 @@ pub fn fire_heavy(
             return;
         };
         let off = cfg.gun.muzzle_ahead_m + barrel;
-        let m = Vec3::new(tank.pos.x + tank.turret_yaw.sin() * off, tank.vy + cfg.gun.muzzle_y_m, tank.pos.y + tank.turret_yaw.cos() * off);
+        let m = Vec3::new(tank.pos.x + tank.turret_yaw.sin() * off, tank.vy + tank.lift_m + cfg.gun.muzzle_y_m, tank.pos.y + tank.turret_yaw.cos() * off);
         // the mine layer's tubes in turn (FX.launch.N), the mortar's and the gas cannon's muzzle (FX.muzzle)
         let m = if mines { h.fx_points.nth(&lo.weapon, "FX.launch", gun.shots as usize, m) } else { h.fx_points.nth(&lo.weapon, "FX.muzzle", 0, m) };
         // the gun's own scatter, as a shell's
@@ -1829,7 +1829,7 @@ pub fn fire_heavy(
             fires.ignite(&map, &burn, &cfg.fire, end, FLAME_IGNITE_R);
         }
         let off = cfg.gun.muzzle_ahead_m + barrel;
-        let m = Vec3::new(tank.pos.x + yaw.sin() * off, tank.vy + cfg.gun.muzzle_y_m, tank.pos.y + yaw.cos() * off);
+        let m = Vec3::new(tank.pos.x + yaw.sin() * off, tank.vy + tank.lift_m + cfg.gun.muzzle_y_m, tank.pos.y + yaw.cos() * off);
         let m = h.fx_points.nth(&lo.weapon, "FX.muzzle", 0, m);
         flame_look(&mut h, &cfg, &mut fx, m, end, yaw);
         if let Some(b) = battle.as_deref_mut() {
@@ -1845,12 +1845,12 @@ pub fn fire_heavy(
         {
             b.say("Equipaggio", "Laser surriscaldato: aspetta che si raffreddi.");
         }
-        let heat_at = Vec3::new(tank.pos.x - tank.turret_yaw.sin() * LASER_HEAT_BACK_M, tank.vy + cfg.gun.muzzle_y_m + LASER_HEAT_UP_M, tank.pos.y - tank.turret_yaw.cos() * LASER_HEAT_BACK_M);
+        let heat_at = Vec3::new(tank.pos.x - tank.turret_yaw.sin() * LASER_HEAT_BACK_M, tank.vy + tank.lift_m + cfg.gun.muzzle_y_m + LASER_HEAT_UP_M, tank.pos.y - tank.turret_yaw.cos() * LASER_HEAT_BACK_M);
         let heat_at = h.fx_points.get("FX.heat").filter(|_| h.fx_points.weapon == lo.weapon).map_or(heat_at, |p| p.0);
         radiator_look(&mut h, &cfg, &mut fx, heat_at);
         let Some(aim) = sight.aim.filter(|_| st.fire) else { return };
         let off = cfg.gun.muzzle_ahead_m + barrel;
-        let m0 = Vec3::new(tank.pos.x + tank.turret_yaw.sin() * off, tank.vy + cfg.gun.muzzle_y_m, tank.pos.y + tank.turret_yaw.cos() * off);
+        let m0 = Vec3::new(tank.pos.x + tank.turret_yaw.sin() * off, tank.vy + tank.lift_m + cfg.gun.muzzle_y_m, tank.pos.y + tank.turret_yaw.cos() * off);
         let d = (aim.p + Vec3::Y * AIM_UP_M - m0).normalize_or(Vec3::Z);
         // the beam drawn out of the model's muzzle (FX.muzzle), traced from the fixed one
         let look0 = h.fx_points.nth(&lo.weapon, "FX.muzzle", 0, m0);
@@ -1945,7 +1945,7 @@ pub fn fire_heavy(
             return;
         }
         let off = cfg.gun.muzzle_ahead_m + barrel;
-        let m = Vec3::new(tank.pos.x + tank.turret_yaw.sin() * off, tank.vy + cfg.gun.muzzle_y_m, tank.pos.y + tank.turret_yaw.cos() * off);
+        let m = Vec3::new(tank.pos.x + tank.turret_yaw.sin() * off, tank.vy + tank.lift_m + cfg.gun.muzzle_y_m, tank.pos.y + tank.turret_yaw.cos() * off);
         let m = h.fx_points.nth(&lo.weapon, "FX.muzzle", gun.shots as usize, m);
         let mut from = m;
         fx.flash(&cfg.fx, m, BOLT_MUZZLE.0, BOLT_MUZZLE.1, RAIL_FLASH_COL);
@@ -1982,7 +1982,7 @@ pub fn fire_heavy(
         RailStep::Wait => {
             if held && h.charge > 0.0 {
                 let off = cfg.gun.muzzle_ahead_m + barrel;
-                let (fwd, y) = (Vec3::new(tank.turret_yaw.sin(), 0.0, tank.turret_yaw.cos()), tank.vy + cfg.gun.muzzle_y_m);
+                let (fwd, y) = (Vec3::new(tank.turret_yaw.sin(), 0.0, tank.turret_yaw.cos()), tank.vy + tank.lift_m + cfg.gun.muzzle_y_m);
                 // the two rails' muzzles (FX.muzzle, FX.muzzle.2): the arcs jump between them, back along the barrel
                 let rails = h.fx_points.numbered(&lo.weapon, "FX.muzzle");
                 let (c, side, fwd) = match rails.as_slice() {
@@ -2006,7 +2006,7 @@ pub fn fire_heavy(
                 s.kick(cfg.camera_shake.shake_m * 0.8);
             }
             let off = cfg.gun.muzzle_ahead_m + barrel;
-            let m = Vec3::new(tank.pos.x + tank.turret_yaw.sin() * off, tank.vy + cfg.gun.muzzle_y_m, tank.pos.y + tank.turret_yaw.cos() * off);
+            let m = Vec3::new(tank.pos.x + tank.turret_yaw.sin() * off, tank.vy + tank.lift_m + cfg.gun.muzzle_y_m, tank.pos.y + tank.turret_yaw.cos() * off);
             let r = gun.spread * aim.dist * 0.5;
             let (ang, rr) = (h.roll() * std::f32::consts::TAU, h.roll().sqrt() * r);
             let to = Vec3::new(aim.p.x + ang.cos() * rr, aim.p.y + AIM_UP_M, aim.p.z + ang.sin() * rr);

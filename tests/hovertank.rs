@@ -9,7 +9,7 @@ use rustline::{
     config::GameConfig,
     content::data::{self, Content},
     systems::{
-        hull,
+        gunnery, hull,
         recoil::{Recoil, RecoilTable},
         tank::{DriveInput, Ground, Tank, TankCfg},
     },
@@ -180,4 +180,23 @@ fn a_wall_behind_it_stops_the_push_and_the_rest_of_it_is_spent() {
     }
     assert!(t.pos.y > 100.0 - 1.0 - 0.3 && t.pos.y < 100.0 - 0.5, "stopped at the wall: z {}", t.pos.y);
     assert_eq!(rec.left, Vec2::ZERO, "the rest of the push is spent on the wall");
+}
+
+/// The hull drawn higher than its ground (the hovertank 0.5 m up, the modular tank on its springs): the gun's and the
+/// coax's muzzles rise with it, so the round leaves the barrel drawn; a hull on the ground fires as before.
+#[test]
+fn the_muzzles_rise_with_the_hull_drawn_over_its_ground() {
+    // Arrange
+    let (cfg, _) = shipped();
+    let mut t = Tank::spawn(&tank_cfg("hovertank"), &Land::new(|_, _| (2.0, 0.0)), 200.0).expect("the hovertank");
+    assert_eq!(t.lift_m, 0.0, "a new hull sits on its ground");
+    let (gun, coax) = (gunnery::muzzle(&cfg.gun, &t), gunnery::coax_muzzle(&cfg.gun, &t));
+    // Act
+    t.lift_m = 0.5;
+    // Assert
+    assert!((gunnery::muzzle(&cfg.gun, &t) - gun - Vec3::Y * 0.5).length() < 1e-5, "the gun's muzzle 0.5 m higher, nowhere else");
+    assert!((gunnery::coax_muzzle(&cfg.gun, &t) - coax - Vec3::Y * 0.5).length() < 1e-5, "the coax's too");
+    t.coax_at = Some(Vec3::new(0.4, 1.8, 1.0));
+    let before = { let mut g = t.clone(); g.lift_m = 0.0; gunnery::coax_muzzle(&cfg.gun, &g) };
+    assert!((gunnery::coax_muzzle(&cfg.gun, &t).y - before.y - 0.5).abs() < 1e-5, "the model's coax too");
 }

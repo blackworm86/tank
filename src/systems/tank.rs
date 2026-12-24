@@ -240,6 +240,10 @@ pub struct Tank {
     /// The coax's muzzle in the turret's frame (x across, y over the hull's ride height, z forward), metres: the
     /// model's coaxial gun, set by the view; `None` until then (the gun's `coax_muzzle_m` stands in).
     pub coax_at: Option<Vec3>,
+    /// How far the drawn hull rides over `vy` (the hovertank's flight, the modular tank's springs), metres; set by the
+    /// presentation each frame (vehicle_model.rs). The muzzles rise with it ([`super::gunnery::muzzle`]); 0 on the
+    /// hulls that sit on the ground.
+    pub lift_m: f32,
     /// Seconds the driver has pushed without the hull moving.
     stuck_s: f32,
     /// Times the hull was set free by the unstick search.
@@ -357,6 +361,7 @@ impl Tank {
             aim_want: None,
             turret_at: Vec2::ZERO,
             coax_at: None,
+            lift_m: 0.0,
             stuck_s: 0.0,
             unsticks: 0,
             hulls: Vec::new(),
