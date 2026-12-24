@@ -56,6 +56,8 @@ pub fn take_hits(
     fleet.now = now;
     let fleet = &mut *fleet;
     let (defs, plates, wreck_s) = (&fleet.defs, &fleet.plates, fleet.wreck_s);
+    // the Rats' hulls beside us (src/horde/rats.rs): the Horde's rounds strike them, ours pass
+    let ally = |kind: usize| fleet.rats_ally && defs.get(kind).is_some_and(|d| d.team == super::rats::TEAM);
     let mut lines: Vec<String> = Vec::new();
     let mut fx = fx;
     let burning = fleet.vehs.iter().filter(|v| (v.hit.alive() && v.hit.comps.burning(now)) || v.hit.wreck(now, wreck_s)).count();
@@ -63,8 +65,9 @@ pub fn take_hits(
         let Some(pl) = plates.get(v.kind) else { continue };
         let id = &defs[v.kind].id;
         let body = Body { at: Vec3::new(v.d.pos.x, v.y, v.d.pos.y), heading: v.d.heading, turret_yaw: v.turret_yaw, rad: v.d.rad, plates: pl };
-        // the Horde's own rounds pass its vehicles (no friendly fire)
-        let mut hits: Vec<HitIn> = bs.iter().filter(|b| !b.horde).map(|b| HitIn::Burst(*b)).collect();
+        // the Horde's own rounds pass its vehicles (no friendly fire); an ally's take the Horde's, not ours
+        let side = ally(v.kind);
+        let mut hits: Vec<HitIn> = bs.iter().filter(|b| b.horde == side).map(|b| HitIn::Burst(*b)).collect();
         for s in ss.iter().filter(|s| s.id == v.hit.id) {
             hits.push(HitIn::Bullet { from: s.from, damage: s.damage, k: [hulls.roll(), hulls.roll(), hulls.roll()], pen: s.pen, cal: s.cal });
         }
@@ -104,7 +107,7 @@ pub fn take_hits(
             if let Some(f) = fx.as_deref_mut() {
                 f.blast(&cfg.fx, at, 2.2);
             }
-            if let Some(say) = c.text(&format!("unit.{id}.death_say")) {
+            if let Some(say) = c.text(&format!("unit.{id}.{}", if side { "ally_death_say" } else { "death_say" })) {
                 b.say("Radio", say);
             }
         } else if v.hit.wreck(now, wreck_s)
@@ -119,7 +122,8 @@ pub fn take_hits(
     let marks: Vec<Mark> = fleet
         .vehs
         .iter()
-        .filter(|v| v.hit.alive())
+        // an ally is no mark for our gun and men (src/horde/rats.rs)
+        .filter(|v| v.hit.alive() && !fleet.ally(v))
         .map(|v| Mark { id: v.hit.id, pos: v.d.pos, y: v.y, rad: v.d.rad, top: v.hit.top, aim: plates.get(v.kind).map_or(1.0, |p| p.height * 0.6), moving: v.d.moving && v.d.vs.abs() > 0.5, mm: plates.get(v.kind).map_or([0.0; 3], |p| [p.hull[0][0], p.hull[1][0], p.hull[2][0]]), yaw: v.d.heading })
         .collect();
     hulls.set_marks(|id| id < PROP_BASE, marks);

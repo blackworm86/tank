@@ -1,0 +1,325 @@
+//! The Rats' hulls on the field (design/ratti-nuove-unita.md §4; the coordinator, 2026-12-24: «mezzi che i Ratti
+//! possono schierare in combattimento»). They are the Horde's vehicles in all but the side: the same drive, aim, fire,
+//! plates, wrecks and radio ([`super::Fleet`]), with their unit's `team = "ratti"`. Against us when the Rats are
+//! hostile; beside us when they are our allies ([`super::Fleet::rats_ally`]): then they fire at the raiders and the
+//! Horde's hulls, the raiders fire at them as at our transports ([`mark_allies`]), and our men leave them be.
+//!
+//! Each fights in its own way, from its unit's traits and the player's hull it is (`unit.<id>.hull`):
+//! - the hovertank (`hover` on its hull) rides over deep water as over the ground; it goes round its foe to a flank,
+//!   by the water when there is some (`flank_water`, [`flank_spot`]), and backs at each shot as the player's does
+//!   (its hull's recoil table, [`crate::systems::recoil`]).
+//!
+//! Rare and known by sight: one at a time, in the late stages or in the Rats' own sectors ([`pick`]), drawn in their
+//! colours, pink with the crescent (the models as built, [`crate::presentation::vehicle_model::VehicleModels`]).
+
+use bevy::prelude::*;
+
+use super::{Fleet, Mind, Spawn, Veh, VehDef, Ways, drive::DriveRules, send};
+use crate::{
+    content::data::Content,
+    systems::{
+        combat::{Battle, HullMark, sees},
+        infantry::{Infantry, Side},
+        pathing::NavGrid,
+        tank::{Ground, Tank},
+    },
+};
+
+/// The Rats' team in their units' entries.
+pub const TEAM: &str = "ratti";
+
+/// The rules of the Rats' hulls (`rules.ratti_mezzi`).
+#[derive(Clone, Debug, PartialEq)]
+pub struct RatsRules {
+    /// The hulls they field, one drawn at random.
+    pub kinds: Vec<String>,
+    /// From this stage of the route they may field one in any sector.
+    pub stage_min: u32,
+    /// The chance a sector from `stage_min` fields one.
+    pub chance: f32,
+    /// The chance a sector of the Rats' own fields one, at any stage.
+    pub chance_rats: f32,
+    /// The hovertank's flank: this far off the line from its foe to it, radians.
+    pub flank: f32,
+    /// A flank spot on water counts as this many metres nearer.
+    pub flank_water_m: f32,
+    /// Seconds between two looks for its flank spot.
+    pub flank_rethink_s: f32,
+    /// An allied hull with no foe keeps this near our tank, metres ...
+    pub ally_near_m: f32,
+    /// ... and drives back to it past this.
+    pub ally_far_m: f32,
+}
+
+impl RatsRules {
+    /// The rules from the content.
+    pub fn from_content(c: &Content) -> Self {
+        let n = |k: &str| super::rule(c, "ratti_mezzi", k);
+        let kinds = c.rule("ratti_mezzi", "kinds").and_then(|v| v.as_array()).map(|a| a.iter().filter_map(|x| x.as_str().map(str::to_owned)).collect()).unwrap_or_default();
+        Self {
+            kinds,
+            stage_min: n("stage_min") as u32,
+            chance: n("chance"),
+            chance_rats: n("chance_rats"),
+            flank: n("flank_deg").to_radians(),
+            flank_water_m: n("flank_water_m"),
+            flank_rethink_s: n("flank_rethink_s").max(0.5),
+            ally_near_m: n("ally_near_m"),
+            ally_far_m: n("ally_far_m"),
+        }
+    }
+}
+
+/// Whether a sector fields one of the Rats' hulls, and which: in a sector of theirs at `chance_rats`, else from
+/// `stage_min` on at `chance`; one drawn from `kinds`. `roll` gives 0-1.
+pub fn pick(r: &RatsRules, stage: u32, rats_sector: bool, roll: &mut impl FnMut() -> f32) -> Option<String> {
+    let p = if rats_sector {
+        r.chance_rats
+    } else if stage >= r.stage_min {
+        r.chance
+    } else {
+        0.0
+    };
+    if r.kinds.is_empty() || roll() >= p {
+        return None;
+    }
+    let i = ((roll() * r.kinds.len() as f32) as usize).min(r.kinds.len() - 1);
+    Some(r.kinds[i].clone())
+}
+
+/// The drive's rules for a hull that hovers: no water stops it, nor slows it.
+pub fn hover_rules(r: &DriveRules) -> DriveRules {
+    DriveRules { deep: f32::INFINITY, shallow: f32::INFINITY, ..r.clone() }
+}
+
+/// The ground as a hovering hull meets it: the water's top where there is water, and no water (it rides on it); a
+/// bank is a step from the water's top, not from the riverbed.
+pub struct OnWater<'a, G: Ground>(pub &'a G);
+
+impl<G: Ground> Ground for OnWater<'_, G> {
+    fn sample(&self, x: f32, z: f32) -> Option<(f32, f32)> {
+        self.0.sample(x, z).map(|(h, w)| (h + w, 0.0))
+    }
+
+    fn top(&self, x: f32, z: f32) -> Option<f32> {
+        let t = self.0.top(x, z)?;
+        Some(self.0.sample(x, z).map_or(t, |(h, w)| t.max(h + w)))
+    }
+
+    fn built_top(&self, x: f32, z: f32) -> bool {
+        self.0.built_top(x, z)
+    }
+
+    fn soft(&self, x: f32, z: f32) -> bool {
+        self.0.soft(x, z)
+    }
+}
+
+/// The height a hovering hull rides at: its ground's, or the water's top where it is over water.
+pub fn hover_y(g: &impl Ground, pos: Vec2, heading: f32, rad: f32) -> Option<f32> {
+    super::drive::ride_height(&OnWater(g), pos, heading, rad)
+}
+
+/// Whether there is water over the ground at `p`.
+pub fn wet(nav: &NavGrid, p: Vec2) -> bool {
+    nav.cell_at(p).is_some_and(|c| nav.water[c.x as usize + nav.n[0] * c.y as usize] > 0.05)
+}
+
+/// The hovertank's flank spot (`flank_water`): `standoff` from its foe at `foe`, `flank` off the line from the foe to
+/// it (`from`) on either side, a little nearer and farther round too; of the spots its hull `fits` on, the nearest to
+/// it, a spot on water counting `water_m` metres nearer. `None` when none fits.
+pub fn flank_spot(nav: &NavGrid, from: Vec2, foe: Vec2, standoff: f32, flank: f32, water_m: f32, fits: impl Fn(Vec2) -> bool) -> Option<Vec2> {
+    let back = from - foe;
+    let b0 = back.x.atan2(back.y);
+    let mut best: Option<(f32, Vec2)> = None;
+    for side in [-1.0f32, 1.0] {
+        for k in [0.7f32, 1.0, 1.3] {
+            let b = b0 + side * flank * k;
+            let p = foe + Vec2::new(b.sin(), b.cos()) * standoff;
+            if nav.cell_at(p).is_none() || !fits(p) {
+                continue;
+            }
+            let cost = p.distance(from) - if wet(nav, p) { water_m } else { 0.0 };
+            if best.is_none_or(|x| cost < x.0) {
+                best = Some((cost, p));
+            }
+        }
+    }
+    best.map(|x| x.1)
+}
+
+/// The ways a hull's search takes: over deep water for one that hovers.
+pub fn ways_for(def: &VehDef, w: &Ways) -> Ways {
+    if def.hover { Ways { deep: f32::INFINITY, ..w.clone() } } else { w.clone() }
+}
+
+/// How one of the Rats' hulls fights its foe at `tgt` in its own way, on either side: false when it has no way of
+/// its own (then the Horde's ways). The hovertank (`flank_water`): to its flank spot ([`flank_spot`], at its
+/// standoff), and there it holds and fires, backing at each shot ([`super::fire::aim_fire`]); it looks again every
+/// `flank_rethink_s`.
+pub(super) fn tactic(v: &mut Veh, def: &VehDef, tgt: Vec2, r: &RatsRules, m: &Mind<impl Ground>) -> bool {
+    if def.team != TEAM || !def.has("flank_water") {
+        return false;
+    }
+    let standoff = def.standoff.max(10.0);
+    // on its way to a spot still on its foe's flank: it goes on there
+    let going = v.d.pi < v.d.path.len() && v.dest.is_some_and(|d| (d.distance(tgt) - standoff).abs() < 6.0);
+    if m.now - v.path_t < r.flank_rethink_s || going {
+        return true;
+    }
+    let rad = v.d.rad;
+    let fits = |p: Vec2| if def.hover { super::drive::fits(&OnWater(m.ground), &hover_rules(m.r), p, p, 0.0, rad) } else { super::drive::fits(m.ground, m.r, p, p, 0.0, rad) };
+    let spot = flank_spot(m.nav, v.d.pos, tgt, standoff, r.flank, r.flank_water_m, fits);
+    match spot {
+        Some(p) if p.distance(v.d.pos) > 3.0 => send(v, m.nav, &ways_for(def, m.w), p, m.now),
+        _ => {
+            v.d.path.clear();
+            v.path_t = m.now;
+        }
+    }
+    true
+}
+
+/// The nearest foe an allied Rats hull at `at` (its eye at `eye`) sees within `sight`: a raider afoot (his chest
+/// `eye_m` up), or one of the Horde's hulls (`hulls`, [`Battle::hulls`]).
+pub(super) fn foe_seen(at: Vec2, eye: Vec3, sight: f32, inf: &Infantry, hulls: &[HullMark], eye_m: f32) -> Option<Vec2> {
+    let men = inf.squads.iter().filter(|q| q.side == Side::Raider).flat_map(|q| q.soldiers.iter()).filter(|m| m.on_field()).map(|m| (m.pos, Vec3::new(m.pos.x, m.y + eye_m, m.pos.y)));
+    let hulls = hulls.iter().map(|h| (h.at.xz(), h.at));
+    men.chain(hulls).filter(|(p, _)| p.distance(at) <= sight).filter(|(_, p3)| sees(&inf.nav, eye, *p3)).min_by(|a, b| a.0.distance(at).total_cmp(&b.0.distance(at))).map(|x| x.0)
+}
+
+/// An allied Rats hull with no foe keeps by our tank: past `ally_far_m` it drives back to `ally_near_m` of it, behind
+/// one of its flanks (by its id).
+pub(super) fn follow(v: &mut Veh, def: &VehDef, tank: Option<&Tank>, r: &RatsRules, m: &Mind<impl Ground>) {
+    let Some(t) = tank else { return };
+    if v.d.pos.distance(t.pos) <= r.ally_far_m || (v.d.pi < v.d.path.len() && m.now - v.path_t < 3.0) {
+        return;
+    }
+    let side = if v.d.id % 2 == 1 { 1.0 } else { -1.0 };
+    let (s, c) = t.heading.sin_cos();
+    let to = t.pos + (Vec2::new(-s, -c) + Vec2::new(c, -s) * side).normalize() * r.ally_near_m;
+    send(v, m.nav, &ways_for(def, m.w), to, m.now);
+}
+
+/// Each fixed step, after our transports marked themselves for the raiders ([`crate::systems::transport::fire_all`]):
+/// the allied Rats hulls join them among the raiders' targets, so the raiders and the Horde's hulls fire at them.
+pub fn mark_allies(fleet: Res<Fleet>, battle: Option<ResMut<Battle>>) {
+    let Some(mut b) = battle else { return };
+    if !fleet.rats_ally {
+        return;
+    }
+    let marks: Vec<HullMark> = fleet
+        .vehs
+        .iter()
+        .filter(|v| v.hit.alive() && fleet.ally(v))
+        .map(|v| HullMark { id: v.d.id, at: Vec3::new(v.d.pos.x, v.y + 1.0, v.d.pos.y), moving: v.d.moving && v.d.vs.abs() > 0.5 })
+        .collect();
+    b.carriers.extend(marks);
+}
+
+/// Each frame: the radio once for each of the Rats' hulls that comes on the field, a foe's or an ally's
+/// (`unit.<id>.foe_say`, `unit.<id>.ally_say`).
+pub fn announce(fleet: Res<Fleet>, content: Option<Res<Content>>, battle: Option<ResMut<Battle>>, mut said: Local<Vec<u32>>) {
+    let (Some(c), Some(mut b)) = (content, battle) else { return };
+    if fleet.vehs.is_empty() {
+        said.clear();
+        return;
+    }
+    for v in fleet.vehs.iter().filter(|v| v.hit.alive() && fleet.defs.get(v.kind).is_some_and(|d| d.team == TEAM)) {
+        if said.contains(&v.d.id) {
+            continue;
+        }
+        said.push(v.d.id);
+        let id = &fleet.defs[v.kind].id;
+        let key = if fleet.ally(v) { "ally_say" } else { "foe_say" };
+        if let Some(line) = c.text(&format!("unit.{id}.{key}")) {
+            b.say("Radio", line);
+        }
+        println!("rustline ratti: {id} in campo, {}", if fleet.ally(v) { "alleato" } else { "nemico" });
+    }
+}
+
+/// Fields one of the Rats' hulls in a sector when [`pick`] says so: a foe's toward the exit, where the Horde's camps
+/// are; an ally's by our tank. `ally` is the Rats' stance toward us: friends (`Some(true)`) field an ally, foes
+/// (`Some(false)`) a foe, the neutral (`None`) none. Its own dice from `seed`, so the sector's other rolls stay as they
+/// were.
+#[allow(clippy::too_many_arguments)]
+pub fn field_in_sector(c: &Content, fleet: &mut Fleet, stage: u32, rats_sector: bool, ally: Option<bool>, seed: u32, tank: Vec2, exit: Vec2, tier: u8) {
+    let Some(ally) = ally else { return };
+    let r = RatsRules::from_content(c);
+    let mut x = (seed ^ 0x7a77_1e55).max(1);
+    let mut roll = || {
+        x ^= x << 13;
+        x ^= x >> 17;
+        x ^= x << 5;
+        (x >> 8) as f32 / (1u32 << 24) as f32
+    };
+    let Some(kind) = pick(&r, stage, rats_sector, &mut roll) else { return };
+    let at = if ally { tank - (exit - tank).normalize_or_zero() * 8.0 } else { tank.lerp(exit, 0.75) };
+    fleet.rats_ally = ally;
+    println!("rustline ratti: la tappa {stage} schiera {kind} ({})", if ally { "alleato" } else { "nemico" });
+    fleet.ask(Spawn { kind, at, spread: 12.0, tier, band: None, wps: vec![at], alert: None, hp_k: 1.0, title: None });
+}
+
+/// What the sandbox's scene puts down next ([`sandbox_scene`]): each kind of `kinds` as a foe, then as an ally, then
+/// none; `n` is the scene's count so far.
+pub fn scene_pick(kinds: &[String], n: usize) -> Option<(String, bool)> {
+    let i = n % (kinds.len() * 2 + 1);
+    kinds.get(i / 2).map(|k| (k.clone(), i % 2 == 1))
+}
+
+/// The sandbox's scene of the Rats' hulls (the coordinator, 2026-12-24: «una scena nella sandbox in cui se ne sceglie
+/// uno come nemico o alleato»): J takes away the one on the field and puts down the next ([`scene_pick`]): a foe's 45 m
+/// ahead of our tank, an ally's 10 m beside it, or none. `RUSTLINE_RATTI_MEZZO=<kind>[:alleato]` puts one down at the
+/// start (the proofs). F5 lets them act, as the range's enemies.
+#[allow(clippy::too_many_arguments)]
+pub fn sandbox_scene(keys: Option<Res<ButtonInput<KeyCode>>>, content: Option<Res<Content>>, mut fleet: ResMut<Fleet>, battle: Option<ResMut<Battle>>, tanks: Query<&Tank>, mut n: Local<usize>, mut started: Local<bool>) {
+    let (Some(c), Ok(t)) = (content, tanks.single()) else { return };
+    let mut b = battle;
+    let env = std::env::var("RUSTLINE_RATTI_MEZZO").ok().filter(|s| !s.is_empty());
+    let pick = if !*started {
+        *started = true;
+        if let Some(b) = b.as_deref_mut() {
+            b.say("Prova", "J: mezzo dei Ratti nemico, poi alleato, poi nessuno (F5 li fa muovere)");
+        }
+        env.map(|s| match s.split_once(':') {
+            Some((k, side)) => (k.to_owned(), side == "alleato"),
+            None => (s, false),
+        })
+    } else if keys.is_some_and(|k| k.just_pressed(KeyCode::KeyJ)) {
+        *n += 1;
+        match scene_pick(&RatsRules::from_content(&c).kinds, *n - 1) {
+            Some(p) => Some(p),
+            None => {
+                let fl = &mut *fleet;
+                fl.vehs.retain(|v| fl.defs.get(v.kind).is_none_or(|d| d.team != TEAM));
+                if let Some(b) = b.as_deref_mut() {
+                    b.say("Prova", "Nessun mezzo dei Ratti.");
+                }
+                None
+            }
+        }
+    } else {
+        None
+    };
+    let Some((kind, ally)) = pick else { return };
+    let defs = fleet.defs.clone();
+    fleet.vehs.retain(|v| defs.get(v.kind).is_none_or(|d| d.team != TEAM));
+    let (s, co) = t.heading.sin_cos();
+    let (fwd, right) = (Vec2::new(s, co), Vec2::new(co, -s));
+    let at = if ally { t.pos + right * 10.0 - fwd * 2.0 } else { t.pos + fwd * 45.0 };
+    fleet.rats_ally = ally;
+    fleet.ask(Spawn { kind: kind.clone(), at, spread: 4.0, tier: 1, band: None, wps: vec![at], alert: (!ally).then_some(t.pos), hp_k: 1.0, title: None });
+    println!("rustline ratti: prova, {kind} {} a {:.0} {:.0}", if ally { "alleato" } else { "nemico" }, at.x, at.y);
+}
+
+/// The Rats' hulls: their marks among the raiders' targets when allies, the radio as they come, the sandbox's scene.
+pub struct RatsPlugin;
+
+impl Plugin for RatsPlugin {
+    fn build(&self, app: &mut App) {
+        app.add_systems(FixedUpdate, mark_allies.after(crate::systems::transport::fire_all).before(super::fire::aim_fire).run_if(crate::core::battle_runs))
+            .add_systems(Update, announce.run_if(crate::core::battle_runs))
+            .add_systems(Update, sandbox_scene.run_if(resource_exists::<crate::systems::sandbox::Sandbox>).run_if(crate::core::battle_runs));
+    }
+}

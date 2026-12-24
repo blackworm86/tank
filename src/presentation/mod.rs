@@ -70,6 +70,7 @@ pub mod sapper_run;
 pub mod siege_run;
 pub mod shield_view;
 pub mod rats_run;
+pub mod rats_field_run;
 pub mod turret_view;
 pub mod drone_view;
 // rats3: mech view
@@ -234,6 +235,7 @@ impl Plugin for PresentationPlugin {
             .init_resource::<rats_run::RatsKey>()
             .add_systems(PreUpdate, rats_run::press_key.after(bevy::input::InputSystems).run_if(|| rats_run::prefix().is_some()))
             .add_systems(Last, rats_run::drive_rats_run)
+            .add_systems(Last, rats_field_run::drive_field_run.run_if(|| rats_field_run::prefix().is_some()))
             .init_resource::<sapper_run::SapperDrive>()
             .add_systems(RunFixedMainLoop, sapper_run::push_drive.after(tank_view::read_controls).in_set(RunFixedMainLoopSystems::BeforeFixedMainLoop))
             .init_resource::<command_run::P10Look>()

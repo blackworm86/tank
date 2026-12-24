@@ -427,6 +427,25 @@ code_hooks = ["think", "spot", "onKill"]
 status = "tested"
 source = "JS @d96207a"
 
+# rats1: the Rats' hulls on the field (design/ratti-nuove-unita.md §4): driven by the Rats, the Horde's drive, aim and
+# hits (src/horde/rats.rs); against us when the Rats are hostile, beside us when they are allies (Fleet::rats_ally)
+[unit.ratti_hovertank]
+team = "ratti"
+vehicle = true
+hull = "hovertank"  # the player's hull it is: it hovers over deep water and backs at each shot as that one does (data/base/upgrades.toml hull.hovertank)
+gun = "c75"  # the player's weapon it carries: its row of that hull's recoil table, and its model on the mount
+radius_m = 2.2
+weapon = "ratti_c75"
+armour = "hovertank"
+hp = 1200  # Proposta (2026-12-24): light and fast, between the self-propelled gun's 700 and the scrap tank's 2100
+speed_mps = 6.5  # Proposta: faster than the scrap tank's 4, it lives by moving
+traits = ["flank_water"]  # it goes round its foe to a flank, by the water when there is some (rats.rs flank_spot)
+standoff_m = 28  # Proposta: inside its gun's 40 m, past a rocket's 24
+turret_dps = 90
+status = "draft"
+source = "design/ratti-nuove-unita.md 1.2, the coordinator 2026-12-24"
+# rats1 end
+
 [unit.depot]
 team = "horde"
 vehicle = true

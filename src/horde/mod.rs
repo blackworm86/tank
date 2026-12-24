@@ -28,6 +28,7 @@ pub mod fortress;
 pub mod trades;
 pub mod hit;
 pub mod path;
+pub mod rats;
 pub mod sapper;
 pub mod view;
 
@@ -91,6 +92,14 @@ pub struct VehDef {
     /// A casemate's still hull turning to its foe, radians a second (`ai.hull_turn_<id>`, else the Horde's
     /// `hull_turn_enemy`).
     pub hull_turn_aim: Option<f32>,
+    /// Its side's team (`team`): the Horde's, or the Rats' ([`rats::TEAM`]).
+    pub team: String,
+    /// The player's hull a Rats hull is (`hull`): its recoil table, its hover; `None` for the others.
+    pub hull: Option<String>,
+    /// The player's weapon it carries (`gun`): its row of that hull's recoil table, its model on the mount.
+    pub gun: Option<String>,
+    /// It hovers (its hull's `hover`): deep water neither stops nor slows it, it rides on it.
+    pub hover: bool,
 }
 
 impl VehDef {
@@ -114,6 +123,10 @@ impl VehDef {
             gun_depr: num("gun_depr_deg").map(f32::to_radians),
             aim_tol: num("aim_tol_deg").map_or(0.2, f32::to_radians),
             hull_turn_aim: c.rule("ai", &format!("hull_turn_{id}")).and_then(|v| v.as_float().or_else(|| v.as_integer().map(|i| i as f64))).map(|v| (v as f32).to_radians()),
+            team: e.text("team").unwrap_or("horde").to_owned(),
+            hull: e.text("hull").map(str::to_owned),
+            gun: e.text("gun").map(str::to_owned),
+            hover: e.text("hull").and_then(|h| c.entry("hull", h)).and_then(|h| h.fields.get("hover")).and_then(|v| v.as_bool()).unwrap_or(false),
         })
     }
 
@@ -323,6 +336,11 @@ pub struct Fleet {
     /// What the crews of the bands' vehicles saw at their last thought: the band, the tank's place and the rate their
     /// look fills the band's counter at, told to the band at the next step ([`crews_report`]).
     pub spotted: Vec<(usize, Vec2, f32)>,
+    /// The Rats are our allies in this fight: their hulls ([`rats::TEAM`]) fight beside us (src/horde/rats.rs); else
+    /// against us.
+    pub rats_ally: bool,
+    /// The recoil of each hull that has one (a Rats hull, with its player hull's table), by id.
+    pub recoil: std::collections::HashMap<u32, crate::systems::recoil::Recoil>,
     rng: u32,
 }
 
@@ -352,6 +370,11 @@ impl Fleet {
         x ^= x << 5;
         self.rng = x;
         (x >> 8) as f32 / (1u32 << 24) as f32
+    }
+
+    /// Whether `v` fights beside us: one of the Rats' hulls while the Rats are our allies.
+    pub fn ally(&self, v: &Veh) -> bool {
+        self.rats_ally && self.defs.get(v.kind).is_some_and(|d| d.team == rats::TEAM)
     }
 
     /// The kind called `id`.
@@ -679,6 +702,9 @@ pub fn think(
     let defs = fleet.defs.clone();
     let reach: Vec<f32> = (0..defs.len()).map(|k| fleet.weapons.get(k).and_then(|x| x.as_ref()).map_or(0.0, |x| x.range)).collect();
     let rolls: Vec<f32> = (0..fleet.vehs.len() * 2).map(|_| fleet.roll()).collect();
+    // the Rats' hulls (src/horde/rats.rs): which fight beside us, and their rules
+    let allies: Vec<bool> = fleet.vehs.iter().map(|v| fleet.ally(v)).collect();
+    let rats_r = defs.iter().any(|d| d.team == rats::TEAM).then(|| rats::RatsRules::from_content(&c));
     let mut unload = Vec::new();
     let mut fleet_spotted = Vec::new();
     for (i, v) in fleet.vehs.iter_mut().enumerate() {
@@ -705,6 +731,23 @@ pub fn think(
         v.think = 0.35 + rolls[i * 2] * 0.15;
         let def = &defs[v.kind];
         let pos3 = Vec3::new(v.d.pos.x, v.y + eye, v.d.pos.y);
+        // one of the Rats' hulls beside us: it goes for the raiders and the Horde's hulls it sees, in its own way, and
+        // with none keeps by our tank (src/horde/rats.rs)
+        if allies[i]
+            && let Some(rr) = rats_r.as_ref()
+        {
+            let held = v.foe.as_ref().and_then(|f| foe_at(f, tank, &inf, &b.hulls));
+            match held.or_else(|| rats::foe_seen(v.d.pos, pos3, sight, &inf, &b.hulls, eye)) {
+                Some(tgt) => {
+                    (v.alert, v.alert_t) = (Some(tgt), now);
+                    if !rats::tactic(v, def, tgt, rr, &mind) {
+                        v.d.path.clear();
+                    }
+                }
+                None => rats::follow(v, def, tank, rr, &mind),
+            }
+            continue;
+        }
         let in_sight = tank.filter(|t| t.pos.distance(v.d.pos) < sight && sees(&inf.nav, pos3, Vec3::new(t.pos.x, t.y + 1.5, t.pos.y)));
         // what its look fills a counter at (design/percezione-informazione.md §3.2, F8): the tank at its pace, at once
         // within touch; the alert its band's, or its own
@@ -766,6 +809,12 @@ pub fn think(
             let d = tgt.distance(pos).max(0.01);
             let tgt3 = Vec3::new(tgt.x, ground(&inf.nav, tgt), tgt.y);
             let repath = |v: &Veh, s: f32| v.d.pi >= v.d.path.len() || now - v.path_t > s;
+            // one of the Rats' hulls fights in its own way (src/horde/rats.rs)
+            if let Some(rr) = rats_r.as_ref()
+                && rats::tactic(v, def, tgt, rr, &mind)
+            {
+                continue;
+            }
             if (def.has("circle") || (smart && def.has("circle_smart"))) && circle(v, tgt, circle_r, &mind) {
                 continue;
             }
@@ -971,6 +1020,8 @@ pub fn drive_all(
     let defs = fleet.defs.clone();
     let n = fleet.vehs.len();
     let mut backs = Vec::new();
+    // a hull that hovers (the Rats' hovertank, src/horde/rats.rs): no water stops it nor slows it
+    let hover_r = rats::hover_rules(&r);
     for i in 0..n {
         if !fleet.vehs[i].hit.alive() {
             continue;
@@ -981,8 +1032,10 @@ pub fn drive_all(
         let hull = Hull { top: def.speed * slow, turn: def.hull_turn_move.unwrap_or((hull_turn * 1.4).max(60.0)).to_radians(), tracked: def.tracked() };
         let v = &mut fleet.vehs[i];
         // the map's obstacles that block stand on the ground as walls (porting-mappe, src/systems/obstacles.rs)
-        let (ask, back) = drive::drive_along(&Over(&*map, blockers.as_deref()), &r, &mut v.d, hull, &all, dt);
-        let w = if ask == Ask::Repath || ask == Ask::RepathNear { ways(&c, &all) } else { Ways::default() };
+        // one that hovers meets the water's top as its ground (src/horde/rats.rs)
+        let og = Over(&*map, blockers.as_deref());
+        let (ask, back) = if def.hover { drive::drive_along(&rats::OnWater(&og), &hover_r, &mut v.d, hull, &all, dt) } else { drive::drive_along(&og, &r, &mut v.d, hull, &all, dt) };
+        let w = if ask == Ask::Repath || ask == Ask::RepathNear { rats::ways_for(def, &ways(&c, &all)) } else { Ways::default() };
         if let Some(id) = back {
             backs.push(id);
         }
@@ -1007,7 +1060,7 @@ pub fn drive_all(
             let want = watch_yaw(v, now, t_scan);
             v.turret_yaw = fire::aim_within(v.turret_yaw, want, v.d.heading, def.gun_arc, def.turret_dps.to_radians().min(t_return * 2.0) * dt);
         }
-        v.y = drive::ride_height(&*map, v.d.pos, v.d.heading, v.d.rad).unwrap_or(v.y);
+        v.y = if def.hover { rats::hover_y(&*map, v.d.pos, v.d.heading, v.d.rad) } else { drive::ride_height(&*map, v.d.pos, v.d.heading, v.d.rad) }.unwrap_or(v.y);
         v.vy += (v.y - v.vy) * (dt * 12.0).min(1.0);
         let (mut p, mut ro) = (v.pitch, v.roll);
         drive::tilt(&*map, v.d.pos, v.d.heading, v.d.rad, &mut p, &mut ro, dt);
@@ -1016,6 +1069,25 @@ pub fn drive_all(
     for id in backs {
         if let Some(v) = fleet.vehs.iter_mut().find(|v| v.d.id == id && v.d.back_t <= 0.0) {
             v.d.back_t = 0.6;
+        }
+    }
+    // a hull with a recoil (the Rats' hovertank) backs at each shot (fire.rs pushes it), as far as it fits
+    if !fleet.recoil.is_empty() {
+        let fl = &mut *fleet;
+        let og = Over(&*map, blockers.as_deref());
+        for v in fl.vehs.iter_mut().filter(|v| v.hit.alive() && defs.get(v.kind).is_some_and(|d| d.hull.is_some())) {
+            let Some(rc) = fl.recoil.get_mut(&v.d.id) else { continue };
+            let hover = defs[v.kind].hover;
+            let (hd, rad) = (v.d.heading, v.d.rad);
+            let pos = &mut v.d.pos;
+            rc.step_with(dt, |d| {
+                let np = *pos + d;
+                let ok = if hover { drive::fits(&rats::OnWater(&og), &hover_r, *pos, np, hd, rad) } else { drive::fits(&og, &r, *pos, np, hd, rad) };
+                if ok {
+                    *pos = np;
+                }
+                ok
+            });
         }
     }
     // hulls never sit inside one another: overlapping ones push apart (the command tank stands firm)
@@ -1112,7 +1184,9 @@ impl Plugin for HordePlugin {
             .add_systems(FixedUpdate, trades::work.run_if(crate::core::battle_runs).run_if(enemies_act).after(crate::systems::PlaySet::Combat).before(fire::burst_inert))
             .add_systems(Update, fortress::auto_fort.after(fortress::garrison))
             .add_systems(Update, (trades::auto_trades, trades::auto_climb))
-            .add_systems(Update, (hit::take_hits.in_set(HitSet::Take), hit::crush_props, view::sync, view::structures, view::rounds).chain());
+            .add_systems(Update, (hit::take_hits.in_set(HitSet::Take), hit::crush_props, view::sync, view::structures, view::rounds).chain())
+            // the Rats' hulls on the field (src/horde/rats.rs)
+            .add_plugins(rats::RatsPlugin);
     }
 }
 

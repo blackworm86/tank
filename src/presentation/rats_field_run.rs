@@ -1,0 +1,132 @@
+//! The proof of the Rats' hulls on the field (`RUSTLINE_RATTI_MEZZO_PROVA=<prefix>`, with `--sandbox` and
+//! `RUSTLINE_RATTI_MEZZO=<kind>[:alleato]`, src/horde/rats.rs): the sandbox's scene puts the hull down at the start;
+//! two seconds on the enemies are let act (F5's switch); the camera held over the hull. Each second the log says
+//! where it is, how far from our tank, over water or not, what it fires at and its shots; `<prefix>-mezzo-1.png` at
+//! 4 s, `<prefix>-mezzo-2.png` at 10 s, `<prefix>-mezzo-3.png` at 16 s; at 20 s the verdict: it moved, it fired, a foe
+//! went for our tank from off the line to it, an ally fired only at the raiders and the Horde's hulls. The tank is
+//! kept whole. The exit code 1 if not.
+
+use bevy::{
+    prelude::*,
+    render::view::screenshot::{Screenshot, save_to_disk},
+};
+
+use crate::{
+    horde::{Fleet, fire::Foe, rats::TEAM},
+    presentation::command_run::P10Look,
+    systems::{combat::Battle, sandbox::Sandbox, tank::Tank},
+};
+
+/// The proof's prefix, when it runs.
+pub fn prefix() -> Option<String> {
+    std::env::var("RUSTLINE_RATTI_MEZZO_PROVA").ok().filter(|s| !s.is_empty())
+}
+
+/// What the proof has seen so far.
+#[derive(Default)]
+pub struct FieldRun {
+    t0: Option<f32>,
+    said: u32,
+    shots: u32,
+    last_shot: Option<f32>,
+    start: Option<Vec2>,
+    moved: f32,
+    off_line: f32,
+    wet: bool,
+    foes_ok: bool,
+    foes_bad: bool,
+    photos: u8,
+    done: bool,
+}
+
+/// The proof, in Last (see the module).
+#[allow(clippy::too_many_arguments)]
+pub fn drive_field_run(
+    real: Res<Time<Real>>,
+    fleet: Res<Fleet>,
+    battle: Option<ResMut<Battle>>,
+    sb: Option<ResMut<Sandbox>>,
+    inf: Option<Res<crate::systems::infantry::Infantry>>,
+    tanks: Query<&Tank>,
+    mut held: ResMut<P10Look>,
+    mut commands: Commands,
+    mut exit: MessageWriter<AppExit>,
+    mut run: Local<FieldRun>,
+) {
+    let Some(prefix) = prefix() else { return };
+    let (Some(mut b), Some(mut sb), Ok(tk)) = (battle, sb, tanks.single()) else { return };
+    if run.done {
+        return;
+    }
+    b.tank_hp = b.tank_max;
+    let now = real.elapsed_secs();
+    let Some(v) = fleet.vehs.iter().find(|v| fleet.defs.get(v.kind).is_some_and(|d| d.team == TEAM)) else { return };
+    let t0 = *run.t0.get_or_insert(now);
+    let up = now - t0;
+    let ally = fleet.ally(v);
+    if up > 2.0 && !sb.active {
+        sb.active = true;
+        println!("rustline ratti mezzo: nemici attivi");
+    }
+    let start = *run.start.get_or_insert(v.d.pos);
+    run.moved = run.moved.max(v.d.pos.distance(start));
+    held.0 = Some((v.d.pos.lerp(tk.pos, 0.25), 34.0));
+    // a shot: its recoil's last round changed
+    if let Some(at) = fleet.recoil.get(&v.d.id).and_then(|r| r.last.as_ref()).map(|l| l.1)
+        && run.last_shot != Some(at)
+    {
+        run.last_shot = Some(at);
+        run.shots += 1;
+    }
+    let wet = inf.as_deref().is_some_and(|i| crate::horde::rats::wet(&i.nav, v.d.pos));
+    run.wet |= wet;
+    match v.foe {
+        Some(Foe::Tank) if ally => run.foes_bad = true,
+        Some(Foe::Man(s, _)) if ally && inf.as_deref().is_some_and(|i| i.squads.get(s).is_some_and(|q| q.side != crate::systems::infantry::Side::Raider)) => run.foes_bad = true,
+        Some(Foe::Tank) => {
+            // off the line from our tank to where it started: it went round
+            let a = (v.d.pos - tk.pos).angle_to(start - tk.pos).abs().to_degrees();
+            run.off_line = run.off_line.max(a);
+            run.foes_ok = true;
+        }
+        Some(_) if ally => run.foes_ok = true,
+        _ => {}
+    }
+    if up as u32 > run.said {
+        run.said = up as u32;
+        println!(
+            "rustline ratti mezzo: {:.0} s, {} a {:.0} {:.0} (y {:.1}), {:.0} m dal carro, {}acqua, mira {:?}, colpi {}, {:.0} pv",
+            up,
+            if ally { "alleato" } else { "nemico" },
+            v.d.pos.x,
+            v.d.pos.y,
+            v.y,
+            v.d.pos.distance(tk.pos),
+            if wet { "sull'" } else { "fuori dall'" },
+            v.foe,
+            run.shots,
+            v.hit.hp
+        );
+    }
+    for (k, at) in [4.0f32, 10.0, 16.0].into_iter().enumerate() {
+        if run.photos as usize == k && up > at {
+            commands.spawn(Screenshot::primary_window()).observe(save_to_disk(format!("{prefix}-mezzo-{}.png", k + 1)));
+            run.photos += 1;
+        }
+    }
+    if up > 20.0 {
+        run.done = true;
+        let ok = run.moved > 5.0 && run.shots > 0 && run.foes_ok && !run.foes_bad && (ally || run.off_line > 30.0);
+        println!(
+            "rustline ratti mezzo: verdetto {ok} ({}, si è mosso {:.0} m, colpi {}, bersagli giusti {}, sbagliati {}, fuori linea {:.0}°, acqua {})",
+            if ally { "alleato" } else { "nemico" },
+            run.moved,
+            run.shots,
+            run.foes_ok,
+            run.foes_bad,
+            run.off_line,
+            run.wet
+        );
+        exit.write(if ok { AppExit::Success } else { AppExit::from_code(1) });
+    }
+}

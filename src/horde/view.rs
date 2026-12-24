@@ -95,17 +95,35 @@ pub fn sync(
         }
         // its Blender model: asked for once, waited for, put together when read; a model that cannot be read leaves the boxes
         let path = cfg.as_ref().and_then(|c| c.tank_model.units.get(&def.id)).cloned();
+        // a Rats hull's gun, the player's weapon it carries, on its standard mount (src/horde/rats.rs): its model too
+        let gun = def.gun.as_deref().and_then(|g| cfg.as_ref().and_then(|c| crate::presentation::vehicle_model::weapon_model(&c.tank_model, g))).cloned();
         if let (Some(path), Some(m)) = (path, models.as_deref_mut()) {
-            if !m.asked.contains_key(&path)
-                && let Some(srv) = server.as_ref()
-            {
-                m.asked.insert(path.clone(), srv.load(path.clone()));
+            for p in std::iter::once(&path).chain(gun.as_ref()) {
+                if !m.asked.contains_key(p)
+                    && let Some(srv) = server.as_ref()
+                {
+                    m.asked.insert(p.clone(), srv.load(p.clone()));
+                }
             }
-            if let (Some(p), Some(mat)) = (m.built.get(&path), m.material.clone()) {
+            let gun_ready = gun.as_ref().is_none_or(|g| m.built.contains_key(g) || m.failed.contains(g) || server.is_none());
+            if let (Some(p), Some(mat), true) = (m.built.get(&path), m.material.clone(), gun_ready) {
                 let id = v.d.id;
                 let root = commands.spawn((VehBox(id), Transform::from_xyz(v.d.pos.x, v.vy, v.d.pos.y), Visibility::default())).id();
                 let (turret, _) = crate::presentation::vehicle_model::spawn_unit(&mut commands, root, p, &mat, VehPaint(id));
                 commands.entity(turret).insert(VehTurret(id));
+                // the weapon's plate (MANT) on the hull's gun mount, what elevates (GUN) on the gun's frame, as the
+                // workshop mounts it on the player's hull (vehicle_model::mount_weapon); the gun stays level here
+                if let Some(w) = gun.as_ref().and_then(|g| m.built.get(g))
+                    && let Some(sock) = p.sockets.iter().find(|k| k.kind == "gun")
+                {
+                    let gun_at = p.parts.get("GUN").map_or(Transform::IDENTITY, |g| Transform::from_translation(g.at.translation));
+                    for (name, at) in [("MANT", sock.at), ("GUN", gun_at)] {
+                        if let Some(mesh) = w.parts.get(name).and_then(|q| q.mesh.clone()) {
+                            let e = commands.spawn((Mesh3d(mesh), MeshMaterial3d(mat.clone()), at, VehPaint(id))).id();
+                            commands.entity(turret).add_child(e);
+                        }
+                    }
+                }
                 continue;
             }
             if m.asked.contains_key(&path) && !m.failed.contains(&path) && server.is_some() {
@@ -127,11 +145,14 @@ pub fn sync(
             }
         });
     }
+    // a hull that hovers flies its belly `hover.gap_m` over its ground, as the player's (the Rats' hovertank,
+    // src/horde/rats.rs)
+    let gap = |v: &super::Veh| if fleet.defs.get(v.kind).is_some_and(|d| d.hover) { cfg.as_ref().map_or(0.0, |c| c.tank_model.hover.gap_m) } else { 0.0 };
     for (b, mut tr, mut vis, building) in &mut boxes {
         match fleet.vehs.iter().find(|v| v.d.id == b.0) {
             Some(v) if v.hit.alive() => {
                 let (p, h, y) = pose(v);
-                tr.translation = Vec3::new(p.x, y, p.y);
+                tr.translation = Vec3::new(p.x, y + gap(v), p.y);
                 tr.rotation = Quat::from_rotation_y(h) * Quat::from_rotation_x(v.pitch) * Quat::from_rotation_z(v.roll);
                 *vis = Visibility::Inherited;
             }

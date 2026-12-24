@@ -12350,6 +12350,74 @@ max = 60
 step = 1
 desc = "seconds the turret's wreck stays once destroyed"
 
+["rules.ratti_mezzi.kinds"]
+type = "list"
+desc = "the hulls the Rats field on the field, one drawn at random (src/horde/rats.rs)"
+
+["rules.ratti_mezzi.stage_min"]
+type = "int"
+min = 0
+max = 20
+step = 1
+desc = "from this stage of the route the Rats may field a hull in any sector"
+
+["rules.ratti_mezzi.chance"]
+type = "float"
+min = 0
+max = 1
+step = 0.05
+desc = "the chance a sector from stage_min fields a Rats hull"
+
+["rules.ratti_mezzi.chance_rats"]
+type = "float"
+min = 0
+max = 1
+step = 0.05
+desc = "the chance a sector of the Rats' own fields one, at any stage"
+
+["rules.ratti_mezzi.flank_deg"]
+type = "float"
+min = 0
+max = 180
+step = 5
+desc = "the hovertank's flank spot: this far off the line from its foe to it, degrees"
+
+["rules.ratti_mezzi.flank_water_m"]
+type = "float"
+min = 0
+max = 100
+step = 1
+desc = "a flank spot on water counts as this many metres nearer"
+
+["rules.ratti_mezzi.flank_rethink_s"]
+type = "float"
+min = 0.5
+max = 30
+step = 0.5
+desc = "seconds between two looks for the hovertank's flank spot"
+
+["rules.ratti_mezzi.ally_near_m"]
+type = "float"
+min = 0
+max = 60
+step = 1
+desc = "an allied Rats hull with no foe keeps this near our tank, metres"
+
+["rules.ratti_mezzi.ally_far_m"]
+type = "float"
+min = 0
+max = 100
+step = 1
+desc = "an allied Rats hull with no foe drives back to our tank past this, metres"
+
+["unit.hull"]
+type = "string"
+desc = "a Rats hull on the field: the player's hull it is (upgrades.toml hull.<id>), for its hover, water and recoil"
+
+["unit.gun"]
+type = "string"
+desc = "a Rats hull on the field: the player's weapon it carries, its row of the hull's recoil table (hull.<id>.recoil_m) and its model (tank_model.weapon_models)"
+
 ["rules.upgrades.drone_alt_m"]
 type = "float"
 min = 0

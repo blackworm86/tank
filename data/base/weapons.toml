@@ -320,6 +320,18 @@ blast_m = 1.5
 status = "tested"
 source = "JS @d96207a"
 
+# rats1: the Rats' hovertank's gun on the field, the player's c75 as one of their crews fires it (Proposta)
+[weapon.ratti_c75]
+mount = "horde"
+kind = "shell"
+range_m = 40  # as the scrap tank's: the Horde's vehicles fight within this
+damage = 180  # the c75's
+interval_s = 4  # Proposta: slower than the c75's 3 s in our hands, faster than the scrap tank's 5.2
+blast_m = 2.5  # the c75's
+status = "draft"
+source = "design/ratti-nuove-unita.md 1.2, weapon.c75"
+# rats1 end
+
 [weapon.horde_howitzer]
 mount = "horde"
 kind = "howitzer"

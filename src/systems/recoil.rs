@@ -103,6 +103,12 @@ impl Recoil {
     /// One step of the push: the hull moved back as far as it fits; a step that does not fit is tried shorter, and
     /// when nothing fits the rest is spent (a wall, a tree, a hull behind it: no harm). True when it moved.
     pub fn step(&mut self, tank: &mut Tank, cfg: &TankCfg, ground: &impl Ground, dt: f32) -> bool {
+        self.step_with(dt, |d| tank.shove(cfg, ground, d))
+    }
+
+    /// [`Self::step`] for any hull: `shove` moves it by a step (x, z) when it fits there and says whether it did (the
+    /// Rats' hulls on the field, src/horde/rats.rs).
+    pub fn step_with(&mut self, dt: f32, mut shove: impl FnMut(Vec2) -> bool) -> bool {
         if self.left.length_squared() < 1e-8 {
             self.left = Vec2::ZERO;
             self.speed = 0.0;
@@ -110,7 +116,7 @@ impl Recoil {
         }
         let mut d = self.left.clamp_length_max(self.speed * dt);
         for _ in 0..4 {
-            if tank.shove(cfg, ground, d) {
+            if shove(d) {
                 self.left -= d;
                 return true;
             }

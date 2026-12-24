@@ -156,6 +156,9 @@ pub struct Volley {
     pub art_said: f32,
     /// The fuel depots that went up, by their vehicle's id ([`burst_inert`]).
     pub gone_up: Vec<u32>,
+    /// The rounds of hulls on our side (an allied Rats hull's, src/horde/rats.rs), by id: they burst on the raiders
+    /// and the Horde's hulls, not on us.
+    pub ours: Vec<u32>,
     /// The rounds a man fired since the drawing last looked, by id: who (squad, man) and what at (the drawing takes
     /// them: it turns him to it and lets the round leave his weapon's muzzle, src/presentation/soldier_model.rs).
     pub by_man: Vec<(u32, (usize, usize), Vec3)>,
@@ -255,6 +258,8 @@ pub fn aim_fire(
     let mut roll = || crate::systems::hittable::next(&mut dice);
     // the bottles thrown now
     let mut out = Vec::new();
+    // which of the rounds fired now are an allied hull's (src/horde/rats.rs)
+    let mut out_ours: Vec<bool> = Vec::new();
     volley.throws.retain(|t| {
         if now < t.at {
             return true;
@@ -272,9 +277,13 @@ pub fn aim_fire(
         }
         false
     });
+    out_ours.resize(out.len(), false);
+    let rats_ally = fleet.rats_ally;
     for v in fleet.vehs.iter_mut().filter(|v| v.hit.alive()) {
         let Some(w) = fleet.weapons.get(v.kind).and_then(Option::as_ref) else { continue };
         let def = &fleet.defs[v.kind];
+        // one of the Rats' hulls beside us (src/horde/rats.rs): its foes are the raiders and the Horde's hulls
+        let ally = rats_ally && def.team == super::rats::TEAM;
         v.cool -= dt;
         let eye = Vec3::new(v.d.pos.x, v.y + 1.8, v.d.pos.y);
         // its foe: the nearest it sees within reach; the howitzer, the point its band (or itself) knows
@@ -292,6 +301,20 @@ pub fn aim_fire(
             if let Some(p) = known {
                 let y = inf.nav.cell_at(p).map_or(v.y, |q| inf.nav.top[q.x as usize + inf.nav.n[0] * q.y as usize]);
                 take(p.distance(v.d.pos), Foe::Point(p), Vec3::new(p.x, y, p.y), &mut best);
+            }
+        } else if ally {
+            for h in &b.hulls {
+                if sees(&inf.nav, eye, h.at) {
+                    take(h.at.xz().distance(v.d.pos), Foe::Hull(h.id), h.at, &mut best);
+                }
+            }
+            for (s, q) in inf.squads.iter().enumerate().filter(|(_, q)| q.side == Side::Raider) {
+                for (i, m) in q.soldiers.iter().enumerate().filter(|(_, m)| m.on_field()) {
+                    let at = Vec3::new(m.pos.x, m.y + cc.eye_m, m.pos.y);
+                    if sees(&inf.nav, eye, at) {
+                        take(m.pos.distance(v.d.pos), Foe::Man(s, i), at, &mut best);
+                    }
+                }
             }
         } else {
             if let Some(t) = tank {
@@ -344,6 +367,13 @@ pub fn aim_fire(
             println!("rustline orda: {} spara ({:?}) a {:?}, {:.0} m", def.id, w.kind, foe, d);
         }
         let off = Vec2::new(v.turret_yaw.sin(), v.turret_yaw.cos());
+        // a hull with its player hull's recoil table (the Rats' hovertank) backs against its shot, as the player's
+        // does (crate::systems::recoil); the drive spends the push (super::drive_all)
+        if let (Some(hull), Some(gun)) = (def.hull.as_deref(), def.gun.as_deref()) {
+            let rc = fleet.recoil.entry(v.d.id).or_insert_with(|| crate::systems::recoil::Recoil { table: crate::systems::recoil::RecoilTable::from_content(&c, hull), hull: hull.to_owned(), ..Default::default() });
+            let m = rc.fired(gun, now);
+            rc.push(off, m);
+        }
         match w.kind {
             WKind::Bullet => {
                 let from = eye + Vec3::new(off.x, 0.0, off.y) * 1.6 - Vec3::Y * 0.2;
@@ -354,7 +384,7 @@ pub fn aim_fire(
                         let cover = inf.nav.cell_at(m.pos).map_or(0, |cell| inf.nav.cover_at(cell, Some((v.d.pos - m.pos).normalize_or_zero()), &cfg.pathing));
                         (Target::Man(s, i), m.moving(), cover, false)
                     }
-                    Foe::Hull(id) => (Target::Hull(id), b.carriers.iter().any(|h| h.id == id && h.moving), 0, true),
+                    Foe::Hull(id) => (Target::Hull(id), (if ally { &b.hulls } else { &b.carriers }).iter().any(|h| h.id == id && h.moving), 0, true),
                     Foe::Point(_) => continue,
                 };
                 // S2: from above it aims better and fires over low cover
@@ -364,7 +394,9 @@ pub fn aim_fire(
                 if matches!(target, Target::Man(..)) {
                     p *= b.hull_aid.guard_cover(at.xz(), crate::systems::combat::cover_k(cc, plunge(cc, dh, cover)));
                 }
-                b.foreign.push(ForeignRound { from, target, to: at, hit: roll() < p, damage: w.damage, sup: cfg.ai.sup.mg, faction: false });
+                let round = ForeignRound { from, target, to: at, hit: roll() < p, damage: w.damage, sup: cfg.ai.sup.mg, faction: ally };
+                // an ally's on our side, among our transports' rounds (src/horde/rats.rs)
+                if ally { b.carried.push(round) } else { b.foreign.push(round) }
             }
             WKind::Shell => {
                 // its cannon heard (js enemies.js:89, unitstep.js:738)
@@ -376,6 +408,8 @@ pub fn aim_fire(
                 let to = at + Vec3::new(a.cos() * r, 0.0, a.sin() * r);
                 let (vel, tt) = launch(from, to, 60.0, 10.0);
                 out.push(Round { id: 0, pos: from, vel, g: 10.0, kind: WKind::Shell, damage: w.damage, blast: w.blast, origin: from, life: tt + 2.0 });
+                out_ours.resize(out.len() - 1, false);
+                out_ours.push(ally);
             }
             WKind::Howitzer => {
                 if let Some(out) = sfx.as_deref_mut() {
@@ -401,9 +435,13 @@ pub fn aim_fire(
         }
     }
     fleet.dice = dice;
-    for mut r in out {
+    out_ours.resize(out.len(), false);
+    for (mut r, ours) in out.into_iter().zip(out_ours) {
         volley.next += 1;
         r.id = volley.next;
+        if ours {
+            volley.ours.push(r.id);
+        }
         volley.rounds.push(r);
     }
     volley.rings.retain(|r| r.2 > now);
@@ -451,8 +489,12 @@ pub fn fly_rounds(
     for s in volley.show.values_mut().filter(|s| !s.held) {
         s.off *= 1.0 - close;
     }
-    let Volley { rounds, show, by_man, .. } = &mut *volley;
+    let Volley { rounds, show, by_man, ours, .. } = &mut *volley;
+    // an allied hull's rounds (src/horde/rats.rs): they pass our tank, our transports and our men, and burst on the
+    // raiders and the Horde's hulls
+    let ours_now: Vec<u32> = ours.clone();
     rounds.retain_mut(|r| {
+        let mine = ours_now.contains(&r.id);
         // what it leaves in flight (js combat.js projTrail): a rocket's thick trail, a mortar's or a howitzer's wisp;
         // none while it is still in a man's hands, from where it is drawn once out
         let trail = match r.kind {
@@ -493,6 +535,19 @@ pub fn fly_rounds(
             if matches!(r.kind, WKind::Howitzer | WKind::Molotov | WKind::Mortar) && r.vel.y > 0.0 {
                 continue;
             }
+            if mine {
+                if let Some((ms, mi)) = inf.struck_at_but(p, &cfg.infantry, Some(Side::Player)) {
+                    bursts.push((p, *r, None, false, Some((ms, mi))));
+                    return false;
+                }
+                if let Some(hl) = hulls.as_deref()
+                    && let Some(m) = hl.marks.iter().find(|m| m.pos.distance_squared(p.xz()) < m.rad * m.rad && p.y > m.y - 0.2 && p.y < m.y + m.top)
+                {
+                    bursts.push((p, *r, Some(m.id), false, None));
+                    return false;
+                }
+                continue;
+            }
             if let Some(t) = tank
                 && b.tank_hp > 0.0
                 && t.pos.distance_squared(p.xz()) < tank_rad * tank_rad
@@ -524,6 +579,7 @@ pub fn fly_rounds(
     });
     // the drawing's marks of the rounds gone
     show.retain(|id, _| rounds.iter().any(|r| r.id == *id));
+    ours.retain(|id| rounds.iter().any(|r| r.id == *id));
     by_man.retain(|(id, ..)| show.contains_key(id));
     for (at, r, on, on_tank, man) in bursts {
         // a man struck takes the round itself, before its burst (B5: as the tank's rounds do)
@@ -563,10 +619,13 @@ pub fn fly_rounds(
         }
         let cc = &cfg.combat;
         let reach = r.blast * cc.blast_k;
-        b.blast_side(&cfg.ai, &mut inf, Side::Player, at, reach, r.damage * if fire { 1.0 } else { cc.he_inf_k }, r.origin.xz());
+        // an allied hull's round bursts on the raiders, never on us (src/horde/rats.rs)
+        let mine = ours_now.contains(&r.id);
+        b.blast_side(&cfg.ai, &mut inf, if mine { Side::Raider } else { Side::Player }, at, reach, r.damage * if fire { 1.0 } else { cc.he_inf_k }, r.origin.xz());
         // our tank: the face it took; a burst near it, its share
         if let Some(t) = tank
             && b.tank_hp > 0.0
+            && !mine
         {
             // the one simple model on our plates (production/piano-armi.md step B): a direct hit by its own type and
             // penetration, a burst near the hull by its blast
@@ -615,7 +674,7 @@ pub fn fly_rounds(
             }
         }
         if let Some(hl) = hulls.as_deref_mut() {
-            hl.bursts.push(Burst { at, on, vel: r.vel, range: (at - r.origin).xz().length(), pierce: false, dmg: Some(r.damage), blast: Some(r.blast), horde: true, shot: None, shock: None, own: None });
+            hl.bursts.push(Burst { at, on, vel: r.vel, range: (at - r.origin).xz().length(), pierce: false, dmg: Some(r.damage), blast: Some(r.blast), horde: !mine, shot: None, shock: None, own: None });
         }
     }
 }

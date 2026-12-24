@@ -1,0 +1,321 @@
+//! The Rats' hulls on the field (design/ratti-nuove-unita.md §4, src/horde/rats.rs; the coordinator, 2026-12-24):
+//! the Horde's vehicles in all but the side, against us when the Rats are hostile, beside us when they are allies.
+//! The hovertank rides over deep water where the Horde's hulls stop, goes round its foe to a flank by the water, and
+//! backs at each shot by its hull's own recoil table. Rare: one at a time, in the late stages or the Rats' sectors.
+//! The shipped values; a small voxel map with a deep river across it.
+
+use std::path::PathBuf;
+
+use bevy::{ecs::system::RunSystemOnce, prelude::*};
+use rustline::{
+    config::GameConfig,
+    content::data::{Content, load},
+    horde::{
+        Fleet, Veh, VehDef, drive::Drive, drive_all, drive_rules,
+        fire::{Foe, Volley, WKind, Weapon, aim_fire},
+        rats::{RatsRules, flank_spot, mark_allies, pick},
+        think,
+    },
+    systems::{
+        combat::Battle,
+        hittable::Hittable,
+        hulldown::TankCrest,
+        infantry::{Infantry, Side, Soldier, Squad},
+        mission::{Mission, Outcome},
+        pathing::NavGrid,
+        recoil::RecoilTable,
+        tank::Tank,
+    },
+    world::{
+        VoxelMap,
+        brickmap::VoxelWorld,
+        damage::DamageProps,
+        materials::{GroundIds, MaterialTable},
+    },
+};
+
+const DT: f32 = 1.0 / 60.0;
+const GROUND: f32 = 4.0;
+/// The river across the map, z from .. to, metres; its bed and its water's top.
+const RIVER: (f32, f32) = (40.0, 56.0);
+const BED: f32 = 1.0;
+const WATER_TOP: f32 = 3.8;
+
+fn shipped() -> (GameConfig, Content) {
+    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+    (GameConfig::load(&root.join("config/game.toml")).expect("config/game.toml loads"), load(&root.join("data")).expect("data/ loads").0)
+}
+
+/// 96 m square of flat dirt 4 m deep; with `river`, a river 2.8 m deep across the whole width at z = 40..56.
+fn map(cfg: &GameConfig, river: bool) -> VoxelMap {
+    let materials = MaterialTable::new(&cfg.material).unwrap();
+    let ids = GroundIds::resolve(&materials).unwrap();
+    let vm = cfg.world.voxel_m;
+    let n = (96.0 / vm) as i32;
+    let mut world = VoxelWorld::new([n as usize, 64, n as usize], 60_000).unwrap();
+    world.set_kinds(materials.kinds(ids.water));
+    for z in 0..n {
+        for x in 0..n {
+            let wet = river && (RIVER.0..RIVER.1).contains(&(z as f32 * vm));
+            let (ground, water) = if wet { ((BED / vm) as i32, (WATER_TOP / vm) as i32) } else { ((GROUND / vm) as i32, 0) };
+            for y in 0..ground.max(water) {
+                world.set(x, y, z, if y < ground { ids.dirt } else { ids.water }, 0).unwrap();
+            }
+        }
+    }
+    world.commit(0);
+    world.flush_skip();
+    world.take_changed();
+    let props = DamageProps::new(&materials);
+    VoxelMap { world, voxel_m: vm, materials, ids, props, zones: Vec::new(), missing: Vec::new(), seed: 0, gen_ms: 0.0 }
+}
+
+fn veh(def: &VehDef, at: Vec2, heading: f32) -> Veh {
+    Veh {
+        kind: 0,
+        d: Drive { id: 4, pos: at, heading, rad: def.rad, ..Default::default() },
+        y: GROUND,
+        vy: GROUND,
+        pitch: 0.0,
+        roll: 0.0,
+        turret_yaw: heading,
+        hit: Hittable::new(4, &def.id, def.tracked(), def.hp, def.rad, 2.8),
+        tier: 2,
+        band: None,
+        wps: vec![at],
+        wp_i: 0,
+        alert: None,
+        dest: None,
+        path_t: -9.0,
+        think: 0.0,
+        cool: 9.0,
+        foe: None,
+        unloaded: false,
+        hd_t: -99.0,
+        hd_go: false,
+        crest_at: None,
+        title: None,
+        last_foe: None,
+        alert_t: 0.0,
+        notice: 100.0,
+        notice_rate: 0.0,
+        notice_t: 0.0,
+    }
+}
+
+/// A world with one vehicle of `kind` (id 4) at `at` facing `heading`, on its own, its crew's counter on the tank
+/// already full and the tank's place known; the tank standing at `tank_at`; one man of ours far off and, with `raider`, a raider there.
+#[allow(clippy::too_many_arguments)]
+fn world(cfg: &GameConfig, c: &Content, kind: &str, at: Vec2, heading: f32, tank_at: Vec2, river: bool, raider: Option<Vec2>) -> World {
+    let m = map(cfg, river);
+    let nav = NavGrid::from_map(&m, &cfg.pathing);
+    let def = VehDef::from_content(c, kind).expect("the kind in data/");
+    let mut v = veh(&def, at, heading);
+    // it knows where our tank is (its sighting fresh)
+    v.alert = Some(tank_at);
+    let mut fleet = Fleet::default();
+    (fleet.defs, fleet.vehs, fleet.rules) = (vec![def], vec![v], Some(drive_rules(c)));
+    let mut tank = Tank::spawn(&cfg.tank, &m, m.side_m()).expect("the tank on the map");
+    (tank.pos, tank.y, tank.speed, tank.heading) = (tank_at, GROUND, 0.0, 0.0);
+    let man = |p: Vec2| Soldier::new(0, p, GROUND, 0.0, cfg.infantry.hp);
+    let mut squads = vec![Squad::new(Side::Player, vec![man(Vec2::new(5.0, 5.0))])];
+    if let Some(p) = raider {
+        squads.push(Squad::new(Side::Raider, vec![man(p)]));
+    }
+    let inf = Infantry { squads, nav, selected: None, links: Default::default() };
+    let mut w = World::new();
+    w.insert_resource(fleet);
+    w.insert_resource(inf);
+    w.insert_resource(m);
+    w.insert_resource(Battle::new(&cfg.combat, 3));
+    w.insert_resource(Mission { exit: Vec2::ZERO, exit_r: 1.0, patrol: Vec2::ZERO, outcome: Outcome::Playing, t: 0.0, vehicles: Vec::new() });
+    w.insert_resource(cfg.clone());
+    w.insert_resource(c.clone());
+    w.insert_resource(Time::<()>::default());
+    w.insert_resource(Volley::default());
+    w.init_resource::<TankCrest>();
+    w.spawn(tank);
+    w
+}
+
+/// `s` seconds of thought and drive.
+fn drive_for(w: &mut World, s: f32) {
+    for _ in 0..(s / DT) as usize {
+        w.resource_mut::<Time>().advance_by(std::time::Duration::from_secs_f32(DT));
+        w.resource_mut::<Battle>().t += DT;
+        w.run_system_once(think).unwrap();
+        w.run_system_once(drive_all).unwrap();
+    }
+}
+
+fn the_veh(w: &World) -> Veh {
+    w.resource::<Fleet>().vehs[0].clone()
+}
+
+#[test]
+fn the_rats_hovertank_is_the_players_hovering_hull_with_its_gun_and_its_recoil() {
+    // Arrange
+    let (_, c) = shipped();
+
+    // Act
+    let def = VehDef::from_content(&c, "ratti_hovertank").expect("unit.ratti_hovertank");
+    let gun = Weapon::of(&c, &def.weapon).expect("its gun");
+    let table = RecoilTable::from_content(&c, def.hull.as_deref().unwrap_or("")).expect("its hull's recoil table");
+
+    // Assert
+    assert_eq!(def.team, "ratti");
+    assert!(def.hover && def.has("flank_water"), "{def:?}");
+    assert_eq!((def.hull.as_deref(), def.gun.as_deref()), (Some("hovertank"), Some("c75")));
+    assert_eq!(gun.kind, WKind::Shell);
+    assert!(table.per.get("c75").is_some_and(|m| *m > 0.0), "the c75's row: {:?}", table.per.get("c75"));
+}
+
+#[test]
+fn they_are_rare_none_early_outside_their_sectors_some_later_more_in_their_own() {
+    // Arrange
+    let (_, c) = shipped();
+    let r = RatsRules::from_content(&c);
+    let mut x = 12345u32;
+    let mut roll = || {
+        x = x.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+        (x >> 8) as f32 / (1u32 << 24) as f32
+    };
+    let n = 4000;
+
+    // Act
+    let mut count = |stage: u32, rats: bool| (0..n).filter(|_| pick(&r, stage, rats, &mut roll).is_some()).count() as f32 / n as f32;
+    let early = count(0, false);
+    let late = count(r.stage_min, false);
+    let theirs = count(0, true);
+
+    // Assert
+    assert!(r.kinds.contains(&"ratti_hovertank".to_string()), "{:?}", r.kinds);
+    assert_eq!(early, 0.0, "none early outside their sectors");
+    assert!((late - r.chance).abs() < 0.03 && late > 0.0 && late < 0.25, "rare later: {late}");
+    assert!((theirs - r.chance_rats).abs() < 0.03 && theirs > late, "more in their own sectors: {theirs}");
+}
+
+#[test]
+fn the_hovertank_crosses_a_deep_river_to_its_foe_where_the_hordes_scrap_tank_stops() {
+    // Arrange: the river spans the whole map; the tank beyond it
+    let (cfg, c) = shipped();
+    let (at, tank) = (Vec2::new(48.0, 22.0), Vec2::new(48.0, 82.0));
+    let mut hover = world(&cfg, &c, "ratti_hovertank", at, 0.0, tank, true, None);
+    let mut scrap = world(&cfg, &c, "r_tank", at, 0.0, tank, true, None);
+
+    // Act
+    drive_for(&mut hover, 25.0);
+    drive_for(&mut scrap, 25.0);
+
+    // Assert
+    let (h, s) = (the_veh(&hover), the_veh(&scrap));
+    assert!(h.d.pos.y > RIVER.1, "the hovertank is over the river: {}", h.d.pos);
+    assert!(s.d.pos.y < RIVER.0, "the scrap tank stays on its bank: {}", s.d.pos);
+}
+
+#[test]
+fn the_hovertank_rides_on_the_water_not_on_the_riverbed() {
+    // Arrange: standing in the middle of the river
+    let (cfg, c) = shipped();
+    let mut w = world(&cfg, &c, "ratti_hovertank", Vec2::new(48.0, 48.0), 0.0, Vec2::new(10.0, 90.0), true, None);
+
+    // Act
+    drive_for(&mut w, 0.5);
+
+    // Assert
+    let y = the_veh(&w).y;
+    assert!((y - WATER_TOP).abs() < 0.6, "on the water's top {WATER_TOP}, not the bed {BED}: {y}");
+}
+
+#[test]
+fn its_flank_spot_is_off_the_line_to_its_foe_and_by_the_water_when_there_is_some() {
+    // Arrange: flat ground, the foe 60 m ahead; water on one side of it, then on the other
+    let (_, c) = shipped();
+    let r = RatsRules::from_content(&c);
+    let def = VehDef::from_content(&c, "ratti_hovertank").unwrap();
+    let (from, foe) = (Vec2::new(50.0, 20.0), Vec2::new(50.0, 80.0));
+    let wet_side = |east: bool| {
+        let mut nav = NavGrid::flat(100, 1.0);
+        for z in 0..100 {
+            for x in 0..100 {
+                if (x > 55 && east) || (x < 45 && !east) {
+                    nav.water[x + 100 * z] = 1.5;
+                }
+            }
+        }
+        nav
+    };
+
+    // Act
+    let east = flank_spot(&wet_side(true), from, foe, def.standoff, r.flank, r.flank_water_m, |_| true).expect("a spot");
+    let west = flank_spot(&wet_side(false), from, foe, def.standoff, r.flank, r.flank_water_m, |_| true).expect("a spot");
+
+    // Assert: at its standoff from the foe, well off the line from the foe to it, on the wet side
+    for p in [east, west] {
+        assert!((p.distance(foe) - def.standoff).abs() < 0.5, "at its standoff: {p}");
+        let off = (p - foe).angle_to(from - foe).abs().to_degrees();
+        assert!(off > 45.0, "a flank, {off:.0} degrees off the line");
+    }
+    assert!(east.x > 55.0 && west.x < 45.0, "by the water: {east} {west}");
+}
+
+#[test]
+fn it_backs_at_each_shot_as_far_as_its_hulls_recoil_table_says() {
+    // Arrange: the tank 30 m ahead in its gun's reach, its turret on it, its gun ready
+    let (cfg, c) = shipped();
+    let (at, tank) = (Vec2::new(48.0, 30.0), Vec2::new(48.0, 60.0));
+    let mut w = world(&cfg, &c, "ratti_hovertank", at, 0.0, tank, false, None);
+    w.resource_mut::<Fleet>().vehs[0].cool = 0.0;
+    let row = RecoilTable::from_content(&c, "hovertank").unwrap().per["c75"];
+
+    // Act: one step of fire, then half a second of its drive (no thought: it holds where it is)
+    w.resource_mut::<Time>().advance_by(std::time::Duration::from_secs_f32(DT));
+    w.run_system_once(aim_fire).unwrap();
+    let fired = w.resource::<Volley>().rounds.len();
+    for _ in 0..30 {
+        w.resource_mut::<Time>().advance_by(std::time::Duration::from_secs_f32(DT));
+        w.run_system_once(drive_all).unwrap();
+    }
+
+    // Assert
+    let v = the_veh(&w);
+    assert_eq!(fired, 1, "it fired");
+    let back = at.y - v.d.pos.y;
+    assert!((back - row).abs() < 0.15, "back {back:.2} m against its shot, its row {row} m");
+}
+
+#[test]
+fn as_our_ally_it_fires_at_the_raiders_not_at_us_and_the_raiders_may_fire_at_it() {
+    // Arrange: the Rats our allies; our tank 20 m behind it, a raider 25 m ahead
+    let (cfg, c) = shipped();
+    let at = Vec2::new(48.0, 40.0);
+    let mut w = world(&cfg, &c, "ratti_hovertank", at, 0.0, Vec2::new(48.0, 20.0), false, Some(Vec2::new(48.0, 65.0)));
+    w.resource_mut::<Fleet>().rats_ally = true;
+
+    // Act
+    w.resource_mut::<Time>().advance_by(std::time::Duration::from_secs_f32(DT));
+    w.run_system_once(mark_allies).unwrap();
+    w.run_system_once(aim_fire).unwrap();
+
+    // Assert
+    let v = the_veh(&w);
+    assert_eq!(v.foe, Some(Foe::Man(1, 0)), "the raider, not our tank");
+    assert!(w.resource::<Battle>().carriers.iter().any(|h| h.id == v.d.id), "among the raiders' targets, as our transports");
+}
+
+#[test]
+fn as_a_foe_it_goes_for_our_tank_and_is_no_target_of_the_raiders() {
+    // Arrange: the Rats hostile; our tank 25 m ahead
+    let (cfg, c) = shipped();
+    let mut w = world(&cfg, &c, "ratti_hovertank", Vec2::new(48.0, 40.0), 0.0, Vec2::new(48.0, 65.0), false, Some(Vec2::new(30.0, 40.0)));
+
+    // Act
+    w.resource_mut::<Time>().advance_by(std::time::Duration::from_secs_f32(DT));
+    w.run_system_once(mark_allies).unwrap();
+    w.run_system_once(aim_fire).unwrap();
+
+    // Assert
+    let v = the_veh(&w);
+    assert_eq!(v.foe, Some(Foe::Tank));
+    assert!(w.resource::<Battle>().carriers.is_empty(), "no target of the raiders");
+}

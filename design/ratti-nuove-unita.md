@@ -490,3 +490,26 @@ Che cosa serve al codice (**proposta**):
 - il braccio del carro raggiunge i tre attacchi: lunghezze 1,01 + 0,91 + 0,50 m, portata 2,41 m; provate senza contatti
   le pose «attacco in tiro» (ralla a −27°), «riserva 1» (−155°), «riserva 2» (−124°) e «ripiegato»;
 - per muovere eliche, gambe e braccio serve che il contratto dei veicoli tenga quei nodi come parti proprie.
+
+## 6. I mezzi dei Ratti in campo
+
+Il coordinatore, 2026-12-24: sono «mezzi che i Ratti possono schierare in combattimento», contro di noi quando i Ratti
+sono ostili, accanto a noi quando sono alleati, con la loro divisa rosa e la mezzaluna. Sono mezzi dell'Orda in tutto
+tranne la parte (`src/horde/rats.rs`): la stessa guida, mira, corazza, relitti e radio, con `team = "ratti"` nella
+loro unità. Da alleati sparano ai predoni e ai mezzi dell'Orda, i predoni sparano a loro come ai nostri trasporti, i
+nostri uomini non li prendono di mira; da nemici sono un mezzo dell'Orda in più. Rari: uno solo, nelle tappe avanzate o
+nei settori dei Ratti; amici ne schierano uno alleato vicino al carro, ostili uno nemico verso l'uscita, neutrali
+nessuno.
+
+**Hovertank, costruito il 2026-12-24** (unità `ratti_hovertank`, lo scafo `hovertank` del giocatore con la sua c75).
+- Passa sull'acqua profonda dove i mezzi dell'Orda si fermano, e ci sta sopra, non sul fondo.
+- Contro il suo bersaglio va su un fianco a `standoff_m` (28 m), `flank_deg` (80°) fuori dalla linea tra il bersaglio e
+  lui; un punto sull'acqua conta `flank_water_m` (25 m) più vicino, così gira dall'acqua quando c'è. Lì si ferma e
+  spara; ci ripensa ogni `flank_rethink_s` (4 s).
+- A ogni colpo arretra quanto dice la tabella di rinculo del suo scafo (`hull.hovertank.recoil_m`, c75 1,2 m), con la
+  stessa spinta del carro del giocatore (`systems/recoil.rs`).
+- Da alleato, senza nemici, sta a `ally_near_m` (14 m) dal carro e ci torna oltre `ally_far_m` (26 m).
+- Nella sandbox («Prova»): J mette un hovertank nemico 45 m davanti al carro, poi uno alleato accanto, poi nessuno; F5
+  li fa muovere.
+- **Proposta:** 1200 punti; 6,5 m/s; la c75 a 40 m, 180 danni ogni 4 s; un settore dalla tappa `stage_min` (4) ne
+  schiera uno con probabilità `chance` (0,1), un settore dei Ratti con `chance_rats` (0,35), a ogni tappa.

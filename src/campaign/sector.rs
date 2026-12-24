@@ -608,6 +608,7 @@ pub fn setup(
     link: Res<SquadLink>,
     mut fleet: ResMut<crate::horde::Fleet>,
     land: Option<Res<MapLand>>,
+    content: Option<Res<crate::content::data::Content>>,
 ) {
     let (Some(map), Some(mut inf), Some(mut b), Some(mut m)) = (map, inf, battle, mission) else { return };
     if play.ready || !link.placed {
@@ -788,6 +789,19 @@ pub fn setup(
     }
     if !m.vehicles.is_empty() {
         println!("rustline campagna: pattuglie con mezzi: {}", m.vehicles.iter().map(|v| v.kind).collect::<Vec<_>>().join(", "));
+    }
+    // one of the Rats' hulls, rare, by their stance toward us: an ally's by our tank, a foe's toward the exit
+    // (src/horde/rats.rs; its own dice, the rolls above stay as they were)
+    if let Some(c) = content.as_deref()
+        && !node.fin
+    {
+        use super::encounters::{Stance, stance};
+        let ally = match stance(cat, camp, "ratti") {
+            Stance::Friend => Some(true),
+            Stance::Hostile => Some(false),
+            Stance::Neutral => None,
+        };
+        crate::horde::rats::field_in_sector(c, &mut fleet, u32::from(node.col), node.faction.as_deref() == Some("ratti"), ally, run.save.sector_seed() as u32, t.pos, m.exit, tier);
     }
     // the mission
     // an automatic run may ask for a mission (`RUSTLINE_AUTO_MISSION=<id>`, to look at it)

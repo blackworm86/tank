@@ -1,0 +1,15 @@
+# Rustline Commander - game data (ADR-0002). Edit by hand or with tools/balance/ (python tools/balance/server.py).
+# Units are in the field names: _m metres, _s seconds, _deg degrees, _mm millimetres, _mps metres a second, _k a multiplier.
+
+# Rules: the Rats' hulls on the field (design/ratti-nuove-unita.md §4, src/horde/rats.rs). Rare and known by sight: one
+# at a time, in the late stages or in the Rats' sectors. Every number a proposal (Proposta, 2026-12-24).
+[ratti_mezzi]
+kinds = ["ratti_hovertank"]  # the hulls they field, one drawn at random; the mech and the modular tank join later
+stage_min = 4  # from this stage of the route the Rats may field one in any sector
+chance = 0.1  # the chance a sector from stage_min fields one
+chance_rats = 0.35  # the chance in a sector of the Rats' own, at any stage
+flank_deg = 80  # the hovertank's flank: this far off the line from its foe to it, degrees, either side
+flank_water_m = 25  # a flank spot on water counts as this many metres nearer (it goes round by the water)
+flank_rethink_s = 4  # seconds between two looks for its flank spot
+ally_near_m = 14  # an allied hull with no foe keeps this near our tank, metres
+ally_far_m = 26  # and drives back to it past this
