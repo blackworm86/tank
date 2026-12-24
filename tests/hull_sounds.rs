@@ -114,20 +114,30 @@ fn a_jump_lights_its_jets_roars_while_it_flies_brakes_before_it_lands_and_thuds_
     };
     // Act
     let (shots, loops) = run(&cfg, 160, |i| HullNow { jump: phase(i), ..still(Motion::Walks) });
-    // Assert: the jets lit as it leaves the ground, braked once late in the flight, the thud as it lands, nothing else.
+    // Assert: the jets lit late in the crouch, as the drawing lights their flames (the mech session, 2026-12-24:
+    // at 0.35 of it), braked once late in the flight, the thud as it lands, nothing else.
     let kinds: Vec<SfxKind> = shots.iter().map(|&(_, k)| k).collect();
     assert_eq!(kinds, vec![SfxKind::JetOn, SfxKind::JetBrake, SfxKind::Land], "{shots:?}");
-    assert_eq!(shots[0].0, 22, "lit as it leaves the ground");
+    let lit_at = 10 + (c.jet_crouch[0][0] * 12.0).ceil() as usize;
+    assert_eq!(shots[0].0, lit_at, "lit in the crouch");
     let brake_at = 22 + (c.brake_frac * 90.0).ceil() as usize;
     assert!(shots[1].0.abs_diff(brake_at) <= 1, "braked at {} not {brake_at}", shots[1].0);
     assert_eq!(shots[2].0, 112, "the thud as it lands");
-    // the jets roar only in the air
-    let jet = |f: &Vec<(LoopKind, f32, f32)>| f.iter().find(|l| l.0 == LoopKind::Jet).map_or(0.0, |l| l.1);
-    assert_eq!(jet(&loops[5]), 0.0, "on its feet");
-    assert_eq!(jet(&loops[15]), 0.0, "crouched");
-    assert!(jet(&loops[60]) > 0.0, "in the air");
-    assert!(jet(&loops[60]) > jet(&loops[108]), "the roar eases as it brakes: {} then {}", jet(&loops[60]), jet(&loops[108]));
-    assert_eq!(jet(&loops[150]), 0.0, "landed");
+    // the roar: none on its feet nor early in the crouch, rising to the take-off, full on the climb, eased in the
+    // middle of the flight, full again as it brakes, gone soon after it lands
+    let jet = |i: usize| loops[i].iter().find(|l| l.0 == LoopKind::Jet).map_or(0.0, |l| l.1);
+    assert_eq!(jet(5), 0.0, "on its feet");
+    assert_eq!(jet(12), 0.0, "early in the crouch");
+    assert!(jet(16) > 0.0 && jet(16) < jet(21), "rising through the crouch: {} then {}", jet(16), jet(21));
+    assert!((jet(30) - c.jet_vol).abs() < 1e-4, "full on the climb: {}", jet(30));
+    assert!(jet(76) < jet(30) * 0.7, "eased mid-flight: {}", jet(76));
+    assert!(jet(100) > jet(76) * 1.5, "full again braking: {}", jet(100));
+    assert!(jet(113) > 0.0, "still on as it touches down");
+    assert_eq!(jet(125), 0.0, "out soon after");
+    assert_eq!(jet(150), 0.0, "landed");
+    // its pitch climbs with the roar
+    let pitch = |i: usize| loops[i].iter().find(|l| l.0 == LoopKind::Jet).map_or(0.0, |l| l.2);
+    assert!(pitch(30) > pitch(16), "higher at full roar");
 }
 
 #[test]

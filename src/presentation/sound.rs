@@ -125,13 +125,19 @@ pub struct HullSoundCfg {
     pub run_mps: f32,
     /// While our mech jumps, no step from a foot within this far of it (metres).
     pub jump_feet_m: f32,
-    /// The Jump Jets brake this far through the flight (0-1); their roar eases from there down to `jet_low` of it.
+    /// The Jump Jets' braking burst this far through the flight (0-1).
     pub brake_frac: f32,
     /// The Jump Jets' roar, 0-1, and its share left as it lands.
     pub jet_vol: f32,
-    /// See `jet_vol`.
-    pub jet_low: f32,
-    /// The roar's pitch (playback speed) as it leaves and at the top of its climb.
+    /// The roar's share of `jet_vol` through the crouch, the flight and the landing: (how far into the phase, share)
+    /// points, straight between them; none before the crouch's first, which is when the jets light, as the drawing
+    /// lights their flames (the mech session, 2026-12-24).
+    pub jet_crouch: Vec<[f32; 2]>,
+    /// See `jet_crouch`.
+    pub jet_fly: Vec<[f32; 2]>,
+    /// See `jet_crouch`.
+    pub jet_land: Vec<[f32; 2]>,
+    /// The roar's pitch (playback speed) at the least and at the full of its loudness.
     pub jet_pitch: [f32; 2],
     /// The fans' loudness and pitch standing and at `fan_ref_mps` and over.
     pub fan_vol: [f32; 2],
@@ -674,6 +680,23 @@ pub struct HullEar {
     pub jump: JumpPhase,
     /// See `jump`.
     pub braked: bool,
+    /// Its jets are lit in this jump.
+    pub lit: bool,
+}
+
+/// A curve's value at `x`: straight between its (x, value) points, its last value past them, nothing before the first.
+pub fn curve(points: &[[f32; 2]], x: f32) -> f32 {
+    let Some(first) = points.first() else { return 0.0 };
+    if x < first[0] {
+        return 0.0;
+    }
+    for w in points.windows(2) {
+        if x <= w[1][0] {
+            let k = if w[1][0] > w[0][0] { (x - w[0][0]) / (w[1][0] - w[0][0]) } else { 1.0 };
+            return w[0][1] + (w[1][1] - w[0][1]) * k;
+        }
+    }
+    points.last().map_or(0.0, |p| p[1])
 }
 
 /// What a hull makes heard this frame: the sounds that start, and the loops that go on with their loudness (0-1,
@@ -686,26 +709,33 @@ pub struct HullOut {
     pub loops: Vec<(LoopKind, f32, f32)>,
 }
 
-/// A hull's sounds this frame (`dt` seconds since the last): the Jump Jets lit as it leaves the ground, roaring in
-/// the air and easing from their braking burst at `brake_frac` of the flight, the thud as it lands; its torso's servo
+/// A hull's sounds this frame (`dt` seconds since the last): the Jump Jets lit late in the crouch, roaring by their
+/// curves through the crouch, the flight and the landing, their braking burst at `brake_frac` of the flight, the
+/// thud as it lands; its torso's servo
 /// while it turns (a walking hull); its fans by its speed and a puff as it sets off or brakes (a hovering hull).
 pub fn hull_hear(c: &HullSoundCfg, ear: &mut HullEar, now: &HullNow, dt: f32) -> HullOut {
     let mut out = HullOut::default();
     let lerp = |r: [f32; 2], k: f32| r[0] + (r[1] - r[0]) * k.clamp(0.0, 1.0);
     // the Jump Jets
     let (phase, frac) = now.jump.unwrap_or((JumpPhase::Idle, 0.0));
-    if phase == JumpPhase::Flight {
-        if ear.jump != JumpPhase::Flight {
-            out.shots.push(SfxKind::JetOn);
-            ear.braked = false;
-        }
-        if !ear.braked && frac >= c.brake_frac {
-            out.shots.push(SfxKind::JetBrake);
-            ear.braked = true;
-        }
-        let climb = (frac / c.brake_frac.max(0.01)).min(1.0);
-        let ease = ((frac - c.brake_frac) / (1.0 - c.brake_frac).max(0.01)).clamp(0.0, 1.0);
-        out.loops.push((LoopKind::Jet, c.jet_vol * (1.0 - ease * (1.0 - c.jet_low)), lerp(c.jet_pitch, climb)));
+    let level = match phase {
+        JumpPhase::Crouch => curve(&c.jet_crouch, frac),
+        JumpPhase::Flight => curve(&c.jet_fly, frac),
+        JumpPhase::Land => curve(&c.jet_land, frac),
+        JumpPhase::Idle => 0.0,
+    };
+    if phase == JumpPhase::Idle {
+        ear.lit = false;
+    } else if !ear.lit && (level > 0.0 || phase == JumpPhase::Flight) {
+        out.shots.push(SfxKind::JetOn);
+        (ear.lit, ear.braked) = (true, false);
+    }
+    if phase == JumpPhase::Flight && !ear.braked && frac >= c.brake_frac {
+        out.shots.push(SfxKind::JetBrake);
+        ear.braked = true;
+    }
+    if level > 0.0 {
+        out.loops.push((LoopKind::Jet, c.jet_vol * level, lerp(c.jet_pitch, level)));
     }
     if phase == JumpPhase::Land && ear.jump != JumpPhase::Land {
         out.shots.push(SfxKind::Land);
