@@ -34,6 +34,13 @@ const KEY_HOT_W: f32 = 80.0;
 const PROMO: [f32; 4] = [56.0, 51.0, 196.0, 22.0];
 /// The pixel letters' size.
 const LETTERS: f32 = 14.0;
+/// His Job's symbol: corner and side from the card's corner, between his name and the health line, left of the Job's
+/// name (the coordinator, 2026-12-24: drawn whole at 32 it covered «Salute»).
+pub const SYMBOL: [f32; 3] = [64.0, 28.0, 16.0];
+/// The lines of words on the card, as their letters stand (top, foot) from its corner: his name, his Job, «Salute».
+pub const LINES: [(f32, f32); 3] = [(10.0, 21.0), (32.0, 43.0), (45.0, 56.0)];
+/// Where the Job's name starts, from the card's corner.
+const JOB_X: f32 = 84.0;
 /// How long a key pressed is drawn down before its power is used, seconds (gioco.js: 110 ms).
 pub const PRESS_S: f32 = 0.11;
 
@@ -405,10 +412,11 @@ pub fn draw(p: &mut Paint, at: Vec2, v: &CardView, hot: Option<Hot>, pressed: Op
         p.fill_rect(x + a, y + b, 2.0, 2.0, col);
     }
     words(p, v.name.clone(), x + 56.0, y + 21.0, Color::WHITE, Align::Left);
-    if let Some((src, side)) = symbol {
-        p.v01_sprite("UNIT_SYMBOLS", Some(src), x + 52.0, y + 20.0, side, side, Color::WHITE);
+    if let Some((src, _)) = symbol {
+        let [sx, sy, side] = SYMBOL;
+        p.v01_sprite("UNIT_SYMBOLS", Some(src), x + sx, y + sy, side, side, Color::WHITE);
     }
-    words(p, v.job.clone(), x + 84.0, y + 43.0, col, Align::Left);
+    words(p, v.job.clone(), x + JOB_X, y + LINES[1].1, col, Align::Left);
     for i in 0..3u32 {
         let px = x + W - 46.0 + i as f32 * 12.0;
         if i < v.level {
@@ -677,6 +685,18 @@ mod tests {
             t += 1.0 / 60.0;
         }
         t
+    }
+
+    #[test]
+    fn the_jobs_symbol_stays_clear_of_his_name_the_jobs_name_and_the_health_line() {
+        // Arrange
+        let [x, y, side] = SYMBOL;
+        let [name, _, health] = LINES;
+        // Act / Assert: below his name, above «Salute», left of the Job's name, inside the black box beside the portrait
+        assert!(y > name.1, "over his name");
+        assert!(y + side < health.0, "over «Salute»: {} past {}", y + side, health.0);
+        assert!(x + side < JOB_X, "over the Job's name");
+        assert!(x >= 48.0 && y >= 4.0, "out of its box");
     }
 
     #[test]

@@ -664,3 +664,37 @@ fn the_powered_armour_goes_into_a_big_building_and_keeps_to_its_ground_floor() {
     assert_eq!(held.b, b);
     assert!(held.y - bl.list[b].g < 1.5, "on the ground floor: {} m over the ground", held.y - bl.list[b].g);
 }
+
+// ---- The operative on his own takes a high post as the sniper does, not in the escort (the coordinator, 2026-12-24) ----
+
+/// One man of ours of `id` alone in his squad, on «Seguimi» (`follows`) or on his own, a raider `d` metres off: the
+/// sniper's post he took after a few looks of the soldiers' sense (crate::systems::tactics::soldier_sense).
+fn post_taken(id: &str, follows: bool, d: f32) -> Option<Vec2> {
+    use rustline::systems::tactics::{Tactics, soldier_sense};
+    let (cfg, content) = shipped();
+    let mut ours = Squad::new(Side::Player, vec![Soldier::new(role(&cfg, id), BAND[0], 1.0, 0.0, 100.0)]);
+    ours.follows = follows;
+    let foe = Squad::new(Side::Raider, vec![Soldier::new(0, BAND[0] + Vec2::new(0.0, d), 1.0, std::f32::consts::PI, cfg.enemy.hp)]);
+    let mut app = App::new();
+    app.add_plugins(MinimalPlugins);
+    app.insert_resource(Battle::new(&cfg.combat, 7)).insert_resource(content).insert_resource(cfg);
+    app.insert_resource(Infantry { squads: vec![ours, foe], nav: NavGrid::flat(200, 1.0), selected: None, links: Default::default() });
+    app.init_resource::<Tactics>();
+    app.add_systems(Update, soldier_sense);
+    for _ in 0..5 {
+        app.update();
+    }
+    app.world().resource::<Tactics>().post_of((0, 0))
+}
+
+#[test]
+fn the_operative_on_his_own_takes_a_high_post_as_the_sniper_does_and_keeps_with_his_squad_on_seguimi() {
+    // Arrange / Act: a raider 6 m off, too near for a marksman
+    let (sniper, cloak, rifle) = (post_taken("sniper", false, 6.0), post_taken("cloak", false, 6.0), post_taken("rifle", false, 6.0));
+    let (sniper_escort, cloak_escort) = (post_taken("sniper", true, 6.0), post_taken("cloak", true, 6.0));
+    // Assert
+    assert!(sniper.is_some() && sniper_escort.is_some(), "the sniper keeps a post of his own, on his own and on «Seguimi»");
+    assert!(cloak.is_some(), "the operative on his own takes a post as the sniper does");
+    assert!(cloak_escort.is_none(), "on «Seguimi» the operative keeps with his squad");
+    assert!(rifle.is_none(), "a rifleman takes no sniper's post");
+}

@@ -329,6 +329,13 @@ pub struct Tactics {
     squads: HashMap<usize, SquadTac>,
 }
 
+impl Tactics {
+    /// The sniper's post a man of ours (squad, man) keeps, if he took one.
+    pub fn post_of(&self, man: (usize, usize)) -> Option<Vec2> {
+        self.men.get(&man).and_then(|m| m.post)
+    }
+}
+
 /// Each fixed step, after the men walked and the orders' upkeep: the hulls on the grid; every man at rest reads his
 /// cover against the nearest foe; a pinned man in the open crawls to cover; our squads under fire bound; our men in a
 /// fight take position by role, the sniper his post.
@@ -538,8 +545,11 @@ pub fn soldier_sense(
             let st = *tac.men.entry((s, i)).or_default();
 
             // The sniper: a high post with a line of fire, in a fight or out of one (js squads.js sniperUpkeep); on the
-            // way somewhere he marches with the squad.
-            if kind == "sniper" {
+            // way somewhere he marches with the squad. The covert operative too, whose trades are the sniper's and the
+            // scout's (design/ratti-nuove-unita.md §2), but not on «Seguimi»: in the escort he keeps with his squad
+            // (the coordinator, 2026-12-24), its post his till he is given an order.
+            let sniper_like = cfg.role.get(m.role).is_some_and(|d| d.is("sniper")) && (kind == "sniper" || !q.follows);
+            if sniper_like {
                 let attack = match task {
                     Task::Attack { foe } => inf.squads.get(foe.0).and_then(|o| o.soldiers.get(foe.1)).filter(|f| f.alive()).map(|f| Threat { at: f.pos, y: f.y, veh: false, heading: 0.0 }),
                     _ => None,

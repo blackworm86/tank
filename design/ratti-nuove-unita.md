@@ -361,8 +361,9 @@ sull'occhio destro, niente casco né visiera.
   - il mitragliatore al plasma dell'armatura sopprime come una mitragliatrice.
 - Le Munizioni .50 all'operativo tolgono a ogni colpo il voxel del riparo dietro cui sta il bersaglio. Il riparo non
   ferma comunque il railgun.
-- Non ancora: il cecchino da solo cerca un posto alto e resta fuori dalla formazione di scorta. L'operativo per ora
-  non lo fa.
+- Da solo cerca un posto alto con la linea di tiro, come il cecchino, e se ne va quando i nemici si avvicinano. In
+  formazione di scorta («Seguimi») invece resta con la squadra, al posto che la scorta gli dà, finché non riceve un
+  ordine (il coordinatore, 2026-12-24). Il cecchino resta fuori dalla scorta come prima.
 
 **Nel gioco, tappa 3 (2026-12-24, Proposta): le misure dell'armatura e i casi.** I numeri stanno in
 `data/base/units.toml`, alla voce dell'armatura.
