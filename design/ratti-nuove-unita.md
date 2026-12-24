@@ -118,6 +118,11 @@ dal torso, centro dell'arma a 1,5 m dal centro del mech, largo 3,9 m in tutto; g
 delle armi che sporgono da un lato vanno verso l'esterno su tutti e due i lati, non più verso il busto. La telecamera
 guarda fra 33° e 56°, quindi le gambe restano in vista sotto le gondole.
 
+**Deciso, modello approvato (2026-12-24).** Il direttore ha scelto la quarta tavola (`ratti_mech-c04.png`) e approvato il
+modello ricalcato: «Approvo, procedi». La barra in metri della tavola è sbagliata: la scala viene dai 4,4 m di altezza (58,6
+px per metro). Misure: lungo 4,88 m, largo 4,13 m alle gondole e 4,49 m ai piedi, attacchi delle armi a ±1,64 m, gambe a
+1,44 m; intero 6036 triangoli. Resta da approvare il movimento; fino ad allora in gioco c'è il mech di prima.
+
 Come si anima quello nuovo (**proposta**): cicli fatti a mano in Blender (piano, forte, curva, giro sul posto, partenza,
 frenata, retromarcia) mescolati secondo la velocità vera, e sopra una correzione che posa ogni piede e ogni dito sul suolo.
 Il salto ha cinque tempi: si carica, spinge, vola, tocca, ammortizza. Ogni giuntura si prova su tutta la corsa, senza che

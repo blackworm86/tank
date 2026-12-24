@@ -100,6 +100,7 @@ Finché il nuovo non è approvato, nel gioco resta quello di oggi. Le tavole ci 
 | 4 | Nostri: jeep, camion, semicingolato, carro di supporto, cacciacarri | Blender | approvati il 23 dicembre 2026 |
 | 5 | Scafi del giocatore: leggero, APC, carro principale | Blender | approvati il 23 dicembre 2026 |
 | 6 | Ratti, scafi nuovi: mech bipede (alto 4,4 m, largo 5,46 m con le braccia, 4,1 m ai piedi, lungo 6,4 m) | Redesign | approvato il 23 dicembre 2026 |
+| 7 | Ratti: mech bipede ridisegnato (alto 4,4 m, largo 4,49 m ai piedi, lungo 4,88 m) | Mech | modello approvato il 24 dicembre 2026, movimento da approvare |
 | 6 | Ratti, scafi nuovi: hovertank, carro modulare | Redesign | in revisione |
 
 Gli scafi del giocatore vengono per ultimi perché sono i più delicati: moduli, armi intercambiabili, cingoli e torretta
