@@ -787,12 +787,13 @@ guardano. Una coppia che non c'è tiene la controfigura ricolorata.
 | Mercanti | fuciliere: guardia; mitragliere: mitragliere | mercante |
 | Popoli Liberi | recluta: miliziano; cecchino: vedetta | guaritore |
 | Disertori | fuciliere, mitragliere, anticarro: i loro tre | nessuno |
-| Culto | fuciliere predone: zelota; lanciafiamme: fiamma | nessuno |
+| Culto | fuciliere predone: zelota; lanciafiamme: fiamma; kamikaze: portatore | nessuno |
 | Ratti | esploratore: tecnico; mitragliere: guardiano | lettore |
 
-Lo zelota spara, quindi per ora ha in mano il fucile dell'Orda: è provvisorio, finché non c'è la sua lama. Predone
-disertore, profeta e portatore stanno solo nel visore: le milizie non li mandano. I kamikaze che il Culto manda negli
-attacchi restano la controfigura ricolorata.
+Lo zelota spara, quindi per ora ha in mano il fucile dell'Orda: è provvisorio, finché non c'è la sua lama. Il portatore
+è il kamikaze delle bande del Culto. Predone disertore e profeta stanno solo nel visore: nessuno li manda. Le bande che
+il Culto manda negli agguati hanno anche mitraglieri, lanciarazzi e cecchini: un modello loro non c'è, quindi restano
+controfigure ricolorate.
 
 ---
 

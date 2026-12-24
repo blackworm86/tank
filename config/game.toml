@@ -370,7 +370,7 @@ faction_men = { coloni = { miliziano = "models/coloni_miliziano.glb", vedetta = 
 # Which of those men play draws (SoldierModelCfg::figure), by faction and then by the role he fights as (data/base/
 # factions.toml militia): never by the role alone, so ours and the Horde's stay theirs. A pair that is not here keeps
 # the stand-in in the faction's clothes. faction_people: the one who does not fight.
-faction_trades = { mercanti = { rifle = "guardia", mg = "mitragliere" }, coloni = { recruit = "miliziano", sniper = "vedetta" }, disertori = { rifle = "fuciliere", mg = "mitragliere", at = "anticarro" }, culto = { r_rifle = "zelota", r_flame = "fiamma" }, ratti = { scout = "tecnico", mg = "guardiano" } }
+faction_trades = { mercanti = { rifle = "guardia", mg = "mitragliere" }, coloni = { recruit = "miliziano", sniper = "vedetta" }, disertori = { rifle = "fuciliere", mg = "mitragliere", at = "anticarro" }, culto = { r_rifle = "zelota", r_flame = "fiamma", r_bomber = "portatore" }, ratti = { scout = "tecnico", mg = "guardiano" } }
 faction_people = { mercanti = "mercante", coloni = "guaritore", ratti = "lettore" }
 fade_s = 0.22                # js/soldiers.js soldierLayers: a clip fades into the next in 0.22 s
 aim_hold_s = 1.5             # iteration 170: the target held 1.5 s after it is lost between two shots

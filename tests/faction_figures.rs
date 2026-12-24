@@ -46,7 +46,7 @@ const FRAME_S: f32 = 1.0 / 60.0;
 const LOAD_LIMIT: Duration = Duration::from_secs(180);
 
 /// Who each faction's fighters are (the coordinator, 2026-12-23): faction, role, model.
-const OWN: [(&str, &str, &str); 11] = [
+const OWN: [(&str, &str, &str); 12] = [
     ("mercanti", "rifle", "models/mercanti_guardia.glb"),
     ("mercanti", "mg", "models/mercanti_mitragliere.glb"),
     ("coloni", "recruit", "models/coloni_miliziano.glb"),
@@ -56,6 +56,7 @@ const OWN: [(&str, &str, &str); 11] = [
     ("disertori", "at", "models/disertori_anticarro.glb"),
     ("culto", "r_rifle", "models/culto_zelota.glb"),
     ("culto", "r_flame", "models/culto_fiamma.glb"),
+    ("culto", "r_bomber", "models/culto_portatore.glb"),
     ("ratti", "scout", "models/ratti_tecnico.glb"),
     ("ratti", "mg", "models/ratti_guardiano.glb"),
 ];
@@ -134,8 +135,8 @@ fn every_man_the_factions_send_has_a_model_and_every_name_of_the_tables_a_file()
 fn a_pair_the_tables_do_not_name_keeps_the_stand_in() {
     let (cfg, _) = shipped();
     let c = &cfg.soldier_model;
-    // the cult's kamikazes, a healer who is not one of the people, the army, a faction nobody knows
-    for (f, role) in [("culto", "r_bomber"), ("coloni", "medic"), ("esercito", "rifle"), ("nessuno", "mg")] {
+    // the cult's rocketeers, a healer who is not one of the people, the army, a faction nobody knows
+    for (f, role) in [("culto", "r_rpg"), ("coloni", "medic"), ("esercito", "rifle"), ("nessuno", "mg")] {
         assert_eq!(c.figure(Some(f), false, role), Some(Figure { path: &c.models[role], own: false }), "{f} {role}");
     }
     // a person of a faction with no one named
@@ -235,7 +236,7 @@ fn near(a: Srgba, b: Srgba) -> bool {
 
 #[test]
 fn in_the_field_each_side_wears_its_own_and_the_factions_models_are_not_dyed_again() {
-    // Arrange: a merchants' gunner and their merchant, one of our riflemen, a raider, a cult kamikaze (no model of his
+    // Arrange: a merchants' gunner and their merchant, one of our riflemen, a raider, a cult rocketeer (no model of his
     // own: the stand-in)
     let (cfg, cat) = shipped();
     let role = |id: &str| cfg.role.iter().position(|r| r.id == id).unwrap_or_else(|| panic!("role {id}"));
@@ -244,7 +245,7 @@ fn in_the_field_each_side_wears_its_own_and_the_factions_models_are_not_dyed_aga
         ("recruit", Some("mercanti"), Side::Player),
         ("rifle", None, Side::Player),
         ("r_rifle", None, Side::Raider),
-        ("r_bomber", Some("culto"), Side::Raider),
+        ("r_rpg", Some("culto"), Side::Raider),
     ];
     let mut app = App::new();
     app.add_plugins((
@@ -300,7 +301,7 @@ fn in_the_field_each_side_wears_its_own_and_the_factions_models_are_not_dyed_aga
 
     // Assert: whose model each is drawn from
     let c = &cfg.soldier_model;
-    let want = ["models/mercanti_mitragliere.glb", "models/mercanti_mercante.glb", &c.models["rifle"], &c.models["r_rifle"], &c.models["r_bomber"]];
+    let want = ["models/mercanti_mitragliere.glb", "models/mercanti_mercante.glb", &c.models["rifle"], &c.models["r_rifle"], &c.models["r_rpg"]];
     for (k, path) in want.iter().enumerate() {
         let f = app.world().get::<SoldierFitted>(ents[k]).expect("drawn from a model");
         assert_eq!((f.path.as_str(), f.own), (*path, k < 2), "{:?}", men[k]);
@@ -317,7 +318,7 @@ fn in_the_field_each_side_wears_its_own_and_the_factions_models_are_not_dyed_aga
             assert!(near(col, file[&name]), "{:?}: {name} is {col:?}, modelled {:?}", men[k], file[&name]);
         }
     }
-    // the kamikaze dyed as the cult
+    // the rocketeer dyed as the cult
     let (his, wear) = (colours(&mut app, ents[4]), &cat.wear["culto"]);
     let dyed: Vec<(&String, u32)> = his.keys().filter_map(|n| wear.get(n).map(|&c| (n, c))).collect();
     assert!(!dyed.is_empty(), "the stand-in has none of the cult's clothes: {his:?}");
