@@ -7,7 +7,8 @@
 //! went for our tank from off the line to it (the hovertank), an ally fired only at the raiders and the Horde's hulls,
 //! a hull with a robot arm put on more than one weapon (the modular tank), a hull with its pulse shield raised it when
 //! hit and, a foe, our rounds stopped on it (our gun fires one at it every 2 s from 5 s on; a hull with the automatic
-//! turret set one down and it fired, `<prefix>-mezzo-torretta.png` two seconds after it stood; `<prefix>-mezzo-scudo.png` half a
+//! turret set one down and it fired, `<prefix>-mezzo-torretta.png` two seconds after it stood; a hull with the scout
+//! drone launched it, `<prefix>-mezzo-drone.png` two seconds after it rose; `<prefix>-mezzo-scudo.png` half a
 //! second after the dome rose). The tank is kept whole. The exit code 1 if not.
 
 use bevy::{
@@ -51,6 +52,7 @@ pub struct FieldRun {
     turret: Option<(u32, f32)>,
     turret_cool: f32,
     turret_shots: u32,
+    drone: Option<f32>,
 }
 
 /// The proof, in Last (see the module).
@@ -126,6 +128,21 @@ pub fn drive_field_run(
             commands.spawn(Screenshot::primary_window()).observe(save_to_disk(format!("{prefix}-mezzo-torretta.png")));
         }
     }
+    // its scout drone (rats::modules): when it rose, the camera on it for its photo
+    if let Some(d) = fleet.kit.drone_of(v.d.id) {
+        if run.drone.is_none() {
+            run.drone = Some(up);
+            println!("rustline ratti mezzo: drone in volo a {up:.1} s");
+        }
+        if run.drone.is_some_and(|at| up > at + 1.0 && up < at + 2.2) {
+            // far enough back that it shows, 9 m over the point under it
+            held.0 = Some((d.at, 48.0));
+        }
+        if run.drone.is_some_and(|at| up > at + 2.0 && up < at + 2.1) {
+            commands.spawn(Screenshot::primary_window()).observe(save_to_disk(format!("{prefix}-mezzo-drone.png")));
+            println!("rustline ratti mezzo: drone a {:.0} {:.0}, quota {:.1}", d.at.x, d.at.y, d.y);
+        }
+    }
     // a foe: our gun's round at it every 2 s, from 5 s on
     if !ally && up > 5.0 && up < 18.0 && up - run.fired > 2.0 {
         run.fired = up;
@@ -193,10 +210,11 @@ pub fn drive_field_run(
         let racked = def.is_some_and(|d| !d.rack.is_empty());
         let shielded = def.is_some_and(|d| d.systems.iter().any(|s| s == crate::horde::rats::SHIELD));
         let turreted = def.is_some_and(|d| d.systems.iter().any(|s| s == crate::horde::rats::TURRET));
+        let droned = def.is_some_and(|d| d.systems.iter().any(|s| s == crate::horde::rats::DRONE));
         let stops = b.dome_hits - stops0;
-        let ok = (!turreted || (run.turret.is_some() && run.turret_shots > 0)) && (!shielded || (run.domed.is_some() && (ally || stops > 0))) && run.shots > 0 && run.foes_ok && !run.foes_bad && (!flanks || (run.moved > 5.0 && (ally || run.off_line > 30.0))) && (!racked || !run.saw_men || run.guns.len() > 1);
+        let ok = (!droned || run.drone.is_some()) && (!turreted || (run.turret.is_some() && run.turret_shots > 0)) && (!shielded || (run.domed.is_some() && (ally || stops > 0))) && run.shots > 0 && run.foes_ok && !run.foes_bad && (!flanks || (run.moved > 5.0 && (ally || run.off_line > 30.0))) && (!racked || !run.saw_men || run.guns.len() > 1);
         println!(
-            "rustline ratti mezzo: verdetto {ok} ({}, si è mosso {:.0} m, colpi {}, bersagli giusti {}, sbagliati {}, fuori linea {:.0}°, acqua {}, armi {:?}, scudo {}, fermati {stops}, nostri colpi {}, {:.0} pv, torretta {:?}, suoi colpi {})",
+            "rustline ratti mezzo: verdetto {ok} ({}, si è mosso {:.0} m, colpi {}, bersagli giusti {}, sbagliati {}, fuori linea {:.0}°, acqua {}, armi {:?}, scudo {}, fermati {stops}, nostri colpi {}, {:.0} pv, torretta {:?}, suoi colpi {}, drone {:?})",
             if ally { "alleato" } else { "nemico" },
             run.moved,
             run.shots,
@@ -209,7 +227,8 @@ pub fn drive_field_run(
             run.shells,
             v.hit.hp,
             run.turret.map(|t| t.1),
-            run.turret_shots
+            run.turret_shots,
+            run.drone
         );
         exit.write(if ok { AppExit::Success } else { AppExit::from_code(1) });
     }

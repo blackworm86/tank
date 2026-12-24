@@ -191,6 +191,8 @@
 "system.scout_drone.desc" = "Attivo: premi il tasto e un drone si alza dal carro per 60 s. I nemici non lo vedono; cliccalo (o premi di nuovo il tasto) e mandalo col destro, con Maiusc tracci un percorso. Mostra ciò che ha sotto di sé, poi si autodistrugge. Si ricarica in 2 minuti."
 "system.scout_drone.name" = "Drone esploratore"
 "system.scout_drone.short" = "Drone"
+"system.scout_drone.rats_ally_say" = "I Ratti mandano un drone in ricognizione: quello che vede lo vediamo anche noi."
+"system.scout_drone.rats_found_say" = "Un drone dei Ratti ci ha trovati: ora l'Orda sa dove siamo!"
 "system.skirts.desc" = "Passivo: -30% danni su fianchi e retro."
 "system.skirts.name" = "Minigonne"
 "system.skirts.short" = "Gonne"

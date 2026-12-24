@@ -105,6 +105,79 @@ fn draw_drone(
     }
 }
 
+/// A Rats hull's drone drawn ([`crate::horde::rats::modules`]), or its wreck: the same model in the Rats' own colours.
+#[derive(Component, Clone, Copy, Debug)]
+pub struct RatsDroneModel {
+    /// The hull it is of, by id.
+    pub hull: u32,
+    /// See [`DroneModel::wreck`].
+    pub wreck: bool,
+}
+
+/// Each frame: each Rats hull's drone where it flies and its wreck where it lies, in the Rats' colours (pink, the
+/// crescent), made once each and gone with them; their rotors spun as the player's. A foe's is seen only out of the
+/// fog, as anything of theirs (the director, 2026-12-24: «Visibile, non colpibile»).
+#[allow(clippy::type_complexity)]
+fn draw_rats_drones(
+    mut commands: Commands,
+    time: Res<Time>,
+    server: Option<Res<AssetServer>>,
+    fleet: Option<Res<crate::horde::Fleet>>,
+    fog: Option<Res<crate::systems::fog::Fog>>,
+    mut models: Option<ResMut<VehicleModels>>,
+    mut made: Query<(Entity, &RatsDroneModel, &mut Transform), Without<MovingPart>>,
+    mut rotors: Query<(&MovingPart, &mut Transform), Without<RatsDroneModel>>,
+) {
+    let Some(fleet) = fleet.as_deref() else { return };
+    let hidden = |p: Vec2| !fleet.rats_ally && fog.as_deref().is_some_and(|f| !f.seen_at(p));
+    let want = |hull: u32, wreck: bool| -> Option<Transform> {
+        let d = fleet.kit.drones().find(|(id, _)| *id == hull)?.1;
+        if d.drone.as_ref().is_some_and(|x| !wreck && hidden(x.at)) || d.wreck.as_ref().is_some_and(|w| wreck && hidden(w.at)) {
+            return None;
+        }
+        if wreck {
+            d.wreck.as_ref().map(|w| Transform::from_xyz(w.at.x, w.y, w.at.y).with_rotation(Quat::from_rotation_y(w.yaw)))
+        } else {
+            d.drone.as_ref().map(|x| Transform::from_xyz(x.at.x, x.y, x.at.y).with_rotation(Quat::from_rotation_y(x.yaw)))
+        }
+    };
+    let mut have: Vec<(u32, bool)> = Vec::new();
+    for (e, m, mut at) in &mut made {
+        match want(m.hull, m.wreck) {
+            Some(t) => {
+                *at = t;
+                have.push((m.hull, m.wreck));
+            }
+            None => commands.entity(e).despawn(),
+        }
+    }
+    let mut flying = false;
+    for (hull, d) in fleet.kit.drones() {
+        flying |= d.drone.is_some();
+        for wreck in [false, true] {
+            let (false, Some(at), Some(m)) = (have.contains(&(hull, wreck)), want(hull, wreck), models.as_deref_mut()) else { continue };
+            let path = if wreck { WRECK } else { MODEL };
+            if !m.asked.contains_key(path)
+                && let Some(s) = server.as_deref()
+            {
+                m.asked.insert(path.to_string(), s.load(path));
+            }
+            let (Some(parts), Some(mat)) = (m.built.get(path), m.material.clone()) else { continue };
+            let root = commands.spawn((RatsDroneModel { hull, wreck }, at, Visibility::default())).id();
+            spawn_unit(&mut commands, root, parts, &mat, ());
+        }
+    }
+    if flying {
+        let a = time.elapsed_secs() * SPIN;
+        for (p, mut tf) in &mut rotors {
+            if let Some(n) = p.name.strip_prefix("ROTOR.") {
+                let k = if n == "L.1" || n == "R.2" { 1.0 } else { -1.0 };
+                tf.rotation = p.rest.rotation * Quat::from_rotation_y(a * k);
+            }
+        }
+    }
+}
+
 /// The hand on the drone (see the module): its pick and its orders, after the squads' (`squad_view::squad_input`).
 #[allow(clippy::too_many_arguments)]
 pub fn drone_input(
@@ -180,6 +253,7 @@ pub struct DroneViewPlugin;
 impl Plugin for DroneViewPlugin {
     fn build(&self, app: &mut App) {
         app.add_systems(Update, (ask_drone, draw_drone.after(build_vehicle_models), draw_drone_marks.run_if(resource_exists::<Infantry>)).run_if(resource_exists::<Drones>))
+            .add_systems(Update, draw_rats_drones.after(build_vehicle_models))
             .add_systems(
                 Update,
                 drone_input.after(super::squad_view::squad_input).run_if(resource_exists::<Drones>).run_if(resource_exists::<Infantry>).run_if(resource_exists::<CommandView>),

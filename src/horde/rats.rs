@@ -408,6 +408,8 @@ pub const SHIELD: &str = "pulse_shield";
 pub const TURRET: &str = "auto_turret";
 /// The Rats' turret on the field: the unit a hull carrying [`TURRET`] sets down.
 pub const TURRET_UNIT: &str = "ratti_torretta";
+/// The player's scout drone, as a Rats hull's system id (`system.scout_drone`).
+pub const DRONE: &str = "scout_drone";
 
 /// A Rats module's gun, the player's system's: the automatic turret's machine gun (`rules.upgrades.turret_*`).
 pub fn module_weapon(c: &Content, d: &VehDef) -> Option<super::fire::Weapon> {
@@ -435,6 +437,10 @@ pub struct KitRules {
     pub turret_range: f32,
     /// See `turret_s`.
     pub turret_cool: f32,
+    /// The scout drone: the player's numbers, and the seconds the hull waits after launching one.
+    pub drone: Option<crate::systems::drone::DroneRules>,
+    /// See `drone`.
+    pub drone_cool: f32,
 }
 
 impl KitRules {
@@ -450,6 +456,8 @@ impl KitRules {
             turret_reach: rule("turret_reach_m"),
             turret_range: rule("turret_range_m"),
             turret_cool: cool(TURRET),
+            drone: Some(crate::systems::drone::DroneRules::from_content(c)),
+            drone_cool: cool(DRONE),
         }
     }
 }
@@ -466,6 +474,24 @@ pub struct Kit {
     turret_ready: HashMap<u32, f32>,
     /// When each Rats turret on the field was first seen: it stands `turret_s` from then.
     born: HashMap<u32, f32>,
+    /// Each hull's scout drone and its wreck (the player's, `crate::systems::drone`), by the hull's id.
+    drones: HashMap<u32, crate::systems::drone::Drones>,
+    drone_ready: HashMap<u32, f32>,
+    drone_goal: HashMap<u32, Vec2>,
+    /// When a foe's drone first found us this fight (the radio said so then; a fight's clock gone back is a new one).
+    found_said: Option<f32>,
+}
+
+impl Kit {
+    /// The drone hull `id` has in the air.
+    pub fn drone_of(&self, id: u32) -> Option<&crate::systems::drone::Drone> {
+        self.drones.get(&id).and_then(|d| d.drone.as_ref())
+    }
+
+    /// Every Rats hull's drone and wreck, by the hull's id.
+    pub fn drones(&self) -> impl Iterator<Item = (u32, &crate::systems::drone::Drones)> {
+        self.drones.iter().map(|(id, d)| (*id, d))
+    }
 }
 
 /// Each fixed step, the Rats hulls' systems, the player's, ally or foe alike ([`VehDef::systems`]):
@@ -474,15 +500,45 @@ pub struct Kit {
 ///   `cooldown_s` from the moment it rose;
 /// - the automatic turret: with a foe within the turret's reach and its gun's, when ready, the hull asks for one
 ///   ([`TURRET_UNIT`], a Rats hull that does not move) on the way to the foe, within `turret_reach_m` of itself; the
-///   turret stands `turret_s` from when it is first seen, faces where its gun aims (its model turns whole), then goes.
+///   turret stands `turret_s` from when it is first seen, faces where its gun aims (its model turns whole), then goes;
+/// - the scout drone, the player's numbers: with no foe in sight, when ready, the hull launches it over itself. A foe
+///   hull only when it searches for us or lost us (it knows a place, `alert`, and sees nothing): the drone flies
+///   there and circles it; an ally's flies to the nearest raider on the field, else the nearest Horde vehicle, and
+///   follows him. Its time up it blows up in the air for the scene. An ally's eye opens our fog as the player's
+///   drone's does ([`Drones::others`]); a foe's tells every hostile hull where the nearest of ours its eye sees is
+///   (their `alert`, aging as theirs do), and the radio warns us the first time. Nobody fires at it.
+///
+/// [`Drones::others`]: crate::systems::drone::Drones::others
 #[allow(clippy::too_many_arguments)]
-pub fn modules(content: Option<Res<Content>>, mut fleet: ResMut<Fleet>, battle: Option<ResMut<Battle>>, inf: Option<Res<Infantry>>, tanks: Query<&Tank>) {
+pub fn modules(
+    content: Option<Res<Content>>,
+    time: Res<Time>,
+    mut fleet: ResMut<Fleet>,
+    battle: Option<ResMut<Battle>>,
+    inf: Option<Res<Infantry>>,
+    tanks: Query<&Tank>,
+    ours: Option<ResMut<crate::systems::drone::Drones>>,
+    (cfg, mut fx): (Option<Res<crate::config::GameConfig>>, Option<ResMut<crate::systems::fx::Fx>>),
+) {
     let (Some(c), Some(mut b)) = (content, battle) else { return };
     let fleet = &mut *fleet;
     let r = fleet.kit.rules.get_or_insert_with(|| KitRules::from_content(&c)).clone();
     let now = b.t;
-    let tank = tanks.single().ok().map(|t| t.pos);
+    let tank = tanks.single().ok().map(|t| (t.pos, t.y));
     b.domes.clear();
+    let ally_side = fleet.rats_ally;
+    // the nearest foe of the Rats' side to `p`: ours (the tank) for a foe hull; the raiders, else the Horde's hulls,
+    // for an ally's
+    let horde_at: Vec<Vec2> = if ally_side { fleet.vehs.iter().filter(|o| o.hit.alive() && fleet.defs.get(o.kind).is_some_and(|d| d.team != TEAM)).map(|o| o.d.pos).collect() } else { Vec::new() };
+    let nearest = |p: Vec2| -> Option<Vec2> {
+        if !ally_side {
+            return tank.map(|t| t.0);
+        }
+        let raiders = inf.as_deref().into_iter().flat_map(|i| i.squads.iter().filter(|q| q.side == Side::Raider)).flat_map(|q| q.soldiers.iter().filter(|m| m.on_field()).map(|m| m.pos));
+        let near = |it: &mut dyn Iterator<Item = Vec2>| it.min_by(|a, b| a.distance(p).total_cmp(&b.distance(p)));
+        near(&mut raiders.into_iter()).or_else(|| near(&mut horde_at.iter().copied()))
+    };
+    let mut launch: Vec<(u32, Vec2, f32, Vec2)> = Vec::new();
     let mut asks = Vec::new();
     let mut gone = Vec::new();
     for v in fleet.vehs.iter_mut() {
@@ -516,7 +572,7 @@ pub fn modules(content: Option<Res<Content>>, mut fleet: ResMut<Fleet>, battle: 
         if has(TURRET) && fleet.kit.turret_ready.get(&id).is_none_or(|&t| now >= t) {
             // where its foe is
             let foe = match v.foe {
-                Some(super::fire::Foe::Tank) => tank,
+                Some(super::fire::Foe::Tank) => tank.map(|t| t.0),
                 Some(super::fire::Foe::Man(s, m)) => inf.as_deref().and_then(|i| i.squads.get(s)).and_then(|q| q.soldiers.get(m)).map(|m| m.pos),
                 Some(super::fire::Foe::Hull(h)) => b.carriers.iter().chain(b.hulls.iter()).find(|x| x.id == h).map(|x| x.at.xz()),
                 Some(super::fire::Foe::Point(p)) => Some(p),
@@ -527,6 +583,85 @@ pub fn modules(content: Option<Res<Content>>, mut fleet: ResMut<Fleet>, battle: 
                 let at = v.d.pos + (f - v.d.pos).normalize_or_zero() * (dist * 0.5).min(r.turret_reach);
                 asks.push(super::Spawn { kind: TURRET_UNIT.into(), at, spread: 2.0, tier: 1, band: None, wps: vec![at], alert: Some(f), hp_k: 1.0, title: None });
                 fleet.kit.turret_ready.insert(id, now + r.turret_cool);
+            }
+        }
+        if has(DRONE) {
+            // where it sends its drone: a foe's, where it last knew us to be (it searches for us or lost us: never at
+            // the fight's start, never where it does not know); an ally's, the nearest raider or Horde vehicle
+            let goal = if ally_side { nearest(v.d.pos) } else { v.alert };
+            if let Some(to) = goal {
+                if let Some(d) = fleet.kit.drones.get_mut(&id).filter(|d| d.drone.is_some()) {
+                    // a new goal: straight there; reached, a round of four stops about it
+                    let fresh = fleet.kit.drone_goal.get(&id).is_none_or(|g| g.distance(to) > 3.0);
+                    if fresh {
+                        d.order(to, false);
+                        fleet.kit.drone_goal.insert(id, to);
+                    } else if d.drone.as_ref().is_some_and(|x| x.path.is_empty()) {
+                        for k in 0..4 {
+                            d.order(to + Vec2::from_angle(k as f32 * std::f32::consts::FRAC_PI_2) * r.drone.as_ref().map_or(20.0, |x| x.sight_m * 0.7), true);
+                        }
+                    }
+                } else if v.foe.is_none() && fleet.kit.drone_ready.get(&id).is_none_or(|&t| now >= t) {
+                    launch.push((id, v.d.pos, v.y, to));
+                    fleet.kit.drone_ready.insert(id, now + r.drone_cool);
+                    fleet.kit.drone_goal.insert(id, to);
+                }
+            }
+        }
+    }
+    // the drones: launched, flown over the tops of the infantry's grid, their eyes ours (an ally's) or the Horde's
+    if let Some(dr) = r.drone.as_ref() {
+        for (id, at, y, to) in launch {
+            let d = fleet.kit.drones.entry(id).or_default();
+            d.launch(at, y, now, dr);
+            d.said.clear();
+            d.order(to, false);
+            if ally_side && let Some(line) = c.text(&format!("system.{DRONE}.rats_ally_say")) {
+                b.say("Radio", line);
+            }
+        }
+        let dt = time.delta_secs();
+        let ground = |p: Vec2| inf.as_deref().map_or(0.0, |i| i.nav.cell_at(p).map_or(0.0, |q| i.nav.top_at(q)));
+        for d in fleet.kit.drones.values_mut() {
+            d.step(dr, now, dt, ground);
+            // its time up it blows up in the air, for the scene only, as the player's
+            for news in std::mem::take(&mut d.said) {
+                if let (crate::systems::drone::DroneNews::Blown(p), Some(f), Some(g)) = (news, fx.as_deref_mut(), cfg.as_deref()) {
+                    f.blast(&g.fx, p, 0.8);
+                }
+            }
+        }
+        fleet.kit.drones.retain(|_, d| d.drone.is_some() || d.wreck.is_some());
+        let eyes: Vec<crate::systems::fog::Eye> = fleet.kit.drones.values().filter_map(|d| d.eye(dr)).collect();
+        if ally_side {
+            if let Some(mut o) = ours
+                && o.others != eyes
+            {
+                o.others = eyes;
+            }
+        } else if let Some(i) = inf.as_deref() {
+            // a foe's drone: what its eye truly sees within its reach, the nearest of ours (our tank, a man of ours on
+            // the field), told to every hostile hull as a sighting that ages as theirs do (`alert_t`); the first time
+            // it finds us, the radio says so, once a fight
+            let ours_at: Vec<(Vec2, f32)> = tank
+                .map(|(p, y)| (p, y + 1.5))
+                .into_iter()
+                .chain(i.squads.iter().filter(|q| q.side == Side::Player).flat_map(|q| q.soldiers.iter().filter(|m| m.on_field()).map(|m| (m.pos, m.y + 1.5))))
+                .collect();
+            let seen = eyes.iter().find_map(|e| {
+                let from = Vec3::new(e.pos.x, e.y, e.pos.y);
+                ours_at.iter().filter(|(p, y)| p.distance(e.pos) <= e.r && sees(&i.nav, from, Vec3::new(p.x, *y, p.y))).min_by(|a, b| a.0.distance(e.pos).total_cmp(&b.0.distance(e.pos))).map(|x| x.0)
+            });
+            if let Some(p) = seen {
+                for o in fleet.vehs.iter_mut().filter(|o| o.hit.alive()) {
+                    (o.alert, o.alert_t) = (Some(p), now);
+                }
+                if fleet.kit.found_said.is_none_or(|t| t > now) {
+                    fleet.kit.found_said = Some(now);
+                    if let Some(line) = c.text(&format!("system.{DRONE}.rats_found_say")) {
+                        b.say("Radio", line);
+                    }
+                }
             }
         }
     }

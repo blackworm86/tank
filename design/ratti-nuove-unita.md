@@ -533,6 +533,19 @@ la flotta con `team = "ratti"` (`unit_marks::fleet_foe`), quindi anche per il ca
   (`turret_*`), sta in piedi 30 s e sparisce. Da nemico spara ai nostri e la colpiamo come ogni mezzo dell'Orda; da
   alleato spara ai predoni e ai mezzi dell'Orda, che la vedono come i nostri trasporti. Il suo modello è il pezzo unico
   della torretta, girato verso dove mira; distrutta, il suo relitto. **Proposta:** corazza da 5 mm come la moto.
+- Porta anche il Drone esploratore del giocatore (approvato dal coordinatore, 2026-12-24), coi suoi numeri: 60 s di
+  volo, poi esplode in aria senza danni come quello del giocatore; l'hovertank aspetta 2 minuti da quando l'ha alzato.
+  Lo alza quando non vede nemici e il drone è carico.
+  - Da alleato vola al predone più vicino in campo (se no al mezzo dell'Orda più vicino) e lo segue; il suo occhio apre
+    la nostra nebbia come quello del nostro drone. La radio dice quando si alza.
+  - Da nemico lo alza solo quando ci cerca o ci ha persi (sa un punto dove eravamo e non ci vede), mai subito
+    all'inizio: il drone vola a quel punto e ci gira attorno. Dice a tutti i mezzi ostili dove sta il più vicino dei
+    nostri che il suo occhio vede davvero, nel suo raggio, come un avvistamento che invecchia con le loro regole
+    (`alert`); niente conoscenza di tutta la mappa. Le bande a piedi non lo sentono: per loro resta la loro vista
+    (**proposta**). La prima volta che ci trova la radio ci avvisa, una volta sola.
+  - **Deciso (il direttore, 2026-12-24): «Visibile, non colpibile».** Il drone nemico si vede volare quando non è nella
+    nebbia; nessuno gli spara e non si colpisce, come il nostro per loro.
+  - Si vede col modello del drone nei colori dei Ratti.
 
 **Carro modulare, costruito il 2026-12-24** (unità `ratti_carro_modulare`, lo scafo `carro_modulare` del giocatore).
 - Sta a distanza: `standoff_m` (36 m), dietro una cresta quando ce n'è una, come il carro rottame dell'Orda (la stessa

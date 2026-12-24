@@ -445,6 +445,7 @@ fn rule_n(c: &Content, file: &str, key: &str) -> f32 {
 
 /// One step of the Rats hulls' modules at the fight's clock plus `s` seconds.
 fn kit_after(w: &mut World, s: f32) {
+    w.resource_mut::<Time>().advance_by(std::time::Duration::from_secs_f32(s));
     w.resource_mut::<Battle>().t += s;
     w.run_system_once(rustline::horde::rats::modules).unwrap();
 }
@@ -567,4 +568,85 @@ fn the_rats_hovertank_sets_its_turret_down_toward_its_foe_once_in_its_cooldown_a
     assert!(w.resource::<Fleet>().vehs.iter().any(|v| v.d.id == 9), "still standing before {life} s");
     kit_after(&mut w, 1.1);
     assert!(!w.resource::<Fleet>().vehs.iter().any(|v| v.d.id == 9), "gone after {life} s");
+}
+
+#[test]
+fn the_rats_hovertank_flies_the_players_scout_drone_to_its_foe_and_as_a_foe_tells_the_hordes_hulls_where_we_are() {
+    // Arrange: a hostile hovertank that sees no foe but knows where our tank was, 60 m off; a Horde bike that does not
+    // know of us
+    let (cfg, c) = shipped();
+    let at = Vec2::new(48.0, 20.0);
+    let tank = Vec2::new(48.0, 80.0);
+    let mut w = world(&cfg, &c, "ratti_hovertank", at, 0.0, tank, false, None);
+    let bike = VehDef::from_content(&c, "bike").unwrap();
+    let mut b = veh(&bike, Vec2::new(20.0, 20.0), 0.0);
+    (b.kind, b.d.id, b.alert) = (1, 5, None);
+    {
+        let mut f = w.resource_mut::<Fleet>();
+        f.defs.push(bike);
+        f.vehs.push(b);
+    }
+    let (life, wreck) = (rule_n(&c, "upgrades", "drone_s"), rule_n(&c, "upgrades", "drone_wreck_s"));
+    assert!(w.resource::<Fleet>().defs[0].systems.iter().any(|s| s == "scout_drone"), "it carries the player's drone");
+
+    // Act: 5 s
+    kit_after(&mut w, DT);
+    for _ in 0..(5.0 / DT) as usize {
+        kit_after(&mut w, DT);
+    }
+
+    // Assert: its drone up and gone toward our tank; it saw it, and the Horde's bike knows where we are
+    let f = w.resource::<Fleet>();
+    let d = f.kit.drone_of(4).expect("its drone in the air");
+    assert!(d.at.distance(tank) < at.distance(tank) - 30.0, "toward where it knew our tank: {}", d.at);
+    assert_eq!(f.vehs[1].alert, Some(tank), "the bike told");
+    assert!((f.vehs[1].alert_t - w.resource::<Battle>().t).abs() < 0.1, "a fresh sighting, that ages as theirs do");
+    let line = c.text("system.scout_drone.rats_found_say").expect("its warning in it.toml").to_owned();
+    assert_eq!(w.resource::<Battle>().radio.iter().filter(|r| r.text == line).count(), 1, "the radio warns us once");
+    // its time up it is gone; not again in its cooldown
+    kit_after(&mut w, life + wreck);
+    kit_after(&mut w, DT);
+    assert!(w.resource::<Fleet>().kit.drone_of(4).is_none(), "not again in its cooldown");
+}
+
+#[test]
+fn as_our_ally_its_drone_flies_to_the_nearest_raider_and_its_eye_opens_our_fog() {
+    use rustline::systems::drone::Drones;
+    // Arrange: the Rats our allies, a raider 60 m off; the player's drones' eyes for the fog
+    let (cfg, c) = shipped();
+    let at = Vec2::new(48.0, 20.0);
+    let raider = Vec2::new(48.0, 80.0);
+    let mut w = world(&cfg, &c, "ratti_hovertank", at, 0.0, Vec2::new(40.0, 10.0), false, Some(raider));
+    w.resource_mut::<Fleet>().rats_ally = true;
+    w.init_resource::<Drones>();
+    let sight = rule_n(&c, "upgrades", "drone_sight_m");
+
+    // Act: 2 s
+    kit_after(&mut w, DT);
+    for _ in 0..(2.0 / DT) as usize {
+        kit_after(&mut w, DT);
+    }
+
+    // Assert: its drone flies to the raider, and its eye is among the fog's
+    let d = w.resource::<Fleet>().kit.drone_of(4).cloned().expect("its drone in the air");
+    assert!(d.at.distance(raider) < at.distance(raider) - 10.0, "toward the raider: {}", d.at);
+    let eyes = &w.resource::<Drones>().others;
+    assert_eq!(eyes.len(), 1);
+    assert!(eyes[0].pos.distance(d.at) < 0.01 && (eyes[0].r - sight).abs() < 1e-3, "{:?}", eyes[0]);
+}
+
+#[test]
+fn a_hostile_rats_hull_that_never_knew_of_us_sends_no_drone() {
+    // Arrange: a hostile hovertank at the fight's start, no foe, no place where we were
+    let (cfg, c) = shipped();
+    let mut w = world(&cfg, &c, "ratti_hovertank", Vec2::new(48.0, 20.0), 0.0, Vec2::new(48.0, 80.0), false, None);
+    w.resource_mut::<Fleet>().vehs[0].alert = None;
+
+    // Act: 2 s
+    for _ in 0..(2.0 / DT) as usize {
+        kit_after(&mut w, DT);
+    }
+
+    // Assert
+    assert!(w.resource::<Fleet>().kit.drone_of(4).is_none(), "no drone till it searches for us");
 }

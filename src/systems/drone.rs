@@ -105,6 +105,9 @@ pub struct Drones {
     pub t: f32,
     /// What happened since the last look.
     pub said: Vec<DroneNews>,
+    /// The eyes of the drones of our allies (the Rats' hulls beside us, `crate::horde::rats::modules`), set each step:
+    /// they open the fog with this one's.
+    pub others: Vec<Eye>,
 }
 
 impl Drones {
@@ -208,7 +211,7 @@ pub fn drone_step(
     let nav = &inf.nav;
     let now = b.t;
     dr.step(&r, now, time.delta_secs(), |p| nav.cell_at(p).map_or(0.0, |c| nav.top_at(c)));
-    let eyes: Vec<Eye> = dr.eye(&r).into_iter().collect();
+    let eyes: Vec<Eye> = dr.eye(&r).into_iter().chain(dr.others.iter().cloned()).collect();
     if let Some(mut f) = fog
         && f.extra != eyes
     {
