@@ -12,11 +12,23 @@ on:
 jobs:
   test:
     runs-on: windows-latest
+    env:
+      # The machine's disk is small: 118 test executables with full debug information filled it while linking («LLVM
+      # ERROR: IO failure on output stream: no space on device», 2026-12-23). Line tables only, in the CI alone: a failure
+      # still names its file and line. The local dev profile keeps its own.
+      CARGO_PROFILE_DEV_DEBUG: line-tables-only
+      CARGO_PROFILE_TEST_DEBUG: line-tables-only
     steps:
       - uses: actions/checkout@v4
       - name: Rust 1.100.1 (ADR-0001)
         run: rustup toolchain install 1.100.1 --profile minimal && rustup default 1.100.1
       - uses: Swatinem/rust-cache@v2
       # The dev profile: the release profile's LTO would triple the build time for the same answer.
+      - name: Disk before the build
+        run: Get-PSDrive -PSProvider FileSystem
+      # Every group runs, even after one fails: a failure must not hide another.
       - name: Tests
-        run: cargo test --locked
+        run: cargo test --locked --no-fail-fast
+      - name: Disk after the tests
+        if: always()
+        run: Get-PSDrive -PSProvider FileSystem
