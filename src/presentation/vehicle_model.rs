@@ -46,6 +46,7 @@ impl Plugin for VehicleModelPlugin {
             .add_systems(Update, (dress_tank, mount_looks, mount_weapon).after(fit_tank_model))
             .add_systems(Update, rig_tank.after(fit_tank_model).after(super::tank_view::pose_tank_model))
             .add_systems(Update, mark_mounts.after(fit_tank_model))
+            .add_systems(Update, walk_mechs.after(rig_tank))
             .add_systems(
                 PostUpdate,
                 track_fx_nodes.after(bevy::transform::TransformSystems::Propagate),);
@@ -279,6 +280,9 @@ pub struct VehicleParts {
     /// The effect points (`FX.*` empties, production/piano-armi.md): by name, the contract node they ride on and their
     /// place in it.
     pub fx: Vec<(String, Option<String>, Transform)>,
+    /// A walking hull's legs' joint ranges (the HULL's `walker` extra, its `limits_deg`): the mech walks
+    /// ([`walk_mechs`]).
+    pub walker: Option<crate::presentation::walker::Limits>,
 }
 
 /// The models asked for, by asset path, and the ones read; the material every vehicle part is drawn with.
@@ -454,10 +458,15 @@ fn read_parts(gltf: &Gltf, nodes: &Assets<GltfNode>, gmeshes: &Assets<GltfMesh>,
             meshes.add(merge(p))
         });
         if n.name == "HULL" {
-            out.running = n.extras.as_ref().and_then(|e| serde_json::from_str::<serde_json::Value>(&e.value).ok()).and_then(|v| match &v["running"] {
-                serde_json::Value::String(s) => serde_json::from_str(s).ok(),
-                other => serde_json::from_value(other.clone()).ok(),
-            });
+            let extras = n.extras.as_ref().and_then(|e| serde_json::from_str::<serde_json::Value>(&e.value).ok());
+            // an extra is written as JSON or as a string holding JSON
+            let read = |v: &serde_json::Value| match v {
+                serde_json::Value::String(s) => serde_json::from_str::<serde_json::Value>(s).ok(),
+                serde_json::Value::Null => None,
+                other => Some(other.clone()),
+            };
+            out.running = extras.as_ref().and_then(|v| read(&v["running"])).and_then(|v| serde_json::from_value(v).ok());
+            out.walker = extras.as_ref().and_then(|v| read(&v["walker"])).and_then(|v| serde_json::from_value(v["limits_deg"].clone()).ok());
         }
         out.parts.insert(n.name.clone(), Part { mesh, at, parent: up.and_then(|u| by_index.get(&u)).map(|u| u.name.clone()) });
     }
@@ -500,6 +509,139 @@ fn shown(name: &str, weapon: Option<&str>) -> bool {
         return lv == "0" && (!is_weapon || weapon == Some(sys));
     }
     !(name.starts_with("KIT.") || name == "TRACK.SHOE" || name == "HULL" || name == "TURRET" || name == "GUN" || name == "MODULE")
+}
+
+/// A walking hull's legs and their walk (design/ratti-nuove-unita.md §1.1): on the vehicle's root, the frames the
+/// pose moves (the hull's, the pelvis, each leg's thigh, shin and foot, with their places at rest) and the walk's
+/// memory. [`walk_mechs`] walks it each frame from where its root goes.
+#[derive(Component)]
+pub struct Walker {
+    /// The legs as the model builds them (model units).
+    pub rig: crate::presentation::walker::WalkerRig,
+    /// How it walks.
+    pub tune: crate::presentation::walker::WalkTune,
+    /// The walk's memory.
+    pub state: crate::presentation::walker::WalkState,
+    /// The jump's phase: set by whoever flies it (the Jump Jets); on its feet until then.
+    pub jump: crate::presentation::walker::Jump,
+    /// The hull's frame: it faces the way the mech walks, upright (the legs stand it on the ground).
+    pub hull: Entity,
+    /// The pelvis and its place at rest.
+    pub pelvis: (Entity, Transform),
+    /// Each leg's thigh, shin and foot (left, right) and their places at rest.
+    pub legs: [[(Entity, Transform); 3]; 2],
+    /// The root's place and heading last frame.
+    pub last: Option<(Vec3, f32)>,
+    /// The heading the mech is drawn at and its rate: it follows the root's within a fifth of a second, so a turn the
+    /// game starts or stops at once starts and stops smoothly on its legs.
+    pub heading: (f32, f32),
+}
+
+impl Walker {
+    /// The walk of a model's legs, if it has them (the HULL's `walker` extra and the nodes PELVIS, LEG.<L|R>.THIGH,
+    /// .SHIN, .FOOT, spawned as the frames in `frames`, the hull's among them).
+    pub fn of(p: &VehicleParts, frames: &HashMap<String, Entity>) -> Option<Self> {
+        let limits = p.walker?;
+        let part = |n: &str| Some((*frames.get(n)?, p.parts.get(n)?.at));
+        let pelvis = part("PELVIS")?;
+        let leg = |side: &str| -> Option<[(Entity, Transform); 3]> {
+            Some([part(&format!("LEG.{side}.THIGH"))?, part(&format!("LEG.{side}.SHIN"))?, part(&format!("LEG.{side}.FOOT"))?])
+        };
+        let legs = [leg("L")?, leg("R")?];
+        let rig = crate::presentation::walker::WalkerRig::from_nodes(
+            pelvis.1.translation,
+            legs[0][0].1.translation,
+            legs[1][0].1.translation,
+            legs[0][1].1.translation,
+            legs[0][2].1.translation,
+            limits,
+        );
+        Some(Self {
+            rig,
+            tune: default(),
+            state: default(),
+            jump: default(),
+            hull: *frames.get("HULL")?,
+            pelvis,
+            legs,
+            last: None,
+            heading: (0.0, 0.0),
+        })
+    }
+}
+
+/// A ground of its own for the mechs' feet, over any map: its height at a point (x, z), metres (the viewer's walk
+/// strips, src/presentation/walk_strips.rs).
+#[derive(Resource, Clone, Copy)]
+pub struct WalkGround(pub fn(Vec2) -> f32);
+
+/// The ground a mech's feet stand on at a point (x, z), metres: [`WalkGround`] if there is one, else the drawn ground
+/// (its ramps, else its voxels' tops); without a map (the viewer's stand) flat at `stand`.
+fn walk_ground(own: Option<&WalkGround>, map: Option<&crate::world::VoxelMap>, ramps: Option<&super::ramps::RampField>, stand: f32, p: Vec2) -> f32 {
+    match (own, map) {
+        (Some(g), _) => (g.0)(p),
+        (None, Some(m)) => ramps.and_then(|r| r.surface_m(p)).unwrap_or_else(|| m.height_at(p.x, p.y)),
+        (None, None) => stand,
+    }
+}
+
+/// Each frame, after the hull has settled: every mech walks (src/presentation/walker.rs). Its body is where its root
+/// is, heading as it heads (eased: [`Walker::heading`]), at the speed and turn its root moved since last frame; its
+/// feet stand on the drawn ground. The pose sets the hull's frame upright on the eased heading and turns the pelvis
+/// and the legs from their rest.
+pub fn walk_mechs(
+    time: Res<Time>,
+    (own, map, ramps): (Option<Res<WalkGround>>, Option<Res<crate::world::VoxelMap>>, Option<Res<super::ramps::RampField>>),
+    mut walkers: Query<(&mut Walker, &GlobalTransform)>,
+    globals: Query<&GlobalTransform, Without<Walker>>,
+    mut parts: Query<&mut Transform, Without<Walker>>,
+) {
+    use crate::presentation::walker::{Body, spring, walk};
+    let dt = time.delta_secs().clamp(0.0, 0.1);
+    for (mut w, root) in &mut walkers {
+        let w = &mut *w;
+        let (_, rot, at) = root.to_scale_rotation_translation();
+        let fwd = rot * Vec3::Z;
+        let yaw = fwd.x.atan2(fwd.z);
+        // the model's size in the world: the hull frame's scale (the player's tank draws its model scaled)
+        let s = globals.get(w.hull).map_or(1.0, |g| g.scale().y).max(1e-3);
+        let (mut vel, jumped) = match w.last {
+            Some((p, _)) if dt > 0.0 => ((at - p) / dt, (at - p).length() > 3.0),
+            _ => (Vec3::ZERO, true),
+        };
+        if jumped {
+            // a new place (spawned, a new map): it stands there afresh, still
+            w.state = default();
+            w.heading = (yaw, 0.0);
+            vel = Vec3::ZERO;
+        }
+        w.last = Some((at, yaw));
+        let (mut h, mut hv) = w.heading;
+        let to = h + crate::systems::tank::ang_diff(h, yaw);
+        spring(&mut h, &mut hv, to, 1.0 / 0.07, dt);
+        w.heading = (h, hv);
+        let body = Body { at, yaw: h, vel: Vec3::new(vel.x, 0.0, vel.z), turn: hv };
+        let rig = w.rig.scaled(s);
+        let ground = |p: Vec2| walk_ground(own.as_deref(), map.as_deref(), ramps.as_deref(), at.y, p);
+        let (tune, jump) = (w.tune, w.jump);
+        let pose = walk(&rig, &tune, &mut w.state, &body, jump, dt, &ground);
+        if let Ok(mut t) = parts.get_mut(w.hull) {
+            t.translation = Vec3::ZERO;
+            t.rotation = rot.inverse() * Quat::from_rotation_y(h);
+        }
+        if let Ok(mut t) = parts.get_mut(w.pelvis.0) {
+            t.translation = w.pelvis.1.translation + pose.pelvis / s;
+            t.rotation = pose.pelvis_rot * w.pelvis.1.rotation;
+        }
+        for (i, leg) in w.legs.iter().enumerate() {
+            let turns = [pose.legs[i].thigh, pose.legs[i].shin, pose.legs[i].foot];
+            for ((e, rest), q) in leg.iter().zip(turns) {
+                if let Ok(mut t) = parts.get_mut(*e) {
+                    t.rotation = q * rest.rotation;
+                }
+            }
+        }
+    }
 }
 
 /// A unit's model built under `root` as js/assets.js makeAssetVehicle builds an allied or raider vehicle (the hull
@@ -573,6 +715,9 @@ pub fn spawn_unit<B: Bundle + Clone>(commands: &mut Commands, root: Entity, p: &
             break;
         }
     }
+    if let Some(w) = Walker::of(p, &frames) {
+        commands.entity(root).insert(w);
+    }
     let (turret, gun) = turret_gun.unwrap_or_else(|| turret_and_gun(commands, root, Vec3::ZERO));
     let frame = |name: &str| match name {
         "HULL" => Some(hull),
@@ -631,7 +776,9 @@ pub fn fit_tank_model(
     let Ok(root) = roots.single() else { return };
     let m = &cfg.tank_model;
     let (Some(p), Some(mat)) = (models.built.get(&m.model), models.material.clone()) else { return };
-    let (Some(hull_part), Some(tur_part), Some(gun_part)) = (p.parts.get("HULL"), p.parts.get("TURRET"), p.parts.get("GUN")) else {
+    // the main gun: GUN, or the mech's right arm's gun (design/ratti-nuove-unita.md §5: GUN.R takes the main weapon)
+    let gun_name = if p.parts.contains_key("GUN") { "GUN" } else { "GUN.R" };
+    let (Some(hull_part), Some(tur_part), Some(gun_part)) = (p.parts.get("HULL"), p.parts.get("TURRET"), p.parts.get(gun_name)) else {
         warn!("the model {} has no HULL, TURRET or GUN: the stand-in stays", m.model);
         commands.entity(root).insert(ModelFitted);
         return;
@@ -647,28 +794,75 @@ pub fn fit_tank_model(
     // The hull: its own frame scaled; the turret and the gun on the moving frames, at the model's places. The turret
     // rides on the hull's frame, so it lifts, pitches and rolls with the hull settling on its wheels (rig_tank) and
     // turns only round the hull's own up: it sits on its ring on any slope.
+    // The mech's torso (its TURRET) rides on its pelvis and its gun on its right arm, moving parts placed below.
     let hull = commands.spawn((Transform::from_scale(Vec3::splat(s)), Visibility::default())).id();
     commands.entity(root).add_child(hull);
-    commands.entity(hull).add_child(turret);
-    ttr.translation = hull_part.at.transform_point(tur_part.at.translation);
+    let tur_on = tur_part.parent.clone().filter(|n| is_moving(n));
+    let gun_on = gun_part.parent.clone().filter(|n| is_moving(n));
+    let mut frames: HashMap<String, Entity> = HashMap::from([("HULL".to_string(), hull)]);
+    if tur_on.is_none() {
+        commands.entity(hull).add_child(turret);
+        ttr.translation = hull_part.at.transform_point(tur_part.at.translation);
+        frames.insert("TURRET".to_string(), turret);
+    } else {
+        ttr.translation = tur_part.at.translation;
+    }
+    if gun_on.is_none() {
+        frames.insert(gun_name.to_string(), barrel);
+    }
     ttr.scale = Vec3::ONE;
     gtr.translation = gun_part.at.translation;
     btr.translation = Vec3::ZERO;
     rest.0 = 0.0;
-    let frame = |name: &str| match name {
-        "HULL" => Some(hull),
-        "TURRET" => Some(turret),
-        "GUN" => Some(barrel),
-        _ => None,
-    };
+    // the moving parts (the Rats' hulls'), each a frame of its own on the part it rides on, parents first; the turret
+    // and the gun go on theirs once they are there
+    let mut todo: Vec<(&String, &Part)> = p.parts.iter().filter(|(n, _)| is_moving(n) && n.as_str() != gun_name).collect();
+    todo.sort_by_key(|(n, _)| n.as_str());
+    loop {
+        let before = todo.len();
+        todo.retain(|(name, part)| {
+            let up = part.parent.clone().unwrap_or_else(|| "HULL".to_string());
+            let Some(&f) = frames.get(&up) else { return true };
+            let mut e = commands.spawn((part.at, Visibility::default(), MovingPart { name: (*name).clone(), rest: part.at }));
+            if let Some(b) = mesh_of(part, part.at) {
+                e.insert(b);
+            }
+            let e = e.id();
+            commands.entity(f).add_child(e);
+            frames.insert((*name).clone(), e);
+            false
+        });
+        let mut grew = todo.len() < before;
+        if let Some(&f) = tur_on.as_ref().and_then(|n| frames.get(n))
+            && !frames.contains_key("TURRET")
+        {
+            commands.entity(f).add_child(turret);
+            frames.insert("TURRET".to_string(), turret);
+            grew = true;
+        }
+        if let Some(&f) = gun_on.as_ref().and_then(|n| frames.get(n))
+            && !frames.contains_key(gun_name)
+        {
+            commands.entity(f).add_child(gun);
+            frames.insert(gun_name.to_string(), barrel);
+            grew = true;
+        }
+        if todo.is_empty() || !grew {
+            break;
+        }
+    }
+    if let Some(w) = Walker::of(p, &frames) {
+        commands.entity(root).insert(w);
+    }
+    let frame = |name: &str| frames.get(name).copied();
     let mut plain_gun = None;
-    for (name, part, at) in [("HULL", hull_part, Transform::IDENTITY), ("TURRET", tur_part, Transform::IDENTITY), ("GUN", gun_part, Transform::IDENTITY)] {
+    for (name, part, at) in [("HULL", hull_part, Transform::IDENTITY), ("TURRET", tur_part, Transform::IDENTITY), (gun_name, gun_part, Transform::IDENTITY)] {
         if let (Some(f), Some(b)) = (frame(name), mesh_of(part, at)) {
             // the plain barrel: hidden while a weapon drawn for the hull is mounted (dress_tank)
-            let vis = if name == "GUN" && weapon.is_some() { Visibility::Hidden } else { Visibility::Inherited };
+            let vis = if name == gun_name && weapon.is_some() { Visibility::Hidden } else { Visibility::Inherited };
             let e = commands.spawn((b, vis)).id();
             commands.entity(f).add_child(e);
-            if name == "GUN" {
+            if name == gun_name {
                 plain_gun = Some(e);
             }
         }
@@ -678,7 +872,7 @@ pub fn fit_tank_model(
     for (name, part) in &p.parts {
         // every upgrade level and weapon is fitted, shown by the loadout (dress_tank); the rest as built
         let is_upg = name.starts_with("UPG.");
-        if !is_upg && !shown(name, weapon) {
+        if is_moving(name) || !is_upg && !shown(name, weapon) {
             continue;
         }
         let Some(f) = part.parent.as_deref().and_then(frame) else { continue };
@@ -1472,7 +1666,7 @@ mod tests {
         parts.insert("GUN".to_string(), part(Transform::from_xyz(0.0, 0.3, 1.2), Some("TURRET")));
         let mut models = VehicleModels::default();
         models.built.insert("t.glb".into(), VehicleParts { parts, running: None, shoe_half: 0.0, sockets: vec![],
-                fx: vec![], });
+                fx: vec![], walker: None });
         models.material = Some(Handle::default());
         world.insert_resource(cfg);
         world.insert_resource(models);

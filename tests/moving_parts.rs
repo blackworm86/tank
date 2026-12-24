@@ -2,6 +2,7 @@
 //! §5; the coordinator 2026-12-24: «restano parti proprie solo per i modelli che li hanno ... Gli altri mezzi devono
 //! restare identici, con un test»): no other model names a node as a moving part, so every other vehicle is read and
 //! built as before; on the four Rats' hulls each moving part stands on a frame of its own, on the part it rides on.
+//! The mech as the player's hull: its torso on its pelvis, its main gun on its right arm (GUN.R), its legs walking.
 
 use std::{
     path::PathBuf,
@@ -11,7 +12,10 @@ use std::{
 use bevy::{
     asset::AssetPlugin, ecs::system::RunSystemOnce, gltf::GltfPlugin, mesh::MeshPlugin, prelude::*, world_serialization::WorldSerializationPlugin,
 };
-use rustline::presentation::vehicle_model::{MovingPart, VehicleModels, build_vehicle_models, is_moving, spawn_unit};
+use rustline::presentation::{
+    tank_view::{BarrelModel, BarrelRest, GunModel, TankModel, TurretModel},
+    vehicle_model::{MovingPart, VehicleModels, Walker, build_vehicle_models, fit_tank_model, is_moving, spawn_unit, walk_mechs},
+};
 
 /// The four hulls with moving parts, whole (their wrecks are one body).
 const HULLS: [&str; 4] = ["models/ratti_mech.glb", "models/ratti_hovertank.glb", "models/ratti_carro_modulare.glb", "models/ratti_drone.glb"];
@@ -50,8 +54,8 @@ fn no_model_but_the_rats_hulls_names_a_moving_part() {
     assert!(wrong.is_empty(), "models other than the Rats' hulls with moving parts (they would be built otherwise): {wrong:?}");
 }
 
-#[test]
-fn each_moving_part_of_the_rats_hulls_stands_on_the_part_it_rides_on() {
+/// An app that reads the vehicles' models `paths` (glTF, meshes, no window), once they are read.
+fn read(paths: &[&str]) -> App {
     let mut app = App::new();
     app.add_plugins((
         MinimalPlugins,
@@ -67,16 +71,22 @@ fn each_moving_part_of_the_rats_hulls_stands_on_the_part_it_rides_on() {
     app.cleanup();
     let handles: Vec<(String, Handle<bevy::gltf::Gltf>)> = {
         let server = app.world().resource::<AssetServer>().clone();
-        HULLS.iter().map(|p| (p.to_string(), server.load(p.to_string()))).collect()
+        paths.iter().map(|p| (p.to_string(), server.load(p.to_string()))).collect()
     };
     app.world_mut().resource_mut::<VehicleModels>().asked.extend(handles);
     let start = Instant::now();
-    while app.world().resource::<VehicleModels>().built.len() < HULLS.len() {
+    while app.world().resource::<VehicleModels>().built.len() < paths.len() {
         assert!(app.world().resource::<VehicleModels>().failed.is_empty(), "a hull failed to read");
         assert!(start.elapsed() < LOAD_LIMIT, "the hulls not read in {LOAD_LIMIT:?}");
         app.update();
         std::thread::sleep(Duration::from_millis(1));
     }
+    app
+}
+
+#[test]
+fn each_moving_part_of_the_rats_hulls_stands_on_the_part_it_rides_on() {
+    let mut app = read(&HULLS);
     for path in HULLS {
         let turret = app
             .world_mut()
@@ -123,4 +133,55 @@ fn each_moving_part_of_the_rats_hulls_stands_on_the_part_it_rides_on() {
             }
         }
     }
+}
+
+#[test]
+fn the_mech_as_the_players_hull_has_its_torso_on_its_pelvis_its_gun_on_its_right_arm_and_walks() {
+    let mut app = read(&["models/ratti_mech.glb"]);
+    let mut cfg = rustline::config::GameConfig::load(&root().join("config/game.toml")).expect("the values file");
+    cfg.tank_model.model = "models/ratti_mech.glb".into();
+    cfg.tank_model.model_scale = 1.0;
+    app.insert_resource(cfg);
+    app.insert_resource(bevy::time::TimeUpdateStrategy::ManualDuration(Duration::from_secs_f64(1.0 / 60.0)));
+    let world = app.world_mut();
+    let barrel = world.spawn((BarrelModel, BarrelRest(0.0), Transform::default())).id();
+    let gun = world.spawn((GunModel, Transform::default())).add_child(barrel).id();
+    let turret = world.spawn((TurretModel, Transform::default())).add_child(gun).id();
+    let tank = world.spawn((TankModel, Transform::default(), Visibility::default())).add_child(turret).id();
+    world.run_system_once(fit_tank_model).expect("the mech fits");
+    app.update();
+    let world = app.world_mut();
+    let mut q = world.query::<(Entity, &MovingPart, &ChildOf)>();
+    let parts: Vec<(Entity, String, Entity)> = q.iter(world).map(|(e, m, c)| (e, m.name.clone(), c.parent())).collect();
+    let by_name = |n: &str| parts.iter().find(|(_, m, _)| m == n).cloned().unwrap_or_else(|| panic!("no {n}"));
+    for s in ["L", "R"] {
+        assert_eq!(by_name(&format!("LEG.{s}.FOOT")).2, by_name(&format!("LEG.{s}.SHIN")).0, "{s} foot on its shin");
+        assert_eq!(by_name(&format!("LEG.{s}.THIGH")).2, by_name("PELVIS").0, "{s} thigh on the pelvis");
+        assert_eq!(by_name(&format!("ARM.{s}")).2, turret, "{s} arm on the torso");
+    }
+    assert_eq!(app.world().get::<ChildOf>(turret).map(ChildOf::parent), Some(by_name("PELVIS").0), "the torso rides on the pelvis");
+    assert_eq!(app.world().get::<ChildOf>(gun).map(ChildOf::parent), Some(by_name("ARM.R").0), "the main gun on the right arm");
+    assert!(app.world().get::<Walker>(tank).is_some(), "the mech walks");
+    // it walks: a second forward at a walk, and its thighs swing off their rest
+    app.add_systems(Update, walk_mechs);
+    let thigh = by_name("LEG.L.THIGH").0;
+    let rest = app.world().get::<MovingPart>(thigh).unwrap().rest.rotation;
+    let mut most = 0.0f32;
+    for k in 0..60 {
+        app.world_mut().get_mut::<Transform>(tank).unwrap().translation.z = 1.5 * k as f32 / 60.0;
+        app.update();
+        most = most.max(app.world().get::<Transform>(thigh).unwrap().rotation.angle_between(rest).to_degrees());
+    }
+    assert!(most > 5.0, "the left thigh swings only {most:.1} degrees walking");
+    // put down somewhere else at once (a new map, the viewer's next walk), it stands there: no step aimed at the
+    // speed of the jump
+    let mut worst = 0.0f32;
+    for k in 0..30 {
+        app.world_mut().get_mut::<Transform>(tank).unwrap().translation = Vec3::new(40.0, 0.0, -25.0);
+        app.update();
+        if k > 0 {
+            worst = worst.max(app.world().get::<Transform>(thigh).unwrap().rotation.angle_between(rest).to_degrees());
+        }
+    }
+    assert!(worst < 20.0, "put down elsewhere, the left thigh turns {worst:.1} degrees standing");
 }

@@ -26,6 +26,8 @@
 //! each with the filter on and off), then exit; with `RUSTLINE_VISORE_MODELLI=<a,b,...>` the models of those files
 //! (`orda_gabbia` for models/orda_gabbia.glb) instead, and with `RUSTLINE_VISORE_DISTANZA=<m>` from the game's camera
 //! at that distance; `RUSTLINE_VISORE_MOVIMENTO=1` keeps what moves on a vehicle moving in the photos.
+//! `RUSTLINE_VISORE_PASSI=<folder>`: the mech's walk strips instead (walk_strips.rs). A mech on the stand stands on its
+//! legs ([`walk_mechs`]).
 
 use std::{
     collections::{HashMap, HashSet},
@@ -47,7 +49,7 @@ use bevy::{
 use super::{
     camera::RtsCamera,
     pixel_units::{PixelUnits, PixelUnitsPlugin},
-    vehicle_model::{MovingPart, VehicleModels, build_vehicle_models, module_path, spawn_unit},
+    vehicle_model::{MovingPart, VehicleModels, build_vehicle_models, module_path, spawn_unit, walk_mechs},
 };
 use crate::config::GameConfig;
 
@@ -396,7 +398,8 @@ impl Plugin for VisoreCorePlugin {
         app.init_resource::<VehicleModels>()
             .init_resource::<TriCache>()
             .add_systems(Startup, ask_models)
-            .add_systems(Update, (build_vehicle_models, show_model, rig_figure, cache_tris, count_tris).chain());
+            .add_systems(Update, (build_vehicle_models, show_model, rig_figure, cache_tris, count_tris).chain())
+            .add_systems(Update, walk_mechs.after(show_model));
     }
 }
 
@@ -632,12 +635,16 @@ fn count_tris(
 
 /// The camera round the stand: its turn, its height (radians over the ground) and its distance, the point it looks at.
 #[derive(Component)]
-struct Orbit {
-    yaw: f32,
-    pitch: f32,
-    dist: f32,
-    at: Vec3,
+pub(crate) struct Orbit {
+    pub(crate) yaw: f32,
+    pub(crate) pitch: f32,
+    pub(crate) dist: f32,
+    pub(crate) at: Vec3,
 }
+
+/// The stand's floor (hidden where the walk strips lay a ground of their own: walk_strips.rs).
+#[derive(Component)]
+pub(crate) struct StandFloor;
 
 /// The text on screen.
 #[derive(Component)]
@@ -688,9 +695,20 @@ pub fn run(cfg: GameConfig, root: &Path) -> AppExit {
             .filter_map(|(f, g)| list.iter().position(|e| e.path == *f && e.wear.is_empty()).or_else(|| list.iter().position(|e| e.group == *g)))
             .collect(),
     };
+    // `RUSTLINE_VISORE_PASSI=<folder>`: the mech's walk strips (walk_strips.rs) instead of the stand
+    let strips = std::env::var_os("RUSTLINE_VISORE_PASSI").map(PathBuf::from);
+    let mut visore = Visore::new(list);
+    if strips.is_some()
+        && let Some(i) = visore.list.iter().position(|e| e.path == "models/ratti_mech.glb")
+    {
+        visore.index = i;
+    }
+    if let Some(dir) = strips.clone() {
+        app.add_plugins(super::walk_strips::WalkStripsPlugin(dir));
+    }
     app.insert_resource(cfg)
-        .insert_resource(Visore::new(list))
-        .insert_resource(StandMotion { on: photos.is_none() || std::env::var_os("RUSTLINE_VISORE_MOVIMENTO").is_some() })
+        .insert_resource(visore)
+        .insert_resource(StandMotion { on: strips.is_none() && (photos.is_none() || std::env::var_os("RUSTLINE_VISORE_MOVIMENTO").is_some()) })
         .insert_resource(PhotoRun { dir: photos, picks, ..default() })
         .insert_resource(ClearColor(Color::srgb(0.53, 0.62, 0.70)))
         .add_plugins((VisoreCorePlugin, PixelUnitsPlugin, super::recover::RecoverPlugin))
@@ -742,6 +760,7 @@ fn spawn_stand(mut commands: Commands, cfg: Res<GameConfig>, mut meshes: ResMut<
         Transform::from_translation(sun * 50.0).looking_at(Vec3::ZERO, Vec3::Y),
     ));
     commands.spawn((
+        StandFloor,
         Mesh3d(meshes.add(Cylinder::new(9.0, 0.1))),
         MeshMaterial3d(materials.add(StandardMaterial { base_color: Color::srgb(0.62, 0.55, 0.42), perceptual_roughness: 1.0, reflectance: 0.0, ..default() })),
         Transform::from_xyz(0.0, -0.05, 0.0),
