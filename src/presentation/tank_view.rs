@@ -67,6 +67,12 @@ pub struct TankModelCfg {
     /// the hull's place when it dies (src/presentation/hull_wreck.rs). A hull without one blows up as before.
     #[serde(default)]
     pub wrecks: std::collections::HashMap<String, String>,
+    /// The springs of a hull on wheels of its own (the Rats' modular tank) and the hovertank's flight
+    /// (src/presentation/suspension.rs, design/ratti-nuove-unita.md 1.2, 1.3).
+    #[serde(default)]
+    pub sprung: super::suspension::SprungCfg,
+    #[serde(default)]
+    pub hover: super::suspension::HoverCfg,
     /// The main weapons drawn in Blender and their level groups' tag (js/assets.js WEAPON_TAG): the weapon mounted
     /// picks the one shown on the model.
     #[serde(default)]

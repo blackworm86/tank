@@ -33,6 +33,8 @@ pub mod hull_wreck;
 pub mod vehicle_model;
 pub mod walker;
 pub mod walk_strips;
+pub mod suspension;
+pub mod drive_strips;
 pub mod rider_view;
 pub mod soldier_model;
 pub mod trees_view;

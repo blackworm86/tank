@@ -47,6 +47,8 @@ impl Plugin for VehicleModelPlugin {
             .add_systems(Update, rig_tank.after(fit_tank_model).after(super::tank_view::pose_tank_model))
             .add_systems(Update, mark_mounts.after(fit_tank_model))
             .add_systems(Update, walk_mechs.after(rig_tank))
+            // RUSTLINE_STRISCE_GUIDA: the tank filmed driving (drive_strips.rs)
+            .add_plugins(super::drive_strips::DriveStripsPlugin)
             .add_systems(
                 PostUpdate,
                 track_fx_nodes.after(bevy::transform::TransformSystems::Propagate),);
@@ -283,6 +285,8 @@ pub struct VehicleParts {
     /// A walking hull's legs' joint ranges (the HULL's `walker` extra, its `limits_deg`): the mech walks
     /// ([`walk_mechs`]).
     pub walker: Option<crate::presentation::walker::Limits>,
+    /// A hull that flies (the HULL's `hover` extra: the hovertank), its height set by `[tank_model] hover`.
+    pub hover: bool,
 }
 
 /// The models asked for, by asset path, and the ones read; the material every vehicle part is drawn with.
@@ -541,6 +545,7 @@ fn read_parts(gltf: &Gltf, nodes: &Assets<GltfNode>, gmeshes: &Assets<GltfMesh>,
             };
             out.running = extras.as_ref().and_then(|v| read(&v["running"])).and_then(|v| serde_json::from_value(v).ok());
             out.walker = extras.as_ref().and_then(|v| read(&v["walker"])).and_then(|v| serde_json::from_value(v["limits_deg"].clone()).ok());
+            out.hover = extras.as_ref().is_some_and(|v| !v["hover"].is_null());
         }
         out.parts.insert(n.name.clone(), Part { mesh, at, parent: up.and_then(|u| by_index.get(&u)).map(|u| u.name.clone()) });
     }
@@ -846,6 +851,7 @@ pub fn fit_tank_model(
     mut barrels: Query<(Entity, &mut Transform, &mut BarrelRest), With<BarrelModel>>,
     stand_ins: Query<Entity, With<StandIn>>,
     children: Query<&Children>,
+    meshes: Option<Res<Assets<Mesh>>>,
 ) {
     let Ok(root) = roots.single() else { return };
     let m = &cfg.tank_model;
@@ -1002,6 +1008,21 @@ pub fn fit_tank_model(
         .collect();
     let ants = pick("ANT.").into_iter().map(|(n, e)| Ant { e, rest: p.parts[&n].at, t: Vec2::ZERO, v: Vec2::ZERO }).collect();
     let debris = pick("DEBRIS.").into_iter().map(|(n, e)| (e, p.parts[&n].at)).collect();
+    // the modular tank's wheels on springs of their own, the hovertank's flight (suspension.rs)
+    let bounds = |part: &Part| part.mesh.as_ref().and_then(|h| meshes.as_ref()?.get(h)).and_then(mesh_box);
+    let half_y = |part: &Part| bounds(part).map(|(lo, hi)| (hi - lo) / 2.0);
+    let mut own_wheels: Vec<(Entity, String, Transform, f32)> = p
+        .parts
+        .iter()
+        .filter(|(n, _)| n.starts_with("WHEEL.") && is_moving(n))
+        .filter_map(|(n, q)| Some((*frames.get(n)?, n.clone(), q.at, half_y(q).map_or(running.wheel_r, |h| h.y))))
+        .collect();
+    own_wheels.sort_by(|a, b| a.1.cmp(&b.1));
+    let sprung = super::suspension::Sprung::of(own_wheels);
+    let hover = p.hover.then(|| {
+        let (lo, hi) = bounds(hull_part).unwrap_or((Vec3::new(-1.5, 0.0, -3.5), Vec3::new(1.5, 1.0, 3.5)));
+        super::suspension::Hover::of(lo, hi)
+    });
     commands.entity(root).insert((
         ModelFitted,
         TankRig {
@@ -1031,6 +1052,9 @@ pub fn fit_tank_model(
             barrel,
             looks_done: false,
             weapon: None,
+            sprung,
+            hover,
+            lift: 0.0,
         },
     ));
     let _ = gun;
@@ -1046,6 +1070,11 @@ fn mark_mounts(
     mut tanks: Query<&mut Tank>,
 ) {
     let (Ok((rig, root)), Ok(mut tank)) = (rigs.single(), tanks.single_mut()) else { return };
+    // the drawn hull's ride over its ground (the hovertank's flight, the modular tank's springs): the muzzles rise with it
+    let lift = if rig.blast.is_some() { 0.0 } else { rig.lift };
+    if (tank.lift_m - lift).abs() > 1e-4 {
+        tank.lift_m = lift;
+    }
     let Ok((tur, _, _)) = parts.get(rig.turret) else { return };
     if rig.blast.is_some() {
         return;
@@ -1065,7 +1094,8 @@ fn mark_mounts(
         .and_then(|(g, b, _)| b.map(|b| g.transform_point(Vec3::new(b.center.x, b.center.y, b.center.z + b.half_extents.z))))
         .map(|w| {
             let p = crate::systems::tank::turn((w - t).xz(), -yaw(tur));
-            Vec3::new(p.x, w.y - r.y, p.y)
+            // over the hull's ride height: the model's muzzle is drawn lifted, and coax_muzzle adds the lift itself
+            Vec3::new(p.x, w.y - r.y - lift, p.y)
         });
     if !at.is_finite() || coax.is_some_and(|c| !c.is_finite()) {
         return;
@@ -1149,6 +1179,13 @@ pub struct TankRig {
     pub looks_done: bool,
     /// The weapon mounted on the standard mount (its id) and the parts drawn for it ([`mount_weapon`]).
     pub weapon: Option<(String, Vec<Entity>)>,
+    /// A hull on wheels of its own (its WHEEL.<side>.<n> moving parts: the modular tank) on its springs, or a hull that
+    /// flies (the hovertank): src/presentation/suspension.rs. Neither for the tracked hulls.
+    pub sprung: Option<super::suspension::Sprung>,
+    pub hover: Option<super::suspension::Hover>,
+    /// How far the drawn hull rides over the root this frame (metres; 0 for the hulls on the ground): told to the tank
+    /// as [`Tank::lift_m`], so the muzzles rise with it.
+    pub lift: f32,
 }
 
 /// The weapon's model path for weapon `id` on a hull with the standard mount: its own, else the stock gun's (the id
@@ -1393,6 +1430,7 @@ pub fn rig_tank(
     guns: Query<&crate::systems::gunnery::Gun>,
     mut rigs: Query<(&Transform, &mut TankRig), With<TankModel>>,
     mut parts: Query<&mut Transform, Without<TankRig>>,
+    ramps: Option<Res<super::ramps::RampField>>,
 ) {
     let Some(map) = map else { return };
     let dt = time.delta_secs().clamp(0.0, 0.05);
@@ -1422,6 +1460,37 @@ pub fn rig_tank(
         // What each road wheel needs to touch the ground (hull units), a plane through those needs (lift, pitch, roll),
         // and whatever the springs cannot take lifts the whole hull.
         let base = Transform { translation: root.translation, rotation: root.rotation, scale: Vec3::ONE };
+        // The modular tank on its own wheels' springs, the hovertank in flight (suspension.rs): the drawn ground under
+        // them (the wheels on the bed under any water, the hovertank over the water's surface).
+        if rig.sprung.is_some() || rig.hover.is_some() {
+            let d = super::suspension::Drive { base, s, df, dh, dt };
+            let ramp = |p: Vec2| ramps.as_deref().and_then(|f| f.surface_m(p));
+            let x = if let Some(sp) = rig.sprung.as_mut() {
+                let bed = |p: Vec2| ramp(p).unwrap_or_else(|| bed_at(&map, p));
+                let track_x = sp.wheels.iter().map(|w| w.rest.translation.x.abs()).sum::<f32>() / sp.wheels.len().max(1) as f32;
+                sp.step(&cfg.tank_model.sprung, &d, &bed, track_x)
+            } else {
+                let top = |p: Vec2| ramp(p).unwrap_or_else(|| map.height_at(p.x, p.y));
+                let recoil = guns.iter().next().map_or(0.0, |g| g.recoil);
+                rig.hover.as_mut().map_or(Vec3::ZERO, |h| h.step(&cfg.tank_model.hover, &d, &top, recoil))
+            };
+            let settle = super::suspension::settle(x);
+            if let Ok(mut h) = parts.get_mut(rig.hull) {
+                h.translation.y = x.x * s;
+                h.rotation = settle;
+            }
+            rig.lift = x.x * s;
+            let yaw = parts.get(rig.turret).map_or(0.0, |t| t.rotation.to_euler(EulerRot::YXZ).0);
+            if let Ok(mut g) = parts.get_mut(rig.gun) {
+                g.rotation *= Quat::from_rotation_x(gun_lift(settle, yaw));
+            }
+            for w in rig.sprung.iter().flat_map(|sp| sp.wheels.iter()) {
+                if let Ok(mut t) = parts.get_mut(w.e) {
+                    *t = w.transform();
+                }
+            }
+            continue;
+        }
         let need: Vec<f32> = rig
             .wheels
             .iter()
@@ -1512,6 +1581,20 @@ pub fn rig_tank(
             }
         }
     }
+}
+
+/// A mesh's box (its least and greatest corner), from its positions.
+fn mesh_box(m: &Mesh) -> Option<(Vec3, Vec3)> {
+    let Some(VertexAttributeValues::Float32x3(ps)) = m.attribute(Mesh::ATTRIBUTE_POSITION) else { return None };
+    ps.iter().map(|p| Vec3::from(*p)).fold(None, |b, p| Some(b.map_or((p, p), |(lo, hi): (Vec3, Vec3)| (lo.min(p), hi.max(p)))))
+}
+
+/// The top of the ground under any water at `p` (metres): the bed a wheel rolls on in a ford.
+fn bed_at(map: &crate::world::VoxelMap, p: Vec2) -> f32 {
+    let [nx, _, nz] = map.world.dims();
+    let ix = ((p.x / map.voxel_m) as isize).clamp(0, nx as isize - 1) as usize;
+    let iz = ((p.y / map.voxel_m) as isize).clamp(0, nz as isize - 1) as usize;
+    f32::from(map.column(ix, iz).0) * map.voxel_m
 }
 
 /// How far the hull settled by `settle` lifts a turret turned `yaw` round the hull's up (radians, nose up positive).
@@ -1683,6 +1766,52 @@ mod tests {
         assert!(c.iter().all(|c| *c == [1.0, 0.0, 0.0, 1.0]));
     }
 
+    /// A flat ground 200 m square, for a tank to stand on.
+    struct Flat;
+
+    impl crate::systems::tank::Ground for Flat {
+        fn sample(&self, x: f32, z: f32) -> Option<(f32, f32)> {
+            ((0.0..=200.0).contains(&x) && (0.0..=200.0).contains(&z)).then_some((0.0, 0.0))
+        }
+    }
+
+    #[test]
+    fn the_hull_drawn_over_its_ground_lifts_the_tanks_muzzles_and_a_blown_hull_lets_them_down() {
+        use bevy::ecs::system::RunSystemOnce;
+        // Arrange: a fitted model whose hull rides 0.5 m over the root (the hovertank's flight), a tank on flat ground
+        let mut world = World::new();
+        let mut cfg = GameConfig::load(std::path::Path::new("config/game.toml")).unwrap();
+        cfg.tank_model.model = "t.glb".into();
+        let part = |at: Transform, parent: Option<&str>| Part { mesh: None, at, parent: parent.map(str::to_string) };
+        let mut parts = HashMap::new();
+        parts.insert("HULL".to_string(), part(Transform::default(), None));
+        parts.insert("TURRET".to_string(), part(Transform::from_xyz(0.0, 1.1, 0.0), Some("HULL")));
+        parts.insert("GUN".to_string(), part(Transform::from_xyz(0.0, 0.3, 1.2), Some("TURRET")));
+        let mut models = VehicleModels::default();
+        models.built.insert("t.glb".into(), VehicleParts { parts, running: None, shoe_half: 0.0, sockets: vec![],
+                fx: vec![], walker: None, hover: false });
+        models.material = Some(Handle::default());
+        let tank = Tank::spawn(&cfg.tank, &Flat, 200.0).expect("a tank");
+        world.insert_resource(cfg);
+        world.insert_resource(models);
+        let barrel = world.spawn((BarrelModel, BarrelRest(0.0), Transform::default())).id();
+        let gun = world.spawn((GunModel, Transform::default())).add_child(barrel).id();
+        let turret = world.spawn((TurretModel, Transform::default())).add_child(gun).id();
+        let root = world.spawn((TankModel, Transform::default(), GlobalTransform::default())).add_child(turret).id();
+        let tank = world.spawn(tank).id();
+        world.run_system_once(fit_tank_model).unwrap();
+        world.get_mut::<TankRig>(root).unwrap().lift = 0.5;
+        // Act
+        world.run_system_once(mark_mounts).unwrap();
+        // Assert
+        assert!((world.get::<Tank>(tank).unwrap().lift_m - 0.5).abs() < 1e-6, "the tank is told the hull's lift");
+        // Act: the hull blown up
+        world.get_mut::<TankRig>(root).unwrap().blast = Some(default());
+        world.run_system_once(mark_mounts).unwrap();
+        // Assert
+        assert_eq!(world.get::<Tank>(tank).unwrap().lift_m, 0.0, "a blown hull's muzzles are back on the ground");
+    }
+
     /// The light hull's running gear (light_cmd.glb's HULL extra).
     fn light() -> (Running, Vec<Vec2>) {
         let r = Running { wheel_r: 0.3, track_x: 1.12, sprocket: [2.12, 0.66, 0.27], idler: [-2.06, 0.62, 0.26], shoe: 0.2, thick: 0.06, travel: 0.14 };
@@ -1741,7 +1870,7 @@ mod tests {
         parts.insert("GUN".to_string(), part(Transform::from_xyz(0.0, 0.3, 1.2), Some("TURRET")));
         let mut models = VehicleModels::default();
         models.built.insert("t.glb".into(), VehicleParts { parts, running: None, shoe_half: 0.0, sockets: vec![],
-                fx: vec![], walker: None });
+                fx: vec![], walker: None, hover: false });
         models.material = Some(Handle::default());
         world.insert_resource(cfg);
         world.insert_resource(models);

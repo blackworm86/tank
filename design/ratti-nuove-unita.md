@@ -162,9 +162,18 @@ Quindi scafo basso e pesante, grosse piastre laterali al posto dei cingoli, due 
 vuoto intorno alla torretta, che gira di 360° con qualsiasi arma. Lo Scudo a impulsi esce da quattro piastre piatte a filo
 del ponte (**proposta**).
 
-Le misure del modello (2026-12-23): 7,66 × 3,90 m senza il cannone, 2,46 m al tetto della torretta, sospeso
-a 0,29 m dal suolo. La torretta sta 0,24 m più alta che nella tavola, perché tutte le 21 armi girino per 360° senza
+Le misure del modello (2026-12-23): 7,66 × 3,90 m senza il cannone, 2,46 m al tetto della torretta, il ventre a
+0,34 m sopra la base del modello (in gioco vola più alto: sotto). La torretta sta 0,24 m più alta che nella tavola, perché tutte le 21 armi girino per 360° senza
 toccare lo scafo; i suoi fianchi scendono fin quasi al ponte e coprono l'anello. Approvato dal direttore (2026-12-24).
+
+**Deciso, quota di volo (2026-12-24).** Il direttore, provato in gioco: «è troppo attaccato al terreno, dovrebbe
+fluttuare leggermente a circa 50cm dal terreno». Fra il suolo (o la superficie dell'acqua) e il punto più basso dello
+scafo restano 0,5 m d'aria, mai meno di 0,3 m. Segue il terreno morbido, su molle, sopra un piano che passa per il suolo
+sotto tutta la pancia: scavalca gradini, solchi e bordi di cratere senza ricalcarli. Oscilla di pochi centimetri su due
+onde lente e scollegate, mai a tempo fisso; si inclina poco in partenza, in frenata, in curva e a ogni colpo. L'ombra si
+stacca dallo scafo. La cima di un muro accanto, più di 1,5 m sopra il piano dello scafo (`climb_m`), non lo solleva.
+Numeri in `[tank_model] hover` di config/game.toml (`gap_m` 0,5, `floor_m` 0,3, `bob_m` 0,03),
+codice in src/presentation/suspension.rs; l'extra `hover` del modello dice solo che vola.
 
 **Deciso.** Scafo veloce. Passa su ogni terreno senza perdere velocità e sale i pendii medi senza malus; non scala
 scogliere né pareti verticali. A ogni sparo arretra nel verso opposto al tiro, tanto più quanto è potente l'arma.
@@ -219,6 +228,17 @@ tutte le 21 armi girino per 360° e scendano a −8° in ogni direzione; i suoi 
 coprono l'anello. Le due armi di riserva stanno su un portapacchi aperto dietro la torretta, fissato a lei, e puntano
 indietro sopra il ponte; il braccio, più lungo che nella tavola, sta su una ralla più avanti, così raggiunge le due
 riserve e l'attacco in tiro (la prova delle armi, 2026-12-23 e 24).
+
+**Deciso, sospensioni (2026-12-24).** Il direttore, provato in gioco: «le ruote non seguono il terreno con le
+sospensioni, va cambiato». Ognuna delle otto ruote sale e scende per conto suo e tocca il suolo vero (rampe, gradini di
+voxel, macerie, bordi di cratere) dove lo toccherebbe una ruota tonda: sul bordo di un gradino lo sale, non salta. Corsa
+di ±0,25 m da mezzo fuoristrada pesante. Sopra le ruote i parafanghi lasciano solo 3 cm, quindi le molle tengono lo
+scafo 0,22 m sopra la sua posizione nel modello: le ruote pendono di tanto e hanno spazio per salire. Una ruota che
+arriva al parafango alza lo scafo; una buca più profonda della corsa (un cratere da cannone) la lascia sospesa, come su
+un camion vero. Lo scafo si posa sulla media delle ruote con molla e smorzamento, beccheggia in partenza e in frenata e
+rolla in curva. Le ruote girano secondo la strada fatta, anche in retromarcia; i due assi anteriori sterzano. La guida
+non cambia. Quello che sta più di 1,5 m sopra il piano dello scafo (`climb_m`, la cima di un muro accanto) non è suolo:
+le ruote non ci salgono. Numeri in `[tank_model] sprung` di config/game.toml, codice in src/presentation/suspension.rs.
 
 **Proposta.**
 - È l'eccezione alla regola di `carro.md` §9, per cui le armi si cambiano solo fuori dal combattimento.
@@ -403,7 +423,7 @@ stanno fermi. La partita non li usa: il mezzo dei Ratti resta il rover.
 | Scafo | Nodi | Extra di HULL |
 |---|---|---|
 | Mech (`mech`) | HULL > PELVIS > TURRET (il busto, gira sull'anello) > ARM.L/R (si alzano attorno a X) > GUN.L/R con SOCK.gun.1/2, WEAPON.L/R (l'arma della tavola, da nascondere quando ne è montata una), FX.muzzle.L/R; PELVIS > LEG.L/R.THIGH > SHIN > FOOT; FX.jet.1-2 (busto), FX.jet.3-4 (ginocchia); SOCK.turret.roof.1-2, SOCK.side.L/R.1 | `walker`: punti di anca, ginocchio e caviglia; coscia 1,158 m, stinco 1,286 m, anca a 1,986 m, caviglia a 0,449 m; i limiti; le pose provate. `collision` 4,18 m |
-| Hovertank (`hovertank`) | HULL > HULL_body, PLATE.L/R.1-5, TURRET > GUN > WEAPON.1, FX.muzzle; SOCK.gun.1; FX.shield, FX.thrust.1-4; SOCK.glacis.1, SOCK.side.L/R.1, SOCK.turret.roof.1 | `hover` 0,29 m, `collision` 4,37 m |
+| Hovertank (`hovertank`) | HULL > HULL_body, PLATE.L/R.1-5, TURRET > GUN > WEAPON.1, FX.muzzle; SOCK.gun.1; FX.shield, FX.thrust.1-4; SOCK.glacis.1, SOCK.side.L/R.1, SOCK.turret.roof.1 | `hover` (vola: la quota in gioco è `[tank_model] hover`), `collision` 4,37 m |
 | Carro modulare (`carro_modulare`) | HULL > HULL_body, RAMP, WHEEL.L/R.1-4; TURRET > GUN (WEAPON.1, SOCK.gun.1, FX.muzzle), SOCK.rack.1/2 (WEAPON.2/3), SOCK.mantlet.1, SOCK.turret.roof.1; TURRET > ARM.0 (ralla, gira attorno al verticale) > ARM.1 > ARM.2 > ARM.3 > ARM.grip; FX.exhaust, SOCK.glacis.1, SOCK.roof.1, SOCK.side.L/R.1, SOCK.rear.1 | `collision` 4,13 m |
 | Drone (`drone`) | HULL > BODY, ROTOR.L/R.1/2 (1 davanti, 2 dietro), CAMERA, FX.camera, FX.blast | `stand` 0,17 m (la pancia sulle zampe), `collision` 1,13 m |
 
