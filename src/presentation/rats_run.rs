@@ -233,7 +233,8 @@ pub fn drive_rats_run(
                 .collect();
             bands.sort_by(|x, y| x.1.total_cmp(&y.1));
             // the turret's proof: four bands, so some of them fight it before it has them down
-            let n = if turret_proof() { 4 } else { 2 };
+            // (`RUSTLINE_RATTI_BANDE` sets another count, to measure one band against it)
+            let n = std::env::var("RUSTLINE_RATTI_BANDE").ok().and_then(|s| s.parse().ok()).unwrap_or(if turret_proof() { 4 } else { 2 });
             bands.truncate(n);
             for (k, &(bi, _)) in bands.iter().enumerate() {
                 let sq = b.bands[bi].squad;
@@ -375,7 +376,7 @@ pub fn drive_rats_run(
             let up = now - run.t;
             if std::env::var("RUSTLINE_RATTI_DEBUG").is_ok() && (up * 2.0) as u32 != ((up - real.delta_secs()) * 2.0) as u32 {
                 let marked = b.carriers.iter().filter(|h| h.id >= crate::systems::auto_turret::TURRET_BASE).count();
-                println!("rustline ratti debug: {up:.1} s segnata {marked} su {}, colpi presi {}, sparati {}", b.carriers.len(), tr.took, tr.fired);
+                println!("rustline ratti debug: {up:.1} s segnata {marked} su {}, colpi presi {}, sparati {}, vita {:.0}", b.carriers.len(), tr.took, tr.fired, r.hp - run.turret_lost);
             }
             if run.shots == 0 && up > 0.8 {
                 commands.spawn(Screenshot::primary_window()).observe(save_to_disk(format!("{prefix}-torretta.png")));

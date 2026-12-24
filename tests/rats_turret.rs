@@ -154,3 +154,58 @@ fn the_jump_jets_click_reaches_their_own_range_not_the_rockets() {
     assert_eq!(r.reach("jump_jets"), 50.0);
     assert_ne!(r.reach("jump_jets"), r.reach("salvo"));
 }
+
+/// A weapon's number from data/base/weapons.toml.
+fn weapon(c: &Content, id: &str, field: &str) -> f32 {
+    c.entry("weapon", id).and_then(|e| e.num(field)).unwrap_or_else(|| panic!("weapon.{id}.{field}")) as f32
+}
+
+/// Seconds the turret stands under a band of three riflemen, a machine gunner and a rocketeer, all on it: the
+/// bullets at their weapons' own accuracy and through its plates (`turret_bullet_k`), the rockets a direct hit each at
+/// their own damage, the first at once and one every rocket interval after, a share `rocket_hits` of them hitting
+/// (expected damage); `bands` such bands together.
+fn stands_s(c: &Content, r: &TurretRules, bands: f32, rocket_hits: f32) -> f32 {
+    let dps = |id: &str| weapon(c, id, "damage") / weapon(c, id, "interval_s") * weapon(c, id, "accuracy");
+    let bullets = bands * (3.0 * dps("horde_r_rifle") + dps("horde_r_mg")) * r.bullet_k;
+    let (rocket, every) = (weapon(c, "horde_rpg", "damage"), weapon(c, "horde_rpg", "interval_s"));
+    let mut tr = Turrets::default();
+    let id = tr.deploy(Vec2::ZERO, 0.0, 0.0, &r);
+    let (mut t, mut next, mut owed) = (0.0, 0.0, 0.0);
+    while t < 120.0 && tr.list.iter().any(|x| x.id == id && x.alive()) {
+        if t >= next {
+            owed += bands * rocket_hits;
+            next += every;
+        }
+        // whole rockets only: a rocket hits or it does not
+        while owed >= 1.0 - 1e-4 {
+            tr.hit(id, rocket);
+            owed -= 1.0;
+        }
+        tr.hit(id, bullets * DT);
+        t += DT;
+    }
+    t
+}
+
+#[test]
+fn it_takes_a_rocket_and_holds_most_of_its_30_s_against_one_band_but_four_bands_bring_it_down_sooner() {
+    // Arrange
+    let (_, c) = shipped();
+    let r = TurretRules::from_content(&c);
+    let rocket = weapon(&c, "horde_rpg", "damage");
+
+    // Act
+    let mut tr = Turrets::default();
+    let id = tr.deploy(Vec2::ZERO, 0.0, 0.0, &r);
+    tr.hit(id, rocket);
+    let after_one = tr.list.iter().find(|x| x.id == id).map(|x| (x.alive(), x.hp));
+    let one_band = stands_s(&c, &r, 1.0, 1.0);
+    let one_band_half = stands_s(&c, &r, 1.0, 0.5);
+    let four_bands = stands_s(&c, &r, 4.0, 0.5);
+
+    // Assert (the coordinator, 2026-12-24: at least a rocket, most of its 30 s against one band, four bands sooner)
+    assert!(after_one.is_some_and(|(alive, hp)| alive && hp >= rocket), "a direct rocket leaves it standing, a second too: {after_one:?}");
+    assert!(one_band >= 10.0, "one band, every rocket on it: {one_band:.1} s");
+    assert!(one_band_half >= 20.0, "one band, half its rockets on it: {one_band_half:.1} s");
+    assert!(four_bands < 10.0 && four_bands < one_band_half / 2.0, "four bands bring it down far sooner: {four_bands:.1} s");
+}

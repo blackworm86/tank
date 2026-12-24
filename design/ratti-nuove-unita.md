@@ -404,8 +404,10 @@ sull'occhio destro, niente casco né visiera.
 - Quella del giocatore ha i colori del giocatore, non rosa: i materiali dei Ratti prendono i colori dei nostri scafi
   (`vehicle_model::players_colour`), la mezzaluna non si vede.
 - **Proposta:** portata 40 m; 13,3 danni a colpo ogni 0,16 s (la mitragliatrice coassiale), precisione 0,6,
-  soppressione 8; gira di 140° al secondo; 260 punti; i proiettili dei fucili le fanno metà danno (`turret_bullet_k`
-  0,5); prezzo 230 rottami.
+  soppressione 8; gira di 140° al secondo; 900 punti (2026-12-24: regge più di un razzo; contro una banda di tre fucili,
+  una mitragliatrice e un razzo ogni 6 s dura circa 23 s se va a segno metà dei razzi, 12 s se vanno a segno tutti;
+  quattro bande la buttano giù in circa 6 s); i proiettili dei fucili le fanno metà danno (`turret_bullet_k` 0,5);
+  prezzo 230 rottami.
 
 **Drone esploratore, costruito il 2026-12-24** (id `scout_drone`, `src/systems/drone.rs`, `src/presentation/drone_view.rs`).
 - Si compra e si trova come gli altri sistemi attivi. Col suo tasto si alza dal carro e vola per `drone_s` (60 s);
