@@ -281,6 +281,16 @@ cost = 230
 status = "tested"
 source = "JS @d96207a"
 
+[system.pulse_shield]
+kind = "advanced"
+# the Rats' pulse shield (design/ratti-nuove-unita.md §3): a dome over the tank and every friend within shield_r_m for
+# shield_s; what is fired from outside stops on its skin. Found and mounted on every hull; the hovertank starts with it
+active = true
+cooldown_s = 120  # decided by the director, 2026-12-23
+cost = 230  # a proposal: as the other active systems
+status = "draft"
+source = "design/ratti-nuove-unita.md"
+
 [module.f_plates]
 slot = "front"
 status = "tested"

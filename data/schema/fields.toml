@@ -12048,6 +12048,20 @@ max = 1
 step = 0.05
 desc = "under this speed a hull stands still (m/s)"
 
+["rules.upgrades.shield_r_m"]
+type = "float"
+min = 3
+max = 40
+step = 1
+desc = "the Rats' pulse shield: its dome's radius round the tank, metres"
+
+["rules.upgrades.shield_s"]
+type = "float"
+min = 1
+max = 60
+step = 0.5
+desc = "seconds the pulse shield's dome stands once worked"
+
 ["rules.upgrades.blade_s"]
 type = "float"
 min = 1

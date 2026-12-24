@@ -15,6 +15,7 @@ pub mod dam;
 pub mod minefield;
 pub mod storm;
 pub mod slides;
+pub mod shield;
 pub mod treads;
 pub mod debris;
 pub mod destruction;

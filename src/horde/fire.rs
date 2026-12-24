@@ -471,9 +471,14 @@ pub fn fly_rounds(
         let n = (sp * dt / 0.2).ceil().max(1.0) as usize;
         let h = dt / n as f32;
         for _ in 0..n {
+            let was = r.pos;
             r.vel.y -= r.g * h;
             r.pos += r.vel * h;
             let p = r.pos;
+            // the Rats' pulse shield over our tank (crate::systems::shield): it stops on the skin, no burst
+            if b.dome_cut(was, p) {
+                return false;
+            }
             if p.x < 0.0 || p.z < 0.0 || p.x > side || p.z > side || p.y < -2.0 {
                 return false;
             }

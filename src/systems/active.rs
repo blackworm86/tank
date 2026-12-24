@@ -11,7 +11,9 @@
 //! - repair (Saldatrice automatica): 35 % of the hull back over 4 s;
 //! - ping (Impulso radar): every raider within 140 m shows through the fog for 6 s;
 //! - salvo (Lanciarazzi a salve): armed like the smoke, up to 4 points; its 4 rockets (`mod_rocket_damage`) fly a
-//!   quarter second apart, shared among the points, each within `sys_rocket_scatter` of it, up to `sys_rocket_range`.
+//!   quarter second apart, shared among the points, each within `sys_rocket_scatter` of it, up to `sys_rocket_range`;
+//! - pulse_shield (Scudo a impulsi, the Rats', design/ratti-nuove-unita.md §3): a dome `shield_r_m` round the tank for
+//!   `shield_s` s that stops what is fired from outside ([`crate::systems::shield`], [`Battle::dome`]).
 //!
 //! A system waits its `cooldown_s` after use; pressed while it waits the crew says how long. Armed again, it is
 //! called off; let go with no point laid, it is called off and does not wait.
@@ -61,6 +63,10 @@ pub struct ActiveRules {
     pub medbay_charge: f32,
     /// The dozer blade: seconds it works.
     pub blade_s: f32,
+    /// The Rats' pulse shield (design/ratti-nuove-unita.md §3): seconds it stands, its radius round the tank, metres.
+    pub shield_s: f32,
+    /// See `shield_s`.
+    pub shield_r: f32,
 }
 
 impl ActiveRules {
@@ -82,6 +88,8 @@ impl ActiveRules {
             medbay_r: n("upgrades", "medbay_radius_m"),
             medbay_charge: n("upgrades", "medbay_charge"),
             blade_s: n("upgrades", "blade_s"),
+            shield_s: n("upgrades", "shield_s"),
+            shield_r: n("upgrades", "shield_r_m"),
         }
     }
 
@@ -135,6 +143,8 @@ pub struct Actives {
     pub ping_until: f32,
     /// Until when the dozer blade breaks through.
     pub blade_until: f32,
+    /// Until when the pulse shield stands over the tank.
+    pub shield_until: f32,
     /// Where the ping was sent from.
     pub ping_at: Vec2,
     /// The salvo's rockets still to go.
@@ -335,6 +345,10 @@ fn active_step(
             }
             "repair" => a.repair_until = a.t + REPAIR.1,
             "blade" => a.blade_until = a.t + a.rules.blade_s,
+            "pulse_shield" => {
+                a.shield_until = a.t + a.rules.shield_s;
+                hear(Sfx::ui(SfxKind::Radio));
+            }
             "ping" => {
                 (a.ping_until, a.ping_at) = (a.t + PING.1, tk.pos);
                 hear(Sfx::ui(SfxKind::Radio));
@@ -391,6 +405,13 @@ fn active_step(
         a.dice = dice;
         a.salvo = (left > 1).then(|| (pts, left - 1, a.t + SALVO.1, i + 1));
     }
+    // the pulse shield over the tank while it stands, moving with it; gone with the tank
+    let dome = (a.t < a.shield_until && alive).then(|| super::shield::Dome { at: Vec3::new(tk.pos.x, tk.y, tk.pos.y), r: a.rules.shield_r });
+    if b.dome.is_some() && dome.is_none() {
+        let name = cat.system("pulse_shield").map_or("Scudo", |s| s.name.as_str());
+        b.say("Equipaggio", &format!("{name}: spento."));
+    }
+    b.dome = dome;
     if a.t < a.repair_until && alive {
         b.tank_hp = (b.tank_hp + b.tank_max * REPAIR.0 / REPAIR.1 * dt).min(b.tank_max);
     }
