@@ -69,6 +69,29 @@ locked = ["bay"]  # it carries no one: its bay is not raised (§1)
 ford_depth_m = 0.5
 ford_slow = 0.7
 deep_water_m = 2.0
+# rats3: arms
+# its arms (§1.1): a second main weapon on the right arm, laid with the left's on the one point; no coax
+arms = true
+extra = ["c75"]
+extra_max = 1
+arm_x_m = 2.3  # each arm's gun off the turret's line, metres (a proposal, from the model)
+# the Jump Jets' flight (§1.1 «Proposta»): it crouches, flies, lands, seconds; it clears what is under its path by
+# jump_over_m, at least jump_apex_m over the line (at most jump_apex_max_m); it lands on free ground jump_clear_m round,
+# no step there over jump_step_m; the men within jump_crush_m of its middle are crushed (jump_crush_damage), the
+# vehicles whose side is within jump_hit_m struck
+jump_crouch_s = 0.4
+jump_flight_s = 1.6
+jump_land_s = 0.5
+jump_apex_m = 6.0
+jump_apex_max_m = 60.0
+jump_over_m = 1.5
+jump_clear_m = 3.0
+jump_step_m = 1.5
+jump_crush_m = 2.5
+jump_crush_damage = 1000
+jump_hit_m = 2.5
+jump_pen_mm = 400
+# rats3: arms end
 status = "draft"
 source = "design/ratti-nuove-unita.md 1.1"
 
@@ -248,6 +271,23 @@ cost = 230
 status = "tested"
 source = "JS @d96207a"
 
+# rats3: jump jets
+[system.jump_jets]
+kind = "advanced"
+active = true
+hulls = ["mech"]  # the mech's own (§1.1)
+cooldown_s = 60  # back in a minute (§1.1)
+# its landing point is picked with the left button once armed, within range_m; there it crushes the men, strikes the
+# vehicles for damage and the mech takes self_k of it
+aim = { n = 1, hit = 3.0, col = 16757575, click = true }
+range_m = 50
+damage = 300
+self_k = 0.5
+cost = 230  # a proposal: as the other active systems
+status = "draft"
+source = "design/ratti-nuove-unita.md 1.1"
+
+# rats3: jump jets end
 [system.turbo]
 kind = "advanced"
 active = true

@@ -37,6 +37,9 @@ pub mod tank;
 pub mod hull;
 pub mod hull_ability;
 pub mod recoil;
+// rats3: mech
+pub mod mech;
+// rats3: mech end
 pub mod fog;
 pub mod loadout;
 pub mod heavy;
@@ -182,6 +185,9 @@ impl Plugin for SystemsPlugin {
             .add_plugins(active::ActivePlugin)
             .add_plugins(hull_ability::HullAbilityPlugin)
             .add_plugins(recoil::RecoilPlugin)
+            // rats3: mech plugin
+            .add_plugins(mech::MechPlugin)
+            // rats3: mech plugin end
             .add_plugins(blade::BladePlugin)
             .init_resource::<tactics::Tactics>()
             .add_systems(FixedUpdate, tactics::soldier_sense.after(march).after(orders::keep_orders).in_set(PlaySet::Infantry).run_if(resource_exists::<Infantry>))
@@ -503,6 +509,9 @@ fn drive_tank(
     (mut own, mut battle, actives, (fleet, tr)): DriveExtras,
     (heavy, hcfg, mut shake): DriveHeavy,
     mut tut: Local<Tutorial>,
+    // rats3: left arm param
+    arms: Option<Res<mech::MechArms>>,
+    // rats3: left arm param end
 ) {
     let dt = time.delta_secs();
     let ground = obstacles::Over(&*map, blockers.as_deref());
@@ -538,6 +547,10 @@ fn drive_tank(
     gun.sight_path(&cfg.gun, &map, &tank, controls.mouse, dt, path, coax_target(&controls).map(|p| (p, cfg.combat.coax_max_m)), &mut sight);
     let jammed = controls.trigger && own.as_deref_mut().is_some_and(|o| o.gun_jam_say(battle.as_deref_mut()));
     let mut fired = false;
+    // rats3: left arm muzzle
+    // the mech's gun is its left arm's: the round leaves from that side (mech.rs)
+    let left = arms.as_deref().and_then(|a| a.rules.as_ref()).map(|r| mech::arm_tank(&tank, r, -1.0));
+    // rats3: left arm muzzle end
     // a spinning gun spins and heats while held (the Gatling, production/piano-armi.md E)
     if gun.hold(&cfg.gun, controls.trigger && !jammed, dt)
         && let Some(b) = battle.as_deref_mut()
@@ -548,7 +561,7 @@ fn drive_tank(
     if (controls.trigger || gun.burst_left > 0)
         && !jammed
         && let Some(aim) = sight.aim
-        && let Some(shell) = gun.try_fire(&cfg.gun, &map, &tank, &aim)
+        && let Some(shell) = gun.try_fire(&cfg.gun, &map, left.as_ref().unwrap_or(&*tank), &aim)
     {
         let o = &cfg.gun.own;
         commands.spawn((shell, gunnery::Tracer { col: o.tracer, r_k: if o.tracer_r_k > 0.0 { o.tracer_r_k } else { 1.0 } }));
@@ -605,12 +618,21 @@ fn fly_shells(
     (mut gone, lo, trees): (Local<Vec<(IVec3, u8)>>, Option<Res<crate::systems::loadout::Loadout>>, Option<Res<trees::Trees>>),
     mut hulls: Option<ResMut<crate::systems::hittable::Hulls>>,
     (tanks, mut guns): (Query<&Tank>, Query<&mut Gun>),
-    mut q: Query<(Entity, &mut Shell)>,
+    // rats3: arm shells param
+    (mut q, mut arms): (Query<(Entity, &mut Shell, Has<mech::ArmShell>)>, Option<ResMut<mech::MechArms>>),
+    // rats3: arm shells param end
 ) {
     let dt = time.delta_secs();
     // the rocket launcher's rounds are rockets (js loadout.js:185): a rocket's trail, a HEAT burst
     let rocket = lo.as_ref().is_some_and(|l| gunnery::fires_rockets(&l.weapon));
-    for (e, mut shell) in &mut q {
+    // rats3: arm shells loop
+    let main_rocket = rocket;
+    for (e, mut shell, arm) in &mut q {
+        // the mech's right arm's round flies and bursts with its weapon's numbers (mech.rs)
+        let arm_cfg = arm.then(|| arms.as_deref().and_then(|a| a.cfg.clone())).flatten();
+        let cfg: &GameConfig = arm_cfg.as_deref().unwrap_or(&cfg);
+        let rocket = if arm { arms.as_deref().and_then(|a| a.weapon.as_deref()).is_some_and(gunnery::fires_rockets) } else { main_rocket };
+        // rats3: arm shells loop end
         let from = shell.pos;
         // a trunk or a man's body stops it as a wall does (B1: what flies through the field stops on the first thing)
         let men = inf.as_deref();
@@ -649,12 +671,14 @@ fn fly_shells(
                     }
                 }
                 // a round on target: the crew's next one comes sooner (B6, the 75 mm's quick reload)
-                if (man || on_hull)
-                    && cfg.gun.hit_reload_s > 0.0
-                    && let Ok(mut g) = guns.single_mut()
-                {
-                    g.reload = g.reload.min(cfg.gun.hit_reload_s);
+                // rats3: arm hit reload
+                if (man || on_hull) && cfg.gun.hit_reload_s > 0.0 {
+                    let g = if arm { arms.as_deref_mut().and_then(|a| a.gun.as_mut()) } else { guns.single_mut().ok().map(Mut::into_inner) };
+                    if let Some(g) = g {
+                        g.reload = g.reload.min(cfg.gun.hit_reload_s);
+                    }
                 }
+                // rats3: arm hit reload end
                 // an AP round goes through the man, or the vehicle whose plate it pierces, and flies on at half its
                 // damage (B6 and the sheet, the 105's: «l'AP continua dopo il primo bersaglio con metà danno»)
                 if def.pierce && cfg.gun.overpen_k > 0.0 && shell.dmg_k >= 1.0 {

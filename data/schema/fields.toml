@@ -11921,6 +11921,136 @@ desc = "it hovers: no malus on soft sand nor up a middling slope (the hovertank)
 type = "table"
 desc = "metres it goes back at each shot, by main weapon id (the hovertank, design/ratti-nuove-unita.md 1.2)"
 
+["hull.arms"]
+type = "bool"
+desc = "two arms, a main weapon each, laid on the one point; the right button fires the right arm's (the mech)"
+
+["hull.extra"]
+type = "list"
+desc = "main weapons it carries at a run's start besides its own (the mech's right arm)"
+
+["hull.extra_max"]
+type = "int"
+min = 0
+max = 4
+desc = "main weapons it carries besides the one in use (the mech's right arm 1)"
+
+["hull.arm_x_m"]
+type = "float"
+min = 0
+max = 5
+step = 0.1
+desc = "each arm's gun off the turret's line, metres"
+
+["hull.jump_crouch_s"]
+type = "float"
+min = 0
+max = 3
+step = 0.05
+desc = "seconds the mech crouches before a jump"
+
+["hull.jump_flight_s"]
+type = "float"
+min = 0.2
+max = 5
+step = 0.1
+desc = "seconds a jump flies"
+
+["hull.jump_land_s"]
+type = "float"
+min = 0
+max = 3
+step = 0.05
+desc = "seconds it stays bent after landing"
+
+["hull.jump_apex_m"]
+type = "float"
+min = 0
+max = 30
+step = 0.5
+desc = "a jump rises at least this over the straight line, metres"
+
+["hull.jump_apex_max_m"]
+type = "float"
+min = 0
+max = 120
+step = 1
+desc = "... and at most this"
+
+["hull.jump_over_m"]
+type = "float"
+min = 0
+max = 10
+step = 0.1
+desc = "metres a jump clears what stands under its path by"
+
+["hull.jump_clear_m"]
+type = "float"
+min = 0
+max = 10
+step = 0.1
+desc = "free ground round a jump's landing point, metres: no building, no deep water, on the map"
+
+["hull.jump_step_m"]
+type = "float"
+min = 0
+max = 10
+step = 0.1
+desc = "most a landing ground may rise and fall, metres"
+
+["hull.jump_crush_m"]
+type = "float"
+min = 0
+max = 10
+step = 0.1
+desc = "the men within this of a landing are crushed, metres"
+
+["hull.jump_crush_damage"]
+type = "float"
+min = 0
+max = 5000
+step = 10
+desc = "damage a landing does to the men under it"
+
+["hull.jump_hit_m"]
+type = "float"
+min = 0
+max = 10
+step = 0.1
+desc = "the vehicles whose side is within this of a landing are struck, metres"
+
+["hull.jump_pen_mm"]
+type = "float"
+min = 0
+max = 2000
+step = 10
+desc = "a landing's penetration on the vehicles it strikes, mm"
+
+["system.hulls"]
+type = "list"
+desc = "the hulls that can mount it (hull ids); none: every hull"
+
+["system.range_m"]
+type = "float"
+min = 0
+max = 500
+step = 1
+desc = "how far its point may be, metres (the Jump Jets)"
+
+["system.damage"]
+type = "float"
+min = 0
+max = 5000
+step = 10
+desc = "damage it does (the Jump Jets' landing on a vehicle)"
+
+["system.self_k"]
+type = "float"
+min = 0
+max = 2
+step = 0.05
+desc = "the share of its damage the tank takes itself (the Jump Jets)"
+
 ["hull.recoil_held"]
 type = "list"
 desc = "weapons whose recoil_m is a second of fire"

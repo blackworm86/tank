@@ -189,6 +189,14 @@ pub struct Catalog {
     pub hull_start: Vec<String>,
     /// The standard systems the hull cannot raise (`hull.<id>.locked`: the mech's bay, it carries no one).
     pub hull_locked: Vec<String>,
+    /// The main weapons the hull carries besides the one in use (`hull.<id>.extra_max`: the mech's right arm 1, the
+    /// modular tank's reserves 2), and those it starts with there (`extra`).
+    pub extra_max: usize,
+    /// See `extra_max`.
+    pub hull_extra: Vec<String>,
+    /// Its other weapons are arms (`hull.<id>.arms`, the mech): the right one takes no heavy weapon, which is fired by
+    /// crate::systems::heavy for the one in use only.
+    pub hull_arms: bool,
     /// The hull's name.
     pub hull_name: String,
     /// The hull's short name.
@@ -312,6 +320,8 @@ impl Catalog {
         let mut systems: Vec<SystemDef> = c
             .of_kind("system")
             .filter(|(_, e)| e.text("kind") == Some("advanced"))
+            // a system only some hulls mount (`hulls`: the mech's Jump Jets) is not in the others' catalogue
+            .filter(|(_, e)| e.fields.get("hulls").and_then(|v| v.as_array()).is_none_or(|a| a.iter().any(|v| v.as_str() == Some(hull))))
             .map(|(id, e)| SystemDef {
                 id: id.clone(),
                 name: text(c, &format!("system.{id}.name")),
@@ -347,6 +357,9 @@ impl Catalog {
             hull_seats: num(c, "tank", &format!("hull_{hull}_seats")).unwrap_or(0.0) as u32,
             hull_start: h.fields.get("start").and_then(|v| v.as_array()).map(|a| a.iter().filter_map(|v| v.as_str().map(str::to_string)).collect()).unwrap_or_default(),
             hull_locked: h.fields.get("locked").and_then(|v| v.as_array()).map(|a| a.iter().filter_map(|v| v.as_str().map(str::to_string)).collect()).unwrap_or_default(),
+            extra_max: h.num("extra_max").unwrap_or(0.0) as usize,
+            hull_extra: h.fields.get("extra").and_then(|v| v.as_array()).map(|a| a.iter().filter_map(|v| v.as_str().map(str::to_string)).collect()).unwrap_or_default(),
+            hull_arms: h.fields.get("arms").and_then(|v| v.as_bool()).unwrap_or(false),
             hull_name: text(c, &format!("hull.{hull}.name")),
             hull_short: text(c, &format!("hull.{hull}.short")),
             base_weapon: base.to_string(),
@@ -558,6 +571,10 @@ pub struct Loadout {
     pub systems: Vec<String>,
     /// See `systems`.
     pub owned: Vec<String>,
+    /// The main weapons carried besides `weapon` (design/ratti-nuove-unita.md §1): the mech's right arm's, the modular
+    /// tank's two reserves; each one owned. Empty on the other hulls, and in a save of before.
+    #[serde(default)]
+    pub extra: Vec<String>,
 }
 
 /// Where standard system `id` sits in [`Loadout::lv`] (`None` for an id that is not one).
@@ -568,7 +585,7 @@ pub fn std_index(id: &str) -> Option<usize> {
 impl Loadout {
     /// A factory vehicle with weapon `weapon`.
     pub fn new(weapon: &str) -> Self {
-        Self { lv: [0; 9], weapon: weapon.to_string(), weapons_owned: vec![weapon.to_string()], systems: Vec::new(), owned: Vec::new() }
+        Self { lv: [0; 9], weapon: weapon.to_string(), weapons_owned: vec![weapon.to_string()], systems: Vec::new(), owned: Vec::new(), extra: Vec::new() }
     }
 
     /// A run's first vehicle on hull `cat`: weapon `weapon`, and the hull's starting systems (`hull_start`) owned and
@@ -578,6 +595,13 @@ impl Loadout {
         for id in cat.hull_start.iter().filter(|id| cat.system(id).is_some()).take(cat.slots as usize) {
             l.owned.push(id.clone());
             l.systems.push(id.clone());
+        }
+        // the hull's other weapons (the mech's right arm), owned with it
+        for w in cat.hull_extra.iter().filter(|w| cat.weapon(w).is_some()).take(cat.extra_max) {
+            l.extra.push(w.clone());
+            if !l.weapons_owned.contains(w) {
+                l.weapons_owned.push(w.clone());
+            }
         }
         l
     }
@@ -747,9 +771,44 @@ impl Loadout {
             *scrap -= w.cost;
             self.weapons_owned.push(id.to_string());
         }
+        // rats3: extra weapons
+        if cat.extra_max > 0 {
+            return Ok(self.equip_with_extra(cat, id));
+        }
+        // rats3: extra weapons end
         self.weapon = id.to_string();
         Ok(format!("{} montata.", w.name))
     }
+
+    // rats3: equip with extra
+    /// On a hull carrying other weapons ([`Catalog::extra_max`]): `id` (owned) goes in use, and the one in use goes
+    /// first among the others (the mech's right arm, the modular tank's first reserve); the last falls off when they
+    /// are too many. One already among them changes place with the one in use. On arms a heavy weapon stays the one in
+    /// use: a heavy one for the right arm swaps sides, two heavy ones keep the right arm as it was.
+    pub fn equip_with_extra(&mut self, cat: &Catalog, id: &str) -> String {
+        let heavy = |w: &str| cat.weapon(w).is_some_and(WeaponDef::heavy);
+        let name = |w: &str| cat.weapon(w).map_or_else(|| w.to_string(), |d| d.name.clone());
+        let old = std::mem::replace(&mut self.weapon, id.to_string());
+        let mut extra: Vec<String> = self.extra.iter().filter(|w| *w != id).cloned().collect();
+        extra.insert(0, old);
+        if cat.hull_arms && extra.first().is_some_and(|w| heavy(w)) {
+            if heavy(id) {
+                extra.remove(0);
+            } else {
+                std::mem::swap(&mut self.weapon, &mut extra[0]);
+            }
+        }
+        extra.truncate(cat.extra_max);
+        self.extra = extra;
+        let others: Vec<String> = self.extra.iter().map(|w| name(w)).collect();
+        match (cat.hull_arms, others.first()) {
+            (true, Some(r)) => format!("{} sul braccio sinistro, {r} sul destro.", name(&self.weapon)),
+            (true, None) => format!("{} sul braccio sinistro.", name(&self.weapon)),
+            (false, _) if others.is_empty() => format!("{} montata.", name(&self.weapon)),
+            (false, _) => format!("{} in tiro; di riserva: {}.", name(&self.weapon), others.join(", ")),
+        }
+    }
+    // rats3: equip with extra end
 
     /// Mounts an owned system in a free slot (`mountSystem`).
     pub fn mount(&mut self, cat: &Catalog, id: &str) -> Result<String, String> {
@@ -928,6 +987,9 @@ mod tests {
             hull_seats: 2,
             hull_start: Vec::new(),
             hull_locked: Vec::new(),
+            extra_max: 0,
+            hull_extra: Vec::new(),
+            hull_arms: false,
             hull_name: "Carro leggero".into(),
             hull_short: "Leggero".into(),
             base_weapon: "c75".into(),

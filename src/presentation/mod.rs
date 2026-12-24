@@ -67,6 +67,9 @@ pub mod sapper_run;
 pub mod siege_run;
 pub mod shield_view;
 pub mod rats_run;
+// rats3: mech view
+pub mod mech_view;
+// rats3: mech view end
 pub mod unit_marks;
 
 use std::{fmt::Write as _, fs};
@@ -216,6 +219,9 @@ impl Plugin for PresentationPlugin {
             .add_systems(Last, sapper_run::drive_sapper_run)
             // the Rats' pulse shield's dome and its flashes (design/ratti-nuove-unita.md §3)
             .add_systems(Update, shield_view::draw_dome)
+            // rats3: mech view plugin
+            .add_plugins(mech_view::MechViewPlugin)
+            // rats3: mech view plugin end
             // the Rats' modules' proof (RUSTLINE_RATTI): its keys pressed as a player's, after the keyboard is read
             .init_resource::<rats_run::RatsKey>()
             .add_systems(PreUpdate, rats_run::press_key.after(bevy::input::InputSystems).run_if(|| rats_run::prefix().is_some()))

@@ -108,6 +108,25 @@ I Jump Jets:
 - L'aspetto e le insegne sono nostri; di MechWarrior si prende il tipo di macchina, non un modello.
 - Il danno da impatto parte da 300, come un colpo del 105. Il mech ne subisce quindi 150.
 
+<!-- rats3: mech -->
+**Proposta, con il codice (2026-12-24).** I numeri sono in `hull.mech` e `system.jump_jets` (data/base/upgrades.toml).
+- Le due armi: la sinistra è l'arma principale del carro, la destra una seconda arma con ricarica, calore, colpi e
+  mirino suoi (un anello più piccolo con la D e i colpi rimasti). Partono tutte e due col 75 mm. Le bocche stanno a
+  2,3 m dalla linea della torretta, una per lato, e mirano lo stesso punto.
+- Per montarle, finché Interfaccia non disegna il menu K a due armi: nel K si sceglie un'arma e va sul braccio
+  sinistro; quella che c'era passa sul destro. Scegliendo l'arma del braccio destro i due bracci si scambiano.
+- Le armi pesanti (railgun, laser, obice, salve, lanciafiamme, mortaio, mine, filoguidati, cercatori, arco, gas) hanno
+  un sistema loro che regge una sola arma: vanno sempre sul braccio sinistro. Se se ne sceglie una mentre a sinistra
+  ce n'è già un'altra pesante, il braccio destro tiene la sua.
+- Il salto: 0,4 s accovacciato, 1,6 s in volo, 0,5 s piegato all'atterraggio. L'arco sale almeno 6 m sopra la linea
+  dritta e passa 1,5 m sopra quello che c'è sotto, al massimo 60 m.
+- Il punto d'atterraggio è buono se, per 3 m intorno, è nella mappa, non è un edificio, un tetto o macerie, l'acqua è
+  più bassa di quella che il mech guada (2 m) e il suolo non sale né scende più di 1,5 m. Altrimenti il salto è
+  rifiutato con un messaggio e la ricarica non parte. Un punto oltre 50 m è riportato a 50 m.
+- All'atterraggio: i soldati entro 2,5 m dal centro sono schiacciati (1000 di danno), i veicoli nemici il cui fianco è
+  entro 2,5 m prendono 300, penetrazione 400 mm; il mech perde 150 per ogni veicolo colpito, niente se non ne colpisce.
+<!-- rats3: mech end -->
+
 ### 1.2 Hovertank d'assalto
 
 Com'è fatto, deciso dal direttore (2026-12-23), che ha scartato la prima tavola e il suo modello: «quel radome posteriore
