@@ -567,8 +567,8 @@ STEP_NOTE = {'bandiera_fazioni': FLAG_NOTE}
 FACTION_LOOK = {
     'coloni': ('a man of the Free Peoples, villagers who keep their wells', 'ultramarine blue #2E63B8, walnut brown #4A3324 and pale periwinkle #9AAEE6',
                "poncho blu oltremare largo a trapezio, bruno noce, niente elmetto"),
-    'disertori': ('a deserter, a trained soldier who left the war', 'charcoal black #222327, chalk white #EEEDE8 and slate blue #3B4A63',
-                  "cappotto lungo nero, X bianca larga sul petto e sulla schiena, nessuna insegna"),
+    'disertori': ('a deserter, a trained soldier who left the war', 'two blacks, charcoal #222327 and a slightly lighter #383a40, and chalk white #EEEDE8',
+                  "tutto in due neri, niente cappotto, X bianca larga sul petto, sulla schiena e sull'elmetto, nessuna insegna"),
     'culto': ('a fanatic of the Rust Cult', 'bone white #E2D8C0, pitch black #1D1719 and rust #8A4A2B',
               "tunica bianco osso a strisce nere larghe, cappuccio ruggine basso e floscio (mai bianco a punta), niente rosso o giallo"),
     'ratti': ('a member of the Desert Rats, an order of scientists in arms', 'sheet grey #7C7F84, tail pink #D47FA3 and tar black #1E1B1C',

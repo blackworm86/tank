@@ -793,7 +793,7 @@ fazione = "disertori"
 stato = "da_fare"
 misura = { altezza = 1.79 }
 uso = "il fuciliere dei Disertori (fazioni.md 3.3, 5 n. 12), sul calco del nostro fuciliere; oggi il fuciliere ricolorato nero"
-soggetto = "a deserter rifleman, a trained soldier who left the war: the attached rifleman's steel helmet, same shape, painted charcoal black #222327; a long coat to the knees in charcoal black, belted at the waist; over the coat two broad chalk white #EEEDE8 bandoliers, each about 18 cm wide, crossed in one big X on the back and on the chest (the X is their sign and must read from above; the one pattern allowed); slate blue #3B4A63 trousers, charcoal black boots; the attached rifleman's pack, same box, painted charcoal black. Worn, every badge scraped off, no olive anywhere, no spikes"
+soggetto = "a deserter rifleman, a trained soldier who left the war: the attached rifleman's steel helmet, same shape, painted charcoal black #222327; a plain jacket and trousers in a slightly lighter black #383a40, no coat; two broad chalk white #EEEDE8 bands, each about 9 cm wide, crossed in one big X on the chest and on the back of the pack (the X is their sign and must read from above; the one pattern allowed), the same white X over the helmet and the pack's top; charcoal black boots, belt and straps; the attached rifleman's pack, same box, painted charcoal black. Worn, every badge scraped off, no olive anywhere, no spikes"
 
 [asset.disertori_mitragliere]
 nome = "Mitragliere disertore"
@@ -804,7 +804,7 @@ fazione = "disertori"
 stato = "da_fare"
 misura = { altezza = 1.79 }
 uso = "il mitragliere dei Disertori (fazioni.md 3.3, 5 n. 12), sul calco del nostro mitragliere; oggi il mitragliere ricolorato nero"
-soggetto = "a deserter machine gunner, broad heavy build like the attached machine gunner: his steel helmet, same shape, painted charcoal black #222327; a long coat to the knees in charcoal black, belted; over it two broad chalk white #EEEDE8 bandoliers, each about 18 cm wide, crossed in one big X on the back and on the chest (their sign, the one pattern allowed); his big pack and the ammunition box at the hip, same shapes, painted charcoal black; slate blue #3B4A63 trousers, black boots. Worn, every badge scraped off, no olive anywhere, no spikes"
+soggetto = "a deserter machine gunner, broad heavy build like the attached machine gunner: his steel helmet, same shape, painted charcoal black #222327; a plain jacket and trousers in a slightly lighter black #383a40, no coat; two broad chalk white #EEEDE8 bands, each about 9 cm wide, crossed in one big X on the chest and on the back of the pack (the X is their sign and must read from above; the one pattern allowed), the same white X over the helmet and the pack's top; no belt of bullets across the chest; his big pack and the ammunition box at the hip, same shapes, painted charcoal black; charcoal black boots, belt and straps. Worn, every badge scraped off, no olive anywhere, no spikes"
 
 [asset.disertori_anticarro]
 nome = "Anticarro disertore"
@@ -815,7 +815,7 @@ fazione = "disertori"
 stato = "da_fare"
 misura = { altezza = 1.79 }
 uso = "l'anticarro dei Disertori (fazioni.md 3.3, 5 n. 12), sul calco del nostro anticarro; oggi l'anticarro ricolorato nero"
-soggetto = "a deserter anti-tank soldier, built like the attached anti-tank soldier: his steel helmet, same shape, painted charcoal black #222327; a long coat to the knees in charcoal black, belted; over it two broad chalk white #EEEDE8 bandoliers, each about 18 cm wide, crossed in one big X on the chest and on the back, the X showing round the rockets (their sign, the one pattern allowed); his pack with the two big rockets sticking up behind the head, same shapes, the pack charcoal black, the warheads bare steel; slate blue #3B4A63 trousers, black boots. Worn, every badge scraped off, no olive anywhere, no spikes"
+soggetto = "a deserter anti-tank soldier, built like the attached anti-tank soldier: his steel helmet, same shape, painted charcoal black #222327; a plain jacket and trousers in a slightly lighter black #383a40, no coat; two broad chalk white #EEEDE8 bands, each about 9 cm wide, crossed in one big X on the chest and on the back of the pack (the X is their sign and must read from above; the one pattern allowed), the same white X over the helmet; his pack with the two big rockets sticking up behind the head, same shapes, the pack charcoal black, the warheads bare steel; charcoal black boots, belt and straps. Worn, every badge scraped off, no olive anywhere, no spikes"
 
 [asset.disertori_predone]
 nome = "Predone disertore"
@@ -826,7 +826,7 @@ fazione = "disertori"
 stato = "da_fare"
 misura = { altezza = 1.79 }
 uso = "il predone che ha lasciato l'Orda, coi Disertori (fazioni.md 3.3, 5 n. 13), sul calco del predone fuciliere; oggi il predone ricolorato"
-soggetto = "a raider who left the Horde and now stands with the deserters: built like the attached raider, still asymmetric, but with no spikes, no mohawk and no blood red or yellow anywhere: his shirt and trousers dyed charcoal black #222327, his short leather jacket dark brown, his scrap plates on the left shoulder kept and painted charcoal black; one big chalk white #EEEDE8 X painted on his chest from both shoulders to the hips, broad strokes (their sign, the one pattern allowed); short cropped dark hair, a slate blue #3B4A63 scarf round the neck"
+soggetto = "a raider who left the Horde and now stands with the deserters: built like the attached raider, but with no spikes and no blood red or yellow anywhere: his shirt, his short jacket, his scarf over the nose and his scrap plates on both shoulders painted charcoal black #222327, his trousers and sleeves a slightly lighter black #383a40; two broad chalk white #EEEDE8 bands, each about 9 cm wide, crossed in one big X on the chest and on the back, a smaller white X on each shoulder plate (their sign, the one pattern allowed); his crest of hair cut short, dark"
 
 [asset.disertori_tenda]
 nome = "Tenda militare nera"
