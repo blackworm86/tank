@@ -444,6 +444,24 @@ standoff_m = 28  # Proposta: inside its gun's 40 m, past a rocket's 24
 turret_dps = 90
 status = "draft"
 source = "design/ratti-nuove-unita.md 1.2, the coordinator 2026-12-24"
+
+[unit.ratti_carro_modulare]
+team = "ratti"
+vehicle = true
+hull = "carro_modulare"  # the player's hull it is: its robot arm swaps its three weapons as that one's does (system.robot_arm)
+gun = "c75"  # the weapon on its mount at the start (its model)
+radius_m = 2.4
+weapon = "ratti_c75"
+rack = ["ratti_c75", "ratti_ac25", "ratti_gl"]  # its three weapons, the one in use and two on the rack behind the turret
+rack_guns = ["c75", "ac25", "gl"]  # the player's weapons they are, for their models
+rack_for = ["hull", "men", "cover"]  # what each is for: hulls, men in the open, men behind cover (rats.rs rack_slot)
+armour = "carro_modulare"
+hp = 1600  # Proposta (2026-12-24): sturdier than the hovertank's 1200, short of the scrap tank's 2100
+speed_mps = 5  # Proposta: eight wheels, faster than the scrap tank's 4
+standoff_m = 36  # Proposta: it keeps its distance, inside its guns' 40 m, past a rocket's 24, hull-down when it can
+turret_dps = 70
+status = "draft"
+source = "design/ratti-nuove-unita.md 1.3, the coordinator 2026-12-24"
 # rats1 end
 
 [unit.depot]

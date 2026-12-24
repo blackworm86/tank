@@ -1,7 +1,8 @@
 //! The Rats' hulls on the field (design/ratti-nuove-unita.md §4, src/horde/rats.rs; the coordinator, 2026-12-24):
 //! the Horde's vehicles in all but the side, against us when the Rats are hostile, beside us when they are allies.
 //! The hovertank rides over deep water where the Horde's hulls stop, goes round its foe to a flank by the water, and
-//! backs at each shot by its hull's own recoil table. Rare: one at a time, in the late stages or the Rats' sectors.
+//! backs at each shot by its hull's own recoil table. The modular tank keeps its distance and its robot arm swaps its
+//! three weapons by its foe, by the player's arm's rules. Rare: one at a time, in the late stages or the Rats' sectors.
 //! The shipped values; a small voxel map with a deep river across it.
 
 use std::path::PathBuf;
@@ -13,7 +14,7 @@ use rustline::{
     horde::{
         Fleet, Veh, VehDef, drive::Drive, drive_all, drive_rules,
         fire::{Foe, Volley, WKind, Weapon, aim_fire},
-        rats::{RatsRules, flank_spot, mark_allies, pick},
+        rats::{FoeKind, Rack, RatsRules, flank_spot, mark_allies, pick, rack_slot},
         think,
     },
     systems::{
@@ -23,6 +24,7 @@ use rustline::{
         infantry::{Infantry, Side, Soldier, Squad},
         mission::{Mission, Outcome},
         pathing::NavGrid,
+        arsenal::SwapRules,
         recoil::RecoilTable,
         tank::Tank,
     },
@@ -318,4 +320,87 @@ fn as_a_foe_it_goes_for_our_tank_and_is_no_target_of_the_raiders() {
     let v = the_veh(&w);
     assert_eq!(v.foe, Some(Foe::Tank));
     assert!(w.resource::<Battle>().carriers.is_empty(), "no target of the raiders");
+}
+
+#[test]
+fn the_rats_modular_tank_carries_three_weapons_each_for_its_foe_and_the_players_robot_arm() {
+    // Arrange
+    let (_, c) = shipped();
+
+    // Act
+    let def = VehDef::from_content(&c, "ratti_carro_modulare").expect("unit.ratti_carro_modulare");
+    let arm = SwapRules::from_content(&c, def.hull.as_deref().unwrap_or(""));
+
+    // Assert
+    assert_eq!(def.team, "ratti");
+    assert_eq!(def.rack.len(), 3, "{:?}", def.rack);
+    assert_eq!((def.rack_guns.len(), def.rack_for.len()), (3, 3));
+    assert!(def.rack.iter().all(|w| Weapon::of(&c, w).is_some()), "every weapon of the rack in data/: {:?}", def.rack);
+    assert!(def.standoff > 24.0, "it keeps past a rocket's reach: {}", def.standoff);
+    assert!(arm.as_ref().is_some_and(|a| a.swap_s > 0.0 && a.cd > 0.0), "the robot arm's swap: {arm:?}");
+    assert_eq!(rack_slot(&def.rack_for, FoeKind::Hull).map(|i| def.rack_guns[i].as_str()), Some("c75"));
+    assert_eq!(rack_slot(&def.rack_for, FoeKind::Men).map(|i| def.rack_guns[i].as_str()), Some("ac25"));
+    assert_eq!(rack_slot(&def.rack_for, FoeKind::Cover).map(|i| def.rack_guns[i].as_str()), Some("gl"));
+    assert_eq!(rack_slot(&["hull".into(), "men".into()], FoeKind::Cover), Some(1), "no weapon for cover: the one for men");
+}
+
+#[test]
+fn its_arm_swaps_to_the_weapon_wanted_silent_for_the_swap_and_not_again_before_its_cooldown() {
+    // Arrange
+    let r = SwapRules { swap_s: 3.0, cd: 10.0 };
+    let mut rack = Rack::default();
+    let mut t = 0.0;
+    let mut step = |rack: &mut Rack, want: Option<usize>, s: f32| {
+        let mut fired = 0;
+        for _ in 0..(s / DT).round() as usize {
+            t += DT;
+            fired += usize::from(rack.step(want, &r, t, DT));
+        }
+        fired
+    };
+
+    // Act: frame by frame till the weapon wanted is in use
+    let (mut during, mut took) = (0, 0.0);
+    while rack.cur != 1 && took < 10.0 {
+        during += step(&mut rack, Some(1), DT);
+        took += DT;
+    }
+    let swapped = rack.cur;
+    let after = step(&mut rack, Some(1), 1.0);
+    let early = step(&mut rack, Some(2), 5.0);
+    let kept = rack.cur;
+    step(&mut rack, Some(2), 9.0);
+
+    // Assert
+    assert_eq!(during, 0, "silent while the arm swaps");
+    assert_eq!(swapped, 1, "the weapon wanted in use");
+    assert!((took - r.swap_s).abs() < 0.05, "after the swap's {} s: {took:.2}", r.swap_s);
+    assert!(after > 50, "then it fires");
+    assert_eq!((early, kept), ((5.0 / DT).round() as usize, 1), "no new swap before the arm's cooldown: it fires what it has");
+    assert_eq!(rack.cur, 2, "after it, the next swap");
+}
+
+#[test]
+fn the_modular_tank_swaps_to_its_autocannon_on_a_man_in_the_open_and_fires_it() {
+    // Arrange: one of our men in the open 25 m ahead, our tank far off; the Rats hostile
+    let (cfg, c) = shipped();
+    let at = Vec2::new(48.0, 30.0);
+    let mut w = world(&cfg, &c, "ratti_carro_modulare", at, 0.0, Vec2::new(90.0, 90.0), false, None);
+    w.resource_mut::<Infantry>().squads[0].soldiers[0].pos = Vec2::new(48.0, 55.0);
+    w.resource_mut::<Fleet>().vehs[0].cool = 0.0;
+
+    // Act: four seconds of aim and fire
+    for _ in 0..(4.0 / DT) as usize {
+        w.resource_mut::<Time>().advance_by(std::time::Duration::from_secs_f32(DT));
+        w.resource_mut::<Battle>().t += DT;
+        w.run_system_once(aim_fire).unwrap();
+    }
+
+    // Assert
+    let f = w.resource::<Fleet>();
+    let def = &f.defs[0];
+    let cur = f.racks.get(&4).map_or(0, |r| r.cur);
+    assert_eq!(def.rack_guns[cur], "ac25", "its autocannon in use");
+    assert_eq!(f.gun_of(&f.vehs[0]), Some("ac25"), "on its mount, for the drawing");
+    assert!(!w.resource::<Battle>().foreign.is_empty(), "it fired its rounds at him");
 }

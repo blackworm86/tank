@@ -12414,6 +12414,18 @@ desc = "an allied Rats hull with no foe drives back to our tank past this, metre
 type = "string"
 desc = "a Rats hull on the field: the player's hull it is (upgrades.toml hull.<id>), for its hover, water and recoil"
 
+["unit.rack"]
+type = "list"
+desc = "a Rats hull on the field with a robot arm: its weapons (weapon ids), the first in use, the others on the rack"
+
+["unit.rack_guns"]
+type = "list"
+desc = "the player's weapons the rack's are, one for each, for their models"
+
+["unit.rack_for"]
+type = "list"
+desc = "what each of the rack's weapons is for: hull, men (in the open) or cover (men behind cover)"
+
 ["unit.gun"]
 type = "string"
 desc = "a Rats hull on the field: the player's weapon it carries, its row of the hull's recoil table (hull.<id>.recoil_m) and its model (tank_model.weapon_models)"

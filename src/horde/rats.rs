@@ -7,7 +7,10 @@
 //! Each fights in its own way, from its unit's traits and the player's hull it is (`unit.<id>.hull`):
 //! - the hovertank (`hover` on its hull) rides over deep water as over the ground; it goes round its foe to a flank,
 //!   by the water when there is some (`flank_water`, [`flank_spot`]), and backs at each shot as the player's does
-//!   (its hull's recoil table, [`crate::systems::recoil`]).
+//!   (its hull's recoil table, [`crate::systems::recoil`]);
+//! - the modular tank keeps its distance, hull-down when it can (the Horde's `standoff`), and its robot arm swaps its
+//!   three weapons by its foe ([`Rack`], [`rack_slot`]): the cannon on hulls, the autocannon on men in the open, the
+//!   grenade launcher on men behind cover, by the player's arm's rules (`system.robot_arm`).
 //!
 //! Rare and known by sight: one at a time, in the late stages or in the Rats' own sectors ([`pick`]), drawn in their
 //! colours, pink with the crescent (the models as built, [`crate::presentation::vehicle_model::VehicleModels`]).
@@ -85,6 +88,71 @@ pub fn pick(r: &RatsRules, stage: u32, rats_sector: bool, roll: &mut impl FnMut(
     }
     let i = ((roll() * r.kinds.len() as f32) as usize).min(r.kinds.len() - 1);
     Some(r.kinds[i].clone())
+}
+
+/// What a foe is, for a hull that picks its weapon by it ([`rack_slot`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FoeKind {
+    /// A hull: our tank, a transport, a vehicle of the Horde's.
+    Hull,
+    /// A man in the open.
+    Men,
+    /// A man behind cover.
+    Cover,
+}
+
+impl FoeKind {
+    /// Its name in a unit's `rack_for`.
+    pub fn key(self) -> &'static str {
+        match self {
+            Self::Hull => "hull",
+            Self::Men => "men",
+            Self::Cover => "cover",
+        }
+    }
+}
+
+/// The weapon of the rack for a foe of kind `k`: the one `rack_for` names for it; a man behind cover with none for
+/// cover, the one for men; `None` when the rack has none for it (it keeps the one in use).
+pub fn rack_slot(rack_for: &[String], k: FoeKind) -> Option<usize> {
+    let find = |key: &str| rack_for.iter().position(|f| f == key);
+    find(k.key()).or_else(|| (k == FoeKind::Cover).then(|| find("men")).flatten())
+}
+
+/// The weapons of a hull with a robot arm on the field (the Rats' modular tank): the one in use, the swap under way
+/// (the weapon put on, and the arm's own [`Swap`](crate::systems::arsenal::Swap)), when the next may start.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Rack {
+    /// The rack's weapon in use.
+    pub cur: usize,
+    /// The swap under way: the weapon put on and the arm's swap.
+    pub swap: Option<(usize, crate::systems::arsenal::Swap)>,
+    /// Fight seconds from which a new swap may start (the arm's cooldown).
+    pub ready_t: f32,
+}
+
+impl Rack {
+    /// One step of the rack toward weapon `want` (`None`: any) by the arm's rules (`system.robot_arm`, as the
+    /// player's: [`crate::systems::arsenal::SwapRules`]), at `now` after `dt` s: a swap under way goes on, and when it is
+    /// done the weapon is in use; a weapon wanted that is not the one in use starts a swap once the arm is ready. True
+    /// when the weapon in use may fire (no swap under way, none started now).
+    pub fn step(&mut self, want: Option<usize>, r: &crate::systems::arsenal::SwapRules, now: f32, dt: f32) -> bool {
+        if let Some((to, s)) = self.swap.as_mut() {
+            if s.tick(dt) {
+                self.cur = *to;
+                self.swap = None;
+                self.ready_t = now + r.cd;
+            }
+            return false;
+        }
+        match want {
+            Some(w) if w != self.cur && now >= self.ready_t => {
+                self.swap = Some((w, crate::systems::arsenal::Swap { from: String::new(), to: String::new(), t: 0.0, dur: r.swap_s }));
+                false
+            }
+            _ => true,
+        }
+    }
 }
 
 /// The drive's rules for a hull that hovers: no water stops it, nor slows it.

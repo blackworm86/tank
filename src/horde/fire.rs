@@ -246,6 +246,12 @@ pub fn aim_fire(
     if fleet.weapons.len() != fleet.defs.len() {
         fleet.weapons = fleet.defs.iter().map(|d| Weapon::of(&c, &d.weapon)).collect();
     }
+    // the racks' weapons (the Rats' modular tank, src/horde/rats.rs)
+    let racked: Vec<String> = fleet.defs.iter().flat_map(|d| d.rack.iter()).filter(|id| !fleet.rack_weapons.contains_key(*id)).cloned().collect();
+    for id in racked {
+        let w = Weapon::of(&c, &id);
+        fleet.rack_weapons.insert(id, w);
+    }
     let rr = Rules { acc: rule(&c, "horde", "raider_acc"), spg_scatter: rule(&c, "horde", "spg_scatter"), shell_scatter: rule(&c, "horde", "shell_scatter"), throw_delay: rule(&c, "horde", "rider_throw_delay"), fire_inc_r: 0.0, splash_veh: 0.0 };
     let dt = time.delta_secs();
     let now = b.t;
@@ -280,8 +286,10 @@ pub fn aim_fire(
     out_ours.resize(out.len(), false);
     let rats_ally = fleet.rats_ally;
     for v in fleet.vehs.iter_mut().filter(|v| v.hit.alive()) {
-        let Some(w) = fleet.weapons.get(v.kind).and_then(Option::as_ref) else { continue };
         let def = &fleet.defs[v.kind];
+        // a hull with a robot arm fires its rack's weapon in use (src/horde/rats.rs)
+        let cur = fleet.racks.get(&v.d.id).map_or(0, |r| r.cur);
+        let Some(w) = def.rack.get(cur).and_then(|id| fleet.rack_weapons.get(id)).or(fleet.weapons.get(v.kind)).and_then(Option::as_ref) else { continue };
         // one of the Rats' hulls beside us (src/horde/rats.rs): its foes are the raiders and the Horde's hulls
         let ally = rats_ally && def.team == super::rats::TEAM;
         v.cool -= dt;
@@ -359,6 +367,25 @@ pub fn aim_fire(
         // and its gun rises or dips only so far (`gun_elev_deg`, `gun_depr_deg`), the hull's own pitch aside
         let rise = (at.y - (v.y + 1.75)).atan2(d.max(0.1));
         let in_reach = def.gun_elev.is_none_or(|u| rise <= u) && def.gun_depr.is_none_or(|l| rise >= -l);
+        // a hull with a robot arm: the arm swaps to the rack's weapon for this foe (the cannon on a hull, the
+        // autocannon on a man in the open, the grenades on one behind cover), the gun silent meanwhile, by the player's
+        // arm's rules (src/horde/rats.rs, crate::systems::arsenal)
+        if !def.rack.is_empty() {
+            let k = match foe {
+                Foe::Man(s, i) => {
+                    let m = &inf.squads[s].soldiers[i];
+                    let cover = inf.nav.cell_at(m.pos).map_or(0, |cell| inf.nav.cover_at(cell, Some((v.d.pos - m.pos).normalize_or_zero()), &cfg.pathing));
+                    if cover > 0 { super::rats::FoeKind::Cover } else { super::rats::FoeKind::Men }
+                }
+                _ => super::rats::FoeKind::Hull,
+            };
+            let want = super::rats::rack_slot(&def.rack_for, k);
+            if let Some(r) = def.hull.as_deref().and_then(|h| crate::systems::arsenal::SwapRules::from_content(&c, h))
+                && !fleet.racks.entry(v.d.id).or_default().step(want, &r, now, dt)
+            {
+                continue;
+            }
+        }
         if v.cool > 0.0 || !aligned || !in_reach || v.hit.comps.gun_down(now) {
             continue;
         }

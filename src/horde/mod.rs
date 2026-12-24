@@ -100,6 +100,13 @@ pub struct VehDef {
     pub gun: Option<String>,
     /// It hovers (its hull's `hover`): deep water neither stops nor slows it, it rides on it.
     pub hover: bool,
+    /// A hull with a robot arm (the Rats' modular tank): its weapons (`rack`), the first in use, and for each the
+    /// player's weapon it is (`rack_guns`, its model) and what it is for (`rack_for`: hull, men, cover).
+    pub rack: Vec<String>,
+    /// See `rack`.
+    pub rack_guns: Vec<String>,
+    /// See `rack`.
+    pub rack_for: Vec<String>,
 }
 
 impl VehDef {
@@ -107,7 +114,8 @@ impl VehDef {
     pub fn from_content(c: &Content, id: &str) -> Option<Self> {
         let e = c.entry("unit", id)?;
         let num = |k: &str| e.num(k).map(|v| v as f32);
-        let traits = e.fields.get("traits").and_then(|v| v.as_array()).map(|a| a.iter().filter_map(|t| t.as_str().map(str::to_owned)).collect()).unwrap_or_default();
+        let list = |k: &str| -> Vec<String> { e.fields.get(k).and_then(|v| v.as_array()).map(|a| a.iter().filter_map(|t| t.as_str().map(str::to_owned)).collect()).unwrap_or_default() };
+        let traits = list("traits");
         Some(Self {
             id: id.to_owned(),
             rad: num("radius_m")?,
@@ -127,6 +135,9 @@ impl VehDef {
             hull: e.text("hull").map(str::to_owned),
             gun: e.text("gun").map(str::to_owned),
             hover: e.text("hull").and_then(|h| c.entry("hull", h)).and_then(|h| h.fields.get("hover")).and_then(|v| v.as_bool()).unwrap_or(false),
+            rack: list("rack"),
+            rack_guns: list("rack_guns"),
+            rack_for: list("rack_for"),
         })
     }
 
@@ -341,6 +352,10 @@ pub struct Fleet {
     pub rats_ally: bool,
     /// The recoil of each hull that has one (a Rats hull, with its player hull's table), by id.
     pub recoil: std::collections::HashMap<u32, crate::systems::recoil::Recoil>,
+    /// The weapons of each hull with a robot arm (the Rats' modular tank), by id: the one in use, the swap.
+    pub racks: std::collections::HashMap<u32, rats::Rack>,
+    /// The rack's weapons by id, read at the first shot's step (`None`: unknown).
+    pub rack_weapons: std::collections::HashMap<String, Option<fire::Weapon>>,
     rng: u32,
 }
 
@@ -370,6 +385,24 @@ impl Fleet {
         x ^= x << 5;
         self.rng = x;
         (x >> 8) as f32 / (1u32 << 24) as f32
+    }
+
+    /// The player's weapon on `v`'s mount now (its model): the rack's in use, else its own `gun`.
+    pub fn gun_of(&self, v: &Veh) -> Option<&str> {
+        let def = self.defs.get(v.kind)?;
+        let cur = self.racks.get(&v.d.id).map_or(0, |r| r.cur);
+        def.rack_guns.get(cur).or(def.gun.as_ref()).map(String::as_str)
+    }
+
+    /// A swap of `v`'s weapons under way, for the drawing of its robot arm: the weapon taken off, the one put on (the
+    /// player's weapons they are) and how far it is.
+    pub fn swap_state(&self, v: &Veh) -> Option<crate::systems::arsenal::SwapState> {
+        let def = self.defs.get(v.kind)?;
+        let (to, s) = self.racks.get(&v.d.id)?.swap.as_ref()?;
+        let mut st = s.state();
+        let cur = self.racks.get(&v.d.id).map_or(0, |r| r.cur);
+        (st.from, st.to) = (def.rack_guns.get(cur)?.clone(), def.rack_guns.get(*to)?.clone());
+        Some(st)
     }
 
     /// Whether `v` fights beside us: one of the Rats' hulls while the Rats are our allies.
@@ -661,6 +694,29 @@ fn seek_hull_down(v: &mut Veh, tgt: Vec3, m: &Mind<impl crate::systems::tank::Gr
     }
 }
 
+/// A vehicle with a `standoff` (the scrap tank, the self-propelled gun, the Rats' modular tank) keeps it from its foe
+/// at `tgt`: the gun backs off from a foe under half of it and does not move while it has a target; past it the
+/// vehicle drives in to it; at it, it looks for a hull-down spot ([`seek_hull_down`]), else stands.
+fn keep_standoff(v: &mut Veh, def: &VehDef, tgt: Vec2, m: &Mind<impl crate::systems::tank::Ground>) {
+    let (pos, now) = (v.d.pos, m.now);
+    let d = tgt.distance(pos).max(0.01);
+    let tgt3 = Vec3::new(tgt.x, ground(m.nav, tgt), tgt.y);
+    let repath = |v: &Veh, s: f32| v.d.pi >= v.d.path.len() || now - v.path_t > s;
+    let spg = def.id == "r_spg";
+    if spg && d < def.standoff * 0.5 {
+        // too close for a gun: it backs off
+        if repath(v, 2.0) {
+            send(v, m.nav, m.w, pos + (pos - tgt) / d * 20.0, now);
+        }
+    } else if d > def.standoff && !(spg && v.foe.is_some()) {
+        if repath(v, 2.0) {
+            send(v, m.nav, m.w, pos + (tgt - pos) * ((d - def.standoff * 0.85) / d), now);
+        }
+    } else if !seek_hull_down(v, tgt3, m) {
+        v.d.path.clear();
+    }
+}
+
 /// Two or three times a second each vehicle thinks (enemyThink, unitstep.js raiderThink for a hull). Its band's foe
 /// (or the tank it sees itself) is what it goes for, the one its gunner holds first:
 /// - a bike or a buggy circles it, a technical too when the raiders fight smart (`circle`, `circle_smart`);
@@ -740,8 +796,13 @@ pub fn think(
             match held.or_else(|| rats::foe_seen(v.d.pos, pos3, sight, &inf, &b.hulls, eye)) {
                 Some(tgt) => {
                     (v.alert, v.alert_t) = (Some(tgt), now);
+                    // its own way, else the Horde's standoff, else it holds
                     if !rats::tactic(v, def, tgt, rr, &mind) {
-                        v.d.path.clear();
+                        if def.standoff > 0.0 {
+                            keep_standoff(v, def, tgt, &mind);
+                        } else {
+                            v.d.path.clear();
+                        }
                     }
                 }
                 None => rats::follow(v, def, tank, rr, &mind),
@@ -832,19 +893,7 @@ pub fn think(
                 continue;
             }
             if def.standoff > 0.0 {
-                let spg = def.id == "r_spg";
-                if spg && d < def.standoff * 0.5 {
-                    // too close for a gun: it backs off
-                    if repath(v, 2.0) {
-                        send(v, &inf.nav, &w, pos + (pos - tgt) / d * 20.0, now);
-                    }
-                } else if d > def.standoff && !(spg && v.foe.is_some()) {
-                    if repath(v, 2.0) {
-                        send(v, &inf.nav, &w, pos + (tgt - pos) * ((d - def.standoff * 0.85) / d), now);
-                    }
-                } else if !seek_hull_down(v, tgt3, &mind) {
-                    v.d.path.clear();
-                }
+                keep_standoff(v, def, tgt, &mind);
                 continue;
             }
             if v.unloaded {

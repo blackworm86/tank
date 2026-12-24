@@ -514,3 +514,15 @@ nessuno.
   li fa muovere.
 - **Proposta:** 1200 punti; 6,5 m/s; la c75 a 40 m, 180 danni ogni 4 s; un settore dalla tappa `stage_min` (4) ne
   schiera uno con probabilità `chance` (0,1), un settore dei Ratti con `chance_rats` (0,35), a ogni tappa.
+
+**Carro modulare, costruito il 2026-12-24** (unità `ratti_carro_modulare`, lo scafo `carro_modulare` del giocatore).
+- Sta a distanza: `standoff_m` (36 m), dietro una cresta quando ce n'è una, come il carro rottame dell'Orda (la stessa
+  funzione, `keep_standoff`, anche da alleato).
+- Porta tre armi (`rack`): la c75 per i mezzi, l'ac25 per gli uomini allo scoperto, il lanciagranate per gli uomini al
+  riparo (`rack_for`). Quando il bersaglio cambia, il braccio robotico passa all'arma giusta con le regole del giocatore
+  (`system.robot_arm`: 3 s di cambio senza sparare, poi 10 s prima del cambio dopo; `systems/arsenal.rs`).
+- Sul supporto si vede l'arma in uso (`Fleet::gun_of`); `Fleet::swap_state` dice a chi disegna il braccio quale arma
+  toglie, quale mette e a che punto è. Il modello disegna ancora le sue armi della tavola (WEAPON.1-3) dentro i pezzi
+  di contratto: con l'arma montata se ne vedono due finché il contratto non le tiene come parti da nascondere.
+- **Proposta:** 1600 punti; 5 m/s; c75 180 danni ogni 4 s, ac25 40 danni ogni 0,35 s con precisione 0,45, lanciagranate
+  90 danni ogni 2,5 s con scoppio di 4 m, tutte a 40 m.

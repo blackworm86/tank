@@ -26,6 +26,25 @@ pub struct VehPaint(pub u32);
 #[derive(Component, Clone, Copy, Debug, PartialEq)]
 pub struct VehTurret(pub u32);
 
+/// A piece of the weapon on vehicle `id`'s mount, and which weapon (a Rats hull's, src/horde/rats.rs): its robot arm
+/// swaps it.
+#[derive(Component, Clone, Debug, PartialEq)]
+pub struct VehGun(pub u32, pub String);
+
+/// The weapon `gun` (its model `w`) on the standard mount of hull `p` under its `turret`: the plate (MANT) on the gun
+/// socket, what elevates (GUN) on the gun's frame, as the workshop mounts it on the player's hull
+/// (vehicle_model::mount_weapon); the gun stays level here.
+fn mount_gun(commands: &mut Commands, turret: Entity, p: &crate::presentation::vehicle_model::VehicleParts, w: &crate::presentation::vehicle_model::VehicleParts, mat: &Handle<StandardMaterial>, id: u32, gun: &str) {
+    let Some(sock) = p.sockets.iter().find(|k| k.kind == "gun") else { return };
+    let gun_at = p.parts.get("GUN").map_or(Transform::IDENTITY, |g| Transform::from_translation(g.at.translation));
+    for (name, at) in [("MANT", sock.at), ("GUN", gun_at)] {
+        if let Some(mesh) = w.parts.get(name).and_then(|q| q.mesh.clone()) {
+            let e = commands.spawn((Mesh3d(mesh), MeshMaterial3d(mat.clone()), at, VehPaint(id), VehGun(id, gun.to_owned()))).id();
+            commands.entity(turret).add_child(e);
+        }
+    }
+}
+
 /// A [`VehBox`] that is a building of the Horde's, drawn as its model ([`structures`]).
 #[derive(Component, Clone, Copy, Debug, PartialEq)]
 pub struct VehStructure {
@@ -74,6 +93,7 @@ pub fn sync(
     mut turrets: Query<(&VehTurret, &mut Transform), Without<VehBox>>,
     paints: Query<(Entity, &VehPaint, &MeshMaterial3d<StandardMaterial>)>,
     fixed: Option<Res<Time<Fixed>>>,
+    (tur_ents, guns): (Query<(Entity, &VehTurret)>, Query<(Entity, &VehGun)>),
 ) {
     // between the last two fixed steps (the hulls drive in the fixed step)
     let a = fixed.map_or(1.0, |f| f.overstep_fraction());
@@ -95,10 +115,14 @@ pub fn sync(
         }
         // its Blender model: asked for once, waited for, put together when read; a model that cannot be read leaves the boxes
         let path = cfg.as_ref().and_then(|c| c.tank_model.units.get(&def.id)).cloned();
-        // a Rats hull's gun, the player's weapon it carries, on its standard mount (src/horde/rats.rs): its model too
-        let gun = def.gun.as_deref().and_then(|g| cfg.as_ref().and_then(|c| crate::presentation::vehicle_model::weapon_model(&c.tank_model, g))).cloned();
+        // a Rats hull's gun, the player's weapon it carries, on its standard mount (src/horde/rats.rs): its model too,
+        // and its rack's others', for its robot arm's swaps
+        let gun_id = fleet.gun_of(v).map(str::to_owned);
+        let model_of = |g: &str| cfg.as_ref().and_then(|c| crate::presentation::vehicle_model::weapon_model(&c.tank_model, g)).cloned();
+        let gun = gun_id.as_deref().and_then(model_of);
+        let racked: Vec<String> = def.rack_guns.iter().filter_map(|g| model_of(g)).collect();
         if let (Some(path), Some(m)) = (path, models.as_deref_mut()) {
-            for p in std::iter::once(&path).chain(gun.as_ref()) {
+            for p in std::iter::once(&path).chain(gun.as_ref()).chain(racked.iter()) {
                 if !m.asked.contains_key(p)
                     && let Some(srv) = server.as_ref()
                 {
@@ -111,18 +135,8 @@ pub fn sync(
                 let root = commands.spawn((VehBox(id), Transform::from_xyz(v.d.pos.x, v.vy, v.d.pos.y), Visibility::default())).id();
                 let (turret, _) = crate::presentation::vehicle_model::spawn_unit(&mut commands, root, p, &mat, VehPaint(id));
                 commands.entity(turret).insert(VehTurret(id));
-                // the weapon's plate (MANT) on the hull's gun mount, what elevates (GUN) on the gun's frame, as the
-                // workshop mounts it on the player's hull (vehicle_model::mount_weapon); the gun stays level here
-                if let Some(w) = gun.as_ref().and_then(|g| m.built.get(g))
-                    && let Some(sock) = p.sockets.iter().find(|k| k.kind == "gun")
-                {
-                    let gun_at = p.parts.get("GUN").map_or(Transform::IDENTITY, |g| Transform::from_translation(g.at.translation));
-                    for (name, at) in [("MANT", sock.at), ("GUN", gun_at)] {
-                        if let Some(mesh) = w.parts.get(name).and_then(|q| q.mesh.clone()) {
-                            let e = commands.spawn((Mesh3d(mesh), MeshMaterial3d(mat.clone()), at, VehPaint(id))).id();
-                            commands.entity(turret).add_child(e);
-                        }
-                    }
+                if let (Some(w), Some(g)) = (gun.as_ref().and_then(|g| m.built.get(g)), gun_id.as_deref()) {
+                    mount_gun(&mut commands, turret, p, w, &mat, id, g);
                 }
                 continue;
             }
@@ -181,6 +195,27 @@ pub fn sync(
     for (t, mut tr) in &mut turrets {
         if let Some(v) = fleet.vehs.iter().find(|v| v.d.id == t.0) {
             tr.rotation = Quat::from_rotation_y(v.turret_yaw - v.d.heading);
+        }
+    }
+    // a robot arm's swap done (the Rats' modular tank, src/horde/rats.rs): the weapon now in use on the mount
+    if let (Some(m), Some(c)) = (models.as_deref(), cfg.as_ref())
+        && let Some(mat) = m.material.clone()
+    {
+        for (te, t) in &tur_ents {
+            let Some(v) = fleet.vehs.iter().find(|v| v.d.id == t.0 && v.hit.alive()) else { continue };
+            let Some(def) = fleet.defs.get(v.kind).filter(|d| !d.rack.is_empty()) else { continue };
+            let Some(now_gun) = fleet.gun_of(v) else { continue };
+            let drawn: Vec<(Entity, &VehGun)> = guns.iter().filter(|(_, g)| g.0 == t.0).collect();
+            if drawn.iter().any(|(_, g)| g.1 == now_gun) {
+                continue;
+            }
+            let hull = c.tank_model.units.get(&def.id).and_then(|p| m.built.get(p));
+            let w = crate::presentation::vehicle_model::weapon_model(&c.tank_model, now_gun).and_then(|p| m.built.get(p));
+            let (Some(hull), Some(w)) = (hull, w) else { continue };
+            for (e, _) in drawn {
+                commands.entity(e).despawn();
+            }
+            mount_gun(&mut commands, te, hull, w, &mat, t.0, now_gun);
         }
     }
 }

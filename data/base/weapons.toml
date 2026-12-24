@@ -330,6 +330,29 @@ interval_s = 4  # Proposta: slower than the c75's 3 s in our hands, faster than 
 blast_m = 2.5  # the c75's
 status = "draft"
 source = "design/ratti-nuove-unita.md 1.2, weapon.c75"
+
+# the Rats' modular tank's other two on the field (Proposta): the ac25 as a stream of rounds on men in the open, the gl
+# a grenade on men behind cover
+[weapon.ratti_ac25]
+mount = "horde"
+kind = "bullet"
+range_m = 40
+damage = 40  # the ac25's round
+interval_s = 0.35  # about its three rounds a second
+accuracy = 0.45  # Proposta: better than the Horde's machine guns (0.28), it stands to fire
+status = "draft"
+source = "design/ratti-nuove-unita.md 1.3, weapon.ac25"
+
+[weapon.ratti_gl]
+mount = "horde"
+kind = "shell"
+range_m = 40
+min_range_m = 8  # the gl's
+damage = 90  # the gl's grenade
+interval_s = 2.5  # the gl's
+blast_m = 4  # the gl's
+status = "draft"
+source = "design/ratti-nuove-unita.md 1.3, weapon.gl"
 # rats1 end
 
 [weapon.horde_howitzer]

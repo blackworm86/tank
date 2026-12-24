@@ -3,8 +3,9 @@
 //! two seconds on the enemies are let act (F5's switch); the camera held over the hull. Each second the log says
 //! where it is, how far from our tank, over water or not, what it fires at and its shots; `<prefix>-mezzo-1.png` at
 //! 4 s, `<prefix>-mezzo-2.png` at 10 s, `<prefix>-mezzo-3.png` at 16 s; at 20 s the verdict: it moved, it fired, a foe
-//! went for our tank from off the line to it, an ally fired only at the raiders and the Horde's hulls. The tank is
-//! kept whole. The exit code 1 if not.
+//! went for our tank from off the line to it (the hovertank), an ally fired only at the raiders and the Horde's hulls,
+//! a hull with a robot arm put on more than one weapon (the modular tank). The tank is kept whole. The exit code 1 if
+//! not.
 
 use bevy::{
     prelude::*,
@@ -28,7 +29,6 @@ pub struct FieldRun {
     t0: Option<f32>,
     said: u32,
     shots: u32,
-    last_shot: Option<f32>,
     start: Option<Vec2>,
     moved: f32,
     off_line: f32,
@@ -37,6 +37,9 @@ pub struct FieldRun {
     foes_bad: bool,
     photos: u8,
     done: bool,
+    guns: Vec<String>,
+    cool: f32,
+    saw_men: bool,
 }
 
 /// The proof, in Last (see the module).
@@ -71,12 +74,18 @@ pub fn drive_field_run(
     let start = *run.start.get_or_insert(v.d.pos);
     run.moved = run.moved.max(v.d.pos.distance(start));
     held.0 = Some((v.d.pos.lerp(tk.pos, 0.25), 34.0));
-    // a shot: its recoil's last round changed
-    if let Some(at) = fleet.recoil.get(&v.d.id).and_then(|r| r.last.as_ref()).map(|l| l.1)
-        && run.last_shot != Some(at)
-    {
-        run.last_shot = Some(at);
+    // a shot: its gun's reload begun again (the cooldown up from where it was)
+    if v.cool > run.cool + 0.05 {
         run.shots += 1;
+    }
+    run.cool = v.cool;
+    run.saw_men |= matches!(v.foe, Some(Foe::Man(..)));
+    // the weapons its robot arm put on (the modular tank)
+    if let Some(g) = fleet.gun_of(v)
+        && !run.guns.iter().any(|x| x == g)
+    {
+        run.guns.push(g.to_owned());
+        println!("rustline ratti mezzo: arma in uso {g} a {up:.1} s");
     }
     let wet = inf.as_deref().is_some_and(|i| crate::horde::rats::wet(&i.nav, v.d.pos));
     run.wet |= wet;
@@ -116,16 +125,20 @@ pub fn drive_field_run(
     }
     if up > 20.0 {
         run.done = true;
-        let ok = run.moved > 5.0 && run.shots > 0 && run.foes_ok && !run.foes_bad && (ally || run.off_line > 30.0);
+        let def = fleet.defs.get(v.kind);
+        let flanks = def.is_some_and(|d| d.has("flank_water"));
+        let racked = def.is_some_and(|d| !d.rack.is_empty());
+        let ok = run.shots > 0 && run.foes_ok && !run.foes_bad && (!flanks || (run.moved > 5.0 && (ally || run.off_line > 30.0))) && (!racked || !run.saw_men || run.guns.len() > 1);
         println!(
-            "rustline ratti mezzo: verdetto {ok} ({}, si è mosso {:.0} m, colpi {}, bersagli giusti {}, sbagliati {}, fuori linea {:.0}°, acqua {})",
+            "rustline ratti mezzo: verdetto {ok} ({}, si è mosso {:.0} m, colpi {}, bersagli giusti {}, sbagliati {}, fuori linea {:.0}°, acqua {}, armi {:?})",
             if ally { "alleato" } else { "nemico" },
             run.moved,
             run.shots,
             run.foes_ok,
             run.foes_bad,
             run.off_line,
-            run.wet
+            run.wet,
+            run.guns
         );
         exit.write(if ok { AppExit::Success } else { AppExit::from_code(1) });
     }
