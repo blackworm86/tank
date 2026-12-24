@@ -19,12 +19,13 @@
 //!
 //! Keys: ← → (or A, D) the model before or after; drag with the left button to turn round it, the wheel to come
 //! closer; C the next clip of a soldier (fermo, corsa, sparo, morti, resa, guida, then the others), Space plays it
-//! again; F12 the pixel filter; Esc closes.
+//! again; F12 the pixel filter; M stops or starts what moves on a vehicle (its turret turning, a drone's rotors);
+//! Esc closes.
 //!
 //! `RUSTLINE_VISORE_FOTO=<folder>`: the photos of the proof (a soldier of ours, one of our vehicles, one of the Horde's,
 //! each with the filter on and off), then exit; with `RUSTLINE_VISORE_MODELLI=<a,b,...>` the models of those files
 //! (`orda_gabbia` for models/orda_gabbia.glb) instead, and with `RUSTLINE_VISORE_DISTANZA=<m>` from the game's camera
-//! at that distance.
+//! at that distance; `RUSTLINE_VISORE_MOVIMENTO=1` keeps what moves on a vehicle moving in the photos.
 
 use std::{
     collections::{HashMap, HashSet},
@@ -46,7 +47,7 @@ use bevy::{
 use super::{
     camera::RtsCamera,
     pixel_units::{PixelUnits, PixelUnitsPlugin},
-    vehicle_model::{VehicleModels, build_vehicle_models, module_path, spawn_unit},
+    vehicle_model::{MovingPart, VehicleModels, build_vehicle_models, module_path, spawn_unit},
 };
 use crate::config::GameConfig;
 
@@ -345,6 +346,8 @@ pub struct Shown {
     pub tris: usize,
     /// Its centre and radius on the stand, once its bounds are known.
     pub bounds: Option<(Vec3, f32)>,
+    /// A vehicle's turret frame (the mech's torso), which the stand turns ([`StandMotion`]).
+    pub turret: Option<Entity>,
 }
 
 /// The viewer: the list, the model asked for, the one on the stand.
@@ -426,7 +429,7 @@ fn show_model(
             commands.entity(s.root).despawn();
         }
         let root = commands.spawn((StandRoot, Transform::IDENTITY, Visibility::default())).id();
-        v.shown = Some(Shown { index: want, root, state: ShowState::Loading, clips: Vec::new(), clip: 0, player: None, tris: 0, bounds: None });
+        v.shown = Some(Shown { index: want, root, state: ShowState::Loading, clips: Vec::new(), clip: 0, player: None, tris: 0, bounds: None, turret: None });
     }
     let Some(e) = v.list.get(want).cloned() else { return };
     let Some(h) = v.handles.get(&e.path).cloned() else { return };
@@ -444,9 +447,10 @@ fn show_model(
     match e.kind {
         Kind::Vehicle => {
             let (Some(p), Some(mat)) = (models.built.get(&e.path), models.material.clone()) else { return };
-            spawn_unit(&mut commands, root, p, &mat, ());
+            let (turret, _) = spawn_unit(&mut commands, root, p, &mat, ());
             if let Some(s) = v.shown.as_mut() {
                 s.state = ShowState::Ready;
+                s.turret = Some(turret);
             }
         }
         Kind::Figure | Kind::Thing => {
@@ -686,11 +690,12 @@ pub fn run(cfg: GameConfig, root: &Path) -> AppExit {
     };
     app.insert_resource(cfg)
         .insert_resource(Visore::new(list))
+        .insert_resource(StandMotion { on: photos.is_none() || std::env::var_os("RUSTLINE_VISORE_MOVIMENTO").is_some() })
         .insert_resource(PhotoRun { dir: photos, picks, ..default() })
         .insert_resource(ClearColor(Color::srgb(0.53, 0.62, 0.70)))
         .add_plugins((VisoreCorePlugin, PixelUnitsPlugin, super::recover::RecoverPlugin))
         .add_systems(Startup, spawn_stand)
-        .add_systems(Update, (stand_keys, frame_model, orbit_camera, write_text).chain().after(count_tris))
+        .add_systems(Update, (stand_keys, frame_model, move_stand, orbit_camera, write_text).chain().after(count_tris))
         .add_systems(Last, drive_photos);
     app.run()
 }
@@ -755,6 +760,7 @@ fn spawn_stand(mut commands: Commands, cfg: Res<GameConfig>, mut meshes: ResMut<
 fn stand_keys(
     keys: Res<ButtonInput<KeyCode>>,
     photos: Res<PhotoRun>,
+    mut motion: ResMut<StandMotion>,
     mut v: ResMut<Visore>,
     mut players: Query<&mut AnimationPlayer>,
     mut exit: MessageWriter<AppExit>,
@@ -771,6 +777,9 @@ fn stand_keys(
     if keys.any_just_pressed([KeyCode::ArrowLeft, KeyCode::KeyA]) {
         v.step(-1);
     }
+    if keys.just_pressed(KeyCode::KeyM) {
+        motion.on = !motion.on;
+    }
     let Some(s) = v.shown.as_mut() else { return };
     if keys.just_pressed(KeyCode::KeyC) && !s.clips.is_empty() {
         let i = (s.clip + 1) % s.clips.len();
@@ -779,6 +788,40 @@ fn stand_keys(
     if keys.just_pressed(KeyCode::Space) {
         let i = s.clip;
         play_clip(s, i, &mut players);
+    }
+}
+
+/// Whether what moves on a vehicle on the stand moves (M; still in the photo run, so its photos stay as they were).
+#[derive(Resource)]
+pub struct StandMotion {
+    /// It moves.
+    pub on: bool,
+}
+
+/// How fast the stand turns a rotor (radians a second) and how far and how fast it swings a turret round (radians,
+/// radians a second): enough to see them work, not a rule of play.
+const ROTOR_SPIN: f32 = 30.0;
+const TURRET_SWING: (f32, f32) = (1.2, 0.5);
+
+/// What moves on the vehicle on the stand: each rotor turning about its own upright (the drone's, design/ratti-nuove-
+/// unita.md §5; the front left and back right one way, the other two the other), the turret or the mech's torso
+/// swinging round and back; at rest again when [`StandMotion`] is off.
+fn move_stand(
+    time: Res<Time>,
+    motion: Res<StandMotion>,
+    v: Res<Visore>,
+    mut parts: Query<(&MovingPart, &mut Transform)>,
+    mut frames: Query<&mut Transform, Without<MovingPart>>,
+) {
+    let t = if motion.on { time.elapsed_secs() } else { 0.0 };
+    for (m, mut at) in &mut parts {
+        if m.name.starts_with("ROTOR.") {
+            let way = if matches!(m.name.as_str(), "ROTOR.L.1" | "ROTOR.R.2") { 1.0 } else { -1.0 };
+            at.rotation = m.rest.rotation * Quat::from_rotation_y(way * ROTOR_SPIN * t);
+        }
+    }
+    if let Some(mut at) = v.shown.as_ref().and_then(|s| s.turret).and_then(|e| frames.get_mut(e).ok()) {
+        at.rotation = Quat::from_rotation_y(TURRET_SWING.0 * (TURRET_SWING.1 * t).sin());
     }
 }
 
@@ -875,7 +918,7 @@ fn write_text(v: Res<Visore>, pixel: Res<PixelUnits>, mut q: Query<&mut Text, Wi
         format!("\nclip: {} ({}/{})   C: la clip dopo   Spazio: di nuovo", clip_label(n), s.clip + 1, s.clips.len())
     });
     let new = format!(
-        " {}/{}  {} / {}\n {}  /  {}{}\n filtro pixel: {} (F12)\n <- -> modello   trascina: ruota   rotella: zoom   Esc: esci ",
+        " {}/{}  {} / {}\n {}  /  {}{}\n filtro pixel: {} (F12)\n <- -> modello   trascina: ruota   rotella: zoom   M: movimento   Esc: esci ",
         v.index + 1,
         v.list.len(),
         e.group,

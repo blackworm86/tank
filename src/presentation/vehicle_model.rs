@@ -55,6 +55,9 @@ impl Plugin for VehicleModelPlugin {
 /// Whether a model's node is one of the contract's (js/assets.js CONTRACT_RE): a part the game moves, swaps or shows
 /// by level. Every other node belongs to the nearest contract node above it.
 pub fn is_contract(name: &str) -> bool {
+    if is_moving(name) {
+        return true;
+    }
     let mut it = name.split('.');
     let head = it.next().unwrap_or("");
     let rest: Vec<&str> = it.collect();
@@ -71,6 +74,43 @@ pub fn is_contract(name: &str) -> bool {
         ("ANT", [n]) => digits(n, None),
         _ => false,
     }
+}
+
+/// Whether a model's node is one of the Desert Rats' hulls' moving parts (design/ratti-nuove-unita.md §5), a part of
+/// its own on the models that have one: the drone's rotors (`ROTOR.L.1`) and camera, the mech's pelvis, legs
+/// (`LEG.R.SHIN`), arms and guns (`ARM.L`, `GUN.R`), the modular tank's arm (`ARM.0` to `ARM.3`, `ARM.grip`), ramp and
+/// wheels numbered with one digit (`WHEEL.L.1`), the hovertank's side plates (`PLATE.L.3`), and the weapons drawn on
+/// the sheets (`WEAPON.L`, `WEAPON.2`). No other model names a node so (tests/moving_parts.rs), so every other
+/// vehicle is read and built as before.
+///
+/// ```
+/// use rustline::presentation::vehicle_model::is_moving;
+/// assert!(is_moving("ROTOR.R.2") && is_moving("LEG.L.FOOT") && is_moving("ARM.3") && is_moving("WHEEL.R.4"));
+/// assert!(!is_moving("WHEEL.L.01") && !is_moving("ARM.") && !is_moving("LEG.L.TOE") && !is_moving("GUN"));
+/// ```
+pub fn is_moving(name: &str) -> bool {
+    let parts: Vec<&str> = name.split('.').collect();
+    let side = |s: &str| matches!(s, "L" | "R");
+    let one = |s: &str| s.len() == 1 && s.bytes().all(|b| b.is_ascii_digit());
+    match parts.as_slice() {
+        ["RAMP" | "CAMERA" | "PELVIS"] => true,
+        ["ROTOR" | "PLATE" | "WHEEL", s, n] => side(s) && one(n),
+        ["LEG", s, p] => side(s) && matches!(*p, "THIGH" | "SHIN" | "FOOT"),
+        ["ARM", a] => side(a) || one(a) || *a == "grip",
+        ["GUN", s] => side(s),
+        ["WEAPON", a] => side(a) || one(a),
+        _ => false,
+    }
+}
+
+/// A moving part of a Rats' hull as built ([`is_moving`]): its node's name and its place at rest in the part it rides
+/// on, so what moves it (the viewer, the walk, the arm) sets its frame from there.
+#[derive(Component, Clone, Debug, PartialEq)]
+pub struct MovingPart {
+    /// The node's name (`ROTOR.L.1`).
+    pub name: String,
+    /// Its place at rest in its parent part.
+    pub rest: Transform,
 }
 
 /// The running gear's numbers, the HULL node's `running` extra (tools/asset-pipeline): metres in the hull's frame.
@@ -469,25 +509,76 @@ fn shown(name: &str, weapon: Option<&str>) -> bool {
 pub fn spawn_unit<B: Bundle + Clone>(commands: &mut Commands, root: Entity, p: &VehicleParts, mat: &Handle<StandardMaterial>, paint: B) -> (Entity, Vec<(Entity, Transform, f32)>) {
     let hull = commands.spawn((Transform::IDENTITY, Visibility::default())).id();
     commands.entity(root).add_child(hull);
-    let tur_at = match (p.parts.get("HULL"), p.parts.get("TURRET")) {
-        (Some(h), Some(t)) => h.at.transform_point(t.at.translation),
-        (_, Some(t)) => t.at.translation,
-        _ => Vec3::ZERO,
+    let spawn = |commands: &mut Commands, f: Entity, mesh: Handle<Mesh>, at: Transform| {
+        let e = commands.spawn((Mesh3d(mesh), MeshMaterial3d(mat.clone()), at, paint.clone())).id();
+        commands.entity(f).add_child(e);
+        e
     };
-    let turret = commands.spawn((Transform::from_translation(tur_at), Visibility::default())).id();
-    commands.entity(root).add_child(turret);
-    let gun = commands.spawn((p.parts.get("GUN").map_or(Transform::IDENTITY, |g| Transform::from_translation(g.at.translation)), Visibility::default())).id();
-    commands.entity(turret).add_child(gun);
+    // the turret on its frame and the gun on the turret's; the mech's torso, its turret, rides on its pelvis (a moving
+    // part, below), every other turret on the vehicle's root as ever
+    let tur_on = p.parts.get("TURRET").and_then(|t| t.parent.clone()).filter(|n| is_moving(n));
+    let turret_and_gun = |commands: &mut Commands, up: Entity, t: Vec3| {
+        let turret = commands.spawn((Transform::from_translation(t), Visibility::default())).id();
+        commands.entity(up).add_child(turret);
+        let gun = commands.spawn((p.parts.get("GUN").map_or(Transform::IDENTITY, |g| Transform::from_translation(g.at.translation)), Visibility::default())).id();
+        commands.entity(turret).add_child(gun);
+        (turret, gun)
+    };
+    let mut turret_gun = None;
+    if tur_on.is_none() {
+        let tur_at = match (p.parts.get("HULL"), p.parts.get("TURRET")) {
+            (Some(h), Some(t)) => h.at.transform_point(t.at.translation),
+            (_, Some(t)) => t.at.translation,
+            _ => Vec3::ZERO,
+        };
+        turret_gun = Some(turret_and_gun(commands, root, tur_at));
+    }
+    // the Rats' hulls' moving parts, each a frame of its own on the part it rides on, parents first (none on every
+    // other model)
+    let mut frames: HashMap<String, Entity> = HashMap::from([("HULL".to_string(), hull)]);
+    if let Some((t, g)) = turret_gun {
+        frames.insert("TURRET".to_string(), t);
+        frames.insert("GUN".to_string(), g);
+    }
+    let mut todo: Vec<(&String, &Part)> = p.parts.iter().filter(|(n, _)| is_moving(n)).collect();
+    todo.sort_by_key(|(n, _)| n.as_str());
+    loop {
+        let before = todo.len();
+        todo.retain(|(name, part)| {
+            let up = part.parent.clone().unwrap_or_else(|| "HULL".to_string());
+            let Some(&f) = frames.get(&up) else { return true };
+            let e = match part.mesh.clone() {
+                Some(m) => spawn(commands, f, m, part.at),
+                None => {
+                    let e = commands.spawn((part.at, Visibility::default())).id();
+                    commands.entity(f).add_child(e);
+                    e
+                }
+            };
+            commands.entity(e).insert(MovingPart { name: (*name).clone(), rest: part.at });
+            frames.insert((*name).clone(), e);
+            false
+        });
+        let mut grew = todo.len() < before;
+        if turret_gun.is_none()
+            && let Some(&f) = tur_on.as_ref().and_then(|on| frames.get(on))
+        {
+            let (t, g) = turret_and_gun(commands, f, p.parts.get("TURRET").map_or(Vec3::ZERO, |t| t.at.translation));
+            frames.insert("TURRET".to_string(), t);
+            frames.insert("GUN".to_string(), g);
+            turret_gun = Some((t, g));
+            grew = true;
+        }
+        if todo.is_empty() || !grew {
+            break;
+        }
+    }
+    let (turret, gun) = turret_gun.unwrap_or_else(|| turret_and_gun(commands, root, Vec3::ZERO));
     let frame = |name: &str| match name {
         "HULL" => Some(hull),
         "TURRET" => Some(turret),
         "GUN" => Some(gun),
         _ => None,
-    };
-    let spawn = |commands: &mut Commands, f: Entity, mesh: Handle<Mesh>, at: Transform| {
-        let e = commands.spawn((Mesh3d(mesh), MeshMaterial3d(mat.clone()), at, paint.clone())).id();
-        commands.entity(f).add_child(e);
-        e
     };
     for name in ["HULL", "TURRET", "GUN"] {
         if let (Some(f), Some(m)) = (frame(name), p.parts.get(name).and_then(|q| q.mesh.clone())) {
@@ -496,7 +587,7 @@ pub fn spawn_unit<B: Bundle + Clone>(commands: &mut Commands, root: Entity, p: &
     }
     let running = p.running.clone().unwrap_or_default();
     let mut tyres = Vec::new();
-    for (name, part) in p.parts.iter().filter(|(n, _)| shown(n, None) || n.starts_with("UPG.") && n.ends_with(".0")) {
+    for (name, part) in p.parts.iter().filter(|(n, _)| !is_moving(n) && (shown(n, None) || n.starts_with("UPG.") && n.ends_with(".0"))) {
         let (Some(f), Some(m)) = (part.parent.as_deref().and_then(frame), part.mesh.clone()) else { continue };
         let e = spawn(commands, f, m, part.at);
         if name.starts_with("TYRE.") || name.starts_with("WHEEL.") {
@@ -1247,8 +1338,12 @@ mod tests {
         for yes in ["HULL", "TURRET", "GUN", "WHEEL.L.01", "TYRE.C.02", "SPROCKET.R", "IDLER.L", "TRACK.SHOE", "KIT.SHOE2", "UPG.WC75.0", "UPG.STABWC75.2", "ANT.1", "DEBRIS.2"] {
             assert!(is_contract(yes), "{yes}");
         }
-        for no in ["HULL.p00", "TURRET.p05.L", "KIT.IDLER3.p01", "WHEEL.L.1", "UPG.W105.10", "FX.muzzle", "SOCK.glacis.1", "ANT."] {
+        for no in ["HULL.p00", "TURRET.p05.L", "KIT.IDLER3.p01", "WHEEL.L.001", "UPG.W105.10", "FX.muzzle", "SOCK.glacis.1", "ANT."] {
             assert!(!is_contract(no), "{no}");
+        }
+        // the Rats' hulls' moving parts are parts of their own (design/ratti-nuove-unita.md §5)
+        for yes in ["ROTOR.L.1", "CAMERA", "PELVIS", "LEG.R.THIGH", "ARM.L", "ARM.0", "ARM.grip", "GUN.R", "PLATE.L.5", "WHEEL.L.1", "RAMP", "WEAPON.2"] {
+            assert!(is_contract(yes) && is_moving(yes), "{yes}");
         }
     }
 
