@@ -99,6 +99,35 @@ fn our_soldiers_and_the_hordes_come_from_their_role_alone() {
     assert_eq!(c.figure(None, false, "no such role"), None, "a role without a model keeps its boxes");
 }
 
+/// The nodes' names of a model in assets/.
+fn nodes(path: &str) -> Vec<String> {
+    let b = std::fs::read(root().join("assets").join(path)).unwrap_or_else(|e| panic!("{path}: {e}"));
+    let n = u32::from_le_bytes([b[12], b[13], b[14], b[15]]) as usize;
+    let j: serde_json::Value = serde_json::from_slice(&b[20..20 + n]).expect("the glb's json");
+    j["nodes"].as_array().expect("nodes").iter().filter_map(|x| x["name"].as_str().map(str::to_owned)).collect()
+}
+
+/// Our dead let their weapons fall (the director, 2026-12-23), which asks for a weapon apart from the body at each
+/// distance the body has (`ARMA` beside `BODY`).
+#[test]
+fn each_of_our_eight_soldiers_holds_his_weapon_in_a_node_of_its_own() {
+    // Arrange
+    let (cfg, _) = shipped();
+    let ours = ["rifle", "mg", "sniper", "at", "medic", "eng", "scout", "recruit"];
+    for role in ours {
+        // Act
+        let path = &cfg.soldier_model.models[role];
+        let names = nodes(path);
+
+        // Assert
+        for lod in ["", "_LOD1", "_LOD2"] {
+            for part in ["BODY", "ARMA"] {
+                assert!(names.iter().any(|n| *n == format!("{part}{lod}")), "{path}: no node {part}{lod}");
+            }
+        }
+    }
+}
+
 #[test]
 fn a_factions_man_comes_from_his_factions_model_for_his_role() {
     let (cfg, _) = shipped();

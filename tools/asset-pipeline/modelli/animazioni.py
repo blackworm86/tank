@@ -535,7 +535,8 @@ def _prism(bm, pts, ax_u, ax_v, ax_w, w0, w1, at):
 
 
 def _tube(bm, ax_u, ax_v, ax_w, outer, inner, h0, h1, at):
-    """A rectangular tube along ax_w (h0 to h1): outer and inner half-sizes (u, v), the hole for the grip."""
+    """A rectangular tube along ax_w (h0 to h1): outer and inner half-sizes (u, v), the hole for the grip. Returns the
+    corners of the hole's plug, half way down it, its two sides apart (`_plug` makes their faces)."""
     def ring(hu, hv, w):
         return [bm.verts.new(at + ax_u * su * hu + ax_v * sv * hv + ax_w * w) for su, sv in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
     o0, o1 = ring(*outer, h0), ring(*outer, h1); i0, i1 = ring(*inner, h0), ring(*inner, h1)
@@ -545,6 +546,16 @@ def _tube(bm, ax_u, ax_v, ax_w, outer, inner, h0, h1, at):
         bm.faces.new([i0[j], i0[k], i1[k], i1[j]])
         bm.faces.new([o0[j], o0[k], i0[k], i0[j]])
         bm.faces.new([o1[k], o1[j], i1[j], i1[k]])
+    mid, up = (h0 + h1) / 2, ax_u.cross(ax_v).dot(ax_w) > 0
+    low, high = ring(*inner, mid - 0.001), ring(*inner, mid + 0.001)
+    return [low[::-1], high] if up else [low, high[::-1]]
+
+
+def _plug(bm, sides):
+    """The skin across a ring fist's hole: round the grip nobody sees it, but a dead man's weapon leaves his hand (the
+    director, 2026-12-23) and one saw through the empty fist. Each side one quad, turned out of the fist."""
+    for q in sides:
+        bm.faces.new(q)
 
 
 def _near(weapon, at, ax_f, ax_l, ax_d, reach=0.035):
@@ -600,15 +611,15 @@ def fists(arm, gun, weapon, faction):
     # the right: a ring round the grip, its back of the hand a little thicker on the gun's right side
     g = gun.get('impugnatura', gun['destra'])
     hw, _ = _near(weapon, g, f0, l0, d0, 0.03)
-    _tube(bm, f0, l0, d0, (0.042, max(hw, 0.017) + 0.014), (0.03, max(hw, 0.017) + 0.002), -0.045, 0.045,
-          g - l0 * 0.004)
+    plugs = _tube(bm, f0, l0, d0, (0.042, max(hw, 0.017) + 0.014), (0.03, max(hw, 0.017) + 0.002), -0.045, 0.045,
+                  g - l0 * 0.004)
     nr = len(bm.verts)
     # the left, in the gun's rest frame first
     if gun.get('pugno'):
         gl = gun.get('impugnatura_sinistra', gun['sinistra'])
         hw, _ = _near(weapon, gl, f0, l0, d0, 0.03)
-        _tube(bm, f0, l0, d0, (0.042, max(hw, 0.017) + 0.014), (0.03, max(hw, 0.017) + 0.002),
-              -_above(weapon, gl, l0, d0, 0.045), 0.045, gl + l0 * 0.004)
+        plugs += _tube(bm, f0, l0, d0, (0.042, max(hw, 0.017) + 0.014), (0.03, max(hw, 0.017) + 0.002),
+                       -_above(weapon, gl, l0, d0, 0.045), 0.045, gl + l0 * 0.004)
     else:
         hw, b = _under(weapon, gun['sinistra'], l0, d0)
         t = 0.013
@@ -632,6 +643,7 @@ def fists(arm, gun, weapon, faction):
             bm.faces.new([corners[i] for i in q])
         sides[side] = list(range(n0, len(bm.verts)))
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    _plug(bm, plugs)
     bm.to_mesh(me); bm.free()
     me.materials.append(C.colour_mat('skin', faction))
     gR = o.vertex_groups.new(name='hand.R'); gL = o.vertex_groups.new(name='hand.L')
@@ -651,7 +663,13 @@ def fist_report(arm, gun, weapon, pugni, tol=0.003):
     gR = pugni.vertex_groups['hand.R'].index
     QL = gun['QL']; HL0i = arm.data.bones['hand.L'].matrix_local.inverted()
     worst, side = 0.0, {'R': 0.0, 'L': 0.0}
+    faces = [0] * len(pugni.data.vertices)
+    for p in pugni.data.polygons:
+        for i in p.vertices:
+            faces[i] += 1
     for v in pugni.data.vertices:
+        if faces[v.index] == 1:                                    # a plug's corner (`_plug`): the grip goes through it
+            continue
         right = any(g.group == gR and g.weight > 0.5 for g in v.groups)
         p = v.co if right else QL @ (HL0i @ v.co)
         loc, n, _, dist = tree.find_nearest(p)
