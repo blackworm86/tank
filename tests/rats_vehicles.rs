@@ -514,3 +514,57 @@ fn under_a_rats_hulls_dome_a_burst_outside_hurts_no_raider_beside_it() {
     assert_eq!(under, hp0, "spared under the dome");
     assert!(hp(&w) < hp0, "hurt with no dome");
 }
+
+#[test]
+fn the_rats_turret_is_the_players_automatic_turret_standing_still() {
+    // Arrange
+    let (_, c) = shipped();
+
+    // Act
+    let def = VehDef::from_content(&c, "ratti_torretta").expect("the Rats' turret in data/");
+    let w = Weapon::of(&c, &def.weapon).or_else(|| rustline::horde::rats::module_weapon(&c, &def)).expect("its gun");
+
+    // Assert: the player's turret's numbers (rules.upgrades.turret_*), a Rats hull that does not move
+    assert_eq!((def.team.as_str(), def.speed), ("ratti", 0.0));
+    assert_eq!(def.hp, rule_n(&c, "upgrades", "turret_hp"));
+    assert_eq!(w.kind, WKind::Bullet);
+    assert_eq!((w.damage, w.interval, w.range, w.acc), (rule_n(&c, "upgrades", "turret_damage"), rule_n(&c, "upgrades", "turret_rate_s"), rule_n(&c, "upgrades", "turret_range_m"), rule_n(&c, "upgrades", "turret_acc")));
+}
+
+#[test]
+fn the_rats_hovertank_sets_its_turret_down_toward_its_foe_once_in_its_cooldown_and_it_goes_after_its_time() {
+    // Arrange: a hostile hovertank on our tank 30 m ahead
+    let (cfg, c) = shipped();
+    let at = Vec2::new(48.0, 40.0);
+    let tank = Vec2::new(48.0, 70.0);
+    let mut w = world(&cfg, &c, "ratti_hovertank", at, 0.0, tank, false, None);
+    let (life, reach) = (rule_n(&c, "upgrades", "turret_s"), rule_n(&c, "upgrades", "turret_reach_m"));
+    assert!(w.resource::<Fleet>().defs[0].systems.iter().any(|s| s == "auto_turret"), "it carries the player's turret");
+    w.resource_mut::<Fleet>().vehs[0].foe = Some(Foe::Tank);
+
+    // Act
+    kit_after(&mut w, DT);
+    let asked: Vec<_> = std::mem::take(&mut w.resource_mut::<Fleet>().asked);
+    kit_after(&mut w, DT);
+
+    // Assert: one turret asked for, between it and our tank within its reach; none again in its cooldown
+    assert_eq!(asked.len(), 1, "{asked:?}");
+    assert_eq!(asked[0].kind, "ratti_torretta");
+    assert!(asked[0].at.distance(at) <= reach + 0.01 && asked[0].at.distance(tank) < at.distance(tank), "{:?}", asked[0].at);
+    assert!(w.resource::<Fleet>().asked.is_empty(), "not again in its cooldown");
+
+    // a turret set down stands its time, then goes
+    let def = VehDef::from_content(&c, "ratti_torretta").unwrap();
+    let mut t = veh(&def, asked[0].at, 0.0);
+    (t.kind, t.d.id) = (1, 9);
+    {
+        let mut f = w.resource_mut::<Fleet>();
+        f.defs.push(def);
+        f.vehs.push(t);
+    }
+    kit_after(&mut w, DT);
+    kit_after(&mut w, life - 1.0);
+    assert!(w.resource::<Fleet>().vehs.iter().any(|v| v.d.id == 9), "still standing before {life} s");
+    kit_after(&mut w, 1.1);
+    assert!(!w.resource::<Fleet>().vehs.iter().any(|v| v.d.id == 9), "gone after {life} s");
+}

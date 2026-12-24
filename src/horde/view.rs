@@ -85,7 +85,13 @@ pub struct VehStructureDrawn {
 /// The model of vehicle kind `kind` titled `title` when it is a building of the Horde's: the radio post (a relay's
 /// too), else a depot; `None` for the other kinds.
 pub fn structure_key(kind: &str, title: Option<&str>) -> Option<&'static str> {
-    (kind == "depot").then(|| if super::command::is_radio(title) { "posto_radio" } else { "deposito" })
+    match kind {
+        "depot" => Some(if super::command::is_radio(title) { "posto_radio" } else { "deposito" }),
+        // the Rats' automatic turret on the field (src/horde/rats.rs): its model is one piece, turned whole with the
+        // hull's heading, which is where its gun aims
+        super::rats::TURRET_UNIT => Some("ratti_torretta"),
+        _ => None,
+    }
 }
 
 /// A kind's stand-in look: hull height (m), width as a share of its radius, colour, and a turret (its size, m).

@@ -6,7 +6,8 @@
 //! first time a foe's hull is within 40 m of it (the camera holds the two); at 20 s the verdict: it moved, it fired, a foe
 //! went for our tank from off the line to it (the hovertank), an ally fired only at the raiders and the Horde's hulls,
 //! a hull with a robot arm put on more than one weapon (the modular tank), a hull with its pulse shield raised it when
-//! hit and, a foe, our rounds stopped on it (our gun fires one at it every 2 s from 5 s on; `<prefix>-mezzo-scudo.png` half a
+//! hit and, a foe, our rounds stopped on it (our gun fires one at it every 2 s from 5 s on; a hull with the automatic
+//! turret set one down and it fired, `<prefix>-mezzo-torretta.png` two seconds after it stood; `<prefix>-mezzo-scudo.png` half a
 //! second after the dome rose). The tank is kept whole. The exit code 1 if not.
 
 use bevy::{
@@ -47,6 +48,9 @@ pub struct FieldRun {
     stops0: Option<u32>,
     fired: f32,
     shells: u32,
+    turret: Option<(u32, f32)>,
+    turret_cool: f32,
+    turret_shots: u32,
 }
 
 /// The proof, in Last (see the module).
@@ -71,7 +75,7 @@ pub fn drive_field_run(
     }
     b.tank_hp = b.tank_max;
     let now = real.elapsed_secs();
-    let Some(v) = fleet.vehs.iter().find(|v| fleet.defs.get(v.kind).is_some_and(|d| d.team == TEAM)) else { return };
+    let Some(v) = fleet.vehs.iter().find(|v| fleet.defs.get(v.kind).is_some_and(|d| d.team == TEAM && d.module.is_none())) else { return };
     let t0 = *run.t0.get_or_insert(now);
     let up = now - t0;
     let ally = fleet.ally(v);
@@ -103,6 +107,24 @@ pub fn drive_field_run(
     if run.domed.is_some_and(|t| up > t + 0.5 && up < t + 0.6) {
         commands.spawn(Screenshot::primary_window()).observe(save_to_disk(format!("{prefix}-mezzo-scudo.png")));
         run.domed = Some(-9.0);
+    }
+    // its automatic turret (rats::modules): when it stood, its shots, a photo
+    if let Some(t) = fleet.vehs.iter().find(|t| t.hit.alive() && fleet.defs.get(t.kind).is_some_and(|d| d.module.as_deref() == Some(crate::horde::rats::TURRET))) {
+        if run.turret.is_none() {
+            run.turret = Some((t.d.id, up));
+            println!("rustline ratti mezzo: torretta posata a {up:.1} s, {:.0} m da lui", t.d.pos.distance(v.d.pos));
+        }
+        if t.cool > run.turret_cool + 0.05 {
+            run.turret_shots += 1;
+        }
+        run.turret_cool = t.cool;
+        // the camera on it for its photo (the sandbox's panel covers the screen's right)
+        if run.turret.is_some_and(|(_, at)| up > at + 1.0 && up < at + 2.2) {
+            held.0 = Some((t.d.pos, 26.0));
+        }
+        if run.turret.is_some_and(|(_, at)| up > at + 2.0 && up < at + 2.1) {
+            commands.spawn(Screenshot::primary_window()).observe(save_to_disk(format!("{prefix}-mezzo-torretta.png")));
+        }
     }
     // a foe: our gun's round at it every 2 s, from 5 s on
     if !ally && up > 5.0 && up < 18.0 && up - run.fired > 2.0 {
@@ -170,10 +192,11 @@ pub fn drive_field_run(
         let flanks = def.is_some_and(|d| d.has("flank_water"));
         let racked = def.is_some_and(|d| !d.rack.is_empty());
         let shielded = def.is_some_and(|d| d.systems.iter().any(|s| s == crate::horde::rats::SHIELD));
+        let turreted = def.is_some_and(|d| d.systems.iter().any(|s| s == crate::horde::rats::TURRET));
         let stops = b.dome_hits - stops0;
-        let ok = (!shielded || (run.domed.is_some() && (ally || stops > 0))) && run.shots > 0 && run.foes_ok && !run.foes_bad && (!flanks || (run.moved > 5.0 && (ally || run.off_line > 30.0))) && (!racked || !run.saw_men || run.guns.len() > 1);
+        let ok = (!turreted || (run.turret.is_some() && run.turret_shots > 0)) && (!shielded || (run.domed.is_some() && (ally || stops > 0))) && run.shots > 0 && run.foes_ok && !run.foes_bad && (!flanks || (run.moved > 5.0 && (ally || run.off_line > 30.0))) && (!racked || !run.saw_men || run.guns.len() > 1);
         println!(
-            "rustline ratti mezzo: verdetto {ok} ({}, si è mosso {:.0} m, colpi {}, bersagli giusti {}, sbagliati {}, fuori linea {:.0}°, acqua {}, armi {:?}, scudo {}, fermati {stops}, nostri colpi {}, {:.0} pv)",
+            "rustline ratti mezzo: verdetto {ok} ({}, si è mosso {:.0} m, colpi {}, bersagli giusti {}, sbagliati {}, fuori linea {:.0}°, acqua {}, armi {:?}, scudo {}, fermati {stops}, nostri colpi {}, {:.0} pv, torretta {:?}, suoi colpi {})",
             if ally { "alleato" } else { "nemico" },
             run.moved,
             run.shots,
@@ -184,7 +207,9 @@ pub fn drive_field_run(
             run.guns,
             run.domed.is_some(),
             run.shells,
-            v.hit.hp
+            v.hit.hp,
+            run.turret.map(|t| t.1),
+            run.turret_shots
         );
         exit.write(if ok { AppExit::Success } else { AppExit::from_code(1) });
     }

@@ -440,6 +440,7 @@ armour = "hovertank"
 hp = 1200  # Proposta (2026-12-24): light and fast, between the self-propelled gun's 700 and the scrap tank's 2100
 speed_mps = 6.5  # Proposta: faster than the scrap tank's 4, it lives by moving
 traits = ["flank_water"]  # it goes round its foe to a flank, by the water when there is some (rats.rs flank_spot)
+systems = ["pulse_shield", "auto_turret"]  # the player's systems it carries: its hull's pulse shield and, Proposta, the automatic turret (rats.rs modules)
 standoff_m = 28  # Proposta: inside its gun's 40 m, past a rocket's 24
 turret_dps = 90
 status = "draft"
@@ -462,6 +463,16 @@ standoff_m = 36  # Proposta: it keeps its distance, inside its guns' 40 m, past 
 turret_dps = 70
 status = "draft"
 source = "design/ratti-nuove-unita.md 1.3, the coordinator 2026-12-24"
+
+[unit.ratti_torretta]
+team = "ratti"
+vehicle = true
+module = "auto_turret"  # the player's automatic turret (system.auto_turret): its hit points, its gun, how fast it turns, how long it stands, from rules.upgrades.turret_*; it does not move
+radius_m = 0.9  # Proposta: the tripod's reach
+armour = "ratti_torretta"
+speed_mps = 0
+status = "draft"
+source = "design/ratti-nuove-unita.md 6, the coordinator 2026-12-24"
 # rats1 end
 
 [unit.depot]

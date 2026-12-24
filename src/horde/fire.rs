@@ -244,7 +244,8 @@ pub fn aim_fire(
         return;
     }
     if fleet.weapons.len() != fleet.defs.len() {
-        fleet.weapons = fleet.defs.iter().map(|d| Weapon::of(&c, &d.weapon)).collect();
+        // a Rats module's gun is the player's system's (src/horde/rats.rs)
+        fleet.weapons = fleet.defs.iter().map(|d| Weapon::of(&c, &d.weapon).or_else(|| super::rats::module_weapon(&c, d))).collect();
     }
     // the racks' weapons (the Rats' modular tank, src/horde/rats.rs)
     let racked: Vec<String> = fleet.defs.iter().flat_map(|d| d.rack.iter()).filter(|id| !fleet.rack_weapons.contains_key(*id)).cloned().collect();

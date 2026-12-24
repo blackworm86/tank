@@ -526,6 +526,13 @@ la flotta con `team = "ratti"` (`unit_marks::fleet_foe`), quindi anche per il ca
   anche le nostre cannonate, i razzi dei nostri uomini e i loro proiettili; uno scoppio fuori non ferisce chi sta
   sotto, predoni o mezzi accanto a lui da nemico, i nostri uomini da alleato. Si vede con la stessa rete azzurra della
   cupola del giocatore.
+- Porta anche la Torretta automatica del giocatore (**proposta**, `systems` della sua unità). Quando ha un nemico
+  entro 70 m (i 30 m in cui la posa più i 40 m della sua arma) e la torretta è carica, la posa verso il nemico, a metà
+  strada ma mai oltre 30 m da sé; poi aspetta 2 minuti. La torretta è un mezzo dei Ratti che non si muove
+  (`ratti_torretta`, `module = "auto_turret"`): punti, arma, rotazione e durata sono quelli del giocatore
+  (`turret_*`), sta in piedi 30 s e sparisce. Da nemico spara ai nostri e la colpiamo come ogni mezzo dell'Orda; da
+  alleato spara ai predoni e ai mezzi dell'Orda, che la vedono come i nostri trasporti. Il suo modello è il pezzo unico
+  della torretta, girato verso dove mira; distrutta, il suo relitto. **Proposta:** corazza da 5 mm come la moto.
 
 **Carro modulare, costruito il 2026-12-24** (unità `ratti_carro_modulare`, lo scafo `carro_modulare` del giocatore).
 - Sta a distanza: `standoff_m` (36 m), dietro una cresta quando ce n'è una, come il carro rottame dell'Orda (la stessa

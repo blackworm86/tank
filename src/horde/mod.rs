@@ -110,6 +110,9 @@ pub struct VehDef {
     /// The player's systems it carries (a Rats hull): its unit's `systems`, else its hull's own (`start`), as the
     /// hovertank's pulse shield.
     pub systems: Vec<String>,
+    /// A Rats module on the field as a hull of its own (`module`: `auto_turret`, the player's automatic turret):
+    /// its hit points, gun and turn are the player's system's ([`rats::module_weapon`]).
+    pub module: Option<String>,
 }
 
 impl VehDef {
@@ -119,13 +122,16 @@ impl VehDef {
         let num = |k: &str| e.num(k).map(|v| v as f32);
         let list = |k: &str| -> Vec<String> { e.fields.get(k).and_then(|v| v.as_array()).map(|a| a.iter().filter_map(|t| t.as_str().map(str::to_owned)).collect()).unwrap_or_default() };
         let traits = list("traits");
+        // a Rats module (the automatic turret): the player's system's numbers
+        let module = e.text("module").map(str::to_owned);
+        let turret = (module.as_deref() == Some(rats::TURRET)).then(|| crate::systems::auto_turret::TurretRules::from_content(c));
         Some(Self {
             id: id.to_owned(),
             rad: num("radius_m")?,
-            hp: num("hp")?,
+            hp: num("hp").or(turret.as_ref().map(|t| t.hp))?,
             speed: num("speed_mps")?,
             traits,
-            turret_dps: num("turret_dps").unwrap_or(160.0),
+            turret_dps: num("turret_dps").or(turret.as_ref().map(|t| t.turn.to_degrees())).unwrap_or(160.0),
             standoff: num("standoff_m").unwrap_or(0.0),
             hull_turn_move: num("hull_turn_move_deg"),
             weapon: e.text("weapon").unwrap_or("").to_owned(),
@@ -141,6 +147,7 @@ impl VehDef {
             rack: list("rack"),
             rack_guns: list("rack_guns"),
             rack_for: list("rack_for"),
+            module,
             systems: e.fields.get("systems").or_else(|| e.text("hull").and_then(|h| c.entry("hull", h)).and_then(|h| h.fields.get("start"))).and_then(|v| v.as_array()).map(|a| a.iter().filter_map(|t| t.as_str().map(str::to_owned)).collect()).unwrap_or_default(),
         })
     }

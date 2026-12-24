@@ -404,6 +404,18 @@ pub struct RatsPlugin;
 
 /// The player's pulse shield, as a Rats hull's system id (data/base/upgrades.toml `system.pulse_shield`).
 pub const SHIELD: &str = "pulse_shield";
+/// The player's automatic turret, as a Rats hull's system id and a module's (`system.auto_turret`).
+pub const TURRET: &str = "auto_turret";
+/// The Rats' turret on the field: the unit a hull carrying [`TURRET`] sets down.
+pub const TURRET_UNIT: &str = "ratti_torretta";
+
+/// A Rats module's gun, the player's system's: the automatic turret's machine gun (`rules.upgrades.turret_*`).
+pub fn module_weapon(c: &Content, d: &VehDef) -> Option<super::fire::Weapon> {
+    (d.module.as_deref() == Some(TURRET)).then(|| {
+        let t = crate::systems::auto_turret::TurretRules::from_content(c);
+        super::fire::Weapon { kind: super::fire::WKind::Bullet, range: t.range_m, min: 0.0, damage: t.damage, interval: t.rate_s, blast: 0.0, acc: t.acc }
+    })
+}
 
 /// The numbers of the Rats hulls' modules: the player's own (`rules.upgrades.shield_*`, `system.pulse_shield`).
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -414,13 +426,31 @@ pub struct KitRules {
     pub shield_r: f32,
     /// See `shield_s`.
     pub shield_cool: f32,
+    /// The automatic turret: seconds it stands, how far from its hull it is set down, its gun's reach (metres),
+    /// seconds the hull waits after setting one down.
+    pub turret_s: f32,
+    /// See `turret_s`.
+    pub turret_reach: f32,
+    /// See `turret_s`.
+    pub turret_range: f32,
+    /// See `turret_s`.
+    pub turret_cool: f32,
 }
 
 impl KitRules {
     /// From the data, as the player's.
     pub fn from_content(c: &Content) -> Self {
         let rule = |k: &str| c.rule("upgrades", k).and_then(|v| v.as_float().or_else(|| v.as_integer().map(|i| i as f64))).unwrap_or(0.0) as f32;
-        Self { shield_s: rule("shield_s"), shield_r: rule("shield_r_m"), shield_cool: c.entry("system", SHIELD).and_then(|e| e.num("cooldown_s")).unwrap_or(0.0) as f32 }
+        let cool = |id: &str| c.entry("system", id).and_then(|e| e.num("cooldown_s")).unwrap_or(0.0) as f32;
+        Self {
+            shield_s: rule("shield_s"),
+            shield_r: rule("shield_r_m"),
+            shield_cool: cool(SHIELD),
+            turret_s: rule("turret_s"),
+            turret_reach: rule("turret_reach_m"),
+            turret_range: rule("turret_range_m"),
+            turret_cool: cool(TURRET),
+        }
     }
 }
 
@@ -433,33 +463,79 @@ pub struct Kit {
     hp: HashMap<u32, f32>,
     shield_until: HashMap<u32, f32>,
     shield_ready: HashMap<u32, f32>,
+    turret_ready: HashMap<u32, f32>,
+    /// When each Rats turret on the field was first seen: it stands `turret_s` from then.
+    born: HashMap<u32, f32>,
 }
 
-/// Each fixed step: a Rats hull that carries its hull's pulse shield ([`VehDef::systems`]) raises it the moment it is
-/// hit, when it is ready, as the player would; its dome stands `shield_s` over it, moving with it, and stops what is
-/// fired from outside ([`Battle::domes`]); then it waits `cooldown_s` from the moment it rose. Ally or foe alike.
-pub fn modules(content: Option<Res<Content>>, mut fleet: ResMut<Fleet>, battle: Option<ResMut<Battle>>) {
+/// Each fixed step, the Rats hulls' systems, the player's, ally or foe alike ([`VehDef::systems`]):
+/// - the pulse shield: raised the moment the hull is hit, when it is ready, as the player would; its dome stands
+///   `shield_s` over it, moving with it, and stops what is fired from outside ([`Battle::domes`]); then it waits
+///   `cooldown_s` from the moment it rose;
+/// - the automatic turret: with a foe within the turret's reach and its gun's, when ready, the hull asks for one
+///   ([`TURRET_UNIT`], a Rats hull that does not move) on the way to the foe, within `turret_reach_m` of itself; the
+///   turret stands `turret_s` from when it is first seen, faces where its gun aims (its model turns whole), then goes.
+#[allow(clippy::too_many_arguments)]
+pub fn modules(content: Option<Res<Content>>, mut fleet: ResMut<Fleet>, battle: Option<ResMut<Battle>>, inf: Option<Res<Infantry>>, tanks: Query<&Tank>) {
     let (Some(c), Some(mut b)) = (content, battle) else { return };
     let fleet = &mut *fleet;
     let r = fleet.kit.rules.get_or_insert_with(|| KitRules::from_content(&c)).clone();
     let now = b.t;
+    let tank = tanks.single().ok().map(|t| t.pos);
     b.domes.clear();
-    for v in &fleet.vehs {
+    let mut asks = Vec::new();
+    let mut gone = Vec::new();
+    for v in fleet.vehs.iter_mut() {
         let Some(d) = fleet.defs.get(v.kind).filter(|d| d.team == TEAM) else { continue };
         let id = v.d.id;
         let was = fleet.kit.hp.insert(id, v.hit.hp);
-        if !v.hit.alive() || !d.systems.iter().any(|s| s == SHIELD) {
+        if !v.hit.alive() {
             continue;
         }
-        if was.is_some_and(|h| v.hit.hp < h) && fleet.kit.shield_ready.get(&id).is_none_or(|&t| now >= t) {
-            fleet.kit.shield_until.insert(id, now + r.shield_s);
-            fleet.kit.shield_ready.insert(id, now + r.shield_cool);
+        // a turret on the field: its time, and its body faced where its gun aims
+        if d.module.as_deref() == Some(TURRET) {
+            let born = *fleet.kit.born.entry(id).or_insert(now);
+            if now - born >= r.turret_s {
+                gone.push(id);
+            }
+            v.d.heading = v.turret_yaw;
+            continue;
         }
-        if let Some(&until) = fleet.kit.shield_until.get(&id)
-            && now < until
-        {
-            b.domes.push((Dome { at: Vec3::new(v.d.pos.x, v.y, v.d.pos.y), r: r.shield_r }, until - now));
+        let has = |s: &str| d.systems.iter().any(|x| x == s);
+        if has(SHIELD) {
+            if was.is_some_and(|h| v.hit.hp < h) && fleet.kit.shield_ready.get(&id).is_none_or(|&t| now >= t) {
+                fleet.kit.shield_until.insert(id, now + r.shield_s);
+                fleet.kit.shield_ready.insert(id, now + r.shield_cool);
+            }
+            if let Some(&until) = fleet.kit.shield_until.get(&id)
+                && now < until
+            {
+                b.domes.push((Dome { at: Vec3::new(v.d.pos.x, v.y, v.d.pos.y), r: r.shield_r }, until - now));
+            }
         }
+        if has(TURRET) && fleet.kit.turret_ready.get(&id).is_none_or(|&t| now >= t) {
+            // where its foe is
+            let foe = match v.foe {
+                Some(super::fire::Foe::Tank) => tank,
+                Some(super::fire::Foe::Man(s, m)) => inf.as_deref().and_then(|i| i.squads.get(s)).and_then(|q| q.soldiers.get(m)).map(|m| m.pos),
+                Some(super::fire::Foe::Hull(h)) => b.carriers.iter().chain(b.hulls.iter()).find(|x| x.id == h).map(|x| x.at.xz()),
+                Some(super::fire::Foe::Point(p)) => Some(p),
+                None => None,
+            };
+            if let Some(f) = foe.filter(|f| f.distance(v.d.pos) <= r.turret_reach + r.turret_range) {
+                let dist = f.distance(v.d.pos);
+                let at = v.d.pos + (f - v.d.pos).normalize_or_zero() * (dist * 0.5).min(r.turret_reach);
+                asks.push(super::Spawn { kind: TURRET_UNIT.into(), at, spread: 2.0, tier: 1, band: None, wps: vec![at], alert: Some(f), hp_k: 1.0, title: None });
+                fleet.kit.turret_ready.insert(id, now + r.turret_cool);
+            }
+        }
+    }
+    for s in asks {
+        fleet.ask(s);
+    }
+    if !gone.is_empty() {
+        fleet.vehs.retain(|v| !gone.contains(&v.d.id));
+        fleet.kit.born.retain(|id, _| !gone.contains(id));
     }
 }
 
