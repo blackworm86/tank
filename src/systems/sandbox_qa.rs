@@ -188,6 +188,12 @@ enum Step {
     /// Our squad's man (squad, man; our squads in their order) set down standing still `ahead`, `right` metres from the
     /// tank (as [`Step::Band`] measures them), on the ground there.
     Place(usize, usize, f32, f32),
+    /// The men of the band set down last put their hands up (`true`) or take up the fight again (`false`): how a
+    /// surrender looks, not how the battle decides one (tests/general_surrender.rs).
+    YieldBand(bool),
+    /// Our squad's man (squad, man) puts his hands up, as no rule of the battle makes ours do (only the Horde's cage
+    /// holds ours so, unarmed from the start): his model's weapon seen dropping.
+    YieldMan(usize, usize),
     /// The first man alive of our squad `from` into our squad `to` (as a card dragged there does it).
     Join(usize, usize),
     /// The pointer over our squad's card at place `j` of its row, no click.
@@ -456,6 +462,7 @@ fn script(scenario: &str, levels: &[i32]) -> Vec<Step> {
         "armi-cadute" => dropped_weapons(),
         "armi-cadute-30" => thirty_dead(),
         "armi-cadute-nostri" => our_dropped_weapons(),
+        "armi-resa" => surrender_weapons(),
         "mestieri" => job_choice(),
         "squadre-libere" => free_squads(),
         "recluta" => recruit_choice(),
@@ -1267,6 +1274,57 @@ fn our_dropped_weapons() -> Vec<Step> {
         Wait(0.5),
     ]);
     s
+}
+
+/// The weapon of a man who surrenders (the director, 2026-12-24: «Sì, la lascia cadere»): one of ours (our rifleman,
+/// his hands put up by the script: in a fight ours never surrender) and a raider each put their hands up on the sand,
+/// the weapon leaving their hands as they go up and lying aside; the raider then shot (no second weapon); a machine
+/// gunner who surrenders and takes up the fight again (his weapon back in his hands); a raider surrendering in a house
+/// (his weapon on his floor). The pixel filter on, a frame every 0.1 s.
+fn surrender_weapons() -> Vec<Step> {
+    use Step::*;
+    vec![
+        Wait(7.0),
+        Home,
+        Wait(1.0),
+        Key(KeyCode::F4),
+        Key(KeyCode::F12),
+        Trade(0, 0, "rifle"),
+        Wait(1.0),
+        Note("il nostro fuciliere alza le mani: l'arma lascia le mani e si posa di lato".into()),
+        Place(0, 0, 14.0, -3.0),
+        SpotMan(0, 0, 4.5),
+        Wait(0.5),
+        ShotEvery(0.1),
+        YieldMan(0, 0),
+        Watch(2.5),
+        Note("un fuciliere dell'Orda alza le mani; poi cade colpito: nessuna seconda arma".into()),
+        Band(&["r_rifle"], 14.0, -9.0),
+        Wait(0.6),
+        SpotBand(4.5),
+        Wait(0.3),
+        YieldBand(true),
+        Watch(2.5),
+        Doom(super::infantry::Fell::Shot),
+        Watch(2.5),
+        Note("un mitragliere dell'Orda si arrende e torna a combattere: l'arma torna nelle sue mani".into()),
+        Band(&["r_mg"], 17.0, -6.0),
+        Wait(0.6),
+        SpotBand(4.5),
+        YieldBand(true),
+        Watch(2.0),
+        YieldBand(false),
+        Watch(1.5),
+        Note("un predone si arrende dentro una casa: l'arma resta sul suo solaio".into()),
+        Band(&["r_rifle"], 10.0, -8.0),
+        Wait(0.3),
+        Lodge,
+        Wait(0.6),
+        SpotBand(6.0),
+        YieldBand(true),
+        Watch(3.0),
+        Wait(0.5),
+    ]
 }
 
 /// Thirty of the Horde lying dead round the tank, their weapons dropped, then the field watched 20 s at the quality
@@ -2560,6 +2618,31 @@ pub(super) fn run(
                     m.path.clear();
                     println!("rustline qa: l'uomo {j} della squadra {s} a {ahead:.0} m davanti al carro, {right:.0} di lato");
                 });
+            });
+            advance = true;
+        }
+        Step::YieldBand(up) => {
+            commands.queue(move |w: &mut World| {
+                let mut inf = w.resource_mut::<Infantry>();
+                if let Some(q) = inf.squads.iter_mut().rev().find(|q| q.side == Side::Raider) {
+                    for m in q.soldiers.iter_mut().filter(|m| m.alive()) {
+                        (m.yielded, m.dest) = (up, None);
+                        m.path.clear();
+                    }
+                }
+            });
+            println!("rustline qa: la banda ultima {}", if up { "alza le mani" } else { "torna a combattere" });
+            advance = true;
+        }
+        Step::YieldMan(s, j) => {
+            commands.queue(move |w: &mut World| {
+                let mut inf = w.resource_mut::<Infantry>();
+                let Some(&sq) = inf.ours().get(s) else { return };
+                if let Some(m) = inf.squads[sq].soldiers.get_mut(j) {
+                    (m.yielded, m.dest) = (true, None);
+                    m.path.clear();
+                }
+                println!("rustline qa: l'uomo {j} della squadra {s} alza le mani");
             });
             advance = true;
         }

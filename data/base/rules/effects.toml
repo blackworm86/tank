@@ -26,6 +26,7 @@ drop_blast_up_mps = 2.2  # and this fast up, metres a second
 drop_side_m = 0.6  # a dropped weapon's middle lands this far from the line the body falls along, to its hand's side, metres
 drop_side_max_mps = 2.0  # and goes sideways at most this fast to get there, metres a second
 drop_climb_m = 0.15  # what a dropped weapon would climb past this in one step is a wall it stops at, metres
+drop_yield_after_s = 0.3  # a man who surrenders lets go of his weapon this long after his hands went up, seconds: past the clip's fade into hands up (soldier_model.fade_s 0.22), his hands open
 drop_step_m = 0.01  # the length of the pieces a dropped weapon's edges are cut in against the ground, metres
 drop_sink_depth_m = 0.5  # water deeper than this swallows a dropped weapon, metres
 drop_sink_s = 1.0  # seconds a swallowed weapon takes to go under

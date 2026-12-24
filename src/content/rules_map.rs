@@ -641,6 +641,7 @@ pub const LINKS: &[(&str, Src)] = &[
     ("fx.drop.side_m", Rule("effects.drop_side_m")),
     ("fx.drop.side_max_mps", Rule("effects.drop_side_max_mps")),
     ("fx.drop.climb_m", Rule("effects.drop_climb_m")),
+    ("fx.drop.yield_after_s", Rule("effects.drop_yield_after_s")),
     ("fx.drop.step_m", Rule("effects.drop_step_m")),
     ("fx.drop.sink_depth_m", Rule("effects.drop_sink_depth_m")),
     ("fx.drop.sink_s", Rule("effects.drop_sink_s")),

@@ -44,6 +44,9 @@ pub struct DropCfg {
     pub side_m: f32,
     /// See `side_m`, metres a second.
     pub side_max_mps: f32,
+    /// A man who surrenders lets go of his weapon this long after his hands went up (the clip's fade into his hands
+    /// up, `soldier_model.fade_s`), seconds.
+    pub yield_after_s: f32,
     /// What it would have to climb past this in one step, metres, is a wall: it stops going that way and goes down
     /// along it (it never climbs a wall or a house onto its roof).
     pub climb_m: f32,
@@ -74,6 +77,7 @@ impl Default for DropCfg {
             side_m: 0.6,
             side_max_mps: 2.0,
             climb_m: 0.15,
+            yield_after_s: 0.3,
             step_m: 0.01,
             sink_depth_m: 0.5,
             sink_s: 1.0,
@@ -221,6 +225,14 @@ pub fn side_push(feet: Vec3, chest: Vec2, hand: Vec2, heading: f32, mid: Vec3, v
     Vec3::new(side.x * v, 0.0, side.y * v)
 }
 
+/// The speed a weapon leaving a hand moving at `hand_v` keeps: a share `hand_k` of it from a dying man's hand, none
+/// from a hull's (`crushed`), none from the open hands of one who surrenders (`yields`): it drops from them, not thrown
+/// on with their swing (thrown on, it went ahead of him, where his body lies if he is shot after: the sandbox's
+/// armi-resa, 2026-12-24).
+pub fn carried(hand_v: Vec3, crushed: bool, yields: bool, c: &DropCfg) -> Vec3 {
+    if crushed || yields { Vec3::ZERO } else { hand_v * c.hand_k }
+}
+
 /// The way a dying man falls (x z, unit): from his feet `feet` toward `chest`, a point he lies toward, or his heading
 /// `heading` when that point is at his feet.
 pub fn fall_line(feet: Vec2, chest: Vec2, heading: f32) -> Vec2 {
@@ -363,6 +375,35 @@ impl Drop {
     }
 }
 
+/// What a man's hands do with his weapon this frame.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Hands {
+    /// They hold it (a weapon of his lying about goes: back to fighting, his hands have it again).
+    Hold,
+    /// They let it go now: it drops.
+    LetGo,
+    /// It lies where it fell already: never a second one.
+    Dropped,
+}
+
+/// What the hands of a man do with his weapon (the director, 2026-12-23 and 2026-12-24: a man who dies drops it,
+/// «Sì, la lascia cadere» one who surrenders): `alive`, `yielded` (his hands up), `ward` (a prisoner held from the
+/// stage's start, who never had it), how he fell `fell`, seconds dead `dead_s`, seconds since his hands went up
+/// `yielded_s`, whether his weapon lies about already `dropped`. A dead man lets go `after_s` after he fell, at once
+/// when a blast or a hull took him; one who surrenders, `yield_after_s` after his hands went up.
+#[allow(clippy::too_many_arguments)]
+pub fn hands(alive: bool, yielded: bool, ward: bool, fell: Fell, dead_s: f32, yielded_s: Option<f32>, dropped: bool, c: &DropCfg) -> Hands {
+    let yields = alive && yielded && !ward;
+    if alive && !yields {
+        return Hands::Hold;
+    }
+    if dropped {
+        return Hands::Dropped;
+    }
+    let due = if yields { yielded_s.is_some_and(|s| s >= c.yield_after_s) } else { matches!(fell, Fell::Blast(_) | Fell::Crushed) || dead_s >= c.after_s };
+    if due { Hands::LetGo } else { Hands::Hold }
+}
+
 // ---- In the game: the weapon of a dead man's model leaves his hand, falls and lies ----
 
 use std::collections::{HashMap, HashSet};
@@ -445,6 +486,8 @@ pub struct DropMeshes {
 pub struct Dropped {
     weapons: HashMap<Entity, Entity>,
     hand: HashMap<Entity, (Vec3, f32)>,
+    /// When each man who surrendered put his hands up, game seconds.
+    up: HashMap<Entity, f32>,
     /// The models seen dead with no weapon of their own (`ARMA`), by path: theirs stays in the body's hand.
     pub without: HashSet<String>,
 }
@@ -462,6 +505,10 @@ pub struct DroppedWeapon {
     look: f32,
     /// Where the man stood and the way he fell ([`fall_line`]), for the QA log of how far aside it lay.
     line: (Vec2, Vec2),
+    /// Dropped by a man who surrendered: seconds since, its own clock (he may walk off, be taken off the map, die), on
+    /// which it lies and goes as a dead man's body would ([`super::squad_view::corpse_sink`]). None: it goes with its
+    /// dead man's body.
+    age: Option<f32>,
 }
 
 /// Bakes the skinned mesh `src` into its main bone's frame (the bone with the most weight), unskinned.
@@ -522,28 +569,43 @@ pub fn release_weapons(
     prims: Query<(&Mesh3d, &SkinnedMesh, &MeshMaterial3d<StandardMaterial>)>,
     globals: Query<&GlobalTransform>,
     mut vis: Query<&mut Visibility>,
+    lying: Query<&DroppedWeapon>,
 ) {
     let Some(inf) = inf else { return };
     let c = &cfg.fx.drop;
     let now = time.elapsed_secs();
     let present: HashSet<Entity> = men.iter().map(|(e, ..)| e).collect();
-    // a weapon whose man is gone or stands again (the sandbox brings men back) goes
-    dropped.weapons.retain(|man, w| {
-        let back = men.get(*man).ok().and_then(|(_, k, ..)| inf.squads.get(k.0).and_then(|q| q.soldiers.get(k.1))).is_some_and(|m| m.alive());
-        let keep = present.contains(man) && !back;
-        if !keep {
-            commands.entity(*w).despawn();
+    let man_of = |e: Entity| men.get(e).ok().and_then(|(_, k, ..)| inf.squads.get(k.0).map(|q| (q, k.1))).and_then(|(q, i)| q.soldiers.get(i).map(|m| (m, q.ward)));
+    // a man back on his feet and armed (the sandbox brings men back; a surrender gone back on): his weapon lying about
+    // goes, his hands have it again; a man gone: his body's weapon goes with him, one he let go surrendering stays
+    let Dropped { weapons, hand, up, .. } = &mut *dropped;
+    weapons.retain(|man, w| {
+        let back = man_of(*man).is_some_and(|(m, ward)| m.alive() && !(m.yielded && !ward));
+        let own = lying.get(*w).is_ok_and(|d| d.age.is_some());
+        if back || (!present.contains(man) && !own) {
+            if let Ok(mut ec) = commands.get_entity(*w) {
+                ec.despawn();
+            }
         }
-        keep
+        !back && present.contains(man)
     });
-    dropped.hand.retain(|man, _| present.contains(man));
+    hand.retain(|man, _| present.contains(man));
+    up.retain(|man, _| present.contains(man));
     for (e, key, rig, fitted) in &men {
-        let Some(m) = inf.squads.get(key.0).and_then(|q| q.soldiers.get(key.1)) else { continue };
-        if m.alive() {
+        let Some(q) = inf.squads.get(key.0) else { continue };
+        let Some(m) = q.soldiers.get(key.1) else { continue };
+        let yields = m.alive() && m.yielded && !q.ward;
+        if yields {
+            dropped.up.entry(e).or_insert(now);
+        } else {
+            dropped.up.remove(&e);
+        }
+        let held = hands(m.alive(), m.yielded, q.ward, m.fell, m.dead_s, dropped.up.get(&e).map(|t| now - t), dropped.weapons.contains_key(&e), c);
+        if m.alive() && !yields {
             dropped.hand.remove(&e);
             continue;
         }
-        if dropped.weapons.contains_key(&e) {
+        if held == Hands::Dropped {
             // out of his hand: his body's weapon stays hidden (animate_soldiers shows it with his body each frame)
             for a in rig.arms.iter().flatten() {
                 if let Ok(mut v) = vis.get_mut(*a) {
@@ -552,7 +614,7 @@ pub fn release_weapons(
             }
             continue;
         }
-        if super::squad_view::corpse_sink(&cfg.infantry, m.dead_s).is_none() {
+        if !yields && super::squad_view::corpse_sink(&cfg.infantry, m.dead_s).is_none() {
             continue;
         }
         let Some(arm) = rig.arms[0] else {
@@ -579,9 +641,18 @@ pub fn release_weapons(
         // the hand's speed from last frame's place
         let hand_v = dropped.hand.get(&e).map_or(Vec3::ZERO, |(p, t)| (at - *p) / (now - *t).max(1e-3));
         dropped.hand.insert(e, (at, now));
-        let crushed = m.fell == Fell::Crushed;
-        let blast = matches!(m.fell, Fell::Blast(_));
-        if !(blast || crushed) && m.dead_s < c.after_s {
+        let crushed = !yields && m.fell == Fell::Crushed;
+        let blast = !yields && matches!(m.fell, Fell::Blast(_));
+        if held != Hands::LetGo {
+            // his hands up and still on it (animate_soldiers hides it the moment he surrenders): up with them
+            if yields {
+                for (i, a) in rig.arms.iter().enumerate() {
+                    let Some(a) = *a else { continue };
+                    if let Ok(mut v) = vis.get_mut(a) {
+                        *v = if i == rig.lod { Visibility::Inherited } else { Visibility::Hidden };
+                    }
+                }
+            }
             continue;
         }
         let k = scale.max_element();
@@ -599,7 +670,7 @@ pub fn release_weapons(
         }
         let mid = at + rot * shape.centre;
         let feet = Vec3::new(m.pos.x, m.y, m.pos.y);
-        let carried = if crushed { Vec3::ZERO } else { hand_v * c.hand_k };
+        let carried = carried(hand_v, crushed, yields, c);
         let aside = side_push(feet, chest, at.xz(), m.heading, mid, carried, c);
         let line = (m.pos, fall_line(m.pos, chest, m.heading));
         // the clip's hand through a wall: the weapon leaves it stuck there, and goes out of it toward his feet
@@ -613,7 +684,7 @@ pub fn release_weapons(
                 t,
                 GlobalTransform::from(t),
                 Visibility::Inherited,
-                DroppedWeapon { key: (key.0, key.1), drop, shape, sunk: None, look: 0.0, line },
+                DroppedWeapon { key: (key.0, key.1), drop, shape, sunk: None, look: 0.0, line, age: yields.then_some(0.0) },
             ))
             .with_children(|p| {
                 for (mesh, mat, ..) in &parts {
@@ -650,15 +721,20 @@ pub fn fall_weapons(
     let floor = MapFloor { map: &map, ramps: ramps.as_deref() };
     let dt = time.delta_secs().min(0.05);
     for (e, mut w, mut t) in &mut weapons {
-        let Some(m) = inf.squads.get(w.key.0).and_then(|q| q.soldiers.get(w.key.1)) else {
-            commands.entity(e).despawn();
-            continue;
-        };
-        let Some(sink) = super::squad_view::corpse_sink(&cfg.infantry, m.dead_s) else {
-            commands.entity(e).despawn();
-            continue;
-        };
         let w = &mut *w;
+        let man = inf.squads.get(w.key.0).and_then(|q| q.soldiers.get(w.key.1));
+        // with its dead man's body; one a man let go surrendering, on its own clock, as long as a body lies
+        let sink = match w.age.as_mut() {
+            Some(age) => {
+                *age += dt;
+                super::squad_view::corpse_sink(&cfg.infantry, *age)
+            }
+            None => man.and_then(|m| super::squad_view::corpse_sink(&cfg.infantry, m.dead_s)),
+        };
+        let Some(sink) = sink else {
+            commands.entity(e).despawn();
+            continue;
+        };
         if !w.drop.rest {
             w.drop.step(c, &w.shape, &floor, dt);
             if w.drop.rest && std::env::var_os("RUSTLINE_DROP_LOG").is_some() {
@@ -672,7 +748,7 @@ pub fn fall_weapons(
                 println!(
                     "rustline arma: ferma in {:.2} s a {:.2} m dal suo uomo ({:.2} di lato alla linea in cui cade), {:+.3} m sul terreno, rimbalzi {}, pendenza {:.0}°",
                     w.drop.t,
-                    w.drop.pos.xz().distance(m.pos),
+                    man.map_or(f32::NAN, |m| w.drop.pos.xz().distance(m.pos)),
                     aside,
                     gap,
                     w.drop.bounces,

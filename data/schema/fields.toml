@@ -2312,6 +2312,13 @@ max = 40
 step = 1
 desc = "how fast a landed weapon turns toward how it will lie"
 
+["rules.effects.drop_yield_after_s"]
+type = "float"
+min = 0
+max = 3
+step = 0.05
+desc = "a man who surrenders lets go of his weapon this long after his hands went up, seconds"
+
 ["rules.effects.shake"]
 type = "float"
 min = 0
