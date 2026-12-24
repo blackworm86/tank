@@ -1841,6 +1841,8 @@ pub fn draw_cards_and_log(
                 let (si, j) = x.man;
                 let m = &inf.squads[si].soldiers[j];
                 let job = cfg.role.iter().find(|r| r.id == x.role).map_or(x.role.clone(), |r| r.name.clone());
+                // a name too long for the card's line gives its short one (the super specialists', unit.<id>.short)
+                let job = if ec::job_fits(&job) { job } else { content.as_deref().and_then(|c| c.text(&format!("unit.{}.short", x.role))).map_or(job, str::to_owned) };
                 let at = ec::corner(cv.slot(x.block, 0).map_or(0.0, |c| c.1), cv.y);
                 let rows = content.as_deref().map(|c| ec::power_rows(c, &cfg.infantry.orders)).unwrap_or_default();
                 let mut keys = ec::keys_of(&rows, &x.role, x.level, x.heard, |_| None);

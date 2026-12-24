@@ -182,7 +182,7 @@ pub enum PowerState {
 #[allow(clippy::too_many_arguments)]
 pub fn power_state(cfg: &GameConfig, jobs: &Jobs, inf: &Infantry, (s, j): (usize, usize), power: &str, heard: bool, now: f32, bl: Option<&super::garrison::Buildings>) -> PowerState {
     let Some(m) = inf.squads.get(s).and_then(|q| q.soldiers.get(j)) else { return PowerState::NotHis };
-    let Some(def) = jobs.rules.powers.get(power).filter(|d| d.job == kind_of(cfg, m.role)) else { return PowerState::NotHis };
+    let Some(def) = jobs.rules.powers.get(power).filter(|d| jobs.rules.is(kind_of(cfg, m.role), &d.job)) else { return PowerState::NotHis };
     let Some(p) = Power::of_id(power).filter(|_| !def.coming) else { return PowerState::Coming };
     if !m.job.has(p) {
         return PowerState::Locked(def.level);
@@ -306,6 +306,9 @@ pub struct JobRules {
     pub draws: BTreeMap<String, (Vec<String>, Vec<(String, f32)>)>,
     /// The Jobs' powers by id (`power.<id>`): Job, level, order.
     pub powers: BTreeMap<String, PowerDef>,
+    /// A super specialist's trades, whose powers he has each at its own level (`unit.<id>.joins`, design/
+    /// ratti-nuove-unita.md §2), by unit id. See [`JobRules::is`].
+    pub joins: BTreeMap<String, Vec<String>>,
     /// XP for levels 1, 2, 3.
     pub rank_xp: [f32; 3],
     /// The Job level that opens its specialisation.
@@ -350,6 +353,16 @@ fn num(c: &Content, area: &str, key: &str) -> f32 {
     c.rule(area, key).and_then(|v| v.as_float().or_else(|| v.as_integer().map(|i| i as f64))).unwrap_or(0.0) as f32
 }
 
+/// The super specialists' trades in the data (`unit.<id>.joins`, design/ratti-nuove-unita.md §2), by unit id.
+pub fn joins_of(c: &Content) -> BTreeMap<String, Vec<String>> {
+    c.of_kind("unit")
+        .filter_map(|(id, e)| {
+            let j: Vec<String> = e.fields.get("joins").and_then(|v| v.as_array()).map(|a| a.iter().filter_map(|n| n.as_str().map(str::to_owned)).collect()).unwrap_or_default();
+            (!j.is_empty()).then(|| (id.clone(), j))
+        })
+        .collect()
+}
+
 impl JobRules {
     /// Read from data/.
     pub fn from_content(c: &Content) -> Self {
@@ -371,12 +384,14 @@ impl JobRules {
             .of_kind("power")
             .map(|(id, e)| (id.clone(), PowerDef { job: e.text("job").unwrap_or_default().to_owned(), level: e.num("level").unwrap_or(0.0).max(0.0) as u32, order: e.text("order").unwrap_or_default().to_owned(), coming: e.fields.get("coming").and_then(|v| v.as_bool()).unwrap_or(false) }))
             .collect();
+        let joins = joins_of(c);
         let rank = |n: &str| c.entry("rank", n).and_then(|e| e.num("xp")).unwrap_or(0.0) as f32;
         let p = |k: &str| num(c, "progression", k);
         Self {
             tree,
             draws,
             powers,
+            joins,
             rank_xp: [rank("1"), rank("2"), rank("3")],
             spec_level: p("spec_level").round().max(0.0) as u32,
             xp_kill: p("xp_kill"),
@@ -441,7 +456,13 @@ impl JobRules {
 
     /// The powers a soldier of `kind` at `rank` has ([`Power`] bits): his Job's, each from its level on.
     pub fn open_mask(&self, kind: &str, rank: u32) -> u32 {
-        self.powers.iter().filter(|(_, d)| d.job == kind && rank >= d.level).filter_map(|(id, _)| Power::of_id(id)).fold(0, |m, p| m | p.bit())
+        self.powers.iter().filter(|(_, d)| self.is(kind, &d.job) && rank >= d.level).filter_map(|(id, _)| Power::of_id(id)).fold(0, |m, p| m | p.bit())
+    }
+
+    /// Whether a man of Job `kind` is one of Job `base`: his own, or a trade he joins (a super specialist, design/
+    /// ratti-nuove-unita.md §2), so its powers are his, each at its own level.
+    pub fn is(&self, kind: &str, base: &str) -> bool {
+        kind == base || self.joins.get(kind).is_some_and(|j| j.iter().any(|b| b == base))
     }
 
     /// The power order `order` of the menu opens, with its Job and level, if the data give one.
@@ -802,10 +823,30 @@ pub fn relays(ops: &[Vec2], tank: Vec2, radio: f32, op_range: f32) -> Vec<Vec2> 
     out
 }
 
-/// Whether a man of `kind` at `pos` gets the tank's orders (js `heardAt`): scouts and snipers always; else inside the
-/// tank's ring or a linked operator's.
-pub fn heard_at(kind: &str, pos: Vec2, tank: Vec2, radio: f32, relays: &[Vec2], op_range: f32) -> bool {
-    kind == "scout" || kind == "sniper" || pos.distance(tank) <= radio || relays.iter().any(|r| r.distance(pos) <= op_range)
+/// Whether a man at `pos` gets the tank's orders (js `heardAt`): one who hears it anywhere (`far`, [`hears_far`])
+/// always; else inside the tank's ring or a linked operator's.
+pub fn heard_at(far: bool, pos: Vec2, tank: Vec2, radio: f32, relays: &[Vec2], op_range: f32) -> bool {
+    far || pos.distance(tank) <= radio || relays.iter().any(|r| r.distance(pos) <= op_range)
+}
+
+/// How far a man of `role` with his powers `job` sees: `sight`, a scout's `scout_sight` with his binoculars (his level
+/// 2, design/soldati.md §5), a sniper's `sniper_sight`; the farther of what he is (the covert operative is both,
+/// design/ratti-nuove-unita.md §2).
+pub fn reach_of(role: &crate::systems::infantry::RoleDef, job: &JobState, sight: f32, scout_sight: f32, sniper_sight: f32) -> f32 {
+    let mut r = sight;
+    if role.is("scout") && job.has(Power::Binoculars) {
+        r = r.max(scout_sight);
+    }
+    if role.is("sniper") {
+        r = r.max(sniper_sight);
+    }
+    r
+}
+
+/// Whether a man of `role` hears the tank anywhere: the scouts and the snipers (js `heardAt`), and a super specialist
+/// who joins either trade (the covert operative, design/ratti-nuove-unita.md §2).
+pub fn hears_far(role: &crate::systems::infantry::RoleDef) -> bool {
+    role.is("scout") || role.is("sniper")
 }
 
 /// The radio operators of ours on their feet, metres.
@@ -1045,7 +1086,7 @@ fn jobs_step(
     let ops = radio_ops(&cfg, &inf);
     let links = tk.map(|t| relays(&ops, t.pos, cfg.infantry.radio_range_m, jobs.trade.radio_op_range)).unwrap_or_default();
     // the orders reach as the fog's eyes do: the linked operators' rings, the scouts and snipers anywhere
-    let anywhere: Vec<usize> = cfg.role.iter().enumerate().filter(|(_, r)| r.id == "scout" || r.id == "sniper").map(|(i, _)| i).collect();
+    let anywhere: Vec<usize> = cfg.role.iter().enumerate().filter(|(_, r)| hears_far(r)).map(|(i, _)| i).collect();
     let want = crate::systems::infantry::RadioLinks { relays: links.clone(), op_range: jobs.trade.radio_op_range, anywhere };
     if inf.links != want {
         inf.links = want;
@@ -1072,15 +1113,15 @@ fn jobs_step(
                 let mut best: Option<((usize, usize), bool)> = None;
                 for (fs, f) in inf.squads.iter().enumerate().filter(|(_, f)| f.side == Side::Player) {
                     for (fi, o) in f.soldiers.iter().enumerate().filter(|(_, o)| o.alive() && !o.inside()) {
-                        let kind = kind_of(&cfg, o.role);
-                        if !heard_at(kind, o.pos, t.pos, cfg.infantry.radio_range_m, &links, jobs.trade.radio_op_range) {
+                        let Some(d) = cfg.role.get(o.role) else { continue };
+                        if !heard_at(hears_far(d), o.pos, t.pos, cfg.infantry.radio_range_m, &links, jobs.trade.radio_op_range) {
                             continue;
                         }
                         // a scout's long sight is his binoculars, from his level 2 (design/soldati.md §5)
-                        let reach = if kind == "scout" && !o.job.has(Power::Binoculars) { jobs.trade.sight } else { jobs.trade.sight_of(kind) };
+                        let reach = reach_of(d, &o.job, jobs.trade.sight, jobs.trade.scout_sight, jobs.trade.sniper_sight);
                         let eye = Eye::all_round(o.pos, o.y + jobs.trade.eye_h, reach);
                         if fog.sees(&[eye], e.pos, e.y + 1.8, false) {
-                            let sharp = kind == "scout" || kind == "sniper";
+                            let sharp = hears_far(d);
                             if best.is_none_or(|(_, s)| sharp && !s) {
                                 best = Some(((fs, fi), sharp));
                             }
@@ -1864,9 +1905,9 @@ mod tests {
         let ops = [Vec2::new(40.0, 0.0), Vec2::new(70.0, 0.0), Vec2::new(200.0, 0.0)];
         let l = relays(&ops, Vec2::ZERO, 28.0, 18.0);
         assert_eq!(l, vec![Vec2::new(40.0, 0.0), Vec2::new(70.0, 0.0)]);
-        assert!(heard_at("rifle", Vec2::new(85.0, 0.0), Vec2::ZERO, 28.0, &l, 18.0));
-        assert!(!heard_at("rifle", Vec2::new(150.0, 0.0), Vec2::ZERO, 28.0, &l, 18.0));
-        assert!(heard_at("scout", Vec2::new(150.0, 0.0), Vec2::ZERO, 28.0, &l, 18.0));
+        assert!(heard_at(false, Vec2::new(85.0, 0.0), Vec2::ZERO, 28.0, &l, 18.0));
+        assert!(!heard_at(false, Vec2::new(150.0, 0.0), Vec2::ZERO, 28.0, &l, 18.0));
+        assert!(heard_at(true, Vec2::new(150.0, 0.0), Vec2::ZERO, 28.0, &l, 18.0));
     }
 
     #[test]

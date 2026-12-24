@@ -870,8 +870,10 @@ pub fn give_man(inf: &mut Infantry, (s, j): (usize, usize), cmd: Command, r: &Ru
     let p = power_of(cmd)?;
     let q = inf.squads.get(s).filter(|q| q.side == Side::Player && !q.ward)?;
     let m = q.soldiers.get(j).filter(|m| m.afoot())?;
-    let role = r.roles.get(m.role).map(|d| d.id.as_str())?;
-    if !r.inf.orders.row(cmd.id()).for_roles(std::iter::once(role)) || !m.job.has(p) {
+    let role = r.roles.get(m.role)?;
+    // a super specialist answers as the trades he joins too (design/ratti-nuove-unita.md §2)
+    let roles = std::iter::once(role.id.as_str()).chain(role.joins.iter().map(String::as_str));
+    if !r.inf.orders.row(cmd.id()).for_roles(roles) || !m.job.has(p) {
         return None;
     }
     // getting into the bay, onto a transport, into a building or storming one, the squad keeps him
@@ -879,7 +881,7 @@ pub fn give_man(inf: &mut Infantry, (s, j): (usize, usize), cmd: Command, r: &Ru
         return None;
     }
     let name = q.name.clone();
-    let sector = r.inf.orders.sector_for(r.inf.orders.row(cmd.id()), std::iter::once(role));
+    let sector = r.inf.orders.sector_for(r.inf.orders.row(cmd.id()), std::iter::once(role.id.as_str()).chain(role.joins.iter().map(String::as_str)));
     let held = m.held.is_some();
     let (solo, to, line) = match cmd {
         Command::Storm(_) => (None, None, "Da solo non entro: l'assalto è della squadra.".to_string()),

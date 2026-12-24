@@ -195,9 +195,17 @@ pub fn keyed<'a>(t: &'a OrderTable, pressed: impl Fn(KeyCode) -> bool, roles: &[
     t.rows.iter().find(|r| key_code(&r.key).is_some_and(&pressed) && r.for_roles(roles.iter().copied()))
 }
 
-/// The role ids of squad `s`'s living men.
+/// The role ids of squad `s`'s living men, and the trades a super specialist among them joins (design/
+/// ratti-nuove-unita.md §2: the powered armour's squad has a rifleman's and a machine gunner's specials).
 pub fn squad_roles<'a>(cfg: &'a GameConfig, inf: &Infantry, s: usize) -> Vec<&'a str> {
-    inf.squads.get(s).into_iter().flat_map(|q| q.soldiers.iter()).filter(|m| m.alive()).filter_map(|m| cfg.role.get(m.role)).map(|d| d.id.as_str()).collect()
+    inf.squads
+        .get(s)
+        .into_iter()
+        .flat_map(|q| q.soldiers.iter())
+        .filter(|m| m.alive())
+        .filter_map(|m| cfg.role.get(m.role))
+        .flat_map(|d| std::iter::once(d.id.as_str()).chain(d.joins.iter().map(String::as_str)))
+        .collect()
 }
 
 /// A role's special `id` (the table's rows for some roles only) given on `what` at `at`: with `face` and `tip` the drag's bearing and
@@ -482,7 +490,7 @@ pub fn locked_orders(t: &OrderTable, cfg: &GameConfig, rules: &crate::systems::j
         .filter_map(|r| {
             let d = rules.order_power(&r.id)?;
             let p = crate::systems::jobs::Power::of_id(rules.powers.iter().find(|(_, x)| *x == d)?.0)?;
-            let men = picked.iter().filter_map(|&s| inf.squads.get(s)).flat_map(|q| q.soldiers.iter()).filter(|m| m.alive() && cfg.role.get(m.role).is_some_and(|x| x.id == d.job));
+            let men = picked.iter().filter_map(|&s| inf.squads.get(s)).flat_map(|q| q.soldiers.iter()).filter(|m| m.alive() && cfg.role.get(m.role).is_some_and(|x| x.is(&d.job)));
             let mut men = men.peekable();
             (men.peek().is_some() && !men.any(|m| m.job.has(p))).then(|| (r.id.clone(), d.level))
         })

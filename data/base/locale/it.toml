@@ -212,6 +212,8 @@
 "unit.at.name" = "Anticarro"
 "unit.exo.name" = "Armatura potenziata"
 "unit.cloak.name" = "Operativo mimetico"
+"unit.exo.short" = "Armatura"
+"unit.cloak.short" = "Mimetico"
 "unit.bike.name" = "Moto"
 "unit.boss.death_say" = "Il Carro del Capo è in fiamme!"
 "unit.boss.name" = "Carro del Capo"

@@ -9322,6 +9322,10 @@ desc = "how close the turret must be to the target to fire (radians)"
 type = "string"
 desc = "armour id (armour.toml)"
 
+["unit.joins"]
+type = "list"
+desc = "a super specialist: the trades whose powers he has, each at its own level (design/ratti-nuove-unita.md 2)"
+
 ["unit.cloak_seen_k"]
 type = "float"
 min = 0.05

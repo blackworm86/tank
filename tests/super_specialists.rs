@@ -274,3 +274,237 @@ fn the_powered_armour_and_the_operative_kill_a_raider_in_the_open() {
     assert_eq!(plasma, 0.0, "the raider falls to the plasma at 15 m: {plasma} left");
     assert_eq!(rail, 0.0, "the raider falls to the railgun at 40 m: {rail} left");
 }
+
+// ---- Stage 2: their powers by level (design/ratti-nuove-unita.md §2 table, design/soldati.md §5) ----
+
+/// The powers a man of `kind` at `level` has open, as names.
+fn open(jr: &JobRules, kind: &str, level: u32) -> Vec<Power> {
+    let mask = jr.open_mask(kind, level);
+    Power::ALL.into_iter().filter(|p| mask & p.bit() != 0).collect()
+}
+
+#[test]
+fn each_super_specialist_opens_the_powers_of_his_two_trades_each_at_its_own_level() {
+    // Arrange
+    let (_, c) = shipped();
+    let jr = JobRules::from_content(&c);
+    // Act + Assert: the §2 table, level by level
+    assert_eq!(open(&jr, "exo", 1), [Power::Storm, Power::Suppress], "the armour at level 1");
+    assert_eq!(open(&jr, "exo", 2), [Power::Storm, Power::Flash, Power::Suppress, Power::AntiInf], "at level 2");
+    assert_eq!(open(&jr, "exo", 3), [Power::Storm, Power::Flash, Power::Grenades, Power::Suppress, Power::AntiInf], "at level 3");
+    assert_eq!(open(&jr, "cloak", 1), [Power::Recon, Power::AntiMat], "the operative at level 1");
+    assert_eq!(open(&jr, "cloak", 2), [Power::Recon, Power::Binoculars, Power::AntiMat, Power::Fifty], "at level 2");
+    assert_eq!(open(&jr, "cloak", 3), [Power::Recon, Power::Binoculars, Power::Thermal, Power::AntiMat, Power::Fifty], "at level 3");
+    // the trades they join keep theirs alone
+    assert_eq!(open(&jr, "rifle", 3), [Power::Storm, Power::Flash, Power::Grenades]);
+    assert_eq!(open(&jr, "sniper", 3), [Power::AntiMat, Power::Fifty]);
+}
+
+#[test]
+fn his_card_shows_the_keys_of_both_his_trades_locked_until_their_level() {
+    // Arrange
+    let (cfg, c) = shipped();
+    let rows = rustline::presentation::expanded_card::power_rows(&c, &cfg.infantry.orders);
+    use rustline::presentation::expanded_card::{KeyState, keys_of};
+    // Act
+    let exo = keys_of(&rows, "exo", 1, true, |_| None);
+    let cloak = keys_of(&rows, "cloak", 2, true, |_| None);
+    // Assert
+    let state = |keys: &[rustline::presentation::expanded_card::KeyView], id: &str| keys.iter().find(|k| k.id == id).map(|k| k.state);
+    let ids = |keys: &[rustline::presentation::expanded_card::KeyView]| keys.iter().map(|k| k.id.clone()).collect::<Vec<String>>();
+    assert_eq!(ids(&exo), ["suppress", "anti_inf", "storm", "flash", "grenades"], "the machine gunner's and the rifleman's");
+    assert_eq!(ids(&cloak), ["recon", "binoculars", "thermal", "anti_mat", "fifty"], "the scout's and the sniper's");
+    assert_eq!(state(&exo, "suppress"), Some(KeyState::Ready), "his suppression from level 1, pressed on his card");
+    assert_eq!(state(&exo, "flash"), Some(KeyState::Locked(2)));
+    assert_eq!(state(&exo, "grenades"), Some(KeyState::Locked(3)));
+    assert_eq!(state(&cloak, "anti_mat"), Some(KeyState::Ready));
+    assert_eq!(state(&cloak, "thermal"), Some(KeyState::Locked(3)));
+}
+
+/// Our squad at (50, 50): one man of `id` at `level`, his powers read; a raider far off.
+fn squad_of(cfg: &GameConfig, jr: &JobRules, id: &str, level: u32) -> Infantry {
+    let mut man = Soldier::new(role(cfg, id), Vec2::new(50.0, 50.0), 1.0, 0.0, 1e6);
+    (man.job.rank, man.job.gated, man.job.open) = (level, true, jr.open_mask(id, level));
+    let mut ours = Squad::new(Side::Player, vec![man]);
+    (ours.name, ours.num) = ("Squadra 1".into(), 1);
+    let foe = Soldier::new(role(cfg, "r_rifle"), Vec2::new(150.0, 150.0), 1.0, 0.0, 1e6);
+    Infantry { squads: vec![ours, Squad::new(Side::Raider, vec![foe])], nav: NavGrid::flat(200, 1.0), selected: None, links: Default::default() }
+}
+
+#[test]
+fn the_right_click_menu_gives_his_squad_the_specials_of_his_trades_locked_until_their_level() {
+    // Arrange
+    let (cfg, c) = shipped();
+    let jr = JobRules::from_content(&c);
+    use rustline::presentation::squad_view::{locked_orders, squad_roles};
+    let t = &cfg.infantry.orders;
+    // Act
+    let exo = squad_of(&cfg, &jr, "exo", 1);
+    let cloak = squad_of(&cfg, &jr, "cloak", 1);
+    let roles = squad_roles(&cfg, &exo, 0);
+    let locked = locked_orders(t, &cfg, &jr, &exo, &[0]);
+    let locked_cloak = locked_orders(t, &cfg, &jr, &cloak, &[0]);
+    // Assert: the menu takes him for a rifleman and a machine gunner; the flashbang's storm waits for his level 2,
+    // the suppression is his at once; the operative's anti-materiel shot too
+    assert!(["exo", "rifle", "mg"].iter().all(|r| roles.contains(r)), "{roles:?}");
+    assert!(t.rows.iter().any(|r| r.id == "supp_area" && r.for_roles(roles.iter().copied())), "the suppression in his squad's menu");
+    assert!(locked.contains(&("storm_flash".to_owned(), 2)), "{locked:?}");
+    assert!(!locked.iter().any(|(id, _)| id == "supp_area"), "{locked:?}");
+    assert!(!locked_cloak.iter().any(|(id, _)| id == "anti_mat" || id == "recon"), "{locked_cloak:?}");
+}
+
+#[test]
+fn he_alone_takes_a_power_of_his_trades_pressed_on_his_card_once_his_level_opened_it() {
+    // Arrange
+    use rustline::systems::orders::{Command, Field, give_man};
+    let (cfg, c) = shipped();
+    let jr = JobRules::from_content(&c);
+    let r = Rules { combat: &cfg.combat, enemy: &cfg.enemy, ai: &cfg.ai, inf: &cfg.infantry, roles: &cfg.role, pc: &cfg.pathing, tank: &cfg.tank };
+    let supp = Command::SuppArea { at: Vec2::new(50.0, 53.0), tip: Vec2::new(50.0, 72.0), face: 0.0 };
+    let recon = Command::Recon { at: Vec2::new(80.0, 80.0) };
+    // Act
+    let exo = give_man(&mut squad_of(&cfg, &jr, "exo", 1), (0, 0), supp, &r, &mut Field::tank(None));
+    let cloak = give_man(&mut squad_of(&cfg, &jr, "cloak", 1), (0, 0), recon, &r, &mut Field::tank(None));
+    let mut shut = squad_of(&cfg, &jr, "exo", 1);
+    shut.squads[0].soldiers[0].job.open = 0;
+    let closed = give_man(&mut shut, (0, 0), supp, &r, &mut Field::tank(None));
+    let wrong = give_man(&mut squad_of(&cfg, &jr, "exo", 3), (0, 0), recon, &r, &mut Field::tank(None));
+    // Assert
+    assert!(exo.is_some(), "the armour suppresses a sector, alone");
+    assert!(cloak.is_some(), "the operative goes on a reconnaissance, alone");
+    assert!(closed.is_none(), "not before his level opens it");
+    assert!(wrong.is_none(), "not a power of a trade he does not join");
+}
+
+/// The operative with powers `open` on a raider 50 m off behind light cover (a soft top over his feet, on the
+/// operative's side); `secs` of his fire. The hit points the raider lost, the covers the rounds chipped.
+fn rail_on_cover(open: &[Power], secs: f32) -> (f32, usize) {
+    let (cfg, _) = shipped();
+    let r = Rules { combat: &cfg.combat, enemy: &cfg.enemy, ai: &cfg.ai, inf: &cfg.infantry, roles: &cfg.role, pc: &cfg.pathing, tank: &cfg.tank };
+    let foe_at = Vec2::new(50.5, 100.5);
+    let mut man = Soldier::new(role(&cfg, "cloak"), Vec2::new(50.0, 50.0), 1.0, 0.0, 1e6);
+    man.cool = 0.0;
+    (man.job.rank, man.job.gated, man.job.open) = (2, true, open.iter().fold(0, |b, p| b | p.bit()));
+    let mut foe = Soldier::new(role(&cfg, "r_rifle"), foe_at, 1.0, 0.0, 1e6);
+    foe.cool = 1e9;
+    let mut inf = Infantry {
+        squads: vec![Squad::new(Side::Player, vec![man]), Squad::new(Side::Raider, vec![foe])],
+        nav: NavGrid::flat(200, 1.0),
+        selected: None,
+        links: Default::default(),
+    };
+    let cell = inf.nav.cell_at(foe_at - Vec2::Y).expect("on the grid");
+    let i = inf.nav.idx_of(cell);
+    (inf.nav.top[i], inf.nav.made[i]) = (2.0, rustline::systems::pathing::TOP_SOFT);
+    let c = rustline::content::data::load(&PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("data")).expect("data/ loads").0;
+    let mut b = Battle::new(&cfg.combat, 7);
+    b.fx = Some(rustline::systems::jobs::TradeRules::from_content(&c).fx);
+    let mut tank = Tank::spawn(&cfg.tank, &Flat, 200.0).expect("the tank");
+    tank.pos = Vec2::new(190.0, 190.0);
+    for _ in 0..(secs / DT) as usize {
+        b.step(&r, &mut inf, &tank, None, DT);
+    }
+    (1e6 - inf.squads[1].soldiers[0].hp, b.chips.len())
+}
+
+#[test]
+fn the_operatives_fifty_rounds_only_add_the_chipped_cover_to_his_railgun() {
+    // Act
+    let (with, chips) = rail_on_cover(&[Power::AntiMat, Power::Fifty], 40.0);
+    let (without, none) = rail_on_cover(&[Power::AntiMat], 40.0);
+    // Assert: the cover stops neither; only the .50 rounds chip it
+    assert!(with > 0.0 && without > 0.0, "through the cover either way: {with}, {without}");
+    assert!(chips >= 3, "a chip each shot with the .50 rounds: {chips}");
+    assert_eq!(none, 0, "none without them");
+}
+
+#[test]
+fn the_powered_armour_suppresses_a_sector_from_his_level_1() {
+    // Arrange
+    use rustline::systems::orders::{self, Command, Field};
+    let (cfg, c) = shipped();
+    let jr = JobRules::from_content(&c);
+    let r = Rules { combat: &cfg.combat, enemy: &cfg.enemy, ai: &cfg.ai, inf: &cfg.infantry, roles: &cfg.role, pc: &cfg.pathing, tank: &cfg.tank };
+    let fx = rustline::systems::jobs::TradeRules::from_content(&c).fx;
+    let tip = Vec2::new(50.0, 72.0);
+    let mut inf = squad_of(&cfg, &jr, "exo", 1);
+    let mut foe = Soldier::new(role(&cfg, "r_rifle"), tip, 1.0, 0.0, 1e6);
+    (foe.cool, foe.morale, foe.morale_max) = (1e9, 100.0, 100.0);
+    inf.squads[1].soldiers = vec![foe];
+    orders::give_man(&mut inf, (0, 0), Command::SuppArea { at: Vec2::new(50.0, 53.0), tip, face: 0.0 }, &r, &mut Field::tank(None)).expect("taken");
+    for _ in 0..(20.0 / DT) as usize {
+        orders::solo_upkeep(&mut inf, &r, &[]);
+        inf.walk_all(&cfg.infantry, &cfg.role, &cfg.pathing, |_| 1.0, DT);
+        if !inf.squads[0].soldiers[0].moving() {
+            break;
+        }
+    }
+    let mut b = Battle::new(&cfg.combat, 7);
+    b.fx = Some(fx);
+    let mut tank = Tank::spawn(&cfg.tank, &Flat, 200.0).expect("the tank");
+    tank.pos = Vec2::new(190.0, 190.0);
+    // Act
+    for _ in 0..(6.0 / DT) as usize {
+        b.step(&r, &mut inf, &tank, None, DT);
+    }
+    // Assert: the raider in his cone down to the cone's share of his morale
+    let f = &inf.squads[1].soldiers[0];
+    assert!(f.morale / f.morale_max <= fx.supp_morale + 0.02, "in the cone: {}", f.morale / f.morale_max);
+}
+
+#[test]
+fn the_operative_hears_the_tank_anywhere_and_sees_as_a_scout_and_a_sniper() {
+    // Arrange
+    let (cfg, c) = shipped();
+    let jr = JobRules::from_content(&c);
+    use rustline::systems::fog::FogCfg;
+    let fc = FogCfg { on: true, tank_sight: 50.0, sight: 34.0, scout_sight: 54.0, sniper_sight: 60.0, radio_op_range: 18.0, eye_h: 1.5, tank_eye_h: 2.4, every_s: 0.2, thermal: false };
+    let p = &cfg.ai.perception;
+    let tank = Tank::spawn(&cfg.tank, &Flat, 200.0).expect("the tank");
+    let eye = |id: &str, level: u32| {
+        let inf = squad_of(&cfg, &jr, id, level);
+        let e = rustline::presentation::interface::fog_eyes(&cfg, &fc, &inf, Some(&tank), &[]);
+        e.iter().find(|e| e.by == Some((0, 0))).map(|e| (e.r, e.hide_k))
+    };
+    // Act + Assert: far from the tank (at 50, 50, the tank at its spawn) only he hears; his eye a sniper's reach, a
+    // scout's for the hidden, his thermal sight from level 3
+    assert!(rustline::systems::jobs::hears_far(&cfg.role[role(&cfg, "cloak")]), "the operative hears anywhere");
+    assert!(!rustline::systems::jobs::hears_far(&cfg.role[role(&cfg, "exo")]), "the armour by the tank's ring");
+    assert_eq!(eye("cloak", 1), Some((fc.sniper_sight, p.hide_see_scout_k)));
+    assert_eq!(eye("cloak", 3), Some((fc.sniper_sight, 1.0)), "his thermal sight at level 3");
+}
+
+#[test]
+fn his_five_keys_stay_inside_his_card_each_one_under_the_mouse() {
+    // Arrange: the card's corner, five keys (a super specialist's two trades)
+    use rustline::presentation::expanded_card::{H, Hot, KEY, W, hot_at};
+    let at = Vec2::new(100.0, 200.0);
+    let row = at.y + 88.0 + KEY / 2.0;
+    // Act: the mouse along the keys' row, pixel by pixel
+    let under: Vec<Option<Hot>> = (0..W as i32 + 40).map(|x| hot_at(at, Vec2::new(at.x + x as f32, row), 5, false)).collect();
+    // Assert: all five found, the last one within the card, none past it; three keys as before
+    for i in 0..5 {
+        assert!(under.contains(&Some(Hot::Key(i))), "key {i} under the mouse somewhere");
+    }
+    let last = under.iter().rposition(|h| h.is_some()).expect("a key") as f32;
+    assert!(last < W - 4.0, "the last key ends at {last} px of the card's {W}");
+    assert_eq!(hot_at(at, at + Vec2::new(9.0 + 84.0 + 70.0, 100.0), 3, false), Some(Hot::Key(1)), "three keys and their words as before");
+    let _ = H;
+}
+
+#[test]
+fn the_super_specialists_names_fit_their_card() {
+    // Arrange
+    let (cfg, c) = shipped();
+    use rustline::presentation::expanded_card::job_fits;
+    // Act: the name the card shows, the short one where the whole does not fit
+    let long: Vec<String> = cfg
+        .role
+        .iter()
+        .filter(|r| r.id == "exo" || r.id == "cloak")
+        .map(|r| if job_fits(&r.name) { r.name.clone() } else { c.text(&format!("unit.{}.short", r.id)).unwrap_or(&r.name).to_owned() })
+        .filter(|n| !job_fits(n))
+        .collect();
+    // Assert
+    assert!(long.is_empty(), "past the level's pips: {long:?}");
+}

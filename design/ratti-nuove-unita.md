@@ -311,6 +311,23 @@ sull'occhio destro, niente casco né visiera.
 - I due modelli sono già in metri veri, quindi il gioco non applica loro la scala dei nostri soldati, che porta le
   figure da 1,64 m a 1,8 m (`soldier_model.real_size`).
 
+**Nel gioco, tappa 2 (2026-12-24): le abilità a livelli.**
+- In `data/base/units.toml` ognuno dei due ha `joins`, i mestieri che unisce: l'armatura `["rifle", "mg"]`, l'operativo
+  `["scout", "sniper"]`. I poteri di quei mestieri sono suoi, ognuno al livello che ha nel suo mestiere, senza copiarli:
+  è la tabella qui sopra.
+- Sulla sua carta compaiono i tasti dei due mestieri, chiusi fino al livello che li apre; «Solo lui» li dà a lui solo.
+  Il menu del tasto destro dà alla sua squadra le righe speciali dei due mestieri, chiuse allo stesso modo.
+- Ha anche gli occhi e le orecchie dei suoi mestieri:
+  - l'operativo sente il carro ovunque, come l'esploratore e il cecchino;
+  - vede lontano come un cecchino e scopre i nascosti come un esploratore, col binocolo dal livello 2 e col visore
+    termico dal livello 3;
+  - il suo railgun si sente solo come direzione, come il fucile del cecchino;
+  - il mitragliatore al plasma dell'armatura sopprime come una mitragliatrice.
+- Le Munizioni .50 all'operativo tolgono a ogni colpo il voxel del riparo dietro cui sta il bersaglio. Il riparo non
+  ferma comunque il railgun.
+- Non ancora: il cecchino da solo cerca un posto alto e resta fuori dalla formazione di scorta. L'operativo per ora
+  non lo fa.
+
 ## 3. Moduli per il carro
 
 | Modulo | Deciso | Dura | Ricarica |

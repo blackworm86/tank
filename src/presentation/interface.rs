@@ -588,16 +588,17 @@ pub fn fog_eyes(cfg: &GameConfig, fc: &FogCfg, inf: &Infantry, tank: Option<&Tan
     for (si, s) in inf.squads.iter().enumerate().filter(|(_, s)| s.our_eyes()) {
         // (not a prisoner of the Horde's still in its cage, `yielded`: he is no lookout of ours, design/ia-generale.md §4)
         for (mi, m) in s.soldiers.iter().enumerate().filter(|(_, m)| m.alive() && !m.inside() && !m.yielded) {
-            let role = cfg.role.get(m.role).map_or("", |r| r.id.as_str());
-            let heard = tank.is_none_or(|t| crate::systems::jobs::heard_at(role, m.pos, t.pos, cfg.infantry.radio_range_m, &links, fc.radio_op_range));
+            let Some(role) = cfg.role.get(m.role) else { continue };
+            let heard = tank.is_none_or(|t| crate::systems::jobs::heard_at(crate::systems::jobs::hears_far(role), m.pos, t.pos, cfg.infantry.radio_range_m, &links, fc.radio_op_range));
             if heard {
                 // a scout's long sight is his binoculars (level 2), his eye for the hidden his thermal sight (level 3):
-                // design/soldati.md §5, crate::systems::jobs::Power
+                // design/soldati.md §5, crate::systems::jobs::Power; a super specialist sees as the trades he joins
                 use crate::systems::jobs::Power;
-                let (r, hide_k) = match role {
-                    "scout" => (if m.job.has(Power::Binoculars) { fc.scout_sight } else { fc.sight }, if m.job.has(Power::Thermal) { 1.0 } else { p.hide_see_scout_k }),
-                    "sniper" => (fc.sniper_sight, p.hide_see_k),
-                    _ => (fc.sight, p.hide_see_k),
+                let r = crate::systems::jobs::reach_of(role, &m.job, fc.sight, fc.scout_sight, fc.sniper_sight);
+                let hide_k = match (role.is("scout"), m.job.has(Power::Thermal)) {
+                    (true, true) => 1.0,
+                    (true, false) => p.hide_see_scout_k,
+                    _ => p.hide_see_k,
                 };
                 let (face, arc) = cones.get(si).and_then(|c| c.get(mi)).copied().unwrap_or((0.0, std::f32::consts::TAU));
                 eyes.push(Eye { pos: m.pos, y: m.y + fc.eye_h, r, face, arc, hide_k, by: Some((si, mi)) });

@@ -968,7 +968,7 @@ pub fn field_eyes(r: &Rules, inf: &Infantry, tank: &Tank, tank_alive: bool) -> V
         for (i, m) in q.soldiers.iter().enumerate().filter(|(_, m)| m.on_field() && !m.yielded) {
             // a scout sees a hidden man farther than any man, as far as he sees with his thermal sight (his level 3,
             // design/soldati.md §5)
-            let scout = r.roles.get(m.role).is_some_and(|d| d.id == "scout");
+            let scout = r.roles.get(m.role).is_some_and(|d| d.is("scout"));
             let hide_k = match (scout, m.job.has(crate::systems::jobs::Power::Thermal)) {
                 (true, true) => 1.0,
                 (true, false) => p.hide_see_scout_k,
@@ -2616,7 +2616,7 @@ impl Battle {
             self.ears.push((tank.pos, r.ai.command.intercept_m));
         }
         for q in inf.squads.iter().filter(|q| q.side == Side::Player) {
-            for m in q.soldiers.iter().filter(|m| m.afoot() && r.roles.get(m.role).is_some_and(|d| d.id == "scout")) {
+            for m in q.soldiers.iter().filter(|m| m.afoot() && r.roles.get(m.role).is_some_and(|d| d.is("scout"))) {
                 self.ears.push((m.pos, r.ai.command.intercept_scout_m));
             }
         }
@@ -3591,7 +3591,7 @@ impl Battle {
                 let job = &inf.squads[s].soldiers[i].job;
                 let fx = self.fx.filter(|_| ours);
                 let supp = fx.filter(|_| sc.mg_roles.iter().any(|id| *id == w.id) && job.holds(crate::systems::jobs::Power::Suppress));
-                let fifty = fx.filter(|_| w.id == "sniper" && job.holds(crate::systems::jobs::Power::Fifty));
+                let fifty = fx.filter(|_| w.is("sniper") && job.holds(crate::systems::jobs::Power::Fifty));
                 let anti_inf = job.holds(crate::systems::jobs::Power::AntiInf);
                 // his round on the suppressed sector, aimed at a raider seen there
                 let mut cone = false;
@@ -3926,7 +3926,7 @@ impl Battle {
                 if side == Side::Player {
                     // the shot is heard (design/percezione-informazione.md §2.4); a sniper's only as a direction (§5)
                     let at = inf.squads[s].soldiers[i].pos;
-                    self.hear(if w.id == "sniper" { NoiseKind::Sniper } else { NoiseKind::Rifle }, at);
+                    self.hear(if w.is("sniper") { NoiseKind::Sniper } else { NoiseKind::Rifle }, at);
                 }
             }
         }
@@ -4136,7 +4136,7 @@ impl Battle {
                             // a sniper of ours (§5, P8): only the direction he fired from, off by up to
                             // sniper_dir_err_deg, never where he is
                             let sniper = round.by != COAX_BY
-                                && inf.squads.get(round.by.0).filter(|q| q.side == Side::Player).and_then(|q| q.soldiers.get(round.by.1)).and_then(|m| r.roles.get(m.role)).is_some_and(|d| d.id == "sniper");
+                                && inf.squads.get(round.by.0).filter(|q| q.side == Side::Player).and_then(|q| q.soldiers.get(round.by.1)).and_then(|m| r.roles.get(m.role)).is_some_and(|d| d.is("sniper"));
                             let me = inf.squads[s].soldiers.get(i).map_or(end.xz(), |m| m.pos);
                             let c = if shooter.is_some_and(|w| self.notice_m(b, w) >= 100.0) {
                                 Contact { at: round.from.xz(), err_m: 0.0, t, seen: true, why: Why::Seen }

@@ -97,9 +97,19 @@ pub struct RoleDef {
     /// ... and as anyone for this long after he fires, seconds (`unit.<id>.cloak_shown_s`).
     #[serde(default)]
     pub cloak_s: f32,
+    /// A super specialist's trades (`unit.<id>.joins`): he has their powers, each at its own level, and their eyes and
+    /// ears (design/ratti-nuove-unita.md §2: the powered armour a rifleman and a machine gunner, the operative a scout
+    /// and a sniper). See [`RoleDef::is`].
+    #[serde(default)]
+    pub joins: Vec<String>,
 }
 
 impl RoleDef {
+    /// Whether he is a man of trade `base`: his own, or one he joins (a super specialist, `joins`).
+    pub fn is(&self, base: &str) -> bool {
+        self.id == base || self.joins.iter().any(|j| j == base)
+    }
+
     /// Whether he is in his optical camouflage now: a role with one, `fired_ago` seconds since his last shot (none:
     /// he has not fired) past its `cloak_s` (design/ratti-nuove-unita.md §2).
     pub fn cloaked(&self, fired_ago: Option<f32>) -> bool {
@@ -1985,7 +1995,7 @@ pub(crate) mod tests {
     fn a_slow_squad_walks_at_its_pace_k_of_the_run_where_a_running_one_walks_at_the_run() {
         // Arrange: two men side by side, each in his own squad, sent 20 m along x.
         let (pc, cfg) = (pc(), cfg());
-        let roles = [RoleDef { id: "rifle".into(), name: "Fuciliere".into(), speed_k: 1.0, range_m: 22.0, damage: 10.0, rate_s: 1.0, acc: 0.5, color: 0, special: false, own_moves: false, hp_k: 1.0, core: Core::Either, climb: false, near_m: 0.0, pen_mm: 0.0, cal_mm: 0.0, hull_k: 1.0, dig_m: 0.0, cover_free: false, cloak_k: 1.0, cloak_s: 0.0 }];
+        let roles = [RoleDef { id: "rifle".into(), name: "Fuciliere".into(), speed_k: 1.0, range_m: 22.0, damage: 10.0, rate_s: 1.0, acc: 0.5, color: 0, special: false, own_moves: false, hp_k: 1.0, core: Core::Either, climb: false, near_m: 0.0, pen_mm: 0.0, cal_mm: 0.0, hull_k: 1.0, dig_m: 0.0, cover_free: false, cloak_k: 1.0, cloak_s: 0.0, joins: Vec::new() }];
         let mut inf = Infantry {
             squads: vec![
                 Squad::new(Side::Player, vec![Soldier::new(0, Vec2::new(2.5, 2.5), 1.0, 0.0, 30.0)]),

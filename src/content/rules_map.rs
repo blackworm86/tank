@@ -941,6 +941,10 @@ pub fn roles(c: &Content, ids: &[String], infantry_speed: f64) -> Result<Vec<Val
         t.insert("cover_free".into(), Value::Boolean(w.fields.get("cover_free").and_then(Value::as_bool).unwrap_or(false)));
         t.insert("cloak_k".into(), Value::Float(u.num("cloak_seen_k").unwrap_or(1.0)));
         t.insert("cloak_s".into(), Value::Float(u.num("cloak_shown_s").unwrap_or(0.0)));
+        // a super specialist's trades, whose powers he has (design/ratti-nuove-unita.md §2)
+        if let Some(j) = u.fields.get("joins") {
+            t.insert("joins".into(), j.clone());
+        }
         // the core of a band's plan (js bandai.js bandBaseKind: a sniper's perch, a weapon lobbed; bandManKind: a
         // rocket, a beast, a charge, a flame); the machine gun goes to the base by `ai.sup_mg_roles`
         let kind = w.text("kind").unwrap_or_default();

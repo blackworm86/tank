@@ -229,7 +229,24 @@ pub fn hot_at(at: Vec2, mouse: Vec2, keys: usize, promo: bool) -> Option<Hot> {
     if promo && inside(PROMO[0], PROMO[1], PROMO[2], PROMO[3]) {
         return Some(Hot::Promo);
     }
-    (0..keys).find(|&i| inside(KEYS.x + i as f32 * KEY_STEP, KEYS.y, KEY_HOT_W, KEY)).map(Hot::Key)
+    let (step, hot_w) = key_step(keys);
+    (0..keys).find(|&i| inside(KEYS.x + i as f32 * step, KEYS.y, hot_w, KEY)).map(Hot::Key)
+}
+
+/// Whether a Job's name fits its line on the card, before his level's pips (a longer one gives its `unit.<id>.short`,
+/// the super specialists', design/ratti-nuove-unita.md §2).
+pub fn job_fits(job: &str) -> bool {
+    Paint::measure_px(job, LETTERS) <= W - 46.0 - 84.0 - 4.0
+}
+
+/// The step from a key to the next on a card with `keys` keys, and a key's hot box: three keys each with its word
+/// beside it; more (a super specialist's two trades, design/ratti-nuove-unita.md §2) closer, within the card, without
+/// their words (the lock and the line under the keys say the rest).
+pub fn key_step(keys: usize) -> (f32, f32) {
+    if keys <= 3 {
+        return (KEY_STEP, KEY_HOT_W);
+    }
+    (((W - 2.0 * KEYS.x - KEY) / (keys - 1) as f32).floor().min(KEY_STEP), KEY)
 }
 
 /// A key as the card shows it.
@@ -414,9 +431,13 @@ pub fn draw(p: &mut Paint, at: Vec2, v: &CardView, hot: Option<Hot>, pressed: Op
         bar(p, 48.0, v.hp, hc, "Salute");
         bar(p, 64.0, v.xp, YELLOW, if v.level > 2 { "Élite" } else { "Esp." });
     }
+    let (step, _) = key_step(v.keys.len());
     for (i, k) in v.keys.iter().enumerate() {
-        let (kx, ky) = (x + KEYS.x + i as f32 * KEY_STEP, y + KEYS.y);
+        let (kx, ky) = (x + KEYS.x + i as f32 * step, y + KEYS.y);
         key(p, kx, ky, k, col, hot == Some(Hot::Key(i)), pressed == Some(i));
+        if step < KEY_STEP {
+            continue;
+        }
         // one line beside the key's middle, two round it
         let (w, c) = key_word(k.state);
         let lines: Vec<&str> = w.split('\n').collect();
@@ -449,6 +470,9 @@ pub struct PowerRow {
     pub job: String,
     /// See `job`.
     pub level: u32,
+    /// The super specialists who join its Job and have it too, at the same level (`unit.<id>.joins`, design/
+    /// ratti-nuove-unita.md §2), by unit id.
+    pub also: Vec<String>,
     /// A key to press: it gives an order of its own (`order`, a row of config/orders.toml that is not an equipment's;
     /// the storm has none: a man alone does not storm, design/interfaccia-v01.md);
     /// else it works by itself.
@@ -469,6 +493,7 @@ pub struct PowerRow {
 /// Every power of the data, each Job's by its level; `orders` the orders' table (a power whose order is an
 /// equipment's row, the flashbangs, works by itself).
 pub fn power_rows(c: &crate::content::data::Content, orders: &crate::systems::order_table::OrderTable) -> Vec<PowerRow> {
+    let joins = crate::systems::jobs::joins_of(c);
     let mut v: Vec<PowerRow> = c
         .of_kind("power")
         .map(|(id, e)| {
@@ -476,9 +501,11 @@ pub fn power_rows(c: &crate::content::data::Content, orders: &crate::systems::or
             let text = |k: &str| c.text(&format!("power.{id}.{k}")).unwrap_or_default().to_owned();
             let order = e.text("order").unwrap_or_default().to_owned();
             let press = orders.rows.iter().find(|r| r.id == order).is_some_and(|r| !r.equip);
+            let job = e.text("job").unwrap_or_default().to_owned();
             PowerRow {
                 id: id.clone(),
-                job: e.text("job").unwrap_or_default().to_owned(),
+                also: joins.iter().filter(|(_, j)| j.contains(&job)).map(|(u, _)| u.clone()).collect(),
+                job,
                 level: e.num("level").unwrap_or(0.0).max(0.0) as u32,
                 press,
                 coming: flag("coming"),
@@ -497,7 +524,7 @@ pub fn power_rows(c: &crate::content::data::Content, orders: &crate::systems::or
 /// left and its whole wait, if it has one running.
 pub fn keys_of(rows: &[PowerRow], kind: &str, level: u32, heard: bool, wait: impl Fn(&str) -> Option<(f32, f32)>) -> Vec<KeyView> {
     rows.iter()
-        .filter(|r| r.job == kind)
+        .filter(|r| r.job == kind || r.also.iter().any(|a| a == kind))
         .map(|r| KeyView { id: r.id.clone(), press: r.press, state: key_state(r.press, r.coming, r.level, level, heard, wait(&r.id)), name: r.name.clone(), desc: r.desc.clone() })
         .collect()
 }
