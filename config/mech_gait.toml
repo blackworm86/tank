@@ -1,0 +1,230 @@
+# The redrawn mech's walk (design/ratti-nuove-unita.md §1.1; src/presentation/mech_gait.rs reads it). A look, not a
+# rule of play: how fast the mech goes is in game.toml and is not touched here.
+#
+# The cycles are drawn by hand, one for each pace, and blended by the true speed between them. A cycle goes on with the
+# DISTANCE walked, never with time: `stride` metres are one whole cycle (two steps), so a planted foot stays where it
+# is at any speed.
+#
+# A curve is a list of keys [place, value], the place from 0 to 1, eased from each key to the next (flat at each key).
+#   speed     m/s at which the cycle is itself
+#   stride    metres of one whole cycle
+#   duty      the share of the cycle a foot stands
+#   back      how far behind its place under the body a foot's standing is centred, metres
+#   crouch    the pelvis lower than at rest, metres
+#   sway      the pelvis towards the standing foot, metres
+#   roll yaw  the pelvis' roll and swing, degrees
+#   lean      the nose down, degrees
+#   curl      a lifted foot's toes' droop, degrees
+#   bob       the pelvis' rise over one step, from a foot's touch to the other's, metres
+#   lift      the lifted foot's height along its flight, metres
+#   go        how far along its flight the lifted foot is, 0 to 1
+#   pitch_st pitch_sw   the foot's toes down, degrees, standing and lifted (over the toes at the end of a standing,
+#                       toes up before the touch)
+#   delta_st delta_sw   the hock's play (the metatarsus off its rest line on the thigh), degrees
+
+[tune]
+# Under this speed (m/s) and this turn (rad/s) it stands.
+moving_mps = 0.15
+moving_rad_s = 0.08
+# Starting, stopping and turning back, the cycle's shapes come and go over this long (seconds): nothing jumps.
+ease_s = 0.25
+# The cycle is whole from this speed up (m/s): slower, the stride shortens towards `turn_stride_m`, the stride of a
+# on the move the body turns at most this much (degrees) while a foot stands: a tighter turn shortens the steps
+turn_step_deg = 25.0
+# the pelvis leaves its place in the cycle by at most this (metres) for a leg that cannot reach its foot (up a steep
+# climb, down a drop, in a tight turn), and comes back this fast (a share a second) when the legs reach again
+reach_max_m = 0.6
+reach_back = 3.0
+# turn on the spot.
+full_mps = 1.0
+turn_stride_m = 1.25
+# Standing, a foot steps back home when it is this far off (metres) or turned this much (radians); a stride of those
+# steps takes this long (seconds).
+settle_m = 0.12
+settle_rad = 0.1
+settle_s = 1.1
+# A step home keeps this share of the lifted foot's pitch.
+settle_pitch = 0.4
+# A lifted foot is carried with the body for this share of its flight before it goes on to where it will touch.
+carry = 0.3
+# A lifted foot clears whatever stands in its way by this much at the middle of its flight (metres).
+clear_m = 0.12
+# The pelvis' springs: its height (1/s, critically damped), its lean (1/s, and its damping's share).
+pelvis_k = 16.0
+lean_k = 9.0
+lean_damp = 0.8
+# Standing, it crouches this share of the cycle's crouch.
+rest_crouch = 0.4
+# How quickly the measured acceleration follows the true one (1/s); the nose goes down by this many degrees for each
+# m/s2, at most `accel_lean_max_deg`.
+accel_k = 8.0
+accel_lean_deg = 1.6
+accel_lean_max_deg = 6.0
+# It leans into a turn by this many degrees for each m/s x rad/s, at most `turn_lean_max_deg`.
+turn_lean_deg = 1.1
+turn_lean_max_deg = 7.0
+# The gun pods answer the pelvis: this share of its lean, this many degrees for each m/s it rises, at most
+# `arm_max_deg`.
+arm_lean = 0.8
+arm_bob_deg = 1.2
+arm_max_deg = 6.0
+# A lifted foot the leg cannot hold level turns its toes up, as little as it must, up to this much (degrees).
+toes_up_max_deg = 20.0
+# To hold the foot's pitch, the hock's play leaves what the cycle draws by this much at most (degrees): beyond, the
+# pitch gives way, not the leg's shape.
+delta_play_deg = 14.0
+# The foot rolls over its front toe's hinge: the hinge is lifted by `pivot_clear_m[0]` over the first
+# `pivot_clear_deg[0]` degrees of the roll, and by `pivot_clear_m[1]` more over the next `pivot_clear_deg[1]`, so the
+# turned toe's underside stays clear of the ground.
+pivot_clear_m = [0.016, 0.014]
+pivot_clear_deg = [8.0, 22.0]
+# The heel up more than `hind_toe_off_deg`, the hind toe leaves the ground with it, drooping `hind_toe_curl` degrees
+# for each degree more, at most `hind_toe_curl_max_deg`.
+hind_toe_off_deg = 2.0
+hind_toe_curl = 0.6
+hind_toe_curl_max_deg = 16.0
+# The heel up more than `side_toe_off_deg`, the side toes leave the ground (the foot turning over the front toe
+# would drag them sideways): `side_toe_per_deg_m` metres for each degree more, up to `side_toe_up_m`.
+side_toe_off_deg = 8.0
+side_toe_per_deg_m = 0.005
+side_toe_up_m = 0.03
+# A toe's turn under this (degrees) is none.
+toe_still_deg = 0.05
+# A foot rests on the ground under its hind toe's hinge and under its front one's, and takes that slope, up to this
+# (degrees): a 25 cm step under one of the two is 20 degrees.
+tilt_max_deg = 22.0
+# The game hands the walk its ground read on a grid this fine (metres) and eased across it, as it does for today's
+# mech: voxel steps and rubble are slopes to the feet.
+ground_cell_m = 0.5
+# A standing foot is set on the drawn ground itself, so high that no point of its sole is under it. Where that ground
+# is off a plane under the sole by more than the first of seat_edge_m (metres: a step's edge, rubble) the foot gives
+# its slope up, and lies flat once the ground is the second more off than that: it stands on the highest of it and its
+# toes reach down. Its place follows the ground under it at seat_mps (metres a second), its slope at seat_deg_s.
+seat_edge_m = [0.15, 0.15]
+seat_mps = 5.0
+seat_deg_s = 120.0
+# what stands this much higher than the body's own ground is a wall, not ground: the foot keeps to the body's ground
+# there; under a drop deeper than ground_down_m it reaches no further down
+ground_up_m = 1.0
+ground_down_m = 1.5
+# the arms' roof (the model's arm_up_deg, by the torso's turn off the legs' line): the least from this many degrees
+# before the turn to as many past it, followed this fast (a spring's stiffness, 1/s) so the arms come down softly
+arm_roof_ahead_deg = 8.0
+arm_roof_k = 12.0
+# The pelvis rolls with this share of the slope between its two feet, and noses up or down with this share of the
+# slope it walks.
+pelvis_roll_k = 0.6
+pelvis_pitch_k = 0.3
+
+# ---- The jump with the Jump Jets (the director's brief: «l'animazione del salto deve mostrare l'accensione dei jump
+# jet e dare un senso di salto vero»). How far, how long and how high it flies are the game's (data/base/upgrades.toml
+# `[hull.mech]`): here only how the body takes it. Curves over each of its three parts, 0 to 1.
+[jump]
+# Loading the legs (jump_crouch_s): the pelvis sinks, holds, then pushes up over its standing height (metres off it);
+# the nose goes down (degrees); the feet end up on their toes (degrees) as the legs push.
+crouch = [[0.0, 0.0], [0.5, -0.30], [0.72, -0.30], [1.0, 0.10]]
+crouch_nose = [[0.0, 0.0], [0.55, 6.0], [1.0, 3.0]]
+tiptoe = [[0.0, 0.0], [0.72, 0.0], [1.0, 14.0]]
+# In the air (jump_flight_s) the pelvis is back at its standing height over the feet's line by this share of the flight.
+gather = 0.3
+# The feet's height over the line they would stand on (metres: they hang stretched as it leaves, gather under the
+# body over the top, come down for the ground); how far behind their place under the body they are (metres, - ahead:
+# they trail, then reach forward); their toes down (degrees, - up) and their toes' droop (degrees); the nose down
+# (degrees: into the thrust, level over the top, up before it lands).
+tuck = [[0.0, 0.0], [0.08, -0.08], [0.45, 0.55], [0.62, 0.55], [0.9, 0.06], [1.0, 0.0]]
+feet_back = [[0.0, 0.0], [0.12, 0.35], [0.45, 0.05], [0.8, -0.28], [1.0, 0.0]]
+toe = [[0.0, 14.0], [0.12, 30.0], [0.45, 8.0], [0.8, -12.0], [1.0, 0.0]]
+curl = [[0.0, 0.0], [0.15, 20.0], [0.6, 12.0], [0.9, 0.0], [1.0, 0.0]]
+fly_nose = [[0.0, 3.0], [0.15, 8.0], [0.5, 0.0], [0.85, -6.0], [1.0, -2.0]]
+# From this share of the flight on, the feet look for the ground they will land on.
+reach_from = 0.72
+# Landed (jump_land_s): the legs take the fall up, the pelvis sinks deep and comes back (metres off its standing
+# height), the nose nods (degrees).
+land = [[0.0, 0.0], [0.28, -0.40], [0.45, -0.36], [0.85, 0.02], [1.0, 0.0]]
+land_nose = [[0.0, -2.0], [0.25, 7.0], [0.6, 2.0], [1.0, 0.0]]
+# The jets' fire, 0 to 1: they light while the legs load and are full as it leaves the ground; less over the top; a
+# burst to brake before it lands; out as the legs take the fall.
+jet_crouch = [[0.0, 0.0], [0.35, 0.0], [0.5, 0.4], [0.8, 0.65], [1.0, 1.0]]
+jet_fly = [[0.0, 1.0], [0.3, 1.0], [0.5, 0.55], [0.7, 0.55], [0.85, 1.0], [1.0, 0.9]]
+jet_land = [[0.0, 0.9], [0.25, 0.0], [1.0, 0.0]]
+# The torso's two nozzles on their gimbals (degrees, - turns their fire down; the model lets them -67 to 9).
+nozzle_crouch = [[0.0, 0.0], [0.4, -50.0], [1.0, -62.0]]
+nozzle = [[0.0, -62.0], [0.3, -50.0], [0.6, -55.0], [0.85, -67.0], [1.0, -67.0]]
+nozzle_land = [[0.0, -67.0], [0.4, -30.0], [1.0, 0.0]]
+# A jet's flame at full fire (the volumetric fire, src/presentation/plumes.rs): its length and its radius at the mouth,
+# metres (the torso's, the calves'), how hot (1.5 is white-hot), its flicker (1/s, and how much of its length).
+flame_m = [2.8, 1.8]
+flame_r_m = [0.30, 0.22]
+flame_heat = 1.5
+flicker_hz = 13.0
+flicker_k = 0.16
+# The jets blow the ground's dust out from under them while their mouths are within wash_m of it: wash_per_s puffs a
+# second each at full fire, wash_size_m wide, running out at wash_mps.
+wash_m = 4.0
+wash_per_s = 30.0
+wash_size_m = 1.2
+wash_mps = 5.0
+# Where it comes down: a ring of land_puffs puffs of dust, land_size_m wide, thrown out at land_mps.
+land_puffs = 20
+land_size_m = 1.5
+land_mps = 6.5
+
+[[gait]]
+name = "lento"
+speed = 1.2
+stride = 2.0
+duty = 0.66
+back = 0.05
+crouch = 0.05
+sway = 0.13
+roll = 2.6
+yaw = 5.0
+lean = 1.0
+curl = 18.0
+bob = [[0, -0.012], [0.16, -0.045], [0.62, 0.03], [1, -0.012]]
+lift = [[0, 0], [0.15, 0.20], [0.5, 0.42], [0.82, 0.16], [1, 0]]
+go = [[0, 0], [0.18, 0.05], [0.86, 0.97], [1, 1]]
+pitch_st = [[0, -5], [0.14, 0], [0.6, 0], [1, 26]]
+pitch_sw = [[0, 26], [0.22, 34], [0.7, -8], [1, -5]]
+delta_st = [[0, 8], [0.5, 0], [1, -4]]
+delta_sw = [[0, -4], [0.4, -18], [0.85, 12], [1, 8]]
+
+[[gait]]
+name = "marcia"
+speed = 3.8
+stride = 3.4
+duty = 0.60
+back = 0.10
+crouch = 0.09
+sway = 0.09
+roll = 2.2
+yaw = 7.0
+lean = 3.5
+curl = 22.0
+bob = [[0, -0.02], [0.18, -0.07], [0.64, 0.04], [1, -0.02]]
+lift = [[0, 0], [0.14, 0.26], [0.48, 0.52], [0.82, 0.20], [1, 0]]
+go = [[0, 0], [0.16, 0.05], [0.86, 0.97], [1, 1]]
+pitch_st = [[0, -7], [0.14, 0], [0.58, 0], [1, 30]]
+pitch_sw = [[0, 30], [0.2, 38], [0.7, -10], [1, -7]]
+delta_st = [[0, 12], [0.5, 2], [1, -6]]
+delta_sw = [[0, -6], [0.4, -22], [0.85, 16], [1, 12]]
+
+[[gait]]
+name = "corsa"
+speed = 8.4
+stride = 5.6
+duty = 0.42
+back = 0.16
+crouch = 0.15
+sway = 0.04
+roll = 1.5
+yaw = 9.0
+lean = 8.0
+curl = 26.0
+bob = [[0, 0.0], [0.24, -0.10], [0.7, 0.07], [1, 0.0]]
+lift = [[0, 0], [0.14, 0.36], [0.45, 0.66], [0.8, 0.28], [1, 0]]
+go = [[0, 0], [0.14, 0.05], [0.88, 0.97], [1, 1]]
+pitch_st = [[0, -8], [0.2, 0], [0.5, 0], [1, 34]]
+pitch_sw = [[0, 34], [0.2, 42], [0.7, -12], [1, -8]]
+delta_st = [[0, 16], [0.5, 4], [1, -8]]
+delta_sw = [[0, -8], [0.4, -26], [0.85, 20], [1, 16]]

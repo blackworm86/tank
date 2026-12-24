@@ -31,8 +31,6 @@ use crate::{
     horde::Fleet,
     presentation::{
         camera::{CamShake, RtsCamera},
-        vehicle_model::Walker,
-        walker::Jump as WalkJump,
     },
     systems::{
         Blast,
@@ -793,28 +791,6 @@ pub fn hear_footfalls(cfg: Res<GameConfig>, arms: Option<Res<MechArms>>, tanks: 
     }
 }
 
-/// Each frame: the walking hulls' feet set down, as the drawn legs' walk ([`Walker`]) moves them: a foot whose step
-/// ended since the last frame.
-fn walker_footfalls(time: Res<Time>, walkers: Query<(Entity, &Walker, &GlobalTransform)>, mut seen: Local<HashMap<Entity, ([bool; 2], Vec3)>>, mut out: MessageWriter<Footfall>) {
-    let dt = time.delta_secs();
-    let mut now = HashMap::new();
-    for (e, w, g) in &walkers {
-        // in a jump its feet are not walking
-        let lifted = if matches!(w.jump, WalkJump::Ground) { [w.state.feet[0].swing.is_some(), w.state.feet[1].swing.is_some()] } else { [true; 2] };
-        let at = g.translation();
-        if let Some((was, from)) = seen.get(&e) {
-            let speed = if dt > 0.0 { (at - *from).xz().length() / dt } else { 0.0 };
-            for i in 0..2 {
-                if was[i] && !lifted[i] {
-                    out.write(Footfall { at: w.state.feet[i].at.xz(), speed_mps: speed });
-                }
-            }
-        }
-        now.insert(e, (lifted, at));
-    }
-    *seen = now;
-}
-
 /// The loops the hulls want this frame and what each hull's sounds remember, by hull (0 ours, 1 + its id a Rats').
 #[derive(Resource, Default)]
 pub struct HullLoops {
@@ -1269,7 +1245,7 @@ impl Plugin for SoundPlugin {
                 Update,
                 (
                     toggle_mute,
-                    (hear_gun_and_blasts, hear_falls, walker_footfalls, hear_footfalls, hear_hulls).chain().run_if(crate::core::battle_runs),
+                    (hear_gun_and_blasts, hear_falls, hear_footfalls, hear_hulls).chain().run_if(crate::core::battle_runs),
                     quiet_hulls.run_if(not(crate::core::battle_runs)),
                     play,
                     play_loops,

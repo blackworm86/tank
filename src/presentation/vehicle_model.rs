@@ -46,9 +46,11 @@ impl Plugin for VehicleModelPlugin {
             .add_systems(Update, (dress_tank, mount_looks, mount_weapon).after(fit_tank_model))
             .add_systems(Update, rig_tank.after(fit_tank_model).after(super::tank_view::pose_tank_model))
             .add_systems(Update, mark_mounts.after(fit_tank_model))
-            .add_systems(Update, (walk_mechs.after(rig_tank), raise_arms))
+            .add_systems(Update, raise_arms)
             // RUSTLINE_STRISCE_GUIDA: the tank filmed driving (drive_strips.rs)
             .add_plugins(super::drive_strips::DriveStripsPlugin)
+            // the redrawn mech's walk (mech_walk.rs)
+            .add_plugins(super::mech_walk::MechWalkPlugin)
             .add_systems(
                 PostUpdate,
                 track_fx_nodes.after(bevy::transform::TransformSystems::Propagate),);
@@ -81,7 +83,8 @@ pub fn is_contract(name: &str) -> bool {
 
 /// Whether a model's node is one of the Desert Rats' hulls' moving parts (design/ratti-nuove-unita.md §5), a part of
 /// its own on the models that have one: the drone's rotors (`ROTOR.L.1`) and camera, the mech's pelvis, legs
-/// (`LEG.R.SHIN`), arms and guns (`ARM.L`, `GUN.R`), the modular tank's arm (`ARM.0` to `ARM.3`, `ARM.grip`), ramp and
+/// (`LEG.R.SHIN`; the redrawn mech's metatarsus, toes and piston too: `LEG.L.META`, `LEG.L.TOE.F.1`,
+/// `LEG.R.PISTON.ROD`, and its torso's jets, `JET.1`), arms and guns (`ARM.L`, `GUN.R`), the modular tank's arm (`ARM.0` to `ARM.3`, `ARM.grip`), ramp and
 /// wheels numbered with one digit (`WHEEL.L.1`), the hovertank's side plates (`PLATE.L.3`), and the weapons drawn on
 /// the sheets (`WEAPON.L`, `WEAPON.2`). No other model names a node so (tests/moving_parts.rs), so every other
 /// vehicle is read and built as before.
@@ -90,6 +93,8 @@ pub fn is_contract(name: &str) -> bool {
 /// use rustline::presentation::vehicle_model::is_moving;
 /// assert!(is_moving("ROTOR.R.2") && is_moving("LEG.L.FOOT") && is_moving("ARM.3") && is_moving("WHEEL.R.4"));
 /// assert!(!is_moving("WHEEL.L.01") && !is_moving("ARM.") && !is_moving("LEG.L.TOE") && !is_moving("GUN"));
+/// assert!(is_moving("LEG.R.META") && is_moving("LEG.L.TOE.B.2") && is_moving("LEG.L.PISTON.CYL") && is_moving("JET.2"));
+/// assert!(!is_moving("LEG.L.TOE.X.1") && !is_moving("LEG.L.TOE.F.3") && !is_moving("JET") && !is_moving("JET.12"));
 /// ```
 pub fn is_moving(name: &str) -> bool {
     let parts: Vec<&str> = name.split('.').collect();
@@ -98,7 +103,10 @@ pub fn is_moving(name: &str) -> bool {
     match parts.as_slice() {
         ["RAMP" | "CAMERA" | "PELVIS"] => true,
         ["ROTOR" | "PLATE" | "WHEEL", s, n] => side(s) && one(n),
-        ["LEG", s, p] => side(s) && matches!(*p, "THIGH" | "SHIN" | "FOOT"),
+        ["LEG", s, p] => side(s) && matches!(*p, "THIGH" | "SHIN" | "META" | "FOOT"),
+        ["LEG", s, "TOE", k, n] => side(s) && matches!(*k, "F" | "O" | "I" | "B") && matches!(*n, "1" | "2"),
+        ["LEG", s, "PISTON", p] => side(s) && matches!(*p, "ROD" | "CYL"),
+        ["JET", n] => one(n),
         ["ARM", a] => side(a) || one(a) || *a == "grip",
         ["GUN", s] => side(s),
         ["WEAPON", a] => side(a) || one(a),
@@ -296,9 +304,12 @@ pub struct VehicleParts {
     /// The effect points (`FX.*` empties, production/piano-armi.md): by name, the contract node they ride on and their
     /// place in it.
     pub fx: Vec<(String, Option<String>, Transform)>,
-    /// A walking hull's legs' joint ranges (the HULL's `walker` extra, its `limits_deg`): the mech walks
-    /// ([`walk_mechs`]).
-    pub walker: Option<crate::presentation::walker::Limits>,
+    /// A hull on three-segment legs (the HULL's `walker` extra with `joints_deg`: the mech): it walks with
+    /// src/presentation/mech_walk.rs.
+    pub gait: Option<super::mech_walk::GaitRig>,
+    /// The weapon fitted on the right arm is the mirrored one, not the left arm's (the HULL's `weapon_mirror` extra is
+    /// `R`: the redrawn mech, where what sticks out of a weapon goes outwards on both arms).
+    pub mirror_right: bool,
     /// A hull that flies (the HULL's `hover` extra: the hovertank), its height set by `[tank_model] hover`.
     pub hover: bool,
 }
@@ -558,7 +569,8 @@ fn read_parts(gltf: &Gltf, nodes: &Assets<GltfNode>, gmeshes: &Assets<GltfMesh>,
                 other => Some(other.clone()),
             };
             out.running = extras.as_ref().and_then(|v| read(&v["running"])).and_then(|v| serde_json::from_value(v).ok());
-            out.walker = extras.as_ref().and_then(|v| read(&v["walker"])).and_then(|v| serde_json::from_value(v["limits_deg"].clone()).ok());
+            out.gait = extras.as_ref().and_then(|v| read(&v["walker"])).and_then(|v| serde_json::from_value(v).ok());
+            out.mirror_right = extras.as_ref().is_some_and(|v| v["weapon_mirror"] == "R");
             out.hover = extras.as_ref().is_some_and(|v| !v["hover"].is_null());
         }
         out.parts.insert(n.name.clone(), Part { mesh, at, parent: up.and_then(|u| by_index.get(&u)).map(|u| u.name.clone()) });
@@ -604,136 +616,18 @@ fn shown(name: &str, weapon: Option<&str>) -> bool {
     !(name.starts_with("KIT.") || name == "TRACK.SHOE" || name == "HULL" || name == "TURRET" || name == "GUN" || name == "MODULE")
 }
 
-/// A walking hull's legs and their walk (design/ratti-nuove-unita.md §1.1): on the vehicle's root, the frames the
-/// pose moves (the hull's, the pelvis, each leg's thigh, shin and foot, with their places at rest) and the walk's
-/// memory. [`walk_mechs`] walks it each frame from where its root goes.
-#[derive(Component)]
-pub struct Walker {
-    /// The legs as the model builds them (model units).
-    pub rig: crate::presentation::walker::WalkerRig,
-    /// How it walks.
-    pub tune: crate::presentation::walker::WalkTune,
-    /// The walk's memory.
-    pub state: crate::presentation::walker::WalkState,
-    /// The jump's phase: set by whoever flies it (the Jump Jets); on its feet until then.
-    pub jump: crate::presentation::walker::Jump,
-    /// The hull's frame: it faces the way the mech walks, upright (the legs stand it on the ground).
-    pub hull: Entity,
-    /// The pelvis and its place at rest.
-    pub pelvis: (Entity, Transform),
-    /// Each leg's thigh, shin and foot (left, right) and their places at rest.
-    pub legs: [[(Entity, Transform); 3]; 2],
-    /// The root's place and heading last frame.
-    pub last: Option<(Vec3, f32)>,
-    /// The heading the mech is drawn at and its rate: it follows the root's within a fifth of a second, so a turn the
-    /// game starts or stops at once starts and stops smoothly on its legs.
-    pub heading: (f32, f32),
-}
-
-impl Walker {
-    /// The walk of a model's legs, if it has them (the HULL's `walker` extra and the nodes PELVIS, LEG.<L|R>.THIGH,
-    /// .SHIN, .FOOT, spawned as the frames in `frames`, the hull's among them).
-    pub fn of(p: &VehicleParts, frames: &HashMap<String, Entity>) -> Option<Self> {
-        let limits = p.walker?;
-        let part = |n: &str| Some((*frames.get(n)?, p.parts.get(n)?.at));
-        let pelvis = part("PELVIS")?;
-        let leg = |side: &str| -> Option<[(Entity, Transform); 3]> {
-            Some([part(&format!("LEG.{side}.THIGH"))?, part(&format!("LEG.{side}.SHIN"))?, part(&format!("LEG.{side}.FOOT"))?])
-        };
-        let legs = [leg("L")?, leg("R")?];
-        let rig = crate::presentation::walker::WalkerRig::from_nodes(
-            pelvis.1.translation,
-            legs[0][0].1.translation,
-            legs[1][0].1.translation,
-            legs[0][1].1.translation,
-            legs[0][2].1.translation,
-            limits,
-        );
-        Some(Self {
-            rig,
-            tune: default(),
-            state: default(),
-            jump: default(),
-            hull: *frames.get("HULL")?,
-            pelvis,
-            legs,
-            last: None,
-            heading: (0.0, 0.0),
-        })
-    }
-}
-
-/// A ground of its own for the mechs' feet, over any map: its height at a point (x, z), metres (the viewer's walk
-/// strips, src/presentation/walk_strips.rs).
+/// A ground of its own for the mechs' feet, over any map: its height at a point (x, z), metres (a proof's made-up
+/// ground).
 #[derive(Resource, Clone, Copy)]
 pub struct WalkGround(pub fn(Vec2) -> f32);
 
 /// The ground a mech's feet stand on at a point (x, z), metres: [`WalkGround`] if there is one, else the drawn ground
 /// (its ramps, else its voxels' tops); without a map (the viewer's stand) flat at `stand`.
-fn walk_ground(own: Option<&WalkGround>, map: Option<&crate::world::VoxelMap>, ramps: Option<&super::ramps::RampField>, stand: f32, p: Vec2) -> f32 {
+pub(super) fn walk_ground(own: Option<&WalkGround>, map: Option<&crate::world::VoxelMap>, ramps: Option<&super::ramps::RampField>, stand: f32, p: Vec2) -> f32 {
     match (own, map) {
         (Some(g), _) => (g.0)(p),
         (None, Some(m)) => ramps.and_then(|r| r.surface_m(p)).unwrap_or_else(|| m.height_at(p.x, p.y)),
         (None, None) => stand,
-    }
-}
-
-/// Each frame, after the hull has settled: every mech walks (src/presentation/walker.rs). Its body is where its root
-/// is, heading as it heads (eased: [`Walker::heading`]), at the speed and turn its root moved since last frame; its
-/// feet stand on the drawn ground. The pose sets the hull's frame upright on the eased heading and turns the pelvis
-/// and the legs from their rest.
-pub fn walk_mechs(
-    time: Res<Time>,
-    (own, map, ramps): (Option<Res<WalkGround>>, Option<Res<crate::world::VoxelMap>>, Option<Res<super::ramps::RampField>>),
-    mut walkers: Query<(&mut Walker, &GlobalTransform)>,
-    globals: Query<&GlobalTransform, Without<Walker>>,
-    mut parts: Query<&mut Transform, Without<Walker>>,
-) {
-    use crate::presentation::walker::{Body, spring, walk};
-    let dt = time.delta_secs().clamp(0.0, 0.1);
-    for (mut w, root) in &mut walkers {
-        let w = &mut *w;
-        let (_, rot, at) = root.to_scale_rotation_translation();
-        let fwd = rot * Vec3::Z;
-        let yaw = fwd.x.atan2(fwd.z);
-        // the model's size in the world: the hull frame's scale (the player's tank draws its model scaled)
-        let s = globals.get(w.hull).map_or(1.0, |g| g.scale().y).max(1e-3);
-        let (mut vel, jumped) = match w.last {
-            Some((p, _)) if dt > 0.0 => ((at - p) / dt, (at - p).length() > 3.0),
-            _ => (Vec3::ZERO, true),
-        };
-        if jumped {
-            // a new place (spawned, a new map): it stands there afresh, still
-            w.state = default();
-            w.heading = (yaw, 0.0);
-            vel = Vec3::ZERO;
-        }
-        w.last = Some((at, yaw));
-        let (mut h, mut hv) = w.heading;
-        let to = h + crate::systems::tank::ang_diff(h, yaw);
-        spring(&mut h, &mut hv, to, 1.0 / 0.07, dt);
-        w.heading = (h, hv);
-        let body = Body { at, yaw: h, vel: Vec3::new(vel.x, 0.0, vel.z), turn: hv };
-        let rig = w.rig.scaled(s);
-        let ground = |p: Vec2| walk_ground(own.as_deref(), map.as_deref(), ramps.as_deref(), at.y, p);
-        let (tune, jump) = (w.tune, w.jump);
-        let pose = walk(&rig, &tune, &mut w.state, &body, jump, dt, &ground);
-        if let Ok(mut t) = parts.get_mut(w.hull) {
-            t.translation = Vec3::ZERO;
-            t.rotation = rot.inverse() * Quat::from_rotation_y(h);
-        }
-        if let Ok(mut t) = parts.get_mut(w.pelvis.0) {
-            t.translation = w.pelvis.1.translation + pose.pelvis / s;
-            t.rotation = pose.pelvis_rot * w.pelvis.1.rotation;
-        }
-        for (i, leg) in w.legs.iter().enumerate() {
-            let turns = [pose.legs[i].thigh, pose.legs[i].shin, pose.legs[i].foot];
-            for ((e, rest), q) in leg.iter().zip(turns) {
-                if let Ok(mut t) = parts.get_mut(*e) {
-                    t.rotation = q * rest.rotation;
-                }
-            }
-        }
     }
 }
 
@@ -808,7 +702,7 @@ pub fn spawn_unit<B: Bundle + Clone>(commands: &mut Commands, root: Entity, p: &
             break;
         }
     }
-    if let Some(w) = Walker::of(p, &frames) {
+    if let Some(w) = super::mech_walk::MechWalker::of(p, &frames) {
         commands.entity(root).insert(w);
     }
     let (turret, gun) = turret_gun.unwrap_or_else(|| turret_and_gun(commands, root, Vec3::ZERO));
@@ -969,7 +863,7 @@ pub fn fit_tank_model(
             break;
         }
     }
-    if let Some(w) = Walker::of(p, &frames) {
+    if let Some(w) = super::mech_walk::MechWalker::of(p, &frames) {
         commands.entity(root).insert(w);
     }
     let frame = |name: &str| frames.get(name).copied();
@@ -1306,7 +1200,9 @@ pub fn mount_weapon(
         let owner = |k: &Socket| k.owner.as_deref().filter(|o| o.starts_with("ARM.")).and_then(|o| rig.frames.get(o).copied()).unwrap_or(rig.turret);
         // the left arm's weapon mirrored, so what sticks out goes towards the torso on both arms (1.1)
         let mirror = Transform::from_scale(Vec3::new(-1.0, 1.0, 1.0));
-        let flip = if mech { mirror } else { Transform::IDENTITY };
+        // (the redrawn mech mirrors the right arm's instead, so it goes outwards on both: the HULL's `weapon_mirror`)
+        let flip = if mech && !hull.mirror_right { mirror } else { Transform::IDENTITY };
+        let flip_r = if hull.mirror_right { mirror } else { Transform::IDENTITY };
         for (name, frame, at) in [("MANT", owner(sock), sock.at * flip), ("GUN", rig.barrel, flip)] {
             if let Some(mesh) = w.parts.get(name).and_then(|p| p.mesh.clone()) {
                 let e = commands.spawn((Mesh3d(mesh), MeshMaterial3d(mat.clone()), at)).id();
@@ -1321,7 +1217,7 @@ pub fn mount_weapon(
         let mut right_drawn = false;
         if let (Some(ls), Some(gl), Some(wr)) = (right, right_gun, wr) {
             right_drawn = true;
-            for (name, frame, at) in [("MANT", owner(ls), ls.at), ("GUN", gl, Transform::IDENTITY)] {
+            for (name, frame, at) in [("MANT", owner(ls), ls.at * flip_r), ("GUN", gl, flip_r)] {
                 if let Some(mesh) = wr.parts.get(name).and_then(|p| p.mesh.clone()) {
                     let e = commands.spawn((Mesh3d(mesh), MeshMaterial3d(mat.clone()), at)).id();
                     commands.entity(frame).add_child(e);
@@ -1329,13 +1225,13 @@ pub fn mount_weapon(
                 }
             }
             for (name, owner_name, at) in &wr.fx {
-                let (frame, at) = if owner_name.as_deref() == Some("MANT") { (owner(ls), ls.at * *at) } else { (gl, *at) };
+                let (frame, at) = if owner_name.as_deref() == Some("MANT") { (owner(ls), ls.at * flip_r * *at) } else { (gl, flip_r * *at) };
                 let e = commands.spawn((at, Visibility::default(), FxNode(format!("{name}.R")))).id();
                 commands.entity(frame).add_child(e);
                 drawn.push(e);
             }
             if let (Some(p), Some(_)) = (wr.parts.get("PILOT"), &m.pilot_flame) {
-                let e = commands.spawn((p.at, Visibility::default(), PilotFlame)).id();
+                let e = commands.spawn((flip_r * p.at, Visibility::default(), PilotFlame)).id();
                 commands.entity(gl).add_child(e);
                 drawn.push(e);
             }
@@ -1908,7 +1804,7 @@ mod tests {
         parts.insert("GUN".to_string(), part(Transform::from_xyz(0.0, 0.3, 1.2), Some("TURRET")));
         let mut models = VehicleModels::default();
         models.built.insert("t.glb".into(), VehicleParts { parts, running: None, shoe_half: 0.0, sockets: vec![],
-                fx: vec![], walker: None, hover: false });
+                fx: vec![], gait: None, mirror_right: false, hover: false });
         models.material = Some(Handle::default());
         let tank = Tank::spawn(&cfg.tank, &Flat, 200.0).expect("a tank");
         world.insert_resource(cfg);
@@ -1989,7 +1885,7 @@ mod tests {
         parts.insert("GUN".to_string(), part(Transform::from_xyz(0.0, 0.3, 1.2), Some("TURRET")));
         let mut models = VehicleModels::default();
         models.built.insert("t.glb".into(), VehicleParts { parts, running: None, shoe_half: 0.0, sockets: vec![],
-                fx: vec![], walker: None, hover: false });
+                fx: vec![], gait: None, mirror_right: false, hover: false });
         models.material = Some(Handle::default());
         world.insert_resource(cfg);
         world.insert_resource(models);

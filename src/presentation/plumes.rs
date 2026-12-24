@@ -103,6 +103,16 @@ impl Plume {
 #[derive(Resource, Default, Debug)]
 pub struct Plumes(pub Vec<Plume>);
 
+/// Plumes another drawing asks for this frame (the redrawn mech's Jump Jets, src/presentation/mech_walk.rs): each
+/// group with the place it is sorted by. The frame's gathering takes them; whoever fills it runs before
+/// [`GatherPlumes`].
+#[derive(Resource, Default, Debug)]
+pub struct Asked(pub Vec<(Vec3, Vec<Plume>)>);
+
+/// The frame's gathering of the plumes.
+#[derive(SystemSet, Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct GatherPlumes;
+
 /// The lab's case and where it stands.
 #[derive(Resource, Debug)]
 struct Lab {
@@ -410,6 +420,7 @@ fn gather(
     quality: Option<Res<super::quality::Quality>>,
     heavy: Option<Res<crate::systems::heavy::Heavy>>,
     inf: Option<Res<crate::systems::infantry::Infantry>>,
+    asked: Option<ResMut<Asked>>,
 ) {
     let look = rigs.single().map_or(Vec2::ZERO, |r| r.focus);
     // the «bassa» quality and under (the director's UHD 770): fewer billows
@@ -551,6 +562,12 @@ fn gather(
             let mut out = Vec::new();
             pilot(&mut out, q, fwd, time.elapsed_secs(), 3.0, c); // a fixed seed: the noise must not jump as the tank moves
             add(q, out);
+        }
+    }
+    // what other drawings asked for this frame (the mech's Jump Jets)
+    if let Some(mut asked) = asked {
+        for (at, out) in asked.0.drain(..) {
+            add(at, out);
         }
     }
     // the fires that went out since last frame leave their smoke to thin away; the wisps age
@@ -778,7 +795,7 @@ pub struct PlumesPlugin;
 
 impl Plugin for PlumesPlugin {
     fn build(&self, app: &mut App) {
-        app.init_resource::<Plumes>();
+        app.init_resource::<Plumes>().init_resource::<Asked>();
         if let Ok(case) = std::env::var("RUSTLINE_PLUME_LAB") {
             app.insert_resource(Lab { case, at: None, frames: Vec::new() });
         }
@@ -804,7 +821,7 @@ impl Plugin for PlumesPlugin {
             app.insert_resource(SlideDemo { fuse, set: false })
                 .add_systems(Update, slide_demo.after(super::camera::follow_tank).before(super::camera::rts_apply));
         }
-        app.add_systems(Update, (gather.run_if(not(resource_exists::<Lab>)), run_lab, feed).chain().after(super::glow::light_lamps));
+        app.add_systems(Update, (gather.run_if(not(resource_exists::<Lab>)).in_set(GatherPlumes), run_lab, feed).chain().after(super::glow::light_lamps));
     }
 }
 

@@ -1,45 +1,48 @@
-# Rustline Commander, vehicles redone by hand (design/procedura-veicoli.md): where the Rats' mech's views lie on its
-# sheet, for ricalco_viste.py, ricalco_sovrapponi.py and ricalco_foglio.py (the fields as in ratti_rover.toml). The sheet
-# draws the mech 2.63 m tall against its 0-5 m bar (78.4 px a metre); the model is 1.675 times the sheet (4.4 m tall,
-# mano_src/ratti_mech.py), so a model metre is 46.82 px. The side view's ring axis at x 690 and ground at y 513; the
-# front view's middle at x 1133.3, the back view's at x 211.7, the top view's at y 154.
+# Rustline Commander, vehicles redone by hand (design/procedura-veicoli.md): where the Rats' redrawn mech's views lie
+# on its fourth sheet, for ricalco_viste.py, ricalco_sovrapponi.py and ricalco_foglio.py (the fields as in
+# ratti_rover.toml). The sheet's bar is wrong: the director's 4.4 m of height make 58.6 px a metre
+# (mano_src/ratti_mech.py). The side view's ring axis at x 700 and ground at y 566.5; the front view's middle at
+# x 1091, the back view's at x 251, the top view's at y 156. The wreck's strip is drawn smaller, about
+# 48 px a metre (the pod and its gun, 4.0 m, are 168 px long there), its ground at y 733, its middle at x 670;
+# the model's wreck is folded closer (8.4 m against the strip's 10): a like view, not a tracing.
 
-tavola = "references/concepts/ratti_mech/ratti_mech-c01.png"
-px_m = 46.8182
+tavola = "references/concepts/ratti_mech/ratti_mech-c04.png"
+px_m = 58.6
 
 [vista.lato]
-box = [480, 295, 800, 520]
-scala = 2
+box = [500, 300, 810, 576]
+scala = 3
 guarda = [1, 0, 0]
-centro = [0.0000, -1.0679, 2.2534]
+centro = [0.0000, -0.7679, 2.1928]
 
 [vista.alto]
-box = [480, 25, 810, 285]
-scala = 2
+box = [500, 25, 810, 287]
+scala = 3
 guarda = [0, 0, 1]
-centro = [0.0213, -0.9611, 2.2000]
+centro = [0.0000, -0.7679, 2.2000]
 su = 90
 
 [vista.fronte]
-box = [995, 295, 1275, 520]
+box = [950, 300, 1232, 576]
 scala = 3
 guarda = [0, -1, 0]
-centro = [0.0363, 0.0000, 2.2534]
+centro = [0.0000, 0.0000, 2.1928]
 
 [vista.retro]
-box = [70, 295, 350, 520]
+box = [110, 300, 392, 576]
 scala = 3
 guarda = [0, 1, 0]
-centro = [0.0363, 0.0000, 2.2534]
+centro = [0.0000, 0.0000, 2.1928]
 
 [vista.distrutto]
-box = [380, 565, 965, 725]
+box = [400, 610, 930, 740]
 scala = 2
+px_m = 48.0
 guarda = [1, 0, 0]
-centro = [0.0000, -0.3737, 1.5592]
+centro = [0.0000, 0.0760, 1.2083]
 stato = "secondo"
 
 [vista.tre_quarti]
-box = [975, 40, 1265, 270]
+box = [1035, 25, 1300, 290]
 scala = 2
 solo_tavola = true

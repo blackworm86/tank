@@ -75,7 +75,8 @@ deep_water_m = 2.0
 arms = true
 extra = ["c75"]
 extra_max = 1
-arm_x_m = 2.3  # each arm's gun off the turret's line, metres (a proposal, from the model)
+arm_x_m = 1.638  # each arm's gun off the turret's line, metres (the model's GUN.L and GUN.R, measured)
+gun_h_m = 3.45  # ... and over its feet, metres: where a round leaves from (the same nodes; tests/mech_muzzle.rs)
 # the Jump Jets' flight (§1.1 «Proposta»): it crouches, flies, lands, seconds; it clears what is under its path by
 # jump_over_m, at least jump_apex_m over the line (at most jump_apex_max_m); it lands on free ground jump_clear_m round,
 # no step there over jump_step_m; the men within jump_crush_m of its middle are crushed (jump_crush_damage), the

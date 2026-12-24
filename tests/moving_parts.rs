@@ -18,11 +18,9 @@ use bevy::{
 use rustline::horde::view::{VehGun, VehTurret, hide_sheet_guns};
 use rustline::systems::{heavy::Heavy, loadout::Loadout, mech::MechArms};
 use rustline::presentation::{
+    mech_walk::{MechGaits, MechWalker, WalkCost, walk_new_mechs},
     tank_view::{BarrelModel, BarrelRest, GunModel, TankModel, TurretModel},
-    vehicle_model::{
-        FxNode, MovingPart, RaisedArm, TankRig, VehicleModels, Walker, build_vehicle_models, fit_tank_model, is_moving, mount_weapon, raise_arms, spawn_unit,
-        track_fx_nodes, walk_mechs, weapon_model,
-    },
+    vehicle_model::{FxNode, MovingPart, RaisedArm, TankRig, VehicleModels, build_vehicle_models, fit_tank_model, is_moving, mount_weapon, raise_arms, spawn_unit, track_fx_nodes, weapon_model},
 };
 
 /// The four hulls with moving parts, whole (their wrecks are one body).
@@ -113,8 +111,13 @@ fn each_moving_part_of_the_rats_hulls_stands_on_the_part_it_rides_on() {
         match path {
             "models/ratti_mech.glb" => {
                 for s in ["L", "R"] {
-                    assert_eq!(by_name(&format!("LEG.{s}.FOOT")).2, by_name(&format!("LEG.{s}.SHIN")).0, "{s} foot on its shin");
+                    assert_eq!(by_name(&format!("LEG.{s}.FOOT")).2, by_name(&format!("LEG.{s}.META")).0, "{s} foot on its metatarsus");
+                    assert_eq!(by_name(&format!("LEG.{s}.META")).2, by_name(&format!("LEG.{s}.SHIN")).0, "{s} metatarsus on its shin");
                     assert_eq!(by_name(&format!("LEG.{s}.SHIN")).2, by_name(&format!("LEG.{s}.THIGH")).0, "{s} shin on its thigh");
+                    for k in ["F", "O", "I", "B"] {
+                        assert_eq!(by_name(&format!("LEG.{s}.TOE.{k}.1")).2, by_name(&format!("LEG.{s}.FOOT")).0, "{s} toe {k} on its foot");
+                        assert_eq!(by_name(&format!("LEG.{s}.TOE.{k}.2")).2, by_name(&format!("LEG.{s}.TOE.{k}.1")).0, "{s} toe {k}'s claw on its toe");
+                    }
                     assert_eq!(by_name(&format!("LEG.{s}.THIGH")).2, by_name("PELVIS").0, "{s} thigh on the pelvis");
                     if s == "R" {
             assert_eq!(by_name("ARM.R").2, turret, "the right arm on the torso");
@@ -122,6 +125,7 @@ fn each_moving_part_of_the_rats_hulls_stands_on_the_part_it_rides_on() {
                     assert_eq!(by_name(&format!("GUN.{s}")).2, by_name(&format!("ARM.{s}")).0, "{s} gun on its arm");
                 }
                 assert_eq!(app.world().get::<ChildOf>(turret).map(ChildOf::parent), Some(by_name("PELVIS").0), "the torso rides on the pelvis");
+                assert_eq!((by_name("JET.1").2, by_name("JET.2").2), (turret, turret), "the torso's two jets on the torso");
             }
             "models/ratti_hovertank.glb" => assert_eq!(count("PLATE."), 10, "five plates a side"),
             "models/ratti_carro_modulare.glb" => {
@@ -166,7 +170,7 @@ fn the_mech_as_the_players_hull_has_its_torso_on_its_pelvis_its_gun_on_its_left_
     let parts: Vec<(Entity, String, Entity)> = q.iter(world).map(|(e, m, c)| (e, m.name.clone(), c.parent())).collect();
     let by_name = |n: &str| parts.iter().find(|(_, m, _)| m == n).cloned().unwrap_or_else(|| panic!("no {n}"));
     for s in ["L", "R"] {
-        assert_eq!(by_name(&format!("LEG.{s}.FOOT")).2, by_name(&format!("LEG.{s}.SHIN")).0, "{s} foot on its shin");
+        assert_eq!(by_name(&format!("LEG.{s}.FOOT")).2, by_name(&format!("LEG.{s}.META")).0, "{s} foot on its metatarsus");
         assert_eq!(by_name(&format!("LEG.{s}.THIGH")).2, by_name("PELVIS").0, "{s} thigh on the pelvis");
         if s == "R" {
             assert_eq!(by_name("ARM.R").2, turret, "the right arm on the torso");
@@ -179,7 +183,7 @@ fn the_mech_as_the_players_hull_has_its_torso_on_its_pelvis_its_gun_on_its_left_
     assert_eq!(by_name("ARM.L").2, gun, "the left arm on the gun's pivot");
     assert_eq!(app.world().get::<ChildOf>(barrel).map(ChildOf::parent), Some(by_name("ARM.L").0), "the main gun on the left arm");
     assert!(app.world().get::<RaisedArm>(by_name("ARM.R").0).is_some(), "the right arm follows the elevation");
-    assert!(app.world().get::<Walker>(tank).is_some(), "the mech walks");
+    assert!(app.world().get::<MechWalker>(tank).is_some(), "the mech walks");
     // raised 10 degrees: both arms turn up by it, round their shoulders
     app.world_mut().get_mut::<Transform>(gun).unwrap().rotation = Quat::from_rotation_x(-10f32.to_radians());
     app.world_mut().run_system_once(raise_arms).expect("the arms follow");
@@ -192,8 +196,8 @@ fn the_mech_as_the_players_hull_has_its_torso_on_its_pelvis_its_gun_on_its_left_
     app.update();
     let (r, l) = (hand(app.world_mut(), "GUN.R"), app.world_mut().run_system_once(move |q: Query<&GlobalTransform>| q.get(barrel).unwrap().translation()).unwrap());
     assert!((l.y - r.y).abs() < 0.01 && (l.z - r.z).abs() < 0.01 && (l.x + r.x).abs() < 0.01, "the hands raised apart: {l} {r}");
-    // the 75 mm on both arms (the right arm's its own pick, MechArms::weapon), the left mirrored, the arms' own guns
-    // hidden, a muzzle on each
+    // the 75 mm on both arms (the right arm's its own pick, MechArms::weapon), the right mirrored (what sticks out of
+    // a weapon goes outwards on both arms: the HULL's `weapon_mirror`), the arms' own guns hidden, a muzzle on each
     app.insert_resource(arms_with("c75"));
     app.world_mut().run_system_once(mount_weapon).expect("the weapon mounts");
     app.update();
@@ -203,15 +207,17 @@ fn the_mech_as_the_players_hull_has_its_torso_on_its_pelvis_its_gun_on_its_left_
     let on = |w: &World, f: Entity| drawn.iter().filter(|e| w.get::<ChildOf>(**e).map(ChildOf::parent) == Some(f)).count();
     assert!(on(app.world(), barrel) >= 1, "no weapon on the left arm");
     assert!(on(app.world(), by_name("GUN.R").0) >= 1, "no weapon on the right arm");
-    let mirrored: Vec<bool> = drawn.iter().filter(|e| app.world().get::<ChildOf>(**e).map(ChildOf::parent) == Some(barrel)).map(|e| app.world().get::<Transform>(*e).unwrap().scale.x < 0.0).collect();
-    assert!(mirrored.iter().all(|m| *m), "the left weapon is not mirrored");
+    let gun_r = by_name("GUN.R").0;
+    let mirrored = |f: Entity| -> Vec<bool> { drawn.iter().filter(|e| app.world().get::<ChildOf>(**e).map(ChildOf::parent) == Some(f)).map(|e| app.world().get::<Transform>(*e).unwrap().scale.x < 0.0).collect() };
+    assert!(mirrored(gun_r).iter().all(|m| *m), "the right weapon is not mirrored");
+    assert!(mirrored(barrel).iter().all(|m| !*m), "the left weapon is mirrored");
     for n in ["WEAPON.L", "WEAPON.R"] {
         assert_eq!(app.world().get::<Visibility>(by_name(n).0), Some(&Visibility::Hidden), "{n} still drawn under the weapon");
     }
     let muzzles: Vec<String> = app.world_mut().query::<&FxNode>().iter(app.world()).map(|f| f.0.clone()).collect();
     assert!(muzzles.iter().any(|m| m.ends_with(".R")) && muzzles.iter().any(|m| !m.ends_with(".R")), "the muzzles: {muzzles:?}");
     // it walks: a second forward at a walk, and its thighs swing off their rest
-    app.add_systems(Update, walk_mechs);
+    app.insert_resource(MechGaits::shipped()).init_resource::<WalkCost>().add_systems(Update, walk_new_mechs);
     let thigh = by_name("LEG.L.THIGH").0;
     let rest = app.world().get::<MovingPart>(thigh).unwrap().rest.rotation;
     let mut most = 0.0f32;
