@@ -945,6 +945,10 @@ pub fn roles(c: &Content, ids: &[String], infantry_speed: f64) -> Result<Vec<Val
         if let Some(j) = u.fields.get("joins") {
             t.insert("joins".into(), j.clone());
         }
+        // his size: seats aboard, the buildings he goes into, the cover that hides him (the powered armour)
+        t.insert("seats".into(), Value::Integer(u.num("seats").unwrap_or(1.0).max(1.0) as i64));
+        t.insert("house_min_m".into(), Value::Float(u.num("house_min_m").unwrap_or(0.0)));
+        t.insert("cover_min_m".into(), Value::Float(u.num("cover_min_m").unwrap_or(0.0)));
         // the core of a band's plan (js bandai.js bandBaseKind: a sniper's perch, a weapon lobbed; bandManKind: a
         // rocket, a beast, a charge, a flame); the machine gun goes to the base by `ai.sup_mg_roles`
         let kind = w.text("kind").unwrap_or_default();

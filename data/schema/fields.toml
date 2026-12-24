@@ -9322,6 +9322,26 @@ desc = "how close the turret must be to the target to fire (radians)"
 type = "string"
 desc = "armour id (armour.toml)"
 
+["unit.seats"]
+type = "int"
+min = 1
+max = 4
+desc = "the seats he takes on a vehicle and in the tank's bay (the powered armour, 1.8 m wide: 2)"
+
+["unit.house_min_m"]
+type = "float"
+min = 0
+max = 20
+step = 0.5
+desc = "he goes only into buildings whose both sides are this long, and keeps to their ground floor; 0 any"
+
+["unit.cover_min_m"]
+type = "float"
+min = 0
+max = 4
+step = 0.1
+desc = "a cover hides him only if it rises this over his feet; 0 the cover's own rule"
+
 ["unit.joins"]
 type = "list"
 desc = "a super specialist: the trades whose powers he has, each at its own level (design/ratti-nuove-unita.md 2)"

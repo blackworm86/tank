@@ -570,12 +570,35 @@ fn used(inf: &Infantry, bl: &Buildings, b: usize, skip: (usize, usize)) -> Vec<(
     bl.list[b].occ.iter().filter(|&&k| k != skip).filter_map(|&(s, i)| inf.squads.get(s)?.soldiers.get(i)?.held).map(|h| (h.spot, h.y - g)).collect()
 }
 
-/// Man (s, i) goes into building `b`, at the best place against the enemy his side faces (js `enterBuilding`).
+/// Whether a man of `role` goes into building `b`: any man any building but the powered armour, 1.8 m wide, only one
+/// whose both sides are his `house_min_m` (design/ratti-nuove-unita.md §2, a proposal).
+pub fn fits(role: Option<&super::infantry::RoleDef>, b: &Bld) -> bool {
+    role.is_none_or(|r| b.w.min(b.d) as f32 >= r.house_min_m)
+}
+
+/// The places above building `b`'s ground floor, as taken for a man who keeps to it (the powered armour: no stairs,
+/// no roof), none for anyone else.
+fn upstairs(bl: &mut Buildings, map: &VoxelMap, b: usize, role: Option<&super::infantry::RoleDef>, now: f32) -> Vec<(Vec2, f32)> {
+    if role.is_none_or(|r| r.house_min_m <= 0.0) {
+        return Vec::new();
+    }
+    let levels = bl.levels(map, b, now);
+    let ground = levels.iter().copied().fold(f32::INFINITY, f32::min);
+    bl.list[b].slots.iter().flat_map(|&s| levels.iter().filter(|&&y| y > ground).map(move |&y| (s, y))).collect()
+}
+
+/// Man (s, i) goes into building `b`, at the best place against the enemy his side faces (js `enterBuilding`); not
+/// one it does not fit ([`fits`]).
 pub fn enter(inf: &mut Infantry, bl: &mut Buildings, map: &VoxelMap, cfg: &GameConfig, battle: &Battle, b: usize, (s, i): (usize, usize)) {
     let c = &cfg.infantry.garrison;
     let side = inf.squads[s].side;
+    let me = cfg.role.get(inf.squads[s].soldiers[i].role);
+    if !fits(me, &bl.list[b]) {
+        return;
+    }
     let t = aim(inf, bl, c, b, s, threat(bl, inf, battle, c, b, side));
-    let taken = used(inf, bl, b, (s, i));
+    let mut taken = used(inf, bl, b, (s, i));
+    taken.extend(upstairs(bl, map, b, me, battle.t));
     let m = &inf.squads[s].soldiers[i];
     let role = cfg.role.get(m.role).map_or("rifle", |r| r.id.as_str()).to_owned();
     let (spot, y) = slot_for(bl, map, &inf.nav, c, b, m, &role, s * 16 + i, t, &taken, battle.t);
@@ -886,6 +909,14 @@ fn squads_upkeep(inf: &mut Infantry, bl: &mut Buildings, map: &VoxelMap, cfg: &G
                     if m.held.is_some() {
                         continue;
                     }
+                    // too wide for its door (the powered armour in a small house): he waits by it, his mates go in
+                    if !fits(cfg.role.get(m.role), &bl.list[b]) {
+                        if m.pos.distance(out) > 3.0 && !m.moving() {
+                            let nav = &inf.nav;
+                            inf.squads[s].soldiers[i].go_to(nav, pc, out);
+                        }
+                        continue;
+                    }
                     if m.pos.distance(out) < IN_OUT_M || m.pos.distance(door) < IN_DOOR_M {
                         if bl.list[b].occ.len() < bl.list[b].cap && !bl.list[b].check_ruin(map, c.ruin) {
                             enter(inf, bl, map, cfg, battle, b, (s, i));
@@ -1151,7 +1182,8 @@ fn buildings_tick(inf: &mut Infantry, bl: &mut Buildings, map: &VoxelMap, fires:
         bl.list[b].repos_t = now;
         for (s, i) in bl.list[b].occ.clone() {
             let tt = aim(inf, bl, c, b, s, t);
-            let taken = used(inf, bl, b, (s, i));
+            let mut taken = used(inf, bl, b, (s, i));
+            taken.extend(upstairs(bl, map, b, cfg.role.get(inf.squads[s].soldiers[i].role), now));
             let m = &inf.squads[s].soldiers[i];
             let role = cfg.role.get(m.role).map_or("rifle", |r| r.id.as_str()).to_owned();
             let (spot, y) = slot_for(bl, map, &inf.nav, c, b, m, &role, s * 16 + i, tt, &taken, now);

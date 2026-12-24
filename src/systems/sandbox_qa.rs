@@ -194,6 +194,9 @@ enum Step {
     /// Our squad `s` set to a posture (as X cycles it): «Non sparare» holds the covert operative in his camouflage
     /// while he is photographed.
     Posture(usize, super::infantry::Posture),
+    /// Our squad `s` sent into the building nearest it, as the menu's «Entra nell'edificio» sends it; its size and
+    /// the places its men took in the log.
+    Garrison(usize),
     /// The men of the band set down last put their hands up (`true`) or take up the fight again (`false`): how a
     /// surrender looks, not how the battle decides one (tests/general_surrender.rs).
     YieldBand(bool),
@@ -471,6 +474,7 @@ fn script(scenario: &str, levels: &[i32]) -> Vec<Step> {
         "armi-resa" => surrender_weapons(),
         "ratti-super" => rats_super_specialists(),
         "ratti-abilita" => rats_super_powers(),
+        "ratti-misure" => rats_super_sizes(),
         "mestieri" => job_choice(),
         "squadre-libere" => free_squads(),
         "recluta" => recruit_choice(),
@@ -1352,6 +1356,42 @@ fn rats_super_specialists() -> Vec<Step> {
         Shot("scoperto-84m-senza.png".into()),
         Key(KeyCode::F12),
         Watch(4.0),
+        Wait(0.5),
+    ]
+}
+
+/// The Desert Rats' super specialists' size and cases (design/ratti-nuove-unita.md §2, stage 3): their squad sent
+/// into the house nearest it, the powered armour waiting at its door; then the armour falls, his weapon dropping, and
+/// the operative gives himself up.
+fn rats_super_sizes() -> Vec<Step> {
+    use Step::*;
+    vec![
+        Wait(7.0),
+        Home,
+        Wait(1.0),
+        Key(KeyCode::F4),
+        View(16.0),
+        Note("ratti-misure: la squadra entra nella casa vicina, l'armatura resta alla porta".into()),
+        Trade(0, 0, "exo"),
+        Trade(0, 1, "cloak"),
+        Wait(1.0),
+        Garrison(0),
+        SpotMan(0, 0, 14.0),
+        Wait(10.0),
+        Shot("armatura-alla-porta.png".into()),
+        Give(0, "leave"),
+        Wait(3.0),
+        Note("ratti-misure: l'armatura cade, l'arma gli scivola dalle pinze".into()),
+        SpotMan(0, 0, 7.0),
+        Wait(0.5),
+        ShotEvery(0.1),
+        Fall(0, 0),
+        Watch(3.5),
+        Note("ratti-misure: l'operativo si arrende e lascia l'arma".into()),
+        SpotMan(0, 1, 5.0),
+        Wait(0.5),
+        YieldMan(0, 1),
+        Watch(3.0),
         Wait(0.5),
     ]
 }
@@ -2767,6 +2807,22 @@ pub(super) fn run(
                     (m.pos, m.prev, m.y, m.dest, m.fdest) = (at, at, super::infantry::ground_y(map, at), None, None);
                     m.path.clear();
                     println!("rustline qa: l'uomo {j} della squadra {s} a {ahead:.0} m davanti al carro, {right:.0} di lato");
+                });
+            });
+            advance = true;
+        }
+        Step::Garrison(s) => {
+            commands.queue(move |w: &mut World| {
+                w.resource_scope(|w, mut bl: Mut<super::garrison::Buildings>| {
+                    w.resource_scope(|w, mut inf: Mut<Infantry>| {
+                        let (cfg, map) = (w.resource::<GameConfig>(), w.resource::<VoxelMap>());
+                        let Some(&sq) = inf.ours().get(s) else { return };
+                        let q = &inf.squads[sq];
+                        let mid = q.soldiers.iter().map(|m| m.pos).sum::<Vec2>() / q.soldiers.len().max(1) as f32;
+                        let Some(b) = (0..bl.list.len()).filter(|&b| !bl.list[b].ruined).min_by(|&a, &c| bl.list[a].centre().distance(mid).total_cmp(&bl.list[c].centre().distance(mid))) else { return };
+                        let line = super::garrison::order_garrison(&mut inf, &mut bl, map, cfg, sq, b);
+                        println!("rustline qa: la squadra {s} nell'edificio {b}, {}x{} m: {line:?}", bl.list[b].w, bl.list[b].d);
+                    });
                 });
             });
             advance = true;

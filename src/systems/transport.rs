@@ -257,6 +257,8 @@ pub struct Transports {
     pub asked: Vec<(usize, String)>,
     /// The tank's seats (the loadout's).
     pub bay: u32,
+    /// The seats a man of each role takes aboard, by role ([`super::infantry::RoleDef::seats`]; none read: one each).
+    pub bulk: Vec<u32>,
     /// `board_radius` (m) and `order_walk_max` (s).
     pub board_r: f32,
     /// See `board_r`.
@@ -326,9 +328,29 @@ impl Transports {
         &self.defs[t.kind]
     }
 
-    /// Its seats free: its seats less its riders.
+    /// Its seats free: its seats less those its riders take (the powered armour two, [`Self::bulk_of`]).
     pub fn free(&self, inf: &Infantry, id: u32) -> i32 {
-        self.by_id(id).map_or(0, |t| self.def(t).seats_at.len() as i32 - riders(inf, id) as i32)
+        let taken: u32 = inf.squads.iter().flat_map(|q| q.soldiers.iter()).filter(|m| m.riding() == Some(id)).map(|m| self.bulk_of(m.role)).sum();
+        self.by_id(id).map_or(0, |t| self.def(t).seats_at.len() as i32 - taken as i32)
+    }
+
+    /// The tank's bay's seats free: its seats less those its men take.
+    pub fn bay_left(&self, inf: &Infantry) -> i32 {
+        let taken: u32 = inf.squads.iter().flat_map(|q| q.soldiers.iter()).filter(|m| m.inside()).map(|m| self.bulk_of(m.role)).sum();
+        self.bay as i32 - taken as i32
+    }
+
+    /// The seats a man of `role` takes aboard: one, the powered armour two (design/ratti-nuove-unita.md §2).
+    pub fn bulk_of(&self, role: usize) -> u32 {
+        self.bulk.get(role).copied().unwrap_or(1).max(1)
+    }
+
+    /// The seats each role takes, read from the roles (`unit.<id>.seats`).
+    pub fn fit_roles(&mut self, roles: &[super::infantry::RoleDef]) {
+        let bulk: Vec<u32> = roles.iter().map(|r| r.seats.max(1)).collect();
+        if self.bulk != bulk {
+            self.bulk = bulk;
+        }
     }
 
     /// Where seat `seat` of `t` is in the world: under the rider (ride.js `seatPos`).
@@ -600,7 +622,7 @@ pub fn upkeep(inf: &mut Infantry, tr: &Transports, tank: Option<TankAt>, cfg: &I
                         continue;
                     }
                     if inf.squads[s].soldiers[i].pos.distance(t.pos) < t.half + tr.board_r {
-                        if bay_free(inf, tr.bay) > 0 {
+                        if tr.bay_left(inf) >= tr.bulk_of(inf.squads[s].soldiers[i].role) as i32 {
                             let m = &mut inf.squads[s].soldiers[i];
                             (m.aboard, m.crouch, m.cover, m.dest, m.fdest) = (Aboard::Tank, false, 0, None, None);
                             m.path.clear();
@@ -638,7 +660,7 @@ pub fn upkeep(inf: &mut Infantry, tr: &Transports, tank: Option<TankAt>, cfg: &I
                     if !inf.squads[s].soldiers[i].afoot() {
                         continue;
                     }
-                    if tr.free(inf, veh) <= 0 {
+                    if tr.free(inf, veh) < tr.bulk_of(inf.squads[s].soldiers[i].role) as i32 {
                         left += 1;
                         inf.squads[s].soldiers[i].path.clear();
                         continue;
@@ -860,6 +882,7 @@ pub fn read_bay(cat: Option<Res<super::loadout::Catalog>>, lo: Option<Res<super:
     {
         tr.read(&c, &cfg.infantry.ride);
     }
+    tr.fit_roles(&cfg.role);
     if let (Some(cat), Some(lo)) = (cat, lo) {
         let seats = lo.stats(&super::loadout::Base::from_config(&cfg), &cat).seats;
         if tr.bay != seats {

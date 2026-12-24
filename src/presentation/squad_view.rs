@@ -233,7 +233,7 @@ pub fn key_command(id: &str, inf: &Infantry, s: usize, tr: &Transports) -> Optio
         "ambush" => Command::Ambush { at, face: None },
         "move_cover" => Command::Ground { kind: OrderKind::Cover, at, face: None, quiet: false, append: false },
         "board" if q.soldiers.iter().any(|m| m.alive() && !m.afoot()) => Command::Unload,
-        "board" if tr.bay > 0 && transport::bay_free(inf, tr.bay) > 0 => Command::Board,
+        "board" if tr.bay > 0 && tr.bay_left(inf) > 0 => Command::Board,
         "board" => Command::Ride(tr.of_squad(s).filter(|t| tr.free(inf, t.d.id) > 0)?.d.id),
         _ => return None,
     })
@@ -534,7 +534,9 @@ pub fn carry_rows(t: &OrderTable, inf: &Infantry, tr: &Transports, what: Under, 
         return rows;
     }
     if afoot && bay > 0 {
-        rows.push(row("board", transport::bay_free(inf, bay).max(0).to_string(), Command::Board));
+        // the seats its men take (the powered armour two) out of the bay's `bay`
+        let taken = tr.bay as i32 - tr.bay_left(inf);
+        rows.push(row("board", (bay as i32 - taken).max(0).to_string(), Command::Board));
     }
     if afoot && let [s] = picked
         && let Some(tv) = tr.of_squad(*s).filter(|tv| tr.free(inf, tv.d.id) > 0)

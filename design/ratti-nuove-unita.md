@@ -348,6 +348,23 @@ sull'occhio destro, niente casco né visiera.
 - Non ancora: il cecchino da solo cerca un posto alto e resta fuori dalla formazione di scorta. L'operativo per ora
   non lo fa.
 
+**Nel gioco, tappa 3 (2026-12-24, Proposta): le misure dell'armatura e i casi.** I numeri stanno in
+`data/base/units.toml`, alla voce dell'armatura.
+- A bordo occupa due posti (`seats = 2`), sul mezzo e nel vano del carro. Il menu conta i posti liberi così.
+- Negli edifici:
+  - entra solo in quelli con entrambi i lati di almeno 8 m (`house_min_m`): palazzine e capannoni sì, case a schiera e
+    avamposti no;
+  - quando la sua squadra entra in un edificio piccolo, lui aspetta davanti alla porta e i compagni entrano;
+  - dentro resta al piano terra: niente scale e niente tetti.
+- Un riparo lo copre solo se sale almeno 1,8 m sopra i suoi piedi (`cover_min_m`): un muretto copre un soldato, non lui.
+- Gli altri casi valgono come per ogni nostro soldato:
+  - il medico lo cura fino alla sua salute piena, che è più alta;
+  - nella campagna parte con la salute del suo mestiere, il 150%, e poi quella del livello;
+  - da prigioniero non è mimetizzato;
+  - morendo lascia cadere l'arma dalle pinze, come i nostri dal fucile, e chi si arrende la lascia cadere.
+- Le pinze per ora servono solo a tenere l'arma. Un colpo ravvicinato con le pinze, contro i nemici vicini o contro porte
+  e muri, è una proposta per dopo: nel gioco non c'è ancora il corpo a corpo.
+
 ## 3. Moduli per il carro
 
 | Modulo | Deciso | Dura | Ricarica |

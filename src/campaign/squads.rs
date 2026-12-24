@@ -183,6 +183,9 @@ pub fn place_squads(
                     let x = &mut inf.squads[i].soldiers[k];
                     if let Some(r) = cfg.role.iter().position(|d| &d.id == role) {
                         x.role = r;
+                        // his trade's health (the powered armour's 150%, design/ratti-nuove-unita.md §2), then his level's
+                        let hp = crate::systems::jobs::base_hp(&cfg, r);
+                        (x.max_hp, x.hp) = (hp, hp);
                     }
                     // his face as he carried it: the same man, the same portrait, sector after sector
                     x.face = face_of(man, run.save.camp.sector, s, idx.len());

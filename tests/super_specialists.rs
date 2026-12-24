@@ -508,3 +508,159 @@ fn the_super_specialists_names_fit_their_card() {
     // Assert
     assert!(long.is_empty(), "past the level's pips: {long:?}");
 }
+
+// ---- Stage 3: the powered armour's size (design/ratti-nuove-unita.md §2, Proposta: 2.7 m tall, 1.8 m wide) ----
+
+/// Our squad of `roles` 15 m behind a tank at (100, 100) facing +z; the transports' kinds read and fitted to the roles.
+fn by_the_tank(cfg: &GameConfig, roles: &[&str]) -> (Infantry, Tank, rustline::systems::transport::Transports) {
+    let men = roles.iter().enumerate().map(|(k, id)| Soldier::new(role(cfg, id), Vec2::new(98.0 + k as f32, 85.0), 1.0, 0.0, 1e6)).collect();
+    let mut ours = Squad::new(Side::Player, men);
+    ours.name = "Squadra 1".into();
+    let inf = Infantry { squads: vec![ours], nav: NavGrid::flat(200, 1.0), selected: None, links: Default::default() };
+    let mut tank = Tank::spawn(&cfg.tank, &Flat, 200.0).expect("the tank");
+    (tank.pos, tank.heading) = (Vec2::new(100.0, 100.0), 0.0);
+    let (_, c) = shipped();
+    let mut tr = rustline::systems::transport::Transports::default();
+    tr.read(&c, &cfg.infantry.ride);
+    tr.fit_roles(&cfg.role);
+    (inf, tank, tr)
+}
+
+#[test]
+fn the_powered_armour_takes_two_seats_in_the_tanks_bay() {
+    // Arrange: the armour and two riflemen, three seats in the bay
+    use rustline::systems::{formation::TankAt, infantry::Aboard, transport};
+    let (cfg, _) = shipped();
+    let (mut inf, tank, mut tr) = by_the_tank(&cfg, &["exo", "rifle", "rifle"]);
+    tr.bay = 3;
+    let at = TankAt { pos: tank.pos, heading: tank.heading, half: cfg.tank.half_length_m, gun: tank.turret_yaw };
+    // Act
+    transport::board(&mut inf, 0, tr.bay).expect("an answer");
+    let mut said = Vec::new();
+    for _ in 0..(20.0 / DT) as usize {
+        said.extend(transport::upkeep(&mut inf, &tr, Some(at), &cfg.infantry, &cfg.pathing, DT).into_iter().map(|(_, l)| l));
+        inf.walk_all(&cfg.infantry, &cfg.role, &cfg.pathing, |_| 1.0, DT);
+        transport::seat_all(&mut inf, &tr, Some((at, 1.0)), &cfg.infantry, &cfg.pathing);
+    }
+    // Assert: he and one rifleman fill the three seats (whoever comes first), the other stays out
+    let inside: Vec<bool> = inf.squads[0].soldiers.iter().map(|m| m.aboard == Aboard::Tank).collect();
+    assert!(inside[0], "the armour aboard: {inside:?}");
+    assert_eq!(inside.iter().filter(|x| **x).count(), 2, "the armour two seats, a rifleman the third: {inside:?}");
+    assert_eq!(tr.bay_left(&inf), 0, "no seat left");
+    assert!(said.iter().any(|l| l == "Il mezzo è pieno!"), "{said:?}");
+}
+
+#[test]
+fn a_jeep_counts_two_of_its_seats_for_the_powered_armour() {
+    // Arrange: a jeep's four seats
+    use rustline::systems::infantry::Aboard;
+    let (cfg, _) = shipped();
+    let (mut inf, _, mut tr) = by_the_tank(&cfg, &["exo", "rifle"]);
+    let jeep = tr.defs.iter().position(|d| d.id == "jeep").expect("the jeep's kind");
+    let seats = tr.defs[jeep].seats_at.len() as i32;
+    let id = tr.place(jeep, 0, Vec2::new(100.0, 80.0), 0.0, 1.0);
+    // Act: both of them on it
+    for m in inf.squads[0].soldiers.iter_mut() {
+        m.aboard = Aboard::Seat { veh: id, seat: 0 };
+    }
+    // Assert
+    assert_eq!(tr.free(&inf, id), seats - 3, "the armour two seats, the rifleman one");
+}
+
+/// A man of `id` at (50.5, 50.5) on flat ground, a wall `h` metres high in the cell toward a shooter at (50.5, 80.5):
+/// the cover he has against him.
+fn cover_behind(cfg: &GameConfig, id: &str, h: f32) -> u8 {
+    let mut nav = NavGrid::flat(100, 1.0);
+    let at = Vec2::new(50.5, 50.5);
+    let cell = nav.cell_at(at + Vec2::Y).expect("on the grid");
+    let i = nav.idx_of(cell);
+    let ground = nav.top[i];
+    (nav.top[i], nav.made[i]) = (ground + h, rustline::systems::pathing::TOP_HARD);
+    rustline::systems::combat::man_cover(&nav, &cfg.role[role(cfg, id)], at, Vec2::new(50.5, 80.5), &cfg.pathing)
+}
+
+#[test]
+fn a_low_wall_covers_a_rifleman_but_not_the_powered_armour_a_high_one_covers_both() {
+    // Arrange
+    let (cfg, _) = shipped();
+    // Act
+    let (rifle_low, exo_low) = (cover_behind(&cfg, "rifle", 1.0), cover_behind(&cfg, "exo", 1.0));
+    let (rifle_high, exo_high) = (cover_behind(&cfg, "rifle", 2.5), cover_behind(&cfg, "exo", 2.5));
+    // Assert
+    assert!(rifle_low > 0, "a 1 m wall covers a man of 1.8 m");
+    assert_eq!(exo_low, 0, "not one of 2.7 m");
+    assert!(rifle_high > 0 && exo_high > 0, "a 2.5 m wall covers both: {rifle_high}, {exo_high}");
+}
+
+/// A map, its buildings, and a building of ours to go into: the first whose smaller side is under
+/// (`small`) or at least the powered armour's `house_min_m`, with a door on standable ground.
+fn a_building(small: bool) -> (GameConfig, VoxelMap, rustline::systems::garrison::Buildings, usize) {
+    use rustline::systems::garrison::Buildings;
+    let (cfg, _) = shipped();
+    // the villages' houses for a small one, the city's blocks for a big one
+    let pick = if small {
+        MapPick::from_ids(Some("forest"), Some("villages"), Some("river"), Some("open"), None)
+    } else {
+        MapPick::from_ids(Some("desert"), Some("city"), Some("hills"), Some("open"), None)
+    }
+    .expect("pick");
+    let (map, land) = generate_map_with(&cfg, if small { 1955 } else { 1001 }, &pick).expect("the map generates");
+    let bl = Buildings::new(&map, &land.buildings, &cfg.infantry.garrison);
+    let nav = NavGrid::from_map(&map, &cfg.pathing);
+    let min = cfg.role[role(&cfg, "exo")].house_min_m;
+    let b = (0..bl.list.len())
+        .find(|&b| {
+            let h = &bl.list[b];
+            ((h.w.min(h.d) as f32) < min) == small && h.cap >= 4 && nav.cell_at(h.out).is_some_and(|c| nav.standable(c, &cfg.pathing))
+        })
+        .expect("a building of that size");
+    (cfg, map, bl, b)
+}
+
+/// Our squad 6 m out of building `b`'s door, its first man the powered armour, sent in; up to 30 s.
+fn sent_in(cfg: &GameConfig, map: &VoxelMap, bl: &mut rustline::systems::garrison::Buildings, b: usize) -> Infantry {
+    use rustline::systems::garrison;
+    let out = bl.list[b].out;
+    let away = (out - bl.list[b].centre()).normalize_or(Vec2::Y);
+    let tank = out + away * (6.0 + cfg.infantry.spawn_behind_m);
+    let mut inf = Infantry::spawn(map, &cfg.infantry, &cfg.role, &cfg.pathing, tank, away.x.atan2(away.y)).expect("the squad");
+    bl.mark(&mut inf.nav);
+    inf.squads[0].soldiers[0].role = role(cfg, "exo");
+    let mut battle = Battle::new(&cfg.combat, 7);
+    garrison::order_garrison(&mut inf, bl, map, cfg, 0, b);
+    let mut t = 0.0;
+    while t < 30.0 && !matches!(inf.squads[0].task, rustline::systems::orders::Task::Garrisoned { .. }) {
+        inf.step(map, &cfg.infantry, &cfg.role, &cfg.pathing, DT);
+        battle.t += DT;
+        garrison::tick(&mut inf, bl, map, None, cfg, &mut battle, DT);
+        t += DT;
+    }
+    inf
+}
+
+#[test]
+fn the_powered_armour_waits_at_the_door_of_a_small_house_while_his_mates_hold_it() {
+    // Arrange
+    let (cfg, map, mut bl, b) = a_building(true);
+    // Act
+    let inf = sent_in(&cfg, &map, &mut bl, b);
+    // Assert: his mates in, he out by the door
+    let q = &inf.squads[0];
+    assert!(matches!(q.task, rustline::systems::orders::Task::Garrisoned { .. }), "the squad holds it: {:?}", q.task);
+    assert!(q.soldiers[1..].iter().all(|m| m.held.is_some()), "his mates inside");
+    assert!(q.soldiers[0].held.is_none(), "too wide for a small house");
+    assert!(q.soldiers[0].pos.distance(bl.list[b].out) < 6.0, "by its door: {} m", q.soldiers[0].pos.distance(bl.list[b].out));
+}
+
+#[test]
+fn the_powered_armour_goes_into_a_big_building_and_keeps_to_its_ground_floor() {
+    // Arrange
+    let (cfg, map, mut bl, b) = a_building(false);
+    // Act
+    let inf = sent_in(&cfg, &map, &mut bl, b);
+    // Assert: in, on the floor at the ground, never up the stairs or on the roof
+    let exo = &inf.squads[0].soldiers[0];
+    let held = exo.held.expect("inside the big building");
+    assert_eq!(held.b, b);
+    assert!(held.y - bl.list[b].g < 1.5, "on the ground floor: {} m over the ground", held.y - bl.list[b].g);
+}

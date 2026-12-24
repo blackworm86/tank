@@ -1025,6 +1025,12 @@ pub fn hit_chance(c: &CombatCfg, acc: f32, d: f32, range: f32, shooter_moving: b
     a
 }
 
+/// The cover a man of `role` at `at` has against a shooter at `from`: the ground's ([`NavGrid::cover_at`]), only a
+/// cover that rises the role's `cover_min_m` over his feet for the powered armour (design/ratti-nuove-unita.md §2).
+pub fn man_cover(nav: &NavGrid, role: &RoleDef, at: Vec2, from: Vec2, pc: &PathCfg) -> u8 {
+    nav.cell_at(at).map_or(0, |cell| nav.cover_at_min(cell, Some((from - at).normalize_or_zero()), pc, role.cover_min_m))
+}
+
 /// The factor cover `cover` (0, 1 light, 2 heavy) puts on the chance of being hit.
 pub fn cover_k(c: &CombatCfg, cover: u8) -> f32 {
     match cover {
@@ -3623,7 +3629,7 @@ impl Battle {
                         if d <= w.range_m.min(hold_m) && !hid && d * d * k < key && !out && sees(&inf.nav, eye, at) {
                             key = d * d * k;
                             // a rider sits in the open (js unitstep.js:706); a man behind a window is `bld_cover`
-                            let cover = if f.afoot() && f.held.is_none() { inf.nav.cell_at(f.pos).map_or(0, |cell| inf.nav.cover_at(cell, Some((pos - f.pos).normalize_or_zero()), r.pc)) } else { 0 };
+                            let cover = if f.afoot() && f.held.is_none() { r.roles.get(f.role).map_or(0, |role| man_cover(&inf.nav, role, f.pos, pos, r.pc)) } else { 0 };
                             best = Some((d, Target::Man(fs, fi), at, f.moving() || f.rolling, cover, false));
                         }
                     }
@@ -3662,7 +3668,7 @@ impl Battle {
                         TargetId::Squad(fs) => {
                             let on = inf.squads.get(fs).into_iter().flat_map(|q| q.soldiers.iter().enumerate()).filter(|(fi, f)| f.on_field() && f.pos.distance(pos) <= reach && !self.hides((fs, *fi), f.pos.distance(pos))).map(|(fi, f)| (fi, f, Vec3::new(f.pos.x, f.y + c.eye_m, f.pos.y))).filter(|x| sees(&inf.nav, eye, x.2)).min_by(|a, b| a.1.pos.distance(pos).total_cmp(&b.1.pos.distance(pos)));
                             if let Some((fi, f, at)) = on {
-                                let cover = if f.afoot() && f.held.is_none() { inf.nav.cell_at(f.pos).map_or(0, |cell| inf.nav.cover_at(cell, Some((pos - f.pos).normalize_or_zero()), r.pc)) } else { 0 };
+                                let cover = if f.afoot() && f.held.is_none() { r.roles.get(f.role).map_or(0, |role| man_cover(&inf.nav, role, f.pos, pos, r.pc)) } else { 0 };
                                 best = Some((f.pos.distance(pos), Target::Man(fs, fi), at, f.moving() || f.rolling, cover, false));
                             }
                         }
@@ -3685,7 +3691,7 @@ impl Battle {
                     let at = Vec3::new(fp.x, fy + c.eye_m, fp.y);
                     if sees(&inf.nav, eye, at) {
                         let held = inf.squads[fs].soldiers[fi].held.is_some();
-                        let cover = if held { 0 } else { inf.nav.cell_at(fp).map_or(0, |cell| inf.nav.cover_at(cell, Some((pos - fp).normalize_or_zero()), r.pc)) };
+                        let cover = if held { 0 } else { r.roles.get(inf.squads[fs].soldiers[fi].role).map_or(0, |role| man_cover(&inf.nav, role, fp, pos, r.pc)) };
                         best = Some((fp.distance(pos), Target::Man(fs, fi), at, fmoving, cover, false));
                         told = true;
                     } else if matches!(task, Task::Suppress { .. }) {
@@ -3739,7 +3745,7 @@ impl Battle {
                         .min_by(|a, b| a.2.distance(tip).total_cmp(&b.2.distance(tip)));
                     let seen = foe.map(|(fs, fi, fp, fy, fm)| (fs, fi, fp, fm, Vec3::new(fp.x, fy + c.eye_m, fp.y))).filter(|f| sees(&inf.nav, eye, f.4));
                     if let Some((fs, fi, fp, fm, at)) = seen {
-                        let cover = inf.nav.cell_at(fp).map_or(0, |cell| inf.nav.cover_at(cell, Some((pos - fp).normalize_or_zero()), r.pc));
+                        let cover = r.roles.get(inf.squads[fs].soldiers[fi].role).map_or(0, |role| man_cover(&inf.nav, role, fp, pos, r.pc));
                         best = Some((fp.distance(pos), Target::Man(fs, fi), at, fm, cover, false));
                         told = true;
                         cone = true;

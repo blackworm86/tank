@@ -102,6 +102,23 @@ pub struct RoleDef {
     /// and a sniper). See [`RoleDef::is`].
     #[serde(default)]
     pub joins: Vec<String>,
+    /// The seats he takes on a vehicle and in the tank's bay (`unit.<id>.seats`, 1; the powered armour, 1.8 m wide, 2:
+    /// design/ratti-nuove-unita.md §2).
+    #[serde(default = "one_seat")]
+    pub seats: u32,
+    /// He goes only into a building whose both sides are this long, metres, and keeps to its ground floor; 0 any
+    /// building, any floor (`unit.<id>.house_min_m`, the powered armour).
+    #[serde(default)]
+    pub house_min_m: f32,
+    /// A cover hides him only if it rises this over his feet, metres; 0 the cover's own rule (`unit.<id>.cover_min_m`,
+    /// the powered armour, 2.7 m tall).
+    #[serde(default)]
+    pub cover_min_m: f32,
+}
+
+/// A man's seats aboard: one.
+fn one_seat() -> u32 {
+    1
 }
 
 impl RoleDef {
@@ -1995,7 +2012,7 @@ pub(crate) mod tests {
     fn a_slow_squad_walks_at_its_pace_k_of_the_run_where_a_running_one_walks_at_the_run() {
         // Arrange: two men side by side, each in his own squad, sent 20 m along x.
         let (pc, cfg) = (pc(), cfg());
-        let roles = [RoleDef { id: "rifle".into(), name: "Fuciliere".into(), speed_k: 1.0, range_m: 22.0, damage: 10.0, rate_s: 1.0, acc: 0.5, color: 0, special: false, own_moves: false, hp_k: 1.0, core: Core::Either, climb: false, near_m: 0.0, pen_mm: 0.0, cal_mm: 0.0, hull_k: 1.0, dig_m: 0.0, cover_free: false, cloak_k: 1.0, cloak_s: 0.0, joins: Vec::new() }];
+        let roles = [RoleDef { id: "rifle".into(), name: "Fuciliere".into(), speed_k: 1.0, range_m: 22.0, damage: 10.0, rate_s: 1.0, acc: 0.5, color: 0, special: false, own_moves: false, hp_k: 1.0, core: Core::Either, climb: false, near_m: 0.0, pen_mm: 0.0, cal_mm: 0.0, hull_k: 1.0, dig_m: 0.0, cover_free: false, cloak_k: 1.0, cloak_s: 0.0, joins: Vec::new(), seats: 1, house_min_m: 0.0, cover_min_m: 0.0 }];
         let mut inf = Infantry {
             squads: vec![
                 Squad::new(Side::Player, vec![Soldier::new(0, Vec2::new(2.5, 2.5), 1.0, 0.0, 30.0)]),

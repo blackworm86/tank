@@ -292,6 +292,29 @@ impl NavGrid {
         best
     }
 
+    /// [`Self::cover_at`] for a man a cover hides only if it rises `min_m` over his feet (the powered armour, 2.7 m
+    /// tall, design/ratti-nuove-unita.md §2); `min_m` 0 the cover's own rule.
+    pub fn cover_at_min(&self, c: IVec2, threat: Option<Vec2>, cfg: &PathCfg, min_m: f32) -> u8 {
+        if min_m <= 0.0 || !self.inside(c) {
+            return self.cover_at(c, threat, cfg);
+        }
+        let h = self.top[self.idx(c)];
+        let mut best = 0;
+        for d in NEIGHBOURS {
+            let q = c + d;
+            if !self.inside(q) || self.top[self.idx(q)] - h < min_m {
+                continue;
+            }
+            if let Some(t) = threat
+                && d.as_vec2().normalize().dot(t.normalize_or_zero()) <= cfg.cover_face
+            {
+                continue;
+            }
+            best = best.max(self.cover_quality(q, h, cfg));
+        }
+        best
+    }
+
     /// The cell beside `c` that gives it its cover against `threat` ([`Self::cover_at`]): the best of them; none where it
     /// has no cover.
     pub fn cover_cell(&self, c: IVec2, threat: Option<Vec2>, cfg: &PathCfg) -> Option<IVec2> {
