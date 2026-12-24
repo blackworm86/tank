@@ -14,7 +14,10 @@ use bevy::{
 };
 use rustline::presentation::{
     tank_view::{BarrelModel, BarrelRest, GunModel, TankModel, TurretModel},
-    vehicle_model::{MovingPart, VehicleModels, Walker, build_vehicle_models, fit_tank_model, is_moving, spawn_unit, walk_mechs},
+    vehicle_model::{
+        FxNode, MovingPart, RaisedArm, TankRig, VehicleModels, Walker, build_vehicle_models, fit_tank_model, is_moving, mount_weapon, raise_arms, spawn_unit,
+        walk_mechs, weapon_model,
+    },
 };
 
 /// The four hulls with moving parts, whole (their wrecks are one body).
@@ -108,7 +111,9 @@ fn each_moving_part_of_the_rats_hulls_stands_on_the_part_it_rides_on() {
                     assert_eq!(by_name(&format!("LEG.{s}.FOOT")).2, by_name(&format!("LEG.{s}.SHIN")).0, "{s} foot on its shin");
                     assert_eq!(by_name(&format!("LEG.{s}.SHIN")).2, by_name(&format!("LEG.{s}.THIGH")).0, "{s} shin on its thigh");
                     assert_eq!(by_name(&format!("LEG.{s}.THIGH")).2, by_name("PELVIS").0, "{s} thigh on the pelvis");
-                    assert_eq!(by_name(&format!("ARM.{s}")).2, turret, "{s} arm on the torso");
+                    if s == "R" {
+            assert_eq!(by_name("ARM.R").2, turret, "the right arm on the torso");
+        }
                     assert_eq!(by_name(&format!("GUN.{s}")).2, by_name(&format!("ARM.{s}")).0, "{s} gun on its arm");
                 }
                 assert_eq!(app.world().get::<ChildOf>(turret).map(ChildOf::parent), Some(by_name("PELVIS").0), "the torso rides on the pelvis");
@@ -136,9 +141,10 @@ fn each_moving_part_of_the_rats_hulls_stands_on_the_part_it_rides_on() {
 }
 
 #[test]
-fn the_mech_as_the_players_hull_has_its_torso_on_its_pelvis_its_gun_on_its_right_arm_and_walks() {
-    let mut app = read(&["models/ratti_mech.glb"]);
+fn the_mech_as_the_players_hull_has_its_torso_on_its_pelvis_its_gun_on_its_left_arm_and_walks() {
     let mut cfg = rustline::config::GameConfig::load(&root().join("config/game.toml")).expect("the values file");
+    let gun_path = weapon_model(&cfg.tank_model, "c75").expect("the 75 mm's model").clone();
+    let mut app = read(&["models/ratti_mech.glb", gun_path.as_str()]);
     cfg.tank_model.model = "models/ratti_mech.glb".into();
     cfg.tank_model.model_scale = 1.0;
     app.insert_resource(cfg);
@@ -157,11 +163,46 @@ fn the_mech_as_the_players_hull_has_its_torso_on_its_pelvis_its_gun_on_its_right
     for s in ["L", "R"] {
         assert_eq!(by_name(&format!("LEG.{s}.FOOT")).2, by_name(&format!("LEG.{s}.SHIN")).0, "{s} foot on its shin");
         assert_eq!(by_name(&format!("LEG.{s}.THIGH")).2, by_name("PELVIS").0, "{s} thigh on the pelvis");
-        assert_eq!(by_name(&format!("ARM.{s}")).2, turret, "{s} arm on the torso");
+        if s == "R" {
+            assert_eq!(by_name("ARM.R").2, turret, "the right arm on the torso");
+        }
     }
     assert_eq!(app.world().get::<ChildOf>(turret).map(ChildOf::parent), Some(by_name("PELVIS").0), "the torso rides on the pelvis");
-    assert_eq!(app.world().get::<ChildOf>(gun).map(ChildOf::parent), Some(by_name("ARM.R").0), "the main gun on the right arm");
+    // the left arm (the tank's main gun, design/ratti-nuove-unita.md 1.1) raises with the gun: the gun's pivot at its
+    // shoulder, the arm on it, the gun's frame on its hand; the right arm follows the pivot
+    assert_eq!(app.world().get::<ChildOf>(gun).map(ChildOf::parent), Some(turret), "the main gun's pivot on the torso");
+    assert_eq!(by_name("ARM.L").2, gun, "the left arm on the gun's pivot");
+    assert_eq!(app.world().get::<ChildOf>(barrel).map(ChildOf::parent), Some(by_name("ARM.L").0), "the main gun on the left arm");
+    assert!(app.world().get::<RaisedArm>(by_name("ARM.R").0).is_some(), "the right arm follows the elevation");
     assert!(app.world().get::<Walker>(tank).is_some(), "the mech walks");
+    // raised 10 degrees: both arms turn up by it, round their shoulders
+    app.world_mut().get_mut::<Transform>(gun).unwrap().rotation = Quat::from_rotation_x(-10f32.to_radians());
+    app.world_mut().run_system_once(raise_arms).expect("the arms follow");
+    let arm_r = app.world().get::<Transform>(by_name("ARM.R").0).unwrap().rotation;
+    assert!((arm_r.angle_between(Quat::IDENTITY).to_degrees() - 10.0).abs() < 0.1, "the right arm raised {:.1} degrees", arm_r.angle_between(Quat::IDENTITY).to_degrees());
+    let hand = |w: &mut World, n: &str| {
+        let e = parts.iter().find(|(_, m, _)| m == n).unwrap().0;
+        w.run_system_once(move |q: Query<&GlobalTransform>| q.get(e).unwrap().translation()).unwrap()
+    };
+    app.update();
+    let (r, l) = (hand(app.world_mut(), "GUN.R"), app.world_mut().run_system_once(move |q: Query<&GlobalTransform>| q.get(barrel).unwrap().translation()).unwrap());
+    assert!((l.y - r.y).abs() < 0.01 && (l.z - r.z).abs() < 0.01 && (l.x + r.x).abs() < 0.01, "the hands raised apart: {l} {r}");
+    // the 75 mm on both arms, the left mirrored, the arms' own guns hidden, a muzzle on each
+    app.world_mut().run_system_once(mount_weapon).expect("the weapon mounts");
+    app.update();
+    let rig_weapon = app.world_mut().query::<&TankRig>().single(app.world()).unwrap().weapon.clone();
+    let (id, drawn) = rig_weapon.expect("a weapon mounted");
+    assert_eq!(id, "c75");
+    let on = |w: &World, f: Entity| drawn.iter().filter(|e| w.get::<ChildOf>(**e).map(ChildOf::parent) == Some(f)).count();
+    assert!(on(app.world(), barrel) >= 1, "no weapon on the left arm");
+    assert!(on(app.world(), by_name("GUN.R").0) >= 1, "no weapon on the right arm");
+    let mirrored: Vec<bool> = drawn.iter().filter(|e| app.world().get::<ChildOf>(**e).map(ChildOf::parent) == Some(barrel)).map(|e| app.world().get::<Transform>(*e).unwrap().scale.x < 0.0).collect();
+    assert!(mirrored.iter().all(|m| *m), "the left weapon is not mirrored");
+    for n in ["WEAPON.L", "WEAPON.R"] {
+        assert_eq!(app.world().get::<Visibility>(by_name(n).0), Some(&Visibility::Hidden), "{n} still drawn under the weapon");
+    }
+    let muzzles: Vec<String> = app.world_mut().query::<&FxNode>().iter(app.world()).map(|f| f.0.clone()).collect();
+    assert!(muzzles.iter().any(|m| m.ends_with(".R")) && muzzles.iter().any(|m| !m.ends_with(".R")), "the muzzles: {muzzles:?}");
     // it walks: a second forward at a walk, and its thighs swing off their rest
     app.add_systems(Update, walk_mechs);
     let thigh = by_name("LEG.L.THIGH").0;

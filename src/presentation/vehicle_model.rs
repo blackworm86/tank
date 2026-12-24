@@ -46,7 +46,7 @@ impl Plugin for VehicleModelPlugin {
             .add_systems(Update, (dress_tank, mount_looks, mount_weapon).after(fit_tank_model))
             .add_systems(Update, rig_tank.after(fit_tank_model).after(super::tank_view::pose_tank_model))
             .add_systems(Update, mark_mounts.after(fit_tank_model))
-            .add_systems(Update, walk_mechs.after(rig_tank))
+            .add_systems(Update, (walk_mechs.after(rig_tank), raise_arms))
             // RUSTLINE_STRISCE_GUIDA: the tank filmed driving (drive_strips.rs)
             .add_plugins(super::drive_strips::DriveStripsPlugin)
             .add_systems(
@@ -857,8 +857,9 @@ pub fn fit_tank_model(
     let m = &cfg.tank_model;
     // the player's tank in the player's colours (a Rats' hull too: [`Paint::Players`])
     let (Some(p), Some(mat)) = (models.for_player(&m.model), models.material.clone()) else { return };
-    // the main gun: GUN, or the mech's right arm's gun (design/ratti-nuove-unita.md §5: GUN.R takes the main weapon)
-    let gun_name = if p.parts.contains_key("GUN") { "GUN" } else { "GUN.R" };
+    // the main gun: GUN, or the mech's left arm's gun (design/ratti-nuove-unita.md 1.1: the left arm holds the tank's
+    // main weapon, the right a second one)
+    let gun_name = if p.parts.contains_key("GUN") { "GUN" } else { "GUN.L" };
     let (Some(hull_part), Some(tur_part), Some(gun_part)) = (p.parts.get("HULL"), p.parts.get("TURRET"), p.parts.get(gun_name)) else {
         warn!("the model {} has no HULL, TURRET or GUN: the stand-in stays", m.model);
         commands.entity(root).insert(ModelFitted);
@@ -895,6 +896,12 @@ pub fn fit_tank_model(
     gtr.translation = gun_part.at.translation;
     btr.translation = Vec3::ZERO;
     rest.0 = 0.0;
+    // The mech: its main gun's arm raises with the elevation, round its shoulder. The gun's pivot goes where the
+    // arm's shoulder is, the arm on the pivot, the gun's frame (the barrel, its recoil) on the arm's hand; the other
+    // arms follow the pivot's elevation ([`RaisedArm`], [`raise_arms`]).
+    let arm = gun_on.clone();
+    let arm_part = arm.as_ref().and_then(|a| p.parts.get(a));
+    let arm_up = arm_part.map(|a| a.parent.clone().unwrap_or_else(|| "HULL".to_string()));
     // the moving parts (the Rats' hulls'), each a frame of its own on the part it rides on, parents first; the turret
     // and the gun go on theirs once they are there
     let mut todo: Vec<(&String, &Part)> = p.parts.iter().filter(|(n, _)| is_moving(n) && n.as_str() != gun_name).collect();
@@ -902,11 +909,17 @@ pub fn fit_tank_model(
     loop {
         let before = todo.len();
         todo.retain(|(name, part)| {
-            let up = part.parent.clone().unwrap_or_else(|| "HULL".to_string());
+            let raised = arm.as_deref() == Some(name.as_str());
+            let up = if raised { PIVOT.to_string() } else { part.parent.clone().unwrap_or_else(|| "HULL".to_string()) };
             let Some(&f) = frames.get(&up) else { return true };
-            let mut e = commands.spawn((part.at, Visibility::default(), MovingPart { name: (*name).clone(), rest: part.at }));
-            if let Some(b) = mesh_of(part, part.at) {
+            // the raised arm sits on the pivot, which is at its shoulder already
+            let at = if raised { Transform { translation: Vec3::ZERO, ..part.at } } else { part.at };
+            let mut e = commands.spawn((at, Visibility::default(), MovingPart { name: (*name).clone(), rest: at }));
+            if let Some(b) = mesh_of(part, at) {
                 e.insert(b);
+            }
+            if arm.is_some() && !raised && name.starts_with("ARM.") && part.parent.as_deref() == arm_up.as_deref() {
+                e.insert(RaisedArm(at.rotation));
             }
             let e = e.id();
             commands.entity(f).add_child(e);
@@ -921,10 +934,20 @@ pub fn fit_tank_model(
             frames.insert("TURRET".to_string(), turret);
             grew = true;
         }
+        if let (Some(a), Some(&f)) = (arm_part, arm_up.as_ref().and_then(|n| frames.get(n)))
+            && !frames.contains_key(PIVOT)
+        {
+            commands.entity(f).add_child(gun);
+            gtr.translation = a.at.translation;
+            frames.insert(PIVOT.to_string(), gun);
+            grew = true;
+        }
         if let Some(&f) = gun_on.as_ref().and_then(|n| frames.get(n))
             && !frames.contains_key(gun_name)
         {
-            commands.entity(f).add_child(gun);
+            commands.entity(f).add_child(barrel);
+            btr.translation = gun_part.at.translation;
+            rest.0 = gun_part.at.translation.z;
             frames.insert(gun_name.to_string(), barrel);
             grew = true;
         }
@@ -1052,6 +1075,7 @@ pub fn fit_tank_model(
             barrel,
             looks_done: false,
             weapon: None,
+            frames,
             sprung,
             hover,
             lift: 0.0,
@@ -1179,6 +1203,8 @@ pub struct TankRig {
     pub looks_done: bool,
     /// The weapon mounted on the standard mount (its id) and the parts drawn for it ([`mount_weapon`]).
     pub weapon: Option<(String, Vec<Entity>)>,
+    /// The model's frames by contract name (HULL, TURRET, the gun's, each moving part's), where a socket's owner is.
+    pub frames: HashMap<String, Entity>,
     /// A hull on wheels of its own (its WHEEL.<side>.<n> moving parts: the modular tank) on its springs, or a hull that
     /// flies (the hovertank): src/presentation/suspension.rs. Neither for the tracked hulls.
     pub sprung: Option<super::suspension::Sprung>,
@@ -1186,6 +1212,22 @@ pub struct TankRig {
     /// How far the drawn hull rides over the root this frame (metres; 0 for the hulls on the ground): told to the tank
     /// as [`Tank::lift_m`], so the muzzles rise with it.
     pub lift: f32,
+}
+
+/// The frame name of the mech's gun pivot at its arm's shoulder ([`fit_tank_model`]).
+const PIVOT: &str = "GUN.PIVOT";
+
+/// An arm of the mech that follows the main gun's elevation (its rest turn): the arm that does not hold the main
+/// gun (design/ratti-nuove-unita.md 1.1: the two arms raise their weapons together).
+#[derive(Component, Clone, Copy, Debug)]
+pub struct RaisedArm(pub Quat);
+
+/// Each frame: the mech's other arms raised as far as the main gun's pivot (its elevation, tank_view.rs).
+pub fn raise_arms(rigs: Query<&TankRig>, guns: Query<&Transform, (With<GunModel>, Without<RaisedArm>)>, mut arms: Query<(&RaisedArm, &mut Transform)>) {
+    let Some(el) = rigs.iter().find_map(|r| guns.get(r.gun).ok()).map(|t| t.rotation) else { return };
+    for (rest, mut tr) in &mut arms {
+        tr.rotation = rest.0 * el;
+    }
 }
 
 /// The weapon's model path for weapon `id` on a hull with the standard mount: its own, else the stock gun's (the id
@@ -1207,7 +1249,13 @@ pub fn mount_weapon(
 ) {
     let m = &cfg.tank_model;
     let (Some(hull), Some(mat)) = (models.built.get(&m.model), models.material.clone()) else { return };
-    let Some(sock) = hull.sockets.iter().find(|k| k.kind == "gun") else { return };
+    // the standard mount; on the mech the left arm's (its main gun's, mirrored: design/ratti-nuove-unita.md 1.1), and
+    // the right arm's for the second weapon
+    let socks: Vec<&Socket> = hull.sockets.iter().filter(|k| k.kind == "gun").collect();
+    let on_arm = |a: &str| socks.iter().copied().find(|k| k.owner.as_deref() == Some(a));
+    let Some(sock) = on_arm("ARM.L").or_else(|| socks.first().copied()) else { return };
+    let mech = sock.owner.as_deref() == Some("ARM.L");
+    let right = on_arm("ARM.R").filter(|_| mech);
     // `RUSTLINE_WEAPON_SHOT=<id>` (the evidence of production/qa/evidence, with `--shot`): that weapon on the mount
     let id = match (std::env::var("RUSTLINE_WEAPON_SHOT").ok().filter(|s| !s.is_empty()), &lo) {
         (Some(w), _) => w,
@@ -1226,11 +1274,40 @@ pub fn mount_weapon(
             }
         }
         let mut drawn = Vec::new();
-        for (name, frame, at) in [("MANT", rig.turret, sock.at), ("GUN", rig.barrel, Transform::IDENTITY)] {
+        // the mantlet on its socket's frame: the turret, or the mech's arm
+        let owner = |k: &Socket| k.owner.as_deref().filter(|o| o.starts_with("ARM.")).and_then(|o| rig.frames.get(o).copied()).unwrap_or(rig.turret);
+        // the left arm's weapon mirrored, so what sticks out goes towards the torso on both arms (1.1)
+        let mirror = Transform::from_scale(Vec3::new(-1.0, 1.0, 1.0));
+        let flip = if mech { mirror } else { Transform::IDENTITY };
+        for (name, frame, at) in [("MANT", owner(sock), sock.at * flip), ("GUN", rig.barrel, flip)] {
             if let Some(mesh) = w.parts.get(name).and_then(|p| p.mesh.clone()) {
                 let e = commands.spawn((Mesh3d(mesh), MeshMaterial3d(mat.clone()), at)).id();
                 commands.entity(frame).add_child(e);
                 drawn.push(e);
+            }
+        }
+        // The mech's right arm: its second weapon, the same as the main one until the second is picked apart
+        // (systems/mech.rs), its muzzles named `.R`; the arms' own drawn guns (WEAPON.*) hidden while a weapon is
+        // mounted.
+        let right_gun = rig.frames.get("GUN.R").copied();
+        if let (Some(ls), Some(gl)) = (right, right_gun) {
+            for (name, frame, at) in [("MANT", owner(ls), ls.at), ("GUN", gl, Transform::IDENTITY)] {
+                if let Some(mesh) = w.parts.get(name).and_then(|p| p.mesh.clone()) {
+                    let e = commands.spawn((Mesh3d(mesh), MeshMaterial3d(mat.clone()), at)).id();
+                    commands.entity(frame).add_child(e);
+                    drawn.push(e);
+                }
+            }
+            for (name, owner_name, at) in &w.fx {
+                let (frame, at) = if owner_name.as_deref() == Some("MANT") { (owner(ls), ls.at * *at) } else { (gl, *at) };
+                let e = commands.spawn((at, Visibility::default(), FxNode(format!("{name}.R")))).id();
+                commands.entity(frame).add_child(e);
+                drawn.push(e);
+            }
+        }
+        for n in ["WEAPON.L", "WEAPON.R"] {
+            if let Some(&e) = rig.frames.get(n) {
+                commands.entity(e).insert(Visibility::Hidden);
             }
         }
         // the flamethrower's pilot flame: a point on the GUN at the nozzle, where plumes.rs lights a small fire
@@ -1240,11 +1317,12 @@ pub fn mount_weapon(
             drawn.push(e);
         }
         // the effect points: on the gun's frame (or the plate's), where the weapons' effects start (heavy.rs FxPoints)
+        let mant_frame = owner(sock);
         for (name, owner, at) in &w.fx {
             let (frame, at) = if owner.as_deref() == Some("MANT") {
-                (rig.turret, sock.at * *at)
+                (mant_frame, sock.at * flip * *at)
             } else {
-                (rig.barrel, *at)
+                (rig.barrel, flip * *at)
             };
             let e = commands
                 .spawn((at, Visibility::default(), FxNode(name.clone())))
