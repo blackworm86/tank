@@ -2221,6 +2221,13 @@ max = 3
 step = 0.05
 desc = "a weapon landing slower than this does not bounce, metres a second"
 
+["rules.effects.drop_climb_m"]
+type = "float"
+min = 0.02
+max = 1
+step = 0.01
+desc = "what a dropped weapon would climb past this in one step is a wall it stops at, metres"
+
 ["rules.effects.drop_gravity_mps2"]
 type = "float"
 min = 1
@@ -2241,6 +2248,20 @@ min = 0.3
 max = 5
 step = 0.1
 desc = "at the latest a dropped weapon lies still this long after it left the hand, seconds"
+
+["rules.effects.drop_side_m"]
+type = "float"
+min = 0
+max = 2
+step = 0.05
+desc = "a dropped weapon's middle lands this far from the line the body falls along, to its hand's side, metres"
+
+["rules.effects.drop_side_max_mps"]
+type = "float"
+min = 0
+max = 5
+step = 0.1
+desc = "and goes sideways at most this fast to get there, metres a second"
 
 ["rules.effects.drop_sink_depth_m"]
 type = "float"

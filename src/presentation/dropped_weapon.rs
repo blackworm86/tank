@@ -39,6 +39,14 @@ pub struct DropCfg {
     pub blast_mps: f32,
     /// See `blast_mps`.
     pub blast_up_mps: f32,
+    /// Its middle lands this far from the line the body falls along, to the side of the hand that held it (so the body
+    /// lying down does not cover it), metres ([`side_push`]); it goes sideways at most `side_max_mps` to get there.
+    pub side_m: f32,
+    /// See `side_m`, metres a second.
+    pub side_max_mps: f32,
+    /// What it would have to climb past this in one step, metres, is a wall: it stops going that way and goes down
+    /// along it (it never climbs a wall or a house onto its roof).
+    pub climb_m: f32,
     /// The length of the pieces its edges are cut in against the ground, metres.
     pub step_m: f32,
     /// Water deeper than this swallows it, metres; it goes under in `sink_s` seconds.
@@ -63,6 +71,9 @@ impl Default for DropCfg {
             settle_s: 1.4,
             blast_mps: 2.8,
             blast_up_mps: 2.2,
+            side_m: 0.6,
+            side_max_mps: 2.0,
+            climb_m: 0.15,
             step_m: 0.01,
             sink_depth_m: 0.5,
             sink_s: 1.0,
@@ -106,12 +117,19 @@ pub const EDGES: [(usize, usize); 12] = [(0, 1), (2, 3), (4, 5), (6, 7), (0, 2),
 /// How far the weapon at `pos`, turned `rot`, must rise so every piece of its box's edges is over the ground under
 /// it (negative: how far it floats over the ground).
 pub fn lift(shape: &Shape, pos: Vec3, rot: Quat, floor: &impl Floor, step_m: f32) -> f32 {
-    fit(shape, pos, rot, floor, step_m).0
+    fit(shape, pos, rot, floor, step_m, f32::INFINITY).0
+}
+
+/// [`lift`] for a weapon that left the hand stuck in a wall (the clip's hand through it): the pieces of its edges deep
+/// in the wall, more than `cap` under the floor over them, left out; 0 when every piece is.
+pub fn lift_below(shape: &Shape, pos: Vec3, rot: Quat, floor: &impl Floor, step_m: f32, cap: f32) -> f32 {
+    let l = fit(shape, pos, rot, floor, step_m, cap).0;
+    if l.is_finite() { l } else { 0.0 }
 }
 
 /// [`lift`], and the mean gap left under the pieces of its edges once risen that much (a pose that leaves less
 /// space under it lies on more of the ground).
-fn fit(shape: &Shape, pos: Vec3, rot: Quat, floor: &impl Floor, step_m: f32) -> (f32, f32) {
+fn fit(shape: &Shape, pos: Vec3, rot: Quat, floor: &impl Floor, step_m: f32, cap: f32) -> (f32, f32) {
     let c = shape.corners().map(|p| pos + rot * p);
     let (mut need, mut sum, mut n_all) = (f32::NEG_INFINITY, 0.0, 0);
     for (a, b) in EDGES {
@@ -122,6 +140,10 @@ fn fit(shape: &Shape, pos: Vec3, rot: Quat, floor: &impl Floor, step_m: f32) -> 
             let p1 = pa.lerp(pb, k as f32 / n as f32);
             let low = p0.y.min(p1.y);
             let d = floor.max_on(p0.xz(), p1.xz(), low) - low;
+            if d > cap {
+                p0 = p1;
+                continue;
+            }
             need = need.max(d);
             sum += d;
             n_all += 1;
@@ -164,7 +186,7 @@ pub fn rest_rot(shape: &Shape, mid: Vec3, rot: Quat, floor: &impl Floor, step_m:
     let pose = |pitch: f32, roll: f32, step: f32| {
         let q = lying(shape, yaw, pitch, roll, up);
         let pos = mid - q * shape.centre;
-        let (l, gap) = fit(shape, pos, q, floor, step);
+        let (l, gap) = fit(shape, pos, q, floor, step, f32::INFINITY);
         (mid.y + l + gap * GAP_K, q, pos + Vec3::Y * l)
     };
     let at = |pitch: f32, roll: f32| pose(pitch, roll, coarse);
@@ -178,6 +200,34 @@ pub fn rest_rot(shape: &Shape, mid: Vec3, rot: Quat, floor: &impl Floor, step_m:
     let (_, r) = best(&mut (-8..=8).map(|i| (p, r + deg(i as f32 * 0.25))));
     let (_, q, pos) = pose(p, r, step_m);
     (q, pos)
+}
+
+/// The push sideways a dropped weapon gets so the body lying down does not cover it (the coordinator, 2026-12-24: the
+/// weapon stopped under the right boot): across the line the body falls along, from his feet `feet` (metres, at his
+/// feet's height) toward `chest` (x z metres: a point the body lies toward; his heading `heading` when it is at his
+/// feet), toward the side
+/// his hand `hand` is on; as fast as takes the weapon's middle `mid`, going at `vel` already, to `side_m` from that
+/// line by the time it falls to his feet's height, `side_max_mps` at most, none if it gets there by itself. Level: the
+/// fall stays gravity's.
+pub fn side_push(feet: Vec3, chest: Vec2, hand: Vec2, heading: f32, mid: Vec3, vel: Vec3, c: &DropCfg) -> Vec3 {
+    let along = fall_line(feet.xz(), chest, heading);
+    let side = Vec2::new(along.y, -along.x);
+    let side = if side.dot(hand - feet.xz()) < 0.0 { -side } else { side };
+    let off = side.dot(mid.xz() - feet.xz());
+    let h = (mid.y - feet.y).max(0.05);
+    let g = c.gravity_mps2.max(0.1);
+    let t = (vel.y + (vel.y * vel.y + 2.0 * g * h).sqrt()) / g;
+    let v = ((c.side_m - off) / t.max(0.05) - side.dot(vel.xz())).clamp(0.0, c.side_max_mps);
+    Vec3::new(side.x * v, 0.0, side.y * v)
+}
+
+/// The way a dying man falls (x z, unit): from his feet `feet` toward `chest`, a point he lies toward, or his heading
+/// `heading` when that point is at his feet.
+pub fn fall_line(feet: Vec2, chest: Vec2, heading: f32) -> Vec2 {
+    /// A point nearer his feet than this, metres, says nothing of where he falls: his heading does.
+    const LEAN_M: f32 = 0.1;
+    let lean = chest - feet;
+    if lean.length() > LEAN_M { lean.normalize() } else { Vec2::new(heading.sin(), heading.cos()) }
 }
 
 /// A weapon falling or lying: where its frame is and how it is turned, its speed, and how far along.
@@ -196,19 +246,33 @@ pub struct Drop {
     pub rest: bool,
     /// How it will lie, once it landed.
     target: Option<Quat>,
+    /// Clear of any wall (false: it left the hand stuck in one, and goes on out of it without climbing it).
+    pub free: bool,
 }
 
 impl Drop {
     /// A weapon leaving the hand at `pos`, turned `rot`, at `vel`.
     pub fn new(pos: Vec3, rot: Quat, vel: Vec3) -> Self {
-        Self { pos, rot, vel, t: 0.0, bounces: 0, landed: false, rest: false, target: None }
+        Self { pos, rot, vel, t: 0.0, bounces: 0, landed: false, rest: false, target: None, free: true }
+    }
+
+    /// This drop, the weapon stuck in a wall as it leaves the hand: what of it is deep in the wall is left out of its
+    /// ground (it never climbs onto the wall) till it is clear of it.
+    pub fn stuck(mut self) -> Self {
+        self.free = false;
+        self
+    }
+
+    /// How far it must rise over the ground: [`lift`]; stuck in a wall, [`lift_below`].
+    fn rise(&self, cfg: &DropCfg, shape: &Shape, floor: &impl Floor, pos: Vec3, rot: Quat) -> f32 {
+        if self.free { lift(shape, pos, rot, floor, cfg.step_m) } else { lift_below(shape, pos, rot, floor, cfg.step_m, cfg.climb_m) }
     }
 
     /// One step of `dt` seconds (pure: the same start gives the same fall).
     pub fn step(&mut self, cfg: &DropCfg, shape: &Shape, floor: &impl Floor, dt: f32) {
         if self.rest {
             // the ground under it fell away (a blast, a collapse): it falls again, without bouncing; risen: it rises
-            let l = lift(shape, self.pos, self.rot, floor, cfg.step_m);
+            let l = self.rise(cfg, shape, floor, self.pos, self.rot);
             if l > 0.0 {
                 self.pos.y += l;
             } else if l < -cfg.step_m * 0.25 {
@@ -219,13 +283,29 @@ impl Drop {
         }
         self.t += dt;
         self.vel.y -= cfg.gravity_mps2 * dt;
-        if self.landed {
+        // stuck in a wall it slides on out of it; clear, the ground holds it back
+        if self.landed && self.free {
             let h = self.vel.xz();
             let s = h.length();
             let k = if s > 1e-6 { (s - cfg.stop_mps2 * dt).max(0.0) / s } else { 0.0 };
             (self.vel.x, self.vel.z) = (h.x * k, h.y * k);
         }
+        let before = self.pos;
         self.pos += self.vel * dt;
+        // a wall: a way it would have to climb more than `climb_m` to go on stops it (it goes down along the wall)
+        let blocked = |p: Vec3, r: Quat| lift(shape, p, r, floor, cfg.step_m) > cfg.climb_m;
+        if !self.free && !blocked(self.pos, self.rot) {
+            self.free = true;
+            if self.landed {
+                self.target = Some(rest_rot(shape, self.pos + self.rot * shape.centre, self.rot, floor, cfg.step_m).0);
+            }
+        }
+        if self.free && blocked(self.pos, self.rot) {
+            let back = Vec3::new(before.x, self.pos.y, before.z);
+            if !blocked(back, self.rot) {
+                (self.pos, self.vel.x, self.vel.z) = (back, 0.0, 0.0);
+            }
+        }
         // it turns toward lying flat as it falls, toward how it will lie once down
         let (want, rate) = match self.target {
             Some(q) => (q, cfg.turn_ground),
@@ -236,16 +316,22 @@ impl Drop {
         };
         // turned round its middle, as a body turns, not round the grip (that would swing an end into the ground)
         let mid = self.pos + self.rot * shape.centre;
-        self.rot = self.rot.slerp(want, 1.0 - (-rate * dt).exp()).normalize();
-        self.pos = mid - self.rot * shape.centre;
-        let l = lift(shape, self.pos, self.rot, floor, cfg.step_m);
+        let turned = self.rot.slerp(want, 1.0 - (-rate * dt).exp()).normalize();
+        // not an end swung into a wall
+        if !self.free || !blocked(mid - turned * shape.centre, turned) || blocked(self.pos, self.rot) {
+            self.rot = turned;
+            self.pos = mid - self.rot * shape.centre;
+        }
+        let l = self.rise(cfg, shape, floor, self.pos, self.rot);
         if l > 0.0 {
             self.pos.y += l;
             if self.vel.y < 0.0 {
                 if !self.landed {
                     self.landed = true;
-                    self.target = Some(rest_rot(shape, self.pos + self.rot * shape.centre, self.rot, floor, cfg.step_m).0);
-                    (self.vel.x, self.vel.z) = (self.vel.x * cfg.slide_k, self.vel.z * cfg.slide_k);
+                    self.target = self.free.then(|| rest_rot(shape, self.pos + self.rot * shape.centre, self.rot, floor, cfg.step_m).0);
+                    if self.free {
+                        (self.vel.x, self.vel.z) = (self.vel.x * cfg.slide_k, self.vel.z * cfg.slide_k);
+                    }
                 }
                 let v = -self.vel.y;
                 self.vel.y = if self.bounces == 0 && v > cfg.bounce_min_mps {
@@ -257,15 +343,23 @@ impl Drop {
             }
         }
         let still = self.landed && self.vel.length() < 0.05 && self.target.is_some_and(|q| self.rot.angle_between(q) < 0.03);
-        if still || self.t >= cfg.settle_s {
+        // (stuck in a wall it goes on out of it, a while longer at most)
+        if still || self.t >= cfg.settle_s && (self.free || self.t >= 2.0 * cfg.settle_s) {
             self.settle(cfg, shape, floor);
         }
     }
 
-    /// It lies still, as low as the ground lets it.
+    /// It lies still, as low as the ground lets it; against a wall, where every way of lying would take it up the wall
+    /// (more than `climb_m`), as it came to rest, on what is under it.
     fn settle(&mut self, cfg: &DropCfg, shape: &Shape, floor: &impl Floor) {
-        let (q, pos) = rest_rot(shape, self.pos + self.rot * shape.centre, self.rot, floor, cfg.step_m);
-        (self.rot, self.pos, self.vel, self.rest) = (q, pos, Vec3::ZERO, true);
+        let mid = self.pos + self.rot * shape.centre;
+        let (q, pos) = rest_rot(shape, mid, self.rot, floor, cfg.step_m);
+        if !self.free || (pos + q * shape.centre).y - mid.y > cfg.climb_m {
+            self.pos.y += self.rise(cfg, shape, floor, self.pos, self.rot);
+        } else {
+            (self.rot, self.pos) = (q, pos);
+        }
+        (self.vel, self.rest) = (Vec3::ZERO, true);
     }
 }
 
@@ -366,6 +460,8 @@ pub struct DroppedWeapon {
     sunk: Option<f32>,
     /// Seconds to its next look at the ground under it, at rest.
     look: f32,
+    /// Where the man stood and the way he fell ([`fall_line`]), for the QA log of how far aside it lay.
+    line: (Vec2, Vec2),
 }
 
 /// Bakes the skinned mesh `src` into its main bone's frame (the bone with the most weight), unskinned.
@@ -407,7 +503,8 @@ fn bake(src: &Mesh, binds: &[Mat4]) -> Option<(Mesh, usize, Vec3, Vec3)> {
 
 /// After the transforms, before what is seen is worked out: a dead man's hand lets go of his weapon
 /// (`DropCfg::after_s` after he fell; at once if a blast or a hull took him), his model's `ARMA` nodes hidden and
-/// a free weapon in its place, turned as it was, with part of the hand's speed (a blast's push on top).
+/// a free weapon in its place, turned as it was, with part of the hand's speed and a push to his hand's side, off the
+/// line he falls along ([`side_push`]; a blast's push instead).
 #[allow(clippy::too_many_arguments)]
 pub fn release_weapons(
     mut commands: Commands,
@@ -418,6 +515,8 @@ pub fn release_weapons(
     mut baked: ResMut<DropMeshes>,
     mut meshes: ResMut<Assets<Mesh>>,
     binds: Res<Assets<SkinnedMeshInverseBindposes>>,
+    map: Option<Res<VoxelMap>>,
+    ramps: Option<Res<super::ramps::RampField>>,
     men: Query<(Entity, &SoldierModel, &super::soldier_model::SoldierRig, &super::soldier_model::SoldierFitted)>,
     kids: Query<&Children>,
     prims: Query<(&Mesh3d, &SkinnedMesh, &MeshMaterial3d<StandardMaterial>)>,
@@ -489,20 +588,32 @@ pub fn release_weapons(
         let (lo, hi) = parts.iter().fold((Vec3::splat(f32::INFINITY), Vec3::splat(f32::NEG_INFINITY)), |(l, h), p| (l.min(p.3), h.max(p.4)));
         let shape = Shape { centre: (lo + hi) * 0.5 * k, half: ((hi - lo) * 0.5 * k).max(Vec3::splat(0.005)) };
         let back = -Vec3::new(m.heading.sin(), 0.0, m.heading.cos());
-        let vel = if crushed {
-            Vec3::ZERO
-        } else if blast {
-            hand_v * c.hand_k + back * c.blast_mps + Vec3::Y * c.blast_up_mps
-        } else {
-            hand_v * c.hand_k
-        };
+        // off the body that will lie there: across the line he falls along, to his hand's side. The death clips
+        // (death_1, death_2, the same in every model) lay him down ahead of where his figure faces, some 1.8 m from
+        // his feet; his chest at the moment says nothing yet of where he will lie.
+        let facing = rig.fig.and_then(|f| globals.get(f).ok()).map_or(Vec2::ZERO, |g| (g.rotation() * Vec3::Z).xz());
+        let chest = m.pos + facing;
+        if std::env::var_os("RUSTLINE_DROP_LOG").is_some() {
+            let d = crate::systems::tank::ang_diff(m.heading, facing.x.atan2(facing.y)).to_degrees();
+            println!("rustline arma: lascia la mano, la figura guarda a {d:+.0}° dalla sua direzione (lunga {:.2})", facing.length());
+        }
+        let mid = at + rot * shape.centre;
+        let feet = Vec3::new(m.pos.x, m.y, m.pos.y);
+        let carried = if crushed { Vec3::ZERO } else { hand_v * c.hand_k };
+        let aside = side_push(feet, chest, at.xz(), m.heading, mid, carried, c);
+        let line = (m.pos, fall_line(m.pos, chest, m.heading));
+        // the clip's hand through a wall: the weapon leaves it stuck there, and goes out of it toward his feet
+        let stuck = map.as_deref().is_some_and(|map| lift(&shape, at, rot, &MapFloor { map, ramps: ramps.as_deref() }, c.step_m) > c.climb_m);
+        let out = if stuck { (feet - mid).with_y(0.0).normalize_or_zero() * c.side_max_mps } else { aside };
+        let vel = if blast { hand_v * c.hand_k + back * c.blast_mps + Vec3::Y * c.blast_up_mps } else { carried + out };
+        let drop = if stuck { Drop::new(at, rot, vel).stuck() } else { Drop::new(at, rot, vel) };
         let t = Transform { translation: at, rotation: rot, scale: Vec3::splat(k) };
         let w = commands
             .spawn((
                 t,
                 GlobalTransform::from(t),
                 Visibility::Inherited,
-                DroppedWeapon { key: (key.0, key.1), drop: Drop::new(at, rot, vel), shape, sunk: None, look: 0.0 },
+                DroppedWeapon { key: (key.0, key.1), drop, shape, sunk: None, look: 0.0, line },
             ))
             .with_children(|p| {
                 for (mesh, mat, ..) in &parts {
@@ -556,10 +667,13 @@ pub fn fall_weapons(
                 let mut along = Vec3::ZERO;
                 along[w.shape.axes().0] = 1.0;
                 let long = w.drop.rot * along;
+                let mid = (w.drop.pos + w.drop.rot * w.shape.centre).xz() - w.line.0;
+                let aside = (mid - w.line.1 * mid.dot(w.line.1)).length();
                 println!(
-                    "rustline arma: ferma in {:.2} s a {:.2} m dal suo uomo, {:+.3} m sul terreno, rimbalzi {}, pendenza {:.0}°",
+                    "rustline arma: ferma in {:.2} s a {:.2} m dal suo uomo ({:.2} di lato alla linea in cui cade), {:+.3} m sul terreno, rimbalzi {}, pendenza {:.0}°",
                     w.drop.t,
                     w.drop.pos.xz().distance(m.pos),
+                    aside,
                     gap,
                     w.drop.bounces,
                     long.y.abs().asin().to_degrees()

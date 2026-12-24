@@ -3,7 +3,7 @@
 //! a 25 cm step and a crater's rim, the shortest and the longest weapon, from several ways of leaving the hand.
 
 use bevy::prelude::*;
-use rustline::presentation::dropped_weapon::{Drop, DropCfg, EDGES, Floor, Shape};
+use rustline::presentation::dropped_weapon::{Drop, DropCfg, EDGES, Floor, Shape, fall_line, side_push};
 
 const DT: f32 = 1.0 / 60.0;
 
@@ -17,7 +17,12 @@ enum Ground {
     Step,
     /// A bowl 1 m deep, 2.5 m across its radius, round the origin.
     Crater,
+    /// A wall 1.5 m high from x = 0.3 on (a house's side).
+    Wall,
 }
+
+const WALL_X: f32 = 0.3;
+const WALL_H: f32 = 1.5;
 
 const CRATER_R: f32 = 2.5;
 const CRATER_D: f32 = 1.0;
@@ -39,6 +44,13 @@ impl Ground {
                 let r = p.length();
                 if r < CRATER_R { -CRATER_D * (1.0 - (r / CRATER_R).powi(2)) } else { 0.0 }
             }
+            Ground::Wall => {
+                if p.x >= WALL_X {
+                    WALL_H
+                } else {
+                    0.0
+                }
+            }
         }
     }
 }
@@ -49,6 +61,7 @@ impl Floor for Ground {
     fn max_on(&self, a: Vec2, b: Vec2, _near_y: f32) -> f32 {
         match self {
             Ground::Step if a.x.max(b.x) >= 0.0 => STEP_M,
+            Ground::Wall if a.x.max(b.x) >= WALL_X => WALL_H,
             _ => self.at(a).max(self.at(b)),
         }
     }
@@ -179,4 +192,104 @@ fn across_a_step_the_long_weapon_lies_tilted_on_the_edge_and_the_ground() {
     let long = f.end.rot * Vec3::Z;
     assert!(long.y.abs() > 0.05, "it lies level ({long:?}), hanging off the step");
     assert!(lowest < STEP_M, "it lies wholly up on the step");
+}
+
+/// The push aside goes across the line the man falls along (feet to chest), to his hand's side, as fast as takes the
+/// weapon's middle to `side_m` off that line by the time it reaches his feet's height; while he has hardly leaned,
+/// across his heading; none when it gets there by itself; level.
+#[test]
+fn the_push_aside_goes_across_his_fall_to_his_hand_side() {
+    // Arrange: his feet at the origin on the ground; leaning toward +z, his hand to his -x side, the weapon's middle
+    // 0.8 m up over the line; then hardly leaning, facing +x (heading 90 degrees), his hand to his -z side; then the
+    // weapon already 1 m off to his hand's side
+    let c = DropCfg::default();
+    let feet = Vec3::ZERO;
+    let fall_s = (2.0 * 0.8 / c.gravity_mps2).sqrt();
+    // Act
+    let leaning = side_push(feet, Vec2::new(0.0, 0.4), Vec2::new(-0.3, 0.2), 0.0, Vec3::new(0.0, 0.8, 0.2), Vec3::ZERO, &c);
+    let upright = side_push(feet, Vec2::new(0.02, 0.0), Vec2::new(0.3, -0.25), 90f32.to_radians(), Vec3::new(0.3, 0.8, 0.0), Vec3::ZERO, &c);
+    let already = side_push(feet, Vec2::new(0.0, 0.4), Vec2::new(-0.3, 0.2), 0.0, Vec3::new(-1.0, 0.8, 0.2), Vec3::ZERO, &c);
+    // Assert
+    let want = (c.side_m / fall_s).min(c.side_max_mps);
+    assert!((leaning - Vec3::new(-want, 0.0, 0.0)).length() < 1e-3, "across his fall, to his hand, {want:.2} m/s: {leaning:?}");
+    assert!((upright - Vec3::new(0.0, 0.0, -want)).length() < 1e-3, "across his heading, to his hand: {upright:?}");
+    assert_eq!(already, Vec3::ZERO, "already off the body: no push");
+    assert!((fall_line(Vec2::ZERO, Vec2::new(0.0, 0.4), 0.0) - Vec2::Y).length() < 1e-4);
+}
+
+/// Dropped from a falling man's hand (the coordinator, 2026-12-24: the weapon stopped under his right boot), the
+/// weapon lies off the body that will lie along his fall: its middle past half a body's width and its own from that
+/// line, to his hand's side, held every way, even a long one held across him; still never in the ground, one bounce,
+/// at rest within 1.5 s.
+#[test]
+fn pushed_aside_the_weapon_lies_off_the_line_the_body_falls_along() {
+    // Body half a width, metres: the shoulders of a figure lying down.
+    const BODY_HALF_M: f32 = 0.25;
+    let c = DropCfg::default();
+    for (name, s) in shapes() {
+        for (i, (yaw, pitch)) in [(0.0f32, 0.0f32), (60.0, -30.0), (150.0, 20.0), (270.0, -60.0), (90.0, 0.0), (-90.0, 10.0)].into_iter().enumerate() {
+            // Arrange: his feet at the origin, falling toward +z (his chest 0.4 m ahead), the hand 0.25 m to his side
+            // (+x or -x by turns) and 0.8 m up, the weapon turned every way, at the hand's speed of a man going down
+            let side = if i % 2 == 0 { 1.0 } else { -1.0 };
+            let hand = Vec3::new(0.25 * side, 0.8, 0.2);
+            let rot = Quat::from_euler(EulerRot::YXZ, yaw.to_radians(), pitch.to_radians(), 0.0);
+            let carried = Vec3::new(0.0, -0.4, 0.3) * c.hand_k;
+            let aside = side_push(Vec3::ZERO, Vec2::new(0.0, 0.4), hand.xz(), 0.0, hand + rot * s.centre, carried, &c);
+            // Act
+            let f = fall(Ground::Flat, &s, &Drop::new(hand, rot, carried + aside));
+            // Assert
+            let what = format!("arma {name}, partenza {i}");
+            let mid = f.end.pos + f.end.rot * s.centre;
+            assert!(mid.x * side > BODY_HALF_M + s.half.y, "{what}: lies {:.2} m aside, under the body", mid.x * side);
+            assert!(f.low >= -0.001, "{what}: in the ground by {:.1} mm", -f.low * 1000.0);
+            assert!(f.bounces <= 1 && f.rise <= 0.06, "{what}: {} bounces, up {:.3} m", f.bounces, f.rise);
+            assert!(f.rest_t.is_some_and(|t| t <= 1.5), "{what}: at rest after {:?} s", f.rest_t);
+        }
+    }
+}
+
+/// Thrown at a wall (pushed aside toward a house's side, a blast's throw), the weapon stops at its foot and goes down
+/// along it: never into the wall, never up onto its top.
+#[test]
+fn thrown_at_a_wall_the_weapon_stops_at_its_foot_and_never_climbs_it() {
+    for (name, s) in shapes() {
+        for (i, (yaw, v)) in [(0.0f32, 2.0f32), (90.0, 2.0), (45.0, 3.5), (90.0, 5.0)].into_iter().enumerate() {
+            // Arrange: the weapon 0.8 m up, its end nearest the wall 5 cm short of it, thrown at it
+            let rot = Quat::from_rotation_y(yaw.to_radians());
+            let reach = s.corners().map(|p| (rot * p).x).iter().fold(f32::NEG_INFINITY, |a, &b| a.max(b));
+            let at = Vec3::new(WALL_X - 0.05 - reach, 0.8, 0.0);
+            // Act
+            let f = fall(Ground::Wall, &s, &Drop::new(at, rot, Vec3::new(v, 0.5, 0.0)));
+            // Assert
+            let what = format!("arma {name}, lancio {i}");
+            let top = s.corners().map(|p| f.end.pos + f.end.rot * p).iter().map(|p| p.y).fold(f32::NEG_INFINITY, f32::max);
+            assert!(top < WALL_H - 0.5, "{what}: up the wall, its top at {top:.2} m");
+            assert!(f.low >= -0.001, "{what}: into the wall or the ground by {:.1} mm", -f.low * 1000.0);
+            assert!(f.rest_t.is_some_and(|t| t <= 1.5), "{what}: at rest after {:?} s", f.rest_t);
+        }
+    }
+}
+
+/// Left by a hand that the clip put through a wall (a sniper's rifle raised against a bunker), the weapon starts stuck
+/// in the wall: it comes out of it toward the man's feet and lies at the wall's foot, never up on its top.
+#[test]
+fn a_weapon_left_stuck_in_a_wall_comes_out_of_it_and_lies_at_its_foot() {
+    let c = DropCfg::default();
+    for (name, s) in shapes() {
+        for (i, yaw) in [0.0f32, 90.0, 30.0].into_iter().enumerate() {
+            // Arrange: its middle 8 cm inside the wall, 1.1 m up (the wall 1.5 m), going toward the man at -x
+            let rot = Quat::from_rotation_y(yaw.to_radians());
+            let at = Vec3::new(WALL_X + 0.08, 1.1, 0.0) - rot * s.centre;
+            let start = Drop::new(at, rot, Vec3::new(-c.side_max_mps, 0.0, 0.0)).stuck();
+            // Act
+            let f = fall(Ground::Wall, &s, &start);
+            // Assert
+            let what = format!("arma {name}, partenza {i}");
+            let top = s.corners().map(|p| f.end.pos + f.end.rot * p).iter().map(|p| p.y).fold(f32::NEG_INFINITY, f32::max);
+            assert!(top < WALL_H - 0.5, "{what}: up the wall, its top at {top:.2} m");
+            assert!(f.rest_t.is_some_and(|t| t <= 1.5), "{what}: at rest after {:?} s", f.rest_t);
+            let lie = clearance(Ground::Wall, &s, &f.end);
+            assert!(lie >= -0.001, "{what}: at rest still {:.1} mm in the wall or the ground", -lie * 1000.0);
+        }
+    }
 }

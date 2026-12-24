@@ -178,6 +178,16 @@ enum Step {
     Fall(usize, usize),
     /// Our squad's men all fall where they stand.
     FallAll(usize),
+    /// The men of the band set down last go into the building nearest them, at the places it gives (its storeys, its
+    /// roof), as one of them going in would be put ([`super::garrison::enter`]).
+    Lodge,
+    /// The camera held on our squad's man (squad, man; our squads in their order), alive or dead, `dist` metres off.
+    SpotMan(usize, usize, f32),
+    /// The camera held on the first man of the band set down last, alive or dead, `dist` metres off.
+    SpotBand(f32),
+    /// Our squad's man (squad, man; our squads in their order) set down standing still `ahead`, `right` metres from the
+    /// tank (as [`Step::Band`] measures them), on the ground there.
+    Place(usize, usize, f32, f32),
     /// The first man alive of our squad `from` into our squad `to` (as a card dragged there does it).
     Join(usize, usize),
     /// The pointer over our squad's card at place `j` of its row, no click.
@@ -445,6 +455,7 @@ fn script(scenario: &str, levels: &[i32]) -> Vec<Step> {
         "morte-esplosione" => blast_deaths(),
         "armi-cadute" => dropped_weapons(),
         "armi-cadute-30" => thirty_dead(),
+        "armi-cadute-nostri" => our_dropped_weapons(),
         "mestieri" => job_choice(),
         "squadre-libere" => free_squads(),
         "recluta" => recruit_choice(),
@@ -1211,6 +1222,53 @@ fn dropped_weapons() -> Vec<Step> {
     ]
 }
 
+/// Our men's weapons dropped (the coordinator, 2026-12-24: our eight hold theirs in a node of their own since 54dc858e,
+/// and the weapon stopped under the right boot): our rifleman, sniper, machine gunner and anti-tank man fall one by one
+/// where they stand, each seen close, the pixel filter on, a frame every 0.1 s (the other squads' men all medics, so no
+/// one else has their roles); then a raider lodged in the house nearest him, on a storey or its roof, killed there: he
+/// lies on his floor and his weapon drops on it.
+fn our_dropped_weapons() -> Vec<Step> {
+    use Step::*;
+    const OURS: [&str; 4] = ["rifle", "sniper", "mg", "at"];
+    let mut s = vec![Wait(7.0), Home, Wait(1.0), Key(KeyCode::F4), Key(KeyCode::F12), Squads, Wait(1.0)];
+    for (j, id) in OURS.into_iter().enumerate() {
+        s.push(Trade(0, j, id));
+    }
+    for k in 1..super::sandbox::MAX_SQUADS {
+        for j in 0..super::sandbox::MAX_MEN {
+            s.push(Trade(k, j, "medic"));
+        }
+    }
+    s.push(Wait(2.0));
+    for (j, id) in OURS.into_iter().enumerate() {
+        // each on the open sand right of the road ahead of the tank, apart from the others
+        let (ahead, right) = [(10.0, -4.0), (10.0, -7.5), (13.5, -4.0), (13.5, -7.5)][j];
+        s.extend([
+            Note(format!("il nostro {id} cade, l'arma si posa fuori dal corpo, dalla parte della mano")),
+            Place(0, j, ahead, right),
+            SpotMan(0, j, 6.0),
+            Wait(0.4),
+            ShotEvery(0.1),
+            Fall(0, j),
+            Watch(2.6),
+        ]);
+    }
+    s.extend([
+        Note("un predone in una casa, a un piano o sul tetto: cade li', resta sul suo solaio, l'arma si posa".into()),
+        Band(&["r_rifle"], 10.0, -8.0),
+        Wait(0.5),
+        Lodge,
+        Wait(0.6),
+        SpotBand(8.0),
+        Wait(0.6),
+        ShotEvery(0.1),
+        Doom(super::infantry::Fell::Shot),
+        Watch(4.0),
+        Wait(0.5),
+    ]);
+    s
+}
+
 /// Thirty of the Horde lying dead round the tank, their weapons dropped, then the field watched 20 s at the quality
 /// asked: the frame times with them (with `RUSTLINE_DROP=0` the weapons stay in the hands, the time before).
 fn thirty_dead() -> Vec<Step> {
@@ -1643,12 +1701,26 @@ fn free_squads() -> Vec<Step> {
 #[derive(Resource, Default)]
 pub(super) struct QaSpot(Option<(&'static str, f32)>);
 
+/// The camera held on one man, alive or dead ([`Step::SpotMan`], [`Step::SpotBand`]): his place in the squads and the
+/// camera's distance. Over [`QaSpot`] while set.
+#[derive(Resource, Default)]
+pub(super) struct QaSpotOn(Option<((usize, usize), f32)>);
+
 /// Each frame, after the camera followed the tank: its focus on the nearest live man of [`QaSpot`]'s role, of either
 /// side, looking across the line from him to the tank (his weapon seen from its side).
-pub(super) fn spot_camera(spot: Res<QaSpot>, cfg: Res<GameConfig>, inf: Option<Res<Infantry>>, tanks: Query<&Tank>, mut cams: Query<&mut RtsCamera>) {
-    let (Some((id, dist)), Some(inf), Ok(tank)) = (spot.0, inf, tanks.single()) else { return };
-    let role = cfg.role.iter().position(|r| r.id == id);
-    let Some(m) = inf.squads.iter().flat_map(|q| q.soldiers.iter().filter(|m| m.alive() && m.afoot() && Some(m.role) == role)).min_by(|a, b| a.pos.distance(tank.pos).total_cmp(&b.pos.distance(tank.pos))) else { return };
+pub(super) fn spot_camera(spot: Res<QaSpot>, on: Option<Res<QaSpotOn>>, cfg: Res<GameConfig>, inf: Option<Res<Infantry>>, tanks: Query<&Tank>, mut cams: Query<&mut RtsCamera>) {
+    let (Some(inf), Ok(tank)) = (inf, tanks.single()) else { return };
+    // one man, alive or dead ([`QaSpotOn`]), over the nearest live man of a role
+    let one = on.and_then(|o| o.0).and_then(|((k, i), d)| inf.squads.get(k)?.soldiers.get(i).map(|m| (m, d)));
+    let (m, dist) = match one {
+        Some(x) => x,
+        None => {
+            let Some((id, dist)) = spot.0 else { return };
+            let role = cfg.role.iter().position(|r| r.id == id);
+            let Some(m) = inf.squads.iter().flat_map(|q| q.soldiers.iter().filter(|m| m.alive() && m.afoot() && Some(m.role) == role)).min_by(|a, b| a.pos.distance(tank.pos).total_cmp(&b.pos.distance(tank.pos))) else { return };
+            (m, dist)
+        }
+    };
     let line = (tank.pos - m.pos).normalize_or(Vec2::Y);
     for mut cam in cams.iter_mut() {
         cam.focus = m.pos;
@@ -2460,6 +2532,54 @@ pub(super) fn run(
         Step::Spot(id, dist) => {
             commands.insert_resource(QaSpot(Some((id, dist))));
             println!("rustline qa: la telecamera su {id}");
+            advance = true;
+        }
+        Step::SpotMan(s, j, dist) => {
+            if let Some(&sq) = inf.ours().get(s) {
+                commands.insert_resource(QaSpotOn(Some(((sq, j), dist))));
+                println!("rustline qa: la telecamera sull'uomo {j} della squadra {s}");
+            }
+            advance = true;
+        }
+        Step::SpotBand(dist) => {
+            if let Some(k) = (0..inf.squads.len()).rev().find(|&k| inf.squads[k].side == Side::Raider) {
+                commands.insert_resource(QaSpotOn(Some(((k, 0), dist))));
+                println!("rustline qa: la telecamera sulla banda ultima");
+            }
+            advance = true;
+        }
+        Step::Place(s, j, ahead, right) => {
+            let fwd = Vec2::new(tank.heading.sin(), tank.heading.cos());
+            let at = tank.pos + fwd * ahead + Vec2::new(-fwd.y, fwd.x) * -right;
+            commands.queue(move |w: &mut World| {
+                w.resource_scope(|w, mut inf: Mut<Infantry>| {
+                    let map = w.resource::<VoxelMap>();
+                    let Some(&sq) = inf.ours().get(s) else { return };
+                    let Some(m) = inf.squads[sq].soldiers.get_mut(j) else { return };
+                    (m.pos, m.prev, m.y, m.dest, m.fdest) = (at, at, super::infantry::ground_y(map, at), None, None);
+                    m.path.clear();
+                    println!("rustline qa: l'uomo {j} della squadra {s} a {ahead:.0} m davanti al carro, {right:.0} di lato");
+                });
+            });
+            advance = true;
+        }
+        Step::Lodge => {
+            commands.queue(move |w: &mut World| {
+                w.resource_scope(|w, mut bl: Mut<super::garrison::Buildings>| {
+                    w.resource_scope(|w, mut inf: Mut<Infantry>| {
+                        let (cfg, map, battle) = (w.resource::<GameConfig>(), w.resource::<VoxelMap>(), w.resource::<Battle>());
+                        let Some(k) = (0..inf.squads.len()).rev().find(|&k| inf.squads[k].side == Side::Raider) else { return };
+                        let mid = inf.squads[k].soldiers.iter().map(|m| m.pos).sum::<Vec2>() / inf.squads[k].soldiers.len().max(1) as f32;
+                        let Some(b) = (0..bl.list.len()).filter(|&b| !bl.list[b].ruined).min_by(|&a, &c| bl.list[a].centre().distance(mid).total_cmp(&bl.list[c].centre().distance(mid))) else { return };
+                        let men: Vec<usize> = (0..inf.squads[k].soldiers.len()).filter(|&i| inf.squads[k].soldiers[i].alive()).collect();
+                        for i in men {
+                            super::garrison::enter(&mut inf, &mut bl, map, cfg, battle, b, (k, i));
+                        }
+                        let ups: Vec<String> = inf.squads[k].soldiers.iter().map(|m| format!("{:.1}", m.y - bl.list[b].g)).collect();
+                        println!("rustline qa: la banda ultima nell'edificio {b}, a {} m sul suo piano terra", ups.join(", "));
+                    });
+                });
+            });
             advance = true;
         }
         Step::Trade(s, m, id) => {
