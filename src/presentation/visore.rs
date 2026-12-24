@@ -77,6 +77,9 @@ pub struct Entry {
     pub kind: Kind,
     /// A faction's clothes: these materials, by name, in these colours (0xRRGGBB); empty for the model's own.
     pub wear: Vec<(String, u32)>,
+    /// Drawn as the player's: a Rats' hull in the player's colours (the «Nostri» groups,
+    /// [`super::vehicle_model::Paint::Players`]); the factions' groups show it as the Rats build it.
+    pub players: bool,
 }
 
 /// A faction's men as the viewer shows them (data/base/factions.toml).
@@ -170,7 +173,8 @@ pub fn catalogue(cfg: &GameConfig, factions: &[FactionMen]) -> Vec<Entry> {
             }
             return;
         }
-        out.push(Entry { group: group.into(), key: key.into(), path: path.into(), kind, wear });
+        let players = group.starts_with("Nostri");
+        out.push(Entry { group: group.into(), key: key.into(), path: path.into(), kind, wear, players });
     };
     for (k, p) in sorted(soldiers).iter().filter(|(k, _)| !horde_man(k)) {
         add("Nostri / soldati", k, p, Kind::Figure, Vec::new());
@@ -178,6 +182,9 @@ pub fn catalogue(cfg: &GameConfig, factions: &[FactionMen]) -> Vec<Entry> {
     add("Nostri / mezzi", "comando", &m.model, Kind::Vehicle, Vec::new());
     for (k, p) in sorted(&m.models) {
         add("Nostri / mezzi", &format!("scafo {k}"), &p, Kind::Vehicle, Vec::new());
+    }
+    for (k, p) in sorted(&m.wrecks) {
+        add("Nostri / mezzi", &format!("relitto {k}"), &p, Kind::Vehicle, Vec::new());
     }
     for (k, p) in sorted(&cfg.infantry.ride.model) {
         add("Nostri / mezzi", &k, &p, Kind::Vehicle, Vec::new());
@@ -449,7 +456,8 @@ fn show_model(
     }
     match e.kind {
         Kind::Vehicle => {
-            let (Some(p), Some(mat)) = (models.built.get(&e.path), models.material.clone()) else { return };
+            let p = if e.players { models.for_player(&e.path) } else { models.built.get(&e.path) };
+            let (Some(p), Some(mat)) = (p, models.material.clone()) else { return };
             let (turret, _) = spawn_unit(&mut commands, root, p, &mat, ());
             if let Some(s) = v.shown.as_mut() {
                 s.state = ShowState::Ready;

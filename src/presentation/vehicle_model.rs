@@ -290,8 +290,70 @@ pub struct VehicleParts {
 pub struct VehicleModels {
     pub asked: HashMap<String, Handle<Gltf>>,
     pub built: HashMap<String, VehicleParts>,
+    /// The models drawn in the Desert Rats' colours read again in the player's ([`Paint::Players`]): their hulls the
+    /// player may drive, and their wrecks. Meshes of their own, so the player's mech and the Rats' keep each theirs.
+    pub players: HashMap<String, VehicleParts>,
     pub failed: Vec<String>,
     pub material: Option<Handle<StandardMaterial>>,
+}
+
+impl VehicleModels {
+    /// The model at `path` as the player's vehicle is drawn: in the player's colours where it has the Rats' (the
+    /// director, 2026-12-24), else as built.
+    pub fn for_player(&self, path: &str) -> Option<&VehicleParts> {
+        self.players.get(path).or_else(|| self.built.get(path))
+    }
+}
+
+/// Whose colours a model is drawn in (the director, 2026-12-24: «assicurati che i nuovi scafi dei Ratti, se sono usati
+/// dal giocatore, abbiano i colori del giocatore, non dei ratti!»).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Paint {
+    /// As the model is built: the Desert Rats' hulls in their pink and grey with the crescent ([`RATS_SIGN`]), our
+    /// stripe ([`PLAYERS_SIGN`]) left out.
+    AsBuilt,
+    /// The player's: the Rats' colours turned into the player's hulls' ([`PLAYERS_PAINT`]), the crescent left out and
+    /// our stripe in its place.
+    Players,
+}
+
+/// The Rats' colours (tools/asset-pipeline/modelli/palette.toml, materials `VC.<key>`) and the player's hulls' that
+/// take their place, keeping what each does (scafo_apc, scafo_leggero, scafo_mbt): the sheet the olive `paint`, the
+/// pink caps the second olive `paint2`, the hatches and rings the dark olive `paint3`, the joints `gunmetal`, the tar
+/// black parts `rubber`; on the wrecks the dirty pink `paint3` and the rust the player's brown `stock`. Hex as the
+/// palette writes them (sRGB).
+pub const PLAYERS_PAINT: [(&str, &str); 10] = [
+    ("VC.fgrigio", "#5f6b3b"),
+    ("VC.frosa", "#525d33"),
+    ("VC.fcerchio", "#434b2d"),
+    ("VC.fasta", "#3b3b38"),
+    ("VC.fcatrame", "#3b3835"),
+    ("VC.frosporca", "#434b2d"),
+    ("VC.fruggine", "#7a4527"),
+    ("VC.fgrigiochiaro", "#5f6b3b"),
+    ("VC.fgrigioscuro", "#434b2d"),
+    ("VC.frosapolvere", "#525d33"),
+];
+
+/// The Rats' crescent on their hulls the player may drive: left out of the player's version.
+pub const RATS_SIGN: &str = "VC.finsegna";
+/// Our green stripe in the crescent's place: only in the player's version.
+pub const PLAYERS_SIGN: &str = "VC.nstriscia";
+
+/// A palette hex (`#rrggbb`, sRGB) as the linear colour a model's vertices carry.
+fn hex_linear(hex: &str) -> LinearRgba {
+    let v = u32::from_str_radix(hex.trim_start_matches('#'), 16).unwrap_or(0);
+    Color::srgb_u8((v >> 16) as u8, (v >> 8) as u8, v as u8).to_linear()
+}
+
+/// The player's colour for a piece of material `name` (a Rats' colour), if it has one.
+pub fn players_colour(name: &str) -> Option<LinearRgba> {
+    PLAYERS_PAINT.iter().find(|(k, _)| *k == name).map(|(_, h)| hex_linear(h))
+}
+
+/// Whether a model carries the Rats' colours or signs, so it is read a second time in the player's.
+fn has_rats_paint(gltf: &Gltf) -> bool {
+    gltf.named_materials.keys().any(|n| &**n == RATS_SIGN || &**n == PLAYERS_SIGN || players_colour(n).is_some())
 }
 
 /// Asks for the tank's model and the modules its looks mount.
@@ -349,14 +411,30 @@ pub fn build_vehicle_models(
             continue;
         }
         let Some(gltf) = gltfs.get(&h) else { continue };
-        let parts = read_parts(gltf, &nodes, &gmeshes, &gmats, &mut meshes);
+        let parts = read_parts(gltf, &nodes, &gmeshes, &gmats, &mut meshes, Paint::AsBuilt);
         info!("model {path}: {} contract nodes", parts.parts.len());
+        if has_rats_paint(gltf) {
+            let players = read_parts(gltf, &nodes, &gmeshes, &gmats, &mut meshes, Paint::Players);
+            models.players.insert(path.clone(), players);
+        }
         models.built.insert(path, parts);
     }
 }
 
 /// A model's contract nodes, each with its meshes merged in its own frame (js/assets.js assetParts).
-fn read_parts(gltf: &Gltf, nodes: &Assets<GltfNode>, gmeshes: &Assets<GltfMesh>, gmats: &Assets<GltfMaterial>, meshes: &mut Assets<Mesh>) -> VehicleParts {
+fn read_parts(gltf: &Gltf, nodes: &Assets<GltfNode>, gmeshes: &Assets<GltfMesh>, gmats: &Assets<GltfMaterial>, meshes: &mut Assets<Mesh>, paint: Paint) -> VehicleParts {
+    // each piece's colour by whose the model is drawn for (its material's name), or none: a sign that is not theirs
+    let names: HashMap<AssetId<GltfMaterial>, &str> = gltf.named_materials.iter().map(|(n, h)| (h.id(), &**n)).collect();
+    let colour = |m: Option<&Handle<GltfMaterial>>| -> Option<LinearRgba> {
+        let c = m.and_then(|h| gmats.get(h)).map_or(LinearRgba::WHITE, |g| g.base_color.to_linear());
+        let name = m.and_then(|h| names.get(&h.id())).copied().unwrap_or("");
+        match paint {
+            Paint::AsBuilt if name == PLAYERS_SIGN => None,
+            Paint::Players if name == RATS_SIGN => None,
+            Paint::Players => Some(players_colour(name).unwrap_or(c)),
+            Paint::AsBuilt => Some(c),
+        }
+    };
     let all: Vec<&GltfNode> = gltf.nodes.iter().filter_map(|h| nodes.get(h)).collect();
     let by_index: HashMap<usize, &GltfNode> = all.iter().map(|n| (n.index, *n)).collect();
     let mut parent: HashMap<usize, usize> = HashMap::new();
@@ -400,11 +478,7 @@ fn read_parts(gltf: &Gltf, nodes: &Assets<GltfNode>, gmeshes: &Assets<GltfMesh>,
                 for p in &mesh.primitives {
                     let Some(m) = meshes.get(&p.mesh) else { continue;
                     };
-                    let c = p
-                        .material
-                        .as_ref()
-                        .and_then(|h| gmats.get(h))
-                        .map_or(LinearRgba::WHITE, |g| g.base_color.to_linear());
+                    let Some(c) = colour(p.material.as_ref()) else { continue };
                     body.push((corners(m), world[&n.index], c));
                 }
             }
@@ -412,7 +486,7 @@ fn read_parts(gltf: &Gltf, nodes: &Assets<GltfNode>, gmeshes: &Assets<GltfMesh>,
         let rel = world[&owner].inverse() * world[&n.index];
         for p in &mesh.primitives {
             let Some(m) = meshes.get(&p.mesh) else { continue };
-            let c = p.material.as_ref().and_then(|h| gmats.get(h)).map_or(LinearRgba::WHITE, |g| g.base_color.to_linear());
+            let Some(c) = colour(p.material.as_ref()) else { continue };
             pieces.entry(owner).or_default().push((corners(m), rel, c));
         }
     }
@@ -775,7 +849,8 @@ pub fn fit_tank_model(
 ) {
     let Ok(root) = roots.single() else { return };
     let m = &cfg.tank_model;
-    let (Some(p), Some(mat)) = (models.built.get(&m.model), models.material.clone()) else { return };
+    // the player's tank in the player's colours (a Rats' hull too: [`Paint::Players`])
+    let (Some(p), Some(mat)) = (models.for_player(&m.model), models.material.clone()) else { return };
     // the main gun: GUN, or the mech's right arm's gun (design/ratti-nuove-unita.md §5: GUN.R takes the main weapon)
     let gun_name = if p.parts.contains_key("GUN") { "GUN" } else { "GUN.R" };
     let (Some(hull_part), Some(tur_part), Some(gun_part)) = (p.parts.get("HULL"), p.parts.get("TURRET"), p.parts.get(gun_name)) else {

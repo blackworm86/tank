@@ -206,7 +206,8 @@ def hull(b):
     # the pink rear half of the roof, the crescent on it, its horns to the tank's right as on the sheet's top view
     b.mirror(H, [(78, s, z) for s in (710, 893) for z in (ROOF - 0.4, ROOF - 1.4)], 'frosa')
     place = Matrix.Translation(P(0.0, 835, ROOF - 1.6)) @ Matrix.Rotation(math.pi, 4, 'Z')
-    b.m.add(b._name(H), segni.crescent_bm(place, L(40), t=0.02, steps=24), 'fcatrame')
+    b.m.add(b._name(H), segni.crescent_bm(place, L(40), t=0.02, steps=24), 'finsegna')
+    b.m.add(b._name(H), segni.stripe_bm(place, L(40), t=0.02, along='x'), 'nstriscia')
     # the back: the frame round the ramp, the exhaust's grille high on the right
     b.hull(H, [(x, s, z) for x in (-72, 72) for s in (906, 908) for z in (389, 466)], 'fasta')
     b.hull(H, [(x, s, z) for x in (-86, -72) for s in (906, 909) for z in (398, 404)], 'fcatrame')

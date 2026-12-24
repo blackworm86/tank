@@ -366,6 +366,18 @@ L = 47
 fazioni = ["fazioni"]
 nota = "il rosa dei Topi del Deserto bruciato e sporco, sul tetto del rover distrutto"
 
+[colore.finsegna]
+hex = "#1e1b1c"
+L = 10
+fazioni = ["fazioni"]
+nota = "la mezzaluna dei Topi del Deserto sui loro scafi che il giocatore può guidare (fcatrame): nascosta nella versione del giocatore (il direttore, 2026-12-24); sotto L7 (22)"
+
+[colore.nstriscia]
+hex = "#5e7a3a"
+L = 48
+fazioni = ["noi"]
+nota = "la nostra striscia (verde) al posto della mezzaluna sugli scafi dei Topi del Deserto guidati dal giocatore: solo nella sua versione (il direttore, 2026-12-24)"
+
 [colore.fcerchio]
 hex = "#94979b"
 L = 62

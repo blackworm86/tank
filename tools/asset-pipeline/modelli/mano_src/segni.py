@@ -1,6 +1,9 @@
 """The factions' signs as plates for the models made by hand: the Desert Rats' crescent moon (their rover's roof, their
-generator's lid, their antenna's footing). Flags draw their signs flat in bandiere.py.
-    import segni; bm = segni.crescent_bm(place, r)"""
+generator's lid, their antenna's footing); our green stripe, where a hull the player may drive has the crescent (the
+director, 2026-12-24: the Rats' hulls driven by the player in the player's colours, without the Rats' signs; the
+crescent's material `finsegna` and the stripe's `nstriscia` let the game show one or the other). Flags draw their signs
+flat in bandiere.py.
+    import segni; bm = segni.crescent_bm(place, r); bm = segni.stripe_bm(place, r)"""
 import math
 import bmesh
 
@@ -31,6 +34,19 @@ def crescent_bm(place, r, t=0.03, steps=8):
     for lo, hi in ((ob, ot), (nb, nt)):
         for i in range(steps):
             bm.faces.new((lo[i], lo[i + 1], hi[i + 1], hi[i]))
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces[:])
+    bmesh.ops.transform(bm, matrix=place, verts=bm.verts)
+    return bm
+
+
+def stripe_bm(place, r, t=0.03, along='y'):
+    """Our sign in the crescent's place: a band `2 r` long and `r / 2` wide, a flat plate `t` thick in the crescent's
+    X-Y plane, along its Y (across the horns) or its X, set by the same matrix `place`."""
+    hx, hy = (r, r / 4) if along == 'x' else (r / 4, r)
+    bm = bmesh.new()
+    vs = [bm.verts.new((x, y, z)) for z in (0.0, t) for x, y in ((-hx, -hy), (hx, -hy), (hx, hy), (-hx, hy))]
+    for f in ((0, 3, 2, 1), (4, 5, 6, 7), (0, 1, 5, 4), (1, 2, 6, 5), (2, 3, 7, 6), (3, 0, 4, 7)):
+        bm.faces.new([vs[i] for i in f])
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces[:])
     bmesh.ops.transform(bm, matrix=place, verts=bm.verts)
     return bm

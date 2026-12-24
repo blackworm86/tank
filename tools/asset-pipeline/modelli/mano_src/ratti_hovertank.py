@@ -188,7 +188,8 @@ def deck(b):
     tilt = math.atan2(27, 85)
     place = Matrix.Translation(P(0.0, 475, top_z(475) - 1.4)) @ Matrix.Rotation(tilt, 4, 'X') \
         @ Matrix.Rotation(math.pi / 2, 4, 'Z')
-    b.m.add(b._name(H), segni.crescent_bm(place, L(37), t=0.02, steps=20), 'fcatrame')
+    b.m.add(b._name(H), segni.crescent_bm(place, L(37), t=0.02, steps=20), 'finsegna')
+    b.m.add(b._name(H), segni.stripe_bm(place, L(37), t=0.02), 'nstriscia')
     # the pulse shield's emitters: four flat square flaps at the deck's corners, a dark edge round each
     for s0, s1 in FLAPS:
         for sx in (1, -1):

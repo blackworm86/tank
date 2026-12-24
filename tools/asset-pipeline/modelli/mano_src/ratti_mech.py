@@ -182,7 +182,8 @@ def torso(b):
     c = Vector((0.0, Y(657), Z(z0 - (657 - s0) * (z0 - z1) / (s1 - s0)) + L(2.4)))
     place = Matrix.Translation(c) @ Matrix.Rotation(tilt, 4, 'X') @ Matrix.Rotation(math.pi / 2, 4, 'Z')
     bm = segni.crescent_bm(place, W(0.40), t=0.03, steps=24)
-    b.m.add(b._name(T), bm, 'fcatrame')
+    b.m.add(b._name(T), bm, 'finsegna')
+    b.m.add(b._name(T), segni.stripe_bm(place, W(0.40), t=0.03), 'nstriscia')
     # the slit across the front and round its corners
     b.mirror(T, [(x, s, z) for x, s in ((0.44, 605.2), (0.62, 624.5), (0.65, 626.5)) for z in (350, 362)], 'fcatrame')
     (h0, h1), (a0, a1) = HATCHES

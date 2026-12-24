@@ -43,6 +43,16 @@ retro.
 Il carro modulare è il meno corazzato dei carri: solo l'APC (30 / 15 / 10) ha piastre più sottili. Il vano del mech non
 si migliora (`locked = ["bay"]`).
 
+**Colori: chi lo guida, non il file** (il direttore, 2026-12-24: «assicurati che i nuovi scafi dei Ratti, se sono usati
+dal giocatore, abbiano i colori del giocatore, non dei ratti!»). Un modello solo per scafo, letto due volte. Guidato
+dal giocatore, il mech, l'hovertank e il carro modulare, interi e relitti, prendono la tavolozza degli scafi nostri con
+le stesse parti: lamiera grigia → oliva `paint`, rosa → secondo oliva `paint2`, anelli e portelli → oliva scuro `paint3`,
+giunti → `gunmetal`, nero catrame → `rubber`; sui relitti il rosa sporco → `paint3` e la ruggine → `stock`. La
+mezzaluna dei Ratti (`finsegna`) sparisce e al suo posto c'è la nostra striscia verde (`nstriscia`), che i Ratti non
+mostrano. I mezzi dei Ratti restano rosa con la mezzaluna. Le armi principali montate restano quelle degli altri scafi.
+Nel codice `Paint` e `VehicleModels::for_player` (`src/presentation/vehicle_model.rs`); il visore mostra la versione
+nostra sotto «Nostri / mezzi» e quella dei Ratti sotto «Fazioni / ratti / mezzi»; la prova è `tests/players_paint.rs`.
+
 ### 1.1 Mech bipede con doppia arma principale
 
 **Deciso.** Ispirato ai mech di MechWarrior. Le due armi principali puntano sempre nella stessa direzione: una spara con
