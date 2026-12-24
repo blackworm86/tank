@@ -520,6 +520,12 @@ la flotta con `team = "ratti"` (`unit_marks::fleet_foe`), quindi anche per il ca
   li fa muovere.
 - **Proposta:** 1200 punti; 6,5 m/s; la c75 a 40 m, 180 danni ogni 4 s; un settore dalla tappa `stage_min` (4) ne
   schiera uno con probabilità `chance` (0,1), un settore dei Ratti con `chance_rats` (0,35), a ogni tappa.
+- Porta lo Scudo a impulsi del suo scafo (`hull.hovertank.start`; un'unità può darne altri con `systems`), con i
+  numeri del giocatore: lo alza appena lo colpiscono, se è carico; la cupola di 15 m sta su di lui 10 s, si muove con
+  lui, poi aspetta 2 minuti da quando si è alzata (`horde::rats::modules`). Ferma ciò che arriva da fuori, da nemico
+  anche le nostre cannonate, i razzi dei nostri uomini e i loro proiettili; uno scoppio fuori non ferisce chi sta
+  sotto, predoni o mezzi accanto a lui da nemico, i nostri uomini da alleato. Si vede con la stessa rete azzurra della
+  cupola del giocatore.
 
 **Carro modulare, costruito il 2026-12-24** (unità `ratti_carro_modulare`, lo scafo `carro_modulare` del giocatore).
 - Sta a distanza: `standoff_m` (36 m), dietro una cresta quando ce n'è una, come il carro rottame dell'Orda (la stessa

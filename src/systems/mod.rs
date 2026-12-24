@@ -658,6 +658,13 @@ fn fly_shells(
             |p| trees.as_deref().is_some_and(|t| t.stands(p)) || men.is_some_and(|m| m.struck_at(p, &cfg.infantry).is_some()),
             dt,
         );
+        // a pulse shield's dome (a Rats hull's, crate::horde::rats::modules): fired from outside it stops on the
+        // skin, no burst
+        let end = if let Flight::Hit(at) = flight { at } else { shell.pos };
+        if battle.as_deref_mut().is_some_and(|b| b.dome_cut(from, end)) {
+            commands.entity(e).despawn();
+            continue;
+        }
         // P15: a round passing through a vehicle or an obstacle bursts on it (crate::systems::hittable)
         let bursts0 = hulls.as_deref().map_or(0, |h| h.bursts.len());
         let met = crate::systems::hittable::shell_meets(hulls.as_deref_mut(), &cfg, from, &shell, flight);

@@ -437,3 +437,80 @@ fn an_allied_rats_hull_takes_our_allies_marks_and_a_hostile_one_or_a_horde_hull_
     assert_eq!(foes[0], (true, hex(BAR_FOES)), "the hostile hovertank");
     assert_eq!(bar_colour(false), hex(BAR_OURS));
 }
+
+/// A rule's number from `data/base/rules/<file>.toml`.
+fn rule_n(c: &Content, file: &str, key: &str) -> f32 {
+    c.rule(file, key).and_then(|v| v.as_float().or_else(|| v.as_integer().map(|i| i as f64))).expect("the rule in data/") as f32
+}
+
+/// One step of the Rats hulls' modules at the fight's clock plus `s` seconds.
+fn kit_after(w: &mut World, s: f32) {
+    w.resource_mut::<Battle>().t += s;
+    w.run_system_once(rustline::horde::rats::modules).unwrap();
+}
+
+#[test]
+fn the_rats_hovertank_raises_its_hulls_pulse_shield_when_hit_and_a_round_from_outside_stops_on_it() {
+    // Arrange: a hostile hovertank, not yet hit; the shield's numbers the player's
+    let (cfg, c) = shipped();
+    let at = Vec2::new(48.0, 40.0);
+    let mut w = world(&cfg, &c, "ratti_hovertank", at, 0.0, Vec2::new(48.0, 65.0), false, None);
+    let (stand, r) = (rule_n(&c, "upgrades", "shield_s"), rule_n(&c, "upgrades", "shield_r_m"));
+    let cool = c.entry("system", "pulse_shield").and_then(|e| e.num("cooldown_s")).expect("the shield's cooldown") as f32;
+    assert!(the_veh(&w).kind == 0 && w.resource::<Fleet>().defs[0].systems.iter().any(|s| s == "pulse_shield"), "its hull's own system");
+    kit_after(&mut w, DT);
+    assert!(w.resource::<Battle>().domes.is_empty(), "no dome before a hit");
+
+    // Act: a hit
+    w.resource_mut::<Fleet>().vehs[0].hit.hp -= 100.0;
+    kit_after(&mut w, DT);
+
+    // Assert: the dome over it, the player's size; a round from outside stops on its skin, its own fire goes out
+    let domes = w.resource::<Battle>().domes.clone();
+    assert_eq!(domes.len(), 1);
+    assert!((domes[0].0.r - r).abs() < 1e-3 && domes[0].0.at.xz().distance(at) < 0.01, "{:?}", domes[0]);
+    let mut b = w.resource_mut::<Battle>();
+    assert!(b.dome_cut(Vec3::new(48.0, 5.0, 70.0), Vec3::new(48.0, 5.0, 41.0)), "our round from outside");
+    assert!(!b.dome_cut(Vec3::new(48.0, 5.0, 41.0), Vec3::new(48.0, 5.0, 70.0)), "its own, from inside");
+    // its time over it is gone; hit again in its cooldown, none; past it, again
+    kit_after(&mut w, stand + 0.1);
+    assert!(w.resource::<Battle>().domes.is_empty(), "gone after {stand} s");
+    w.resource_mut::<Fleet>().vehs[0].hit.hp -= 100.0;
+    kit_after(&mut w, DT);
+    assert!(w.resource::<Battle>().domes.is_empty(), "not again in its cooldown");
+    kit_after(&mut w, cool - stand);
+    w.resource_mut::<Fleet>().vehs[0].hit.hp -= 100.0;
+    kit_after(&mut w, DT);
+    assert_eq!(w.resource::<Battle>().domes.len(), 1, "again past its {cool} s");
+}
+
+#[test]
+fn under_a_rats_hulls_dome_a_burst_outside_hurts_no_raider_beside_it() {
+    // Arrange: a hostile hovertank with its dome up, a raider 4 m from it
+    let (cfg, c) = shipped();
+    let at = Vec2::new(48.0, 40.0);
+    let mut w = world(&cfg, &c, "ratti_hovertank", at, 0.0, Vec2::new(48.0, 80.0), false, Some(Vec2::new(52.0, 40.0)));
+    kit_after(&mut w, DT);
+    w.resource_mut::<Fleet>().vehs[0].hit.hp -= 100.0;
+    kit_after(&mut w, DT);
+    assert_eq!(w.resource::<Battle>().domes.len(), 1, "its dome up");
+    let burst = Vec3::new(70.0, GROUND + 0.5, 40.0);
+    let hp = |w: &World| w.resource::<Infantry>().squads[1].soldiers[0].hp;
+    let hp0 = hp(&w);
+
+    // Act: our shell bursts 22 m from the hull, 18 m from the raider, its blast 20 m
+    w.resource_scope(|w, mut b: Mut<Battle>| {
+        let mut inf = w.resource_mut::<Infantry>();
+        b.blast(&cfg.ai, &mut inf, burst, 20.0, 300.0, Vec2::new(48.0, 80.0));
+    });
+    let under = hp(&w);
+    w.resource_mut::<Battle>().domes.clear();
+    w.resource_scope(|w, mut b: Mut<Battle>| {
+        let mut inf = w.resource_mut::<Infantry>();
+        b.blast(&cfg.ai, &mut inf, burst, 20.0, 300.0, Vec2::new(48.0, 80.0));
+    });
+
+    // Assert: under the dome unhurt; the same burst with no dome hurts him
+    assert_eq!(under, hp0, "spared under the dome");
+    assert!(hp(&w) < hp0, "hurt with no dome");
+}

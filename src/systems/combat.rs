@@ -908,6 +908,9 @@ pub struct Battle {
     pub dome_stops: Vec<Vec3>,
     /// How many rounds stopped on the dome this fight (the proofs count them; the drawing empties `dome_stops`).
     pub dome_hits: u32,
+    /// The domes of the Rats' hulls on the field (their hull's own pulse shield, `crate::horde::rats::modules`), set
+    /// each step, each with its seconds left: they stop what is fired from outside as [`Self::dome`] does.
+    pub domes: Vec<(crate::systems::shield::Dome, f32)>,
     pinned_said: Vec<bool>,
     noises: Vec<Noise>,
     /// The noises of the last seconds, with when (fight seconds): the Horde's vehicles on their own hear them too (C3).
@@ -1247,16 +1250,27 @@ impl Battle {
             dome: None,
             dome_stops: Vec::new(),
             dome_hits: 0,
+            domes: Vec::new(),
         }
     }
 
     /// A step of a round flying from `a` to `b`: true when it crosses the pulse shield's skin inward, where it stops
     /// (the point kept for the drawing's flash); a round fired from inside, or already inside, goes on.
     pub fn dome_cut(&mut self, a: Vec3, b: Vec3) -> bool {
-        let Some(p) = self.dome.and_then(|d| d.entry(a, b)) else { return false };
+        let Some(p) = self.all_domes().find_map(|d| d.entry(a, b)) else { return false };
         self.dome_stops.push(p);
         self.dome_hits += 1;
         true
+    }
+
+    /// Every dome standing: the one over our tank, then the Rats' hulls'.
+    pub fn all_domes(&self) -> impl Iterator<Item = crate::systems::shield::Dome> + '_ {
+        self.dome.into_iter().chain(self.domes.iter().map(|d| d.0))
+    }
+
+    /// Whether `p` is under a dome that `from` is outside of: a burst or a flame from there does not reach it.
+    pub fn spared(&self, p: Vec3, from: Vec3) -> bool {
+        self.all_domes().any(|d| d.inside(p) && !d.inside(from))
     }
 
     /// The mind of the raider squad `squad` of `men` men of `quality` (1-5), patrolling `wps`.
@@ -2362,7 +2376,7 @@ impl Battle {
     fn suppress(&mut self, ai: &AiCfg, inf: &mut Infantry, side: Side, at: Vec2, base: f32, r_m: f32, falloff: bool) {
         // the Rats' pulse shield: what goes off outside its dome frightens no one under it (by the ground's plan: the
         // source as high as the dome's middle)
-        let dome = self.dome.filter(|d| !d.inside(Vec3::new(at.x, d.at.y, at.y)));
+        let dome: Vec<_> = self.all_domes().filter(|d| !d.inside(Vec3::new(at.x, d.at.y, at.y))).collect();
         for s in 0..inf.squads.len() {
             if inf.squads[s].side != side {
                 continue;
@@ -2371,7 +2385,7 @@ impl Battle {
             // (a man on the medic's Stimolanti takes none: design/soldati.md §5)
             for m in inf.squads[s].soldiers.iter_mut().filter(|m| m.alive() && m.stims <= 0.0) {
                 let d = m.pos.distance(at);
-                if d > r_m || dome.is_some_and(|x| x.inside(Vec3::new(m.pos.x, m.y + 0.9, m.pos.y))) {
+                if d > r_m || dome.iter().any(|x| x.inside(Vec3::new(m.pos.x, m.y + 0.9, m.pos.y))) {
                     continue;
                 }
                 let k = if falloff { 1.0 - d / r_m.max(1e-3) } else { 1.0 };
@@ -2679,7 +2693,7 @@ impl Battle {
     /// tank's own spot (design/enemy-ai.md §1.2).
     pub fn blast(&mut self, ai: &AiCfg, inf: &mut Infantry, at: Vec3, radius_m: f32, damage: f32, tank_pos: Vec2) {
         self.suppress(ai, inf, Side::Raider, at.xz(), ai.sup.cannon, radius_m * ai.sup.cannon_r_k, true);
-        let dome = self.dome;
+        let dome: Vec<_> = self.all_domes().collect();
         for s in 0..inf.squads.len() {
             if inf.squads[s].side != Side::Raider {
                 continue;
@@ -2693,7 +2707,7 @@ impl Battle {
                 let chest = Vec3::new(m.pos.x, m.y + 0.9, m.pos.y);
                 let d = chest.distance(at);
                 // under the pulse shield a burst outside it hurts nobody
-                if d < radius_m && !dome.is_some_and(|x| x.inside(chest) && !x.inside(at)) {
+                if d < radius_m && !dome.iter().any(|x| x.inside(chest) && !x.inside(at)) {
                     let lost = damage * (1.0 - d / radius_m);
                     m.hp -= lost;
                     m.morale -= ai.morale.hit * (lost / m.max_hp.max(1.0));
@@ -4038,7 +4052,8 @@ impl Battle {
         let k = self.roll();
         let end = if round.hit || round.exact { round.to } else { round.to + miss(k) };
         // the pulse shield: fired from outside, it stops on the skin, hurting and pinning nobody
-        if let Some(p) = self.dome.and_then(|d| d.entry(round.from, end)) {
+        let stop = self.all_domes().find_map(|d| d.entry(round.from, end));
+        if let Some(p) = stop {
             self.tracers.push(Tracer { from: round.from, to: p, side: round.side, by: round.by, age: 0.0 });
             self.dome_stops.push(p);
             self.dome_hits += 1;
@@ -4414,9 +4429,9 @@ impl Battle {
             return;
         }
         self.suppress(ai, inf, Side::Player, at.xz(), ai.sup.cannon, radius_m * ai.sup.cannon_r_k, true);
-        let dome = self.dome;
+        let dome: Vec<_> = self.all_domes().collect();
         let by = Vec3::new(from.x, at.y, from.y);
-        let spares = |p: Vec3| dome.is_some_and(|x| x.inside(p) && (!x.inside(at) || !x.inside(by)));
+        let spares = |p: Vec3| dome.iter().any(|x| x.inside(p) && (!x.inside(at) || !x.inside(by)));
         for s in 0..inf.squads.len() {
             if inf.squads[s].side != Side::Player {
                 continue;

@@ -2155,6 +2155,11 @@ pub fn fly_heavy(
                 r.life = 0.0;
                 break;
             }
+            // a pulse shield's dome (ours or a Rats hull's): fired from outside it stops on the skin, no burst
+            if battle.as_deref_mut().is_some_and(|b| b.dome_cut(r.pos, p)) {
+                r.life = 0.0;
+                break;
+            }
             // a body it passes through on the way down
             if let Some(mk) = hulls.as_deref().and_then(|hl| hl.marks.iter().find(|mk| mk.pos.distance_squared(p.xz()) < mk.rad * mk.rad && p.y > mk.y - 0.2 && p.y < mk.y + mk.top)) {
                 hit = Some((p, Some(mk.id)));

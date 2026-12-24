@@ -5,8 +5,9 @@
 //! 4 s, `<prefix>-mezzo-2.png` at 10 s, `<prefix>-mezzo-3.png` at 16 s, an ally's `<prefix>-mezzo-insieme.png` the
 //! first time a foe's hull is within 40 m of it (the camera holds the two); at 20 s the verdict: it moved, it fired, a foe
 //! went for our tank from off the line to it (the hovertank), an ally fired only at the raiders and the Horde's hulls,
-//! a hull with a robot arm put on more than one weapon (the modular tank). The tank is kept whole. The exit code 1 if
-//! not.
+//! a hull with a robot arm put on more than one weapon (the modular tank), a hull with its pulse shield raised it when
+//! hit and, a foe, our rounds stopped on it (our gun fires one at it every 2 s from 5 s on; `<prefix>-mezzo-scudo.png` half a
+//! second after the dome rose). The tank is kept whole. The exit code 1 if not.
 
 use bevy::{
     prelude::*,
@@ -42,6 +43,10 @@ pub struct FieldRun {
     cool: f32,
     saw_men: bool,
     pair: bool,
+    domed: Option<f32>,
+    stops0: Option<u32>,
+    fired: f32,
+    shells: u32,
 }
 
 /// The proof, in Last (see the module).
@@ -54,6 +59,7 @@ pub fn drive_field_run(
     inf: Option<Res<crate::systems::infantry::Infantry>>,
     tanks: Query<&Tank>,
     mut held: ResMut<P10Look>,
+    cfg: Res<crate::config::GameConfig>,
     mut commands: Commands,
     mut exit: MessageWriter<AppExit>,
     mut run: Local<FieldRun>,
@@ -87,6 +93,28 @@ pub fn drive_field_run(
     }
     run.cool = v.cool;
     run.saw_men |= matches!(v.foe, Some(Foe::Man(..)));
+    // its pulse shield (rats::modules): when its dome rose, how many rounds stopped on a dome since the start
+    let stops0 = *run.stops0.get_or_insert(b.dome_hits);
+    let dome = b.domes.iter().find(|d| d.0.at.xz().distance(v.d.pos) < 0.5).copied();
+    if dome.is_some() && run.domed.is_none() {
+        run.domed = Some(up);
+        println!("rustline ratti mezzo: scudo alzato a {up:.1} s, {:.0} pv", v.hit.hp);
+    }
+    if run.domed.is_some_and(|t| up > t + 0.5 && up < t + 0.6) {
+        commands.spawn(Screenshot::primary_window()).observe(save_to_disk(format!("{prefix}-mezzo-scudo.png")));
+        run.domed = Some(-9.0);
+    }
+    // a foe: our gun's round at it every 2 s, from 5 s on
+    if !ally && up > 5.0 && up < 18.0 && up - run.fired > 2.0 {
+        run.fired = up;
+        run.shells += 1;
+        let from = crate::systems::gunnery::muzzle(&cfg.gun, tk);
+        let to = Vec3::new(v.d.pos.x, v.y + 1.2, v.d.pos.y);
+        // straight at its speed: over 30-40 m it drops a few centimetres
+        let vel = (to - from).normalize_or_zero() * cfg.gun.shell_speed;
+        let life = from.distance(to) / cfg.gun.shell_speed.max(1.0) + 1.0;
+        commands.spawn(crate::systems::gunnery::Shell { pos: from, vel, origin: from.xz(), life, kind: 0, dmg_k: 1.0 });
+    }
     // the weapons its robot arm put on (the modular tank)
     if let Some(g) = fleet.gun_of(v)
         && !run.guns.iter().any(|x| x == g)
@@ -141,9 +169,11 @@ pub fn drive_field_run(
         let def = fleet.defs.get(v.kind);
         let flanks = def.is_some_and(|d| d.has("flank_water"));
         let racked = def.is_some_and(|d| !d.rack.is_empty());
-        let ok = run.shots > 0 && run.foes_ok && !run.foes_bad && (!flanks || (run.moved > 5.0 && (ally || run.off_line > 30.0))) && (!racked || !run.saw_men || run.guns.len() > 1);
+        let shielded = def.is_some_and(|d| d.systems.iter().any(|s| s == crate::horde::rats::SHIELD));
+        let stops = b.dome_hits - stops0;
+        let ok = (!shielded || (run.domed.is_some() && (ally || stops > 0))) && run.shots > 0 && run.foes_ok && !run.foes_bad && (!flanks || (run.moved > 5.0 && (ally || run.off_line > 30.0))) && (!racked || !run.saw_men || run.guns.len() > 1);
         println!(
-            "rustline ratti mezzo: verdetto {ok} ({}, si è mosso {:.0} m, colpi {}, bersagli giusti {}, sbagliati {}, fuori linea {:.0}°, acqua {}, armi {:?})",
+            "rustline ratti mezzo: verdetto {ok} ({}, si è mosso {:.0} m, colpi {}, bersagli giusti {}, sbagliati {}, fuori linea {:.0}°, acqua {}, armi {:?}, scudo {}, fermati {stops}, nostri colpi {}, {:.0} pv)",
             if ally { "alleato" } else { "nemico" },
             run.moved,
             run.shots,
@@ -151,7 +181,10 @@ pub fn drive_field_run(
             run.foes_bad,
             run.off_line,
             run.wet,
-            run.guns
+            run.guns,
+            run.domed.is_some(),
+            run.shells,
+            v.hit.hp
         );
         exit.write(if ok { AppExit::Success } else { AppExit::from_code(1) });
     }

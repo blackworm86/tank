@@ -67,7 +67,9 @@ pub fn take_hits(
         let body = Body { at: Vec3::new(v.d.pos.x, v.y, v.d.pos.y), heading: v.d.heading, turret_yaw: v.turret_yaw, rad: v.d.rad, plates: pl };
         // the Horde's own rounds pass its vehicles (no friendly fire); an ally's take the Horde's, not ours
         let side = ally(v.kind);
-        let mut hits: Vec<HitIn> = bs.iter().filter(|b| b.horde == side).map(|b| HitIn::Burst(*b)).collect();
+        // under a pulse shield's dome a burst outside it does not reach the hull (crate::horde::rats::modules)
+        let chest = Vec3::new(v.d.pos.x, v.y + 1.2, v.d.pos.y);
+        let mut hits: Vec<HitIn> = bs.iter().filter(|u| u.horde == side && (u.on == Some(v.hit.id) || !b.spared(chest, u.at))).map(|u| HitIn::Burst(*u)).collect();
         for s in ss.iter().filter(|s| s.id == v.hit.id) {
             hits.push(HitIn::Bullet { from: s.from, damage: s.damage, k: [hulls.roll(), hulls.roll(), hulls.roll()], pen: s.pen, cal: s.cal });
         }

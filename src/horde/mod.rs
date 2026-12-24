@@ -107,6 +107,9 @@ pub struct VehDef {
     pub rack_guns: Vec<String>,
     /// See `rack`.
     pub rack_for: Vec<String>,
+    /// The player's systems it carries (a Rats hull): its unit's `systems`, else its hull's own (`start`), as the
+    /// hovertank's pulse shield.
+    pub systems: Vec<String>,
 }
 
 impl VehDef {
@@ -138,6 +141,7 @@ impl VehDef {
             rack: list("rack"),
             rack_guns: list("rack_guns"),
             rack_for: list("rack_for"),
+            systems: e.fields.get("systems").or_else(|| e.text("hull").and_then(|h| c.entry("hull", h)).and_then(|h| h.fields.get("start"))).and_then(|v| v.as_array()).map(|a| a.iter().filter_map(|t| t.as_str().map(str::to_owned)).collect()).unwrap_or_default(),
         })
     }
 
@@ -356,6 +360,8 @@ pub struct Fleet {
     pub racks: std::collections::HashMap<u32, rats::Rack>,
     /// The rack's weapons by id, read at the first shot's step (`None`: unknown).
     pub rack_weapons: std::collections::HashMap<String, Option<fire::Weapon>>,
+    /// What the Rats hulls' modules are doing (their pulse shield), by id.
+    pub kit: rats::Kit,
     rng: u32,
 }
 

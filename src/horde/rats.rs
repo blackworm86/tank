@@ -15,6 +15,8 @@
 //! Rare and known by sight: one at a time, in the late stages or in the Rats' own sectors ([`pick`]), drawn in their
 //! colours, pink with the crescent (the models as built, [`crate::presentation::vehicle_model::VehicleModels`]).
 
+use std::collections::HashMap;
+
 use bevy::prelude::*;
 
 use super::{Fleet, Mind, Spawn, Veh, VehDef, Ways, drive::DriveRules, send};
@@ -24,6 +26,7 @@ use crate::{
         combat::{Battle, HullMark, sees},
         infantry::{Infantry, Side},
         pathing::NavGrid,
+        shield::Dome,
         tank::{Ground, Tank},
     },
 };
@@ -399,9 +402,70 @@ pub fn sandbox_scene(keys: Option<Res<ButtonInput<KeyCode>>>, content: Option<Re
 /// The Rats' hulls: their marks among the raiders' targets when allies, the radio as they come, the sandbox's scene.
 pub struct RatsPlugin;
 
+/// The player's pulse shield, as a Rats hull's system id (data/base/upgrades.toml `system.pulse_shield`).
+pub const SHIELD: &str = "pulse_shield";
+
+/// The numbers of the Rats hulls' modules: the player's own (`rules.upgrades.shield_*`, `system.pulse_shield`).
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct KitRules {
+    /// The pulse shield: seconds its dome stands, its radius (metres), seconds it waits after use.
+    pub shield_s: f32,
+    /// See `shield_s`.
+    pub shield_r: f32,
+    /// See `shield_s`.
+    pub shield_cool: f32,
+}
+
+impl KitRules {
+    /// From the data, as the player's.
+    pub fn from_content(c: &Content) -> Self {
+        let rule = |k: &str| c.rule("upgrades", k).and_then(|v| v.as_float().or_else(|| v.as_integer().map(|i| i as f64))).unwrap_or(0.0) as f32;
+        Self { shield_s: rule("shield_s"), shield_r: rule("shield_r_m"), shield_cool: c.entry("system", SHIELD).and_then(|e| e.num("cooldown_s")).unwrap_or(0.0) as f32 }
+    }
+}
+
+/// What each Rats hull's modules are doing, by vehicle id: the hit points it had at the last step, until when its
+/// dome stands, from when its shield is ready again.
+#[derive(Clone, Debug, Default)]
+pub struct Kit {
+    /// Read at the first step.
+    pub rules: Option<KitRules>,
+    hp: HashMap<u32, f32>,
+    shield_until: HashMap<u32, f32>,
+    shield_ready: HashMap<u32, f32>,
+}
+
+/// Each fixed step: a Rats hull that carries its hull's pulse shield ([`VehDef::systems`]) raises it the moment it is
+/// hit, when it is ready, as the player would; its dome stands `shield_s` over it, moving with it, and stops what is
+/// fired from outside ([`Battle::domes`]); then it waits `cooldown_s` from the moment it rose. Ally or foe alike.
+pub fn modules(content: Option<Res<Content>>, mut fleet: ResMut<Fleet>, battle: Option<ResMut<Battle>>) {
+    let (Some(c), Some(mut b)) = (content, battle) else { return };
+    let fleet = &mut *fleet;
+    let r = fleet.kit.rules.get_or_insert_with(|| KitRules::from_content(&c)).clone();
+    let now = b.t;
+    b.domes.clear();
+    for v in &fleet.vehs {
+        let Some(d) = fleet.defs.get(v.kind).filter(|d| d.team == TEAM) else { continue };
+        let id = v.d.id;
+        let was = fleet.kit.hp.insert(id, v.hit.hp);
+        if !v.hit.alive() || !d.systems.iter().any(|s| s == SHIELD) {
+            continue;
+        }
+        if was.is_some_and(|h| v.hit.hp < h) && fleet.kit.shield_ready.get(&id).is_none_or(|&t| now >= t) {
+            fleet.kit.shield_until.insert(id, now + r.shield_s);
+            fleet.kit.shield_ready.insert(id, now + r.shield_cool);
+        }
+        if let Some(&until) = fleet.kit.shield_until.get(&id)
+            && now < until
+        {
+            b.domes.push((Dome { at: Vec3::new(v.d.pos.x, v.y, v.d.pos.y), r: r.shield_r }, until - now));
+        }
+    }
+}
+
 impl Plugin for RatsPlugin {
     fn build(&self, app: &mut App) {
-        app.add_systems(FixedUpdate, mark_allies.after(crate::systems::transport::fire_all).before(super::fire::aim_fire).run_if(crate::core::battle_runs))
+        app.add_systems(FixedUpdate, (mark_allies, modules).after(crate::systems::transport::fire_all).before(super::fire::aim_fire).run_if(crate::core::battle_runs))
             .add_systems(Update, (announce, minimap_marks).run_if(crate::core::battle_runs))
             .add_systems(Update, sandbox_scene.run_if(resource_exists::<crate::systems::sandbox::Sandbox>).run_if(crate::core::battle_runs));
     }

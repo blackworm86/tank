@@ -30,7 +30,6 @@ pub fn draw_dome(time: Res<Time>, cfg: Res<GameConfig>, actives: Option<Res<Acti
         stops.push((p, now));
     }
     stops.retain(|s| now - s.1 < STOP_S);
-    let col = |a: f32| Color::srgba(SKIN.0, SKIN.1, SKIN.2, a);
     for &(p, t) in stops.iter() {
         let k = 1.0 - (now - t) / STOP_S;
         let r = 0.4 + (1.0 - k) * 1.4;
@@ -40,9 +39,18 @@ pub fn draw_dome(time: Res<Time>, cfg: Res<GameConfig>, actives: Option<Res<Acti
             gizmos.line(p + d * r * 0.3, p + d * r, Color::srgba(0.9, 0.98, 1.0, k));
         }
     }
+    // the Rats hulls' domes (crate::horde::rats::modules), the same lattice
+    for &(d, left) in &b.domes {
+        lattice(&mut gizmos, d, left, now);
+    }
     let Some(d) = b.dome else { return };
+    lattice(&mut gizmos, d, actives.as_deref().map_or(9.0, |a| a.shield_until - a.t), now);
+}
+
+/// A dome's lattice with `left` seconds to stand, at the clock `now`.
+fn lattice(gizmos: &mut Gizmos, d: crate::systems::shield::Dome, left: f32, now: f32) {
+    let col = |a: f32| Color::srgba(SKIN.0, SKIN.1, SKIN.2, a);
     // the last two seconds: it blinks, four times a second
-    let left = actives.as_deref().map_or(9.0, |a| a.shield_until - a.t);
     if left < 2.0 && (left * 8.0) as i32 % 2 == 1 {
         return;
     }
