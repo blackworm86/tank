@@ -347,14 +347,15 @@ fn make_xray_mats(mut commands: Commands, cfg: Res<GameConfig>, mut mats: ResMut
 }
 
 /// Marks each unit's root as it comes, with its side: the men by their squad's side, the tank and our transports
-/// green, the Horde's vehicles red.
+/// green, the Horde's vehicles red, one beside us green (an allied Rats hull: unit_marks::fleet_foe).
 #[allow(clippy::type_complexity)]
 fn tint_units(
     mut commands: Commands,
     inf: Option<Res<Infantry>>,
+    fleet: Option<Res<crate::horde::Fleet>>,
     men: Query<(Entity, &SoldierModel), Without<Xray>>,
     ours: Query<Entity, (Or<(With<TankModel>, With<TransportModel>)>, Without<Xray>)>,
-    foes: Query<Entity, (With<VehBox>, Without<Xray>)>,
+    foes: Query<(Entity, &VehBox), Without<Xray>>,
 ) {
     for (e, key) in &men {
         let raider = inf.as_deref().and_then(|i| i.squads.get(key.0)).is_some_and(|q| q.side != Side::Player);
@@ -363,8 +364,9 @@ fn tint_units(
     for e in &ours {
         commands.entity(e).insert(Xray { raider: false, veh: true, on: true });
     }
-    for e in &foes {
-        commands.entity(e).insert(Xray { raider: true, veh: true, on: true });
+    for (e, b) in &foes {
+        let raider = fleet.as_deref().and_then(|f| f.vehs.iter().find(|v| v.d.id == b.0).map(|v| super::unit_marks::fleet_foe(f, v))).unwrap_or(true);
+        commands.entity(e).insert(Xray { raider, veh: true, on: true });
     }
 }
 

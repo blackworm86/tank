@@ -282,6 +282,23 @@ pub enum TypeIcon {
     Icon(&'static str),
 }
 
+/// The bars' colour of our side: our men, the tank, our transports, an allied faction's men and vehicles.
+pub const BAR_OURS: &str = "#8fd86a";
+/// The bars' colour of the foes: the raiders, the Horde's vehicles, a hostile faction's.
+pub const BAR_FOES: &str = "#e0503a";
+
+/// Whether one of the fleet's vehicles takes a foe's marks (the red bar, the attack cursor, the armour readout under
+/// the gun's ring, the red see-through): all of them but those beside us, an allied Rats hull (src/horde/rats.rs),
+/// which takes our allies' (the green bar and see-through, as our transports). Its body keeps its own colours.
+pub fn fleet_foe(fleet: &crate::horde::Fleet, v: &crate::horde::Veh) -> bool {
+    !fleet.ally(v)
+}
+
+/// A bar's colour by its side: [`BAR_FOES`] for a foe, else [`BAR_OURS`].
+pub fn bar_colour(foe: bool) -> Color {
+    super::paint::hex(if foe { BAR_FOES } else { BAR_OURS })
+}
+
 /// The type icon of a man's role or a vehicle's kind, by its id in the content (design/icone-unita-16.md): the Horde's
 /// flamer, mortar, bomber and dog, its vehicles, our transports; the other men their trade's cell of `Units_Small`.
 ///

@@ -2,7 +2,8 @@
 //! `RUSTLINE_RATTI_MEZZO=<kind>[:alleato]`, src/horde/rats.rs): the sandbox's scene puts the hull down at the start;
 //! two seconds on the enemies are let act (F5's switch); the camera held over the hull. Each second the log says
 //! where it is, how far from our tank, over water or not, what it fires at and its shots; `<prefix>-mezzo-1.png` at
-//! 4 s, `<prefix>-mezzo-2.png` at 10 s, `<prefix>-mezzo-3.png` at 16 s; at 20 s the verdict: it moved, it fired, a foe
+//! 4 s, `<prefix>-mezzo-2.png` at 10 s, `<prefix>-mezzo-3.png` at 16 s, an ally's `<prefix>-mezzo-insieme.png` the
+//! first time a foe's hull is within 40 m of it (the camera holds the two); at 20 s the verdict: it moved, it fired, a foe
 //! went for our tank from off the line to it (the hovertank), an ally fired only at the raiders and the Horde's hulls,
 //! a hull with a robot arm put on more than one weapon (the modular tank). The tank is kept whole. The exit code 1 if
 //! not.
@@ -40,6 +41,7 @@ pub struct FieldRun {
     guns: Vec<String>,
     cool: f32,
     saw_men: bool,
+    pair: bool,
 }
 
 /// The proof, in Last (see the module).
@@ -73,7 +75,12 @@ pub fn drive_field_run(
     }
     let start = *run.start.get_or_insert(v.d.pos);
     run.moved = run.moved.max(v.d.pos.distance(start));
-    held.0 = Some((v.d.pos.lerp(tk.pos, 0.25), 34.0));
+    // the camera over it and, an ally, the nearest foe's hull within 40 m too: the two marks side by side
+    let foe_hull = fleet.vehs.iter().filter(|o| ally && o.hit.alive() && !fleet.ally(o) && o.d.pos.distance(v.d.pos) < 40.0).min_by(|a, b| a.d.pos.distance(v.d.pos).total_cmp(&b.d.pos.distance(v.d.pos)));
+    held.0 = Some(match foe_hull {
+        Some(o) => (v.d.pos.lerp(o.d.pos, 0.5), (o.d.pos.distance(v.d.pos) * 1.1).max(34.0)),
+        None => (v.d.pos.lerp(tk.pos, 0.25), 34.0),
+    });
     // a shot: its gun's reload begun again (the cooldown up from where it was)
     if v.cool > run.cool + 0.05 {
         run.shots += 1;
@@ -116,6 +123,12 @@ pub fn drive_field_run(
             run.shots,
             v.hit.hp
         );
+    }
+    // an ally beside a foe's hull, the two in one frame: `<prefix>-mezzo-insieme.png`, once
+    if let Some(o) = foe_hull.filter(|_| !run.pair && up > 3.0) {
+        run.pair = true;
+        commands.spawn(Screenshot::primary_window()).observe(save_to_disk(format!("{prefix}-mezzo-insieme.png")));
+        println!("rustline ratti mezzo: foto insieme a {} ({:.0} m)", fleet.defs.get(o.kind).map_or("?", |d| d.id.as_str()), o.d.pos.distance(v.d.pos));
     }
     for (k, at) in [4.0f32, 10.0, 16.0].into_iter().enumerate() {
         if run.photos as usize == k && up > at {

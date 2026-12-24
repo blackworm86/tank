@@ -329,6 +329,21 @@ pub fn field_in_sector(c: &Content, fleet: &mut Fleet, stage: u32, rats_sector: 
     fleet.ask(Spawn { kind, at, spread: 12.0, tier, band: None, wps: vec![at], alert: None, hp_k: 1.0, title: None });
 }
 
+/// Each frame: the allied Rats hulls on the minimap while one of ours sees them, a dot in the Rats' colour, as the
+/// Merchants' caravan's (campaign::caravan::marks); our side's green outside a campaign. A hostile one, as the Horde's
+/// vehicles, none.
+pub fn minimap_marks(fleet: Res<Fleet>, run: Option<Res<crate::campaign::CampaignRun>>, seen: Option<Res<crate::presentation::interface::SeenVehs>>, out: Option<ResMut<crate::presentation::minimap::MiniMarks>>) {
+    let Some(mut out) = out else { return };
+    if !fleet.rats_ally {
+        return;
+    }
+    let hex = run.as_deref().map_or_else(|| crate::presentation::unit_marks::BAR_OURS.to_owned(), |r| crate::campaign::territory::fac_col(&r.cat, TEAM));
+    let col = crate::presentation::paint::hex(&hex);
+    for v in fleet.vehs.iter().filter(|v| v.hit.alive() && fleet.ally(v) && seen.as_deref().is_none_or(|s| s.shows(v.d.id))) {
+        out.next.push(crate::presentation::minimap::MiniMark::Dot { at: v.d.pos, r: 3.0, col });
+    }
+}
+
 /// What the sandbox's scene puts down next ([`sandbox_scene`]): each kind of `kinds` as a foe, then as an ally, then
 /// none; `n` is the scene's count so far.
 pub fn scene_pick(kinds: &[String], n: usize) -> Option<(String, bool)> {
@@ -387,7 +402,7 @@ pub struct RatsPlugin;
 impl Plugin for RatsPlugin {
     fn build(&self, app: &mut App) {
         app.add_systems(FixedUpdate, mark_allies.after(crate::systems::transport::fire_all).before(super::fire::aim_fire).run_if(crate::core::battle_runs))
-            .add_systems(Update, announce.run_if(crate::core::battle_runs))
+            .add_systems(Update, (announce, minimap_marks).run_if(crate::core::battle_runs))
             .add_systems(Update, sandbox_scene.run_if(resource_exists::<crate::systems::sandbox::Sandbox>).run_if(crate::core::battle_runs));
     }
 }

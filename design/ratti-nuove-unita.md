@@ -502,6 +502,12 @@ nostri uomini non li prendono di mira; da nemici sono un mezzo dell'Orda in più
 nei settori dei Ratti; amici ne schierano uno alleato vicino al carro, ostili uno nemico verso l'uscita, neutrali
 nessuno.
 
+Da alleato un mezzo dei Ratti porta i segni dei nostri alleati, non quelli del nemico (correzione del coordinatore,
+2026-12-24): la barra della vita verde come i nostri trasporti (`unit_marks::BAR_OURS`), il pallino sulla minimappa nel
+colore dei Ratti, niente tinta né contorno da nemico, e il puntatore non lo segna come bersaglio. Il corpo resta rosa e
+l'icona sopra il mezzo è quella bianca di tutti i mezzi. Da nemico tiene la barra rossa (`BAR_FOES`). Vale per tutta
+la flotta con `team = "ratti"` (`unit_marks::fleet_foe`), quindi anche per il carro modulare e il mech.
+
 **Hovertank, costruito il 2026-12-24** (unità `ratti_hovertank`, lo scafo `hovertank` del giocatore con la sua c75).
 - Passa sull'acqua profonda dove i mezzi dell'Orda si fermano, e ci sta sopra, non sul fondo.
 - Contro il suo bersaglio va su un fianco a `standoff_m` (28 m), `flank_deg` (80°) fuori dalla linea tra il bersaglio e

@@ -881,7 +881,9 @@ pub fn draw_world_marks(
                 let Some(f) = mk.veh(v.d.id, feet, def.map_or(1.5, |d| d.rad)) else { continue };
                 let b = if big { mb.big_bar } else { mb.veh_bar };
                 let r = f.bar(gap, b.w, b.h);
-                paint.bar(r.min.x, r.min.y, r.width(), r.height(), v.hit.hp / v.hit.max_hp.max(1e-3), hex("#e0503a"), None);
+                // red, or green for one beside us (an allied Rats hull: unit_marks::fleet_foe)
+                let col = super::unit_marks::bar_colour(super::unit_marks::fleet_foe(fleet, v));
+                paint.bar(r.min.x, r.min.y, r.width(), r.height(), v.hit.hp / v.hit.max_hp.max(1e-3), col, None);
                 // its type's icon over it (a warlord's the crown, a depot or the radio post none: unit_marks.rs
                 // `veh_icon`), his name over the icon
                 let ty = def.and_then(|d| super::unit_marks::veh_icon(&d.id, super::unit_marks::warlord(v.title.as_deref()), d.has("inert")));
@@ -907,7 +909,7 @@ pub fn draw_world_marks(
             let r = f.bar(gap, mb.veh_bar.w, mb.veh_bar.h);
             // (a trailer has its tractor's life: one bar for the two)
             if v.towed_by.is_none() {
-                paint.bar(r.min.x, r.min.y, r.width(), r.height(), v.hit.hp / v.hit.max_hp.max(1e-3), hex("#8fd86a"), None);
+                paint.bar(r.min.x, r.min.y, r.width(), r.height(), v.hit.hp / v.hit.max_hp.max(1e-3), super::unit_marks::bar_colour(false), None);
             }
         }
     }
@@ -2678,7 +2680,7 @@ pub fn draw_pointer(
         && controls.mouse.is_some_and(|at| {
             let at = at.xz();
             inf.as_deref().is_some_and(|i| i.squads.iter().filter(|q| q.side == Side::Raider).any(|q| q.soldiers.iter().any(|m| m.alive() && m.pos.distance(at) < 1.5)))
-                || fleet.as_deref().is_some_and(|f| f.vehs.iter().any(|v| v.hit.alive() && v.d.pos.distance(at) < v.d.rad + 0.5))
+                || fleet.as_deref().is_some_and(|f| f.vehs.iter().any(|v| v.hit.alive() && super::unit_marks::fleet_foe(f, v) && v.d.pos.distance(at) < v.d.rad + 0.5))
         });
     // the director's cursors (interface v01, design/interfaccia-v01.md): the arrow, hollow over something to click,
     // red with the sight over an enemy; with Shift held (add to the selection, queue the orders) the ⊕ beside it

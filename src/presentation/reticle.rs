@@ -228,7 +228,8 @@ fn draw_faces(p: &mut Paint, proj: &dyn Fn(Vec3) -> Option<Vec2>, map: &VoxelMap
     let l2 = l.length_squared().max(1.0);
     let mut best: Option<(f32, usize)> = None;
     // one the fog hides shows nothing (C2)
-    for (i, v) in fleet.vehs.iter().enumerate().filter(|(_, v)| v.hit.alive() && seen.is_none_or(|sv| sv.shows(v.d.id))) {
+    // nor one beside us (an allied Rats hull: unit_marks::fleet_foe)
+    for (i, v) in fleet.vehs.iter().enumerate().filter(|(_, v)| v.hit.alive() && super::unit_marks::fleet_foe(fleet, v) && seen.is_none_or(|sv| sv.shows(v.d.id))) {
         let d = v.d.pos.distance(c.xz());
         let score = if d < v.d.rad + 0.8 {
             d - 1e3

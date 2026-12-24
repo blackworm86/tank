@@ -404,3 +404,36 @@ fn the_modular_tank_swaps_to_its_autocannon_on_a_man_in_the_open_and_fires_it() 
     assert_eq!(f.gun_of(&f.vehs[0]), Some("ac25"), "on its mount, for the drawing");
     assert!(!w.resource::<Battle>().foreign.is_empty(), "it fired its rounds at him");
 }
+
+#[test]
+fn an_allied_rats_hull_takes_our_allies_marks_and_a_hostile_one_or_a_horde_hull_the_foes() {
+    use rustline::presentation::unit_marks::{BAR_FOES, BAR_OURS, bar_colour, fleet_foe};
+    use rustline::presentation::paint::hex;
+    // Arrange: a Rats hovertank and a Horde bike in one fleet
+    let (cfg, c) = shipped();
+    let mut w = world(&cfg, &c, "ratti_hovertank", Vec2::new(40.0, 40.0), 0.0, Vec2::new(48.0, 20.0), false, None);
+    let bike = VehDef::from_content(&c, "bike").unwrap();
+    let mut b = veh(&bike, Vec2::new(60.0, 60.0), 0.0);
+    (b.kind, b.d.id) = (1, 5);
+    {
+        let mut f = w.resource_mut::<Fleet>();
+        f.defs.push(bike);
+        f.vehs.push(b);
+    }
+
+    // Act
+    let marks = |w: &mut World, ally: bool| {
+        let mut f = w.resource_mut::<Fleet>();
+        f.rats_ally = ally;
+        let f = w.resource::<Fleet>();
+        f.vehs.iter().map(|v| (fleet_foe(f, v), bar_colour(fleet_foe(f, v)))).collect::<Vec<_>>()
+    };
+    let allies = marks(&mut w, true);
+    let foes = marks(&mut w, false);
+
+    // Assert: beside us, the green of our transports and men and no foe's marks; else, as the Horde's, red
+    assert_eq!(allies[0], (false, hex(BAR_OURS)), "the allied hovertank");
+    assert_eq!(allies[1], (true, hex(BAR_FOES)), "the Horde's bike stays a foe");
+    assert_eq!(foes[0], (true, hex(BAR_FOES)), "the hostile hovertank");
+    assert_eq!(bar_colour(false), hex(BAR_OURS));
+}
