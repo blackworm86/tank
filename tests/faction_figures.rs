@@ -102,12 +102,37 @@ fn our_soldiers_and_the_hordes_come_from_their_role_alone() {
     assert_eq!(c.figure(None, false, "no such role"), None, "a role without a model keeps its boxes");
 }
 
-/// The nodes' names of a model in assets/.
-fn nodes(path: &str) -> Vec<String> {
+/// The json of a model in assets/.
+fn gltf_json(path: &str) -> serde_json::Value {
     let b = std::fs::read(root().join("assets").join(path)).unwrap_or_else(|e| panic!("{path}: {e}"));
     let n = u32::from_le_bytes([b[12], b[13], b[14], b[15]]) as usize;
-    let j: serde_json::Value = serde_json::from_slice(&b[20..20 + n]).expect("the glb's json");
+    serde_json::from_slice(&b[20..20 + n]).expect("the glb's json")
+}
+
+/// The nodes' names of a model in assets/.
+fn nodes(path: &str) -> Vec<String> {
+    let j = gltf_json(path);
     j["nodes"].as_array().expect("nodes").iter().filter_map(|x| x["name"].as_str().map(str::to_owned)).collect()
+}
+
+/// Who gives himself up lets his weapon fall (the director, 2026-12-24) and raises his hands: our eight soldiers and the
+/// Rats' two super specialists have the hand-made clip «resa», with its numbers for the game (`anims`).
+#[test]
+fn our_eight_soldiers_and_the_rats_two_specialists_raise_their_hands_when_they_yield() {
+    // Arrange
+    let (cfg, _) = shipped();
+    for role in ["rifle", "mg", "sniper", "at", "medic", "eng", "scout", "recruit", "exo", "cloak"] {
+        // Act
+        let path = &cfg.soldier_model.models[role];
+        let j = gltf_json(path);
+
+        // Assert
+        let clips: Vec<&str> = j["animations"].as_array().expect("animations").iter().filter_map(|a| a["name"].as_str()).collect();
+        assert!(clips.contains(&"resa"), "{path}: no clip «resa» among {clips:?}");
+        let anims = j["nodes"].as_array().expect("nodes").iter().find_map(|n| n["extras"]["anims"].as_str()).expect("the clips' numbers");
+        let anims: serde_json::Value = serde_json::from_str(anims).expect("the clips' numbers are json");
+        assert_eq!(anims["resa"]["loop"], true, "{path}: he keeps his hands up");
+    }
 }
 
 /// Our dead let their weapons fall (the director, 2026-12-23), which asks for a weapon apart from the body at each

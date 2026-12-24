@@ -459,7 +459,11 @@ si cambia solo la voce del ruolo.
     `guida` e `idle`. In gioco lo monta `src/presentation/rider_view.rs` (`[tank_model] riders`), figlio della moto: si
     piega con lei e sparisce col relitto. Prova: `tests/bike_rider.rs`;
   - `resa`: `mani`, il palmo sinistro sopra la testa (la destra specchiata), gomiti larghi a candelabro, palmi verso il
-    nemico, piedi piantati, il peso che passa da un piede all'altro in 3 s.
+    nemico, piedi piantati, il peso che passa da un piede all'altro in 3 s. `spalle` (facoltativo) accosta le spalle al
+    collo, come fa chi alza le braccia: serve ai nostri otto, che non hanno spallacci, o la manica si stacca dal busto.
+    Nelle altre clip le spalle restano al loro posto (`still_shoulders`). Hanno la `resa` l'Orda, il Culto, i nostri
+    otto e l'operativo mimetico dei Ratti. L'armatura potenziata ha la sua in `macchina.py`: `[passi.resa]` per gambe e
+    respiro, `[resa]` per le pinze (`raised`), alzate davanti e fuori da casco, gabbia e zaino.
 
   Dal 2026-12-21 l'arma di ogni soldato ricostruito è un nodo a sé (`ARMA`, `ARMA_LOD1`, `ARMA_LOD2`), e i pugni stanno
   nel corpo. Così il gioco toglie l'arma dalle mani di un uomo arreso (`Soldier::yielded`):

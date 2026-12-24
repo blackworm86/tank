@@ -325,6 +325,8 @@ def carry(arm, R, left, report):
     QR = (B0.transposed() @ H).to_4x4(); QR.translation = -hl * L['R'][2]
     rep = {}
     for act in sorted(bpy.data.actions, key=lambda a: a.name):
+        if act.name == 'resa':                                      # its weapon is on the ground (`raised`)
+            continue
         AN.use_clip(arm, act); n = act.name; fr = AN.frames(act); worst = [0.0] * 5; pb = arm.pose.bones
         pole = {s: V3(pick('gomiti', n)[s]).normalized() for s in 'LR'}
         mean = [0.0, 0.0, 0.0]
@@ -428,6 +430,38 @@ def falls(arm, R, QR, left):
                 b.scale = (1, 1, 1)
             AN.key(arm, [x for x in AN.ORDER if 'arm' in x or 'hand' in x], f)
     AN.rest(arm)
+
+
+def raised(arm, R, report):
+    """The surrender (`passi.resa`, the feet planted, its weapon dropped): both grippers up as high as the shoulders let
+    them, open toward its foe, clear of the helmet, the shoulder plates and the pack. The recipe's `resa`: `mani`, the
+    left gripper's tip and `gomito`, where its elbow goes, on the chest at rest (metres; the right mirrored in x);
+    `dita`, the hand's own line; `sguardo`, how far the pilot's head bows (degrees)."""
+    P = R.get('resa')
+    if not P:
+        return
+    sc = bpy.context.scene; b0 = arm.data.bones; ch0 = b0['chest'].matrix_local; act = bpy.data.actions['resa']; AN.use_clip(arm, act)
+    pb = arm.pose.bones; most = bend = 0.0; fr = AN.frames(act)
+    for f in fr:
+        sc.frame_set(f); bpy.context.view_layer.update()
+        X = pb['chest'].matrix.copy() @ ch0.inverted(); D = X.to_3x3()
+        for b, k in (('neck', 0.4), ('head', 1.0)):
+            m = (D @ turn(0.0, math.radians(P['sguardo'] * k)) @ b0[b].matrix_local.to_3x3()).to_4x4()
+            m.translation = pb[b].matrix.translation.copy(); pb[b].matrix = m; pb[b].scale = (1, 1, 1); bpy.context.view_layer.update()
+        lift = 0.012 * math.sin(4 * math.pi * (f - fr[0]) / (fr[-1] - fr[0]))
+        for s, sx in (('L', 1), ('R', -1)):
+            M = Vector((sx, 1, 1)); at = lambda k: V3([a * b for a, b in zip(P[k], M)])
+            L = [b0[n + s].length for n in ('upperarm.', 'forearm.', 'hand.')]; S0 = X @ b0['upperarm.' + s].head_local
+            line = (D @ at('dita')).normalized(); tip = X @ (at('mani') + Vector((0, 0, lift)))
+            E, W, use = two(S0, tip - line * L[2], L[0], L[1], (X @ at('gomito') - S0).normalized())
+            AN.set_arm(arm, s, E, W, AN.hand_rot(arm, s, line, D @ Vector((0, -1, 0))))
+            most = max(most, use); bend = max(bend, math.degrees((W - E).angle(line, 0.0)))
+        for b in pb:
+            b.scale = (1, 1, 1)
+        AN.key(arm, [x for x in AN.ORDER if 'arm' in x or 'hand' in x or x in ('neck', 'head')], f)
+    AN.rest(arm); report['resa'] = {'braccio_teso': round(most, 3), 'polso_deg': round(bend, 1)}
+    if most > 1.0:
+        raise RuntimeError('le braccia non arrivano dove la resa le vuole: %.3f' % most)
 
 
 # ---- the ground and the clashes ----------------------------------------------------------------------------------------
@@ -572,7 +606,7 @@ def main():
     gun, left, tip = weapon_mesh(R, report)
     rest_gun, QR = carry(arm, R, left, report)
     gun.data.transform(rest_gun)
-    ground(arm, body3, report); falls(arm, R, QR, left); clashes(arm, body3, gun, report, bar_faces(gun, [np.array(rest_gun @ h) for h in (Vector((0, 0, 0)), left)]))
+    ground(arm, body3, report); falls(arm, R, QR, left); raised(arm, R, report); clashes(arm, body3, gun, report, bar_faces(gun, [np.array(rest_gun @ h) for h in (Vector((0, 0, 0)), left)]))
     arm['anims'] = json.dumps({n: AN.clip_meta(arm, n) for n in clips}); report['numeri'] = json.loads(arm['anims'])
     # the muzzle, and the two grippers' own points: x the barrel, y down, at the closed jaws
     e = bpy.data.objects['FX.muzzle']; m = e.matrix_world.copy(); m.translation = arm.matrix_world @ (rest_gun @ tip); e.matrix_world = m

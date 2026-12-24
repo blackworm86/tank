@@ -93,6 +93,21 @@ anche = [-0.085, -4.0, 9.0, 0.0, 0.0]
 peso = [0.085, 0.03, 6.0, 2.5, 2.2]
 cede = 0.13
 
+# the surrender, its weapon dropped: standing square on both feet, breathing (`raised`: the arms)
+[passi.resa]
+modo = "fermo"
+fotogrammi = 72
+anche = [-0.045, 0.0, 2.0, 0.0, 0.0]
+piedi = { L = [0.34, -0.02, 10.0], R = [-0.34, 0.02, 10.0] }
+ginocchia = 8.0
+respiro = [0.005, 0.020, 0.9, 0.0]
+# ... the left gripper's tip, its elbow and the hand's line on the chest at rest (metres, the right mirrored); the head
+[resa]
+mani = [0.84, -0.50, 2.70]
+gomito = [0.90, -0.55, 1.95]
+dita = [0.0, -0.1, 1.0]
+sguardo = 8.0
+
 # how it is carried: the right gripper's place on the chest at rest (metres); the right hand's line in the weapon's own
 # axes (barrel, down, left); where the elbows go; the most the left wrist bends to hold the handle square (degrees);
 # the share of a borrowed clip's own moves the chest keeps, of the barrel's turn the pilot's head follows; the most a
