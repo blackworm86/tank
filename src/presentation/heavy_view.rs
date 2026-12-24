@@ -277,8 +277,9 @@ pub fn active_input(
         return;
     }
     if let (Some(cat), Some(lo)) = (cat.as_deref(), lo.as_deref()) {
-        // interface v03: four systems' boxes, keys 1 to 4
-        const KEYS: [KeyCode; 4] = [KeyCode::Digit1, KeyCode::Digit2, KeyCode::Digit3, KeyCode::Digit4];
+        // interface v03: the systems' boxes, keys 1 to 6 (the modular tank's six slots, design/ratti-nuove-unita.md
+        // §1.3; with Alt the digits regroup the men picked, cards.rs)
+        const KEYS: [KeyCode; 6] = [KeyCode::Digit1, KeyCode::Digit2, KeyCode::Digit3, KeyCode::Digit4, KeyCode::Digit5, KeyCode::Digit6];
         for id in &lo.systems {
             if let Some(k) = lo.sys_key(cat, id)
                 && KEYS.get(k as usize - 1).is_some_and(|key| keys.just_pressed(*key))

@@ -419,3 +419,58 @@ nel colore della squadra; grigia fuori radio. Prende il posto della DETAIL. Mock
 
 **Regola che cambia.** Lo speciale del mestiere non sta più «solo nel menu contestuale» (design/orders.md §§ 3-4,
 design/regolamento.md, design/fazioni.md): ora sta **in tutti e due**, nel menu contestuale e nella carta espansa.
+
+### Scafi con più armi: menu K e barra del carro (24 dicembre 2026)
+
+Il coordinamento (2026-12-24): «il menu K per gli scafi con più armi, e la barra in gioco»; il direttore: «Includi
+subito i ratti». Regole delle armi in `design/ratti-nuove-unita.md` §1.1 e §1.3.
+
+**Menu K, officina** (`src/presentation/tankscreen.rs`). Sugli scafi con più armi principali la colonna di sinistra
+diventa «Armi principali», con un riquadro per arma:
+- mech: «Braccio sinistro (clic sinistro)» e «Braccio destro (clic destro)», più il pulsante «Scambia i bracci»;
+- carro modulare: «In tiro», «Riserva 1», «Riserva 2», nell'ordine in cui il braccio robotizzato le prende; sulla riga
+  del nome ↑ e ↓ le spostano nel giro, × toglie una riserva (l'arma resta tua).
+
+Ogni riquadro dice l'arma e i suoi numeri (danno, ricarica, colpi; nella prova senza limite di colpi la gittata al
+posto dei colpi). Un clic su un riquadro apre la scelta delle armi per quel riquadro («Arma per: …»): un'arma che sta in
+un altro riquadro si scambia con quella di questo, una nuova si compra (o si prende gratis in prova). Da 25421e7e
+ogni braccio prende qualunque arma, anche due pesanti (`slot_refuses` rifiuta solo le armi che non si montano). Nel K del campo i riquadri si vedono ma non
+si cambiano («Si scelgono e si scambiano in officina»), come l'arma degli altri scafi. Sotto i riquadri, i colpi
+dell'arma in uso («Colpi del sinistro», «Colpi in tiro»). Le scelte stanno nel carico (`Loadout::extra`) e passano nel
+salvataggio.
+
+Il vano truppe del mech è chiuso: il suo riquadro dice «Non si migliora» e i Dettagli «Il mech non trasporta truppe:
+il vano è chiuso e non si migliora», senza pulsante. I sistemi avanzati arrivano a 6 slot, tasti 1-6.
+
+La figura al centro è quella dello scafo, vista dall'alto nei colori del giocatore (oliva, secondo oliva, oliva scuro,
+canna di fucile, catrame: `PLAYERS_PAINT`): il mech con i due piedi e un'arma per braccio, l'hovertank con le piastre
+laterali e i due reattori, il carro modulare con otto ruote, le due riserve sul portapacchi e il braccio. I tre scafi
+vecchi restano disegnati come prima.
+
+**Barra del carro, in gioco** (`src/presentation/hud.rs`). Sui due scafi con più armi il blocco del carro ha una riga in
+più sotto quella del cannone (32 px; formazione, andatura e sistemi scendono di tanto, `tank_row_dy`; gli altri scafi
+restano come disegnati):
+- mech: il braccio destro come il sinistro, la sua barra di ricarica, il calore in una linea al piede, i suoi colpi nei
+  quattro riquadri; una S e una D nere a sinistra delle due barre dicono quale braccio. Un'arma pesante, su
+  qualunque braccio, dice il suo stato nella stessa forma (`heavy_row`): la riga di `heavy::hud_line` (carica, calore,
+  batteria, razzi, carburante, missili, filo) nel carattere pixel, nel suo colore, e una barretta 60 × 10 incorniciata
+  di bianco; se la riga non ci sta cadono prima le parole fra parentesi, poi parole intere (il suggerimento la tiene
+  tutta). Accanto al cursore del braccio destro restano l'anello, la sua ricarica e la D; per una pesante solo quello
+  che serve mentre si mira (i segni della salva mentre Shift li mette), niente che ripeta la barra;
+- carro modulare: nella barra il braccio robotizzato (il cambio di 3 s si riempie in giallo; la ricarica di 10 s in
+  grigio; piena in giallo quando il tasto prende la prossima arma, vuota senza riserve), poi l'arma in tiro piena e le
+  due riserve incorniciate, la prossima in giallo; nei riquadri il calibro (75, 105) o una sigla (G40, GL, RL, RAIL…).
+  Le armi in riserva tengono carica e calore (25421e7e): al piede di ogni riquadro una linea di 2 px dice il calore
+  dell'arma messa via, o la barra della pesante, o la ricarica (`reserve_state`, letta con `Stash::peek`).
+
+**Icone dei moduli** (`assets/ui/v01/moduli/`, disegnate con `tools/icone16/moduli.py`). Al posto delle sigle SCU, TOR,
+DRO, SAL e BRA, cinque icone 28 × 28 nello stile dei poteri (corpo nero, bordo bianco, un colore): scudo a impulsi
+(cupola azzurra su un carro), torretta automatica, drone esploratore, Jump Jets (freccia su due fiamme), braccio
+robotizzato. Gli stati, nel riquadro del sistema: pronto, l'icona a colori; attivo (scudo alzato, drone in volo, torretta
+in piedi, mech in salto, braccio che cambia), una cornice gialla dentro quella bianca; in ricarica, l'icona grigia e il
+riquadro che si scurisce dall'alto; non disponibile (il braccio senza riserve), l'icona grigia col lucchetto. Il
+suggerimento dice lo stato e i secondi che mancano. **Proposta**: sono disegni miei, il direttore li può ritoccare nel
+file e rigenerare.
+
+Prove: `tests/rats_weapon_boxes.rs` (i clic sul pannello vero, le regole dei riquadri, il salvataggio); foto
+`production/qa/evidence/menu-k-armi/<risoluzione>/<scafo>/` (`RUSTLINE_ARMS_RUN`, `src/presentation/arms_run.rs`).

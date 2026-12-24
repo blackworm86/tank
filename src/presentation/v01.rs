@@ -394,6 +394,12 @@ pub const POWER_ICONS: [&str; 20] = [
     "stims", "cold_blood", "suppress", "anti_inf", "anti_mat", "fifty", "rpg", "mines", "lock",
 ];
 
+/// The active modules drawn as icons in the tank's system boxes (design/ratti-nuove-unita.md §3), each its own 28 x 28
+/// picture in `ui/v01/moduli/` (tools/icone16/moduli.py), named `moduli/<id>` among the art, with its grey twin
+/// `moduli/<id>_spento` made at load (expanded_card.rs `grey_icons`): the pulse shield, the automatic turret, the scout
+/// drone, the Jump Jets, the robot arm.
+pub const MODULE_ICONS: [&str; 5] = ["pulse_shield", "auto_turret", "scout_drone", "jump_jets", "robot_arm"];
+
 /// Loads every piece and sprite, sampled pixel by pixel (a pixel of the drawing stays one block at any scale).
 pub fn load_art(assets: &AssetServer) -> HashMap<String, Handle<Image>> {
     layout()
@@ -404,6 +410,7 @@ pub fn load_art(assets: &AssetServer) -> HashMap<String, Handle<Image>> {
         .map(str::to_owned)
         .chain(ICONS16.iter().map(|n| format!("icone16/{n}")))
         .chain(POWER_ICONS.iter().map(|n| format!("poteri/{n}")))
+        .chain(MODULE_ICONS.iter().map(|n| format!("moduli/{n}")))
         .chain(layout().buttons.keys().flat_map(|k| {
             let frame = k.starts_with("SQ_").then(|| format!("{k}_FRAME"));
             std::iter::once(k.clone()).chain(frame)

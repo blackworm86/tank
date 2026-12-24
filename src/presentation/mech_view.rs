@@ -39,7 +39,6 @@ fn draw_right_sight(
     cfg: Res<GameConfig>,
     vt: Res<Time<Virtual>>,
     arms: Option<Res<MechArms>>,
-    hcfg: Option<Res<crate::systems::heavy::HeavyCfg>>,
     mission: Option<Res<Mission>>,
     state: Option<Res<State<GameState>>>,
     cams: Query<(&Camera, &GlobalTransform), With<Camera3d>>,
@@ -65,12 +64,12 @@ fn draw_right_sight(
     }
     let left: u32 = gun.ammo.iter().sum();
     p.text("D", s.x + r + 5.0, s.y - 4.0, 12.0, cream, Align::Left);
-    // rats5: a heavy weapon on the right arm says its own state (charge, heat, rockets, missiles) under the ring
-    if arms.kind.is_some()
-        && let Some(hc) = hcfg.as_deref()
-        && let Some((line, col, _, _)) = crate::systems::heavy::hud_line(&arms.heavy, hc, gun.reload)
-    {
-        p.text(format!("D: {line}"), s.x, s.y + r + 8.0, 11.0, hex(col), Align::Center);
+    // a heavy weapon on the right arm says its state on the tank's bar, as the left arm's (hud.rs `heavy_row`): by the
+    // ring only what serves while aiming, the rockets marked while Shift marks the salvo (the coordinator, 2026-12-24)
+    if arms.kind.is_some() {
+        if arms.kind == Some("salvo") && arms.heavy.shift && !arms.heavy.marks.is_empty() {
+            p.text(format!("{}", arms.heavy.marks.len()), s.x + r + 5.0, s.y + 9.0, 11.0, hex("#ffe08a"), Align::Left);
+        }
         return;
     }
     if !gun.ammo.is_empty() {

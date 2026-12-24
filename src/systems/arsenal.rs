@@ -116,6 +116,11 @@ impl Stash {
     pub fn take(&mut self, weapon: &str) -> Option<Gun> {
         self.0.remove(weapon)
     }
+
+    /// Weapon `weapon`'s gun in reserve, left where it is: what the tank's bar shows of it (its heat, its reload).
+    pub fn peek(&self, weapon: &str) -> Option<&Gun> {
+        self.0.get(weapon)
+    }
 }
 
 /// The swaps in play: the rules of the hull, the swap under way, the guns in reserve.

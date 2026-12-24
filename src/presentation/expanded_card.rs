@@ -630,12 +630,14 @@ pub fn grey_icons(mut paint: ResMut<Paint>, mut images: ResMut<Assets<Image>>, m
     }
     let Some(art) = paint.art.as_mut() else { return };
     let mut left = false;
-    for id in super::v01::POWER_ICONS {
-        let grey = format!("poteri/{id}_spento");
+    // the powers' icons and the tank's modules' (super::v01::MODULE_ICONS), greyed the same way
+    let all = super::v01::POWER_ICONS.iter().map(|id| ("poteri", *id)).chain(super::v01::MODULE_ICONS.iter().map(|id| ("moduli", *id)));
+    for (dir, id) in all {
+        let grey = format!("{dir}/{id}_spento");
         if art.v01.contains_key(&grey) {
             continue;
         }
-        let Some(src) = art.v01.get(&format!("poteri/{id}")).and_then(|h| images.get(h)).cloned() else {
+        let Some(src) = art.v01.get(&format!("{dir}/{id}")).and_then(|h| images.get(h)).cloned() else {
             left = true;
             continue;
         };

@@ -19,9 +19,154 @@ use crate::{
     systems::{
         combat::Battle,
         gunnery::Gun,
-        loadout::{self, Base, Catalog, Loadout, Scrap, TankStats},
+        hull::HullPick,
+        loadout::{self, Base, Catalog, Loadout, Scrap, TankStats, WeaponDef},
     },
 };
+
+/// How many main weapons hull `cat` carries, a box each in the tank screen: one, the mech's two arms, the modular
+/// tank's weapon in use and its two reserves (`1 +` [`Catalog::extra_max`]; design/ratti-nuove-unita.md §1.1, §1.3).
+pub fn weapon_slots(cat: &Catalog) -> usize {
+    1 + cat.extra_max
+}
+
+/// The weapon in box `i`: 0 the one in use ([`Loadout::weapon`]: the mech's left arm, the modular tank's in the robot
+/// arm's hold), then [`Loadout::extra`] in order; `None` for an empty reserve.
+pub fn slot_weapon(lo: &Loadout, i: usize) -> Option<&str> {
+    if i == 0 { Some(lo.weapon.as_str()) } else { lo.extra.get(i - 1).map(String::as_str) }
+}
+
+/// Box `i`'s name: on the mech its arm and the button that fires it, on the modular tank its place in the robot arm's
+/// round (the order it takes them in).
+///
+/// ```
+/// use rustline::{presentation::tankscreen::slot_label, systems::loadout::Catalog};
+/// let mech = Catalog { hull_arms: true, extra_max: 1, ..Default::default() };
+/// assert_eq!(slot_label(&mech, 1), "Braccio destro (clic destro)");
+/// let modular = Catalog { extra_max: 2, ..Default::default() };
+/// assert_eq!(slot_label(&modular, 2), "Riserva 2");
+/// ```
+pub fn slot_label(cat: &Catalog, i: usize) -> String {
+    match (cat.hull_arms, i) {
+        (true, 0) => "Braccio sinistro (clic sinistro)".into(),
+        (true, _) => "Braccio destro (clic destro)".into(),
+        (false, 0) => "In tiro".into(),
+        (false, k) => format!("Riserva {k}"),
+    }
+}
+
+/// Where box `i` is, for a sentence ("… sul braccio destro", "… in riserva 1").
+fn slot_where(cat: &Catalog, i: usize) -> String {
+    match (cat.hull_arms, i) {
+        (true, 0) => "sul braccio sinistro".into(),
+        (true, _) => "sul braccio destro".into(),
+        (false, 0) => "in tiro".into(),
+        (false, k) => format!("in riserva {k}"),
+    }
+}
+
+/// Why box `i` will not take weapon `w`, or `None`: a weapon not in the game yet goes nowhere. Every other goes in any
+/// box, a heavy one on the mech's right arm too (25421e7e: each arm fires its own, crate::systems::arm_heavy); the one
+/// place to say a box's own limits.
+pub fn slot_refuses(_cat: &Catalog, _i: usize, w: &WeaponDef) -> Option<String> {
+    (!w.ported()).then(|| format!("{}: non ancora disponibile.", w.name))
+}
+
+/// Puts weapon `id` in box `i` (the choice of the tank screen, workshop): bought first if it is not owned (as
+/// [`Loadout::equip_weapon`]); one already in another box changes place with this box's ([`swap_slots`]); the weapon it
+/// takes the place of stays owned, out of the boxes. The caller scales the racks when box 0 changes
+/// ([`loadout::scale_ammo`]).
+pub fn put_in_slot(lo: &mut Loadout, cat: &Catalog, i: usize, id: &str, scrap: &mut i32) -> Result<String, String> {
+    let w = cat.weapon(id).ok_or_else(|| format!("{id}: arma sconosciuta."))?;
+    if i >= weapon_slots(cat) {
+        return Err("Questo scafo non ha quel riquadro.".into());
+    }
+    if slot_weapon(lo, i) == Some(id) {
+        return Err(format!("{} è già {}.", w.name, slot_where(cat, i)));
+    }
+    if let Some(why) = slot_refuses(cat, i, w) {
+        return Err(why);
+    }
+    if let Some(j) = (0..weapon_slots(cat)).find(|&j| slot_weapon(lo, j) == Some(id)) {
+        return swap_slots(lo, cat, i, j);
+    }
+    if !lo.weapons_owned.iter().any(|o| o == id) {
+        if *scrap < w.cost {
+            return Err(format!("Servono {} rottami.", w.cost));
+        }
+        *scrap -= w.cost;
+        lo.weapons_owned.push(id.to_string());
+    }
+    if i == 0 {
+        lo.weapon = id.to_string();
+    } else if let Some(e) = lo.extra.get_mut(i - 1) {
+        *e = id.to_string();
+    } else {
+        lo.extra.push(id.to_string());
+    }
+    Ok(format!("{} {}.", w.name, slot_where(cat, i)))
+}
+
+/// Boxes `a` and `b` change weapons (the mech's two arms, the modular tank's order). A weapon moved to an empty reserve
+/// goes to the end of the round; the weapon in use never stays empty; a box's limits are [`slot_refuses`]'.
+pub fn swap_slots(lo: &mut Loadout, cat: &Catalog, a: usize, b: usize) -> Result<String, String> {
+    let n = weapon_slots(cat);
+    if a == b || a >= n || b >= n {
+        return Err("Niente da scambiare.".into());
+    }
+    let (wa, wb) = (slot_weapon(lo, a).map(str::to_string), slot_weapon(lo, b).map(str::to_string));
+    for (to, w) in [(a, &wb), (b, &wa)] {
+        if let Some(why) = w.as_deref().and_then(|w| cat.weapon(w)).and_then(|d| slot_refuses(cat, to, d)) {
+            return Err(why);
+        }
+    }
+    let name = |w: &str| cat.weapon(w).map_or_else(|| w.to_string(), |d| d.name.clone());
+    match (wa, wb) {
+        (Some(x), Some(y)) => {
+            for (i, w) in [(a, &y), (b, &x)] {
+                if i == 0 {
+                    lo.weapon = w.clone();
+                } else {
+                    lo.extra[i - 1] = w.clone();
+                }
+            }
+            Ok(format!("{} {}, {} {}.", name(&y), slot_where(cat, a), name(&x), slot_where(cat, b)))
+        }
+        (Some(x), None) | (None, Some(x)) => {
+            let from = if slot_weapon(lo, a).is_some() { a } else { b };
+            if from == 0 {
+                return Err("L'arma in tiro non resta vuota: scegline un'altra al suo posto.".into());
+            }
+            lo.extra.remove(from - 1);
+            lo.extra.push(x.clone());
+            Ok(format!("{} {}.", name(&x), slot_where(cat, lo.extra.len())))
+        }
+        (None, None) => Err("Niente da scambiare.".into()),
+    }
+}
+
+/// Takes reserve `i` (1 or 2, the modular tank) off the boxes; the weapon stays owned. The weapon in use and the mech's
+/// arms are never emptied.
+pub fn clear_slot(lo: &mut Loadout, cat: &Catalog, i: usize) -> Result<String, String> {
+    if i == 0 || cat.hull_arms || i > lo.extra.len() {
+        return Err("Questo riquadro non si svuota.".into());
+    }
+    let w = lo.extra.remove(i - 1);
+    Ok(format!("{} tolta dalle riserve (resta tua).", cat.weapon(&w).map_or(w.as_str(), |d| d.name.as_str())))
+}
+
+/// A weapon's numbers on one line: damage, reload, its rounds (in the director's trial with no round limit, its own
+/// reload and its reach), as the tank screen's weapon boxes show them.
+fn weapon_numbers(cat: &Catalog, w: &WeaponDef) -> String {
+    if !w.ported() {
+        return "Non ancora disponibile".into();
+    }
+    if cat.counted {
+        format!("Danno {:.0} · ricarica {:.1} s · {} colpi", w.damage, w.reload_s, w.ammo)
+    } else {
+        format!("Danno {:.0} · ricarica {:.1} s · {:.0} m", w.damage, w.reload_s * w.free_reload_k, w.range_m)
+    }
+}
 
 /// Which side of the hull drawing each standard system's box sits on (`STD_LEFT`, `STD_RIGHT`).
 pub const STD_LEFT: [&str; 5] = ["turret", "stab", "gun", "coax", "radio"];
@@ -57,6 +202,8 @@ pub struct PanelCtx<'a> {
     /// The charge model (production/piano-armi.md C2) and the integrity of dirt, brick and concrete: the holes a Colpo
     /// digs, in its card.
     pub charge: (&'a crate::world::damage::DamageCfg, [f32; 3]),
+    /// The hull played (`hull.<id>`): the drawing in the middle is its own for the Desert Rats' three.
+    pub hull: String,
 }
 
 /// A Colpo's charge from the gun mounted and the holes it digs in dirt, brick and concrete (piano-armi.md C2).
@@ -138,23 +285,105 @@ fn spend(c: &mut PanelCtx, f: impl FnOnce(&mut PanelCtx, &mut i32) -> Result<Str
     r.unwrap_or_else(|e| e)
 }
 
-/// Left: the main weapon and its rounds.
+/// The weapon boxes of a hull carrying more than one main weapon (design/ratti-nuove-unita.md §1.1, §1.3), from `y`
+/// down; returns where the rounds start. Each box says its place (the mech's arm and its button, the modular tank's
+/// place in the robot arm's round), the weapon and its numbers; in the workshop a click on a box opens the choice for
+/// it ([`Pick::Slot`]); the mech's arms change places, the modular tank's three move up and down and a reserve empties.
+fn draw_slots(p: &mut Paint, c: &mut PanelCtx, hot: &mut Option<String>, lx: f32, lw: f32, y: f32) -> f32 {
+    let n = weapon_slots(c.cat);
+    // the name at 27 and the numbers at the foot keep apart at 50 (46 made them touch: the photos of 2026-12-24)
+    let bh = 50.0;
+    let mut act: Option<Box<dyn FnOnce(&mut Loadout, &Catalog) -> Result<String, String>>> = None;
+    for i in 0..n {
+        let by = y + i as f32 * (bh + 6.0);
+        let w = slot_weapon(c.lo, i).and_then(|id| c.cat.weapon(id)).cloned();
+        let open = c.ui.pick == Some(Pick::Slot(i));
+        let on = zone(p, hot, lx, by, lw, bh, &format!("slot:{i}"));
+        let edge = if open { hex("#ffe08a") } else if w.is_some() { hex("#8a6a40") } else { hex("#3a2a20") };
+        p.rrect(lx, by, lw, bh, 5.0, Some(if open { rgba(255, 224, 138, 0.12) } else if on { rgba(120, 70, 40, 0.45) } else { rgba(0, 0, 0, 0.3) }), Some(edge));
+        p.text(slot_label(c.cat, i), lx + 8.0, by + 11.0, 13.0, if i == 0 { hex("#ffd9a0") } else { hc::GOLD }, Align::Left);
+        match &w {
+            Some(w) => {
+                part_icon(p, "cannon", lx + 16.0, by + 27.0, 16.0);
+                p.text(w.name.clone(), lx + 30.0, by + 27.0, 14.0, hc::TEXT, Align::Left);
+                p.text(weapon_numbers(c.cat, w), lx + 8.0, by + bh - 9.0, 13.0, hc::DIM, Align::Left);
+            }
+            None => p.text(if c.live { "Vuota: clic per scegliere un'arma" } else { "Vuota" }, lx + 8.0, by + 28.0, 13.0, hex("#8a7a66"), Align::Left),
+        }
+        // the modular tank's order, two small keys on the box's top line (up: sooner in the round, down: later), and a
+        // reserve emptied
+        if c.live && !c.cat.hull_arms {
+            let kx = lx + lw - 6.0;
+            let mut keys: Vec<(&str, usize)> = Vec::new();
+            if i > 0 && w.is_some() {
+                keys.push(("×", 0));
+            }
+            if i + 1 < n && w.is_some() && slot_weapon(c.lo, i + 1).is_some() {
+                keys.push(("↓", i + 1));
+            }
+            if i > 0 && w.is_some() {
+                keys.push(("↑", i - 1));
+            }
+            for (k, (label, to)) in keys.into_iter().enumerate() {
+                let bx = kx - (k as f32 + 1.0) * 22.0;
+                if p.button(bx, by + 3.0, 20.0, 16.0, label, ButtonOpts::size(13.0)) {
+                    act = Some(if label == "×" { Box::new(move |lo, cat| clear_slot(lo, cat, i)) } else { Box::new(move |lo, cat| swap_slots(lo, cat, i, to)) });
+                }
+            }
+        }
+        if c.live && on && p.click {
+            p.click = false;
+            c.ui.pick = if open { None } else { Some(Pick::Slot(i)) };
+        }
+    }
+    let mut y = y + n as f32 * (bh + 6.0);
+    if c.live && c.cat.hull_arms {
+        if p.button(lx, y, lw, 24.0, "Scambia i bracci", ButtonOpts::size(14.0)) {
+            act = Some(Box::new(|lo, cat| swap_slots(lo, cat, 0, 1)));
+        }
+        y += 30.0;
+    }
+    if let Some(f) = act {
+        let (max0, before) = (racks(c).0, c.lo.weapon.clone());
+        c.ui.msg = f(c.lo, c.cat).unwrap_or_else(|e| e);
+        if c.lo.weapon != before {
+            let max1 = racks(c).0;
+            loadout::scale_ammo(c.ammo, max0, max1);
+        }
+    }
+    y
+}
+
+/// Left: the main weapon and its rounds; on a hull carrying more, a box for each ([`draw_slots`]) and the rounds of
+/// the one in use.
 fn draw_weapon_col(p: &mut Paint, c: &mut PanelCtx, hot: &mut Option<String>, l: (f32, f32), cy: f32, main_b: f32) {
     let (lx, lw) = l;
     let Some(w0) = c.cat.weapon(&c.lo.weapon).cloned() else { return };
-    p.text("Arma principale", lx, cy + 8.0, 16.0, hex("#ffd9a0"), Align::Left);
-    let wy = cy + 22.0;
-    let desc: Vec<String> = Paint::wrap(&w0.desc, lw - 20.0, 13.0).into_iter().take(3).collect();
-    let wh = 34.0 + desc.len() as f32 * 16.0;
-    let on = zone(p, hot, lx, wy, lw, wh, &format!("w:{}", w0.id));
-    p.rrect(lx, wy, lw, wh, 5.0, Some(if on { rgba(120, 70, 40, 0.45) } else { rgba(0, 0, 0, 0.3) }), Some(hex("#8a6a40")));
-    part_icon(p, "cannon", lx + 18.0, wy + 16.0, 20.0);
-    p.text(w0.name.clone(), lx + 34.0, wy + 16.0, 15.0, hc::TEXT, Align::Left);
-    for (k, d) in desc.iter().enumerate() {
-        p.text(d.clone(), lx + 10.0, wy + 38.0 + k as f32 * 16.0, 13.0, hc::DIM, Align::Left);
-    }
-    let mut y = wy + wh + 8.0;
-    if c.live {
+    let many = weapon_slots(c.cat) > 1;
+    let mut y = if many {
+        p.text("Armi principali", lx, cy + 8.0, 16.0, hex("#ffd9a0"), Align::Left);
+        let y = draw_slots(p, c, hot, lx, lw, cy + 22.0);
+        if !c.live {
+            p.text("Si scelgono e si scambiano in officina.", lx, y + 6.0, 13.0, hc::DIM, Align::Left);
+            y + 18.0
+        } else {
+            y
+        }
+    } else {
+        p.text("Arma principale", lx, cy + 8.0, 16.0, hex("#ffd9a0"), Align::Left);
+        let wy = cy + 22.0;
+        let desc: Vec<String> = Paint::wrap(&w0.desc, lw - 20.0, 13.0).into_iter().take(3).collect();
+        let wh = 34.0 + desc.len() as f32 * 16.0;
+        let on = zone(p, hot, lx, wy, lw, wh, &format!("w:{}", w0.id));
+        p.rrect(lx, wy, lw, wh, 5.0, Some(if on { rgba(120, 70, 40, 0.45) } else { rgba(0, 0, 0, 0.3) }), Some(hex("#8a6a40")));
+        part_icon(p, "cannon", lx + 18.0, wy + 16.0, 20.0);
+        p.text(w0.name.clone(), lx + 34.0, wy + 16.0, 15.0, hc::TEXT, Align::Left);
+        for (k, d) in desc.iter().enumerate() {
+            p.text(d.clone(), lx + 10.0, wy + 38.0 + k as f32 * 16.0, 13.0, hc::DIM, Align::Left);
+        }
+        wy + wh + 8.0
+    };
+    if c.live && !many {
         let open = c.ui.pick == Some(Pick::Weapon);
         if p.button(lx, y, lw, 26.0, if open { "Chiudi la scelta" } else { "Cambia arma" }, ButtonOpts::size(14.0).active(open)) {
             c.ui.pick = if open { None } else { Some(Pick::Weapon) };
@@ -162,7 +391,13 @@ fn draw_weapon_col(p: &mut Paint, c: &mut PanelCtx, hot: &mut Option<String>, l:
         y += 34.0;
     }
     let (am, tot) = racks(c);
-    p.text("Colpi", lx, y + 8.0, 16.0, hex("#ffd9a0"), Align::Left);
+    // with more weapons the racks are the one in use's (the right arm's and the reserves' fill up at each sector)
+    let title = match (many, c.cat.hull_arms) {
+        (false, _) => "Colpi",
+        (true, true) => "Colpi del sinistro",
+        (true, false) => "Colpi in tiro",
+    };
+    p.text(title, lx, y + 8.0, 16.0, hex("#ffd9a0"), Align::Left);
     if am == 0 {
         p.text("Questa arma non usa colpi contati.", lx, y + 30.0, 13.0, hc::DIM, Align::Left);
         return;
@@ -173,7 +408,8 @@ fn draw_weapon_col(p: &mut Paint, c: &mut PanelCtx, hot: &mut Option<String>, l:
         p.text(format!("{tot} / {am}"), lx + lw, y + 8.0, 14.0, hex("#ffe08a"), Align::Right);
         p.bar(lx, y + 18.0, lw, 6.0, tot as f32 / am as f32, hex("#ffe08a"), None);
     } else {
-        p.text("senza limite, a ricarica", lx + lw, y + 8.0, 13.0, hc::DIM, Align::Right);
+        // shorter beside the longer title of a hull with more weapons
+        p.text(if many { "a ricarica" } else { "senza limite, a ricarica" }, lx + lw, y + 8.0, 13.0, hc::DIM, Align::Right);
     }
     y += 30.0;
     let room = am.saturating_sub(tot);
@@ -216,12 +452,103 @@ fn draw_weapon_col(p: &mut Paint, c: &mut PanelCtx, hot: &mut Option<String>, l:
     }
 }
 
-/// The hull from above in the middle box, and where each standard system sits on it.
-fn draw_hull_from_above(p: &mut Paint, x: f32, y: f32, w: f32, h: f32) -> Vec<(&'static str, Vec2)> {
+/// The player's colours on the Desert Rats' hulls (vehicle_model.rs `PLAYERS_PAINT`): the sheet's olive, the second
+/// olive, the dark olive of the rings and hatches, the joints' gunmetal, the tar black; and the lit front edge.
+const OUR: [&str; 6] = ["#5f6b3b", "#525d33", "#434b2d", "#3b3b38", "#3b3835", "#7d8758"];
+
+/// The Desert Rats' three hulls from above, in the player's colours (design/ratti-nuove-unita.md §1, the models'
+/// shapes): the mech on its two feet with a weapon on each arm, the hovertank with its side plates and two jets, the
+/// modular tank on eight wheels with two weapons on the rack behind the turret and the robot arm. `None` for the other
+/// hulls, drawn as before. Returns where each standard system sits.
+fn draw_rats_hull(p: &mut Paint, hull: &str, cx: f32, cy: f32, s: f32) -> Option<Vec<(&'static str, Vec2)>> {
+    let [sheet, olive2, rings, joints, tar, edge] = OUR.map(hex);
+    let r = |p: &mut Paint, x0: f32, y0: f32, ww: f32, hh: f32, col: Color| p.fill_rect(cx + x0 * s, cy + y0 * s, ww * s, hh * s, col);
+    let at = |dx: f32, dy: f32| Vec2::new(cx + dx * s, cy + dy * s);
+    let spots = |v: [(f32, f32); 9]| -> Vec<(&'static str, Vec2)> { ["turret", "stab", "gun", "coax", "radio", "armor", "engine", "tracks", "bay"].into_iter().zip(v).map(|(k, (dx, dy))| (k, at(dx, dy))).collect() };
+    match hull {
+        "mech" => {
+            // the feet and the legs under the torso, the hips' jets behind
+            for sx in [-1.0, 1.0] {
+                r(p, sx * 29.0 - 11.0, 38.0, 22.0, 44.0, tar);
+                r(p, sx * 29.0 - 9.0, 40.0, 18.0, 10.0, rings);
+                r(p, sx * 27.0 - 7.0, 8.0, 14.0, 36.0, joints);
+                r(p, sx * 12.0 - 6.0, 22.0, 12.0, 12.0, tar);
+            }
+            // the torso, its front and hatch
+            r(p, -28.0, -42.0, 56.0, 64.0, sheet);
+            r(p, -28.0, -46.0, 56.0, 6.0, edge);
+            r(p, -16.0, -38.0, 32.0, 16.0, olive2);
+            p.circle(cx, cy - 4.0 * s, 9.0 * s, Some(rings), Some((joints, 1.5)));
+            // the arms, each with its weapon forward (the left one mirrored: what juts out goes to the torso)
+            for sx in [-1.0, 1.0] {
+                r(p, sx * 41.0 - 11.0, -40.0, 22.0, 30.0, olive2);
+                r(p, sx * 41.0 - 9.0, -38.0, 18.0, 4.0, edge);
+                r(p, sx * 41.0 - 6.0, -64.0, 12.0, 26.0, rings);
+                r(p, sx * 41.0 - 3.0, -114.0, 6.0, 52.0, joints);
+            }
+            Some(spots([(-12.0, -30.0), (12.0, -14.0), (-41.0, -100.0), (41.0, -90.0), (18.0, 12.0), (-20.0, 0.0), (12.0, 28.0), (-29.0, 70.0), (0.0, -4.0)]))
+        }
+        "hovertank" => {
+            // the side plates in place of tracks, the hull, its front, the two jets set in the back
+            for sx in [-1.0, 1.0] {
+                r(p, sx * 42.0 - 6.0, -84.0, 12.0, 168.0, rings);
+                r(p, sx * 42.0 - 6.0, -84.0, 12.0, 4.0, edge);
+            }
+            r(p, -36.0, -92.0, 72.0, 184.0, sheet);
+            r(p, -36.0, -96.0, 72.0, 8.0, edge);
+            for sx in [-1.0, 1.0] {
+                p.circle(cx + sx * 17.0 * s, cy + 74.0 * s, 12.0 * s, Some(tar), Some((joints, 2.0)));
+                p.circle(cx + sx * 17.0 * s, cy + 74.0 * s, 5.0 * s, Some(joints), None);
+                // the pulse shield's four plates flat on the deck
+                for sy in [-1.0, 1.0] {
+                    r(p, sx * 26.0 - 5.0, sy * 46.0 - 5.0, 10.0, 10.0, olive2);
+                }
+            }
+            p.circle(cx, cy - 10.0 * s, 27.0 * s, Some(olive2), Some((rings, 2.0)));
+            r(p, -4.0, -118.0, 8.0, 84.0, rings);
+            r(p, -14.0, -20.0, 12.0, 14.0, rings);
+            Some(spots([(-18.0, -24.0), (-8.0, -13.0), (0.0, -108.0), (10.0, -40.0), (24.0, 40.0), (20.0, -84.0), (17.0, 74.0), (42.0, 0.0), (-12.0, 30.0)]))
+        }
+        "carro_modulare" => {
+            // eight wheels, four a side, their hubs
+            for k in 0..4 {
+                let wy = -74.0 + k as f32 * 44.0;
+                for sx in [-1.0, 1.0] {
+                    r(p, sx * 45.0 - 7.0, wy, 14.0, 30.0, tar);
+                    r(p, sx * 45.0 - 3.0, wy + 11.0, 6.0, 8.0, joints);
+                }
+            }
+            r(p, -38.0, -96.0, 76.0, 190.0, sheet);
+            r(p, -38.0, -100.0, 76.0, 8.0, edge);
+            // the troops' door behind
+            r(p, -16.0, 80.0, 32.0, 10.0, rings);
+            // the rack fixed to the turret, the two reserves pointing back over the deck
+            r(p, -22.0, -10.0, 44.0, 24.0, rings);
+            for sx in [-1.0, 1.0] {
+                r(p, sx * 11.0 - 3.0, -4.0, 6.0, 70.0, joints);
+            }
+            p.circle(cx, cy - 34.0 * s, 24.0 * s, Some(olive2), Some((rings, 2.0)));
+            r(p, -4.0, -122.0, 8.0, 70.0, rings);
+            // the robot arm on its ring ahead, folded back towards the rack
+            p.circle(cx + 26.0 * s, cy - 66.0 * s, 6.0 * s, Some(joints), Some((tar, 1.5)));
+            p.line(cx + 26.0 * s, cy - 66.0 * s, cx + 30.0 * s, cy - 6.0 * s, joints, (4.0 * s).max(2.0));
+            p.circle(cx + 30.0 * s, cy - 6.0 * s, 4.0 * s, Some(tar), None);
+            Some(spots([(-18.0, -42.0), (-10.0, -22.0), (0.0, -112.0), (10.0, -56.0), (24.0, 60.0), (26.0, -92.0), (-24.0, 58.0), (45.0, -30.0), (0.0, 84.0)]))
+        }
+        _ => None,
+    }
+}
+
+/// The hull from above in the middle box, and where each standard system sits on it: the Desert Rats' three as their
+/// models ([`draw_rats_hull`]), the others as before.
+fn draw_hull_from_above(p: &mut Paint, hull: &str, x: f32, y: f32, w: f32, h: f32) -> Vec<(&'static str, Vec2)> {
     let (cx, cy) = (x + w / 2.0, y + h / 2.0);
     let s = (w / 120.0).min(h / 230.0).max(0.4);
     let r = |p: &mut Paint, x0: f32, y0: f32, ww: f32, hh: f32, col: Color| p.fill_rect(cx + x0 * s, cy + y0 * s, ww * s, hh * s, col);
     p.rrect(x, y, w, h, 6.0, Some(rgba(0, 0, 0, 0.25)), Some(rgba(90, 64, 48, 0.6)));
+    if let Some(at) = draw_rats_hull(p, hull, cx, cy, s) {
+        return at;
+    }
     r(p, -48.0, -86.0, 14.0, 172.0, hex("#3a3430"));
     r(p, 34.0, -86.0, 14.0, 172.0, hex("#3a3430"));
     for i in 0..11 {
@@ -266,7 +593,7 @@ fn draw_hull_col(p: &mut Paint, c: &mut PanelCtx, hot: &mut Option<String>, cc: 
     let bh = 64f32.min(step - 6.0);
     let vx = cx + bw + 12.0;
     let vw = cw - 2.0 * bw - 24.0;
-    let at = draw_hull_from_above(p, vx, top, vw, main_b - top - 4.0);
+    let at = draw_hull_from_above(p, &c.hull, vx, top, vw, main_b - top - 4.0);
     let mid = Vec2::new(vx + vw / 2.0, top + (main_b - top) / 2.0);
     let mut boxes: Vec<(&str, f32, f32, bool)> = STD_LEFT.iter().enumerate().map(|(i, id)| (*id, cx, top + i as f32 * step, true)).collect();
     for (i, id) in STD_RIGHT.iter().enumerate() {
@@ -289,6 +616,11 @@ fn draw_hull_col(p: &mut Paint, c: &mut PanelCtx, hot: &mut Option<String>, cc: 
         }
         p.text(format!("liv. {lv}/{max}"), x + bw - 8.0, y + 31.0, 13.0, if lv > 0 { hex("#ffd36a") } else { hc::DIM }, Align::Right);
         let free = c.ui.sandbox;
+        // a system this hull never raises (the mech's bay: it carries no one), said as such, not a dead key
+        if c.cat.hull_locked.iter().any(|l| l == id) {
+            p.text("Non si migliora", x + 10.0, y + bh - 13.0, 13.0, hex("#c87a5a"), Align::Left);
+            continue;
+        }
         match cost {
             None => p.text("Al massimo", x + 10.0, y + bh - 13.0, 13.0, hex("#b6d77a"), Align::Left),
             Some(cost) if c.live => {
@@ -369,6 +701,8 @@ struct Item {
 /// What an item of the choice does.
 enum Act {
     Weapon(String),
+    /// A weapon for box `.0` ([`put_in_slot`]).
+    Slot(usize, String),
     Mount(String),
     Buy(String),
 }
@@ -377,15 +711,49 @@ enum Act {
 fn draw_pick(p: &mut Paint, c: &mut PanelCtx, hot: &mut Option<String>, cc: (f32, f32), cy: f32, main_b: f32) {
     let (cx, cw) = cc;
     p.rrect(cx, cy, cw, main_b - cy, 6.0, Some(rgba(20, 14, 10, 0.92)), Some(hex("#8a6a40")));
-    let wpn = c.ui.pick == Some(Pick::Weapon);
-    p.text(if wpn { "Scegli l'arma principale" } else { "Sistemi avanzati: magazzino e vendita" }, cx + 14.0, cy + 16.0, 16.0, hex("#ffd9a0"), Align::Left);
+    let slot = match c.ui.pick {
+        Some(Pick::Slot(i)) => Some(i),
+        _ => None,
+    };
+    let wpn = c.ui.pick == Some(Pick::Weapon) || slot.is_some();
+    let title = match slot {
+        Some(i) => format!("Arma per: {}", slot_label(c.cat, i)),
+        None if wpn => "Scegli l'arma principale".into(),
+        None => "Sistemi avanzati: magazzino e vendita".into(),
+    };
+    p.text(title, cx + 14.0, cy + 16.0, 16.0, hex("#ffd9a0"), Align::Left);
     if p.button(cx + cw - 128.0, cy + 6.0, 120.0, 22.0, "Indietro  (Esc)", ButtonOpts::size(13.0)) {
         c.ui.pick = None;
         return;
     }
     let free = c.ui.sandbox;
     let mut items = Vec::new();
-    if wpn {
+    if let Some(i) = slot {
+        // the weapons for one box: here, in another box (they change places), refused (a heavy one on the right arm),
+        // owned, or to buy
+        for w in &c.cat.weapons {
+            let own = c.lo.weapons_owned.contains(&w.id);
+            let at = (0..weapon_slots(c.cat)).find(|&j| slot_weapon(c.lo, j) == Some(w.id.as_str()));
+            let no = slot_refuses(c.cat, i, w);
+            let line = if !w.ported() {
+                "Non ancora disponibile".to_string()
+            } else if let Some(why) = &no {
+                why.clone()
+            } else if at == Some(i) {
+                "Montata qui".into()
+            } else if let Some(j) = at {
+                format!("{}: scambia", if c.cat.hull_arms { "Sull'altro braccio".to_string() } else { slot_label(c.cat, j) })
+            } else if own {
+                "Tua: clic per montarla qui".into()
+            } else if free {
+                "Prendi e monta (gratis)".into()
+            } else {
+                format!("Compra e monta: {} rottami", w.cost)
+            };
+            let col = if no.is_some() { hex("#7a6a58") } else if at == Some(i) { hex("#b6d77a") } else if at.is_some() || own { hc::TEXT } else { hc::GOLD };
+            items.push(Item { key: format!("w:{}", w.id), name: w.name.clone(), line, col, off: no.is_some() || (!own && !free && *c.scrap < w.cost), active: at == Some(i), act: Act::Slot(i, w.id.clone()) });
+        }
+    } else if wpn {
         for w in &c.cat.weapons {
             let own = c.lo.weapons_owned.contains(&w.id);
             let eq = c.lo.weapon == w.id;
@@ -451,6 +819,18 @@ fn draw_pick(p: &mut Paint, c: &mut PanelCtx, hot: &mut Option<String>, cc: (f32
                 c.ui.pick = None;
             }
         }
+        Act::Slot(slot, id) => {
+            let max0 = racks(c).0;
+            let (slot, id, before) = (*slot, id.clone(), c.lo.clone());
+            c.ui.msg = spend(c, |c, s| put_in_slot(c.lo, c.cat, slot, &id, s));
+            if c.lo.weapon != before.weapon {
+                let max1 = racks(c).0;
+                loadout::scale_ammo(c.ammo, max0, max1);
+            }
+            if *c.lo != before {
+                c.ui.pick = None;
+            }
+        }
         Act::Mount(id) => {
             c.ui.msg = c.lo.mount(c.cat, id).unwrap_or_else(|e| e);
             if c.lo.systems.len() as u32 >= c.cat.slots {
@@ -486,12 +866,31 @@ fn draw_detail(p: &mut Paint, c: &PanelCtx, it: Option<&str>, x: f32, y: f32, w:
                 lines.push(format!("{k}: {a}{}", b.map_or(String::new(), |b| format!("  →  {b}"))));
             }
             let cost = c.lo.std_cost(c.cat, id);
+            let locked = c.cat.hull_locked.iter().any(|l| l == id);
             foot = match cost {
+                None if locked && id == "bay" => "Il mech non trasporta truppe: il vano è chiuso e non si migliora.".into(),
+                None if locked => "Questo scafo non lo migliora.".into(),
                 None => "Al livello massimo.".into(),
                 Some(_) if c.ui.sandbox => "Prova: i livelli salgono e scendono gratis (− abbassa).".into(),
                 Some(n) => format!("Prossimo livello: {n} rottami{}", if c.live { "" } else { " (in officina)" }),
             };
-            foot_col = if cost.is_none() { hex("#b6d77a") } else { hc::GOLD };
+            foot_col = if locked { hex("#c87a5a") } else if cost.is_none() { hex("#b6d77a") } else { hc::GOLD };
+        }
+        Some(s) if s.starts_with("slot:") => {
+            let i = s[5..].parse::<usize>().unwrap_or(0);
+            match slot_weapon(c.lo, i).and_then(|id| c.cat.weapon(id)) {
+                Some(w0) => {
+                    title = format!("{} · {}", slot_label(c.cat, i), w0.name);
+                    desc = w0.desc.clone();
+                    lines.push(weapon_numbers(c.cat, w0));
+                    lines.push(format!("Gittata {:.0} m · in movimento dispersione x{}", w0.range_m, w0.move_k));
+                }
+                None => {
+                    title = format!("{} · vuota", slot_label(c.cat, i));
+                    desc = "Il braccio robotizzato prende le armi di riserva in quest'ordine; un riquadro vuoto lo salta.".into();
+                }
+            }
+            foot = if c.live { "Clic: scegli l'arma per questo riquadro." } else { "Si scelgono e si scambiano in officina." }.into();
         }
         Some(s) if s.starts_with("w:") => {
             if let Some(w0) = c.cat.weapon(&s[2..]) {
@@ -515,6 +914,13 @@ fn draw_detail(p: &mut Paint, c: &PanelCtx, it: Option<&str>, x: f32, y: f32, w:
                 if !c.lo.weapons_owned.contains(&w0.id) && !c.ui.sandbox {
                     foot = format!("Costa {} rottami (poi si cambia gratis).", w0.cost);
                     foot_col = hc::GOLD;
+                }
+                // the choice for one box: why it will not take this one
+                if let Some(Pick::Slot(i)) = c.ui.pick
+                    && let Some(why) = slot_refuses(c.cat, i, w0)
+                {
+                    foot = why;
+                    foot_col = hex("#c87a5a");
                 }
             }
         }
@@ -594,7 +1000,7 @@ fn draw_detail(p: &mut Paint, c: &PanelCtx, it: Option<&str>, x: f32, y: f32, w:
 }
 
 /// The resources the tank panel works on, gathered for the field view and the workshop.
-pub type PanelRes<'w> = (Option<Res<'w, Catalog>>, Option<ResMut<'w, Loadout>>, Option<Res<'w, super::interface::LoadoutLink>>, Option<ResMut<'w, Scrap>>);
+pub type PanelRes<'w> = (Option<Res<'w, Catalog>>, Option<ResMut<'w, Loadout>>, Option<Res<'w, super::interface::LoadoutLink>>, Option<ResMut<'w, Scrap>>, Option<Res<'w, HullPick>>);
 
 /// Runs the tank panel on the live resources: copies in, the panel, and back only what changed (so an unchanged
 /// loadout does not set the tank's numbers again).
@@ -611,7 +1017,7 @@ pub fn with_panel(
     stock: Vec<String>,
     draw: impl FnOnce(&mut Paint, &mut PanelCtx),
 ) -> Result<(), String> {
-    let (cat, lo, link, scrap) = res;
+    let (cat, lo, link, scrap, hull) = res;
     let (Some(cat), Some(mut lo), Some(mut scrap)) = (cat, lo, scrap) else { return Err(crate::hud_err!("il carico del carro non è pronto")) };
     let base = link.map_or_else(|| Base::from_config(cfg), |l| l.base);
     let mut lo_v = lo.clone();
@@ -631,6 +1037,7 @@ pub fn with_panel(
         live,
         stock,
         charge: (&cfg.damage, ["DIRT", "BRICK", "CONC"].map(|n| cfg.material.iter().find(|m| m.name == n).map_or(1.0, |m| m.hp))),
+        hull: hull.map_or_else(|| crate::systems::hull::CONFIG_HULL.to_string(), |h| h.0.clone()),
     };
     draw(p, &mut c);
     if lo_v != *lo {

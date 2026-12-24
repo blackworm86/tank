@@ -114,6 +114,10 @@ pub enum Pick {
     Weapon,
     /// The store and this garage's stock.
     System,
+    /// The main weapons for one weapon box of a hull carrying more than one (design/ratti-nuove-unita.md §1.1, §1.3):
+    /// 0 the weapon in use (the mech's left arm, the modular tank's in the robot arm's hold), 1 on the others
+    /// ([`crate::systems::loadout::Loadout::extra`]).
+    Slot(usize),
 }
 
 /// One line of the radio log (js/systems/combat.js `say`): who, what, when (real seconds), its colour.

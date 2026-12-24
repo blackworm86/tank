@@ -1042,6 +1042,263 @@ pub fn draw_armor(p: &mut Paint, x: f32, y: f32, tank: &Tank, mm: Option<(f32, f
 /// The heavy weapon, its rules and our tank's components, for the panels.
 type TankParts<'w> = (Option<Res<'w, crate::systems::heavy::Heavy>>, Option<Res<'w, crate::systems::heavy::HeavyCfg>>, Option<Res<'w, crate::systems::own_damage::OwnDamage>>, Option<ResMut<'w, crate::systems::active::Actives>>);
 
+/// The Desert Rats' hulls' parts the tank's block shows: the mech's right arm and Jump Jets, the modular tank's robot
+/// arm, the drone and the turrets (their systems' state).
+type RatsParts<'w> = (
+    Option<Res<'w, crate::systems::mech::MechArms>>,
+    Option<Res<'w, crate::systems::arsenal::Arsenal>>,
+    Option<Res<'w, crate::systems::drone::Drones>>,
+    Option<Res<'w, crate::systems::auto_turret::Turrets>>,
+);
+
+/// How far one row of the tank's block is from the next (interface v01: the loading bar's row at 60, the systems' at
+/// 94, each 26 to 38 high).
+pub const TANK_ROW: f32 = 32.0;
+
+/// How far the tank's block's last row (the formation, the pace, the systems) goes down: a row more on a hull carrying
+/// more than one main weapon, for the mech's right arm or the modular tank's three weapons; 0 on the others, whose
+/// block stays as drawn.
+///
+/// ```
+/// use rustline::{presentation::hud::{TANK_ROW, tank_row_dy}, systems::loadout::Catalog};
+/// assert_eq!(tank_row_dy(&Catalog::default()), 0.0);
+/// assert_eq!(tank_row_dy(&Catalog { extra_max: 2, ..Default::default() }), TANK_ROW);
+/// ```
+pub fn tank_row_dy(cat: &Catalog) -> f32 {
+    if cat.extra_max > 0 { TANK_ROW } else { 0.0 }
+}
+
+/// A weapon's tag in the small boxes of the tank's block: its calibre (75, 105), or a few letters where the calibre does
+/// not tell it (the Super Gatling, the grenade and rocket launchers) or there is none (the heavy weapons).
+///
+/// ```
+/// use rustline::presentation::hud::weapon_tag;
+/// assert_eq!(weapon_tag("c105", "shell", 105.0), "105");
+/// assert_eq!(weapon_tag("gat40", "shell", 40.0), "G40");
+/// assert_eq!(weapon_tag("railgun", "rail", 0.0), "RAIL");
+/// ```
+pub fn weapon_tag(id: &str, kind: &str, calibre: f32) -> String {
+    let by_id = match id {
+        "gat40" => "G40",
+        "gl" => "GL",
+        "rl" => "RL",
+        _ => "",
+    };
+    if !by_id.is_empty() {
+        return by_id.into();
+    }
+    if kind == "shell" && calibre > 0.0 {
+        return format!("{calibre:.0}");
+    }
+    match kind {
+        "flame" => "FIAM",
+        "rail" => "RAIL",
+        "laser" => "LAS",
+        "howitzer" => "OBI",
+        "salvo" => "MLRS",
+        "mortar" => "MORT",
+        "mines" => "MINE",
+        "wire" => "FILO",
+        "seeker" => "CERC",
+        "arc" => "ARCO",
+        "gas" => "GAS",
+        _ => "?",
+    }
+    .into()
+}
+
+/// A heavy weapon's state on an arm's row, in the director's pixel letters, where the rounds' boxes are on a gun: its
+/// words (crate::systems::heavy::hud_line: charge, heat, battery, rockets, fuel, missiles, wire) in their colour and,
+/// when it has one, its bar at the row's right end. The same for the tank's weapon (the mech's left arm) and the mech's
+/// right one (the coordinator, 2026-12-24: «stessa barra, stesso testo, nello stile pixel v01»).
+fn heavy_row(p: &mut Paint, line: (String, &'static str, Option<f32>, &'static str), dy: f32, tip: &str) {
+    let v = super::v01::layout();
+    let [ax, ay, aw, ah] = v.pieces["AMMO"];
+    let (mut words, col, f, bc) = line;
+    let bar_w = 60.0;
+    let room = aw - 8.0 - if f.is_some() { bar_w + 8.0 } else { 0.0 };
+    // too long: first the words in brackets go (the tooltip keeps them), then whole words, never half a word
+    if Paint::measure_px(&words, 14.0) > room {
+        if let Some(i) = words.find(" (") {
+            words.truncate(i);
+        }
+    }
+    while Paint::measure_px(&words, 14.0) > room {
+        match words.trim_end().rfind(' ') {
+            Some(i) => words.truncate(i),
+            None => {
+                words.pop();
+            }
+        }
+    }
+    p.ink_text(words.trim_end().to_string(), ax + 4.0, ay + 4.0 + dy, hex(col), Align::Left);
+    if let Some(f) = f {
+        let (bx, by) = (ax + aw - bar_w - 4.0, ay + 5.0 + dy);
+        p.fill_rect(bx, by, bar_w, 10.0, Color::WHITE);
+        p.fill_rect(bx + 1.0, by + 1.0, bar_w - 2.0, 8.0, Color::BLACK);
+        p.fill_rect(bx + 2.0, by + 2.0, ((bar_w - 4.0) * f.clamp(0.0, 1.0)).round(), 6.0, hex(bc));
+    }
+    p.command(ax, ay + dy, aw, ah, tip.to_string());
+}
+
+/// The letter of an arm on its loading bar's left end (S the left, fired with the left button; D the right), white on
+/// black.
+fn arm_letter(p: &mut Paint, letter: &str, x: f32, y: f32, h: f32) {
+    p.fill_rect(x, y, 13.0, h, Color::BLACK);
+    p.ink_text(letter, x + 2.0, y, Color::WHITE, Align::Left);
+}
+
+/// The mech's right arm on the row under the left's, drawn as the left's (design/ratti-nuove-unita.md §1.1): its reload
+/// in the director's loading bar, its heat a thin line at the bar's foot, its rounds in the four boxes; the letters S and
+/// D on the two bars say which arm each is.
+fn draw_right_arm(p: &mut Paint, pal: &super::ui_layout::Pal, arms: &crate::systems::mech::MechArms, hcfg: Option<&crate::systems::heavy::HeavyCfg>, dy: f32) {
+    let v = super::v01::layout();
+    let [ix, iy, iw, ih] = v.slots.reload_fill;
+    arm_letter(p, "S", ix, iy, ih);
+    let [lx, ly, lw, lh] = v.pieces["LOADING_AMMO"];
+    p.piece_at("LOADING_AMMO", lx, ly + dy, Color::WHITE);
+    let (Some(g), Some(c)) = (arms.gun.as_ref(), arms.cfg.as_ref()) else {
+        p.command(lx, ly + dy, lw, lh, "Braccio destro (clic destro): nessuna arma");
+        return;
+    };
+    let iy = iy + dy;
+    if g.reload > 0.0 {
+        let rk = 1.0 - (g.reload / c.gun.reload_s.max(0.01)).clamp(0.0, 1.0);
+        p.fill_rect(ix, iy, iw, ih, pal.bg);
+        p.fill_rect(ix, iy, (iw * rk).round(), ih, pal.dim);
+    } else if let Some(sh) = c.shell.get(g.loaded) {
+        p.fill_rect(ix, iy, iw, ih, pal.shell(&sh.id));
+    }
+    let own = &c.gun.own;
+    if own.heat_s > 0.0 && g.heat > 0.0 {
+        p.fill_rect(ix, iy + ih - 2.0, (iw * (g.heat / own.heat_s).clamp(0.0, 1.0)).round(), 2.0, if g.lock > 0.0 { pal.bad } else { pal.level });
+    }
+    arm_letter(p, "D", ix, iy, ih);
+    p.command(lx, ly + dy, lw, lh, if g.reload > 0.0 { "Braccio destro (clic destro): in ricarica" } else { "Braccio destro (clic destro): carico" });
+    // a heavy weapon on the right arm (crate::systems::arm_heavy): its own state, drawn as the left arm's
+    if arms.kind.is_some() {
+        if let Some(line) = hcfg.and_then(|hc| crate::systems::heavy::hud_line(&arms.heavy, hc, g.reload)) {
+            let tip = format!("Braccio destro (clic destro): {}", line.0);
+            heavy_row(p, line, dy, &tip);
+        }
+        return;
+    }
+    let kinds: Vec<usize> = (0..c.shell.len()).filter(|&i| g.ammo.get(i).copied().unwrap_or(0) > 0 || g.loaded == i || c.shell[i].id != "inc").take(ftl::ROUNDS).collect();
+    for (j, &i) in kinds.iter().enumerate() {
+        let (Some(off), Some(on)) = (v.slots.ammo.get(j), v.slots.ammo_selected.get(j)) else { break };
+        let sh = &c.shell[i];
+        let n = g.ammo.get(i).copied().unwrap_or(0);
+        let col = if n > 0 { pal.shell(&sh.id) } else { pal.dim };
+        let tag = round_tag(&c.shell, i);
+        let (name, slot, ink) = if g.loaded == i { (format!("AMMO_SELECTED_{j}"), on, Color::BLACK) } else { (format!("AMMO_{j}"), off, col) };
+        let [px, py, ..] = v.pieces[&name];
+        p.piece_at(&name, px, py + dy, col);
+        p.ink_text(tag, slot.tag[0], slot.tag[1] + dy, ink, Align::Left);
+        let [cx, cy, cw, ch] = slot.frame;
+        if c.gun.counted() {
+            p.ink_text(n.to_string(), slot.num[0] + slot.num[2] - 1.0, slot.num[1] + dy, if n > 0 { pal.text } else { pal.dim }, Align::Right);
+            p.command(cx, cy + dy, cw, ch, format!("Braccio destro, {}: {} colpi", sh.name, n));
+        } else {
+            p.command(cx, cy + dy, cw, ch, format!("Braccio destro, {}", sh.name));
+        }
+    }
+}
+
+/// The modular tank's three weapons on the row under the gun's (design/ratti-nuove-unita.md §1.3): the robot arm in the
+/// director's loading bar (its swap, 3 s, filling yellow; its key getting ready again, 10 s, grey; full yellow when its
+/// key would take the next weapon), then the three weapons framed: the one in use in white, the next in yellow.
+#[allow(clippy::too_many_arguments)]
+fn draw_reserves(p: &mut Paint, pal: &super::ui_layout::Pal, cat: &Catalog, lo: &Loadout, ars: Option<&crate::systems::arsenal::Arsenal>, actives: Option<&crate::systems::active::Actives>, hcfg: Option<&crate::systems::heavy::HeavyCfg>, dy: f32) {
+    use super::tankscreen::{slot_label, slot_weapon, weapon_slots};
+    let v = super::v01::layout();
+    let [lx, ly, lw, lh] = v.pieces["LOADING_AMMO"];
+    p.piece_at("LOADING_AMMO", lx, ly + dy, Color::WHITE);
+    let [ix, iy, iw, ih] = v.slots.reload_fill;
+    let iy = iy + dy;
+    let name = |id: &str| cat.weapon(id).map_or_else(|| id.to_string(), |w| w.name.clone());
+    let swap = ars.and_then(|a| a.swap_state());
+    let cd = cat.system("robot_arm").map_or(0.0, |s| s.cd);
+    let wait = actives.map_or(0.0, |a| a.wait("robot_arm"));
+    p.fill_rect(ix, iy, iw, ih, pal.bg);
+    let tip = if let Some(s) = &swap {
+        p.fill_rect(ix, iy, (iw * s.frac.clamp(0.0, 1.0)).round(), ih, pal.xp);
+        format!("Braccio robotizzato: cambia {} con {}", name(&s.from), name(&s.to))
+    } else if lo.extra.is_empty() {
+        "Braccio robotizzato: nessuna arma di riserva, si montano nel menu K".to_string()
+    } else if wait > 0.0 && cd > 0.0 {
+        p.fill_rect(ix, iy, (iw * (1.0 - wait / cd).clamp(0.0, 1.0)).round(), ih, pal.dim);
+        format!("Braccio robotizzato: di nuovo pronto fra {wait:.0} s")
+    } else {
+        p.fill_rect(ix, iy, iw, ih, pal.xp);
+        "Braccio robotizzato pronto: il suo tasto prende la prossima arma".to_string()
+    };
+    p.command(lx, ly + dy, lw, lh, tip);
+    for j in 0..weapon_slots(cat).min(v.slots.ammo.len()) {
+        let Some(off) = v.slots.ammo.get(j) else { break };
+        let w = slot_weapon(lo, j).and_then(|id| cat.weapon(id));
+        let col = match (j, w.is_some()) {
+            (_, false) => pal.empty,
+            (0, _) => pal.text,
+            (1, _) => pal.xp,
+            _ => pal.dim,
+        };
+        // framed, all three: a filled box keeps its right end black for a count, where a three-figure calibre (105)
+        // would be cut; the one in use in white, the next in yellow, the last in grey
+        let piece = format!("AMMO_{j}");
+        let (slot, ink) = (off, col);
+        let [px, py, ..] = v.pieces[&piece];
+        p.piece_at(&piece, px, py + dy, col);
+        let tag = w.map_or_else(|| "-".to_string(), |w| weapon_tag(&w.id, &w.kind, w.calibre_mm));
+        p.ink_text(tag, slot.tag[0], slot.tag[1] + dy, ink, Align::Left);
+        let [cx, cy, cw, ch] = slot.frame;
+        // a reserve keeps its state on the rack (crate::systems::arsenal): its heat, a heavy weapon's charge or fuel,
+        // its reload, as a line at the box's foot
+        if j > 0
+            && let (Some(w), Some(a)) = (w, ars)
+            && let Some((k, c)) = reserve_state(a, hcfg, w, pal)
+        {
+            p.fill_rect(cx + 3.0, cy + dy + ch - 4.0, ((cw - 6.0) * k.clamp(0.0, 1.0)).round(), 2.0, c);
+        }
+        let what = w.map_or_else(|| "vuota (si monta nel menu K)".to_string(), |w| w.name.clone());
+        let next = if j == 1 && w.is_some() { " · la prossima" } else { "" };
+        p.command(cx, cy + dy, cw, ch, format!("{}: {what}{next}", slot_label(cat, j)));
+    }
+}
+
+/// A weapon in reserve's state as the rack keeps it, for the line at its box's foot: its heat (red once it locks), a
+/// heavy weapon's charge, fuel or pod (crate::systems::heavy::hud_line's bar), or how far its reload had gone; `None`
+/// for a weapon fresh and ready (never used in the sector).
+fn reserve_state(a: &crate::systems::arsenal::Arsenal, hcfg: Option<&crate::systems::heavy::HeavyCfg>, w: &crate::systems::loadout::WeaponDef, pal: &super::ui_layout::Pal) -> Option<(f32, Color)> {
+    let gun = a.stash.peek(&w.id);
+    if let Some(g) = gun
+        && w.own.heat_s > 0.0
+        && g.heat > 0.0
+    {
+        return Some((g.heat / w.own.heat_s, if g.lock > 0.0 { pal.bad } else { pal.level }));
+    }
+    if let (Some(h), Some(hc)) = (a.heavy.get(&w.id), hcfg)
+        && let Some((_, _, Some(f), bc)) = crate::systems::heavy::hud_line(h, hc, gun.map_or(0.0, |g| g.reload))
+    {
+        return Some((f, hex(bc)));
+    }
+    gun.filter(|g| g.reload > 0.0 && w.reload_s > 0.0).map(|g| (1.0 - g.reload / w.reload_s, pal.dim))
+}
+
+/// Whether an active system is at work now, past its key (design/ratti-nuove-unita.md §3): armed for its point, the
+/// Unità medica on, the pulse shield standing, the drone flying, a turret standing, the mech in the air, the robot arm
+/// swapping.
+fn system_on(id: &str, a: Option<&crate::systems::active::Actives>, arms: Option<&crate::systems::mech::MechArms>, ars: Option<&crate::systems::arsenal::Arsenal>, drones: Option<&crate::systems::drone::Drones>, turrets: Option<&crate::systems::auto_turret::Turrets>) -> bool {
+    let armed = a.is_some_and(|a| a.armed.as_ref().is_some_and(|x| x.0 == id) || (id == "medbay" && a.medbay_on));
+    armed
+        || match id {
+            "pulse_shield" => a.is_some_and(|a| a.shield_until > a.t),
+            "scout_drone" => drones.is_some_and(|d| d.drone.is_some()),
+            "auto_turret" => turrets.is_some_and(|t| t.list.iter().any(|x| x.alive())),
+            "jump_jets" => arms.is_some_and(|m| m.jump.is_some()),
+            "robot_arm" => ars.is_some_and(|r| r.swap.is_some()),
+            _ => false,
+        }
+}
 /// The tank's panel, the STATO CARRO panel and the mode tag (js/hud.js `drawHUD`, the panels).
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
 pub fn draw_panels(
@@ -1058,6 +1315,7 @@ pub fn draw_panels(
     enc: Option<Res<crate::campaign::encounters::Encounters>>,
     (heavy, hcfg, _, mut actives): TankParts,
     lay: Res<super::ui_layout::UiLayout>,
+    (arms, ars, drones, turrets): RatsParts,
 ) -> Result<(), String> {
     if *screen != Screen::Play {
         return Ok(());
@@ -1147,12 +1405,9 @@ pub fn draw_panels(
     // A heavy weapon: its charge, heat, battery or rockets (js/systems/heavyweapons.js `heavyHudLine`) in place of the
     // rounds; else the rounds, up to four kinds: the loaded one filled with its colour (Tab changes it).
     let heavy_line = heavy.as_deref().zip(hcfg.as_deref()).filter(|(h, _)| h.kind.is_some()).and_then(|(h, c)| crate::systems::heavy::hud_line(h, c, gun.reload));
-    if let Some((s, col, f, bc)) = heavy_line {
-        let [ax, ay, aw, ah] = v.pieces["AMMO"];
-        p.text(s, ax + 4.0, ay + ah / 2.0, 12.0, hex(col), Align::Left);
-        if let Some(f) = f {
-            p.bar(ax + aw - 60.0, ay + ah / 2.0 - 4.0, 60.0, 9.0, f.clamp(0.0, 1.0), hex(bc), None);
-        }
+    if let Some(line) = heavy_line {
+        let tip = format!("{}: {}", if cat.hull_arms { "Braccio sinistro (clic sinistro)" } else { "Arma pesante" }, line.0);
+        heavy_row(p, line, 0.0, &tip);
     } else {
         let kinds: Vec<usize> = (0..cfg.shell.len()).filter(|&i| gun.ammo.get(i).copied().unwrap_or(0) > 0 || gun.loaded == i || cfg.shell[i].id != "inc").take(ftl::ROUNDS).collect();
         // the director's four boxes (interface v01), each in its round's colour: loaded, filled with it, the letters
@@ -1187,21 +1442,43 @@ pub fn draw_panels(
             }
         }
     }
+    // the Desert Rats' hulls carrying more main weapons: a row more under the gun's, and the last row lower
+    let dy = tank_row_dy(&cat);
+    if cat.hull_arms {
+        if let Some(a) = arms.as_deref() {
+            draw_right_arm(p, pal, a, hcfg.as_deref(), dy);
+        }
+    } else if cat.extra_max > 0 {
+        draw_reserves(p, pal, &cat, &lo, ars.as_deref(), actives.as_deref(), hcfg.as_deref(), dy);
+    }
     // the tank's speed (Caps Lock): with the infantry or full, a click switches it
     let fast = controls.drive.fast;
-    if super::v03::state_button(p, "SPEED", 2, usize::from(fast), 0.0, 0.0, Color::WHITE, if fast { "Velocità massima (Bloc Maiusc)" } else { "Al passo della fanteria (Bloc Maiusc)" }).is_some() {
+    if super::v03::state_button(p, "SPEED", 2, usize::from(fast), 0.0, dy, Color::WHITE, if fast { "Velocità massima (Bloc Maiusc)" } else { "Al passo della fanteria (Bloc Maiusc)" }).is_some() {
         controls.drive.fast = !fast;
     }
-    // the active systems on keys 1 to 4, a box each, shown only when the tank carries them: the name's first letters,
-    // the box darkening while it gets ready again; a click works it as its key does
+    // the active systems on keys 1 to 6, a box each, shown only when the tank carries them: a module drawn for the
+    // purpose its icon (moduli/, design/ratti-nuove-unita.md §3), the others the name's first letters; the box
+    // darkening while it gets ready again, framed yellow while it works, the icon grey with a lock while it cannot; a
+    // click works it as its key does
     let sys0 = super::v03::box_of("SYSTEM");
     for id in &lo.systems {
         let Some(sd) = cat.system(id) else { continue };
         let Some(k) = lo.sys_key(&cat, id).filter(|_| sd.active) else { continue };
         let (Some(&[x, y]), Some([x0, y0, bw, bh])) = (v.blocks.systems.get(k as usize - 1), sys0) else { continue };
+        let y = y + dy;
         super::v03::sprite(p, "SYSTEM", x - x0, y - y0, Color::WHITE);
         let wait = actives.as_deref().map_or(0.0, |a| a.wait(id));
-        let armed = actives.as_deref().is_some_and(|a| a.armed.as_ref().is_some_and(|x| &x.0 == id) || (id == "medbay" && a.medbay_on));
+        let on = system_on(id, actives.as_deref(), arms.as_deref(), ars.as_deref(), drones.as_deref(), turrets.as_deref());
+        // the robot arm with nothing in reserve has nothing to take
+        let off = id == "robot_arm" && lo.extra.is_empty();
+        let icon = super::v01::MODULE_ICONS.contains(&id.as_str());
+        if icon {
+            if off || (wait > 0.0 && !on) {
+                p.v01_sprite(&format!("moduli/{id}_spento"), None, x + 3.0, y + 3.0, 28.0, 28.0, pal.dim);
+            } else {
+                p.v01_sprite(&format!("moduli/{id}"), None, x + 3.0, y + 3.0, 28.0, 28.0, Color::WHITE);
+            }
+        }
         if wait > 0.0 && sd.cd > 0.0 {
             let hh = ((bh - 8.0) * (wait / sd.cd).clamp(0.0, 1.0)).round();
             p.fill_rect(x + 2.0, y + 2.0, bw - 8.0, hh, rgba(0, 0, 0, 0.5));
@@ -1211,10 +1488,30 @@ pub fn draw_panels(
             // its charge, a bar along the box's foot (a stand-in till the director draws one: da-disegnare.md)
             p.bar(x + 3.0, y + bh - 9.0, bw - 10.0, 3.0, a.medbay_left(), pal.ok, None);
         }
-        let short: String = sd.short.chars().take(3).collect::<String>().to_uppercase();
-        p.ink_text(short, x + (bw - 2.0) / 2.0, y + 11.0, if armed { pal.xp } else { Color::WHITE }, Align::Center);
+        if !icon {
+            let short: String = sd.short.chars().take(3).collect::<String>().to_uppercase();
+            p.ink_text(short, x + (bw - 2.0) / 2.0, y + 11.0, if on { pal.xp } else { Color::WHITE }, Align::Center);
+        } else if on {
+            // at work: a yellow frame inside the box's white one
+            let (fx, fy, fw, fh) = (x + 2.0, y + 2.0, bw - 8.0, bh - 8.0);
+            for (rx, ry, rw, rh) in [(fx, fy, fw, 2.0), (fx, fy + fh - 2.0, fw, 2.0), (fx, fy, 2.0, fh), (fx + fw - 2.0, fy, 2.0, fh)] {
+                p.fill_rect(rx, ry, rw, rh, pal.xp);
+            }
+        }
+        if off {
+            p.v01_sprite("poteri/lock", None, x + bw - 20.0, y + bh - 20.0, 14.0, 14.0, Color::WHITE);
+        }
+        let state = if off {
+            "non disponibile, nessuna arma di riserva (si montano nel menu K)".to_string()
+        } else if on {
+            "in funzione".to_string()
+        } else if wait > 0.0 {
+            format!("di nuovo pronto fra {wait:.0} s")
+        } else {
+            "pronto".to_string()
+        };
         p.solid(x, y, bw, bh);
-        p.command(x, y, bw, bh, format!("{} ({k})", sd.name));
+        p.command(x, y, bw, bh, format!("{} ({k}): {state}", sd.name));
         if p.hover(x, y, bw, bh)
             && p.click
             && let Some(a) = actives.as_deref_mut()
@@ -1503,7 +1800,7 @@ pub fn draw_cards_and_log(
         Res<ButtonInput<MouseButton>>,
         Option<ResMut<super::cards::Cards>>,
     ),
-    (lay, faces, watch, mut xc, houses): (Res<super::ui_layout::UiLayout>, Res<super::portrait::Faces>, Res<HudWatch>, ResMut<super::expanded_card::Expanded>, Option<Res<crate::systems::garrison::Buildings>>),
+    (lay, faces, watch, mut xc, houses, lcat): (Res<super::ui_layout::UiLayout>, Res<super::portrait::Faces>, Res<HudWatch>, ResMut<super::expanded_card::Expanded>, Option<Res<crate::systems::garrison::Buildings>>, Option<Res<Catalog>>),
 ) -> Result<(), String> {
     if *screen != Screen::Play {
         return Ok(());
@@ -1544,7 +1841,9 @@ pub fn draw_cards_and_log(
             p.zone(Zone::Tank);
             let cur = FORM_ORDER.iter().position(|x| *x == f.form).unwrap_or(0);
             let tip = format!("Formazione delle squadre che seguono il carro: {} (G)", f.name(cfg.infantry.form.posts > 0));
-            if let Some(k) = super::v03::state_button(p, "FORM", FORM_ORDER.len(), cur, 0.0, 0.0, Color::WHITE, &tip) {
+            // lower on a hull with a row more (tank_row_dy)
+            let dy = lcat.as_deref().map_or(0.0, tank_row_dy);
+            if let Some(k) = super::v03::state_button(p, "FORM", FORM_ORDER.len(), cur, 0.0, dy, Color::WHITE, &tip) {
                 f.form = FORM_ORDER[k];
                 f.changed = true;
             }
