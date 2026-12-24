@@ -40,6 +40,14 @@ class Raider(SD.Soldier):
         self.id = 'orda_' + role
 
 
+def off_nape(scarf):
+    """The red scarf stood 2.6 cm further out from the neck's middle round the nape and the sides, where it lay on the
+    skin and the skin came through (up to 4 mm, 2026-12-23); its front stays."""
+    for v in scarf.data.vertices:
+        if v.co.y > -0.03:
+            k = 1 + 0.026 / max(0.05, math.hypot(v.co.x, v.co.y)); v.co.x *= k; v.co.y *= k
+
+
 ROLES = {}
 
 
@@ -84,12 +92,8 @@ def build_fuciliere(S):
                    (1.75, 0.02, -0.02, 0.02)], 'skin')
     # the red bandana over the neck, the mouth and the nose to 1.60, hanging in a point onto the chest over the collar
     # (the calco's front at y -0.15 at 1.40): a cone, not a tube as wide as the head
-    scarf = stack('HOOD', [(1.375, 0.135, -0.155, 0.10), (1.45, 0.075, -0.115, 0.068), (1.50, 0.078, -0.122, 0.07),
-                           (1.555, 0.092, -0.127, 0.085), (1.59, 0.097, -0.122, 0.095)], 'hshirt')
-    # round the nape and the sides it lay on the skin (within 1-4 mm, 2026-12-23): 2.6 cm out from the neck's middle
-    for v in scarf.data.vertices:
-        if v.co.y > -0.03:
-            k = 1 + 0.026 / max(0.05, math.hypot(v.co.x, v.co.y)); v.co.x *= k; v.co.y *= k
+    off_nape(stack('HOOD', [(1.375, 0.135, -0.155, 0.10), (1.45, 0.075, -0.115, 0.068), (1.50, 0.078, -0.122, 0.07),
+                            (1.555, 0.092, -0.127, 0.085), (1.59, 0.097, -0.122, 0.095)], 'hshirt'))
     # the mohawk: a fan of spikes along the skull's middle from the brow (y -0.17) over the crown (1.815) to the nape
     # (y 0.145); 11 cm across where the calco's is 5, so the filter keeps a yellow line from above (L9)
     prism_x('HAIR', [(-0.085, 1.69), (-0.17, 1.745), (-0.11, 1.752), (-0.10, 1.80), (-0.055, 1.772), (-0.02, 1.815),
@@ -128,8 +132,8 @@ def bare_head(S, top=1.75):
 
 def bandana(S):
     """The rifleman's red bandana over the nose, narrow at the neck, its point on the chest."""
-    stack('HOOD', [(1.375, 0.135, -0.155, 0.10), (1.45, 0.075, -0.115, 0.068), (1.50, 0.078, -0.122, 0.07),
-                   (1.555, 0.092, -0.127, 0.085), (1.59, 0.097, -0.122, 0.095)], 'hshirt')
+    off_nape(stack('HOOD', [(1.375, 0.135, -0.155, 0.10), (1.45, 0.075, -0.115, 0.068), (1.50, 0.078, -0.122, 0.07),
+                            (1.555, 0.092, -0.127, 0.085), (1.59, 0.097, -0.122, 0.095)], 'hshirt'))
 
 
 def front_panel(name, rows, key, t=0.012):
@@ -394,8 +398,8 @@ def build_mortaista(S):
                                (1.44, 0.07, -0.085, 0.145, 0.185), (1.47, 0.035, -0.045, 0.09, 0.165)))
     neck(S)
     # the red scarf to the nose's bridge (1.565), the eyes bare between it and the helmet's brim (1.615), as the sheet's
-    stack('HOOD', [(1.375, 0.135, -0.155, 0.10), (1.45, 0.075, -0.115, 0.068), (1.50, 0.078, -0.122, 0.07),
-                   (1.565, 0.092, -0.125, 0.088)], 'hshirt')
+    off_nape(stack('HOOD', [(1.375, 0.135, -0.155, 0.10), (1.45, 0.075, -0.115, 0.068), (1.50, 0.078, -0.122, 0.07),
+                            (1.565, 0.092, -0.125, 0.088)], 'hshirt'))
     # the welded helmet down to the brow, its spikes
     stack('HELMET', [(1.615, 0.13, -0.135, 0.14), (1.635, 0.125, -0.13, 0.135), (1.67, 0.112, -0.114, 0.125),
                      (1.70, 0.085, -0.086, 0.095), (1.715, 0.03, -0.03, 0.035)], 'steel')
@@ -535,8 +539,8 @@ def build_motociclista(S):
         spike('PATCH_SH.L.spike%d' % k, b, d, L, r=0.03, key='bare')
     neck(S)
     # the red scarf over the mouth and the nose, hanging onto the chest
-    stack('HOOD', [(1.375, 0.135, -0.165, 0.10), (1.45, 0.08, -0.125, 0.07), (1.50, 0.082, -0.13, 0.072),
-                   (1.585, 0.096, -0.13, 0.09)], 'hshirt')
+    off_nape(stack('HOOD', [(1.375, 0.135, -0.165, 0.10), (1.45, 0.08, -0.125, 0.07), (1.50, 0.082, -0.13, 0.072),
+                            (1.585, 0.096, -0.13, 0.09)], 'hshirt'))
     # the round leather helmet from the brow, its ear flaps
     stack('HELMET', [(1.595, 0.118, -0.128, 0.125), (1.65, 0.124, -0.13, 0.13), (1.71, 0.114, -0.112, 0.12),
                      (1.76, 0.08, -0.075, 0.085), (1.79, 0.03, -0.025, 0.03)], 'rbrown')
@@ -587,8 +591,8 @@ def build_geniere(S):
     neck(S)
     # the red scarf over the mouth and the nose, hanging onto the chest; the eyes bare between it and the cap's brow,
     # as the sheet's
-    stack('HOOD', [(1.375, 0.135, -0.155, 0.10), (1.45, 0.078, -0.115, 0.07), (1.50, 0.08, -0.12, 0.072),
-                   (1.565, 0.094, -0.12, 0.088)], 'hshirt')
+    off_nape(stack('HOOD', [(1.375, 0.135, -0.155, 0.10), (1.45, 0.078, -0.115, 0.07), (1.50, 0.08, -0.12, 0.072),
+                            (1.565, 0.094, -0.12, 0.088)], 'hshirt'))
     # the leather flying cap from the brow, its ear flaps down to the jaw
     stack('CAP', [(1.62, 0.118, -0.112, 0.14), (1.66, 0.122, -0.118, 0.15), (1.71, 0.112, -0.114, 0.146),
                   (1.755, 0.085, -0.092, 0.12), (1.785, 0.04, -0.03, 0.07)], 'rbrown')
