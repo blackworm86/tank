@@ -70,9 +70,15 @@
 "hull.mech.desc" = "Due armi, una per braccio. Jump Jets. Niente truppe."
 "hull.mech.name" = "Mech bipede"
 "hull.mech.short" = "Mech"
+# a standard system named after what this hull has (the mech walks: no tracks)
+"hull.mech.system.tracks.name" = "Gambe"
+"hull.mech.system.tracks.short" = "Gambe"
 "hull.hovertank.desc" = "Veloce, vola sull'acqua. Arretra a ogni sparo. 4 sistemi avanzati."
 "hull.hovertank.name" = "Hovertank d'assalto"
 "hull.hovertank.short" = "Hovertank"
+# it flies on its air cushion: no tracks
+"hull.hovertank.system.tracks.name" = "Cuscino d'aria"
+"hull.hovertank.system.tracks.short" = "Cuscino d'aria"
 "hull.carro_modulare.desc" = "Tre armi, una in tiro. Poco corazzato. 6 sistemi avanzati."
 "hull.carro_modulare.name" = "Carro modulare"
 "hull.carro_modulare.short" = "Modulare"

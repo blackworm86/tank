@@ -13,7 +13,7 @@ use rustline::{
     presentation::{
         interface::{Pick, UiState},
         paint::Paint,
-        tankscreen::{PanelCtx, clear_slot, draw_tank_panel, put_in_slot, slot_label, slot_refuses, slot_weapon, swap_slots, weapon_slots},
+        tankscreen::{PanelCtx, STD_LEFT, cadence, clear_slot, draw_tank_panel, put_in_slot, slot_label, slot_refuses, slot_weapon, swap_slots, weapon_numbers, weapon_slots},
     },
     systems::{
         hull,
@@ -238,5 +238,61 @@ fn every_weapon_boxs_words_fit_the_box() {
             let l = slot_label(&cat, i);
             assert!(Paint::measure(&l, 13.0, false) <= room, "{hull} box {i}: «{l}» is {:.0} px", Paint::measure(&l, 13.0, false));
         }
+        // and every weapon's numbers line under its name
+        for w in &cat.weapons {
+            let n = weapon_numbers(&cat, w);
+            assert!(Paint::measure(&n, 13.0, false) <= room, "{hull} {}: «{n}» is {:.0} px", w.id, Paint::measure(&n, 13.0, false));
+        }
     }
+}
+
+#[test]
+fn the_mech_has_no_coax_to_raise_and_walks_on_legs_the_hovertank_on_its_cushion() {
+    // Arrange / Act: the coordinator, 2026-12-24 («il mech ha due armi principali al posto di principale e coassiale»;
+    // «Cingoli e ruote su un mezzo con le gambe»)
+    let (cfg, content) = shipped();
+    let mech = hull_cat(&content, "mech");
+    let hover = hull_cat(&content, "hovertank");
+    let light = hull_cat(&content, "light");
+    // Assert: the catalogue
+    assert!(mech.std_def("coax").is_none(), "the mech has no Coassiale in its workshop");
+    assert_eq!(mech.std_def("tracks").map(|s| s.short.as_str()), Some("Gambe"));
+    assert_eq!(hover.std_def("tracks").map(|s| s.short.as_str()), Some("Cuscino d'aria"));
+    assert!(hover.std_def("coax").is_some(), "the hovertank keeps its coax");
+    assert_eq!(light.std_def("tracks").map(|s| s.short.as_str()), Some("Cingoli e ruote"));
+    // Assert: the panel, where the left column holds one box fewer and none is the coax's
+    let lo = Loadout::factory(&mech, hull::CONFIG_WEAPON);
+    let ui = UiState::default();
+    let mut zones = Vec::new();
+    for y in (100..560).step_by(6) {
+        for x in (30..1250).step_by(8) {
+            let (mut lo, mut ui, mut scrap) = (lo.clone(), ui.clone(), 0);
+            if let Some(z) = frame(&cfg, &content, &mech, &mut lo, &mut ui, &mut scrap, "mech", Vec2::new(x as f32, y as f32), false) {
+                if z.starts_with("std:") && !zones.contains(&z) {
+                    zones.push(z);
+                }
+            }
+        }
+    }
+    assert!(!zones.iter().any(|z| z == "std:coax"), "no Coassiale box on the mech's panel: {zones:?}");
+    let shown = STD_LEFT.iter().filter(|id| zones.iter().any(|z| z == &format!("std:{id}"))).count();
+    assert_eq!(shown, STD_LEFT.len() - 1, "the other left boxes stay: {zones:?}");
+}
+
+#[test]
+fn a_weapon_that_fires_while_held_says_continuo_not_a_reload_of_nothing() {
+    // Arrange: the shipped laser (reload 0) and flamethrower (reload 0.08)
+    let (_, content) = shipped();
+    let cat = hull_cat(&content, "light");
+    let laser = cat.weapon("laser").expect("the laser is in the data");
+    let flamer = cat.weapon("flamer").expect("the flamethrower is in the data");
+    let c75 = cat.weapon("c75").expect("the 75 is in the data");
+    // Act
+    let (box_laser, box_c75) = (weapon_numbers(&cat, laser), weapon_numbers(&cat, c75));
+    let (det_laser, det_flamer) = (cadence(&cat, &laser.kind, laser.reload_s, true), cadence(&cat, &flamer.kind, flamer.reload_s, true));
+    // Assert
+    assert!(box_laser.contains("continuo") && !box_laser.contains("ricarica"), "{box_laser}");
+    assert!(box_c75.contains("ricarica 3.0 s"), "{box_c75}");
+    assert!(det_laser.starts_with("continuo, si scalda in ") && det_laser.ends_with(" s"), "{det_laser}");
+    assert!(det_flamer.starts_with("continuo, fiamma per "), "{det_flamer}");
 }

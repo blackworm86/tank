@@ -194,6 +194,9 @@ pub struct Catalog {
     pub extra_max: usize,
     /// See `extra_max`.
     pub hull_extra: Vec<String>,
+    /// The seconds a weapon that fires as long as it is held goes on from cold or full, by its kind: the laser till it
+    /// overheats (`tank_weapons.laser_heat`), the flamethrower till its fuel ends (`tank_weapons.flamer_fuel`).
+    pub run_s: Vec<(String, f32)>,
     /// Its other weapons are arms (`hull.<id>.arms`, the mech): the right one takes no heavy weapon, which is fired by
     /// crate::systems::heavy for the one in use only.
     pub hull_arms: bool,
@@ -303,14 +306,19 @@ impl Catalog {
         // The JS's order (js/content/base/arsenal.js registers them so): the cheap guns first.
         let order = ["ac25", "gl", "c75", "rl", "c105", "gat40", "twin", "drum", "c120", "hv", "flamer", "railgun", "laser", "howitzer", "mortar", "minelayer", "mlrs", "atgm", "seeker", "arc", "gas"];
         weapons.sort_by_key(|w| order.iter().position(|o| *o == w.id).unwrap_or(99));
+        // the systems this hull has not (`hull.<id>.without`: the mech's coax) are out of its workshop
+        let without: Vec<String> = h.fields.get("without").and_then(|v| v.as_array()).map(|a| a.iter().filter_map(|v| v.as_str().map(str::to_string)).collect()).unwrap_or_default();
         let std = STD_IDS
             .iter()
+            .filter(|id| !without.iter().any(|w| w == *id))
             .map(|id| {
                 let e = c.entry("system", id);
+                // a hull may name a system after what it has (`hull.<id>.system.<sys>.*`: the mech's legs)
+                let say = |what: &str| c.text(&format!("hull.{hull}.system.{id}.{what}")).map(str::to_string).unwrap_or_else(|| text(c, &format!("system.{id}.{what}")));
                 StdDef {
                     id: id.to_string(),
-                    name: text(c, &format!("system.{id}.name")),
-                    short: text(c, &format!("system.{id}.short")),
+                    name: say("name"),
+                    short: say("short"),
                     desc: text(c, &format!("system.{id}.desc")),
                     icon: e.and_then(|e| e.text("icon")).unwrap_or(id).to_string(),
                 }
@@ -359,6 +367,7 @@ impl Catalog {
             hull_locked: h.fields.get("locked").and_then(|v| v.as_array()).map(|a| a.iter().filter_map(|v| v.as_str().map(str::to_string)).collect()).unwrap_or_default(),
             extra_max: h.num("extra_max").unwrap_or(0.0) as usize,
             hull_extra: h.fields.get("extra").and_then(|v| v.as_array()).map(|a| a.iter().filter_map(|v| v.as_str().map(str::to_string)).collect()).unwrap_or_default(),
+            run_s: vec![("laser".into(), num(c, "tank_weapons", "laser_heat").unwrap_or(0.0)), ("flame".into(), num(c, "tank_weapons", "flamer_fuel").unwrap_or(0.0))],
             hull_arms: h.fields.get("arms").and_then(|v| v.as_bool()).unwrap_or(false),
             hull_name: text(c, &format!("hull.{hull}.name")),
             hull_short: text(c, &format!("hull.{hull}.short")),
@@ -982,6 +991,7 @@ mod tests {
             hull_locked: Vec::new(),
             extra_max: 0,
             hull_extra: Vec::new(),
+            run_s: Vec::new(),
             hull_arms: false,
             hull_name: "Carro leggero".into(),
             hull_short: "Leggero".into(),

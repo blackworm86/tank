@@ -11942,6 +11942,10 @@ min = 5
 max = 180
 desc = "[ai_view] the arc round one of ours toward whoever notices it (7)"
 
+["hull.without"]
+type = "list"
+desc = "standard systems it has not, out of its workshop (the mech's coax: two arms in place of gun and coax)"
+
 ["rules.ai.cone_full_k"]
 type = "float"
 min = 0

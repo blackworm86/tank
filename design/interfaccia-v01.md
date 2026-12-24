@@ -440,7 +440,12 @@ dell'arma in uso («Colpi del sinistro», «Colpi in tiro»). Le scelte stanno n
 salvataggio.
 
 Il vano truppe del mech è chiuso: il suo riquadro dice «Non si migliora» e i Dettagli «Il mech non trasporta truppe:
-il vano è chiuso e non si migliora», senza pulsante. I sistemi avanzati arrivano a 6 slot, tasti 1-6.
+il vano è chiuso e non si migliora», senza pulsante. Il mech non ha la coassiale (due armi principali al posto di
+principale e coassiale): la Coassiale non compare nella sua officina (`hull.mech.without`), e la colonna di sinistra
+ha un riquadro in meno. «Cingoli e ruote» si chiama «Gambe» sul mech e «Cuscino d'aria» sull'hovertank (solo il nome,
+`hull.<scafo>.system.tracks.*` nel locale; i dati restano). Le armi che sparano finché si tiene premuto (laser,
+lanciafiamme) dicono «continuo» al posto di «ricarica 0.0 s»; nei Dettagli anche dopo quanto si fermano («si scalda
+in 8 s», «fiamma per 10 s»: `tank_weapons.laser_heat`, `flamer_fuel`). I sistemi avanzati arrivano a 6 slot, tasti 1-6.
 
 La figura al centro è quella dello scafo, vista dall'alto nei colori del giocatore (oliva, secondo oliva, oliva scuro,
 canna di fucile, catrame: `PLAYERS_PAINT`): il mech con i due piedi e un'arma per braccio, l'hovertank con le piastre

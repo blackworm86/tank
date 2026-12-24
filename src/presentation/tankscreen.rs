@@ -157,15 +157,41 @@ pub fn clear_slot(lo: &mut Loadout, cat: &Catalog, i: usize) -> Result<String, S
 
 /// A weapon's numbers on one line: damage, reload, its rounds (in the director's trial with no round limit, its own
 /// reload and its reach), as the tank screen's weapon boxes show them.
-fn weapon_numbers(cat: &Catalog, w: &WeaponDef) -> String {
+pub fn weapon_numbers(cat: &Catalog, w: &WeaponDef) -> String {
     if !w.ported() {
         return "Non ancora disponibile".into();
     }
+    // the box is narrow: «continuo» alone, the seconds it lasts in the Details (draw_detail)
+    let pace = cadence(cat, &w.kind, if cat.counted { w.reload_s } else { w.reload_s * w.free_reload_k }, false);
     if cat.counted {
-        format!("Danno {:.0} · ricarica {:.1} s · {} colpi", w.damage, w.reload_s, w.ammo)
+        format!("Danno {:.0} · {pace} · {} colpi", w.damage, w.ammo)
     } else {
-        format!("Danno {:.0} · ricarica {:.1} s · {:.0} m", w.damage, w.reload_s * w.free_reload_k, w.range_m)
+        format!("Danno {:.0} · {pace} · {:.0} m", w.damage, w.range_m)
     }
+}
+
+/// How a weapon fires again: «ricarica N s», or for one that fires as long as it is held (the laser, the flamethrower:
+/// `Catalog::run_s`) «continuo», and, when `long`, after how long it stops («si scalda in 8 s», «fiamma per 10 s»).
+/// `kind` is the weapon's, `reload_s` its reload as it stands (the campaign's, or the trial's `free_reload_k` one).
+///
+/// ```
+/// use rustline::presentation::tankscreen::cadence;
+/// use rustline::systems::loadout::Catalog;
+/// let cat = Catalog { run_s: vec![("laser".into(), 8.0), ("flame".into(), 10.0)], ..Default::default() };
+/// assert_eq!(cadence(&cat, "laser", 0.0, true), "continuo, si scalda in 8 s");
+/// assert_eq!(cadence(&cat, "flame", 0.08, true), "continuo, fiamma per 10 s");
+/// assert_eq!(cadence(&cat, "laser", 0.0, false), "continuo");
+/// assert_eq!(cadence(&cat, "shell", 3.0, true), "ricarica 3.0 s");
+/// ```
+pub fn cadence(cat: &Catalog, kind: &str, reload_s: f32, long: bool) -> String {
+    if let Some((_, s)) = cat.run_s.iter().find(|(k, _)| k == kind) {
+        return match (long && *s > 0.0, kind) {
+            (false, _) => "continuo".into(),
+            (true, "flame") => format!("continuo, fiamma per {s:.0} s"),
+            (true, _) => format!("continuo, si scalda in {s:.0} s"),
+        };
+    }
+    format!("ricarica {reload_s:.1} s")
 }
 
 /// Which side of the hull drawing each standard system's box sits on (`STD_LEFT`, `STD_RIGHT`).
@@ -588,14 +614,16 @@ fn draw_hull_col(p: &mut Paint, c: &mut PanelCtx, hot: &mut Option<String>, cc: 
     p.text(format!("Sistemi standard · {max} livelli"), cx + cw / 2.0, cy + 8.0, 16.0, hex("#ffd9a0"), Align::Center);
     let bw = 150.0;
     let top = cy + 22.0;
-    let n = STD_LEFT.len() as f32;
+    // a system the hull has not (the mech's coax) is out of the catalogue, and so of the column
+    let left: Vec<&str> = STD_LEFT.iter().copied().filter(|id| c.cat.std_def(id).is_some()).collect();
+    let n = left.len().max(1) as f32;
     let step = ((main_b - top) / n).floor();
     let bh = 64f32.min(step - 6.0);
     let vx = cx + bw + 12.0;
     let vw = cw - 2.0 * bw - 24.0;
     let at = draw_hull_from_above(p, &c.hull, vx, top, vw, main_b - top - 4.0);
     let mid = Vec2::new(vx + vw / 2.0, top + (main_b - top) / 2.0);
-    let mut boxes: Vec<(&str, f32, f32, bool)> = STD_LEFT.iter().enumerate().map(|(i, id)| (*id, cx, top + i as f32 * step, true)).collect();
+    let mut boxes: Vec<(&str, f32, f32, bool)> = left.iter().enumerate().map(|(i, id)| (*id, cx, top + i as f32 * step, true)).collect();
     for (i, id) in STD_RIGHT.iter().enumerate() {
         boxes.push((id, cx + cw - bw, top + ((i as f32 + 0.5) * step * n / STD_RIGHT.len() as f32 - step / 2.0).round(), false));
     }
@@ -899,11 +927,11 @@ fn draw_detail(p: &mut Paint, c: &PanelCtx, it: Option<&str>, x: f32, y: f32, w:
                 if w0.ported() {
                     let min = if w0.min_m > 0.0 { format!("{:.0}-", w0.min_m) } else { String::new() };
                     // the director's trial (no round limit): its own cadence, no rounds to carry
-                    let (reload, colpi) = if c.cat.counted { (w0.reload_s, format!(" · {} colpi", w0.ammo)) } else { (w0.reload_s * w0.free_reload_k, String::new()) };
+                    let colpi = if c.cat.counted { format!(" · {} colpi", w0.ammo) } else { String::new() };
                     lines.push(format!(
-                        "Danno {:.0} · ricarica {:.1} s · gittata {min}{:.0} m{colpi}{}",
+                        "Danno {:.0} · {} · gittata {min}{:.0} m{colpi}{}",
                         w0.damage,
-                        reload,
+                        cadence(c.cat, &w0.kind, if c.cat.counted { w0.reload_s } else { w0.reload_s * w0.free_reload_k }, true),
                         w0.range_m,
                         if w0.weight_k > 0.0 { " · pesa (meno velocità)" } else { "" }
                     ));
