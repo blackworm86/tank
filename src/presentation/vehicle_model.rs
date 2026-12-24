@@ -1075,6 +1075,7 @@ pub fn fit_tank_model(
             barrel,
             looks_done: false,
             weapon: None,
+            right_weapon: None,
             frames,
             sprung,
             hover,
@@ -1203,6 +1204,8 @@ pub struct TankRig {
     pub looks_done: bool,
     /// The weapon mounted on the standard mount (its id) and the parts drawn for it ([`mount_weapon`]).
     pub weapon: Option<(String, Vec<Entity>)>,
+    /// The weapon drawn on the mech's right arm (its id), with the main one's in `weapon`; `None` with none there.
+    pub right_weapon: Option<String>,
     /// The model's frames by contract name (HULL, TURRET, the gun's, each moving part's), where a socket's owner is.
     pub frames: HashMap<String, Entity>,
     /// A hull on wheels of its own (its WHEEL.<side>.<n> moving parts: the modular tank) on its springs, or a hull that
@@ -1244,6 +1247,7 @@ pub fn mount_weapon(
     mut commands: Commands,
     cfg: Res<GameConfig>,
     lo: Option<Res<crate::systems::loadout::Loadout>>,
+    arms: Option<Res<crate::systems::mech::MechArms>>,
     models: Res<VehicleModels>,
     mut rigs: Query<&mut TankRig>,
 ) {
@@ -1264,8 +1268,18 @@ pub fn mount_weapon(
     };
     let Some(path) = weapon_model(m, &id) else { return };
     let Some(w) = models.built.get(path) else { return }; // still loading, or not readable
+    // the right arm's own weapon (MechArms::weapon, the loadout's second, any of the 21): on any model with a gun
+    // socket on ARM.R and its GUN.R frame; none picked, the arm keeps the gun drawn in the model
+    let right_id = right.and(arms.as_deref().and_then(|a| a.weapon.clone()));
+    let wr = match right_id.as_deref().and_then(|r| weapon_model(m, r)) {
+        Some(p) => match models.built.get(p) {
+            Some(wr) => Some(wr),
+            None => return, // still loading
+        },
+        None => None,
+    };
     for mut rig in &mut rigs {
-        if rig.weapon.as_ref().is_some_and(|(k, _)| *k == id) {
+        if rig.weapon.as_ref().is_some_and(|(k, _)| *k == id) && rig.right_weapon == right_id {
             continue;
         }
         if let Some((_, old)) = rig.weapon.take() {
@@ -1286,28 +1300,34 @@ pub fn mount_weapon(
                 drawn.push(e);
             }
         }
-        // The mech's right arm: its second weapon, the same as the main one until the second is picked apart
-        // (systems/mech.rs), its muzzles named `.R`; the arms' own drawn guns (WEAPON.*) hidden while a weapon is
-        // mounted.
+        // The mech's right arm: its own weapon's model, its effect points named `.R` (where its rockets, beam and flame
+        // start); the arms' own drawn guns (WEAPON.*) hidden under the weapons mounted.
         let right_gun = rig.frames.get("GUN.R").copied();
-        if let (Some(ls), Some(gl)) = (right, right_gun) {
+        let mut right_drawn = false;
+        if let (Some(ls), Some(gl), Some(wr)) = (right, right_gun, wr) {
+            right_drawn = true;
             for (name, frame, at) in [("MANT", owner(ls), ls.at), ("GUN", gl, Transform::IDENTITY)] {
-                if let Some(mesh) = w.parts.get(name).and_then(|p| p.mesh.clone()) {
+                if let Some(mesh) = wr.parts.get(name).and_then(|p| p.mesh.clone()) {
                     let e = commands.spawn((Mesh3d(mesh), MeshMaterial3d(mat.clone()), at)).id();
                     commands.entity(frame).add_child(e);
                     drawn.push(e);
                 }
             }
-            for (name, owner_name, at) in &w.fx {
+            for (name, owner_name, at) in &wr.fx {
                 let (frame, at) = if owner_name.as_deref() == Some("MANT") { (owner(ls), ls.at * *at) } else { (gl, *at) };
                 let e = commands.spawn((at, Visibility::default(), FxNode(format!("{name}.R")))).id();
                 commands.entity(frame).add_child(e);
                 drawn.push(e);
             }
+            if let (Some(p), Some(_)) = (wr.parts.get("PILOT"), &m.pilot_flame) {
+                let e = commands.spawn((p.at, Visibility::default(), PilotFlame)).id();
+                commands.entity(gl).add_child(e);
+                drawn.push(e);
+            }
         }
-        for n in ["WEAPON.L", "WEAPON.R"] {
+        for (n, hide) in [("WEAPON.L", true), ("WEAPON.R", right_drawn)] {
             if let Some(&e) = rig.frames.get(n) {
-                commands.entity(e).insert(Visibility::Hidden);
+                commands.entity(e).insert(if hide { Visibility::Hidden } else { Visibility::Inherited });
             }
         }
         // the flamethrower's pilot flame: a point on the GUN at the nozzle, where plumes.rs lights a small fire
@@ -1331,6 +1351,7 @@ pub fn mount_weapon(
             drawn.push(e);
         }
         rig.weapon = Some((id.clone(), drawn));
+        rig.right_weapon = right_id.clone();
     }
 }
 

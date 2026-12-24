@@ -8,7 +8,10 @@
 //! game quits. With `RUSTLINE_FILMATO=1` a film instead: the game's clock steps 1/30 s a frame and every frame is
 //! a photo (`lato-NNNN.png`), for a GIF at the game's own speed. `RUSTLINE_STRISCE_VIA=<x>,<z>,<degrees>` puts the tank
 //! there, heading so, at the start of each pass (a stretch of ground worth seeing); each half second the tank's place is
-//! printed (`rustline guida:`), to find one.
+//! printed (`rustline guida:`), to find one. `RUSTLINE_STRISCE_LATO=<metres>,<degrees>` puts the first pass's camera that
+//! far, turned that much from the left side towards the front (12,40: a three-quarter view close up, both arms seen).
+//! `RUSTLINE_STRISCE_ARMI=<left>,<right>` gives the mech those two weapons (the loadout's main one and its second), as
+//! the workshop would, without firing them.
 
 use std::path::PathBuf;
 
@@ -58,7 +61,7 @@ impl Plugin for DriveStripsPlugin {
                 RunFixedMainLoop,
                 drive.after(super::tank_view::read_controls).in_set(RunFixedMainLoopSystems::BeforeFixedMainLoop),
             )
-            .add_systems(Update, (side_camera.after(super::camera::follow_tank).before(super::camera::rts_apply), film));
+            .add_systems(Update, (side_camera.after(super::camera::follow_tank).before(super::camera::rts_apply), film, arm_weapons));
     }
 }
 
@@ -101,6 +104,18 @@ fn drive(
     c.drive.fast = true;
 }
 
+/// `RUSTLINE_STRISCE_ARMI=<left>,<right>`: the loadout's main weapon (the mech's left arm) and its second (the right).
+fn arm_weapons(lo: Option<ResMut<crate::systems::loadout::Loadout>>) {
+    let Some(mut lo) = lo else { return };
+    let Ok(v) = std::env::var("RUSTLINE_STRISCE_ARMI") else { return };
+    let Some((l, r)) = v.split_once(',') else { return };
+    if lo.weapon != l || lo.extra.first().map(String::as_str) != Some(r) {
+        lo.weapon = l.to_string();
+        lo.extra = vec![r.to_string()];
+        println!("rustline guida: {l} a sinistra, {r} a destra");
+    }
+}
+
 /// The first pass: the camera close on the tank's left side.
 fn side_camera(run: Res<DriveRun>, cfg: Res<crate::config::GameConfig>, tanks: Query<&Tank>, mut cams: Query<&mut RtsCamera>) {
     let Ok(t) = tanks.single() else { return };
@@ -116,12 +131,19 @@ fn side_camera(run: Res<DriveRun>, cfg: Res<crate::config::GameConfig>, tanks: Q
     // the camera sits at (sin yaw, cos yaw) from its focus (camera.rs rig_transform); the tank's left is its +x
     // turned by its heading
     let left = Vec2::new(t.heading.cos(), -t.heading.sin());
+    let fwd = Vec2::new(t.heading.sin(), t.heading.cos());
+    let (dist, turn) = std::env::var("RUSTLINE_STRISCE_LATO")
+        .ok()
+        .and_then(|v| v.split_once(',').and_then(|(d, a)| Some((d.trim().parse::<f32>().ok()?, a.trim().parse::<f32>().ok()?))))
+        .unwrap_or((SIDE_M, 0.0));
+    let (s, c) = turn.to_radians().sin_cos();
+    let at = left * c + fwd * s;
     for mut cam in &mut cams {
         cam.focus = t.pos;
         cam.focus_y = t.vy;
-        cam.yaw = left.x.atan2(left.y);
+        cam.yaw = at.x.atan2(at.y);
         cam.yaw_target = cam.yaw;
-        cam.dist = SIDE_M;
+        cam.dist = dist;
     }
 }
 

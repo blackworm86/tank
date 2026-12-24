@@ -2,7 +2,8 @@
 //! §5; the coordinator 2026-12-24: «restano parti proprie solo per i modelli che li hanno ... Gli altri mezzi devono
 //! restare identici, con un test»): no other model names a node as a moving part, so every other vehicle is read and
 //! built as before; on the four Rats' hulls each moving part stands on a frame of its own, on the part it rides on.
-//! The mech as the player's hull: its torso on its pelvis, its main gun on its right arm (GUN.R), its legs walking.
+//! The mech as the player's hull: its torso on its pelvis, its main gun on its left arm, each arm its own weapon, its legs
+//! walking.
 
 use std::{
     path::PathBuf,
@@ -12,6 +13,7 @@ use std::{
 use bevy::{
     asset::AssetPlugin, ecs::system::RunSystemOnce, gltf::GltfPlugin, mesh::MeshPlugin, prelude::*, world_serialization::WorldSerializationPlugin,
 };
+use rustline::systems::{loadout::Loadout, mech::MechArms};
 use rustline::presentation::{
     tank_view::{BarrelModel, BarrelRest, GunModel, TankModel, TurretModel},
     vehicle_model::{
@@ -187,7 +189,9 @@ fn the_mech_as_the_players_hull_has_its_torso_on_its_pelvis_its_gun_on_its_left_
     app.update();
     let (r, l) = (hand(app.world_mut(), "GUN.R"), app.world_mut().run_system_once(move |q: Query<&GlobalTransform>| q.get(barrel).unwrap().translation()).unwrap());
     assert!((l.y - r.y).abs() < 0.01 && (l.z - r.z).abs() < 0.01 && (l.x + r.x).abs() < 0.01, "the hands raised apart: {l} {r}");
-    // the 75 mm on both arms, the left mirrored, the arms' own guns hidden, a muzzle on each
+    // the 75 mm on both arms (the right arm's its own pick, MechArms::weapon), the left mirrored, the arms' own guns
+    // hidden, a muzzle on each
+    app.insert_resource(arms_with("c75"));
     app.world_mut().run_system_once(mount_weapon).expect("the weapon mounts");
     app.update();
     let rig_weapon = app.world_mut().query::<&TankRig>().single(app.world()).unwrap().weapon.clone();
@@ -225,4 +229,77 @@ fn the_mech_as_the_players_hull_has_its_torso_on_its_pelvis_its_gun_on_its_left_
         }
     }
     assert!(worst < 20.0, "put down elsewhere, the left thigh turns {worst:.1} degrees standing");
+}
+
+/// The mech's arms with `w` picked for the right one.
+fn arms_with(w: &str) -> MechArms {
+    let mut a = MechArms::default();
+    a.weapon = Some(w.into());
+    a
+}
+
+/// The mech's two arms each draw their own weapon (the coordinator 2026-12-24: «il braccio destro deve mostrare la sua
+/// arma, non quella principale»): the railgun on the left, the gat40 on the right, each arm's meshes and effect points
+/// its own weapon's; the arms swapped, the other way round; no second weapon picked, the right arm's own gun shows.
+#[test]
+fn each_arm_of_the_mech_draws_its_own_weapon_and_swaps_with_the_other() {
+    // Arrange: the mech fitted as the player's hull, with the two weapons' models read
+    let mut cfg = rustline::config::GameConfig::load(&root().join("config/game.toml")).expect("the values file");
+    let (rail, gat) = (weapon_model(&cfg.tank_model, "railgun").expect("railgun").clone(), weapon_model(&cfg.tank_model, "gat40").expect("gat40").clone());
+    let mut app = read(&["models/ratti_mech.glb", rail.as_str(), gat.as_str()]);
+    cfg.tank_model.model = "models/ratti_mech.glb".into();
+    cfg.tank_model.model_scale = 1.0;
+    app.insert_resource(cfg);
+    let world = app.world_mut();
+    let barrel = world.spawn((BarrelModel, BarrelRest(0.0), Transform::default())).id();
+    let gun = world.spawn((GunModel, Transform::default())).add_child(barrel).id();
+    let turret = world.spawn((TurretModel, Transform::default())).add_child(gun).id();
+    world.spawn((TankModel, Transform::default(), Visibility::default())).add_child(turret);
+    world.run_system_once(fit_tank_model).expect("the mech fits");
+    app.update();
+    let frame = |app: &mut App, n: &str| app.world_mut().query::<&TankRig>().single(app.world()).unwrap().frames[n];
+    let gun_r = frame(&mut app, "GUN.R");
+    let weapon_r = frame(&mut app, "WEAPON.R");
+    // the meshes drawn under a frame, and a weapon model's own (its MANT and GUN)
+    let meshes_on = |app: &mut App, f: Entity| -> Vec<AssetId<Mesh>> {
+        let drawn = app.world_mut().query::<&TankRig>().single(app.world()).unwrap().weapon.clone().unwrap().1;
+        drawn.iter().filter(|e| app.world().get::<ChildOf>(**e).map(ChildOf::parent) == Some(f)).filter_map(|e| app.world().get::<Mesh3d>(*e)).map(|m| m.0.id()).collect()
+    };
+    let own = |app: &App, path: &str| -> Vec<AssetId<Mesh>> {
+        let p = &app.world().resource::<VehicleModels>().built[path];
+        ["MANT", "GUN"].iter().filter_map(|n| p.parts.get(*n).and_then(|x| x.mesh.as_ref()).map(|m| m.id())).collect()
+    };
+    let right_fx = |app: &mut App| -> Vec<String> {
+        let mut v: Vec<String> = app.world_mut().query::<&FxNode>().iter(app.world()).map(|f| f.0.clone()).filter(|n| n.ends_with(".R")).collect();
+        v.sort();
+        v
+    };
+    let fx_of = |app: &App, path: &str| -> Vec<String> {
+        let mut v: Vec<String> = app.world().resource::<VehicleModels>().built[path].fx.iter().map(|(n, _, _)| format!("{n}.R")).collect();
+        v.sort();
+        v
+    };
+    for (left, right, lp, rp) in [("railgun", "gat40", &rail, &gat), ("gat40", "railgun", &gat, &rail)] {
+        // Act: the loadout's main weapon on the left arm, its second on the right
+        app.insert_resource(Loadout::new(left));
+        app.insert_resource(arms_with(right));
+        app.world_mut().run_system_once(mount_weapon).expect("the weapons mount");
+        app.update();
+        // Assert
+        let (on_left, on_right) = (meshes_on(&mut app, barrel), meshes_on(&mut app, gun_r));
+        assert!(!on_right.is_empty(), "{right}: nothing on the right arm");
+        let (lo, ro) = (own(&app, lp), own(&app, rp));
+        assert!(on_right.iter().all(|m| ro.contains(m)), "{left} left, {right} right: the right arm draws another weapon");
+        assert!(on_right.iter().all(|m| !lo.contains(m)), "{left} left, {right} right: the right arm draws the left's {left}");
+        assert!(on_left.iter().all(|m| lo.contains(m)) && !on_left.is_empty(), "{left} left: the left arm draws another weapon");
+        assert_eq!(right_fx(&mut app), fx_of(&app, rp), "{right} right: its effect points are not the right arm's");
+        assert_eq!(app.world().get::<Visibility>(weapon_r), Some(&Visibility::Hidden), "the right arm's own gun under the {right}");
+    }
+    // Act: no second weapon picked
+    app.insert_resource(MechArms::default());
+    app.world_mut().run_system_once(mount_weapon).expect("the weapon mounts");
+    app.update();
+    // Assert
+    assert!(meshes_on(&mut app, gun_r).is_empty(), "a weapon drawn on the right arm with none picked");
+    assert_ne!(app.world().get::<Visibility>(weapon_r), Some(&Visibility::Hidden), "the right arm's own gun hidden with none picked");
 }
