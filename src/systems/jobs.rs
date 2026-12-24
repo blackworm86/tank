@@ -858,6 +858,72 @@ pub fn kind_name(cfg: &GameConfig, role: usize) -> &str {
     cfg.role.get(role).map_or("", |r| r.name.as_str())
 }
 
+/// A soldier of ours of `role` at level 0: `[infantry] hp` × his role's share (the powered armour's 150%, design/
+/// ratti-nuove-unita.md §2; every other trade's 1). His level's health goes on it ([`JobRules::rank_k`]).
+pub fn base_hp(cfg: &GameConfig, role: usize) -> f32 {
+    cfg.infantry.hp * cfg.role.get(role).map_or(1.0, |r| r.hp_k)
+}
+
+/// Whether `kind` is a super specialist of the Desert Rats (design/ratti-nuove-unita.md §2): a Job of the data that no
+/// Job leads to, past the first stage (the powered armour `exo`, the covert operative `cloak`).
+pub fn super_specialist(rules: &JobRules, kind: &str) -> bool {
+    rules.tree.get(kind).is_some_and(|(s, _)| *s > 1) && !rules.tree.values().any(|(_, next)| next.iter().any(|n| n == kind))
+}
+
+/// His Job at level 1 (design/ratti-nuove-unita.md §2, Proposta: «entra al livello 1, come chi prende un mestiere
+/// nuovo»): that level, its experience, its powers read; his health that level's, keeping his share of it.
+fn take_level_1(cfg: &GameConfig, rules: &JobRules, man: &mut crate::systems::infantry::Soldier, role: usize) {
+    let kind = cfg.role[role].id.as_str();
+    let share = (man.hp / man.max_hp.max(1.0)).clamp(0.0, 1.0);
+    man.role = role;
+    man.job = JobState { rank: 1, xp: rules.rank_xp[0], gated: true, open: rules.open_mask(kind, 1), ..Default::default() };
+    (man.job.speed_b, man.job.acc_b, man.job.rate_b) = (rules.rank_k(kind, 1, rules.rank_speed) - 1.0, rules.rank_k(kind, 1, rules.rank_acc) - 1.0, rules.rank_k(kind, 1, rules.rank_rate) - 1.0);
+    man.max_hp = base_hp(cfg, role) * rules.rank_k(kind, 1, rules.rank_hp);
+    man.hp = (man.max_hp * share).max(1.0);
+}
+
+/// A soldier of the Desert Rats already formed, for our squads (design/ratti-nuove-unita.md §2: a Rats' mission gives
+/// one): a super specialist `kind` standing at `pos`, `y` metres up, facing `heading`, at level 1 with his weapon and his
+/// trait. `None` when `kind` is no super specialist.
+pub fn formed(cfg: &GameConfig, rules: &JobRules, kind: &str, pos: Vec2, y: f32, heading: f32) -> Option<crate::systems::infantry::Soldier> {
+    let role = cfg.role.iter().position(|r| r.id == kind).filter(|_| super_specialist(rules, kind))?;
+    let mut man = crate::systems::infantry::Soldier::new(role, pos, y, heading, base_hp(cfg, role));
+    take_level_1(cfg, rules, &mut man, role);
+    Some(man)
+}
+
+/// The special training (design/ratti-nuove-unita.md §2: «un addestramento speciale per un nostro soldato»): our man
+/// becomes the super specialist `to`, at level 1 of it with its weapon and trait at once, his share of health kept.
+/// False, and he is left as he was, when `to` is no super specialist.
+pub fn special_training(cfg: &GameConfig, rules: &JobRules, man: &mut crate::systems::infantry::Soldier, to: &str) -> bool {
+    let Some(role) = cfg.role.iter().position(|r| r.id == to).filter(|_| super_specialist(rules, to)) else { return false };
+    take_level_1(cfg, rules, man, role);
+    true
+}
+
+/// A plasma bolt's harm to a wall or a building (design/ratti-nuove-unita.md §2, «danni ingenti a strutture»): the built
+/// voxels within `r_m` metres of `at` gone (the ground, rock and trees stay). How many went; the caller commits.
+pub fn eat_wall(map: &mut crate::world::VoxelMap, at: Vec3, r_m: f32) -> usize {
+    let vm = map.voxel_m;
+    let (c, r) = (at / vm, (r_m / vm).max(0.5));
+    let (lo, hi) = ((c - Vec3::splat(r)).floor().as_ivec3(), (c + Vec3::splat(r)).floor().as_ivec3());
+    let mut n = 0;
+    for z in lo.z..=hi.z {
+        for y in lo.y.max(0)..=hi.y {
+            for x in lo.x..=hi.x {
+                if (Vec3::new(x as f32, y as f32, z as f32) + Vec3::splat(0.5)).distance(c) > r {
+                    continue;
+                }
+                let m = map.world.get(x, y, z).0;
+                if m != 0 && map.world.is_built(m) && map.world.set(x, y, z, 0, 0).is_ok() {
+                    n += 1;
+                }
+            }
+        }
+    }
+    n
+}
+
 /// `n` XP to our man `(s, i)`: his level, his health (`rank_hp`), a floating text and a radio line when he rises.
 pub fn give(jobs: &Jobs, cfg: &GameConfig, inf: &mut Infantry, b: Option<&mut Battle>, floats: &mut JobFloats, (s, i): (usize, usize), n: f32) {
     let Some(q) = inf.squads.get_mut(s) else { return };
@@ -871,7 +937,7 @@ pub fn give(jobs: &Jobs, cfg: &GameConfig, inf: &mut Infantry, b: Option<&mut Ba
     let r = &jobs.rules;
     let Some(rank) = r.give_xp(&kind, &mut m.job, n) else { return };
     let hp0 = m.max_hp;
-    m.max_hp = cfg.infantry.hp * r.rank_k(&kind, rank, r.rank_hp);
+    m.max_hp = base_hp(cfg, m.role) * r.rank_k(&kind, rank, r.rank_hp);
     m.hp += m.max_hp - hp0;
     let name = kind_name(cfg, m.role).to_owned();
     floats.0.push((Vec3::new(m.pos.x, m.y + 2.6, m.pos.y), format!("{name} {}", JOB_LEVELS[rank as usize]), 0xffd36a));
@@ -1074,6 +1140,16 @@ fn jobs_step(
         && !chips.is_empty()
     {
         let n = chips.iter().filter(|&&(at, from)| chip_cover(map, &inf.nav, &cfg.pathing, at, from, jobs.trade.fifty_chip_m)).count();
+        if n > 0 {
+            map.world.commit(cfg.world.skip_boxes_per_commit);
+        }
+    }
+    // the walls our plasma bolts struck (crate::systems::combat), a ball of each gone
+    let digs = std::mem::take(&mut b.digs);
+    if let Some(map) = map.as_deref_mut()
+        && !digs.is_empty()
+    {
+        let n: usize = digs.iter().map(|&(at, r_m)| eat_wall(map, at, r_m)).sum();
         if n > 0 {
             map.world.commit(cfg.world.skip_boxes_per_commit);
         }

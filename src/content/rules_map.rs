@@ -923,12 +923,24 @@ pub fn roles(c: &Content, ids: &[String], infantry_speed: f64) -> Result<Vec<Val
         t.insert("own_moves".into(), Value::Boolean(own_moves));
         // a trade that scales natural rock faces (js entities.js `climber`: the raiders' sniper)
         t.insert("climb".into(), Value::Boolean(traits.contains(&"climb")));
-        let rifle_hp = c.entry("unit", "r_rifle").and_then(|r| r.num("hp")).unwrap_or(0.0);
+        // a raider's integrity over the Horde's rifleman's; one of ours, his health over our rifleman's (the powered
+        // armour's 150%, design/ratti-nuove-unita.md §2)
+        let rifle_hp = |of: &str| c.entry("unit", of).and_then(|r| r.num("hp")).unwrap_or(0.0);
         let hp_k = match (u.text("team"), u.num("hp")) {
-            (Some("horde"), Some(hp)) if rifle_hp > 0.0 => hp / rifle_hp,
+            (Some("horde"), Some(hp)) if rifle_hp("r_rifle") > 0.0 => hp / rifle_hp("r_rifle"),
+            (Some("ours"), Some(hp)) if rifle_hp("rifle") > 0.0 => hp / rifle_hp("rifle"),
             _ => 1.0,
         };
         t.insert("hp_k".into(), Value::Float(hp_k));
+        // a heavy small arm (design/ratti-nuove-unita.md §2): the armour its rounds go through, their calibre, their
+        // harm on hulls, what they eat of a wall, no cover against them; the optical camouflage of whom carries none
+        t.insert("pen_mm".into(), Value::Float(w.num("pen_mm").filter(|_| !special).unwrap_or(0.0)));
+        t.insert("cal_mm".into(), Value::Float(w.num("calibre_mm").filter(|_| !special).unwrap_or(0.0)));
+        t.insert("hull_k".into(), Value::Float(w.num("hull_k").unwrap_or(1.0)));
+        t.insert("dig_m".into(), Value::Float(w.num("blast_m").filter(|_| !special).unwrap_or(0.0)));
+        t.insert("cover_free".into(), Value::Boolean(w.fields.get("cover_free").and_then(Value::as_bool).unwrap_or(false)));
+        t.insert("cloak_k".into(), Value::Float(u.num("cloak_seen_k").unwrap_or(1.0)));
+        t.insert("cloak_s".into(), Value::Float(u.num("cloak_shown_s").unwrap_or(0.0)));
         // the core of a band's plan (js bandai.js bandBaseKind: a sniper's perch, a weapon lobbed; bandManKind: a
         // rocket, a beast, a charge, a flame); the machine gun goes to the base by `ai.sup_mg_roles`
         let kind = w.text("kind").unwrap_or_default();

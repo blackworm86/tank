@@ -94,7 +94,10 @@ fn our_soldiers_and_the_hordes_come_from_their_role_alone() {
             assert_eq!(got, Some(Figure { path, own: false }), "{role}");
             assert_eq!(got, before.figure(None, person, role), "{role}: as without the tables");
         }
-        assert!(!["mercanti_", "coloni_", "disertori_", "culto_", "ratti_"].iter().any(|f| path.contains(f)), "{role} drawn from a faction's man: {path}");
+        // the Desert Rats' super specialists are theirs in our squads too (design/ratti-nuove-unita.md §2), in the
+        // approved model's colours for now (the coordinator, 2026-12-24)
+        let rats_own = ["exo", "cloak"].contains(&role.as_str()) && path.contains("ratti_");
+        assert!(rats_own || !["mercanti_", "coloni_", "disertori_", "culto_", "ratti_"].iter().any(|f| path.contains(f)), "{role} drawn from a faction's man: {path}");
     }
     assert_eq!(c.figure(None, false, "no such role"), None, "a role without a model keeps its boxes");
 }

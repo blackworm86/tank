@@ -56,7 +56,9 @@ pub struct RoleDef {
     /// His trade moves him once his band fights (charge, close, perch, stay: `crate::horde::trades`), not its plan.
     #[serde(default)]
     pub own_moves: bool,
-    /// A raider of this trade has this share of a rifleman's integrity (`unit.<id>.hp` over `unit.r_rifle.hp`).
+    /// A raider of this trade has this share of a rifleman's integrity (`unit.<id>.hp` over `unit.r_rifle.hp`); one of
+    /// ours this share of a soldier's health, `[infantry] hp` (`unit.<id>.hp` over `unit.rifle.hp`: the powered armour's
+    /// 150%, design/ratti-nuove-unita.md §2).
     #[serde(default = "one")]
     pub hp_k: f32,
     /// Which core of his band's plan his trade belongs to (design/enemy-ai.md §5.2-5.3, js bandai.js `bandBaseKind`,
@@ -71,6 +73,38 @@ pub struct RoleDef {
     /// 0 none.
     #[serde(default)]
     pub near_m: f32,
+    /// The armour his rounds go through, mm (`weapon.<id>.pen_mm`: the plasma's, the railgun's); 0 a rifle round's
+    /// (`damage.pen_bullet`).
+    #[serde(default)]
+    pub pen_mm: f32,
+    /// His round's calibre, mm (`weapon.<id>.calibre_mm`); 0 a rifle round's.
+    #[serde(default)]
+    pub cal_mm: f32,
+    /// × his damage on a vehicle or a structure (`weapon.<id>.hull_k`).
+    #[serde(default = "one")]
+    pub hull_k: f32,
+    /// A round of his on a wall or a building eats a ball this wide of it, metres (`weapon.<id>.blast_m` of a bullet
+    /// weapon: the plasma's); 0 none.
+    #[serde(default)]
+    pub dig_m: f32,
+    /// No cover stops his round (`weapon.<id>.cover_free`: the railgun's).
+    #[serde(default)]
+    pub cover_free: bool,
+    /// The optical camouflage (`unit.<id>.cloak_seen_k`): the foe sees him only within this share of how far he
+    /// sees, while he does not fire; 1 none.
+    #[serde(default = "one")]
+    pub cloak_k: f32,
+    /// ... and as anyone for this long after he fires, seconds (`unit.<id>.cloak_shown_s`).
+    #[serde(default)]
+    pub cloak_s: f32,
+}
+
+impl RoleDef {
+    /// Whether he is in his optical camouflage now: a role with one, `fired_ago` seconds since his last shot (none:
+    /// he has not fired) past its `cloak_s` (design/ratti-nuove-unita.md §2).
+    pub fn cloaked(&self, fired_ago: Option<f32>) -> bool {
+        self.cloak_k < 1.0 && fired_ago.is_none_or(|s| s >= self.cloak_s)
+    }
 }
 
 /// The core of a band's plan a trade belongs to ([`RoleDef::core`]).
@@ -841,7 +875,8 @@ impl Infantry {
         for (i, id) in cfg.squad.iter().enumerate() {
             let role = roles.iter().position(|r| &r.id == id).ok_or_else(|| format!("il ruolo {id} non c'è tra i [[role]]"))?;
             let pos = spot_near(&nav, pc, map, back, ref_y, i, cfg, &soldiers).unwrap_or_else(|| dry_near(&nav, pc, back).unwrap_or(back));
-            let mut man = Soldier::new(role, pos, ground_y(map, pos), heading, cfg.hp);
+            // his health his role's share of a soldier's (the powered armour's 150%, design/ratti-nuove-unita.md §2)
+            let mut man = Soldier::new(role, pos, ground_y(map, pos), heading, cfg.hp * roles[role].hp_k);
             // his face by his squad, place and role: the same every run (the campaign's men by their names instead)
             man.face = crate::presentation::portrait::face_seed(&[1, i as u64, role as u64]);
             soldiers.push(man);
@@ -1950,7 +1985,7 @@ pub(crate) mod tests {
     fn a_slow_squad_walks_at_its_pace_k_of_the_run_where_a_running_one_walks_at_the_run() {
         // Arrange: two men side by side, each in his own squad, sent 20 m along x.
         let (pc, cfg) = (pc(), cfg());
-        let roles = [RoleDef { id: "rifle".into(), name: "Fuciliere".into(), speed_k: 1.0, range_m: 22.0, damage: 10.0, rate_s: 1.0, acc: 0.5, color: 0, special: false, own_moves: false, hp_k: 1.0, core: Core::Either, climb: false, near_m: 0.0 }];
+        let roles = [RoleDef { id: "rifle".into(), name: "Fuciliere".into(), speed_k: 1.0, range_m: 22.0, damage: 10.0, rate_s: 1.0, acc: 0.5, color: 0, special: false, own_moves: false, hp_k: 1.0, core: Core::Either, climb: false, near_m: 0.0, pen_mm: 0.0, cal_mm: 0.0, hull_k: 1.0, dig_m: 0.0, cover_free: false, cloak_k: 1.0, cloak_s: 0.0 }];
         let mut inf = Infantry {
             squads: vec![
                 Squad::new(Side::Player, vec![Soldier::new(0, Vec2::new(2.5, 2.5), 1.0, 0.0, 30.0)]),

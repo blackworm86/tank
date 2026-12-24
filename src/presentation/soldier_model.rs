@@ -63,6 +63,25 @@ pub struct SoldierModelCfg {
     /// the role he stands on may be a fighter's too (the Rats' reader and technicians are both scouts).
     #[serde(default)]
     pub faction_people: HashMap<String, String>,
+    /// The covert operative in his optical camouflage, as the player sees him: his model this opaque, 0-1
+    /// ([`veil_cloaked`]; design/ratti-nuove-unita.md §2).
+    #[serde(default)]
+    pub cloak_alpha: f32,
+    /// The pale colour his see-through model takes, so his state reads at a glance, pixel filter on or off, at any
+    /// quality: his own colours this share of the way to it (`cloak_tint_k`, 0-1), and a glow of it this bright
+    /// (`cloak_glow`).
+    #[serde(default)]
+    pub cloak_tint: String,
+    /// See `cloak_tint`.
+    #[serde(default)]
+    pub cloak_tint_k: f32,
+    /// See `cloak_tint`.
+    #[serde(default)]
+    pub cloak_glow: f32,
+    /// The roles whose model is drawn in real metres already (the Desert Rats' super specialists, 2.7 m and 1.79 m,
+    /// design/ratti-nuove-unita.md §2): `fig_scale` alone, not `man_scale`, which brings our 1.64 m figures to 1.8 m.
+    #[serde(default)]
+    pub real_size: Vec<String>,
     /// Seconds a clip takes to fade into the next (js/soldiers.js soldierLayers' 0.22).
     pub fade_s: f32,
     /// Seconds he keeps aiming after a shot (the target held 1.5 s, iteration 170).
@@ -414,7 +433,7 @@ impl Plugin for SoldierModelPlugin {
             .init_resource::<HeldShots>()
             .add_systems(
                 Update,
-                (load_soldier_models, fit_soldier_models, rig_soldiers, tint_faction_men, take_rounds, animate_soldiers, death_looks)
+                (load_soldier_models, fit_soldier_models, rig_soldiers, tint_faction_men, veil_cloaked, take_rounds, animate_soldiers, death_looks)
                     .chain()
                     .after(super::squad_view::draw_soldiers)
                     .run_if(resource_exists::<Infantry>),
@@ -479,7 +498,7 @@ pub fn fit_soldier_models(
         for child in children.iter().filter(|ch| stand_ins.contains(*ch)) {
             commands.entity(child).despawn();
         }
-        let s = c.man_scale * c.fig_scale;
+        let s = if c.real_size.contains(&role.id) { c.fig_scale } else { c.man_scale * c.fig_scale };
         let fig = commands.spawn((WorldAssetRoot(scene), Transform::from_scale(Vec3::splat(s)), Visibility::default(), FigRoot)).id();
         commands.entity(e).add_child(fig).insert(SoldierFitted { path: path.to_owned(), own });
     }
@@ -538,6 +557,63 @@ pub fn tint_faction_men(
         }
         if seen {
             done.insert(e);
+        }
+    }
+}
+
+/// The covert operative in his optical camouflage (design/ratti-nuove-unita.md §2: «per il giocatore l'uomo resta
+/// leggibile, semitrasparente»): while the fight holds him hidden from the foe ([`Battle::cloaked`]) his model's materials
+/// are see-through copies of themselves, `cloak_alpha` opaque, drawn after the units (so with the pixel filter on he
+/// stands out of the blocky ones, smooth and faint); back when he fires, falls or gives himself up.
+///
+/// [`Battle::cloaked`]: crate::systems::combat::Battle::cloaked
+#[allow(clippy::too_many_arguments)]
+pub fn veil_cloaked(
+    cfg: Res<GameConfig>,
+    inf: Res<Infantry>,
+    battle: Option<Res<crate::systems::combat::Battle>>,
+    mut veils: Local<HashMap<AssetId<StandardMaterial>, Handle<StandardMaterial>>>,
+    mut plain: Local<HashMap<AssetId<StandardMaterial>, Handle<StandardMaterial>>>,
+    men: Query<(Entity, &SoldierModel), With<SoldierFitted>>,
+    kids: Query<&Children>,
+    mut meshes: Query<&mut MeshMaterial3d<StandardMaterial>>,
+    mut materials: ResMut<Assets<StandardMaterial>>,
+) {
+    let c = &cfg.soldier_model;
+    let alpha = c.cloak_alpha.clamp(0.0, 1.0);
+    let tint = LinearRgba::from(super::paint::hex(&c.cloak_tint));
+    let tint_k = c.cloak_tint_k.clamp(0.0, 1.0);
+    for (e, key) in &men {
+        let Some(m) = inf.squads.get(key.0).and_then(|q| q.soldiers.get(key.1)) else { continue };
+        if !cfg.role.get(m.role).is_some_and(|r| r.cloak_k < 1.0) {
+            continue;
+        }
+        let veiled = battle.as_deref().is_some_and(|b| b.cloaked.contains_key(&(key.0, key.1)));
+        for d in kids.iter_descendants(e) {
+            let Ok(mut mm) = meshes.get_mut(d) else { continue };
+            let id = mm.0.id();
+            if !veiled {
+                if let Some(h) = plain.get(&id) {
+                    mm.0 = h.clone();
+                }
+                continue;
+            }
+            if plain.contains_key(&id) {
+                continue;
+            }
+            let h = veils
+                .entry(id)
+                .or_insert_with(|| {
+                    let mut v = materials.get(id).cloned().unwrap_or_default();
+                    let own = LinearRgba::from(v.base_color);
+                    v.base_color = Color::from(own.mix(&tint, tint_k)).with_alpha(alpha);
+                    v.emissive = tint * c.cloak_glow;
+                    (v.alpha_mode, v.specular_transmission) = (AlphaMode::Blend, 0.0);
+                    materials.add(v)
+                })
+                .clone();
+            plain.insert(h.id(), mm.0.clone());
+            mm.0 = h;
         }
     }
 }

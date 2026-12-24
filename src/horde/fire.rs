@@ -310,7 +310,8 @@ pub fn aim_fire(
                 for (i, m) in q.soldiers.iter().enumerate().filter(|(_, m)| m.on_field()) {
                     let at = Vec3::new(m.pos.x, m.y + cc.eye_m, m.pos.y);
                     let d = m.pos.distance(v.d.pos);
-                    if d <= w.range && sees(&inf.nav, eye, at) {
+                    // one in his optical camouflage only within its reach (design/ratti-nuove-unita.md §2)
+                    if d <= w.range && !b.hides((s, i), d) && sees(&inf.nav, eye, at) {
                         take(d, Foe::Man(s, i), at, &mut best);
                     }
                 }

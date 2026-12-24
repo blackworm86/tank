@@ -60,6 +60,22 @@ stage = 2
 next = []
 status = "tested"
 source = "JS @d96207a"
+
+# The Desert Rats' super specialists (design/ratti-nuove-unita.md section 2): not reached by the tree, a Rats' mission
+# gives one formed or trains one of ours (crate::systems::jobs `formed`, `special_training`), at level 1 like a Job taken.
+[job.exo]
+unit = "exo"
+stage = 2
+next = []
+status = "draft"
+source = "design/ratti-nuove-unita.md §2"
+
+[job.cloak]
+unit = "cloak"
+stage = 2
+next = []
+status = "draft"
+source = "design/ratti-nuove-unita.md §2"
 # The Jobs' powers and the level of the Job that opens each (design/soldati.md section 5; the director 2026-12-21:
 # level 0 is the Recruit's, a Job starts at level 1 with its level-1 powers; the machine gunner's, sniper's and
 # anti-tank's first power at level 1, their second at 2). `order`: the menu's special it opens (config/orders.toml).

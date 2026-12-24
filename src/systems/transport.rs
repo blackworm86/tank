@@ -1169,7 +1169,7 @@ pub fn take_hits(
         let body = Body { at: Vec3::new(t.d.pos.x, t.y, t.d.pos.y), heading: t.d.heading, turret_yaw: t.turret_yaw, rad: t.d.rad, plates: pl };
         let mut hits: Vec<HitIn> = bs.iter().map(|b| HitIn::Burst(*b)).collect();
         for s in ss.iter().filter(|s| s.id == t.hit.id) {
-            hits.push(HitIn::Bullet { from: s.from, damage: s.damage, k: [hulls.roll(), hulls.roll(), hulls.roll()] });
+            hits.push(HitIn::Bullet { from: s.from, damage: s.damage, k: [hulls.roll(), hulls.roll(), hulls.roll()], pen: s.pen, cal: s.cal });
         }
         for h in &hits {
             let mut roll = || hulls.roll();

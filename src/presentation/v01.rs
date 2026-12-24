@@ -155,8 +155,10 @@ pub fn role_cell(kind: &str) -> Option<u32> {
         "scout" => 2,
         "medic" => 3,
         "eng" => 4,
-        "mg" => 5,
-        "sniper" => 6,
+        // the Desert Rats' super specialists, for now with the symbol of the trade whose weapon they carry (design/
+        // ratti-nuove-unita.md §2: the powered armour a machine gun, the operative a rifle of precision)
+        "mg" | "exo" => 5,
+        "sniper" | "cloak" => 6,
         "at" | "rpg" => 7,
         _ => return None,
     })

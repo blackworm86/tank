@@ -1,0 +1,276 @@
+//! The Desert Rats' two super specialists in our squads (design/ratti-nuove-unita.md §2, the director 2026-12-23,
+//! «Includi subito i ratti» 2026-12-24): the soldier in powered armour (`exo`) and the covert operative (`cloak`).
+//! Roles of ours with their approved models and weapons, in the sandbox's squads; the armour runs at 1.5 times our
+//! troops' pace with 150% of a soldier's health, his plasma machine gun tears light vehicles and walls; the operative's
+//! railgun goes through every cover and even a heavy tank's plates, and his optical camouflage keeps him unseen by the
+//! foe beyond a short way until he fires, then seen as anyone for 5 s. A Rats' soldier formed, or one of ours trained,
+//! comes at level 1.
+
+use std::path::PathBuf;
+
+use bevy::prelude::*;
+use rustline::{
+    config::GameConfig,
+    content::data::Content,
+    systems::{
+        armour::{ArmRules, Body, Plates},
+        combat::{Battle, Rules, cover_seen},
+        hittable::{HitCtx, HitIn, Hittable, hit_body},
+        infantry::{Infantry, Side, Soldier, Squad},
+        jobs::{JobRules, Power, base_hp, eat_wall, formed, special_training},
+        pathing::NavGrid,
+        sandbox::TRADES,
+        tank::{Ground, Tank},
+    },
+    world::{VoxelMap, generate_map_with, geography::MapPick},
+};
+
+const DT: f32 = 1.0 / 60.0;
+const BAND: [Vec2; 3] = [Vec2::new(100.0, 100.0), Vec2::new(101.0, 100.0), Vec2::new(99.0, 100.0)];
+
+fn shipped() -> (GameConfig, Content) {
+    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+    let cfg = GameConfig::load(&root.join("config/game.toml")).expect("config/game.toml loads");
+    let c = rustline::content::data::load(&root.join("data")).expect("data/ loads").0;
+    (cfg, c)
+}
+
+fn role(cfg: &GameConfig, id: &str) -> usize {
+    cfg.role.iter().position(|r| r.id == id).unwrap_or_else(|| panic!("the role {id}"))
+}
+
+#[test]
+fn the_two_super_specialists_are_roles_of_ours_with_their_approved_models_in_the_sandbox_squads() {
+    // Arrange
+    let (cfg, _) = shipped();
+    for (id, model) in [("exo", "models/ratti_armatura.glb"), ("cloak", "models/ratti_mimetico.glb")] {
+        // Act
+        let r = &cfg.role[role(&cfg, id)];
+        let fig = cfg.soldier_model.figure(None, false, id);
+        // Assert: a role with a rifle's kind of weapon (fired by the fight's rounds), his model, one of the sandbox's trades
+        assert!(!r.special, "{id}: his weapon is fired by the fight's rounds");
+        assert_eq!(fig.map(|f| f.path), Some(model), "{id}: the approved model");
+        assert!(TRADES.iter().any(|(t, _)| *t == id), "{id}: chosen in the sandbox's squads");
+    }
+}
+
+#[test]
+fn the_powered_armour_runs_at_one_and_a_half_times_our_troops_pace_with_150_percent_of_their_health() {
+    // Arrange
+    let (cfg, c) = shipped();
+    let jr = JobRules::from_content(&c);
+    let (exo, rifle) = (role(&cfg, "exo"), role(&cfg, "rifle"));
+    // Act
+    let ours: Vec<&str> = ["rifle", "mg", "scout", "sniper", "medic", "eng", "at", "recruit", "cloak"].to_vec();
+    let fastest = ours.iter().map(|id| cfg.role[role(&cfg, id)].speed_k).fold(0.0f32, f32::max);
+    let man = formed(&cfg, &jr, "exo", Vec2::ZERO, 0.0, 0.0).expect("a powered armour formed");
+    // Assert: 1.5 times the pace of our troops (4.2 m/s), past even the scout; 150% of a soldier's health, at level 1 too
+    assert!((cfg.role[exo].speed_k - 1.5 * cfg.role[rifle].speed_k).abs() < 1e-3, "1.5 times a rifleman's pace: {}", cfg.role[exo].speed_k);
+    assert!(cfg.role[exo].speed_k > fastest, "faster than any other of ours ({fastest})");
+    assert!((base_hp(&cfg, exo) - 1.5 * base_hp(&cfg, rifle)).abs() < 1e-3, "150%: {} of {}", base_hp(&cfg, exo), base_hp(&cfg, rifle));
+    for id in ours.iter().filter(|id| **id != "cloak") {
+        assert_eq!(base_hp(&cfg, role(&cfg, id)), cfg.infantry.hp, "{id}: a soldier's health, as before");
+    }
+    let lvl1 = base_hp(&cfg, exo) * jr.rank_k("exo", 1, jr.rank_hp);
+    assert!((man.max_hp - lvl1).abs() < 1e-3 && man.hp == man.max_hp, "formed at level 1 with its health: {}", man.max_hp);
+}
+
+#[test]
+fn one_formed_or_one_of_ours_trained_comes_at_level_1_with_weapon_and_trait_at_once() {
+    // Arrange
+    let (cfg, c) = shipped();
+    let jr = JobRules::from_content(&c);
+    let mut ours = Soldier::new(role(&cfg, "rifle"), Vec2::ZERO, 0.0, 0.0, cfg.infantry.hp);
+    ours.job.rank = 3;
+    ours.hp = cfg.infantry.hp * 0.5;
+    // Act
+    let formed_op = formed(&cfg, &jr, "cloak", Vec2::ZERO, 0.0, 0.0).expect("an operative formed");
+    let refused = special_training(&cfg, &jr, &mut ours.clone(), "rifle");
+    let trained = special_training(&cfg, &jr, &mut ours, "exo");
+    // Assert: level 1, his levels read; the trained man keeps his share of health; no trade of the tree is a training
+    assert_eq!(formed_op.role, role(&cfg, "cloak"));
+    assert_eq!((formed_op.job.rank, formed_op.job.gated), (1, true), "level 1, his powers read");
+    assert!(trained, "one of ours trained");
+    assert_eq!((ours.role, ours.job.rank, ours.job.gated), (role(&cfg, "exo"), 1, true), "now a powered armour at level 1");
+    assert!((ours.hp / ours.max_hp - 0.5).abs() < 1e-3, "half his health still: {} of {}", ours.hp, ours.max_hp);
+    assert!(!refused, "the special training gives only a super specialist");
+}
+
+#[test]
+fn the_plasma_tears_a_light_vehicle_and_the_railgun_goes_through_a_heavy_tank() {
+    // Arrange
+    let (cfg, c) = shipped();
+    let ar = ArmRules::from_content(&c);
+    let cx = HitCtx { r: &ar, gun: &cfg.gun, combat: &cfg.combat };
+    let (plasma, rail) = (&cfg.role[role(&cfg, "exo")], &cfg.role[role(&cfg, "cloak")]);
+    // ahead of them (heading 0 faces +z): at their front plates
+    let from = Vec3::new(0.0, 1.5, 20.0);
+    let hit = |kind: &str, heavy: bool, turret: bool, pen: f32, cal: f32| {
+        let pl = Plates::of(&c, kind, turret);
+        let body = Body { at: Vec3::new(0.0, 0.0, 0.0), heading: 0.0, turret_yaw: 0.0, rad: 2.0, plates: &pl };
+        let mut h = Hittable::new(1, kind, heavy, 1.0e6, 2.0, 2.5);
+        hit_body(&cx, &mut h, &body, &HitIn::Bullet { from, damage: 100.0, k: [0.5, 0.5, 0.5], pen, cal }, 1.0, &mut || 0.5).map_or(0.0, |o| o.amt)
+    };
+    // Act: a rifle round, a plasma bolt and a railgun slug at the front of a buggy and of the Horde's heavy tank
+    let (rifle_buggy, plasma_buggy) = (hit("buggy", false, false, 0.0, 0.0), hit("buggy", false, false, plasma.pen_mm, plasma.cal_mm));
+    let (rifle_tank, plasma_tank, rail_tank) = (hit("r_tank", true, true, 0.0, 0.0), hit("r_tank", true, true, plasma.pen_mm, plasma.cal_mm), hit("r_tank", true, true, rail.pen_mm, rail.cal_mm));
+    // Assert
+    assert!(plasma_buggy > rifle_buggy, "the plasma goes through a light vehicle's plates: {plasma_buggy} against a rifle's {rifle_buggy}");
+    assert!(plasma.hull_k > 1.0 && plasma.dig_m > 0.0, "heavy harm to vehicles and structures it goes through, and walls");
+    assert!(rail_tank > 0.0 && rail_tank > rifle_tank && rail_tank > plasma_tank, "the railgun through a heavy tank's front: {rail_tank} (rifle {rifle_tank}, plasma {plasma_tank})");
+}
+
+#[test]
+fn no_cover_stops_the_railgun_and_every_other_weapon_keeps_its_cover() {
+    // Arrange
+    let (cfg, _) = shipped();
+    // Act, assert: light and heavy cover as none for the railgun, as they are for the rest
+    for id in ["cloak", "exo", "rifle", "sniper", "mg"] {
+        let r = &cfg.role[role(&cfg, id)];
+        for cover in [0u8, 1, 2] {
+            let want = if id == "cloak" { 0 } else { cover };
+            assert_eq!(cover_seen(r, cover), want, "{id}, cover {cover}");
+        }
+    }
+}
+
+/// The map of seed 1001 (desert, city): the first built voxel above the ground, as a wall's.
+fn a_wall() -> (VoxelMap, IVec3) {
+    let (cfg, _) = shipped();
+    let pick = MapPick::from_ids(Some("desert"), Some("city"), Some("hills"), Some("open"), None).expect("pick");
+    let (map, _) = generate_map_with(&cfg, 1001, &pick).expect("the map generates");
+    let [nx, ny, nz] = map.world.dims().map(|n| n as i32);
+    let v = (8..ny.min(40))
+        .flat_map(|y| (0..nz).step_by(3).flat_map(move |z| (0..nx).step_by(3).map(move |x| IVec3::new(x, y, z))))
+        .find(|v| {
+            let m = map.world.get(v.x, v.y, v.z).0;
+            m != 0 && map.world.is_built(m)
+        })
+        .expect("a built voxel");
+    (map, v)
+}
+
+#[test]
+fn a_plasma_bolt_eats_a_ball_of_the_wall_it_strikes() {
+    // Arrange
+    let (cfg, _) = shipped();
+    let (mut map, v) = a_wall();
+    let r = cfg.role[role(&cfg, "exo")].dig_m;
+    let at = (v.as_vec3() + Vec3::splat(0.5)) * map.voxel_m;
+    // Act
+    let gone = eat_wall(&mut map, at, r);
+    // Assert: the voxel struck and some round it gone
+    assert!(gone >= 1, "a ball of the wall gone: {gone} voxels");
+    assert_eq!(map.world.get(v.x, v.y, v.z).0, 0, "the voxel struck is gone");
+}
+
+struct Flat;
+impl Ground for Flat {
+    fn sample(&self, x: f32, z: f32) -> Option<(f32, f32)> {
+        ((0.0..200.0).contains(&x) && (0.0..200.0).contains(&z)).then_some((1.0, 0.0))
+    }
+}
+
+/// One man of ours of `id` `d` metres ahead of a band of three at rest, his weapon kept (`fires`: false) or not;
+/// whether the band has a contact after `secs` seconds.
+fn noticed(cfg: &GameConfig, id: &str, d: f32, fires: bool, secs: f32) -> bool {
+    let r = Rules { combat: &cfg.combat, enemy: &cfg.enemy, ai: &cfg.ai, inf: &cfg.infantry, roles: &cfg.role, pc: &cfg.pathing, tank: &cfg.tank };
+    let raider = |p: Vec2| {
+        let mut m = Soldier::new(0, p, 1.0, 0.0, 1e6);
+        m.cool = 1e9;
+        m
+    };
+    let mut ours = Soldier::new(role(cfg, id), BAND[0] + Vec2::new(0.0, d), 1.0, std::f32::consts::PI, 1e6);
+    ours.cool = if fires { 0.0 } else { 1e9 };
+    let mut inf = Infantry {
+        squads: vec![Squad::new(Side::Player, vec![ours]), Squad::new(Side::Raider, BAND.iter().map(|&p| raider(p)).collect())],
+        nav: NavGrid::flat(200, 1.0),
+        selected: None,
+        links: Default::default(),
+    };
+    let mut b = Battle::new(&cfg.combat, 7);
+    b.add_band(&cfg.ai, 1, BAND.len(), 2, vec![BAND[0]]);
+    let mut tank = Tank::spawn(&cfg.tank, &Flat, 200.0).expect("the tank on flat ground");
+    tank.pos = Vec2::new(195.0, 5.0);
+    for _ in 0..(secs / DT) as usize {
+        b.step(&r, &mut inf, &tank, None, DT);
+    }
+    b.bands[0].contact.is_some()
+}
+
+#[test]
+fn the_operative_in_his_camouflage_goes_unseen_where_a_rifleman_is_seen_until_he_fires() {
+    // Arrange
+    let (cfg, _) = shipped();
+    let op = &cfg.role[role(&cfg, "cloak")];
+    let d = cfg.ai.sight_m * 0.5;
+    assert!(d > cfg.ai.sight_m * op.cloak_k, "beyond his camouflage's reach, well within a raider's sight");
+    // Act
+    let rifleman = noticed(&cfg, "rifle", d, false, 6.0);
+    let hidden = noticed(&cfg, "cloak", d, false, 6.0);
+    let fired = noticed(&cfg, "cloak", d, true, 6.0);
+    // Assert
+    assert!(rifleman, "a rifleman {d} m ahead is seen");
+    assert!(!hidden, "the operative in his camouflage {d} m ahead is not");
+    assert!(fired, "once he fires he is seen as anyone");
+}
+
+#[test]
+fn his_camouflage_comes_back_five_seconds_after_his_last_shot() {
+    // Arrange
+    let (cfg, _) = shipped();
+    let (op, rifle) = (&cfg.role[role(&cfg, "cloak")], &cfg.role[role(&cfg, "rifle")]);
+    // Act, assert
+    assert!((op.cloak_s - 5.0).abs() < 1e-3, "5 s, as the sheet's proposal: {}", op.cloak_s);
+    assert!(op.cloaked(None), "not fired yet: in his camouflage");
+    assert!(!op.cloaked(Some(op.cloak_s - 0.1)), "just after his shot: seen");
+    assert!(op.cloaked(Some(op.cloak_s)), "5 s after: in it again");
+    assert!(!rifle.cloaked(None), "a rifleman has none");
+}
+
+#[test]
+fn a_formed_man_has_no_power_past_level_1() {
+    // Arrange
+    let (cfg, c) = shipped();
+    let jr = JobRules::from_content(&c);
+    // Act
+    let man = formed(&cfg, &jr, "exo", Vec2::ZERO, 0.0, 0.0).expect("formed");
+    // Assert: no power of level 2 or 3 of the trades he joins yet
+    assert!(!man.job.has(Power::Flash) && !man.job.has(Power::Grenades) && !man.job.has(Power::AntiInf), "nothing past level 1");
+}
+
+/// One man of ours of `id` `d` metres from a raider standing in the open, firing for `secs` seconds: the raider's
+/// health left, and the shots our man fired.
+fn duel(cfg: &GameConfig, id: &str, d: f32, secs: f32) -> f32 {
+    let r = Rules { combat: &cfg.combat, enemy: &cfg.enemy, ai: &cfg.ai, inf: &cfg.infantry, roles: &cfg.role, pc: &cfg.pathing, tank: &cfg.tank };
+    let mut foe = Soldier::new(0, BAND[0], 1.0, 0.0, cfg.enemy.hp);
+    foe.cool = 1e9;
+    let ours = Soldier::new(role(cfg, id), BAND[0] + Vec2::new(0.0, d), 1.0, std::f32::consts::PI, 1e6);
+    let mut inf = Infantry {
+        squads: vec![Squad::new(Side::Player, vec![ours]), Squad::new(Side::Raider, vec![foe])],
+        nav: NavGrid::flat(200, 1.0),
+        selected: None,
+        links: Default::default(),
+    };
+    let mut b = Battle::new(&cfg.combat, 7);
+    b.add_band(&cfg.ai, 1, 1, 2, vec![BAND[0]]);
+    let mut tank = Tank::spawn(&cfg.tank, &Flat, 200.0).expect("the tank on flat ground");
+    tank.pos = Vec2::new(195.0, 5.0);
+    for _ in 0..(secs / DT) as usize {
+        b.step(&r, &mut inf, &tank, None, DT);
+    }
+    inf.squads[1].soldiers[0].hp.max(0.0)
+}
+
+#[test]
+fn the_powered_armour_and_the_operative_kill_a_raider_in_the_open() {
+    // Arrange
+    let (cfg, _) = shipped();
+    // Act: the armour at 15 m with his plasma, the operative at 40 m with his railgun (one round in four seconds and
+    // a half on a walking man: a few rolls)
+    let plasma = duel(&cfg, "exo", 15.0, 8.0);
+    let rail = duel(&cfg, "cloak", 40.0, 30.0);
+    // Assert
+    assert_eq!(plasma, 0.0, "the raider falls to the plasma at 15 m: {plasma} left");
+    assert_eq!(rail, 0.0, "the raider falls to the railgun at 40 m: {rail} left");
+}

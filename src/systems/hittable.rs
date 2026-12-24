@@ -189,6 +189,11 @@ pub struct SmallHit {
     pub from: Vec3,
     /// Its damage before the plates.
     pub damage: f32,
+    /// The armour it goes through and its calibre, mm: a heavy small arm's (the plasma, the railgun, design/
+    /// ratti-nuove-unita.md §2); 0 a rifle round's.
+    pub pen: f32,
+    /// See `pen`.
+    pub cal: f32,
 }
 
 /// A body destroyed: its id, where (its foot), its plates' entry.
@@ -314,6 +319,10 @@ pub enum HitIn {
         damage: f32,
         /// The rolls.
         k: [f32; 3],
+        /// The armour it goes through and its calibre, mm (a heavy small arm's); 0 a rifle round's, `pen_bullet`.
+        pen: f32,
+        /// See `pen`.
+        cal: f32,
     },
 }
 
@@ -398,9 +407,10 @@ pub fn hit_body(cx: &HitCtx, h: &mut Hittable, body: &Body, hit: &HitIn, now: f3
             let a = b.dmg.unwrap_or(gun.damage) * (1.0 - dd / rr) * r.splash_veh * if ap { r.splash_pierce } else { 1.0 };
             (centre, centre - b.at, DType::He, b.shock.unwrap_or(r.pen_he), 75.0, a, None)
         }
-        HitIn::Bullet { from, damage, k } => {
+        HitIn::Bullet { from, damage, k, pen, cal } => {
             let aim = body.silhouette(k);
-            (aim, aim - from, DType::Bullet, r.pen_bullet, 8.0, damage, Some(from.xz()))
+            let (pen, cal) = (if pen > 0.0 { pen } else { r.pen_bullet }, if cal > 0.0 { cal } else { 8.0 });
+            (aim, aim - from, DType::Bullet, pen, cal, damage, Some(from.xz()))
         }
     };
     let mut g = geom(body, aim, d, r.scale);
@@ -438,7 +448,8 @@ pub fn relay(hulls: Option<ResMut<Hulls>>, battle: Option<ResMut<Battle>>, mut b
     let Some(mut hulls) = hulls else { return };
     bursts.write_batch(std::mem::take(&mut hulls.bursts));
     let Some(mut b) = battle else { return };
-    smalls.write_batch(b.hull_hits.drain(..).map(|h| SmallHit { id: h.id, from: h.from, damage: h.damage }));
+    smalls.write_batch(b.hull_hits.drain(..).map(|h| SmallHit { id: h.id, from: h.from, damage: h.damage, pen: 0.0, cal: 0.0 }));
+    smalls.write_batch(b.hull_bolts.drain(..).map(|(h, pen, cal)| SmallHit { id: h.id, from: h.from, damage: h.damage, pen, cal }));
     b.hulls = targets(&hulls.marks);
 }
 
@@ -489,7 +500,7 @@ pub fn props_take_hits(
         for s in ss.iter().filter(|s| s.id == me) {
             let k = [hulls.roll(), hulls.roll(), hulls.roll()];
             let mut roll = || hulls.roll();
-            hit_body(&cx, &mut h, &body, &HitIn::Bullet { from: s.from, damage: s.damage, k }, now, &mut roll);
+            hit_body(&cx, &mut h, &body, &HitIn::Bullet { from: s.from, damage: s.damage, k, pen: s.pen, cal: s.cal }, now, &mut roll);
         }
         h.tick(&r, now, dt);
         if h.settle(now) {

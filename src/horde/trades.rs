@@ -435,6 +435,8 @@ struct Foe {
     chest: Vec3,
     hull: bool,
     tank: bool,
+    /// Seen only within this, metres: one of ours in his optical camouflage (design/ratti-nuove-unita.md §2).
+    veil_m: f32,
 }
 
 /// Each fixed step, after the fight: the tradesmen move as their trades say, fire their weapons, and a killed
@@ -483,17 +485,18 @@ pub fn step(tr: &mut Trades, r: &Ctx, b: &mut Battle, inf: &mut Infantry, tank: 
     let supports: Vec<(usize, Vec2)> = b.bands.iter().filter_map(|x| x.support.filter(|p| b.t <= p.1).map(|p| (x.squad, p.0))).collect();
     // our own: the men alive, the tank while it lives
     let mut foes: Vec<Foe> = Vec::new();
-    for q in inf.squads.iter().filter(|q| q.side == Side::Player) {
-        for m in q.soldiers.iter().filter(|m| m.on_field()) {
-            foes.push(Foe { at: m.pos, chest: Vec3::new(m.pos.x, m.y + 1.1, m.pos.y), hull: false, tank: false });
+    for (s, q) in inf.squads.iter().enumerate().filter(|(_, q)| q.side == Side::Player) {
+        for (i, m) in q.soldiers.iter().enumerate().filter(|(_, m)| m.on_field()) {
+            let veil_m = b.cloaked.get(&(s, i)).copied().unwrap_or(f32::INFINITY);
+            foes.push(Foe { at: m.pos, chest: Vec3::new(m.pos.x, m.y + 1.1, m.pos.y), hull: false, tank: false, veil_m });
         }
     }
     if let Some(t) = tank.filter(|_| b.tank_hp > 0.0) {
-        foes.push(Foe { at: t.pos, chest: Vec3::new(t.pos.x, t.y + 1.2, t.pos.y), hull: true, tank: true });
+        foes.push(Foe { at: t.pos, chest: Vec3::new(t.pos.x, t.y + 1.2, t.pos.y), hull: true, tank: true, veil_m: f32::INFINITY });
     }
     // our transports: the rocket's and the kamikaze's too (their bursts reach the hull through `fire::fly_rounds`)
     for h in &b.carriers {
-        foes.push(Foe { at: h.at.xz(), chest: h.at, hull: true, tank: false });
+        foes.push(Foe { at: h.at.xz(), chest: h.at, hull: true, tank: false, veil_m: f32::INFINITY });
     }
     for s in 0..inf.squads.len() {
         if inf.squads[s].side != Side::Raider {
@@ -531,7 +534,7 @@ pub fn step(tr: &mut Trades, r: &Ctx, b: &mut Battle, inf: &mut Infantry, tank: 
             // the flame is thrown over a wall: its man needs a sight of the foe's head-high, not his chest (design/
             // bilanciamento.md R14)
             let over = if trade.arm == Arm::Flame { Vec3::Y * tr.rules.flame_over_m } else { Vec3::ZERO };
-            let seen = |f: &Foe| sees(nav, eye, f.chest + over);
+            let seen = |f: &Foe| f.at.distance(pos) <= f.veil_m && sees(nav, eye, f.chest + over);
             // the foe it sees nearest (a rocket man counts our tank's distance 0.15 of a man's)
             let k = |f: &Foe| f.at.distance_squared(pos) * if trade.arm == Arm::Rocket && f.hull { 0.15 } else { 1.0 };
             let target = foes.iter().filter(|f| !(trade.no_vehicles && f.hull) && !(trade.arm == Arm::Flame && f.hull && !f.tank) && seen(f)).min_by(|a, c| k(a).total_cmp(&k(c))).copied();

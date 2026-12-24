@@ -108,6 +108,32 @@ speed_mps = 4.2  # inf_speed
 status = "tested"
 source = "JS @d96207a"
 
+# The Desert Rats' two super specialists (design/ratti-nuove-unita.md section 2, the director 2026-12-23), in our squads
+# by a Rats' mission: a Rats' soldier already formed, or one of ours given the special training.
+[unit.exo]  # the soldier in powered armour: rifleman and machine gunner in one, the exoskeleton his own trait
+color = 0x5b6b3a  # as the rifleman's: the approved model keeps its own colours (the coordinator 2026-12-24)
+team = "ours"
+vehicle = false
+weapon = "plasma_mg"
+cost = 240  # a proposal: the economy will be redone
+hp = 150  # the exoskeleton: 150% of a soldier's health (the director); our men's health is this over the rifleman's
+speed_mps = 6.3  # the exoskeleton: he runs at 1.5 times our troops' pace, 4.2 (the director)
+status = "draft"
+source = "design/ratti-nuove-unita.md §2"
+
+[unit.cloak]  # the covert operative: scout and sniper in one, the optical camouflage his own trait
+color = 0x4f5a36  # as the sniper's: the approved model keeps its own colours
+team = "ours"
+vehicle = false
+weapon = "rail_rifle"
+cost = 240  # a proposal: the economy will be redone
+hp = 100
+speed_mps = 4.2
+cloak_seen_k = 0.25  # the optical camouflage: the foe sees him only within this share of how far he sees (a proposal)
+cloak_shown_s = 5  # ... and as anyone for this long after he fires (design/ratti-nuove-unita.md §2, Proposta)
+status = "draft"
+source = "design/ratti-nuove-unita.md §2"
+
 [unit.ltank]
 team = "ours"
 vehicle = true

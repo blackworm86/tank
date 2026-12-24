@@ -280,6 +280,37 @@ sull'occhio destro, niente casco né visiera.
 - L'operativo che spara resta visibile per 5 secondi, poi sparisce di nuovo.
 - Come ogni essere umano del gioco, i modelli partono dal GLB Meshy del direttore, poi il ricalco.
 
+**Nel gioco, tappa 1 (2026-12-24, Proposta: numeri provvisori da provare giocando).** Nel codice sono `exo` (armatura) e
+`cloak` (operativo); i numeri stanno in `data/base/units.toml` e `data/base/weapons.toml`.
+- Si scelgono nella sandbox, nel pannello delle squadre (F4), come gli altri mestieri. Per creare l'uomo già formato o
+  per l'addestramento speciale di un nostro soldato ci sono `jobs::formed` e `jobs::special_training` (livello 1).
+- L'armatura corre a 6,3 m/s, cioè 1,5 volte il passo delle nostre truppe (4,2 m/s; l'esploratore va a 5,25). Ha 150
+  di salute contro i 100 di un soldato, e il 150% resta a ogni livello.
+- Il mitragliatore al plasma (`plasma_mg`) ha questi numeri:
+  - portata 30 m, 20 danni ogni 0,25 s, precisione 0,4;
+  - perfora 30 mm, quindi passa le piastre dei mezzi leggeri (15 mm al massimo) ma non quelle di un carro;
+  - fa 3 volte il danno sui mezzi e sulle strutture;
+  - un colpo su un muro o su un edificio ne porta via una palla di 0,5 m.
+- Il railgun (`rail_rifle`; quello del carro resta `railgun`) ha questi numeri:
+  - portata 90 m, 200 danni ogni 4,5 s, precisione 0,9;
+  - perfora 250 mm, quindi passa anche il fronte del carro dell'Orda (100 mm);
+  - fa 2 volte il danno sui mezzi;
+  - nessun riparo lo ferma, nemmeno la finestra di un edificio. Serve comunque la linea di tiro: un muro pieno ferma il
+    colpo.
+- La mimetica funziona così:
+  - il nemico vede l'operativo solo entro un quarto della sua vista, cioè 8 m per il predone a piedi, che vede a 32;
+  - vale per ogni occhio dell'Orda, a piedi, sui mezzi e nei mestieri;
+  - dopo che ha sparato è visibile come chiunque per 5 secondi;
+  - chi si arrende non è più mimetizzato.
+- Per il giocatore, l'operativo mimetizzato è disegnato semitrasparente (35%), tinto d'azzurro pallido e senza il filtro
+  pixel: si riconosce a colpo d'occhio, col filtro acceso o spento e alla qualità bassa. Dietro un muro ha la sagoma
+  verde come tutti.
+- L'icona sulla carta è provvisoria: l'armatura ha quella del mitragliere, l'operativo quella del cecchino, finché il
+  direttore non disegna le loro.
+- I due modelli non hanno una clip di resa: chi si arrende resta in piedi e lascia l'arma.
+- I due modelli sono già in metri veri, quindi il gioco non applica loro la scala dei nostri soldati, che porta le
+  figure da 1,64 m a 1,8 m (`soldier_model.real_size`).
+
 ## 3. Moduli per il carro
 
 | Modulo | Deciso | Dura | Ricarica |

@@ -188,6 +188,12 @@ enum Step {
     /// Our squad's man (squad, man; our squads in their order) set down standing still `ahead`, `right` metres from the
     /// tank (as [`Step::Band`] measures them), on the ground there.
     Place(usize, usize, f32, f32),
+    /// Our squad's man (squad, man) sent to the ground `ahead`, `right` metres from the tank, his squad at a run: his
+    /// pace written as he goes.
+    GoMan(usize, usize, f32, f32),
+    /// Our squad `s` set to a posture (as X cycles it): «Non sparare» holds the covert operative in his camouflage
+    /// while he is photographed.
+    Posture(usize, super::infantry::Posture),
     /// The men of the band set down last put their hands up (`true`) or take up the fight again (`false`): how a
     /// surrender looks, not how the battle decides one (tests/general_surrender.rs).
     YieldBand(bool),
@@ -463,6 +469,7 @@ fn script(scenario: &str, levels: &[i32]) -> Vec<Step> {
         "armi-cadute-30" => thirty_dead(),
         "armi-cadute-nostri" => our_dropped_weapons(),
         "armi-resa" => surrender_weapons(),
+        "ratti-super" => rats_super_specialists(),
         "mestieri" => job_choice(),
         "squadre-libere" => free_squads(),
         "recluta" => recruit_choice(),
@@ -1274,6 +1281,78 @@ fn our_dropped_weapons() -> Vec<Step> {
         Wait(0.5),
     ]);
     s
+}
+
+/// The Desert Rats' two super specialists in our squad on the sand (design/ratti-nuove-unita.md §2): the covert
+/// operative in his optical camouflage before he has fired, from 84 m with the pixel filter on and off; the powered
+/// armour and the operative each running; a band of the Horde set down before them, each firing; the operative from 84
+/// m again just after his shots, filter on and off. A frame every 0.1 s while watched.
+fn rats_super_specialists() -> Vec<Step> {
+    use Step::*;
+    vec![
+        Wait(7.0),
+        Home,
+        Wait(1.0),
+        Key(KeyCode::F4),
+        Trade(0, 0, "exo"),
+        Trade(0, 1, "cloak"),
+        Give(0, "leave"),
+        Posture(0, super::infantry::Posture::Hold),
+        Wait(1.5),
+        Note("l'operativo mimetizzato, non ha ancora sparato: da 84 m, filtro acceso e spento".into()),
+        Place(0, 0, 6.0, -10.0),
+        Place(0, 1, 2.0, -13.0),
+        Give(0, "stop_move"),
+        Watch(0.2),
+        SpotMan(0, 1, 84.0),
+        Wait(1.5),
+        Shot("velato-84m-filtro.png".into()),
+        SpotMan(0, 1, 30.0),
+        Wait(0.5),
+        Shot("velato-30m-filtro.png".into()),
+        Key(KeyCode::F12),
+        SpotMan(0, 1, 84.0),
+        Wait(1.0),
+        Shot("velato-84m-senza.png".into()),
+        SpotMan(0, 1, 30.0),
+        Wait(0.5),
+        Shot("velato-30m-senza.png".into()),
+        Key(KeyCode::F12),
+        Watch(0.2),
+        Posture(0, super::infantry::Posture::Free),
+        Note("l'armatura potenziata corre".into()),
+        SpotMan(0, 0, 9.0),
+        Wait(0.5),
+        ShotEvery(0.1),
+        GoMan(0, 0, 30.0, -3.0),
+        Watch(2.5),
+        Note("l'operativo corre".into()),
+        SpotMan(0, 1, 9.0),
+        GoMan(0, 1, 32.0, -9.0),
+        Watch(3.0),
+        // back on the open sand by the tank, left of the little bunker, the band out in the open before them (at 28 m
+        // ahead it came down in a ruin, and every round struck its walls)
+        Place(0, 0, 6.0, -10.0),
+        Place(0, 1, 2.0, -13.0),
+        Give(0, "stop_move"),
+        Note("una banda dell'Orda all'aperto: l'armatura spara col plasma".into()),
+        Band(&["r_rifle", "r_rifle", "r_mg"], 12.0, -20.0),
+        SpotMan(0, 0, 10.0),
+        Watch(6.0),
+        Note("l'operativo spara col railgun".into()),
+        SpotMan(0, 1, 10.0),
+        Watch(6.0),
+        Note("l'operativo scoperto, subito dopo i suoi colpi: da 84 m, filtro acceso e spento".into()),
+        SpotMan(0, 1, 84.0),
+        Wait(0.3),
+        Shot("scoperto-84m-filtro.png".into()),
+        Key(KeyCode::F12),
+        Wait(0.3),
+        Shot("scoperto-84m-senza.png".into()),
+        Key(KeyCode::F12),
+        Watch(4.0),
+        Wait(0.5),
+    ]
 }
 
 /// The weapon of a man who surrenders (the director, 2026-12-24: «Sì, la lascia cadere»): one of ours (our rifleman,
@@ -2209,7 +2288,21 @@ fn log_field(qa: &mut Qa, inf: &Infantry, fleet: &Fleet, tank: &Tank, battle: &B
         qa.fight_shots,
         if vs.is_empty() { "nessuno".into() } else { vs.join(" · ") }
     );
-    let _ = cfg;
+    // the Desert Rats' super specialists of ours (design/ratti-nuove-unita.md §2): health, the nearest raider, the last
+    // shot, the camouflage
+    for (s, q) in inf.squads.iter().enumerate().filter(|(_, q)| q.side == Side::Player) {
+        for (i, m) in q.soldiers.iter().enumerate().filter(|(_, m)| cfg.role.get(m.role).is_some_and(|r| r.id == "exo" || r.id == "cloak")) {
+            let near = inf.squads.iter().filter(|o| o.side == Side::Raider).flat_map(|o| o.soldiers.iter()).filter(|o| o.alive()).map(|o| o.pos.distance(m.pos)).fold(f32::INFINITY, f32::min);
+            let shot = battle.fired.get(&(s, i)).map_or("mai".to_owned(), |t| format!("{:.1} s fa", battle.t - t));
+            println!(
+                "rustline qa:   {} (squadra {s}, uomo {i}): vita {:.0}/{:.0}, predone più vicino a {near:.0} m, ultimo colpo {shot}, mimetizzato {}",
+                cfg.role[m.role].id,
+                m.hp,
+                m.max_hp,
+                if battle.cloaked.contains_key(&(s, i)) { "sì" } else { "no" }
+            );
+        }
+    }
     qa.enemy_tracers = 0;
     qa.hp_log = battle.tank_hp;
 }
@@ -2618,6 +2711,31 @@ pub(super) fn run(
                     m.path.clear();
                     println!("rustline qa: l'uomo {j} della squadra {s} a {ahead:.0} m davanti al carro, {right:.0} di lato");
                 });
+            });
+            advance = true;
+        }
+        Step::Posture(s, p) => {
+            commands.queue(move |w: &mut World| {
+                let mut inf = w.resource_mut::<Infantry>();
+                let Some(&sq) = inf.ours().get(s) else { return };
+                inf.squads[sq].posture = p;
+                println!("rustline qa: la squadra {s} a «{}»", p.names().0);
+            });
+            advance = true;
+        }
+        Step::GoMan(s, j, ahead, right) => {
+            let fwd = Vec2::new(tank.heading.sin(), tank.heading.cos());
+            let at = tank.pos + fwd * ahead + Vec2::new(-fwd.y, fwd.x) * -right;
+            commands.queue(move |w: &mut World| {
+                let pc = w.resource::<GameConfig>().pathing.clone();
+                let mut inf = w.resource_mut::<Infantry>();
+                let Some(&sq) = inf.ours().get(s) else { return };
+                inf.squads[sq].pace = super::infantry::Pace::Run;
+                let Infantry { squads, nav, .. } = &mut *inf;
+                if let Some(m) = squads[sq].soldiers.get_mut(j) {
+                    m.go_to(nav, &pc, at);
+                }
+                println!("rustline qa: l'uomo {j} della squadra {s} corre a {ahead:.0} m davanti al carro, {right:.0} di lato");
             });
             advance = true;
         }

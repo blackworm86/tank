@@ -312,7 +312,7 @@ fn tell(battle: &mut Option<ResMut<Battle>>, text: &str) {
 }
 
 /// The trades a man of ours can be given in the sandbox, in the order a click cycles them, with their names.
-pub const TRADES: [(&str, &str); 8] = [
+pub const TRADES: [(&str, &str); 10] = [
     ("rifle", "Fuciliere"),
     ("mg", "Mitragliere"),
     ("scout", "Esploratore"),
@@ -320,6 +320,9 @@ pub const TRADES: [(&str, &str); 8] = [
     ("medic", "Medico"),
     ("eng", "Geniere"),
     ("at", "Anticarro"),
+    // the Desert Rats' super specialists (design/ratti-nuove-unita.md §2)
+    ("exo", "Armatura"),
+    ("cloak", "Mimetico"),
     ("recruit", "Recluta"),
 ];
 
@@ -402,7 +405,7 @@ pub fn edit_squads(inf: &mut Infantry, cfg: &GameConfig, map: &VoxelMap, e: Squa
             let share = (man.hp / man.max_hp.max(1.0)).clamp(0.0, 1.0);
             man.role = role_of(to)?;
             man.job = super::jobs::JobState::default();
-            man.max_hp = cfg.infantry.hp;
+            man.max_hp = super::jobs::base_hp(cfg, man.role);
             man.hp = (man.max_hp * share).max(1.0);
             Ok(format!("Ora è {}.", TRADES.iter().find(|(t, _)| *t == to).map_or(to, |t| t.1)))
         }

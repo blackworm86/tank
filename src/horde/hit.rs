@@ -66,7 +66,7 @@ pub fn take_hits(
         // the Horde's own rounds pass its vehicles (no friendly fire)
         let mut hits: Vec<HitIn> = bs.iter().filter(|b| !b.horde).map(|b| HitIn::Burst(*b)).collect();
         for s in ss.iter().filter(|s| s.id == v.hit.id) {
-            hits.push(HitIn::Bullet { from: s.from, damage: s.damage, k: [hulls.roll(), hulls.roll(), hulls.roll()] });
+            hits.push(HitIn::Bullet { from: s.from, damage: s.damage, k: [hulls.roll(), hulls.roll(), hulls.roll()], pen: s.pen, cal: s.cal });
         }
         for h in &hits {
             let mut roll = || hulls.roll();

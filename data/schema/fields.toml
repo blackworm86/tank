@@ -9322,6 +9322,20 @@ desc = "how close the turret must be to the target to fire (radians)"
 type = "string"
 desc = "armour id (armour.toml)"
 
+["unit.cloak_seen_k"]
+type = "float"
+min = 0.05
+max = 1
+step = 0.05
+desc = "optical camouflage: the foe sees him only within this share of how far he sees, while he does not fire"
+
+["unit.cloak_shown_s"]
+type = "float"
+min = 0
+max = 30
+step = 0.5
+desc = "optical camouflage: seen as anyone this long after he fires, seconds"
+
 ["unit.close_m"]
 type = "float"
 min = 0
@@ -9489,6 +9503,10 @@ min = 0
 max = 1300
 desc = "price in scrap"
 
+["weapon.cover_free"]
+type = "bool"
+desc = "an infantry weapon no cover stops: every cover as none"
+
 ["weapon.damage"]
 type = "float"
 min = 0
@@ -9572,6 +9590,13 @@ desc = "its round's fall, times the factory shell's gravity (0: no drop, the hig
 ["weapon.heavy"]
 type = "bool"
 desc = "a heavy round: hurts light vehicles"
+
+["weapon.hull_k"]
+type = "float"
+min = 0
+max = 10
+step = 0.5
+desc = "an infantry weapon's damage on a vehicle or a structure it goes through, times"
 
 ["weapon.indirect"]
 type = "bool"

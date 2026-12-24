@@ -12,6 +12,37 @@ accuracy = 0.53  # rifle_acc
 status = "tested"
 source = "JS @d96207a"
 
+[weapon.plasma_mg]  # the powered armour's plasma machine gun (design/ratti-nuove-unita.md §2): heavy harm to structures and lightly armoured vehicles
+mount = "infantry"
+kind = "bullet"
+range_m = 30  # a proposal: a little past the machine gun's 25
+damage = 20  # a proposal: a machine gun's burst, heavier (mg 13.3)
+interval_s = 0.25  # a proposal
+accuracy = 0.4  # a proposal (mg 0.3)
+pen_mm = 30  # through the light vehicles' plates (15 mm and less), not a tank's (a proposal)
+calibre_mm = 20
+hull_k = 3  # x its damage on a vehicle or a structure it goes through (a proposal)
+blast_m = 0.5  # a bolt on a wall or a building eats a ball this wide of it, metres (a proposal)
+sound = "mg"
+status = "draft"
+source = "design/ratti-nuove-unita.md §2"
+
+[weapon.rail_rifle]  # the covert operative's precision railgun (design/ratti-nuove-unita.md §2): no cover stops it, it goes through even heavily armoured vehicles
+mount = "infantry"
+kind = "bullet"
+range_m = 90  # a proposal: past the sniper's 80
+damage = 200  # a proposal (sniper 150)
+interval_s = 4.5  # a proposal (sniper 3.4)
+accuracy = 0.9  # a proposal (sniper 0.85)
+near_m = 40  # a scope close in, as the sniper's
+pen_mm = 250  # through even a heavy tank's front (a proposal)
+calibre_mm = 20
+hull_k = 2  # a proposal
+cover_free = true  # every cover as none (the director)
+sound = "sniper"
+status = "draft"
+source = "design/ratti-nuove-unita.md §2"
+
 [weapon.sniper]
 mount = "infantry"
 kind = "bullet"

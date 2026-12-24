@@ -33,7 +33,7 @@ reload_s = 1.0               # in development (--features dev) the data are look
 # Which entries of data/ the port uses (D3): the soldiers' roles (unit.<id> and its weapon) and the gun's rounds
 # (round.<id>), in the order Tab cycles them. Their numbers are in data/; src/content/rules_map.rs says where.
 [content]
-roles = ["rifle", "mg", "scout", "r_rifle", "r_mg", "r_rpg", "r_bomber", "r_sniper", "r_mortar", "r_flame", "r_rabble", "dog", "recruit", "medic", "eng", "radio", "sniper", "at", "civ", "r_eng"]
+roles = ["rifle", "mg", "scout", "r_rifle", "r_mg", "r_rpg", "r_bomber", "r_sniper", "r_mortar", "r_flame", "r_rabble", "dog", "recruit", "medic", "eng", "radio", "sniper", "at", "civ", "r_eng", "exo", "cloak"]
 shells = ["ap", "heat", "frag", "inc"]
 
 [overlay]
@@ -364,7 +364,12 @@ pick_max_m = 1200.0              # view.js pickWorld: the mouse's ray looks 1200
 [soldier_model]
 # js/soldiers.js SOLDIER_ROLE (iteration 190): every role with a Blender model. The rifleman (2026-12-18) from Meshy's
 # shape in the palette's colours (design/pipeline-modelli.md, tools/asset-pipeline/modelli/soldato.py)
-models = { rifle = "models/soldato_fuciliere.glb", mg = "models/soldato_mitragliere.glb", sniper = "models/soldato_cecchino.glb", at = "models/soldato_anticarro.glb", medic = "models/soldato_medico.glb", eng = "models/soldato_geniere.glb", scout = "models/soldato_esploratore.glb", recruit = "models/soldato_recluta.glb", r_rifle = "models/orda_fuciliere.glb", r_bomber = "models/orda_kamikaze.glb", r_flame = "models/orda_lanciafiamme.glb", r_mg = "models/orda_mitragliere.glb", r_rpg = "models/orda_lanciarazzi.glb", r_sniper = "models/orda_cecchino.glb", r_mortar = "models/orda_mortaista.glb", r_rabble = "models/orda_straccione.glb", r_eng = "models/orda_geniere.glb", dog = "models/orda_cane.glb" }
+models = { exo = "models/ratti_armatura.glb", cloak = "models/ratti_mimetico.glb", rifle = "models/soldato_fuciliere.glb", mg = "models/soldato_mitragliere.glb", sniper = "models/soldato_cecchino.glb", at = "models/soldato_anticarro.glb", medic = "models/soldato_medico.glb", eng = "models/soldato_geniere.glb", scout = "models/soldato_esploratore.glb", recruit = "models/soldato_recluta.glb", r_rifle = "models/orda_fuciliere.glb", r_bomber = "models/orda_kamikaze.glb", r_flame = "models/orda_lanciafiamme.glb", r_mg = "models/orda_mitragliere.glb", r_rpg = "models/orda_lanciarazzi.glb", r_sniper = "models/orda_cecchino.glb", r_mortar = "models/orda_mortaista.glb", r_rabble = "models/orda_straccione.glb", r_eng = "models/orda_geniere.glb", dog = "models/orda_cane.glb" }
+real_size = ["exo", "cloak"]  # their models are in real metres (2.7 m, 1.79 m): drawn at fig_scale alone, not man_scale too
+cloak_alpha = 0.35  # the covert operative in his optical camouflage, as the player sees him: his model this opaque (design/ratti-nuove-unita.md 2)
+cloak_tint = "#a8e4ff"  # ... his colours this share (cloak_tint_k) of the way to a pale blue, and a glow of it (cloak_glow): his state read at a glance
+cloak_tint_k = 0.5
+cloak_glow = 0.35
 faction_mats = { "VC.uniform" = 1.0, "VC.uniform2" = 0.72, "VC.khaki" = 0.9, "VC.ghillie" = 0.85, "VC.ghillie2" = 0.65, "VC.canvas" = 1.0, "VC.webbing" = 0.6 }  # design/fazioni.md 5 (F0): a local faction's men on our models, these parts in its colour times this
 merchants = { guardia = "models/mercanti_guardia.glb", mitragliere = "models/mercanti_mitragliere.glb", mercante = "models/mercanti_mercante.glb" }   # the Merchants' men, retraced over the director's Meshy models (mano_src/mercanti_soldati.py)
 faction_men = { coloni = { miliziano = "models/coloni_miliziano.glb", vedetta = "models/coloni_vedetta.glb", guaritore = "models/coloni_guaritore.glb" }, culto = { zelota = "models/culto_zelota.glb", profeta = "models/culto_profeta.glb", portatore = "models/culto_portatore.glb", fiamma = "models/culto_fiamma.glb" }, ratti = { tecnico = "models/ratti_tecnico.glb", lettore = "models/ratti_lettore.glb", guardiano = "models/ratti_guardiano.glb", mimetico = "models/ratti_mimetico.glb", armatura = "models/ratti_armatura.glb" }, disertori = { fuciliere = "models/disertori_fuciliere.glb", mitragliere = "models/disertori_mitragliere.glb", anticarro = "models/disertori_anticarro.glb", predone = "models/disertori_predone.glb" } }   # the other factions' men, retraced over the director's Meshy models (mano_src/<faction>_soldati.py)
@@ -1572,8 +1577,8 @@ hear_m = 110.0               # sfx: 1 - distance / 110 from the camera
 per_frame = 8                # sfx: state.snd > 8, at most 8 sounds a frame
 boom_m = 1.6                 # a burst this wide (a shell, a mortar) or an AP round: boom (combat.js:100)
 boom_small_m = 0.8           # a rocket's or a grenade's: boomS; smaller (a laser's cut) is silent
-mg_roles = ["mg", "r_mg"]    # weapon snd: 'mg' (units.js mg, raiders.js r_mg)
-sniper_roles = ["r_sniper"]  # snd: 'sniper'
+mg_roles = ["mg", "r_mg", "exo"]    # weapon snd: 'mg' (units.js mg, raiders.js r_mg; the powered armour's plasma machine gun)
+sniper_roles = ["r_sniper", "cloak"]  # snd: 'sniper' (the covert operative's railgun)
 fall_gap_s = 0.4             # a collapse crunches now and then, not each frame (structs.js: one a collapse, one a big piece)
 
 # ---- The camera's shake (js play.js cam.shake, view.js @35266ce; src/presentation/camera.rs) ----------------------------

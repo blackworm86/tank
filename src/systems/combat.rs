@@ -845,6 +845,15 @@ pub struct Battle {
     /// The covers our .50 rounds struck since the trades last looked: where the man behind it stood, where the shooter
     /// did (crate::systems::jobs `chip_cover`).
     pub chips: Vec<(Vec2, Vec2)>,
+    /// Where our plasma bolts struck a wall or a building since the trades last looked, and how wide a ball of it each
+    /// eats, metres (crate::systems::jobs `eat_wall`; design/ratti-nuove-unita.md §2).
+    pub digs: Vec<(Vec3, f32)>,
+    /// Our heavy small arms' rounds on a vehicle or a structure since the bodies last looked: the hit (its damage × the
+    /// weapon's `hull_k`), the armour it goes through and its calibre, mm (crate::systems::hittable `relay`).
+    pub hull_bolts: Vec<(HullHit, f32, f32)>,
+    /// Our men in their optical camouflage this step, each with how near the foe must be to see him, metres: the foot
+    /// raider's sight × his role's `cloak_k` ([`Battle::hides`]; design/ratti-nuove-unita.md §2).
+    pub cloaked: HashMap<(usize, usize), f32>,
     /// Our men a medic saved since the trades last looked: the medic, the man.
     pub saves: Vec<((usize, usize), (usize, usize))>,
     /// Rounds fired and rounds that hit, all sides.
@@ -1185,6 +1194,9 @@ impl Battle {
             medic: None,
             fx: None,
             chips: Vec::new(),
+            digs: Vec::new(),
+            hull_bolts: Vec::new(),
+            cloaked: HashMap::new(),
             saves: Vec::new(),
             shots: 0,
             hits: 0,
@@ -2590,6 +2602,7 @@ impl Battle {
             self.hear(NoiseKind::Engine, tank.pos);
         }
         self.nerves(r.ai, inf, dt);
+        self.cloak_step(r, inf);
         if !self.raiders_still {
             self.think(r, inf, tank, tank_alive, dt);
         }
@@ -2750,6 +2763,8 @@ impl Battle {
                 let at = Vec3::new(m.pos.x, m.y + r.combat.eye_m, m.pos.y);
                 let on_recon = recon || matches!(m.solo, Some(orders::Solo::Recon { .. }));
                 let (pace, seen_k) = if on_recon { (Pace::Slow, hush) } else { (s.pace, 1.0) };
+                // in his optical camouflage, noticed only within its reach (design/ratti-nuove-unita.md §2)
+                let reach = self.cloaked.get(&(si, mi)).map_or(reach, |&m| reach.min(m));
                 foes.push(Foe { at, target: TargetId::Squad(si), kind, pace, moving: m.moving(), veiled, fired, reach, seen_k });
             }
         }
@@ -3600,7 +3615,8 @@ impl Battle {
                         let out = watching.is_some_and(|sec| !sec.holds(f.pos) && (d >= r.inf.sector_close_m || only == FireOnly::Sector));
                         // a raider does not see our man of an ambush set beyond ambush_reveal (js unitstep.js:466), nor
                         // one his band has not noticed
-                        let hid = side == Side::Raider && ((d > r.inf.ambush_reveal_m && orders::lurking(q)) || unseen(self, TargetId::Squad(fs)));
+                        // nor one in his optical camouflage beyond its reach (design/ratti-nuove-unita.md §2)
+                        let hid = side == Side::Raider && ((d > r.inf.ambush_reveal_m && orders::lurking(q)) || unseen(self, TargetId::Squad(fs)) || self.hides((fs, fi), d));
                         if d <= w.range_m.min(hold_m) && !hid && d * d * k < key && !out && sees(&inf.nav, eye, at) {
                             key = d * d * k;
                             // a rider sits in the open (js unitstep.js:706); a man behind a window is `bld_cover`
@@ -3641,7 +3657,7 @@ impl Battle {
                     let reach = w.range_m.min(hold_m);
                     match focus {
                         TargetId::Squad(fs) => {
-                            let on = inf.squads.get(fs).into_iter().flat_map(|q| q.soldiers.iter().enumerate()).filter(|(_, f)| f.on_field() && f.pos.distance(pos) <= reach).map(|(fi, f)| (fi, f, Vec3::new(f.pos.x, f.y + c.eye_m, f.pos.y))).filter(|x| sees(&inf.nav, eye, x.2)).min_by(|a, b| a.1.pos.distance(pos).total_cmp(&b.1.pos.distance(pos)));
+                            let on = inf.squads.get(fs).into_iter().flat_map(|q| q.soldiers.iter().enumerate()).filter(|(fi, f)| f.on_field() && f.pos.distance(pos) <= reach && !self.hides((fs, *fi), f.pos.distance(pos))).map(|(fi, f)| (fi, f, Vec3::new(f.pos.x, f.y + c.eye_m, f.pos.y))).filter(|x| sees(&inf.nav, eye, x.2)).min_by(|a, b| a.1.pos.distance(pos).total_cmp(&b.1.pos.distance(pos)));
                             if let Some((fi, f, at)) = on {
                                 let cover = if f.afoot() && f.held.is_none() { inf.nav.cell_at(f.pos).map_or(0, |cell| inf.nav.cover_at(cell, Some((pos - f.pos).normalize_or_zero()), r.pc)) } else { 0 };
                                 best = Some((f.pos.distance(pos), Target::Man(fs, fi), at, f.moving() || f.rolling, cover, false));
@@ -3661,7 +3677,7 @@ impl Battle {
                 let mut told = false;
                 if let Some((fs, fi)) = ordered
                     && let Some((fp, fy, fmoving)) =
-                        inf.squads.get(fs).and_then(|q| q.soldiers.get(fi)).filter(|f| f.alive() && f.pos.distance(pos) <= w.range_m).map(|f| (f.pos, f.y, f.moving()))
+                        inf.squads.get(fs).and_then(|q| q.soldiers.get(fi)).filter(|f| f.alive() && f.pos.distance(pos) <= w.range_m && !self.hides((fs, fi), f.pos.distance(pos))).map(|f| (f.pos, f.y, f.moving()))
                 {
                     let at = Vec3::new(fp.x, fy + c.eye_m, fp.y);
                     if sees(&inf.nav, eye, at) {
@@ -3762,9 +3778,9 @@ impl Battle {
                     }
                     continue;
                 };
-                // the .50 rounds: light cover as none
+                // the .50 rounds: light cover as none; the railgun: every cover (design/ratti-nuove-unita.md §2)
                 let covered = cover;
-                let cover = if fifty.is_some_and(|fx| cover <= fx.fifty_cover) { 0 } else { cover };
+                let cover = if fifty.is_some_and(|fx| cover <= fx.fifty_cover) { 0 } else { cover_seen(w, cover) };
                 // Suppressed he aims worse, shaken worse still; pinned he fires only close; in rout not at all.
                 let (lvl, shaken) = (sc.level(inf.squads[s].soldiers[i].sup), inf.squads[s].soldiers[i].morale < r.ai.morale.shaken && inf.squads[s].soldiers[i].morale_max > 0.0);
                 if (lvl == SupLevel::Pinned && d > sc.pin_fire_m) || routed.contains(&s) {
@@ -3818,6 +3834,7 @@ impl Battle {
                 }
                 if let Target::Man(fs, fi) = target
                     && inf.squads[fs].soldiers[fi].held.is_some()
+                    && !w.cover_free
                 {
                     p *= r.inf.garrison.cover;
                 }
@@ -3887,7 +3904,14 @@ impl Battle {
                     CoaxHit::Man(fs, fi, q) => (Target::Man(fs, fi), q, true),
                     CoaxHit::Hull(id, q) => (Target::Hull(id), q, true),
                     CoaxHit::Tank(q) => (Target::Tank, q, true),
-                    CoaxHit::Wall(q) | CoaxHit::Nothing(q) => (target, q, false),
+                    CoaxHit::Wall(q) => {
+                        // a plasma bolt eats a ball of the wall it struck (design/ratti-nuove-unita.md §2)
+                        if w.dig_m > 0.0 {
+                            self.digs.push((q, w.dig_m));
+                        }
+                        (target, q, false)
+                    }
+                    CoaxHit::Nothing(q) => (target, q, false),
                 };
                 // a wound is not always the same wound: ± dmg_spread of the weapon's damage on a man, so a level's
                 // extra health counts in shares, not only in whole rounds (design/bilanciamento.md, U3-U6)
@@ -4039,7 +4063,16 @@ impl Battle {
         }
         match round.target {
             Target::Area => {}
-            Target::Hull(id) => self.hull_hits.push(HullHit { id, from: round.from, to: round.to, damage: round.damage }),
+            Target::Hull(id) => {
+                let hit = HullHit { id, from: round.from, to: round.to, damage: round.damage };
+                // our heavy small arms (the plasma, the railgun): through more armour, harder on hulls (design/
+                // ratti-nuove-unita.md §2)
+                let heavy = (round.side == Side::Player).then(|| inf.squads.get(round.by.0).and_then(|q| q.soldiers.get(round.by.1)).and_then(|m| r.roles.get(m.role))).flatten().filter(|w| w.pen_mm > 0.0 || w.hull_k != 1.0);
+                match heavy {
+                    Some(w) => self.hull_bolts.push((HullHit { damage: round.damage * w.hull_k, ..hit }, w.pen_mm, w.cal_mm)),
+                    None => self.hull_hits.push(hit),
+                }
+            }
             Target::Tank => {
                 if self.tank_hp > 0.0 {
                     // a bullet on our plates: the one simple model (production/piano-armi.md step B)
@@ -4177,7 +4210,34 @@ pub struct HullHit {
     pub damage: f32,
 }
 
+/// The cover a round of weapon `w` meets where its target has `cover` (0 none, 1 light, 2 heavy): none for one that
+/// no cover stops (the railgun, design/ratti-nuove-unita.md §2), else the cover.
+pub fn cover_seen(w: &RoleDef, cover: u8) -> u8 {
+    if w.cover_free { 0 } else { cover }
+}
+
 impl Battle {
+    /// Whether our man `man`, `d` metres from a foe's eye, is hidden from him by his optical camouflage
+    /// ([`Battle::cloaked`]).
+    pub fn hides(&self, man: (usize, usize), d: f32) -> bool {
+        self.cloaked.get(&man).is_some_and(|&m| d > m)
+    }
+
+    /// Our men in their optical camouflage this step ([`Battle::cloaked`]): on the field, of a role with one, not fired
+    /// within its `cloak_s` (design/ratti-nuove-unita.md §2).
+    fn cloak_step(&mut self, r: &Rules, inf: &Infantry) {
+        self.cloaked.clear();
+        for (s, q) in inf.squads.iter().enumerate().filter(|(_, q)| q.side == Side::Player) {
+            // one who gave himself up hides no more (a proposal, design/ratti-nuove-unita.md §2)
+            for (i, m) in q.soldiers.iter().enumerate().filter(|(_, m)| m.on_field() && !m.yielded) {
+                let Some(w) = r.roles.get(m.role).filter(|w| w.cloak_k < 1.0) else { continue };
+                if w.cloaked(self.fired.get(&(s, i)).map(|&t| self.t - t)) {
+                    self.cloaked.insert((s, i), r.ai.sight_m * w.cloak_k);
+                }
+            }
+        }
+    }
+
     /// The nearest vehicle within `range` of a man's `eye` with a clear line to it, if nearer than `nearer` (the foe he
     /// has): distance, id, the point aimed at, whether it drives.
     fn hull_in_sight(&self, nav: &NavGrid, eye: Vec3, range: f32, nearer: Option<f32>) -> Option<(f32, u32, Vec3, bool)> {
