@@ -1038,13 +1038,15 @@ fn draw(p: &mut ChildSpawnerCommands, hits: &mut Vec<(Rect, TitleAct)>, t: &Titl
     let (ax, ay) = (cx + 20.0, py + pick_h + 8.0);
     panel(p, ax, ay, 450.0, 34.0 + ACHIEVEMENTS.len() as f32 * 20.0);
     let won = ACHIEVEMENTS.iter().filter(|a| t.meta.ach.iter().any(|x| x == a.id)).count();
+    // while every hull is open (the Rats' six, 2026-12-23) no achievement unlocks anything: no «> Leggero» beside them
+    let all_open = t.cards.iter().all(|c| t.meta.open(&c.def.id));
     text(p, ax + 20.0, ay + 8.0, &format!("Achievement  ({won} / {})", ACHIEVEMENTS.len()), 15.0, hex(HEAD, 1.0));
     for (i, a) in ACHIEVEMENTS.iter().enumerate() {
         let y = ay + 32.0 + i as f32 * 20.0;
         let done = t.meta.ach.iter().any(|x| x == a.id);
         text(p, ax + 20.0, y, &format!("{} {}", if done { "+" } else { "·" }, a.name), 12.0, hex(if done { "#9fe07a" } else { TEXT }, 1.0));
-        let unlock = t.cards.iter().find(|c| c.def.id == a.unlock).map_or(a.unlock, |c| c.def.short.as_str());
-        text_w(p, ax + 180.0, y + 1.0, 260.0, &format!("{} > {unlock}", a.desc), 10.0, hex(if done { "#8fa87a" } else { DIM }, 1.0));
+        let desc = achievement_line(a.desc, (!all_open).then(|| t.cards.iter().find(|c| c.def.id == a.unlock).map_or(a.unlock, |c| c.def.short.as_str())));
+        text_w(p, ax + 180.0, y + 1.0, 260.0, &desc, line_size(&desc), hex(if done { "#8fa87a" } else { DIM }, 1.0));
     }
     // the run's buttons in one band under the panels (on the 1280 x 720 window too): the saved run left, the new run
     // right, or the new run alone in the middle
@@ -1063,12 +1065,12 @@ fn draw(p: &mut ChildSpawnerCommands, hits: &mut Vec<(Rect, TitleAct)>, t: &Titl
     }
     // the sandbox: hulls, weapons, upgrades and soldiers on the test map, its enemies still till F5 (the director,
     // 2026-12-10: "un tasto apposta nel menu principale")
-    button(p, hits, 16.0, 16.0, 300.0, 40.0, "Sandbox di prova  (T)", 18.0, TitleAct::Prova, true);
+    button(p, hits, 16.0, 16.0, LEFT_W, 40.0, "Sandbox di prova  (T)", 14.0, TitleAct::Prova, true);
     // the stages of modules to try, the newest options with them (the director, 2026-12-13)
-    button(p, hits, 16.0, 62.0, 300.0, 40.0, "Sviluppo: mappe  (M)", 18.0, TitleAct::DevOpen, true);
+    button(p, hits, 16.0, 62.0, LEFT_W, 40.0, "Sviluppo: mappe  (M)", 14.0, TitleAct::DevOpen, true);
     // every model of the game in 3D, for development (the director, 2026-12-21)
-    button(p, hits, 16.0, 108.0, 300.0, 40.0, "Visore modelli  (V)  NUOVO", 18.0, TitleAct::Viewer, true);
-    let foot = if t.msg.is_empty() { "Fuggi per 8 settori fino all'esercito e resisti all'ultimo assalto dell'Orda. Nuovi mezzi solo con gli achievement." } else { t.msg.as_str() };
+    button(p, hits, 16.0, 108.0, LEFT_W, 40.0, "Visore modelli  (V)  NUOVO", 14.0, TitleAct::Viewer, true);
+    let foot = if !t.msg.is_empty() { t.msg.as_str() } else { foot_line(all_open) };
     text_c(p, cx, (bar + 70.0).min(h - 38.0), foot, 12.0, hex(if t.msg.is_empty() { TEXT } else { GOLD }, 1.0));
     // development only: wipes achievements and unlocked hulls; opens every hull
     if cfg!(feature = "dev") {
@@ -1173,6 +1175,28 @@ const CARD_H: f32 = 98.0;
 /// The top of the run's buttons at the least, under both columns of panels (the left 220 + 300, the right 220 + the
 /// picker's 250 + 8 + the achievements' 114).
 const BAR_TOP: f32 = 600.0;
+/// The width of the three buttons top left: on the 1280 x 720 window they end before the title's R (x ~ 308).
+const LEFT_W: f32 = 236.0;
+/// An achievement's line fits its 260 px at 10 px up to this many characters; a longer one is drawn at 9 px.
+const ACH_CHARS: usize = 43;
+
+/// An achievement's description, with the hull it unlocks after « > » while some hull is still locked.
+fn achievement_line(desc: &str, unlock: Option<&str>) -> String {
+    match unlock {
+        Some(u) => format!("{desc} > {u}"),
+        None => desc.to_string(),
+    }
+}
+
+/// The size of an achievement's line: smaller when it would wrap onto the row below.
+fn line_size(s: &str) -> f32 {
+    if s.chars().count() > ACH_CHARS { 9.0 } else { 10.0 }
+}
+
+/// The title's foot: the run's goal, and that new hulls come with the achievements only while some hull is locked.
+fn foot_line(all_open: bool) -> &'static str {
+    if all_open { "Fuggi per 8 settori fino all'esercito e resisti all'ultimo assalto dell'Orda." } else { "Fuggi per 8 settori fino all'esercito e resisti all'ultimo assalto dell'Orda. Nuovi mezzi solo con gli achievement." }
+}
 
 /// Card `i`'s top left in the picker at (px, py): rows of [`PICK_COLS`].
 fn card_at(px: f32, py: f32, i: usize) -> (f32, f32) {
@@ -1296,5 +1320,25 @@ mod tests {
             let mut cc = c.clone();
             assert!(crate::world::modular::force_layout(&mut cc, l.id).is_ok(), "--layout {}", l.id);
         }
+    }
+
+    /// With every hull open no achievement line names a hull and the foot does not promise new hulls; while one is
+    /// locked both say it, and the longest achievement line with its hull fits one row (it once ran onto the next).
+    #[test]
+    fn with_every_hull_open_the_title_does_not_promise_hulls_from_achievements() {
+        let t = title();
+        assert_eq!(achievement_line("Distruggi 6 tecniche in un solo run.", None), "Distruggi 6 tecniche in un solo run.");
+        assert!(!foot_line(true).contains("achievement"));
+        assert!(foot_line(false).contains("Nuovi mezzi solo con gli achievement"));
+        for a in ACHIEVEMENTS {
+            let unlock = t.cards.iter().find(|c| c.def.id == a.unlock).map_or(a.unlock, |c| c.def.short.as_str());
+            let full = achievement_line(a.desc, Some(unlock));
+            assert!(full.ends_with(&format!(" > {unlock}")));
+            assert_eq!(line_size(a.desc), 10.0, "{}: alone at the full size", a.desc);
+            // 9 px is ~5.4 px a character: 48 of them in the 260 px
+            assert!(line_size(&full) == 10.0 || full.chars().count() <= 48, "{full}: wraps even at 9 px");
+        }
+        assert_eq!(line_size(&achievement_line("Distruggi 6 tecniche in un solo run.", Some("Leggero"))), 9.0);
+        assert!(16.0 + LEFT_W < 308.0, "the buttons top left end before the title's R on 1280 x 720");
     }
 }

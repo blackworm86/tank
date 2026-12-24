@@ -8,7 +8,7 @@ use crate::{
     config::GameConfig,
     presentation::{
         tank_view::TankModel,
-        vehicle_model::{VehicleModels, build_vehicle_models, spawn_unit},
+        vehicle_model::{VehicleModels, VehicleParts, build_vehicle_models, spawn_unit},
     },
     systems::{combat::Battle, hull::HullPick},
 };
@@ -22,8 +22,23 @@ pub struct HullWreckPlugin;
 
 impl Plugin for HullWreckPlugin {
     fn build(&self, app: &mut App) {
-        app.add_systems(Update, (ask_wreck, show_wreck.after(build_vehicle_models)).chain());
+        app.add_systems(Update, (ask_wreck, show_wreck.after(build_vehicle_models)).chain()).add_systems(Update, wreck_demo.before(show_wreck));
     }
+}
+
+/// The wreck's proof (`RUSTLINE_WRECK_DEMO=<frame>`, the evidence of production/qa/evidence): at that frame the tank
+/// takes a hit of all its integrity, as an enemy's would take it, and the wreck shows in its place.
+fn wreck_demo(mut n: Local<u32>, battle: Option<ResMut<Battle>>) {
+    let Some(f) = std::env::var("RUSTLINE_WRECK_DEMO").ok().and_then(|v| v.parse::<u32>().ok()) else { return };
+    *n += 1;
+    if *n != f {
+        return;
+    }
+    let Some(mut b) = battle else { return };
+    let hp = b.tank_hp;
+    let k = b.hull_aid.taken_k.max(1e-3);
+    let lost = b.hurt_tank(hp / k + 1.0);
+    println!("rustline relitto: colpo di {lost:.0} al fotogramma {f}, integrità {:.0}", b.tank_hp);
 }
 
 /// The wreck's model of the hull picked, if it has one.
@@ -67,16 +82,33 @@ fn show_wreck(
     if !wrecks.is_empty() {
         return;
     }
-    let (Some(parts), Some(mat)) = (models.built.get(path), models.material.clone()) else { return };
+    let (Some(parts), Some(mat)) = (wreck_parts(&models, path), models.material.clone()) else { return };
     let s = cfg.tank_model.model_scale.max(1e-3);
     let root = commands.spawn((HullWreck, Transform { translation: at.translation, rotation: at.rotation, scale: Vec3::splat(s) }, Visibility::default())).id();
     spawn_unit(&mut commands, root, parts, &mat, ());
     *vis = Visibility::Hidden;
+    println!("rustline relitto: {path} a ({:.1}, {:.1}), nei colori del giocatore: {}", at.translation.x, at.translation.z, models.players.contains_key(path));
+}
+
+/// The player's wreck's parts: in the player's colours when the model has the Rats' (the director, 2026-12-24: «se
+/// sono usati dal giocatore, abbiano i colori del giocatore, non dei ratti!»), as built otherwise.
+fn wreck_parts<'a>(models: &'a VehicleModels, path: &str) -> Option<&'a VehicleParts> {
+    models.for_player(path)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_players_wreck_is_drawn_in_the_players_colours() {
+        let path = "models/ratti_mech_distrutto.glb";
+        let mut models = VehicleModels::default();
+        models.built.insert(path.into(), VehicleParts { shoe_half: 1.0, ..default() });
+        assert_eq!(wreck_parts(&models, path).map(|p| p.shoe_half), Some(1.0), "a model without the Rats' paint as built");
+        models.players.insert(path.into(), VehicleParts { shoe_half: 2.0, ..default() });
+        assert_eq!(wreck_parts(&models, path).map(|p| p.shoe_half), Some(2.0), "the Rats' wreck in the player's colours");
+    }
 
     #[test]
     fn only_a_hull_with_a_wreck_named_has_one() {

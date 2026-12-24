@@ -316,7 +316,7 @@ impl Catalog {
                 }
             })
             .collect();
-        let order = ["cage", "skirts", "era", "thermal", "autorep", "rack", "blade", "radar", "medbay", "smoke", "turbo", "repair", "ping", "salvo", "jump_jets", "pulse_shield", "robot_arm"];
+        let order = ["cage", "skirts", "era", "thermal", "autorep", "rack", "blade", "radar", "medbay", "smoke", "turbo", "repair", "ping", "salvo", "jump_jets", "pulse_shield", "robot_arm", "auto_turret", "scout_drone"];
         let mut systems: Vec<SystemDef> = c
             .of_kind("system")
             .filter(|(_, e)| e.text("kind") == Some("advanced"))
