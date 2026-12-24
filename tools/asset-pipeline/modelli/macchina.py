@@ -356,7 +356,9 @@ def carry(arm, R, left, report):
             t = (f - fr[0]) / max(1, fr[-1] - fr[0])
             hip_turn = pb['hips'].matrix.to_3x3() @ rest0['hips'].to_3x3().inverted()
             y, p, r = np.array(euler_of(pb['chest'].matrix.to_3x3() @ ch0.to_3x3().inverted())) - mean
-            K = pick('busto', n); k = 1.0 if n in own else P['quota']
+            K = pick('busto', n)
+            # aiming in a borrowed clip the machine braces its chest: the actor's sway would take the barrel off the shot
+            k = 1.0 if n in own else 0.0 if n in AIMS else P['quota']
             Dn = turn(math.radians(K[0]), math.radians(K[1])); D = turn(math.radians(K[0]) + y * k, math.radians(K[1]) + p * k, r * k)
             # the spine half way between the hips and the chest
             half = hip_turn.to_quaternion().slerp(D.to_quaternion(), 0.5).to_matrix()

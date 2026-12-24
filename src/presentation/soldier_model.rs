@@ -280,6 +280,10 @@ pub struct ClipMeta {
     pub hips_yaw: f32,
     #[serde(default)]
     pub hips_pitch: f32,
+    /// The hips' mean rotation in the clip (x, y, z, w), which the clip's torso was made on; `None` in a model that
+    /// does not say. With it the torso over other legs is set level exactly ([`level_turn`]).
+    #[serde(default)]
+    pub hips: Option<[f32; 4]>,
     /// Its length: frames at fps.
     #[serde(default)]
     pub frames: f32,
@@ -500,6 +504,8 @@ pub struct SoldierRig {
     pub el: f32,
     /// The turn put on the spine and the chest last frame, taken off before the clip writes them again.
     pub applied: [Quat; 2],
+    /// The torso's aim over legs that walk or run ([`Level`]).
+    pub level: Level,
     /// Until when the torso plays his shot.
     pub fire_until: f32,
     /// His model's scene root (turned with his figure) and his weapon's muzzle (`FX.muzzle`).
@@ -827,6 +833,7 @@ pub fn rig_soldiers(
             tw: 0.0,
             el: 0.0,
             applied: [Quat::IDENTITY; 2],
+            level: Level::default(),
             fire_until: f32::NEG_INFINITY,
             fig: kids.iter_descendants(e).find(|d| figs.contains(*d)),
             muzzle: body("FX.muzzle"),
@@ -956,6 +963,7 @@ pub fn animate_soldiers(
         // whip the torso round (js/soldiers.js soldierAnimate).
         let meta_of = |n: &str| kit.meta.get(n).copied().unwrap_or_default();
         let (mut tw, mut el, mut face) = (0.0, 0.0, 0.0);
+        let mut level = None;
         // what he aims at: along the battle's aim while his weapon is raised, at the height of what he last fired at
         // when that lies along it, level otherwise; with no aim of the battle's, what he last fired at
         let eye = Vec3::new(m.pos.x, m.y + cfg.combat.eye_m, m.pos.y);
@@ -980,6 +988,9 @@ pub fn animate_soldiers(
                 up = lo;
             } else {
                 (tw, el) = (t, e);
+                if lo != up {
+                    level = Level::over(&meta_of(lo), &meta_of(up), c.tilt_lean);
+                }
             }
         }
         // His waiting shot: once his pose is ready (turned and aimed, last frame's), or he has waited
@@ -1008,6 +1019,7 @@ pub fn animate_soldiers(
         let k = c.twist_rate * dt;
         rig.tw += (tw - rig.tw).clamp(-k, k);
         rig.el += (el - rig.el).clamp(-k, k);
+        rig.level.ease(level, k, if c.fade_s > 0.0 { dt / c.fade_s } else { 1.0 });
         let kf = c.body_turn_rate * dt;
         rig.face += crate::systems::tank::ang_diff(rig.face, face).clamp(-kf, kf);
         if let Some(f) = rig.fig
@@ -1305,14 +1317,64 @@ pub fn unwind_twist(mut rigs: Query<&mut SoldierRig>, mut bones: Query<&mut Tran
     }
 }
 
+/// The torso of an aiming clip over the legs of another (he walks or runs, his weapon raised). The clip's torso puts the
+/// barrel level on its own pelvis; over a walking one, which leans and rolls with each step, the two clips' mean turn and
+/// lean (`hips_yaw`, `hips_pitch`) left a pistol up to 14 degrees above the line of the shot (the director, 2026-12-24:
+/// «la canna è rivolta verso l'alto»). With the pelvis the torso was made on, the step's own is taken off exactly.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Level {
+    /// The pelvis the aiming clip's torso was made on.
+    pub hips: Quat,
+    /// What the means already put in the torso's turn and tilt ([`torso_aim`]), radians: taken off again.
+    pub yaw: f32,
+    pub lean: f32,
+    /// How much of it is on (0 to 1): eased in and out with the clips.
+    pub weight: f32,
+}
+
+impl Default for Level {
+    fn default() -> Self {
+        Self { hips: Quat::IDENTITY, yaw: 0.0, lean: 0.0, weight: 0.0 }
+    }
+}
+
+impl Level {
+    /// The torso of clip `up` over the legs of `lo`, whole; `None` when the model does not say `up`'s pelvis.
+    pub fn over(lo: &ClipMeta, up: &ClipMeta, lean: f32) -> Option<Self> {
+        let hips = Quat::from_array(up.hips?).normalize();
+        Some(Self { hips, yaw: (up.hips_yaw - lo.hips_yaw).to_radians(), lean: (lo.hips_pitch - up.hips_pitch).to_radians() * lean, weight: 1.0 })
+    }
+
+    /// Toward `want` (`None`: off), the turns by `k` radians at most, as the torso's own are eased, the weight by `kw`.
+    pub fn ease(&mut self, want: Option<Self>, k: f32, kw: f32) {
+        let w = want.unwrap_or(Self { yaw: 0.0, lean: 0.0, weight: 0.0, ..*self });
+        self.hips = w.hips;
+        self.yaw += (w.yaw - self.yaw).clamp(-k, k);
+        self.lean += (w.lean - self.lean).clamp(-k, k);
+        self.weight += (w.weight - self.weight).clamp(-kw, kw);
+    }
+
+    /// The chest's turn in the model's frame for a torso turned `tw` and tilted `el` (the means in them) over the pelvis
+    /// `rh` as it is now.
+    pub fn turn(&self, rh: Quat, tw: f32, el: f32, tilt_sign: f32) -> Quat {
+        let to = |tw: f32, el: f32| Quat::from_rotation_y(tw) * Quat::from_rotation_x(-el * tilt_sign);
+        let by_means = to(tw, el);
+        if self.weight <= 0.0 {
+            return by_means;
+        }
+        by_means.slerp(to(tw - self.yaw, el - self.lean) * self.hips * rh.inverse(), self.weight.min(1.0))
+    }
+}
+
 /// The turns put on the spine and the chest (each laid before its bone's own rotation, `local = d * local`) so that,
 /// in the model's frame (y up, facing +z), the spine turns `tw * SPINE_SHARE` round the vertical and the chest, with
 /// the arms and the gun on it, turns `tw` round the vertical and tilts `el` up (director 2026-12-19: the gun on the
 /// line of the shot). In the bones' own frames, as the JS did, a torso leaning into the aim turned the barrel on a cone:
 /// a target to the side lifted it by up to 28 degrees. `rh`, `rs`: the hips' and the spine's rotations from the clip.
-pub fn twist_deltas(rh: Quat, rs: Quat, tw: f32, el: f32, tilt_sign: f32) -> [Quat; 2] {
+/// `level`: his aim over walking legs, where the pelvis is not the one the aim was made on ([`Level::turn`]).
+pub fn twist_deltas(rh: Quat, rs: Quat, tw: f32, el: f32, tilt_sign: f32, level: &Level) -> [Quat; 2] {
     let qs = Quat::from_rotation_y(tw * SPINE_SHARE);
-    let qt = Quat::from_rotation_y(tw) * Quat::from_rotation_x(-el * tilt_sign);
+    let qt = level.turn(rh, tw, el, tilt_sign);
     let rhs = rh * rs;
     [rh.inverse() * qs * rh, rhs.inverse() * qs.inverse() * qt * rhs]
 }
@@ -1321,11 +1383,11 @@ pub fn twist_deltas(rh: Quat, rs: Quat, tw: f32, el: f32, tilt_sign: f32) -> [Qu
 /// chest tilted to the target's height (js/soldiers.js soldierAnimate), in the model's frame (`twist_deltas`).
 pub fn apply_twist(cfg: Res<GameConfig>, mut rigs: Query<&mut SoldierRig>, mut bones: Query<&mut Transform, Without<SoldierRig>>) {
     for mut rig in &mut rigs {
-        if rig.tw == 0.0 && rig.el == 0.0 {
+        if rig.tw == 0.0 && rig.el == 0.0 && rig.level.weight == 0.0 {
             continue;
         }
         let rot = |b: Option<Entity>| b.and_then(|b| bones.get(b).ok()).map(|t| t.rotation).unwrap_or(Quat::IDENTITY);
-        let q = twist_deltas(rot(rig.hips), rot(rig.spine), rig.tw, rig.el, cfg.soldier_model.tilt_sign);
+        let q = twist_deltas(rot(rig.hips), rot(rig.spine), rig.tw, rig.el, cfg.soldier_model.tilt_sign, &rig.level);
         for (i, b) in [rig.spine, rig.chest].into_iter().enumerate() {
             if let Some(b) = b
                 && let Ok(mut t) = bones.get_mut(b)
@@ -1408,12 +1470,45 @@ mod tests {
         let (rh, rs, rc) = (Quat::from_rotation_x(-32f32.to_radians()) * Quat::from_rotation_y(0.05), Quat::from_rotation_x(0.1), Quat::from_rotation_x(0.12));
         let barrel_in_chest = (rh * rs * rc).inverse() * Vec3::Z;
         let (tw, el) = (80f32.to_radians(), 20f32.to_radians());
-        let [ds, dc] = twist_deltas(rh, rs, tw, el, 1.0);
+        let [ds, dc] = twist_deltas(rh, rs, tw, el, 1.0, &Level::default());
         let b = rh * (ds * rs) * (dc * rc) * barrel_in_chest;
         let want = Vec3::new(tw.sin() * el.cos(), el.sin(), tw.cos() * el.cos());
         assert!(b.angle_between(want).to_degrees() < 0.1, "barrel {b:?}, wanted {want:?}");
         // and taken off again (unwind_twist), the clip's own pose comes back
         assert!((ds.inverse() * (ds * rs)).angle_between(rs) < 1e-3 && (dc.inverse() * (dc * rc)).angle_between(rc) < 1e-3);
+    }
+
+    #[test]
+    fn over_walking_legs_the_gun_stays_on_the_line_of_the_shot_at_every_step() {
+        // Arrange: a gun level and straight ahead on the aim's own pelvis (turned 54 degrees, as a pistol's), and a walk's
+        // pelvis, turned otherwise, leaning and rolling with the step
+        let (hips, rs, rc) = (Quat::from_rotation_y(-54f32.to_radians()) * Quat::from_rotation_z(0.08), Quat::from_rotation_x(0.1), Quat::from_rotation_x(0.12));
+        let barrel_in_chest = (hips * rs * rc).inverse() * Vec3::Z;
+        let aim = ClipMeta { hips_yaw: -54.0, hips_pitch: 1.0, hips: Some(hips.to_array()), ..ClipMeta::default() };
+        let walk = ClipMeta { hips_yaw: -20.0, hips_pitch: 7.0, ..ClipMeta::default() };
+        let (tw, el) = torso_aim(0.0, Vec3::ZERO, Vec3::new(0.0, 0.0, 10.0), &walk, &aim, 1.0);
+        let barrel = |level: &Level, step: f32| {
+            let rh = Quat::from_rotation_y((-20.0 + 10.0 * step).to_radians()) * Quat::from_rotation_x(0.12) * Quat::from_rotation_z(0.15 * step);
+            let [ds, dc] = twist_deltas(rh, rs, tw, el, 1.0, level);
+            (rh * (ds * rs) * (dc * rc) * barrel_in_chest).angle_between(Vec3::Z).to_degrees()
+        };
+
+        // Act: eased in, a step after the other
+        let mut level = Level::default();
+        for _ in 0..60 {
+            level.ease(Level::over(&walk, &aim, 1.0), 0.1, 0.1);
+        }
+
+        // Assert: on the line at every step, where the clips' means alone left it off; and eased out it is off again
+        for step in [-1.0, -0.5, 0.0, 0.5, 1.0] {
+            assert!(barrel(&level, step) < 0.1, "step {step}: {} degrees off", barrel(&level, step));
+        }
+        assert!(barrel(&Level::default(), 1.0) > 5.0, "the means alone");
+        for _ in 0..60 {
+            level.ease(None, 0.1, 0.1);
+        }
+        assert_eq!(level.weight, 0.0);
+        assert!(Level::over(&walk, &walk, 1.0).is_none(), "a model that does not say its pelvis keeps the means");
     }
 
     #[test]

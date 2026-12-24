@@ -115,6 +115,30 @@ fn nodes(path: &str) -> Vec<String> {
     j["nodes"].as_array().expect("nodes").iter().filter_map(|x| x["name"].as_str().map(str::to_owned)).collect()
 }
 
+/// The factions' armed men whom play draws come at the tank as a band when their faction turns hostile, and a band may
+/// yield (design/ia-generale.md 2.5): each has the clip «resa».
+#[test]
+fn every_factions_armed_man_raises_his_hands_when_his_band_yields() {
+    // Arrange
+    let (cfg, _) = shipped();
+    let c = &cfg.soldier_model;
+    let mut without = Vec::new();
+
+    // Act
+    for (faction, trades) in &c.faction_trades {
+        for name in trades.values() {
+            let path = c.own_man(faction, name).unwrap_or_else(|| panic!("{faction} {name}: no model"));
+            let j = gltf_json(path);
+            if !j["animations"].as_array().expect("animations").iter().any(|a| a["name"] == "resa") {
+                without.push(path.to_owned());
+            }
+        }
+    }
+
+    // Assert
+    assert!(without.is_empty(), "no clip «resa»: {without:?}");
+}
+
 /// Who gives himself up lets his weapon fall (the director, 2026-12-24) and raises his hands: our eight soldiers and the
 /// Rats' two super specialists have the hand-made clip «resa», with its numbers for the game (`anims`).
 #[test]

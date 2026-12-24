@@ -31,6 +31,7 @@ GRIP_TOL_M = 0.015
 AIM_TOL_DEG = 3.0
 AIM_FORWARD = np.array([0.0, -1.0, 0.0])   # the model's forward in Blender (-y)
 AIM_CLIPS = ('aim', 'crouch_aim', 'fire', 'prone')
+CARRY_CLIPS = ('idle', 'walk', 'run', 'crouch', 'crouch_walk')     # the gun carried, not aimed
 FREE_RIGHT = ('hit', 'death_1', 'death_2', 'death_3')   # hit or falling, the right hand keeps the gun as it goes, the wrist straight
 FREE_LEFT = ('reload', 'hit', 'death_1', 'death_2', 'death_3', 'throw', 'crawl')   # the left hand leaves the gun (crawling, it pulls)
 
@@ -178,21 +179,27 @@ def retarget(arm, fbx, name, in_place=True):
 LOOPED = ('idle', 'walk', 'run', 'crouch', 'crouch_walk', 'prone', 'crawl', 'aim', 'crouch_aim', 'guida', 'resa')
 
 
+YUP = Matrix(((1.0, 0.0, 0.0), (0.0, 0.0, 1.0), (0.0, -1.0, 0.0)))      # Blender's z up to the file's y up
+
+
 def clip_meta(arm, name):
     """The clip's numbers in the SOLDIER node's `anims` extra, as tools/asset-pipeline/soldier.py writes them: loop,
     the ground speed it was made for (the actor's walk; in place, the planted foot's slide back), frames, fps, the hips'
     turn at its start (degrees, + to his left) and their mean tilt (degrees, + forward): the game turns the torso by the
-    two clips' difference when it plays one clip's legs under another's torso."""
+    two clips' difference when it plays one clip's legs under another's torso. `hips`: their mean rotation as the file
+    keeps it (x, y, z, w), which that torso was made on: with it the game sets the gun level exactly."""
     sc = bpy.context.scene
     act = bpy.data.actions[name]
     use_clip(arm, act)
     fr = frames(act)
     H0 = arm.data.bones['hips'].matrix_local.to_3x3()
-    yaws, pitches, slide = [], [], []
+    yaws, pitches, slide, turns = [], [], [], []
     prev = None
     for f in fr:
         sc.frame_set(f); bpy.context.view_layer.update()
         R = arm.pose.bones['hips'].matrix.to_3x3() @ H0.inverted()
+        q = (YUP @ arm.pose.bones['hips'].matrix.to_3x3()).to_quaternion()
+        turns.append(q if not turns or q.dot(turns[0]) >= 0 else -q)
         fw = R @ Vector((0.0, -1.0, 0.0)); up = R @ Vector((0.0, 0.0, 1.0))
         yaws.append(float(np.degrees(np.arctan2(fw.x, -fw.y))))
         fh = Vector((fw.x, fw.y, 0.0)).normalized()
@@ -203,12 +210,17 @@ def clip_meta(arm, name):
             slide.append((feet[low].y - prev[low].y) * FPS)       # a planted foot slides back (+y) as fast as he walks
         prev = feet
     rest(arm)
+    mean = turns[0].copy()
+    for q in turns[1:]:
+        mean = mean + q
+    n = mean.magnitude
     speed = float(act.get('viaggio', 0.0))
     if name in ('walk', 'run', 'crouch_walk', 'crawl') and speed < 0.2 and slide:
         speed = float(np.median([v for v in slide if v > 0] or [0.0]))
     return {'loop': name in LOOPED, 'speed': round(speed if name in ('walk', 'run', 'crouch_walk', 'crawl') else 0.0, 3),
             'frames': len(fr) - 1 if name in LOOPED else len(fr), 'fps': FPS, 'hips_yaw': round(yaws[0], 2),
-            'hips_pitch': round(sum(pitches) / len(pitches), 2)}
+            'hips_pitch': round(sum(pitches) / len(pitches), 2),
+            'hips': [round(c / n, 5) for c in (mean.x, mean.y, mean.z, mean.w)]}
 
 
 # ---- 2. hold ----------------------------------------------------------------------------------------------------------
@@ -438,6 +450,21 @@ def kick_at(gun, name, f, f0=1):
     return float(np.exp(-max(0.0, t - 1.0 / FPS) / 0.07))
 
 
+def carry_down(arm, gun, act):
+    """How far (radians) the gun and the arms are turned down about the right shoulder in a clip where a gun without a
+    stock is carried, not aimed: so much that the barrel, at its highest in the clip, stays at the weapon's own `porto`
+    (presa: degrees from level, negative down). The actors carry a pistol up before their eyes, 30 to 40 degrees above
+    level, and in play it read as a man aiming at the sky (director 2026-12-24)."""
+    if gun.get('porto') is None or act.name not in CARRY_CLIPS:
+        return 0.0
+    sc = bpy.context.scene; hand_r0 = arm.data.bones['hand.R'].matrix_local; top = -90.0
+    for f in frames(act):
+        sc.frame_set(f); bpy.context.view_layer.update()
+        b = arm.matrix_world.to_3x3() @ ((arm.pose.bones['hand.R'].matrix @ hand_r0.inverted()).to_3x3() @ gun['barrel'])
+        top = max(top, float(np.degrees(np.arcsin(max(-1.0, min(1.0, b.normalized().z))))))
+    return float(np.radians(max(0.0, top - gun['porto'])))
+
+
 def hold(arm, gun, mocap=()):
     """Every clip's frames with the weapon held (see the module's notes). `gun` (place_weapon's 'presa'): the gun's
     rest frame in the armature's space ('barrel', 'down', the points 'destra', 'sinistra', 'calcio' or None, 'new'
@@ -454,10 +481,15 @@ def hold(arm, gun, mocap=()):
         if act.name in HAND_MADE:
             continue                                                # his hands as the clip has them; the gun rides hand.R
         use_clip(arm, act)
+        low = carry_down(arm, gun, act) if act.name in mocap else 0.0
         for f in frames(act):
             sc.frame_set(f); bpy.context.view_layer.update()
             Wi = arm.matrix_world.inverted().to_3x3()
             hand_move = arm.pose.bones['hand.R'].matrix @ hand_r0.inverted()
+            if low > 0.0:
+                fw = hand_move.to_3x3() @ gun['barrel']; S = arm.pose.bones['upperarm.R'].head.copy()
+                ax = (Wi @ Vector((0, 0, 1))).cross(fw).normalized()
+                hand_move = Matrix.Translation(S) @ Matrix.Rotation(low, 4, ax) @ Matrix.Translation(-S) @ hand_move
             if act.name in AIM_CLIPS and gun.get('calcio') is not None:
                 # the gun on the line of the shot, its stock's heel at the right shoulder; the shoulders turned, the
                 # left one forward as a shooter stands, until the left hand reaches the handguard

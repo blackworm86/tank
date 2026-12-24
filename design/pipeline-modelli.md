@@ -332,10 +332,21 @@ Tavola di costruzione in Gemini (`m-mezzo` v2, passi m99-m105), poi un modello f
   4. i **pesi** presi in posa A da una copia dello scheletro con le braccia aperte come il manichino, poi il corpo torna
      alla posa di riposo del gioco;
   5. i **LOD lontani** rifatti a voxel da 2 cm, con i colori e i pesi del modello vicino: il corpo di Meshy sotto i 560
-     triangoli non si riduce più;
+     triangoli non si riduce più. Dal 2026-12-24 si rifanno **con le braccia in orizzontale e le gambe aperte** (16° per
+     coscia), poi tornano alla posa di riposo: in posa di riposo i voxel saldavano le mani alle cosce, e oltre i 55 m chi
+     muoveva le braccia le tendeva come ali. Prima della riduzione si tolgono le cavità interne e le schegge, dopo si
+     ridà il volume che la riduzione ha mangiato. Il colore di ogni faccia è quello che il modello vicino ha sotto la
+     maggior parte di lei, non sotto il suo centro. Chi porta lamine aperte (un poncho, un cappuccio) mette
+     `lamine = true` nella ricetta: prendono spessore prima dei voxel, che altrimenti le bucano. Chi ha tanti
+     colori piccoli (fasce, un grembiule, candelotti) mette `tinte = true`: ogni colore tiene la sua parte di
+     superficie, che le poche facce lontane gli toglierebbero. Chi perde una cosa piccola (una borsa) mette
+     `maglia = 0.014`, voxel più fitti dei soliti 0,02 m. Il test
+     `tests/far_bodies.rs` rifiuta ogni triangolo lontano che unisce mano o avambraccio a bacino o gamba;
   6. l'**arma** dal suo modello di Meshy (`arma = "armafanti_noi"`): messa dove sta il fucile di oggi (stessa lunghezza,
      canna verso il punto di sparo, caricatore in basso), ridotta a 130 triangoli, ferro e legno della palette con la
      saturazione di Meshy portata a quella della palette (`tono = "croma"`), tutta su `hand.R`.
+     Da lontano (`ARMA_LOD1`, `ARMA_LOD2`) è la stessa arma in poche scatole dei suoi colori (`far_weapon`). Fino al
+     2026-12-24 era il fucile vecchio, rimasto com'era nella vecchia mano: oltre i 55 m ogni arma puntava 33° in alto.
 
   La strada «intero» (mesh e texture di Meshy senza riduzione) resta solo per i confronti: sotto il filtro è più scura e
   meno leggibile, e la texture da 2048 costa circa 20 MB per mestiere.
@@ -462,7 +473,10 @@ si cambia solo la voce del ruolo.
     nemico, piedi piantati, il peso che passa da un piede all'altro in 3 s. `spalle` (facoltativo) accosta le spalle al
     collo, come fa chi alza le braccia: serve ai nostri otto, che non hanno spallacci, o la manica si stacca dal busto.
     Nelle altre clip le spalle restano al loro posto (`still_shoulders`). Hanno la `resa` l'Orda, il Culto, i nostri
-    otto e l'operativo mimetico dei Ratti. L'armatura potenziata ha la sua in `macchina.py`: `[passi.resa]` per gambe e
+    otto, l'operativo mimetico dei Ratti e ogni armato delle fazioni che scende in campo (guardia e mitragliere dei
+    Mercanti, miliziano e vedetta dei Coloni, fuciliere, mitragliere e anticarro dei Disertori, tecnico e guardiano dei
+    Ratti). Non ce l'hanno mercante, guaritore, lettore, profeta e predone dei Disertori: in gioco non formano mai una
+    banda, e solo una banda si arrende. L'armatura potenziata ha la sua in `macchina.py`: `[passi.resa]` per gambe e
     respiro, `[resa]` per le pinze (`raised`), alzate davanti e fuori da casco, gabbia e zaino.
 
   Dal 2026-12-21 l'arma di ogni soldato ricostruito è un nodo a sé (`ARMA`, `ARMA_LOD1`, `ARMA_LOD2`), e i pugni stanno
@@ -475,6 +489,14 @@ si cambia solo la voce del ruolo.
   di scorta e binocolo restano nel corpo. Così l'arma cade quando l'uomo muore (`src/presentation/dropped_weapon.rs`).
   Il foro del pugno chiuso ad anello ha un tappo a metà, del colore della mano (`animazioni.py`, `_plug`): senza arma non
   si vede dentro il pugno. Vale per i nostri otto, per l'Orda e per le fazioni. Prove: `tests/surrender_look.rs`, `tests/faction_figures.rs`.
+- **Dove punta la canna** (`tests/weapon_aim.rs`, direttore 2026-12-24):
+  - in mira e allo sparo, a rinculo finito, sta sulla linea di tiro entro 3°, in piedi e in ginocchio;
+  - la pistola non mirata non punta mai in alto: gli attori la portano davanti agli occhi, 30-40° sopra il piano, e
+    `carry_down` abbassa braccia e arma attorno alla spalla fino al `porto` della sua presa (-10°);
+  - in cammino con l'arma puntata il gioco toglie dal busto il bacino del passo (`Level`, `soldier_model.rs`), con la
+    rotazione che `clip_meta` scrive in `anims` (`hips`). Con la sola media delle clip restava fino a 14° in alto;
+  - la corazza potenziata in mira accucciata tiene fermo il busto (`macchina.py`): il dondolio dell'attore portava la
+    canna fino a 12° di lato.
 - **Anticarro:** usa le clip del fucile. Il tubo va sulla spalla con le chiavi `spalla` e `dita_sinistra` della sua
   presa.
 - **Geniere:** usa le clip del fucile.

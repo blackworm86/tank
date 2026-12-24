@@ -15,6 +15,8 @@ misura = { altezza = 1.88 }
 # the bone tunic, its black stripes, the rust hood, mouth cloth and charges, dark straps and trousers, boots, skin; the switch's own
 colori = ["fosso", "fpece", "rust", "rubber", "boot", "skin", "gunmetal"]
 arma = "armafanti_orda_detonatore"
+# far bodies (soldato.py): its small colours keep their share
+tinte = true
 arma_avanti = 0.0
 # the Horde's weapon in the Cult's colours: its red is the Horde's alone
 arma_colori = { rred = "rust" }

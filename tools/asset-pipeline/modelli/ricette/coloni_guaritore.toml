@@ -3,6 +3,9 @@
 # hands empty in every clip.
 #   <blender> -b --factory-startup -P tools/asset-pipeline/modelli/soldato.py -- <this file>
 id = "coloni_guaritore"
+# far bodies (soldato.py): its small colours keep their share, from a finer remesh
+tinte = true
+maglia = 0.014
 v = 1
 meshy = "references/meshy/coloni_guaritore/coloni_guaritore-m01.glb"
 mano = "tools/asset-pipeline/modelli/mano/coloni_guaritore.glb"

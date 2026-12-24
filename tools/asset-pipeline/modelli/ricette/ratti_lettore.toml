@@ -3,6 +3,9 @@
 # clip, he runs with the empty-handed run.
 #   <blender> -b --factory-startup -P tools/asset-pipeline/modelli/soldato.py -- <this file>
 id = "ratti_lettore"
+# far bodies (soldato.py): its small colours keep their share, from a finer remesh
+tinte = true
+maglia = 0.014
 v = 1
 meshy = "references/meshy/ratti_tecnico/ratti_tecnico-m01.glb"
 mano = "tools/asset-pipeline/modelli/mano/ratti_lettore.glb"
@@ -15,5 +18,7 @@ misura = { altezza = 1.82 }
 # the pink helmet, rank patches and hem, the grey suit and case, the tar black cape, visor, gloves and boots, dark strap
 colori = ["frosa", "fgrigio", "fcatrame", "gunmetal"]
 senza_arma = true
+# the coat's skirts are open sheets: given thickness before the far bodies' remesh (soldato.thicken_open)
+lamine = true
 animazioni = { cartella = "references/anim/mixamo", clip = { idle = "pistola_fermo.fbx", walk = "pistola_camminata.fbx", run = "corsa_disarmato.fbx", aim = "pistola_mira.fbx", fire = "pistola_mira.fbx", crouch = "pistola_accovacciato.fbx", crouch_walk = "fucile_accovacciato_cammina.fbx", crouch_aim = "fucile_accovacciato_mira.fbx", reload = "fucile_ricarica.fbx", hit = "fucile_colpito.fbx", death_1 = "fucile_morte_1.fbx", death_2 = "fucile_morte_2.fbx.fbx", death_3 = "morte_esplosione.fbx" } }
 senza_clip = ["prone", "crawl"]

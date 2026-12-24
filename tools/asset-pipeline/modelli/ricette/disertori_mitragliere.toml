@@ -19,3 +19,9 @@ arma_avanti = -0.07
 arma_colori = { paint = "fcarbone" }
 animazioni = { cartella = "references/anim/mixamo", clip = { idle = "fuciliere_fermo.fbx", walk = "fuciliere_camminata.fbx", aim = "fuciliere_mira.fbx", fire = "fuciliere_fuoco.fbx", run = "fucile_corsa.fbx", crouch = "fucile_accovacciato.fbx", crouch_walk = "fucile_accovacciato_cammina.fbx", crouch_aim = "fucile_accovacciato_mira.fbx", reload = "fucile_ricarica.fbx", hit = "fucile_colpito.fbx", death_1 = "fucile_morte_1.fbx", death_2 = "fucile_morte_2.fbx.fbx" } }
 senza_clip = ["prone", "crawl"]
+
+# the surrender made by hand (clip_mano.py), as our soldiers': his hands raised over his head, palms out, the shoulders
+# drawn toward the neck so that the sleeves stay in the chest; his weapon falls (src/presentation/dropped_weapon.rs)
+[clip_mano.resa]
+mani = [0.36, -0.03, 1.82]
+spalle = [0.075, -0.025]

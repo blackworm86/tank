@@ -137,18 +137,62 @@ def collapse_soldier(o, target, arm, head_tris):
     return [head(), tri_count(o)]
 
 
+# points evenly over a triangle, as (u, v) along two of its sides
+LOOK_POINTS = [((i + 1 / 3) / 6, (j + 1 / 3) / 6) for i in range(6) for j in range(6 - i)]
+
+
+EVEN = False                       # the recipe's `tinte`: even_colours on the far bodies (stripes, an apron, sticks of
+                                   # dynamite: many small colours that a few big faces' majorities lose)
+
+
+def even_colours(faces, votes):
+    """The faces' majorities changed where it costs least, until each colour covers about the area it has under the
+    whole far body: in a hundred faces a white robe with black bands comes out all white."""
+    have, want = {}, {}
+    for p, w in zip(faces, votes):
+        s = sum(w.values())
+        have[p.material_index] = have.get(p.material_index, 0.0) + s
+        for k, v in w.items():
+            want[k] = want.get(k, 0.0) + v
+    off = {k: have.get(k, 0.0) - want.get(k, 0.0) for k in {*have, *want}}
+    while True:
+        best = None
+        for i, (p, w) in enumerate(zip(faces, votes)):
+            c = p.material_index; s = sum(w.values())
+            for k in sorted(w):
+                if k == c or abs(off[c] - s) + abs(off[k] + s) >= abs(off[c]) + abs(off[k]) - 1e-9:
+                    continue
+                cost = (w.get(c, 0.0) - w[k]) / s
+                if cost < 0.7 and (best is None or cost < best[0]):
+                    best = cost, i, k, s
+        if best is None:
+            return
+        _, i, k, s = best
+        off[faces[i].material_index] -= s; off[k] += s; faces[i].material_index = k
+
+
 def copy_look(dst, src):
-    """Each face of `dst` takes the material of the nearest face of `src`; its vertices take src's weights (nearest
-    face, interpolated). `src` is a plain rest-pose mesh in the same frame."""
+    """Each face of `dst` takes the material that `src` has under most of it (LOOK_POINTS spread over the face, each on
+    src's nearest face; the centre alone gave a sniper's whole far hood the colour of the face inside it); its vertices
+    take src's weights (nearest face, interpolated). `src` is a plain mesh in the same frame and pose."""
     from mathutils.bvhtree import BVHTree
     tree = BVHTree.FromObject(src, bpy.context.evaluated_depsgraph_get())
     dst.data.materials.clear()
     for m in src.data.materials:
         dst.data.materials.append(m)
     sp = src.data.polygons
-    for p in dst.data.polygons:
-        hit = tree.find_nearest(p.center)
-        p.material_index = sp[hit[2]].material_index if hit[2] is not None else 0
+    votes = [{} for _ in dst.data.polygons]
+    dst.data.calc_loop_triangles()
+    for tri in dst.data.loop_triangles:
+        a, b, c = (dst.data.vertices[i].co for i in tri.vertices)
+        for u, v in LOOK_POINTS:
+            hit = tree.find_nearest(a + (b - a) * u + (c - a) * v)
+            if hit[2] is not None:
+                k = sp[hit[2]].material_index; w = votes[tri.polygon_index]; w[k] = w.get(k, 0.0) + tri.area
+    for p, w in zip(dst.data.polygons, votes):
+        p.material_index = max(sorted(w), key=w.get) if w else 0
+    if EVEN:
+        even_colours(dst.data.polygons, votes)
     for g in src.vertex_groups:
         dst.vertex_groups.new(name=g.name)
     t = dst.modifiers.new('wt', 'DATA_TRANSFER'); t.object = src
@@ -159,14 +203,130 @@ def copy_look(dst, src):
 
 
 VOXEL = 0.02                       # the LODs' remesh, metres: under a sixth of the model's block (B / 1.43)
+                                   # (the recipe's `maglia` where a small thing is lost by it: a bag, a thin gun belt)
 VOXEL_ALL = True                   # every LOD from the voxel remesh: Meshy's own mesh collapses into lumps (a pointed
                                    # helmet, a split face) well before 800 triangles
+
+
+def volume(o):
+    """The closed mesh's volume."""
+    import bmesh
+    bm = bmesh.new(); bm.from_mesh(o.data); v = bm.calc_volume(signed=False); bm.free()
+    return v
+
+
+SHEETS = False                     # the recipe's `lamine`: thicken_open before the far bodies' remesh (a poncho; a ghillie's
+                                   # fringes only grow lumps by it)
+SPLINTER = 0.01                    # an island of the remesh under this share of the largest one's volume is dropped
+
+
+def islands(bm):
+    """The mesh's faces in groups that share edges."""
+    left = set(bm.faces); out = []
+    while left:
+        todo = [left.pop()]; isle = []
+        while todo:
+            f = todo.pop(); isle.append(f)
+            for e in f.edges:
+                for g in e.link_faces:
+                    if g in left:
+                        left.discard(g); todo.append(g)
+        out.append(isle)
+    return out
+
+
+def thicken_open(o):
+    """The pieces that are open sheets (a cape, a hood) given two and a half voxels of thickness: the voxel remesh finds
+    no inside in a sheet, and leaves holes and splinters where it was."""
+    import bmesh
+    bm = bmesh.new(); bm.from_mesh(o.data)
+    for isle in islands(bm):
+        if any(len(e.link_faces) == 1 for f in isle for e in f.edges):
+            bmesh.ops.solidify(bm, geom=isle, thickness=2.5 * VOXEL)
+    bm.to_mesh(o.data); bm.free(); o.data.update()
+
+
+def shell_only(o):
+    """The voxel remesh without the hollows inside it (islands turned inside out: the space between a head and its hood)
+    and without its splinters (a cape's thin edges): nobody sees them, and they took the collapse's triangles from the
+    legs. How many islands went."""
+    import bmesh
+    bm = bmesh.new(); bm.from_mesh(o.data); isles = []
+    for isle in islands(bm):
+        v = 0.0
+        for f in isle:
+            a = f.verts[0].co
+            for b, c in zip(f.verts[1:-1], f.verts[2:]):
+                v += a.dot(b.co.cross(c.co)) / 6
+        isles.append((v, isle))
+    big = max(v for v, _ in isles)
+    gone = [i for v, i in isles if v < big * SPLINTER]
+    bmesh.ops.delete(bm, geom=[f for i in gone for f in i], context='FACES')
+    bm.to_mesh(o.data); bm.free(); o.data.update()
+    return len(gone)
+
+
+def refill(o, full):
+    """The volume a collapse took back from its corners cut off: every vertex out along its normal, by the lost volume
+    over the area. Without it a man of 160 triangles is a tenth narrower than the near one."""
+    lost = full - volume(o)
+    if lost > 0:
+        d = lost / sum(p.area for p in o.data.polygons)
+        n = [v.normal.copy() for v in o.data.vertices]
+        for v, m in zip(o.data.vertices, n):
+            v.co += m * d
+        o.data.update()
+
+
+LEG_OUT_DEG = 16                   # how far each thigh opens for the far bodies' remesh; the arms go level
+
+
+def spread_bones(arm):
+    """Each bone's matrix (world, rest pose to spread pose) with the arms level and the legs apart, so that a voxel
+    remesh finds air between hand and thigh. `arm` itself is not touched."""
+    b = arm.copy(); b.data = arm.data.copy(); b.animation_data_clear()
+    bpy.context.scene.collection.objects.link(b)
+    for pb in b.pose.bones:
+        pb.matrix_basis = Matrix()
+    bpy.context.view_layer.update()
+    W = b.matrix_world.copy()
+
+    def turn(bone, angle):                                         # about the fore-aft axis, through the bone's head
+        pb = b.pose.bones[bone]; h = W @ pb.head
+        pb.matrix = W.inverted() @ Matrix.Translation(h) @ Matrix.Rotation(angle, 4, 'Y') @ Matrix.Translation(-h) @ W @ pb.matrix
+        bpy.context.view_layer.update()
+    for side in 'LR':
+        u, f = b.pose.bones['upperarm.' + side], b.pose.bones['forearm.' + side]
+        out = 1 if (W @ u.head).x > 0 else -1
+        d = W.to_3x3() @ (f.tail - u.head)
+        turn('upperarm.' + side, -out * math.atan2(-d.z, abs(d.x)))
+        turn('thigh.' + side, -out * math.radians(LEG_OUT_DEG))
+    M = {pb.name: W @ pb.matrix @ pb.bone.matrix_local.inverted() @ W.inverted() for pb in b.pose.bones}
+    data = b.data; bpy.data.objects.remove(b, do_unlink=True); bpy.data.armatures.remove(data)
+    return M
+
+
+def skin_by(o, M, back=False):
+    """The mesh's vertices moved by the bones' matrices `M` with their own weights, as the game skins them; `back`
+    undoes the same move exactly."""
+    names = [g.name for g in o.vertex_groups]; W = o.matrix_world.copy(); I = W.inverted()
+    for v in o.data.vertices:
+        S, t = Matrix.Diagonal((0, 0, 0, 0)), 0.0
+        for g in v.groups:
+            if names[g.group] in M:
+                S = S + M[names[g.group]] * g.weight; t += g.weight
+        if t > 0:
+            S = S * (1 / t)
+            v.co = I @ ((S.inverted() if back else S) @ (W @ v.co))
+    o.data.update()
 
 
 def decimated(src, arm, name, target):
     """A copy of the full bound body reduced to `target` triangles, bound again to `arm`. The collapse keeps the
     weights with the vertices; where Meshy's thin parts (fingers, straps) stop it well over the target, the shape is
-    remeshed in voxels, reduced, and takes the colours and weights of the full body (copy_look)."""
+    remeshed in voxels, reduced, and takes the colours and weights of the full body (copy_look). The remesh is made with
+    the arms level and the legs apart (spread_bones), then taken back to the rest pose: in the rest pose the voxels
+    welded the hands to the thighs, and every far man who raised his arms drew them out like wings (2026-12-24)."""
     o = src.copy(); o.data = src.data.copy(); o.name = name
     bpy.context.scene.collection.objects.link(o)
     o.modifiers.clear()
@@ -175,14 +335,20 @@ def decimated(src, arm, name, target):
         plain = src.copy(); plain.data = src.data.copy(); plain.modifiers.clear(); plain.parent = None
         bpy.context.scene.collection.objects.link(plain)
         plain.matrix_world = src.matrix_world.copy()
+        spread = spread_bones(arm); skin_by(plain, spread)
         bpy.data.objects.remove(o, do_unlink=True)
         o = plain.copy(); o.data = plain.data.copy(); o.name = name; o.vertex_groups.clear()
         bpy.context.scene.collection.objects.link(o)
+        if SHEETS:
+            thicken_open(o)
         r = o.modifiers.new('vox', 'REMESH'); r.mode = 'VOXEL'; r.voxel_size = VOXEL
         deselect(); o.select_set(True); bpy.context.view_layer.objects.active = o
         bpy.ops.object.modifier_apply(modifier=r.name)
+        shell_only(o)
+        full = volume(o)
         collapse_to(o, target)
-        copy_look(o, plain)
+        refill(o, full)
+        copy_look(o, plain); skin_by(o, spread, back=True)
         bpy.data.objects.remove(plain, do_unlink=True)
     C.flat(o)
     m = o.modifiers.new('Armature', 'ARMATURE'); m.object = arm
@@ -389,7 +555,7 @@ def hand_made(path, faction, allowed=None, arm=None, swap=None):
 def meshy_weapon(W, old, arm, fx, faction, own=None, palm=None):
     """The hand weapon from Meshy (recipe W, ricette/<arma>.toml), one per LOD: placed on today's rifle `old` (its
     length, its barrel toward the muzzle point `fx`, its magazine down), collapsed to W['triangoli'][0], painted in
-    the palette, every vertex held by hand.R; the far LODs keep today's rifle pieces. With `mano` in the recipe the
+    the palette, every vertex held by hand.R; the far LODs are the same weapon in a few boxes (far_weapon). With `mano` in the recipe the
     hand-made mesh (in Meshy's frame) takes the place of Meshy's, as it is."""
     if W.get('mano'):
         return place_weapon(W, hand_made(W['mano'], faction, W.get('colori'), swap=W.get('scambi')), old, arm, fx, faction, False, own, palm)
@@ -415,7 +581,7 @@ def meshy_weapon(W, old, arm, fx, faction, own=None, palm=None):
 
 def place_weapon(W, src, old, arm, fx, faction, collapse, own=None, palm=None):
     """The weapon mesh `src` (in Meshy's frame: W['canna'], W['sotto']) laid on today's rifle `old`, then (collapse)
-    reduced to W['triangoli'][0] and painted from its texture, held by hand.R. Today's rifle's far LODs kept.
+    reduced to W['triangoli'][0] and painted from its texture, held by hand.R.
     With `own` (metres, the soldier recipe's `arma_avanti`) the weapon keeps its own length, as drawn on its sheet, and
     its muzzle goes to today's muzzle point moved `own` along the barrel (the grip under the hand): the report's
     'bocca' is the new muzzle point, where FX.muzzle goes.
@@ -467,7 +633,7 @@ def place_weapon(W, src, old, arm, fx, faction, collapse, own=None, palm=None):
                   'presa': {'barrel': Rn.col[0].copy(), 'down': Rn.col[1].copy(), 'new': new_pose, 'old': old_pose,
                             'pugno': bool(W['presa'].get('sinistra_pugno')),
                             'spalla': Vector(tuple(W['presa']['spalla'])) if 'spalla' in W['presa'] else None,
-                            'dita_sinistra': W['presa'].get('dita_sinistra'), **pts}}
+                            'dita_sinistra': W['presa'].get('dita_sinistra'), 'porto': W['presa'].get('porto'), **pts}}
         f_o = np.array(tuple(Rn.col[0])); d_o = np.array(tuple(Rn.col[1]))
     elif own is None:
         M = Matrix.Translation(Vector(m_o)) @ Matrix([list(r) + [0] for r in rot] + [[0, 0, 0, 1]]) @ Matrix.Scale(s, 4) @ Matrix.Translation(Vector(-m_n))
@@ -506,11 +672,87 @@ def place_weapon(W, src, old, arm, fx, faction, collapse, own=None, palm=None):
         out.append(o)
         report['lod%d' % i] = [tri_count(o), rep.get('colori')]
     bpy.data.objects.remove(src, do_unlink=True)
-    # the far LODs keep today's simple rifle, in the same place: Meshy's stops collapsing near 90 triangles, and two
-    # blocks away it reads the same
     bpy.data.objects.remove(old[0], do_unlink=True)
-    report['lod_lontani'] = 'fucile di oggi'
-    return out + list(old[1:]), report
+    if 'presa' not in report:
+        report['lod_lontani'] = 'fucile di oggi'
+        return out + list(old[1:]), report
+    # the far LODs: this same weapon in a few boxes. Until 2026-12-24 they were today's rifle's own pieces, left as the
+    # old hand held it: from 55 m on, every man's weapon pointed 33 degrees up when he aimed
+    B3 = (arm.matrix_world.to_3x3() @ Matrix((report['presa']['barrel'], report['presa']['down'],
+                                              report['presa']['barrel'].cross(report['presa']['down']))).transposed())
+    for o in old[1:]:
+        out.append(far_weapon(out[0], arm, B3, max(2, round(tri_count(o) / 12)), o.name))
+        bpy.data.objects.remove(o, do_unlink=True)
+    report['lod_lontani'] = [tri_count(o) for o in out[1:]]
+    return out, report
+
+
+FAR_SLICES = 16                    # the weapon cut in this many slices along its barrel, before they are merged in boxes
+
+
+def far_weapon(near, arm, axes, boxes, name):
+    """`near`, a placed weapon, in `boxes` boxes along its own axes (`axes`, world: the barrel, down, across): its pieces
+    cut in slices along the barrel, then the two whose box adds the least empty volume merged, again and again. Each box
+    has the colour of most of its surface. Held by hand.R."""
+    me = near.data; Ai = axes.transposed(); mw = near.matrix_world
+    P = np.array([tuple(Ai @ (mw @ v.co)) for v in me.vertices])
+    me.calc_loop_triangles()
+    lead = list(range(len(P)))                                      # the pieces: vertices joined by faces, or by place
+
+    def root(i):
+        while lead[i] != i:
+            i = lead[i]
+        return i
+    at = {}
+    for i, p in enumerate(P):
+        k = tuple(np.round(p, 5)); lead[root(i)] = root(at.setdefault(k, i))
+    for f in me.polygons:
+        for i in f.vertices[1:]:
+            lead[root(i)] = root(f.vertices[0])
+    x0, x1 = P[:, 0].min(), P[:, 0].max(); step = (x1 - x0) / FAR_SLICES
+    cell = {}
+    for t in me.loop_triangles:
+        a, b, c = P[list(t.vertices)]
+        n = max(2, int(np.ceil(max(np.linalg.norm(b - a), np.linalg.norm(c - a), np.linalg.norm(c - b)) / 0.01)))
+        col = me.polygons[t.polygon_index].material_index
+        for i in range(n + 1):
+            for j in range(n + 1 - i):
+                q = a + (b - a) * i / n + (c - a) * j / n
+                k = (root(t.vertices[0]), min(FAR_SLICES - 1, int((q[0] - x0) / step)))
+                lo, hi, area = cell.setdefault(k, (q.copy(), q.copy(), {}))
+                np.minimum(lo, q, out=lo); np.maximum(hi, q, out=hi)
+                area[col] = area.get(col, 0.0) + t.area / n ** 2
+    parts = [cell[k] for k in sorted(cell)]
+
+    def volume_of(p):
+        return float(np.prod(np.maximum(p[1] - p[0], 0.004)))
+
+    def merged(p, q):
+        area = dict(p[2])
+        for k, v in q[2].items():
+            area[k] = area.get(k, 0.0) + v
+        return np.minimum(p[0], q[0]), np.maximum(p[1], q[1]), area
+    while len(parts) > boxes:
+        i, j = min(((i, j) for i in range(len(parts)) for j in range(i)),
+                   key=lambda k: volume_of(merged(parts[k[0]], parts[k[1]])) - volume_of(parts[k[0]]) - volume_of(parts[k[1]]))
+        m = merged(parts[i], parts[j]); parts = [p for k, p in enumerate(parts) if k not in (i, j)] + [m]
+    V, F, M = [], [], []
+    for lo, hi, area in parts:
+        n = len(V)
+        V += [tuple(axes @ Vector((x, y, z))) for x in (lo[0], hi[0]) for y in (lo[1], hi[1]) for z in (lo[2], hi[2])]
+        F += [tuple(n + i for i in f) for f in ((0, 1, 3, 2), (4, 6, 7, 5), (0, 4, 5, 1), (2, 3, 7, 6), (0, 2, 6, 4), (1, 5, 7, 3))]
+        M += [max(sorted(area), key=area.get)] * 6
+    far = bpy.data.meshes.new(name); far.from_pydata(V, [], F)
+    for m in me.materials:
+        far.materials.append(m)
+    far.polygons.foreach_set('material_index', M); far.update()
+    o = bpy.data.objects.new(name, far); bpy.context.scene.collection.objects.link(o)
+    import bmesh
+    bm = bmesh.new(); bm.from_mesh(far); bmesh.ops.recalc_face_normals(bm, faces=bm.faces); bmesh.ops.triangulate(bm, faces=bm.faces); bm.to_mesh(far); bm.free()
+    o.vertex_groups.new(name='hand.R').add(list(range(len(far.vertices))), 1.0, 'REPLACE')
+    o.parent = arm; o.matrix_parent_inverse = arm.matrix_world.inverted()
+    o.modifiers.new('Armature', 'ARMATURE').object = arm
+    return o
 
 
 def hand_key(body):
@@ -598,6 +840,8 @@ def poses_sheet(arm, path):
 def main():
     with open(os.path.abspath(sys.argv[-1]), 'rb') as f:
         R = tomllib.load(f)
+    global SHEETS, EVEN, VOXEL
+    SHEETS, EVEN, VOXEL = R.get('lamine', False), R.get('tinte', False), R.get('maglia', VOXEL)
     aid = R['id']
     out_dir = os.path.join(C.ROOT, 'tools', 'asset-pipeline', 'out', 'modelli', aid); os.makedirs(out_dir, exist_ok=True)
     report = {'id': aid, 'ricetta_v': R.get('v', 1)}

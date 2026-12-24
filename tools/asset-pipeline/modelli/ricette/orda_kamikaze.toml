@@ -15,6 +15,8 @@ scala_su = "altezza"
 misura = { altezza = 1.79 }
 colori = ["hshirt", "hpants", "rgiallo", "leather", "skin", "boot", "rubber", "rblue", "rred", "gunmetal"]
 arma = "armafanti_orda_detonatore"
+# far bodies (soldato.py): its small colours keep their share
+tinte = true
 # the weapon at its own drawn length (0.06 m), not scaled to the old rifle's
 arma_avanti = 0.0
 

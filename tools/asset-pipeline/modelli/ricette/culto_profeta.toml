@@ -3,6 +3,8 @@
 # hands empty in every clip (his staff is made apart).
 #   <blender> -b --factory-startup -P tools/asset-pipeline/modelli/soldato.py -- <this file>
 id = "culto_profeta"
+# far bodies (soldato.py): its small colours keep their share
+tinte = true
 v = 1
 meshy = "references/meshy/culto_profeta/culto_profeta-m01.glb"
 mano = "tools/asset-pipeline/modelli/mano/culto_profeta.glb"

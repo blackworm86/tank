@@ -15,6 +15,8 @@ misura = { altezza = 1.89 }
 # the bone tunic, its black stripes, the rust hood, rope, bag and mouth cloth, the bottles, skin
 colori = ["fosso", "fpece", "rust", "skin", "glass", "canvas"]
 arma = "armafanti_noi"
+# far bodies (soldato.py): its small colours keep their share
+tinte = true
 animazioni = { cartella = "references/anim/mixamo", clip = { idle = "fuciliere_fermo.fbx", walk = "fuciliere_camminata.fbx", aim = "fuciliere_mira.fbx", fire = "fuciliere_fuoco.fbx", run = "fucile_corsa.fbx", crouch = "fucile_accovacciato.fbx", crouch_walk = "fucile_accovacciato_cammina.fbx", crouch_aim = "fucile_accovacciato_mira.fbx", reload = "fucile_ricarica.fbx", hit = "fucile_colpito.fbx", death_1 = "fucile_morte_1.fbx", death_2 = "fucile_morte_2.fbx.fbx", death_3 = "morte_esplosione.fbx" } }
 senza_clip = ["prone", "crawl"]
 

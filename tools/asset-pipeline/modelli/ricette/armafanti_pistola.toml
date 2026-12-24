@@ -15,6 +15,7 @@ sotto = [0.0, 0.0, -1.0]
 triangoli = [130]
 colori = ["gunmetal", "stock"]
 
+# porto: carried and not aimed, its barrel stays this far from level, degrees (animazioni.carry_down). 2026-12-24
 # where the hands hold it and where it meets the shoulder, in this model's own frame (metres, as `mano` is;
 # soldato.py lays the right hand on `destra`, the left on `sinistra`, the shoulder on `calcio`). 2026-12-19
-presa = { destra = [0.07, 0, -0.03], sinistra = [0.075, 0, -0.045] }
+presa = { destra = [0.07, 0, -0.03], sinistra = [0.075, 0, -0.045], porto = -10 }
