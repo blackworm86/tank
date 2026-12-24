@@ -466,6 +466,18 @@ impl Tank {
         !(span > cfg.slope_span_m && span > now.spread + 0.01)
     }
 
+    /// The hull pushed by `d` (x, z) without turning, when it fits there (the hovertank's recoil,
+    /// [`crate::systems::recoil`]): a wall, a cliff or another hull in the way leaves it where it is. True when it moved.
+    pub fn shove(&mut self, cfg: &TankCfg, ground: &impl Ground, d: Vec2) -> bool {
+        let now = self.now(cfg, ground);
+        let to = self.pos + d;
+        if !self.fits(cfg, ground, &now, to, self.heading) {
+            return false;
+        }
+        self.pos = to;
+        true
+    }
+
     /// One step of driving: speed, turn, move (sliding or glancing when blocked), the unstick search, then the hull
     /// settles on the ground.
     pub fn drive(&mut self, cfg: &TankCfg, ground: &impl Ground, input: DriveInput, dt: f32) {

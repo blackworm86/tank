@@ -79,6 +79,16 @@ weight_k = 0.4
 radius_m = 2.2
 armour = "hovertank"
 start = ["pulse_shield"]  # the Scudo a impulsi; until it exists the slot stays empty
+hover = true  # no malus on sand nor up a middling slope (§1.2); cliffs and walls stop it as the others
+# back at each shot against the line of fire, metres (§1.2 «Proposta: arretramento per arma»): a burst or a salvo is
+# one push (recoil_burst), the flamethrower and the Gatling by the second of fire (recoil_held)
+recoil_m = { laser = 0, arc = 0, minelayer = 0, rl = 0.1, atgm = 0.1, seeker = 0.1, gas = 0.2, flamer = 0.2, ac25 = 0.3, mlrs = 0.4, gl = 0.4, gat40 = 0.6, hv = 1.2, c75 = 1.2, mortar = 1.5, drum = 1.5, twin = 1.7, c105 = 2.5, howitzer = 3.5, railgun = 3.5, c120 = 3.5 }
+recoil_held = ["flamer", "gat40"]
+recoil_burst = ["ac25", "gl", "mlrs"]
+recoil_push_s = 0.25  # a push takes this long (a proposal)
+recoil_group_s = 0.6  # a burst's rounds closer than this are one push
+recoil_held_max_s = 0.25  # a held weapon's round counts at most this many seconds since the last
+recoil_held_first_s = 0.1  # and the first of a stream this many
 # it hovers: no ford slows it and it crosses deep rivers and lakes (§1.2 «Solo l'acqua»), at full speed
 ford_depth_m = 0.12
 ford_slow = 1.0

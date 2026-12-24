@@ -150,6 +150,12 @@ pub fn apply(cfg: &mut GameConfig, c: &Content, id: &str) -> Result<HullDef, Str
     t.swims = h.swims;
     t.swim_slow = h.swim_slow;
     t.swim_draft_m = h.swim_draft_m;
+    // a hull that hovers (the hovertank, design/ratti-nuove-unita.md §1.2) loses nothing on soft sand nor up a middling
+    // slope; its cliffs and its steepest slopes stay the others' (`step_max_m`, `pitch_max`)
+    if c.entry("hull", id).and_then(|e| e.fields.get("hover")).and_then(|v| v.as_bool()).unwrap_or(false) {
+        t.slope_k = 0.0;
+        t.sand_k = 1.0;
+    }
     cfg.combat.tank_hp = hp * h.k_hp;
     // its own ability's lasting part: the light tank's Torretta Robotizzata aims faster and is spotted slower
     // (hull_ability.rs; the director, 2026-12-18)

@@ -35,6 +35,7 @@ pub mod physics;
 pub mod tank;
 pub mod hull;
 pub mod hull_ability;
+pub mod recoil;
 pub mod fog;
 pub mod loadout;
 pub mod heavy;
@@ -179,6 +180,7 @@ impl Plugin for SystemsPlugin {
             .add_plugins(jobs::JobsPlugin)
             .add_plugins(active::ActivePlugin)
             .add_plugins(hull_ability::HullAbilityPlugin)
+            .add_plugins(recoil::RecoilPlugin)
             .add_plugins(blade::BladePlugin)
             .init_resource::<tactics::Tactics>()
             .add_systems(FixedUpdate, tactics::soldier_sense.after(march).after(orders::keep_orders).in_set(PlaySet::Infantry).run_if(resource_exists::<Infantry>))

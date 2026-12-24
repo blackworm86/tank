@@ -138,6 +138,15 @@ a razzo e a energia non spingono quasi nulla. Il gioco non ha un 130: il più gr
 
 Contro un muro o un albero si ferma: non lo attraversa e non subisce danni.
 
+**Proposta, con il codice (2026-12-24).** I numeri della tabella sono in `hull.hovertank.recoil_m`
+(`data/base/upgrades.toml`). La spinta va contro la direzione del colpo e dura un quarto di secondo
+(`recoil_push_s`). Una raffica del 25 mm o del lanciagranate e una salva del lanciarazzi multiplo spingono una volta
+sola: i colpi a meno di 0,6 s l'uno dall'altro sono la stessa raffica (`recoil_group_s`). Lanciafiamme e Super Gatling
+spingono per il tempo di fuoco: ogni colpo vale i secondi dal precedente, al massimo 0,25 s. Il tamburo 80 spinge a
+ogni colpo, come dice la tabella: sei colpi di fila fanno 9 m. Se dietro c'è un muro, un albero o un altro mezzo, la
+spinta si ferma lì e il resto si perde. Sulla terra lo scafo non perde velocità né sulla sabbia molle né in salita;
+scogliere e pendii oltre il 60 % lo fermano come gli altri. Sull'acqua profonda va a piena velocità, in superficie.
+
 ### 1.3 Carro modulare
 
 **Deciso.** Monta fino a 3 armi principali, da scegliere nell'officina (menu K, da modificare). Il modulo **Sistema d'arma

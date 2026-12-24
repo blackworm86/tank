@@ -11906,6 +11906,50 @@ desc = "advanced systems mounted free in its slots at a run's start (system ids)
 type = "list"
 desc = "standard systems it cannot raise (the mech's bay: it carries no one)"
 
+["hull.hover"]
+type = "bool"
+desc = "it hovers: no malus on soft sand nor up a middling slope (the hovertank)"
+
+["hull.recoil_m"]
+type = "table"
+desc = "metres it goes back at each shot, by main weapon id (the hovertank, design/ratti-nuove-unita.md 1.2)"
+
+["hull.recoil_held"]
+type = "list"
+desc = "weapons whose recoil_m is a second of fire"
+
+["hull.recoil_burst"]
+type = "list"
+desc = "weapons whose recoil_m is a burst or a salvo"
+
+["hull.recoil_push_s"]
+type = "float"
+min = 0.01
+max = 2
+step = 0.05
+desc = "seconds a recoil push takes"
+
+["hull.recoil_group_s"]
+type = "float"
+min = 0
+max = 5
+step = 0.1
+desc = "a burst's rounds closer than this, seconds, push once"
+
+["hull.recoil_held_max_s"]
+type = "float"
+min = 0
+max = 2
+step = 0.05
+desc = "a held weapon's round counts at most this many seconds since the last"
+
+["hull.recoil_held_first_s"]
+type = "float"
+min = 0
+max = 2
+step = 0.05
+desc = "the first round of a held stream counts this many seconds"
+
 ["rules.upgrades.turbo_speed_k"]
 type = "float"
 min = 1
