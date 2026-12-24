@@ -1048,6 +1048,23 @@ impl Infantry {
     pub fn step(&mut self, map: &VoxelMap, cfg: &InfantryCfg, roles: &[RoleDef], pc: &PathCfg, dt: f32) {
         self.nav.refresh(map, pc);
         self.walk_all(cfg, roles, pc, |p| ground_y(map, p), dt);
+        self.lie_inside(map, cfg, dt);
+    }
+
+    /// The dead who fell inside a building (still marked with the place they held, which the building has let go:
+    /// garrison.rs counts the living only): each lies on the floor under him ([`floor_under`]: a storey's slab or a
+    /// roof, never the roof over him nor the ground under it), goes down when that slab gives way, and his time dead runs
+    /// as anyone's, so his weapon leaves his hand and his body goes when the others' do. (The dead in the open are
+    /// [`Self::walk_all`]'s, on the column's top.)
+    fn lie_inside(&mut self, map: &VoxelMap, cfg: &InfantryCfg, dt: f32) {
+        for man in self.squads.iter_mut().flat_map(|q| q.soldiers.iter_mut()) {
+            if man.alive() || man.aboard != Aboard::Foot || man.held.is_none() {
+                continue;
+            }
+            let g = floor_under(map, man.pos, man.y);
+            man.y = if g < man.y { (man.y - cfg.corpse_fall_m_s * dt).max(g) } else { g };
+            man.dead_s += dt;
+        }
     }
 
     /// [`step`](Self::step) on the grid as it is, `ground` the height of the ground at a point: every living man walks,
@@ -1439,6 +1456,28 @@ pub fn ground_y(map: &VoxelMap, p: Vec2) -> f32 {
     let ix = ((p.x / map.voxel_m) as isize).clamp(0, nx as isize - 1) as usize;
     let iz = ((p.y / map.voxel_m) as isize).clamp(0, nz as isize - 1) as usize;
     f32::from(map.column(ix, iz).0) * map.voxel_m
+}
+
+/// The floor a body lies on at `p` (metres) with its feet at height `y` (metres): where what is under or round its feet
+/// is solid (a storey's slab, a roof, the ground, rubble over it), `y` itself, whatever stands over it; where the slab
+/// under it went, the first solid below. Water is no floor: the bed under it is. Unlike [`ground_y`] (the column's top)
+/// it never lifts a man inside a building onto its roof.
+pub fn floor_under(map: &VoxelMap, p: Vec2, y: f32) -> f32 {
+    let [nx, ny, nz] = map.world.dims();
+    let ix = ((p.x / map.voxel_m) as i32).clamp(0, nx as i32 - 1);
+    let iz = ((p.y / map.voxel_m) as i32).clamp(0, nz as i32 - 1);
+    let solid = |k: i32| {
+        let m = map.world.get(ix, k, iz).0;
+        m != 0 && m != map.ids.water
+    };
+    let mut k = ((y / map.voxel_m).round() as i32).clamp(0, ny as i32);
+    if k == 0 || solid(k - 1) || solid(k) {
+        return y;
+    }
+    while k > 0 && !solid(k - 1) {
+        k -= 1;
+    }
+    k as f32 * map.voxel_m
 }
 
 /// Whether a soldier at `a` may stand at `b` (a push apart must not take him into a wall or deep water).
