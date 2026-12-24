@@ -14,7 +14,7 @@ use rustline::{
     headless_app,
     systems::{
         PlayerControls, arm_heavy,
-        heavy::Heavy,
+        heavy::{FxPoints, Heavy},
         hull::{self, HullPick},
         loadout::{Catalog, Loadout},
         mech::MechArms,
@@ -123,6 +123,27 @@ fn two_salvos_lay_their_marks_each_on_its_own_arm() {
     assert_eq!(main.marks.len(), 2, "the left arm's two marks: {:?}", main.marks);
     assert_eq!(right.marks.len(), 1, "the right arm's one mark: {:?}", right.marks);
     assert!(main.marks.iter().all(|m| m.x < t.pos.x) && right.marks.iter().all(|m| m.x > t.pos.x), "none taken by the other arm");
+}
+
+#[test]
+fn the_right_arms_heavy_weapon_fires_from_the_barrel_its_model_names_r() {
+    // Arrange: the rail gun on the left arm, the laser on the right; the drawn effect points as the presentation writes
+    // them, the right arm's barrel named `.R` somewhere no fixed point would be
+    let mut app = play("mech", "railgun", &["laser"]);
+    hold(&mut app, false, false, 2);
+    let t = tank(&mut app);
+    let barrel = Vec3::new(t.pos.x + 7.0, t.vy + 3.0, t.pos.y + 1.0);
+    let way = Vec3::new(t.turret_yaw.sin(), 0.0, t.turret_yaw.cos());
+    app.world_mut().resource_mut::<Heavy>().fx_points = FxPoints { weapon: "railgun".into(), at: vec![("FX.muzzle.R".into(), barrel, way)] };
+    // Act: the right button until the laser lays its beam
+    hold(&mut app, false, true, 10);
+    // Assert: the beam leaves that barrel; the left arm's points stay the main weapon's
+    let right = app.world().resource::<MechArms>().heavy.clone();
+    let a = right.beams.last().expect("the right arm's laser beam").a;
+    assert!(a.distance(barrel) < 0.05, "the laser starts at the right arm's drawn barrel {barrel}, not at {a}");
+    assert_eq!(app.world().resource::<Heavy>().fx_points.weapon, "railgun", "the main weapon's points come back to the left arm");
+    // and with no `.R` point the right arm keeps its pivot and barrel's length
+    assert!(arm_heavy::right_points(&FxPoints { weapon: "railgun".into(), at: vec![("FX.muzzle".into(), barrel, way)] }, "laser").at.is_empty());
 }
 
 #[test]

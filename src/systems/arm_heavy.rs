@@ -7,7 +7,11 @@
 //! once for each arm in one exclusive step, nothing else running between: the left arm's (the main weapon) with the
 //! tank moved to that arm's pivot, then, when the right arm's weapon is a heavy one, with the right arm's own state,
 //! numbers, name, gun and sight swapped in and back out ([`swap_right`]) and the tank at the right arm's pivot. The
-//! step itself is unchanged: the hulls without arms run it as before. The left button is the left arm's trigger and
+//! step itself is unchanged: the hulls without arms run it as before. Each arm's shots leave its own drawn barrel: the
+//! left arm's from the main weapon's effect points, the right arm's from the points its model names `.R`
+//! (vehicle_model.rs mounts the right arm's weapon; `FX.muzzle.R`, `FX.launch.2.R` …), given to the step under their
+//! plain names while it runs ([`right_points`]); a model with none leaves the pivot and the barrel's length, as before.
+//! The left button is the left arm's trigger and
 //! the right button the right's ([`arm_trigger`]; mech_view.rs gives the right arm's salvo Shift and the right
 //! clicks), so the marks or the point laid with one never go to the other.
 //!
@@ -21,7 +25,7 @@ use bevy::prelude::*;
 use super::{
     PlayerControls, PlaySet,
     gunnery::{Gun, Sight},
-    heavy::{self, Heavy},
+    heavy::{self, FxPoints, Heavy},
     loadout::Loadout,
     mech::{self, MechArms, MechRules},
     tank::Tank,
@@ -74,10 +78,22 @@ pub fn fire_arms(world: &mut World, mut lit: Local<[bool; 2]>) {
     at_arm(world, &r, -1.0, run);
     say_shot(world, &r, -1.0, &mut lit[0]);
     if right_ready(world) {
+        let pts = right_points(&world.resource::<Heavy>().fx_points, &world.resource::<MechArms>().weapon.clone().unwrap_or_default());
         swap_right(world);
+        world.resource_mut::<Heavy>().bypass_change_detection().fx_points = pts;
         at_arm(world, &r, 1.0, run);
         say_shot(world, &r, 1.0, &mut lit[1]);
         swap_right(world);
+    }
+}
+
+/// The right arm's `weapon`'s effect points among the drawn ones (`main`, the presentation's, written each frame): those
+/// named `.R`, under their plain names, so the heavy step finds `FX.muzzle`, `FX.launch.2` … of that weapon; none when
+/// its model has none (the step then keeps its fixed points).
+pub fn right_points(main: &FxPoints, weapon: &str) -> FxPoints {
+    FxPoints {
+        weapon: weapon.to_string(),
+        at: main.at.iter().filter_map(|(n, p, d)| n.strip_suffix(".R").map(|b| (b.to_string(), *p, *d))).collect(),
     }
 }
 
@@ -85,17 +101,22 @@ pub fn fire_arms(world: &mut World, mut lit: Local<[bool; 2]>) {
 /// pivot, the evidence that each shot leaves its own arm; `lit` holds while its beams last.
 fn say_shot(world: &mut World, r: &MechRules, side: f32, lit: &mut bool) {
     let h = world.resource::<Heavy>();
-    let (Some(kind), Some(a)) = (h.kind, h.beams.last().map(|b| b.a)) else {
+    // the shot's own beam: the longest born this step (not a railgun's sparks as it charges, nor the arcs along its line)
+    let shot = h.beams.iter().filter(|b| b.t == 0.0 && b.a.distance(b.b) > 4.0).max_by(|x, y| x.a.distance(x.b).total_cmp(&y.a.distance(y.b)));
+    let (Some(kind), Some(a)) = (h.kind, shot.map(|b| b.a)) else {
         *lit = false;
         return;
     };
     if std::mem::replace(lit, true) {
         return;
     }
+    // the nearest drawn barrel of that arm's weapon (its plain-named points: the right arm's are swapped in so)
+    let barrel = h.fx_points.at.iter().filter(|q| !q.0.ends_with(".R")).map(|q| q.1.distance(a)).reduce(f32::min);
+    let barrel = barrel.map_or_else(|| "nessun punto FX del modello".to_string(), |d| format!("{d:.2} m dal punto FX più vicino del modello"));
     let mut q = world.query::<&Tank>();
     let Ok(t) = q.single(world) else { return };
     let p = mech::arm_tank(t, r, side).pivot();
-    println!("rustline braccio {} pesante: {kind} da ({:.1}, {:.1}), perno ({:.1}, {:.1}), {:.1} m dal perno", if side < 0.0 { "sinistro" } else { "destro" }, a.x, a.z, p.x, p.y, a.xz().distance(p));
+    println!("rustline braccio {} pesante: {kind} da ({:.1}, {:.1}), perno ({:.1}, {:.1}), {:.1} m dal perno, {barrel}", if side < 0.0 { "sinistro" } else { "destro" }, a.x, a.z, p.x, p.y, a.xz().distance(p));
 }
 
 /// The heavy weapons' step, once.
