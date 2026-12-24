@@ -133,6 +133,9 @@ pub struct Arsenal {
     pub press: bool,
     /// The weapon just put on, whose gun comes back once the loadout is written into the numbers.
     pub pending: Option<String>,
+    /// The weapons in reserve's own heavy state, by weapon (arm_heavy.rs `keep`): a rail gun's charge, a salvo's pod
+    /// and marks, a flamethrower's fuel, as they were taken off.
+    pub heavy: HashMap<String, super::heavy::Heavy>,
 }
 
 impl Arsenal {
@@ -219,7 +222,7 @@ fn arsenal_step(
     (content, pick, mission): (Option<Res<Content>>, Option<Res<HullPick>>, Option<Res<Mission>>),
     (cat, lo, link): (Option<Res<Catalog>>, Option<ResMut<Loadout>>, Option<Res<crate::presentation::interface::LoadoutLink>>),
     mut ars: ResMut<Arsenal>,
-    (mut battle, mut actives): (Option<ResMut<Battle>>, Option<ResMut<Actives>>),
+    (mut battle, mut actives, mut heavy): (Option<ResMut<Battle>>, Option<ResMut<Actives>>, Option<ResMut<super::heavy::Heavy>>),
     mut guns: Query<&mut Gun, With<Tank>>,
     fresh: Query<(), Added<Tank>>,
 ) {
@@ -233,6 +236,7 @@ fn arsenal_step(
     if !fresh.is_empty() {
         // a new sector: every weapon with its racks full, the arm at rest
         (ars.swap, ars.pending, ars.stash, ars.press) = (None, None, Stash::default(), false);
+        ars.heavy.clear();
     }
     let name = cat.system(ARM_ID).map_or_else(|| "Sistema d'arma robotizzato".to_string(), |s| s.name.clone());
     let wname = |w: &str| cat.weapon(w).map_or_else(|| w.to_string(), |d| d.name.clone());
@@ -269,6 +273,14 @@ fn arsenal_step(
         if s.tick(time.delta_secs()) {
             println!("rustline in riserva: {}, colpi {}, ricarica {:.2} s", s.from, gun.ammo.iter().sum::<u32>(), gun.reload);
             ars.stash.put(&s.from, gun.clone());
+            // a heavy weapon's own state goes with it, the one coming back finds its own (an unused one: fresh)
+            if let Some(h) = heavy.as_deref_mut() {
+                let k = super::arm_heavy::keep(h);
+                ars.heavy.insert(s.from.clone(), k);
+                if let Some(k) = ars.heavy.remove(&s.to) {
+                    super::arm_heavy::put_back(h, k);
+                }
+            }
             rotate(&mut lo, &s.to);
             ars.pending = Some(s.to);
         } else {

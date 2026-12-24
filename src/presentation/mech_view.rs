@@ -24,7 +24,9 @@ pub struct MechViewPlugin;
 
 impl Plugin for MechViewPlugin {
     fn build(&self, app: &mut App) {
-        app.add_systems(Update, draw_right_sight.after(super::paint::begin_paint).before(super::paint::flush_paint).run_if(resource_exists::<Paint>));
+        app.add_systems(Update, draw_right_sight.after(super::paint::begin_paint).before(super::paint::flush_paint).run_if(resource_exists::<Paint>))
+            // rats5: the right arm's salvo marked with Shift and the right button, before the left arm's takes it
+            .add_systems(Update, right_salvo_input.after(super::tank_view::read_controls).before(super::heavy_view::salvo_input).run_if(resource_exists::<Paint>));
     }
 }
 
@@ -37,6 +39,7 @@ fn draw_right_sight(
     cfg: Res<GameConfig>,
     vt: Res<Time<Virtual>>,
     arms: Option<Res<MechArms>>,
+    hcfg: Option<Res<crate::systems::heavy::HeavyCfg>>,
     mission: Option<Res<Mission>>,
     state: Option<Res<State<GameState>>>,
     cams: Query<(&Camera, &GlobalTransform), With<Camera3d>>,
@@ -62,7 +65,42 @@ fn draw_right_sight(
     }
     let left: u32 = gun.ammo.iter().sum();
     p.text("D", s.x + r + 5.0, s.y - 4.0, 12.0, cream, Align::Left);
+    // rats5: a heavy weapon on the right arm says its own state (charge, heat, rockets, missiles) under the ring
+    if arms.kind.is_some()
+        && let Some(hc) = hcfg.as_deref()
+        && let Some((line, col, _, _)) = crate::systems::heavy::hud_line(&arms.heavy, hc, gun.reload)
+    {
+        p.text(format!("D: {line}"), s.x, s.y + r + 8.0, 11.0, hex(col), Align::Center);
+        return;
+    }
     if !gun.ammo.is_empty() {
         p.text(format!("{left}"), s.x + r + 5.0, s.y + 9.0, 11.0, if left == 0 { hex("#ff6b55") } else { cream }, Align::Left);
     }
 }
+
+// rats5: right salvo input
+/// Each frame, after the controls: with a rocket salvo on the right arm, Shift held is its marking, each right click
+/// a mark at the point under the mouse; the click is the right arm's, so the left arm's salvo does not take it as its
+/// «take the last back» (heavy_view.rs `salvo_input`), and its marks are never the left arm's.
+fn right_salvo_input(
+    keys: Res<ButtonInput<KeyCode>>,
+    mut buttons: ResMut<ButtonInput<MouseButton>>,
+    paint: Res<Paint>,
+    vt: Res<Time<Virtual>>,
+    controls: Res<crate::systems::PlayerControls>,
+    arms: Option<ResMut<MechArms>>,
+) {
+    let Some(mut arms) = arms.filter(|a| a.kind == Some("salvo")) else { return };
+    let shift = keys.any_pressed([KeyCode::ShiftLeft, KeyCode::ShiftRight]) && !vt.is_paused();
+    let auto = arms.heavy.auto_shift;
+    arms.heavy.shift = shift || auto;
+    if shift
+        && buttons.just_pressed(MouseButton::Right)
+        && !paint.over_ui()
+        && let Some(m) = controls.mouse
+    {
+        arms.heavy.clicks.push(m);
+        buttons.clear_just_pressed(MouseButton::Right);
+    }
+}
+// rats5: right salvo input end

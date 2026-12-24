@@ -186,11 +186,11 @@ fn picking_a_weapon_in_the_workshop_puts_the_old_one_on_the_right_arm() {
     assert_eq!((lo.weapon.as_str(), lo.extra.as_slice()), ("c105", &["c75".to_string()][..]), "the 105 on the left, the 75 on the right");
     lo.equip_weapon(&cat, "c75", &mut scrap).unwrap();
     assert_eq!((lo.weapon.as_str(), lo.extra.as_slice()), ("c75", &["c105".to_string()][..]), "the arms change sides");
-    // a heavy weapon is fired by the one in use only: it goes on the left arm
+    // any of the weapons on either arm, two heavy ones too (§1: «due, anche diverse, una per braccio»)
     lo.equip_weapon(&cat, "railgun", &mut scrap).unwrap();
     assert_eq!((lo.weapon.as_str(), lo.extra.as_slice()), ("railgun", &["c75".to_string()][..]));
     lo.equip_weapon(&cat, "howitzer", &mut scrap).unwrap();
-    assert_eq!((lo.weapon.as_str(), lo.extra.as_slice()), ("howitzer", &["c75".to_string()][..]), "two heavy ones: the right arm keeps its own");
+    assert_eq!((lo.weapon.as_str(), lo.extra.as_slice()), ("howitzer", &["railgun".to_string()][..]), "two heavy ones, one on each arm");
     assert!(lo.weapons_owned.iter().any(|w| w == "railgun"), "the railgun stays owned");
     // the hulls of before: one weapon, nothing else carried
     let cat = Catalog::from_content(&content, "light", hull::CONFIG_WEAPON).unwrap();

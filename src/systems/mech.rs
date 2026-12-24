@@ -352,6 +352,14 @@ pub struct MechArms {
     pub jump: Option<Jump>,
     /// What the right arm's numbers were made from: the vehicle's numbers and the loadout.
     key: Option<(Base, Loadout)>,
+    // rats5: right heavy
+    /// The right arm's weapon's heavy kind, when it is one of the heavy weapons (§1: «il mech ne deve montare due, anche
+    /// diverse, una per braccio»): it fires through the heavy weapons' own step ([`super::arm_heavy`]).
+    pub kind: Option<&'static str>,
+    /// The right arm's heavy weapon's own state: its charge, heat, salvo's marks, missiles and points, apart from the
+    /// left arm's ([`super::heavy::Heavy`]).
+    pub heavy: super::heavy::Heavy,
+    // rats5: right heavy end
 }
 
 impl MechArms {
@@ -399,10 +407,27 @@ fn mech_demo(
     mut c: ResMut<PlayerControls>,
     mut arms: ResMut<MechArms>,
     mut done: Local<(bool, u32)>,
+    lo: Option<ResMut<Loadout>>,
 ) {
     if arms.rules.is_none() || std::env::var_os("RUSTLINE_MECH_DEMO").is_none() {
         return;
     }
+    // rats5: demo weapons
+    // `RUSTLINE_MECH_DEMO_ARMI=<left>,<right>`: those two weapons on the arms, the left button held 2 s in every 2.5
+    if let Ok(v) = std::env::var("RUSTLINE_MECH_DEMO_ARMI")
+        && let Some((l, r)) = v.split_once(',')
+    {
+        if let Some(mut lo) = lo
+            && (lo.weapon != l || lo.extra.first().map(String::as_str) != Some(r))
+        {
+            lo.weapon = l.to_string();
+            lo.extra = vec![r.to_string()];
+            println!("rustline braccia: {l} a sinistra, {r} a destra");
+        }
+        let t = time.elapsed_secs();
+        c.trigger = t > 1.0 && t % 2.5 < 2.0;
+    }
+    // rats5: demo weapons end
     let env = |k: &str, d: f32| std::env::var(k).ok().and_then(|v| v.parse::<f32>().ok()).unwrap_or(d);
     let t = time.elapsed_secs();
     done.1 += 1;
@@ -461,7 +486,7 @@ fn mech_input(mut c: ResMut<PlayerControls>, mut arms: ResMut<MechArms>, actives
 /// Each fixed step after the tank's: the rules of the hull picked, the right arm's numbers when the loadout changed,
 /// the jump asked for, the jump under way and its landing, the right arm's fire.
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
-fn mech_step(
+pub(crate) fn mech_step(
     mut commands: Commands,
     time: Res<Time>,
     cfg: Res<GameConfig>,
@@ -485,15 +510,25 @@ fn mech_step(
         arms.jump = None;
         arms.want = None;
         arms.gun = None;
+        // rats5: right heavy sector
+        arms.heavy.missile_racks.clear();
+        // rats5: right heavy sector end
     }
     // the right arm's weapon and its numbers, made again when the loadout or the vehicle's numbers change
     let key = (Base::from_config(&cfg), lo.clone());
     if arms.key.as_ref() != Some(&key) {
         let base = link.as_deref().map_or_else(|| Base::from_config(&cfg), |l| l.base);
-        let w = lo.extra.first().filter(|w| cat.weapon(w).is_some() && !is_heavy(&cat, w)).cloned();
+        // rats5: right heavy weapon
+        // any of the weapons, a heavy one too: it fires through the heavy weapons' step (arm_heavy.rs)
+        let w = lo.extra.first().filter(|w| cat.weapon(w).is_some()).cloned();
         if arms.weapon != w {
             arms.gun = None;
+            arms.kind = w.as_deref().and_then(|w| super::heavy::kind_of(&cat, w));
+            let racks = std::mem::take(&mut arms.heavy.missile_racks);
+            arms.heavy = super::heavy::Heavy::default();
+            arms.heavy.missile_racks = racks;
         }
+        // rats5: right heavy weapon end
         arms.cfg = w.as_deref().map(|w| Arc::new(arm_game(&cfg, &base, &cat, &lo, w)));
         arms.weapon = w;
         arms.key = Some(key);
@@ -564,6 +599,14 @@ fn mech_step(
     let dist = controls.mouse.map_or(0.0, |m| (m.xz() - tank.pos).length().clamp(g.gun.min_range_m, g.gun.range_m));
     let mut sight = std::mem::take(&mut arms.sight);
     gun.sight_path(&g.gun, &map, &from, controls.mouse, dt, super::weapon_path(None, None, dist), None, &mut sight);
+    // rats5: right heavy aim
+    // a heavy weapon: laid as the gun is, fired by the heavy weapons' step from this arm (arm_heavy.rs fire_arms)
+    if arms.kind.is_some() {
+        arms.sight = sight;
+        arms.gun = Some(gun);
+        return;
+    }
+    // rats5: right heavy aim end
     let pull = arms.right && playing;
     if gun.hold(&g.gun, pull, dt)
         && let Some(b) = battle.as_deref_mut()

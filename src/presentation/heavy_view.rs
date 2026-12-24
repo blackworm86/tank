@@ -80,6 +80,8 @@ pub fn draw_beams(
     time: Res<Time>,
     heavy: Res<Heavy>,
     hc: Option<Res<HeavyCfg>>,
+    // rats5: the mech's right arm's beams too (arm_heavy.rs)
+    arms: Option<Res<crate::systems::mech::MechArms>>,
     cams: Query<(&GlobalTransform, &Projection, &Camera), With<RtsCamera>>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
@@ -101,7 +103,7 @@ pub fn draw_beams(
     let (eye, right) = (cam.translation(), cam.right().as_vec3());
     let (mut pos, mut col) = (Vec::new(), Vec::new());
     let now = time.elapsed_secs();
-    for b in &heavy.beams {
+    for b in heavy.beams.iter().chain(arms.iter().flat_map(|a| a.heavy.beams.iter())) {
         let px_m = ((b.a + b.b) * 0.5).distance(eye) * ppx;
         for (mid, u, len, half, c) in beam_quads(b, &hc, now, px_m, cfg.fx.tracer_hdr) {
             let side = u.cross(eye - mid).try_normalize().unwrap_or(right) * half;
@@ -166,6 +168,8 @@ const SEEK_RING_SPIN: f32 = 1.2;
 /// points, the smoke's with the cloud it will make (js `aim.cloud`), the rockets' with how far they may miss.
 pub fn draw_marks(
     heavy: Res<Heavy>,
+    // rats5: the mech's right arm's salvo marks too (arm_heavy.rs)
+    arms: Option<Res<crate::systems::mech::MechArms>>,
     actives: Option<Res<crate::systems::active::Actives>>,
     controls: Res<crate::systems::PlayerControls>,
     tanks: Query<&Tank>,
@@ -173,7 +177,8 @@ pub fn draw_marks(
     mut gizmos: Gizmos,
 ) {
     let flat = |p: Vec3| Isometry3d::new(p + Vec3::Y * 0.15, Quat::from_rotation_x(-std::f32::consts::FRAC_PI_2));
-    for &p in heavy.marks.iter().chain(heavy.queue.iter()) {
+    let right = arms.iter().flat_map(|a| a.heavy.marks.iter().chain(a.heavy.queue.iter())).collect::<Vec<_>>();
+    for &p in heavy.marks.iter().chain(heavy.queue.iter()).chain(right) {
         gizmos.circle(flat(p), 1.0, Color::srgb(1.0, 0.69, 0.25)).resolution(32);
         gizmos.circle(flat(p), 0.25, Color::srgb(1.0, 0.69, 0.25)).resolution(12);
     }

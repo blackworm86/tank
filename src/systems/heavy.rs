@@ -1344,6 +1344,12 @@ pub fn mounted(cat: Option<&Catalog>, lo: Option<&Loadout>) -> Option<&'static s
     HEAVY_KINDS.iter().copied().find(|k| *k == w.kind)
 }
 
+/// The heavy kind of weapon `weapon`, if it is one (the mech's right arm, arm_heavy.rs).
+pub fn kind_of(cat: &Catalog, weapon: &str) -> Option<&'static str> {
+    let w = cat.weapon(weapon)?;
+    HEAVY_KINDS.iter().copied().find(|k| *k == w.kind)
+}
+
 /// Once the data are in (and on a reload): the numbers.
 pub fn setup_heavy(mut commands: Commands, content: Option<Res<Content>>, have: Option<Res<HeavyCfg>>) {
     let Some(c) = content else { return };
@@ -2518,7 +2524,8 @@ impl Plugin for HeavyPlugin {
         app.insert_resource(Heavy { dice: 0x4ea71, ..Default::default() })
             .add_systems(Update, setup_heavy)
             .add_systems(FixedUpdate, take_trigger.before(PlaySet::Tank).run_if(crate::core::battle_runs))
-            .add_systems(FixedUpdate, fire_heavy.run_if(crate::core::battle_runs).after(PlaySet::Tank).before(PlaySet::Shells).run_if(resource_exists::<VoxelMap>))
+            // a hull with arms fires its heavy weapons each from its own arm (arm_heavy.rs fire_arms)
+            .add_systems(FixedUpdate, fire_heavy.run_if(crate::core::battle_runs).after(PlaySet::Tank).before(PlaySet::Shells).run_if(resource_exists::<VoxelMap>).run_if(not(super::arm_heavy::has_arms)))
             .add_systems(FixedUpdate, fly_heavy.in_set(PlaySet::Shells).run_if(resource_exists::<VoxelMap>));
     }
 }

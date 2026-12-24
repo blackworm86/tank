@@ -786,18 +786,11 @@ impl Loadout {
     /// are too many. One already among them changes place with the one in use. On arms a heavy weapon stays the one in
     /// use: a heavy one for the right arm swaps sides, two heavy ones keep the right arm as it was.
     pub fn equip_with_extra(&mut self, cat: &Catalog, id: &str) -> String {
-        let heavy = |w: &str| cat.weapon(w).is_some_and(WeaponDef::heavy);
         let name = |w: &str| cat.weapon(w).map_or_else(|| w.to_string(), |d| d.name.clone());
         let old = std::mem::replace(&mut self.weapon, id.to_string());
         let mut extra: Vec<String> = self.extra.iter().filter(|w| *w != id).cloned().collect();
         extra.insert(0, old);
-        if cat.hull_arms && extra.first().is_some_and(|w| heavy(w)) {
-            if heavy(id) {
-                extra.remove(0);
-            } else {
-                std::mem::swap(&mut self.weapon, &mut extra[0]);
-            }
-        }
+        // rats5: any weapon on either arm, two heavy ones too (each fires with its own state, arm_heavy.rs)
         extra.truncate(cat.extra_max);
         self.extra = extra;
         let others: Vec<String> = self.extra.iter().map(|w| name(w)).collect();

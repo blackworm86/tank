@@ -45,6 +45,9 @@ pub mod mech;
 // rats4: arsenal
 pub mod arsenal;
 // rats4: arsenal end
+// rats5: arm heavy
+pub mod arm_heavy;
+// rats5: arm heavy end
 pub mod fog;
 pub mod loadout;
 pub mod heavy;
@@ -198,6 +201,9 @@ impl Plugin for SystemsPlugin {
             // rats4: arsenal plugin
             .add_plugins(arsenal::ArsenalPlugin)
             // rats4: arsenal plugin end
+            // rats5: arm heavy plugin
+            .add_plugins(arm_heavy::ArmHeavyPlugin)
+            // rats5: arm heavy plugin end
             .add_plugins(blade::BladePlugin)
             .init_resource::<tactics::Tactics>()
             .add_systems(FixedUpdate, tactics::soldier_sense.after(march).after(orders::keep_orders).in_set(PlaySet::Infantry).run_if(resource_exists::<Infantry>))
