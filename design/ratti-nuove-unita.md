@@ -110,6 +110,14 @@ viste dalla prospettiva dall'alto del gioco!». Misure della sagoma allegata al 
 largo 1,9 m, alto 1,5 m, come un casco chiuso; le gambe stanno fuori dal torso, nel vuoto fra il torso e i cannoni, a
 1,4 m dal centro, così dall'alto ginocchia, talloni e dita si vedono sempre.
 
+**Deciso, stile militare e gondole vicine (2026-12-24).** Scartata anche la seconda tavola: «vorrei fosse più affine ai
+mech di mechwarrior, un po' meno semplice, più "industrial" e militare, con le gondole per le armi principali meno
+distanziate dal corpo». Queste misure sostituiscono quelle qui sopra (**proposta**, sagoma del Passo 174): torso 2,1 × 2 ×
+1,6 m a più masse, cabina piccola e bassa fra due blocchi laterali, piastre sovrapposte, radiatore dietro; gondole a 10 cm
+dal torso, centro dell'arma a 1,5 m dal centro del mech, largo 3,9 m in tutto; gambe massicce a 1,36 m dal centro. Le parti
+delle armi che sporgono da un lato vanno verso l'esterno su tutti e due i lati, non più verso il busto. La telecamera
+guarda fra 33° e 56°, quindi le gambe restano in vista sotto le gondole.
+
 Come si anima quello nuovo (**proposta**): cicli fatti a mano in Blender (piano, forte, curva, giro sul posto, partenza,
 frenata, retromarcia) mescolati secondo la velocità vera, e sopra una correzione che posa ogni piede e ogni dito sul suolo.
 Il salto ha cinque tempi: si carica, spinge, vola, tocca, ammortizza. Ogni giuntura si prova su tutta la corsa, senza che
