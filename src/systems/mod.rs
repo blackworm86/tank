@@ -42,6 +42,9 @@ pub mod recoil;
 // rats3: mech
 pub mod mech;
 // rats3: mech end
+// rats4: arsenal
+pub mod arsenal;
+// rats4: arsenal end
 pub mod fog;
 pub mod loadout;
 pub mod heavy;
@@ -192,6 +195,9 @@ impl Plugin for SystemsPlugin {
             // rats3: mech plugin
             .add_plugins(mech::MechPlugin)
             // rats3: mech plugin end
+            // rats4: arsenal plugin
+            .add_plugins(arsenal::ArsenalPlugin)
+            // rats4: arsenal plugin end
             .add_plugins(blade::BladePlugin)
             .init_resource::<tactics::Tactics>()
             .add_systems(FixedUpdate, tactics::soldier_sense.after(march).after(orders::keep_orders).in_set(PlaySet::Infantry).run_if(resource_exists::<Infantry>))

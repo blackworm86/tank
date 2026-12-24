@@ -197,6 +197,18 @@ riserve e l'attacco in tiro (la prova delle armi, 2026-12-23 e 24).
 - È l'eccezione alla regola di `carro.md` §9, per cui le armi si cambiano solo fuori dal combattimento.
 - Il modulo occupa uno dei 6 slot. I sistemi attivi oggi usano i tasti 1-4: per montarne di più servono anche 5 e 6.
 
+<!-- rats4: modular -->
+**Proposta, con il codice (2026-12-24).** I numeri sono in `hull.carro_modulare` e `system.robot_arm`.
+- Per montare le armi, finché Interfaccia non disegna il menu K a tre armi: nel K si sceglie un'arma e va in tiro;
+  quella che c'era passa prima fra le riserve; con tre armi la più vecchia esce (resta comprata e si rimonta).
+- Il tasto del Sistema d'arma robotizzato passa alla prima riserva; l'arma tolta va in fondo, così il tasto fa il giro
+  delle tre. Il braccio impiega 3 s a cambiarle (`swap_s`) e intanto l'arma principale non spara; il tasto torna
+  pronto 10 s dopo averlo premuto.
+- Ogni arma tiene i suoi colpi, la ricarica e il calore mentre sta in riserva; un'arma mai usata nel settore arriva
+  con le rastrelliere piene. A ogni settore nuovo tutte ripartono piene, come l'arma principale.
+- Senza riserve il tasto dice che le armi si montano nel menu K e la ricarica non parte.
+<!-- rats4: modular end -->
+
 ## 2. Super specialisti
 
 **Deciso.** Sono soldati dei Ratti, che li schierano in battaglia. Alcune missioni dei Ratti permettono di averne nelle
