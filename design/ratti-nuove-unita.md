@@ -332,6 +332,17 @@ sull'occhio destro, niente casco né visiera.
   verde come tutti.
 - L'icona sulla carta è provvisoria: l'armatura ha quella del mitragliere, l'operativo quella del cecchino, finché il
   direttore non disegna le loro.
+- **Colori: di chi li possiede, non del file** (il direttore, 2026-12-24, alla domanda «Che colori hanno i super
+  specialisti quando sono nelle tue squadre?»: «I miei colori»). Un modello solo per ciascuno, letto in due modi, come
+  gli scafi dei Ratti guidati dal giocatore:
+  - nelle squadre del giocatore l'armatura, l'operativo e le loro armi hanno i colori dei nostri soldati
+    (`soldier_model.players_wear`): il grigio delle piastre e la tuta del pilota il verde della divisa, il rosa il
+    secondo verde, il grigio chiaro il colore delle cinghie, il nero catrame il cuoio degli scarponi. L'acciaio, la
+    pelle e il calcio restano come nel modello;
+  - sull'armatura del giocatore non c'è la mezzaluna dei Ratti sullo zaino. Resta rosa solo la camera tonda del plasma,
+    perché è la luce dell'arma (`soldier_model.players_marks`);
+  - quelli dei Ratti restano grigi e rosa, con la mezzaluna;
+  - vale a ogni distanza, per l'uomo a terra e per l'arma che lascia cadere.
 - I due modelli non hanno una clip di resa: chi si arrende resta in piedi e lascia l'arma.
 - I due modelli sono già in metri veri, quindi il gioco non applica loro la scala dei nostri soldati, che porta le
   figure da 1,64 m a 1,8 m (`soldier_model.real_size`).
@@ -367,8 +378,8 @@ sull'occhio destro, niente casco né visiera.
   - nella campagna parte con la salute del suo mestiere, il 150%, e poi quella del livello;
   - da prigioniero non è mimetizzato;
   - morendo lascia cadere l'arma dalle pinze, come i nostri dal fucile, e chi si arrende la lascia cadere.
-- Le pinze per ora servono solo a tenere l'arma. Un colpo ravvicinato con le pinze, contro i nemici vicini o contro porte
-  e muri, è una proposta per dopo: nel gioco non c'è ancora il corpo a corpo.
+- Le pinze stanno al posto delle mani e tengono l'arma: la destra sull'impugnatura, la sinistra sulla maniglia di
+  traverso, come nel foglio approvato. Non danno ordini nuovi.
 
 ## 3. Moduli per il carro
 

@@ -78,6 +78,15 @@ pub struct SoldierModelCfg {
     /// See `cloak_tint`.
     #[serde(default)]
     pub cloak_glow: f32,
+    /// The Desert Rats' super specialists in the player's squads (the director, 2026-12-24: «I miei colori»): each of
+    /// these materials of their models, by name, in the colour given (`#rrggbb`, sRGB), from our soldiers' own palette;
+    /// the steel, the skin and the stock keep theirs ([`paint_players_men`]). The Rats' own keep the model's colours.
+    #[serde(default)]
+    pub players_wear: HashMap<String, String>,
+    /// The pieces of those models the player's version takes apart from the rest of their material: the plasma's
+    /// chamber, its light, keeps its colour; the Rats' crescent is left out ([`WearMark`]).
+    #[serde(default)]
+    pub players_marks: Vec<WearMark>,
     /// The roles whose model is drawn in real metres already (the Desert Rats' super specialists, 2.7 m and 1.79 m,
     /// design/ratti-nuove-unita.md §2): `fig_scale` alone, not `man_scale`, which brings our 1.64 m figures to 1.8 m.
     #[serde(default)]
@@ -126,6 +135,84 @@ pub struct SoldierModelCfg {
     /// ... and smoking this long, seconds (a plume, plumes.rs).
     pub smolder_s: f32,
 }
+
+/// A piece of a model's material its player's version treats apart ([`SoldierModelCfg::players_marks`]): the triangles
+/// of material `mat` in model `model` whose middle lies in the cylinder of radius `r` round the segment `from`-`to`, its
+/// ends flat (the model's own metres, as its file has them); `keep`: they keep the model's colour (the light of a weapon), else they are left out
+/// (a sign of the Rats').
+#[derive(Deserialize, Clone, Debug, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct WearMark {
+    pub model: String,
+    pub mat: String,
+    pub from: [f32; 3],
+    pub to: [f32; 3],
+    pub r: f32,
+    #[serde(default)]
+    pub keep: bool,
+}
+
+impl WearMark {
+    /// Whether a point of the model is in this piece.
+    pub fn holds(&self, p: Vec3) -> bool {
+        let (a, b) = (Vec3::from(self.from), Vec3::from(self.to));
+        let ab = b - a;
+        if ab.length_squared() <= 0.0 {
+            return false;
+        }
+        let t = (p - a).dot(ab) / ab.length_squared();
+        (0.0..=1.0).contains(&t) && p.distance(a + ab * t) <= self.r
+    }
+}
+
+/// A mesh's triangles split by `inside` (on the middle of each): the mesh with those inside made empty and the mesh with
+/// only them, or `None` when none is inside (or its data is gone to the renderer). An emptied triangle keeps its place
+/// with its three corners on one point, so every vertex attribute (the skin's joints and weights too) stays as it was.
+pub fn split_tris(mesh: &Mesh, inside: impl Fn(Vec3) -> bool) -> Option<(Mesh, Mesh)> {
+    use bevy::mesh::{Indices, VertexAttributeValues};
+    let Ok(Some(VertexAttributeValues::Float32x3(pos))) = mesh.try_attribute_option(Mesh::ATTRIBUTE_POSITION) else { return None };
+    let idx: Vec<usize> = match mesh.try_indices_option() {
+        Ok(Some(i)) => i.iter().collect(),
+        Ok(None) => (0..pos.len()).collect(),
+        Err(_) => return None,
+    };
+    let tris: Vec<[usize; 3]> = idx.chunks_exact(3).map(|t| [t[0], t[1], t[2]]).collect();
+    let mid = |t: &[usize; 3]| t.iter().map(|&i| Vec3::from(pos[i])).sum::<Vec3>() / 3.0;
+    let ins: Vec<bool> = tris.iter().map(|t| inside(mid(t))).collect();
+    if !ins.contains(&true) {
+        return None;
+    }
+    let empty = |want: bool| {
+        let mut m = mesh.clone();
+        if let Ok(Some(i)) = m.try_indices_mut_option() {
+            let mut flat: Vec<u32> = i.iter().map(|v| v as u32).collect();
+            for (k, &inn) in ins.iter().enumerate() {
+                if inn == want {
+                    let first = flat[3 * k];
+                    flat[3 * k + 1] = first;
+                    flat[3 * k + 2] = first;
+                }
+            }
+            *i = Indices::U32(flat);
+        } else if let Ok(Some(VertexAttributeValues::Float32x3(p))) = m.try_attribute_mut_option(Mesh::ATTRIBUTE_POSITION) {
+            for (t, &inn) in tris.iter().zip(&ins) {
+                if inn == want {
+                    let c = mid(t).to_array();
+                    for &i in t {
+                        p[i] = c;
+                    }
+                }
+            }
+        }
+        m
+    };
+    Some((empty(true), empty(false)))
+}
+
+/// The light of a weapon in the player's version of a Rats' model (the plasma's chamber): its triangles, apart from the
+/// rest of their material, in the model's own colour ([`WearMark::keep`]).
+#[derive(Component)]
+pub struct WeaponLight;
 
 /// The model a man is drawn from: its path under assets/, and whether it is a faction's own, already in its colours
 /// (then `tint_faction_men` leaves it alone).
@@ -433,7 +520,7 @@ impl Plugin for SoldierModelPlugin {
             .init_resource::<HeldShots>()
             .add_systems(
                 Update,
-                (load_soldier_models, fit_soldier_models, rig_soldiers, tint_faction_men, veil_cloaked, take_rounds, animate_soldiers, death_looks)
+                (load_soldier_models, fit_soldier_models, rig_soldiers, tint_faction_men, paint_players_men, veil_cloaked, take_rounds, animate_soldiers, death_looks)
                     .chain()
                     .after(super::squad_view::draw_soldiers)
                     .run_if(resource_exists::<Infantry>),
@@ -554,6 +641,74 @@ pub fn tint_faction_men(
                 })
                 .clone();
             mm.0 = h;
+        }
+        if seen {
+            done.insert(e);
+        }
+    }
+}
+
+/// A man of the player's drawn from a model in the Desert Rats' colours (their two super specialists, design/
+/// ratti-nuove-unita.md §2; the director, 2026-12-24: «I miei colori»): once his scene is in, the materials
+/// `players_wear` names take our soldiers' colours, the same model read a second way as the Rats' hulls the player
+/// drives are (`VehicleModels::for_player`). Of the pieces `players_marks` takes apart, a weapon's light keeps its
+/// colour on a copy of its own ([`WeaponLight`]) and the Rats' crescent is left out. The Rats' own, and ours on our
+/// models (none of those names), stay as modelled. Each body (the three distances), his weapon, his body on the ground
+/// and the weapon he drops are these same meshes.
+#[allow(clippy::too_many_arguments, clippy::type_complexity)]
+pub fn paint_players_men(
+    mut commands: Commands,
+    cfg: Res<GameConfig>,
+    inf: Res<Infantry>,
+    mut done: Local<HashSet<Entity>>,
+    mut made: Local<HashMap<String, Handle<StandardMaterial>>>,
+    mut split: Local<HashMap<(AssetId<Mesh>, usize), Option<(Handle<Mesh>, Handle<Mesh>)>>>,
+    men: Query<(Entity, &SoldierModel, &SoldierFitted)>,
+    kids: Query<&Children>,
+    mut prims: Query<(&bevy::gltf::GltfMaterialName, &mut MeshMaterial3d<StandardMaterial>, &mut Mesh3d, Option<&bevy::mesh::skinning::SkinnedMesh>), Without<WeaponLight>>,
+    mut meshes: ResMut<Assets<Mesh>>,
+    mut materials: ResMut<Assets<StandardMaterial>>,
+) {
+    let c = &cfg.soldier_model;
+    if c.players_wear.is_empty() {
+        return;
+    }
+    for (e, key, fitted) in &men {
+        if done.contains(&e) || inf.squads.get(key.0).is_none_or(|q| q.side != crate::systems::infantry::Side::Player) {
+            continue;
+        }
+        let mut seen = false;
+        for d in kids.iter_descendants(e) {
+            let Ok((name, mut mm, mut mesh, skin)) = prims.get_mut(d) else { continue };
+            seen = true;
+            let Some(hex) = c.players_wear.get(name.0.as_str()) else { continue };
+            let own = mm.0.clone();
+            let h = made
+                .entry(name.0.clone())
+                .or_insert_with(|| {
+                    let mut m = materials.get(own.id()).cloned().unwrap_or_default();
+                    m.base_color = super::paint::hex(hex).with_alpha(m.base_color.alpha());
+                    materials.add(m)
+                })
+                .clone();
+            mm.0 = h;
+            for (k, mark) in c.players_marks.iter().enumerate().filter(|(_, m)| m.model == fitted.path && m.mat == name.0) {
+                let id = mesh.0.id();
+                let cut = split
+                    .entry((id, k))
+                    .or_insert_with(|| meshes.get(id).and_then(|src| split_tris(src, |p| mark.holds(p))).map(|(rest, piece)| (meshes.add(rest), meshes.add(piece))))
+                    .clone();
+                let Some((rest, piece)) = cut else { continue };
+                mesh.0 = rest;
+                if mark.keep {
+                    let mut light = commands.spawn((Mesh3d(piece), MeshMaterial3d(own.clone()), Transform::IDENTITY, Visibility::Inherited, WeaponLight));
+                    if let Some(s) = skin {
+                        light.insert(s.clone());
+                    }
+                    let light = light.id();
+                    commands.entity(d).add_child(light);
+                }
+            }
         }
         if seen {
             done.insert(e);

@@ -203,6 +203,9 @@ enum Step {
     /// Our squad's man (squad, man) puts his hands up, as no rule of the battle makes ours do (only the Horde's cage
     /// holds ours so, unarmed from the start): his model's weapon seen dropping.
     YieldMan(usize, usize),
+    /// Our squad's man (squad, man) seen by the foe as just after a shot of his: the covert operative out of his
+    /// camouflage for its `cloak_s`, photographed in his colours.
+    Reveal(usize, usize),
     /// The first man alive of our squad `from` into our squad `to` (as a card dragged there does it).
     Join(usize, usize),
     /// The pointer over our squad's card at place `j` of its row, no click.
@@ -475,6 +478,7 @@ fn script(scenario: &str, levels: &[i32]) -> Vec<Step> {
         "ratti-super" => rats_super_specialists(),
         "ratti-abilita" => rats_super_powers(),
         "ratti-misure" => rats_super_sizes(),
+        "ratti-colori" => rats_super_colours(),
         "mestieri" => job_choice(),
         "squadre-libere" => free_squads(),
         "recluta" => recruit_choice(),
@@ -1363,6 +1367,40 @@ fn rats_super_specialists() -> Vec<Step> {
 /// The Desert Rats' super specialists' size and cases (design/ratti-nuove-unita.md §2, stage 3): their squad sent
 /// into the house nearest it, the powered armour waiting at its door; then the armour falls, his weapon dropping, and
 /// the operative gives himself up.
+/// The Rats' two super specialists in our squad in our colours (the director, 2026-12-24: «I miei colori»), beside one
+/// of our riflemen, the operative out of his camouflage: at 30 and 84 m, the pixel filter on and off.
+fn rats_super_colours() -> Vec<Step> {
+    use Step::*;
+    let mut v = vec![
+        Wait(7.0),
+        Home,
+        Wait(1.0),
+        Key(KeyCode::F4),
+        Trade(0, 0, "rifle"),
+        Trade(0, 1, "exo"),
+        Trade(0, 2, "cloak"),
+        Give(0, "leave"),
+        Posture(0, super::infantry::Posture::Hold),
+        Wait(1.5),
+        Note("i due super specialisti nei nostri colori accanto a un nostro fuciliere, l'operativo scoperto".into()),
+        // on the open sand behind the tank's left side, clear of the trees ahead of it and of the little bunker
+        Place(0, 0, 1.0, -9.5),
+        Place(0, 1, -3.0, -9.5),
+        Place(0, 2, -7.0, -9.5),
+        Watch(0.2),
+    ];
+    for (filter, name) in [(false, "filtro"), (true, "senza")] {
+        if filter {
+            v.push(Key(KeyCode::F12));
+        }
+        for d in [30.0, 84.0] {
+            v.extend([Reveal(0, 2), SpotMan(0, 1, d), Wait(1.0), Shot(format!("nostri-{d:.0}m-{name}.png"))]);
+        }
+    }
+    v.extend([Key(KeyCode::F12), Reveal(0, 2), SpotMan(0, 1, 9.0), Wait(1.0), Shot("nostri-vicino.png".into()), Watch(0.2)]);
+    v
+}
+
 fn rats_super_sizes() -> Vec<Step> {
     use Step::*;
     vec![
@@ -2863,6 +2901,16 @@ pub(super) fn run(
                 }
             });
             println!("rustline qa: la banda ultima {}", if up { "alza le mani" } else { "torna a combattere" });
+            advance = true;
+        }
+        Step::Reveal(s, j) => {
+            commands.queue(move |w: &mut World| {
+                let Some(&sq) = w.resource::<Infantry>().ours().get(s) else { return };
+                let mut b = w.resource_mut::<Battle>();
+                let t = b.t;
+                b.fired.insert((sq, j), t);
+                println!("rustline qa: l'uomo {j} della squadra {s} scoperto, come appena dopo un colpo");
+            });
             advance = true;
         }
         Step::YieldMan(s, j) => {
