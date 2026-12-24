@@ -51,12 +51,12 @@ fn overlap(a: [f32; 4], b: [f32; 4]) -> bool {
 }
 
 /// The stages: each look and seed with a base (its mast and its cage) and with none (the relay's antenna, the
-/// building site and the cage by the camps).
-fn stages() -> Vec<(String, VoxelMap, MapLand)> {
+/// building site and the cage by the camps), handed to `f` one at a time and dropped after it: the 36 held together by
+/// each of the five tests at once ran GitHub's machine out of memory («memory allocation of 536870912 bytes failed»).
+fn each_stage(mut f: impl FnMut(String, VoxelMap, MapLand)) {
     let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
     let cfg = GameConfig::load(&root.join("config/game.toml")).expect("config/game.toml loads");
     let shipped: ModCfg = toml::from_str(&std::fs::read_to_string(root.join("config/modules.toml")).expect("modules.toml")).expect("parses");
-    let mut out = Vec::new();
     for look in LOOKS {
         let plain = ModCfg { force_look: Some(look.into()), ..shipped.clone() };
         let based = ModCfg { horde_base: true, prison: true, ..plain.clone() };
@@ -64,24 +64,19 @@ fn stages() -> Vec<(String, VoxelMap, MapLand)> {
         for seed in SEEDS {
             for (tag, c) in [("base", &based), ("ponte e cantiere", &open)] {
                 let (map, land) = modular::build(&cfg, c, seed, &mut |_| {}).expect("the stage generates");
-                out.push((format!("{look}, seed {seed}, {tag}"), map, land));
+                f(format!("{look}, seed {seed}, {tag}"), map, land);
             }
         }
     }
-    out
 }
 
-/// How many of each piece the stages have, in [`KINDS`]' order.
-fn pieces_met(stages: &[(String, VoxelMap, MapLand)]) -> [usize; 5] {
-    let mut seen = [0; 5];
-    for (_, _, land) in stages {
-        for p in &land.props {
-            if let Some(k) = KINDS.iter().position(|&q| q == p.kind) {
-                seen[k] += 1;
-            }
+/// Adds to `seen` how many of each piece a stage has, in [`KINDS`]' order.
+fn pieces_met(land: &MapLand, seen: &mut [usize; 5]) {
+    for p in &land.props {
+        if let Some(k) = KINDS.iter().position(|&q| q == p.kind) {
+            seen[k] += 1;
         }
     }
-    seen
 }
 
 /// No structure of the Horde's stands on another, on a building or on a tree, nor on anything of voxels but the
@@ -89,10 +84,9 @@ fn pieces_met(stages: &[(String, VoxelMap, MapLand)]) -> [usize; 5] {
 #[test]
 fn no_structure_of_the_hordes_stands_on_another_or_on_a_building() {
     // Arrange
-    let stages = stages();
-    let seen = pieces_met(&stages);
-    assert!(seen.iter().all(|&n| n > 0), "pieces met (mast, antenna, cage, tent, scaffold): {seen:?}");
-    for (name, map, land) in &stages {
+    let mut seen = [0; 5];
+    each_stage(|name, map, land| {
+        pieces_met(&land, &mut seen);
         let pieces: Vec<&Prop> = land.props.iter().filter(|p| is_horde(p.kind)).collect();
         for (k, a) in pieces.iter().enumerate() {
             // Act
@@ -125,14 +119,15 @@ fn no_structure_of_the_hordes_stands_on_another_or_on_a_building() {
                 }
             }
         }
-    }
+    });
+    assert!(seen.iter().all(|&n| n > 0), "pieces met (mast, antenna, cage, tent, scaffold): {seen:?}");
 }
 
 /// The building site keeps its slab, its two walls half raised and its blocks as voxels, under its scaffold.
 #[test]
 fn the_building_sites_slab_and_walls_are_voxels() {
     let mut sites = 0;
-    for (name, map, land) in &stages() {
+    each_stage(|name, map, land| {
         for s in land.props.iter().filter(|p| p.kind == PropKind::HordeScaffold) {
             sites += 1;
             // Arrange: the site's 8 by 6 m, its slab's top where the scaffold stands
@@ -156,7 +151,7 @@ fn the_building_sites_slab_and_walls_are_voxels() {
             assert!(on_slab * 100 >= cols * 95, "{name}: the site at ({x0}, {z0}): {on_slab} of {cols} columns up to its slab at {slab:.2}");
             assert!(walls >= 60, "{name}: the site at ({x0}, {z0}): {walls} columns a metre over its slab, its walls missing");
         }
-    }
+    });
     assert!(sites > 0, "no building site on any stage");
 }
 
@@ -165,7 +160,7 @@ fn the_building_sites_slab_and_walls_are_voxels() {
 #[test]
 fn every_structure_of_the_hordes_rests_on_the_ground() {
     let mut pieces = 0;
-    for (name, map, land) in &stages() {
+    each_stage(|name, map, land| {
         for p in land.props.iter().filter(|p| is_horde(p.kind)) {
             pieces += 1;
             // Arrange: the four corners; the scaffold's on its slab, clear of the walls along its -x and -z sides
@@ -184,7 +179,7 @@ fn every_structure_of_the_hordes_rests_on_the_ground() {
                 assert!((g - y).abs() <= SEAT_M, "{name}: {:?} at {:?} stands {:.2} m off the ground at ({x:.1}, {z:.1})", p.kind, p.at, y - g);
             }
         }
-    }
+    });
     assert!(pieces > 0, "no structure of the Horde's on any stage");
 }
 
@@ -199,7 +194,7 @@ const DEPOT_HALF: [f32; 2] = [3.1, 1.9];
 #[test]
 fn no_structure_of_the_hordes_stands_where_a_depot_comes_in_play() {
     let mut depots = 0;
-    for (name, _, land) in &stages() {
+    each_stage(|name, _, land| {
         for d in &land.depots {
             depots += 1;
             for p in land.props.iter().filter(|p| is_horde(p.kind)) {
@@ -210,7 +205,7 @@ fn no_structure_of_the_hordes_stands_where_a_depot_comes_in_play() {
                 assert!((d[0] - nx).hypot(d[1] - nz) >= DEPOT_REACH_M + 1.0, "{name}: {:?} at {:?} by the depot at {d:?}", p.kind, p.at);
             }
         }
-    }
+    });
     assert!(depots > 0, "no depot on any stage");
 }
 
@@ -235,7 +230,7 @@ fn the_radio_post_and_the_depots_come_in_play_clear_of_the_hordes_structures_and
     let cfg = GameConfig::load(&root.join("config/game.toml")).expect("config/game.toml loads");
     let content = load(&root.join("data")).expect("data/ loads").0;
     let (mut posts, mut yard_off, mut unkept) = (0, 0, 0);
-    for (name, map, land) in stages() {
+    each_stage(|name, map, land| {
         let nav = NavGrid::from_map(&map, &cfg.pathing);
         let mut w = World::new();
         w.insert_resource(content.clone());
@@ -307,7 +302,7 @@ fn the_radio_post_and_the_depots_come_in_play_clear_of_the_hordes_structures_and
                 }
             }
         }
-    }
+    });
     assert!(posts > 0, "no radio post nor depot came in play");
     println!("radio posts and depots set down: {posts}; corners off the ground of depots and unkept radio posts: {yard_off}; stages whose camp kept no spot: {unkept}");
 }
