@@ -5,7 +5,8 @@
 //! tank, the two nearest bands of raiders set 30 m off in the open and told where the tank is (whole bands, no dogs nor bombers, our squad holding its fire); six seconds of the fight
 //! as it is, then the shield's key pressed as a player presses it (the key into Bevy's input, read by
 //! `heavy_view::active_input`); while the dome stands, `<prefix>-scudo.png` at 3 s and, the pixel filter switched on with
-//! F12, `<prefix>-scudo-filtro.png` at 6 s. The verdict in the log: the dome stood about `shield_s`, rounds stopped on
+//! F12, `<prefix>-scudo-filtro.png` at 6 s; `<prefix>-scudo-lampo.png` the frame a round first stops on it after its
+//! first second. The verdict in the log: the dome stood about `shield_s`, rounds stopped on
 //! it, none of ours under it hurt by a raider outside it; the frame times before and while it stands (mean, 99th
 //! percentile, worst). The exit code 1 if not. The tank is kept whole.
 //!
@@ -140,6 +141,10 @@ pub struct RatsRun {
     hp: Vec<f32>,
     /// The photos taken, the filter switched on.
     shots: u8,
+    /// The shield's photo of a round stopping on the dome, taken.
+    flash_shot: bool,
+    /// The rounds stopped on the dome by the last frame.
+    seen_hits: u32,
     /// The turret's proof: the point clicked, where it stood, its hit points lost, whether it was destroyed, the
     /// fight seconds it stood.
     clicked_at: Vec2,
@@ -298,6 +303,12 @@ pub fn drive_rats_run(
                 run.hp = hp;
             }
             let up = now - run.t;
+            // the first round stopped on the dome after a second up: its flash, the frame it stops
+            if !run.flash_shot && up > 1.0 && b.dome_hits > run.seen_hits.max(run.hits0) {
+                commands.spawn(Screenshot::primary_window()).observe(save_to_disk(format!("{prefix}-scudo-lampo.png")));
+                run.flash_shot = true;
+            }
+            run.seen_hits = b.dome_hits;
             if run.shots == 0 && up > 3.0 {
                 commands.spawn(Screenshot::primary_window()).observe(save_to_disk(format!("{prefix}-scudo.png")));
                 key.press = Some(KeyCode::F12);

@@ -141,3 +141,16 @@ fn the_raiders_see_it_hurt_it_and_destroy_it_and_it_is_gone_when_its_time_ends()
     assert!(wreck, "a wreck");
     assert!(gone.is_none_or(|alive| !alive), "past its 30 s it is gone");
 }
+
+#[test]
+fn the_jump_jets_click_reaches_their_own_range_not_the_rockets() {
+    // Arrange
+    let (_, c) = shipped();
+
+    // Act
+    let r = ActiveRules::from_content(&c);
+
+    // Assert: the mech's landing point within system.jump_jets.range_m (50 m), the «clicca il punto entro N m» line too
+    assert_eq!(r.reach("jump_jets"), 50.0);
+    assert_ne!(r.reach("jump_jets"), r.reach("salvo"));
+}

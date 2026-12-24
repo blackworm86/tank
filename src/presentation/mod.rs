@@ -222,7 +222,7 @@ impl Plugin for PresentationPlugin {
             // the Rats' pulse shield's dome and its flashes (design/ratti-nuove-unita.md §3)
             .add_systems(Update, shield_view::draw_dome)
             // the Rats' automatic turrets' models (design/ratti-nuove-unita.md §3)
-            .add_systems(Update, turret_view::draw_turrets)
+            .add_plugins(turret_view::TurretViewPlugin)
             .add_plugins(drone_view::DroneViewPlugin)
             // rats3: mech view plugin
             .add_plugins(mech_view::MechViewPlugin)

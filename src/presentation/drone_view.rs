@@ -1,8 +1,8 @@
 //! The Rats' scout drone on screen and under the player's hand ([`crate::systems::drone`]).
 //!
-//! Drawn: `assets/models/ratti_drone.glb` where it flies, turned where it goes, its four rotors spinning round their own
-//! upright axes (the model's moving parts, `vehicle_model::MovingPart`); a ring on the ground under it, so its place over
-//! the map reads from above; picked, the ring bright and a line along its path. Its wreck, `ratti_drone_distrutto.glb`,
+//! Drawn: `assets/models/ratti_drone.glb`, in the player's colours (`VehicleModels::for_player`), where it flies,
+//! turned where it goes, its four rotors spinning round their own upright axes (the model's moving parts,
+//! `vehicle_model::MovingPart`); a ring on the ground under it, so its place over the map reads from above; picked, the ring bright and a line along its path. Its wreck, `ratti_drone_distrutto.glb`,
 //! lies on the ground while it lasts.
 //!
 //! The hand (orders are given as the squads' are, in the tactical pause or with the radio held): a left click on it or
@@ -84,7 +84,8 @@ fn draw_drone(
     {
         for wreck in [false, true] {
             let (false, Some(at)) = (have[usize::from(wreck)], want(wreck)) else { continue };
-            let Some(parts) = models.built.get(if wreck { WRECK } else { MODEL }) else { continue };
+            // the player's drone in the player's colours, not the Rats' (VehicleModels::for_player)
+            let Some(parts) = models.for_player(if wreck { WRECK } else { MODEL }) else { continue };
             let root = commands.spawn((DroneModel { wreck }, at, Visibility::default())).id();
             spawn_unit(&mut commands, root, parts, &mat, ());
             if std::env::var("RUSTLINE_RATTI_DEBUG").is_ok() {

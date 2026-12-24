@@ -73,6 +73,9 @@ pub struct ActiveRules {
     pub shield_r: f32,
     /// The Rats' automatic turret (§3): how near the tank its click sets it down, metres.
     pub turret_reach: f32,
+    /// The mech's Jump Jets (§1.1): how far its landing point may be, metres (`system.jump_jets.range_m`, 50 when
+    /// unset); its jump is `crate::systems::mech`'s.
+    pub jump_range: f32,
 }
 
 impl ActiveRules {
@@ -97,6 +100,7 @@ impl ActiveRules {
             shield_s: n("upgrades", "shield_s"),
             shield_r: n("upgrades", "shield_r_m"),
             turret_reach: n("upgrades", "turret_reach_m"),
+            jump_range: c.entry("system", "jump_jets").and_then(|e| e.num("range_m")).map_or(50.0, |v| v as f32),
         }
     }
 
@@ -105,6 +109,7 @@ impl ActiveRules {
         match id {
             "smoke" => self.smoke_range,
             "auto_turret" => self.turret_reach,
+            "jump_jets" => self.jump_range,
             _ => self.rocket_range,
         }
     }
@@ -282,7 +287,9 @@ type Touched<'w> = (Option<ResMut<'w, Battle>>, Option<ResMut<'w, Infantry>>, Op
 /// Each fixed step before the tank drives: keys pressed, aimed systems let go, the turbo, the repair, the ping, the
 /// salvo's rockets, the clouds into the grid of sight.
 #[allow(clippy::too_many_arguments)]
-fn active_step(
+/// The active systems each fixed step (see the module); public so a hull's own system can be ordered after it (the
+/// mech's Jump Jets, `crate::systems::mech`).
+pub fn active_step(
     mut commands: Commands,
     time: Res<Time>,
     cfg: Res<GameConfig>,

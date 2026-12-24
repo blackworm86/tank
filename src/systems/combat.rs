@@ -2354,6 +2354,9 @@ impl Battle {
     /// if `falloff`, less behind cover (§7.1). The bands it falls on note the time.
     #[allow(clippy::too_many_arguments)]
     fn suppress(&mut self, ai: &AiCfg, inf: &mut Infantry, side: Side, at: Vec2, base: f32, r_m: f32, falloff: bool) {
+        // the Rats' pulse shield: what goes off outside its dome frightens no one under it (by the ground's plan: the
+        // source as high as the dome's middle)
+        let dome = self.dome.filter(|d| !d.inside(Vec3::new(at.x, d.at.y, at.y)));
         for s in 0..inf.squads.len() {
             if inf.squads[s].side != side {
                 continue;
@@ -2362,7 +2365,7 @@ impl Battle {
             // (a man on the medic's Stimolanti takes none: design/soldati.md §5)
             for m in inf.squads[s].soldiers.iter_mut().filter(|m| m.alive() && m.stims <= 0.0) {
                 let d = m.pos.distance(at);
-                if d > r_m {
+                if d > r_m || dome.is_some_and(|x| x.inside(Vec3::new(m.pos.x, m.y + 0.9, m.pos.y))) {
                     continue;
                 }
                 let k = if falloff { 1.0 - d / r_m.max(1e-3) } else { 1.0 };

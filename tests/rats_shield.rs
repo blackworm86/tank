@@ -175,6 +175,28 @@ fn a_blast_or_a_flame_from_outside_spares_ours_under_the_dome_and_hurts_who_is_o
 }
 
 #[test]
+fn a_blast_outside_the_dome_frightens_no_one_under_it_and_suppresses_who_is_outside() {
+    // Arrange: the same burst 16 m from the tank, 5 m wide; our man at 13 m (inside), one at 19 m (outside)
+    let (cfg, c) = shipped();
+    let (mut inf, _) = field(Vec2::new(13.0, 0.0));
+    inf.squads[0].soldiers.push(Soldier::new(0, MID + Vec2::new(19.0, 0.0), 1.0, 0.0, 100.0));
+    let mut b = Battle::new(&cfg.combat, 3);
+    b.dome = Some(dome(&c));
+    let burst = Vec3::new(MID.x + 16.0, 1.9, MID.y);
+
+    // Act
+    b.blast_side(&cfg.ai, &mut inf, Side::Player, burst, 5.0, 50.0, burst.xz());
+    let (inside, outside) = (inf.squads[0].soldiers[0].sup, inf.squads[0].soldiers[1].sup);
+    b.dome = None;
+    b.blast_side(&cfg.ai, &mut inf, Side::Player, burst, 5.0, 50.0, burst.xz());
+
+    // Assert: no damage, no splinter, no fear under the dome (the coordinator, 2026-12-24); with it down, the fear too
+    assert_eq!(inside, 0.0, "under the dome: no suppression");
+    assert!(outside > 0.0, "outside it: suppressed");
+    assert!(inf.squads[0].soldiers[0].sup > 0.0, "the dome down: the same burst frightens him");
+}
+
+#[test]
 fn a_round_of_the_horde_in_flight_is_cut_where_it_meets_the_dome_and_only_then() {
     // Arrange
     let (cfg, c) = shipped();

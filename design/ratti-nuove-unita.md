@@ -326,6 +326,19 @@ sull'occhio destro, niente casco né visiera.
 - La torretta si schiera entro 30 m dal carro; il suo modello c'è già (la torretta dei Ratti).
 - Lo Scudo a impulsi si può trovare e montare su ogni scafo; l'hovertank lo ha già dall'inizio.
 
+**Scudo a impulsi, costruito il 2026-12-24** (id `pulse_shield`, `src/systems/shield.rs`).
+- Si compra e si trova come gli altri sistemi attivi; si usa col suo tasto, anche da fermo e in mischia. La cupola è
+  una mezza sfera di `shield_r_m` (15 m) attorno al carro, per `shield_s` (10 s), e si sposta col carro; sotto il
+  piano del carro diventa un cilindro, così chi sta poco più in basso accanto al carro è coperto.
+- Un colpo si ferma quando attraversa la pelle della cupola andando verso l'interno: proiettili dei fucili, mitragliatrici
+  dei mezzi, cannonate, razzi, bombe di mortaio e bottiglie. Uno scoppio fuori dalla cupola non ferisce chi sta dentro,
+  e nemmeno una fiamma lanciata da fuori. Chi è dentro, amico o nemico, spara e combatte normalmente, anche verso
+  fuori. Un colpo già dentro quando la cupola si sposta resta dentro.
+- Si vede come una rete azzurra sottile (anello a terra, due anelli e otto meridiani), che negli ultimi 2 secondi
+  lampeggia; dove un colpo si ferma, un lampo. La radio dice quando si spegne.
+- **Proposta:** prezzo 230 rottami, come gli altri sistemi attivi.
+- Uno scoppio fuori dalla cupola non fa nulla a chi sta dentro: né danni, né schegge, né paura (soppressione).
+
 **Torretta automatica, costruita il 2026-12-24** (id `auto_turret`, `src/systems/auto_turret.rs`).
 - Si compra e si trova come gli altri sistemi attivi. Col suo tasto si arma; poi un clic sinistro su un punto di
   terreno libero entro `turret_reach_m` (30 m) dal carro la posa, il destro annulla. Se lì non c'è terreno libero
@@ -334,6 +347,8 @@ sull'occhio destro, niente casco né visiera.
   `turret_range_m`, il più vicino, uomo o mezzo; non spara attraverso i muri e mai ai nostri.
 - I predoni la vedono come un bersaglio e le sparano; ha `turret_hp` punti; distrutta, resta il relitto
   (`ratti_torretta_distrutta.glb`) per `turret_wreck_s` (10 s).
+- Quella del giocatore ha i colori del giocatore, non rosa: i materiali dei Ratti prendono i colori dei nostri scafi
+  (`vehicle_model::players_colour`), la mezzaluna non si vede.
 - **Proposta:** portata 40 m; 13,3 danni a colpo ogni 0,16 s (la mitragliatrice coassiale), precisione 0,6,
   soppressione 8; gira di 140° al secondo; 260 punti; i proiettili dei fucili le fanno metà danno (`turret_bullet_k`
   0,5); prezzo 230 rottami.
@@ -349,6 +364,8 @@ sull'occhio destro, niente casco né visiera.
 - Mostra la nebbia attorno a sé, a tutto giro, fino a `drone_sight_m`; i nemici che vede si vedono.
 - Finito il tempo esplode in aria, solo come scena (nessun danno, nessun rumore per i predoni); il relitto
   (`ratti_drone_distrutto.glb`) resta a terra `drone_wreck_s` (10 s). Le eliche girano attorno al proprio asse.
+- Ha i colori del giocatore (`VehicleModels::for_player`). La sua mezzaluna nel modello è ancora nera catrame, non
+  `finsegna`: finché Redesign non la cambia resta visibile.
 - **Proposta:** velocità 12 m/s; quota 9 m (sopra le chiome, 7-8 m, e vicino alla sua ombra sullo schermo); sale o scende a 6 m/s; vede a 30 m; un clic lo prende entro 2,5 m dal
   corpo o dall'anello; prezzo 230 rottami.
 
