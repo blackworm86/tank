@@ -67,6 +67,8 @@ pub mod sapper_run;
 pub mod siege_run;
 pub mod shield_view;
 pub mod rats_run;
+pub mod turret_view;
+pub mod drone_view;
 // rats3: mech view
 pub mod mech_view;
 // rats3: mech view end
@@ -219,6 +221,9 @@ impl Plugin for PresentationPlugin {
             .add_systems(Last, sapper_run::drive_sapper_run)
             // the Rats' pulse shield's dome and its flashes (design/ratti-nuove-unita.md §3)
             .add_systems(Update, shield_view::draw_dome)
+            // the Rats' automatic turrets' models (design/ratti-nuove-unita.md §3)
+            .add_systems(Update, turret_view::draw_turrets)
+            .add_plugins(drone_view::DroneViewPlugin)
             // rats3: mech view plugin
             .add_plugins(mech_view::MechViewPlugin)
             // rats3: mech view plugin end

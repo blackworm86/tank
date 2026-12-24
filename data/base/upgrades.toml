@@ -331,6 +331,28 @@ cost = 230  # a proposal: as the other active systems
 status = "draft"
 source = "design/ratti-nuove-unita.md"
 
+[system.auto_turret]
+kind = "advanced"
+# the Rats' automatic turret (design/ratti-nuove-unita.md §3): its key arms it, a left click on free ground within
+# turret_reach_m sets it down for turret_s; it fires on every foe it sees, the raiders see it and can destroy it
+active = true
+cooldown_s = 120  # decided by the director, 2026-12-23
+aim = { n = 1, hit = 1.0, col = 11197951, click = true }
+cost = 230  # a proposal: as the other active systems
+status = "draft"
+source = "design/ratti-nuove-unita.md"
+
+[system.scout_drone]
+kind = "advanced"
+# the Rats' scout drone (design/ratti-nuove-unita.md §3): its key launches it over the tank for drone_s; unseen by the
+# enemies, picked and steered with the movement orders (a path with Shift), it shows the fog under it; then it blows up,
+# for the scene only
+active = true
+cooldown_s = 120  # decided by the director, 2026-12-23
+cost = 230  # a proposal: as the other active systems
+status = "draft"
+source = "design/ratti-nuove-unita.md"
+
 [module.f_plates]
 slot = "front"
 status = "tested"

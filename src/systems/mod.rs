@@ -16,6 +16,8 @@ pub mod minefield;
 pub mod storm;
 pub mod slides;
 pub mod shield;
+pub mod auto_turret;
+pub mod drone;
 pub mod treads;
 pub mod debris;
 pub mod destruction;
@@ -183,6 +185,8 @@ impl Plugin for SystemsPlugin {
             .add_plugins(own_damage::OwnDamagePlugin)
             .add_plugins(jobs::JobsPlugin)
             .add_plugins(active::ActivePlugin)
+            .add_plugins(auto_turret::TurretPlugin)
+            .add_plugins(drone::DronePlugin)
             .add_plugins(hull_ability::HullAbilityPlugin)
             .add_plugins(recoil::RecoilPlugin)
             // rats3: mech plugin

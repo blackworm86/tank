@@ -13,7 +13,11 @@
 //! - salvo (Lanciarazzi a salve): armed like the smoke, up to 4 points; its 4 rockets (`mod_rocket_damage`) fly a
 //!   quarter second apart, shared among the points, each within `sys_rocket_scatter` of it, up to `sys_rocket_range`;
 //! - pulse_shield (Scudo a impulsi, the Rats', design/ratti-nuove-unita.md §3): a dome `shield_r_m` round the tank for
-//!   `shield_s` s that stops what is fired from outside ([`crate::systems::shield`], [`Battle::dome`]).
+//!   `shield_s` s that stops what is fired from outside ([`crate::systems::shield`], [`Battle::dome`]);
+//! - auto_turret (Torretta automatica, the Rats'): armed like the smoke, a click on free ground within `turret_reach_m`
+//!   sets it down for `turret_s` s, firing on every foe it sees ([`crate::systems::auto_turret`]).
+//! - scout_drone (Drone esploratore, the Rats'): launched over the tank for `drone_s` s, steered with the movement
+//!   orders; its key while it flies picks it ([`crate::systems::drone`]).
 //!
 //! A system waits its `cooldown_s` after use; pressed while it waits the crew says how long. Armed again, it is
 //! called off; let go with no point laid, it is called off and does not wait.
@@ -67,6 +71,8 @@ pub struct ActiveRules {
     pub shield_s: f32,
     /// See `shield_s`.
     pub shield_r: f32,
+    /// The Rats' automatic turret (§3): how near the tank its click sets it down, metres.
+    pub turret_reach: f32,
 }
 
 impl ActiveRules {
@@ -90,12 +96,17 @@ impl ActiveRules {
             blade_s: n("upgrades", "blade_s"),
             shield_s: n("upgrades", "shield_s"),
             shield_r: n("upgrades", "shield_r_m"),
+            turret_reach: n("upgrades", "turret_reach_m"),
         }
     }
 
     /// How far the system `id` reaches with its points.
     pub fn reach(&self, id: &str) -> f32 {
-        if id == "smoke" { self.smoke_range } else { self.rocket_range }
+        match id {
+            "smoke" => self.smoke_range,
+            "auto_turret" => self.turret_reach,
+            _ => self.rocket_range,
+        }
     }
 }
 
@@ -283,6 +294,7 @@ fn active_step(
     fresh: Query<(), Added<Tank>>,
     tank: Query<&Tank>,
     mut sfx: Option<ResMut<Messages<crate::presentation::sound::Sfx>>>,
+    (mut turrets, mut drones): (Option<ResMut<super::auto_turret::Turrets>>, Option<ResMut<super::drone::Drones>>),
 ) {
     use crate::presentation::sound::{Sfx, SfxKind};
     // the systems' sounds (arsenal.js: the turbo's roar `cannon`, the ping's `radio`, a rocket's or a grenade's `rpg`)
@@ -311,6 +323,13 @@ fn active_step(
     let alive = b.tank_hp > 0.0;
     for id in std::mem::take(&mut a.press) {
         let Some(sd) = cat.system(&id).filter(|s| s.active && alive && lo.systems.contains(&id)) else { continue };
+        // the drone's key while it flies picks it (its orders: presentation::drone_view)
+        if id == "scout_drone"
+            && let Some(d) = drones.as_deref_mut().and_then(|d| d.drone.as_mut())
+        {
+            d.picked = true;
+            continue;
+        }
         let w = a.wait(&id);
         if w > 0.0 {
             b.say("Equipaggio", &format!("{}: pronto tra {} s.", sd.name, w.ceil()));
@@ -349,6 +368,14 @@ fn active_step(
                 a.shield_until = a.t + a.rules.shield_s;
                 hear(Sfx::ui(SfxKind::Radio));
             }
+            "scout_drone" => {
+                if let Some(d) = drones.as_deref_mut()
+                    && let Some(dr) = d.rules.clone()
+                {
+                    d.launch(tk.pos, tk.y + 2.0, b.t, &dr);
+                    hear(Sfx::ui(SfxKind::Radio));
+                }
+            }
             "ping" => {
                 (a.ping_until, a.ping_at) = (a.t + PING.1, tk.pos);
                 hear(Sfx::ui(SfxKind::Radio));
@@ -364,6 +391,17 @@ fn active_step(
             b.say("Equipaggio", &format!("{}: nessun punto scelto, annullato.", sd.name));
             continue;
         }
+        // the automatic turret: on free ground near the click, or refused without waiting
+        let mut spot = None;
+        if id == "auto_turret" {
+            let (Some(tr), Some(i)) = (turrets.as_deref(), inf.as_deref()) else { continue };
+            let free = tr.rules.as_ref().map_or(0.0, |r| r.free_m);
+            spot = super::auto_turret::free_spot(&i.nav, &cfg.pathing, within(tk.pos, pts[0].xz(), r.turret_reach), free);
+            if spot.is_none() {
+                b.say("Equipaggio", &format!("{}: lì non c'è terreno libero, scegli un altro punto.", sd.name));
+                continue;
+            }
+        }
         a.used(&id, sd.cd);
         b.say("Equipaggio", &format!("{}!", sd.name));
         match id.as_str() {
@@ -378,6 +416,15 @@ fn active_step(
                 hear(Sfx::at(SfxKind::Rpg, tk.pos));
             }
             "salvo" => a.salvo = Some((pts, SALVO.0, a.t, 0)),
+            "auto_turret" => {
+                if let (Some(p), Some(tr)) = (spot, turrets.as_deref_mut())
+                    && let Some(tr_rules) = tr.rules.clone()
+                {
+                    let y = map.as_deref().map_or(tk.y, |m| super::infantry::ground_y(m, p));
+                    tr.deploy(p, y, b.t, &tr_rules);
+                    println!("rustline sistemi: torretta automatica a {:.0} {:.0}", p.x, p.y);
+                }
+            }
             _ => {}
         }
     }

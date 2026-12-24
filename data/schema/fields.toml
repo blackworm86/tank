@@ -12199,6 +12199,146 @@ max = 60
 step = 0.5
 desc = "seconds the pulse shield's dome stands once worked"
 
+["rules.upgrades.turret_acc"]
+type = "float"
+min = 0
+max = 1
+step = 0.05
+desc = "the Rats' automatic turret: its gun's accuracy"
+
+["rules.upgrades.turret_bullet_k"]
+type = "float"
+min = 0
+max = 1
+step = 0.05
+desc = "the share of a rifle's round the turret's plates let through"
+
+["rules.upgrades.turret_damage"]
+type = "float"
+min = 1
+max = 200
+step = 0.5
+desc = "damage a round of the turret's gun"
+
+["rules.upgrades.turret_free_m"]
+type = "float"
+min = 0
+max = 10
+step = 0.5
+desc = "how far from the click a free spot of ground may be for the turret, metres"
+
+["rules.upgrades.turret_hp"]
+type = "float"
+min = 20
+max = 2000
+step = 10
+desc = "the turret's hit points"
+
+["rules.upgrades.turret_muzzle_m"]
+type = "float"
+min = 0.3
+max = 4
+step = 0.1
+desc = "the turret's muzzle over the ground, metres"
+
+["rules.upgrades.turret_range_m"]
+type = "float"
+min = 5
+max = 150
+step = 1
+desc = "the turret's gun's reach, metres"
+
+["rules.upgrades.turret_rate_s"]
+type = "float"
+min = 0.05
+max = 5
+step = 0.01
+desc = "seconds between two rounds of the turret's gun"
+
+["rules.upgrades.turret_reach_m"]
+type = "float"
+min = 5
+max = 80
+step = 1
+desc = "how near the tank a click sets the turret down, metres"
+
+["rules.upgrades.turret_s"]
+type = "float"
+min = 5
+max = 120
+step = 1
+desc = "seconds the turret stands once set down"
+
+["rules.upgrades.turret_sup"]
+type = "float"
+min = 0
+max = 50
+step = 1
+desc = "suppression a round of the turret adds near its target"
+
+["rules.upgrades.turret_turn_deg"]
+type = "float"
+min = 10
+max = 720
+step = 10
+desc = "how fast the turret turns, degrees a second"
+
+["rules.upgrades.turret_wreck_s"]
+type = "float"
+min = 0
+max = 60
+step = 1
+desc = "seconds the turret's wreck stays once destroyed"
+
+["rules.upgrades.drone_alt_m"]
+type = "float"
+min = 0
+max = 40
+step = 1
+desc = "metres the Rats' scout drone flies over what is under it"
+
+["rules.upgrades.drone_climb_mps"]
+type = "float"
+min = 0
+max = 20
+step = 1
+desc = "metres a second the drone climbs or comes down to its height"
+
+["rules.upgrades.drone_pick_m"]
+type = "float"
+min = 0
+max = 10
+step = 0.5
+desc = "how near the drone's body or its shadow a click picks it, metres"
+
+["rules.upgrades.drone_s"]
+type = "float"
+min = 0
+max = 300
+step = 1
+desc = "seconds the Rats' scout drone flies before it blows up"
+
+["rules.upgrades.drone_sight_m"]
+type = "float"
+min = 0
+max = 100
+step = 1
+desc = "how far the drone's eye sees round it, metres"
+
+["rules.upgrades.drone_speed_mps"]
+type = "float"
+min = 0
+max = 40
+step = 1
+desc = "metres a second the drone flies"
+
+["rules.upgrades.drone_wreck_s"]
+type = "float"
+min = 0
+max = 60
+step = 1
+desc = "seconds the drone's wreck lies on the ground"
+
 ["rules.upgrades.blade_s"]
 type = "float"
 min = 1

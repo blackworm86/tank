@@ -136,6 +136,9 @@ pub struct Fog {
     pub heights_wait_s: f32,
     /// Where a radar ping shows every raider for a while, centre and reach, metres ([`crate::systems::active`]).
     pub pinged: Vec<(Vec2, f32)>,
+    /// The eyes of what flies for us (the Rats' scout drone, [`crate::systems::drone`]): they look and see with the
+    /// eyes each look is given, set each step by their owner.
+    pub extra: Vec<Eye>,
     /// The radar's bubble, centre and reach: explored without a line of view (js loadout.js `exploreUpdate`).
     pub sensor: Option<(Vec2, f32)>,
     /// The smoke screens standing, centre and reach, metres: nobody sees a man through one (js entities.js `canSee`,
@@ -188,6 +191,7 @@ impl Fog {
             wait_s: 0.0,
             heights_wait_s: 0.0,
             pinged: Vec::new(),
+            extra: Vec::new(),
             sensor: None,
             smokes: Vec::new(),
             veils: Vec::new(),
@@ -252,7 +256,8 @@ impl Fog {
         let g = self.g;
         self.vis_t.fill(u8::from(!on));
         if on {
-            for f in eyes {
+            let extra = self.extra.clone();
+            for f in eyes.iter().chain(&extra) {
                 let r = f.r.round().max(1.0) as i32;
                 let nr = (std::f32::consts::TAU * r as f32 / RAY_ARC_M).ceil() as usize;
                 let c = self.cell(f.pos);
@@ -341,7 +346,7 @@ impl Fog {
         if self.pinged.iter().any(|&(c, r)| c.distance_squared(p) < r * r) {
             return true;
         }
-        eyes.iter().any(|f| {
+        eyes.iter().chain(&self.extra).any(|f| {
             let d = f.pos.distance(p);
             if !f.reaches(p, y, hidden, self.touch_m, self.high_per_m, self.high_max) || self.smokes.iter().any(|&(c, r)| seg_dist(f.pos, p, c) < r) {
                 return false;

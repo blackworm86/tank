@@ -256,6 +256,32 @@ sull'occhio destro, niente casco né visiera.
 - La torretta si schiera entro 30 m dal carro; il suo modello c'è già (la torretta dei Ratti).
 - Lo Scudo a impulsi si può trovare e montare su ogni scafo; l'hovertank lo ha già dall'inizio.
 
+**Torretta automatica, costruita il 2026-12-24** (id `auto_turret`, `src/systems/auto_turret.rs`).
+- Si compra e si trova come gli altri sistemi attivi. Col suo tasto si arma; poi un clic sinistro su un punto di
+  terreno libero entro `turret_reach_m` (30 m) dal carro la posa, il destro annulla. Se lì non c'è terreno libero
+  (acqua, edificio, ostacolo, un dislivello più alto di 2,5 m) la radio lo dice e la ricarica non parte.
+- Sta in piedi `turret_s` (30 s), poi si spegne e sparisce; ricarica 2 minuti. Spara a ogni nemico che vede entro
+  `turret_range_m`, il più vicino, uomo o mezzo; non spara attraverso i muri e mai ai nostri.
+- I predoni la vedono come un bersaglio e le sparano; ha `turret_hp` punti; distrutta, resta il relitto
+  (`ratti_torretta_distrutta.glb`) per `turret_wreck_s` (10 s).
+- **Proposta:** portata 40 m; 13,3 danni a colpo ogni 0,16 s (la mitragliatrice coassiale), precisione 0,6,
+  soppressione 8; gira di 140° al secondo; 260 punti; i proiettili dei fucili le fanno metà danno (`turret_bullet_k`
+  0,5); prezzo 230 rottami.
+
+**Drone esploratore, costruito il 2026-12-24** (id `scout_drone`, `src/systems/drone.rs`, `src/presentation/drone_view.rs`).
+- Si compra e si trova come gli altri sistemi attivi. Col suo tasto si alza dal carro e vola per `drone_s` (60 s);
+  ricarica 2 minuti. Vola a `drone_alt_m` sopra ciò che ha sotto (terreno o tetto) e sale prima di un muro.
+- I nemici non lo vedono e non gli sparano: non è un bersaglio né un uomo.
+- Si sceglie come le squadre, in pausa tattica o con la radio: clic sinistro sul drone o sul suo anello a terra,
+  oppure di nuovo il suo tasto mentre vola. Il destro lo manda in un punto; con Maiusc aggiunge una tappa al percorso.
+  Scelto il drone, nessuna squadra o mezzo resta scelto, e viceversa; non prende altri ordini (niente fuoco, posture o
+  tasti delle squadre).
+- Mostra la nebbia attorno a sé, a tutto giro, fino a `drone_sight_m`; i nemici che vede si vedono.
+- Finito il tempo esplode in aria, solo come scena (nessun danno, nessun rumore per i predoni); il relitto
+  (`ratti_drone_distrutto.glb`) resta a terra `drone_wreck_s` (10 s). Le eliche girano attorno al proprio asse.
+- **Proposta:** velocità 12 m/s; quota 9 m (sopra le chiome, 7-8 m, e vicino alla sua ombra sullo schermo); sale o scende a 6 m/s; vede a 30 m; un clic lo prende entro 2,5 m dal
+  corpo o dall'anello; prezzo 230 rottami.
+
 ## 4. Rimandato dal direttore
 
 Come si sblocca ogni scafo. Per ora si scelgono tutti a inizio campagna (§1).
