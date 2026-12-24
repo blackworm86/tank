@@ -133,6 +133,8 @@ pub struct Streaks {
     pub list: Vec<Streak>,
     coax_n: u32,
     shots: Option<u32>,
+    /// The mech's right arm's own gun's rounds fired, as last seen.
+    arm_shots: Option<u32>,
 }
 
 impl Streaks {
@@ -192,10 +194,26 @@ pub fn catch_rounds(
     map: Option<Res<crate::world::VoxelMap>>,
     lo: Option<Res<crate::systems::loadout::Loadout>>,
     heavy: Option<Res<crate::systems::heavy::Heavy>>,
-    (mut held, clock): (Option<ResMut<super::soldier_model::HeldShots>>, Res<Time<Virtual>>),
+    (mut held, clock, arms): (Option<ResMut<super::soldier_model::HeldShots>>, Res<Time<Virtual>>, Option<Res<crate::systems::mech::MechArms>>),
 ) {
     let tank = tanks.iter().next();
     let now = clock.elapsed_secs();
+    // the mech's right arm's own gun (mech.rs, a weapon that is not a heavy one): its flash and smoke at that arm's
+    // muzzle as the main gun's at its own, out of its drawn barrel (the points named `.R`, arm_heavy.rs) else that
+    // arm's fixed muzzle
+    let arm = arms.as_deref().filter(|a| a.kind.is_none());
+    let arm_gun = arm.and_then(|a| Some((a, a.gun.as_ref()?, a.cfg.as_deref()?, a.rules.as_ref()?)));
+    if let (Some((t, _)), Some((a, g, ac, r))) = (tank, arm_gun)
+        && streaks.arm_shots.is_some_and(|n| g.shots > n)
+    {
+        let fixed = muzzle(&ac.gun, &crate::systems::mech::arm_tank(t, r, 1.0));
+        let w = a.weapon.as_deref().unwrap_or_default();
+        let at = heavy.as_deref().map_or(fixed, |h| crate::systems::arm_heavy::right_points(&h.fx_points, w).nth(w, "FX.muzzle", g.shots as usize, fixed));
+        let size = muzzle_size(ac.gun.calibre_mm);
+        fx.muzzle(&cfg.fx, at, size);
+        fx.muzzle_ring(&cfg.fx, at, Vec2::new(t.turret_yaw.sin(), t.turret_yaw.cos()), size);
+    }
+    streaks.arm_shots = arm_gun.map(|(_, g, _, _)| g.shots);
     if let Some((t, gun)) = tank {
         if streaks.shots.is_some_and(|n| gun.shots > n) {
             // out of the model's muzzle (FX.muzzle, a twin's two in turn), else the fixed one

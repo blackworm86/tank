@@ -12,12 +12,15 @@ use rustline::{
     content::data,
     core::{GameSeed, RunMode},
     headless_app,
+    presentation::tracer_view,
     systems::{
-        PlayerControls, arm_heavy,
+        PlaySet, PlayerControls, arm_heavy,
+        fx::{Fx, Kind},
+        gunnery,
         heavy::{FxPoints, Heavy},
         hull::{self, HullPick},
         loadout::{Catalog, Loadout},
-        mech::MechArms,
+        mech::{self, MechArms},
         tank::Tank,
     },
 };
@@ -176,4 +179,130 @@ fn a_heavy_weapon_put_in_reserve_keeps_its_own_state_and_finds_it_again() {
     arm_heavy::put_back(&mut h, k);
     // Assert
     assert_eq!((h.charge, h.hold_t, h.pod, h.marks.len(), h.heat), (0.5, 0.2, Some(3), 1, 0.4));
+}
+
+/// [`play`] with the presentation's catch of the rounds fired (tracer_view.rs: the gun's flash and smoke) running as
+/// in the game.
+fn play_seen(hull: &str, weapon: &str, extra: &[&str]) -> App {
+    let mut app = play(hull, weapon, extra);
+    app.init_resource::<tracer_view::Streaks>();
+    app.add_systems(FixedUpdate, tracer_view::catch_rounds.run_if(rustline::core::battle_runs).after(PlaySet::Combat).before(PlaySet::Shells));
+    app
+}
+
+/// The right arm's muzzle as the game puts it with no drawn model: that arm's pivot and its gun's barrel.
+fn right_muzzle(app: &mut App) -> Vec3 {
+    let t = tank(app);
+    let arms = app.world().resource::<MechArms>();
+    let (r, g) = (arms.rules.clone().expect("the mech's rules"), arms.cfg.clone().expect("the right arm's numbers"));
+    gunnery::muzzle(&g.gun, &mech::arm_tank(&t, &r, 1.0))
+}
+
+/// The puffs of `kind` within `r` metres of `at`.
+fn puffs_near(app: &App, kind: Kind, at: Vec3, r: f32) -> usize {
+    app.world().resource::<Fx>().puffs.iter().filter(|p| p.kind == kind && p.at.distance(at) < r).count()
+}
+
+/// Frames with the right button held until the right arm's gun has fired once more (at most `n`).
+fn fire_right_once(app: &mut App, n: usize) {
+    let shots = |app: &App| app.world().resource::<MechArms>().gun.as_ref().map_or(0, |g| g.shots);
+    let before = shots(app);
+    for _ in 0..n {
+        hold(app, false, true, 1);
+        if shots(app) > before {
+            return;
+        }
+    }
+    panic!("the right arm's gun never fired in {n} frames");
+}
+
+/// Each single-shot gun on the right arm flashes and smokes at that arm's muzzle as the left's does at its own.
+#[test]
+fn every_single_shot_gun_on_the_right_arm_flashes_and_smokes_at_its_muzzle() {
+    for w in ["c105", "c75", "c120", "hv"] {
+        // Arrange: the same gun on both arms
+        let mut app = play_seen("mech", w, &[w]);
+        hold(&mut app, false, false, 2);
+        // Act: the right button until it fires
+        fire_right_once(&mut app, 200);
+        let at = right_muzzle(&mut app);
+        // Assert
+        assert!(puffs_near(&app, Kind::Flash, at, 1.5) > 0, "{w}: no flash at the right arm's muzzle {at}");
+        assert!(puffs_near(&app, Kind::Smoke, at, 2.0) > 0, "{w}: no smoke at the right arm's muzzle {at}");
+    }
+}
+
+/// The rocket launcher on the right arm: a blast of exhaust at its tube as it fires and a trail behind the rocket.
+#[test]
+fn the_right_arms_rocket_launcher_blasts_at_its_tube_and_its_rocket_trails_smoke() {
+    // Arrange
+    let mut app = play_seen("mech", "rl", &["rl"]);
+    hold(&mut app, false, false, 2);
+    // Act
+    fire_right_once(&mut app, 200);
+    let at = right_muzzle(&mut app);
+    let blast = puffs_near(&app, Kind::Flash, at, 1.5) + puffs_near(&app, Kind::Smoke, at, 2.0);
+    hold(&mut app, false, false, 12);
+    // Assert: the exhaust at the tube, then smoke along the rocket's way, past the tube
+    assert!(blast > 0, "no exhaust at the right arm's tube {at}");
+    let trail = app.world().resource::<Fx>().puffs.iter().filter(|p| p.kind == Kind::Smoke && p.at.distance(at) > 4.0).count();
+    assert!(trail > 0, "no trail behind the right arm's rocket");
+}
+
+/// The rail gun on the left arm, a rail gun on the right too: charged and let go it lays its slug (a long beam with its
+/// rod) from the left arm, and each charge starts at the same barrel, not further back each shot.
+#[test]
+fn the_left_arms_rail_gun_lays_its_slug_with_a_rail_gun_on_the_right_too() {
+    // Arrange
+    let mut app = play("mech", "railgun", &["railgun"]);
+    hold(&mut app, false, false, 2);
+    for shot in 0..3 {
+        // Act: charged full, then let go
+        for _ in 0..600 {
+            hold(&mut app, true, false, 1);
+            if app.world().resource::<Heavy>().charge >= 1.0 {
+                break;
+            }
+        }
+        assert!(app.world().resource::<Heavy>().charge >= 1.0, "shot {shot}: the left arm's rail gun never charged full");
+        hold(&mut app, false, false, 2);
+        // Assert
+        let main = app.world().resource::<Heavy>().clone();
+        let slug = main.beams.iter().filter(|b| b.rod.is_some() && b.a.distance(b.b) > 4.0).last();
+        let Some(slug) = slug else { panic!("shot {shot}: no slug laid by the left arm (beams {:?})", main.beams.len()) };
+        let t = tank(&mut app);
+        let r = app.world().resource::<MechArms>().rules.clone().unwrap();
+        let pivot = mech::arm_tank(&t, &r, -1.0).pivot();
+        let d = slug.a.xz().distance(pivot);
+        assert!(d > 2.0, "shot {shot}: the slug starts {d:.2} m from the left pivot, behind the barrel");
+        hold(&mut app, false, false, 120);
+    }
+}
+
+/// A missile launcher on the right arm: as a missile leaves, smoke at that arm. The wire-guided one (heavy.rs fires it
+/// and the seeker in one block, flash and exhaust alike; the seeker only once it has locked a hull).
+#[test]
+fn the_right_arms_missile_launcher_smokes_at_its_arm_as_a_missile_leaves() {
+    // Arrange: wire-guided missiles on both arms
+    let mut app = play("mech", "atgm", &["atgm"]);
+    hold(&mut app, false, false, 2);
+    let rounds = |app: &mut App| app.world_mut().query::<&rustline::systems::heavy::HeavyRound>().iter(app.world()).count();
+    let before = rounds(&mut app);
+    // Act: the right button until a missile is in the air
+    let mut fired = false;
+    for _ in 0..400 {
+        hold(&mut app, false, true, 1);
+        if rounds(&mut app) > before {
+            fired = true;
+            break;
+        }
+    }
+    assert!(fired, "the right arm's missile launcher never fired");
+    // Assert: smoke within 4 m of the right arm's pivot
+    let t = tank(&mut app);
+    let r = app.world().resource::<MechArms>().rules.clone().unwrap();
+    let p = mech::arm_tank(&t, &r, 1.0).pivot();
+    let at = Vec3::new(p.x, t.vy + 2.0, p.y);
+    let smoke = app.world().resource::<Fx>().puffs.iter().filter(|q| q.kind == Kind::Smoke && q.at.xz().distance(at.xz()) < 4.0).count();
+    assert!(smoke > 0, "no smoke at the right arm as its missile leaves");
 }
