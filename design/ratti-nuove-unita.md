@@ -206,3 +206,47 @@ sull'occhio destro, niente casco né visiera.
 Come si sblocca ogni scafo. Per ora si scelgono tutti a inizio campagna (§1).
 
 La lista è completa: fuori da questo documento non c'è altro da aggiungere ai Ratti (il direttore, 2026-12-23).
+
+## 5. I modelli, per il codice
+
+I quattro modelli approvati (2026-12-24), in `assets/models/ratti_<id>.glb` e `ratti_<id>_distrutto.glb`, tracciati a
+mano (`tools/asset-pipeline/modelli/mano_src/ratti_<id>.py`, che ne descrive il contratto in testa). Oggi stanno solo nel
+visore («Fazioni / ratti / mezzi»), che li monta come gli altri mezzi: ogni nodo fuori dal contratto dei veicoli
+(`vehicle_model.rs`, `is_contract`) finisce nella mesh del nodo di contratto sopra di lui, quindi gambe, eliche e braccio
+stanno fermi. La partita non li usa: il mezzo dei Ratti resta il rover.
+
+| Scafo | Nodi | Extra di HULL |
+|---|---|---|
+| Mech (`mech`) | HULL > PELVIS > TURRET (il busto, gira sull'anello) > ARM.L/R (si alzano attorno a X) > GUN.L/R con SOCK.gun.1/2, WEAPON.L/R (l'arma della tavola, da nascondere quando ne è montata una), FX.muzzle.L/R; PELVIS > LEG.L/R.THIGH > SHIN > FOOT; FX.jet.1-2 (busto), FX.jet.3-4 (ginocchia); SOCK.turret.roof.1-2, SOCK.side.L/R.1 | `walker`: punti di anca, ginocchio e caviglia; coscia 1,158 m, stinco 1,286 m, anca a 1,986 m, caviglia a 0,449 m; i limiti; le pose provate. `collision` 4,18 m |
+| Hovertank (`hovertank`) | HULL > HULL_body, PLATE.L/R.1-5, TURRET > GUN > WEAPON.1, FX.muzzle; SOCK.gun.1; FX.shield, FX.thrust.1-4; SOCK.glacis.1, SOCK.side.L/R.1, SOCK.turret.roof.1 | `hover` 0,29 m, `collision` 4,37 m |
+| Carro modulare (`carro_modulare`) | HULL > HULL_body, RAMP, WHEEL.L/R.1-4; TURRET > GUN (WEAPON.1, SOCK.gun.1, FX.muzzle), SOCK.rack.1/2 (WEAPON.2/3), SOCK.mantlet.1, SOCK.turret.roof.1; TURRET > ARM.0 (ralla, gira attorno al verticale) > ARM.1 > ARM.2 > ARM.3 > ARM.grip; FX.exhaust, SOCK.glacis.1, SOCK.roof.1, SOCK.side.L/R.1, SOCK.rear.1 | `collision` 4,13 m |
+| Drone (`drone`) | HULL > BODY, ROTOR.L/R.1/2 (1 davanti, 2 dietro), CAMERA, FX.camera, FX.blast | `stand` 0,17 m (la pancia sulle zampe), `collision` 1,13 m |
+
+I limiti delle giunture del mech, in gradi, assi glTF (x beccheggio, positivo alza ciò che sta dietro la giuntura;
+y rotazione; z rollio), liberi senza che un pezzo entri in un altro:
+
+| Giuntura | x | y | z |
+|---|---|---|---|
+| Anca | −95 … +45 | −20 … +25 | −40 … +30 |
+| Ginocchio | −40 … +120 | — | — |
+| Caviglia | −40 … +25 col piede a terra | −85 … +85 | −30 … +30, da −40 a +10 di beccheggio |
+
+Le armi (`prova armi`, 2026-12-23 e 24): tutte le 21, ogni 15° per il giro intero, da −8° a +35°.
+
+| Scafo | Attacchi | Esito | Largo |
+|---|---|---|---|
+| Mech | due bracci, l'arma del sinistro specchiata | nessun contatto | 5,46 m; gas 5,55, c120 5,51, rl 5,51; due gas 5,64 |
+| Hovertank | uno, in tiro | nessun contatto | 3,90 m |
+| Carro modulare | tre: in tiro e due di riserva sul portapacchi, puntate indietro | nessun contatto, anche sette terne montate insieme | 3,73 m |
+| Drone | nessuno | — | 1,8 m sugli anelli |
+
+Che cosa serve al codice (**proposta**):
+- il mech cammina con le gambe dentro i limiti qui sopra (§1.1, la camminata); il gioco specchia l'arma montata sul
+  braccio sinistro, senza specchio la gat40 arriva a 5,76 m; come passa nei varchi da 5,5 m con gas, c120 e rl si decide
+  col codice;
+- le eliche del drone girano ciascuna attorno al proprio asse verticale (glTF y) al centro del suo anello; la telecamera
+  si inclina attorno a x; FX.blast è il punto dell'esplosione finale;
+- l'hovertank sta sospeso a `hover` e le fiamme escono da FX.thrust.1-4;
+- il braccio del carro raggiunge i tre attacchi: lunghezze 1,01 + 0,91 + 0,50 m, portata 2,41 m; provate senza contatti
+  le pose «attacco in tiro» (ralla a −27°), «riserva 1» (−155°), «riserva 2» (−124°) e «ripiegato»;
+- per muovere eliche, gambe e braccio serve che il contratto dei veicoli tenga quei nodi come parti proprie.
