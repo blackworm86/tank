@@ -1110,6 +1110,13 @@ const ROCKET_BACK: f32 = 0.8;
 /// A held shot whose man never got to his fire frame (gone, his rig never made) shows this long past `shot_hold_s`.
 const HELD_LAST_S: f32 = 0.5;
 
+/// Whether a held shot leaves now: at once for a man with no model (`rigged` false) or one who has since put his hands up
+/// (`yielded`: his fire clip will never play, and the round left before he did); else at his fire frame (`out_at`), or
+/// `hold_s` and [`HELD_LAST_S`] after it was fired (`since`) whatever his pose.
+pub fn shot_due(rigged: bool, out_at: Option<f32>, since: f32, now: f32, hold_s: f32, yielded: bool) -> bool {
+    !rigged || yielded || out_at.is_some_and(|t| now >= t) || now - since >= hold_s + HELD_LAST_S
+}
+
 /// Where each held shot leaves, once its man's fire frame comes (after the frame's transforms, so his weapon's muzzle
 /// is where it is drawn): out of `FX.muzzle` toward what it went at, a tracer's streak in its side's colour, a
 /// rocket's body (the gap to its flight closing, `crate::horde::fire::Show`), a flash there and, behind a rocket's
@@ -1125,6 +1132,7 @@ pub fn release_shots(
     mut fx: ResMut<crate::systems::fx::Fx>,
     mut volley: Option<ResMut<crate::horde::fire::Volley>>,
     mut ours: Query<(&crate::systems::heavy::HeavyRound, &mut crate::systems::infantry::FiredBy)>,
+    inf: Option<Res<Infantry>>,
 ) {
     if held.list.is_empty() {
         return;
@@ -1135,10 +1143,8 @@ pub fn release_shots(
     let mut keep = Vec::with_capacity(held.list.len());
     for h in held.list.drain(..) {
         let rig = men.get(&h.by);
-        let due = match rig {
-            None => true,
-            Some(_) => h.out_at.is_some_and(|t| now >= t) || now - h.since >= c.shot_hold_s + HELD_LAST_S,
-        };
+        let yielded = inf.as_deref().and_then(|i| i.squads.get(h.by.0)).and_then(|q| q.soldiers.get(h.by.1)).is_some_and(|m| m.yielded);
+        let due = shot_due(rig.is_some(), h.out_at, h.since, now, c.shot_hold_s, yielded);
         if !due {
             keep.push(h);
             continue;
