@@ -165,7 +165,7 @@ impl Cli {
                 "--hull" => {
                     let h = it.next().ok_or("--hull needs a hull")?;
                     if !crate::systems::hull::HULL_IDS.contains(&h.as_str()) {
-                        return Err(format!("--hull takes apc, light or mbt, not '{h}'"));
+                        return Err(format!("--hull takes {}, not '{h}'", crate::systems::hull::HULL_IDS.join(", ")));
                     }
                     cli.hull = Some(h.clone());
                 }

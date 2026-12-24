@@ -55,6 +55,54 @@ deep_water_m = 0.8
 status = "tested"
 source = "JS @d96207a"
 
+# the Rats' hulls (design/ratti-nuove-unita.md §1, 2026-12-23): all three picked at a campaign's start for now.
+# Decided there: slots, starting module, weapons, troops; the rest a proposal (§1 «Proposta»), to tune.
+[hull.mech]
+weapon = "c75"
+slots = 4
+weight_k = 0.3
+radius_m = 2.05  # its feet's 4.1 m (§1.1): it moves where the others move, with any weapon
+armour = "mech"
+start = ["jump_jets"]  # its own, nowhere else (§1.1)
+locked = ["bay"]  # it carries no one: its bay is not raised (§1)
+# fords: on its legs it wades deeper than the tracks (a proposal)
+ford_depth_m = 0.5
+ford_slow = 0.7
+deep_water_m = 2.0
+status = "draft"
+source = "design/ratti-nuove-unita.md 1.1"
+
+[hull.hovertank]
+weapon = "c75"
+slots = 4
+weight_k = 0.4
+radius_m = 2.2
+armour = "hovertank"
+start = ["pulse_shield"]  # the Scudo a impulsi; until it exists the slot stays empty
+# it hovers: no ford slows it and it crosses deep rivers and lakes (§1.2 «Solo l'acqua»), at full speed
+ford_depth_m = 0.12
+ford_slow = 1.0
+deep_water_m = 1.3
+swims = true
+swim_slow = 1.0
+swim_draft_m = 0.0
+status = "draft"
+source = "design/ratti-nuove-unita.md 1.2"
+
+[hull.carro_modulare]
+weapon = "c75"
+slots = 6
+weight_k = 0.4
+radius_m = 2.4
+armour = "carro_modulare"
+start = ["robot_arm"]  # Sistema d'arma robotizzato (§1.3)
+# eight wheels, the light tank's fords
+ford_depth_m = 0.12
+ford_slow = 0.6
+deep_water_m = 1.3
+status = "draft"
+source = "design/ratti-nuove-unita.md 1.3"
+
 [system.turret]
 kind = "standard"
 icon = "turret"

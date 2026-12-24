@@ -190,6 +190,19 @@ impl Title {
         self.cards.iter().filter(|c| self.meta.open(&c.def.id)).map(|c| c.def.id.clone()).collect()
     }
 
+    /// The hull a row down (`d` = 1) or up (-1) from the one picked, in the picker's rows of three, when it is open;
+    /// else the pick stays.
+    pub fn step_row(&mut self, d: i32) {
+        let Some(i) = self.cards.iter().position(|c| c.def.id == self.pick) else { return };
+        let j = i as i32 + d * PICK_COLS as i32;
+        if let Some(c) = usize::try_from(j).ok().and_then(|j| self.cards.get(j))
+            && self.meta.open(&c.def.id)
+        {
+            self.pick = c.def.id.clone();
+            self.dirty = true;
+        }
+    }
+
     /// The next (`d` = 1) or previous (-1) open hull from the one picked.
     pub fn step(&mut self, d: i32) {
         let ids = self.open_ids();
@@ -251,11 +264,18 @@ pub fn title_input(
     if keys.just_pressed(KeyCode::KeyM) {
         acts.push(TitleAct::DevOpen);
     }
-    if keys.any_just_pressed([KeyCode::ArrowRight, KeyCode::ArrowDown]) {
+    if keys.just_pressed(KeyCode::ArrowRight) {
         t.step(1);
     }
-    if keys.any_just_pressed([KeyCode::ArrowLeft, KeyCode::ArrowUp]) {
+    if keys.just_pressed(KeyCode::ArrowLeft) {
         t.step(-1);
+    }
+    // the picker's rows: down to the Rats' hulls and up again
+    if keys.just_pressed(KeyCode::ArrowDown) {
+        t.step_row(1);
+    }
+    if keys.just_pressed(KeyCode::ArrowUp) {
+        t.step_row(-1);
     }
     if keys.any_just_pressed([KeyCode::Enter, KeyCode::NumpadEnter]) {
         acts.push(TitleAct::Start);
@@ -900,6 +920,40 @@ fn hull_icon(p: &mut ChildSpawnerCommands, id: &str, x: f32, y: f32, col: Color)
             r(p, -10.0, -9.0, 20.0, 9.0, col);
             r(p, 10.0, -6.0, 20.0, 3.0, col);
         }
+        // the mech on its two legs, the torso and the guns on its arms; no tracks
+        "mech" => {
+            r(p, -9.0, -16.0, 18.0, 12.0, col);
+            r(p, 2.0, -13.0, 26.0, 3.0, col);
+            r(p, 2.0, -8.0, 22.0, 3.0, col);
+            r(p, -8.0, -4.0, 5.0, 8.0, col);
+            r(p, 3.0, -4.0, 5.0, 8.0, col);
+            r(p, -10.0, 4.0, 5.0, 8.0, col);
+            r(p, 5.0, 4.0, 5.0, 8.0, col);
+            r(p, -14.0, 12.0, 11.0, 3.0, dark);
+            r(p, 3.0, 12.0, 11.0, 3.0, dark);
+            return;
+        }
+        // the hovertank: a low heavy hull over its side plates, a gap of air under them
+        "hovertank" => {
+            r(p, -30.0, -2.0, 60.0, 9.0, col);
+            r(p, -12.0, -11.0, 22.0, 9.0, col);
+            r(p, 10.0, -8.0, 30.0, 3.0, col);
+            r(p, -28.0, 7.0, 56.0, 4.0, dark);
+            r(p, -34.0, 0.0, 4.0, 5.0, hex("#d89a5a", 1.0));
+            return;
+        }
+        // the modular tank on eight wheels, the arm over its turret
+        "carro_modulare" => {
+            r(p, -30.0, -5.0, 60.0, 12.0, col);
+            r(p, -8.0, -13.0, 18.0, 8.0, col);
+            r(p, 10.0, -11.0, 24.0, 3.0, col);
+            r(p, -20.0, -17.0, 3.0, 6.0, col);
+            r(p, -20.0, -18.0, 10.0, 2.0, col);
+            for k in 0..4 {
+                r(p, -27.0 + k as f32 * 15.0, 7.0, 9.0, 8.0, dark);
+            }
+            return;
+        }
         _ => {
             r(p, -30.0, -8.0, 60.0, 18.0, col);
             r(p, -4.0, -14.0, 12.0, 6.0, col);
@@ -926,11 +980,13 @@ fn draw(p: &mut ChildSpawnerCommands, hits: &mut Vec<(Rect, TitleAct)>, t: &Titl
     text_c(p, cx, 154.0, "Un carro, una radio, poche squadre di disperati. La terra bruciata cambia a ogni run.", 14.0, hex(TEXT, 1.0));
     // the hull picked: what it is (in the JS's level test's place)
     let (lx, ly) = (cx - 470.0, 220.0);
-    panel(p, lx, ly, 450.0, 384.0);
+    panel(p, lx, ly, 450.0, 300.0);
     if let Some(c) = t.cards.iter().find(|c| c.def.id == t.pick) {
         text(p, lx + 20.0, ly + 12.0, &format!("Mezzo scelto: {}", c.def.name), 20.0, hex(HEAD, 1.0));
         hull_icon(p, &c.def.id, lx + 380.0, ly + 70.0, hex("#b6d77a", 1.0));
-        let fords = if c.def.swims {
+        let fords = if c.def.swims && c.def.swim_slow >= 1.0 {
+            "vola sopra l'acqua".to_string()
+        } else if c.def.swims {
             format!("anfibio: nuota oltre {:.1} m", c.def.deep_water_m)
         } else {
             format!("guada fino a {:.1} m", c.def.deep_water_m)
@@ -945,7 +1001,7 @@ fn draw(p: &mut ChildSpawnerCommands, hits: &mut Vec<(Rect, TitleAct)>, t: &Titl
             ("Squadra iniziale", if c.def.kit.is_empty() { "quella di sempre".into() } else { c.def.kit.iter().map(|k| kit_name(k)).collect::<Vec<_>>().join(", ") }),
         ];
         for (i, (k, v)) in rows.iter().enumerate() {
-            let y = ly + 120.0 + i as f32 * 30.0;
+            let y = ly + 110.0 + i as f32 * 26.0;
             text(p, lx + 24.0, y, k, 15.0, hex(DIM, 1.0));
             text_w(p, lx + 180.0, y, 255.0, v, 14.0, hex(TEXT, 1.0));
         }
@@ -953,49 +1009,58 @@ fn draw(p: &mut ChildSpawnerCommands, hits: &mut Vec<(Rect, TitleAct)>, t: &Titl
             text(p, lx + 24.0, ly + 50.0 + i as f32 * 20.0, l, 14.0, hex(TEXT, 1.0));
         }
     }
-    // the achievements (`drawAchievements`)
-    let (ax, ay) = (cx + 20.0, 220.0);
-    panel(p, ax, ay, 450.0, 190.0);
-    let won = ACHIEVEMENTS.iter().filter(|a| t.meta.ach.iter().any(|x| x == a.id)).count();
-    text(p, ax + 20.0, ay + 12.0, &format!("Achievement  ({won} / {})", ACHIEVEMENTS.len()), 18.0, hex(HEAD, 1.0));
-    for (i, a) in ACHIEVEMENTS.iter().enumerate() {
-        let y = ay + 46.0 + i as f32 * 30.0;
-        let done = t.meta.ach.iter().any(|x| x == a.id);
-        text(p, ax + 20.0, y, &format!("{} {}", if done { "+" } else { "·" }, a.name), 14.0, hex(if done { "#9fe07a" } else { TEXT }, 1.0));
-        let unlock = t.cards.iter().find(|c| c.def.id == a.unlock).map_or(a.unlock, |c| c.def.short.as_str());
-        text_w(p, ax + 180.0, y + 2.0, 260.0, &format!("{} > {unlock}", a.desc), 10.0, hex(if done { "#8fa87a" } else { DIM }, 1.0));
-    }
-    // the hull picker (`drawHullPicker`)
-    let (px, py) = (cx + 20.0, 420.0);
-    panel(p, px, py, 450.0, 184.0);
+    // the hull picker (`drawHullPicker`): six hulls in two rows of three (the Rats' three under the JS's)
+    let (px, py) = (cx + 20.0, 220.0);
+    let rows = t.cards.len().div_ceil(PICK_COLS).max(1);
+    let pick_h = 34.0 + rows as f32 * (CARD_H + 6.0) + 4.0;
+    panel(p, px, py, 450.0, pick_h);
     text(p, px + 20.0, py + 8.0, "Mezzo di comando  (click o frecce)", 16.0, hex(HEAD, 1.0));
     for (i, c) in t.cards.iter().enumerate() {
-        let bx = px + 14.0 + i as f32 * 144.0;
+        let (bx, by) = card_at(px, py, i);
         let on = t.pick == c.def.id;
         let open = t.meta.open(&c.def.id);
-        button(p, hits, bx, py + 34.0, 138.0, 140.0, "", 12.0, TitleAct::Pick(i), on && open);
-        hull_icon(p, &c.def.id, bx + 69.0, py + 66.0, hex(if !open { "#4a4038" } else if on { "#b6d77a" } else { "#8a9a6a" }, 1.0));
-        text_in(p, bx, py + 88.0, &c.def.name, 12.0, hex(if on { "#eaf7d0" } else if open { TEXT } else { "#7a6a58" }, 1.0));
+        button(p, hits, bx, by, 138.0, CARD_H, "", 12.0, TitleAct::Pick(i), on && open);
+        hull_icon(p, &c.def.id, bx + 69.0, by + 22.0, hex(if !open { "#4a4038" } else if on { "#b6d77a" } else { "#8a9a6a" }, 1.0));
+        // a long name a little smaller, on one line
+        let name_size = if c.def.name.chars().count() > 18 { 10.5 } else { 12.0 };
+        text_in(p, bx, by + 42.0, &c.def.name, name_size, hex(if on { "#eaf7d0" } else if open { TEXT } else { "#7a6a58" }, 1.0));
         if open {
-            for (k, l) in c.def.desc.iter().enumerate() {
-                text_in(p, bx, py + 108.0 + k as f32 * 20.0, l, 9.0, hex(DIM, 1.0));
-            }
+            // the description as one paragraph, wrapped inside the card
+            text_in(p, bx, by + 58.0, &c.def.desc.join(" "), 9.0, hex(DIM, 1.0));
         } else {
-            text_in(p, bx, py + 112.0, "BLOCCATO", 12.0, hex("#e08a6a", 1.0));
+            text_in(p, bx, by + 60.0, "BLOCCATO", 12.0, hex("#e08a6a", 1.0));
             for (k, a) in ACHIEVEMENTS.iter().filter(|a| a.unlock == c.def.id).enumerate() {
-                text_in(p, bx, py + 130.0 + k as f32 * 14.0, a.name, 10.0, hex(DIM, 1.0));
+                text_in(p, bx, by + 76.0 + k as f32 * 11.0, a.name, 9.0, hex(DIM, 1.0));
             }
         }
     }
-    // the saved run (`loadRunSave`, `runSaveLine`)
+    // the achievements (`drawAchievements`), under the picker
+    let (ax, ay) = (cx + 20.0, py + pick_h + 8.0);
+    panel(p, ax, ay, 450.0, 34.0 + ACHIEVEMENTS.len() as f32 * 20.0);
+    let won = ACHIEVEMENTS.iter().filter(|a| t.meta.ach.iter().any(|x| x == a.id)).count();
+    text(p, ax + 20.0, ay + 8.0, &format!("Achievement  ({won} / {})", ACHIEVEMENTS.len()), 15.0, hex(HEAD, 1.0));
+    for (i, a) in ACHIEVEMENTS.iter().enumerate() {
+        let y = ay + 32.0 + i as f32 * 20.0;
+        let done = t.meta.ach.iter().any(|x| x == a.id);
+        text(p, ax + 20.0, y, &format!("{} {}", if done { "+" } else { "·" }, a.name), 12.0, hex(if done { "#9fe07a" } else { TEXT }, 1.0));
+        let unlock = t.cards.iter().find(|c| c.def.id == a.unlock).map_or(a.unlock, |c| c.def.short.as_str());
+        text_w(p, ax + 180.0, y + 1.0, 260.0, &format!("{} > {unlock}", a.desc), 10.0, hex(if done { "#8fa87a" } else { DIM }, 1.0));
+    }
+    // the run's buttons in one band under the panels (on the 1280 x 720 window too): the saved run left, the new run
+    // right, or the new run alone in the middle
+    let bar = (h - 112.0).max(BAR_TOP);
     if let Some(line) = &t.saved {
-        button(p, hits, cx - 470.0, h - 250.0, 450.0, 44.0, "Continua la run  (C)", 20.0, TitleAct::Resume, false);
-        text_c(p, cx - 245.0, h - 198.0, line, 12.0, hex("#e8dcc8", 1.0));
+        button(p, hits, cx - 470.0, bar, 450.0, 44.0, "Continua la run  (C)", 20.0, TitleAct::Resume, false);
+        text_c(p, cx - 245.0, bar + 50.0, line, 12.0, hex("#e8dcc8", 1.0));
     } else if t.old {
-        text_c(p, cx - 245.0, h - 210.0, "La run salvata è di una versione precedente (la mappa della campagna è cambiata): non si può riprendere.", 13.0, hex("#c8a888", 1.0));
+        text_w(p, cx - 470.0, bar + 4.0, 450.0, "La run salvata è di una versione precedente (la mappa della campagna è cambiata): non si può riprendere.", 13.0, hex("#c8a888", 1.0));
     }
     let start = if t.saved.is_some() { "Invio: nuova run (sovrascrive quella salvata)" } else { "Invio per iniziare" };
-    button(p, hits, cx - 280.0, h - 160.0, 560.0, 50.0, start, if t.saved.is_some() { 16.0 } else { 24.0 }, TitleAct::Start, true);
+    if t.saved.is_some() || t.old {
+        button(p, hits, cx + 20.0, bar, 450.0, 44.0, start, 16.0, TitleAct::Start, true);
+    } else {
+        button(p, hits, cx - 280.0, bar, 560.0, 50.0, start, 24.0, TitleAct::Start, true);
+    }
     // the sandbox: hulls, weapons, upgrades and soldiers on the test map, its enemies still till F5 (the director,
     // 2026-12-10: "un tasto apposta nel menu principale")
     button(p, hits, 16.0, 16.0, 300.0, 40.0, "Sandbox di prova  (T)", 18.0, TitleAct::Prova, true);
@@ -1004,7 +1069,7 @@ fn draw(p: &mut ChildSpawnerCommands, hits: &mut Vec<(Rect, TitleAct)>, t: &Titl
     // every model of the game in 3D, for development (the director, 2026-12-21)
     button(p, hits, 16.0, 108.0, 300.0, 40.0, "Visore modelli  (V)  NUOVO", 18.0, TitleAct::Viewer, true);
     let foot = if t.msg.is_empty() { "Fuggi per 8 settori fino all'esercito e resisti all'ultimo assalto dell'Orda. Nuovi mezzi solo con gli achievement." } else { t.msg.as_str() };
-    text_c(p, cx, h - 96.0, foot, 12.0, hex(if t.msg.is_empty() { TEXT } else { GOLD }, 1.0));
+    text_c(p, cx, (bar + 70.0).min(h - 38.0), foot, 12.0, hex(if t.msg.is_empty() { TEXT } else { GOLD }, 1.0));
     // development only: wipes achievements and unlocked hulls; opens every hull
     if cfg!(feature = "dev") {
         button(p, hits, w - 170.0, 16.0, 150.0, 32.0, "RESET dati", 13.0, TitleAct::Reset, false);
@@ -1100,6 +1165,20 @@ fn draw_dev(p: &mut ChildSpawnerCommands, hits: &mut Vec<(Rect, TitleAct)>, t: &
     }
 }
 
+/// The hull cards in a row, and a card's height.
+const PICK_COLS: usize = 3;
+/// See [`PICK_COLS`].
+const CARD_H: f32 = 98.0;
+
+/// The top of the run's buttons at the least, under both columns of panels (the left 220 + 300, the right 220 + the
+/// picker's 250 + 8 + the achievements' 114).
+const BAR_TOP: f32 = 600.0;
+
+/// Card `i`'s top left in the picker at (px, py): rows of [`PICK_COLS`].
+fn card_at(px: f32, py: f32, i: usize) -> (f32, f32) {
+    (px + 14.0 + (i % PICK_COLS) as f32 * 144.0, py + 34.0 + (i / PICK_COLS) as f32 * (CARD_H + 6.0))
+}
+
 /// Text centred in a hull card 138 px wide.
 fn text_in(p: &mut ChildSpawnerCommands, x: f32, y: f32, s: &str, size: f32, col: Color) {
     p.spawn((Node { position_type: PositionType::Absolute, left: Val::Px(x), width: Val::Px(138.0), top: Val::Px(y), justify_content: JustifyContent::Center, ..default() },))
@@ -1135,9 +1214,11 @@ mod tests {
     #[test]
     fn the_arrows_pick_only_the_open_hulls_in_turn() {
         let mut t = title();
-        assert_eq!(t.cards.iter().map(|c| c.def.id.as_str()).collect::<Vec<_>>(), ["apc", "light", "mbt"]);
+        assert_eq!(t.cards.iter().map(|c| c.def.id.as_str()).collect::<Vec<_>>(), ["apc", "light", "mbt", "mech", "hovertank", "carro_modulare"]);
         t.step(1);
         assert_eq!(t.pick, "apc", "the APC alone is open");
+        t.step_row(1);
+        assert_eq!(t.pick, "apc", "the locked mech under it is not picked");
         t.meta.unlocked.push("mbt".into());
         t.step(1);
         assert_eq!(t.pick, "mbt", "the locked light hull is skipped");
@@ -1145,6 +1226,34 @@ mod tests {
         assert_eq!(t.pick, "apc");
         t.step(-1);
         assert_eq!(t.pick, "mbt");
+    }
+
+    /// Every hull open at a campaign's start (`campaign.all_hulls_open`, the director, 2026-12-23): the arrows go
+    /// through all six, left and right along a row and on to the next, up and down between the two rows.
+    #[test]
+    fn with_every_hull_open_the_arrows_reach_all_six_and_the_rows() {
+        let mut t = title();
+        t.meta.open_all(&crate::systems::hull::HULL_IDS);
+        let mut seen = vec![t.pick.clone()];
+        for _ in 0..5 {
+            t.step(1);
+            seen.push(t.pick.clone());
+        }
+        assert_eq!(seen, ["apc", "light", "mbt", "mech", "hovertank", "carro_modulare"]);
+        t.step(1);
+        assert_eq!(t.pick, "apc", "round again");
+        t.pick = "light".into();
+        t.step_row(1);
+        assert_eq!(t.pick, "hovertank", "down a row");
+        t.step_row(1);
+        assert_eq!(t.pick, "hovertank", "no third row");
+        t.step_row(-1);
+        assert_eq!(t.pick, "light", "up again");
+        // the cards in two rows of three, apart, inside the picker's 450 px
+        let at: Vec<(f32, f32)> = (0..6).map(|i| card_at(0.0, 0.0, i)).collect();
+        assert_eq!(at[3].0, at[0].0, "the fourth card under the first");
+        assert!(at[3].1 >= at[0].1 + CARD_H, "rows do not overlap");
+        assert!(at[2].0 + 138.0 <= 450.0, "the third card inside the panel");
     }
 
     /// The maps' menu (the director, 2026-12-13): its looks are config/modules.toml's, its impianti the look's

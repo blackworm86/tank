@@ -26,6 +26,23 @@ tutte le 21 armi principali del gioco (`assets/models/arma_*.glb`) a misura vera
 tocchino scafo, torretta, braccio o terreno. Sul mech ogni braccio sceglie la sua arma da solo; sul carro modulare vale
 per l'arma in tiro e per le due di riserva.
 
+**Proposta: i numeri degli scafi in gioco** (2026-12-24, con il codice; nei dati `hull.<id>` di
+`data/base/upgrades.toml`, `hull_<id>_*` di `rules/tank.toml`, `armour.<id>` di `armour.toml`). Integrità, velocità e
+sterzata sono multipli del carro da battaglia, come per gli altri scafi; la corazza è in millimetri, fronte / fianco /
+retro.
+
+| | Mech bipede | Hovertank d'assalto | Carro modulare |
+|---|---|---|---|
+| Integrità | 0,7 (980) | 0,6 (840) | 0,5 (700) |
+| Velocità | 1,0 | 1,4 | 1,25 |
+| Sterzata | 1,0 | 1,3 | 1,1 |
+| Corazza | 110 / 60 / 30 | 90 / 45 / 25 | 40 / 20 / 15 |
+| Arma di partenza | 75 mm | 75 mm | 75 mm |
+| Acqua | guada fino a 2 m (gambe alte) | vola anche sull'acqua profonda | guada fino a 1,3 m |
+
+Il carro modulare è il meno corazzato dei carri: solo l'APC (30 / 15 / 10) ha piastre più sottili. Il vano del mech non
+si migliora (`locked = ["bay"]`).
+
 ### 1.1 Mech bipede con doppia arma principale
 
 **Deciso.** Ispirato ai mech di MechWarrior. Le due armi principali puntano sempre nella stessa direzione: una spara con

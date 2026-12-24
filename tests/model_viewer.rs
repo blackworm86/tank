@@ -73,22 +73,29 @@ fn the_list_holds_every_model_of_the_values_file() {
 
 /// The Desert Rats' four new hulls (design/ratti-nuove-unita.md 1.1-1.3, 3; the coordinator 2026-12-24: «il direttore
 /// deve poter vedere i quattro mezzi nel VISORE»), whole and wrecked, stand in the viewer as vehicles under «Fazioni /
-/// ratti / mezzi»; play does not meet them: no model of play names their files, the rover stays the Rats' vehicle.
+/// ratti / mezzi». The three hulls are ours to drive too (the director, 2026-12-24: «includi subito i ratti»): the
+/// hull picked draws its model and leaves its wreck; the drone is not met in play yet, and the rover stays the Rats'
+/// vehicle.
 #[test]
-fn the_rats_new_hulls_are_in_the_viewer_and_not_in_play() {
+fn the_rats_new_hulls_are_in_the_viewer_and_the_three_hulls_in_play() {
     let (cfg, list) = shipped();
     let hulls = ["mech", "hovertank", "carro_modulare", "drone"];
     for h in hulls {
         for k in [h.to_string(), format!("{h}_distrutto")] {
             let path = format!("models/ratti_{k}.glb");
-            let e = list.iter().find(|e| e.path == path).unwrap_or_else(|| panic!("{path} not in the viewer"));
+            // (the three hulls stand among our vehicles too, as the hulls we drive)
+            let e = list.iter().find(|e| e.path == path && e.group.starts_with("Fazioni")).unwrap_or_else(|| panic!("{path} not in the viewer"));
             assert_eq!((e.group.as_str(), e.kind), ("Fazioni / ratti / mezzi", Kind::Vehicle), "{path} in the viewer: {e:?}");
         }
     }
     let m = &cfg.tank_model;
     let play = m.models.values().chain(m.units.values()).chain(m.riders.values()).chain(m.merchants.values()).chain(cfg.infantry.ride.model.values()).chain(std::iter::once(&m.model));
-    let met: Vec<&String> = play.filter(|p| hulls.iter().any(|h| p.contains(&format!("ratti_{h}")))).collect();
-    assert!(met.is_empty(), "play names the Rats' new hulls: {met:?}");
+    let met: Vec<&String> = play.filter(|p| p.contains("ratti_drone")).collect();
+    assert!(met.is_empty(), "play names the Rats' drone: {met:?}");
+    for h in ["mech", "hovertank", "carro_modulare"] {
+        assert_eq!(m.models.get(h), Some(&format!("models/ratti_{h}.glb")), "{h}: the hull picked draws it");
+        assert_eq!(m.wrecks.get(h), Some(&format!("models/ratti_{h}_distrutto.glb")), "{h}: its wreck");
+    }
     assert!(m.faction_vehicles["ratti"].get("rover").is_some_and(|p| p == "models/ratti_rover.glb"), "the rover stays");
 }
 

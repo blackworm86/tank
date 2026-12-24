@@ -29,6 +29,7 @@ pub mod tankscreen;
 pub mod workshop;
 pub mod ordermenu;
 pub mod heavy_view;
+pub mod hull_wreck;
 pub mod vehicle_model;
 pub mod rider_view;
 pub mod soldier_model;
@@ -246,6 +247,7 @@ impl Plugin for PresentationPlugin {
             .add_systems(Last, tracer_view::tracer_shot);
         app.add_plugins(fx_view::FxViewPlugin);
         app.add_plugins(transport_view::TransportViewPlugin);
+        app.add_plugins(hull_wreck::HullWreckPlugin);
         // The command aids the port first left out (production/porting-gaps/ui-comandi.md).
         app.add_plugins(aids::AidsPlugin);
         app.add_plugins(cards::CardsPlugin);

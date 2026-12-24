@@ -1,5 +1,6 @@
 //! The command vehicle's hulls (js/systems/vehicle.js @35266ce `HULLS`, `HULL_IDS`, `tankStats`): the APC, the light
-//! tank and the battle tank, each with its weapon, slots, armour, starting squad, model and fords.
+//! tank and the battle tank, and the Rats' mech, hovertank and modular tank (design/ratti-nuove-unita.md §1), each with
+//! its weapon, slots, armour, starting squad, model and fords.
 //!
 //! The values file's `[tank]`, `[gun]` and `[combat]` are the light hull with the 75 mm (the port's first tank). The
 //! hull picked for the run rewrites the chassis the way `tankStats` builds it: the battle tank's `tank_*` numbers
@@ -19,8 +20,9 @@ use serde::{Deserialize, Serialize};
 
 use crate::{config::GameConfig, content::data::Content};
 
-/// The hulls in the title's order (`HULL_IDS`).
-pub const HULL_IDS: [&str; 3] = ["apc", "light", "mbt"];
+/// The hulls in the title's order (`HULL_IDS`): the three of the JS, then the Rats' three (design/ratti-nuove-unita.md
+/// §1).
+pub const HULL_IDS: [&str; 6] = ["apc", "light", "mbt", "mech", "hovertank", "carro_modulare"];
 
 /// The hull the values file's `[tank]` and `[gun]` describe, and its factory weapon.
 pub const CONFIG_HULL: &str = "light";
@@ -243,8 +245,8 @@ impl Meta {
         self.unlocked.iter().any(|u| u == id)
     }
 
-    /// Opens every hull of `ids` not open yet (the director, 2026-12-18: all three hulls to choose while the models are
-    /// tried, `campaign.all_hulls_open`). The meta on disk is not written: the achievements still open them for good.
+    /// Opens every hull of `ids` not open yet (the director, 2026-12-18 and 2026-12-23: every hull to choose while the
+    /// models are tried, `campaign.all_hulls_open`). The meta on disk is not written: the achievements still open them for good.
     pub fn open_all(&mut self, ids: &[&str]) {
         for id in ids {
             if !self.open(id) {
@@ -280,6 +282,9 @@ pub fn hull_name(id: &str) -> &'static str {
         "apc" => "APC modulare",
         "light" => "Carro leggero",
         "mbt" => "Carro da battaglia",
+        "mech" => "Mech bipede",
+        "hovertank" => "Hovertank d'assalto",
+        "carro_modulare" => "Carro modulare",
         _ => "?",
     }
 }

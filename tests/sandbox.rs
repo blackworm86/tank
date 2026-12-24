@@ -99,7 +99,12 @@ fn f7_puts_the_tank_back_whole_at_its_start_and_f8_changes_the_hull() {
     assert_eq!(app.world().resource::<HullPick>().0, "mbt");
     assert_eq!(app.world().resource::<GameConfig>().combat.own_mm, [160.0, 90.0, 40.0], "the battle tank's plates");
     assert_eq!(tanks(&mut app).len(), 1);
-    // F8 twice more: round to the light hull
+    // F8 on through the Rats' three hulls (design/ratti-nuove-unita.md §1), then round to the light hull
+    for id in ["mech", "hovertank", "carro_modulare"] {
+        press(&mut app, KeyCode::F8);
+        assert_eq!(app.world().resource::<HullPick>().0, id);
+        assert_eq!(tanks(&mut app).len(), 1, "{id}: one tank");
+    }
     press(&mut app, KeyCode::F8);
     assert_eq!(app.world().resource::<HullPick>().0, "apc");
     press(&mut app, KeyCode::F8);

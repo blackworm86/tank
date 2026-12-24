@@ -52,6 +52,18 @@ hull_apc_speed = 1.2
 hull_apc_turn = 1.1
 hull_apc_armor = 1.2
 hull_apc_seats = 4
+hull_mech_hp = 0.7  # the Rats' hulls (design/ratti-nuove-unita.md §1): a proposal, to tune
+hull_mech_speed = 1.0
+hull_mech_turn = 1.0
+hull_mech_seats = 0  # it carries no one (§1)
+hull_hovertank_hp = 0.6
+hull_hovertank_speed = 1.4  # «scafo veloce» (§1.2)
+hull_hovertank_turn = 1.3
+hull_hovertank_seats = 0  # bay 0/1/2/3: 0/2/4/6 (§1)
+hull_carro_modulare_hp = 0.5
+hull_carro_modulare_speed = 1.25
+hull_carro_modulare_turn = 1.1
+hull_carro_modulare_seats = 2  # bay 0/1/2/3: 2/4/6/8 (§1)
 board_radius = 3  # how close to the hull infantry climb in
 
 # ---- Command vehicle hulls: their own abilities (the director, 2026-12-18; src/systems/hull_ability.rs) ----

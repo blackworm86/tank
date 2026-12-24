@@ -5863,6 +5863,90 @@ max = 12
 step = 1
 desc = "infantry it carries before parts"
 
+["rules.tank.hull_mech_hp"]
+type = "float"
+min = 0.2
+max = 2
+step = 0.05
+desc = "the mech: integrity x the battle tank's"
+
+["rules.tank.hull_mech_speed"]
+type = "float"
+min = 0.5
+max = 2.5
+step = 0.05
+desc = "the mech: top speed x the battle tank's"
+
+["rules.tank.hull_mech_turn"]
+type = "float"
+min = 0.5
+max = 2.5
+step = 0.05
+desc = "the mech: turn x the battle tank's"
+
+["rules.tank.hull_mech_seats"]
+type = "int"
+min = 0
+max = 12
+step = 1
+desc = "the mech: infantry it carries before the bay's levels"
+
+["rules.tank.hull_hovertank_hp"]
+type = "float"
+min = 0.2
+max = 2
+step = 0.05
+desc = "the hovertank: integrity x the battle tank's"
+
+["rules.tank.hull_hovertank_speed"]
+type = "float"
+min = 0.5
+max = 2.5
+step = 0.05
+desc = "the hovertank: top speed x the battle tank's"
+
+["rules.tank.hull_hovertank_turn"]
+type = "float"
+min = 0.5
+max = 2.5
+step = 0.05
+desc = "the hovertank: turn x the battle tank's"
+
+["rules.tank.hull_hovertank_seats"]
+type = "int"
+min = 0
+max = 12
+step = 1
+desc = "the hovertank: infantry it carries before the bay's levels"
+
+["rules.tank.hull_carro_modulare_hp"]
+type = "float"
+min = 0.2
+max = 2
+step = 0.05
+desc = "the modular tank: integrity x the battle tank's"
+
+["rules.tank.hull_carro_modulare_speed"]
+type = "float"
+min = 0.5
+max = 2.5
+step = 0.05
+desc = "the modular tank: top speed x the battle tank's"
+
+["rules.tank.hull_carro_modulare_turn"]
+type = "float"
+min = 0.5
+max = 2.5
+step = 0.05
+desc = "the modular tank: turn x the battle tank's"
+
+["rules.tank.hull_carro_modulare_seats"]
+type = "int"
+min = 0
+max = 12
+step = 1
+desc = "the modular tank: infantry it carries before the bay's levels"
+
 ["rules.tank.march_speed"]
 type = "float"
 min = 2
@@ -11817,6 +11901,10 @@ desc = "[ai_view] ... and this strong farther out (7)"
 ["hull.start"]
 type = "list"
 desc = "advanced systems mounted free in its slots at a run's start (system ids)"
+
+["hull.locked"]
+type = "list"
+desc = "standard systems it cannot raise (the mech's bay: it carries no one)"
 
 ["rules.upgrades.turbo_speed_k"]
 type = "float"

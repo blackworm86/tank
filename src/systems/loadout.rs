@@ -187,6 +187,8 @@ pub struct Catalog {
     pub hull_seats: u32,
     /// The advanced systems the hull mounts free at a run's start (`hull.<id>.start`).
     pub hull_start: Vec<String>,
+    /// The standard systems the hull cannot raise (`hull.<id>.locked`: the mech's bay, it carries no one).
+    pub hull_locked: Vec<String>,
     /// The hull's name.
     pub hull_name: String,
     /// The hull's short name.
@@ -306,7 +308,7 @@ impl Catalog {
                 }
             })
             .collect();
-        let order = ["cage", "skirts", "era", "thermal", "autorep", "rack", "blade", "radar", "medbay", "smoke", "turbo", "repair", "ping", "salvo"];
+        let order = ["cage", "skirts", "era", "thermal", "autorep", "rack", "blade", "radar", "medbay", "smoke", "turbo", "repair", "ping", "salvo", "jump_jets", "pulse_shield", "robot_arm"];
         let mut systems: Vec<SystemDef> = c
             .of_kind("system")
             .filter(|(_, e)| e.text("kind") == Some("advanced"))
@@ -344,6 +346,7 @@ impl Catalog {
             hull_weight_k: h.num("weight_k").unwrap_or(1.0) as f32,
             hull_seats: num(c, "tank", &format!("hull_{hull}_seats")).unwrap_or(0.0) as u32,
             hull_start: h.fields.get("start").and_then(|v| v.as_array()).map(|a| a.iter().filter_map(|v| v.as_str().map(str::to_string)).collect()).unwrap_or_default(),
+            hull_locked: h.fields.get("locked").and_then(|v| v.as_array()).map(|a| a.iter().filter_map(|v| v.as_str().map(str::to_string)).collect()).unwrap_or_default(),
             hull_name: text(c, &format!("hull.{hull}.name")),
             hull_short: text(c, &format!("hull.{hull}.short")),
             base_weapon: base.to_string(),
@@ -589,10 +592,11 @@ impl Loadout {
         self.systems.iter().any(|s| s == id)
     }
 
-    /// Scrap for the next level of `id`, `None` at the top (`stdCost`).
+    /// Scrap for the next level of `id`, `None` at the top (`stdCost`) or on a hull that cannot raise it
+    /// (`hull_locked`).
     pub fn std_cost(&self, cat: &Catalog, id: &str) -> Option<i32> {
         let l = self.lvl(id);
-        (l < cat.max_level).then(|| (cat.std_cost * (l + 1) as f32).round() as i32)
+        (l < cat.max_level && !cat.hull_locked.iter().any(|x| x == id)).then(|| (cat.std_cost * (l + 1) as f32).round() as i32)
     }
 
     /// The share of a hit on `face` (0 front, 1 side, 2 rear) the standard armour lets through (`armorTake`): each
@@ -695,7 +699,7 @@ impl Loadout {
             live: s,
             mg_heat,
             mg_cool,
-            seats: cat.hull_seats + l("bay").round() as u32,
+            seats: cat.hull_seats + if cat.hull_locked.iter().any(|x| x == "bay") { 0 } else { l("bay").round() as u32 },
             slots: cat.slots,
             sight,
             move_spread,
@@ -708,7 +712,7 @@ impl Loadout {
     /// Buys the next level of `id` (`upgradeStd`).
     pub fn upgrade_std(&mut self, cat: &Catalog, id: &str, scrap: &mut i32) -> Result<String, String> {
         let i = std_index(id).ok_or_else(|| format!("{id}: non è un sistema standard."))?;
-        let c = self.std_cost(cat, id).ok_or_else(|| "Al livello massimo.".to_string())?;
+        let c = self.std_cost(cat, id).ok_or_else(|| if cat.hull_locked.iter().any(|x| x == id) { format!("{}: questo scafo non lo migliora.", cat.hull_short) } else { "Al livello massimo.".to_string() })?;
         if *scrap < c {
             return Err(format!("Servono {c} rottami."));
         }
@@ -923,6 +927,7 @@ mod tests {
             hull_weight_k: 0.5,
             hull_seats: 2,
             hull_start: Vec::new(),
+            hull_locked: Vec::new(),
             hull_name: "Carro leggero".into(),
             hull_short: "Leggero".into(),
             base_weapon: "c75".into(),

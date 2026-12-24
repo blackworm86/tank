@@ -63,6 +63,10 @@ pub struct TankModelCfg {
     /// Each hull's model (js/assets.js `assetFor('hull:' + id)`): the hull picked sets `model` from it.
     #[serde(default)]
     pub models: std::collections::HashMap<String, String>,
+    /// The hulls' wrecks, by hull id (the Rats' `ratti_<id>_distrutto.glb`, design/ratti-nuove-unita.md §5): drawn in
+    /// the hull's place when it dies (src/presentation/hull_wreck.rs). A hull without one blows up as before.
+    #[serde(default)]
+    pub wrecks: std::collections::HashMap<String, String>,
     /// The main weapons drawn in Blender and their level groups' tag (js/assets.js WEAPON_TAG): the weapon mounted
     /// picks the one shown on the model.
     #[serde(default)]
