@@ -15,7 +15,8 @@ Shapes that make it read (procedura-veicoli.md 1.3):
 - four thick rings at the corners, dark, on four thick arms, a rotor of six blades in each: the rings 0.5 m across;
 - four legs at the corners under the belly, bent at the knee, a square pad each.
 Pink `frosa` for the top, sheet grey `fgrigio` for the body, the boxes, the arms and the blades, `gunmetal` for the
-rings, the hubs, the legs and the antenna, tar black `fcatrame` for the crescent and the camera, `bare` for its glass.
+rings, the hubs, the legs and the antenna, tar black `fcatrame` for the camera, `bare` for its glass; the crescent
+is `finsegna` with our stripe `nstriscia` in its place, as on the hulls (segni.py), so a drone of the player's shows the stripe.
 
 The contract, as our hulls' (vehicle_model.rs): HULL (empty, extras: budget, collision, `stand` = the belly's height
 off the ground on its legs), BODY (the body, the rings, the arms, the legs, the antenna: one mesh), ROTOR.<L|R>.<1|2>
@@ -124,7 +125,9 @@ def body(b, legs=True):
     B = 'BOD'
     b.drum(B, BODY, 'fgrigio')
     b.drum(B, ((68.8, 416.0), (87.2, 440.0), (85, 441.5)), 'frosa')
-    b.m.add(b._name(B), segni.crescent_bm(Matrix.Translation(P(0, 0, 416.2)), L(40), t=0.012, steps=12), 'fcatrame')
+    sign = Matrix.Translation(P(0, 0, 416.2))
+    b.m.add(b._name(B), segni.crescent_bm(sign, L(40), t=0.012, steps=12), 'finsegna')
+    b.m.add(b._name(B), segni.stripe_bm(sign, L(40), t=0.012), 'nstriscia')
     b.cbox(B, -31, 31, -108, -60, 425, 470, 4, 'fgrigio')          # the front box, over the camera
     b.cbox(B, -28.5, 28.5, 62, 100, 426.7, 478.3, 4, 'fgrigio')     # the back box, under the antenna
     b.zdisc(B, 0, 88, 424, 428, 9, 'gunmetal', sides=8)
