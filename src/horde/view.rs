@@ -45,6 +45,27 @@ fn mount_gun(commands: &mut Commands, turret: Entity, p: &crate::presentation::v
     }
 }
 
+/// Each frame: the weapon drawn on a Rats hull's sheet where its mounted weapon goes (vehicle_model::under_mounted_gun:
+/// the modular tank's `WEAPON.1`) hidden once the hull is drawn with a weapon on its mount ([`VehGun`]), so one gun
+/// shows, not two. A hull whose weapon's model cannot be read keeps the sheet's.
+pub fn hide_sheet_guns(
+    mut commands: Commands,
+    new: Query<(Entity, &crate::presentation::vehicle_model::MovingPart), Added<crate::presentation::vehicle_model::MovingPart>>,
+    up: Query<&ChildOf>,
+    turrets: Query<&VehTurret>,
+    guns: Query<&VehGun>,
+) {
+    for (e, part) in &new {
+        if !crate::presentation::vehicle_model::under_mounted_gun(&part.name) {
+            continue;
+        }
+        let Some(t) = up.iter_ancestors(e).find_map(|a| turrets.get(a).ok()) else { continue };
+        if guns.iter().any(|g| g.0 == t.0) {
+            commands.entity(e).insert(Visibility::Hidden);
+        }
+    }
+}
+
 /// A [`VehBox`] that is a building of the Horde's, drawn as its model ([`structures`]).
 #[derive(Component, Clone, Copy, Debug, PartialEq)]
 pub struct VehStructure {

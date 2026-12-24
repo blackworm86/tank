@@ -3,7 +3,8 @@
 //! restare identici, con un test»): no other model names a node as a moving part, so every other vehicle is read and
 //! built as before; on the four Rats' hulls each moving part stands on a frame of its own, on the part it rides on.
 //! The mech as the player's hull: its torso on its pelvis, its main gun on its left arm, each arm its own weapon, its legs
-//! walking.
+//! walking. The modular tank, the player's or the Rats', with a weapon on its mount: the sheet's gun in firing position
+//! hidden under it, its two reserves on their racks kept.
 
 use std::{
     path::PathBuf,
@@ -13,6 +14,7 @@ use std::{
 use bevy::{
     asset::AssetPlugin, ecs::system::RunSystemOnce, gltf::GltfPlugin, mesh::MeshPlugin, prelude::*, world_serialization::WorldSerializationPlugin,
 };
+use rustline::horde::view::{VehGun, VehTurret, hide_sheet_guns};
 use rustline::systems::{loadout::Loadout, mech::MechArms};
 use rustline::presentation::{
     tank_view::{BarrelModel, BarrelRest, GunModel, TankModel, TurretModel},
@@ -302,4 +304,77 @@ fn each_arm_of_the_mech_draws_its_own_weapon_and_swaps_with_the_other() {
     // Assert
     assert!(meshes_on(&mut app, gun_r).is_empty(), "a weapon drawn on the right arm with none picked");
     assert_ne!(app.world().get::<Visibility>(weapon_r), Some(&Visibility::Hidden), "the right arm's own gun hidden with none picked");
+}
+
+/// The drawn sheet weapons' frames (`WEAPON.*`) and whether each is hidden, by name, sorted.
+fn sheet_weapons(app: &mut App) -> Vec<(String, bool)> {
+    let world = app.world_mut();
+    let mut q = world.query::<(&MovingPart, Option<&Visibility>)>();
+    let mut v: Vec<(String, bool)> = q.iter(world).filter(|(m, _)| m.name.starts_with("WEAPON.")).map(|(m, vis)| (m.name.clone(), vis == Some(&Visibility::Hidden))).collect();
+    v.sort();
+    v
+}
+
+#[test]
+fn the_modular_tank_as_the_players_hull_hides_its_sheet_gun_under_the_mounted_weapon_and_keeps_its_reserves() {
+    // Arrange: the modular tank as the player's hull, the 75 mm in the loadout
+    let mut cfg = rustline::config::GameConfig::load(&root().join("config/game.toml")).expect("the values file");
+    let gun_path = weapon_model(&cfg.tank_model, "c75").expect("the 75 mm's model").clone();
+    let mut app = read(&["models/ratti_carro_modulare.glb", gun_path.as_str()]);
+    cfg.tank_model.model = "models/ratti_carro_modulare.glb".into();
+    cfg.tank_model.model_scale = 1.0;
+    app.insert_resource(cfg);
+    let world = app.world_mut();
+    let barrel = world.spawn((BarrelModel, BarrelRest(0.0), Transform::default())).id();
+    let gun = world.spawn((GunModel, Transform::default())).add_child(barrel).id();
+    let turret = world.spawn((TurretModel, Transform::default())).add_child(gun).id();
+    world.spawn((TankModel, Transform::default(), Visibility::default())).add_child(turret);
+    world.run_system_once(fit_tank_model).expect("the modular tank fits");
+    app.update();
+    // Act
+    app.world_mut().run_system_once(mount_weapon).expect("the weapon mounts");
+    app.update();
+    // Assert
+    let rig_weapon = app.world_mut().query::<&TankRig>().single(app.world()).unwrap().weapon.clone();
+    assert_eq!(rig_weapon.map(|(id, _)| id).as_deref(), Some("c75"), "the 75 mm on the mount");
+    let expect = |n: &str, hidden: bool| (n.to_string(), hidden);
+    assert_eq!(sheet_weapons(&mut app), [expect("WEAPON.1", true), expect("WEAPON.2", false), expect("WEAPON.3", false)], "the sheet's gun hidden, the reserves kept");
+}
+
+#[test]
+fn the_rats_modular_tank_with_a_weapon_on_its_mount_hides_the_sheets_gun_and_without_one_keeps_it() {
+    // Arrange: two Rats' modular tanks drawn as the Horde draws them (horde::view::sync), the first with a weapon on
+    // its mount, the second without (its weapon's model unread)
+    let mut app = read(&["models/ratti_carro_modulare.glb"]);
+    app.add_systems(Update, hide_sheet_guns);
+    for (id, armed) in [(7u32, true), (8, false)] {
+        app.world_mut()
+            .run_system_once(move |mut commands: Commands, models: Res<VehicleModels>| {
+                let mat = models.material.clone().expect("the vehicles' material");
+                let root = commands.spawn((Transform::IDENTITY, Visibility::default())).id();
+                let (turret, _) = spawn_unit(&mut commands, root, &models.built["models/ratti_carro_modulare.glb"], &mat, ());
+                commands.entity(turret).insert(VehTurret(id));
+                if armed {
+                    let g = commands.spawn((Transform::IDENTITY, Visibility::default(), VehGun(id, "c75".into()))).id();
+                    commands.entity(turret).add_child(g);
+                }
+            })
+            .expect("the hull spawns");
+    }
+    // Act
+    app.update();
+    app.update();
+    // Assert: on each hull, by its turret's id
+    let world = app.world_mut();
+    let mut q = world.query::<(Entity, &MovingPart, Option<&Visibility>)>();
+    let frames: Vec<(Entity, String, bool)> = q.iter(world).filter(|(_, m, _)| m.name.starts_with("WEAPON.")).map(|(e, m, v)| (e, m.name.clone(), v == Some(&Visibility::Hidden))).collect();
+    let owner = |w: &mut World, e: Entity| w.run_system_once(move |up: Query<&ChildOf>, t: Query<&VehTurret>| up.iter_ancestors(e).find_map(|a| t.get(a).ok()).map(|t| t.0)).unwrap();
+    let mut seen: Vec<(u32, String, bool)> = frames.iter().map(|(e, n, h)| (owner(app.world_mut(), *e).expect("a sheet weapon under a turret"), n.clone(), *h)).collect();
+    seen.sort();
+    let row = |id: u32, n: &str, hidden: bool| (id, n.to_string(), hidden);
+    assert_eq!(
+        seen,
+        [row(7, "WEAPON.1", true), row(7, "WEAPON.2", false), row(7, "WEAPON.3", false), row(8, "WEAPON.1", false), row(8, "WEAPON.2", false), row(8, "WEAPON.3", false)],
+        "armed: the sheet's gun hidden, the reserves kept; unarmed: all kept"
+    );
 }

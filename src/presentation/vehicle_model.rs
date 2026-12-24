@@ -106,6 +106,20 @@ pub fn is_moving(name: &str) -> bool {
     }
 }
 
+/// Whether a weapon drawn on a sheet (`WEAPON.*`, [`is_moving`]) stands where the weapon mounted on the gun socket
+/// goes, and so hides once one is mounted there, or two guns show: the modular tank's gun in firing position on its
+/// GUN (`WEAPON.1`) and the mech's left arm's (`WEAPON.L`). The modular tank's reserves on their racks (`WEAPON.2`,
+/// `WEAPON.3`) stay, and the mech's right arm's (`WEAPON.R`) hides only under a second weapon.
+///
+/// ```
+/// use rustline::presentation::vehicle_model::under_mounted_gun;
+/// assert!(under_mounted_gun("WEAPON.1") && under_mounted_gun("WEAPON.L"));
+/// assert!(!under_mounted_gun("WEAPON.2") && !under_mounted_gun("WEAPON.R") && !under_mounted_gun("GUN"));
+/// ```
+pub fn under_mounted_gun(name: &str) -> bool {
+    matches!(name, "WEAPON.1" | "WEAPON.L")
+}
+
 /// A moving part of a Rats' hull as built ([`is_moving`]): its node's name and its place at rest in the part it rides
 /// on, so what moves it (the viewer, the walk, the arm) sets its frame from there.
 #[derive(Component, Clone, Debug, PartialEq)]
@@ -1301,7 +1315,8 @@ pub fn mount_weapon(
             }
         }
         // The mech's right arm: its own weapon's model, its effect points named `.R` (where its rockets, beam and flame
-        // start); the arms' own drawn guns (WEAPON.*) hidden under the weapons mounted.
+        // start); the sheet's own drawn guns hidden under the weapons mounted (under_mounted_gun: the mech's arms', the
+        // modular tank's on its GUN).
         let right_gun = rig.frames.get("GUN.R").copied();
         let mut right_drawn = false;
         if let (Some(ls), Some(gl), Some(wr)) = (right, right_gun, wr) {
@@ -1325,10 +1340,13 @@ pub fn mount_weapon(
                 drawn.push(e);
             }
         }
-        for (n, hide) in [("WEAPON.L", true), ("WEAPON.R", right_drawn)] {
-            if let Some(&e) = rig.frames.get(n) {
-                commands.entity(e).insert(if hide { Visibility::Hidden } else { Visibility::Inherited });
-            }
+        for (n, &e) in &rig.frames {
+            let hide = match n.as_str() {
+                "WEAPON.R" => right_drawn,
+                n if under_mounted_gun(n) => true,
+                _ => continue,
+            };
+            commands.entity(e).insert(if hide { Visibility::Hidden } else { Visibility::Inherited });
         }
         // the flamethrower's pilot flame: a point on the GUN at the nozzle, where plumes.rs lights a small fire
         if let (Some(p), Some(_)) = (w.parts.get("PILOT"), &m.pilot_flame) {
