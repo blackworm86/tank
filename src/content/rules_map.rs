@@ -48,6 +48,7 @@ pub const LINKS: &[(&str, Src)] = &[
     ("combat.tank_mid_m", Rule("combat.tank_mid_m")),
     ("combat.pen_bullet", Rule("damage.pen_bullet")),
     ("combat.arm_graze", Rule("damage.arm_graze")),
+    ("combat.man_shot_max_k", Rule("damage.man_shot_max_k")),
     ("combat.armor_front", Rule("damage.armor_front")),
     ("combat.armor_side", Rule("damage.armor_side")),
     ("combat.armor_rear", Rule("damage.armor_rear")),

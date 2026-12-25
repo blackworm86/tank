@@ -673,7 +673,9 @@ pub fn update_fog(
                     let m = &q.soldiers[i];
                     let veiled = nav.cell_at(m.pos).is_some_and(|c| nav.veil_at(c) > 0.0);
                     let ago = battle.as_deref().map_or(f32::INFINITY, |b| b.fired_ago(s, i));
-                    q.side != Side::Player && crate::systems::ai::hidden(&cfg.ai.perception, veiled, m.still_s, ago, cfg.combat.fired_seen_s)
+                    // (or in his optical camouflage: the Rats' hostile covert operative)
+                    let cloaked = battle.as_deref().is_some_and(|b| b.cloaked.contains_key(&(s, i)));
+                    q.side != Side::Player && (cloaked || crate::systems::ai::hidden(&cfg.ai.perception, veiled, m.still_s, ago, cfg.combat.fired_seen_s))
                 })
                 .collect()
         })

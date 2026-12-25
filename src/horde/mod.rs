@@ -828,7 +828,7 @@ pub fn think(
             && let Some(rr) = rats_r.as_ref()
         {
             let held = v.foe.as_ref().and_then(|f| foe_at(f, tank, &inf, &b.hulls));
-            match held.or_else(|| rats::foe_seen(v.d.pos, pos3, sight, &inf, &b.hulls, eye)) {
+            match held.or_else(|| rats::foe_seen(v.d.pos, pos3, sight, &inf, &b.veiled, &b.hulls, eye)) {
                 Some(tgt) => {
                     (v.alert, v.alert_t) = (Some(tgt), now);
                     // its own way, else the Horde's standoff, else it holds

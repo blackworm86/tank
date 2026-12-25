@@ -63,6 +63,7 @@ arm_nopen_ap = 0.05  # damage share of a piercing round that did not get through
 arm_nopen_heat = 0.08
 arm_he_k = 0.3  # blast on a plate it cannot break: this share times its bite over the plate
 arm_graze = 0.05  # the least share any hit does, bullets on our tank too (the director chose "(b)")
+man_shot_max_k = 0.25  # a man's round takes at most this share of our whole tank: the Rats' hostile railgun is no ambush without an answer (the coordinator, 2026-12-24)
 arm_crit = 0.4  # chance a round that got through breaks a component (times how cleanly)
 arm_ext_ap = 0.15  # chance a piercing round that did not get through breaks a track or the gun
 arm_ext_he = 0.3  # the same for a blast on the plate

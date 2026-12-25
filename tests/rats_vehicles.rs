@@ -306,6 +306,32 @@ fn as_our_ally_it_fires_at_the_raiders_not_at_us_and_the_raiders_may_fire_at_it(
 }
 
 #[test]
+fn as_our_ally_it_neither_fires_at_nor_goes_for_a_raider_nobody_sees_in_his_camouflage() {
+    // Arrange: as above, the raider in an optical camouflage no eye of ours sees (the Rats' covert operative)
+    let (cfg, c) = shipped();
+    let run = |veiled: bool| {
+        let mut w = world(&cfg, &c, "ratti_hovertank", Vec2::new(48.0, 40.0), 0.0, Vec2::new(48.0, 20.0), false, Some(Vec2::new(48.0, 65.0)));
+        w.resource_mut::<Fleet>().rats_ally = true;
+        if veiled {
+            w.resource_mut::<Battle>().veiled.insert((1, 0));
+        }
+        w.resource_mut::<Time>().advance_by(std::time::Duration::from_secs_f32(DT));
+        w.run_system_once(aim_fire).unwrap();
+        let foe = the_veh(&w).foe;
+        drive_for(&mut w, 2.0);
+        (foe, the_veh(&w).d.pos)
+    };
+
+    // Act
+    let ((seen, went), (unseen, stayed)) = (run(false), run(true));
+
+    // Assert
+    assert_eq!((seen, unseen), (Some(Foe::Man(1, 0)), None));
+    assert!(went.distance(Vec2::new(48.0, 40.0)) > 1.0, "it goes for the one it sees: {went}");
+    assert!(stayed.distance(Vec2::new(48.0, 40.0)) < 0.5, "and keeps by our tank with nobody seen: {stayed}");
+}
+
+#[test]
 fn as_a_foe_it_goes_for_our_tank_and_is_no_target_of_the_raiders() {
     // Arrange: the Rats hostile; our tank 25 m ahead
     let (cfg, c) = shipped();

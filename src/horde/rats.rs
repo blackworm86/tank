@@ -260,9 +260,10 @@ pub(super) fn tactic(v: &mut Veh, def: &VehDef, tgt: Vec2, r: &RatsRules, m: &Mi
 }
 
 /// The nearest foe an allied Rats hull at `at` (its eye at `eye`) sees within `sight`: a raider afoot (his chest
-/// `eye_m` up), or one of the Horde's hulls (`hulls`, [`Battle::hulls`]).
-pub(super) fn foe_seen(at: Vec2, eye: Vec3, sight: f32, inf: &Infantry, hulls: &[HullMark], eye_m: f32) -> Option<Vec2> {
-    let men = inf.squads.iter().filter(|q| q.side == Side::Raider).flat_map(|q| q.soldiers.iter()).filter(|m| m.on_field()).map(|m| (m.pos, Vec3::new(m.pos.x, m.y + eye_m, m.pos.y)));
+/// `eye_m` up; not one of the `veiled`, [`Battle::veiled`]), or one of the Horde's hulls (`hulls`, [`Battle::hulls`]).
+pub(super) fn foe_seen(at: Vec2, eye: Vec3, sight: f32, inf: &Infantry, veiled: &std::collections::HashSet<(usize, usize)>, hulls: &[HullMark], eye_m: f32) -> Option<Vec2> {
+    let raiders = inf.squads.iter().enumerate().filter(|(_, q)| q.side == Side::Raider).flat_map(|(s, q)| q.soldiers.iter().enumerate().map(move |(i, m)| ((s, i), m)));
+    let men = raiders.filter(|(k, m)| m.on_field() && !veiled.contains(k)).map(|(_, m)| (m.pos, Vec3::new(m.pos.x, m.y + eye_m, m.pos.y)));
     let hulls = hulls.iter().map(|h| (h.at.xz(), h.at));
     men.chain(hulls).filter(|(p, _)| p.distance(at) <= sight).filter(|(_, p3)| sees(&inf.nav, eye, *p3)).min_by(|a, b| a.0.distance(at).total_cmp(&b.0.distance(at))).map(|x| x.0)
 }

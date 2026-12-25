@@ -348,6 +348,7 @@ mod tests {
                 own_mm: [60.0, 30.0, 20.0],
                 pen_bullet: 4.0,
                 arm_graze: 0.05,
+                man_shot_max_k: 0.25,
                 armor_front: 1.0,
                 armor_side: 1.0,
                 armor_rear: 1.0,

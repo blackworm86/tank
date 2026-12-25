@@ -1121,6 +1121,9 @@ pub fn fire_all(time: Res<Time>, cfg: Res<GameConfig>, mut tr: ResMut<Transports
                 let d = f.pos.distance(t.d.pos);
                 let at = Vec3::new(f.pos.x, f.y + c.eye_m, f.pos.y);
                 let first = told == Some((fs, fi));
+                if b.veiled.contains(&(fs, fi)) {
+                    continue;
+                }
                 let locked = best.is_some_and(|bb| told.is_some_and(|tf| bb.1 == Target::Man(tf.0, tf.1)));
                 if d <= def.range && !locked && (first || sector.is_none_or(|s| s.holds(f.pos))) && (first || best.is_none_or(|bb| d < bb.0)) && sees(&inf.nav, from, at) {
                     let cover = inf.nav.cell_at(f.pos).map_or(0, |cell| inf.nav.cover_at(cell, Some((t.d.pos - f.pos).normalize_or_zero()), &cfg.pathing));

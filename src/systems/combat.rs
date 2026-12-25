@@ -24,7 +24,7 @@
 //! Not ported yet: morale (shaken, broken), suppression, chipped cover, stray rounds, the rounds that strike walls,
 //! the raiders' other weapons.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use bevy::prelude::*;
 use serde::Deserialize;
@@ -107,6 +107,9 @@ pub struct CombatCfg {
     pub pen_bullet: f32,
     /// See `pen_bullet`.
     pub arm_graze: f32,
+    /// A man's round takes at most this share of our whole tank (`rules.damage.man_shot_max_k`; only the hostile
+    /// specialists' come near it).
+    pub man_shot_max_k: f32,
     /// The tank's faces: damage factors (the modules and levels) and the half-angles of the front and rear faces,
     /// degrees.
     pub armor_front: f32,
@@ -854,6 +857,9 @@ pub struct Battle {
     /// Our men in their optical camouflage this step, each with how near the foe must be to see him, metres: the foot
     /// raider's sight × his role's `cloak_k` ([`Battle::hides`]; design/ratti-nuove-unita.md §2).
     pub cloaked: HashMap<(usize, usize), f32>,
+    /// The raiders' side's men in their optical camouflage no eye of ours sees this step: nobody of ours fires at them
+    /// by himself (the Rats' hostile covert operative, design/ratti-nuove-unita.md §2).
+    pub veiled: HashSet<(usize, usize)>,
     /// Our men a medic saved since the trades last looked: the medic, the man.
     pub saves: Vec<((usize, usize), (usize, usize))>,
     /// Rounds fired and rounds that hit, all sides.
@@ -1206,6 +1212,7 @@ impl Battle {
             digs: Vec::new(),
             hull_bolts: Vec::new(),
             cloaked: HashMap::new(),
+            veiled: HashSet::new(),
             saves: Vec::new(),
             shots: 0,
             hits: 0,
@@ -2625,7 +2632,7 @@ impl Battle {
             self.hear(NoiseKind::Engine, tank.pos);
         }
         self.nerves(r.ai, inf, dt);
-        self.cloak_step(r, inf);
+        self.cloak_step(r, inf, tank, tank_alive);
         if !self.raiders_still {
             self.think(r, inf, tank, tank_alive, dt);
         }
@@ -3310,8 +3317,12 @@ impl Battle {
         self.fired.get(&(s, i)).map_or(f32::INFINITY, |&t| self.t - t)
     }
 
-    /// Whether man `i` of squad `s` is hidden to our eyes ([`crate::systems::ai::hidden`]): in a veil, still and silent.
+    /// Whether man `i` of squad `s` is hidden to our eyes ([`crate::systems::ai::hidden`]): in a veil, still and silent;
+    /// or in his optical camouflage, wherever he stands ([`Battle::cloaked`]).
     pub fn hidden(&self, r: &Rules, inf: &Infantry, s: usize, i: usize) -> bool {
+        if self.cloaked.contains_key(&(s, i)) {
+            return true;
+        }
         let Some(m) = inf.squads.get(s).and_then(|q| q.soldiers.get(i)) else { return false };
         let veiled = inf.nav.cell_at(m.pos).is_some_and(|c| inf.nav.veil_at(c) > 0.0);
         crate::systems::ai::hidden(&r.ai.perception, veiled, m.still_s, self.fired_ago(s, i), r.combat.fired_seen_s)
@@ -3639,7 +3650,8 @@ impl Battle {
                         // a raider does not see our man of an ambush set beyond ambush_reveal (js unitstep.js:466), nor
                         // one his band has not noticed
                         // nor one in his optical camouflage beyond its reach (design/ratti-nuove-unita.md §2)
-                        let hid = side == Side::Raider && ((d > r.inf.ambush_reveal_m && orders::lurking(q)) || unseen(self, TargetId::Squad(fs)) || self.hides((fs, fi), d));
+                        // (nor do ours see a raider's in his)
+                        let hid = self.veiled.contains(&(fs, fi)) || side == Side::Raider && ((d > r.inf.ambush_reveal_m && orders::lurking(q)) || unseen(self, TargetId::Squad(fs)) || self.hides((fs, fi), d));
                         if d <= w.range_m.min(hold_m) && !hid && d * d * k < key && !out && sees(&inf.nav, eye, at) {
                             key = d * d * k;
                             // a rider sits in the open (js unitstep.js:706); a man behind a window is `bld_cover`
@@ -3700,7 +3712,7 @@ impl Battle {
                 let mut told = false;
                 if let Some((fs, fi)) = ordered
                     && let Some((fp, fy, fmoving)) =
-                        inf.squads.get(fs).and_then(|q| q.soldiers.get(fi)).filter(|f| f.alive() && f.pos.distance(pos) <= w.range_m && !self.hides((fs, fi), f.pos.distance(pos))).map(|f| (f.pos, f.y, f.moving()))
+                        inf.squads.get(fs).and_then(|q| q.soldiers.get(fi)).filter(|f| f.alive() && f.pos.distance(pos) <= w.range_m && !self.veiled.contains(&(fs, fi))).map(|f| (f.pos, f.y, f.moving()))
                 {
                     let at = Vec3::new(fp.x, fy + c.eye_m, fp.y);
                     if sees(&inf.nav, eye, at) {
@@ -3961,7 +3973,8 @@ impl Battle {
         let from = self.coax_from.unwrap_or(Vec3::new(tank.pos.x, tank.y + c.tank_mid_m, tank.pos.y));
         let lim = deg.to_radians();
         let mut best: Option<(f32, Vec3)> = None;
-        for m in inf.squads.iter().filter(|q| q.side == Side::Raider).flat_map(|q| q.soldiers.iter()).filter(|m| m.alive() && !m.inside() && !m.yielded) {
+        let raiders = inf.squads.iter().enumerate().filter(|(_, q)| q.side == Side::Raider).flat_map(|(s, q)| q.soldiers.iter().enumerate().map(move |(i, m)| ((s, i), m)));
+        for (_, m) in raiders.filter(|(k, m)| m.alive() && !m.inside() && !m.yielded && !self.veiled.contains(k)) {
             let off = m.pos - tank.pos;
             let d = off.length();
             if !(3.0..=c.coax_range_m).contains(&d) {
@@ -4091,7 +4104,7 @@ impl Battle {
                 let hit = HullHit { id, from: round.from, to: round.to, damage: round.damage };
                 // our heavy small arms (the plasma, the railgun): through more armour, harder on hulls (design/
                 // ratti-nuove-unita.md §2)
-                let heavy = (round.side == Side::Player).then(|| inf.squads.get(round.by.0).and_then(|q| q.soldiers.get(round.by.1)).and_then(|m| r.roles.get(m.role))).flatten().filter(|w| w.pen_mm > 0.0 || w.hull_k != 1.0);
+                let heavy = heavy_arm(r, inf, round.by);
                 match heavy {
                     Some(w) => self.hull_bolts.push((HullHit { damage: round.damage * w.hull_k, ..hit }, w.pen_mm, w.cal_mm)),
                     None => self.hull_hits.push(hit),
@@ -4101,8 +4114,11 @@ impl Battle {
                 if self.tank_hp > 0.0 {
                     // a bullet on our plates: the one simple model (production/piano-armi.md step B)
                     let ar = armour::ArmRules { graze: c.arm_graze, ..Default::default() };
-                    let k = own_take(c, &ar, tank.pos, tank.heading, round.from.xz(), armour::DType::Bullet, c.pen_bullet);
-                    let lost = self.hurt_tank(round.damage * k);
+                    // (the hostile specialists' heavy small arms by their own penetration, never more of our whole tank in
+                    // a round than `man_shot_max_k`: the coordinator, 2026-12-24)
+                    let pen = heavy_arm(r, inf, round.by).map_or(c.pen_bullet, |w| w.pen_mm.max(c.pen_bullet));
+                    let k = own_take(c, &ar, tank.pos, tank.heading, round.from.xz(), armour::DType::Bullet, pen);
+                    let lost = self.hurt_tank((round.damage * k).min(self.tank_max * c.man_shot_max_k));
                     self.hit_tank_from(round.from.xz(), lost);
                 }
             }
@@ -4240,6 +4256,13 @@ pub fn cover_seen(w: &RoleDef, cover: u8) -> u8 {
     if w.cover_free { 0 } else { cover }
 }
 
+/// The weapon of the man `by` (his squad and his place in it) when it is a heavy one, through armour a bullet does not
+/// pass or harder on hulls (the plasma, the railgun: design/ratti-nuove-unita.md §2).
+fn heavy_arm<'a>(r: &Rules<'a>, inf: &Infantry, by: (usize, usize)) -> Option<&'a RoleDef> {
+    let m = inf.squads.get(by.0)?.soldiers.get(by.1)?;
+    r.roles.get(m.role).filter(|w| w.pen_mm > 0.0 || w.hull_k != 1.0)
+}
+
 impl Battle {
     /// Whether our man `man`, `d` metres from a foe's eye, is hidden from him by his optical camouflage
     /// ([`Battle::cloaked`]).
@@ -4247,16 +4270,21 @@ impl Battle {
         self.cloaked.get(&man).is_some_and(|&m| d > m)
     }
 
-    /// Our men in their optical camouflage this step ([`Battle::cloaked`]): on the field, of a role with one, not fired
-    /// within its `cloak_s` (design/ratti-nuove-unita.md §2).
-    fn cloak_step(&mut self, r: &Rules, inf: &Infantry) {
+    /// The men in their optical camouflage this step ([`Battle::cloaked`]), of either side: on the field, of a role with
+    /// one, not fired within its `cloak_s` (design/ratti-nuove-unita.md §2); and the raiders' among them no eye of ours
+    /// sees ([`Battle::veiled`]).
+    fn cloak_step(&mut self, r: &Rules, inf: &Infantry, tank: &Tank, tank_alive: bool) {
         self.cloaked.clear();
-        for (s, q) in inf.squads.iter().enumerate().filter(|(_, q)| q.side == Side::Player) {
+        self.veiled.clear();
+        for (s, q) in inf.squads.iter().enumerate() {
             // one who gave himself up hides no more (a proposal, design/ratti-nuove-unita.md §2)
             for (i, m) in q.soldiers.iter().enumerate().filter(|(_, m)| m.on_field() && !m.yielded) {
                 let Some(w) = r.roles.get(m.role).filter(|w| w.cloak_k < 1.0) else { continue };
                 if w.cloaked(self.fired.get(&(s, i)).map(|&t| self.t - t)) {
                     self.cloaked.insert((s, i), r.ai.sight_m * w.cloak_k);
+                    if q.side == Side::Raider && !seen_by_player(r, inf, tank, tank_alive, &self.eyes, m.pos, m.y, true) {
+                        self.veiled.insert((s, i));
+                    }
                 }
             }
         }
@@ -4516,6 +4544,7 @@ mod tests {
             own_mm: [60.0, 30.0, 20.0],
             pen_bullet: 4.0,
             arm_graze: 0.05,
+            man_shot_max_k: 0.25,
             armor_front: 1.0,
             armor_side: 1.0,
             armor_rear: 1.0,

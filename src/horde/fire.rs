@@ -322,7 +322,8 @@ pub fn aim_fire(
                 }
             }
             for (s, q) in inf.squads.iter().enumerate().filter(|(_, q)| q.side == Side::Raider) {
-                for (i, m) in q.soldiers.iter().enumerate().filter(|(_, m)| m.on_field()) {
+                // (not one in his optical camouflage no eye of ours sees: the Rats' hostile covert operative)
+                for (i, m) in q.soldiers.iter().enumerate().filter(|&(i, m)| m.on_field() && !b.veiled.contains(&(s, i))) {
                     let at = Vec3::new(m.pos.x, m.y + cc.eye_m, m.pos.y);
                     if sees(&inf.nav, eye, at) {
                         take(m.pos.distance(v.d.pos), Foe::Man(s, i), at, &mut best);

@@ -303,10 +303,32 @@ giocatore lo vede prima di partire.
   metà l'altro.
 - L'armatura ha con sé due tecnici (`armour_mates`); l'operativo è solo.
 - **Alleati**: scendono vicino al carro, non prendono ordini e gli restano intorno. Tengono i colori dei Ratti, grigio e rosa.
-- **Nemici**: l'armatura aspetta verso l'uscita, dove starebbe un mezzo; l'operativo sul punto più alto entro 40 m dalla
+- **Nemici**: l'armatura aspetta verso l'uscita, dove starebbe un mezzo; l'operativo sul punto più alto entro 28 m dalla
   strada (`operative_reach_m`) che ne vede il tratto finale: cerca riparo intorno, ma non insegue
   oltre 30 m dal suo posto. Non obbediscono al Generale dell'Orda. La radio avvisa all'inizio della tappa, in tutti e due i casi.
 - Se i Ratti diventano ostili durante la tappa, lo specialista alleato si volta contro di noi.
+
+**Deciso, l'operativo nemico è leale** (il coordinatore, 2026-12-24: «avviso alla radio, un segno quando spara, si vede
+da vicino», «un colpo solo non deve togliere più di circa un quarto della vita di un carro sano»; prove
+`tests/rats_operative.rs`):
+
+- In mimetica lo vediamo come un uomo fermo in un cespuglio: un soldato da circa 11 m, il carro da 16, un esploratore da
+  22 (36 con il binocolo), con il visore termico fin dove arriva la vista. Finché nessuno dei nostri lo vede, non gli
+  sparano né i soldati, né la coassiale, né la torretta automatica, né i mezzi dei Ratti alleati (`Battle::veiled`).
+- A ogni colpo la radio dice a che ora e a che distanza, sul campo resta la sagoma dov'era e sulla minimappa un cerchio
+  rosso per 8 s (`factions.operative_mark_s`). Per 5 s si vede come chiunque.
+- Vede come ogni nemico a piedi, circa 32 m: il railgun arriva a 90, ma non spara a chi non ha visto.
+- Le armi pesanti dei nemici (plasma, railgun) valgono con la loro perforazione, sul nostro carro e sui nostri mezzi. Un
+  colpo di un uomo toglie al massimo un quarto del carro intero (`damage.man_shot_max_k`). Lo scudo a impulsi lo ferma.
+
+| Railgun nemico, un colpo | Fronte | Fianco | Retro |
+|---|---|---|---|
+| Leggero (700) | 80, 11% | 140, 20% | 175, 25% (al limite) |
+| Medio (1400) | 80, 6% | 140, 10% | 200, 14% |
+| Trasporto (560) | 80, 14% | 140, 25% (al limite) | 140, 25% (al limite) |
+
+- Due operativi mimetizzati, uno per parte, in campo aperto: il nostro trova il loro da 35 m (da 54 m col visore termico),
+  il loro trova il nostro da 8 m.
 
 | | Soldato in armatura potenziata | Operativo mimetico |
 |---|---|---|

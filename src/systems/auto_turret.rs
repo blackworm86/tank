@@ -125,6 +125,8 @@ pub struct Turrets {
     pub took: u32,
     /// What happened since the last look: (id, destroyed) for each turret destroyed or gone, for the radio.
     pub said: Vec<(u32, bool)>,
+    /// The raiders no eye of ours sees in their camouflage ([`super::combat::Battle::veiled`]): not fired at.
+    pub veiled: std::collections::HashSet<(usize, usize)>,
 }
 
 impl Turrets {
@@ -175,7 +177,7 @@ impl Turrets {
             // the nearest foe in reach and in sight: a raider on the field, then a Horde vehicle nearer still
             let mut best: Option<(f32, Target, Vec3, bool, bool)> = None;
             for (fs, fq) in inf.squads.iter().enumerate().filter(|(_, q)| q.side == Side::Raider) {
-                for (fi, f) in fq.soldiers.iter().enumerate().filter(|(_, f)| f.on_field()) {
+                for (fi, f) in fq.soldiers.iter().enumerate().filter(|&(fi, f)| f.on_field() && !self.veiled.contains(&(fs, fi))) {
                     let d = f.pos.distance(t.at);
                     let at = Vec3::new(f.pos.x, f.y + c.eye_m, f.pos.y);
                     if d <= r.range_m && best.is_none_or(|b| d < b.0) && sees(&inf.nav, from, at) {
@@ -299,6 +301,7 @@ fn turret_step(
         }
     }
     let dt = time.delta_secs();
+    tr.veiled.clone_from(&b.veiled);
     let rounds = tr.step(&r, &cfg.combat, &inf, &b.hulls, b.t, dt, &mut dice);
     b.carried.extend(rounds);
     let marks = tr.marks(&r);

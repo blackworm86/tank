@@ -9,6 +9,11 @@
 //! - **With us** they are a ward of ours, not under our orders: they come down by the tank and keep by it ([`follow`]).
 //!
 //! The Rats turned hostile during the stage, the man turns with them.
+//!
+//! The hostile operative is all but unseen till he fires (his optical camouflage, [`Battle::cloaked`]: seen as a man
+//! still in a bush is, close or by a scout). It is a fair fight: the radio says he is about; every shot of his leaves
+//! where it came from on the field and the minimap ([`shot`]), and the radio tells its hour and distance; and for
+//! `cloak_shown_s` after it he is seen as anyone.
 
 use bevy::prelude::*;
 
@@ -17,12 +22,17 @@ use super::{
     dice::Dice,
     encounters::{Stance, stance, take_stance},
     gifts::{KINDS, RATS},
+    intel::clock_to,
     sector::SectorPlay,
 };
 use crate::{
     config::GameConfig,
     content::data::Content,
     horde::rats::{RatsRules, pick},
+    presentation::{
+        minimap::{MiniMark, MiniMarks},
+        notice_view::{Ghost, Ghosts},
+    },
     systems::{
         ai::Post,
         combat::{Battle, sees},
@@ -101,6 +111,8 @@ pub struct RatsMan {
     pub kind: &'static str,
     /// The next look at where the tank is, fight seconds.
     pub next: f32,
+    /// His last shot at us: from where, when (fight seconds).
+    pub shot: Option<(Vec2, f32)>,
 }
 
 /// The specialist `kind` on the field at `at`, the armour with `mates` technicians: `st` friendly a ward of ours, hostile
@@ -168,8 +180,39 @@ pub fn set_down(cfg: &GameConfig, run: &CampaignRun, c: &Content, map: &VoxelMap
     let key = format!("unit.{kind}.{}", if st == Stance::Friend { "ally_say" } else { "foe_say" });
     b.say("Radio", &cat.t(&key));
     println!("rustline campagna: i Ratti schierano {kind} ({st:?}) a {:.0}", inf.squads[squad].soldiers[0].pos);
-    play.rats_man = Some(RatsMan { squad, kind, next: 0.0 });
+    play.rats_man = Some(RatsMan { squad, kind, next: 0.0, shot: None });
     false
+}
+
+/// A shot of the operative `man`'s not told yet at fight second `now`: the last of `fired_ago` seconds ago, newer than the
+/// one known. When it was.
+pub fn shot(man: &RatsMan, now: f32, fired_ago: f32) -> Option<f32> {
+    let t = now - fired_ago;
+    (fired_ago.is_finite() && man.shot.is_none_or(|s| t > s.1 + 0.05)).then_some(t)
+}
+
+/// Each frame of the stage: the hostile operative's shots, where each came from.
+pub fn shots(run: Res<CampaignRun>, battle: Option<ResMut<Battle>>, inf: Option<Res<Infantry>>, mut play: ResMut<SectorPlay>, tanks: Query<&Tank>, ghosts: Option<ResMut<Ghosts>>, marks: Option<ResMut<MiniMarks>>) {
+    let (Some(mut b), Some(inf), Ok(t)) = (battle, inf, tanks.single()) else { return };
+    let Some(man) = play.rats_man.clone().filter(|x| x.kind == KINDS[1]) else { return };
+    let Some(q) = inf.squads.get(man.squad).filter(|q| q.side == Side::Raider) else { return };
+    let Some(him) = q.soldiers.first() else { return };
+    if let Some(at) = shot(&man, b.t, b.fired_ago(man.squad, 0)) {
+        if let Some(x) = play.rats_man.as_mut() {
+            x.shot = Some((him.pos, at));
+        }
+        b.say("Radio", &format!("Colpo di railgun! A ore {}, {:.0} m.", clock_to(t.pos, t.heading, him.pos), him.pos.distance(t.pos)));
+        if let Some(mut g) = ghosts {
+            g.list.retain(|g| g.squad != man.squad);
+            g.list.push(Ghost { squad: man.squad, man: 0, at: him.pos, y: him.y, t: b.t });
+        }
+    }
+    // where his last shot came from, on the minimap while it is fresh
+    if let (Some((at, when)), Some(mut marks)) = (man.shot, marks)
+        && b.t - when < run.cat.r("factions.operative_mark_s") as f32
+    {
+        marks.next.push(MiniMark::Ring { at, r: 6.0, col: Color::srgb(1.0, 0.35, 0.25) });
+    }
 }
 
 /// A look at one of them: `RUSTLINE_AUTO_RATS_MAN=<kind>` in an automatic run.
