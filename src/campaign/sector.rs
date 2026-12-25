@@ -224,6 +224,8 @@ pub struct SectorPlay {
     /// The siege of the stage's settlement, if one is under way on its sector (design/ia-generale.md §3.1, step G6d,
     /// [`super::siege`]).
     pub siege: Option<super::siege::Siege>,
+    /// The Rats' super specialist on the stage, if they field one ([`super::rats_men`]).
+    pub rats_man: Option<super::rats_men::RatsMan>,
     cap_t: f32,
     dice: Option<Dice>,
 }
@@ -791,9 +793,12 @@ pub fn setup(
         println!("rustline campagna: pattuglie con mezzi: {}", m.vehicles.iter().map(|v| v.kind).collect::<Vec<_>>().join(", "));
     }
     // one of the Rats' hulls, rare, by their stance toward us: an ally's by our tank, a foe's toward the exit
-    // (src/horde/rats.rs; its own dice, the rolls above stay as they were)
+    // (src/horde/rats.rs; its own dice, the rolls above stay as they were); or, in a hull's place, one of their super
+    // specialists (super::rats_men)
+    let main: Vec<Vec2> = land.as_ref().map_or(Vec::new(), |l| l.roads.main.iter().map(|c| Vec2::new(c[0] as f32 + 0.5, c[1] as f32 + 0.5)).collect());
     if let Some(c) = content.as_deref()
         && !node.fin
+        && super::rats_men::set_down(&cfg, &run, c, &map, &mut inf, &mut b, &mut play, &main, t.pos, m.exit)
     {
         use super::encounters::{Stance, stance};
         let ally = match stance(cat, camp, "ratti") {

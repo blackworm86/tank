@@ -658,7 +658,8 @@ pub fn tint_faction_men(
 /// ratti-nuove-unita.md §2; the director, 2026-12-24: «I miei colori»): once his scene is in, the materials
 /// `players_wear` names take our soldiers' colours, the same model read a second way as the Rats' hulls the player
 /// drives are (`VehicleModels::for_player`). Of the pieces `players_marks` takes apart, a weapon's light keeps its
-/// colour on a copy of its own ([`WeaponLight`]) and the Rats' crescent is left out. The Rats' own, and ours on our
+/// colour on a copy of its own ([`WeaponLight`]) and the Rats' crescent is left out. The Rats' own, an ally fighting
+/// beside us (a ward) too, and ours on our
 /// models (none of those names), stay as modelled. Each body (the three distances), his weapon, his body on the ground
 /// and the weapon he drops are these same meshes.
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
@@ -680,7 +681,7 @@ pub fn paint_players_men(
         return;
     }
     for (e, key, fitted) in &men {
-        if done.contains(&e) || inf.squads.get(key.0).is_none_or(|q| q.side != crate::systems::infantry::Side::Player) {
+        if done.contains(&e) || inf.squads.get(key.0).is_none_or(|q| q.side != crate::systems::infantry::Side::Player || q.ward) {
             continue;
         }
         let mut seen = false;

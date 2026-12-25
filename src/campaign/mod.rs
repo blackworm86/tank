@@ -37,6 +37,7 @@ pub mod gifts;
 pub mod hidden;
 pub mod intel;
 pub mod ops;
+pub mod rats_men;
 pub mod recon;
 pub mod region;
 pub mod run;
@@ -688,7 +689,7 @@ impl Plugin for CampaignPlugin {
         // the stage's unlockable objectives (design/ia-generale.md §4.2, step G5b)
         .add_systems(Update, (hidden::setup, factobj::setup, hidden::step, factobj::step, hidden::draw).chain().after(intel::field_step).before(watch_mission).run_if(resource_exists::<CampaignRun>))
         // what the stage tells of the Horde's operations on the region (§3.1, step G6)
-        .add_systems(Update, (ops::field_step, ops::hunt_step, ops::relay_step, ops::site_step, convoy::step, siege::step).before(watch_mission).run_if(resource_exists::<CampaignRun>))
+        .add_systems(Update, (ops::field_step, ops::hunt_step, ops::relay_step, ops::site_step, convoy::step, siege::step, rats_men::step).before(watch_mission).run_if(resource_exists::<CampaignRun>))
         // the Merchants' caravan (design/fazioni.md §6.1): sent and drawn along with the hulls' own drive
         .add_systems(Update, (caravan::setup, caravan::escort::setup, caravan::step, caravan::draw).chain().after(encounters::setup).after(crate::systems::hittable::HitSet::Take).before(watch_mission).run_if(resource_exists::<CampaignRun>))
         .add_systems(FixedUpdate, (caravan::lead.before(crate::systems::transport::drive_all), caravan::draw_trailer.after(crate::systems::transport::drive_all)).run_if(resource_exists::<CampaignRun>))

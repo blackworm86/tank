@@ -295,6 +295,19 @@ giocatore lo vede prima di partire.
 - **Morto, è perso per la campagna** (proposta in uso, in attesa del direttore: `gift_dead_for_good`; con 0 la sua
   missione si riapre).
 
+**Deciso, i due specialisti in battaglia** (il direttore, 2026-12-24: «Approvo»; `src/campaign/rats_men.rs`):
+
+- Amici dei Ratti combattono **con noi**, ostili **contro di noi**, neutrali non si vedono.
+- In una tappa c'è **un mezzo oppure uno specialista, mai tutti e due**. I Ratti si incontrano quanto prima: delle tappe
+  in cui schiererebbero un mezzo, il 40% ha uno specialista (`factions.specialist_share`), metà delle volte l'uno e
+  metà l'altro.
+- L'armatura ha con sé due tecnici (`armour_mates`); l'operativo è solo.
+- **Alleati**: scendono vicino al carro, non prendono ordini e gli restano intorno. Tengono i colori dei Ratti, grigio e rosa.
+- **Nemici**: l'armatura aspetta verso l'uscita, dove starebbe un mezzo; l'operativo sul punto più alto entro 40 m dalla
+  strada (`operative_reach_m`) che ne vede il tratto finale: cerca riparo intorno, ma non insegue
+  oltre 30 m dal suo posto. Non obbediscono al Generale dell'Orda. La radio avvisa all'inizio della tappa, in tutti e due i casi.
+- Se i Ratti diventano ostili durante la tappa, lo specialista alleato si volta contro di noi.
+
 | | Soldato in armatura potenziata | Operativo mimetico |
 |---|---|---|
 | Unisce | Fuciliere e Mitragliere, tutte le abilità | Esploratore e Cecchino, tutte le abilità |

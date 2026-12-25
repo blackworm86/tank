@@ -1,7 +1,7 @@
 //! The Desert Rats' two super specialists wear their owner's colours (the director, 2026-12-24: «I miei colori»;
 //! design/ratti-nuove-unita.md §2): in the player's squads the powered armour and the covert operative, and their
 //! weapons, take our soldiers' colours, no pink and no grey of the Rats', the Rats' crescent left out; only the plasma's
-//! chamber, the weapon's light, keeps its pink. The Rats' own, in the same scene, stay as modelled. One model each, read
+//! chamber, the weapon's light, keeps its pink. The Rats' own, hostile or allies beside us, stay as modelled. One model each, read
 //! two ways (`paint_players_men`). On the shipped values and models.
 
 use std::{
@@ -128,11 +128,19 @@ fn drawn_in(app: &App, mesh: &Handle<Mesh>, mark: &WearMark) -> usize {
 
 #[test]
 fn the_super_specialists_wear_the_players_colours_in_his_squads_and_the_rats_theirs() {
-    // Arrange: our powered armour, our covert operative and one of our riflemen beside them; the Rats' two
+    // Arrange: our powered armour, our covert operative and one of our riflemen beside them; the Rats' two, against us
+    // and with us (a ward of our side, `campaign::rats_men`)
     let cfg = GameConfig::load(&root().join("config/game.toml")).expect("config/game.toml loads");
     let role = |id: &str| cfg.role.iter().position(|r| r.id == id).unwrap_or_else(|| panic!("role {id}"));
-    let men: [(&str, Option<&str>, Side); 5] =
-        [("exo", None, Side::Player), ("cloak", None, Side::Player), ("rifle", None, Side::Player), ("exo", Some("ratti"), Side::Raider), ("cloak", Some("ratti"), Side::Raider)];
+    let men: [(&str, Option<&str>, Side); 7] = [
+        ("exo", None, Side::Player),
+        ("cloak", None, Side::Player),
+        ("rifle", None, Side::Player),
+        ("exo", Some("ratti"), Side::Raider),
+        ("cloak", Some("ratti"), Side::Raider),
+        ("exo", Some("ratti"), Side::Player),
+        ("cloak", Some("ratti"), Side::Player),
+    ];
     let mut app = App::new();
     app.add_plugins((
         MinimalPlugins,
@@ -155,6 +163,7 @@ fn the_super_specialists_wear_the_players_colours_in_his_squads_and_the_rats_the
         .map(|(k, (id, f, side))| {
             let mut q = Squad::new(*side, vec![Soldier::new(role(id), at(k), 0.0, 0.0, 100.0)]);
             q.faction = f.map(str::to_owned);
+            q.ward = f.is_some() && *side == Side::Player;
             q
         })
         .collect();
@@ -215,8 +224,8 @@ fn the_super_specialists_wear_the_players_colours_in_his_squads_and_the_rats_the
             assert!(lights.is_empty(), "the operative has no light to keep");
         }
     }
-    // the Rats' two in the same scene as modelled, their crescent on
-    for (k, path) in [(3, exo), (4, cloak)] {
+    // the Rats' two in the same scene as modelled, foes and allies, their crescent on
+    for (k, path) in [(3, exo), (4, cloak), (5, exo), (6, cloak)] {
         let file = modelled(&app, path);
         let his = pieces(&mut app, ents[k]);
         assert!(his.iter().all(|p| !p.light), "{:?}: a light of the player's version", men[k]);
@@ -224,7 +233,7 @@ fn the_super_specialists_wear_the_players_colours_in_his_squads_and_the_rats_the
             let name = p.name.as_deref().expect("a piece of the model");
             assert!(near(p.col, file[name]), "{:?}: {name} is {:?}, modelled {:?}", men[k], p.col, file[name]);
         }
-        if k == 3 {
+        if path == exo {
             let on: usize = his.iter().filter(|p| p.name.as_deref() == Some(moon.mat.as_str())).map(|p| drawn_in(&app, &p.mesh, moon)).sum();
             assert!(on > 0, "the Rats' own armour lost its crescent");
         }

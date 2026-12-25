@@ -653,6 +653,11 @@ l'assedio riuscito (occupato, forza −1) e fermato (tranquillo, reputazione +20
 convoglio (gente della fazione del settore, se no Popoli Liberi), il carico dei Mercanti (riscatto 50 e +15, tenuto 70
 e −10), i quattro accordi con prezzo e condizioni, le notizie degli amici.
 
+**I super specialisti dei Ratti** (il direttore, 2026-12-24: «Approvo»; `src/campaign/gifts.rs` e `rats_men.rs`, prove
+`tests/rats_gifts.rs` e `tests/rats_men.rs`): li danno il relitto conteso (addestramento) e l'assedio della loro enclave
+rotto da amici (un uomo formato). In battaglia i Ratti ne schierano uno al posto di un mezzo, con noi se amici, contro se
+ostili, nessuno se neutrali. Le regole sono in [ratti-nuove-unita.md](ratti-nuove-unita.md) §2.
+
 **F3, i fili.** Fatti il 2026-12-21: 1, 2, 7 e l'orologio del 6 dal generale (`a0a28f8d`: l'assedio parte sul primo
 di `siege_spots`, riuscito ne fa una base, fermato per ora con la missione della tappa); il 3 in `territory.rs`
 (l'insediamento in crisi cade solo all'assedio; uno preso dall'Orda non è travolto di nuovo dal fronte né razziato da
