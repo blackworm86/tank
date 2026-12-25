@@ -98,6 +98,9 @@ const SHADOW_LIFT: f32 = 0.01;
 // The lights of blasts and fires (VoxelParams.lamps) and three.js's decay for them (js/particles.js: 1.6).
 const LAMPS: u32 = 4u;
 const LAMP_DECAY: f32 = 1.6;
+// The share of a lamp's tint a wall takes (a face turned up takes all of it), and the most any face takes (shade).
+const TINT_WALL: f32 = 0.3;
+const TINT_MOST: f32 = 0.85;
 // The smallest ray component the DDA divides by.
 const MIN_DIR: f32 = 1e-7;
 // Damage darkens a voxel by up to this share at 255.
@@ -890,6 +893,13 @@ fn shade(ro: vec3<f32>, rd: vec3<f32>, h_in: Hit, frag_xy: vec2<f32>) -> vec3<f3
     // The lights of blasts and fires (visual parity V4): three.js point lights with decay 1.6 and a cut-off at their
     // reach, no shadow (js/particles.js PFX.lights, three.js getDistanceAttenuation).
     let at_m = (ro + rd * h.t) * p.scale.x;
+    // A lamp with a tint share (its colour row's w, the hovertank's glow, hover_fx.rs) also turns what it lights toward
+    // its colour at the same brightness, by that share falling off as its light does: a blue light on orange sand reads
+    // blue, not as a white glare. The blasts' and fires' (w 0) light only. A face turned up takes all of the share, a
+    // wall only TINT_WALL of it (lit, barely coloured), and nothing passes TINT_MOST, so no wall, roof or ground goes
+    // the lamp's colour whole (the coordinator, 2026-12-25: «non devono diventare azzurri pieni»).
+    var tint_rgb = vec3<f32>(0.0);
+    var tint_w = 0.0;
     for (var i = 0u; i < LAMPS; i++) {
         let c = p.lamps[i * 2u + 1u].rgb;
         if (dot(c, c) <= 0.0) {
@@ -898,7 +908,11 @@ fn shade(ro: vec3<f32>, rd: vec3<f32>, h_in: Hit, frag_xy: vec2<f32>) -> vec3<f3
         let to = p.lamps[i * 2u].xyz - at_m;
         let d = length(to);
         let cut = clamp(1.0 - pow(d / p.lamps[i * 2u].w, 4.0), 0.0, 1.0);
-        light += c * max(dot(n, to / max(d, 1e-3)), 0.0) * cut * cut / max(pow(d, LAMP_DECAY), 0.01);
+        let facing = max(dot(n, to / max(d, 1e-3)), 0.0);
+        light += c * facing * cut * cut / max(pow(d, LAMP_DECAY), 0.01);
+        let tw = p.lamps[i * 2u + 1u].w * facing * cut * cut * mix(TINT_WALL, 1.0, max(n.y, 0.0));
+        tint_rgb += c * tw;
+        tint_w += tw;
     }
     let col = p.palette[h.mat];
     let crack = 1.0 - CRACK_DARKEN * f32(h.dmg) / 255.0;
@@ -915,7 +929,12 @@ fn shade(ro: vec3<f32>, rd: vec3<f32>, h_in: Hit, frag_xy: vec2<f32>) -> vec3<f3
             c = SNOW + c * SNOW_K;
         }
     }
-    return c * light;
+    let lit = c * light;
+    if (tint_w <= 0.0) {
+        return lit;
+    }
+    let hue = tint_rgb / max(dot(tint_rgb, LUMA), 1e-4);
+    return mix(lit, hue * dot(lit, LUMA), clamp(tint_w, 0.0, TINT_MOST));
 }
 
 // The fog of war under a point, metres: the texel of its cell (0 outside the map: never seen).

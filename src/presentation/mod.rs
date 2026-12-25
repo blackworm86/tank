@@ -30,6 +30,9 @@ pub mod workshop;
 pub mod ordermenu;
 pub mod heavy_view;
 pub mod hull_wreck;
+// hoverfx: module
+pub mod hover_fx;
+// hoverfx: module end
 pub mod vehicle_model;
 pub mod mech_leg;
 pub mod mech_gait;
@@ -278,6 +281,9 @@ impl Plugin for PresentationPlugin {
         app.add_plugins(fx_view::FxViewPlugin);
         app.add_plugins(transport_view::TransportViewPlugin);
         app.add_plugins(hull_wreck::HullWreckPlugin);
+        // hoverfx: plugin
+        app.add_plugins(hover_fx::HoverFxPlugin);
+        // hoverfx: plugin end
         // The command aids the port first left out (production/porting-gaps/ui-comandi.md).
         app.add_plugins(aids::AidsPlugin);
         app.add_plugins(cards::CardsPlugin);

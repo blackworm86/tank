@@ -73,6 +73,9 @@ pub struct TankModelCfg {
     pub sprung: super::suspension::SprungCfg,
     #[serde(default)]
     pub hover: super::suspension::HoverCfg,
+    /// The hovertank's dust, spray and glow under it, to show it flies (hover_fx.rs).
+    #[serde(default)]
+    pub hover_fx: super::hover_fx::HoverFxCfg,
     /// The main weapons drawn in Blender and their level groups' tag (js/assets.js WEAPON_TAG): the weapon mounted
     /// picks the one shown on the model.
     #[serde(default)]

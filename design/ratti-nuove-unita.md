@@ -217,6 +217,14 @@ ogni colpo, come dice la tabella: sei colpi di fila fanno 9 m. Se dietro c'è un
 spinta si ferma lì e il resto si perde. Sulla terra lo scafo non perde velocità né sulla sabbia molle né in salita;
 scogliere e pendii oltre il 60 % lo fermano come gli altri. Sull'acqua profonda va a piena velocità, in superficie.
 
+**Deciso, il volo che si vede** (il direttore, 2026-12-25: «Medio», fra il bagliore medio e il forte;
+`src/presentation/hover_fx.rs`, `[tank_model] hover_fx`). Sotto l'hovertank, il nostro e quello dei Ratti, un velo basso
+di polvere esce da tutto il giro dello scafo: poca da fermo, di più quando parte, frena, gira o spara. Sull'acqua
+spruzzi e schiuma. Sotto la pancia un bagliore azzurro che pulsa piano da fermo e cresce in moto; sulla sabbia si
+legge azzurro, i muri vicini si illuminano ma restano del loro colore. Non lascia strisce di cingoli né gli sbuffi di
+polvere degli altri mezzi (`[treads] unmarked_hulls`, `own_dust_hulls`). I numeri del bagliore forte restano annotati
+sopra la riga in `config/game.toml`.
+
 ### 1.3 Carro modulare
 
 **Deciso.** Monta fino a 3 armi principali, da scegliere nell'officina (menu K, da modificare). Il modulo **Sistema d'arma

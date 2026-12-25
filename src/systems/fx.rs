@@ -235,6 +235,9 @@ pub enum Kind {
     /// A drop of water thrown up (js fxplus.js `spray`): `rise` is its speed up, m/s, `v` sideways; it falls as the
     /// JS draws it (4.9 t²) and thins to mist.
     Spray,
+    /// A low veil of dust blown out over the ground (the hovertank's air, src/presentation/hover_fx.rs): it runs out at
+    /// `v`, slowing to a stop over its life, widens and thins without rising more than `rise`; `heat` is its opacity.
+    Veil,
 }
 
 /// One puff.
@@ -731,6 +734,14 @@ impl Fx {
                     let at = f.at + Vec3::new(f.v.x * t, y, f.v.y * t);
                     let a = (k * 10.0).min(1.0) * (1.0 - k) * 0.85;
                     out.push(Sprite { at, size: f.s * (0.7 + k * 1.4), rgba: [c[0], c[1], c[2], a], add: false, rot: h * std::f32::consts::TAU + t, heat: 0.0 });
+                }
+                Kind::Veil => {
+                    let c = [(f.col >> 16 & 255) as f32 / 255.0, (f.col >> 8 & 255) as f32 / 255.0, (f.col & 255) as f32 / 255.0];
+                    let ease = 1.0 - (1.0 - k) * (1.0 - k);
+                    // out at v slowing evenly to a stop: the way gone is v life (k - k²/2); a little of the wind
+                    let at = f.at + Vec3::new(f.v.x, 0.0, f.v.y) * f.life * (k - 0.5 * k * k) + w * f.t * 0.3 + Vec3::Y * f.rise * ease;
+                    let a = (k / 0.12).min(1.0) * (1.0 - k).powf(1.6) * f.heat;
+                    out.push(Sprite { at, size: f.s * (1.0 + ease * 2.2), rgba: [c[0], c[1], c[2], a], add: false, rot: h * std::f32::consts::TAU, heat: 0.0 });
                 }
                 Kind::Smoke => {
                     // The colour as the JS gives it to its shader: the sRGB numbers taken as they are.

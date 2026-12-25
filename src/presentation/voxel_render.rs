@@ -193,7 +193,9 @@ pub struct VoxelParams {
     /// Linear colour per material id (rgb); 1 for natural ground, 0 for the rest (w).
     pub palette: [Vec4; 256],
     /// The lights blasts and fires throw (visual parity V4, js/particles.js PFX.lights), two rows a light: where it is,
-    /// metres, and how far it reaches (xyz, w); its light, linear, × strength / π (rgb). Strength 0: off.
+    /// metres, and how far it reaches (xyz, w); its light, linear, × strength / π (rgb), and how far it turns what it
+    /// lights toward its colour at the same brightness (w, the hovertank's glow; 0 the blasts' and fires'). Strength
+    /// 0: off.
     pub lamps: [Vec4; 8],
     /// The weathering of what is built (visual parity V5): wear (x), rust (y), streaks (z), grime at the foot (w).
     pub weather: Vec4,
