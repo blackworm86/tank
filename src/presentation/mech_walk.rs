@@ -30,10 +30,10 @@ use crate::{
     },
 };
 
-/// A damped spring's step: `x` goes to `to` at stiffness `k` (1/s), critically damped, in `dt` seconds.
+/// A damped spring's step: `x` goes to `to` at stiffness `k` (1/s), critically damped, in `dt` seconds, however long
+/// (mech_gait.rs `settle`).
 fn spring(x: &mut f32, v: &mut f32, to: f32, k: f32, dt: f32) {
-    *v += (k * k * (to - *x) - 2.0 * k * *v) * dt;
-    *x += *v * dt;
+    super::mech_gait::settle(x, v, to, k, 1.0, dt);
 }
 
 /// The main gun's pivot among the player's hull's frames (vehicle_model.rs `fit_tank_model`).
@@ -574,13 +574,14 @@ pub fn walk_new_mechs(
             } else {
                 spring(&mut w.roof.0, &mut w.roof.1, roof, tune.arm_roof_k, dt);
             }
-            // eased, but never over what this very turn leaves
-            let top = w.roof.0.min(arm_roof(&w.arm_up, turn, 0.0)).to_radians();
+            // eased, but never over what this very turn leaves, nor under how far the arms lower
+            let low = -w.arm_down.to_radians();
+            let top = w.roof.0.min(arm_roof(&w.arm_up, turn, 0.0)).to_radians().max(low);
             let m = &cfg.tank_model;
             let right_gun = right.as_deref().filter(|a| a.weapon.is_some()).and_then(|a| a.gun.as_ref().zip(a.cfg.as_ref()));
             for (i, el) in [gun.elev, right_gun.map_or(gun.elev, |(g, _)| g.elev)].into_iter().enumerate() {
                 let want = el.clamp(-m.depress_deg.to_radians(), m.elev_max_deg.to_radians()) - lean;
-                let drawn = want.clamp(-w.arm_down.to_radians(), top);
+                let drawn = want.min(top).max(low);
                 w.short_deg[i] = (want - drawn).to_degrees();
                 if let Some((e, rest)) = w.arms[i]
                     && let Ok(mut t) = parts.get_mut(e)

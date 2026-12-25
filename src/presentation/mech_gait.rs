@@ -923,7 +923,7 @@ pub fn toes(rig: &MechRig, tune: &Tune, i: usize, foot: &FootPose, ground: &dyn 
         // the turns here as lifts: + lifts the toe
         let free = [-curl.to_radians(), -curl.to_radians() * 0.5];
         let (lo, hi) = (g1 + th[1], g1 + th[1] + (pos.y - ground(over[0]) - edge - th[0]).max(0.0));
-        let h = if hold { toe_reach(foot.rot, pos, u, c1, c2, Vec3::new(at.x, g, at.y)).map_or(lo, |a| second(a).1.y.clamp(lo, hi)) } else { hi };
+        let h = if hold { toe_reach(foot.rot, pos, u, c1, c2, Vec3::new(at.x, g, at.y)).map_or(lo, |a| second(a).1.y.min(hi).max(lo)) } else { hi };
         let mut lift = free[0].max(hinge(foot.rot, pos, u, c1, h).map_or(f32::NEG_INFINITY, |t| up * t));
         // the hind toe under the piston: the more the ankle is bent, the less it lifts
         let cap = (rig.hind_toe_up[0] - rig.hind_toe_up[1] * foot.ankle.max(0.0)).max(0.0).to_radians();
@@ -990,6 +990,38 @@ pub fn sole(rig: &MechRig, i: usize, l: &LegOut) -> [Vec3; 2 * TOES] {
             l.ankle_at + r * mx(Vec3::new(root.x, -rig.ankle_h(), root.z), side(i))
         }
     })
+}
+
+/// A damped spring's step: `x` and its rate `v` go to `to` at stiffness `k` (1/s) for `dt` seconds, `damp` its damping
+/// as a share of the one that settles with no swing back (1). The step is the spring's own motion over `dt`, worked
+/// out whole, not its pull taken once for the whole frame: a frame of any length leaves it nearer its rest. Taken
+/// once (v += a dt, x += v dt), past k dt = 0.83 each frame threw it further off than the one before: the arms' roof
+/// (k 12) under 14 frames a second, the pelvis (k 16) under 19, and a few slow frames on end sent them anywhere
+/// (the game fell on it loading the mech, 2026-12-25: the arms' roof 33 degrees under their lowest).
+pub fn settle(x: &mut f32, v: &mut f32, to: f32, k: f32, damp: f32, dt: f32) {
+    if !(x.is_finite() && v.is_finite()) {
+        (*x, *v) = (to, 0.0);
+    }
+    if !(k > 0.0 && dt > 0.0) {
+        return;
+    }
+    let (c, z) = (*x - to, damp.max(0.0));
+    let (off, rate) = if (z - 1.0).abs() < 1e-3 {
+        let (b, e) = (*v + k * c, (-k * dt).exp());
+        ((c + b * dt) * e, (b - k * (c + b * dt)) * e)
+    } else if z < 1.0 {
+        let w = k * (1.0 - z * z).sqrt();
+        let (b, e) = ((*v + z * k * c) / w, (-z * k * dt).exp());
+        let (sin, cos) = (w * dt).sin_cos();
+        ((c * cos + b * sin) * e, ((b * w - z * k * c) * cos - (c * w + z * k * b) * sin) * e)
+    } else {
+        let r = k * (z * z - 1.0).sqrt();
+        let (r1, r2) = (-z * k + r, -z * k - r);
+        let a = (*v - r2 * c) / (r1 - r2);
+        let (e1, e2) = ((r1 * dt).exp(), (r2 * dt).exp());
+        (a * e1 + (c - a) * e2, a * r1 * e1 + (c - a) * r2 * e2)
+    };
+    (*x, *v) = (to + off, rate);
 }
 
 /// A number brought towards another by at most `step`.
@@ -1229,20 +1261,17 @@ fn walk_with(rig: &MechRig, gaits: &Gaits, st: &mut GaitState, at: Vec2, heading
     let breath = |late: f32| (TAU * (st.breath - late)).sin() * st.calm;
     let want_y = gy + rig.pelvis_h - g.num(|c| c.crouch) * lerp(t.rest_crouch, 1.0, go) + g.curve(|c| &c.bob, (st.phase * 2.0).rem_euclid(1.0)) * amp + extra.rise + t.breath_m * breath(0.0);
     let k = t.pelvis_k;
-    st.pelvis_vy += (k * k * (want_y - st.pelvis_y) - 2.0 * k * st.pelvis_vy) * dt;
-    st.pelvis_y += st.pelvis_vy * dt;
+    settle(&mut st.pelvis_y, &mut st.pelvis_vy, want_y, k, 1.0, dt);
     // it noses up a climb and down a descent, a share of the slope it walks
     let climb = (ground(at + fwd(heading)) - ground(at - fwd(heading))).atan2(2.0).to_degrees();
     let want_pitch = (st.accel * t.accel_lean_deg).clamp(-t.accel_lean_max_deg, t.accel_lean_max_deg) + g.num(|c| c.lean) * full * dir - climb * t.pelvis_pitch_k + extra.nose + t.breath_nose_deg * breath(0.12);
     let k = t.lean_k;
-    st.pitch_v += (k * k * (want_pitch - st.pitch) - 2.0 * k * t.lean_damp * st.pitch_v) * dt;
-    st.pitch += st.pitch_v * dt;
+    settle(&mut st.pitch, &mut st.pitch_v, want_pitch, k, t.lean_damp, dt);
     // into the turn: + rolls the left side down
     // ... and with its feet: the side whose foot stands higher goes up
     let across = (asks[0].place.y - asks[1].place.y).atan2(2.0 * rig.foot_x()).to_degrees();
     let want_lean = (-v * w * t.turn_lean_deg).clamp(-t.turn_lean_max_deg, t.turn_lean_max_deg) - across * t.pelvis_roll_k;
-    st.lean_v += (k * k * (want_lean - st.lean) - 2.0 * k * st.lean_v) * dt;
-    st.lean += st.lean_v * dt;
+    settle(&mut st.lean, &mut st.lean_v, want_lean, k, 1.0, dt);
     let c = (TAU * (st.phase - duty * 0.5)).cos();
     // towards the left foot while it stands
     let sway = left(heading) * (g.num(|c| c.sway) * c * amp);
@@ -1476,6 +1505,72 @@ mod tests {
     fn flat(_: Vec2) -> f32 {
         0.0
     }
+
+    /// Frames as long as a slow machine's, seconds: the game hands the walk a tenth of a second at most, and Bevy's
+    /// clock a quarter.
+    const LONG: [f32; 3] = [0.1, 0.25, 0.5];
+
+    #[test]
+    fn a_spring_stepped_by_frames_of_any_length_goes_as_one_stepped_finely() {
+        // the walk's springs: the heading's, the arms' roof's, the pelvis', the lean's, the pitch's (it swings back a
+        // little), and one damped harder
+        for (k, damp) in [(1.0 / 0.07, 1.0), (12.0, 1.0), (16.0, 1.0), (9.0, 1.0), (9.0, 0.8), (9.0, 1.3)] {
+            for dt in LONG.into_iter().chain([DT]) {
+                // Arrange: 21 off its rest (the arms' roof from its highest to its lowest), still or moving
+                for v0 in [0.0f32, 90.0, -90.0] {
+                    let (mut x, mut v) = (38.0f32, v0);
+                    let (mut fine, mut fine_v, fine_dt) = (38.0f64, v0 as f64, 1e-5f64);
+                    let (k2, d2) = (k as f64, damp as f64);
+                    for n in 1..=10 {
+                        // Act: a frame at once, and the same time in steps of ten microseconds
+                        settle(&mut x, &mut v, 17.0, k, damp, dt);
+                        for _ in 0..(dt as f64 / fine_dt).round() as usize {
+                            fine_v += (k2 * k2 * (17.0 - fine) - 2.0 * d2 * k2 * fine_v) * fine_dt;
+                            fine += fine_v * fine_dt;
+                        }
+                        // Assert
+                        let what = format!("k {k} damp {damp} frames of {dt} s, from {v0}/s, frame {n}");
+                        assert!((x as f64 - fine).abs() < 0.02 && (v as f64 - fine_v).abs() < 0.5, "{what}: at {x} going {v}, stepped finely {fine} going {fine_v}");
+                        // from rest, damped in full: never past its rest, never further than it began
+                        assert!(v0 != 0.0 || damp < 1.0 || (16.999..=38.0).contains(&x), "{what}: at {x}");
+                    }
+                    // a second on (the slowest of them, damped harder, is still coming in)
+                    assert!(dt < 0.1 || (x - 17.0).abs() < 0.5, "k {k} damp {damp}: {x} after ten frames of {dt} s");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_spring_gone_off_comes_back_to_its_rest() {
+        for (x0, v0) in [(f32::NAN, 0.0), (3.0, f32::INFINITY), (f32::NEG_INFINITY, f32::NAN)] {
+            let (mut x, mut v) = (x0, v0);
+            settle(&mut x, &mut v, 17.0, 12.0, 1.0, 0.1);
+            assert_eq!((x, v), (17.0, 0.0), "from {x0} going {v0}");
+        }
+    }
+
+    #[test]
+    fn walked_at_frames_as_long_as_a_slow_machines_the_pelvis_keeps_its_height_and_stays_upright() {
+        // Arrange: the height it stands at
+        let rest = drive(2.0, &[], DT, &flat).last().expect("a pose").pelvis_at.y;
+        for dt in LONG {
+            for (name, secs, legs) in drives() {
+                // Act
+                let poses = drive(secs, &legs, dt, &flat);
+                // Assert
+                for (n, p) in poses.iter().enumerate() {
+                    let (y, tilt) = (p.pelvis_at.y, (p.pelvis_rot * Vec3::Y).angle_between(Vec3::Y).to_degrees());
+                    assert!((y - rest).abs() < PELVIS_OFF_M && tilt < PELVIS_TILT_DEG, "{name} at frames of {dt} s, frame {n}: the pelvis at {y} m (it stands at {rest}), {tilt} degrees off upright");
+                }
+            }
+        }
+    }
+
+    /// At frames that long the pelvis is never further than this from the height it stands at, metres (a run drops it
+    /// a hand; gone off, the spring had it tens of metres away), nor tilted more than this, degrees.
+    const PELVIS_OFF_M: f32 = 0.5;
+    const PELVIS_TILT_DEG: f32 = 25.0;
 
     #[test]
     fn a_curve_is_flat_at_its_keys_and_eased_between() {
