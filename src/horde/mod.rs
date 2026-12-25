@@ -87,6 +87,9 @@ pub struct VehDef {
     pub gun_elev: Option<f32>,
     /// See `gun_elev`.
     pub gun_depr: Option<f32>,
+    /// Its guns' muzzles over its feet, metres: its player hull's (`hull.<hull> gun_h_m`, the Rats' mech, where its
+    /// model's guns are); `None`: the Horde's, 1.6 m for its bullets, 1.75 m for its shells.
+    pub gun_h: Option<f32>,
     /// How far off its foe its gun may point and still fire, radians (`aim_tol_deg`, else 0.2).
     pub aim_tol: f32,
     /// A casemate's still hull turning to its foe, radians a second (`ai.hull_turn_<id>`, else the Horde's
@@ -145,6 +148,7 @@ impl VehDef {
             gun_arc: num("gun_arc_deg").map(f32::to_radians),
             gun_elev: num("gun_elev_deg").map(f32::to_radians),
             gun_depr: num("gun_depr_deg").map(f32::to_radians),
+            gun_h: e.text("hull").and_then(|h| c.entry("hull", h)).and_then(|h| h.num("gun_h_m")).map(|v| v as f32),
             aim_tol: num("aim_tol_deg").map_or(0.2, f32::to_radians),
             hull_turn_aim: c.rule("ai", &format!("hull_turn_{id}")).and_then(|v| v.as_float().or_else(|| v.as_integer().map(|i| i as f64))).map(|v| (v as f32).to_radians()),
             team: e.text("team").unwrap_or("horde").to_owned(),

@@ -786,3 +786,109 @@ fn a_rats_mech_landing_crushes_the_men_of_its_foe_under_it_and_takes_its_share()
     assert!(w.resource::<Infantry>().squads[0].soldiers[0].hp < hp - r.crush_damage * 0.5, "crushed");
     assert!(the_veh(&w).d.pos.distance(to) < 0.1, "landed: {}", the_veh(&w).d.pos);
 }
+
+/// A bank of rock `h` metres over the ground across x `x0..x1`, z `z0..z1`, the grid read again.
+#[allow(clippy::too_many_arguments)]
+fn bank(w: &mut World, cfg: &GameConfig, (x0, x1): (f32, f32), (z0, z1): (f32, f32), h: f32) {
+    let mut m = w.remove_resource::<VoxelMap>().unwrap();
+    let vm = m.voxel_m;
+    let rock = m.ids.rock;
+    for z in (z0 / vm) as i32..(z1 / vm) as i32 {
+        for x in (x0 / vm) as i32..(x1 / vm) as i32 {
+            for y in (GROUND / vm) as i32..((GROUND + h) / vm) as i32 {
+                m.world.set(x, y, z, rock, 0).unwrap();
+            }
+        }
+    }
+    m.world.commit(0);
+    m.world.flush_skip();
+    m.world.take_changed();
+    w.resource_mut::<Infantry>().nav = NavGrid::from_map(&m, &cfg.pathing);
+    w.insert_resource(m);
+}
+
+/// `s` seconds of the Horde's aim and fire, and with `fly` its rounds' flight.
+fn shoot_for(w: &mut World, s: f32, fly: bool) {
+    for _ in 0..(s / DT) as usize {
+        w.resource_mut::<Time>().advance_by(std::time::Duration::from_secs_f32(DT));
+        w.resource_mut::<Battle>().t += DT;
+        w.run_system_once(aim_fire).unwrap();
+        if fly {
+            w.run_system_once(rustline::horde::fire::fly_rounds).unwrap();
+        }
+    }
+}
+
+fn gun_h(c: &Content) -> f32 {
+    c.entry("hull", "mech").and_then(|e| e.num("gun_h_m")).expect("hull.mech gun_h_m") as f32
+}
+
+#[test]
+fn the_rats_mechs_rounds_leave_its_arms_at_the_height_the_data_gives_the_players_mechs_guns() {
+    // Arrange: a hostile mech facing our tank 30 m ahead
+    let (cfg, c) = shipped();
+    let at = Vec2::new(48.0, 30.0);
+    let mut w = world(&cfg, &c, "ratti_mech", at, 0.0, Vec2::new(48.0, 60.0), false, None);
+    w.resource_mut::<Fleet>().vehs[0].cool = 0.0;
+    let h = GROUND + gun_h(&c);
+
+    // Act: on our tank (the left arm's cannon), then on one of our men in the open 25 m ahead (the right arm's)
+    shoot_for(&mut w, 1.0, false);
+    let shell = w.resource::<Volley>().rounds.first().map(|r| r.origin).expect("the left arm fired on our tank");
+    for mut t in w.query::<&mut Tank>().iter_mut(&mut w) {
+        t.pos = Vec2::new(90.0, 90.0);
+    }
+    w.resource_mut::<Infantry>().squads[0].soldiers[0].pos = Vec2::new(48.0, 55.0);
+    shoot_for(&mut w, 2.0, false);
+
+    // Assert: both from hull.mech gun_h_m over its feet
+    let b = w.resource::<Battle>();
+    let bullet = b.foreign.first().map(|r| r.from).expect("the right arm fired on the man");
+    assert!((shell.y - h).abs() < 0.05, "the cannon's round from {} m, the data's muzzle at {h}", shell.y);
+    assert!((bullet.y - h).abs() < 0.05, "the autocannon's round from {} m, the data's muzzle at {h}", bullet.y);
+}
+
+#[test]
+fn from_its_guns_height_the_rats_mech_still_hits_a_man_in_the_open_5_to_15_m_off_and_one_behind_low_cover() {
+    let (cfg, c) = shipped();
+    let at = Vec2::new(48.0, 30.0);
+    for d in [5.0f32, 10.0, 15.0] {
+        // Arrange: a hostile mech facing one of our men in the open `d` m ahead, our tank far off
+        let mut w = world(&cfg, &c, "ratti_mech", at, 0.0, Vec2::new(90.0, 90.0), false, None);
+        for mut t in w.query::<&mut Tank>().iter_mut(&mut w) {
+            t.pos = Vec2::new(90.0, 90.0);
+        }
+        w.resource_mut::<Infantry>().squads[0].soldiers[0].pos = at + Vec2::new(0.0, d);
+
+        // Act: 4 s
+        shoot_for(&mut w, 4.0, false);
+
+        // Assert: its right arm's rounds on him, some of them hitting
+        let b = w.resource::<Battle>();
+        let on_man: Vec<_> = b.foreign.iter().filter(|r| matches!(r.target, rustline::systems::combat::Target::Man(0, 0))).collect();
+        assert!(on_man.iter().any(|r| r.hit), "at {d} m: {} rounds on him, none hit", on_man.len());
+    }
+
+    // Arrange: one of our men 10 m ahead behind a bank of rock 1.2 m high in the cell before his
+    let mut w = world(&cfg, &c, "ratti_mech", at, 0.0, Vec2::new(90.0, 90.0), false, None);
+    for mut t in w.query::<&mut Tank>().iter_mut(&mut w) {
+        t.pos = Vec2::new(90.0, 90.0);
+    }
+    let man = at + Vec2::new(0.0, 10.5);
+    bank(&mut w, &cfg, (44.0, 52.0), (39.0, 40.0), 1.2);
+    w.resource_mut::<Infantry>().squads[0].soldiers[0].pos = man;
+    w.resource_mut::<Fleet>().vehs[0].cool = 0.0;
+    let hp = w.resource::<Infantry>().squads[0].soldiers[0].hp;
+    {
+        let inf = w.resource::<Infantry>();
+        let cell = inf.nav.cell_at(man).unwrap();
+        assert!(inf.nav.cover_at(cell, Some((at - man).normalize()), &cfg.pathing) > 0, "the bank covers him");
+    }
+
+    // Act: 6 s of its fire and its rounds' flight
+    shoot_for(&mut w, 6.0, true);
+
+    // Assert: the left arm's cannon on him, its rounds hurting him over the bank
+    let after = w.resource::<Infantry>().squads[0].soldiers[0].hp;
+    assert!(after < hp, "behind the bank: {hp} -> {after} hp");
+}

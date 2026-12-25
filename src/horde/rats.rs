@@ -362,14 +362,78 @@ pub fn scene_pick(kinds: &[String], n: usize) -> Option<(String, bool)> {
     kinds.get(i / 2).map(|k| (k.clone(), i % 2 == 1))
 }
 
+/// How far ahead of our tank the proof's wall stands ([`proof_wall`]), metres: between it and a foe's hull put down
+/// 45 m ahead, and between an ally's beside it and the range's raiders from 30 m on.
+pub const WALL_AHEAD_M: f32 = 26.0;
+/// The proof's wall: its width across our tank's front, its height, its thickness, metres.
+pub const WALL_M: [f32; 3] = [90.0, 4.0, 1.0];
+/// Frames of the scene before the proof's wall goes up: the drawing's first fill of the map done.
+const WALL_AFTER: u32 = 90;
+
+/// A concrete wall [`WALL_M`] across the way at `at`, square to `heading`, on the ground where it stands: no way round
+/// near it, for the mech to jump. Returns the voxels laid.
+pub fn proof_wall(map: &mut crate::world::VoxelMap, at: Vec2, heading: f32) -> usize {
+    let Some(conc) = map.materials.id_of("CONC") else { return 0 };
+    let vm = map.voxel_m;
+    let fwd = Vec2::new(heading.sin(), heading.cos());
+    let side = Vec2::new(fwd.y, -fwd.x);
+    let [nx, _, nz] = map.world.dims();
+    let n = |m: f32| (m / vm).round() as i32;
+    let mut laid = 0;
+    // a cell a quarter of a voxel apart, so a slanted wall leaves no gap
+    for a in 0..n(WALL_M[2]) * 2 {
+        for d in -n(WALL_M[0] / 2.0) * 2..n(WALL_M[0] / 2.0) * 2 {
+            let p = at + fwd * (a as f32 * vm * 0.5) + side * (d as f32 * vm * 0.5);
+            let (ix, iz) = ((p.x / vm) as i32, (p.y / vm) as i32);
+            if ix < 0 || iz < 0 || ix >= nx as i32 || iz >= nz as i32 {
+                continue;
+            }
+            let g = i32::from(map.column(ix as usize, iz as usize).0);
+            for y in g..g + n(WALL_M[1]) {
+                if map.world.set(ix, y, iz, conc, 0).is_ok() {
+                    laid += 1;
+                }
+            }
+        }
+    }
+    map.world.commit(usize::MAX);
+    laid
+}
+
 /// The sandbox's scene of the Rats' hulls (the coordinator, 2026-12-24: «una scena nella sandbox in cui se ne sceglie
 /// uno come nemico o alleato»): J takes away the one on the field and puts down the next ([`scene_pick`]): a foe's 45 m
 /// ahead of our tank, an ally's 10 m beside it, or none. `RUSTLINE_RATTI_MEZZO=<kind>[:alleato]` puts one down at the
-/// start (the proofs). F5 lets them act, as the range's enemies.
+/// start (the proofs); with `RUSTLINE_RATTI_MURO=1` a wall across the way first ([`proof_wall`]). F5 lets them act,
+/// as the range's enemies.
 #[allow(clippy::too_many_arguments)]
-pub fn sandbox_scene(keys: Option<Res<ButtonInput<KeyCode>>>, content: Option<Res<Content>>, mut fleet: ResMut<Fleet>, battle: Option<ResMut<Battle>>, tanks: Query<&Tank>, mut n: Local<usize>, mut started: Local<bool>) {
+pub fn sandbox_scene(
+    keys: Option<Res<ButtonInput<KeyCode>>>,
+    content: Option<Res<Content>>,
+    mut fleet: ResMut<Fleet>,
+    battle: Option<ResMut<Battle>>,
+    tanks: Query<&Tank>,
+    (map, inf, cfg): (Option<ResMut<crate::world::VoxelMap>>, Option<ResMut<Infantry>>, Option<Res<crate::config::GameConfig>>),
+    (mut n, mut started, mut walled, mut frames): (Local<usize>, Local<bool>, Local<bool>, Local<u32>),
+) {
     let (Some(c), Ok(t)) = (content, tanks.single()) else { return };
     let mut b = battle;
+    // `RUSTLINE_RATTI_MURO=1`: a wall across the way, for the mech to jump (the coordinator, 2026-12-25), once the
+    // drawing has the map (WALL_AFTER frames: a change in the first frames is lost to it); the hull after it
+    let wall = std::env::var("RUSTLINE_RATTI_MURO").is_ok_and(|v| v == "1");
+    *frames += 1;
+    if wall && !*walled && *frames < WALL_AFTER {
+        return;
+    }
+    if wall
+        && !*walled
+        && let (Some(mut map), Some(mut inf), Some(cfg)) = (map, inf, cfg)
+    {
+        *walled = true;
+        let (s, co) = t.heading.sin_cos();
+        let laid = proof_wall(&mut map, t.pos + Vec2::new(s, co) * WALL_AHEAD_M, t.heading);
+        inf.nav.refresh(&map, &cfg.pathing);
+        println!("rustline ratti: muro di prova a {WALL_AHEAD_M:.0} m davanti al carro, {laid} voxel");
+    }
     let env = std::env::var("RUSTLINE_RATTI_MEZZO").ok().filter(|s| !s.is_empty());
     let pick = if !*started {
         *started = true;
@@ -401,10 +465,18 @@ pub fn sandbox_scene(keys: Option<Res<ButtonInput<KeyCode>>>, content: Option<Re
     fleet.vehs.retain(|v| defs.get(v.kind).is_none_or(|d| d.team != TEAM));
     let (s, co) = t.heading.sin_cos();
     let (fwd, right) = (Vec2::new(s, co), Vec2::new(co, -s));
-    let at = if ally { t.pos + right * 10.0 - fwd * 2.0 } else { t.pos + fwd * 45.0 };
     fleet.rats_ally = ally;
-    fleet.ask(Spawn { kind: kind.clone(), at, spread: 4.0, tier: 1, band: None, wps: vec![at], alert: (!ally).then_some(t.pos), hp_k: 1.0, title: None });
-    println!("rustline ratti: prova, {kind} {} a {:.0} {:.0}", if ally { "alleato" } else { "nemico" }, at.x, at.y);
+    // `RUSTLINE_RATTI_QUANTI=<n>`: n of them side by side, 12 m apart (the measure with more hulls; at the start only)
+    let many = if *n == 0 { std::env::var("RUSTLINE_RATTI_QUANTI").ok().and_then(|v| v.parse::<usize>().ok()).unwrap_or(1).clamp(1, 6) } else { 1 };
+    for k in 0..many {
+        let across = right * (k as f32 - (many - 1) as f32 / 2.0) * 12.0;
+        let at = if ally { t.pos + right * 10.0 - fwd * 2.0 + across + right * (many - 1) as f32 * 6.0 } else { t.pos + fwd * 45.0 + across };
+        // a foe knows our tank's place; an ally behind the proof's wall the range's hulls' 75 m ahead (its radio): its
+        // goal, its standoff short of them, well past the wall
+        let alert = if ally { (wall && *walled).then_some(t.pos + fwd * 75.0) } else { Some(t.pos) };
+        fleet.ask(Spawn { kind: kind.clone(), at, spread: 4.0, tier: 1, band: None, wps: vec![at], alert, hp_k: 1.0, title: None });
+        println!("rustline ratti: prova, {kind} {} a {:.0} {:.0}", if ally { "alleato" } else { "nemico" }, at.x, at.y);
+    }
 }
 
 /// The Rats' hulls: their marks among the raiders' targets when allies, the radio as they come, the sandbox's scene.

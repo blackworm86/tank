@@ -370,7 +370,7 @@ pub fn aim_fire(
         v.turret_yaw = aim_within(v.turret_yaw, want, v.d.heading, def.gun_arc, def.turret_dps.to_radians() * dt);
         let aligned = crate::systems::tank::ang_diff(v.turret_yaw, want).abs() < def.aim_tol;
         // and its gun rises or dips only so far (`gun_elev_deg`, `gun_depr_deg`), the hull's own pitch aside
-        let rise = (at.y - (v.y + 1.75)).atan2(d.max(0.1));
+        let rise = (at.y - (v.y + def.gun_h.unwrap_or(1.75))).atan2(d.max(0.1));
         let in_reach = def.gun_elev.is_none_or(|u| rise <= u) && def.gun_depr.is_none_or(|l| rise >= -l);
         // a hull with a robot arm: the arm swaps to the rack's weapon for this foe (the cannon on a hull, the
         // autocannon on a man in the open, the grenades on one behind cover), the gun silent meanwhile, by the player's
@@ -431,7 +431,11 @@ pub fn aim_fire(
         }
         match w.kind {
             WKind::Bullet => {
-                let from = eye + Vec3::new(off.x, 0.0, off.y) * 1.6 - Vec3::Y * 0.2 + side;
+                let mut from = eye + Vec3::new(off.x, 0.0, off.y) * 1.6 - Vec3::Y * 0.2 + side;
+                // a hull whose player hull says where its guns are (the Rats' mech): from there
+                if let Some(h) = def.gun_h {
+                    from.y = v.y + h;
+                }
                 let (target, t_moving, cover, vehicle) = match foe {
                     Foe::Tank => (Target::Tank, tank.is_some_and(|t| t.speed.abs() > 0.5), 0, true),
                     Foe::Man(s, i) => {
@@ -458,7 +462,7 @@ pub fn aim_fire(
                 if let Some(out) = sfx.as_deref_mut() {
                     out.write(Sfx::at(SfxKind::Cannon, v.d.pos));
                 }
-                let from = Vec3::new(v.d.pos.x + off.x * v.d.rad * 1.1, v.y + 1.75, v.d.pos.y + off.y * v.d.rad * 1.1) + side;
+                let from = Vec3::new(v.d.pos.x + off.x * v.d.rad * 1.1, v.y + def.gun_h.unwrap_or(1.75), v.d.pos.y + off.y * v.d.rad * 1.1) + side;
                 let (a, r) = (roll() * std::f32::consts::TAU, roll().sqrt() * rr.shell_scatter * d);
                 let to = at + Vec3::new(a.cos() * r, 0.0, a.sin() * r);
                 let (vel, tt) = launch(from, to, 60.0, 10.0);

@@ -9,7 +9,10 @@
 //! hit and, a foe, our rounds stopped on it (our gun fires one at it every 2 s from 5 s on; a hull with the automatic
 //! turret set one down and it fired, `<prefix>-mezzo-torretta.png` two seconds after it stood; a hull with the scout
 //! drone launched it, `<prefix>-mezzo-drone.png` two seconds after it rose; `<prefix>-mezzo-scudo.png` half a
-//! second after the dome rose). The tank is kept whole. The exit code 1 if not.
+//! second after the dome rose). The tank is kept whole. The exit code 1 if not. With `RUSTLINE_RATTI_MURO=1` (a wall
+//! across the way, src/horde/rats.rs `proof_wall`) a hull with the Jump Jets must have jumped, a photo every tenth of
+//! a second from its crouch to its landing (`<prefix>-salto-NN.png`, a short film). The frames' times from 3 s on are
+//! printed at the verdict, average and slow (`fotogrammi`), for the measure with more hulls (`RUSTLINE_RATTI_QUANTI`).
 
 use bevy::{
     prelude::*,
@@ -57,6 +60,9 @@ pub struct FieldRun {
     arm_shots: u32,
     jumps: u32,
     jumping: bool,
+    film: u32,
+    film_t: f32,
+    frames: Vec<f32>,
 }
 
 /// The proof, in Last (see the module).
@@ -68,6 +74,7 @@ pub fn drive_field_run(
     sb: Option<ResMut<Sandbox>>,
     inf: Option<Res<crate::systems::infantry::Infantry>>,
     tanks: Query<&Tank>,
+    rigs: Query<&crate::presentation::camera::RtsCamera>,
     mut held: ResMut<P10Look>,
     cfg: Res<crate::config::GameConfig>,
     mut commands: Commands,
@@ -108,12 +115,34 @@ pub fn drive_field_run(
         run.arm_shots += 1;
     }
     run.arm_cool = ac;
-    let jumping = fleet.kit.jump_of(v.d.id).is_some();
-    if jumping && !run.jumping {
+    // any of ours that jumps (with more than one, the first to)
+    let jumper = fleet.vehs.iter().find(|o| fleet.kit.jump_of(o.d.id).is_some());
+    let jumping = jumper.is_some();
+    if let Some(j) = jumper.filter(|_| !run.jumping) {
         run.jumps += 1;
-        println!("rustline ratti mezzo: salto a {up:.1} s");
+        let jj = fleet.kit.jump_of(j.d.id).unwrap();
+        println!("rustline ratti mezzo: salto a {up:.1} s, da {:.0} {:.0} a {:.0} {:.0}", jj.from.x, jj.from.y, jj.to.x, jj.to.y);
     }
     run.jumping = jumping;
+    // the first jump filmed: the camera on the mech, a photo every tenth of a second
+    if let Some((who, j)) = jumper.and_then(|o| fleet.kit.jump_of(o.d.id).map(|j| (o, j))).filter(|_| run.jumps == 1) {
+        // on the mech in the air: the focus (on the ground) moved on along the camera's look by its height over the
+        // ground, so the mech itself is in the middle of the frame at the top of its arc
+        let dist = 50.0;
+        let pitch = crate::presentation::camera::pitch_for(&cfg.camera, dist);
+        let yaw = rigs.iter().next().map_or(0.0, |r| r.yaw);
+        let up_m = (who.y - j.y_from.min(j.y_to)).max(0.0);
+        let look = -Vec2::new(yaw.sin(), yaw.cos());
+        held.0 = Some((who.d.pos + look * up_m / pitch.tan().max(0.2), dist));
+        if up - run.film_t >= 0.1 {
+            run.film_t = up;
+            run.film += 1;
+            commands.spawn(Screenshot::primary_window()).observe(save_to_disk(format!("{prefix}-salto-{:02}.png", run.film)));
+        }
+    }
+    if up > 3.0 {
+        run.frames.push(real.delta_secs() * 1000.0);
+    }
     run.saw_men |= matches!(v.foe, Some(Foe::Man(..)));
     // its pulse shield (rats::modules): when its dome rose, how many rounds stopped on a dome since the start
     let stops0 = *run.stops0.get_or_insert(b.dome_hits);
@@ -159,8 +188,9 @@ pub fn drive_field_run(
             println!("rustline ratti mezzo: drone a {:.0} {:.0}, quota {:.1}", d.at.x, d.at.y, d.y);
         }
     }
-    // a foe: our gun's round at it every 2 s, from 5 s on
-    if !ally && up > 5.0 && up < 18.0 && up - run.fired > 2.0 {
+    // a foe with the pulse shield: our gun's round at it every 2 s, from 5 s on (to raise its dome)
+    let shielded = fleet.defs.get(v.kind).is_some_and(|d| d.systems.iter().any(|s| s == crate::horde::rats::SHIELD));
+    if !ally && shielded && up > 5.0 && up < 18.0 && up - run.fired > 2.0 {
         run.fired = up;
         run.shells += 1;
         let from = crate::systems::gunnery::muzzle(&cfg.gun, tk);
@@ -228,7 +258,21 @@ pub fn drive_field_run(
         let turreted = def.is_some_and(|d| d.systems.iter().any(|s| s == crate::horde::rats::TURRET));
         let droned = def.is_some_and(|d| d.systems.iter().any(|s| s == crate::horde::rats::DRONE));
         let stops = b.dome_hits - stops0;
-        let ok = (!droned || run.drone.is_some()) && (!turreted || (run.turret.is_some() && run.turret_shots > 0)) && (!shielded || (run.domed.is_some() && (ally || stops > 0))) && run.shots > 0 && run.foes_ok && !run.foes_bad && (!flanks || (run.moved > 5.0 && (ally || run.off_line > 30.0))) && (!racked || !run.saw_men || run.guns.len() > 1);
+        let walled = std::env::var("RUSTLINE_RATTI_MURO").is_ok_and(|v| v == "1");
+        let jumper = def.is_some_and(|d| d.systems.iter().any(|s| s == crate::horde::rats::JUMP));
+        let mut f = run.frames.clone();
+        f.sort_by(f32::total_cmp);
+        let at = |q: f32| f.get(((f.len() as f32 * q) as usize).min(f.len().saturating_sub(1))).copied().unwrap_or(0.0);
+        let rats = fleet.vehs.iter().filter(|o| o.hit.alive() && fleet.defs.get(o.kind).is_some_and(|d| d.team == TEAM && d.module.is_none())).count();
+        let horde = fleet.vehs.iter().filter(|o| o.hit.alive() && fleet.defs.get(o.kind).is_some_and(|d| d.team != TEAM)).count();
+        println!(
+            "rustline ratti mezzo: fotogrammi {} medio {:.2} ms, lento (99%) {:.2} ms, peggiore {:.2} ms; mezzi dei Ratti {rats}, dell'Orda {horde}",
+            f.len(),
+            f.iter().sum::<f32>() / f.len().max(1) as f32,
+            at(0.99),
+            f.last().copied().unwrap_or(0.0)
+        );
+        let ok = (!walled || !jumper || run.jumps > 0) && (!droned || run.drone.is_some()) && (!turreted || (run.turret.is_some() && run.turret_shots > 0)) && (!shielded || (run.domed.is_some() && (ally || stops > 0))) && run.shots > 0 && run.foes_ok && !run.foes_bad && (!flanks || (run.moved > 5.0 && (ally || run.off_line > 30.0))) && (!racked || !run.saw_men || run.guns.len() > 1);
         println!(
             "rustline ratti mezzo: verdetto {ok} ({}, si è mosso {:.0} m, colpi {}, bersagli giusti {}, sbagliati {}, fuori linea {:.0}°, acqua {}, armi {:?}, scudo {}, fermati {stops}, nostri colpi {}, {:.0} pv, torretta {:?}, suoi colpi {}, drone {:?}, braccio destro {}, salti {})",
             if ally { "alleato" } else { "nemico" },

@@ -604,4 +604,11 @@ dipende dal disegno, che la sessione del mech sta rifacendo; nessuna misura del 
   arma è per lui, ognuno con la sua ricarica, dal suo lato del busto (`hull.mech arm_x_m`, letto dai dati).
 - Per chi disegna: `Kit::jump_of` dice dove è il salto (carica, volo, atterraggio e quanto), `arm_gun` quale arma del
   giocatore sta sul braccio destro.
+- Spara dall'altezza delle bocche del mech nuovo (2026-12-25): `hull.mech gun_h_m`, 3,45 m sopra i piedi, letto dai
+  dati come per il mech del giocatore; i colpi e l'alzo partono da lì. Dall'alto colpisce ancora un uomo allo scoperto
+  a 5, 10 e 15 m e uno dietro un riparo basso di 1,2 m (tests/rats_vehicles.rs).
+- Prova col muro: `RUSTLINE_RATTI_MURO=1` alza un muro di cemento di 4 m, lungo 90 m, 26 m davanti al carro (rats.rs
+  `proof_wall`). Da nemico salta 25 m sopra il muro e si ferma a 20 m dal carro; da alleato salta 50 m verso i mezzi
+  dell'Orda, che conosce per radio, e atterra su un buggy. `RUSTLINE_RATTI_QUANTI=<n>` ne mette n affiancati. La prova
+  filma il primo salto, una foto ogni decimo di secondo, e scrive i tempi dei fotogrammi.
 - **Proposta:** 1400 punti; 4,5 m/s.
