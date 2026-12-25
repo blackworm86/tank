@@ -43,8 +43,9 @@
 //! to it, climbing over what stands in its way. Both cruise low over the ground, powered (no fall), and strike with a
 //! shaped charge; they carry their own missiles, refilled each stage.
 //!
-//! The gun's own systems are untouched: [`take_trigger`] runs before them and keeps the left button for itself while
-//! a heavy weapon is mounted, [`fire_heavy`] runs after them with the gun's aim point. A hit on a vehicle or an
+//! The gun's own systems are untouched but for one rule: [`take_trigger`] runs before them and gives the left button
+//! to the heavy weapon mounted, and the gun's step then leaves the button alone (systems/mod.rs); [`fire_heavy`] runs
+//! after them with the gun's aim point. A hit on a vehicle or an
 //! obstacle goes through [`crate::systems::hittable`] as a [`Burst`] with its own numbers ([`OwnHit`]); a raider takes
 //! it as a blast on his own body (`Battle::blast`).
 
@@ -1363,7 +1364,9 @@ pub fn setup_heavy(mut commands: Commands, content: Option<Res<Content>>, have: 
 }
 
 /// Each fixed step, before the gun: with a heavy weapon mounted the left button is the heavy weapon's (js
-/// `mainHeld`: not with Shift held), and the gun's trigger stays up.
+/// `mainHeld`: not with Shift held); the gun's step leaves it alone (systems/mod.rs). The button is read once a frame
+/// and left as it is: a frame that runs two fixed steps (under 60 fps, or a hitch) holds it for both (the coordinator,
+/// 2026-12-25: a rail gun let go at every second step never charged, tests/heavy_frames.rs).
 pub fn take_trigger(cat: Option<Res<Catalog>>, lo: Option<Res<Loadout>>, keys: Option<Res<ButtonInput<KeyCode>>>, mut controls: ResMut<PlayerControls>, mut h: ResMut<Heavy>) {
     h.kind = mounted(cat.as_deref(), lo.as_deref());
     if h.kind.is_none() {
@@ -1381,7 +1384,6 @@ pub fn take_trigger(cat: Option<Res<Catalog>>, lo: Option<Res<Loadout>>, keys: O
     let shift = keys.is_some_and(|k| k.any_pressed([KeyCode::ShiftLeft, KeyCode::ShiftRight]));
     h.held = (controls.trigger && !shift) || h.auto_hold;
     h.mouse = controls.mouse;
-    controls.trigger = false;
 }
 
 /// The world's parts a heavy weapon's shot touches.

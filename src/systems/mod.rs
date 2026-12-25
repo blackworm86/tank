@@ -561,20 +561,22 @@ fn drive_tank(
     let dist = controls.mouse.map_or(0.0, |m| (m.xz() - tank.pos).length().clamp(cfg.gun.min_range_m, cfg.gun.range_m));
     let path = weapon_path(heavy.as_deref(), hcfg.as_deref(), dist);
     gun.sight_path(&cfg.gun, &map, &tank, controls.mouse, dt, path, coax_target(&controls).map(|p| (p, cfg.combat.coax_max_m)), &mut sight);
-    let jammed = controls.trigger && own.as_deref_mut().is_some_and(|o| o.gun_jam_say(battle.as_deref_mut()));
+    // the left button is the heavy weapon's while one is mounted (heavy.rs take_trigger)
+    let trigger = controls.trigger && heavy.as_deref().is_none_or(|h| h.kind.is_none());
+    let jammed = trigger && own.as_deref_mut().is_some_and(|o| o.gun_jam_say(battle.as_deref_mut()));
     let mut fired = false;
     // rats3: left arm muzzle
     // the mech's gun is its left arm's: the round leaves from that side (mech.rs)
     let left = arms.as_deref().and_then(|a| a.rules.as_ref()).map(|r| mech::arm_tank(&tank, r, -1.0));
     // rats3: left arm muzzle end
     // a spinning gun spins and heats while held (the Gatling, production/piano-armi.md E)
-    if gun.hold(&cfg.gun, controls.trigger && !jammed, dt)
+    if gun.hold(&cfg.gun, trigger && !jammed, dt)
         && let Some(b) = battle.as_deref_mut()
     {
         b.say("Equipaggio", "Canne surriscaldate: ferma per qualche secondo!");
     }
     // a burst, and a Colpo of several rounds, goes on by itself once begun (B6, E)
-    if (controls.trigger || gun.burst_left > 0)
+    if (trigger || gun.burst_left > 0)
         && !jammed
         && let Some(aim) = sight.aim
         && let Some(shell) = gun.try_fire(&cfg.gun, &map, left.as_ref().unwrap_or(&*tank), &aim)
