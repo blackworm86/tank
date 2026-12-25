@@ -812,7 +812,7 @@ struct HullLoop {
 /// Each frame of play: our hull's sounds (its jump from the Jump Jets) and the Rats' walking and hovering hulls' (their
 /// mech's jumps too), heard as any of their shots is, fog or not.
 #[allow(clippy::too_many_arguments)]
-fn hear_hulls(
+pub fn hear_hulls(
     cfg: Res<GameConfig>,
     time: Res<Time>,
     (content, pick, arms, battle, fleet): (Option<Res<Content>>, Option<Res<HullPick>>, Option<Res<MechArms>>, Option<Res<Battle>>, Option<Res<Fleet>>),

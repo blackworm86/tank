@@ -230,3 +230,63 @@ fn every_new_sound_is_heard_and_none_clips_its_loops_join_without_a_click() {
         assert!(step <= typical, "{k:?}: the seam jumps {step}, the largest step inside is {typical}");
     }
 }
+
+#[test]
+fn a_rats_mechs_jump_lights_its_jets_and_thuds_as_ours_does() {
+    // Arrange: the Rats' mech on the field (data/base/units.toml ratti_mech), a jump of its Jump Jets in its kit, just
+    // off the ground; no tank of ours.
+    use rustline::horde::{Fleet, Veh, VehDef, drive::Drive};
+    let cfg = shipped_config();
+    let content = rustline::content::data::load(&PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("data")).expect("data/ loads").0;
+    let def = VehDef::from_content(&content, "ratti_mech").expect("the Rats' mech in data/");
+    let at = Vec2::new(40.0, 60.0);
+    let v = Veh {
+        kind: 0,
+        d: Drive { id: 4, pos: at, heading: 0.0, rad: def.rad, ..Default::default() },
+        y: 4.0,
+        vy: 4.0,
+        pitch: 0.0,
+        roll: 0.0,
+        turret_yaw: 0.0,
+        hit: rustline::systems::hittable::Hittable::new(4, &def.id, def.tracked(), def.hp, def.rad, 2.8),
+        tier: 2,
+        band: None,
+        wps: vec![at],
+        wp_i: 0,
+        alert: None,
+        dest: None,
+        path_t: -9.0,
+        think: 0.0,
+        cool: 9.0,
+        foe: None,
+        unloaded: false,
+        hd_t: -99.0,
+        hd_go: false,
+        crest_at: None,
+        title: None,
+        last_foe: None,
+        alert_t: 0.0,
+        notice: 100.0,
+        notice_rate: 0.0,
+        notice_t: 0.0,
+    };
+    let mut fleet = Fleet::default();
+    fleet.defs.push(def);
+    fleet.vehs.push(v);
+    let jump = |phase, frac| rustline::systems::mech::Jump { phase, t: 0.0, frac, from: at, to: at + Vec2::Y * 20.0, y_from: 4.0, y_to: 4.0, lift: 6.0, heading: 0.0, touched: false };
+    fleet.kit.start_jump(4, jump(JumpPhase::Flight, 0.1));
+    let mut app = App::new();
+    app.add_plugins(MinimalPlugins).insert_resource(cfg.clone()).insert_resource(content).insert_resource(fleet).init_resource::<sound::HullLoops>().add_message::<Sfx>().add_systems(Update, sound::hear_hulls);
+    // Act: a frame in the air, then one landed
+    app.update();
+    let lit: Vec<Sfx> = app.world_mut().resource_mut::<Messages<Sfx>>().drain().collect();
+    let roar = app.world().resource::<sound::HullLoops>().want.iter().find(|w| w.1 == LoopKind::Jet).copied();
+    app.world_mut().resource_mut::<Fleet>().kit.start_jump(4, jump(JumpPhase::Land, 0.05));
+    app.update();
+    let landed: Vec<Sfx> = app.world_mut().resource_mut::<Messages<Sfx>>().drain().collect();
+    // Assert: its jets lit where it is, roaring, then its thud
+    assert_eq!(lit, vec![Sfx::at(SfxKind::JetOn, at)]);
+    let roar = roar.expect("its jets roar in the air");
+    assert!(roar.3 > 0.0 && roar.2 == at, "{roar:?}");
+    assert_eq!(landed, vec![Sfx::at(SfxKind::Land, at)]);
+}

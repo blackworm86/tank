@@ -103,6 +103,8 @@ enum Step {
     Report(&'static str, &'static str, usize, u32, usize, Option<(&'static str, f32)>),
     /// The drive held from now on (forward, turn; full speed); (0, 0) stops.
     Drive(f32, f32),
+    /// The drive held from now on at the march (forward, turn; no Caps Lock); (0, 0) stops.
+    Pace(f32, f32),
     /// The camera's distance, metres.
     View(f32),
     /// The coax on the nearest live raider till he falls (5 s at most), `n` men in turn.
@@ -380,6 +382,8 @@ pub(super) struct Qa {
     started: bool,
     mouse: Option<Vec3>,
     drive: (f32, f32),
+    /// The drive held is at the march ([`Step::Pace`]).
+    march: bool,
     tracers: Vec<Vec3>,
     /// Where the first coax round of a step left from.
     coax_from: Option<Vec3>,
@@ -480,6 +484,7 @@ fn script(scenario: &str, levels: &[i32]) -> Vec<Step> {
         "ratti-misure" => rats_super_sizes(),
         "ratti-colori" => rats_super_colours(),
         "suoni-scafi" => hull_sounds(),
+        "salto-ratti" => rats_mech_jump(),
         "mestieri" => job_choice(),
         "squadre-libere" => free_squads(),
         "recluta" => recruit_choice(),
@@ -1370,8 +1375,23 @@ fn rats_super_specialists() -> Vec<Step> {
 /// the operative gives himself up.
 /// The Rats' two super specialists in our squad in our colours (the director, 2026-12-24: «I miei colori»), beside one
 /// of our riflemen, the operative out of his camouflage: at 30 and 84 m, the pixel filter on and off.
+/// The Rats' mech jumping a building to reach us (the coordinator, 2026-12-25), with `RUSTLINE_SOUND_LOG=1`: our tank
+/// 10 m off the face of building `RUSTLINE_QA_BLD` (0), the Rats' mech put down 45 m ahead of it as a foe (the fifth
+/// pick of J), then F5 lets it act.
+fn rats_mech_jump() -> Vec<Step> {
+    use Step::*;
+    let b = std::env::var("RUSTLINE_QA_BLD").ok().and_then(|v| v.parse().ok()).unwrap_or(0);
+    let mut v = vec![Wait(7.0), FaceBld(b, 10.0), Wait(1.0)];
+    for _ in 0..5 {
+        v.extend([Key(KeyCode::KeyJ), Wait(0.3)]);
+    }
+    v.extend([Wait(1.0), Shot("messo.png".into()), Key(KeyCode::F5), Wait(8.0), Shot("dopo-8s.png".into()), Wait(37.0), Shot("fine.png".into())]);
+    v
+}
+
 /// The walking and flying hulls' sounds heard (the coordinator, 2026-12-24), with `--hull mech` or `--hull hovertank`
-/// and `RUSTLINE_SOUND_LOG=1`: setting off, cruising, a turn, braking to a stop, setting off again, stopping (with
+/// and `RUSTLINE_SOUND_LOG=1`: at the march, then setting off at full speed, cruising, a turn, braking to a stop,
+/// setting off again, stopping (with
 /// `RUSTLINE_MECH_DEMO=1 RUSTLINE_MECH_DEMO_JUMP_S=16` the mech jumps when it has stopped; with a Rats hull put down,
 /// `RUSTLINE_RATTI_MEZZO=<kind>[:alleato]`, F5 lets it act and the scene lasts half a minute more).
 fn hull_sounds() -> Vec<Step> {
@@ -1381,7 +1401,7 @@ fn hull_sounds() -> Vec<Step> {
     if rats {
         v.push(Key(KeyCode::F5));
     }
-    v.extend([Drive(1.0, 0.0), Wait(3.0), Drive(1.0, 0.7), Wait(1.5), Drive(0.0, 0.0), Wait(2.5), Drive(1.0, 0.0), Wait(2.0), Drive(0.0, 0.0), Wait(6.0)]);
+    v.extend([Pace(1.0, 0.0), Wait(3.0), Drive(1.0, 0.0), Wait(3.0), Drive(1.0, 0.7), Wait(1.5), Drive(0.0, 0.0), Wait(2.5), Drive(1.0, 0.0), Wait(2.0), Drive(0.0, 0.0), Wait(6.0)]);
     if rats {
         v.push(Wait(30.0));
     }
@@ -2528,7 +2548,7 @@ pub(super) fn run(
     if qa.drive != (0.0, 0.0) {
         c.drive.fwd = qa.drive.0;
         c.drive.turn = qa.drive.1;
-        c.drive.fast = true;
+        c.drive.fast = !qa.march;
     }
     if let Some(m) = qa.mouse {
         c.mouse = Some(m);
@@ -2773,6 +2793,17 @@ pub(super) fn run(
         }
         Step::Drive(f, t) => {
             qa.drive = (f, t);
+            qa.march = false;
+            if (f, t) == (0.0, 0.0) {
+                c.drive.fwd = 0.0;
+                c.drive.turn = 0.0;
+                c.drive.fast = false;
+            }
+            advance = true;
+        }
+        Step::Pace(f, t) => {
+            qa.drive = (f, t);
+            qa.march = true;
             if (f, t) == (0.0, 0.0) {
                 c.drive.fwd = 0.0;
                 c.drive.turn = 0.0;
