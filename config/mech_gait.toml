@@ -51,6 +51,13 @@ carry = 0.3
 clear_m = 0.12
 # The pelvis' springs: its height (1/s, critically damped), its lean (1/s, and its damping's share).
 pelvis_k = 16.0
+# Standing still it breathes (the coordinator, 2026-12-24: «il respiro da fermo, leggero»): the pelvis rises and sinks
+# breath_m (metres) once every breath_s seconds, the nose nodding breath_nose_deg a little after it; the breath comes
+# over breath_in_s once it stands and goes with the walk's own ease.
+breath_m = 0.06
+breath_s = 3.8
+breath_nose_deg = 0.8
+breath_in_s = 1.5
 lean_k = 9.0
 lean_damp = 0.8
 # Standing, it crouches this share of the cycle's crouch.

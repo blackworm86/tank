@@ -123,6 +123,13 @@ pub struct Tune {
     pub clear_m: f32,
     /// The pelvis' height's spring, 1/s.
     pub pelvis_k: f32,
+    /// Standing still it breathes: the pelvis rises and sinks this much (metres) once every `breath_s` seconds, its
+    /// nose nodding `breath_nose_deg` with it; the breath comes over `breath_in_s` once it stands and goes as soon as
+    /// it moves.
+    pub breath_m: f32,
+    pub breath_s: f32,
+    pub breath_nose_deg: f32,
+    pub breath_in_s: f32,
     /// Its lean's spring, 1/s ...
     pub lean_k: f32,
     /// ... and its damping's share.
@@ -580,6 +587,9 @@ pub struct GaitState {
     pub go: f32,
     /// How much of them the pelvis takes, eased: 0 standing with both feet home, 1 walking.
     pub amp: f32,
+    /// Standing still: how much of its breath it takes, eased (0 to 1), and where the breath is (0 to 1).
+    pub calm: f32,
+    pub breath: f32,
     /// In the air of a jump ...
     pub air: bool,
     /// ... the pelvis' height over the feet's line when it left the ground ...
@@ -1212,13 +1222,18 @@ fn walk_with(rig: &MechRig, gaits: &Gaits, st: &mut GaitState, at: Vec2, heading
 
     // ---- the pelvis: over the feet's ground, its cycle on top, springs for its weight
     let gy = (asks[0].place.y + asks[1].place.y) * 0.5;
-    let want_y = gy + rig.pelvis_h - g.num(|c| c.crouch) * lerp(t.rest_crouch, 1.0, go) + g.curve(|c| &c.bob, (st.phase * 2.0).rem_euclid(1.0)) * amp + extra.rise;
+    // standing still, not loading a jump nor taking one up, it breathes: slowly up and down on its legs
+    let calm = st.still && extra.rise == 0.0 && extra.nose == 0.0 && extra.tiptoe == 0.0;
+    st.calm = towards(st.calm, if calm { 1.0 } else { 0.0 }, dt / if calm { t.breath_in_s.max(1e-3) } else { t.ease_s.max(1e-3) });
+    st.breath = if st.calm > 0.0 { (st.breath + dt / t.breath_s.max(0.1)).rem_euclid(1.0) } else { 0.0 };
+    let breath = |late: f32| (TAU * (st.breath - late)).sin() * st.calm;
+    let want_y = gy + rig.pelvis_h - g.num(|c| c.crouch) * lerp(t.rest_crouch, 1.0, go) + g.curve(|c| &c.bob, (st.phase * 2.0).rem_euclid(1.0)) * amp + extra.rise + t.breath_m * breath(0.0);
     let k = t.pelvis_k;
     st.pelvis_vy += (k * k * (want_y - st.pelvis_y) - 2.0 * k * st.pelvis_vy) * dt;
     st.pelvis_y += st.pelvis_vy * dt;
     // it noses up a climb and down a descent, a share of the slope it walks
     let climb = (ground(at + fwd(heading)) - ground(at - fwd(heading))).atan2(2.0).to_degrees();
-    let want_pitch = (st.accel * t.accel_lean_deg).clamp(-t.accel_lean_max_deg, t.accel_lean_max_deg) + g.num(|c| c.lean) * full * dir - climb * t.pelvis_pitch_k + extra.nose;
+    let want_pitch = (st.accel * t.accel_lean_deg).clamp(-t.accel_lean_max_deg, t.accel_lean_max_deg) + g.num(|c| c.lean) * full * dir - climb * t.pelvis_pitch_k + extra.nose + t.breath_nose_deg * breath(0.12);
     let k = t.lean_k;
     st.pitch_v += (k * k * (want_pitch - st.pitch) - 2.0 * k * t.lean_damp * st.pitch_v) * dt;
     st.pitch += st.pitch_v * dt;
@@ -1510,6 +1525,25 @@ mod tests {
         let (rig, p) = (rig(), poses[poses.len() - 1]);
         assert!(p.still && p.legs.iter().all(|l| l.planted && l.miss < 1e-3 && l.pitch.abs() < 1e-3));
         assert!((p.pelvis_at.y - rig.pelvis_h).abs() < 0.05, "{}", p.pelvis_at.y);
+    }
+
+    #[test]
+    fn standing_still_it_breathes_on_feet_that_stay_put_and_stops_as_it_walks() {
+        // Arrange, Act: ten seconds standing, then four walking
+        let tune = gaits().tune;
+        let poses = drive(14.0, &[Leg(10.0, 14.0, 1.2, 0.0)], DT, &flat);
+        let (still, walking) = poses.split_at((10.0 / DT) as usize);
+        // Assert: once the breath has come the pelvis goes up and down by it, slowly, and its feet stay where they are
+        let calm = &still[(3.0 / DT) as usize..];
+        let ys = calm.iter().map(|p| p.pelvis_at.y);
+        let (lo, hi) = (ys.clone().fold(f32::MAX, f32::min), ys.fold(f32::MIN, f32::max));
+        assert!((hi - lo - 2.0 * tune.breath_m).abs() < 0.3 * tune.breath_m, "it breathes {} m, of {}", hi - lo, 2.0 * tune.breath_m);
+        assert!(calm.windows(2).all(|w| (w[1].pelvis_at.y - w[0].pelvis_at.y).abs() < 2.0 * TAU * tune.breath_m / tune.breath_s * DT));
+        assert!(calm.iter().all(|p| p.still && (0..2).all(|i| p.legs[i].planted && p.legs[i].place == calm[0].legs[i].place && p.legs[i].miss < 1e-3)));
+        // ... and walking, the pelvis' height is the walk's alone: the same as that of a walk that never stood
+        let never = drive(4.0, &[Leg(0.0, 4.0, 1.2, 0.0)], DT, &flat);
+        let (a, b) = (walking[walking.len() - 1], never[never.len() - 1]);
+        assert!((a.pelvis_at.y - b.pelvis_at.y).abs() < 2e-3, "{} against {}", a.pelvis_at.y, b.pelvis_at.y);
     }
 
     #[test]
