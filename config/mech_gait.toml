@@ -58,6 +58,14 @@ settle_pitch = 0.4
 carry = 0.3
 # A lifted foot clears whatever stands in its way by this much at the middle of its flight (metres).
 clear_m = 0.12
+# That height changes by this much a second at most (metres) and by this much more for each metre the foot goes over
+# the ground: a step in its way is to it a slope no steeper than clear_slope, and ground that comes or goes under it
+# from a frame to the next (a bank that is ground now, a crater) it meets in a few frames, not in one.
+clear_mps = 6.0
+clear_slope = 2.5
+# A foot whose sole or toes would be in the ground as the leg has it (a step's edge under a foot that lands or rolls
+# over its toes) is lifted out of it this fast at most (metres a second, and clear_slope for each metre it goes).
+dig_mps = 12.0
 # The pelvis' springs: its height (1/s, critically damped), its lean (1/s, and its damping's share).
 pelvis_k = 16.0
 # Standing still it breathes (the coordinator, 2026-12-24: «il respiro da fermo, leggero»): the pelvis rises and sinks
@@ -122,6 +130,9 @@ seat_deg_s = 120.0
 # what stands this much higher than the body's own ground is a wall, not ground: the foot keeps to the body's ground
 # there; under a drop deeper than ground_down_m it reaches no further down
 ground_up_m = 1.0
+# ... not all at once: what stands higher is less and less ground over this many metres more, then none. So a bank
+# beside a hull that climbs comes to be ground little by little, not from a frame to the next.
+ground_fade_m = 0.5
 ground_down_m = 1.5
 # the arms' roof (the model's arm_up_deg, by the torso's turn off the legs' line): the least from this many degrees
 # before the turn to as many past it, followed this fast (a spring's stiffness, 1/s) so the arms come down softly

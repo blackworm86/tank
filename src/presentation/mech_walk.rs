@@ -18,7 +18,7 @@ use bevy::prelude::*;
 use serde::Deserialize;
 
 use super::{
-    mech_gait::{GaitState, Gaits, Leap, LeapTune, MechPose, MechRig, TOES, Toe, leap_on, sole, walk_on},
+    mech_gait::{GaitState, Gaits, Leap, LeapTune, MechPose, MechRig, TOES, Toe, footing, leap_on, sole, walk_on},
     mech_leg::LegLimits,
     vehicle_model::{VehicleParts, rig_tank, walk_ground},
 };
@@ -524,7 +524,7 @@ pub fn walk_new_mechs(
                 _ => y,
             };
             // a wall beside it is not ground to step on, nor a pit a place to reach into
-            if y > at.y + up { at.y } else { y.max(at.y - down) }
+            footing(y, at.y, up, gaits.0.tune.ground_fade_m, down)
         };
         // eased for the feet's way and the body, itself for the standing soles
         let ground = |p: Vec2| eased(&true_ground, p * s, cell) / s;

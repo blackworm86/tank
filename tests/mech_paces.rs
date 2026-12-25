@@ -20,7 +20,7 @@ use bevy::{asset::AssetPlugin, ecs::system::RunSystemOnce, gltf::GltfPlugin, mes
 use rustline::presentation::{
     mech_walk::{MechGaits, MechWalker, WalkCost, walk_new_mechs},
     tank_view::{BarrelModel, BarrelRest, GunModel, TankModel, TurretModel},
-    vehicle_model::{MovingPart, VehicleModels, build_vehicle_models, fit_tank_model},
+    vehicle_model::{MovingPart, VehicleModels, WalkGround, build_vehicle_models, fit_tank_model},
 };
 
 const MECH: &str = "models/ratti_mech.glb";
@@ -191,6 +191,71 @@ fn feet_move_as_legs_do(name: &str, seen: &[Seen]) -> Vec<(f32, usize)> {
         }
     }
     touches
+}
+
+/// A way up the stairs (a metre in four steps of 25 cm, 1.5 m each, from 8 m on) with a bank 1.75 m high all along
+/// one side of it, half a metre off its middle: under one foot, a wall to it while the hull is low and more and more
+/// ground as the hull climbs (the Rats' mech among banks, 2026-12-25: its hull's height passed the bank's top less
+/// `ground_up_m` and a foot in the air went up 66 cm in a frame).
+fn beside_a_bank(p: Vec2) -> f32 {
+    const UP: [f32; 5] = [0.25, 0.5, 0.75, 1.0, 1.0];
+    if p.x > 0.5 {
+        1.75
+    } else if p.y < 8.0 {
+        0.0
+    } else {
+        UP[(((p.y - 8.0) / 1.5) as usize).min(UP.len() - 1)]
+    }
+}
+/// Among banks no foot goes up or down faster than this, m/s, over what the hull itself does: so much, and so much for
+/// each m/s the foot goes over the ground (src/presentation/mech_gait.rs `BANK_UP_MPS`).
+const BANK_UP_MPS: (f32, f32) = (22.0, 3.0);
+
+#[test]
+fn in_play_up_the_stairs_beside_a_tall_bank_no_foot_jumps_as_the_bank_comes_to_be_ground() {
+    for speed in [1.5, 3.8f32] {
+        for fps in PACES {
+            // Arrange: the mech on that ground, its hull's height following the stairs' as the Horde's hulls do (a
+            // twelfth of a second behind, in fixed steps, shown between the last two)
+            let (mut app, tank, feet) = mech();
+            app.insert_resource(WalkGround(beside_a_bank));
+            let dts = frames(16.0 / speed + 2.0, fps);
+            let (mut z, mut v, mut y) = (0.0f32, 0.0f32, 0.0f32);
+            let mut sim = vec![(z, y)];
+            for _ in 0..(dts.iter().sum::<f32>() / STEP_S) as usize + 4 {
+                v = (v + HARD.0 * STEP_S).min(speed);
+                z += v * STEP_S;
+                y += (beside_a_bank(Vec2::new(0.0, z)) - y) * (STEP_S * 12.0).min(1.0);
+                sim.push((z, y));
+            }
+            // Act
+            let (mut t, mut was) = (0.0, None::<([Vec3; 2], f32)>);
+            for (n, &dt) in dts.iter().enumerate() {
+                t += dt;
+                let (k, a) = ((t / STEP_S) as usize, (t / STEP_S).fract());
+                let (p, q) = (sim[k], sim[k + 1]);
+                let (z, y) = (p.0 + (q.0 - p.0) * a, p.1 + (q.1 - p.1) * a);
+                app.insert_resource(TimeUpdateStrategy::ManualDuration(Duration::from_secs_f32(dt)));
+                app.world_mut().get_mut::<Transform>(tank).expect("the hull's root").translation = Vec3::new(0.0, y, z);
+                app.update();
+                let place = |e: Entity| app.world().get::<GlobalTransform>(e).expect("a foot's frame").translation();
+                let now = [place(feet[0]), place(feet[1])];
+                // Assert
+                if let Some((before, y_was)) = was {
+                    let hull = (y - y_was).abs() / dt;
+                    for i in 0..2 {
+                        let (along, up) = (before[i].xz().distance(now[i].xz()) / dt, (now[i].y - before[i].y).abs() / dt);
+                        assert!(
+                            up < hull + BANK_UP_MPS.0 + BANK_UP_MPS.1 * along,
+                            "at {speed} m/s, {fps:?} frames a second, frame {n} ({t:.2} s) foot {i}: {up:.1} m/s up or down ({:.2} m in the frame) going {along:.1} m/s over the ground, the hull {hull:.1} m/s up or down",
+                            (now[i].y - before[i].y).abs()
+                        );
+                    }
+                }
+                was = Some((now, y));
+            }
+        }
+    }
 }
 
 #[test]

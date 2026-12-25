@@ -127,6 +127,14 @@ pub struct Tune {
     pub carry: f32,
     /// A lifted foot clears what stands in its way by this much, metres.
     pub clear_m: f32,
+    /// The height that gives a lifted foot changes this fast at most, metres a second, and this many metres more for
+    /// each metre the foot goes over the ground (a step in its way is a slope no steeper than that to it): ground
+    /// that comes or goes under it from a frame to the next (a bank that is ground now, a crater) it meets in a few.
+    pub clear_mps: f32,
+    pub clear_slope: f32,
+    /// A foot is lifted out of what its sole or a toe's tip would be in (a step's edge under a foot that lands or
+    /// rolls) this fast at most, metres a second; it stays in it meanwhile.
+    pub dig_mps: f32,
     /// The pelvis' height's spring, 1/s.
     pub pelvis_k: f32,
     /// Standing still it breathes: the pelvis rises and sinks this much (metres) once every `breath_s` seconds, its
@@ -196,6 +204,8 @@ pub struct Tune {
     /// What stands higher than this over the body's own ground (metres) is no ground for a foot (a wall, a wreck): the
     /// foot keeps to the body's ground there ...
     pub ground_up_m: f32,
+    /// ... not all at once: what stands higher is less and less ground over this many metres more ([`footing`]) ...
+    pub ground_fade_m: f32,
     /// ... and under a drop deeper than this the foot reaches no further down.
     pub ground_down_m: f32,
     /// The arms' roof (how far the torso's turn lets them rise) is the least from this many degrees before the turn to
@@ -317,6 +327,10 @@ struct Ask {
     delta: f32,
     curl: f32,
     u: f32,
+    /// How much more the leg's solving had the foot lifted the frame before (metres: a toe's tip that would be in the
+    /// ground), and by how much that may change in this one.
+    dug: f32,
+    may: f32,
 }
 
 /// The cycle at a speed: two neighbours and how far from the first to the second.
@@ -553,8 +567,13 @@ pub struct FootState {
     pub u: f32,
     /// It has taken its step of this turn of the cycle (it lifts once a turn).
     pub done: bool,
-    /// Where the walk last had it, its lift over its place included, world.
+    /// Where it was last drawn, its lift over its place included, world.
     pub drawn: Vec3,
+    /// Lifted: how high what stands in its way has it over its place, metres (it follows the ground under it no
+    /// faster than `clear_mps` and `clear_slope` let it).
+    pub rise: f32,
+    /// How much more the leg's solving had it lifted, the frame before (metres: over what a toe's tip would be in).
+    pub dug: f32,
 }
 
 /// The walk's memory between frames.
@@ -1045,6 +1064,17 @@ pub fn settle(x: &mut f32, v: &mut f32, to: f32, k: f32, damp: f32, dt: f32) {
     (*x, *v) = (to + off, rate);
 }
 
+/// The ground a foot may stand on where the drawn ground is at `y` and the body's own at `body` (metres): the drawn
+/// ground itself, down to `down` under the body's and up to `up` over it; what stands higher is less and less ground
+/// over the next `fade` metres, then none (a wall, a wreck: the foot keeps to the body's ground there). Eased, not
+/// switched: as a hull climbs, a bank beside it comes to be ground little by little, not from a frame to the next (the
+/// Rats' mech among banks, 2026-12-25: a foot in the air went up 66 cm in a frame as its hull's height passed the
+/// bank's top less `up`).
+pub fn footing(y: f32, body: f32, up: f32, fade: f32, down: f32) -> f32 {
+    let over = y - body;
+    if over <= up { y.max(body - down) } else { body + up * (1.0 - (over - up) / fade.max(1e-3)).max(0.0) }
+}
+
 /// A number brought towards another by at most `step`.
 fn towards(x: f32, to: f32, step: f32) -> f32 {
     x + (to - x).clamp(-step, step)
@@ -1154,7 +1184,7 @@ pub fn leap_on(rig: &MechRig, gaits: &Gaits, st: &mut GaitState, at: Vec2, floor
                 // (from where the walk had it when it left the ground)
                 let place = place + st.air_feet[i] * (1.0 - k);
                 st.feet[i] = FootState { planted: false, at: place, heading, tilt, from: place, from_h: heading, from_tilt: tilt, to: place, to_h: heading, to_tilt: tilt, drawn: place + Vec3::Y * lift, ..Default::default() };
-                asks.push(Ask { place, heading, tilt, lift, pitch: j.toe.at(u), delta: rest_delta, curl: j.curl.at(u), u });
+                asks.push(Ask { place, heading, tilt, lift, pitch: j.toe.at(u), delta: rest_delta, curl: j.curl.at(u), u, dug: 0.0, may: f32::INFINITY });
             }
             legs(rig, t, &asks, [false; 2], pelvis_rot, heading, Vec3::ZERO, 0.0, ground, drawn, &mut pose);
             pose
@@ -1247,10 +1277,15 @@ fn walk_with(rig: &MechRig, gaits: &Gaits, st: &mut GaitState, at: Vec2, heading
                 (f.planted, f.at, f.heading, f.tilt, f.over) = (true, f.to, f.to_h, f.to_tilt, 0.0);
                 // ... and never lower than the ground is there, should its height not have been reached in the air
                 f.at.y = f.at.y.max(sole_y(rig, i, xz(f.at), f.heading, f.tilt, floor).0);
+                // (ground that came or went under it faster than a lifted foot follows: it is set down from where it
+                // was in the air, and its standing brings it the rest of the way)
+                let may = t.dig_mps * dt + t.clear_slope * xz(f.drawn).distance(xz(f.at));
+                let hung = f.rise - (ground(xz(f.at)) - f.to.y).max(0.0);
+                f.at.y = f.at.y.min(f.drawn.y + may) + (hung - may).max(0.0);
             }
         } else if ph >= duty && !f.done && !st.still {
             (f.planted, f.done, f.from, f.from_h, f.from_tilt) = (false, true, f.at, f.heading, f.tilt);
-            (f.to, f.to_h, f.to_tilt) = (f.at, f.heading, f.tilt);
+            (f.to, f.to_h, f.to_tilt, f.rise) = (f.at, f.heading, f.tilt, 0.0);
             // as far into its flight as this frame took it past the cycle's share, no further
             f.u = ((ph - duty) / (1.0 - duty)).min(turned / (1.0 - duty));
         }
@@ -1259,7 +1294,7 @@ fn walk_with(rig: &MechRig, gaits: &Gaits, st: &mut GaitState, at: Vec2, heading
             f.at.y = towards(f.at.y, sole_y(rig, i, xz(f.at), f.heading, f.tilt, floor).0 + f.over, t.seat_mps * dt);
             // (landed before the cycle is round, it stands as it touched until then)
             let u = if f.done && ph >= duty { 0.0 } else { (ph / duty).min(1.0) };
-            Ask { place: f.at, heading: f.heading, tilt: f.tilt, lift: 0.0, pitch: shape(|c| &c.pitch_st, u) * go + extra.tiptoe, delta: lerp(rest_delta, shape(|c| &c.delta_st, u), go), curl: 0.0, u }
+            Ask { place: f.at, heading: f.heading, tilt: f.tilt, lift: 0.0, pitch: shape(|c| &c.pitch_st, u) * go + extra.tiptoe, delta: lerp(rest_delta, shape(|c| &c.delta_st, u), go), curl: 0.0, u, dug: f.dug, may: t.dig_mps * dt }
         } else {
             let u = f.u;
             // it leaves its place on the ground and is carried with the body, then goes on to where it will touch: its
@@ -1279,8 +1314,15 @@ fn walk_with(rig: &MechRig, gaits: &Gaits, st: &mut GaitState, at: Vec2, heading
             f.to_h = bh;
             let e = g.curve(|c| &c.go, u);
             let place = from.lerp(f.to, e);
-            // over whatever stands in its way
-            let lift = g.curve(|c| &c.lift, u).max(ground(xz(place)) - place.y + t.clear_m * (PI * u).sin());
+            // over whatever stands in its way, which it follows as fast as a foot may
+            // (no higher than a leg steps: what stands higher in its way it goes into, as into a wall)
+            let need = (ground(xz(place)) - place.y + t.clear_m * (PI * u).sin()).clamp(0.0, t.ground_up_m + t.clear_m);
+            let may = t.clear_mps * dt + t.clear_slope * xz(place).distance(xz(f.drawn));
+            let was = f.rise;
+            f.rise = if (need - f.rise).abs() <= may { need } else { towards(f.rise, need, may) };
+            // (what the leg's solving may add for a toe's tip in the ground: the rest of the same way, not as much again)
+            let may = t.dig_mps * dt + t.clear_slope * xz(place).distance(xz(f.drawn)) - (f.rise - was).abs();
+            let lift = g.curve(|c| &c.lift, u).max(f.rise);
             let s = (PI * (u / 0.8).min(1.0)).sin();
             Ask {
                 place,
@@ -1292,9 +1334,10 @@ fn walk_with(rig: &MechRig, gaits: &Gaits, st: &mut GaitState, at: Vec2, heading
                 delta: lerp(rest_delta, shape(|c| &c.delta_sw, u), go),
                 curl: g.num(|c| c.curl) * s * s,
                 u,
+                dug: f.dug,
+                may: may.max(0.0),
             }
         };
-        f.drawn = ask.place + Vec3::Y * ask.lift;
         st.feet[i] = f;
         asks.push(ask);
     }
@@ -1345,6 +1388,11 @@ fn walk_with(rig: &MechRig, gaits: &Gaits, st: &mut GaitState, at: Vec2, heading
     let reach = st.reach * (1.0 - (t.reach_back * dt).min(1.0));
     st.reach = legs(rig, t, &asks, [st.feet[0].planted, st.feet[1].planted], pelvis_rot, pelvis_yaw, reach, t.reach_max_m, ground, floor, &mut pose);
     pose.reach = st.reach;
+    // where each foot is drawn in the end (a standing one too is lifted, over what its roll puts in the ground)
+    for (i, f) in st.feet.iter_mut().enumerate() {
+        f.drawn = pose.legs[i].place + Vec3::Y * pose.legs[i].lift;
+        f.dug = pose.legs[i].lift - asks[i].lift;
+    }
     // what of a standing foot's pads is in the ground as the leg has it now (its toes find their own way), the foot
     // stands higher by from the next frame
     for (i, f) in st.feet.iter_mut().enumerate().filter(|(_, f)| f.planted) {
@@ -1431,6 +1479,16 @@ fn legs(rig: &MechRig, t: &Tune, asks: &[Ask], stands: [bool; 2], pelvis_rot: Ma
                 break;
             }
             rise += dig;
+        }
+        // ... no faster than a foot goes up or down: a toe's tip that is over a bank's edge from a frame to the next
+        // (the foot rolling, the ground come or gone) is lifted out of it in a few frames, and set down again so
+        let got = pose.legs[i].lift - a.lift;
+        // ... and no higher than a leg steps, all told (a bank taller than that ahead of a toe: the leg has no such
+        // step in it, and was thrown about looking for one)
+        let most = if a.may.is_finite() { (t.ground_up_m + t.clear_m - a.lift).max(0.0) } else { f32::INFINITY };
+        let kept = got.max(a.dug - a.may).min(a.dug + a.may).min(most).max(0.0);
+        if kept != got && let Some(leg) = solve(kept) {
+            pose.legs[i] = leg;
         }
     }
     let short: Vec3 = pose.legs.iter().map(|l| l.want - l.ankle_at).sum();
@@ -2173,6 +2231,122 @@ mod tests {
             }
         }
         touches
+    }
+
+    /// Banks as tall as a mech meets among scarps and ruins, metres: the lowest two are ground to its feet, the rest
+    /// more and more a wall (config/mech_gait.toml `ground_up_m`, `ground_fade_m`).
+    const BANKS: [f32; 5] = [0.75, 1.0, 1.25, 1.5, 1.75];
+    /// Among banks no foot goes up or down faster than this, m/s, over what the body itself does: so much, and so much
+    /// for each m/s the foot goes over the ground (a step in its way is a slope to it). The most is a standing foot
+    /// brought up out of ground come under it (`seat_mps` and `dig_mps`: 17 to 20). A bank that was a wall and is
+    /// ground the frame after moved a foot by 0.8 to 1.3 m in the frame: 65 to 110 m/s over this measure's rest.
+    const BANK_UP_MPS: (f32, f32) = (22.0, 3.0);
+
+    /// A way over a bank `tall` metres high: up it at 8 m, along its top, down it at 16 m.
+    fn over_a_bank(tall: f32) -> impl Fn(Vec2) -> f32 {
+        move |p| if (8.0..16.0).contains(&p.y) { tall } else { 0.0 }
+    }
+
+    /// A way up the stairs (a metre in four steps) with a bank `tall` metres high all along one side of it, from
+    /// half a metre off its middle: under one foot, and more and more ground to it as the hull climbs.
+    fn beside_a_bank(tall: f32) -> impl Fn(Vec2) -> f32 {
+        move |p| if p.x > 0.5 { tall } else { stairs(p) }
+    }
+
+    /// The body driven straight along a way at `speed`, drawn at the frames `dts`; its own ground's height follows
+    /// the way's under its middle as a hull's does in play (the Horde's: a twelfth of a second behind), and its feet
+    /// have the ground as the game hands it to the walk ([`footing`], eased on the grid).
+    fn climbed(dts: &[f32], speed: f32, way: &dyn Fn(Vec2) -> f32) -> Vec<Seen> {
+        let (rig, gaits) = (rig(), gaits());
+        let t = &gaits.tune;
+        const H: f32 = 1.0 / 60.0;
+        let secs: f32 = dts.iter().sum();
+        let (mut z, mut v, mut y) = (0.0f32, 0.0f32, way(Vec2::ZERO));
+        let mut sim = vec![(z, v, y)];
+        for _ in 0..(secs / H) as usize + 4 {
+            v = (v + 5.0 * H).min(speed);
+            z += v * H;
+            y += (way(Vec2::new(0.0, z)) - y) * (H * 12.0).min(1.0);
+            sim.push((z, v, y));
+        }
+        let mut st = GaitState::default();
+        let (mut out, mut time) = (Vec::new(), 0.0);
+        for &dt in dts {
+            time += dt;
+            let (k, a) = ((time / H) as usize, (time / H).fract());
+            let (p, q) = (sim[k], sim[k + 1]);
+            let (z, body) = (lerp(p.0, q.0, a), lerp(p.2, q.2, a));
+            let floor = |p: Vec2| footing(way(p), body, t.ground_up_m, t.ground_fade_m, t.ground_down_m);
+            let ground = |p: Vec2| {
+                let q = p / t.ground_cell_m;
+                let (c, f) = (q.floor(), q - q.floor());
+                let h = |dx: f32, dz: f32| floor((c + Vec2::new(dx, dz)) * t.ground_cell_m);
+                let (a, b) = (h(0.0, 0.0) + (h(1.0, 0.0) - h(0.0, 0.0)) * f.x, h(0.0, 1.0) + (h(1.0, 1.0) - h(0.0, 1.0)) * f.x);
+                a + (b - a) * f.y
+            };
+            out.push(Seen { dt, v: q.1, w: 0.0, pose: walk_on(&rig, &gaits, &mut st, Vec2::new(0.0, z), 0.0, None, dt, &ground, &floor) });
+        }
+        out
+    }
+
+    /// The fastest a foot went up or down over what [`BANK_UP_MPS`] lets it, m/s (under 0: within it), and where.
+    fn fastest_up(seen: &[Seen]) -> (f32, String) {
+        let (mut worst, mut t) = ((f32::NEG_INFINITY, String::new()), 0.0);
+        for (n, pair) in seen.windows(2).enumerate() {
+            let (a, b) = (pair[0], pair[1]);
+            t += b.dt;
+            // (the body's own way up or down: its legs go with it)
+            let body = (b.pose.pelvis_at.y - a.pose.pelvis_at.y).abs() / b.dt;
+            for i in 0..2 {
+                let (p, q) = (a.pose.legs[i].ankle_at, b.pose.legs[i].ankle_at);
+                let (along, up) = (xz(p).distance(xz(q)) / b.dt, (q.y - p.y).abs() / b.dt);
+                let over = up - body - BANK_UP_MPS.0 - BANK_UP_MPS.1 * along;
+                if over > worst.0 {
+                    worst = (over, format!("frame {n} ({t:.2} s) foot {i}: {up:.1} m/s up or down ({:.2} m in the frame) going {along:.1} m/s over the ground, the body {body:.1} m/s up or down", (q.y - p.y).abs()));
+                }
+            }
+        }
+        worst
+    }
+
+    #[test]
+    fn the_ground_a_foot_may_stand_on_never_switches_as_the_body_climbs() {
+        let t = gaits().tune;
+        // Arrange: ground from well under the body's to well over it, the body a millimetre higher each time
+        for tall in [-3.0, -1.5, 0.0, 0.5, 0.99, 1.0, 1.01, 1.25, 1.49, 1.5, 1.75, 3.0f32] {
+            let at = |body: f32| footing(tall, body, t.ground_up_m, t.ground_fade_m, t.ground_down_m);
+            let mut body = -1.0f32;
+            while body < tall + 2.0 {
+                // Act, Assert: the foot's ground moves no more than a few times as far as the body's did
+                let (a, b) = (at(body), at(body + 1e-3));
+                assert!((b - a).abs() < 1e-3 * (1.0 + t.ground_up_m / t.ground_fade_m) + 1e-5, "ground at {tall}, the body's at {body}: the foot's goes from {a} to {b}");
+                body += 1e-3;
+            }
+            // what is within reach is itself, what is far over the body's ground is not ground, a pit is reached
+            // into only so far
+            assert_eq!(at(tall), tall);
+            assert_eq!(at(tall - t.ground_up_m), tall, "as high as a foot steps");
+            assert_eq!(at(tall - t.ground_up_m - t.ground_fade_m - 0.01), tall - t.ground_up_m - t.ground_fade_m - 0.01, "a wall: the body's own ground");
+            assert_eq!(at(tall + t.ground_down_m + 1.0), tall + 1.0, "a pit");
+        }
+    }
+
+    #[test]
+    fn up_and_down_tall_banks_at_every_frame_pace_no_foot_jumps() {
+        for tall in BANKS {
+            for speed in [1.5, 3.8, 6.8f32] {
+                for fps in PACES {
+                    // Arrange, Act: over the bank and down again; up the stairs beside one
+                    let secs = 26.0 / speed + 2.0;
+                    for (name, way) in [("over", &over_a_bank(tall) as &dyn Fn(Vec2) -> f32), ("beside", &beside_a_bank(tall))] {
+                        let seen = climbed(&frames(secs, fps), speed, way);
+                        // Assert
+                        let (over, what) = fastest_up(&seen);
+                        assert!(over < 0.0, "{name} a bank of {tall} m at {speed} m/s, {fps:?} frames a second: {what}");
+                    }
+                }
+            }
+        }
     }
 
     /// Drives that change speed as a hull in play does: a run braked hard to a stop, and a Rats' mech's patrol (fast
