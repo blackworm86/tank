@@ -446,10 +446,13 @@ fn draw_region(p: &mut ChildSpawnerCommands, hits: &mut Vec<(Rect, super::field:
         _ if r.len() == 1 => Some(r[0]),
         _ => None,
     };
-    let (bx, by) = (w - 460.0, h - 140.0);
-    panel(p, bx, by, 440.0, 124.0);
+    // (a line more for each super specialist the Rats' missions there give: super::gifts)
+    let gifts = sel.filter(|s| !c.visited.contains(s)).map_or(Vec::new(), |s| super::gifts::signs(cat, c, s));
+    let up = if gifts.is_empty() { 0.0 } else { gifts.len() as f32 * 32.0 + 4.0 };
+    let (bx, by) = (w - 460.0, h - 140.0 - up);
+    panel(p, bx, by, 440.0, 124.0 + up);
     if let Some(s) = sel {
-        draw_sitrep(p, run, s, bx, by, fn_next);
+        draw_sitrep(p, run, s, bx, by, fn_next, &gifts);
     } else {
         let nw = c.news_now();
         text(
@@ -510,7 +513,11 @@ fn draw_region(p: &mut ChildSpawnerCommands, hits: &mut Vec<(Rect, super::field:
     if c.lost > 0 {
         text(p, cx + 16.0, cy + 76.0, &format!("{} uomini sono rimasti indietro nell'ultimo settore.", c.lost), 13.0, hex("#ffb060", 1.0));
     }
-    text_w(p, cx + 16.0, cy + 92.0, 505.0, "I feriti guariscono in marcia. Il carro si ripara solo all'officina, all'uscita da un settore, o dai mercanti.", 11.0, hex(DIM, 1.0));
+    // (a super specialist of the Rats' waiting for his man, in the place of the advice)
+    match super::field::gift_line(run).filter(|_| run.screen == ScreenMode::Travel) {
+        Some(line) => text_w(p, cx + 16.0, cy + 92.0, 505.0, &line, 12.0, hex(GOLD, 1.0)),
+        None => text_w(p, cx + 16.0, cy + 92.0, 505.0, "I feriti guariscono in marcia. Il carro si ripara solo all'officina, all'uscita da un settore, o dai mercanti.", 11.0, hex(DIM, 1.0)),
+    }
     // the field barracks (C), over everything
     if run.screen == ScreenMode::Travel {
         super::field::draw_open_button(p, hits, w, h);
@@ -532,7 +539,7 @@ pub fn rep_label(rep: f64, friend: f64) -> (&'static str, &'static str) {
 }
 
 /// A sector's SITREP in the panel at (`bx`, `by`).
-fn draw_sitrep(p: &mut ChildSpawnerCommands, run: &CampaignRun, s: usize, bx: f32, by: f32, fn_next: f64) {
+fn draw_sitrep(p: &mut ChildSpawnerCommands, run: &CampaignRun, s: usize, bx: f32, by: f32, fn_next: f64, gifts: &[String]) {
     let (cat, c) = (&run.cat, run.camp());
     let n = &c.nodes[s];
     let view = run.screen == ScreenMode::View;
@@ -610,7 +617,11 @@ fn draw_sitrep(p: &mut ChildSpawnerCommands, run: &CampaignRun, s: usize, bx: f3
             12.0,
             hex(TEXT, 1.0),
         );
+        for (i, g) in gifts.iter().enumerate() {
+            text_w(p, bx + 16.0, by + 108.0 + i as f32 * 32.0, 412.0, &format!("Dai Ratti: {g}"), 12.0, hex(GOLD, 1.0));
+        }
     }
+    let by = by + if gifts.is_empty() { 0.0 } else { gifts.len() as f32 * 32.0 + 4.0 };
     let k = r.iter().position(|&x| x == s).map_or(0, |i| i + 1);
     let (line, col) = if view {
         (

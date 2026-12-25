@@ -2803,6 +2803,27 @@ max = 10
 step = 1
 desc = "... for this many stages after this one"
 
+["rules.factions.gift_col_min"]
+type = "int"
+min = 0
+max = 7
+step = 1
+desc = "the Rats' two missions give a super specialist from this column of the region on"
+
+["rules.factions.gift_siege_late"]
+type = "int"
+min = 0
+max = 6
+step = 1
+desc = "the prototype given to the Rats: the Horde's siege of their next enclave takes this many moves more"
+
+["rules.factions.gift_dead_for_good"]
+type = "int"
+min = 0
+max = 1
+step = 1
+desc = "1: a super specialist dead is lost for the campaign; 0: his mission is offered again"
+
 ["rules.factions.outpost_rep"]
 type = "int"
 min = 0

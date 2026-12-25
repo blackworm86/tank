@@ -207,6 +207,8 @@ pub fn step(
     let mut lines = Vec::new();
     let c = &mut run.save.camp;
     let place = place_name(&c.nodes[node]);
+    // the Rats' enclave saved, friends already: one of their men comes along (super::gifts)
+    let man = end == End::Broken && super::gifts::siege_broken(&cat, c, node);
     let _ = close(&cat, c, node, end, &mut lines);
     let short = cat.t(&format!("faction.{}.short", sg.fac));
     match end {
@@ -223,5 +225,10 @@ pub fn step(
     for (who, what) in lines {
         b.say(&who, &what);
     }
+    if man {
+        b.say(&short, "Uno dei nostri viene con voi: passate dall'enclave.");
+        println!("rustline campagna: i Ratti danno un loro specialista, {}", super::gifts::Gift::Man.kind(&run.save.camp));
+    }
+    let c = &run.save.camp;
     println!("rustline campagna: assedio sulla tappa finito, {end:?} (perdite dell'Orda {:.0}%, milizia in piedi {militia_up}, carro venuto {came}): pressione {}", lost * 100.0, c.pressure);
 }

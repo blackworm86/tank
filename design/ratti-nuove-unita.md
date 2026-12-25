@@ -266,6 +266,27 @@ le ruote non ci salgono. Numeri in `[tank_model] sprung` di config/game.toml, co
 **Deciso.** Sono soldati dei Ratti, che li schierano in battaglia. Alcune missioni dei Ratti permettono di averne nelle
 proprie squadre in due modi: un soldato dei Ratti già formato, oppure un «addestramento speciale» per un nostro soldato.
 
+**Deciso, chi sceglie tra i due** (il direttore, 2026-12-24, alla domanda «Super specialista dopo una missione dei Ratti:
+chi decide tra uomo formato e addestramento?»): «Lo decide la missione». Ogni missione offre uno solo dei due premi e il
+giocatore lo vede prima di partire.
+
+**Deciso, le due missioni** (il direttore, 2026-12-24: «Approvo»; `src/campaign/gifts.rs`, numeri `factions.gift_*`):
+
+- **Il relitto conteso**, prototipo consegnato intatto ai Ratti: l'**addestramento speciale** di un nostro soldato.
+  Basta non essere loro ostili. Riparte dal primo livello e tiene nome e volto.
+- **L'assedio dell'enclave** rotto con il carro sul posto: un **loro soldato già formato**, al primo livello, solo se
+  sono già nostri amici.
+- Ogni premio si ha **una volta per campagna**, dalla terza colonna della mappa in poi. Quale dei due specialisti dia
+  ciascuna missione lo decide il seme della campagna: sempre uno per tipo. Si legge nel riquadro del settore prima di
+  partire.
+- Il prototipo consegnato **richiama l'Orda**: assedia l'enclave dei Ratti più vicina davanti a noi, una mossa più tardi
+  di un assedio normale. L'operazione è subito segnata sulla mappa.
+- Il soldato si sceglie in una finestra sulla tappa. «Non ora» lo fa aspettare: si sceglie più tardi a un'enclave dei
+  Ratti, oppure in caserma (C) tra un settore e l'altro. L'uomo formato entra in una squadra con un posto libero o in una
+  nuova; solo con tutte le squadre piene prende il posto di un uomo scelto dal giocatore.
+- **Morto, è perso per la campagna** (proposta in uso, in attesa del direttore: `gift_dead_for_good`; con 0 la sua
+  missione si riapre).
+
 | | Soldato in armatura potenziata | Operativo mimetico |
 |---|---|---|
 | Unisce | Fuciliere e Mitragliere, tutte le abilità | Esploratore e Cecchino, tutte le abilità |

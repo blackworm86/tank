@@ -27,6 +27,7 @@ use super::{
     doctrine::{exp_of, foe_quality, morale_cap, sector_doctrine, train_of},
     economy::Scrap,
     factions::{add_rep, attack_size, rep_label},
+    gifts::{self, Gift, Spot},
     screen::{DIM, GOLD, HEAD, TEXT, hex, plain},
     sector::{SectorPlay, along, horde_band},
     squads::{SquadLink, role_for},
@@ -60,6 +61,9 @@ pub struct Open {
     pub win: Window,
     /// The outcome's text.
     pub res: Option<String>,
+    /// The window asks who a super specialist of the Rats' goes to: which, and what each choice stands for
+    /// ([`super::gifts`]).
+    pub gift: Option<(Gift, Vec<Spot>)>,
 }
 
 /// The people of the sector, the side jobs, the window.
@@ -101,6 +105,8 @@ pub struct Encounters {
     /// Where the leader of the hunt the deserters told of would come in, metres, till he does ([`super::factobj`],
     /// design/fazioni.md §4.2).
     pub leader_at: Option<Vec2>,
+    /// A super specialist of the Rats' to ask about, as soon as no window is open ([`super::gifts::ask_window`]).
+    pub ask: Option<Gift>,
     /// Whose cloth flies over the settlement ([`super::banners`]), once its flag is up.
     pub flown: Option<String>,
     dice: Option<Dice>,
@@ -545,6 +551,16 @@ pub fn step(
     let Ok(mut tk) = tanks.single_mut() else { return };
     let cat = run.cat.clone();
     let r0 = cat.r("campaign.npc_radius") as f32;
+    // a super specialist of the Rats' earned: who he is, or who is trained (the first window shut)
+    if let Some(g) = enc.ask.take().filter(|&g| gifts::at(run.camp(), g) == gifts::At::Waiting) {
+        let (win, spots) = gifts::ask_window(&cat, &cfg, run.camp(), &inf, g);
+        println!("rustline campagna: {}, {} scelte", win.title, spots.len());
+        enc.open = Some(Open { win, gift: Some((g, spots)), ..Open::default() });
+        enc.dirty = true;
+        tk.speed = 0.0;
+        vt.pause();
+        return;
+    }
     // the automatic look at a settlement: the militia's shots and the fight's state every 10 s, on the console
     if let Some((band, shots, next)) = enc.probe {
         let ours: std::collections::BTreeSet<usize> = enc.militia.iter().map(|m| m.0).collect();
@@ -607,7 +623,7 @@ pub fn step(
             tk.speed = 0.0;
             if let Some(win) = open_window(&run, &mut enc, i, i64::from(scrap.0)) {
                 println!("rustline campagna: si parla con {}", win.title);
-                enc.open = Some(Open { npc: i, win, res: None });
+                enc.open = Some(Open { npc: i, win, ..Open::default() });
                 enc.dirty = true;
                 vt.pause();
                 return;
@@ -727,6 +743,7 @@ pub struct ChooseCtx<'w, 's> {
     guns: Query<'w, 's, &'static mut Gun>,
     tanks: Query<'w, 's, &'static Tank>,
     sfx: ResMut<'w, super::CampaignSfx>,
+    bl: Option<ResMut<'w, crate::systems::garrison::Buildings>>,
 }
 
 /// The window's input (`chooseEvent`): 1-9 or a click picks a choice; after the outcome Enter or a click goes on.
@@ -761,6 +778,20 @@ pub fn close(enc: &mut Encounters, vt: &mut Time<Virtual>) {
 pub fn pick(enc: &mut Encounters, ctx: &mut ChooseCtx, k: usize) {
     let Some(open) = enc.open.clone() else { return };
     let Some(c) = open.win.choices.get(k).filter(|c| c.can) else { return };
+    if let Some((g, spots)) = &open.gift {
+        let res = spots.get(c.i).and_then(|&s| give(ctx, *g, s));
+        if let Some(o) = enc.open.as_mut() {
+            match res {
+                Some(res) => {
+                    println!("rustline campagna: {}: {res}", o.win.title);
+                    o.res = Some(res);
+                }
+                None => o.win.choices[k].can = false,
+            }
+        }
+        enc.dirty = true;
+        return;
+    }
     match choose(enc, ctx, open.npc, c.i) {
         Some(res) => {
             if let Some(o) = enc.open.as_mut() {
@@ -778,6 +809,16 @@ pub fn pick(enc: &mut Encounters, ctx: &mut ChooseCtx, k: usize) {
         }
     }
     enc.dirty = true;
+}
+
+/// The Rats' super specialist `g` given at `spot`, a new man coming down beside the tank ([`gifts::choose`]).
+fn give(c: &mut ChooseCtx, g: Gift, spot: Spot) -> Option<String> {
+    let (Some(map), Some(inf)) = (c.map.as_deref(), c.inf.as_deref_mut()) else { return None };
+    let by = c.tanks.single().ok()?.pos - Vec2::splat(4.0);
+    let cat = c.run.cat.clone();
+    c.sfx.0.push(crate::presentation::sound::SfxKind::Radio);
+    let mut f = gifts::Field { cfg: &c.cfg, map, inf, bl: c.bl.as_deref_mut(), link: &mut c.link };
+    gifts::choose(&cat, &mut c.run.save.camp, &mut f, g, spot, by)
 }
 
 /// Choice `i` of the people `npc` made (`sAct`): the schede's view of the sector filled from the map, the choice's
@@ -933,11 +974,13 @@ pub fn draw_window(mut commands: Commands, mut enc: ResMut<Encounters>, roots: Q
     enc.hits.clear();
     let Some(open) = enc.open.clone() else { return };
     let (w, h) = (win.width(), win.height());
-    let pw = 640.0_f32;
-    let est = |s: &str| (plain(s).len() as f32 / 64.0).ceil().max(1.0);
+    // (more choices than the digits reach: two columns, in a wider window)
+    let cols = if open.win.choices.len() > 9 { 2 } else { 1 };
+    let pw = if cols > 1 { 900.0_f32 } else { 640.0 };
+    let est = |s: &str| (plain(s).len() as f32 / (64.0 * (pw - 48.0) / 592.0)).ceil().max(1.0);
     let tl = est(&open.win.text);
     let rl = open.res.as_deref().map_or(0.0, est);
-    let ph = 110.0 + tl * 22.0 + if open.res.is_some() { rl * 22.0 + 70.0 } else { open.win.choices.len() as f32 * 46.0 };
+    let ph = 110.0 + tl * 22.0 + if open.res.is_some() { rl * 22.0 + 70.0 } else { open.win.choices.len().div_ceil(cols) as f32 * 46.0 };
     let (x0, y0) = ((w - pw) * 0.5, ((h - ph) * 0.5).max(10.0));
     let mut hits = Vec::new();
     commands
@@ -954,9 +997,13 @@ pub fn draw_window(mut commands: Commands, mut enc: ResMut<Encounters>, roots: Q
             let mut y = y0 + 70.0 + tl * 22.0;
             match &open.res {
                 None => {
+                    let cw = (pw - 48.0 + 8.0) / cols as f32;
                     for (k, c) in open.win.choices.iter().enumerate() {
-                        choice(p, &mut hits, x0 + 24.0, y, pw - 48.0, &format!("{}.  {}", k + 1, c.label), k, c.can);
-                        y += 46.0;
+                        let label = if k < 9 { format!("{}.  {}", k + 1, c.label) } else { c.label.clone() };
+                        choice(p, &mut hits, x0 + 24.0 + (k % cols) as f32 * cw, y, cw - 8.0, &label, k, c.can);
+                        if (k + 1) % cols == 0 {
+                            y += 46.0;
+                        }
                     }
                 }
                 Some(r) => {
@@ -1050,7 +1097,7 @@ pub fn auto_scheda(mut commands: Commands, real: Res<Time<Real>>, mut enc: ResMu
                 if let Some(win) = open_window(&ctx.run, &mut enc, i, scrap) {
                     let list: Vec<String> = win.choices.iter().map(|c| format!("{}{}", if c.can { "" } else { "(no) " }, c.label)).collect();
                     println!("rustline campagna: prova, la finestra di {}: {}", win.title, list.join(" | "));
-                    enc.open = Some(Open { npc: i, win, res: None });
+                    enc.open = Some(Open { npc: i, win, ..Open::default() });
                     enc.dirty = true;
                     vt.pause();
                     (st.0, st.1) = (6, now);
@@ -1081,6 +1128,23 @@ pub fn auto_scheda(mut commands: Commands, real: Res<Time<Real>>, mut enc: ResMu
                 close(&mut enc, &mut vt);
                 st.0 = 9;
             }
+            // the window for a super specialist of the Rats' (super::gifts): looked at (`fazione-dono.png`), the first
+            // choice with some of `RUSTLINE_AUTO_GIFT`'s words, or the first, made
+            9 if enc.open.as_ref().is_some_and(|o| o.gift.is_some()) => (st.0, st.1) = (20, now),
+            20 if now - st.1 > 1.0 => {
+                commands.spawn(Screenshot::primary_window()).observe(save_to_disk(dir.join("fazione-dono.png")));
+                (st.0, st.1) = (21, now);
+            }
+            21 if now - st.1 > 1.0 => {
+                let words = std::env::var("RUSTLINE_AUTO_GIFT").unwrap_or_default();
+                let k = enc.open.as_ref().and_then(|o| o.win.choices.iter().position(|c| c.can && c.label.contains(&words))).unwrap_or(0);
+                pick(&mut enc, &mut ctx, k);
+                (st.0, st.1) = (22, now);
+            }
+            22 if now - st.1 > 0.5 => {
+                commands.spawn(Screenshot::primary_window()).observe(save_to_disk(dir.join("fazione-dono-esito.png")));
+                (st.0, st.1) = (10, now);
+            }
             // free as the stage began, the Horde's now: a moment for the side jobs to see it, then its window
             9 if enc.npcs.iter().any(|p| p.settle && p.stato.as_deref() != Some("occupato")) && super::ops::horde_holds(ctx.run.camp(), ctx.run.save.node) => (st.0, st.1) = (11, now),
             11 if now - st.1 > 0.2 => {
@@ -1090,7 +1154,7 @@ pub fn auto_scheda(mut commands: Commands, real: Res<Time<Real>>, mut enc: ResMu
                 if let Some(win) = open_window(&ctx.run, &mut enc, i, scrap) {
                     let jobs: Vec<String> = enc.jobs.iter().map(|j| format!("{} ({})", j.text, if j.done { "chiuso" } else { "aperto" })).collect();
                     println!("rustline campagna: prova, borgo caduto, la finestra di {}: {}; incarichi: {}; rottami {scrap}", win.title, win.choices.iter().map(|c| c.label.clone()).collect::<Vec<_>>().join(" | "), jobs.join(", "));
-                    enc.open = Some(Open { npc: i, win, res: None });
+                    enc.open = Some(Open { npc: i, win, ..Open::default() });
                     enc.dirty = true;
                     vt.pause();
                     (st.0, st.1) = (12, now);
@@ -1117,7 +1181,7 @@ pub fn auto_scheda(mut commands: Commands, real: Res<Time<Real>>, mut enc: ResMu
             if let Some(win) = open_window(&ctx.run, &mut enc, i, scrap) {
                 println!("rustline campagna: prova, la finestra di {} ({} scelte)", win.title, win.choices.len());
                 enc.npcs[i].done = true;
-                enc.open = Some(Open { npc: i, win, res: None });
+                enc.open = Some(Open { npc: i, win, ..Open::default() });
                 enc.dirty = true;
                 vt.pause();
                 (st.0, st.1) = (1, now);

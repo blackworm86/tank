@@ -90,3 +90,6 @@ escort_near_m = 60  # the tank this near the caravan on its way out, or the ambu
 escort_scrap = 60  # the caravan seen out of the stage: scrap
 escort_disc_k = 0.1  # ... the merchants' prices lower by this share
 escort_disc_stages = 3  # ... for this many stages after this one
+gift_col_min = 2  # design/ratti-nuove-unita.md 2: the Rats' two missions give a super specialist from this column on
+gift_siege_late = 1  # the prototype given to the Rats: the Horde's siege of their next enclave takes this many moves more
+gift_dead_for_good = 1  # 1: a super specialist dead is lost for the campaign; 0: his mission is offered again

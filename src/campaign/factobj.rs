@@ -32,6 +32,7 @@ use super::{
     economy::Scrap,
     encounters::{Encounters, Stance, faction_attack, join, militia, stance},
     factions::add_rep,
+    gifts::Gift,
     hidden::{Hid, HiddenObjs, Kind, State},
     intel::Intel,
     ops,
@@ -439,7 +440,10 @@ pub fn setup(
     let settler = enc.npcs.iter().position(|p| p.settle && p.fac == holder);
     // the prototype's wreck: one the general's list has not, the farthest from the start
     let used: Vec<usize> = hid.list.iter().filter(|h| h.kind == Kind::Wreck).map(|h| h.link).collect();
-    let wreck = (0..intel.wrecks.len()).filter(|i| !used.contains(i)).max_by(|&a, &c| intel.wrecks[a].at.distance(start).total_cmp(&intel.wrecks[c].at.distance(start)));
+    let far = |free: bool| (0..intel.wrecks.len()).filter(|i| !free || !used.contains(i)).max_by(|&a, &c| intel.wrecks[a].at.distance(start).total_cmp(&intel.wrecks[c].at.distance(start)));
+    // (the prototype the region told of is always there, in a wreck of the general's list if there is no other)
+    let told = super::gifts::offers(cat, run.camp(), run.camp().cur).contains(&Gift::Training).then(|| Gift::Training.kind(run.camp()));
+    let wreck = far(true).or_else(|| told.and_then(|_| far(false)));
     let patrol = enc.militia.iter().find(|(s, f)| f == "esercito" && inf.squads.get(*s).is_some_and(|q| q.side == Side::Player)).map(|x| x.0);
     let deserter = inf.squads.iter().any(|q| q.side == Side::Player && !q.ward && deserters(&q.name) && q.soldiers.iter().any(|x| x.alive()));
     let st = Stage {
@@ -473,7 +477,12 @@ pub fn setup(
         if hid.list.len() >= n && hid.list.last().is_some_and(|h| h.kind != Kind::Faction) {
             hid.list.pop();
         }
-        let mut h = Hid::new(Kind::Faction, at, kind.name(), kind.prize(), fo.list.len());
+        // the Rats' special training for the prototype, once a campaign (super::gifts)
+        let prize = match told.filter(|_| kind == FKind::Relic) {
+            Some(k) => format!("ai Ratti: {}; al Culto: un potere", Gift::Training.prize(k)),
+            None => kind.prize().to_owned(),
+        };
+        let mut h = Hid::new(Kind::Faction, at, kind.name(), &prize, fo.list.len());
         h.state = first_state(kind, node.st.as_deref());
         let (a, r) = (dice.next() as f32 * std::f32::consts::TAU, dice.next() as f32 * zone * 0.3);
         h.zone = at + Vec2::from_angle(a) * r;
@@ -501,7 +510,7 @@ pub fn setup(
             set_mark(&mut enc, settler, mark_of(kind), true);
         }
         match hid.list[o.hid].state {
-            State::Found => b.say("Radio", &format!("Obiettivo: {} ({}).", kind.name(), kind.prize())),
+            State::Found => b.say("Radio", &format!("Obiettivo: {} ({prize}).", kind.name())),
             State::Rumour => b.say("Radio", &rumour_line(cat, kind, &f)),
             _ => {}
         }
@@ -555,6 +564,18 @@ pub fn step(
                 set_mark(&mut enc, Some(i), deal_mark(d), open);
             }
         }
+    }
+    // a super specialist earned and not picked yet: asked for again at any settlement of the Rats' (super::gifts)
+    for g in [Gift::Training, Gift::Man] {
+        let open = super::gifts::at(run.camp(), g) == super::gifts::At::Waiting;
+        for i in 0..enc.npcs.len() {
+            if enc.npcs[i].settle && enc.npcs[i].fac.as_deref() == Some(super::gifts::RATS) {
+                set_mark(&mut enc, Some(i), g.mark(), open);
+            }
+        }
+    }
+    if let Some(g) = acts.iter().find_map(|a| Gift::of_act(a)) {
+        enc.ask = Some(g);
     }
     // what they tell: the hunt's leader while he is still to come in, with the stage's first wave; the operations not
     // known yet
@@ -715,7 +736,7 @@ pub fn step(
                 if !o.carried && w.is_some_and(|p| tank.distance(p) <= r("fobj_relic_take_m")) {
                     fo.list[k].carried = true;
                     if hid.find(o.hid) {
-                        b.say("Radio", &format!("Obiettivo scoperto: {} ({}).", o.kind.name(), o.kind.prize()));
+                        b.say("Radio", &format!("Obiettivo scoperto: {} ({}).", o.kind.name(), hid.list[o.hid].prize));
                     }
                     set_mark(&mut enc, o.npc, mark_of(o.kind), true);
                     b.say("Radio", "Il prototipo è a bordo. I Ratti lo vogliono intatto, il Culto sulla pira.");
@@ -837,6 +858,19 @@ pub fn step(
         }
         for (w, l) in lines {
             b.say(&w, &l);
+        }
+        // the prototype intact at the Rats': the special training of one of ours, and the Horde after it
+        if (o.kind, how) == (FKind::Relic, How::ToRats) {
+            let here = run.save.node;
+            let (won, siege) = super::gifts::delivered(&cat, &mut run.save.camp, here);
+            if won {
+                enc.ask = Some(Gift::Training);
+            }
+            if let Some(n) = siege {
+                let place = run.save.camp.region_name(&cat, n);
+                b.say("Radio", &format!("L'Orda vuole il prototipo: assedia un'altra enclave dei Ratti, {place}. È segnata sulla carta."));
+                println!("rustline campagna: il prototipo richiama l'Orda, assedio all'enclave del settore {n}");
+            }
         }
         b.say("Radio", &format!("Obiettivo compiuto: {}.", o.kind.name()));
         println!("rustline campagna: obiettivo di fazione compiuto, {} ({how:?})", o.kind.name());

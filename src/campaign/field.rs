@@ -12,6 +12,7 @@ use super::{
     CampaignRun, ScreenMode,
     barracks::{self, TRANSPORTS, cost, max_squads, missing_hp, reinforce_cost, repair_cost, transport_of},
     economy::Scrap,
+    gifts::{self, Gift, Spot},
     run::Carry,
     runsave,
     screen::{DIM, GOLD, HEAD, TEXT, hex, panel, plain, rect, text, text_w},
@@ -40,6 +41,8 @@ pub enum Act {
     Title,
     /// Man `j` of squad `i` takes the `k`-th Job he is offered, or stays in his own (`k` past the offer).
     Job(usize, usize, usize),
+    /// The super specialist of the Rats' waiting goes there ([`gifts::spots`]).
+    Gift(Spot),
 }
 
 /// The buttons on screen now: where each is and what it does (drawn by the screen, read by [`shop_input`]).
@@ -78,6 +81,14 @@ pub fn apply(run: &mut CampaignRun, act: Act, max_hp: f64) -> String {
             let offer = c.squads.get(i).and_then(|q| q.mem.get(j)).map_or(Vec::new(), |m| barracks::job_offer(&cat, m).0);
             barracks::take_job(&cat, &mut c, i, j, offer.get(k).map(String::as_str))
         }
+        Act::Gift(spot) => {
+            let Some(g) = gifts::waiting(run.camp()) else { return String::new() };
+            let line = gifts::give(&cat, &mut c, g, g.kind(run.camp()), spot);
+            if !line.is_empty() {
+                run.save.camp.q.insert(g.key().into(), 2);
+            }
+            line
+        }
     };
     run.save.carry = Some(c);
     line
@@ -114,6 +125,48 @@ fn button(p: &mut ChildSpawnerCommands, hits: &mut Vec<(Rect, Act)>, x: f32, y: 
 pub fn draw_open_button(p: &mut ChildSpawnerCommands, hits: &mut Vec<(Rect, Act)>, w: f32, h: f32) {
     button(p, hits, 852.0, h - 140.0, 190.0, 44.0, "Caserma e officina (C)", 14.0, Act::Toggle, false);
     button(p, hits, w - 250.0, 12.0, 230.0, 32.0, "Salva ed esci al menu  (Esc)", 13.0, Act::Title, false);
+}
+
+/// A super specialist of the Rats' earned and not picked yet, under the squads' numbers at (`x`, `y`), 470 px wide: who
+/// is trained, or which squad the formed man goes to, or whose place he takes (a row for each squad).
+fn draw_gift(p: &mut ChildSpawnerCommands, hits: &mut Vec<(Rect, Act)>, run: &CampaignRun, c: &Carry, g: Gift, (x, y): (f32, f32)) {
+    let kind = unit_short(run, g.kind(run.camp())).to_lowercase();
+    let spots = gifts::spots(&run.cat, c, g);
+    let men = spots.iter().any(|s| matches!(s, Spot::Man(..)));
+    let ask = match g {
+        Gift::Training => format!("Addestramento ({kind}): chi?"),
+        Gift::Man if men => format!("Dai Ratti ({kind}): al posto di chi?"),
+        Gift::Man => format!("Dai Ratti ({kind}): in quale squadra?"),
+    };
+    text(p, x, y, &ask, 14.0, hex(GOLD, 1.0));
+    if spots.is_empty() {
+        text(p, x, y + 24.0, "Nessun soldato con te: aspetta la prossima squadra.", 12.0, hex(DIM, 1.0));
+    }
+    let mut k = 0;
+    let mut row = 0;
+    let mut last = usize::MAX;
+    for s in spots {
+        let (at, w, label) = match s {
+            Spot::Man(i, j) => {
+                if last != i {
+                    row += usize::from(last != usize::MAX);
+                    last = i;
+                    text(p, x, y + 32.0 + row as f32 * 34.0, &format!("{}.", i + 1), 12.0, hex(DIM, 1.0));
+                }
+                let m = &c.squads[i].mem[j];
+                let who = if m.name.is_empty() { unit_short(run, &m.kind) } else { m.name.clone() };
+                let short: String = who.chars().take(17).collect();
+                ((x + 18.0 + (j % 4) as f32 * 113.0, y + 24.0 + row as f32 * 34.0), 110.0, short)
+            }
+            Spot::Squad(_) | Spot::New | Spot::Later => {
+                let label = if let Spot::Squad(i) = s { format!("{}. {} ({})", i + 1, c.squads[i].name, c.squads[i].mem.len()) } else { "Una squadra nuova".into() };
+                let at = (x + (k % 2) as f32 * 235.0, y + 24.0 + (k / 2) as f32 * 40.0);
+                k += 1;
+                (at, 227.0, label)
+            }
+        };
+        button(p, hits, at.0, at.1, w, if w > 200.0 { 34.0 } else { 30.0 }, &label, 11.0, Act::Gift(s), false);
+    }
 }
 
 /// The barracks over the region (`drawBarracks` and the repair tab).
@@ -210,6 +263,9 @@ pub fn draw_shop(p: &mut ChildSpawnerCommands, hits: &mut Vec<(Rect, Act)>, run:
     }
     text(p, rx, vy + 82.0, &format!("Squadre: {} / {}  -  al massimo {max_n} soldati per squadra", c.squads.len(), max_squads(cat, false)), 13.0, hex(DIM, 1.0));
     text_w(p, rx, vy + 104.0, 470.0, "Jeep (4 posti) e Half Track (6 posti, mitragliatrice pesante) si assegnano a una squadra dalla sua riga: non occupano uno slot.", 12.0, hex(DIM, 1.0));
+    if let Some(g) = gifts::waiting(run.camp()) {
+        draw_gift(p, hits, run, &c, g, (rx, vy + 142.0));
+    }
     // the tank's repair
     let ty = y0 + ph - 150.0;
     rect(p, x0 + 24.0, ty - 12.0, pw - 48.0, 1.0, hex("#7a5a3a", 1.0));
@@ -225,6 +281,16 @@ pub fn draw_shop(p: &mut ChildSpawnerCommands, hits: &mut Vec<(Rect, Act)>, run:
     if !run.shop_msg.is_empty() {
         text(p, x0 + 580.0, ty + 66.0, &run.shop_msg, 15.0, hex(GOLD, 1.0));
     }
+}
+
+/// What the region says while a super specialist of the Rats' waits for his man ([`gifts::waiting`]).
+pub fn gift_line(run: &CampaignRun) -> Option<String> {
+    let g = gifts::waiting(run.camp())?;
+    let what = unit_short(run, g.kind(run.camp())).to_lowercase();
+    Some(match g {
+        Gift::Training => format!("I Ratti addestrano uno dei nostri ({what}): scegli chi in caserma (C)."),
+        Gift::Man => format!("Un soldato dei Ratti ({what}) aspetta un posto: scegli la squadra in caserma (C)."),
+    })
 }
 
 /// A unit's name (`unit.<id>.name` in the language), else its id.

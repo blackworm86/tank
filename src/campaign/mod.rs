@@ -33,6 +33,7 @@ pub mod encounters;
 pub mod factions;
 pub mod factobj;
 pub mod field;
+pub mod gifts;
 pub mod hidden;
 pub mod intel;
 pub mod ops;
@@ -1122,6 +1123,10 @@ fn watch_mission(
             // a caravan of the Merchants' left to the Horde, a stage of their discount spent (design/fazioni.md §4.1)
             if factobj::hooks::stage_left(&cat, &mut run.save.camp) {
                 println!("rustline campagna: la carovana dei Mercanti lasciata all'Orda, pressione {}", run.save.camp.pressure);
+            }
+            // a super specialist of the Rats' lost, with the rule that lets him be earned again (design/ratti-nuove-unita.md §2)
+            for g in gifts::forget_dead(&cat, &mut run.save.camp, &carry) {
+                println!("rustline campagna: {} perduto, la missione dei Ratti si riapre", g.kind(&run.save.camp));
             }
             // its base fallen: the front loses a move (§4), so the next move only brings it back where it was
             if play.base_fell {

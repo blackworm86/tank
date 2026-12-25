@@ -41,6 +41,8 @@ pub fn squad_name(cat: &Catalog, slots: &[String]) -> String {
             "radio" => if many { "Operatori radio" } else { "Operatore radio" },
             "scout" => if many { "Esploratori" } else { "Esploratore" },
             "at" => if many { "Squadra anticarro" } else { "Anticarro" },
+            "exo" => if many { "Armature potenziate" } else { "Armatura potenziata" },
+            "cloak" => if many { "Operativi mimetici" } else { "Operativo mimetico" },
             "ltank" => if many { "Plotone carri" } else { "Carro leggero" },
             "td" => "Cacciacarri",
             "jeep" => "Jeep",
