@@ -382,6 +382,9 @@ pub struct Fleet {
     /// The right arm's reload of each hull with two arms (the Rats' mech), by id: seconds till it fires again.
     pub arm_cool: std::collections::HashMap<u32, f32>,
     rng: u32,
+    /// The last id given: a hull taken off the field leaves its id unused, so the next one set down is never drawn nor
+    /// read as it (the drawing and the modules keep their state by id).
+    last_id: u32,
 }
 
 impl Fleet {
@@ -601,7 +604,10 @@ pub fn spawn_asked(content: Option<Res<Content>>, map: Option<Res<VoxelMap>>, mu
             Some(w) => (w.x - p.x).atan2(w.y - p.y),
             None => fleet.roll() * std::f32::consts::TAU,
         };
-        let id = fleet.vehs.iter().map(|v| v.d.id).max().unwrap_or(0) + 1;
+        // never one taken before, even by a hull since taken off the field (the sandbox's J, a Rats turret whose time
+        // is up, a convoy's truck gone): its drawing would be the new one's
+        let id = fleet.vehs.iter().map(|v| v.d.id).max().unwrap_or(0).max(fleet.last_id) + 1;
+        fleet.last_id = id;
         let hp = tier_hp(def.hp, s.tier, tier_scale) * if s.hp_k > 0.0 { s.hp_k } else { 1.0 };
         let y = map.ground_at(p.x, p.y).map_or(0.0, |g| g.ground_m);
         let think = 0.3 + fleet.roll() * 0.3;

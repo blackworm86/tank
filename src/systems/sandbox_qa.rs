@@ -485,6 +485,7 @@ fn script(scenario: &str, levels: &[i32]) -> Vec<Step> {
         "ratti-colori" => rats_super_colours(),
         "suoni-scafi" => hull_sounds(),
         "salto-ratti" => rats_mech_jump(),
+        "ratti-j" => rats_j(),
         "mestieri" => job_choice(),
         "squadre-libere" => free_squads(),
         "recluta" => recruit_choice(),
@@ -1375,6 +1376,23 @@ fn rats_super_specialists() -> Vec<Step> {
 /// the operative gives himself up.
 /// The Rats' two super specialists in our squad in our colours (the director, 2026-12-24: «I miei colori»), beside one
 /// of our riflemen, the operative out of his camouflage: at 30 and 84 m, the pixel filter on and off.
+/// The Rats' hulls put down with J in the open (the coordinator, 2026-12-25): the mech as a foe (the fifth pick), as an
+/// ally (the sixth), none (the seventh), then the mech as a foe again, each photographed from high up.
+fn rats_j() -> Vec<Step> {
+    use Step::*;
+    let j = |n: usize| (0..n).flat_map(|_| [Key(KeyCode::KeyJ), Wait(0.3)]).collect::<Vec<_>>();
+    let mut v = vec![Wait(7.0), Home, View(70.0), Wait(1.0)];
+    v.extend(j(5));
+    v.extend([Wait(4.0), Shot("j-nemico.png".into())]);
+    v.extend(j(1));
+    v.extend([Wait(4.0), Shot("j-alleato.png".into())]);
+    v.extend(j(1));
+    v.extend([Wait(2.0), Shot("j-nessuno.png".into())]);
+    v.extend(j(5));
+    v.extend([Wait(4.0), Shot("j-rimesso.png".into()), Wait(1.0)]);
+    v
+}
+
 /// The Rats' mech jumping a building to reach us (the coordinator, 2026-12-25), with `RUSTLINE_SOUND_LOG=1`: our tank
 /// 10 m off the face of building `RUSTLINE_QA_BLD` (0), the Rats' mech put down 45 m ahead of it as a foe (the fifth
 /// pick of J), then F5 lets it act.
