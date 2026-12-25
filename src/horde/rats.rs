@@ -828,6 +828,12 @@ fn jumps(fleet: &mut Fleet, b: &mut Battle, mut inf: Option<&mut Infantry>, mut 
         let Some(mr) = d.hull.as_deref().and_then(|h| MechRules::from_content(c, h)) else { continue };
         let id = v.d.id;
         if let Some(mut j) = fleet.kit.jumps.remove(&id) {
+            // the pose it had, for the drawing to fly it between the two (src/horde/view.rs `sync`): the Horde's drive
+            // keeps the poses only when it runs, and in the sandbox it is still till F5 (the jump drawn in jerks of a
+            // fixed step, the mech session's measures, 2026-12-25)
+            if let Some((p, y)) = j.pose() {
+                fleet.prev.insert(id, (p, v.d.heading, y));
+            }
             j.tick(&mr, dt);
             if let Some((p, y)) = j.pose() {
                 (v.d.pos, v.y, v.vy) = (p, y, y);
