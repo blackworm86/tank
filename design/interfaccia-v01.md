@@ -448,9 +448,13 @@ lanciafiamme) dicono «continuo» al posto di «ricarica 0.0 s»; nei Dettagli a
 in 8 s», «fiamma per 10 s»: `tank_weapons.laser_heat`, `flamer_fuel`). I sistemi avanzati arrivano a 6 slot, tasti 1-6.
 
 La figura al centro è quella dello scafo, vista dall'alto nei colori del giocatore (oliva, secondo oliva, oliva scuro,
-canna di fucile, catrame: `PLAYERS_PAINT`): il mech con i due piedi e un'arma per braccio, l'hovertank con le piastre
-laterali e i due reattori, il carro modulare con otto ruote, le due riserve sul portapacchi e il braccio. I tre scafi
-vecchi restano disegnati come prima.
+canna di fucile, catrame: `PLAYERS_PAINT`): il mech, l'hovertank con le piastre laterali e i due reattori, il carro
+modulare con otto ruote, le due riserve sul portapacchi e il braccio. I tre scafi vecchi restano disegnati come prima.
+Il mech è quello ridisegnato (e656cc50), in metri sulla pianta di `ratti_mech.glb` e sulla vista dall'alto della tavola
+`ratti_mech-c04.png`: il torso a elmo con gli spigoli tagliati, la cabina che sporge davanti col suo vetro, il tetto
+con le due piastre dei moduli dietro, il radiatore e i due getti del salto in coda; i due bracci stretti ai fianchi
+(±1,64 m) con la piastra in cima, la cassa delle munizioni dietro e il cannone avanti fino a 3,25 m; dei piedi, sotto
+tutto, spuntano solo gli artigli esterni (4,49 m da uno all'altro), come si vede dall'alto.
 
 **Barra del carro, in gioco** (`src/presentation/hud.rs`). Sui due scafi con più armi il blocco del carro ha una riga in
 più sotto quella del cannone (32 px; formazione, andatura e sistemi scendono di tanto, `tank_row_dy`; gli altri scafi

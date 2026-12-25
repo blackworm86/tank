@@ -483,7 +483,7 @@ fn draw_weapon_col(p: &mut Paint, c: &mut PanelCtx, hot: &mut Option<String>, l:
 const OUR: [&str; 6] = ["#5f6b3b", "#525d33", "#434b2d", "#3b3b38", "#3b3835", "#7d8758"];
 
 /// The Desert Rats' three hulls from above, in the player's colours (design/ratti-nuove-unita.md §1, the models'
-/// shapes): the mech on its two feet with a weapon on each arm, the hovertank with its side plates and two jets, the
+/// shapes): the redrawn mech's helmet of a torso with its gun pods close at its sides and its toes peeping out, the hovertank with its side plates and two jets, the
 /// modular tank on eight wheels with two weapons on the rack behind the turret and the robot arm. `None` for the other
 /// hulls, drawn as before. Returns where each standard system sits.
 fn draw_rats_hull(p: &mut Paint, hull: &str, cx: f32, cy: f32, s: f32) -> Option<Vec<(&'static str, Vec2)>> {
@@ -493,26 +493,66 @@ fn draw_rats_hull(p: &mut Paint, hull: &str, cx: f32, cy: f32, s: f32) -> Option
     let spots = |v: [(f32, f32); 9]| -> Vec<(&'static str, Vec2)> { ["turret", "stab", "gun", "coax", "radio", "armor", "engine", "tracks", "bay"].into_iter().zip(v).map(|(k, (dx, dy))| (k, at(dx, dy))).collect() };
     match hull {
         "mech" => {
-            // the feet and the legs under the torso, the hips' jets behind
-            for sx in [-1.0, 1.0] {
-                r(p, sx * 29.0 - 11.0, 38.0, 22.0, 44.0, tar);
-                r(p, sx * 29.0 - 9.0, 40.0, 18.0, 10.0, rings);
-                r(p, sx * 27.0 - 7.0, 8.0, 14.0, 36.0, joints);
-                r(p, sx * 12.0 - 6.0, 22.0, 12.0, 12.0, tar);
+            // drawn in metres off the redrawn model (e656cc50, ratti_mech.glb and its sheet ratti_mech-c04.png's top
+            // view): `x` to the mech's right, `z` forward, 4.88 m from the jets' mouths (z -1.63) to the muzzles
+            // (z 3.25), 4.49 m across the outer toes; MK units a metre, the plan's middle MZ on the box's middle
+            const MK: f32 = 26.0;
+            const MZ: f32 = 0.81;
+            let m = |x: f32, z: f32| Vec2::new(cx + x * MK * s, cy - (z - MZ) * MK * s);
+            let rm = |p: &mut Paint, x0: f32, z0: f32, x1: f32, z1: f32, col: Color| {
+                let (a, b) = (m(x0.min(x1), z0.max(z1)), m(x0.max(x1), z0.min(z1)));
+                p.fill_rect(a.x, a.y, b.x - a.x, b.y - a.y, col);
+            };
+            // a convex plate by its corners, a fan of triangles
+            let plate = |p: &mut Paint, pts: &[(f32, f32)], col: Color| {
+                for w in 1..pts.len() - 1 {
+                    p.triangle(m(pts[0].0, pts[0].1), m(pts[w].0, pts[w].1), m(pts[w + 1].0, pts[w + 1].1), col);
+                }
+            };
+            for sx in [-1.0f32, 1.0] {
+                // the feet under it all, the leg 1.44 m off the middle: the hub a little ahead of the hip, three toes
+                // ahead (one straight, two splayed 36 degrees) and one behind; from above only the front and the
+                // outer toes' claws show past the pods
+                let hub = m(sx * 1.44, 0.06);
+                let toe = (0.24 * MK * s).max(2.0);
+                for (tx, tz) in [(1.44, 1.31), (2.13, 1.06), (0.83, 1.02), (1.44, -0.92)] {
+                    let t = m(sx * tx, tz);
+                    p.line(hub.x, hub.y, t.x, t.y, tar, toe);
+                }
+                p.circle(hub.x, hub.y, 0.3 * MK * s, Some(tar), None);
+                // the two jump jets under the radiator, pointing back, their dark mouths
+                rm(p, sx * 0.20, -1.25, sx * 0.73, -1.55, joints);
+                rm(p, sx * 0.25, -1.55, sx * 0.67, -1.63, tar);
             }
-            // the torso, its front and hatch
-            r(p, -28.0, -42.0, 56.0, 64.0, sheet);
-            r(p, -28.0, -46.0, 56.0, 6.0, edge);
-            r(p, -16.0, -38.0, 32.0, 16.0, olive2);
-            p.circle(cx, cy - 4.0 * s, 9.0 * s, Some(rings), Some((joints, 1.5)));
-            // the arms, each with its weapon forward (the left one mirrored: what juts out goes to the torso)
-            for sx in [-1.0, 1.0] {
-                r(p, sx * 41.0 - 11.0, -40.0, 22.0, 30.0, olive2);
-                r(p, sx * 41.0 - 9.0, -38.0, 18.0, 4.0, edge);
-                r(p, sx * 41.0 - 6.0, -64.0, 12.0, 26.0, rings);
-                r(p, sx * 41.0 - 3.0, -114.0, 6.0, 52.0, joints);
+            // the radiator across the back
+            rm(p, -0.73, -1.10, 0.73, -1.30, rings);
+            // the torso, a faceted helmet: the body with its corners cut, the lit front edge, the cabin jutting out
+            // ahead of it with its big glass, the roof in two slopes with the modules' two plates on its back corners
+            plate(p, &[(-0.80, 1.19), (0.80, 1.19), (1.09, 0.85), (1.09, -1.05), (0.88, -1.25), (-0.88, -1.25), (-1.09, -1.05), (-1.09, 0.85)], sheet);
+            rm(p, -0.80, 1.12, 0.80, 1.19, edge);
+            plate(p, &[(-0.38, 1.52), (0.38, 1.52), (0.47, 1.19), (-0.47, 1.19)], rings);
+            plate(p, &[(-0.28, 1.46), (0.28, 1.46), (0.34, 1.24), (-0.34, 1.24)], tar);
+            plate(p, &[(-0.58, 0.55), (0.58, 0.55), (0.83, 0.30), (0.83, -1.14), (-0.83, -1.14), (-0.83, 0.30)], olive2);
+            for sx in [-1.0f32, 1.0] {
+                rm(p, sx * 0.32, -0.55, sx * 0.75, -0.99, rings);
             }
-            Some(spots([(-12.0, -30.0), (12.0, -14.0), (-41.0, -100.0), (41.0, -90.0), (18.0, 12.0), (-20.0, 0.0), (12.0, 28.0), (-29.0, 70.0), (0.0, -4.0)]))
+            // the gun pods close to the torso, 1.64 m off the middle: the octagon's body with its outer corners cut,
+            // the module's plate on top, the dark feed box behind, and the gun forward (the right one mirrored, so on
+            // both what juts out goes outward): sleeve and recuperator, collar, barrel, the fat muzzle brake
+            for sx in [-1.0f32, 1.0] {
+                let (i, o) = (sx * 1.20, sx * 2.08);
+                rm(p, sx * 1.30, -0.56, sx * 1.98, -1.08, joints);
+                plate(p, &[(i, 0.97), (sx * 1.92, 0.97), (o, 0.80), (o, -0.40), (sx * 1.92, -0.56), (i, -0.56)], olive2);
+                rm(p, i, 0.97, sx * 1.92, 0.91, edge);
+                rm(p, sx * 1.39, 0.56, sx * 1.89, -0.22, rings);
+                rm(p, sx * 1.42, 0.97, sx * 1.86, 1.42, joints);
+                rm(p, sx * 1.86, 0.97, sx * 1.98, 1.30, rings);
+                rm(p, sx * 1.51, 1.42, sx * 1.77, 1.62, rings);
+                rm(p, sx * 1.56, 1.62, sx * 1.72, 2.82, joints);
+                rm(p, sx * 1.50, 2.82, sx * 1.78, 3.25, joints);
+            }
+            let at_m = |x: f32, z: f32| (x * MK, -(z - MZ) * MK);
+            Some(spots([at_m(-0.45, 0.10), at_m(0.45, -0.20), at_m(-1.64, 2.30), at_m(1.64, 2.30), at_m(0.54, -0.77), at_m(-0.80, 0.95), at_m(0.46, -1.42), at_m(-2.00, 1.00), at_m(0.0, 1.35)]))
         }
         "hovertank" => {
             // the side plates in place of tracks, the hull, its front, the two jets set in the back
