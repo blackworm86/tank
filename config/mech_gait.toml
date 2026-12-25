@@ -28,6 +28,15 @@ moving_mps = 0.15
 moving_rad_s = 0.08
 # Starting, stopping and turning back, the cycle's shapes come and go over this long (seconds): nothing jumps.
 ease_s = 0.25
+# The cycle (which pace, how long a stride, how long a foot stands) is chosen by the speed eased over this long
+# (seconds), so one frame's speed does not change the walk (Puntamento's measures, 2026-12-25: feet jumping 20-70 cm
+# between frames in play, where frames are uneven).
+speed_ease_s = 0.12
+# A frame longer than this (seconds: a hitch) is walked in pieces, the hull on its way from where it was.
+frame_max_s = 0.05
+# A hull turned faster than this from a frame to the next (rad/s; a hull turns 1 to 2) was put down facing elsewhere:
+# the mech stands there afresh, it does not whirl its feet round to it.
+fresh_turn_rad_s = 8.0
 # The cycle is whole from this speed up (m/s): slower, the stride shortens towards `turn_stride_m`, the stride of a
 # on the move the body turns at most this much (degrees) while a foot stands: a tighter turn shortens the steps
 turn_step_deg = 25.0

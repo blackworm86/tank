@@ -18,7 +18,7 @@ use bevy::prelude::*;
 use serde::Deserialize;
 
 use super::{
-    mech_gait::{GaitState, Gaits, Leap, LeapTune, MechRig, TOES, Toe, leap_on, sole, walk_on},
+    mech_gait::{GaitState, Gaits, Leap, LeapTune, MechPose, MechRig, TOES, Toe, leap_on, sole, walk_on},
     mech_leg::LegLimits,
     vehicle_model::{VehicleParts, rig_tank, walk_ground},
 };
@@ -225,8 +225,12 @@ pub struct MechWalker {
     pub torso_was: Option<(Quat, Quat)>,
     /// Left, right.
     pub legs: [LegFrames; 2],
-    /// The root's place last frame.
+    /// The root's place last frame ...
     pub last: Option<Vec3>,
+    /// ... the model's size in the world then ...
+    pub scale: f32,
+    /// ... and the root's heading, radians.
+    pub yaw: f32,
     /// The heading the mech is drawn at and its rate: it follows the root's within a fifth of a second.
     pub heading: (f32, f32),
     /// The frames the aim turns, each with its rest: the left arm's pivot (the main gun's) and the right arm. `None`
@@ -304,6 +308,8 @@ impl MechWalker {
             torso_was: None,
             legs,
             last: None,
+            scale: 0.0,
+            yaw: 0.0,
             heading: (0.0, 0.0),
             arms: [frames.get(PIVOT).map(|e| (*e, Transform::IDENTITY)), part("ARM.R")],
             gun_r: part("GUN.R"),
@@ -413,7 +419,9 @@ impl Plugin for MechWalkPlugin {
         app.insert_resource(MechGaits(load_gaits()))
             .init_resource::<WalkCost>()
             .add_plugins(super::mech_film::MechFilmPlugin)
-            .add_systems(Update, walk_new_mechs.after(rig_tank).after(super::vehicle_model::raise_arms).before(super::plumes::GatherPlumes));
+            // after whoever sets a walker's root this frame (the player's hull, a Rats' vehicle): the walk reads where
+            // the root is now, and how far it went in this frame's time
+            .add_systems(Update, walk_new_mechs.after(rig_tank).after(super::tank_view::pose_tank_model).after(crate::horde::view::sync).after(super::vehicle_model::raise_arms).before(super::plumes::GatherPlumes));
     }
 }
 
@@ -455,19 +463,22 @@ pub fn walk_new_mechs(
     cfg: Res<GameConfig>,
     (own, map, ramps): (Option<Res<super::vehicle_model::WalkGround>>, Option<Res<crate::world::VoxelMap>>, Option<Res<super::ramps::RampField>>),
     (guns, right, fleet): (Query<&crate::systems::gunnery::Gun, With<crate::systems::tank::Tank>>, Option<Res<crate::systems::mech::MechArms>>, Option<Res<crate::horde::Fleet>>),
-    mut walkers: Query<(Entity, &mut MechWalker, &GlobalTransform, &Transform, Option<&mut super::vehicle_model::TankRig>, Option<&crate::horde::view::VehBox>)>,
+    mut walkers: Query<(Entity, &mut MechWalker, &Transform, Option<&mut super::vehicle_model::TankRig>, Option<&crate::horde::view::VehBox>)>,
     globals: Query<&GlobalTransform, Without<MechWalker>>,
     mut parts: Query<&mut Transform, Without<MechWalker>>,
     parents: Query<&ChildOf>,
     (mut asked, mut puffs, mut cost, mut steps): (Option<ResMut<super::plumes::Asked>>, Option<ResMut<Fx>>, ResMut<WalkCost>, Option<ResMut<Messages<super::sound::Footfall>>>),
 ) {
-    let dt = time.delta_secs().clamp(0.0, 0.1);
-    if dt <= 0.0 {
+    // the frame's whole length for the walk (the root has moved for all of it), a tenth of a second of it at most
+    // for what only eases
+    let span = time.delta_secs();
+    let dt = span.min(0.1);
+    if span <= 0.0 {
         return;
     }
     let started = std::time::Instant::now();
     cost.walks += walkers.iter().len() as u32;
-    for (root_e, mut w, root, root_local, rig, unit) in &mut walkers {
+    for (root_e, mut w, root_local, rig, unit) in &mut walkers {
         let w = &mut *w;
         // its jump, as the game flies it: the player's mech's, a Rats' mech's
         let flown = match unit {
@@ -480,22 +491,28 @@ pub fn walk_new_mechs(
             JumpPhase::Land => Some(Leap::Land(j.frac)),
             JumpPhase::Idle => None,
         });
+        // Where the root is this frame: its own Transform, set earlier in the frame by whoever draws its hull, on its
+        // parent's place if it has one. Its GlobalTransform is the frame before's until this frame ends, and a place
+        // of the frame before over this frame's length is a wrong speed whenever two frames are not as long: the walk
+        // then changed pace from a frame to the next and put its feet down from mid air (Puntamento's measures in
+        // play, 2026-12-25: a foot 1.9 m off in a frame).
+        let root = parents.get(root_e).ok().and_then(|p| globals.get(p.parent()).ok()).map_or_else(|| GlobalTransform::from(*root_local), |g| g.mul_transform(*root_local));
         let (_, rot, at) = root.to_scale_rotation_translation();
         let fwd = rot * Vec3::Z;
         let yaw = fwd.x.atan2(fwd.z);
         // the model's size in the world: the hull frame's scale (the player's tank draws its model scaled)
         let s = globals.get(w.hull).map_or(1.0, |g| g.scale().y).max(1e-3);
-        let fresh = w.last.is_none_or(|p| jump.is_none() && (at - p).length() > 3.0);
+        // a new place (spawned, a new map), a new size (the frame after it is spawned, its scale is known) or a new
+        // heading faster than a hull turns (put down facing one way, then turned to its foe at once): it stands there
+        // afresh, still
+        let spun = crate::systems::tank::ang_diff(w.yaw, yaw).abs() > gaits.0.tune.fresh_turn_rad_s * span;
+        let fresh = w.last.is_none_or(|p| jump.is_none() && (at - p).length() > 3.0) || (s - w.scale).abs() > 1e-3 * s || (jump.is_none() && spun);
         if fresh {
-            // a new place (spawned, a new map): it stands there afresh, still
             w.state = default();
             w.heading = (yaw, 0.0);
         }
-        w.last = Some(at);
-        let (mut h, mut hv) = w.heading;
-        let to = h + crate::systems::tank::ang_diff(h, yaw);
-        spring(&mut h, &mut hv, to, 1.0 / 0.07, dt);
-        w.heading = (h, hv);
+        let was = if fresh { at } else { w.last.unwrap_or(at) };
+        (w.last, w.scale, w.yaw) = (Some(at), s, yaw);
         // the walk in the model's own metres
         let cell = gaits.0.tune.ground_cell_m;
         let (up, down) = (gaits.0.tune.ground_up_m, gaits.0.tune.ground_down_m);
@@ -512,10 +529,21 @@ pub fn walk_new_mechs(
         // eased for the feet's way and the body, itself for the standing soles
         let ground = |p: Vec2| eased(&true_ground, p * s, cell) / s;
         let floor = |p: Vec2| true_ground(p * s) / s;
-        let pose = match jump {
-            Some(j) => leap_on(&w.rig, &gaits.0, &mut w.state, Vec2::new(at.x, at.z) / s, at.y / s, h, None, dt, &ground, &floor, j),
-            None => walk_on(&w.rig, &gaits.0, &mut w.state, Vec2::new(at.x, at.z) / s, h, None, dt, &ground, &floor),
-        };
+        // a long frame (a hitch) is walked in pieces no longer than `frame_max_s`, the root on its way from where it
+        // was: the walk's springs are not asked a step they cannot take
+        let pieces = (span / gaits.0.tune.frame_max_s.max(1e-3)).ceil().clamp(1.0, 8.0) as u32;
+        let (mut h, mut hv) = w.heading;
+        let mut pose = MechPose::default();
+        for k in 1..=pieces {
+            let (now, piece) = (was.lerp(at, k as f32 / pieces as f32), span / pieces as f32);
+            let to = h + crate::systems::tank::ang_diff(h, yaw);
+            spring(&mut h, &mut hv, to, 1.0 / 0.07, piece);
+            pose = match jump {
+                Some(j) => leap_on(&w.rig, &gaits.0, &mut w.state, Vec2::new(now.x, now.z) / s, now.y / s, h, None, piece, &ground, &floor, j),
+                None => walk_on(&w.rig, &gaits.0, &mut w.state, Vec2::new(now.x, now.z) / s, h, None, piece, &ground, &floor),
+            };
+        }
+        w.heading = (h, hv);
         // a foot set down walking, told to the sounds (not a jump's landing: the jump's state tells that)
         let down = [pose.legs[0].planted, pose.legs[1].planted];
         for i in 0..2 {

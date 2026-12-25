@@ -99,6 +99,12 @@ pub struct Tune {
     pub moving_rad_s: f32,
     /// Starting, stopping and turning back, the cycle's shapes come and go over this long, seconds.
     pub ease_s: f32,
+    /// The cycle is chosen by the speed eased over this long, seconds: one frame's speed does not change the walk.
+    pub speed_ease_s: f32,
+    /// Whoever walks it each frame walks a longer frame than this (seconds) in pieces ...
+    pub frame_max_s: f32,
+    /// ... and takes a hull turned faster than this (rad/s) from a frame to the next as put down afresh.
+    pub fresh_turn_rad_s: f32,
     /// The cycle is whole from this speed up.
     pub full_mps: f32,
     /// The stride of a turn on the spot, metres.
@@ -542,6 +548,13 @@ pub struct FootState {
     /// Standing: how much higher it stands than its sole's points at rest asked (metres), for what of its pads the
     /// last frames found in the ground all the same (a foot rolled or leaning with its leg is not as it lies at rest).
     pub over: f32,
+    /// Lifted: how far along its flight it is, 0 to 1. It only goes on, and the foot lands when it is through:
+    /// whatever the speed does meanwhile, a lifted foot is never put down from where it is in the air.
+    pub u: f32,
+    /// It has taken its step of this turn of the cycle (it lifts once a turn).
+    pub done: bool,
+    /// Where the walk last had it, its lift over its place included, world.
+    pub drawn: Vec3,
 }
 
 /// The walk's memory between frames.
@@ -559,6 +572,10 @@ pub struct GaitState {
     pub v: f32,
     /// ... and its turn, rad/s.
     pub w: f32,
+    /// The speed the cycle is chosen by: `v` eased (`speed_ease_s`) ...
+    pub pace: f32,
+    /// ... and the turn its steps are laid by: `w` eased the same.
+    pub turn: f32,
     /// Left, right.
     pub feet: [FootState; 2],
     /// The pelvis' height, world ...
@@ -594,8 +611,11 @@ pub struct GaitState {
     pub air: bool,
     /// ... the pelvis' height over the feet's line when it left the ground ...
     pub air_off: f32,
-    /// ... and its lean then, degrees.
+    /// ... its lean then, degrees ...
     pub air_pitch: f32,
+    /// ... and how far each foot was then from where a jump carries it (world): a jump taken on the move finds a foot
+    /// in the air or a stride ahead, and the feet come under the body as the pelvis comes to its height.
+    pub air_feet: [Vec3; 2],
 }
 
 /// One leg's pose: the joints' turns (degrees, as the limits read them), the nodes' turns from rest, and what the
@@ -687,7 +707,8 @@ pub fn home(rig: &MechRig, i: usize, at: Vec2, heading: f32, back: f32) -> Vec2 
 /// The body `dist` metres further on in the way it is going (behind it for a negative one), along its curve; turning
 /// on the spot, that far round the feet's circle.
 fn ahead(rig: &MechRig, st: &GaitState, dist: f32) -> (Vec2, f32) {
-    let (v, w, h) = (st.v, st.w, st.heading);
+    // (by the speed of a moment: braked to nothing between two frames, the way on does not go with it at once)
+    let (v, w, h) = (st.pace, st.turn, st.heading);
     // the feet walk `dist` in this long: slower than a crawl, the way on shrinks to nothing
     let time = dist / v.abs().max(w.abs() * rig.foot_x()).max(0.2);
     let h2 = h + w * time;
@@ -1085,6 +1106,10 @@ pub fn leap_on(rig: &MechRig, gaits: &Gaits, st: &mut GaitState, at: Vec2, floor
             }
             if !st.air {
                 (st.air, st.air_off, st.air_pitch) = (true, st.pelvis_y - floor, st.pitch);
+                for i in 0..2 {
+                    let hung = home(rig, i, at, heading, j.feet_back.at(u));
+                    st.air_feet[i] = st.feet[i].drawn - Vec3::new(hung.x, floor + j.tuck.at(u), hung.y);
+                }
             }
             (st.at, st.heading, st.v, st.w, st.accel) = (at, heading, 0.0, 0.0, 0.0);
             (st.still, st.go, st.amp, st.reach) = (false, 0.0, 0.0, Vec3::ZERO);
@@ -1126,7 +1151,9 @@ pub fn leap_on(rig: &MechRig, gaits: &Gaits, st: &mut GaitState, at: Vec2, floor
                 } else {
                     (Vec3::new(hung.x, floor, hung.y), 0.0, j.tuck.at(u))
                 };
-                st.feet[i] = FootState { planted: false, at: place, heading, tilt, from: place, from_h: heading, from_tilt: tilt, to: place, to_h: heading, to_tilt: tilt, over: 0.0 };
+                // (from where the walk had it when it left the ground)
+                let place = place + st.air_feet[i] * (1.0 - k);
+                st.feet[i] = FootState { planted: false, at: place, heading, tilt, from: place, from_h: heading, from_tilt: tilt, to: place, to_h: heading, to_tilt: tilt, drawn: place + Vec3::Y * lift, ..Default::default() };
                 asks.push(Ask { place, heading, tilt, lift, pitch: j.toe.at(u), delta: rest_delta, curl: j.curl.at(u), u });
             }
             legs(rig, t, &asks, [false; 2], pelvis_rot, heading, Vec3::ZERO, 0.0, ground, drawn, &mut pose);
@@ -1153,19 +1180,24 @@ fn walk_with(rig: &MechRig, gaits: &Gaits, st: &mut GaitState, at: Vec2, heading
     let w = wrap(heading - st.heading) / dt;
     st.accel = lerp(st.accel, (v - st.v) / dt, (t.accel_k * dt).min(1.0));
     (st.v, st.w, st.at, st.heading) = (v, w, at, heading);
-    let g = gaits.blend(v);
+    // the cycle (which pace, how long a stride, how much of it a foot stands) goes by the speed of a moment, not of a
+    // frame: a frame's speed can be anything (an uneven frame, a hull held up for one)
+    let k = (dt / t.speed_ease_s.max(1e-3)).min(1.0);
+    (st.pace, st.turn) = (lerp(st.pace, v, k), lerp(st.turn, w, k));
+    let (pace, turn) = (st.pace.abs(), st.turn.abs());
+    let g = gaits.blend(pace);
     let moving = v.abs() > t.moving_mps || w.abs() > t.moving_rad_s;
     let mut ds = v.abs().max(w.abs() * rig.foot_x()) * dt;
     if v.abs() > 0.05 {
         st.back = v < 0.0;
     }
-    let full = (v.abs() / t.full_mps).min(1.0);
+    let full = (pace / t.full_mps).min(1.0);
     let duty = g.num(|c| c.duty);
     // turning on the spot it takes short steps round
     let stride = lerp(t.turn_stride_m, g.num(|c| c.stride), full);
     // and in a tight turn on the move it shortens them, so the body never turns more than `turn_step_deg` over a
     // standing foot: the hip is not asked a twist and a reach it has not got
-    let swept = w.abs() * duty / v.abs().max(w.abs() * rig.foot_x()).max(1e-3);
+    let swept = turn * duty / pace.max(turn * rig.foot_x()).max(1e-3);
     let stride = if swept * stride > t.turn_step_deg.to_radians() { stride.min((t.turn_step_deg.to_radians() / swept).max(t.turn_stride_m)) } else { stride };
     if moving {
         st.still = false;
@@ -1177,7 +1209,9 @@ fn walk_with(rig: &MechRig, gaits: &Gaits, st: &mut GaitState, at: Vec2, heading
         ds = if need { stride / t.settle_s * dt } else { 0.0 };
         st.still = !need;
     }
-    st.phase = (st.phase + ds / stride).rem_euclid(1.0);
+    // (a frame never takes the cycle further than half a foot's flight: a foot is seen in the air)
+    let turned = (ds / stride).min(0.5 * (1.0 - duty));
+    st.phase = (st.phase + turned).rem_euclid(1.0);
     // the cycle's shapes come and go, and turn round when it walks back, over a moment: nothing jumps when it starts,
     // stops or reverses
     let ease = dt / t.ease_s.max(1e-3);
@@ -1198,24 +1232,36 @@ fn walk_with(rig: &MechRig, gaits: &Gaits, st: &mut GaitState, at: Vec2, heading
     let mut asks = Vec::with_capacity(2);
     for i in 0..2 {
         let ph = (st.phase + if i == 0 { 0.0 } else { 0.5 }).rem_euclid(1.0);
-        let standing = ph < duty || st.still;
         let mut f = st.feet[i];
-        if standing && !f.planted {
-            // it lands where it was going
-            (f.planted, f.at, f.heading, f.tilt, f.over) = (true, f.to, f.to_h, f.to_tilt, 0.0);
-            // ... and never lower than the ground is there, should its height not have been reached in the air
-            f.at.y = f.at.y.max(sole_y(rig, i, xz(f.at), f.heading, f.tilt, floor).0);
-        } else if !standing && f.planted {
-            (f.planted, f.from, f.from_h, f.from_tilt) = (false, f.at, f.heading, f.tilt);
+        // The cycle says when a foot lifts; once lifted its flight is its own: it goes on with the cycle and the foot
+        // lands when it is through, not when the cycle (whose shares the speed moves) says it stands. So a foot is
+        // never put down from mid air, and never lifted into the middle of a flight.
+        if turned > 0.0 && ph < turned {
+            // the cycle is round: this foot may step again
+            f.done = false;
+        }
+        if !f.planted {
+            f.u += turned / (1.0 - duty);
+            if f.u >= 1.0 || st.still {
+                // it lands where it was going
+                (f.planted, f.at, f.heading, f.tilt, f.over) = (true, f.to, f.to_h, f.to_tilt, 0.0);
+                // ... and never lower than the ground is there, should its height not have been reached in the air
+                f.at.y = f.at.y.max(sole_y(rig, i, xz(f.at), f.heading, f.tilt, floor).0);
+            }
+        } else if ph >= duty && !f.done && !st.still {
+            (f.planted, f.done, f.from, f.from_h, f.from_tilt) = (false, true, f.at, f.heading, f.tilt);
             (f.to, f.to_h, f.to_tilt) = (f.at, f.heading, f.tilt);
+            // as far into its flight as this frame took it past the cycle's share, no further
+            f.u = ((ph - duty) / (1.0 - duty)).min(turned / (1.0 - duty));
         }
         let ask = if f.planted {
             // the ground it stands on, should it not have been reached yet or have gone since (a crater under it)
             f.at.y = towards(f.at.y, sole_y(rig, i, xz(f.at), f.heading, f.tilt, floor).0 + f.over, t.seat_mps * dt);
-            let u = (ph / duty).min(1.0);
+            // (landed before the cycle is round, it stands as it touched until then)
+            let u = if f.done && ph >= duty { 0.0 } else { (ph / duty).min(1.0) };
             Ask { place: f.at, heading: f.heading, tilt: f.tilt, lift: 0.0, pitch: shape(|c| &c.pitch_st, u) * go + extra.tiptoe, delta: lerp(rest_delta, shape(|c| &c.delta_st, u), go), curl: 0.0, u }
         } else {
-            let u = (ph - duty) / (1.0 - duty);
+            let u = f.u;
             // it leaves its place on the ground and is carried with the body, then goes on to where it will touch: its
             // place under the body, `a_td` further on along the body's curve
             let (b, bh) = ahead(rig, st, a_td);
@@ -1248,6 +1294,7 @@ fn walk_with(rig: &MechRig, gaits: &Gaits, st: &mut GaitState, at: Vec2, heading
                 u,
             }
         };
+        f.drawn = ask.place + Vec3::Y * ask.lift;
         st.feet[i] = f;
         asks.push(ask);
     }
@@ -1880,7 +1927,8 @@ mod tests {
                 }
                 was = Some(p);
             }
-            assert!(deepest < 0.01, "{speed} m/s: a standing sole is {deepest} m in a step");
+            // (a sole is let that far in before the foot is raised, `SOLE_IN_M`; the rest is the sums' rounding)
+            assert!(deepest < SOLE_IN_M + 5e-4, "{speed} m/s: a standing sole is {deepest} m in a step");
         }
     }
 
@@ -2012,5 +2060,253 @@ mod tests {
         assert_eq!(fire(2).last(), Some(0.0), "landed, they are out");
         // walking, none
         assert!(drive(3.0, &[Leg(0.5, 3.0, 3.8, 0.0)], DT, &flat).iter().all(|p| p.jets == 0.0 && p.nozzle == 0.0));
+    }
+
+    /// Frames' lengths for `secs` seconds: `fps` of them a second, or (`None`) uneven as a game's are (short and long
+    /// ones mixed, a slow one now and then; the same run every time).
+    fn frames(secs: f32, fps: Option<f32>) -> Vec<f32> {
+        let (mut out, mut t, mut seed) = (Vec::new(), 0.0, 12345u32);
+        while t < secs {
+            let dt = match fps {
+                Some(f) => 1.0 / f,
+                None => {
+                    seed = seed.wrapping_mul(1664525).wrapping_add(1013904223);
+                    let r = (seed >> 8) as f32 / (1u32 << 24) as f32;
+                    if r > 0.97 { 0.07 } else { 0.006 + 0.03 * r * r }
+                }
+            };
+            out.push(dt);
+            t += dt;
+        }
+        out
+    }
+
+    /// The paces a walk is seen at: 30, 60 and 144 frames a second, and uneven frames.
+    const PACES: [Option<f32>; 4] = [Some(30.0), Some(60.0), Some(144.0), None];
+
+    /// A frame of a drive as the game shows it: how long since the frame before, the hull's true speed (m/s) and turn
+    /// (rad/s) then, and the pose.
+    #[derive(Clone, Copy)]
+    struct Seen {
+        dt: f32,
+        v: f32,
+        w: f32,
+        pose: MechPose,
+    }
+
+    /// A hull driven as the game drives one, shown at the frames `dts`: it gains `hard.0` m/s² and brakes `hard.1`
+    /// in fixed steps of 1/60 s, and a frame shows it between the last two steps. `stale`: the walk is told each
+    /// frame where the hull was shown the frame before, with this frame's length, so the speed it reads is wrong by
+    /// the two frames' lengths (what a system reading a place set a frame ago does).
+    fn shown(dts: &[f32], legs: &[Leg], hard: (f32, f32), stale: bool, ground: &dyn Fn(Vec2) -> f32) -> Vec<Seen> {
+        let (rig, gaits) = (rig(), gaits());
+        const H: f32 = 1.0 / 60.0;
+        let secs: f32 = dts.iter().sum();
+        // the hull, a state a fixed step: place, heading, speed, turn
+        let (mut at, mut h, mut v, mut w) = (Vec2::ZERO, 0.0f32, 0.0f32, 0.0f32);
+        let mut sim = vec![(at, h, v, w)];
+        for i in 0..(secs / H) as usize + 4 {
+            let t = i as f32 * H;
+            let (tv, tw) = legs.iter().find(|l| l.0 <= t && t < l.1).map_or((0.0, 0.0), |l| (l.2, l.3));
+            v += (tv - v).clamp(-hard.1 * H, hard.0 * H);
+            w += (tw - w).clamp(-6.0 * H, 6.0 * H);
+            h += w * H;
+            at += fwd(h) * (v * H);
+            sim.push((at, h, v, w));
+        }
+        let at_time = |t: f32| {
+            let (k, a) = ((t / H) as usize, (t / H).fract());
+            let (p, q) = (sim[k], sim[k + 1]);
+            (p.0.lerp(q.0, a), lerp(p.1, q.1, a), q.2, q.3)
+        };
+        let mut st = GaitState::default();
+        let mut out = Vec::new();
+        let (mut t, mut dt_was) = (0.0, dts[0]);
+        for &dt in dts {
+            t += dt;
+            let (place, heading, v, w) = at_time(if stale { t - dt } else { t });
+            // (stale, a pose is the hull's place of the frame before, but what goes by the clock, a step home standing,
+            // is this frame's: its feet's speed is told over the longer of the two)
+            out.push(Seen { dt: if stale { dt_was.max(dt) } else { dt }, v, w, pose: walk(&rig, &gaits, &mut st, place, heading, None, dt, ground) });
+            dt_was = dt;
+        }
+        out
+    }
+
+    /// No foot of a walk goes faster than this, m/s: so much, and so much for each m/s of the fastest the hull went in
+    /// the last half second (a running leg's swing is the fastest true motion: 23 m/s at 8.4, and a step home standing
+    /// takes 8.5); and up or down (14 m/s running).
+    const FOOT_MPS: (f32, f32) = (10.0, 3.0);
+    const FOOT_UP_MPS: (f32, f32) = (7.0, 1.5);
+    /// A lifted foot is in the air at least this long, seconds (a running step: a third of a second).
+    const FLIGHT_S: f32 = 0.2;
+    /// How much faster than that a foot may go when the walk is told a wrong speed every frame, and over voxel steps
+    /// (it rises over what is in its way).
+    const WRONG: f32 = 1.5;
+    const ROUGH: f32 = 1.5;
+
+    /// The feet of a drive: none goes from a frame to the next faster than a leg swings (`slack` times that), none is
+    /// in the air for less than a step takes. Returns each touch: when (seconds) and which foot.
+    fn feet_move_as_legs_do(name: &str, seen: &[Seen], slack: f32) -> Vec<(f32, usize)> {
+        let rig = rig();
+        let (mut t, mut up, mut touches) = (0.0, [None::<f32>; 2], Vec::new());
+        let mut fast: Vec<(f32, f32)> = Vec::new();
+        for (n, pair) in seen.windows(2).enumerate() {
+            let (a, b) = (pair[0], pair[1]);
+            t += b.dt;
+            fast.push((t, b.v.abs().max(a.v.abs()) + b.w.abs().max(a.w.abs()) * rig.foot_x()));
+            let hull = fast.iter().rev().take_while(|(s, _)| *s > t - 0.5).map(|(_, v)| *v).fold(0.0, f32::max);
+            for i in 0..2 {
+                let (p, q) = (a.pose.legs[i], b.pose.legs[i]);
+                let (speed, rise) = (p.ankle_at.distance(q.ankle_at) / b.dt, (q.ankle_at.y - p.ankle_at.y).abs() / b.dt);
+                assert!(speed < slack * (FOOT_MPS.0 + FOOT_MPS.1 * hull), "{name} frame {n} ({t:.2} s) foot {i}: {speed:.1} m/s, the hull at {hull:.1} ({:?} -> {:?})", p.ankle_at, q.ankle_at);
+                assert!(rise < slack * (FOOT_UP_MPS.0 + FOOT_UP_MPS.1 * hull), "{name} frame {n} ({t:.2} s) foot {i}: {rise:.1} m/s up or down, the hull at {hull:.1}");
+                if p.planted && !q.planted {
+                    up[i] = Some(t);
+                }
+                if !p.planted && q.planted {
+                    if let Some(from) = up[i] {
+                        assert!(t - from > FLIGHT_S, "{name} ({t:.2} s) foot {i}: down again {:.3} s after it lifted", t - from);
+                    }
+                    touches.push((t, i));
+                }
+            }
+        }
+        touches
+    }
+
+    /// Drives that change speed as a hull in play does: a run braked hard to a stop, and a Rats' mech's patrol (fast
+    /// and slow by turns, turning, stopping).
+    fn hard_drives() -> Vec<(&'static str, f32, Vec<Leg>, (f32, f32))> {
+        vec![
+            ("run and stop", 9.0, vec![Leg(0.5, 5.0, 8.4, 0.0)], (6.0, 20.0)),
+            ("patrol", 13.0, vec![Leg(0.5, 1.5, 1.5, 0.0), Leg(1.5, 2.2, 4.5, 0.3), Leg(2.2, 3.0, 2.5, 0.0), Leg(3.0, 4.0, 5.3, -0.4), Leg(4.0, 4.6, 0.5, 0.0), Leg(4.6, 5.5, 3.8, 0.5), Leg(5.5, 6.0, 5.3, 0.0),
+                                Leg(6.0, 7.0, 1.0, -0.6), Leg(7.0, 8.0, 4.8, 0.0), Leg(8.5, 9.5, 5.3, 0.2), Leg(9.5, 10.0, 2.0, 0.0)], (6.0, 12.0)),
+        ]
+    }
+
+    #[test]
+    fn at_every_frame_pace_no_foot_jumps_while_the_hull_changes_speed() {
+        for (name, secs, legs, hard) in hard_drives() {
+            for fps in PACES {
+                // the ground level, and rough (voxel steps): the walk the game shows, told the hull's place of this frame
+                let _ = feet_move_as_legs_do(&format!("{name} at {fps:?}"), &shown(&frames(secs, fps), &legs, hard, false, &flat), 1.0);
+                let _ = feet_move_as_legs_do(&format!("{name} on steps at {fps:?}"), &shown(&frames(secs, fps), &legs, hard, false, &eased_stairs), ROUGH);
+            }
+        }
+    }
+
+    #[test]
+    fn told_a_wrong_speed_every_frame_no_foot_jumps() {
+        // the hull's place of the frame before with this frame's length: at uneven frames the speed read is anything
+        // from under a half to over twice the true one, frame by frame. It shakes the walk (a foot may go half as
+        // fast again as a leg swings); it does not break it
+        for (name, secs, legs, hard) in hard_drives() {
+            let _ = feet_move_as_legs_do(&format!("{name}, stale"), &shown(&frames(secs, None), &legs, hard, true, &flat), WRONG);
+        }
+        let _ = feet_move_as_legs_do("run, stale", &shown(&frames(8.0, None), &[Leg(0.5, 8.0, 7.0, 0.0)], (6.0, 6.0), true, &flat), WRONG);
+    }
+
+    #[test]
+    fn running_the_feet_touch_by_turns_half_a_stride_apart() {
+        for fps in PACES {
+            for stale in [false, true] {
+                // Arrange, Act: a run at the speed Puntamento measured the pairs at (5.7 to 7.6 m/s), then faster
+                let seen = shown(&frames(10.0, fps), &[Leg(0.5, 5.0, 6.6, 0.0), Leg(5.0, 10.0, 8.4, 0.0)], (6.0, 6.0), stale, &flat);
+                let touches = feet_move_as_legs_do(&format!("run at {fps:?}, stale {stale}"), &seen, if stale { WRONG } else { 1.0 });
+                // Assert: once it runs, left and right by turns, never two touches nearer than a quarter of a second
+                // (half a stride at 8.4 m/s takes a third)
+                let running: Vec<_> = touches.iter().filter(|(t, _)| *t > 2.5).collect();
+                assert!(running.len() > 15, "{} touches", running.len());
+                for w in running.windows(2) {
+                    assert!(w[0].1 != w[1].1 && w[1].0 - w[0].0 > 0.25, "at {fps:?}, stale {stale}: foot {} at {:.3} s, foot {} at {:.3} s", w[0].1, w[0].0, w[1].1, w[1].0);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn braked_from_a_run_it_ends_on_a_true_step() {
+        for fps in PACES {
+            // Arrange, Act: a run, the hull stopped as hard as the game stops one (0.4 s from full speed)
+            let seen = shown(&frames(9.0, fps), &[Leg(0.5, 5.0, 8.4, 0.0)], (6.0, 20.0), false, &flat);
+            let _ = feet_move_as_legs_do(&format!("stop at {fps:?}"), &seen, 1.0);
+            // Assert: the foot in the air as the hull stops comes down in its own time, not at once ...
+            let mut t = 0.0;
+            let stopped = seen.iter().position(|s| { t += s.dt; t > 5.0 && s.v == 0.0 }).expect("it stops");
+            let (mut t, mut last_touch) = (0.0, None);
+            for (n, w) in seen.windows(2).enumerate().skip(stopped) {
+                t += w[1].dt;
+                for i in 0..2 {
+                    if !w[0].pose.legs[i].planted && w[1].pose.legs[i].planted {
+                        // it is set down from a hand's breadth, not dropped
+                        let drop = w[0].pose.legs[i].lift;
+                        assert!(drop < 0.12 + 0.15 * (w[1].dt * 60.0), "at {fps:?} frame {n}: foot {i} is put down from {drop} m");
+                        last_touch = Some(t);
+                    }
+                }
+            }
+            // ... and it ends standing still on both feet, home under it
+            let last = seen[seen.len() - 1].pose;
+            assert!(last.still && last.legs.iter().all(|l| l.planted), "at {fps:?}: not standing at the end");
+            assert!(last_touch.is_some_and(|t| t < 2.5), "at {fps:?}: its last step {last_touch:?} s after the hull stopped");
+        }
+    }
+
+    #[test]
+    fn a_jump_taken_at_a_run_leaves_and_lands_without_a_foot_jumping() {
+        let (rig, gaits) = (rig(), gaits());
+        let (crouch, flight, land, range, apex) = JUMP;
+        // the hull runs, is asked the jump at `ASKED` and stopped as hard as the game stops it while it loads its
+        // legs, flies, lands and stands
+        const ASKED: f32 = 3.0;
+        const H: f32 = 1.0 / 60.0;
+        let (mut z, mut v) = (0.0f32, 0.0f32);
+        let mut sim = vec![0.0f32];
+        for i in 0..((ASKED + crouch) / H) as usize + 4 {
+            let t = i as f32 * H;
+            let want = if (0.5..ASKED).contains(&t) { 6.8 } else { 0.0 };
+            v += (want - v).clamp(-20.0 * H, 6.0 * H);
+            z += v * H;
+            sim.push(z);
+        }
+        let off = sim[sim.len() - 1];
+        for fps in PACES {
+            let mut st = GaitState::default();
+            let (mut t, mut was) = (0.0f32, None::<(Vec3, MechPose)>);
+            for dt in frames(ASKED + crouch + flight + land + 1.5, fps) {
+                t += dt;
+                let tj = t - ASKED;
+                // the hull's place, the line its feet would stand on, and the pose
+                let (hull, pose) = if tj < 0.0 || tj >= crouch + flight + land {
+                    let z = if tj < 0.0 { lerp(sim[(t / H) as usize], sim[(t / H) as usize + 1], (t / H).fract()) } else { off + range };
+                    (Vec3::new(0.0, 0.0, z), walk(&rig, &gaits, &mut st, Vec2::new(0.0, z), 0.0, None, dt, &flat))
+                } else if tj < crouch {
+                    let z = lerp(sim[(t / H) as usize], sim[(t / H) as usize + 1], (t / H).fract());
+                    (Vec3::new(0.0, 0.0, z), leap(&rig, &gaits, &mut st, Vec2::new(0.0, z), 0.0, 0.0, None, dt, &flat, Leap::Crouch(tj / crouch)))
+                } else if tj < crouch + flight {
+                    let u = (tj - crouch) / flight;
+                    let (z, line) = (off + range * u, 4.0 * u * (1.0 - u) * apex);
+                    (Vec3::new(0.0, line, z), leap(&rig, &gaits, &mut st, Vec2::new(0.0, z), line, 0.0, None, dt, &flat, Leap::Flight(u)))
+                } else {
+                    (Vec3::new(0.0, 0.0, off + range), leap(&rig, &gaits, &mut st, Vec2::new(0.0, off + range), 0.0, 0.0, None, dt, &flat, Leap::Land((tj - crouch - flight) / land)))
+                };
+                // Assert: from the jump's asking on no foot goes faster than a leg steps standing, over the ground or
+                // about the hull (the hull's own flight is not the leg's: as it leaves, a foot is still on the ground
+                // or already carried), and no point of a standing sole is under the ground
+                if let Some((hull_was, pose_was)) = was.filter(|_| tj > 0.0) {
+                    for i in 0..2 {
+                        let (p, q) = (pose_was.legs[i].ankle_at, pose.legs[i].ankle_at);
+                        let speed = (q - p).length().min(((q - hull) - (p - hull_was)).length()) / dt;
+                        assert!(speed < FOOT_MPS.0, "at {fps:?}, {tj:.3} s into the jump: foot {i} goes {speed:.1} m/s");
+                    }
+                }
+                for (i, l) in pose.legs.iter().enumerate().filter(|(_, l)| l.planted) {
+                    let deep = sole(&rig, i, l).iter().map(|q| -q.y).fold(0.0, f32::max);
+                    assert!(deep < 0.02 && l.miss < 0.01, "at {fps:?}, {tj:.3} s into the jump: foot {i}'s sole {deep} m under the ground, its ankle {} m off", l.miss);
+                }
+                was = Some((hull, pose));
+            }
+        }
     }
 }

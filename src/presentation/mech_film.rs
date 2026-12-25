@@ -30,6 +30,13 @@
 //!   heading before the script starts ([`lay_scene`]): steps of voxels up and down, a field of rubble, two craters.
 //! - `RUSTLINE_MECH_COLPO=<n>`: the round of that kind loaded at the start (`[[shell]]` order), for a burst that leaves
 //!   a crater or brings a wall down.
+//! - `RUSTLINE_MECH_PASSO=libero`: the game's clock left to itself, frames as long as they take (as a player has them:
+//!   the film's fixed 1/30 s hides what an uneven frame does to the walk); `RUSTLINE_MECH_PASSO=<n>`: n frames a second.
+//! - `RUSTLINE_MECH_RATTI=<second>` (with `--sandbox` and `RUSTLINE_RATTI_MEZZO=ratti_mech`): the camera on the Rats'
+//!   mech, not on ours, and from that second of the script the sandbox's enemies are let act (F5's switch).
+//! - `RUSTLINE_MECH_PIEDI=1` (with or without a film): every frame, of every mech on three-segment legs, a line
+//!   (`rustline piedi:`) with the frame's length, the walk's speed and cycle and each foot's node: standing or not,
+//!   where, how high over the drawn ground. For a look at a foot's way frame by frame.
 //!
 //! With no photos the run ends with what it cost (`rustline mech costo:`): the frames' true time (the window has no
 //! vsync), mean and 99th percentile, how many mechs on three-segment legs walked and what their walk took.
@@ -52,6 +59,15 @@ use crate::{
 /// is printed, seconds.
 const WARM_FRAMES: u32 = 150;
 const FILM_FPS: f64 = 30.0;
+
+/// `RUSTLINE_MECH_PASSO`: the frames a second the game's clock is stepped by, `None` left to itself.
+fn pace() -> Option<f64> {
+    match std::env::var("RUSTLINE_MECH_PASSO").ok().as_deref() {
+        Some("libero") => None,
+        Some(n) => Some(n.parse().ok().filter(|n| *n > 0.0).unwrap_or(FILM_FPS)),
+        None => Some(FILM_FPS),
+    }
+}
 const SAY_S: f32 = 0.5;
 
 /// The script without `RUSTLINE_MECH_COPIONE`.
@@ -131,6 +147,9 @@ pub struct MechFilmPlugin;
 
 impl Plugin for MechFilmPlugin {
     fn build(&self, app: &mut App) {
+        if std::env::var_os("RUSTLINE_MECH_PIEDI").is_some() {
+            app.add_systems(PostUpdate, feet.after(bevy::transform::TransformSystems::Propagate));
+        }
         let Some(dir) = std::env::var_os("RUSTLINE_MECH_FILM").map(PathBuf::from) else { return };
         let _ = std::fs::create_dir_all(&dir);
         let steps = script(&std::env::var("RUSTLINE_MECH_COPIONE").unwrap_or_else(|_| SCRIPT.to_string()));
@@ -141,8 +160,10 @@ impl Plugin for MechFilmPlugin {
         let aim = numbers("RUSTLINE_MECH_MIRA");
         let aim = Vec3::new(aim.first().copied().unwrap_or(0.0).to_radians(), aim.get(1).copied().unwrap_or(40.0), aim.get(2).copied().unwrap_or(0.0));
         let fire = Some(numbers("RUSTLINE_MECH_FUOCO")).filter(|v| v.len() >= 2).map(|v| (v[0], v[1]));
-        app.insert_resource(bevy::time::TimeUpdateStrategy::ManualDuration(std::time::Duration::from_secs_f64(1.0 / FILM_FPS)))
-            .insert_resource(FilmRun { dir, steps, via, view, held: None, placed: false, aim, fire, filter, photos: std::env::var("RUSTLINE_MECH_FOTO").map_or(true, |v| v != "0"), miss: 0.0, sunk: 0.0, sunk_point: 0, grazed: 0.0, t: 0.0, shots: 0, frames: 0 })
+        if let Some(fps) = pace() {
+            app.insert_resource(bevy::time::TimeUpdateStrategy::ManualDuration(std::time::Duration::from_secs_f64(1.0 / fps)));
+        }
+        app.insert_resource(FilmRun { dir, steps, via, view, held: None, placed: false, aim, fire, filter, photos: std::env::var("RUSTLINE_MECH_FOTO").map_or(true, |v| v != "0"), miss: 0.0, sunk: 0.0, sunk_point: 0, grazed: 0.0, t: 0.0, shots: 0, frames: 0 })
             .add_systems(RunFixedMainLoop, drive.after(super::tank_view::read_controls).in_set(RunFixedMainLoopSystems::BeforeFixedMainLoop))
             .add_systems(Update, (camera.after(super::camera::follow_tank).before(super::camera::rts_apply), film, arm_weapons));
     }
@@ -156,7 +177,14 @@ fn drive(
     (mut c, cursor): (ResMut<PlayerControls>, Option<ResMut<super::reticle::ScriptCursor>>),
     mut tanks: Query<(&mut Tank, &mut crate::systems::TankPrev)>,
     (arms, mut jumped): (Option<ResMut<crate::systems::mech::MechArms>>, Local<bool>),
+    sandbox: Option<ResMut<crate::systems::sandbox::Sandbox>>,
 ) {
+    if let (Some(mut sb), Some(&from)) = (sandbox, numbers("RUSTLINE_MECH_RATTI").first())
+        && run.t >= from
+        && !sb.active
+    {
+        sb.active = true;
+    }
     // from a little before the script, so the vehicle has settled where it is put when the photos start
     if run.frames + 30 < WARM_FRAMES {
         return;
@@ -299,7 +327,13 @@ fn arm_weapons(lo: Option<ResMut<crate::systems::loadout::Loadout>>) {
 }
 
 /// The camera on the vehicle's side, and the pixel filter as the run says.
-fn camera(mut run: ResMut<FilmRun>, tanks: Query<&Tank>, mut cams: Query<&mut RtsCamera>, filter: Option<ResMut<super::pixel_units::PixelUnits>>) {
+fn camera(
+    mut run: ResMut<FilmRun>,
+    tanks: Query<&Tank>,
+    mut cams: Query<&mut RtsCamera>,
+    filter: Option<ResMut<super::pixel_units::PixelUnits>>,
+    rats: Query<&Transform, (With<super::mech_walk::MechWalker>, With<crate::horde::view::VehBox>)>,
+) {
     if let Some(mut f) = filter
         && f.on != run.filter
     {
@@ -312,9 +346,11 @@ fn camera(mut run: ResMut<FilmRun>, tanks: Query<&Tank>, mut cams: Query<&mut Rt
     let left = Vec2::new(heading.cos(), -heading.sin());
     let fwd = Vec2::new(heading.sin(), heading.cos());
     let at = left * turn.cos() + fwd * turn.sin();
+    // (`RUSTLINE_MECH_RATTI`: on the Rats' mech)
+    let on = Some(()).filter(|_| std::env::var_os("RUSTLINE_MECH_RATTI").is_some()).and_then(|_| rats.iter().next()).map_or((t.pos, t.vy), |r| (r.translation.xz(), r.translation.y));
     for mut cam in &mut cams {
-        cam.focus = t.pos;
-        cam.focus_y = t.vy;
+        cam.focus = on.0;
+        cam.focus_y = on.1;
         cam.yaw = at.x.atan2(at.y);
         cam.yaw_target = cam.yaw;
         cam.dist = dist;
@@ -324,6 +360,7 @@ fn camera(mut run: ResMut<FilmRun>, tanks: Query<&Tank>, mut cams: Query<&mut Rt
 /// The clock, the photos and the end.
 fn film(
     mut commands: Commands,
+    time: Res<Time>,
     mut run: ResMut<FilmRun>,
     mut exit: MessageWriter<AppExit>,
     tanks: Query<&Tank>,
@@ -362,7 +399,7 @@ fn film(
         }
     }
     let before = run.t;
-    run.t += (1.0 / FILM_FPS) as f32;
+    run.t += time.delta_secs();
     if before < 1.0
         && run.t >= 1.0
         && let Ok(t) = tanks.single()
@@ -432,6 +469,20 @@ fn film(
             );
         }
         exit.write(AppExit::Success);
+    }
+}
+
+/// `RUSTLINE_MECH_PIEDI`: every mech's feet, every frame.
+fn feet(time: Res<Time>, map: Option<Res<crate::world::VoxelMap>>, ramps: Option<Res<super::ramps::RampField>>, walkers: Query<(Entity, &super::mech_walk::MechWalker, &GlobalTransform)>, nodes: Query<&GlobalTransform>) {
+    for (e, w, root) in &walkers {
+        let s = nodes.get(w.hull).map_or(1.0, |g| g.scale().y);
+        let mut line = format!("rustline piedi: t {:.4} dt {:.4} mech {} v {:.2} fase {:.3} volo {} corpo {:.2}", time.elapsed_secs(), time.delta_secs(), e.index(), w.state.v * s, w.state.phase, u8::from(w.state.air), root.translation().y);
+        for i in 0..2 {
+            let Ok(p) = nodes.get(w.legs[i].bones[3].0).map(|g| g.translation()) else { continue };
+            let ground = super::vehicle_model::walk_ground(None, map.as_deref(), ramps.as_deref(), f32::MAX, p.xz());
+            line += &format!(" | {} {:.3} {:.3} {:.3} {:.3}", u8::from(w.state.feet[i].planted), p.x, p.z, p.y, p.y - ground);
+        }
+        println!("{line}");
     }
 }
 
