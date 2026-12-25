@@ -5,16 +5,18 @@
 //!   it on the ground. They are a texture over the map, a texel each `texel_m`, holding when it was marked and which
 //!   way the hull drove; the world's shader darkens or crushes the ground's top under them by its kind (sand and dirt
 //!   grooves, grass flattened browner, snow shadowed blue, asphalt barely scuffed) and fades them over `fade_s`.
+//!   A hull that flies or walks (`unmarked_hulls`: the hovertank, ours or the Rats', and the mech) lays none.
 //! - **Dust (D3):** a hull driving faster than `dust_speed_m_s` on dry ground (`dust_materials`) throws dust up behind
 //!   it, a puff every `dust_every_s`. The puffs show through the fog of war, so a vehicle racing across the sand gives
-//!   itself away; the tank's dust is a noise the Horde hears from farther than its engine.
+//!   itself away; the tank's dust is a noise the Horde hears from farther than its engine. A hull that raises its own
+//!   dust (`own_dust_hulls`: the hovertank's ring, src/presentation/hover_fx.rs) throws none of these, but is heard.
 
 use std::collections::HashMap;
 
 use bevy::prelude::*;
 use serde::Deserialize;
 
-use super::{ai::NoiseKind, combat::Battle, fx::Fx, tank::Tank, transport::Transports};
+use super::{ai::NoiseKind, combat::Battle, fx::Fx, hull::HullPick, tank::Tank, transport::Transports};
 use crate::{config::GameConfig, horde::Fleet, world::VoxelMap};
 
 /// `[treads]` in config/game.toml.
@@ -46,6 +48,21 @@ pub struct TreadCfg {
     pub dust_biome_materials: Vec<String>,
     /// The tank's dust is a noise the Horde hears, once each this long, seconds.
     pub dust_noise_every_s: f32,
+    /// The hulls (the player's hull ids, ours or the Rats') that lay no marks: they fly or walk.
+    #[serde(default)]
+    pub unmarked_hulls: Vec<String>,
+    /// The hulls whose dust is their own effect: no D3 puff behind them (their dust is still heard).
+    #[serde(default)]
+    pub own_dust_hulls: Vec<String>,
+}
+
+impl TreadCfg {
+    /// Whether a hull of the player's hull `hull` (`None`: a Horde's vehicle, a transport) lays marks, and whether it
+    /// throws the D3 puffs.
+    pub fn lays(&self, hull: Option<&str>) -> (bool, bool) {
+        let named = |l: &[String]| hull.is_some_and(|h| l.iter().any(|n| n == h));
+        (!named(&self.unmarked_hulls), !named(&self.own_dust_hulls))
+    }
 }
 
 /// What a hull was last seen doing.
@@ -146,9 +163,10 @@ impl Treads {
             .collect()
     }
 
-    /// One hull's step at `now`: its marks laid each `step_m` it drove; its speed over its last stretch, and whether
-    /// its dust and the dust's noise are due (it races past `dust_speed_m_s`); `None` the first time it is seen.
-    fn drive(&mut self, cfg: &TreadCfg, key: (u8, usize), pos: Vec2, now: f32) -> Option<(f32, bool, bool)> {
+    /// One hull's step at `now`: its marks laid each `step_m` it drove (with `mark`); its speed over its last stretch,
+    /// and whether its dust and the dust's noise are due (it races past `dust_speed_m_s`); `None` the first time it is
+    /// seen.
+    fn drive(&mut self, cfg: &TreadCfg, key: (u8, usize), pos: Vec2, now: f32, mark: bool) -> Option<(f32, bool, bool)> {
         let Some(s) = self.seen.get(&key).copied() else {
             self.seen.insert(key, Seen { at: pos, t: now, speed: 0.0, dust_t: -1e9, noise_t: -1e9 });
             return None;
@@ -159,7 +177,7 @@ impl Treads {
         }
         // (farther at once than a hull drives in a frame or two: it was put there, it did not drive)
         let jump = d > (cfg.step_m * 4.0).max(6.0);
-        if !jump {
+        if !jump && mark {
             self.stamp(s.at, pos, now, cfg.half_gauge_m, cfg.tread_w_m);
         }
         let speed = if jump { 0.0 } else { d / (now - s.t).max(1e-3) };
@@ -191,6 +209,7 @@ pub fn treads_step(
     land: Option<Res<crate::world::MapLand>>,
     mut treads: ResMut<Treads>,
     tanks: Query<&Tank>,
+    pick: Option<Res<HullPick>>,
     fleet: Option<Res<Fleet>>,
     transports: Option<Res<Transports>>,
     mut fx: Option<ResMut<Fx>>,
@@ -212,19 +231,22 @@ pub fn treads_step(
             .collect();
     }
     let now = time.elapsed_secs();
-    let mut hulls: Vec<((u8, usize), Vec2)> = tanks.iter().enumerate().map(|(i, t)| ((0, i), t.pos)).collect();
+    // each hull, with whether it lays marks and throws the D3 puffs (by its hull: ours the one picked, a Rats' its own)
+    let ours = c.lays(pick.as_ref().map(|p| p.0.as_str()));
+    let mut hulls: Vec<((u8, usize), Vec2, (bool, bool))> = tanks.iter().enumerate().map(|(i, t)| ((0, i), t.pos, ours)).collect();
     if let Some(f) = &fleet {
-        hulls.extend(f.vehs.iter().enumerate().filter(|(_, v)| v.hit.alive()).map(|(i, v)| ((1, i), v.d.pos)));
+        let lays = |k: usize| c.lays(f.defs.get(k).and_then(|d| d.hull.as_deref()));
+        hulls.extend(f.vehs.iter().enumerate().filter(|(_, v)| v.hit.alive()).map(|(i, v)| ((1, i), v.d.pos, lays(v.kind))));
     }
     if let Some(t) = &transports {
-        hulls.extend(t.list.iter().enumerate().filter(|(_, v)| v.hit.alive()).map(|(i, v)| ((2, i), v.d.pos)));
+        hulls.extend(t.list.iter().enumerate().filter(|(_, v)| v.hit.alive()).map(|(i, v)| ((2, i), v.d.pos, (true, true))));
     }
-    for (key, pos) in hulls {
-        let Some((_, dust, noise)) = treads.drive(c, key, pos, now) else { continue };
+    for (key, pos, (mark, puffs)) in hulls {
+        let Some((_, dust, noise)) = treads.drive(c, key, pos, now, mark) else { continue };
         if !dust || !dusty(&map, &dust_ids, pos) {
             continue;
         }
-        if let Some(fx) = fx.as_deref_mut() {
+        if puffs && let Some(fx) = fx.as_deref_mut() {
             fx.dust(&cfg.fx, Vec3::new(pos.x, map.height_at(pos.x, pos.y) + 0.4, pos.y));
         }
         if noise
@@ -261,9 +283,9 @@ mod tests {
         let c = cfg();
         let mut t = Treads::new(40.0, c.texel_m);
         // Act
-        let _ = t.drive(&c, (0, 0), Vec2::new(20.0, 10.0), 1.0);
+        let _ = t.drive(&c, (0, 0), Vec2::new(20.0, 10.0), 1.0, true);
         for k in 1..=40 {
-            let _ = t.drive(&c, (0, 0), Vec2::new(20.0, 10.0 + k as f32 * 0.25), 1.0 + k as f32 * 0.05);
+            let _ = t.drive(&c, (0, 0), Vec2::new(20.0, 10.0 + k as f32 * 0.25), 1.0 + k as f32 * 0.05, true);
         }
         // Assert
         for s in [-1.0f32, 1.0] {
@@ -289,7 +311,7 @@ mod tests {
         let mut t = Treads::new(40.0, c.texel_m);
         // Act: 10 m driven in two seconds
         for k in 0..=40 {
-            let _ = t.drive(&c, (0, 0), Vec2::new(20.0, 10.0 + k as f32 * 0.25), 1.0 + k as f32 * 0.05);
+            let _ = t.drive(&c, (0, 0), Vec2::new(20.0, 10.0 + k as f32 * 0.25), 1.0 + k as f32 * 0.05, true);
         }
         // Assert
         assert!(t.drawn(3.0, c.fade_s) > 0, "no treads drawn as it drives");
@@ -304,14 +326,14 @@ mod tests {
         let c = cfg();
         let mut t = Treads::new(60.0, c.texel_m);
         // Act: put down at 10 m, then 30 m on
-        let _ = t.drive(&c, (1, 0), Vec2::new(10.0, 10.0), 1.0);
-        let _ = t.drive(&c, (1, 0), Vec2::new(10.0, 40.0), 1.1);
+        let _ = t.drive(&c, (1, 0), Vec2::new(10.0, 10.0), 1.0, true);
+        let _ = t.drive(&c, (1, 0), Vec2::new(10.0, 40.0), 1.1, true);
         // Assert
         assert_eq!(t.at(Vec2::new(10.0 + c.half_gauge_m, 25.0)).expect("on the map")[0], 0.0, "a tread across the jump");
         // a walk, then a race
-        let walk = t.drive(&c, (1, 0), Vec2::new(10.0, 41.0), 2.1).expect("it moved");
+        let walk = t.drive(&c, (1, 0), Vec2::new(10.0, 41.0), 2.1, true).expect("it moved");
         assert!(!walk.1, "dust at {} m/s", walk.0);
-        let race = t.drive(&c, (1, 0), Vec2::new(10.0, 42.0), 2.2).expect("it moved");
+        let race = t.drive(&c, (1, 0), Vec2::new(10.0, 42.0), 2.2, true).expect("it moved");
         assert!(race.0 >= c.dust_speed_m_s && race.1 && race.2, "no dust at {} m/s", race.0);
     }
 }
