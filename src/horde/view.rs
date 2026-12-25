@@ -116,7 +116,7 @@ pub fn sync(
     (cfg, server, models, mut charred_mat): (Option<Res<crate::config::GameConfig>>, Option<Res<AssetServer>>, Option<ResMut<crate::presentation::vehicle_model::VehicleModels>>, Local<Option<Handle<StandardMaterial>>>),
     meshes: Option<ResMut<Assets<Mesh>>>,
     mats: Option<ResMut<Assets<StandardMaterial>>>,
-    mut boxes: Query<(&VehBox, &mut Transform, &mut Visibility, Option<&VehStructure>), Without<VehTurret>>,
+    mut boxes: Query<(Entity, &VehBox, &mut Transform, &mut Visibility, Option<&VehStructure>), Without<VehTurret>>,
     mut turrets: Query<(&VehTurret, &mut Transform), Without<VehBox>>,
     paints: Query<(Entity, &VehPaint, &MeshMaterial3d<StandardMaterial>)>,
     fixed: Option<Res<Time<Fixed>>>,
@@ -132,7 +132,7 @@ pub fn sync(
     };
     let (Some(mut meshes), Some(mut mats)) = (meshes, mats) else { return };
     let mut models = models;
-    let drawn: Vec<u32> = boxes.iter().map(|b| b.0.0).collect();
+    let drawn: Vec<u32> = boxes.iter().map(|b| b.1.0).collect();
     for v in fleet.vehs.iter().filter(|v| !drawn.contains(&v.d.id)) {
         let Some(def) = fleet.defs.get(v.kind) else { continue };
         // a building of the Horde's with its model: no boxes, its model by `structures`
@@ -189,7 +189,7 @@ pub fn sync(
     // a hull that hovers flies its belly `hover.gap_m` over its ground, as the player's (the Rats' hovertank,
     // src/horde/rats.rs)
     let gap = |v: &super::Veh| if fleet.defs.get(v.kind).is_some_and(|d| d.hover) { cfg.as_ref().map_or(0.0, |c| c.tank_model.hover.gap_m) } else { 0.0 };
-    for (b, mut tr, mut vis, building) in &mut boxes {
+    for (e, b, mut tr, mut vis, building) in &mut boxes {
         match fleet.vehs.iter().find(|v| v.d.id == b.0) {
             Some(v) if v.hit.alive() => {
                 let (p, h, y) = pose(v);
@@ -209,7 +209,11 @@ pub fn sync(
                 tr.rotation = Quat::from_rotation_y(v.d.heading) * Quat::from_rotation_x(v.pitch) * Quat::from_rotation_z(v.roll + list);
                 *vis = Visibility::Inherited;
             }
-            _ => *vis = Visibility::Hidden,
+            // a wreck past its time, still in the fleet: hidden
+            Some(_) => *vis = Visibility::Hidden,
+            // a hull taken off the field (a Rats turret whose time is up, a convoy's truck gone, the sandbox's J): its
+            // drawing goes with it, turret, riders, legs and all (no id is given twice, so it would stay till the end)
+            None => commands.entity(e).despawn(),
         }
     }
     // a wreck charred black: its parts take the one charred material (a model's parts share the vehicles' material)
