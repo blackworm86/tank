@@ -918,3 +918,62 @@ fn from_its_guns_height_the_rats_mech_still_hits_a_man_in_the_open_5_to_15_m_off
     let after = w.resource::<Infantry>().squads[0].soldiers[0].hp;
     assert!(after < hp, "behind the bank: {hp} -> {after} hp");
 }
+
+/// A Rats hull taken off the field as the sandbox's J takes it (gone from the Fleet).
+fn take_off(w: &mut World, id: u32) {
+    w.resource_mut::<Fleet>().vehs.retain(|v| v.d.id != id);
+}
+
+/// A hostile hovertank 60 m from our tank, 5 s on: its drone up.
+fn droned(cfg: &GameConfig, c: &Content) -> World {
+    let mut w = world(cfg, c, "ratti_hovertank", Vec2::new(48.0, 20.0), 0.0, Vec2::new(48.0, 80.0), false, None);
+    for _ in 0..(5.0 / DT) as usize + 1 {
+        kit_after(&mut w, DT);
+    }
+    assert!(w.resource::<Fleet>().kit.drone_of(4).is_some(), "its drone is up");
+    w
+}
+
+#[test]
+fn a_rats_hull_taken_off_the_field_leaves_nothing_in_its_kit_its_drone_gone_and_a_destroyed_one_keeps_its_own() {
+    use rustline::systems::mech::{Jump, MechRules};
+    let (cfg, c) = shipped();
+
+    // Arrange: a hovertank with its drone up; a mech in the air
+    let mut flier = droned(&cfg, &c);
+    let at = Vec2::new(48.0, 40.0);
+    let mut jumper = world(&cfg, &c, "ratti_mech", at, 0.0, Vec2::new(48.0, 90.0), false, None);
+    let r = MechRules::from_content(&c, "mech").unwrap();
+    let j = Jump::start(&r, &*jumper.resource::<VoxelMap>(), at, GROUND, at + Vec2::new(0.0, 20.0), 0.0);
+    jumper.resource_mut::<Fleet>().kit.start_jump(4, j);
+    kit_after(&mut jumper, DT);
+    assert!(jumper.resource::<Fleet>().kit.jump_of(4).is_some(), "it is jumping");
+
+    // Act: both taken off the field, a step of the modules
+    take_off(&mut flier, 4);
+    take_off(&mut jumper, 4);
+    kit_after(&mut flier, DT);
+    kit_after(&mut jumper, DT);
+
+    // Assert: nothing of theirs is left: no drone to draw, no jump
+    let k = &flier.resource::<Fleet>().kit;
+    assert!(k.drone_of(4).is_none() && k.drones().all(|(id, _)| id != 4), "the drone of a hull gone is gone");
+    assert!(!k.holds(4), "nothing kept for a hull gone");
+    let k = &jumper.resource::<Fleet>().kit;
+    assert!(k.jump_of(4).is_none() && !k.holds(4), "the jump of a hull gone is gone");
+
+    // Arrange: a hovertank with its drone up, destroyed (its wreck still on the field)
+    let mut wreck = droned(&cfg, &c);
+    w_hp(&mut wreck, 0.0);
+
+    // Act: a step of the modules
+    kit_after(&mut wreck, DT);
+
+    // Assert: as before: its kit is still its own
+    let k = &wreck.resource::<Fleet>().kit;
+    assert!(k.drones().any(|(id, _)| id == 4) && k.holds(4), "a destroyed hull keeps what it had");
+}
+
+fn w_hp(w: &mut World, hp: f32) {
+    w.resource_mut::<Fleet>().vehs[0].hit.hp = hp;
+}

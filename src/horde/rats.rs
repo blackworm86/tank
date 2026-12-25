@@ -591,6 +591,36 @@ impl Kit {
     pub fn drones(&self) -> impl Iterator<Item = (u32, &crate::systems::drone::Drones)> {
         self.drones.iter().map(|(id, d)| (*id, d))
     }
+
+    /// Whether it keeps anything for hull `id`: its hit points seen, its dome or its wait, its turret's wait or a turret's
+    /// birth, its drone, its wait or its goal, its jump or its wait.
+    pub fn holds(&self, id: u32) -> bool {
+        self.hp.contains_key(&id)
+            || self.shield_until.contains_key(&id)
+            || self.shield_ready.contains_key(&id)
+            || self.turret_ready.contains_key(&id)
+            || self.born.contains_key(&id)
+            || self.drones.contains_key(&id)
+            || self.drone_ready.contains_key(&id)
+            || self.drone_goal.contains_key(&id)
+            || self.jumps.contains_key(&id)
+            || self.jump_ready.contains_key(&id)
+    }
+
+    /// Forgets every hull `on_field` says is no longer on it: its dome, its turret's wait, its drone (no longer drawn,
+    /// no longer an eye), its jump, its waits. A destroyed hull is still on the field (its wreck): it keeps its own.
+    pub fn forget(&mut self, on_field: impl Fn(u32) -> bool) {
+        self.hp.retain(|id, _| on_field(*id));
+        self.shield_until.retain(|id, _| on_field(*id));
+        self.shield_ready.retain(|id, _| on_field(*id));
+        self.turret_ready.retain(|id, _| on_field(*id));
+        self.born.retain(|id, _| on_field(*id));
+        self.drones.retain(|id, _| on_field(*id));
+        self.drone_ready.retain(|id, _| on_field(*id));
+        self.drone_goal.retain(|id, _| on_field(*id));
+        self.jumps.retain(|id, _| on_field(*id));
+        self.jump_ready.retain(|id, _| on_field(*id));
+    }
 }
 
 /// Each fixed step, the Rats hulls' systems, the player's, ally or foe alike ([`VehDef::systems`]):
@@ -622,6 +652,10 @@ pub fn modules(
 ) {
     let (Some(c), Some(mut b)) = (content, battle) else { return };
     let fleet = &mut *fleet;
+    // a hull taken off the field (the sandbox's J, a turret whose time is up, a convoy's truck gone): nothing of it kept
+    // (the coordinator, 2026-12-25: its drone stayed over the road)
+    let on_field: std::collections::HashSet<u32> = fleet.vehs.iter().map(|v| v.d.id).collect();
+    fleet.kit.forget(|id| on_field.contains(&id));
     let r = fleet.kit.rules.get_or_insert_with(|| KitRules::from_content(&c)).clone();
     let now = b.t;
     let tank = tanks.single().ok().map(|t| (t.pos, t.y));
