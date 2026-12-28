@@ -352,7 +352,7 @@ impl Plugin for InterfacePlugin {
             .add_systems(Update, super::ui_layout::reload_layout)
             .add_systems(Update, squad_view::card_orders.before(squad_view::squad_input).run_if(resource_exists::<Infantry>))
             .add_systems(Update, (super::ordermenu::follow_tank, super::ordermenu::auto_menu))
-            .add_systems(Update, (super::heavy_view::draw_beams, super::heavy_view::draw_landings, super::heavy_view::draw_marks, super::heavy_view::draw_blips, super::heavy_view::auto_heavy, super::heavy_view::auto_damage, super::heavy_view::auto_jobs, super::heavy_view::auto_active, super::heavy_view::salvo_input.after(super::tank_view::read_controls), super::heavy_view::active_input.after(super::tank_view::read_controls)))
+            .add_systems(Update, (super::heavy_view::draw_beams, super::heavy_view::draw_landings, super::heavy_view::draw_marks, super::heavy_view::draw_blips, super::heavy_view::auto_heavy, super::heavy_view::auto_damage, super::heavy_view::auto_jobs, super::heavy_view::auto_active))
             .add_systems(Startup, (paint::load_fonts, paint::spawn_paint_root))
             .add_systems(Update, (setup_loadout, apply_loadout).chain())
             .add_systems(Update, (update_fog, hide_unseen_raiders.after(squad_view::draw_soldiers), hide_unseen_vehicles.after(update_fog).after(crate::horde::view::sync).after(super::transport_view::pose_models)).run_if(resource_exists::<Infantry>))

@@ -202,7 +202,7 @@ fn arsenal_demo(time: Res<Time>, cat: Option<Res<Catalog>>, lo: Option<ResMut<Lo
 
 /// Before the fixed steps: the robot arm's key taken from the systems' queue; while the arm works the main weapon
 /// does not fire.
-fn arsenal_input(mut c: ResMut<PlayerControls>, mut ars: ResMut<Arsenal>, actives: Option<ResMut<Actives>>) {
+pub(crate) fn arsenal_input(mut c: ResMut<PlayerControls>, mut ars: ResMut<Arsenal>, actives: Option<ResMut<Actives>>) {
     if ars.rules.is_none() {
         return;
     }

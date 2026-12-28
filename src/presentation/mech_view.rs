@@ -24,9 +24,7 @@ pub struct MechViewPlugin;
 
 impl Plugin for MechViewPlugin {
     fn build(&self, app: &mut App) {
-        app.add_systems(Update, draw_right_sight.after(super::paint::begin_paint).before(super::paint::flush_paint).run_if(resource_exists::<Paint>))
-            // rats5: the right arm's salvo marked with Shift and the right button, before the left arm's takes it
-            .add_systems(Update, right_salvo_input.after(super::tank_view::read_controls).before(super::heavy_view::salvo_input).run_if(resource_exists::<Paint>));
+        app.add_systems(Update, draw_right_sight.after(super::paint::begin_paint).before(super::paint::flush_paint).run_if(resource_exists::<Paint>));
     }
 }
 
@@ -81,7 +79,7 @@ fn draw_right_sight(
 /// Each frame, after the controls: with a rocket salvo on the right arm, Shift held is its marking, each right click
 /// a mark at the point under the mouse; the click is the right arm's, so the left arm's salvo does not take it as its
 /// «take the last back» (heavy_view.rs `salvo_input`), and its marks are never the left arm's.
-fn right_salvo_input(
+pub(super) fn right_salvo_input(
     keys: Res<ButtonInput<KeyCode>>,
     mut buttons: ResMut<ButtonInput<MouseButton>>,
     paint: Res<Paint>,

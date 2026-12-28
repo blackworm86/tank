@@ -457,7 +457,7 @@ fn mech_demo(
 
 /// Before the fixed steps: the right button is the right arm's; a landing point picked for the Jump Jets is taken
 /// from the systems' queue; in the air the mech is not driven.
-fn mech_input(mut c: ResMut<PlayerControls>, mut arms: ResMut<MechArms>, actives: Option<ResMut<Actives>>) {
+pub(crate) fn mech_input(mut c: ResMut<PlayerControls>, mut arms: ResMut<MechArms>, actives: Option<ResMut<Actives>>) {
     let has = arms.rules.is_some();
     if !has {
         return;

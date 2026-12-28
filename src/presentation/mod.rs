@@ -29,6 +29,7 @@ pub mod tankscreen;
 pub mod workshop;
 pub mod ordermenu;
 pub mod heavy_view;
+pub mod point_gate;
 pub mod hull_wreck;
 // hoverfx: module
 pub mod hover_fx;
@@ -235,6 +236,7 @@ impl Plugin for PresentationPlugin {
             .add_plugins(drone_view::DroneViewPlugin)
             // rats3: mech view plugin
             .add_plugins(mech_view::MechViewPlugin)
+            .add_plugins(point_gate::PointGatePlugin)
             // rats3: mech view plugin end
             // the Rats' modules' proof (RUSTLINE_RATTI): its keys pressed as a player's, after the keyboard is read
             .init_resource::<rats_run::RatsKey>()

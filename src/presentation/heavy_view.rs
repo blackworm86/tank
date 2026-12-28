@@ -120,14 +120,14 @@ pub fn draw_beams(
 }
 
 /// Each frame, after the controls: with the rocket salvo mounted and the game running, Shift held is the marking
-/// (js `updateHeavy`: each left click lays a mark at the point under the mouse, a right click takes the last back),
-/// and the right button does not fire the coax while Shift is held.
+/// (js `updateHeavy`: each left click lays a mark at the point under the mouse, a right click takes the last back).
+/// The gun and the coax keep still meanwhile (point_gate.rs).
 pub fn salvo_input(
     keys: Res<ButtonInput<KeyCode>>,
     buttons: Res<ButtonInput<MouseButton>>,
     paint: Res<super::paint::Paint>,
     vt: Res<Time<Virtual>>,
-    mut controls: ResMut<crate::systems::PlayerControls>,
+    controls: Res<crate::systems::PlayerControls>,
     mut heavy: ResMut<Heavy>,
     actives: Option<Res<crate::systems::active::Actives>>,
 ) {
@@ -145,7 +145,6 @@ pub fn salvo_input(
     if !shift {
         return;
     }
-    controls.coax = false;
     if buttons.just_pressed(MouseButton::Left)
         && !paint.over_ui()
         && let Some(m) = controls.mouse
@@ -244,10 +243,10 @@ pub fn draw_blips(radar: Option<Res<crate::systems::active::Passives>>, map: Opt
 
 /// Each frame, after the controls are read: keys 1-6 fire the active systems in the order of their slots
 /// (js `sysKey`, only while driving: not in the pause, not over a screen or the order menu); with one armed that is
-/// aimed by a click (`aim.click`, the smoke), the left button fires it at that point and the right calls it off, the
-/// gun and the coax keeping still till the button is up; with another armed, Shift held lays its points with the left
-/// button (taking the gun's and the coax's clicks) and takes the last back with the right, and letting Shift go fires
-/// it (js `sysAiming`).
+/// aimed by a click (`aim.click`, the smoke), the left button fires it at that point and the right calls it off; with
+/// another armed, Shift held lays its points with the left button and takes the last back with the right, and letting
+/// Shift go fires it (js `sysAiming`). The guns keep still meanwhile (point_gate.rs, which runs it before the fixed
+/// steps).
 #[allow(clippy::too_many_arguments)]
 pub fn active_input(
     keys: Res<ButtonInput<KeyCode>>,
@@ -256,21 +255,11 @@ pub fn active_input(
     vt: Res<Time<Virtual>>,
     screen: Res<super::interface::Screen>,
     menu: Option<Res<super::ordermenu::OrderMenu>>,
-    mut controls: ResMut<crate::systems::PlayerControls>,
+    controls: Res<crate::systems::PlayerControls>,
     mut a: ResMut<crate::systems::active::Actives>,
     (cat, lo): (Option<Res<Catalog>>, Option<Res<Loadout>>),
     tanks: Query<&Tank>,
-    mut hold: Local<bool>,
 ) {
-    // a click that threw a system holds the gun and the coax till the buttons are up
-    if *hold {
-        if buttons.any_pressed([MouseButton::Left, MouseButton::Right]) {
-            controls.trigger = false;
-            controls.coax = false;
-        } else {
-            *hold = false;
-        }
-    }
     let driving = !vt.is_paused() && *screen == super::interface::Screen::Play && menu.as_ref().is_none_or(|m| m.open.is_none());
     if !driving {
         a.shift = false;
@@ -293,8 +282,6 @@ pub fn active_input(
         return;
     };
     if cat.as_deref().and_then(|c| c.system(&id)).is_some_and(|s| s.aim_click) {
-        controls.trigger = false;
-        controls.coax = false;
         a.shift = false;
         if buttons.just_pressed(MouseButton::Left)
             && !paint.over_ui()
@@ -305,18 +292,14 @@ pub fn active_input(
             a.armed = None;
             a.pts.clear();
             a.fire.push((id, vec![Vec3::new(p.x, y, p.y)]));
-            *hold = true;
         } else if buttons.just_pressed(MouseButton::Right) && !paint.over_ui() {
             // called off: the next press of its key arms it again
             a.press.push(id);
-            *hold = true;
         }
         return;
     }
     if keys.any_pressed([KeyCode::ShiftLeft, KeyCode::ShiftRight]) {
         a.shift = true;
-        controls.trigger = false;
-        controls.coax = false;
         if buttons.just_pressed(MouseButton::Left)
             && !paint.over_ui()
             && let (Some(m), Ok(tk)) = (controls.mouse, tanks.single())
