@@ -131,6 +131,8 @@ un pezzo entri in un altro.
 I Jump Jets:
 - il giocatore sceglie un punto entro 50 m e il mech ci salta. «Solo a terra» (2026-12-23): il punto è terreno libero, largo
   abbastanza per il mech, mai un edificio; muri ed edifici in mezzo li scavalca;
+- **deciso, mai sugli alberi (2026-12-28).** Il direttore: «no, mai sugli alberi. il mech rischierebbe di rimanere
+  incastrato in un bosco, schiacciando alcuni alberi ma rimanendo circondato da altri!» Un punto con un albero è rifiutato;
 - schiaccia i soldati su cui atterra e fa danni da impatto ai veicoli nemici;
 - subisce il 50% del danno inflitto;
 - ricarica 1 minuto.
