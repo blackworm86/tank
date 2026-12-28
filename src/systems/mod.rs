@@ -546,6 +546,7 @@ fn drive_tank(
     // rats3: left arm param
     arms: Option<Res<mech::MechArms>>,
     // rats3: left arm param end
+    trees: Option<Res<trees::Trees>>,
 ) {
     let dt = time.delta_secs();
     let ground = obstacles::Over(&*map, blockers.as_deref());
@@ -582,7 +583,8 @@ fn drive_tank(
     // the mech's gun is its left arm's: the round leaves from that side (mech.rs)
     let left = arms.as_deref().and_then(|a| a.rules.as_ref()).map(|r| mech::arm_tank(&tank, r, -1.0));
     // rats3: left arm muzzle end
-    gun.sight_from(&cfg.gun, &map, &tank, left.as_ref().unwrap_or(&*tank), controls.mouse, dt, path, coax_target(&controls).map(|p| (p, cfg.combat.coax_max_m)), &mut sight);
+    let trunks = trees.as_deref().map(|trees| gunnery::Trunks { trees, shell: heavy.as_deref().is_none_or(|h| h.kind.is_none()) });
+    gun.sight_from(&cfg.gun, &map, &tank, left.as_ref().unwrap_or(&*tank), controls.mouse, dt, path, coax_target(&controls).map(|p| (p, cfg.combat.coax_max_m)), trunks, &mut sight);
     // the left button is the heavy weapon's while one is mounted (heavy.rs take_trigger)
     let trigger = controls.trigger && heavy.as_deref().is_none_or(|h| h.kind.is_none());
     let jammed = trigger && own.as_deref_mut().is_some_and(|o| o.gun_jam_say(battle.as_deref_mut()));

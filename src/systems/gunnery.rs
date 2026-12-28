@@ -12,7 +12,10 @@
 use bevy::prelude::*;
 use serde::Deserialize;
 
-use super::tank::{Tank, TankCfg, turn_toward};
+use super::{
+    tank::{Tank, TankCfg, turn_toward},
+    trees::Trees,
+};
 use crate::{
     content::shells::{ShellDef, rack},
     world::{
@@ -186,6 +189,8 @@ pub struct LineOfFire {
     pub pts: Vec<Vec3>,
     /// The first point inside the ground (the line is red from there), or `None` for a clear line.
     pub block: Option<usize>,
+    /// Where a standing trunk stops the round, short of any wall ([`LineOfFire::meet_trees`]).
+    pub trunk: Option<Vec3>,
     /// A lobbed round: the sight draws its arc and its top (js lineOfFire `curved`).
     pub curved: bool,
 }
@@ -201,6 +206,16 @@ pub enum Path {
     Lob { g: f32, t: f32 },
     /// A beam or a bullet: straight, from the muzzle to a man's chest over the point.
     Straight,
+}
+
+/// The standing trees on the lines of fire: they stop the coax's rounds, and with `shell` the main weapon's too (a gun's
+/// shell bursts on a trunk; a heavy weapon's beam, stream, lob or missile passes it).
+#[derive(Clone, Copy)]
+pub struct Trunks<'a> {
+    /// The map's.
+    pub trees: &'a Trees,
+    /// See the type.
+    pub shell: bool,
 }
 
 /// Where a round meets what it hits and which way that surface faces (js/view.js `surfaceHit`, iteration 139): the
@@ -246,6 +261,11 @@ impl Surface {
             self.c + ax * (t.cos() * ra) + ay * (t.sin() * rb) + self.n * lift
         })
     }
+}
+
+/// The side of the trunk met at `p` by a round flying along `u`: upright, facing where the round comes from.
+fn trunk_side(p: Vec3, u: Vec3) -> Surface {
+    Surface { c: p, n: -Vec3::new(u.x, 0.0, u.z).normalize_or(Vec3::Z), u }
 }
 
 /// The surface a round meets going from `p` (in the open) toward `q` (in or past the obstacle): the first solid point
@@ -297,6 +317,22 @@ impl LineOfFire {
     /// was aimed, not an obstacle (js/view.js @2d9cd4d).
     pub fn obstructed(&self) -> Option<usize> {
         self.block.filter(|&b| b + 1 < self.pts.len())
+    }
+
+    /// The first standing trunk on the line, short of the wall that blocks it, as the shell meets it
+    /// ([`Shell::fly_past`], in steps of `step` metres): the line stops there. The tree the round is aimed at is where
+    /// it lands, not an obstacle.
+    fn meet_trees(&mut self, trees: &Trees, step: f32) {
+        let Some((&to, n)) = self.pts.last().zip(self.pts.len().checked_sub(1)) else { return };
+        for k in 1..=self.block.unwrap_or(n) {
+            let (a, b) = (self.pts[k - 1], self.pts[k]);
+            let parts = ((b - a).length() / step.max(0.05)).ceil().max(1.0) as i32;
+            let Some(p) = (1..=parts).map(|i| a.lerp(b, i as f32 / parts as f32)).find(|p| trees.stands(*p)) else { continue };
+            self.trunk = Some(p);
+            let its_own = trees.stands(to) && Trees::cell(p.xz()) == Trees::cell(to.xz());
+            self.block = Some(if its_own { n } else { k.min(n - 1).max(1) });
+            return;
+        }
     }
 }
 
@@ -596,8 +632,8 @@ fn aimed_surface(map: &VoxelMap, before: Vec3, p: Vec3, yaw: f32) -> Surface {
 /// the turret's ring and at its height (where [`crate::systems::combat::coax_dir`] lays the rounds, before their
 /// scatter), the straight line from the coax's muzzle to it, stopped by the first wall or ground in its way
 /// ([`blocks_line`], clear of our own hull; a step of the ground near the point is no obstacle, as for the rounds:
-/// [`COAX_GRAZE_M`]), and the surface the ring lies on. `line` is reused.
-pub fn coax_sight(cfg: &GunCfg, map: &VoxelMap, tank: &Tank, at: Vec3, range: f32, mut line: LineOfFire) -> CoaxSight {
+/// [`COAX_GRAZE_M`]) or by a standing trunk of `trees`, and the surface the ring lies on. `line` is reused.
+pub fn coax_sight(cfg: &GunCfg, map: &VoxelMap, tank: &Tank, at: Vec3, range: f32, trees: Option<&Trees>, mut line: LineOfFire) -> CoaxSight {
     let pv = tank.pivot();
     let d = (at.xz() - pv).length().max(3.0);
     let (bx, bz) = (pv.x + tank.turret_yaw.sin() * d, pv.y + tank.turret_yaw.cos() * d);
@@ -606,18 +642,24 @@ pub fn coax_sight(cfg: &GunCfg, map: &VoxelMap, tank: &Tank, at: Vec3, range: f3
     let u = (p - from).normalize_or(Vec3::Z);
     let step = map.voxel_m.max(0.1);
     let len = (p - from).length().min(range);
+    // clear of the muzzle's first metre, as the rounds (combat::bullet_flight)
+    let on_trunk = |q: Vec3| trees.is_some_and(|t| t.stands(q)) && q.distance(from) > 1.0;
     let end = (1..(len / step) as i32)
         .map(|k| from + u * (k as f32 * step))
-        .find(|q| (q.xz() - tank.pos).length() > cfg.line_clear_m && blocks_line(map, *q) && !grazes(map.height_at(q.x, q.z), from, p, *q));
+        .find(|q| on_trunk(*q) || (q.xz() - tank.pos).length() > cfg.line_clear_m && blocks_line(map, *q) && !grazes(map.height_at(q.x, q.z), from, p, *q));
+    line.trunk = end.filter(|q| on_trunk(*q));
+    // the tree the coax is laid at is where its rounds land, not an obstacle
+    let its_own = line.trunk.is_some_and(|q| on_trunk(p) && Trees::cell(q.xz()) == Trees::cell(p.xz()));
     line.pts.clear();
     line.pts.extend([from, end.unwrap_or(from + u * len)]);
     line.block = end.map(|_| 0);
     line.curved = false;
     let surface = match end {
+        Some(q) if line.trunk.is_some() => trunk_side(q, u),
         Some(q) => surface_hit(map, q - u * step, q),
         None => aimed_surface(map, p - u * step, p, tank.turret_yaw),
     };
-    CoaxSight { p, short: (p.xz() - pv).length() > range, line, surface, blocked: end.is_some() }
+    CoaxSight { p, short: (p.xz() - pv).length() > range, line, surface, blocked: end.is_some() && !its_own }
 }
 
 /// Firing up a slope, a step of the ground within this of the point the coax is laid at, and no higher than it, does not
@@ -642,16 +684,24 @@ pub fn path_into(cfg: &GunCfg, map: &VoxelMap, tank: &Tank, m: Vec3, to: Vec3, p
     let v = Vec3::new(0.0, (to.y - m.y + 0.5 * g * t_all * t_all) / t_all, 0.0);
     let n = cfg.line_points.max(2);
     out.pts.clear();
-    out.block = None;
+    (out.block, out.trunk) = (None, None);
     out.curved = g > 0.0 && (matches!(path, Path::Lob { .. }) || g > cfg.curved_g_m_s2);
     for k in 0..=n {
         let f = k as f32 / n as f32;
         let t = t_all * f;
         let p = Vec3::new(m.x + (to.x - m.x) * f, m.y + v.y * t - 0.5 * g * t * t, m.z + (to.z - m.z) * f);
         out.pts.push(p);
-        let clear = (p.xz() - tank.pos).length() > cfg.line_clear_m;
-        if out.block.is_none() && k > 0 && k < n && clear && blocks_line(map, p) {
-            out.block = Some(k);
+        // the stretch up to it, a voxel at a time: a thin wall between two points stops the round too
+        if out.block.is_none() && k > 0 && k < n {
+            let q = out.pts[k - 1];
+            let parts = ((p - q).length() / map.voxel_m.max(0.05)).ceil().max(1.0) as i32;
+            let met = |i| {
+                let s = q.lerp(p, i as f32 / parts as f32);
+                (s.xz() - tank.pos).length() > cfg.line_clear_m && blocks_line(map, s)
+            };
+            if (1..=parts).any(met) {
+                out.block = Some(k);
+            }
         }
     }
     if out.block.is_none() {
@@ -753,14 +803,14 @@ impl Gun {
     /// surfaces each meets (js view.js).
     #[allow(clippy::too_many_arguments)]
     pub fn sight_path(&mut self, cfg: &GunCfg, map: &VoxelMap, tank: &Tank, mouse: Option<Vec3>, dt: f32, path: Path, coax: Option<(Vec3, f32)>, out: &mut Sight) {
-        self.sight_from(cfg, map, tank, tank, mouse, dt, path, coax, out);
+        self.sight_from(cfg, map, tank, tank, mouse, dt, path, coax, None, out);
     }
 
     /// [`Gun::sight_path`] for a gun that fires from `arm` (the mech's arms, `mech::arm_tank`): the point is the
     /// turret's, on its line from its own ring, the line of fire from that arm's muzzle to it, so both arms and the
-    /// coax meet under the cross.
+    /// coax meet under the cross. A standing trunk stops a round as a wall does (`trunks`).
     #[allow(clippy::too_many_arguments)]
-    pub fn sight_from(&mut self, cfg: &GunCfg, map: &VoxelMap, tank: &Tank, arm: &Tank, mouse: Option<Vec3>, dt: f32, path: Path, coax: Option<(Vec3, f32)>, out: &mut Sight) {
+    pub fn sight_from(&mut self, cfg: &GunCfg, map: &VoxelMap, tank: &Tank, arm: &Tank, mouse: Option<Vec3>, dt: f32, path: Path, coax: Option<(Vec3, f32)>, trunks: Option<Trunks>, out: &mut Sight) {
         let Some(m) = mouse else {
             out.aim = None;
             out.surface = None;
@@ -776,6 +826,9 @@ impl Gun {
         let ay = if (raw - d).abs() < 0.5 { carried_y(map, laid, m, at) } else { map.height_at(at.x, at.y) };
         let aim = AimPoint { p: Vec3::new(at.x, ay, at.y), dist: d, out_of_range };
         path_into(cfg, map, tank, muzzle(cfg, arm), aim.p, path, &mut out.line);
+        if let Some(k) = trunks.filter(|k| k.shell) {
+            out.line.meet_trees(k.trees, cfg.substep_m);
+        }
         let (a, b) = (out.line.pts[0], out.line.pts[1]);
         let el = (b.y - a.y).atan2((b - a).xz().length());
         self.elev = turn_toward(self.elev, el, cfg.elev_deg_s.to_radians() * dt);
@@ -783,12 +836,13 @@ impl Gun {
         // the ring lies on the aim point, or on the first thing in the way short of it (js view.js iteration 141)
         let pts = &out.line.pts;
         out.surface = Some(match out.line.obstructed().filter(|&b| b >= 1) {
+            _ if let Some(p) = out.line.trunk => trunk_side(p, (aim.p - pts[0]).normalize_or(Vec3::Z)),
             Some(b) => surface_hit(map, pts[b - 1], pts[b] + (pts[b] - pts[b - 1]).normalize_or_zero() * 0.05),
             None => aimed_surface(map, pts[pts.len() - 2], aim.p, tank.turret_yaw),
         });
         // the coax: the turret's bearing, at the distance and height it is laid at
         let old = out.coax.take();
-        out.coax = coax.map(|(at, range)| coax_sight(cfg, map, tank, at, range, old.map(|c| c.line).unwrap_or_default()));
+        out.coax = coax.map(|(at, range)| coax_sight(cfg, map, tank, at, range, trunks.map(|k| k.trees), old.map(|c| c.line).unwrap_or_default()));
     }
 
     /// Tab: the next kind of round that has any left; the crew needs `cycle_reload_s` to change it.
@@ -1120,11 +1174,98 @@ mod tests {
         let mut s = Sight::default();
         for from in [&t, &arm] {
             // Act
-            gun.sight_from(&cfg.gun, &m, &t, from, Some(at), 1.0 / 60.0, Path::Shell, None, &mut s);
+            gun.sight_from(&cfg.gun, &m, &t, from, Some(at), 1.0 / 60.0, Path::Shell, None, None, &mut s);
             // Assert: before 2026-12-28 the point was a metre and more to the side
             assert!(s.aim.unwrap().p.distance(at) < 0.01, "{:?} for {at:?}", s.aim.unwrap().p);
             assert!((s.line.pts[0] - muzzle(&cfg.gun, from)).length() < 1e-3, "the line from its own muzzle");
         }
+    }
+
+    /// A thin wall between two points of the drawn line stops the round, and the ring marks it, wherever it stands (found in
+    /// play 2026-12-28: the line was looked at only on its 33 points, a metre and a half apart, and the ring lay metres
+    /// past the wall that had stopped the shell).
+    #[test]
+    fn the_ring_marks_a_thin_wall_wherever_it_stands_on_the_line() {
+        for k in 0..12 {
+            let (cfg, mut m, mut t) = setup();
+            t.aligned = true;
+            let (vm, rock) = (m.voxel_m, m.ids.rock);
+            let z = 27.0 + k as f32 * vm;
+            for x in 0..(8.0 / vm) as i32 {
+                for y in 0..(3.0 / vm) as i32 {
+                    m.world.set((28.0 / vm) as i32 + x, (4.0 / vm) as i32 + y, (z / vm) as i32, rock, 0).unwrap();
+                }
+            }
+            m.world.commit(0);
+            m.world.flush_skip();
+            let mut gun = Gun::new(&cfg.gun, &cfg.shell, 7);
+            let mut s = Sight::default();
+            // the mouse 18 m past the tank, on the flat, before the ridge
+            gun.sight(&cfg.gun, &m, &t, Some(Vec3::new(32.0, 4.0, 38.0)), 1.0 / 60.0, &mut s);
+            let ring = s.surface.unwrap().c;
+            assert!(s.line.obstructed().is_some() && (ring.z - z).abs() < 0.3, "a wall at z {z}: the ring at {ring:?}");
+        }
+    }
+
+    /// A trunk on the line stops the round, and the ring marks it as it marks a wall (the director, 2026-12-28: «il
+    /// cerchio della coassiale segna l'albero che la ferma, come fa con un muro»): for the cannon and the coax the ring
+    /// lies where the round really stops, on every bearing; a beam passes the trees, and so does its ring.
+    #[test]
+    fn the_ring_marks_the_tree_that_stops_the_round() {
+        use crate::systems::{combat::{CoaxHit, coax_dir, player_flight}, infantry::Infantry, trees::{TRUNK_M, Tree, Trees}};
+        let (cfg, m, mut t) = setup();
+        let mut inf = Infantry::spawn(&m, &cfg.infantry, &cfg.role, &cfg.pathing, Vec2::new(32.0, 8.0), 0.0).expect("a squad");
+        inf.squads.clear();
+        let mut trees = Trees::default();
+        for cell in [[32, 30], [38, 28], [25, 31]] {
+            let at = Vec2::new(cell[0] as f32 + 0.5, cell[1] as f32 + 0.5);
+            trees.standing.insert(cell, Tree { ground: m.height_at(at.x, at.y), hits: 0, stamp: None });
+            inf.nav.stamp(at, Vec2::splat(0.9), 0.0, TRUNK_M, 2);
+        }
+        let mut gun = Gun::new(&cfg.gun, &cfg.shell, 7);
+        gun.spread = 0.0;
+        let mut s = Sight::default();
+        let (mut stopped, mut clear) = ([0; 2], [0; 2]);
+        for deg in -50..=50 {
+            // the cross on the ground 17 m off, past the trees (they stand 8 to 12 m off)
+            let pv = t.pivot();
+            t.turret_yaw = (deg as f32).to_radians();
+            t.aligned = true;
+            let g = pv + Vec2::new(t.turret_yaw.sin(), t.turret_yaw.cos()) * 17.0;
+            let at = Vec3::new(g.x, m.height_at(g.x, g.y), g.y);
+            // a line that only cuts a trunk's corner is met or missed by the round's own steps: left out
+            let cut = |a: Vec3| (0..1000).filter(|i| trees.stands(a.lerp(at, *i as f32 / 1000.0))).count() as f32 / 1000.0 * a.distance(at);
+            if [muzzle(&cfg.gun, &t), coax_muzzle(&cfg.gun, &t)].iter().any(|a| (0.001..0.4).contains(&cut(*a))) {
+                continue;
+            }
+            let mut sight = |path, shell, s: &mut Sight| gun.sight_from(&cfg.gun, &m, &t, &t, Some(at), 1.0 / 60.0, path, Some((at, cfg.combat.coax_max_m)), Some(Trunks { trees: &trees, shell }), s);
+            // a beam: no tree stops it
+            sight(Path::Straight, false, &mut s);
+            assert!(s.line.obstructed().is_none() && s.surface.unwrap().c.distance(at) < 0.01, "{deg} deg, a beam: {:?}", s.surface);
+            sight(Path::Shell, true, &mut s);
+            // the shell, as crate::systems::fly_shells flies it
+            (gun.reload, gun.spread) = (0.0, 0.0);
+            let mut shell = gun.try_fire(&cfg.gun, &m, &t, &s.aim.unwrap()).expect("loaded");
+            let end = (0..600).find_map(|_| if let Flight::Hit(p) = shell.fly_past(&cfg.gun, &m, |p| trees.stands(p), 1.0 / 60.0) { Some(p) } else { None }).expect("it lands");
+            let ring = s.surface.unwrap();
+            let on_tree = end.distance(at) > 2.0;
+            assert_eq!(s.line.obstructed().is_some(), on_tree, "{deg} deg: the shell stops at {end:?}, aimed at {at:?}");
+            assert!(ring.c.distance(end) < if on_tree { 0.6 } else { 1.0 }, "{deg} deg: the cannon's ring {:?}, the shell stops at {end:?}", ring.c);
+            if on_tree {
+                assert!(ring.n.y.abs() < 0.01 && ring.n.dot(ring.u) < -0.9, "on the trunk's side, facing the gun: {ring:?}");
+            }
+            if on_tree { stopped[0] += 1 } else { clear[0] += 1 }
+            // the coax's rounds, as the battle flies them
+            let c = s.coax.clone().expect("the coax's sight");
+            let from = coax_muzzle(&cfg.gun, &t);
+            let dir = coax_dir(from, t.pivot(), at, t.turret_yaw, 0.0, (0.5, 0.5, 0.5, 0.5));
+            let CoaxHit::Wall(end) = player_flight(&cfg.combat, &cfg.infantry, &inf, &[], &[], Some(at), from, dir) else { panic!("{deg} deg: the round meets nothing") };
+            let on_tree = end.distance(at) > 2.0;
+            assert_eq!(c.blocked, on_tree, "{deg} deg: the coax's round stops at {end:?}, aimed at {at:?}");
+            assert!(c.surface.c.distance(end) < if on_tree { 0.6 } else { 1.0 }, "{deg} deg: the coax's ring {:?}, the round stops at {end:?}", c.surface.c);
+            if on_tree { stopped[1] += 1 } else { clear[1] += 1 }
+        }
+        assert!(stopped.iter().chain(&clear).all(|&n| n > 10), "trees met {stopped:?} times, open field {clear:?}");
     }
 
     #[test]

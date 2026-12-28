@@ -546,7 +546,7 @@ pub(crate) fn mech_step(
     time: Res<Time>,
     cfg: Res<GameConfig>,
     map: Res<VoxelMap>,
-    (blockers, content, pick, mission): (Option<Res<Blockers>>, Option<Res<Content>>, Option<Res<HullPick>>, Option<Res<Mission>>),
+    (blockers, content, pick, mission, trees): (Option<Res<Blockers>>, Option<Res<Content>>, Option<Res<HullPick>>, Option<Res<Mission>>, Option<Res<super::trees::Trees>>),
     (cat, lo, link, hcfg): (Option<Res<Catalog>>, Option<Res<Loadout>>, Option<Res<crate::presentation::interface::LoadoutLink>>, Option<Res<super::heavy::HeavyCfg>>),
     mut arms: ResMut<MechArms>,
     (mut battle, mut inf, mut hulls, mut actives): (Option<ResMut<Battle>>, Option<ResMut<Infantry>>, Option<ResMut<Hulls>>, Option<ResMut<Actives>>),
@@ -658,7 +658,8 @@ pub(crate) fn mech_step(
     let mut sight = std::mem::take(&mut arms.sight);
     // its own weapon's way of flying: a howitzer lobs from this arm as from the left one
     let path = super::weapon_path(Some(&arms.heavy).filter(|_| arms.kind.is_some()), hcfg.as_deref(), dist);
-    gun.sight_from(&g.gun, &map, &tank, &from, controls.mouse, dt, path, None, &mut sight);
+    let trunks = trees.as_deref().map(|trees| super::gunnery::Trunks { trees, shell: arms.kind.is_none() });
+    gun.sight_from(&g.gun, &map, &tank, &from, controls.mouse, dt, path, None, trunks, &mut sight);
     // rats5: right heavy aim
     // a heavy weapon: laid as the gun is, fired by the heavy weapons' step from this arm (arm_heavy.rs fire_arms)
     if arms.kind.is_some() {
