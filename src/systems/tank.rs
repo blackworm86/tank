@@ -144,7 +144,7 @@ pub enum TopKind {
     Rubble,
     /// Sandbags.
     Sandbags,
-    /// A pavement.
+    /// A pavement, its kerb with it: built, and flat ground to land on all the same.
     Pavement,
     /// A bridge, its abutments with it.
     Bridge,
@@ -214,14 +214,19 @@ impl Ground for VoxelMap {
         match name {
             "RUBC" | "RUBB" => return TopKind::Rubble,
             "BAG" => return TopKind::Sandbags,
-            "PAVE" => return TopKind::Pavement,
             _ => {}
         }
         let (px, pz) = (ix as i32, iz as i32);
         let over = |b: &&crate::world::collapse::Zone| (b.lo[0]..b.hi[0]).contains(&px) && (b.lo[2]..b.hi[2]).contains(&pz);
-        if self.zones.iter().filter(over).any(|b| !b.slabs.is_empty()) {
+        let bridge = || self.zones.iter().filter(over).any(|b| ["ponte", "spalla", "passerella"].iter().any(|n| b.name.starts_with(n)));
+        // a pavement goes round its building (kit.rs `pavement`): its slabs, and its kerb of concrete along its box's
+        // edge; a stone bridge is paved too
+        let kerb = |b: &crate::world::collapse::Zone| px == b.lo[0] || px == b.hi[0] - 1 || pz == b.lo[2] || pz == b.hi[2] - 1;
+        if name == "PAVE" && !bridge() || name == "CONC" && self.zones.iter().filter(over).any(|b| b.name == "marciapiede" && kerb(b)) {
+            TopKind::Pavement
+        } else if self.zones.iter().filter(over).any(|b| !b.slabs.is_empty()) {
             TopKind::Building
-        } else if self.zones.iter().filter(over).any(|b| ["ponte", "spalla", "passerella"].iter().any(|n| b.name.starts_with(n))) {
+        } else if bridge() {
             TopKind::Bridge
         } else {
             TopKind::Work

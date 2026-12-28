@@ -69,7 +69,7 @@ La salva chiede fino a quattro punti, uno per clic, e parte al quarto. Finché u
 rilascio dei tasti del mouse dopo il clic, non sparano né il cannone né la coassiale né le braccia del mech.
 
 Sotto la freccia si vede l'effetto: verde se si può, rosso col motivo se no. Il salto dice che cosa c'è davvero in quel
-punto (roccia, macerie, albero, terreno ripido); un uomo la cui squadra sale a bordo o entra in un edificio lo dice.
+punto (roccia, macerie, albero, terreno ripido); su un marciapiede si atterra, su tetti, edifici e ponti no; un uomo la cui squadra sale a bordo o entra in un edificio lo dice.
 
 La salva montata come arma principale (lanciarazzi) si segna ancora con Maiusc tenuto. In pausa o con F restano come
 prima gli speciali delle squadre, la rotta del drone e gli ordini.

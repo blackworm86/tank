@@ -251,7 +251,7 @@ pub fn jump_target(r: &MechRules, from: Vec2, to: Vec2) -> Vec2 {
 }
 
 /// Whether the mech may land at `at`: the ground round it, `clear_m` across, on the map, not built (a roof, a slab,
-/// rubble), not as deep in water as the hull's `deep_water_m`, and not rising and falling more than `step_m`.
+/// rubble; a pavement is ground), not as deep in water as the hull's `deep_water_m`, and not rising and falling more than `step_m`.
 pub fn landing_ok(cfg: &TankCfg, r: &MechRules, ground: &impl Ground, at: Vec2) -> bool {
     landing_fault(cfg, r, ground, at).is_none()
 }
@@ -259,12 +259,12 @@ pub fn landing_ok(cfg: &TankCfg, r: &MechRules, ground: &impl Ground, at: Vec2) 
 /// What refuses a landing where `kind` is: the word the preview and the crew say.
 fn in_the_way(kind: TopKind) -> &'static str {
     match kind {
-        TopKind::Land => "terreno ripido",
+        // a pavement refuses only by the step beside it
+        TopKind::Land | TopKind::Pavement => "terreno ripido",
         TopKind::Rock => "roccia",
         TopKind::Building => "edificio",
         TopKind::Rubble => "macerie",
         TopKind::Sandbags => "sacchi di sabbia",
-        TopKind::Pavement => "marciapiede",
         TopKind::Bridge => "ponte",
         TopKind::Work => "costruzione",
         TopKind::Tree => "albero",
@@ -284,11 +284,13 @@ pub fn landing_fault(cfg: &TankCfg, r: &MechRules, ground: &impl Ground, at: Vec
         let mut built = None;
         for p in pts {
             let Some((g, w)) = ground.sample(p.x, p.y) else { return Some("fuori mappa") };
-            if w >= cfg.deep_water_m && !ground.built_top(p.x, p.y) {
+            // a pavement is ground (the coordinator, 2026-12-28), as long as nothing stands on it
+            let works = ground.built_top(p.x, p.y) && ground.top_kind(p.x, p.y) != TopKind::Pavement;
+            if w >= cfg.deep_water_m && !works {
                 return Some("acqua profonda");
             }
             let top = ground.top(p.x, p.y).unwrap_or(g);
-            if ground.built_top(p.x, p.y) && built.is_none_or(|(h, _)| top > h) {
+            if works && built.is_none_or(|(h, _)| top > h) {
                 built = Some((top, p));
             }
             lo = lo.min(top);
@@ -299,7 +301,7 @@ pub fn landing_fault(cfg: &TankCfg, r: &MechRules, ground: &impl Ground, at: Vec
         if hi - lo > r.step_m {
             // the top read there is its neighbours' too: what stands beside the point counts as at it
             let by = [Vec2::ZERO, Vec2::new(0.3, 0.3), Vec2::new(-0.3, 0.3), Vec2::new(0.3, -0.3), Vec2::new(-0.3, -0.3)];
-            let kind = by.iter().map(|d| ground.top_kind(high.x + d.x, high.y + d.y)).find(|k| *k != TopKind::Land);
+            let kind = by.iter().map(|d| ground.top_kind(high.x + d.x, high.y + d.y)).find(|k| !matches!(k, TopKind::Land | TopKind::Pavement));
             return Some(in_the_way(kind.unwrap_or(TopKind::Land)));
         }
         if let Some((_, p)) = built {

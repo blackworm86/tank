@@ -322,7 +322,7 @@ fn a_landing_refused_says_what_really_stands_there() {
         ("BAG", None, "sacchi di sabbia"),
         ("CONC", Some(zone("casa", vec![[g, g + 1]])), "edificio"),
         ("CONC", Some(zone("ponte", Vec::new())), "ponte"),
-        ("PAVE", None, "marciapiede"),
+        ("PAVE", None, "terreno ripido"),
         ("BRICK", None, "costruzione"),
     ]
     .map(|(m, z, why)| (id(m), z, why));
@@ -364,6 +364,24 @@ fn a_landing_refused_says_what_really_stands_there() {
     }
     site.world.commit(1);
     assert_eq!(mech::landing_fault(&cfg, &r, &site, at), Some("roccia"));
+    // flat ground, a voxel of it laid: a pavement with its kerb is landed on, a floor, a deck and a slab are not
+    let flat = |m: &str, z: Option<Zone>| {
+        let mut site = map.clone();
+        site.zones.extend(z);
+        for x in cx - per(4.0)..cx + per(4.0) {
+            for z in cz - per(4.0)..cz + per(4.0) {
+                let y = i32::from(map.column(x as usize, z as usize).0);
+                // the kerb runs along x = cx - 8, the edge of the zone's box
+                site.world.set(x, y, z, if m == "PAVE" && x == cx - 8 { id("CONC") } else { id(m) }, 0).unwrap();
+            }
+        }
+        site.world.commit(1);
+        mech::landing_fault(&cfg, &r, &site, at)
+    };
+    assert_eq!(flat("PAVE", Some(zone("marciapiede", Vec::new()))), None, "a pavement and its kerb");
+    assert_eq!(flat("PAVE", Some(zone("ponte", Vec::new()))), Some("ponte"), "a stone bridge's deck");
+    assert_eq!(flat("CONC", Some(zone("casa", vec![[g, g + 1]]))), Some("edificio"), "a house's floor");
+    assert_eq!(flat("CONC", None), Some("costruzione"));
     // what stands on the ground: a tree, a wreck; off the map
     let mut b = Blockers { wall_m: 2.5, ..default() };
     b.trees.insert([at.x.floor() as i32, at.y.floor() as i32]);

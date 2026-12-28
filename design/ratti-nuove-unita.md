@@ -157,8 +157,9 @@ I Jump Jets:
 - Il salto: 0,4 s accovacciato, 1,6 s in volo, 0,5 s piegato all'atterraggio. L'arco sale almeno 6 m sopra la linea
   dritta e passa 1,5 m sopra quello che c'è sotto, al massimo 60 m.
 - Il punto d'atterraggio è buono se, per 3 m intorno, è nella mappa, non è un edificio, un tetto o macerie, l'acqua è
-  più bassa di quella che il mech guada (2 m) e il suolo non sale né scende più di 1,5 m. Altrimenti il salto è
-  rifiutato con un messaggio e la ricarica non parte. Un punto oltre 50 m è riportato a 50 m.
+  più bassa di quella che il mech guada (2 m) e il suolo non sale né scende più di 1,5 m. Un marciapiede è suolo: ci si
+  atterra (il coordinatore, 2026-12-28). Altrimenti il salto è rifiutato con un messaggio che dice che cosa c'è lì, e la
+  ricarica non parte. Un punto oltre 50 m è riportato a 50 m.
 - All'atterraggio: i soldati entro 2,5 m dal centro sono schiacciati (1000 di danno), i veicoli nemici il cui fianco è
   entro 2,5 m prendono 300, penetrazione 400 mm; il mech perde 150 per ogni veicolo colpito, niente se non ne colpisce.
 <!-- rats3: mech end -->
