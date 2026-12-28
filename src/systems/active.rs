@@ -171,8 +171,6 @@ pub struct Actives {
     pub medbay_on: bool,
     /// See `medbay_on`.
     pub medbay_used: f32,
-    /// Whether Shift is held for the armed system (the gun and the coax keep still meanwhile).
-    pub shift: bool,
     /// The rules, read when the data are.
     pub rules: ActiveRules,
     /// See `rules`.
@@ -191,6 +189,34 @@ pub struct SmokeNade {
     pub g: f32,
     /// Seconds left before it bursts wherever it is.
     pub life: f32,
+}
+
+impl SmokeNade {
+    /// A canister thrown from over the turret of a tank at `from`, its hull at `y`, to `to` (arsenal.js smoke `useAt`).
+    pub fn thrown(from: Vec2, y: f32, to: Vec3) -> Self {
+        let m = Vec3::new(from.x, y + 2.2, from.y);
+        // js `launch` takes a speed: d / (1 + d/30) m/s, so the flight is 1 + d/30 s
+        let flight = 1.0 + (to - m).xz().length() / 30.0;
+        Self { pos: m, vel: lob(m, to + Vec3::Y * 0.3, flight, 14.0), g: 14.0, life: flight + 1.0 }
+    }
+
+    /// One step of `dt` s over ground as high as `height` (x, z); false when it has come down or its time is up.
+    pub fn fly(&mut self, dt: f32, height: impl Fn(f32, f32) -> f32) -> bool {
+        self.vel.y -= self.g * dt;
+        self.pos += self.vel * dt;
+        self.life -= dt;
+        self.pos.y > height(self.pos.x, self.pos.z) && self.life > 0.0
+    }
+}
+
+/// The way of a canister thrown, step by step of `dt` s: the last point is where its cloud rises.
+pub fn smoke_flight(mut n: SmokeNade, dt: f32, height: impl Fn(f32, f32) -> f32) -> Vec<Vec3> {
+    let mut path = vec![n.pos];
+    while n.fly(dt, &height) {
+        path.push(n.pos);
+    }
+    path.push(n.pos);
+    path
 }
 
 impl Actives {
@@ -253,20 +279,6 @@ impl Actives {
         out.speed_m_s *= self.rules.turbo_speed;
         out.accel_m_s2 *= self.rules.turbo_accel;
         out
-    }
-
-    /// A point laid for the armed system while Shift is held (`sysAiming`): with one point to lay it moves it; past
-    /// the most, false.
-    pub fn lay(&mut self, p: Vec3) -> bool {
-        let Some((_, n)) = self.armed.clone() else { return false };
-        if n == 1 {
-            self.pts.clear();
-        }
-        if self.pts.len() >= n {
-            return false;
-        }
-        self.pts.push(p);
-        true
     }
 
     /// Whether a live smoke cloud covers `p`.
@@ -350,17 +362,24 @@ pub fn active_step(
         }
         if sd.aim_n > 0 {
             if a.armed.as_ref().is_some_and(|x| x.0 == id) {
-                (a.armed, a.pts) = (None, Vec::new());
+                a.armed = None;
+                // its key again with points given (the module's salvo): it goes with those
+                if !a.pts.is_empty() {
+                    let pts = std::mem::take(&mut a.pts);
+                    a.fire.push((id, pts));
+                    continue;
+                }
                 b.say("Equipaggio", &format!("{}: annullato.", sd.name));
                 continue;
             }
             (a.armed, a.pts) = (Some((id.clone(), sd.aim_n)), Vec::new());
-            if sd.aim_click {
-                b.say("Equipaggio", &format!("{} pronto: clicca il punto entro {:.0} m (destro: annulla).", sd.name, a.rules.reach(&id)));
-                continue;
-            }
-            let how = if sd.aim_n > 1 { format!("clicca fino a {} punti", sd.aim_n) } else { "clicca il punto".into() };
-            b.say("Equipaggio", &format!("{} pronto: tieni Maiusc, {how} (destro: togli l'ultimo) e rilascia.", sd.name));
+            let reach = a.rules.reach(&id);
+            let how = if sd.aim_n > 1 {
+                format!("fino a {} punti entro {reach:.0} m, poi il suo tasto", sd.aim_n)
+            } else {
+                format!("clicca entro {reach:.0} m")
+            };
+            b.say("Equipaggio", &format!("{}: {how}.", sd.name));
             continue;
         }
         a.used(&id, sd.cd);
@@ -414,12 +433,7 @@ pub fn active_step(
         match id.as_str() {
             "smoke" => {
                 // the grenade from over the turret (arsenal.js smoke `useAt`)
-                let m = Vec3::new(tk.pos.x, tk.y + 2.2, tk.pos.y);
-                let p = pts[0];
-                let d = (p - m).xz().length();
-                // js `launch` takes a speed: d / (1 + d/30) m/s, so the flight is 1 + d/30 s
-                let flight = 1.0 + d / 30.0;
-                commands.spawn(SmokeNade { pos: m, vel: lob(m, p + Vec3::Y * 0.3, flight, 14.0), g: 14.0, life: flight + 1.0 });
+                commands.spawn(SmokeNade::thrown(tk.pos, tk.y, pts[0]));
                 hear(Sfx::at(SfxKind::Rpg, tk.pos));
             }
             "salvo" => a.salvo = Some((pts, SALVO.0, a.t, 0)),
@@ -507,12 +521,9 @@ pub fn active_step(
 fn fly_nades(mut commands: Commands, time: Res<Time>, cfg: Res<GameConfig>, map: Option<Res<VoxelMap>>, mut a: ResMut<Actives>, mut fx: Option<ResMut<Fx>>, mut q: Query<(Entity, &mut SmokeNade)>) {
     let dt = time.delta_secs();
     for (e, mut n) in &mut q {
-        n.vel.y -= n.g * dt;
-        let step = n.vel * dt;
-        n.pos += step;
-        n.life -= dt;
-        let ground = map.as_deref().map_or(f32::MIN, |m| m.height_at(n.pos.x, n.pos.z));
-        if n.pos.y > ground && n.life > 0.0 {
+        let height = |x: f32, z: f32| map.as_deref().map_or(f32::MIN, |m| m.height_at(x, z));
+        let ground = height(n.pos.x + n.vel.x * dt, n.pos.z + n.vel.z * dt);
+        if n.fly(dt, height) {
             // the canister's pale trail (js projTrail `smoke`)
             if let Some(f) = fx.as_deref_mut() {
                 f.trail(&cfg.fx, n.pos, super::fx::Trail::Canister, false, false);
@@ -676,16 +687,13 @@ mod tests {
     }
 
     #[test]
-    fn one_point_moves_with_each_click_and_four_stop_at_four() {
-        let mut a = Actives { armed: Some(("smoke".into(), 1)), ..Default::default() };
-        assert!(a.lay(Vec3::X) && a.lay(Vec3::Z));
-        assert_eq!(a.pts, vec![Vec3::Z]);
-        let mut b = Actives { armed: Some(("salvo".into(), 4)), ..Default::default() };
-        for i in 0..4 {
-            assert!(b.lay(Vec3::splat(i as f32)));
-        }
-        assert!(!b.lay(Vec3::ONE), "a fifth is refused");
-        assert_eq!(b.pts.len(), 4);
+    fn a_canisters_way_ends_where_it_comes_down() {
+        let flat = smoke_flight(SmokeNade::thrown(Vec2::ZERO, 0.0, Vec3::new(20.0, 0.0, 0.0)), 1.0 / 60.0, |_, _| 0.0);
+        let end = *flat.last().unwrap();
+        assert!((end.x - 20.0).abs() < 0.6 && end.y < 0.1, "on open ground, at the point: {end}");
+        // a wall 8 m high at 12 m, over its arc: the cloud rises there, not at the point
+        let wall = smoke_flight(SmokeNade::thrown(Vec2::ZERO, 0.0, Vec3::new(20.0, 0.0, 0.0)), 1.0 / 60.0, |x, _| if x > 12.0 { 8.0 } else { 0.0 });
+        assert!((wall.last().unwrap().x - 12.0).abs() < 0.6, "against the wall: {:?}", wall.last());
     }
 
     #[test]

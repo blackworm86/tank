@@ -130,7 +130,7 @@ impl Expanded {
         } else {
             self.aim = Some(Aim { man, power: r.id.clone(), order: r.order.clone() });
             self.aim_name = name.to_owned();
-            self.said.push((name.to_owned(), format!("indica {}. Destro annulla.", r.aim)));
+            self.said.push((name.to_owned(), format!("indica {}. Destro o Esc annulla.", r.aim)));
         }
         self.close();
     }
@@ -549,8 +549,7 @@ pub fn give_asked(
     battle: Option<Res<crate::systems::combat::Battle>>,
     tasks: Option<ResMut<crate::systems::orders::ManTasks>>,
 ) {
-    use super::squad_view::{Under, command, hull_under};
-    use crate::systems::orders::{Command, ManTask};
+    use crate::systems::orders::ManTask;
     if xc.asked.is_empty() {
         return;
     }
@@ -560,50 +559,89 @@ pub fn give_asked(
     };
     for ((s, j), order, at) in std::mem::take(&mut xc.asked) {
         let Some(m) = inf.squads.get(s).and_then(|q| q.soldiers.get(j)) else { continue };
-        let p = at.unwrap_or(m.pos);
-        let cmd = match order.as_str() {
-            "supp_area" => {
-                let d = p - m.pos;
-                Some(Command::SuppArea { at: m.pos, tip: p, face: d.x.atan2(d.y) })
-            }
-            "rpg" | "anti_mat" => battle
-                .as_deref()
-                .and_then(|b| hull_under(&b.hulls, p, cfg.infantry.ride.pick_m))
-                .and_then(|id| command(&order, &inf, Under::Hull(id), p, None, &[s])),
-            _ => command(&order, &inf, Under::Ground, p, None, &[s]),
-        };
-        match cmd {
+        if let Some(why) = crate::systems::orders::keeps_men(&inf.squads[s]) {
+            xc.said.push((m.name.clone(), format!("non posso, {why}.")));
+            continue;
+        }
+        match power_command(&order, (s, j), at.unwrap_or(m.pos), &inf, battle.as_deref(), &cfg) {
             Some(cmd) => tasks.0.push(ManTask { squad: s, man: j, cmd }),
             None => xc.said.push((m.name.clone(), "lì non c'è niente per questo.".into())),
         }
     }
 }
 
+/// The command the power's order `order` of man `(s, j)` becomes at `p`: the suppression from where he stands toward
+/// it, a shot at a vehicle on the vehicle there, else the order's own (`None`: nothing for it there). The preview under
+/// the cursor is of this same command (aim_preview.rs).
+pub fn power_command(
+    order: &str,
+    (s, j): Man,
+    p: Vec2,
+    inf: &crate::systems::infantry::Infantry,
+    battle: Option<&crate::systems::combat::Battle>,
+    cfg: &crate::config::GameConfig,
+) -> Option<crate::systems::orders::Command> {
+    use super::squad_view::{Under, command, hull_under};
+    use crate::systems::orders::Command;
+    let from = inf.squads.get(s)?.soldiers.get(j)?.pos;
+    match order {
+        "supp_area" => {
+            let d = p - from;
+            Some(Command::SuppArea { at: from, tip: p, face: d.x.atan2(d.y) })
+        }
+        "rpg" | "anti_mat" => battle.and_then(|b| hull_under(&b.hulls, p, cfg.infantry.ride.pick_m)).and_then(|id| command(order, inf, Under::Hull(id), p, None, &[s])),
+        _ => command(order, inf, Under::Ground, p, None, &[s]),
+    }
+}
+
+/// Where the power's order `order` goes with the cursor on `ground` and the guns' aim on `mouse`: the ground under the
+/// cursor; for a shot at a vehicle, with none there, the aim, which lies on the vehicle's body when the cursor is over
+/// it and the ground is behind it.
+pub fn power_point(order: &str, ground: Vec2, mouse: Option<Vec3>, hulls: &[crate::systems::combat::HullMark], pick_m: f32) -> Vec2 {
+    let hull = |p: Vec2| super::squad_view::hull_under(hulls, p, pick_m).is_some();
+    match mouse {
+        Some(m) if matches!(order, "rpg" | "anti_mat") && !hull(ground) && hull(m.xz()) => m.xz(),
+        _ => ground,
+    }
+}
+
 /// The power waiting for its point (gioco.js `pointerdown`): the left click on the field gives it there, the right
-/// button cancels it; either click is the power's alone (the tank does not fire, no squad takes an order). The radio
-/// lines the card asked for are said.
+/// button or Esc cancels it; each is the power's alone (the tank does not fire, no squad takes an order, the pause does
+/// not open). With the man fallen meanwhile there is nothing left to give. The radio lines the card asked for are said.
 pub fn drive_aim(
     mut xc: ResMut<Expanded>,
     mut buttons: ResMut<ButtonInput<MouseButton>>,
+    mut keys: ResMut<ButtonInput<KeyCode>>,
     paint: Res<Paint>,
     controls: Option<Res<crate::systems::PlayerControls>>,
+    (inf, battle, cfg): (Option<Res<crate::systems::infantry::Infantry>>, Option<Res<crate::systems::combat::Battle>>, Option<Res<crate::config::GameConfig>>),
     mut log: Option<ResMut<super::interface::RadioLog>>,
     real: Res<Time<Real>>,
 ) {
+    let fallen = |(s, j): Man| inf.as_deref().and_then(|i| i.squads.get(s)?.soldiers.get(j)).is_some_and(|m| !m.alive());
+    if xc.aim.as_ref().is_some_and(|a| fallen(a.man)) {
+        xc.aim = None;
+    }
     if let Some(aim) = xc.aim.clone() {
         let name = xc.aim_name.clone();
-        if buttons.just_pressed(MouseButton::Right) {
+        if buttons.just_pressed(MouseButton::Right) || keys.just_pressed(KeyCode::Escape) {
             buttons.reset(MouseButton::Right);
+            keys.clear_just_pressed(KeyCode::Escape);
             xc.aim = None;
             xc.said.push((name, "ordine annullato.".into()));
         } else if buttons.just_pressed(MouseButton::Left)
             && !paint.over_ui()
-            && let Some(at) = controls.as_deref().and_then(|c| c.mouse)
+            && let Some((at, mouse)) = controls.as_deref().and_then(|c| Some((c.ground?, c.mouse)))
         {
             buttons.reset(MouseButton::Left);
             xc.aim = None;
-            xc.asked.push((aim.man, aim.order, Some(at.xz())));
-            xc.said.push((name, "ricevuto.".into()));
+            let at = power_point(&aim.order, at.xz(), mouse, battle.as_deref().map_or(&[], |b| &b.hulls), cfg.map_or(0.0, |c| c.infantry.ride.pick_m));
+            let aim_squad = aim.man.0;
+            xc.asked.push((aim.man, aim.order, Some(at)));
+            // kept by his squad he says so instead ([`give_asked`])
+            if inf.as_deref().and_then(|i| i.squads.get(aim_squad)).is_none_or(|q| crate::systems::orders::keeps_men(q).is_none()) {
+                xc.said.push((name, "ricevuto.".into()));
+            }
         }
     }
     if let Some(log) = log.as_deref_mut() {

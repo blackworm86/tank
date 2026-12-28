@@ -25,7 +25,7 @@ use super::{
     hittable::{Burst, Destroyed, HitSet, Hittable, HittablePlugin, Hulls, PROP_BASE},
     infantry::Infantry,
     pathing::NavStamp,
-    tank::{Ground, Tank, footprint},
+    tank::{Ground, Tank, TopKind, footprint},
 };
 use crate::{
     config::GameConfig,
@@ -219,6 +219,18 @@ impl<G: Ground> Ground for Over<'_, G> {
 
     fn built_top(&self, x: f32, z: f32) -> bool {
         self.0.built_top(x, z)
+    }
+
+    fn top_kind(&self, x: f32, z: f32) -> TopKind {
+        let Some(b) = self.1 else { return self.0.top_kind(x, z) };
+        let p = Vec2::new(x, z);
+        if b.trees.contains(&[x.floor() as i32, z.floor() as i32]) {
+            TopKind::Tree
+        } else if b.list.iter().any(|o| o.covers(p)) {
+            TopKind::Thing
+        } else {
+            self.0.top_kind(x, z)
+        }
     }
 }
 

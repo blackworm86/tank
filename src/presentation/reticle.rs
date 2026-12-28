@@ -332,7 +332,7 @@ pub fn draw_reticle(
     (mission, menu): (Option<Res<Mission>>, Option<Res<OrderMenu>>),
     cams: Query<(&Camera, &GlobalTransform), With<super::camera::RtsCamera>>,
     script: Res<ScriptCursor>,
-    (state, xc): (Option<Res<State<GameState>>>, Option<Res<super::expanded_card::Expanded>>),
+    (state, xc, actives): (Option<Res<State<GameState>>>, Option<Res<super::expanded_card::Expanded>>, Option<Res<crate::systems::active::Actives>>),
 ) -> Result<(), String> {
     if *screen != Screen::Play || !on_field(state.as_deref()) || mission.as_ref().is_some_and(|m| m.outcome != Outcome::Playing) {
         return Ok(());
@@ -348,8 +348,8 @@ pub fn draw_reticle(
         return Ok(());
     }
     // over the interface, and in the tactical pause, the director's pointer (hud.rs `draw_pointer`), not the sight
-    // a power of the soldier's expanded card waiting for its point: the pointer too (super::expanded_card)
-    let aiming = xc.as_deref().is_some_and(|x| x.aim.is_some());
+    // an ability waiting for its point: the pointer and its preview (super::aim_preview)
+    let aiming = super::aim_preview::picking(actives.as_deref(), xc.as_deref());
     if command_cursor(&scene.vt, menu.as_deref()) || aiming || (scripted.is_none() && p.over_ui()) {
         return Ok(());
     }

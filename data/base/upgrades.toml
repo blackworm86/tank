@@ -333,7 +333,7 @@ source = "JS @d96207a"
 kind = "advanced"
 active = true
 cooldown_s = 20
-aim = { n = 4, col = 16756800 }
+aim = { n = 4, col = 16756800, click = true }
 cost = 230
 status = "tested"
 source = "JS @d96207a"

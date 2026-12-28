@@ -859,6 +859,17 @@ pub fn power_of(cmd: Command) -> Option<Power> {
     })
 }
 
+/// Why squad `q` keeps its men, so none of them takes an order of his own ([`give_man`]): it is getting on a vehicle,
+/// aboard, or on its way into a building; `None`: each may.
+pub fn keeps_men(q: &Squad) -> Option<&'static str> {
+    match q.task {
+        Task::Board { .. } | Task::Ride { done: false, .. } => Some("la squadra sta salendo a bordo"),
+        Task::Inside => Some("la squadra è a bordo"),
+        Task::Garrison { .. } | Task::Storm { .. } => Some("la squadra sta entrando in un edificio"),
+        _ => None,
+    }
+}
+
 /// Gives order `cmd` to man `j` of squad `s` alone (design/soldati.md §5, «Un uomo solo»: a power pressed on his
 /// card): he goes and acts ([`Solo`]), his mates keep the order they had; done, he walks back to them. Today's checks
 /// hold: ours and not a ward, alive and on his feet, his role one the order's row admits and his level the one that
@@ -877,7 +888,7 @@ pub fn give_man(inf: &mut Infantry, (s, j): (usize, usize), cmd: Command, r: &Ru
         return None;
     }
     // getting into the bay, onto a transport, into a building or storming one, the squad keeps him
-    if matches!(q.task, Task::Board { .. } | Task::Inside | Task::Ride { done: false, .. } | Task::Garrison { .. } | Task::Storm { .. }) {
+    if keeps_men(q).is_some() {
         return None;
     }
     let name = q.name.clone();

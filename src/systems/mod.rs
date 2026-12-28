@@ -88,6 +88,9 @@ pub struct PlayerControls {
     /// The point the player's cross covers ([`gunnery::cursor_aim`]), metres: on the ground, a wall, a roof or the
     /// water, or, off the ground, on a man's or a vehicle's figure; `None` before the mouse is over the map.
     pub mouse: Option<Vec3>,
+    /// The ground, the roof or the wall under the mouse itself, never the man the guns lay on: where an ability that
+    /// waits for a point goes (presentation/aim_preview.rs), with the radio held too.
+    pub ground: Option<Vec3>,
     /// The left mouse button is held.
     pub trigger: bool,
     /// Tab presses not yet handled.

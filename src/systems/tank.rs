@@ -131,6 +131,31 @@ pub fn water_k(cfg: &TankCfg, w: f32) -> f32 {
     }
 }
 
+/// What the top of a column is, for the words that say why the mech cannot come down on it (`mech::landing_fault`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TopKind {
+    /// Soil, sand, grass, a road.
+    Land,
+    /// Bare rock.
+    Rock,
+    /// A building: its roof, its floors, its walls.
+    Building,
+    /// What a fall left.
+    Rubble,
+    /// Sandbags.
+    Sandbags,
+    /// A pavement.
+    Pavement,
+    /// A bridge, its abutments with it.
+    Bridge,
+    /// Built, and none of these: a wall on its own, a container, a cistern, a watchtower.
+    Work,
+    /// A standing tree.
+    Tree,
+    /// Another thing that stands there: a wreck, a hedgehog, a container.
+    Thing,
+}
+
 /// What the hull rides on.
 pub trait Ground {
     /// Height of the ground under (x, z), metres, and the water's depth over it; `None` off the map.
@@ -150,6 +175,11 @@ pub trait Ground {
         false
     }
 
+    /// What the top of the column at (x, z) is. By default a building where [`Self::built_top`], the land elsewhere.
+    fn top_kind(&self, x: f32, z: f32) -> TopKind {
+        if self.built_top(x, z) { TopKind::Building } else { TopKind::Land }
+    }
+
     /// Whether the ground at (x, z) is a dune's soft sand (design/deserto.md D1). By default not.
     fn soft(&self, _x: f32, _z: f32) -> bool {
         false
@@ -166,6 +196,36 @@ impl Ground for VoxelMap {
         let (ix, iz) = ((x / self.voxel_m) as usize, (z / self.voxel_m) as usize);
         let h = i32::from(self.world.heights()[ix + nx * iz]);
         h > 0 && self.world.is_built(self.world.get(ix as i32, h - 1, iz as i32).0)
+    }
+
+    fn top_kind(&self, x: f32, z: f32) -> TopKind {
+        let side = self.side_m();
+        if !(0.0..side).contains(&x) || !(0.0..side).contains(&z) {
+            return TopKind::Land;
+        }
+        let (ix, iz) = ((x / self.voxel_m) as usize, (z / self.voxel_m) as usize);
+        let y = i32::from(self.column(ix, iz).0) - 1;
+        let m = self.world.get(ix as i32, y, iz as i32).0;
+        if !self.world.is_built(m) {
+            return if m == self.ids.rock || m == self.ids.red { TopKind::Rock } else { TopKind::Land };
+        }
+        // the name without its shade (`BRICK~d9a55a`) or its strength (`CONC*2.00`)
+        let name = self.materials.get(m).map_or("", |d| d.name.split(['~', '*']).next().unwrap_or(""));
+        match name {
+            "RUBC" | "RUBB" => return TopKind::Rubble,
+            "BAG" => return TopKind::Sandbags,
+            "PAVE" => return TopKind::Pavement,
+            _ => {}
+        }
+        let (px, pz) = (ix as i32, iz as i32);
+        let over = |b: &&crate::world::collapse::Zone| (b.lo[0]..b.hi[0]).contains(&px) && (b.lo[2]..b.hi[2]).contains(&pz);
+        if self.zones.iter().filter(over).any(|b| !b.slabs.is_empty()) {
+            TopKind::Building
+        } else if self.zones.iter().filter(over).any(|b| ["ponte", "spalla", "passerella"].iter().any(|n| b.name.starts_with(n))) {
+            TopKind::Bridge
+        } else {
+            TopKind::Work
+        }
     }
 
     fn sample(&self, x: f32, z: f32) -> Option<(f32, f32)> {

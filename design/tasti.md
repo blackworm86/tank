@@ -19,7 +19,7 @@ Valgono sia guidando sia comandando; Shift aggiunge sempre (squadre alla scelta,
 | Click destro | guidando, tenuto: mitragliatrice coassiale (sul mech, l'arma del braccio destro); con squadre scelte, ordine sul bersaglio; tenuto, il menu degli ordini |
 | Tab | cambia colpo (AP, HE, FR, IN); anche un clic sulla casella. Sul mech: il colpo del braccio sinistro. Col cannone lanciagas: gas o fumo |
 | Maiusc+Tab | sul mech: cambia il colpo del braccio destro (o gas e fumo), senza toccare il sinistro; anche un clic su una casella della riga di sotto. Sugli altri scafi vale Tab |
-| 1-4 | sistemi attivi del carro (le caselle appaiono solo se il carro ne ha) |
+| 1-4 (fino a 6 sul carro modulare) | sistemi attivi del carro (le caselle appaiono solo se il carro ne ha); quelli che chiedono un punto si usano come scritto sotto |
 | Rotella | zoom |
 | Q / E | ruota la vista (Q antiorario, E orario); clic centrale trascinato, rotazione continua |
 | K | officina |
@@ -52,6 +52,28 @@ si riscrive, Invio lo tiene, Esc lo lascia.
 I pulsanti a schermo: un tasto li fa ciclare; un clic passa allo stato dopo; con il mouse sopra compaiono gli altri
 stati, che si possono cliccare (andature, regole d'ingaggio, formazioni).
 
+## Abilità che chiedono un punto (28 dicembre 2026)
+
+Un solo modo per tutte: fumogeni, salto del mech, torretta automatica, salva di razzi (modulo) e i poteri dei soldati
+dalla carta espansa (ricognizione, carica esplosiva, cura, soppressione, mine, RPG, colpo antimateriale).
+
+| Tasto | Cosa fa |
+|---|---|
+| Il tasto dell'abilità (o il potere sulla carta) | la seleziona: il cursore diventa la freccia e sotto si vede che cosa succederà lì, verde se si può, rosso con il motivo se no |
+| Click sinistro | dà il punto; oltre la portata, il punto è portato al limite |
+| Click destro | annulla; con la salva toglie l'ultimo punto, e senza punti annulla |
+| Esc | annulla (non apre la pausa) |
+| Di nuovo il suo tasto | annulla; la salva con dei punti dati parte subito. I poteri dei soldati non hanno un tasto: destro o Esc |
+
+La salva chiede fino a quattro punti, uno per clic, e parte al quarto. Finché un'abilità aspetta il suo punto, e fino al
+rilascio dei tasti del mouse dopo il clic, non sparano né il cannone né la coassiale né le braccia del mech.
+
+Sotto la freccia si vede l'effetto: verde se si può, rosso col motivo se no. Il salto dice che cosa c'è davvero in quel
+punto (roccia, macerie, albero, terreno ripido); un uomo la cui squadra sale a bordo o entra in un edificio lo dice.
+
+La salva montata come arma principale (lanciarazzi) si segna ancora con Maiusc tenuto. In pausa o con F restano come
+prima gli speciali delle squadre, la rotta del drone e gli ordini.
+
 ## Menu degli ordini (aperto)
 
 | Tasto | Cosa fa |
@@ -79,15 +101,16 @@ Gli stessi tasti con due significati, secondo dove si è (riscritto il 15 dicemb
 
 1. **1-4 / 1-9:** in partita i sistemi attivi del carro; nel menu degli ordini scelgono la voce; con Alt spostano i
    soldati scelti nella squadra N.
-2. **Shift:** aggiunge squadre alla scelta, mette in coda gli ordini, tiene ferma la mira multipla e arma i sistemi
-   attivi. Con Tab è il braccio destro del mech.
+2. **Shift:** aggiunge squadre alla scelta, mette in coda gli ordini, tiene ferma la mira multipla e segna i
+   bersagli della salva montata come arma. Con Tab è il braccio destro del mech.
 3. **Invio:** esce dal settore, sceglie nel menu degli ordini, tiene il nome scritto e ricomincia a fine partita.
 4. **Spazio:** dà la pausa tattica, e nel menu sceglie la voce.
-5. **Esc:** apre la pausa, annulla lo speciale, chiude il menu e la mappa grande, lascia il nome che si scriveva.
+5. **Esc:** apre la pausa, annulla lo speciale e l'abilità che aspetta un punto, chiude il menu e la mappa grande, lascia il nome che si scriveva.
 6. **R:** apre e chiude la radio, e a fine partita ricomincia.
 7. **C:** seguitemi / fermi; sul titolo e nel viaggio continua la run.
 8. **Tab** e **Maiusc+Tab:** cambiano colpo (sinistro e destro sul mech), e nel menu degli ordini scorrono le voci.
 9. **Q:** ruota la vista, e nella pausa della campagna salva ed esce al menu.
 10. **M:** apre la mappa del settore; in campagna, dalla mappa del settore, passa alla regione.
 11. **Alt:** tenuto mostra i tasti dei pulsanti; con una cifra sposta i soldati.
-12. **Click destro:** guidando, tenuto, spara la coassiale; con squadre scelte dà l'ordine; tenuto, apre il menu.
+12. **Click destro:** guidando, tenuto, spara la coassiale; con squadre scelte dà l'ordine; tenuto, apre il menu;
+    con un'abilità che aspetta un punto la annulla.

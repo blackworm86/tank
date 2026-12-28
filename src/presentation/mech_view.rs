@@ -40,7 +40,12 @@ fn draw_right_sight(
     mission: Option<Res<Mission>>,
     state: Option<Res<State<GameState>>>,
     cams: Query<(&Camera, &GlobalTransform), With<Camera3d>>,
+    (actives, card): (Option<Res<crate::systems::active::Actives>>, Option<Res<super::expanded_card::Expanded>>),
 ) {
+    // an ability waiting for its point: the arrow and its preview (aim_preview.rs)
+    if super::aim_preview::picking(actives.as_deref(), card.as_deref()) {
+        return;
+    }
     let Some(arms) = arms.filter(|a| a.rules.is_some()) else { return };
     if *screen != Screen::Play || !super::reticle::on_field(state.as_deref()) || mission.is_some_and(|m| m.outcome != Outcome::Playing) {
         return;

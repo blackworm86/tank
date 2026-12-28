@@ -274,6 +274,7 @@ pub fn read_controls(
     let Ok(ray) = camera.viewport_to_world(at, cursor) else { return };
     let vm = map.voxel_m;
     let hit = ray_hit(&map.world, ray.origin / vm, *ray.direction, cfg.tank_model.pick_max_m / vm, |_| true).map(|(_, p)| p * vm);
+    c.ground = hit;
     // the men and the vehicles as drawn, in the field and not in the tactical pause (its orders read the ground)
     let figs = if vt.is_paused() { Vec::new() } else { aim_figures(&cfg, inf.as_deref(), fog.as_deref(), hulls.as_deref(), seen.as_deref()) };
     if let Some(p) = cursor_aim(ray.origin, *ray.direction, hit, &figs) {

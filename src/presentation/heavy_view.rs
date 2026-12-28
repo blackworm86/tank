@@ -159,15 +159,12 @@ const SEEK_DASHES: usize = 12;
 /// See [`SEEK_RING_OUT_M`].
 const SEEK_RING_SPIN: f32 = 1.2;
 
-/// Each frame: the salvo's marks laid and queued (rings on the ground, js `state.marks`); an armed active system's
-/// points, the smoke's with the cloud it will make (js `aim.cloud`), the rockets' with how far they may miss.
+/// Each frame: the salvo's marks laid and queued (rings on the ground, js `state.marks`), the seeker's lock. An armed
+/// active system's points are the previews' (aim_preview.rs).
 pub fn draw_marks(
     heavy: Res<Heavy>,
     // rats5: the mech's right arm's salvo marks too (arm_heavy.rs)
     arms: Option<Res<crate::systems::mech::MechArms>>,
-    actives: Option<Res<crate::systems::active::Actives>>,
-    controls: Res<crate::systems::PlayerControls>,
-    tanks: Query<&Tank>,
     hulls: Option<Res<crate::systems::hittable::Hulls>>,
     mut gizmos: Gizmos,
 ) {
@@ -196,29 +193,6 @@ pub fn draw_marks(
             gizmos.line(at((a0 + a1) * 0.5), at(a1), col);
         }
     }
-    let Some(a) = actives else { return };
-    let Some((id, _)) = &a.armed else { return };
-    let smoke = id == "smoke";
-    let (col, r) = if smoke { (Color::srgb(0.81, 0.78, 0.74), a.rules.smoke_r) } else { (Color::srgb(1.0, 0.69, 0.25), a.rules.rocket_scatter + 1.5) };
-    // a smoke grenade picked by a click: its reach round the tank, and its cloud where the mouse would throw it
-    if smoke
-        && a.pts.is_empty()
-        && let (Some(m), Ok(tk)) = (controls.mouse, tanks.single())
-    {
-        let reach = a.rules.reach(id);
-        gizmos.circle(flat(Vec3::new(tk.pos.x, tk.y, tk.pos.y)), reach, col.with_alpha(0.35)).resolution(64);
-        let p = crate::systems::active::within(tk.pos, m.xz(), reach);
-        let at = Vec3::new(p.x, if p.distance(m.xz()) > 0.5 { tk.y } else { m.y }, p.y);
-        gizmos.circle(flat(at), r, col.with_alpha(0.5)).resolution(64);
-        gizmos.circle(flat(at), 0.25, col).resolution(12);
-    }
-    for &p in &a.pts {
-        gizmos.circle(flat(p), if smoke { 1.2 } else { r }, col).resolution(32);
-        if smoke {
-            gizmos.circle(flat(p), r, col.with_alpha(0.5)).resolution(64);
-        }
-        gizmos.circle(flat(p), 0.25, col).resolution(12);
-    }
 }
 
 /// Each frame: the radar's blips on the ground, pulsing red rings that fade before the next sweep (js `drawBlips3D`).
@@ -238,27 +212,28 @@ pub fn draw_blips(radar: Option<Res<crate::systems::active::Passives>>, map: Opt
 }
 
 /// Each frame, after the controls are read: keys 1-6 fire the active systems in the order of their slots
-/// (js `sysKey`, only while driving: not in the pause, not over a screen or the order menu); with one armed that is
-/// aimed by a click (`aim.click`, the smoke), the left button fires it at that point and the right calls it off; with
-/// another armed, Shift held lays its points with the left button and takes the last back with the right, and letting
-/// Shift go fires it (js `sysAiming`). The guns keep still meanwhile (point_gate.rs, which runs it before the fixed
-/// steps).
+/// (js `sysKey`, only while driving: not in the pause, not over a screen or the order menu). One that is aimed waits
+/// for its points, the same way for all (the director, 2026-12-28): the left button gives the point under the cursor,
+/// brought within its reach, and the ability goes at its last one; the right button takes the last point back, or with
+/// none calls it off; Esc calls it off; its key again sends the points given, or with none calls it off
+/// (active.rs). A soldier's power waiting (expanded_card.rs) and a system never wait together: the last asked for does.
+/// The guns keep still meanwhile (point_gate.rs, which runs it before the fixed steps).
 #[allow(clippy::too_many_arguments)]
 pub fn active_input(
-    keys: Res<ButtonInput<KeyCode>>,
+    mut keys: ResMut<ButtonInput<KeyCode>>,
     buttons: Res<ButtonInput<MouseButton>>,
     paint: Res<super::paint::Paint>,
     vt: Res<Time<Virtual>>,
     screen: Res<super::interface::Screen>,
     menu: Option<Res<super::ordermenu::OrderMenu>>,
-    controls: Res<crate::systems::PlayerControls>,
+    (controls, map): (Res<crate::systems::PlayerControls>, Option<Res<crate::world::VoxelMap>>),
     mut a: ResMut<crate::systems::active::Actives>,
     (cat, lo): (Option<Res<Catalog>>, Option<Res<Loadout>>),
+    mut card: Option<ResMut<super::expanded_card::Expanded>>,
     tanks: Query<&Tank>,
 ) {
     let driving = !vt.is_paused() && *screen == super::interface::Screen::Play && menu.as_ref().is_none_or(|m| m.open.is_none());
     if !driving {
-        a.shift = false;
         return;
     }
     if let (Some(cat), Some(lo)) = (cat.as_deref(), lo.as_deref()) {
@@ -269,49 +244,44 @@ pub fn active_input(
             if let Some(k) = lo.sys_key(cat, id)
                 && KEYS.get(k as usize - 1).is_some_and(|key| keys.just_pressed(*key))
             {
+                if cat.system(id).is_some_and(|s| s.aim_n > 0)
+                    && let Some(x) = card.as_deref_mut().filter(|x| x.aim.is_some())
+                {
+                    x.aim = None;
+                }
                 a.press.push(id.clone());
             }
         }
     }
-    let Some((id, _)) = a.armed.clone() else {
-        a.shift = false;
-        return;
-    };
-    if cat.as_deref().and_then(|c| c.system(&id)).is_some_and(|s| s.aim_click) {
-        a.shift = false;
-        if buttons.just_pressed(MouseButton::Left)
-            && !paint.over_ui()
-            && let (Some(m), Ok(tk)) = (controls.mouse, tanks.single())
-        {
-            let p = crate::systems::active::within(tk.pos, m.xz(), a.rules.reach(&id));
-            let y = if p.distance(m.xz()) > 0.5 { tk.y } else { m.y };
-            a.armed = None;
-            a.pts.clear();
-            a.fire.push((id, vec![Vec3::new(p.x, y, p.y)]));
-        } else if buttons.just_pressed(MouseButton::Right) && !paint.over_ui() {
-            // called off: the next press of its key arms it again
-            a.press.push(id);
-        }
+    let Some((id, n)) = a.armed.clone() else { return };
+    if card.is_some_and(|x| x.aim.is_some()) {
+        (a.armed, a.pts) = (None, Vec::new());
         return;
     }
-    if keys.any_pressed([KeyCode::ShiftLeft, KeyCode::ShiftRight]) {
-        a.shift = true;
-        if buttons.just_pressed(MouseButton::Left)
-            && !paint.over_ui()
-            && let (Some(m), Ok(tk)) = (controls.mouse, tanks.single())
-        {
-            let p = crate::systems::active::within(tk.pos, m.xz(), a.rules.reach(&id));
-            let y = if p.distance(m.xz()) > 0.5 { tk.y } else { m.y };
-            a.lay(Vec3::new(p.x, y, p.y));
+    if keys.just_pressed(KeyCode::Escape) {
+        // this press is the ability's, not the pause's (interface.rs `screen_keys`)
+        keys.clear_just_pressed(KeyCode::Escape);
+        a.pts.clear();
+        a.press.push(id);
+        return;
+    }
+    if paint.over_ui() {
+        return;
+    }
+    if buttons.just_pressed(MouseButton::Left)
+        && let (Some(m), Ok(tk)) = (controls.ground, tanks.single())
+    {
+        let p = crate::systems::active::within(tk.pos, m.xz(), a.rules.reach(&id));
+        let y = map.as_deref().map_or(m.y, |map| crate::systems::infantry::ground_y(map, p));
+        a.pts.push(Vec3::new(p.x, y, p.y));
+        if a.pts.len() >= n {
+            let pts = std::mem::take(&mut a.pts);
+            a.armed = None;
+            a.fire.push((id, pts));
         }
-        if buttons.just_pressed(MouseButton::Right) {
-            a.pts.pop();
-        }
-    } else if a.shift {
-        a.shift = false;
-        let pts = std::mem::take(&mut a.pts);
-        a.armed = None;
-        a.fire.push((id, pts));
+    } else if buttons.just_pressed(MouseButton::Right) && a.pts.pop().is_none() {
+        // called off: the next press of its key arms it again
+        a.press.push(id);
     }
 }
 

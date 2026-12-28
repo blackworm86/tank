@@ -25,7 +25,7 @@ use super::{
     loadout::{self, Base, Catalog, Loadout},
     mission::{Mission, Outcome},
     obstacles::{Blockers, Over},
-    tank::{DriveInput, Ground, Tank, TankCfg, turn},
+    tank::{DriveInput, Ground, Tank, TankCfg, TopKind, turn},
 };
 use crate::{config::GameConfig, content::data::Content, world::VoxelMap};
 
@@ -226,11 +226,17 @@ impl Jump {
             JumpPhase::Crouch => Some((self.from, self.y_from)),
             JumpPhase::Land => Some((self.to, self.y_to)),
             JumpPhase::Flight => {
-                let u = self.frac;
-                let line = self.y_from + (self.y_to - self.y_from) * u;
-                Some((self.from.lerp(self.to, u), line + 4.0 * u * (1.0 - u) * self.lift))
+                let p = self.flight_at(self.frac);
+                Some((p.xz(), p.y))
             }
         }
+    }
+
+    /// Where it is at the share `u` (0-1) of its flight: the arc its preview draws too.
+    pub fn flight_at(&self, u: f32) -> Vec3 {
+        let line = self.y_from + (self.y_to - self.y_from) * u;
+        let p = self.from.lerp(self.to, u);
+        Vec3::new(p.x, line + 4.0 * u * (1.0 - u) * self.lift, p.y)
     }
 
     /// Its state for the drawing.
@@ -250,25 +256,57 @@ pub fn landing_ok(cfg: &TankCfg, r: &MechRules, ground: &impl Ground, at: Vec2) 
     landing_fault(cfg, r, ground, at).is_none()
 }
 
-/// Why the mech may not land at `at` ([`landing_ok`]): off the map, a building, deep water, a step; `None`: it may.
-pub fn landing_fault(cfg: &TankCfg, r: &MechRules, ground: &impl Ground, at: Vec2) -> Option<&'static str> {
-    let mut lo = f32::INFINITY;
-    let mut hi = f32::NEG_INFINITY;
-    let ring = |k: usize, n: usize, m: f32| at + Vec2::from_angle(k as f32 * std::f32::consts::TAU / n as f32) * m;
-    let pts = std::iter::once(at).chain((0..8).map(|k| ring(k, 8, r.clear_m * 0.5))).chain((0..16).map(|k| ring(k, 16, r.clear_m)));
-    for p in pts {
-        let Some((g, w)) = ground.sample(p.x, p.y) else { return Some("fuori mappa") };
-        if ground.built_top(p.x, p.y) {
-            return Some("edificio");
-        }
-        if w >= cfg.deep_water_m {
-            return Some("acqua profonda");
-        }
-        let top = ground.top(p.x, p.y).unwrap_or(g);
-        lo = lo.min(top);
-        hi = hi.max(top);
+/// What refuses a landing where `kind` is: the word the preview and the crew say.
+fn in_the_way(kind: TopKind) -> &'static str {
+    match kind {
+        TopKind::Land => "terreno ripido",
+        TopKind::Rock => "roccia",
+        TopKind::Building => "edificio",
+        TopKind::Rubble => "macerie",
+        TopKind::Sandbags => "sacchi di sabbia",
+        TopKind::Pavement => "marciapiede",
+        TopKind::Bridge => "ponte",
+        TopKind::Work => "costruzione",
+        TopKind::Tree => "albero",
+        TopKind::Thing => "ostacolo",
     }
-    (hi - lo > r.step_m).then_some("suolo irregolare")
+}
+
+/// Why the mech may not land at `at` ([`landing_ok`]): what stands in the way, by its own name, deep water, a slope, the
+/// map's edge; `None`: it may. The half of the ground nearest to the point answers first, and of several things there
+/// the tallest, the one the player sees.
+pub fn landing_fault(cfg: &TankCfg, r: &MechRules, ground: &impl Ground, at: Vec2) -> Option<&'static str> {
+    let (mut lo, mut hi, mut high) = (f32::INFINITY, f32::NEG_INFINITY, at);
+    let ring = |k: usize, n: usize, m: f32| at + Vec2::from_angle(k as f32 * std::f32::consts::TAU / n as f32) * m;
+    let near: Vec<Vec2> = std::iter::once(at).chain((0..8).map(|k| ring(k, 8, r.clear_m * 0.5))).collect();
+    let far: Vec<Vec2> = (0..16).map(|k| ring(k, 16, r.clear_m)).collect();
+    for pts in [near, far] {
+        let mut built = None;
+        for p in pts {
+            let Some((g, w)) = ground.sample(p.x, p.y) else { return Some("fuori mappa") };
+            if w >= cfg.deep_water_m && !ground.built_top(p.x, p.y) {
+                return Some("acqua profonda");
+            }
+            let top = ground.top(p.x, p.y).unwrap_or(g);
+            if ground.built_top(p.x, p.y) && built.is_none_or(|(h, _)| top > h) {
+                built = Some((top, p));
+            }
+            lo = lo.min(top);
+            if top > hi {
+                (hi, high) = (top, p);
+            }
+        }
+        if hi - lo > r.step_m {
+            // the top read there is its neighbours' too: what stands beside the point counts as at it
+            let by = [Vec2::ZERO, Vec2::new(0.3, 0.3), Vec2::new(-0.3, 0.3), Vec2::new(0.3, -0.3), Vec2::new(-0.3, -0.3)];
+            let kind = by.iter().map(|d| ground.top_kind(high.x + d.x, high.y + d.y)).find(|k| *k != TopKind::Land);
+            return Some(in_the_way(kind.unwrap_or(TopKind::Land)));
+        }
+        if let Some((_, p)) = built {
+            return Some(in_the_way(ground.top_kind(p.x, p.y)));
+        }
+    }
+    None
 }
 
 /// The men (their positions, x z) a landing at `at` crushes: those within `crush_m`; their indices.
@@ -587,7 +625,7 @@ pub(crate) fn mech_step(
         } else {
             println!("rustline salto rifiutato: ({:.1}, {:.1}), {}", to.x, to.y, fault.unwrap_or(""));
             if let Some(b) = battle.as_deref_mut() {
-                b.say("Equipaggio", &format!("{name}: lì non si atterra (edificio, acqua profonda o spazio stretto)."));
+                b.say("Equipaggio", &format!("{name}: lì non si atterra ({}).", fault.unwrap_or("")));
             }
         }
     }

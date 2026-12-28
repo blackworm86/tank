@@ -31,6 +31,7 @@ pub mod workshop;
 pub mod ordermenu;
 pub mod heavy_view;
 pub mod point_gate;
+pub mod aim_preview;
 pub mod hull_wreck;
 // hoverfx: module
 pub mod hover_fx;
@@ -266,6 +267,8 @@ impl Plugin for PresentationPlugin {
             // the mech's two arms played, their rounds and two weapons alike (RUSTLINE_TWIN_RUN=<folder>)
             .add_systems(PreUpdate, twin_run::drive_twin_run.after(bevy::input::InputSystems))
             .add_systems(Update, command_view::draw_command.after(paint::begin_paint).before(aids::draw_order_fans).run_if(resource_exists::<crate::world::VoxelMap>))
+            // an ability waiting for its point: what it does there, under the panels
+            .add_systems(Update, aim_preview::draw_preview.after(paint::begin_paint).before(aids::draw_order_fans).run_if(resource_exists::<crate::world::VoxelMap>))
             // P8: the cards of the bands our scouts watched, our snipers' marks; under the director's panels
             .add_systems(Update, cards::draw_band_cards.after(interface::hide_unseen_raiders).after(paint::begin_paint).before(aids::draw_order_fans).run_if(resource_exists::<crate::world::VoxelMap>))
             .add_systems(Update, vetrina::vetrina_mouse.after(paint::begin_paint).before(hud::draw_pointer))

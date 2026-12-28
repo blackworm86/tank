@@ -2662,11 +2662,11 @@ pub fn draw_pointer(
     lay: Res<super::ui_layout::UiLayout>,
     (controls, inf, fleet): (Res<PlayerControls>, Option<Res<Infantry>>, Option<Res<crate::horde::Fleet>>),
     keys: Res<ButtonInput<KeyCode>>,
-    (view, real, xc): (Option<Res<super::squad_view::CommandView>>, Res<Time<Real>>, Option<Res<super::expanded_card::Expanded>>),
+    (view, real, xc, actives): (Option<Res<super::squad_view::CommandView>>, Res<Time<Real>>, Option<Res<super::expanded_card::Expanded>>, Option<Res<crate::systems::active::Actives>>),
 ) {
     let p = &mut *paint;
-    // a power of the expanded card waiting for its point (super::expanded_card): the red pointer over the field
-    let aiming = xc.as_deref().is_some_and(|x| x.aim.is_some());
+    // an ability waiting for its point: the arrow over the field, its preview under it (super::aim_preview)
+    let aiming = super::aim_preview::picking(actives.as_deref(), xc.as_deref());
     // the tooltip once the mouse has rested on the command (hover_delay_s)
     if let Some((text, at)) = p.tip.clone()
         && p.rested(Paint::key(("tip", at.min.x.to_bits(), at.min.y.to_bits())), at, at)
@@ -2701,7 +2701,7 @@ pub fn draw_pointer(
     let add = keys.any_pressed([KeyCode::ShiftLeft, KeyCode::ShiftRight]);
     // the order a right click would give, on the map only: going in (a building, the bay, a vehicle) or out
     let aim = if p.over_ui() { None } else { view.as_deref().and_then(|v| v.aim.as_ref()) };
-    let name = if aiming && !p.over_ui() { "Cursor_Attack" } else { cursor_name(enemy, p.hot_ui(), add, aim) };
+    let name = if aiming && !p.over_ui() { "Cursor_Idle" } else { cursor_name(enemy, p.hot_ui(), add, aim) };
     let (x, y) = (p.mouse.x.round(), p.mouse.y.round());
     if p.art.as_ref().is_some_and(|a| a.v01.contains_key(name)) {
         // Load and Unload are strips of three 32 x 48 frames, 100 ms each (Cursor_Load.aseprite)

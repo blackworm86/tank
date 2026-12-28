@@ -80,7 +80,8 @@ fn play(hull: &str, weapon: &str, system: &str, steps: u32) -> App {
         let t = q.iter(app.world()).next().expect("our tank");
         Vec3::new(t.pos.x + t.heading.sin() * 20.0, t.y, t.pos.y + t.heading.cos() * 20.0)
     };
-    app.world_mut().resource_mut::<PlayerControls>().mouse = Some(at);
+    let mut c = app.world_mut().resource_mut::<PlayerControls>();
+    (c.mouse, c.ground) = (Some(at), Some(at));
     app
 }
 
@@ -150,16 +151,9 @@ fn the_click_that_gives_the_point_is_never_a_shot() {
                 let mut app = play(hull, "c75", id, steps);
                 tap(&mut app, KeyCode::Digit1);
                 assert!(armed(&app), "{what}: it waits for its point");
-                if *id == "salvo" {
-                    // its points are laid with Shift, and it goes when Shift is let go: here with the button still down
-                    key(&mut app, KeyCode::ShiftLeft, true);
-                    button(&mut app, MouseButton::Left, true);
-                    frames(&mut app, 2);
-                    key(&mut app, KeyCode::ShiftLeft, false);
-                    frames(&mut app, 2);
-                    button(&mut app, MouseButton::Left, false);
-                    frames(&mut app, 2);
-                } else {
+                // the module's salvo takes four points
+                for _ in 0..if *id == "salvo" { 4 } else { 1 } {
+                    assert!(armed(&app), "{what}: it still waits");
                     click(&mut app, MouseButton::Left);
                 }
                 assert!(!armed(&app), "{what}: the point is given");
@@ -188,7 +182,7 @@ fn a_click_as_soon_as_the_key_is_never_a_shot() {
 #[test]
 fn calling_an_ability_off_is_never_a_shot() {
     for hull in ["mbt", "mech"] {
-        for id in AIMED.iter().filter(|id| **id != "salvo" && (hull == "mech" || **id != "jump_jets")) {
+        for id in AIMED.iter().filter(|id| hull == "mech" || **id != "jump_jets") {
             for steps in STEPS {
                 let what = format!("{hull} {id} called off at {steps} steps a frame");
                 let mut app = play(hull, "c75", id, steps);
@@ -209,7 +203,7 @@ fn calling_an_ability_off_is_never_a_shot() {
 fn silent_by_key(app: &mut App, what: &str) {
     assert!(armed(app), "{what}: armed again");
     // the point is on the interface's side: a click there gives nothing and is not a shot either
-    let mouse = app.world_mut().resource_mut::<PlayerControls>().mouse.take();
+    let mouse = app.world_mut().resource_mut::<PlayerControls>().ground.take();
     button(app, MouseButton::Left, true);
     frames(app, 2);
     tap(app, KeyCode::Digit1);
@@ -217,7 +211,7 @@ fn silent_by_key(app: &mut App, what: &str) {
     assert!(!armed(app), "{what}: its key calls it off");
     button(app, MouseButton::Left, false);
     frames(app, 2);
-    app.world_mut().resource_mut::<PlayerControls>().mouse = mouse;
+    app.world_mut().resource_mut::<PlayerControls>().ground = mouse;
 }
 
 #[test]
@@ -231,10 +225,10 @@ fn a_soldiers_power_waiting_for_its_point_takes_the_click() {
                     Some(expanded_card::Aim { man: (0, 0), power: "granata".into(), order: "storm_nades".into() });
                 frame(&mut app);
                 // a left click where there is no ground gives nothing, and is not a shot either
-                let mouse = app.world_mut().resource_mut::<PlayerControls>().mouse.take();
+                let mouse = app.world_mut().resource_mut::<PlayerControls>().ground.take();
                 click(&mut app, MouseButton::Left);
                 assert!(app.world().resource::<expanded_card::Expanded>().aim.is_some(), "{what}: it still waits");
-                app.world_mut().resource_mut::<PlayerControls>().mouse = mouse;
+                app.world_mut().resource_mut::<PlayerControls>().ground = mouse;
                 click(&mut app, b);
                 assert!(app.world().resource::<expanded_card::Expanded>().aim.is_none(), "{what}: given or called off");
                 silent_then_loud(&mut app, &what);
