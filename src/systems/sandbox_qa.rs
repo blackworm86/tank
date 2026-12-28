@@ -197,6 +197,10 @@ enum Step {
     /// Our squad's men set down side by side outside the door of the building nearest them, the
     /// tank along its front.
     AtDoor(usize),
+    /// [`Step::AtDoor`] at the smallest building of the map: a checkpoint's guard hut where there is one.
+    AtHut(usize),
+    /// The camera held on the live Horde vehicle of this kind, `dist` metres off, from `deg` degrees round its bow.
+    SpotVeh(&'static str, f32, f32),
     /// Our squad's man (squad, man) sent to the ground `ahead`, `right` metres from the tank, his squad at a run: his
     /// pace written as he goes.
     GoMan(usize, usize, f32, f32),
@@ -488,6 +492,8 @@ fn script(scenario: &str, levels: &[i32]) -> Vec<Step> {
         "ratti-colori" => rats_super_colours(),
         "fanteria-misure" => men_sizes(),
         "fanteria-mezzi" => men_on_vehicles(),
+        "fanteria-garitta" => men_at_hut(),
+        "fanteria-fiamme" => men_in_flames(),
         "suoni-scafi" => hull_sounds(),
         "salto-ratti" => rats_mech_jump(),
         "ratti-j" => rats_j(),
@@ -1489,8 +1495,33 @@ fn men_on_vehicles() -> Vec<Step> {
     for kind in super::sandbox::OUR_TRANSPORTS {
         s.extend([NearOurs(kind, 9.0), Ride(0, kind), Wait(0.5), SpotMan(0, 0, 12.0), Wait(1.0), Shot(format!("sul-mezzo-{kind}.png")), Wait(0.3)]);
     }
-    s.extend([NearVeh("bike", 9.0), View(14.0), SpotOff, Wait(1.5), Shot("moto.png".into()), Wait(0.3)]);
+    s.extend([NearVeh("bike", 14.0), SpotOff]);
+    for (deg, tag) in [(50.0, "davanti"), (90.0, "fianco"), (215.0, "dietro")] {
+        s.extend([SpotVeh("bike", 35.0, deg), Wait(1.0), Shot(format!("moto-{tag}.png")), Wait(0.3)]);
+    }
+    s.push(SpotOff);
     s.extend([Ride(0, ""), Home, Place(0, 0, 3.0, 2.6), Place(0, 1, 0.0, 2.8), Place(0, 2, -2.5, 2.8), Fall(0, 1), SpotMan(0, 1, 12.0), Wait(3.0), Shot("caduto.png".into()), Wait(1.0)]);
+    s
+}
+
+/// The men at a guard hut's door, on a map with a checkpoint (`fanteria-garitta` with `--moduli --seed 5`), the pixel filter off, then on at the
+/// game's distance.
+fn men_at_hut() -> Vec<Step> {
+    use Step::*;
+    let mut s = vec![Wait(9.0), Key(KeyCode::F4), Note("fanteria-garitta".into()), Key(KeyCode::F12), Give(0, "stop_move"), AtHut(0), Wait(1.0)];
+    for d in [35.0, 50.0] {
+        // (set back at the door before each photo: they take to the sandbags by themselves)
+        s.extend([SpotMan(0, 1, d), Wait(0.6), AtHut(0), Wait(0.25), Shot(format!("garitta-{d:.0}m.png")), Wait(0.3)]);
+    }
+    s.extend([Key(KeyCode::F12), SpotMan(0, 1, 84.0), Wait(0.6), AtHut(0), Wait(0.25), Shot("garitta-gioco.png".into()), Wait(0.5)]);
+    s
+}
+
+/// Raiders in the flamethrower's stream, falling in it, and burnt on the ground (`fanteria-fiamme`), the pixel filter on.
+fn men_in_flames() -> Vec<Step> {
+    use Step::*;
+    let mut s = vec![Wait(7.0), Home, Wait(1.0), Key(KeyCode::F4), Note("fanteria-fiamme".into()), Band(&["r_rifle", "r_mg", "r_rpg"], 14.0, 0.0), Wait(0.5), SpotBand(12.0), Wait(1.0), Shot("fiamme-prima.png".into())];
+    s.extend([Flame(0.7, At::LineToRaider(1.0), Some("fiamme-getto.png")), Wait(0.6), Shot("fiamme-caduta.png".into()), Wait(2.0), Shot("fiamme-corpo.png".into()), Wait(1.0)]);
     s
 }
 
@@ -2070,6 +2101,23 @@ pub(super) struct QaSpot(Option<(&'static str, f32)>);
 /// camera's distance. Over [`QaSpot`] while set.
 #[derive(Resource, Default)]
 pub(super) struct QaSpotOn(Option<((usize, usize), f32)>);
+
+/// The camera held on a Horde vehicle ([`Step::SpotVeh`]): its kind, the camera's distance and its bearing round the
+/// vehicle's bow, degrees. Over [`QaSpotOn`] while set.
+#[derive(Resource, Default)]
+pub(super) struct QaSpotVeh(Option<(&'static str, f32, f32)>);
+
+/// The camera held on [`QaSpotVeh`]'s vehicle, after [`spot_camera`].
+pub(super) fn spot_vehicle(on: Option<Res<QaSpotVeh>>, cfg: Res<GameConfig>, fleet: Option<Res<Fleet>>, mut cams: Query<&mut RtsCamera>) {
+    let (Some((kind, dist, deg)), Some(fleet)) = (on.and_then(|o| o.0), fleet) else { return };
+    let Some(v) = fleet.vehs.iter().find(|v| v.hit.alive() && fleet.defs.get(v.kind).is_some_and(|d| d.id == kind)) else { return };
+    for mut cam in cams.iter_mut() {
+        (cam.focus, cam.focus_y) = (v.d.pos, v.y + 0.8);
+        cam.dist = dist.clamp(cfg.camera.dist_min_m, cfg.camera.dist_max_m);
+        cam.yaw = v.d.heading + deg.to_radians();
+        cam.yaw_target = cam.yaw;
+    }
+}
 
 /// Each frame, after the camera followed the tank: its focus on the nearest live man of [`QaSpot`]'s role, of either
 /// side, looking across the line from him to the tank (his weapon seen from its side).
@@ -2955,6 +3003,7 @@ pub(super) fn run(
         }
         Step::SpotOff => {
             commands.insert_resource(QaSpotOn(None));
+            commands.insert_resource(QaSpotVeh(None));
             advance = true;
         }
         Step::Ride(s, kind) => {
@@ -2971,13 +3020,24 @@ pub(super) fn run(
             });
             advance = true;
         }
-        Step::AtDoor(s) => {
+        Step::SpotVeh(kind, dist, deg) => {
+            commands.insert_resource(QaSpotVeh(Some((kind, dist, deg))));
+            advance = true;
+        }
+        Step::AtDoor(s) | Step::AtHut(s) => {
+            let hut = matches!(step, Step::AtHut(_));
             commands.queue(move |w: &mut World| {
                 w.resource_scope(|w, mut inf: Mut<Infantry>| {
                     let (map, bl) = (w.resource::<VoxelMap>(), w.resource::<super::garrison::Buildings>());
                     let Some(&sq) = inf.ours().get(s) else { return };
                     let mid = inf.squads[sq].soldiers.first().map_or(Vec2::ZERO, |m| m.pos);
-                    let doors = bl.list.iter().filter(|b| !b.ruined).map(|b| (b.door, b.out));
+                    let least = bl.list.iter().filter(|b| !b.ruined).map(|b| b.w * b.d).min().unwrap_or(0);
+                    if hut {
+                        let vm = map.voxel_m;
+                        let named: Vec<String> = map.zones.iter().map(|z| format!("{} ({:.0}, {:.0})", z.name, z.lo[0] as f32 * vm, z.lo[2] as f32 * vm)).filter(|n| n.starts_with("posto di blocco") || n.starts_with("torre di guardia")).collect();
+                        println!("rustline qa: l'edificio più piccolo: {least} m²; garitte e torri: {named:?}");
+                    }
+                    let doors = bl.list.iter().filter(|b| !b.ruined && (!hut || b.w * b.d == least)).map(|b| (b.door, b.out));
                     let Some((d, o)) = doors.min_by(|a, b| a.0.distance(mid).total_cmp(&b.0.distance(mid))) else { return };
                     let out = (o - d).normalize_or(Vec2::Y);
                     for (j, m) in inf.squads[sq].soldiers.iter_mut().enumerate() {

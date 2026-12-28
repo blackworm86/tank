@@ -616,7 +616,7 @@ impl Plugin for SandboxPlugin {
             .add_systems(FixedUpdate, hold.after(super::PlaySet::Combat).run_if(resource_exists::<Sandbox>))
             // the automatic player's camera on a man (its `Spot` step), after the camera followed the tank
             .init_resource::<super::sandbox_qa::QaSpot>()
-            .add_systems(Update, super::sandbox_qa::spot_camera.after(crate::presentation::camera::follow_tank).before(crate::presentation::camera::rts_apply).run_if(resource_exists::<Sandbox>))
+            .add_systems(Update, (super::sandbox_qa::spot_camera, super::sandbox_qa::spot_vehicle).chain().after(crate::presentation::camera::follow_tank).before(crate::presentation::camera::rts_apply).run_if(resource_exists::<Sandbox>))
             // the automatic player (RUSTLINE_SANDBOX_QA), after the window's reading of the controls
             .add_systems(
                 RunFixedMainLoop,
