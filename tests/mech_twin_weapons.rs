@@ -13,13 +13,21 @@ use rustline::{
     content::data,
     core::{GameSeed, RunMode},
     headless_app,
-    presentation::{hud, paint::Paint, tank_view, ui_layout::UiLayout, v01},
+    presentation::{
+        hud,
+        interface::{Floats, RadioLog},
+        paint::Paint,
+        squad_view::CommandView,
+        tank_view,
+        ui_layout::UiLayout,
+        v01,
+    },
     systems::{
         PlayerControls,
         gunnery::{Gun, LineOfFire, Shell, Sight},
         heavy::{Heavy, HeavyRound},
         hull::{self, HullPick},
-        loadout::{Catalog, Loadout},
+        loadout::{Catalog, Loadout, scale_ammo},
         mech::{ArmShell, MechArms},
         tank::Tank,
     },
@@ -337,4 +345,79 @@ fn a_click_on_a_box_of_the_lower_row_chooses_that_round() {
         // and the upper row's place is not this row's
         assert_eq!(draw(Vec2::new(x + w / 2.0, y + h / 2.0)), (None, true), "above box {j}");
     }
+}
+
+/// What the radio says at the bar's next look at the guns.
+fn radio(app: &mut App) -> Vec<String> {
+    app.world_mut().run_system_once(hud::watch_events).unwrap();
+    std::mem::take(&mut app.world_mut().resource_mut::<RadioLog>().0).into_iter().map(|m| m.text).collect()
+}
+
+/// The left arm's rounds, all of the first kind.
+fn rack(app: &mut App, n: u32) {
+    let mut g = app.world_mut().query::<&mut Gun>().single_mut(app.world_mut()).expect("our gun");
+    g.ammo.fill(0);
+    (g.ammo[0], g.loaded) = (n, 0);
+}
+
+/// Two 105s on the mech, the racks counted or not, the bar watching.
+fn watched(counted: bool) -> App {
+    let mut app = play("mech", "c105", &["c105"]);
+    app.world_mut().resource_mut::<GameConfig>().gun.ammo_limited = u32::from(counted);
+    app.init_resource::<hud::HudWatch>();
+    app.init_resource::<RadioLog>();
+    app.init_resource::<Floats>();
+    app.init_resource::<CommandView>();
+    radio(&mut app);
+    app
+}
+
+/// The coordinator, 2026-12-28, from the photos of two heavy weapons: «Colpi finiti! Cerca casse…» was said as the
+/// workshop took the gun off, its racks scaled to the heavy weapon's none while the numbers were still the gun's.
+#[test]
+fn a_gun_changed_for_a_heavy_weapon_does_not_say_its_rounds_are_out() {
+    for counted in [false, true] {
+        // Arrange
+        let mut app = watched(counted);
+        let max = app.world().resource::<GameConfig>().gun.ammo;
+        assert!(max > 0);
+        // Act: as the workshop does on the click (tankscreen.rs `draw_slots`): the weapon and its racks at once
+        app.world_mut().resource_mut::<Loadout>().weapon = "railgun".into();
+        let mut g = app.world_mut().query::<&mut Gun>().single_mut(app.world_mut()).expect("our gun");
+        scale_ammo(&mut g.ammo, max, 0);
+        // Assert
+        assert_eq!(radio(&mut app), Vec::<String>::new(), "counted {counted}");
+        assert_eq!(radio(&mut app), Vec::<String>::new(), "counted {counted}, the look after");
+    }
+}
+
+#[test]
+fn rounds_not_counted_are_never_said_to_run_low_or_out_on_either_arm() {
+    // Arrange
+    let mut app = watched(false);
+    let low = (app.world().resource::<GameConfig>().gun.ammo as f32 * 0.2).ceil() as u32;
+    for n in [low, 0] {
+        // Act: the same weapon's racks down on both arms
+        rack(&mut app, n);
+        let g = app.world_mut().resource_mut::<MechArms>().into_inner().gun.as_mut().expect("the right arm's gun");
+        g.ammo.fill(0);
+        g.ammo[g.loaded] = n;
+        // Assert
+        assert_eq!(radio(&mut app), Vec::<String>::new(), "{n} left");
+    }
+}
+
+#[test]
+fn counted_rounds_fired_away_are_still_said_low_then_out() {
+    // Arrange
+    let mut app = watched(true);
+    let low = (app.world().resource::<GameConfig>().gun.ammo as f32 * 0.2).ceil() as u32;
+    // Act
+    rack(&mut app, low);
+    let at_low = radio(&mut app);
+    rack(&mut app, 0);
+    let at_none = radio(&mut app);
+    // Assert
+    assert_eq!(at_low, [format!("Restano {low} colpi!")]);
+    assert_eq!(at_none, ["Colpi finiti! Cerca casse di munizioni o comprale all'officina."]);
 }

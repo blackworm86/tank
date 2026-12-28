@@ -309,6 +309,8 @@ pub struct HudWatch {
     pub sup: Vec<u8>,
     /// The rounds left and the kind loaded the frame before.
     pub ammo: Option<(u32, usize)>,
+    /// The main weapon those rounds were of.
+    pub weapon: Option<String>,
     /// The mech's right arm's gun the frame before: its weapon and the kind loaded.
     pub right: Option<(String, usize)>,
     /// The last order line the squad view showed.
@@ -366,6 +368,7 @@ pub fn watch_events(
     mut log: ResMut<RadioLog>,
     run: Option<Res<crate::campaign::CampaignRun>>,
     arms: Option<Res<crate::systems::mech::MechArms>>,
+    loadout: Option<Res<crate::systems::loadout::Loadout>>,
 ) {
     let now = real.elapsed_secs();
     if let Some(b) = &battle {
@@ -410,13 +413,16 @@ pub fn watch_events(
     }
     if let Ok(g) = guns.single() {
         let tot: u32 = g.ammo.iter().sum();
+        let weapon = loadout.map(|l| l.weapon.clone());
         // A weapon without counted rounds (the heavy weapons: `ammo` 0) says nothing of them.
         if let Some((t0, l0)) = watch.ammo.filter(|_| cfg.gun.ammo > 0) {
-            let max = cfg.gun.ammo;
-            if tot < t0 && tot == (max as f32 * 0.2).ceil() as u32 {
+            // said of counted rounds only, and of the same weapon's: the workshop scales the racks to a new weapon's (to
+            // none for a heavy one) at once with the change, the numbers still the old one's
+            let fired = cfg.gun.counted() && watch.weapon == weapon && tot < t0;
+            if fired && tot == (cfg.gun.ammo as f32 * 0.2).ceil() as u32 {
                 log.say("Equipaggio", &format!("Restano {tot} colpi!"), hex("#e0a070"), now);
             }
-            if tot == 0 && t0 > 0 {
+            if fired && tot == 0 {
                 log.say("Equipaggio", "Colpi finiti! Cerca casse di munizioni o comprale all'officina.", hex("#ff9a7a"), now);
             }
             if g.loaded != l0 && tot > 0 {
@@ -427,6 +433,7 @@ pub fn watch_events(
             }
         }
         watch.ammo = Some((tot, g.loaded));
+        watch.weapon = weapon;
     }
     // the mech's right arm's kind changed (Shift+Tab, a click on its box), said as the left's
     let right = arms.as_deref().filter(|a| a.kind.is_none()).and_then(|a| Some((a.weapon.clone()?, a.gun.as_ref()?.loaded, a.cfg.as_ref()?)));

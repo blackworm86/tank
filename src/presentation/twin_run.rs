@@ -3,7 +3,7 @@
 //! production/qa/evidence/mech-due-armi/): the workshop's boxes and choices found with the pointer on the panel itself
 //! and clicked, the rounds chosen with the keys pressed and with clicks on the bar's lower boxes, the mouse's buttons
 //! held, the aim laid with the screen's cursor (reticle.rs `ScriptCursor`). Two 105s: every kind by key, then by click,
-//! fired from the right arm, then both arms together; two rail guns, two lasers, two rocket salvos: the left alone, the
+//! fired from the right arm, then the left alone, the right alone and both together; two rail guns, two lasers, two rocket salvos: the left alone, the
 //! right alone, together; two gas cannons, the right one's gas and smoke switched. Photos of the workshop and of the bar with each pair. Each check is said; exit 0 when all hold.
 
 use std::path::PathBuf;
@@ -14,7 +14,7 @@ use bevy::{
 };
 
 use super::{
-    interface::{Screen, UiState, open},
+    interface::{RadioLog, Screen, UiState, open},
     paint::{Paint, ScriptPointer, Zone},
     reticle::ScriptCursor,
 };
@@ -71,6 +71,8 @@ pub struct TwinRun {
     acts: Vec<Act>,
     i: usize,
     t0: f32,
+    /// The radio said the rounds ran low or out.
+    radio_said: bool,
     /// Frames spent in the step.
     n: usize,
     ready: bool,
@@ -104,7 +106,7 @@ fn script() -> Vec<Act> {
         s.extend([Box(j), Fire]);
     }
     // the bar with the two arms on different kinds, then both fired together
-    s.extend([Box(1), Ready, Photo("barra-due-105.png"), Hold(true, true, 0.6, 1.0), Photo("barra-due-105-insieme.png")]);
+    s.extend([Box(1), Ready, Photo("barra-due-105.png"), Hold(true, false, 0.6, 1.0), Photo("barra-due-105-sinistro.png"), Ready, Hold(false, true, 0.6, 1.0), Ready, Hold(true, true, 0.6, 1.0), Photo("barra-due-105-insieme.png")]);
     for (w, k, bar) in [("railgun", "officina-due-railgun.png", "barra-due-railgun.png"), ("laser", "officina-due-laser.png", "barra-due-laser.png")] {
         mount(&mut s, w, Some(k));
         s.extend([Ready, Hold(true, false, 2.6, 2.5), Hold(false, true, 2.6, 2.5), Ready, Hold(true, true, 2.0, 0.0), Photo(bar), Wait(1.0)]);
@@ -124,7 +126,7 @@ pub fn drive_twin_run(
     (mut screen, mut ui, mut vt): (ResMut<Screen>, ResMut<UiState>, ResMut<Time<Virtual>>),
     (mut keys, mut buttons): (ResMut<ButtonInput<KeyCode>>, ResMut<ButtonInput<MouseButton>>),
     (cfg, cat, lo, arms, heavy): (Res<GameConfig>, Option<Res<Catalog>>, Option<Res<Loadout>>, Option<Res<MechArms>>, Option<Res<Heavy>>),
-    (map, sandbox, paint): (Option<Res<VoxelMap>>, Option<ResMut<Sandbox>>, Option<Res<Paint>>),
+    (map, sandbox, paint, radio): (Option<Res<VoxelMap>>, Option<ResMut<Sandbox>>, Option<Res<Paint>>, Res<RadioLog>),
     tanks: Query<(&Tank, &Gun)>,
     fired: Query<(&Shell, Has<ArmShell>), Added<Shell>>,
     mut windows: Query<&mut Window, With<PrimaryWindow>>,
@@ -150,6 +152,14 @@ pub fn drive_twin_run(
             sb.panel = false;
         }
         (run.ready, run.acts, run.t0) = (true, script(), now);
+    }
+    // the rounds are not counted: the radio never says they run low or out (it keeps its last lines only: every frame)
+    if !run.radio_said
+        && let Some(m) = radio.0.iter().find(|m| m.text.starts_with("Colpi finiti") || m.text.starts_with("Restano"))
+    {
+        println!("rustline gemelle: FALLITO la radio dice «{}»", m.text);
+        run.radio_said = true;
+        run.faults += 1;
     }
     let Some(act) = run.acts.get(run.i).cloned() else {
         println!("rustline gemelle: fine, {} controlli falliti", run.faults);
@@ -293,10 +303,12 @@ pub fn drive_twin_run(
                 };
                 let (wl, wr) = (worked(0), worked(1));
                 let cold = |k: usize| run.most[k].2 == 0;
-                let ok = wl | !l && wr | !r && (l || cold(0)) && (r || cold(1));
+                let still = [gun.shots == run.was.2, shots == run.was.3];
+                let ok = wl | !l && wr | !r && (l || cold(0) && still[0]) && (r || cold(1) && still[1]);
+                let n = (gun.shots.wrapping_sub(run.was.2), shots.wrapping_sub(run.was.3));
                 let (ml, mr) = (run.most[0], run.most[1]);
                 let of = |m: (f32, f32, usize)| format!("carica {:.2}, calore {:.2}, raggi {}", m.0, m.1, m.2);
-                check(&mut run, ok, format!("{} e {}: sinistro premuto {l} ({}), destro premuto {r} ({})", lo.weapon, lo.extra.first().map_or("", String::as_str), of(ml), of(mr)));
+                check(&mut run, ok, format!("{} e {}: sinistro premuto {l} ({}, colpi {}), destro premuto {r} ({}, colpi {})", lo.weapon, lo.extra.first().map_or("", String::as_str), of(ml), n.0, of(mr), n.1));
                 done = true;
             }
         }
