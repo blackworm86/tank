@@ -458,7 +458,7 @@ pub fn place_map_camera(
     map: Option<Res<VoxelMap>>,
     land: Option<Res<MapLand>>,
     obs: Query<(&Hittable, &Obstacle)>,
-    mut cams: Query<(&mut Transform, &mut Projection), With<Camera3d>>,
+    mut cams: Query<(&mut Transform, &mut Projection), With<super::camera::RtsCamera>>,
     (bl, inf): (Option<Res<Buildings>>, Option<Res<Infantry>>),
 ) {
     let RunMode::Map { .. } = &*mode else { return };

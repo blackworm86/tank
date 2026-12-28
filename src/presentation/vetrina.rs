@@ -83,7 +83,7 @@ pub struct VetrinaRun {
 pub fn vetrina_mouse(
     want: Res<VetrinaMouse>,
     mut paint: ResMut<Paint>,
-    cams: Query<(&Camera, &GlobalTransform), With<Camera3d>>,
+    cams: Query<(&Camera, &GlobalTransform), With<RtsCamera>>,
 ) {
     if let Some(s) = want.1 {
         paint.mouse = s;

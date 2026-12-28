@@ -167,6 +167,8 @@ enum Shape {
     Text { x: f32, y: f32, s: String, size: f32, col: Color, align: Align, bold: bool, pixel: bool },
     /// An image stretched over a box, turned by `rot` radians clockwise round its centre.
     Image { x: f32, y: f32, w: f32, h: f32, img: Handle<Image>, tint: Color, rot: f32, src: Option<Rect> },
+    /// An image cut round, over the box round the circle.
+    Disc { x: f32, y: f32, r: f32, img: Handle<Image> },
 }
 
 /// A group of shapes clipped to a box (the canvas' `clip()`), drawn after the groups before it.
@@ -174,6 +176,18 @@ enum Shape {
 struct Layer {
     clip: Option<Rect>,
     shapes: Vec<Shape>,
+}
+
+/// The lens (super::lens) as a canvas has it, for the tags beside the cursor ([`Paint::tag_at`]).
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub enum LensAt {
+    /// Not on the screen.
+    #[default]
+    Off,
+    /// Round the cursor, this many logical pixels to its ring.
+    Ring(f32),
+    /// The canvas is the lens's own.
+    Inside,
 }
 
 /// The shapes of this frame, in the JS's logical pixels, and the mouse.
@@ -232,6 +246,8 @@ pub struct Paint {
     /// How long the mouse rests on a thing before what it shows opens (tooltips, the other states of a button, the
     /// soldier's detail card): `hover_delay_s` in config/interfaccia.json.
     pub linger_s: f32,
+    /// The lens, for the tags beside the cursor ([`Paint::tag_at`]).
+    pub lens: LensAt,
     rests: Vec<(u64, f32)>,
     rests_seen: Vec<u64>,
     /// The block being drawn ([`Paint::zone`]) and its offset from the drawing to the screen.
@@ -283,6 +299,59 @@ impl Paint {
         self.cur = 0;
     }
 
+    /// Where a tag of the cursor's goes, of this `size`, `by` its usual step from `at`: with the lens round the cursor
+    /// ([`LensAt`]) just outside its ring, above or below as `by` says and on the other side when there is no room, so
+    /// it reads whole; `None` on the lens's own canvas, which would cut it.
+    pub fn tag_at(&self, at: Vec2, by: Vec2, size: Vec2) -> Option<Vec2> {
+        const GAP: f32 = 6.0;
+        match self.lens {
+            LensAt::Off => Some(at + by),
+            LensAt::Inside => None,
+            LensAt::Ring(r) => {
+                let (up, down) = (at.y - r - GAP - size.y, at.y + r + GAP);
+                let y = if (by.y < 0.0 && up >= 0.0) || down + size.y > self.h { up } else { down };
+                Some(Vec2::new((at.x - size.x / 2.0).min(self.w - size.x).max(0.0), y))
+            }
+        }
+    }
+
+    /// Starts a frame of the lens's own canvas (super::lens), `d` pixels a side, from the screen's `of`: its scale, its
+    /// pictures and its clock; the mouse in the middle, no click, nothing of the interface under it.
+    pub fn begin_lens(&mut self, of: &Paint, d: f32) {
+        self.dpi = of.dpi;
+        // the window's size only feeds the scale and the canvas, both put right after
+        self.begin(LOGICAL_W, LOGICAL_H, None, false);
+        (self.w, self.h, self.scale) = (d, d, of.scale);
+        (self.min_lw, self.now, self.linger_s) = (of.min_lw, of.now, of.linger_s);
+        (self.mouse_raw, self.mouse) = (Vec2::splat(d / 2.0), Vec2::splat(d / 2.0));
+        self.lens = LensAt::Inside;
+        if self.art.is_none() {
+            self.art.clone_from(&of.art);
+        }
+    }
+
+    /// Drops the shapes that lie wholly off a canvas `d` pixels a side: the lens's are most of the field's.
+    pub fn keep_within(&mut self, d: f32) {
+        let canvas = Rect::new(0.0, 0.0, d, d);
+        for l in &mut self.layers {
+            l.shapes.retain(|s| {
+                // a turned box or a line of text by the circle round it: enough for what is off the canvas
+                let (at, half) = match s {
+                    Shape::Rect { x, y, w, h, rot, .. } | Shape::Image { x, y, w, h, rot, .. } => {
+                        let half = Vec2::new(*w, *h) / 2.0;
+                        (Vec2::new(*x, *y) + half, if *rot == 0.0 { half } else { Vec2::splat(half.length()) })
+                    }
+                    Shape::Text { x, y, s, size, bold, pixel, .. } => {
+                        let w = if *pixel { Self::measure_px(s, *size) } else { Self::measure(s, *size, *bold) };
+                        (Vec2::new(*x, *y), Vec2::new(w, *size))
+                    }
+                    Shape::Disc { x, y, r, .. } => (Vec2::new(*x, *y), Vec2::splat(*r)),
+                };
+                !canvas.intersect(Rect::from_center_half_size(at, half.max(Vec2::splat(0.5)))).is_empty()
+            });
+        }
+    }
+
     /// How many shapes this frame holds (all layers).
     pub fn shape_count(&self) -> usize {
         self.layers.iter().map(|l| l.shapes.len()).sum()
@@ -311,7 +380,7 @@ impl Paint {
 
     fn push(&mut self, mut s: Shape) {
         if self.off != Vec2::ZERO {
-            let (Shape::Rect { x, y, .. } | Shape::Text { x, y, .. } | Shape::Image { x, y, .. }) = &mut s;
+            let (Shape::Rect { x, y, .. } | Shape::Text { x, y, .. } | Shape::Image { x, y, .. } | Shape::Disc { x, y, .. }) = &mut s;
             *x += self.off.x;
             *y += self.off.y;
         }
@@ -586,6 +655,11 @@ impl Paint {
     #[allow(clippy::too_many_arguments)]
     pub fn image(&mut self, img: &Handle<Image>, x: f32, y: f32, w: f32, h: f32, tint: Color, rot: f32) {
         self.push(Shape::Image { x, y, w, h, img: img.clone(), tint, rot, src: None });
+    }
+
+    /// An image cut round: the circle of radius `r` round (x, y) (the lens, super::lens).
+    pub fn disc(&mut self, img: &Handle<Image>, x: f32, y: f32, r: f32) {
+        self.push(Shape::Disc { x, y, r, img: img.clone() });
     }
 
     /// The part `src` (in the image's pixels) of a sheet over a box, its white tinted `tint` (the director's icons and
@@ -1020,6 +1094,13 @@ pub struct PaintPool {
     layers: Vec<LayerPool>,
 }
 
+impl PaintPool {
+    /// The node its layers hang from.
+    pub fn set_root(&mut self, root: Entity) {
+        self.root = Some(root);
+    }
+}
+
 struct LayerPool {
     node: Entity,
     rects: Vec<Entity>,
@@ -1101,18 +1182,24 @@ fn set<T: PartialEq + Component<Mutability = bevy::ecs::component::Mutable>>(c: 
     }
 }
 
-/// Lays the frame's shapes on the pooled nodes: a node per shape, more spawned when needed, the rest hidden. A node
-/// keeps its kind; only what changed is written, so an unchanged HUD costs no layout.
-#[allow(clippy::type_complexity, clippy::too_many_arguments)]
+/// The pooled nodes' parts, as [`lay_out`] writes them.
+#[derive(bevy::ecs::system::SystemParam)]
+#[allow(clippy::type_complexity)]
+pub struct NodeQueries<'w, 's> {
+    nodes: Query<'w, 's, (&'static mut Node, &'static mut UiTransform, &'static mut ZIndex), With<PaintNode>>,
+    rects: Query<'w, 's, (&'static mut BackgroundColor, &'static mut BorderColor), With<PaintNode>>,
+    texts: Query<'w, 's, (&'static mut Text, &'static mut TextFont, &'static mut TextColor, &'static mut TextLayout, &'static mut bevy::text::LineHeight), With<PaintNode>>,
+    images: Query<'w, 's, &'static mut ImageNode, With<PaintNode>>,
+}
+
+/// The screen's paint on its nodes ([`lay_out`]); hidden under the title.
+#[allow(clippy::type_complexity)]
 pub fn flush_paint(
     paint: Res<Paint>,
     fonts: Option<Res<HudFonts>>,
     mut pool: ResMut<PaintPool>,
     mut commands: Commands,
-    mut nodes: Query<(&mut Node, &mut UiTransform, &mut ZIndex), With<PaintNode>>,
-    mut rects: Query<(&mut BackgroundColor, &mut BorderColor), With<PaintNode>>,
-    mut texts: Query<(&mut Text, &mut TextFont, &mut TextColor, &mut TextLayout, &mut bevy::text::LineHeight), With<PaintNode>>,
-    mut images: Query<&mut ImageNode, With<PaintNode>>,
+    mut nodes: NodeQueries,
     mut layer_nodes: Query<&mut Node, (With<PaintLayer>, Without<PaintNode>)>,
     (run, mut hidden): (Option<Res<crate::campaign::CampaignRun>>, Local<bool>),
 ) {
@@ -1124,6 +1211,22 @@ pub fn flush_paint(
         commands.entity(root).insert(if title { Visibility::Hidden } else { Visibility::Inherited });
     }
     let Some(fonts) = fonts else { return };
+    lay_out(&paint, &fonts, &mut pool, &mut commands, &mut nodes, &mut layer_nodes);
+}
+
+/// Lays the frame's shapes on the pooled nodes: a node per shape, more spawned when needed, the rest hidden. A node
+/// keeps its kind; only what changed is written, so an unchanged HUD costs no layout.
+#[allow(clippy::type_complexity)]
+pub fn lay_out(
+    paint: &Paint,
+    fonts: &HudFonts,
+    pool: &mut PaintPool,
+    commands: &mut Commands,
+    q: &mut NodeQueries,
+    layer_nodes: &mut Query<&mut Node, (With<PaintLayer>, Without<PaintNode>)>,
+) {
+    let Some(root) = pool.root else { return };
+    let NodeQueries { nodes, rects, texts, images } = q;
     let s = paint.scale;
     let px = |v: f32| Val::Px(v * s);
     while pool.layers.len() < paint.layers.len() {
@@ -1159,7 +1262,7 @@ pub fn flush_paint(
             let (pool_v, idx, kind) = match shape {
                 Shape::Rect { .. } => (&mut lp.rects, &mut nr, PaintNode::Rect),
                 Shape::Text { .. } => (&mut lp.texts, &mut nt, PaintNode::Text),
-                Shape::Image { .. } => (&mut lp.images, &mut ni, PaintNode::Image),
+                Shape::Image { .. } | Shape::Disc { .. } => (&mut lp.images, &mut ni, PaintNode::Image),
             };
             let (node, rot, shift) = match shape {
                 Shape::Rect { x, y, w, h, lw, r, rot, .. } => (
@@ -1197,6 +1300,19 @@ pub fn flush_paint(
                     };
                     (Node { position_type: PositionType::Absolute, left: px(x - ox), top: px(y - oy - size * 0.62), ..default() }, 0.0, shift)
                 }
+                Shape::Disc { x, y, r, .. } => (
+                    Node {
+                        position_type: PositionType::Absolute,
+                        left: px(x - r - ox),
+                        top: px(y - r - oy),
+                        width: px(r * 2.0),
+                        height: px(r * 2.0),
+                        border_radius: BorderRadius::all(px(*r)),
+                        ..default()
+                    },
+                    0.0,
+                    0.0,
+                ),
                 Shape::Image { x, y, w, h, rot, .. } => {
                     (Node { position_type: PositionType::Absolute, left: px(x - ox), top: px(y - oy), width: px(*w), height: px(*h), ..default() }, *rot, 0.0)
                 }
@@ -1214,7 +1330,7 @@ pub fn flush_paint(
                     }
                     // filling its box exactly: a part of a picture drawn wider than it is (the radio's alike columns,
                     // Paint::piece_wide) is stretched, not kept to its own proportions and centred
-                    Shape::Image { .. } => {
+                    Shape::Image { .. } | Shape::Disc { .. } => {
                         ec.insert(ImageNode { image_mode: bevy::ui::widget::NodeImageMode::Stretch, ..default() });
                     }
                 }
@@ -1258,6 +1374,15 @@ pub fn flush_paint(
                         if tl.justify != j || tl.linebreak != bevy::text::LineBreak::NoWrap {
                             *tl = TextLayout::new(j, bevy::text::LineBreak::NoWrap);
                         }
+                    }
+                }
+                Shape::Disc { img, .. } => {
+                    if let Ok(mut im) = images.get_mut(e)
+                        && (im.image != *img || im.color != Color::WHITE || im.rect.is_some())
+                    {
+                        im.image = img.clone();
+                        im.color = Color::WHITE;
+                        im.rect = None;
                     }
                 }
                 Shape::Image { img, tint, src, .. } => {

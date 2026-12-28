@@ -380,7 +380,9 @@ fn draw(p: &mut Paint, v: &Preview, to: impl Fn(Vec3) -> Option<Vec2>, top: impl
     let text = v.fault.as_deref().map_or_else(|| v.label.clone(), |f| format!("No: {f}"));
     if !text.is_empty() {
         let w = Paint::measure_px(&text, 14.0) + 12.0;
-        let (x, y) = ((p.mouse.x + 26.0).min(p.w - w), p.mouse.y + 22.0);
+        // with the lens on, outside its ring
+        let Some(at) = p.tag_at(p.mouse, Vec2::new(26.0, 22.0), Vec2::new(w, 22.0)) else { return };
+        let (x, y) = (at.x.min(p.w - w), at.y);
         p.fill_rect(x, y, w, 22.0, alpha(Color::BLACK, 0.8));
         p.text_px(text, x + 6.0, y + 11.0, 14.0, hex(if v.fault.is_some() { BAD_TEXT } else { GOOD }), Align::Left);
     }

@@ -24,14 +24,14 @@ pub struct MechViewPlugin;
 
 impl Plugin for MechViewPlugin {
     fn build(&self, app: &mut App) {
-        app.add_systems(Update, draw_right_sight.after(super::paint::begin_paint).before(super::paint::flush_paint).run_if(resource_exists::<Paint>));
+        app.add_systems(Update, draw_right_sight.after(super::paint::begin_paint).before(super::lens::place_lens).run_if(resource_exists::<Paint>));
     }
 }
 
 /// The ring of the right arm: on the point its round meets, `cross_gap_px` across and a half, cream when loaded, its
 /// reload in amber round it; D beside it, and its rounds left.
 #[allow(clippy::too_many_arguments)]
-fn draw_right_sight(
+pub(crate) fn draw_right_sight(
     mut paint: ResMut<Paint>,
     screen: Res<Screen>,
     cfg: Res<GameConfig>,
@@ -39,7 +39,7 @@ fn draw_right_sight(
     arms: Option<Res<MechArms>>,
     mission: Option<Res<Mission>>,
     state: Option<Res<State<GameState>>>,
-    cams: Query<(&Camera, &GlobalTransform), With<Camera3d>>,
+    cams: Query<(&Camera, &GlobalTransform), With<super::camera::RtsCamera>>,
     (actives, card): (Option<Res<crate::systems::active::Actives>>, Option<Res<super::expanded_card::Expanded>>),
 ) {
     // an ability waiting for its point: the arrow and its preview (aim_preview.rs)

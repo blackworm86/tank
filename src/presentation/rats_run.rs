@@ -174,7 +174,7 @@ pub fn drive_rats_run(
     (cat, lo): (Option<Res<Catalog>>, Option<ResMut<Loadout>>),
     (actives, turrets, mut cursor): (Res<Actives>, Option<Res<Turrets>>, Option<ResMut<ScriptCursor>>),
     (mut vt, drones, fog): (ResMut<Time<Virtual>>, Option<Res<Drones>>, Option<Res<Fog>>),
-    (tanks, cams): (Query<&Tank>, Query<&GlobalTransform, With<Camera3d>>),
+    (tanks, cams): (Query<&Tank>, Query<&GlobalTransform, With<super::camera::RtsCamera>>),
     mut key: ResMut<RatsKey>,
     mut held: ResMut<P10Look>,
     mut debug: ResMut<crate::presentation::ai_view::AiDebug>,

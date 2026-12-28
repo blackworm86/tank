@@ -559,7 +559,7 @@ fn measure(
     mut run: ResMut<AimRun>,
     cfg: Res<GameConfig>,
     script: Option<Res<ScriptCursor>>,
-    cams: Query<(&Camera, &GlobalTransform), With<Camera3d>>,
+    cams: Query<(&Camera, &GlobalTransform), With<RtsCamera>>,
     tanks: Query<(&Tank, &Sight)>,
     arms: Option<Res<MechArms>>,
     (inf, battle, mut blasts): (Option<Res<Infantry>>, Option<Res<Battle>>, MessageReader<Blast>),

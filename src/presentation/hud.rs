@@ -726,7 +726,7 @@ pub fn draw_world_marks(
     watch: Res<HudWatch>,
     (run, link): RankSrc,
     tanks: Query<&Tank>,
-    cams: Query<(&Camera, &GlobalTransform), With<Camera3d>>,
+    cams: Query<(&Camera, &GlobalTransform), With<RtsCamera>>,
     mut seen: Local<Vec<Vec<bool>>>,
     (vols, heal, enc, trs): (
         Option<Res<super::unit_marks::Volumes>>,

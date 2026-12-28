@@ -32,6 +32,8 @@ pub mod ordermenu;
 pub mod heavy_view;
 pub mod point_gate;
 pub mod aim_preview;
+pub mod lens;
+pub mod lens_run;
 pub mod hull_wreck;
 // hoverfx: module
 pub mod hover_fx;
@@ -242,6 +244,10 @@ impl Plugin for PresentationPlugin {
             // rats3: mech view plugin
             .add_plugins(mech_view::MechViewPlugin)
             .add_plugins(point_gate::PointGatePlugin)
+            // the periscope round the cursor (the middle button's tap)
+            .add_plugins(lens::LensPlugin)
+            // the lens played, its proof (RUSTLINE_LENS_RUN=<folder>)
+            .add_systems(PreUpdate, lens_run::drive_lens_run.before(bevy::input::InputSystems))
             // rats3: mech view plugin end
             // the Rats' modules' proof (RUSTLINE_RATTI): its keys pressed as a player's, after the keyboard is read
             .init_resource::<rats_run::RatsKey>()

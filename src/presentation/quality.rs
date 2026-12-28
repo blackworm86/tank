@@ -365,7 +365,7 @@ fn world_scale(
     q: Res<Quality>,
     cfg: Res<GameConfig>,
     windows: Query<&Window, With<PrimaryWindow>>,
-    mut cams: Query<(Entity, &mut bevy::camera::RenderTarget, Has<bevy::anti_alias::smaa::Smaa>), With<Camera3d>>,
+    mut cams: Query<(Entity, &mut bevy::camera::RenderTarget, Has<bevy::anti_alias::smaa::Smaa>), With<super::camera::RtsCamera>>,
     mut ws: ResMut<WorldScale>,
     mut images: ResMut<Assets<Image>>,
     mut sprites: Query<&mut Sprite>,

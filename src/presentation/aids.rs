@@ -310,7 +310,11 @@ impl Plugin for AidsPlugin {
             .add_systems(Update, go_key.after(super::squad_view::squad_input).run_if(resource_exists::<Infantry>))
             .add_systems(
                 Update,
-                (draw_order_aids, draw_order_cursor, draw_cover_shields, draw_radio_aids).chain().after(super::paint::begin_paint).before(super::paint::flush_paint),
+                // the signs over the world under the lens, what hangs from the cursor over it (super::lens)
+                (
+                    (draw_order_aids, draw_cover_shields).chain().after(super::paint::begin_paint).before(super::lens::place_lens),
+                    (draw_order_cursor, draw_radio_aids).chain().after(super::lens::place_lens).before(super::paint::flush_paint),
+                ),
             )
             .add_systems(Update, (draw_plans, draw_radio_rings))
             .add_systems(Update, paint_sights.run_if(resource_exists::<Infantry>))
@@ -909,11 +913,11 @@ pub fn draw_radio_aids(vt: Res<Time<Virtual>>, radio: Res<RadioHold>, screen: Op
     }
     let p = &mut *paint;
     if radio.go.is_some() && orders_on(&vt) {
-        let (x, y) = (p.mouse.x, p.mouse.y);
         let lab = "PIANIFICA · Ctrl";
         let w = Paint::measure_px(lab, LABEL_PX) + 16.0;
-        p.rrect(x + 14.0, y + 12.0, w, 26.0, 4.0, Some(rgba(46, 44, 40, 0.94)), Some(hex("#c8c2b4")));
-        p.text_px(lab, x + 22.0, y + 25.0, LABEL_PX, hex("#e0dace"), Align::Left);
+        let Some(at) = p.tag_at(p.mouse, Vec2::new(14.0, 12.0), Vec2::new(w, 26.0)) else { return };
+        p.rrect(at.x, at.y, w, 26.0, 4.0, Some(rgba(46, 44, 40, 0.94)), Some(hex("#c8c2b4")));
+        p.text_px(lab, at.x + 8.0, at.y + 13.0, LABEL_PX, hex("#e0dace"), Align::Left);
     }
 }
 
@@ -950,7 +954,7 @@ pub fn draw_site_markers(
     map: Option<Res<VoxelMap>>,
     fog: Option<Res<crate::systems::fog::Fog>>,
     (play, mission): (Option<Res<crate::campaign::sector::SectorPlay>>, Option<Res<Mission>>),
-    cams: Query<(&Camera, &GlobalTransform), With<Camera3d>>,
+    cams: Query<(&Camera, &GlobalTransform), With<RtsCamera>>,
     mut paint: ResMut<Paint>,
 ) {
     let Some(map) = map else { return };
@@ -1210,7 +1214,7 @@ pub fn draw_order_cursor(
     controls: Res<PlayerControls>,
     (radio, view, menu): (Res<RadioHold>, Res<CommandView>, Res<super::ordermenu::OrderMenu>),
     cards: Res<super::cards::Cards>,
-    cams: Query<(&Camera, &GlobalTransform), With<Camera3d>>,
+    cams: Query<(&Camera, &GlobalTransform), With<RtsCamera>>,
     mut paint: ResMut<Paint>,
 ) {
     let Some(cmd) = view.aim else { return };
@@ -1235,7 +1239,7 @@ pub fn draw_order_cursor(
     let col = hex(&row.color);
     let short = row.short_for(view.aim_vehicles).to_owned();
     let w = Paint::measure(&short, 13.0, true) * 1.1 + 40.0;
-    let (x, y) = (mx + 16.0, my + 8.0);
+    let Some(Vec2 { x, y }) = p.tag_at(Vec2::new(mx, my), Vec2::new(16.0, 8.0), Vec2::new(w, 24.0)) else { return };
     p.rrect(x, y, w, 24.0, 5.0, Some(rgba(12, 10, 8, 0.88)), Some(col));
     order_icon(p, row.icon, x + 13.0, y + 12.0, col);
     p.text_b(short, x + 28.0, y + 12.0, 13.0, col, Align::Left);
@@ -1251,7 +1255,7 @@ pub fn draw_order_fans(
     vt: Res<Time<Virtual>>,
     screen: Option<Res<Screen>>,
     (inf, map, view): (Option<Res<Infantry>>, Option<Res<VoxelMap>>, Res<CommandView>),
-    cams: Query<(&Camera, &GlobalTransform), With<Camera3d>>,
+    cams: Query<(&Camera, &GlobalTransform), With<RtsCamera>>,
     mut paint: ResMut<Paint>,
 ) {
     use crate::systems::infantry::OrderMark;
@@ -1352,7 +1356,7 @@ pub fn draw_order_aids(
     controls: Res<PlayerControls>,
     (radio, view, menu): (Res<RadioHold>, Res<CommandView>, Res<super::ordermenu::OrderMenu>),
     (bl, tanks, cards, lay): (Option<Res<crate::systems::garrison::Buildings>>, Query<&Tank>, Res<super::cards::Cards>, Res<super::ui_layout::UiLayout>),
-    cams: Query<(&Camera, &GlobalTransform), With<Camera3d>>,
+    cams: Query<(&Camera, &GlobalTransform), With<RtsCamera>>,
     mut paint: ResMut<Paint>,
 ) {
     let pal = &lay.pal;
@@ -1399,8 +1403,9 @@ pub fn draw_order_aids(
             }
             let w = Paint::measure_px(&lab, LABEL_PX) + 16.0;
             let col = if b.ruined { hex("#e05a4a") } else { hex("#7fe35a") };
-            p.rrect(mx + 16.0, my - 34.0, w, 26.0, 4.0, Some(rgba(10, 14, 12, 0.92)), Some(col));
-            p.text_px(lab, mx + 24.0, my - 21.0, LABEL_PX, if b.ruined { hex("#f0a090") } else { hex("#b9f59a") }, Align::Left);
+            let Some(at) = p.tag_at(Vec2::new(mx, my), Vec2::new(16.0, -34.0), Vec2::new(w, 26.0)) else { return };
+            p.rrect(at.x, at.y, w, 26.0, 4.0, Some(rgba(10, 14, 12, 0.92)), Some(col));
+            p.text_px(lab, at.x + 8.0, at.y + 13.0, LABEL_PX, if b.ruined { hex("#f0a090") } else { hex("#b9f59a") }, Align::Left);
         }
         return;
     }
@@ -1503,7 +1508,7 @@ pub fn draw_cover_shields(
     real: Res<Time<Real>>,
     screen: Option<Res<Screen>>,
     inf: Option<Res<Infantry>>,
-    cams: Query<(&Camera, &GlobalTransform), With<Camera3d>>,
+    cams: Query<(&Camera, &GlobalTransform), With<RtsCamera>>,
     mut seen: Local<std::collections::HashMap<(usize, usize), CoverSeen>>,
     mut paint: ResMut<Paint>,
     lay: Res<super::ui_layout::UiLayout>,

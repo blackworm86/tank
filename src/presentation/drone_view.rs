@@ -189,7 +189,7 @@ pub fn drone_input(
     mut dr: ResMut<Drones>,
     mut inf: ResMut<Infantry>,
     mut view: ResMut<CommandView>,
-    cams: Query<&GlobalTransform, With<Camera3d>>,
+    cams: Query<&GlobalTransform, With<super::camera::RtsCamera>>,
     mut was: Local<bool>,
 ) {
     let pick_m = dr.rules.as_ref().map_or(0.0, |r| r.pick_m);

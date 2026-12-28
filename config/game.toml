@@ -193,6 +193,16 @@ fine = true                  # the director, 2026-12-21: "un filtro pixel più d
 fine_scale = 0.5             # fine: the block side halved, rounded (3 px gives 2, 7 gives 4, 2 gives 1) ...
 fine_min_px = 1              # ... down to 1 (each pixel its own block: the outline alone)
 
+# The gunner's periscope (the director, 2026-12-28; src/presentation/lens.rs): a tap of the middle button puts on or takes
+# off a round window on the world round the cursor; the button held or dragged still turns the view.
+[lens]
+diameter_px = 150.0          # "un cerchio di 150 pixel di diametro" (the interface's pixels: two of the screen's each from 1440p up)
+zoom = 3.0                   # "ingrandito di 3 volte": the world drawn again three times larger, not its pixels enlarged
+ring_px = 2.0                # the white ring
+tap_s = 0.25                 # let go within this ...
+tap_px = 6.0                 # ... with the cursor moved less than this many of the window's pixels: a tap; past either, a turn of the view
+tap_counts = 40.0            # ... or the mouse less than this many of its own counts: the cursor stops at the screen's edge, the mouse does not
+
 # ---- The tank (P2) ----------------------------------------------------------------------------------------------------
 # The voxel damage every shot uses: spike.toml [damage], which follows js/structs.js structHurt @fc9b0d0 (the same at
 # 2d9cd4d). src/world/damage.rs.

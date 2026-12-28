@@ -880,7 +880,7 @@ pub fn animate_soldiers(
     fixed: Res<Time<Fixed>>,
     models: Res<SoldierModels>,
     mut held: ResMut<HeldShots>,
-    cams: Query<&GlobalTransform, With<Camera3d>>,
+    cams: Query<&GlobalTransform, With<super::camera::RtsCamera>>,
     mut men: Query<(&SoldierModel, &SoldierFitted, &mut SoldierRig, &GlobalTransform)>,
     mut players: Query<&mut AnimationPlayer>,
     mut vis: Query<&mut Visibility, Without<SoldierModel>>,

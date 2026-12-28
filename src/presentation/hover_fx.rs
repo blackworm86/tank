@@ -463,7 +463,7 @@ fn hover_fx(
 fn hover_lamps(
     mut hv: ResMut<Hovers>,
     boxes: Query<&MeshMaterial3d<VoxelMaterial>>,
-    cams: Query<&GlobalTransform, With<Camera3d>>,
+    cams: Query<&GlobalTransform, With<super::camera::RtsCamera>>,
     mut materials: ResMut<Assets<VoxelMaterial>>,
 ) {
     if hv.lamps.is_empty() && hv.held.is_empty() {

@@ -192,7 +192,7 @@ pub fn draw_ai(
     inf: Option<Res<Infantry>>,
     map: Res<VoxelMap>,
     tanks: Query<&Tank>,
-    cams: Query<(&Camera, &GlobalTransform), With<Camera3d>>,
+    cams: Query<(&Camera, &GlobalTransform), With<RtsCamera>>,
     mut gizmos: Gizmos,
     (mut paint, real): (ResMut<crate::presentation::paint::Paint>, Res<Time<Real>>),
     (lay, vols): (Res<crate::presentation::ui_layout::UiLayout>, Option<Res<crate::presentation::unit_marks::Volumes>>),

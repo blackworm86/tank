@@ -486,3 +486,29 @@ file e rigenerare.
 
 Prove: `tests/rats_weapon_boxes.rs` (i clic sul pannello vero, le regole dei riquadri, il salvataggio); foto
 `production/qa/evidence/menu-k-armi/<risoluzione>/<scafo>/` (`RUSTLINE_ARMS_RUN`, `src/presentation/arms_run.rs`).
+
+### Periscopio di tiro (28 dicembre 2026)
+
+Parole del direttore: «la fanteria NON DEVE ESSERE PIU INGRANDITA … un cerchio che mostra ingrandito di 3 volte il
+mondo di gioco attorno al cursore … con un cerchio di 150 pixel di diametro, con un cerchio bianco attorno, attivabile
+premendo e lasciando subito il tasto centrale del mouse».
+
+- **Tocco del tasto centrale:** accende o spegne la lente. Tenuto o trascinato, il tasto ruota ancora la vista, a lente
+  accesa o spenta. Le soglie del tocco (0,25 s, 6 px) e la lente (diametro, ingrandimento, bordo) sono in `[lens]`,
+  `config/game.toml`.
+- **Il mondo è ridisegnato**, non ingrandito dai pixel dello schermo: una seconda telecamera, con lo stesso occhio di
+  quella di gioco e un campo stretto attorno al cursore (`src/presentation/lens.rs`). Ciò che copre un uomo fuori lo
+  copre anche dentro. I blocchi del filtro pixel sono larghi sullo schermo come fuori.
+- **Il centro della lente è il punto sotto il cursore.** La mira usa solo la telecamera di gioco: non cambia.
+- **Mirino, anteprime, icone e barre** si vedono anche dentro, al posto giusto e a misura normale: li disegnano gli
+  stessi sistemi una seconda volta (`LensMarks`). Un sistema nuovo che disegna segni del mondo va aggiunto lì, e deve
+  solo disegnare.
+- **Le scritte accanto al cursore** (anteprima delle abilità, ordine, «PIANIFICA», «Entra nell'edificio») con la lente
+  accesa stanno appena fuori dal cerchio, intere: chi ne aggiunge una usa `Paint::tag_at`.
+- **L'interfaccia resta sopra** e non si ingrandisce. Sopra di lei, nei menu e nella mappa la lente si nasconde; tornando
+  in campo è com'era. La freccia della pausa resta sopra la lente.
+- **Nebbia di guerra:** dentro si vede solo ciò che si vede fuori.
+- I 150 px sono pixel dell'interfaccia: a 1440p, dove l'interfaccia è disegnata a 2x, sono 300 px dello schermo.
+- Con la lente accesa le telecamere 3D sono due: un sistema che cerca quella di gioco usa `With<RtsCamera>`, non
+  `With<Camera3d>` (lo controlla `tests/lens.rs`).
+- Prova in partita: `RUSTLINE_LENS_RUN=<cartella>` con `--sandbox`. Foto in `production/qa/evidence/periscopio/`.

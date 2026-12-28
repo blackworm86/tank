@@ -77,7 +77,7 @@ pub fn draw_command(
     battle: Option<Res<Battle>>,
     inf: Option<Res<Infantry>>,
     map: Res<VoxelMap>,
-    cams: Query<(&Camera, &GlobalTransform), With<Camera3d>>,
+    cams: Query<(&Camera, &GlobalTransform), With<super::camera::RtsCamera>>,
     mut paint: ResMut<Paint>,
     mut gizmos: Gizmos,
 ) {

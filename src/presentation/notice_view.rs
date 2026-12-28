@@ -321,7 +321,7 @@ pub fn draw_notice(
     (ghosts, heard): (Res<Ghosts>, Res<Heard>),
     map: Res<VoxelMap>,
     tanks: Query<&Tank>,
-    cams: Query<(&Camera, &GlobalTransform), With<Camera3d>>,
+    cams: Query<(&Camera, &GlobalTransform), With<super::camera::RtsCamera>>,
     mut marks: Option<ResMut<MiniMarks>>,
     mut sfx: MessageWriter<Sfx>,
     mut spotted: Local<HashMap<Option<usize>, bool>>,

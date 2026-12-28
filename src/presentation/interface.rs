@@ -384,6 +384,8 @@ impl Plugin for InterfacePlugin {
                     super::aids::draw_order_fans.run_if(crate::core::field_keys),
                     // The sight is a sign on the ground: it goes under the director's panels, never over them.
                     super::reticle::draw_reticle.pipe(report),
+                    // the lens over the field's signs, under the panels
+                    super::lens::place_lens,
                     hud::draw_panels.pipe(report),
                     minimap::draw_minimap_hud.pipe(report),
                     hud::draw_cards_and_log.pipe(report),

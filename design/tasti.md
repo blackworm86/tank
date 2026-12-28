@@ -21,7 +21,9 @@ Valgono sia guidando sia comandando; Shift aggiunge sempre (squadre alla scelta,
 | Maiusc+Tab | sul mech: cambia il colpo del braccio destro (o gas e fumo), senza toccare il sinistro; anche un clic su una casella della riga di sotto. Sugli altri scafi vale Tab |
 | 1-4 (fino a 6 sul carro modulare) | sistemi attivi del carro (le caselle appaiono solo se il carro ne ha); quelli che chiedono un punto si usano come scritto sotto |
 | Rotella | zoom |
-| Q / E | ruota la vista (Q antiorario, E orario); clic centrale trascinato, rotazione continua |
+| Q / E | ruota la vista (Q antiorario, E orario) |
+| Tasto centrale, premuto e lasciato subito | accende o spegne il periscopio: un cerchio attorno al cursore che mostra il mondo ingrandito 3 volte. Guidando e in pausa tattica |
+| Tasto centrale, tenuto o trascinato | ruota la vista. Un tocco dura meno di 0,25 s e muove il cursore meno di 6 px; oltre, è rotazione e il periscopio resta com'è (`[lens]` in `config/game.toml`) |
 | K | officina |
 | M | mappa del settore, poi della regione |
 | R | apre o chiude la radio |

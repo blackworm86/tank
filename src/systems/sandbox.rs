@@ -494,7 +494,7 @@ fn sandbox_shot(
     mut map: Option<ResMut<VoxelMap>>,
     inf: Option<ResMut<Infantry>>,
     tanks: Query<&Tank>,
-    cams: Query<&GlobalTransform, With<Camera3d>>,
+    cams: Query<&GlobalTransform, With<crate::presentation::camera::RtsCamera>>,
     mut st: Local<(u8, f32)>,
     mut exit: MessageWriter<AppExit>,
 ) {

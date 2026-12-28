@@ -497,7 +497,7 @@ fn mark_built(
 /// Before the transforms go down: the game camera's block side for this frame's zoom, the filter's state and the
 /// grid's shift for the pass; with `anchor` the drawn eye put on whole pixels.
 #[allow(clippy::type_complexity)]
-fn feed_view(
+pub(crate) fn feed_view(
     mut commands: Commands,
     cfg: Res<GameConfig>,
     state: Res<PixelUnits>,

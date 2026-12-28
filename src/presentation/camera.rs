@@ -273,9 +273,16 @@ pub fn rig_transform(cfg: &CameraCfg, rig: &RtsCamera) -> Transform {
     Transform::from_translation(focus + back * rig.dist).looking_at(focus, Vec3::Y)
 }
 
+/// The middle button's press and the window's events read so far.
+#[derive(Default)]
+pub struct Middle {
+    press: super::lens::TapOrTurn,
+    seen: bevy::ecs::message::MessageCursor<bevy::window::WindowEvent>,
+}
+
 /// The wheel zooms; Q and E turn the view a quarter, eased, always (the role's special is T: the director,
-/// 2026-12-12); the middle button held turns it freely with the mouse
-/// ([`RtsCamera::drag`]). All of it on the real clock, so the view turns in the tactical pause too.
+/// 2026-12-12); the middle button held turns it freely with the mouse ([`RtsCamera::drag`]), tapped it is the lens's
+/// ([`super::lens::TapOrTurn`]). All of it on the real clock, so the view turns in the tactical pause too.
 #[allow(clippy::too_many_arguments)]
 pub fn rts_control(
     cfg: Res<crate::config::GameConfig>,
@@ -284,18 +291,37 @@ pub fn rts_control(
     buttons: Res<ButtonInput<MouseButton>>,
     motion: Res<bevy::input::mouse::AccumulatedMouseMotion>,
     scroll: Res<AccumulatedMouseScroll>,
+    (events, mut middle, lens): (Option<Res<Messages<bevy::window::WindowEvent>>>, Local<Middle>, Option<ResMut<super::lens::Lens>>),
     mut q: Query<&mut RtsCamera>,
     ui: Option<ResMut<super::interface::UiState>>,
     paint: Option<Res<super::paint::Paint>>,
 ) {
     let c = &cfg.camera;
     // the mouse on the soldier's expanded card is the card's alone: no wheel, no drag of the view
-    let grabbed = paint.is_some_and(|p| p.grabbed());
+    let (grabbed, on_ui) = paint.map_or((false, false), |p| (p.grabbed(), p.over_ui()));
+    // the middle button: a tap is the lens's (super::lens), what is held longer or moved turns the view
+    let (mut steps, mut lost) = (Vec::new(), false);
+    if let Some(ev) = &events {
+        for e in middle.seen.read(ev) {
+            lost |= matches!(e, bevy::window::WindowEvent::WindowFocused(f) if !f.focused);
+            steps.extend(super::lens::step_of(e));
+        }
+    }
+    if lost {
+        middle.press.drop_press();
+    }
+    let steps = super::lens::mouse_steps(&steps, middle.press.held(), &buttons, motion.delta);
+    let asked = middle.press.frame(&cfg.lens, real.delta_secs(), &steps, on_ui, grabbed);
+    if asked.taps > 0
+        && let Some(mut l) = lens
+    {
+        l.taps += asked.taps;
+    }
     let step = c.turn_step_deg.to_radians();
     // E clockwise, Q counter-clockwise, and the view's buttons (interface v03)
     let clicked = ui.map_or(0, |mut u| std::mem::take(&mut u.turn));
     let turn = f32::from(u8::from(keys.just_pressed(KeyCode::KeyE))) - f32::from(u8::from(keys.just_pressed(KeyCode::KeyQ))) + clicked as f32;
-    let drag = if buttons.pressed(MouseButton::Middle) && !grabbed { motion.delta.x } else { 0.0 };
+    let drag = if grabbed { 0.0 } else { asked.turn };
     for mut rig in &mut q {
         rig.zoom(if grabbed { 0.0 } else { scroll.delta.y }, c);
         rig.yaw_target += turn * step;
