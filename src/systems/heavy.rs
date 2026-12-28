@@ -99,13 +99,8 @@ const RAIL_STEP_M: f32 = 0.5;
 const RAIL_BORE_GAP_M: f32 = 0.9;
 /// The speed the burst on a vehicle is given (its direction is what counts: the face it meets).
 const RAIL_SPEED: f32 = 600.0;
-/// js `unitAtPoint`: a man's body is round his chest, `MAN_CHEST_M` over his feet, within `MAN_R2` (squared metres,
-/// the height weighed `MAN_Y_K`).
+/// A man's chest over his feet, where a blow on him is dealt.
 const MAN_CHEST_M: f32 = 0.9;
-/// See [`MAN_CHEST_M`].
-const MAN_R2: f32 = 0.45;
-/// See [`MAN_CHEST_M`].
-const MAN_Y_K: f32 = 0.7;
 /// js `unitAtPoint`: a vehicle's body from 0.3 m under its ground to 3 m over it.
 const VEH_FOOT_M: f32 = 0.3;
 /// See [`VEH_FOOT_M`].
@@ -1124,9 +1119,13 @@ impl Heavy {
 /// Where a beam from `m` along the unit `d` stops within `range` (js `laserBeam`): the first solid cell or unit;
 /// returns the distance, what it touched and whether it is solid.
 pub fn laser_reach(m: Vec3, d: Vec3, range: f32, solid: impl Fn(Vec3) -> Option<bool>, marks: &[Mark], men: &[ManAt]) -> (f32, Option<Tgt>, bool) {
+    let man = men.iter().filter_map(|u| Some((u.met(m, d, range)?, u))).min_by(|a, b| a.0.total_cmp(&b.0));
     let mut dd = LASER_FROM_M;
     while dd <= range {
         let p = m + d * dd;
+        if let Some((t, u)) = man.filter(|(t, _)| *t <= dd) {
+            return (t, Some(Tgt::Man(u.squad, u.man)), false);
+        }
         match solid(p) {
             None => return (dd, None, false),
             Some(true) => return (dd, None, true),
@@ -1134,9 +1133,6 @@ pub fn laser_reach(m: Vec3, d: Vec3, range: f32, solid: impl Fn(Vec3) -> Option<
         }
         if let Some(mk) = marks.iter().find(|mk| mk.pos.distance_squared(p.xz()) < mk.rad * mk.rad && p.y > mk.y - VEH_FOOT_M && p.y < mk.y + VEH_TOP_M.min(mk.top + VEH_FOOT_M)) {
             return (dd, Some(Tgt::Body(mk.id)), false);
-        }
-        if let Some(u) = men.iter().find(|u| u.touched(p)) {
-            return (dd, Some(Tgt::Man(u.squad, u.man)), false);
         }
         dd += LASER_STEP_M;
     }
@@ -1167,11 +1163,10 @@ pub struct ManAt {
 }
 
 impl ManAt {
-    /// Whether the line's point `p` is in his figure, or on his body round his chest (js `unitAtPoint`).
-    fn touched(&self, p: Vec3) -> bool {
-        let f = &self.fig;
-        (p.xz().distance_squared(f.feet.xz()) <= f.r * f.r && p.y >= f.feet.y && p.y <= f.feet.y + f.h)
-            || (self.at.x - p.x).powi(2) + ((self.at.y - p.y) * MAN_Y_K).powi(2) + (self.at.z - p.z).powi(2) < MAN_R2
+    /// How far along the line from `m` along the unit `d` it enters his figure, within `range`: exact, whatever the steps
+    /// the line is walked in (a step of half a metre would jump over his side).
+    fn met(&self, m: Vec3, d: Vec3, range: f32) -> Option<f32> {
+        super::gunnery::figure_under_ray(m, d, range, &[self.fig]).map(|(_, t, _)| t)
     }
 }
 
@@ -1225,9 +1220,14 @@ pub fn rail_trace(m: Vec3, d: Vec3, range: f32, mut power: f32, veh_cost: f32, s
     let mut out = RailTrace { end: range, ..Default::default() };
     let mut last_bore = -9.0;
     let (mut crossed, mut in_solid) = (0u32, false);
+    let mut ahead: Vec<(f32, &ManAt)> = men.iter().filter_map(|u| Some((u.met(m, d, range)?, u))).collect();
+    ahead.sort_by(|a, b| b.0.total_cmp(&a.0));
     let mut dd = 1.0;
     while dd <= range {
         let p = m + d * dd;
+        while let Some((_, u)) = ahead.pop_if(|(t, _)| *t <= dd) {
+            out.men.push((u.squad, u.man, crossed + u32::from(in_solid)));
+        }
         match solid(p) {
             None => {
                 out.end = dd;
@@ -1257,11 +1257,6 @@ pub fn rail_trace(m: Vec3, d: Vec3, range: f32, mut power: f32, veh_cost: f32, s
                 power -= veh_cost;
             }
         }
-        for u in men {
-            if u.touched(p) && !out.men.iter().any(|&(s, n, _)| (s, n) == (u.squad, u.man)) {
-                out.men.push((u.squad, u.man, crossed));
-            }
-        }
         if power <= 0.0 {
             out.end = dd;
             break;
@@ -1269,6 +1264,15 @@ pub fn rail_trace(m: Vec3, d: Vec3, range: f32, mut power: f32, veh_cost: f32, s
         dd += RAIL_STEP_M;
     }
     out
+}
+
+/// Where the railgun's beam, drawn from the model's muzzle `look`, ends: the shot flew from `m` along the unit `d` for
+/// `end` metres through the point `to` it was aimed at. A shot that goes on past that point is drawn through it, so the
+/// beam crosses the player's cross whatever the model's muzzle (a mech's arm holds it over a metre from the one the
+/// rules know); one that stops short ends where it stopped.
+pub fn drawn_end(look: Vec3, m: Vec3, to: Vec3, d: Vec3, end: f32) -> Vec3 {
+    let past = end - (to - m).length();
+    if past <= 0.0 { m + d * end } else { to + (to - look).normalize_or(d) * past }
 }
 
 /// How far the flamethrower's stream reaches along `yaw` from the hull at `pos` toward a point `range` metres off
@@ -1789,11 +1793,14 @@ pub fn fire_heavy(
         let step = dt;
         h.fuel = Some((fuel - step).max(0.0));
         h.flame_t = h.t;
-        let yaw = tank.turret_yaw;
-        // it comes down at the aim, never past the range (the director: «fisso a un punto davanti al mezzo»)
+        // from the turret's ring (an arm's, on the mech) to the point aimed at, where the sight's ring lies (the director,
+        // 2026-12-28): it comes down there, never past the range (the director: «fisso a un punto davanti al mezzo»)
+        let from = tank.pivot();
+        let to = aim.p.xz() - from;
+        let yaw = to.x.atan2(to.y);
         let reach = {
             let w = &map.world;
-            flame_reach(tank.pos, tank.vy + FLAME_Y_M, yaw, aim.dist.clamp(FLAME_FROM_M, cfg.gun.range_m), |p| solid_at(w, water, vm, p) == Some(true))
+            flame_reach(from, tank.vy + FLAME_Y_M, yaw, to.length().clamp(FLAME_FROM_M, cfg.gun.range_m), |p| solid_at(w, water, vm, p) == Some(true))
         };
         let half = hc.flamer_cone.to_radians().min((hc.flamer_half_m / reach.max(1.0)).atan());
         let amt = cfg.gun.damage * step;
@@ -1802,7 +1809,7 @@ pub fn fire_heavy(
             let mut caught = Vec::new();
             for (s, q) in i.squads.iter().enumerate() {
                 for (n, m) in q.soldiers.iter().enumerate().filter(|(_, m)| m.alive() && !m.inside()) {
-                    if in_flame(tank.pos, yaw, reach, half, m.pos, 0.0) {
+                    if in_flame(from, yaw, reach, half, m.pos, 0.0) {
                         caught.push((s, n));
                     }
                 }
@@ -1817,13 +1824,13 @@ pub fn fire_heavy(
         }
         if let Some(hl) = hulls.as_deref_mut() {
             let d = Vec3::new(yaw.sin(), 0.0, yaw.cos());
-            let hit: Vec<(u32, Vec3)> = hl.marks.iter().filter(|v| v.id < super::hittable::PROP_BASE && in_flame(tank.pos, yaw, reach, half, v.pos, v.rad)).map(|v| (v.id, Vec3::new(v.pos.x, v.y + 1.0, v.pos.y))).collect();
+            let hit: Vec<(u32, Vec3)> = hl.marks.iter().filter(|v| v.id < super::hittable::PROP_BASE && in_flame(from, yaw, reach, half, v.pos, v.rad)).map(|v| (v.id, Vec3::new(v.pos.x, v.y + 1.0, v.pos.y))).collect();
             for (id, at) in hit {
                 let own = OwnHit { damage: amt, pen: 0.0, dtype: DType::Fire, stun_s: 0.0 };
-                hl.bursts.push(Burst { at, on: Some(id), vel: d * RAIL_SPEED, range: (at.xz() - tank.pos).length(), pierce: false, dmg: None, blast: None, horde: false, shot: None, shock: None, own: Some(own) });
+                hl.bursts.push(Burst { at, on: Some(id), vel: d * RAIL_SPEED, range: (at.xz() - from).length(), pierce: false, dmg: None, blast: None, horde: false, shot: None, shock: None, own: Some(own) });
             }
         }
-        let end = Vec3::new(tank.pos.x + yaw.sin() * reach, 0.0, tank.pos.y + yaw.cos() * reach);
+        let end = Vec3::new(from.x + yaw.sin() * reach, 0.0, from.y + yaw.cos() * reach);
         let end = Vec3::new(end.x, map.height_at(end.x, end.z) + 0.5, end.z);
         if h.t - h.ign_t > hc.flamer_ignite {
             h.ign_t = h.t;
@@ -1839,7 +1846,7 @@ pub fn fire_heavy(
             fires.ignite(&map, &burn, &cfg.fire, end, FLAME_IGNITE_R);
         }
         let off = cfg.gun.muzzle_ahead_m + barrel;
-        let m = Vec3::new(tank.pos.x + yaw.sin() * off, tank.vy + tank.lift_m + cfg.gun.muzzle_y_m, tank.pos.y + yaw.cos() * off);
+        let m = Vec3::new(from.x + yaw.sin() * off, tank.vy + tank.lift_m + cfg.gun.muzzle_y_m, from.y + yaw.cos() * off);
         let m = h.fx_points.nth(&lo.weapon, "FX.muzzle", 0, m);
         flame_look(&mut h, &cfg, &mut fx, m, end, yaw);
         if let Some(b) = battle.as_deref_mut() {
@@ -1860,7 +1867,8 @@ pub fn fire_heavy(
         radiator_look(&mut h, &cfg, &mut fx, heat_at);
         let Some(aim) = sight.aim.filter(|_| st.fire) else { return };
         let off = cfg.gun.muzzle_ahead_m + barrel;
-        let m0 = Vec3::new(tank.pos.x + tank.turret_yaw.sin() * off, tank.vy + tank.lift_m + cfg.gun.muzzle_y_m, tank.pos.y + tank.turret_yaw.cos() * off);
+        let pv = tank.pivot();
+        let m0 = Vec3::new(pv.x + tank.turret_yaw.sin() * off, tank.vy + tank.lift_m + cfg.gun.muzzle_y_m, pv.y + tank.turret_yaw.cos() * off);
         let d = (aim.p - m0).normalize_or(Vec3::Z);
         // the beam drawn out of the model's muzzle (FX.muzzle), traced from the fixed one
         let look0 = h.fx_points.nth(&lo.weapon, "FX.muzzle", 0, m0);
@@ -2016,7 +2024,8 @@ pub fn fire_heavy(
                 s.kick(cfg.camera_shake.shake_m * 0.8);
             }
             let off = cfg.gun.muzzle_ahead_m + barrel;
-            let m = Vec3::new(tank.pos.x + tank.turret_yaw.sin() * off, tank.vy + tank.lift_m + cfg.gun.muzzle_y_m, tank.pos.y + tank.turret_yaw.cos() * off);
+            let pv = tank.pivot();
+            let m = Vec3::new(pv.x + tank.turret_yaw.sin() * off, tank.vy + tank.lift_m + cfg.gun.muzzle_y_m, pv.y + tank.turret_yaw.cos() * off);
             let r = gun.spread * aim.dist * 0.5;
             let (ang, rr) = (h.roll() * std::f32::consts::TAU, h.roll().sqrt() * r);
             let to = Vec3::new(aim.p.x + ang.cos() * rr, aim.p.y, aim.p.z + ang.sin() * rr);
@@ -2061,8 +2070,8 @@ pub fn fire_heavy(
                 // The flash: the raiders round the tank know where it is (js revealTank).
                 b.hear(NoiseKind::Gun, tank.pos);
             }
-            let end = m + d * tr.end;
             let look = h.fx_points.mid(&lo.weapon, "FX.muzzle", m);
+            let end = drawn_end(look, m, to, d, tr.end);
             rail_look(&mut h, &cfg, &mut fx, look, end, &tr.bores);
             gun.reload = cfg.gun.reload_s;
             gun.recoil = 1.0;
@@ -2738,6 +2747,31 @@ mod tests {
         assert!(!laser_dimmed(Vec3::ZERO, Vec3::new(20.0, 0.0, 0.0), [Vec3::new(8.0, 0.0, 3.0)]));
         let c = hc();
         assert!((c.laser_through(0) - c.laser_smoke).abs() < 1e-5 && c.laser_through(2) > c.laser_through(0));
+    }
+
+    /// The rail gun's beam as drawn goes through the point under the cross from wherever the model's muzzle is.
+    #[test]
+    fn the_rail_guns_drawn_beam_goes_through_the_point_aimed_at() {
+        let (m, look, to) = (Vec3::new(0.0, 2.0, 0.0), Vec3::new(1.0, 3.2, 0.5), Vec3::new(0.0, 1.0, 15.0));
+        let d = (to - m).normalize();
+        let b = drawn_end(look, m, to, d, 60.0);
+        let t = (to - look).dot(b - look) / (b - look).length_squared();
+        assert!((look + (b - look) * t).distance(to) < 1e-3, "past the point: through it");
+        assert!((b.distance(to) - (60.0 - m.distance(to))).abs() < 1e-3, "as far past it as the shot");
+        assert_eq!(drawn_end(look, m, to, d, 8.0), m + d * 8.0, "stopped short: where it stopped");
+    }
+
+    /// A beam strikes a man where it meets his figure as drawn, as the cannon's and the coax's rounds do (the director,
+    /// 2026-12-28), not a beam that passes beside him.
+    #[test]
+    fn a_beam_beside_a_man_misses_him() {
+        let man = |z: f32| ManAt { squad: 1, man: 0, at: Vec3::new(20.0, 0.9, z), fig: crate::systems::gunnery::DrawnMan { feet: Vec3::new(20.0, 0.0, z), h: 1.8, r: 0.4 } };
+        for (z, y, hit) in [(0.0, 1.0, true), (0.35, 1.0, true), (0.35, 0.2, true), (0.55, 1.0, false), (-0.6, 0.9, false), (0.0, 1.85, false)] {
+            let m = Vec3::new(0.0, y, 0.0);
+            let men = [man(z)];
+            assert_eq!(laser_reach(m, Vec3::X, 45.0, |_| Some(false), &[], &men).1.is_some(), hit, "the laser {y} m up, the man {z} m aside");
+            assert_eq!(!rail_trace(m, Vec3::X, 60.0, 7.0, 2.0, |_| Some(false), &[], &men).men.is_empty(), hit, "the rail gun {y} m up, the man {z} m aside");
+        }
     }
 
     #[test]

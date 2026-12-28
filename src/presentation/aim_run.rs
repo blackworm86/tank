@@ -9,6 +9,11 @@
 //!   the gap, and how far the ring moved beyond the cross.
 //! - **The shots** (`colpi.csv`): on a still man, the cursor on his chest and on his legs: the coax's rounds and the
 //!   cannon's that strike his drawn figure.
+//! - **The heavy weapons** (`pesanti.csv`): the railgun, the laser and the flamethrower held on a still man (chest and
+//!   legs) and past his side, the hull across the line: shots, those that strike him, and how far the beam or the end of
+//!   the stream passes from the cross, metres. Their gap is in `scarti.csv`.
+//! - **The trees** (`alberi.csv`): a trunk on the line, the cross on the ground past it: whether the ring says it is
+//!   stopped, how far it lies from the trunk, the rounds stopped on the trunk and how far from the ring they stopped.
 //! - Photos of the coax held on a man and on the ground beside him. Then the game quits.
 
 use std::{io::Write, path::PathBuf};
@@ -25,12 +30,16 @@ use crate::{
     systems::{
         Blast, PlayerControls, StartPos, TankPrev,
         combat::{Battle, COAX_BY},
+        fx::Fx,
         gunnery::{DrawnMan, Gun, Sight},
+        heavy::Heavy,
         hittable::{Hulls, PROP_BASE},
         infantry::{Infantry, Side, ground_y},
+        loadout::Loadout,
         mech::MechArms,
         pathing::NavGrid,
         tank::Tank,
+        trees::Trees,
     },
     world::{VoxelMap, damage::ray_hit},
 };
@@ -41,6 +50,8 @@ enum On {
     Flat,
     Slope,
     Wall,
+    /// The ground past a standing tree.
+    Tree,
     /// A man, crouched or not, at this share of his drawn figure's height and this far to the camera's right, metres.
     Man(bool, f32, f32),
     /// A vehicle, this share of its radius to the camera's right.
@@ -53,6 +64,7 @@ impl On {
             On::Flat => "terreno piano".into(),
             On::Slope => "pendio".into(),
             On::Wall => "muro".into(),
+            On::Tree => "oltre un albero".into(),
             On::Man(c, k, side) => format!(
                 "uomo {}, {}",
                 if c { "accucciato" } else { "in piedi" },
@@ -73,6 +85,10 @@ enum What {
     Gap,
     Drag { up: bool, k: f32 },
     Shots { cannon: bool },
+    /// A tree on the line, the cannon's round or the coax's.
+    Tree { cannon: bool },
+    /// The heavy weapon of the case held.
+    Heavy,
     Photo(&'static str),
 }
 
@@ -84,6 +100,8 @@ struct Case {
     cam: f32,
     off: f32,
     what: What,
+    /// The heavy weapon mounted, or the tank's own.
+    gun: Option<&'static str>,
 }
 
 /// Where the run is.
@@ -96,6 +114,17 @@ pub struct AimRun {
     wait: f32,
     /// The tank's spot, the line's bearing, the target's spot, and the point of a wall.
     at: Option<(Vec2, f32, Vec2, Vec3)>,
+    /// The trunk of a tree's case, and the trees already used.
+    tree: Option<Vec2>,
+    used: Vec<[i32; 2]>,
+    /// The tank's own weapon, and the one mounted for the case and since when.
+    own: Option<String>,
+    mounted: Option<&'static str>,
+    since: f32,
+    /// The ring before the shot, and how far each round, beam or stream passed from it or from the cross, metres.
+    ring: Option<Vec3>,
+    off: Vec<f32>,
+    recoil: f32,
     squad: Option<usize>,
     veh: Option<u32>,
     trigger: bool,
@@ -134,6 +163,43 @@ impl Plugin for AimRunPlugin {
     }
 }
 
+/// The heavy weapons proved.
+const HEAVIES: [&str; 3] = ["railgun", "laser", "flamer"];
+/// How long the hull keeps a weapon just mounted before it is tried, seconds.
+const MOUNT_S: f32 = 2.5;
+
+/// The spot for a tree's case: the tank's, the line's bearing, the point aimed at, past the first trunk on the line, and
+/// that trunk's middle: even ground, no wall in the way.
+fn find_tree(map: &VoxelMap, trees: &Trees, others: &[Vec2], from: Vec2, c: &Case, skip: &[[i32; 2]]) -> Option<(Vec2, f32, Vec2, Vec3, Vec2)> {
+    let h = |p: Vec2| map.height_at(p.x, p.y);
+    let side = map.side_m();
+    let vm = map.voxel_m;
+    let mut cells: Vec<[i32; 2]> = trees.standing.keys().copied().filter(|k| !skip.contains(k)).collect();
+    let mid = |k: [i32; 2]| Vec2::new(k[0] as f32 + 0.5, k[1] as f32 + 0.5);
+    cells.sort_by(|a, b| mid(*a).distance(from).total_cmp(&mid(*b).distance(from)).then(a.cmp(b)));
+    for k in cells {
+        for b in 0..12 {
+            let a = (b as f32 * 30.0 + 7.0).to_radians();
+            let f = Vec2::new(a.sin(), a.cos());
+            let (p0, t) = (mid(k) - f * (c.d - 7.0), mid(k) + f * 7.0);
+            if [p0, t].iter().any(|p| p.min_element() < 10.0 || p.max_element() > side - 10.0) || (0..=(c.d as i32 + 4)).any(|i| (h(p0 + f * i as f32) - h(p0)).abs() > 0.05) {
+                continue;
+            }
+            // the line from the turret meets this trunk first, no other vehicle or man near it
+            let first = (4..(c.d * 4.0) as i32).map(|i| p0 + f * (i as f32 * 0.25)).find(|p| trees.standing.contains_key(&Trees::cell(*p)));
+            if first.is_none_or(|p| Trees::cell(p) != k) || others.iter().any(|o| (*o - p0 - f * (*o - p0).dot(f).clamp(0.0, c.d + 4.0)).length() < 4.0) {
+                continue;
+            }
+            let to = Vec3::new(t.x, h(t), t.y);
+            let gun = Vec3::new(p0.x, h(p0) + 2.0, p0.y);
+            if ray_hit(&map.world, gun / vm, (to + Vec3::Y * 0.3 - gun).normalize(), (c.d - 0.5) / vm, |_| true).is_none() {
+                return Some((p0, a, t, to, mid(k)));
+            }
+        }
+    }
+    None
+}
+
 fn cases() -> Vec<Case> {
     let mut out = Vec::new();
     let ons = [
@@ -154,7 +220,7 @@ fn cases() -> Vec<Case> {
         for d in [15.0, 40.0, 52.0, 80.0] {
             for cam in [35.0, 160.0] {
                 for off in if on == On::Wall { [-50.0, -20.0, 25.0, 55.0] } else { [25.0, 115.0, 205.0, 295.0] } {
-                    out.push(Case { on, d, cam, off, what: What::Gap });
+                    out.push(Case { on, d, cam, off, what: What::Gap, gun: None });
                 }
             }
         }
@@ -162,22 +228,45 @@ fn cases() -> Vec<Case> {
     let man = |k| On::Man(false, k, 0.0);
     for (up, k) in [(false, 0.2), (false, 0.6), (false, 0.9), (true, 0.0)] {
         for d in [15.0, 40.0] {
-            out.push(Case { on: man(k), d, cam: 45.0, off: 70.0, what: What::Drag { up, k } });
+            out.push(Case { on: man(k), d, cam: 45.0, off: 70.0, what: What::Drag { up, k }, gun: None });
         }
     }
     for cannon in [false, true] {
         for d in [15.0, 40.0, 52.0, 80.0] {
             for k in [0.6, 0.2] {
-                out.push(Case { on: man(k), d, cam: 60.0, off: 70.0, what: What::Shots { cannon } });
+                out.push(Case { on: man(k), d, cam: 60.0, off: 70.0, what: What::Shots { cannon }, gun: None });
             }
         }
     }
-    out.push(Case { on: man(0.6), d: 22.0, cam: 38.0, off: 60.0, what: What::Photo("coassiale-su-uomo") });
-    out.push(Case { on: man(0.2), d: 22.0, cam: 38.0, off: 60.0, what: What::Photo("coassiale-sulle-gambe") });
-    out.push(Case { on: On::Flat, d: 22.0, cam: 38.0, off: 60.0, what: What::Photo("coassiale-a-terra") });
-    out.push(Case { on: On::Veh(0.0), d: 25.0, cam: 38.0, off: 60.0, what: What::Photo("coassiale-su-mezzo") });
+    out.push(Case { on: man(0.6), d: 22.0, cam: 38.0, off: 60.0, what: What::Photo("coassiale-su-uomo"), gun: None });
+    out.push(Case { on: man(0.2), d: 22.0, cam: 38.0, off: 60.0, what: What::Photo("coassiale-sulle-gambe"), gun: None });
+    out.push(Case { on: On::Flat, d: 22.0, cam: 38.0, off: 60.0, what: What::Photo("coassiale-a-terra"), gun: None });
+    out.push(Case { on: On::Veh(0.0), d: 25.0, cam: 38.0, off: 60.0, what: What::Photo("coassiale-su-mezzo"), gun: None });
+    for cannon in [false, true] {
+        for d in [18.0, 26.0, 34.0, 45.0] {
+            for cam in [40.0, 110.0] {
+                out.push(Case { on: On::Tree, d, cam, off: 70.0, what: What::Tree { cannon }, gun: None });
+            }
+        }
+    }
+    for (name, d, off) in [("coassiale-su-albero", 18.0, 60.0), ("coassiale-su-albero-2", 22.0, 90.0), ("coassiale-su-albero-3", 26.0, 110.0)] {
+        out.push(Case { on: On::Tree, d, cam: 30.0, off, what: What::Photo(name), gun: None });
+    }
+    for gun in HEAVIES {
+        let ds: &[f32] = if gun == "flamer" { &[15.0, 22.0, 28.0] } else { &[15.0, 40.0, 52.0] };
+        for &d in ds {
+            for on in [On::Flat, On::Wall, man(0.9), man(0.6), man(0.2), On::Man(false, 0.6, 0.35), On::Veh(0.0), On::Veh(0.6)] {
+                for (cam, off) in [(35.0, 25.0), (160.0, 205.0)] {
+                    out.push(Case { on, d, cam, off, what: What::Gap, gun: Some(gun) });
+                }
+            }
+            for on in [man(0.6), man(0.2), On::Man(false, 0.6, 0.6), On::Man(false, 0.6, 1.2)] {
+                out.push(Case { on, d, cam: 60.0, off: 0.0, what: What::Heavy, gun: Some(gun) });
+            }
+        }
+    }
     let keep = std::env::var("RUSTLINE_MIRA_FILTRO").unwrap_or_default();
-    out.into_iter().filter(|c| format!("{:?} {}", c.what, c.on.name()).contains(&keep)).collect()
+    out.into_iter().filter(|c| format!("{:?} {} {}", c.what, c.on.name(), c.gun.unwrap_or_default()).contains(&keep)).collect()
 }
 
 /// The camera's unit right on the ground for a bearing `yaw` of the rig.
@@ -289,11 +378,37 @@ fn pose(world: &mut World) {
         }
         w.resource_mut::<Battle>().raiders_still = true;
         let case = run.cases[run.i];
+        if run.mounted != case.gun
+            && let Some(mut lo) = w.get_resource_mut::<Loadout>()
+        {
+            let own = run.own.get_or_insert_with(|| lo.weapon.clone()).clone();
+            lo.weapon = case.gun.map_or(own, str::to_owned);
+            let id = lo.weapon.clone();
+            if !lo.weapons_owned.contains(&id) {
+                lo.weapons_owned.push(id);
+            }
+            (run.mounted, run.since) = (case.gun, run.wait);
+        }
+        if run.wait - run.since < MOUNT_S && run.since > 0.0 {
+            return;
+        }
         if run.at.is_none() {
             let mut others: Vec<Vec2> = w.resource::<Fleet>().vehs.iter().filter(|v| Some(v.d.id) != run.veh).map(|v| v.d.pos).collect();
             others.extend(w.resource::<Infantry>().squads.iter().enumerate().filter(|(s, _)| Some(*s) != run.squad).flat_map(|(_, q)| q.soldiers.iter()).filter(|m| m.alive()).map(|m| m.pos));
             others.extend(w.get_resource::<Hulls>().into_iter().flat_map(|h| h.marks.iter()).filter(|m| m.id >= PROP_BASE).map(|m| m.pos));
-            run.at = find(&cfg, w.resource::<VoxelMap>(), &w.resource::<Infantry>().nav, &others, from, &case);
+            run.tree = None;
+            run.off.clear();
+            run.ring = None;
+            run.at = if case.on == On::Tree {
+                let got = w.get_resource::<Trees>().and_then(|t| find_tree(w.resource::<VoxelMap>(), t, &others, from, &case, &run.used));
+                if let Some(g) = got {
+                    run.tree = Some(g.4);
+                    run.used.push(Trees::cell(g.4));
+                }
+                got.map(|g| (g.0, g.1, g.2, g.3))
+            } else {
+                find(&cfg, w.resource::<VoxelMap>(), &w.resource::<Infantry>().nav, &others, from, &case)
+            };
             (run.t, run.shots, run.hits, run.fired, run.next, run.photo) = (0.0, 0, 0, 0, 0.0, false);
             (run.last, run.trigger, run.coax) = (None, false, false);
             run.gaps.clear();
@@ -310,7 +425,8 @@ fn pose(world: &mut World) {
                 if let Ok((mut t, mut prev)) = q.single_mut(w) {
                     let coax_at = t.coax_at;
                     let turret_at = t.turret_at;
-                    if let Some(mut n) = Tank::spawn_near(&cfg.tank, &*map, p0, a) {
+                    // a heavy weapon: the hull across the line, its turret's ring off the hull's middle
+                    if let Some(mut n) = Tank::spawn_near(&cfg.tank, &*map, p0, a + if case.gun.is_some() { 1.3 } else { 0.0 }) {
                         (n.coax_at, n.turret_at, n.turret_yaw) = (coax_at, turret_at, a);
                         prev.0 = n.clone();
                         *t = n;
@@ -377,6 +493,19 @@ fn pose(world: &mut World) {
             {
                 t.turret_yaw = want;
             }
+            if case.gun.is_some() {
+                g.spread = g.spread.min(cfg.gun.spread_min * cfg.gun.spread_k);
+                g.reload = 0.0;
+            }
+            if case.what == (What::Tree { cannon: true }) {
+                g.spread = 0.0;
+                // one round: held long enough for a fixed step to see it, less than the gun's reload
+                run.trigger = (1.0..1.15).contains(&run.t);
+                if run.trigger && run.fired == 0 {
+                    g.reload = 0.0;
+                    run.fired = 1;
+                }
+            }
             if case.what == (What::Shots { cannon: true }) {
                 g.spread = g.spread.min(cfg.gun.spread_min * cfg.gun.spread_k);
                 run.trigger = run.t > 1.0 && run.t >= run.next && run.fired < 12;
@@ -387,7 +516,17 @@ fn pose(world: &mut World) {
                 }
             }
         }
-        run.coax = !matches!(case.what, What::Shots { cannon: true }) && run.t > 0.15 && w.get_resource::<MechArms>().is_none_or(|m| m.rules.is_none());
+        if case.what == What::Heavy
+            && let Some(mut h) = w.get_resource_mut::<Heavy>()
+        {
+            // cold, full, the railgun let go at its full charge
+            (h.heat, h.lock, h.fuel, h.flame_dry) = (0.0, false, None, false);
+            run.trigger = run.t > 1.0 && (case.gun != Some("railgun") || h.charge < 0.98 && run.t >= run.next);
+            if case.gun == Some("railgun") && h.charge >= 0.98 {
+                run.next = run.t + 0.3;
+            }
+        }
+        run.coax = case.gun.is_none() && !matches!(case.what, What::Shots { cannon: true } | What::Tree { cannon: true }) && run.t > 0.15 && w.get_resource::<MechArms>().is_none_or(|m| m.rules.is_none());
         let mut b = w.resource_mut::<Battle>();
         (b.coax_heat, b.coax_jam) = (0.0, false);
         b.tank_hp = b.tank_hp.max(200.0);
@@ -424,6 +563,8 @@ fn measure(
     tanks: Query<(&Tank, &Sight)>,
     arms: Option<Res<MechArms>>,
     (inf, battle, mut blasts): (Option<Res<Infantry>>, Option<Res<Battle>>, MessageReader<Blast>),
+    (heavy, fx, guns): (Option<Res<Heavy>>, Option<Res<Fx>>, Query<&Gun>),
+    (map, trees): (Option<Res<VoxelMap>>, Option<Res<Trees>>),
     mut commands: Commands,
     mut exit: MessageWriter<AppExit>,
 ) {
@@ -460,7 +601,7 @@ fn measure(
             if run.t > 0.55 {
                 let ob = sight.line.obstructed().is_some();
                 let cb = sight.coax.as_ref().is_some_and(|c| c.blocked);
-                write("scarti.csv", format!("{};{};{};{};{};{};{};{ob};{cb};{};{}", case.on.name(), case.d, case.cam, case.off, n(gap(gun)), n(gap(coax)), n(gap(right)), tank.aligned, sight.aim.is_some_and(|a| a.out_of_range)));
+                write("scarti.csv", format!("{}{};{};{};{};{};{};{};{ob};{cb};{};{}", case.gun.map_or(String::new(), |g| format!("{g}: ")), case.on.name(), case.d, case.cam, case.off, n(gap(gun)), n(gap(coax)), n(gap(right)), tank.aligned, sight.aim.is_some_and(|a| a.out_of_range)));
                 over = true;
             }
         }
@@ -505,6 +646,61 @@ fn measure(
             }
             if run.t > if cannon { 9.0 } else { 6.0 } {
                 write("colpi.csv", format!("{};{};{};{};{};{:?}", if cannon { "cannone" } else { "coassiale" }, case.on.name(), case.d, run.shots, run.hits, run.miss.iter().map(|m| m.round() as i32).collect::<Vec<_>>()));
+                over = true;
+            }
+        }
+        What::Tree { cannon } => {
+            let trunk = run.tree.unwrap_or_default();
+            let (ring, said) = if cannon { (gun, sight.line.obstructed().is_some()) } else { (coax, sight.coax.as_ref().is_some_and(|c| c.blocked)) };
+            if run.t > 0.9 && run.ring.is_none() {
+                run.ring = ring;
+                run.gaps = vec![ring.map_or(99.0, |r| r.xz().distance(trunk)), if said { 1.0 } else { 0.0 }];
+            }
+            if let (true, Some(r), Some(b)) = (run.t > 1.0, run.ring, battle.as_deref()) {
+                let fresh: Vec<(Vec3, Vec3)> = b.tracers.iter().filter(|t| t.side == Side::Player && t.by == COAX_BY).map(|t| (t.from, t.to)).collect();
+                let ends: Vec<Vec3> = if cannon { bursts.clone() } else { fresh.iter().filter(|t| !run.seen.contains(t)).map(|t| t.1).collect() };
+                run.seen = fresh;
+                run.shots += ends.len() as u32;
+                run.hits += ends.iter().filter(|p| p.xz().distance(trunk) < 1.1).count() as u32;
+                run.off.extend(ends.iter().map(|p| p.distance(r)));
+                // a round that ends away from the ring: what is there
+                if let (Some(q), Some(m), Some(t), Some(i)) = (ends.iter().find(|p| p.distance(r) > 1.0), map.as_deref(), trees.as_deref(), inf.as_deref()) {
+                    let cell = i.nav.cell_at(q.xz()).map(|k| (i.nav.top_at(k), i.nav.props.contains_key(&(k.x as usize + i.nav.n[0] * k.y as usize))));
+                    println!("rustline mira: albero a {trunk:?}, cerchio {r:?}, colpo {q:?}: tronco {}, suolo {:.2}, griglia e ostacolo {cell:?}; cerchio: tronco {}, suolo {:.2}, mira {on:?}, carro {:?}", t.stands(*q), m.height_at(q.x, q.z), t.standing.contains_key(&Trees::cell(r.xz())), m.height_at(r.x, r.z), tank.pos);
+                }
+            }
+            if run.t > 4.0 {
+                let (d, said) = (run.gaps.first().copied().unwrap_or(99.0), run.gaps.get(1).is_some_and(|s| *s > 0.0));
+                write("alberi.csv", format!("{};{};{};{said};{d:.2};{};{};{:.2}", if cannon { "cannone" } else { "coassiale" }, case.d, case.cam, run.shots, run.hits, run.off.iter().copied().fold(0.0, f32::max)));
+                over = true;
+            }
+        }
+        What::Heavy => {
+            let man = run.squad.and_then(|s| inf.as_ref()?.squads.get(s)?.soldiers.first());
+            let recoil = guns.iter().next().map_or(0.0, |g| g.recoil);
+            // a beam's shot: the railgun's is one a charge; the laser's and the stream's are counted by the frame
+            let shot = heavy.as_deref().and_then(|h| h.beams.iter().rfind(|b| b.rod.is_some() && b.a.distance(b.b) > 4.0)).map(|b| (b.a, b.b));
+            let jet = fx.as_deref().and_then(|f| f.jets.iter().find(|j| f.t - j.t < 0.05)).map(|j| (j.from, j.to));
+            let fired = match case.gun {
+                Some("railgun") => shot.filter(|_| recoil > run.recoil + 0.2),
+                Some("laser") => shot.filter(|_| run.trigger && run.t > 1.2),
+                _ => jet.filter(|_| run.t > 1.2),
+            };
+            run.recoil = recoil;
+            if let Some((a, b)) = fired {
+                run.shots += 1;
+                // how far it passes from the cross's point; the stream, how far from it it comes down
+                let t = ((on - a).dot(b - a) / (b - a).length_squared().max(1e-3)).clamp(0.0, 1.0);
+                let aim = sight.aim.map_or(on, |a| a.p);
+                run.off.push(if case.gun == Some("flamer") { b.xz().distance(aim.xz()) } else { (a + (b - a) * t).distance(on) });
+            }
+            // (the railgun's in the very step it fires: our men may shoot at him too)
+            if man.is_some_and(|m| m.hp < m.max_hp) && (case.gun != Some("railgun") || fired.is_some()) {
+                run.hits += 1;
+            }
+            if run.t > if case.gun == Some("railgun") { 16.0 } else { 5.0 } {
+                let side = if let On::Man(_, _, s) = case.on { s } else { 0.0 };
+                write("pesanti.csv", format!("{};{};{side};{};{};{};{:.2};{:.2}", case.gun.unwrap_or_default(), case.on.name(), case.d, run.shots, run.hits, run.off.iter().sum::<f32>() / run.off.len().max(1) as f32, run.off.iter().copied().fold(0.0, f32::max)));
                 over = true;
             }
         }
