@@ -100,6 +100,10 @@ pub struct PlayerControls {
     pub leaves: u32,
     /// A round's box clicked, not yet loaded: its kind (design/interfaccia-v01.md).
     pub pick: Option<usize>,
+    /// Shift+Tab presses not yet handled: the mech's right arm's next round (on the other hulls, as Tab).
+    pub cycles_right: u32,
+    /// A box of the mech's right arm's rounds clicked, not yet loaded: its kind.
+    pub pick_right: Option<usize>,
 }
 
 /// Where the tank started on this map (js `state.startPos`): the minimap's start flag.
@@ -501,10 +505,24 @@ pub fn weapon_path(h: Option<&heavy::Heavy>, hc: Option<&heavy::HeavyCfg>, dist:
 
 /// The round chosen with Tab or a click on its box goes into the gun at once, the game paused too (the tactical pause
 /// stops the fixed step: the choice waited for the drive before, the director 2026-12-15).
-fn choose_round(cfg: Res<GameConfig>, mut controls: ResMut<PlayerControls>, mut q: Query<&mut Gun>) {
+///
+/// On the mech Tab and the boxes of the upper row are the left arm's, Shift+Tab and those of the lower row the right
+/// arm's ([`mech::MechArms::choose`]), neither moving the other's (the director, 2026-12-28); on the other hulls
+/// Shift+Tab is Tab. With the gas cannon each press also switches gas and smoke, on its own arm.
+fn choose_round(cfg: Res<GameConfig>, mut controls: ResMut<PlayerControls>, mut q: Query<&mut Gun>, heavy: Option<ResMut<heavy::Heavy>>, arms: Option<ResMut<mech::MechArms>>) {
     let Ok(mut gun) = q.single_mut() else { return };
-    for _ in 0..std::mem::take(&mut controls.cycles) {
+    let (mut left, right) = (std::mem::take(&mut controls.cycles), std::mem::take(&mut controls.cycles_right));
+    let pick_right = controls.pick_right.take();
+    match arms.filter(|a| a.rules.is_some()) {
+        Some(mut a) if right > 0 || pick_right.is_some() => a.choose(right, pick_right),
+        Some(_) => {}
+        None => left += right,
+    }
+    for _ in 0..left {
         gun.cycle(&cfg.gun);
+    }
+    if let Some(mut h) = heavy.filter(|h| h.kind == Some("gas") && left % 2 == 1) {
+        h.gas_on = !h.gas_on;
     }
     if let Some(i) = controls.pick.take() {
         gun.pick(&cfg.gun, i);

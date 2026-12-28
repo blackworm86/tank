@@ -325,7 +325,8 @@ pub fn is_heavy(cat: &Catalog, weapon: &str) -> bool {
     cat.weapon(weapon).is_some_and(loadout::WeaponDef::heavy)
 }
 
-/// A round of the right arm: its flight and burst take the right arm's numbers ([`MechArms::cfg`]).
+/// A round of the right arm: its flight and burst take the right arm's numbers ([`MechArms::cfg`]); a heavy one's
+/// (heavy.rs `HeavyRound`) wire is the right arm's.
 #[derive(Component, Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct ArmShell;
 
@@ -372,6 +373,22 @@ impl MechArms {
     pub fn right_reload(&self) -> Option<f32> {
         let (g, c) = (self.gun.as_ref()?, self.cfg.as_ref()?);
         Some((g.reload / c.gun.reload_s.max(0.01)).clamp(0.0, 1.0))
+    }
+
+    /// The right arm's round chosen (systems/mod.rs `choose_round`): `cycles` presses of Shift+Tab, each the next kind
+    /// it has left (with the gas cannon, gas and smoke switched too), then `pick`, the kind of the box clicked. The left
+    /// arm's gun is not touched.
+    pub fn choose(&mut self, cycles: u32, pick: Option<usize>) {
+        let (Some(g), Some(c)) = (self.gun.as_mut(), self.cfg.as_ref()) else { return };
+        for _ in 0..cycles {
+            g.cycle(&c.gun);
+        }
+        if self.kind == Some("gas") && cycles % 2 == 1 {
+            self.heavy.gas_on = !self.heavy.gas_on;
+        }
+        if let Some(i) = pick {
+            g.pick(&c.gun, i);
+        }
     }
 }
 
@@ -492,7 +509,7 @@ pub(crate) fn mech_step(
     cfg: Res<GameConfig>,
     map: Res<VoxelMap>,
     (blockers, content, pick, mission): (Option<Res<Blockers>>, Option<Res<Content>>, Option<Res<HullPick>>, Option<Res<Mission>>),
-    (cat, lo, link): (Option<Res<Catalog>>, Option<Res<Loadout>>, Option<Res<crate::presentation::interface::LoadoutLink>>),
+    (cat, lo, link, hcfg): (Option<Res<Catalog>>, Option<Res<Loadout>>, Option<Res<crate::presentation::interface::LoadoutLink>>, Option<Res<super::heavy::HeavyCfg>>),
     mut arms: ResMut<MechArms>,
     (mut battle, mut inf, mut hulls, mut actives): (Option<ResMut<Battle>>, Option<ResMut<Infantry>>, Option<ResMut<Hulls>>, Option<ResMut<Actives>>),
     controls: Res<PlayerControls>,
@@ -516,13 +533,15 @@ pub(crate) fn mech_step(
     }
     // the right arm's weapon and its numbers, made again when the loadout or the vehicle's numbers change
     let key = (Base::from_config(&cfg), lo.clone());
+    // the kind loaded, kept by the arm's next weapon if it loads it, as the left arm's (interface.rs `apply_loadout`)
+    let mut loaded = 0;
     if arms.key.as_ref() != Some(&key) {
         let base = link.as_deref().map_or_else(|| Base::from_config(&cfg), |l| l.base);
         // rats5: right heavy weapon
         // any of the weapons, a heavy one too: it fires through the heavy weapons' step (arm_heavy.rs)
         let w = lo.extra.first().filter(|w| cat.weapon(w).is_some()).cloned();
         if arms.weapon != w {
-            arms.gun = None;
+            loaded = arms.gun.take().map_or(0, |g| g.loaded);
             arms.kind = w.as_deref().and_then(|w| super::heavy::kind_of(&cat, w));
             let racks = std::mem::take(&mut arms.heavy.missile_racks);
             arms.heavy = super::heavy::Heavy::default();
@@ -537,6 +556,7 @@ pub(crate) fn mech_step(
         && let Some(g) = arms.cfg.clone()
     {
         let mut gun = Gun::new(&g.gun, &g.shell, 7);
+        gun.loaded = loaded;
         let ids: Vec<&str> = g.shell.iter().map(|d| d.id.as_str()).collect();
         let only: Vec<&str> = g.shell.iter().filter(|d| d.only).map(|d| d.id.as_str()).collect();
         let allowed = arms.weapon.as_deref().and_then(|w| cat.weapon(w)).map(|w| w.rounds.clone()).unwrap_or_default();
@@ -598,7 +618,9 @@ pub(crate) fn mech_step(
     gun.tick(&g.gun, &g.tank, &tank, dt);
     let dist = controls.mouse.map_or(0.0, |m| (m.xz() - tank.pos).length().clamp(g.gun.min_range_m, g.gun.range_m));
     let mut sight = std::mem::take(&mut arms.sight);
-    gun.sight_path(&g.gun, &map, &from, controls.mouse, dt, super::weapon_path(None, None, dist), None, &mut sight);
+    // its own weapon's way of flying: a howitzer lobs from this arm as from the left one
+    let path = super::weapon_path(Some(&arms.heavy).filter(|_| arms.kind.is_some()), hcfg.as_deref(), dist);
+    gun.sight_path(&g.gun, &map, &from, controls.mouse, dt, path, None, &mut sight);
     // rats5: right heavy aim
     // a heavy weapon: laid as the gun is, fired by the heavy weapons' step from this arm (arm_heavy.rs fire_arms)
     if arms.kind.is_some() {

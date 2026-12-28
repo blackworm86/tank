@@ -233,8 +233,13 @@ pub fn read_controls(
     if keys.just_pressed(KeyCode::CapsLock) {
         c.drive.fast = !c.drive.fast;
     }
+    // Tab: the next round; with Shift the mech's right arm's (systems/mod.rs `choose_round`)
     if keys.just_pressed(KeyCode::Tab) {
-        c.cycles += 1;
+        if shift {
+            c.cycles_right += 1;
+        } else {
+            c.cycles += 1;
+        }
     }
     let (Ok(window), Ok((camera, at))) = (windows.single(), cams.single()) else {
         c.trigger = !shift && buttons.pressed(MouseButton::Left);

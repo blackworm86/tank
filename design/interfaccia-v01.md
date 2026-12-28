@@ -226,7 +226,7 @@ Sostituisce i tasti di [tasti.md](tasti.md) dove sono in conflitto. **I pezzi ve
 | Pulsante | Tasto | Note |
 |---|---|---|
 | Officina (ingranaggio e rottami) | K | |
-| Colpi AP, HE, FR, IN | Tab | Tab li fa ciclare, il clic sceglie |
+| Colpi AP, HE, FR, IN | Tab (mech, braccio destro: Maiusc+Tab) | Tab li fa ciclare, il clic sceglie |
 | Radio: allarga i messaggi | R | |
 | Coni visivi sì/no | T | |
 | Ruota la vista | Q antioraria, E oraria | come oggi nel gioco; nel disegno le icone sono scambiate, si scambiano le icone (I2) |
@@ -432,8 +432,10 @@ diventa «Armi principali», con un riquadro per arma:
   del nome ↑ e ↓ le spostano nel giro, × toglie una riserva (l'arma resta tua).
 
 Ogni riquadro dice l'arma e i suoi numeri (danno, ricarica, colpi; nella prova senza limite di colpi la gittata al
-posto dei colpi). Un clic su un riquadro apre la scelta delle armi per quel riquadro («Arma per: …»): un'arma che sta in
-un altro riquadro si scambia con quella di questo, una nuova si compra (o si prende gratis in prova). Da 25421e7e
+posto dei colpi). Un clic su un riquadro apre la scelta delle armi per quel riquadro («Arma per: …»): sul mech un'arma
+che sta sull'altro braccio va anche su questo (due uguali, comprata una volta: «Tua, anche sull'altro braccio»), sul
+carro modulare si scambia con quella di questo riquadro; una nuova si compra (o si prende gratis in prova). Con due armi
+uguali «Scambia i bracci» è spento. Da 25421e7e
 ogni braccio prende qualunque arma, anche due pesanti (`slot_refuses` rifiuta solo le armi che non si montano). Nel K del campo i riquadri si vedono ma non
 si cambiano («Si scelgono e si scambiano in officina»), come l'arma degli altri scafi. Sotto i riquadri, i colpi
 dell'arma in uso («Colpi del sinistro», «Colpi in tiro»). Le scelte stanno nel carico (`Loadout::extra`) e passano nel
@@ -460,7 +462,8 @@ tutto, spuntano solo gli artigli esterni (4,49 m da uno all'altro), come si vede
 più sotto quella del cannone (32 px; formazione, andatura e sistemi scendono di tanto, `tank_row_dy`; gli altri scafi
 restano come disegnati):
 - mech: il braccio destro come il sinistro, la sua barra di ricarica, il calore in una linea al piede, i suoi colpi nei
-  quattro riquadri; una S e una D nere a sinistra delle due barre dicono quale braccio. Un'arma pesante, su
+  quattro riquadri, cliccabili come quelli di sopra (`rounds_row`: il suggerimento dice «Braccio destro, … Clic per
+  caricarlo, Maiusc+Tab per il successivo»); una S e una D nere a sinistra delle due barre dicono quale braccio. Un'arma pesante, su
   qualunque braccio, dice il suo stato nella stessa forma (`heavy_row`): la riga di `heavy::hud_line` (carica, calore,
   batteria, razzi, carburante, missili, filo) nel carattere pixel, nel suo colore, e una barretta 60 × 10 incorniciata
   di bianco; se la riga non ci sta cadono prima le parole fra parentesi, poi parole intere (il suggerimento la tiene

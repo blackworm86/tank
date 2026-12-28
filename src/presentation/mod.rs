@@ -34,6 +34,7 @@ pub mod hull_wreck;
 // hoverfx: module
 pub mod hover_fx;
 // hoverfx: module end
+pub mod twin_run;
 pub mod vehicle_model;
 pub mod mech_leg;
 pub mod mech_gait;
@@ -259,6 +260,8 @@ impl Plugin for PresentationPlugin {
             .add_systems(Update, ramp_run::hold_camera.after(camera::follow_tank).before(camera::rts_apply))
             // the weapon boxes' photo run (RUSTLINE_ARMS_RUN=<folder>: production/qa/evidence/menu-k-armi)
             .add_systems(Last, arms_run::drive_arms_run)
+            // the mech's two arms played, their rounds and two weapons alike (RUSTLINE_TWIN_RUN=<folder>)
+            .add_systems(PreUpdate, twin_run::drive_twin_run.after(bevy::input::InputSystems))
             .add_systems(Update, command_view::draw_command.after(paint::begin_paint).before(aids::draw_order_fans).run_if(resource_exists::<crate::world::VoxelMap>))
             // P8: the cards of the bands our scouts watched, our snipers' marks; under the director's panels
             .add_systems(Update, cards::draw_band_cards.after(interface::hide_unseen_raiders).after(paint::begin_paint).before(aids::draw_order_fans).run_if(resource_exists::<crate::world::VoxelMap>))

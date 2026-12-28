@@ -69,6 +69,56 @@ fn the_mech_has_a_box_for_each_arm_and_either_arm_takes_a_heavy_weapon() {
     assert!(clear_slot(&mut lo, &cat, 1).is_err());
 }
 
+/// The director, 2026-12-28: «non è possibile installare due armi principali dello stesso tipo sul Mech». Any weapon,
+/// a heavy one too, on both arms, bought once.
+#[test]
+fn the_mech_mounts_the_same_weapon_on_both_arms_bought_once_and_keeps_them_across_the_save() {
+    let (_, content) = shipped();
+    let cat = hull_cat(&content, "mech");
+    for w in cat.weapons.iter().filter(|w| w.ported()) {
+        // Arrange: another weapon on both arms, this one not owned
+        let mut lo = Loadout::factory(&cat, hull::CONFIG_WEAPON);
+        let other = if w.id == "c75" { "c105" } else { "c75" };
+        (lo.weapon, lo.extra, lo.weapons_owned) = (other.into(), vec![other.into()], vec![other.into()]);
+        let mut scrap = 10_000;
+        // Act: on the left arm, then on the right one as well
+        put_in_slot(&mut lo, &cat, 0, &w.id, &mut scrap).unwrap();
+        let paid = 10_000 - scrap;
+        put_in_slot(&mut lo, &cat, 1, &w.id, &mut scrap).unwrap();
+        // Assert
+        assert_eq!((slot_weapon(&lo, 0), slot_weapon(&lo, 1)), (Some(w.id.as_str()), Some(w.id.as_str())), "{}", w.id);
+        assert_eq!((paid, 10_000 - scrap), (w.cost, w.cost), "{}: bought once", w.id);
+        assert_eq!(lo.weapons_owned.iter().filter(|o| **o == w.id).count(), 1, "{}: owned once", w.id);
+        // two alike do not change places
+        let was = lo.clone();
+        assert!(swap_slots(&mut lo, &cat, 0, 1).is_err());
+        assert_eq!(lo, was);
+        // kept across the save (toml, campaign/runsave.rs)
+        let carry = Carry { loadout: Some(lo.clone()), ..Carry::fresh(&RunCatalog::from_content(&content)) };
+        let back: Carry = toml::from_str(&toml::to_string(&carry).expect("the carry is written")).expect("and read back");
+        assert_eq!(back.loadout.as_ref(), Some(&lo), "{}: two alike across the save", w.id);
+        // another weapon goes on one arm alone
+        put_in_slot(&mut lo, &cat, 1, other, &mut scrap).unwrap();
+        assert_eq!((slot_weapon(&lo, 0), slot_weapon(&lo, 1)), (Some(w.id.as_str()), Some(other)), "{}", w.id);
+    }
+}
+
+#[test]
+fn the_left_arms_weapon_clicked_for_the_right_arm_goes_on_both() {
+    // Arrange: a 105 on the left arm, a 75 on the right, the choice for the right arm open
+    let (cfg, content) = shipped();
+    let cat = hull_cat(&content, "mech");
+    let mut lo = Loadout::factory(&cat, hull::CONFIG_WEAPON);
+    let mut scrap = 10_000;
+    put_in_slot(&mut lo, &cat, 0, "c105", &mut scrap).unwrap();
+    let mut ui = UiState { pick: Some(Pick::Slot(1)), ..Default::default() };
+    // Act
+    let at = find(&cfg, &content, &cat, &lo, &ui, "mech", "w:c105");
+    frame(&cfg, &content, &cat, &mut lo, &mut ui, &mut scrap, "mech", at, true);
+    // Assert
+    assert_eq!((slot_weapon(&lo, 0), slot_weapon(&lo, 1)), (Some("c105"), Some("c105")), "{}", ui.msg);
+}
+
 #[test]
 fn the_modular_tanks_three_boxes_fill_in_order_move_and_empty() {
     // Arrange

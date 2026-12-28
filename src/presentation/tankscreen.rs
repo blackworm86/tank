@@ -73,9 +73,10 @@ pub fn slot_refuses(_cat: &Catalog, _i: usize, w: &WeaponDef) -> Option<String> 
 }
 
 /// Puts weapon `id` in box `i` (the choice of the tank screen, workshop): bought first if it is not owned (as
-/// [`Loadout::equip_weapon`]); one already in another box changes place with this box's ([`swap_slots`]); the weapon it
-/// takes the place of stays owned, out of the boxes. The caller scales the racks when box 0 changes
-/// ([`loadout::scale_ammo`]).
+/// [`Loadout::equip_weapon`]). On the mech one that is on the other arm goes on this one as well, bought once: two alike,
+/// each with its own state (the director, 2026-12-28); on the modular tank one already in another box changes place with
+/// this box's ([`swap_slots`]). The weapon it takes the place of stays owned, out of the boxes. The caller scales the
+/// racks when box 0 changes ([`loadout::scale_ammo`]).
 pub fn put_in_slot(lo: &mut Loadout, cat: &Catalog, i: usize, id: &str, scrap: &mut i32) -> Result<String, String> {
     let w = cat.weapon(id).ok_or_else(|| format!("{id}: arma sconosciuta."))?;
     if i >= weapon_slots(cat) {
@@ -87,7 +88,9 @@ pub fn put_in_slot(lo: &mut Loadout, cat: &Catalog, i: usize, id: &str, scrap: &
     if let Some(why) = slot_refuses(cat, i, w) {
         return Err(why);
     }
-    if let Some(j) = (0..weapon_slots(cat)).find(|&j| slot_weapon(lo, j) == Some(id)) {
+    if !cat.hull_arms
+        && let Some(j) = (0..weapon_slots(cat)).find(|&j| slot_weapon(lo, j) == Some(id))
+    {
         return swap_slots(lo, cat, i, j);
     }
     if !lo.weapons_owned.iter().any(|o| o == id) {
@@ -115,6 +118,9 @@ pub fn swap_slots(lo: &mut Loadout, cat: &Catalog, a: usize, b: usize) -> Result
         return Err("Niente da scambiare.".into());
     }
     let (wa, wb) = (slot_weapon(lo, a).map(str::to_string), slot_weapon(lo, b).map(str::to_string));
+    if wa.is_some() && wa == wb {
+        return Err("Le due armi sono uguali: niente da scambiare.".into());
+    }
     for (to, w) in [(a, &wb), (b, &wa)] {
         if let Some(why) = w.as_deref().and_then(|w| cat.weapon(w)).and_then(|d| slot_refuses(cat, to, d)) {
             return Err(why);
@@ -364,7 +370,9 @@ fn draw_slots(p: &mut Paint, c: &mut PanelCtx, hot: &mut Option<String>, lx: f32
     }
     let mut y = y + n as f32 * (bh + 6.0);
     if c.live && c.cat.hull_arms {
-        if p.button(lx, y, lw, 24.0, "Scambia i bracci", ButtonOpts::size(14.0)) {
+        // two alike: nothing to exchange, the key greyed
+        let alike = slot_weapon(c.lo, 0) == slot_weapon(c.lo, 1);
+        if p.button(lx, y, lw, 24.0, "Scambia i bracci", ButtonOpts::size(14.0).off(alike)) {
             act = Some(Box::new(|lo, cat| swap_slots(lo, cat, 0, 1)));
         }
         y += 30.0;
@@ -797,11 +805,12 @@ fn draw_pick(p: &mut Paint, c: &mut PanelCtx, hot: &mut Option<String>, cc: (f32
     let free = c.ui.sandbox;
     let mut items = Vec::new();
     if let Some(i) = slot {
-        // the weapons for one box: here, in another box (they change places), refused (a heavy one on the right arm),
-        // owned, or to buy
+        // the weapons for one box: here, in another box (the mech's other arm: a second one alike; the modular tank's
+        // boxes change places), refused, owned, or to buy
         for w in &c.cat.weapons {
             let own = c.lo.weapons_owned.contains(&w.id);
-            let at = (0..weapon_slots(c.cat)).find(|&j| slot_weapon(c.lo, j) == Some(w.id.as_str()));
+            let in_box = |j: usize| slot_weapon(c.lo, j) == Some(w.id.as_str());
+            let at = if in_box(i) { Some(i) } else { (0..weapon_slots(c.cat)).find(|&j| in_box(j)) };
             let no = slot_refuses(c.cat, i, w);
             let line = if !w.ported() {
                 "Non ancora disponibile".to_string()
@@ -810,7 +819,7 @@ fn draw_pick(p: &mut Paint, c: &mut PanelCtx, hot: &mut Option<String>, cc: (f32
             } else if at == Some(i) {
                 "Montata qui".into()
             } else if let Some(j) = at {
-                format!("{}: scambia", if c.cat.hull_arms { "Sull'altro braccio".to_string() } else { slot_label(c.cat, j) })
+                if c.cat.hull_arms { "Tua, anche sull'altro braccio".into() } else { format!("{}: scambia", slot_label(c.cat, j)) }
             } else if own {
                 "Tua: clic per montarla qui".into()
             } else if free {
@@ -1005,7 +1014,8 @@ fn draw_detail(p: &mut Paint, c: &PanelCtx, it: Option<&str>, x: f32, y: f32, w:
                     ""
                 };
                 lines.push(format!("{}{extra}", colpo_line(c, sh)));
-                foot = if c.cat.counted { format!("Un colpo: {} rottami. In marcia Tab cambia il tipo caricato.", c.cat.round_cost(&sh.id)) } else { "In marcia Tab cambia il tipo caricato.".into() };
+                let tab = if c.cat.hull_arms { "In marcia Tab cambia il colpo del braccio sinistro, Maiusc+Tab quello del destro." } else { "In marcia Tab cambia il tipo caricato." };
+                foot = if c.cat.counted { format!("Un colpo: {} rottami. {tab}", c.cat.round_cost(&sh.id)) } else { tab.into() };
             }
         }
         Some(s) if s.starts_with("sys:") => {

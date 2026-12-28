@@ -309,6 +309,8 @@ pub struct HudWatch {
     pub sup: Vec<u8>,
     /// The rounds left and the kind loaded the frame before.
     pub ammo: Option<(u32, usize)>,
+    /// The mech's right arm's gun the frame before: its weapon and the kind loaded.
+    pub right: Option<(String, usize)>,
     /// The last order line the squad view showed.
     pub status: Option<String>,
 }
@@ -363,6 +365,7 @@ pub fn watch_events(
     mut floats: ResMut<Floats>,
     mut log: ResMut<RadioLog>,
     run: Option<Res<crate::campaign::CampaignRun>>,
+    arms: Option<Res<crate::systems::mech::MechArms>>,
 ) {
     let now = real.elapsed_secs();
     if let Some(b) = &battle {
@@ -425,6 +428,15 @@ pub fn watch_events(
         }
         watch.ammo = Some((tot, g.loaded));
     }
+    // the mech's right arm's kind changed (Shift+Tab, a click on its box), said as the left's
+    let right = arms.as_deref().filter(|a| a.kind.is_none()).and_then(|a| Some((a.weapon.clone()?, a.gun.as_ref()?.loaded, a.cfg.as_ref()?)));
+    if let Some((w, l, c)) = &right
+        && watch.right.as_ref().is_some_and(|(w0, l0)| w0 == w && l0 != l)
+        && let Some(sh) = c.shell.get(*l)
+    {
+        log.say("Equipaggio", &format!("Braccio destro: carico {}.", sh.name.to_lowercase()), hex("#ffe08a"), now);
+    }
+    watch.right = right.map(|(w, l, _)| (w, l));
     let st = view.status.as_ref().map(|(s, _)| s.clone());
     if st.is_some() && st != watch.status {
         if let Some(s) = &st {
@@ -1152,8 +1164,8 @@ fn arm_letter(p: &mut Paint, letter: &str, x: f32, y: f32, h: f32) {
 
 /// The mech's right arm on the row under the left's, drawn as the left's (design/ratti-nuove-unita.md §1.1): its reload
 /// in the director's loading bar, its heat a thin line at the bar's foot, its rounds in the four boxes; the letters S and
-/// D on the two bars say which arm each is.
-fn draw_right_arm(p: &mut Paint, pal: &super::ui_layout::Pal, arms: &crate::systems::mech::MechArms, hcfg: Option<&crate::systems::heavy::HeavyCfg>, dy: f32) {
+/// D on the two bars say which arm each is. A box clicked is the kind the right arm loads (`pick`).
+fn draw_right_arm(p: &mut Paint, pal: &super::ui_layout::Pal, arms: &crate::systems::mech::MechArms, hcfg: Option<&crate::systems::heavy::HeavyCfg>, dy: f32, pick: &mut Option<usize>) {
     let v = super::v01::layout();
     let [ix, iy, iw, ih] = v.slots.reload_fill;
     arm_letter(p, "S", ix, iy, ih);
@@ -1179,31 +1191,54 @@ fn draw_right_arm(p: &mut Paint, pal: &super::ui_layout::Pal, arms: &crate::syst
     p.command(lx, ly + dy, lw, lh, if g.reload > 0.0 { "Braccio destro (clic destro): in ricarica" } else { "Braccio destro (clic destro): carico" });
     // a heavy weapon on the right arm (crate::systems::arm_heavy): its own state, drawn as the left arm's
     if arms.kind.is_some() {
-        if let Some(line) = hcfg.and_then(|hc| crate::systems::heavy::hud_line(&arms.heavy, hc, g.reload)) {
+        if let Some(mut line) = hcfg.and_then(|hc| crate::systems::heavy::hud_line(&arms.heavy, hc, g.reload)) {
+            // the gas cannon's key is this arm's
+            line.0 = line.0.replace("Tab:", &format!("{RIGHT_ROUND_KEY}:"));
             let tip = format!("Braccio destro (clic destro): {}", line.0);
             heavy_row(p, line, dy, &tip);
         }
         return;
     }
-    let kinds: Vec<usize> = (0..c.shell.len()).filter(|&i| g.ammo.get(i).copied().unwrap_or(0) > 0 || g.loaded == i || c.shell[i].id != "inc").take(ftl::ROUNDS).collect();
+    if let Some(i) = rounds_row(p, pal, &c.shell, g, c.gun.counted(), dy, "Braccio destro, ", RIGHT_ROUND_KEY) {
+        *pick = Some(i);
+    }
+}
+
+/// The key of the mech's right arm's next round (tank_view.rs `read_controls`), as the boxes' tooltips say it.
+const RIGHT_ROUND_KEY: &str = "Maiusc+Tab";
+
+/// A gun's rounds in the director's four boxes (interface v01), `dy` under the drawn row: the loaded one filled with its
+/// colour, the letters black and the count on black; the others framed in theirs; grey when spent. With no round limit
+/// (`counted` false: the director's trial) the box says the kind, no count. `who` begins the tooltip (the mech's arm),
+/// `key` is the key of the next kind. Returns the kind whose box was clicked; the click is the box's alone.
+#[allow(clippy::too_many_arguments)]
+pub fn rounds_row(p: &mut Paint, pal: &super::ui_layout::Pal, shells: &[crate::content::shells::ShellDef], gun: &Gun, counted: bool, dy: f32, who: &str, key: &str) -> Option<usize> {
+    let v = super::v01::layout();
+    let left = |i: usize| gun.ammo.get(i).copied().unwrap_or(0);
+    let kinds: Vec<usize> = (0..shells.len()).filter(|&i| left(i) > 0 || gun.loaded == i || shells[i].id != "inc").take(ftl::ROUNDS).collect();
+    let mut chosen = None;
     for (j, &i) in kinds.iter().enumerate() {
         let (Some(off), Some(on)) = (v.slots.ammo.get(j), v.slots.ammo_selected.get(j)) else { break };
-        let sh = &c.shell[i];
-        let n = g.ammo.get(i).copied().unwrap_or(0);
+        let (sh, n) = (&shells[i], left(i));
         let col = if n > 0 { pal.shell(&sh.id) } else { pal.dim };
-        let tag = round_tag(&c.shell, i);
-        let (name, slot, ink) = if g.loaded == i { (format!("AMMO_SELECTED_{j}"), on, Color::BLACK) } else { (format!("AMMO_{j}"), off, col) };
+        let (name, slot, ink) = if gun.loaded == i { (format!("AMMO_SELECTED_{j}"), on, Color::BLACK) } else { (format!("AMMO_{j}"), off, col) };
         let [px, py, ..] = v.pieces[&name];
         p.piece_at(&name, px, py + dy, col);
-        p.ink_text(tag, slot.tag[0], slot.tag[1] + dy, ink, Align::Left);
+        p.ink_text(round_tag(shells, i), slot.tag[0], slot.tag[1] + dy, ink, Align::Left);
         let [cx, cy, cw, ch] = slot.frame;
-        if c.gun.counted() {
+        let cy = cy + dy;
+        let mut what = format!("{who}{}", sh.name);
+        if counted {
             p.ink_text(n.to_string(), slot.num[0] + slot.num[2] - 1.0, slot.num[1] + dy, if n > 0 { pal.text } else { pal.dim }, Align::Right);
-            p.command(cx, cy + dy, cw, ch, format!("Braccio destro, {}: {} colpi", sh.name, n));
-        } else {
-            p.command(cx, cy + dy, cw, ch, format!("Braccio destro, {}", sh.name));
+            what = format!("{what}: {n} colpi");
+        }
+        p.command(cx, cy, cw, ch, format!("{what}. Clic per caricarlo, {key} per il successivo"));
+        if p.hover(cx, cy, cw, ch) && p.click {
+            p.click = false;
+            chosen = Some(i);
         }
     }
+    chosen
 }
 
 /// The modular tank's three weapons on the row under the gun's (design/ratti-nuove-unita.md §1.3): the robot arm in the
@@ -1411,44 +1446,17 @@ pub fn draw_panels(
         let tip = format!("{}: {}", if cat.hull_arms { "Braccio sinistro (clic sinistro)" } else { "Arma pesante" }, line.0);
         heavy_row(p, line, 0.0, &tip);
     } else {
-        let kinds: Vec<usize> = (0..cfg.shell.len()).filter(|&i| gun.ammo.get(i).copied().unwrap_or(0) > 0 || gun.loaded == i || cfg.shell[i].id != "inc").take(ftl::ROUNDS).collect();
-        // the director's four boxes (interface v01), each in its round's colour: loaded, filled with it, the letters
-        // black and the count on black; else framed in it, the letters in it; grey when spent
-        for (j, &i) in kinds.iter().enumerate() {
-            let (Some(off), Some(on)) = (v.slots.ammo.get(j), v.slots.ammo_selected.get(j)) else { break };
-            let sh = &cfg.shell[i];
-            let n = gun.ammo.get(i).copied().unwrap_or(0);
-            let col = if n > 0 { pal.shell(&sh.id) } else { pal.dim };
-            let tag = round_tag(&cfg.shell, i);
-            let num_col = if n > 0 { pal.text } else { pal.dim };
-            let slot = if gun.loaded == i {
-                p.piece(&format!("AMMO_SELECTED_{j}"), col);
-                p.ink_text(tag, on.tag[0], on.tag[1], Color::BLACK, Align::Left);
-                on
-            } else {
-                p.piece(&format!("AMMO_{j}"), col);
-                p.ink_text(tag, off.tag[0], off.tag[1], col, Align::Left);
-                off
-            };
-            // the director's trial (no round limit): the box says the kind, no count
-            let [cx, cy, cw, ch] = slot.frame;
-            if cfg.gun.counted() {
-                p.ink_text(n.to_string(), slot.num[0] + slot.num[2] - 1.0, slot.num[1], num_col, Align::Right);
-                p.command(cx, cy, cw, ch, format!("{}: {} colpi. Clic per caricarlo, Tab per il successivo", sh.name, n));
-            } else {
-                p.command(cx, cy, cw, ch, format!("{}. Clic per caricarlo, Tab per il successivo", sh.name));
-            }
-            if p.hover(cx, cy, cw, ch) && p.click {
-                p.click = false;
-                controls.pick = Some(i);
-            }
+        // the director's four boxes (interface v01), each in its round's colour; a click loads it, Tab the next
+        let who = if cat.hull_arms { "Braccio sinistro, " } else { "" };
+        if let Some(i) = rounds_row(p, pal, &cfg.shell, gun, cfg.gun.counted(), 0.0, who, "Tab") {
+            controls.pick = Some(i);
         }
     }
     // the Desert Rats' hulls carrying more main weapons: a row more under the gun's, and the last row lower
     let dy = tank_row_dy(&cat);
     if cat.hull_arms {
         if let Some(a) = arms.as_deref() {
-            draw_right_arm(p, pal, a, hcfg.as_deref(), dy);
+            draw_right_arm(p, pal, a, hcfg.as_deref(), dy, &mut controls.pick_right);
         }
     } else if cat.extra_max > 0 {
         draw_reserves(p, pal, &cat, &lo, ars.as_deref(), actives.as_deref(), hcfg.as_deref(), dy);

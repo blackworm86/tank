@@ -16,8 +16,9 @@ Valgono sia guidando sia comandando; Shift aggiunge sempre (squadre alla scelta,
 | Bloc Maiusc | velocità del carro: passo della fanteria o massima |
 | Mouse | mira la torretta |
 | Click sinistro | spara il cannone; su una scheda o sul nome sceglie la squadra |
-| Click destro | guidando, tenuto: mitragliatrice coassiale; con squadre scelte, ordine sul bersaglio; tenuto, il menu degli ordini |
-| Tab | cambia colpo (AP, HE, FR, IN); anche un clic sulla casella |
+| Click destro | guidando, tenuto: mitragliatrice coassiale (sul mech, l'arma del braccio destro); con squadre scelte, ordine sul bersaglio; tenuto, il menu degli ordini |
+| Tab | cambia colpo (AP, HE, FR, IN); anche un clic sulla casella. Sul mech: il colpo del braccio sinistro. Col cannone lanciagas: gas o fumo |
+| Maiusc+Tab | sul mech: cambia il colpo del braccio destro (o gas e fumo), senza toccare il sinistro; anche un clic su una casella della riga di sotto. Sugli altri scafi vale Tab |
 | 1-4 | sistemi attivi del carro (le caselle appaiono solo se il carro ne ha) |
 | Rotella | zoom |
 | Q / E | ruota la vista (Q antiorario, E orario); clic centrale trascinato, rotazione continua |
@@ -79,13 +80,13 @@ Gli stessi tasti con due significati, secondo dove si è (riscritto il 15 dicemb
 1. **1-4 / 1-9:** in partita i sistemi attivi del carro; nel menu degli ordini scelgono la voce; con Alt spostano i
    soldati scelti nella squadra N.
 2. **Shift:** aggiunge squadre alla scelta, mette in coda gli ordini, tiene ferma la mira multipla e arma i sistemi
-   attivi.
+   attivi. Con Tab è il braccio destro del mech.
 3. **Invio:** esce dal settore, sceglie nel menu degli ordini, tiene il nome scritto e ricomincia a fine partita.
 4. **Spazio:** dà la pausa tattica, e nel menu sceglie la voce.
 5. **Esc:** apre la pausa, annulla lo speciale, chiude il menu e la mappa grande, lascia il nome che si scriveva.
 6. **R:** apre e chiude la radio, e a fine partita ricomincia.
 7. **C:** seguitemi / fermi; sul titolo e nel viaggio continua la run.
-8. **Tab:** cambia colpo, e nel menu scorre le voci.
+8. **Tab** e **Maiusc+Tab:** cambiano colpo (sinistro e destro sul mech), e nel menu degli ordini scorrono le voci.
 9. **Q:** ruota la vista, e nella pausa della campagna salva ed esce al menu.
 10. **M:** apre la mappa del settore; in campagna, dalla mappa del settore, passa alla regione.
 11. **Alt:** tenuto mostra i tasti dei pulsanti; con una cifra sposta i soldati.

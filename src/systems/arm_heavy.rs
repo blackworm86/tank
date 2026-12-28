@@ -25,9 +25,9 @@ use bevy::prelude::*;
 use super::{
     PlayerControls, PlaySet,
     gunnery::{Gun, Sight},
-    heavy::{self, FxPoints, Heavy},
+    heavy::{self, FxPoints, Heavy, HeavyRound},
     loadout::Loadout,
-    mech::{self, MechArms, MechRules},
+    mech::{self, ArmShell, MechArms, MechRules},
     tank::Tank,
 };
 use crate::{config::GameConfig, world::VoxelMap};
@@ -81,10 +81,21 @@ pub fn fire_arms(world: &mut World, mut lit: Local<[bool; 2]>) {
         let pts = right_points(&world.resource::<Heavy>().fx_points, &world.resource::<MechArms>().weapon.clone().unwrap_or_default());
         swap_right(world);
         world.resource_mut::<Heavy>().bypass_change_detection().fx_points = pts;
+        let before = heavy_rounds(world);
         at_arm(world, &r, 1.0, run);
+        // the rounds it has just fired are the right arm's: a wire-guided missile is tied to its own arm (heavy.rs
+        // `fly_heavy`), the same weapon on the other one too
+        for e in heavy_rounds(world).into_iter().filter(|e| !before.contains(e)) {
+            world.entity_mut(e).insert(ArmShell);
+        }
         say_shot(world, &r, 1.0, &mut lit[1]);
         swap_right(world);
     }
+}
+
+/// The heavy rounds in the air.
+fn heavy_rounds(world: &mut World) -> Vec<Entity> {
+    world.query_filtered::<Entity, With<HeavyRound>>().iter(world).collect()
 }
 
 /// The right arm's `weapon`'s effect points among the drawn ones (`main`, the presentation's, written each frame): those

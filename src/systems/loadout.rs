@@ -581,7 +581,8 @@ pub struct Loadout {
     /// See `systems`.
     pub owned: Vec<String>,
     /// The main weapons carried besides `weapon` (design/ratti-nuove-unita.md §1): the mech's right arm's, the modular
-    /// tank's two reserves; each one owned. Empty on the other hulls, and in a save of before.
+    /// tank's two reserves; each one owned. The mech's may be the same as `weapon` (owned once, one on each arm). Empty
+    /// on the other hulls, and in a save of before.
     #[serde(default)]
     pub extra: Vec<String>,
 }
@@ -792,8 +793,8 @@ impl Loadout {
     // rats3: equip with extra
     /// On a hull carrying other weapons ([`Catalog::extra_max`]): `id` (owned) goes in use, and the one in use goes
     /// first among the others (the mech's right arm, the modular tank's first reserve); the last falls off when they
-    /// are too many. One already among them changes place with the one in use. On arms a heavy weapon stays the one in
-    /// use: a heavy one for the right arm swaps sides, two heavy ones keep the right arm as it was.
+    /// are too many. One already among them changes place with the one in use. Two alike on the mech's arms are mounted
+    /// from the tank screen's boxes, one an arm (presentation/tankscreen.rs `put_in_slot`).
     pub fn equip_with_extra(&mut self, cat: &Catalog, id: &str) -> String {
         let name = |w: &str| cat.weapon(w).map_or_else(|| w.to_string(), |d| d.name.clone());
         let old = std::mem::replace(&mut self.weapon, id.to_string());

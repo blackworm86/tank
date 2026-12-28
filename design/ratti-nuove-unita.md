@@ -145,11 +145,15 @@ I Jump Jets:
 - Le due armi: la sinistra è l'arma principale del carro, la destra una seconda arma con ricarica, calore, colpi e
   mirino suoi (un anello più piccolo con la D e i colpi rimasti). Partono tutte e due col 75 mm. Le bocche stanno a
   2,3 m dalla linea della torretta, una per lato, e mirano lo stesso punto.
-- Per montarle, finché Interfaccia non disegna il menu K a due armi: nel K si sceglie un'arma e va sul braccio
-  sinistro; quella che c'era passa sul destro. Scegliendo l'arma del braccio destro i due bracci si scambiano.
-- Le armi pesanti (railgun, laser, obice, salve, lanciafiamme, mortaio, mine, filoguidati, cercatori, arco, gas) hanno
-  un sistema loro che regge una sola arma: vanno sempre sul braccio sinistro. Se se ne sceglie una mentre a sinistra
-  ce n'è già un'altra pesante, il braccio destro tiene la sua.
+- Nel menu K ogni braccio ha il suo riquadro e prende qualunque arma, pesanti comprese. Due armi uguali si possono
+  montare (il direttore, 2026-12-28: «non è possibile installare due armi principali dello stesso tipo sul Mech»): un'arma
+  posseduta va su tutti e due i bracci senza comprarla di nuovo. Ogni braccio ha la sua ricarica, il suo calore, la sua
+  carica, i suoi segni della salva, il suo missile filoguidato e il suo colpo scelto. «Scambia i bracci» cambia di posto
+  due armi diverse; con due uguali è spento.
+- Il colpo si sceglie per ogni braccio (il direttore, 2026-12-28: «maiusc+tab, oppure cliccando direttamente»): Tab o un
+  clic sulla riga di sopra per il sinistro, Maiusc+Tab o un clic sulla riga di sotto per il destro, anche in pausa
+  tattica. Il cannone lanciagas cambia così gas e fumo. La scelta resta se cambia l'arma, quando la nuova carica quel
+  colpo; a ogni tappa i due bracci ripartono dal primo.
 - Il salto: 0,4 s accovacciato, 1,6 s in volo, 0,5 s piegato all'atterraggio. L'arco sale almeno 6 m sopra la linea
   dritta e passa 1,5 m sopra quello che c'è sotto, al massimo 60 m.
 - Il punto d'atterraggio è buono se, per 3 m intorno, è nella mappa, non è un edificio, un tetto o macerie, l'acqua è

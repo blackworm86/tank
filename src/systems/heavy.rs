@@ -2075,15 +2075,15 @@ pub fn fly_heavy(
     (mut battle, mut inf, mut hulls, _): Foes,
     mut gone: Local<Vec<(IVec3, u8)>>,
     (tanks, mut mines): (Query<&Tank>, Option<ResMut<super::minefield::Mines>>),
-    (mut heavy, hcfg, controls, mut actives): (ResMut<Heavy>, Option<Res<HeavyCfg>>, Res<PlayerControls>, Option<ResMut<super::active::Actives>>),
-    mut q: Query<(Entity, &mut HeavyRound, Option<&mut super::infantry::FiredBy>)>,
+    (mut heavy, hcfg, controls, mut actives, mut arms): (ResMut<Heavy>, Option<Res<HeavyCfg>>, Res<PlayerControls>, Option<ResMut<super::active::Actives>>, Option<ResMut<super::mech::MechArms>>),
+    mut q: Query<(Entity, &mut HeavyRound, Option<&mut super::infantry::FiredBy>, Has<super::mech::ArmShell>)>,
 ) {
     let dt = time.delta_secs();
     let vm = map.voxel_m;
     let mut burst_any = false;
-    let mut wire_alive = false;
-    let mut wire_head = None;
-    for (e, mut r, mut by) in &mut q {
+    // the wires, the tank's (the mech's left arm's) and the mech's right arm's: a missile flying, and where it is
+    let mut wires: [(bool, Option<Vec3>); 2] = [(false, None); 2];
+    for (e, mut r, mut by, arm) in &mut q {
         r.life -= dt;
         // a man's rocket leaving his hands: drawn from his tube's muzzle, the gap to its flight closing; none of its
         // trail while still in them (crate::horde::fire::Show)
@@ -2098,7 +2098,7 @@ pub fn fly_heavy(
         // low over the ground and climb over what stands ahead
         if r.g == 0.0 {
             let goal = if r.wire {
-                wire_alive = true;
+                wires[usize::from(arm)].0 = true;
                 controls.mouse.map(|p| p + Vec3::Y)
             } else {
                 r.home.and_then(|id| hulls.as_deref().and_then(|hl| hl.marks.iter().find(|m| m.id == id)).map(|m| Vec3::new(m.pos.x, m.y + m.aim, m.pos.y)))
@@ -2107,7 +2107,9 @@ pub fn fly_heavy(
             if r.wire {
                 let (pos, vel, turn) = (r.pos, r.vel, r.turn);
                 r.vel = steer(vel, pos, goal.xz(), turn, dt);
-                if let Ok(t) = tanks.single() {
+                // its own arm's wire; none for a missile whose arm has changed weapon meanwhile
+                let own = if arm { arms.as_deref_mut().filter(|a| a.kind.is_some()).map(|a| &mut a.heavy) } else { Some(&mut *heavy) };
+                if let (Ok(t), Some(heavy)) = (tanks.single(), own) {
                     let spool = heavy.fx_points.get("FX.wire").map_or(Vec3::new(t.pos.x, t.vy + 2.0, t.pos.y), |w| w.0);
                     let now = heavy.t;
                     if heavy.wire_pts.is_empty() {
@@ -2118,7 +2120,7 @@ pub fn fly_heavy(
                     if heavy.wire_pts.last().is_some_and(|w| w.0.distance(r.pos) > WIRE_STEP_M) {
                         heavy.wire_pts.push((r.pos, map.height_at(r.pos.x, r.pos.z), now));
                     }
-                    wire_head = Some(r.pos);
+                    wires[usize::from(arm)].1 = Some(r.pos);
                 }
             }
             let speed = r.vel.length().max(1.0);
@@ -2253,11 +2255,18 @@ pub fn fly_heavy(
             b.blast(&cfg.ai, i, at, r.blast * c.blast_k, r.dmg * c.he_inf_k, t.pos);
         }
     }
-    heavy.wire_on = wire_alive;
-    wire_look(&mut heavy, wire_head, dt);
-    if !heavy.stunned.is_empty() {
-        let hl = hulls.as_deref();
-        stun_look(&mut heavy, |id| hl.and_then(|hl| hl.marks.iter().find(|m| m.id == id)).map(|m| (Vec3::new(m.pos.x, m.y, m.pos.y), m.rad, m.top)));
+    // each arm's own wire and stunned vehicles
+    let hl = hulls.as_deref();
+    let look = |h: &mut Heavy, (alive, head): (bool, Option<Vec3>)| {
+        h.wire_on = alive;
+        wire_look(h, head, dt);
+        if !h.stunned.is_empty() {
+            stun_look(h, |id| hl.and_then(|hl| hl.marks.iter().find(|m| m.id == id)).map(|m| (Vec3::new(m.pos.x, m.y, m.pos.y), m.rad, m.top)));
+        }
+    };
+    look(&mut heavy, wires[0]);
+    if let Some(a) = arms.as_deref_mut().filter(|a| a.kind.is_some()) {
+        look(&mut a.heavy, wires[1]);
     }
     if burst_any {
         map.world.commit(cfg.world.skip_boxes_per_commit);
