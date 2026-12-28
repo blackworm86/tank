@@ -25,12 +25,13 @@ use rustline::{
         active::{Actives, within},
         auto_turret::Turrets,
         combat::HullMark,
+        garrison::Buildings,
         hull::{self, HullPick},
         infantry::{Infantry, Side},
         loadout::{Catalog, Loadout},
         mech::{self, MechArms, MechRules},
         obstacles::{Blockers, Over},
-        orders::{Solo, Task},
+        orders::{PowerWaits, Solo, Task},
         tank::{Ground, Tank, TopKind},
     },
     world::{VoxelMap, collapse::Zone},
@@ -428,4 +429,35 @@ fn a_man_his_squad_keeps_says_so_before_and_after_the_click() {
         assert!(last.contains(why.unwrap_or("ricevuto")), "{why:?}: {radio:?}");
         assert_eq!(radio.iter().filter(|l| l.contains("ricevuto")).count(), given, "never «ricevuto» for nothing: {radio:?}");
     }
+}
+
+#[test]
+fn a_squad_on_its_way_into_a_house_by_itself_gives_it_up_for_its_mans_power() {
+    // Arrange: an engineer of ours, his squad off to a house of its own choice; the game paused, as in the tactical pause
+    let mut app = play("mbt", "smoke");
+    app.init_resource::<RadioLog>().add_systems(Update, expanded_card::give_asked);
+    point(&mut app, 15.0, 0.4);
+    app.world_mut().resource_mut::<Time<Virtual>>().pause();
+    let eng = app.world().resource::<GameConfig>().role.iter().position(|r| r.id == "eng").unwrap();
+    let (s, n) = {
+        let mut inf = app.world_mut().resource_mut::<Infantry>();
+        let s = inf.squads.iter().position(|q| q.side == Side::Player && q.soldiers.iter().any(|m| m.alive())).expect("a squad of ours");
+        let q = &mut inf.squads[s];
+        (q.soldiers[0].role, q.soldiers[0].job.gated) = (eng, false);
+        q.task = Task::Garrison { b: 0, walked_s: 0.0, focus: None };
+        (s, q.orders_n)
+    };
+    app.world_mut().resource_mut::<Buildings>().own.insert(s, n);
+    // Act: his power picked
+    app.world_mut().resource_mut::<expanded_card::Expanded>().aim = Some(expanded_card::Aim { man: (s, 0), power: "satchel".into(), order: "charge".into() });
+    frame(&mut app);
+    // Assert: the squad stays, and waits for him; the point given is his order
+    assert_eq!(app.world().resource::<Infantry>().squads[s].task, Task::Free);
+    assert_eq!(app.world().resource::<PowerWaits>().0, Some(s));
+    app.world_mut().resource_mut::<ButtonInput<MouseButton>>().press(MouseButton::Left);
+    for _ in 0..3 {
+        frame(&mut app);
+    }
+    assert!(matches!(app.world().resource::<Infantry>().squads[s].soldiers[0].solo, Some(Solo::Charge { .. })));
+    assert_eq!(app.world().resource::<PowerWaits>().0, None);
 }

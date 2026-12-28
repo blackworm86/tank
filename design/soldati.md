@@ -90,7 +90,8 @@ Il medico è il controaltare del mitragliere: uno inchioda, l'altro rimette in p
 **Un uomo solo: il potere premuto sulla carta (2026-12-22).** Sulla carta espansa del soldato ci sono i tasti dei suoi poteri. Alla domanda «quando premi un potere sulla carta, chi agisce?» il direttore ha risposto: «Solo lui». Il menu del tasto destro resta com'è: agiscono tutti gli uomini di quel mestiere nella squadra.
 
 - **Agisce solo lui.** I compagni tengono l'ordine che avevano: non lo aspettano, non lo seguono, non lo richiamano. Quando ha finito torna dalla squadra, dove sono gli altri in quel momento.
-- **Un ordine nuovo alla squadra vale anche per lui** (dal menu, da un clic, da un tasto, o la ritirata da sé) e interrompe il suo.
+- **Un ordine nuovo del giocatore alla squadra vale anche per lui** (dal menu, da un clic, da un tasto) e interrompe il suo.
+- **Quello che la squadra decide da sé invece no** (il coordinatore, 2026-12-28): finché un suo potere aspetta il punto o il suo ordine è in corso, la squadra non prende un edificio di sua iniziativa, e se ci stava già andando si ferma. Se si ritira da sé, lui resta al suo ordine. Resta fuori la fuga dalla carica nemica: scappano tutti e l'ordine finisce.
 - **Valgono i controlli di oggi:** vivo, a piedi, il livello giusto del suo mestiere, il tempo di attesa, le scorte, la radio. Se tiene un edificio, ne esce da solo.
 - **Ricognizione** (esploratore): va al punto senza sparare, poi torna, sempre senza sparare.
 - **Carica da demolizione** (geniere): va al punto, piazza la carica (cava, dal suo livello 3) e torna.

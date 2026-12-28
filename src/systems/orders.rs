@@ -471,6 +471,16 @@ pub struct ManTask {
 #[derive(Resource, Clone, Debug, Default, PartialEq)]
 pub struct ManTasks(pub Vec<ManTask>);
 
+/// The squad of ours whose man has a power waiting for its point, or just given it (written by the cards each frame):
+/// it decides nothing by itself meanwhile ([`garrison::sense`]).
+#[derive(Resource, Clone, Copy, Debug, Default, PartialEq)]
+pub struct PowerWaits(pub Option<usize>);
+
+/// Whether man `m` is on an order of his own from the player ([`Solo`]); done with it, on his way back, he is not.
+pub fn on_order(m: &super::infantry::Soldier) -> bool {
+    m.alive() && m.solo.is_some_and(|o| !matches!(o, Solo::Rejoin { .. }))
+}
+
 /// Whether every living man of the squad is at his spot (one on an order of his own, [`Solo`], is not waited for).
 pub fn arrived(sq: &Squad) -> bool {
     sq.soldiers.iter().filter(|m| m.alive() && m.solo.is_none()).all(|m| !m.moving())
@@ -1184,6 +1194,9 @@ fn apply_man_tasks(cfg: Res<GameConfig>, map: Option<Res<VoxelMap>>, mut asks: R
     let now = battle.as_ref().map_or(0.0, |b| b.t);
     for ask in std::mem::take(&mut asks.0) {
         let mut f = Field { bl: bl.as_deref_mut(), map: map.as_deref(), cfg: Some(&cfg), now, ..Field::default() };
+        if let Some(bl) = f.bl.as_deref_mut() {
+            garrison::give_way(&mut inf, bl, &cfg, ask.squad);
+        }
         give_man(&mut inf, (ask.squad, ask.man), ask.cmd, &r, &mut f);
         let said = std::mem::take(&mut f.radio);
         if let Some(b) = battle.as_mut() {
@@ -1261,7 +1274,7 @@ const RETREAT_BEYOND_M: f32 = 8.0;
 /// and hurt (under 0.6 of its life on average), or when the raiders within 30 m (a vehicle in `hulls` three) are
 /// `retreat_odds` to each of its men afoot; not when already within 8 m of the tank's hull; each at most every
 /// `sense_s` seconds (`sensed`, shared with the building's sense). `tank`: its position, heading and half length.
-/// Returns the squads sent back.
+/// A man on the player's order ([`on_order`]) stays on it. Returns the squads sent back.
 #[allow(clippy::too_many_arguments)]
 pub fn retreat_sense(
     inf: &mut Infantry,
@@ -1294,7 +1307,12 @@ pub fn retreat_sense(
         let lost = (left <= r.inf.retreat_alive && hp < 0.6) || foes >= n * r.inf.retreat_odds;
         if lost && c.distance(tank.0) > tank.2 + RETREAT_BEYOND_M {
             sensed.insert(s, now);
+            // the squad's own choice does not end the player's order to one of its men: he stays on it
+            let kept: Vec<(usize, super::infantry::Soldier)> = inf.squads[s].soldiers.iter().cloned().enumerate().filter(|(_, m)| on_order(m)).collect();
             give(inf, s, Command::Retreat, r, &mut Field::tank(Some(tank)));
+            for (j, m) in kept {
+                inf.squads[s].soldiers[j] = m;
+            }
             sent.push(s);
         }
     }
@@ -1335,6 +1353,7 @@ impl Plugin for OrdersPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<SquadTasks>()
             .init_resource::<ManTasks>()
+            .init_resource::<PowerWaits>()
             .init_resource::<TankFormation>()
             .add_systems(Update, (apply_tasks, apply_man_tasks, watch_enter).chain().run_if(resource_exists::<Infantry>))
             .add_systems(FixedUpdate, keep_orders.in_set(PlaySet::Infantry).run_if(resource_exists::<Infantry>))

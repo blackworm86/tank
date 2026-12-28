@@ -10,7 +10,7 @@ use rustline::{
     systems::{
         combat::Rules,
         infantry::{Infantry, Side, Soldier, Squad},
-        orders::{self, Task},
+        orders::{self, Command, Field, Solo, Task},
         pathing::NavGrid,
     },
 };
@@ -110,4 +110,30 @@ fn not_out_of_a_fight_not_beside_the_tank_and_not_twice_within_its_sense_time() 
     inf.squads[0] = fresh.squads[0].clone();
     assert!(sense(&cfg, &mut inf, 30.0 + SENSE_S - 1.0, &mut sensed, true).is_empty());
     assert_eq!(sense(&cfg, &mut inf, 30.0 + SENSE_S, &mut sensed, true), vec![0]);
+}
+
+#[test]
+fn a_man_on_the_players_order_stays_on_it_when_his_squad_falls_back_by_itself() {
+    // Arrange: four of ours, ten raiders; the first man on his way to lay a charge
+    let cfg = shipped_config();
+    let mut inf = setup(&cfg, SQUAD, 10);
+    let at = inf.squads[0].soldiers[0].pos + Vec2::new(6.0, 0.0);
+    let own = Solo::Charge { at };
+    {
+        let Infantry { squads, nav, .. } = &mut inf;
+        let m = &mut squads[0].soldiers[0];
+        m.solo = Some(own);
+        m.go_to(nav, &cfg.pathing, at);
+    }
+    let to = inf.squads[0].soldiers[0].dest;
+    // Act
+    let sent = sense(&cfg, &mut inf, 30.0, &mut HashMap::new(), true);
+    // Assert: the others go, he does not
+    assert_eq!((sent, inf.squads[0].task), (vec![0], Task::Retreat));
+    let m = &inf.squads[0].soldiers[0];
+    assert_eq!((m.solo, m.dest), (Some(own), to));
+    assert!(inf.squads[0].soldiers[1..].iter().any(|m| m.moving()));
+    // the player's own order to the squad is his too
+    orders::give(&mut inf, 0, Command::Retreat, &rules(&cfg), &mut Field::tank(Some((TANK, 0.0, cfg.tank.half_length_m))));
+    assert_eq!(inf.squads[0].soldiers[0].solo, None);
 }

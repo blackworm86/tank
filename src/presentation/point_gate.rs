@@ -19,6 +19,8 @@ pub struct PointGatePlugin;
 
 impl Plugin for PointGatePlugin {
     fn build(&self, app: &mut App) {
+        // a soldier's power waiting for its point: his squad knows it before the click is read
+        app.add_systems(PreUpdate, super::expanded_card::squad_waits.after(bevy::input::InputSystems).before(super::expanded_card::drive_aim).run_if(resource_exists::<super::expanded_card::Expanded>));
         app.init_resource::<PointGate>().add_systems(
             RunFixedMainLoop,
             // the right arm's salvo takes its clicks before the left arm's

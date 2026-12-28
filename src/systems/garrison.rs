@@ -371,6 +371,9 @@ pub struct Buildings {
     pub lobs: Vec<(Vec3, Vec3)>,
     /// When each squad of ours last took a building on its own (js `senseT`).
     pub sensed: HashMap<usize, f32>,
+    /// The squads of ours on their way into a building by themselves ([`sense`]): each with its [`super::infantry::Squad::orders_n`]
+    /// then, so any order after it makes the way the order's own.
+    pub own: HashMap<usize, u32>,
     /// A door a raider gave up, and when (js `bldNo`, `bldNoT`).
     refused: HashMap<(usize, usize), (usize, f32)>,
     tick: f32,
@@ -649,6 +652,7 @@ pub fn order_garrison(inf: &mut Infantry, bl: &mut Buildings, map: &VoxelMap, cf
     if bl.list.get_mut(b)?.check_ruin(map, c.ruin) {
         return Some("È crollato, lì dentro non si entra.".into());
     }
+    bl.own.remove(&s);
     let men: Vec<usize> = (0..inf.squads[s].soldiers.len()).filter(|&i| inf.squads[s].soldiers[i].afoot()).collect();
     if men.is_empty() {
         return Some("Non possiamo entrare.".into());
@@ -744,10 +748,29 @@ pub fn fire_from_building(inf: &mut Infantry, bl: &mut Buildings, cfg: &GameConf
     Some("Bersaglio ricevuto: lo colpiamo da qui.".into())
 }
 
+/// Whether squad `s` is on its way into a building by itself ([`sense`]), nobody having ordered it.
+pub fn going_alone(inf: &Infantry, bl: &Buildings, s: usize) -> bool {
+    inf.squads.get(s).is_some_and(|q| matches!(q.task, Task::Garrison { .. }) && bl.own.get(&s) == Some(&q.orders_n))
+}
+
+/// The player's order to one man comes before what his squad chose by itself (the coordinator, 2026-12-28): squad `s`
+/// on its way into a building of its own choice ([`going_alone`]) gives it up, those in already out again, and holds
+/// where it is. Returns whether it did.
+pub fn give_way(inf: &mut Infantry, bl: &mut Buildings, cfg: &GameConfig, s: usize) -> bool {
+    if !going_alone(inf, bl, s) {
+        return false;
+    }
+    leave(inf, bl, &cfg.pathing, &cfg.infantry, s);
+    orders::clear(inf, s);
+    true
+}
+
 /// A squad of ours fighting on its own (holding, or arrived; not following the tank, no sector), trained enough
 /// (`ai_level`), with raiders within 30 m, takes the nearest free building with room for all its men whose door is
-/// within `ai_range_m` (js tactics.js `squadSense`), at most every `ai_sense_s` seconds. `jobs`: the soldiers' ladder.
-pub fn sense(inf: &mut Infantry, bl: &mut Buildings, map: &VoxelMap, cfg: &GameConfig, battle: &mut Battle, jobs: &JobRules) {
+/// within `ai_range_m` (js tactics.js `squadSense`), at most every `ai_sense_s` seconds; never with a man
+/// on the player's order ([`orders::on_order`]) or a power of his waiting for its point (`waits`: the squad's).
+/// `jobs`: the soldiers' ladder.
+pub fn sense(inf: &mut Infantry, bl: &mut Buildings, map: &VoxelMap, cfg: &GameConfig, battle: &mut Battle, jobs: &JobRules, waits: Option<usize>) {
     let c = &cfg.infantry.garrison;
     let now = battle.t;
     if battle.tank_hp <= 0.0 {
@@ -756,6 +779,9 @@ pub fn sense(inf: &mut Infantry, bl: &mut Buildings, map: &VoxelMap, cfg: &GameC
     for s in 0..inf.squads.len() {
         let q = &inf.squads[s];
         if q.side != Side::Player || q.ward || q.follows || q.sector.is_some() || q.task != Task::Free || !q.stops.is_empty() || !orders::arrived(q) {
+            continue;
+        }
+        if waits == Some(s) || q.soldiers.iter().any(orders::on_order) {
             continue;
         }
         if bl.sensed.get(&s).is_some_and(|&t| now - t < c.ai_sense_s) || !battle.fighting(s, SHOT_S) {
@@ -781,6 +807,7 @@ pub fn sense(inf: &mut Infantry, bl: &mut Buildings, map: &VoxelMap, cfg: &GameC
         if let Some(b) = best {
             bl.sensed.insert(s, now);
             order_garrison(inf, bl, map, cfg, s, b);
+            bl.own.insert(s, inf.squads[s].orders_n);
             let name = inf.squads[s].name.clone();
             battle.say(&name, "Prendiamo quell'edificio!");
         }
@@ -1301,6 +1328,7 @@ fn step(
     inf: Option<ResMut<Infantry>>,
     battle: Option<ResMut<Battle>>,
     jobs: Option<Res<Jobs>>,
+    (waits, tasks): (Option<Res<orders::PowerWaits>>, Option<Res<orders::ManTasks>>),
 ) {
     let (Some(map), Some(mut inf), Some(mut battle)) = (map, inf, battle) else { return };
     tick(&mut inf, &mut bl, &map, fires.as_deref(), &cfg, &mut battle, time.delta_secs());
@@ -1311,7 +1339,9 @@ fn step(
     if let Some(j) = jobs.filter(|j| j.ready)
         && !bl.list.is_empty()
     {
-        sense(&mut inf, &mut bl, &map, &cfg, &mut battle, &j.rules);
+        // a power waiting for its point, or its point given and not yet the man's order
+        let waits = waits.and_then(|w| w.0).or(tasks.and_then(|t| t.0.first().map(|t| t.squad)));
+        sense(&mut inf, &mut bl, &map, &cfg, &mut battle, &j.rules, waits);
     }
 }
 

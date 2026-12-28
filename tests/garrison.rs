@@ -17,7 +17,7 @@ use rustline::{
         infantry::{Infantry, Side, Soldier, Squad, ground_y},
         jobs::JobRules,
         infantry::FireOnly,
-        orders::{self, Command, Field, Task},
+        orders::{self, Command, Field, Solo, Task},
         pathing::NavGrid,
     },
     presentation::squad_view::{Under, on_building, primary},
@@ -351,7 +351,7 @@ fn a_trained_squad_fighting_on_its_own_takes_a_free_house_near_it_and_a_green_on
         let (p0, y0) = (inf.squads[0].soldiers[0].pos, inf.squads[0].soldiers[0].y);
         battle.blast_side(&cfg.ai, &mut inf, Side::Player, Vec3::new(p0.x, y0 + 0.9, p0.y), 0.5, 0.0, p0);
         // Act
-        garrison::sense(&mut inf, &mut bl, &map, &cfg, &mut battle, &jobs);
+        garrison::sense(&mut inf, &mut bl, &map, &cfg, &mut battle, &jobs, None);
         // Assert: a rifleman of rank 1 is at level 4 (ai_bld_level): in; of rank 0, level 3: not
         let took = matches!(inf.squads[0].task, Task::Garrison { .. });
         assert_eq!(took, rank == 1, "rank {rank}: {:?}", inf.squads[0].task);
@@ -359,9 +359,60 @@ fn a_trained_squad_fighting_on_its_own_takes_a_free_house_near_it_and_a_green_on
         if took {
             // Act: again at once: nothing new before ai_sense_cd
             inf.squads[0].task = Task::Free;
-            garrison::sense(&mut inf, &mut bl, &map, &cfg, &mut battle, &jobs);
+            garrison::sense(&mut inf, &mut bl, &map, &cfg, &mut battle, &jobs, None);
             assert_eq!(inf.squads[0].task, Task::Free, "not again within {} s", cfg.infantry.garrison.ai_sense_s);
         }
+    }
+}
+
+#[test]
+fn the_players_order_to_a_man_comes_before_the_house_his_squad_would_take_by_itself() {
+    // Arrange: the same trained squad under fire 6 m out of a house's door
+    let (cfg, map, land) = setup();
+    let jobs = JobRules::from_content(&load(&PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("data")).expect("data/ loads").0);
+    let rifle = cfg.role.iter().position(|r| r.id == "rifle").expect("rifle");
+    let at = Vec2::new(10.0, 10.0);
+    // what the man is on, whose power waits, whether the squad takes the house
+    for (solo, waits, takes) in [
+        (None, None, true),
+        (None, Some(0), false),
+        (None, Some(1), true),
+        (Some(Solo::Charge { at }), None, false),
+        (Some(Solo::Mines { at }), None, false),
+        (Some(Solo::Rejoin { quiet: false }), None, true),
+    ] {
+        let what = format!("{solo:?}, waiting {waits:?}");
+        let mut bl = Buildings::new(&map, &land.buildings, &cfg.infantry.garrison);
+        let b = house(&cfg, &map, &bl);
+        let mut inf = squad_by(&cfg, &map, &bl, b);
+        let mut battle = Battle::new(&cfg.combat, 7);
+        let away = (bl.list[b].out - bl.list[b].centre()).normalize_or(Vec2::Y);
+        raider_at(&cfg, &map, &mut inf, bl.list[b].out + away * 26.0);
+        let q = &mut inf.squads[0];
+        (q.follows, q.sector, q.task) = (false, None, Task::Free);
+        for m in &mut q.soldiers {
+            (m.role, m.job.rank) = (rifle, 1);
+            m.path.clear();
+        }
+        q.soldiers[0].solo = solo;
+        let (p0, y0) = (q.soldiers[0].pos, q.soldiers[0].y);
+        battle.blast_side(&cfg.ai, &mut inf, Side::Player, Vec3::new(p0.x, y0 + 0.9, p0.y), 0.5, 0.0, p0);
+        // Act
+        garrison::sense(&mut inf, &mut bl, &map, &cfg, &mut battle, &jobs, waits);
+        // Assert
+        assert_eq!(matches!(inf.squads[0].task, Task::Garrison { .. }), takes, "{what}");
+        assert_eq!(garrison::going_alone(&inf, &bl, 0), takes, "{what}");
+        if !takes {
+            assert_eq!(inf.squads[0].soldiers[0].solo, solo, "{what}: he keeps it");
+            continue;
+        }
+        // it gives the house up for an order to one of its men, and only a house of its own choice
+        assert!(garrison::give_way(&mut inf, &mut bl, &cfg, 0), "{what}");
+        assert_eq!(inf.squads[0].task, Task::Free);
+        assert!(inf.squads[0].soldiers.iter().all(|m| !m.moving() && m.held.is_none()), "it holds where it is");
+        garrison::order_garrison(&mut inf, &mut bl, &map, &cfg, 0, b);
+        assert!(!garrison::give_way(&mut inf, &mut bl, &cfg, 0), "ordered in, it goes in");
+        assert!(matches!(inf.squads[0].task, Task::Garrison { .. }));
     }
 }
 

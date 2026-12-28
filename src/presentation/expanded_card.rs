@@ -548,6 +548,7 @@ pub fn give_asked(
     inf: Option<Res<crate::systems::infantry::Infantry>>,
     battle: Option<Res<crate::systems::combat::Battle>>,
     tasks: Option<ResMut<crate::systems::orders::ManTasks>>,
+    bl: Option<Res<crate::systems::garrison::Buildings>>,
 ) {
     use crate::systems::orders::ManTask;
     if xc.asked.is_empty() {
@@ -559,7 +560,9 @@ pub fn give_asked(
     };
     for ((s, j), order, at) in std::mem::take(&mut xc.asked) {
         let Some(m) = inf.squads.get(s).and_then(|q| q.soldiers.get(j)) else { continue };
-        if let Some(why) = crate::systems::orders::keeps_men(&inf.squads[s]) {
+        // on its way into a building of its own choice his squad lets him go (garrison::give_way, with the order)
+        let alone = bl.as_deref().is_some_and(|bl| crate::systems::garrison::going_alone(&inf, bl, s));
+        if let Some(why) = crate::systems::orders::keeps_men(&inf.squads[s]).filter(|_| !alone) {
             xc.said.push((m.name.clone(), format!("non posso, {why}.")));
             continue;
         }
@@ -648,6 +651,27 @@ pub fn drive_aim(
         for (who, text) in std::mem::take(&mut xc.said) {
             log.say(&who, &text, Color::WHITE, real.elapsed_secs());
         }
+    }
+}
+
+/// Each frame, before the click is read ([`drive_aim`]), the pause included: the squad whose man has a power waiting
+/// for its point or just given it is known to the squads' own rules ([`crate::systems::orders::PowerWaits`]); one on
+/// its way into a building of its own choice gives it up ([`crate::systems::garrison::give_way`]).
+pub fn squad_waits(
+    xc: Res<Expanded>,
+    cfg: Res<crate::config::GameConfig>,
+    waits: Option<ResMut<crate::systems::orders::PowerWaits>>,
+    inf: Option<ResMut<crate::systems::infantry::Infantry>>,
+    bl: Option<ResMut<crate::systems::garrison::Buildings>>,
+) {
+    let of = xc.aim.as_ref().map(|a| a.man.0).or(xc.asked.first().map(|a| a.0.0));
+    if let Some(mut w) = waits {
+        w.0 = of;
+    }
+    if let (Some(s), Some(mut inf), Some(mut bl)) = (of, inf, bl)
+        && crate::systems::garrison::going_alone(&inf, &bl, s)
+    {
+        crate::systems::garrison::give_way(&mut inf, &mut bl, &cfg, s);
     }
 }
 
