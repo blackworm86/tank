@@ -136,10 +136,6 @@ struct_ap_hole = 0.6  # the rim of a piercing round's hole, times its blast radi
 struct_bullet = 6  # a bullet's damage on a wall cell, times its softness (heavy machine gun: 3 times)
 struct_weak = 0.8  # share of its load and moment a cell about to give way no longer bears
 model_veh_scale = 1  # V1 (models plan): vehicles are built in real metres and drawn at this scale; iteration 145: 1 unit = 1 m (was 0.8, a man stood 2.97 m against the vehicles)
-model_man_scale = 1.1  # iteration 145: the soldier's figure (1.64 tall) at this scale: 1.8 m, the same metres as the vehicles (was 1.45, 2.38 m)
-fig_scale = 1.3  # iteration 187: men on foot, dogs and bikes (rider and all) drawn this much larger than their metres, to read at the game's camera; only the drawing
-fig_scale_far = 1  # ... and this much more again with the camera pulled all the way back (cam_dist_max), in between with the zoom; 1 = the same size at every zoom
-fig_scale_far_steps = 4  # iteration 188: how many steps the selector under the minimap goes through, from 1 (off) to fig_scale_far's max in equal steps
 soldier_models = 1  # iteration 165: the soldiers built in Blender (js/soldiers.js) in play; 0 the code-built figures
 soldier_lod1 = 55  # iteration 165: metres from the camera past which a soldier is drawn with his LOD1 (about 40% of the triangles)
 soldier_lod2 = 115  # ... and with his LOD2 (about 14%), his animation stepped every other frame

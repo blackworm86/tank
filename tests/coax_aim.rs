@@ -260,22 +260,20 @@ fn the_coax_strikes_a_vehicle_wherever_the_cross_is_on_it() {
     }
 }
 
-/// The player's rounds meet a raider's figure as drawn, the others' his body; our own men are met by their bodies.
+/// A man is met where he stands and no taller: his body for everyone's rounds; the Rats' power armour, 2.7 m tall, up to
+/// its head by the player's, whose cross can be there.
 #[test]
-fn only_the_players_rounds_meet_the_figure_as_drawn() {
+fn a_man_is_struck_at_his_own_size() {
     let cfg = shipped_config();
     let ic = &cfg.infantry;
     let mut inf = raiders(vec![Soldier::new(0, TANK, 0.0, 0.0, 100.0)]);
-    let edge = Vec3::new(TANK.x, ic.body_h_m + 0.2, TANK.y);
-    assert_eq!((inf.struck_by_ours(edge, ic), inf.struck_at(edge, ic)), (Some((0, 0)), None));
-    inf.squads[0].side = Side::Player;
-    assert_eq!(inf.struck_by_ours(edge, ic), None, "no more of ours struck than before");
-    assert_eq!(inf.struck_by_ours(edge - Vec3::Y * 0.5, ic), Some((0, 0)));
-    // the Rats' power armour, 2.7 m tall, is met up to its head
+    let at = |y: f32| Vec3::new(TANK.x, y, TANK.y);
+    assert_eq!((inf.struck_by_ours(at(ic.body_h_m - 0.1), ic), inf.struck_at(at(ic.body_h_m - 0.1), ic)), (Some((0, 0)), Some((0, 0))));
+    assert_eq!(inf.struck_by_ours(at(ic.body_h_m + 0.2), ic), None, "over his head");
     let exo = cfg.role.iter().position(|r| r.id == "exo").expect("the power armour's role");
-    inf.squads[0].side = Side::Raider;
     inf.squads[0].soldiers[0].role = exo;
-    assert_eq!(inf.struck_by_ours(Vec3::new(TANK.x, 3.3, TANK.y), ic), Some((0, 0)));
+    assert_eq!(inf.struck_by_ours(at(2.6), ic), Some((0, 0)));
+    assert_eq!(inf.struck_by_ours(at(2.9), ic), None);
 }
 
 /// The cross leaving a man's edge for the ground behind him: the aim stays on the cross's ray on every frame, the turret
@@ -309,7 +307,8 @@ fn a_config_with_the_old_keys_still_loads() {
     let old = text.replacen("\n[aids]", "\n[aids]\nfig_big = true\nfig_big_scale = 1.4", 1).replacen("\ncoax_muzzle_m", "\nbullet_lift_m = 0.6\ncoax_muzzle_m", 1);
     assert_ne!(old, text);
     let cfg = GameConfig::from_toml_str(&old, "old", &content).expect("the old keys are left alone");
-    assert_eq!(cfg.infantry.drawn.k, cfg.soldier_model.fig_scale, "one size for the men");
+    let man = Soldier::new(0, Vec2::ZERO, 0.0, 0.0, 100.0);
+    assert_eq!(cfg.infantry.figure(&man), (cfg.infantry.body_h_m, cfg.infantry.body_r_m), "one size for the men, their own");
 }
 
 /// The tracer the battle draws for a coax round is the round's own simulated line: from the coax's muzzle to the point

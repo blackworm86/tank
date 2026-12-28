@@ -120,13 +120,12 @@ fn a_mans_icons_stand_over_his_figure_and_his_bar_under_it_at_both_zooms() {
     let target = Vec3::new(50.0, 3.0, 50.0);
     for (dist, pitch, zoom) in zooms(&c) {
         let project = camera(target, dist, pitch, c.camera.fov_deg);
-        let k = c.soldier_model.fig_scale;
         for crouch in [false, true] {
             for spot in SPOTS {
                 let mut man = Soldier::new(0, target.xz() + spot, target.y, 0.0, 100.0);
                 man.crouch = crouch;
-                let h = c.infantry.body_h_m * k * if crouch { c.infantry.crouch_k } else { 1.0 };
-                let pts = cylinder(Vec3::new(man.pos.x, man.y, man.pos.y), h, c.infantry.body_r_m * k);
+                let h = c.infantry.body_h_m * if crouch { c.infantry.crouch_k } else { 1.0 };
+                let pts = cylinder(Vec3::new(man.pos.x, man.y, man.pos.y), h, c.infantry.body_r_m);
                 // Act: his full row of 16 px icons, a band's row of 32 px signs (its state and the radio), his
                 // squad's sign over the row and alone; his health bar and the taking's under it
                 let f: Figure = man_figure(&c.infantry, &man, &project).expect("on screen");
@@ -148,7 +147,7 @@ fn a_mans_icons_stand_over_his_figure_and_his_bar_under_it_at_both_zooms() {
 #[test]
 fn an_icon_at_two_and_a_half_metres_would_cover_the_tallest_model() {
     // Arrange: the rule before 2026-12-20, the icon's foot 2.5 m over the feet, on the
-    // Rats' power armour (its model 2.7 m tall before fig_scale)
+    // Rats' power armour (its model 2.7 m tall)
     let c = cfg();
     let target = Vec3::new(50.0, 3.0, 50.0);
     let (dist, pitch, _) = zooms(&c)[0];

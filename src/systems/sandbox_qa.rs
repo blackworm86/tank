@@ -190,6 +190,13 @@ enum Step {
     /// Our squad's man (squad, man; our squads in their order) set down standing still `ahead`, `right` metres from the
     /// tank (as [`Step::Band`] measures them), on the ground there.
     Place(usize, usize, f32, f32),
+    /// Our squad's men put on the seats of our nearest transport of this kind at once (empty: off it, where they are).
+    Ride(usize, &'static str),
+    /// The camera back on the tank after a [`Step::SpotMan`].
+    SpotOff,
+    /// Our squad's men set down side by side outside the door of the building nearest them, the
+    /// tank along its front.
+    AtDoor(usize),
     /// Our squad's man (squad, man) sent to the ground `ahead`, `right` metres from the tank, his squad at a run: his
     /// pace written as he goes.
     GoMan(usize, usize, f32, f32),
@@ -479,6 +486,8 @@ fn script(scenario: &str, levels: &[i32]) -> Vec<Step> {
         "ratti-abilita" => rats_super_powers(),
         "ratti-misure" => rats_super_sizes(),
         "ratti-colori" => rats_super_colours(),
+        "fanteria-misure" => men_sizes(),
+        "fanteria-mezzi" => men_on_vehicles(),
         "suoni-scafi" => hull_sounds(),
         "salto-ratti" => rats_mech_jump(),
         "ratti-j" => rats_j(),
@@ -1448,6 +1457,41 @@ fn rats_super_colours() -> Vec<Step> {
     }
     v.extend([Key(KeyCode::F12), Reveal(0, 2), SpotMan(0, 1, 9.0), Wait(1.0), Shot("nostri-vicino.png".into()), Watch(0.2)]);
     v
+}
+
+/// The men's size (`fanteria-misure`; the director, 2026-12-28: «la fanteria NON DEVE ESSERE PIU INGRANDITA»): ours
+/// beside the tank and at a house's door, the Horde's on foot, on their roofs and beside their vehicles, each from
+/// near and at the game's distance.
+fn men_sizes() -> Vec<Step> {
+    use Step::*;
+    let mut s = vec![Wait(7.0), Home, Wait(1.0), Key(KeyCode::F4), Note("fanteria-misure".into()), Give(0, "stop_move")];
+    s.extend([Place(0, 0, 3.0, 2.6), Place(0, 1, 0.0, 2.8), Place(0, 2, -2.5, 2.8), Wait(0.5)]);
+    for (d, tag) in [(12.0, "vicino"), (35.0, "zoom-min"), (84.0, "gioco"), (160.0, "zoom-max")] {
+        s.extend([View(d), SpotMan(0, 1, d), Wait(1.0), Shot(format!("carro-{tag}.png")), Wait(0.3)]);
+    }
+    s.extend([Trade(0, 1, "exo"), Trade(0, 2, "cloak"), Wait(1.5), SpotMan(0, 1, 12.0), Wait(1.0), Shot("carro-super.png".into()), Wait(0.3), Trade(0, 1, "mg"), Trade(0, 2, "scout"), AtDoor(0), Wait(1.0)]);
+    for (d, tag) in [(12.0, "vicino"), (84.0, "gioco")] {
+        s.extend([SpotMan(0, 0, d), Wait(1.0), Shot(format!("porta-{tag}.png")), Wait(0.3)]);
+    }
+    s.extend([Band(&["r_rifle", "r_flame", "r_rpg", "r_mg"], 14.0, 3.0), Wait(1.0)]);
+    for (d, tag) in [(12.0, "vicino"), (84.0, "gioco")] {
+        s.extend([SpotBand(d), Wait(1.0), Shot(format!("orda-{tag}.png")), Wait(0.3)]);
+    }
+    s.extend([Lodge, Wait(1.0), SpotBand(16.0), Wait(1.0), Shot("orda-edificio.png".into()), Wait(1.0)]);
+    s
+}
+
+/// The men on our transports' seats, the Horde's bike with its rider, and a man fallen beside his weapon
+/// (`fanteria-mezzi`): the men's size against what they ride, the pixel filter off.
+fn men_on_vehicles() -> Vec<Step> {
+    use Step::*;
+    let mut s = vec![Wait(9.0), Key(KeyCode::F4), Note("fanteria-mezzi: senza filtro pixel".into()), Key(KeyCode::F12)];
+    for kind in super::sandbox::OUR_TRANSPORTS {
+        s.extend([NearOurs(kind, 9.0), Ride(0, kind), Wait(0.5), SpotMan(0, 0, 12.0), Wait(1.0), Shot(format!("sul-mezzo-{kind}.png")), Wait(0.3)]);
+    }
+    s.extend([NearVeh("bike", 9.0), View(14.0), SpotOff, Wait(1.5), Shot("moto.png".into()), Wait(0.3)]);
+    s.extend([Ride(0, ""), Home, Place(0, 0, 3.0, 2.6), Place(0, 1, 0.0, 2.8), Place(0, 2, -2.5, 2.8), Fall(0, 1), SpotMan(0, 1, 12.0), Wait(3.0), Shot("caduto.png".into()), Wait(1.0)]);
+    s
 }
 
 fn rats_super_sizes() -> Vec<Step> {
@@ -2909,6 +2953,52 @@ pub(super) fn run(
             });
             advance = true;
         }
+        Step::SpotOff => {
+            commands.insert_resource(QaSpotOn(None));
+            advance = true;
+        }
+        Step::Ride(s, kind) => {
+            commands.queue(move |w: &mut World| {
+                let Some(id) = w.get_resource::<super::transport::Transports>().map(|tr| tr.list.iter().find(|t| t.hit.alive() && tr.defs.get(t.kind).is_some_and(|d| d.id == kind)).map(|t| t.d.id)) else { return };
+                let mut inf = w.resource_mut::<Infantry>();
+                let Some(&sq) = inf.ours().get(s) else { return };
+                inf.squads[sq].task = id.map_or(super::orders::Task::Free, |veh| super::orders::Task::Ride { veh, walked_s: 0.0, done: true });
+                for (seat, m) in inf.squads[sq].soldiers.iter_mut().enumerate() {
+                    m.aboard = id.map_or(super::infantry::Aboard::Foot, |id| super::infantry::Aboard::Seat { veh: id, seat });
+                    m.path.clear();
+                }
+                println!("rustline qa: la squadra {s} sui sedili di «{kind}»: {id:?}");
+            });
+            advance = true;
+        }
+        Step::AtDoor(s) => {
+            commands.queue(move |w: &mut World| {
+                w.resource_scope(|w, mut inf: Mut<Infantry>| {
+                    let (map, bl) = (w.resource::<VoxelMap>(), w.resource::<super::garrison::Buildings>());
+                    let Some(&sq) = inf.ours().get(s) else { return };
+                    let mid = inf.squads[sq].soldiers.first().map_or(Vec2::ZERO, |m| m.pos);
+                    let doors = bl.list.iter().filter(|b| !b.ruined).map(|b| (b.door, b.out));
+                    let Some((d, o)) = doors.min_by(|a, b| a.0.distance(mid).total_cmp(&b.0.distance(mid))) else { return };
+                    let out = (o - d).normalize_or(Vec2::Y);
+                    for (j, m) in inf.squads[sq].soldiers.iter_mut().enumerate() {
+                        let at = o + out.perp() * (j as f32 - 1.0) * 1.1;
+                        (m.pos, m.prev, m.y, m.dest, m.fdest, m.heading) = (at, at, super::infantry::ground_y(map, at), None, None, out.x.atan2(out.y));
+                        m.path.clear();
+                    }
+                    println!("rustline qa: la squadra {s} alla porta ({:.0}, {:.0})", d.x, d.y);
+                    // the tank along the front, so the camera ([`spot_camera`]) looks at the door
+                    let p = o + Vec2::new(out.y, -out.x) * 7.0;
+                    let mut q = w.query::<(&mut Tank, &mut TankPrev)>();
+                    w.resource_scope(|w, map: Mut<VoxelMap>| {
+                        let cfg = w.resource::<GameConfig>().clone();
+                        if let Ok((mut t, mut prev)) = q.single_mut(w) {
+                            put(&cfg, &map, &mut t, &mut prev, p, out.x.atan2(out.y));
+                        }
+                    });
+                });
+            });
+            advance = true;
+        }
         Step::Garrison(s) => {
             commands.queue(move |w: &mut World| {
                 w.resource_scope(|w, mut bl: Mut<super::garrison::Buildings>| {
@@ -3033,7 +3123,6 @@ pub(super) fn run(
             const COOL_S: f32 = 8.0;
             let name = case.name();
             let ic = cfg.infantry.clone();
-            let k = cfg.infantry.drawn.k;
             if first {
                 let old = std::mem::take(&mut qa.case_men);
                 match aim_spot(&cfg, &map, &inf, start.0, &case) {
@@ -3172,7 +3261,7 @@ pub(super) fn run(
                         let on = if case.who == Who::Group && men.len() == 4 {
                             let u = (el / BURST_S).clamp(0.0, 1.0);
                             let p = men[0].pos.lerp(men[3].pos, u);
-                            Vec3::new(p.x, map.height_at(p.x, p.y) + ic.body_h_m * k * 0.6, p.y)
+                            Vec3::new(p.x, map.height_at(p.x, p.y) + ic.body_h_m * 0.6, p.y)
                         } else {
                             men.first().map_or(Vec3::new(centre.x, map.height_at(centre.x, centre.y), centre.y), |m| {
                                 let d = crate::systems::gunnery::DrawnMan::of(&ic, m);

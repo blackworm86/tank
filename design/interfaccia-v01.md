@@ -333,7 +333,7 @@ da mostrare completamente il modello; sposta invece la barra della vita SOTTO al
 vedere anche sotto ai soldati amici, e al carro del giocatore».
 
 - **La figura sullo schermo** di ogni unità è il riquadro che il suo modello disegnato occupa, misurato a ogni
-  fotogramma. Per un uomo: il cilindro del suo corpo per la scala a cui è disegnato (1,8 m × 1,3; accucciato i
+  fotogramma. Per un uomo: il cilindro del suo corpo vero (1,8 m; accucciato i
   due terzi), lo stesso del puntatore, alto quanto arriva il suo modello in posa se è di più (il
   fucile alzato). Per i mezzi dell'Orda e il carro: le righe e le colonne che raggiungono i riquadri dei pezzi del
   modello (cingoli, scafo, torretta, cannone, antenne), ognuno girato col suo pezzo. Prima i segni stavano a un'altezza

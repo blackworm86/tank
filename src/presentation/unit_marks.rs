@@ -488,12 +488,12 @@ impl<'a> Marker<'a> {
 
     /// The height a man is drawn standing, metres.
     pub fn man_h(&self) -> f32 {
-        self.ic.body_h_m * self.ic.drawn.k
+        self.ic.body_h_m
     }
 
     /// Half his width as drawn, metres.
     pub fn man_r(&self) -> f32 {
-        self.ic.body_r_m * self.ic.drawn.k
+        self.ic.body_r_m
     }
 }
 

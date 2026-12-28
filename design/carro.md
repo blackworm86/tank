@@ -40,8 +40,9 @@ Resta la struttura attuale:
     figura di un uomo, su un mezzo, su un muro o sul terreno. Nessun aggancio e nessuna calamita: su un uomo è il punto
     della figura sotto la croce, mai i piedi. A torretta in linea il centro di ogni cerchio coincide con la croce;
     mentre la torretta gira il cerchio resta sulla sua linea. Se qualcosa sta in mezzo, il cerchio è lì, rosso.
-  - **Chi si vede è ciò che si colpisce.** I colpi del giocatore incontrano i predoni nella figura disegnata
-    (`fig_scale` 1,3), quelli di tutti gli altri nel corpo vero. I nostri uomini restano corpi veri per tutti.
+  - **Chi si vede è ciò che si colpisce.** Dal 2026-12-28 la fanteria non è più ingrandita: ogni uomo è disegnato nei
+    metri veri del suo modello, circa 1,8 m, e quello è anche il corpo che i colpi incontrano. L'armatura potenziata
+    dei Ratti è alta 2,7 m: i colpi del giocatore la incontrano fino alla testa.
   - **La coassiale** (2026-12-23): tasto destro tenuto, spara subito e di continuo (cadenza, calore e inceppamento
     restano), lungo la linea vera della torretta, anche mentre gira. Sul terreno i colpi cadono dove sta la croce: per
     «annaffiare» un gruppo si passa la croce sui corpi o ai loro piedi. La linea alzata a 0,88 m sul terreno (2026-12-23) è tolta: i

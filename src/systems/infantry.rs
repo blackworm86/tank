@@ -183,9 +183,10 @@ pub struct InfantryCfg {
     pub body_h_m: f32,
     /// See `body_r_m`.
     pub crouch_k: f32,
-    /// The men as they are drawn: what the player's cursor and the player's own rounds meet.
+    /// By role (an index in `[[role]]`): how tall a man not of an ordinary height stands, metres
+    /// (`soldier_model.real_h_m`, set as the values are read); past the end, or 0: `body_h_m` ([`Self::figure`]).
     #[serde(skip)]
-    pub drawn: Drawn,
+    pub role_h_m: Vec<f32>,
     /// Walking speed (m/s) and the share of it a soldier runs at.
     pub speed: f32,
     /// See `speed`.
@@ -1224,45 +1225,26 @@ impl Infantry {
     }
 }
 
-/// How large the men are drawn, against their bodies ([`InfantryCfg::body_r_m`]), set as the values are read
-/// ([`crate::config::GameConfig`]) from `soldier_model.fig_scale` and `soldier_model.real_h_m`.
-#[derive(Clone, Debug, PartialEq)]
-pub struct Drawn {
-    /// Every figure this many times its metres.
-    pub k: f32,
-    /// By role (an index in `[[role]]`): how tall his model stands, metres, before `k`; a role past the end, or at 0,
-    /// has an ordinary man's body.
-    pub h_m: Vec<f32>,
-}
-
-impl Default for Drawn {
-    fn default() -> Self {
-        Self { k: 1.0, h_m: Vec::new() }
-    }
-}
-
 impl InfantryCfg {
-    /// How tall and how wide (half) man `m`'s figure is drawn, metres.
+    /// How tall and how wide (half) man `m` stands, metres: his model's own size, which the cursor and the player's
+    /// rounds meet. An ordinary man's is his body; a taller one's (`role_h_m`) is as much wider.
     ///
     /// ```
     /// use bevy::math::Vec2;
     /// # let cfg = rustline::config::GameConfig::load(concat!(env!("CARGO_MANIFEST_DIR"), "/config/game.toml").as_ref()).unwrap();
     /// use rustline::systems::infantry::Soldier;
     /// let man = Soldier::new(0, Vec2::ZERO, 0.0, 0.0, 100.0);
-    /// let (h, r) = cfg.infantry.figure(&man);
-    /// let k = cfg.soldier_model.fig_scale;
-    /// assert_eq!((h, r), (cfg.infantry.body_h_m * k, cfg.infantry.body_r_m * k));
+    /// assert_eq!(cfg.infantry.figure(&man), (cfg.infantry.body_h_m, cfg.infantry.body_r_m));
     /// ```
     pub fn figure(&self, m: &Soldier) -> (f32, f32) {
-        let h = self.drawn.h_m.get(m.role).copied().filter(|h| *h > 0.0).unwrap_or(self.body_h_m);
-        let k = self.drawn.k;
-        (h * if m.crouch { self.crouch_k } else { 1.0 } * k, self.body_r_m * h / self.body_h_m.max(1e-3) * k)
+        let h = self.role_h_m.get(m.role).copied().filter(|h| *h > 0.0).unwrap_or(self.body_h_m);
+        (h * if m.crouch { self.crouch_k } else { 1.0 }, self.body_r_m * h / self.body_h_m.max(1e-3))
     }
 }
 
 impl Infantry {
-    /// [`Self::struck_at`] for the player's own rounds: a raider is met by his figure as drawn ([`InfantryCfg::figure`];
-    /// the director, 2026-12-28: what is seen is what is hit), our men by their bodies.
+    /// [`Self::struck_at`] for the player's own rounds: a raider is met by his figure ([`InfantryCfg::figure`]: his
+    /// role's own height; the director, 2026-12-28: what is seen is what is hit), our men by their bodies.
     pub fn struck_by_ours(&self, p: Vec3, cfg: &InfantryCfg) -> Option<(usize, usize)> {
         let foes = self.squads.iter().enumerate().filter(|(_, q)| q.side == Side::Raider).flat_map(|(s, q)| q.soldiers.iter().enumerate().map(move |(i, m)| (s, i, m)));
         for (s, i, m) in foes.filter(|(_, _, m)| m.afoot()) {
@@ -1765,7 +1747,7 @@ pub(crate) mod tests {
             body_r_m: 0.4,
             body_h_m: 1.8,
             crouch_k: 0.65,
-            drawn: Drawn::default(),
+            role_h_m: Vec::new(),
             speed: 4.2,
             run_k: 1.25,
             stealth_k: 0.7,

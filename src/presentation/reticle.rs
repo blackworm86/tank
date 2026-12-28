@@ -16,6 +16,7 @@
 use std::f32::consts::{PI, TAU};
 
 use bevy::{
+    ecs::system::SystemParam,
     prelude::*,
     window::{CursorOptions, PrimaryWindow},
 };
@@ -183,7 +184,7 @@ pub fn heavy_radius(h: &Heavy, c: &HeavyCfg, spread: f32, d: f32) -> Option<f32>
 }
 
 /// What the sight remembers between frames: the gun on line last frame, and when it came on line (js `state.retH`).
-#[derive(Default)]
+#[derive(Resource, Default)]
 pub struct RetMemory {
     aligned: bool,
     lock_t: f32,
@@ -212,10 +213,24 @@ pub fn hide_pointer(screen: Res<Screen>, state: Option<Res<State<GameState>>>, m
     }
 }
 
-/// The world's things the sight reads besides the tank.
-type RetWorld<'w> = (Option<Res<'w, VoxelMap>>, Option<Res<'w, Mission>>, Option<Res<'w, OrderMenu>>, Option<Res<'w, Battle>>, Option<Res<'w, Fleet>>, Option<Res<'w, super::interface::SeenVehs>>);
-/// The weapon mounted: the heavy weapon and its rules, the catalogue and the loadout (the least range).
-type RetWeapon<'w> = (Option<Res<'w, Heavy>>, Option<Res<'w, HeavyCfg>>, Option<Res<'w, Catalog>>, Option<Res<'w, Loadout>>);
+/// What the sight draws from: the tank and its aim, its weapons, what is in the field. Drawn with [`Self::draw`]
+/// through any projection of the world, so another view of the field (a lens round the cursor) shows the same sight.
+#[derive(SystemParam)]
+pub struct SightScene<'w, 's> {
+    cfg: Res<'w, GameConfig>,
+    vt: Res<'w, Time<Virtual>>,
+    controls: Res<'w, PlayerControls>,
+    mem: Res<'w, RetMemory>,
+    map: Option<Res<'w, VoxelMap>>,
+    battle: Option<Res<'w, Battle>>,
+    fleet: Option<Res<'w, Fleet>>,
+    seen: Option<Res<'w, super::interface::SeenVehs>>,
+    heavy: Option<Res<'w, Heavy>>,
+    hcfg: Option<Res<'w, HeavyCfg>>,
+    cat: Option<Res<'w, Catalog>>,
+    lo: Option<Res<'w, Loadout>>,
+    tanks: Query<'w, 's, (&'static Tank, &'static Gun, &'static Sight)>,
+}
 
 /// A Horde vehicle under the ring, or (a flat round) the first one across the gun's line on its way there (js
 /// `retFaces`): its four faces round it, the one this shot meets lit, the plate, its thickness and the odds of the
@@ -313,22 +328,21 @@ fn draw_faces(p: &mut Paint, proj: &dyn Fn(Vec3) -> Option<Vec2>, map: &VoxelMap
 pub fn draw_reticle(
     mut paint: ResMut<Paint>,
     screen: Res<Screen>,
-    cfg: Res<GameConfig>,
-    vt: Res<Time<Virtual>>,
-    controls: Res<PlayerControls>,
-    (map, mission, menu, battle, fleet, seen_vehs): RetWorld,
-    (heavy, hcfg, cat, lo): RetWeapon,
-    tanks: Query<(&Tank, &Gun, &Sight)>,
-    cams: Query<(&Camera, &GlobalTransform), With<Camera3d>>,
-    (mut mem, script): (Local<RetMemory>, Res<ScriptCursor>),
+    scene: SightScene,
+    (mission, menu): (Option<Res<Mission>>, Option<Res<OrderMenu>>),
+    cams: Query<(&Camera, &GlobalTransform), With<super::camera::RtsCamera>>,
+    script: Res<ScriptCursor>,
     (state, xc): (Option<Res<State<GameState>>>, Option<Res<super::expanded_card::Expanded>>),
 ) -> Result<(), String> {
     if *screen != Screen::Play || !on_field(state.as_deref()) || mission.as_ref().is_some_and(|m| m.outcome != Outcome::Playing) {
         return Ok(());
     }
     let p = &mut *paint;
+    let scale = p.scale;
+    let cam = cams.iter().next();
+    let proj = |w: Vec3| cam.and_then(|(cam, gt)| to_screen(cam, gt, w, scale));
     // an automatic run puts the mouse on a point of the world
-    let scripted = script.0.zip(cams.iter().next()).and_then(|(w, (cam, gt))| to_screen(cam, gt, w, p.scale));
+    let scripted = script.0.and_then(proj);
     let mouse = scripted.unwrap_or(p.mouse);
     if mouse.x < -1e5 {
         return Ok(());
@@ -336,210 +350,225 @@ pub fn draw_reticle(
     // over the interface, and in the tactical pause, the director's pointer (hud.rs `draw_pointer`), not the sight
     // a power of the soldier's expanded card waiting for its point: the pointer too (super::expanded_card)
     let aiming = xc.as_deref().is_some_and(|x| x.aim.is_some());
-    if command_cursor(&vt, menu.as_deref()) || aiming || (scripted.is_none() && p.over_ui()) {
+    if command_cursor(&scene.vt, menu.as_deref()) || aiming || (scripted.is_none() && p.over_ui()) {
         return Ok(());
     }
-    let tm = &cfg.tank_model;
-    let alive = battle.as_ref().is_none_or(|b| b.tank_hp > 0.0);
-    let (Some((cam, gt)), Ok((tk, gun, sight)), Some(map)) = (cams.iter().next(), tanks.single(), map) else {
-        cross(p, mouse, tm.cross_gap_px, tm.cross_len_px);
-        return Ok(());
-    };
-    let (Some(a), Some(surf), true) = (sight.aim, sight.surface, alive) else {
-        cross(p, mouse, tm.cross_gap_px, tm.cross_len_px);
-        return Ok(());
-    };
-    let scale = p.scale;
-    let proj = |w: Vec3| to_screen(cam, gt, w, scale);
-    let projs = |it: &mut dyn Iterator<Item = Vec3>| it.filter_map(|w| to_screen(cam, gt, w, scale)).collect::<Vec<_>>();
-    let t = vt.elapsed_secs();
-    let ready = gun.reload <= 0.0;
-    let h = heavy.as_deref().filter(|h| h.kind.is_some());
-    let kind = h.and_then(|h| h.kind);
-    let grey = h.is_some_and(|h| (h.kind == Some("howitzer") && h.why.is_some()) || (h.kind == Some("laser") && h.lock));
-    let line = &sight.line;
-    let hit = line.obstructed().is_some();
-    let coax = controls.coax;
-    let col = if a.out_of_range || grey {
-        ret::grey()
-    } else if hit {
-        ret::bad()
-    } else if tk.aligned && ready {
-        ret::ready()
-    } else {
-        ret::amber()
-    };
-    // the swell as the gun comes on line (the click is sound.rs's)
+    scene.draw(p, &proj, mouse);
+    Ok(())
+}
+
+/// Each frame, before the sight is drawn: when the gun comes on line ([`RetMemory`]; its swell in [`SightScene::draw`]).
+pub fn mark_lock(vt: Res<Time<Virtual>>, tanks: Query<(&Tank, &Sight)>, mut mem: ResMut<RetMemory>) {
+    let Ok((tk, sight)) = tanks.single() else { return };
+    let Some(a) = sight.aim else { return };
     if tk.aligned && !mem.aligned && !a.out_of_range {
-        mem.lock_t = t;
+        mem.lock_t = vt.elapsed_secs();
     }
     mem.aligned = tk.aligned;
-    let snap = (1.0 - (t - mem.lock_t) / tm.snap_s.max(1e-3)).max(0.0) * tm.snap;
-    let sc = 1.0 + snap + gun.recoil * 0.12;
-    let dim = if coax { tm.coax_dim } else { 1.0 };
-    let fade = |c: Color| alpha(c, dim);
-    // a lobbed round's arc, red past what is in the way, its top marked, its least range round the tank
-    let n = line.pts.len().saturating_sub(1);
-    if line.curved && n > 0 {
-        let end = line.block.unwrap_or(n);
-        let (mut aa, mut bb) = (Vec::new(), Vec::new());
-        let mut top = 0;
-        for (k, q) in line.pts.iter().enumerate() {
-            if q.y > line.pts[top].y {
-                top = k;
-            }
-            if let Some(s) = proj(*q + Vec3::Y * 0.05) {
-                if k <= end { aa.push(s) } else { bb.push(s) }
-            }
-        }
-        if let (Some(&last), false) = (aa.last(), bb.is_empty()) {
-            bb.insert(0, last);
-        }
-        stroke(p, &aa, fade(if a.out_of_range { ret::grey() } else { rgba(240, 166, 74, 0.85) }), 1.5, Some([3.0, 5.0]), false);
-        if !bb.is_empty() {
-            stroke(p, &bb, fade(ret::bad()), 1.8, Some([3.0, 4.0]), false);
-        }
-        if top > 0 && top < n
-            && let Some(s) = proj(line.pts[top])
-        {
-            dot(p, s, 2.6, fade(ret::amber()));
-        }
-        // the least range: only as the mouse comes near it, a stretch of it facing the mouse, stronger the closer
-        let least = cat.as_deref().zip(lo.as_deref()).and_then(|(c, l)| c.weapon(&l.weapon)).map_or(0.0, |w| w.min_m);
-        if least > 0.0
-            && let Some(m3) = controls.mouse
-        {
-            let dm = (m3.xz() - tk.pos).length();
-            let near = 1.0 - (dm - least) / (least * 0.6);
-            if near > 0.0 {
-                let am = (m3.x - tk.pos.x).atan2(m3.z - tk.pos.y);
-                let arc = ground_arc(&map, tk.pos, least, am - 0.8, am + 0.8, 24, 0.3);
-                let c = if dm < least { ret::bad() } else { ret::amber() };
-                stroke(p, &projs(&mut arc.into_iter()), alpha(c, dim * near.min(1.0) * 0.8), 1.6, Some([4.0, 5.0]), false);
-            }
-        }
-    } else if let Some(b) = line.obstructed() {
-        // a straight round: only the stretch past what blocks it
-        let bb = projs(&mut line.pts[b..].iter().map(|q| *q + Vec3::Y * 0.05));
-        stroke(p, &bb, fade(ret::bad()), 1.8, Some([5.0, 4.0]), false);
-    }
-    if hit && let Some(s) = proj(surf.c) {
-        for (u, v) in [(Vec2::new(-7.0, -7.0), Vec2::new(7.0, 7.0)), (Vec2::new(-7.0, 7.0), Vec2::new(7.0, -7.0))] {
-            stroke(p, &[s + u, s + v], fade(ret::bad()), 2.4, None, false);
-        }
-    }
-    // the ring: where the gun would hit now, as big as its scatter, lying on what the round meets
-    let dd = (surf.c.xz() - tk.pos).length();
-    let hr = h.zip(hcfg.as_deref()).and_then(|(h, c)| heavy_radius(h, c, gun.spread, dd));
-    let r = hr.unwrap_or_else(|| (gun.spread * dd).max(tm.ring_min_m));
-    let kl = if hr.is_some() || matches!(kind, Some("rail" | "laser")) { 1.0 } else { cfg.gun.spread_long.sqrt() };
-    let (ra, rb) = (r * kl * sc, r / kl * sc);
-    // (on the point itself, not lifted off it: drawn over the picture, a lift only moved it up from the cross)
-    let ring = projs(&mut surf.ellipse(ra, rb, 0.0, 56, 0.0, TAU));
-    let on = tk.aligned && ready && !a.out_of_range && !hit && !grey;
-    if on {
-        // the glow when ready (the canvas' shadowBlur): a soft wide stroke under the line
-        let mut closed = ring.clone();
-        closed.extend(ring.first());
-        p.polyline(&closed, alpha(rgba(244, 247, 242, 0.22), dim), tm.ring_w_px + 4.0);
-        stroke(p, &ring, fade(col), tm.ring_w_px + 0.6, None, true);
-    } else {
-        stroke(p, &ring, fade(col), tm.ring_w_px, a.out_of_range.then_some([5.0, 5.0]), true);
-    }
-    // the reload: an arc round the ring filling clockwise from its top
-    if !ready {
-        let f = (1.0 - gun.reload / cfg.gun.reload_s.max(0.01)).clamp(0.0, 1.0);
-        let pad = tm.reload_pad_m;
-        let outer = projs(&mut surf.ellipse(ra + pad, rb + pad, 0.0, 64, 0.0, TAU));
-        stroke(p, &ret_from(&outer, f), fade(ret::amber()), 3.2, None, false);
-    }
-    let cp = proj(surf.c);
-    if let Some(s) = cp {
-        dot(p, s, 2.2, fade(col));
-    }
-    // the swing: past traverse_deg an arc round the turret from where it points to where it is going
-    let err = tk.aim_want.map_or(0.0, |w| ang_diff(tk.turret_yaw, w));
-    if !tk.aligned && err.abs() > tm.traverse_deg.to_radians() {
-        let steps = ((err.abs() * 20.0).round() as usize).max(6);
-        let arc = projs(&mut ground_arc(&map, tk.pos, tm.traverse_r_m, tk.turret_yaw, tk.turret_yaw + err, steps, 0.5).into_iter());
-        stroke(p, &arc, fade(rgba(240, 166, 74, 0.85)), 2.6, None, false);
-        if let Some(&e) = arc.last() {
-            dot(p, e, 3.2, fade(ret::cream()));
-        }
-    }
-    // the tether from the cross to the ring while the turret turns, fading as they meet
-    if tm.tether && !tk.aligned
-        && let Some(s) = cp
-    {
-        let k = (err.abs() / 0.3).min(1.0);
-        p.line(mouse.x, mouse.y, s.x, s.y, alpha(ret::amber(), dim * (0.25 + 0.5 * k)), 1.2);
-    }
-    // a vehicle under the ring: its faces and what this round would do (not with the coax held, nor a heavy weapon)
-    if !coax
-        && h.is_none()
-        && let Some(f) = fleet.as_deref()
-    {
-        draw_faces(p, &proj, &map, &cfg, tk, gun, f, seen_vehs.as_deref(), surf.c, !line.curved);
-    }
-    // the coax held: its own dashed ring where its rounds go now, on the turret's line (it swings with the turret, not
-    // with the cursor: the coax fires at once, gunnery::coax_sight), its heat round it, and the line to it
-    if coax && let Some(s) = &sight.coax {
-        let (heat, jam) = battle.as_deref().map_or((0.0, false), |b| (b.coax_heat, b.coax_jam));
-        let blink = (t * 6.0).floor() as i64 % 2 == 1;
-        let s_hit = s.blocked;
-        let c2 = s.surface.c;
-        let d2 = (s.p.xz() - tk.pos).length();
-        // past its useful range the rounds still fly but hit weaker (B3): the ring goes grey and says so
-        let far = d2 > cfg.combat.coax_range_m;
-        let cc = if jam {
-            ret::bad()
-        } else if s_hit {
-            hex("#ff9a7a")
-        } else if s.short || far {
-            hex("#b0a090")
-        } else {
-            ret::cream()
+}
+
+impl SightScene<'_, '_> {
+    /// The sight on `p`: every point of the world through `proj` (its place on the layer, `None` off it), the cross at
+    /// `mouse`. Lines and texts keep their pixels whatever the projection's scale. Without a tank or an aim, the cross only.
+    pub fn draw(&self, p: &mut Paint, proj: &dyn Fn(Vec3) -> Option<Vec2>, mouse: Vec2) {
+        let (cfg, vt, controls, mem) = (&*self.cfg, &*self.vt, &*self.controls, &*self.mem);
+        let (battle, fleet, seen_vehs) = (&self.battle, &self.fleet, &self.seen);
+        let (heavy, hcfg, cat, lo) = (&self.heavy, &self.hcfg, &self.cat, &self.lo);
+        let tm = &cfg.tank_model;
+        let alive = battle.as_ref().is_none_or(|b| b.tank_hp > 0.0);
+        let (Ok((tk, gun, sight)), Some(map)) = (self.tanks.single(), self.map.as_deref()) else {
+            cross(p, mouse, tm.cross_gap_px, tm.cross_len_px);
+            return;
         };
-        // the ring is the coax's own cone at that distance (B3): wider hot and on the move
-        let moving = if tk.speed.abs() > 0.5 { cfg.combat.coax_move_k } else { 1.0 };
-        let r2 = cfg.combat.coax_spread_mrad * 0.001 * (1.0 + heat * cfg.combat.mg_heat_spread) * moving * d2 + 0.25;
-        stroke(p, &projs(&mut s.surface.ellipse(r2, r2, 0.0, 40, 0.0, TAU)), cc, 1.8, Some([4.0, 4.0]), true);
-        // the rounds' line from the muzzle, and a cross where they come down (on what stands in the way, if anything)
-        if let (Some(&a0), Some(&a1)) = (s.line.pts.first(), s.line.pts.last()) {
-            stroke(p, &projs(&mut [a0, a1].into_iter()), cc.with_alpha(0.55), 1.0, Some([2.0, 5.0]), false);
-            if let Some(q) = proj(s.surface.c) {
-                let k = if s_hit { 5.0 } else { 3.0 };
-                stroke(p, &[q + Vec2::new(-k, -k), q + Vec2::new(k, k)], cc, 1.4, None, false);
-                stroke(p, &[q + Vec2::new(-k, k), q + Vec2::new(k, -k)], cc, 1.4, None, false);
-            }
-        }
-        let hcol = if jam {
-            if blink { ret::bad() } else { hex("#7a2a1a") }
-        } else if heat > 0.75 {
+        let (Some(a), Some(surf), true) = (sight.aim, sight.surface, alive) else {
+            cross(p, mouse, tm.cross_gap_px, tm.cross_len_px);
+            return;
+        };
+        let projs = |it: &mut dyn Iterator<Item = Vec3>| it.filter_map(proj).collect::<Vec<_>>();
+        let t = vt.elapsed_secs();
+        let ready = gun.reload <= 0.0;
+        let h = heavy.as_deref().filter(|h| h.kind.is_some());
+        let kind = h.and_then(|h| h.kind);
+        let grey = h.is_some_and(|h| (h.kind == Some("howitzer") && h.why.is_some()) || (h.kind == Some("laser") && h.lock));
+        let line = &sight.line;
+        let hit = line.obstructed().is_some();
+        let coax = controls.coax;
+        let col = if a.out_of_range || grey {
+            ret::grey()
+        } else if hit {
             ret::bad()
-        } else if heat > 0.45 {
+        } else if tk.aligned && ready {
+            ret::ready()
+        } else {
             ret::amber()
-        } else {
-            ret::part()
         };
-        let band = projs(&mut s.surface.ellipse(r2 + 0.45, r2 + 0.45, 0.0, 48, 0.0, TAU));
-        stroke(p, &ret_from(&band, if jam { 1.0 } else { heat }), hcol, 3.0, None, false);
-        if let Some(q) = proj(c2 + Vec3::Y * 0.6) {
-            if jam {
-                p.text("INCEPPATA", q.x, q.y - 14.0, 12.0, ret::bad(), Align::Center);
-            } else if s.short {
-                p.text("MG fuori portata", q.x, q.y - 14.0, 11.0, hex("#d8c8a8"), Align::Center);
-            } else if far {
-                p.text("MG lontana: colpi deboli", q.x, q.y - 14.0, 11.0, hex("#d8c8a8"), Align::Center);
+        // the swell as the gun comes on line (the click is sound.rs's)
+        let snap = (1.0 - (t - mem.lock_t) / tm.snap_s.max(1e-3)).max(0.0) * tm.snap;
+        let sc = 1.0 + snap + gun.recoil * 0.12;
+        let dim = if coax { tm.coax_dim } else { 1.0 };
+        let fade = |c: Color| alpha(c, dim);
+        // a lobbed round's arc, red past what is in the way, its top marked, its least range round the tank
+        let n = line.pts.len().saturating_sub(1);
+        if line.curved && n > 0 {
+            let end = line.block.unwrap_or(n);
+            let (mut aa, mut bb) = (Vec::new(), Vec::new());
+            let mut top = 0;
+            for (k, q) in line.pts.iter().enumerate() {
+                if q.y > line.pts[top].y {
+                    top = k;
+                }
+                if let Some(s) = proj(*q + Vec3::Y * 0.05) {
+                    if k <= end { aa.push(s) } else { bb.push(s) }
+                }
+            }
+            if let (Some(&last), false) = (aa.last(), bb.is_empty()) {
+                bb.insert(0, last);
+            }
+            stroke(p, &aa, fade(if a.out_of_range { ret::grey() } else { rgba(240, 166, 74, 0.85) }), 1.5, Some([3.0, 5.0]), false);
+            if !bb.is_empty() {
+                stroke(p, &bb, fade(ret::bad()), 1.8, Some([3.0, 4.0]), false);
+            }
+            if top > 0 && top < n
+                && let Some(s) = proj(line.pts[top])
+            {
+                dot(p, s, 2.6, fade(ret::amber()));
+            }
+            // the least range: only as the mouse comes near it, a stretch of it facing the mouse, stronger the closer
+            let least = cat.as_deref().zip(lo.as_deref()).and_then(|(c, l)| c.weapon(&l.weapon)).map_or(0.0, |w| w.min_m);
+            if least > 0.0
+                && let Some(m3) = controls.mouse
+            {
+                let dm = (m3.xz() - tk.pos).length();
+                let near = 1.0 - (dm - least) / (least * 0.6);
+                if near > 0.0 {
+                    let am = (m3.x - tk.pos.x).atan2(m3.z - tk.pos.y);
+                    let arc = ground_arc(map, tk.pos, least, am - 0.8, am + 0.8, 24, 0.3);
+                    let c = if dm < least { ret::bad() } else { ret::amber() };
+                    stroke(p, &projs(&mut arc.into_iter()), alpha(c, dim * near.min(1.0) * 0.8), 1.6, Some([4.0, 5.0]), false);
+                }
+            }
+        } else if let Some(b) = line.obstructed() {
+            // a straight round: only the stretch past what blocks it
+            let bb = projs(&mut line.pts[b..].iter().map(|q| *q + Vec3::Y * 0.05));
+            stroke(p, &bb, fade(ret::bad()), 1.8, Some([5.0, 4.0]), false);
+        }
+        if hit && let Some(s) = proj(surf.c) {
+            for (u, v) in [(Vec2::new(-7.0, -7.0), Vec2::new(7.0, 7.0)), (Vec2::new(-7.0, 7.0), Vec2::new(7.0, -7.0))] {
+                stroke(p, &[s + u, s + v], fade(ret::bad()), 2.4, None, false);
             }
         }
+        // the ring: where the gun would hit now, as big as its scatter, lying on what the round meets
+        let dd = (surf.c.xz() - tk.pos).length();
+        let hr = h.zip(hcfg.as_deref()).and_then(|(h, c)| heavy_radius(h, c, gun.spread, dd));
+        let r = hr.unwrap_or_else(|| (gun.spread * dd).max(tm.ring_min_m));
+        let kl = if hr.is_some() || matches!(kind, Some("rail" | "laser")) { 1.0 } else { cfg.gun.spread_long.sqrt() };
+        let (ra, rb) = (r * kl * sc, r / kl * sc);
+        // (on the point itself, not lifted off it: drawn over the picture, a lift only moved it up from the cross)
+        let ring = projs(&mut surf.ellipse(ra, rb, 0.0, 56, 0.0, TAU));
+        let on = tk.aligned && ready && !a.out_of_range && !hit && !grey;
+        if on {
+            // the glow when ready (the canvas' shadowBlur): a soft wide stroke under the line
+            let mut closed = ring.clone();
+            closed.extend(ring.first());
+            p.polyline(&closed, alpha(rgba(244, 247, 242, 0.22), dim), tm.ring_w_px + 4.0);
+            stroke(p, &ring, fade(col), tm.ring_w_px + 0.6, None, true);
+        } else {
+            stroke(p, &ring, fade(col), tm.ring_w_px, a.out_of_range.then_some([5.0, 5.0]), true);
+        }
+        // the reload: an arc round the ring filling clockwise from its top
+        if !ready {
+            let f = (1.0 - gun.reload / cfg.gun.reload_s.max(0.01)).clamp(0.0, 1.0);
+            let pad = tm.reload_pad_m;
+            let outer = projs(&mut surf.ellipse(ra + pad, rb + pad, 0.0, 64, 0.0, TAU));
+            stroke(p, &ret_from(&outer, f), fade(ret::amber()), 3.2, None, false);
+        }
+        let cp = proj(surf.c);
+        if let Some(s) = cp {
+            dot(p, s, 2.2, fade(col));
+        }
+        // the swing: past traverse_deg an arc round the turret from where it points to where it is going
+        let err = tk.aim_want.map_or(0.0, |w| ang_diff(tk.turret_yaw, w));
+        if !tk.aligned && err.abs() > tm.traverse_deg.to_radians() {
+            let steps = ((err.abs() * 20.0).round() as usize).max(6);
+            let arc = projs(&mut ground_arc(map, tk.pos, tm.traverse_r_m, tk.turret_yaw, tk.turret_yaw + err, steps, 0.5).into_iter());
+            stroke(p, &arc, fade(rgba(240, 166, 74, 0.85)), 2.6, None, false);
+            if let Some(&e) = arc.last() {
+                dot(p, e, 3.2, fade(ret::cream()));
+            }
+        }
+        // the tether from the cross to the ring while the turret turns, fading as they meet
+        if tm.tether && !tk.aligned
+            && let Some(s) = cp
+        {
+            let k = (err.abs() / 0.3).min(1.0);
+            p.line(mouse.x, mouse.y, s.x, s.y, alpha(ret::amber(), dim * (0.25 + 0.5 * k)), 1.2);
+        }
+        // a vehicle under the ring: its faces and what this round would do (not with the coax held, nor a heavy weapon)
+        if !coax
+            && h.is_none()
+            && let Some(f) = fleet.as_deref()
+        {
+            draw_faces(p, proj, map, cfg, tk, gun, f, seen_vehs.as_deref(), surf.c, !line.curved);
+        }
+        // the coax held: its own dashed ring where its rounds go now, on the turret's line (it swings with the turret, not
+        // with the cursor: the coax fires at once, gunnery::coax_sight), its heat round it, and the line to it
+        if coax && let Some(s) = &sight.coax {
+            let (heat, jam) = battle.as_deref().map_or((0.0, false), |b| (b.coax_heat, b.coax_jam));
+            let blink = (t * 6.0).floor() as i64 % 2 == 1;
+            let s_hit = s.blocked;
+            let c2 = s.surface.c;
+            let d2 = (s.p.xz() - tk.pos).length();
+            // past its useful range the rounds still fly but hit weaker (B3): the ring goes grey and says so
+            let far = d2 > cfg.combat.coax_range_m;
+            let cc = if jam {
+                ret::bad()
+            } else if s_hit {
+                hex("#ff9a7a")
+            } else if s.short || far {
+                hex("#b0a090")
+            } else {
+                ret::cream()
+            };
+            // the ring is the coax's own cone at that distance (B3): wider hot and on the move
+            let moving = if tk.speed.abs() > 0.5 { cfg.combat.coax_move_k } else { 1.0 };
+            let r2 = cfg.combat.coax_spread_mrad * 0.001 * (1.0 + heat * cfg.combat.mg_heat_spread) * moving * d2 + 0.25;
+            stroke(p, &projs(&mut s.surface.ellipse(r2, r2, 0.0, 40, 0.0, TAU)), cc, 1.8, Some([4.0, 4.0]), true);
+            // the rounds' line from the muzzle, and a cross where they come down (on what stands in the way, if anything)
+            if let (Some(&a0), Some(&a1)) = (s.line.pts.first(), s.line.pts.last()) {
+                stroke(p, &projs(&mut [a0, a1].into_iter()), cc.with_alpha(0.55), 1.0, Some([2.0, 5.0]), false);
+                if let Some(q) = proj(s.surface.c) {
+                    let k = if s_hit { 5.0 } else { 3.0 };
+                    stroke(p, &[q + Vec2::new(-k, -k), q + Vec2::new(k, k)], cc, 1.4, None, false);
+                    stroke(p, &[q + Vec2::new(-k, k), q + Vec2::new(k, -k)], cc, 1.4, None, false);
+                }
+            }
+            let hcol = if jam {
+                if blink { ret::bad() } else { hex("#7a2a1a") }
+            } else if heat > 0.75 {
+                ret::bad()
+            } else if heat > 0.45 {
+                ret::amber()
+            } else {
+                ret::part()
+            };
+            let band = projs(&mut s.surface.ellipse(r2 + 0.45, r2 + 0.45, 0.0, 48, 0.0, TAU));
+            stroke(p, &ret_from(&band, if jam { 1.0 } else { heat }), hcol, 3.0, None, false);
+            if let Some(q) = proj(c2 + Vec3::Y * 0.6) {
+                if jam {
+                    p.text("INCEPPATA", q.x, q.y - 14.0, 12.0, ret::bad(), Align::Center);
+                } else if s.short {
+                    p.text("MG fuori portata", q.x, q.y - 14.0, 11.0, hex("#d8c8a8"), Align::Center);
+                } else if far {
+                    p.text("MG lontana: colpi deboli", q.x, q.y - 14.0, 11.0, hex("#d8c8a8"), Align::Center);
+                }
+            }
+        }
+        // the gunner's own target when he fires the coax alone (js loadout.js `tankSystems`): a chevron over him
+        if let Some(q) = battle.as_deref().and_then(|b| b.coax_auto).and_then(|ca| proj(ca + Vec3::Y * 0.8)) {
+            stroke(p, &[q + Vec2::new(-6.0, -5.0), q + Vec2::new(0.0, 1.0), q + Vec2::new(6.0, -5.0)], ret::cream(), 1.6, None, false);
+        }
+        cross(p, mouse, tm.cross_gap_px, tm.cross_len_px);
     }
-    // the gunner's own target when he fires the coax alone (js loadout.js `tankSystems`): a chevron over him
-    if let Some(q) = battle.as_deref().and_then(|b| b.coax_auto).and_then(|ca| proj(ca + Vec3::Y * 0.8)) {
-        stroke(p, &[q + Vec2::new(-6.0, -5.0), q + Vec2::new(0.0, 1.0), q + Vec2::new(6.0, -5.0)], ret::cream(), 1.6, None, false);
-    }
-    cross(p, mouse, tm.cross_gap_px, tm.cross_len_px);
-    Ok(())
 }
 
 /// The mouse of an automatic run, a point of the world (`--sight`): the sight is drawn there instead of at the
@@ -615,7 +644,7 @@ pub fn drive_sight_run(
     (mut controls, mut cursor, paint): (ResMut<PlayerControls>, ResMut<ScriptCursor>, Res<Paint>),
     fleet: Option<ResMut<Fleet>>,
     tanks: Query<(&Tank, &Gun)>,
-    cams: Query<(&Camera, &GlobalTransform), With<Camera3d>>,
+    cams: Query<(&Camera, &GlobalTransform), With<super::camera::RtsCamera>>,
     mut commands: Commands,
     mut exit: MessageWriter<AppExit>,
     mut st: Local<SightRun>,

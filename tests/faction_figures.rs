@@ -407,3 +407,26 @@ fn in_the_field_each_side_wears_its_own_and_the_factions_models_are_not_dyed_aga
         assert!(near(his[n], Srgba::rgb_u8((c >> 16) as u8, (c >> 8) as u8, c as u8)), "{n} of the stand-in is {:?}", his[n]);
     }
 }
+
+/// No man is drawn larger than he is (the director, 2026-12-28): every man's model, in the metres of its file, stands as
+/// tall as the body the rounds meet ([`rustline::systems::infantry::InfantryCfg::figure`]), a hat or a pack apart.
+#[test]
+fn every_mans_model_is_as_tall_as_his_body() {
+    let cfg = GameConfig::load(&root().join("config/game.toml")).expect("config/game.toml loads");
+    let c = &cfg.soldier_model;
+    let own = c.faction_men.values().flat_map(|f| f.iter()).map(|(_, p)| (p.as_str(), if p.contains("armatura") { "exo" } else { "rifle" }));
+    let roles = c.models.iter().filter(|(r, _)| *r != "dog").map(|(r, p)| (p.as_str(), r.as_str()));
+    for (path, role) in roles.chain(own) {
+        let j = gltf_json(path);
+        let body = j["nodes"].as_array().unwrap().iter().find(|n| n["name"] == "BODY").expect("its body");
+        let top = j["meshes"][body["mesh"].as_u64().unwrap() as usize]["primitives"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|p| j["accessors"][p["attributes"]["POSITION"].as_u64().unwrap() as usize]["max"][1].as_f64().unwrap() as f32)
+            .fold(0.0, f32::max);
+        let k = cfg.role.iter().position(|r| r.id == role).expect("a role");
+        let (h, _) = cfg.infantry.figure(&rustline::systems::infantry::Soldier::new(k, Vec2::ZERO, 0.0, 0.0, 100.0));
+        assert!((top - h).abs() < 0.15, "{path}: {top} m tall, the body {h} m");
+    }
+}

@@ -177,7 +177,7 @@ fn put_range(
         let wps = vec![at, lim(at + r * 24.0), lim(at + r * 24.0 - f * 24.0), lim(at - f * 24.0)];
         fleet.ask(Spawn { kind: kind.into(), at, spread: 0.0, tier: 1, band: None, wps, alert: None, hp_k: 1.0, title: None });
     }
-    if std::env::var("RUSTLINE_SANDBOX_QA_SCENARIO").is_ok_and(|v| v == "mezzi-nostri") {
+    if std::env::var("RUSTLINE_SANDBOX_QA_SCENARIO").is_ok_and(|v| v == "mezzi-nostri" || v == "fanteria-mezzi") {
         for (ahead, right, kind) in OUR_HULLS {
             let at = spot(start.0, heading, ahead, right, side, 10.0);
             fleet.ask(Spawn { kind: kind.into(), at, spread: 0.0, tier: 1, band: None, wps: vec![at], alert: None, hp_k: 1.0, title: None });

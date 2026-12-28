@@ -76,13 +76,13 @@ Misurato sulle foto del filtro (`production/qa/evidence/filtro-pixel-unita/parti
 
 A zoom lontano resta solo la sagoma.
 
-**Il soldato si disegna più grande del vero:**
-- il gioco moltiplica il modello per `model_man_scale` 1,1 e per `fig_scale` 1,3;
-- un metro del modello del soldato diventa quindi 1,43 m sullo schermo;
-- il Fuciliere v2, alto 1,79 m con l'elmetto, si vede alto 2,56 m accanto ai mezzi.
+**Il soldato si disegna nei suoi metri veri** (il direttore, 2026-12-28: «la fanteria NON DEVE ESSERE PIU INGRANDITA»):
+- il gioco non applica più nessuna scala: un metro del modello è un metro sullo schermo;
+- il Fuciliere v2, alto 1,8 m con l'elmetto, si vede alto 1,8 m accanto ai mezzi.
 
-Sul modello del soldato perciò **B vale 12,5 cm**. Sui mezzi B vale 18 cm: si disegnano in metri veri,
-`model_veh_scale` 1.
+Sul modello del soldato perciò **B vale 18 cm**, come sui mezzi. I modelli fatti fino a questa data erano pensati per
+una scala di 1,43 e un B di 12,5 cm: le misure dei soldati nella tabella qui sotto sono ancora quelle, da rivedere
+quando si rifà un modello.
 
 **Da confermare nella prova pilota:** si monta nel gioco un righello, barre e fessure da 6, 9, 12, 18, 24 e 36 cm.
 Si fotografa a qualità bassa, 1080p, con lo zoom normale e lontano. Se il righello smentisce la tabella, si correggono
@@ -294,7 +294,7 @@ Tavola di costruzione in Gemini (`m-mezzo` v2, passi m99-m105), poi un modello f
   dei mezzi: `HULL` (vuoto, con `budget`, `collision`, `running`), i pezzi sotto, `TYRE.*` attorno al loro asse,
   `FX.*`. Il gioco non sterza le gomme: la forcella della moto è dello scafo.
 - **I controlli:** `check_moto.py` (gomme alzate della corsa delle molle, gioco 2 cm) e `blocchi.py` alla scala di
-  disegno del mezzo (`fig_scale` 1,3 per la moto).
+  disegno del mezzo (1, anche per la moto).
 - **Le foto:** il copione del sandbox `mezzi-orda` (`RUSTLINE_SANDBOX_QA_SCENARIO=mezzi-orda --sandbox`), ogni mezzo
   da 9 m e da 25 m, col filtro acceso e spento.
 - **La moto** (`orda_moto`, 598 triangoli su 700): sella, manopole e pedane sono quelle del motociclista

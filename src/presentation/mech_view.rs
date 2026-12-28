@@ -48,10 +48,17 @@ fn draw_right_sight(
     if vt.is_paused() || paint.over_ui() || arms.jump.is_some() {
         return;
     }
-    let (Some(gun), Some((cam, gt))) = (arms.gun.as_ref(), cams.iter().next()) else { return };
-    let Some(at) = arms.sight.surface.as_ref().map(|s| s.c).or(arms.sight.aim.as_ref().map(|a| a.p)) else { return };
+    let Some((cam, gt)) = cams.iter().next() else { return };
     let p = &mut *paint;
-    let Some(s) = to_screen(cam, gt, at, p.scale) else { return };
+    let scale = p.scale;
+    right_sight(p, &|w| to_screen(cam, gt, w, scale), &cfg, &arms);
+}
+
+/// The right arm's sight on `p`, its point through `proj` (as [`super::reticle::SightScene::draw`] for the tank's).
+pub fn right_sight(p: &mut Paint, proj: &dyn Fn(Vec3) -> Option<Vec2>, cfg: &GameConfig, arms: &MechArms) {
+    let Some(gun) = arms.gun.as_ref() else { return };
+    let Some(at) = arms.sight.surface.as_ref().map(|s| s.c).or(arms.sight.aim.as_ref().map(|a| a.p)) else { return };
+    let Some(s) = proj(at) else { return };
     let r = cfg.tank_model.cross_gap_px * 1.5;
     let (cream, amber) = (hex("#f4f7f2"), hex("#f0a64a"));
     let reload = arms.right_reload().unwrap_or(0.0);

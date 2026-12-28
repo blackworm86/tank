@@ -87,12 +87,9 @@ pub struct SoldierModelCfg {
     /// chamber, its light, keeps its colour; the Rats' crescent is left out ([`WearMark`]).
     #[serde(default)]
     pub players_marks: Vec<WearMark>,
-    /// The roles whose model is drawn in real metres already (the Desert Rats' super specialists, 2.7 m and 1.79 m,
-    /// design/ratti-nuove-unita.md §2): `fig_scale` alone, not `man_scale`, which brings our 1.64 m figures to 1.8 m.
-    #[serde(default)]
-    pub real_size: Vec<String>,
-    /// ... and how tall each of those models stands, metres: the figure the cursor and the player's rounds meet
-    /// ([`crate::systems::infantry::Drawn`]).
+    /// How tall the men not of an ordinary man's height stand, metres, by role (the Desert Rats' super specialists,
+    /// design/ratti-nuove-unita.md §2), as their models do: the body the cursor and the player's rounds meet
+    /// ([`crate::systems::infantry::InfantryCfg::figure`]). Every model is drawn in the metres of its file.
     #[serde(default)]
     pub real_h_m: HashMap<String, f32>,
     /// Seconds a clip takes to fade into the next (js/soldiers.js soldierLayers' 0.22).
@@ -104,10 +101,6 @@ pub struct SoldierModelCfg {
     /// Metres from the camera past which the LOD1 body, then the LOD2 body, is shown (data/ world.soldier_lod1, 2).
     pub lod1_m: f32,
     pub lod2_m: f32,
-    /// The figure's scale (data/ world.model_man_scale) and the size it is drawn at to read at the game's camera
-    /// (data/ world.fig_scale).
-    pub man_scale: f32,
-    pub fig_scale: f32,
     /// Radians a second the torso turns and tilts toward its target (data/ world.soldier_twist_rate), which way the
     /// chest tilts up (world.soldier_tilt_sign), how much of the legs' pelvis lean the chest takes back
     /// (world.soldier_tilt_lean).
@@ -123,7 +116,7 @@ pub struct SoldierModelCfg {
     pub shot_hold_s: f32,
     /// Radians from the line of the shot within which his figure and his torso count as on it (the pose is ready).
     pub ready_rad: f32,
-    /// A rocket's back-blast this far behind his tube's muzzle, figure metres (scaled with him).
+    /// A rocket's back-blast this far behind his tube's muzzle, metres.
     pub tube_back_m: f32,
     /// How a man's death looks (the director, 2026-12-20): a blast that took this share of his integrity tears him
     /// apart (nothing of him left, his blood and dust thrown out); a smaller one leaves him burnt.
@@ -467,8 +460,8 @@ pub struct SoldierModels {
     pub flat: HashSet<String>,
 }
 
-/// The root of a soldier's model scene, scaled `man_scale * fig_scale` (`fig_scale` alone for the models in real
-/// metres, `real_size`).
+/// The root of a soldier's model scene, in the metres of its file: no man is drawn larger than he is (the director,
+/// 2026-12-28).
 #[derive(Component)]
 pub struct FigRoot;
 
@@ -595,8 +588,7 @@ pub fn fit_soldier_models(
         for child in children.iter().filter(|ch| stand_ins.contains(*ch)) {
             commands.entity(child).despawn();
         }
-        let s = if c.real_size.contains(&role.id) { c.fig_scale } else { c.man_scale * c.fig_scale };
-        let fig = commands.spawn((WorldAssetRoot(scene), Transform::from_scale(Vec3::splat(s)), Visibility::default(), FigRoot)).id();
+        let fig = commands.spawn((WorldAssetRoot(scene), Transform::IDENTITY, Visibility::default(), FigRoot)).id();
         commands.entity(e).add_child(fig).insert(SoldierFitted { path: path.to_owned(), own });
     }
 }
@@ -1167,12 +1159,11 @@ pub fn release_shots(
             continue;
         }
         let at = rig.and_then(|r| r.muzzle).and_then(|m| places.get(m).ok()).map_or(h.from, |g| g.translation());
-        let scale = rig.and_then(|r| r.fig).and_then(|f| places.get(f).ok()).map_or(1.0, |g| g.scale().x);
         let dir = (h.to - at).normalize_or(Vec3::Z);
         let rocket = |pos: Vec3, show: &mut crate::horde::fire::Show, fx: &mut crate::systems::fx::Fx| {
             *show = crate::horde::fire::Show { held: false, off: at - pos };
             fx.muzzle(&cfg.fx, at, ROCKET_FLASH);
-            fx.muzzle(&cfg.fx, at - dir * c.tube_back_m * scale, ROCKET_BACK);
+            fx.muzzle(&cfg.fx, at - dir * c.tube_back_m, ROCKET_BACK);
         };
         match h.what {
             Held::Tracer(col, land) => {

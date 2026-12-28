@@ -412,8 +412,8 @@ sull'occhio destro, niente casco né visiera.
   - quelli dei Ratti restano grigi e rosa, con la mezzaluna;
   - vale a ogni distanza, per l'uomo a terra e per l'arma che lascia cadere.
 - I due modelli non hanno una clip di resa: chi si arrende resta in piedi e lascia l'arma.
-- I due modelli sono già in metri veri, quindi il gioco non applica loro la scala dei nostri soldati, che porta le
-  figure da 1,64 m a 1,8 m (`soldier_model.real_size`).
+- I due modelli sono in metri veri e il gioco li disegna così, come tutti gli uomini (dal 2026-12-28). Le loro altezze
+  sono in `soldier_model.real_h_m`.
 
 **Nel gioco, tappa 2 (2026-12-24): le abilità a livelli.**
 - In `data/base/units.toml` ognuno dei due ha `joins`, i mestieri che unisce: l'armatura `["rifle", "mg"]`, l'operativo
