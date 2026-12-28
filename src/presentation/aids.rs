@@ -142,12 +142,6 @@ pub struct AidsCfg {
     pub radio_dash_m: f32,
     /// See `radio_dash_m`.
     pub radio_lift_m: f32,
-    /// The men's size, two states picked in the settings (the director, 2026-12-17, in place of the JS's growth with
-    /// the zoom): large at the start or not, and how much larger than their base size (`soldier_model.fig_scale`) the
-    /// large ones are drawn, the same at every zoom.
-    pub fig_big: bool,
-    /// See `fig_big`.
-    pub fig_big_scale: f32,
     /// The places' floating labels over the map (js `site_markers`): on or off, and their height over the ground,
     /// metres (js 8 + 4 at the default zoom).
     pub site_markers: bool,
@@ -309,7 +303,6 @@ impl Plugin for AidsPlugin {
             .add_systems(Startup, make_xray_mats)
             .add_systems(Update, (tint_units, twin_meshes, switch_twins, units_after_twins).chain())
             .init_resource::<RadioHold>()
-            .init_resource::<BigFigures>()
             .add_systems(
                 RunFixedMainLoop,
                 radio_hold.after(super::tank_view::read_controls).in_set(RunFixedMainLoopSystems::BeforeFixedMainLoop),
@@ -319,7 +312,7 @@ impl Plugin for AidsPlugin {
                 Update,
                 (draw_order_aids, draw_order_cursor, draw_cover_shields, draw_radio_aids).chain().after(super::paint::begin_paint).before(super::paint::flush_paint),
             )
-            .add_systems(Update, (draw_plans, draw_radio_rings, size_figures))
+            .add_systems(Update, (draw_plans, draw_radio_rings))
             .add_systems(Update, paint_sights.run_if(resource_exists::<Infantry>))
             .add_systems(Last, drive_aids_run);
     }
@@ -993,47 +986,15 @@ pub fn draw_site_markers(
 /// The places' labels' text size, logical pixels.
 const SITE_FONT: f32 = 12.0;
 
-/// The men's size picked in the settings: large ("Unità grandi") or not ("Nessuno zoom"); `None` until the config's
-/// `fig_big` is read.
-#[derive(Resource, Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct BigFigures(pub Option<bool>);
-
-/// How much a man's model is scaled: its base size, `big_scale` times as much when the large figures are picked. The
-/// same at every zoom.
-///
-/// ```
-/// use rustline::presentation::aids::figure_scale;
-/// assert_eq!(figure_scale(1.3, false, 1.4), 1.3);
-/// assert!((figure_scale(1.3, true, 1.4) - 1.82).abs() < 1e-6);
-/// ```
-pub fn figure_scale(base: f32, big: bool, big_scale: f32) -> f32 {
-    if big { base * big_scale } else { base }
-}
-
-/// The men's models at the size the settings pick ([`figure_scale`]). Only the drawing.
-pub fn size_figures(cfg: Res<GameConfig>, mut fig: ResMut<BigFigures>, mut roots: Query<&mut Transform, With<super::soldier_model::FigRoot>>) {
-    let big = *fig.0.get_or_insert(cfg.aids.fig_big);
-    let s = figure_scale(cfg.soldier_model.man_scale * cfg.soldier_model.fig_scale, big, cfg.aids.fig_big_scale);
-    for mut tr in &mut roots {
-        if (tr.scale.x - s).abs() > 1e-4 {
-            tr.scale = Vec3::splat(s);
-        }
-    }
-}
-
-/// The settings on the pause screen (Esc; interface v03, design/interfaccia-v01.md section 6): the sound on or off,
-/// the men's size, "Nessuno zoom" or "Unità grandi" (the director, 2026-12-17; it was the JS's "Figure con lo zoom",
-/// hud.js iteration 188), the graphics quality (quality.rs: automatic, or a level fixed for this GPU) and the pixel
-/// filter's blocks, «normale» or «fine» (pixel_units.rs, the director 2026-12-21; F12 still turns the filter on and
-/// off), each a click to change it, said on the radio line. The first two left the field's panels for here, as the
-/// director chose.
+/// The settings on the pause screen (Esc; interface v03, design/interfaccia-v01.md section 6): the sound on or off, the
+/// graphics quality (quality.rs: automatic, or a level fixed for this GPU) and the pixel filter's blocks, «normale» or
+/// «fine» (pixel_units.rs, the director 2026-12-21; F12 still turns the filter on and off), each a click to change it,
+/// said on the radio line. The sound left the field's panels for here, as the director chose.
 #[allow(clippy::too_many_arguments)]
 pub fn draw_settings(
     mut quality: ResMut<super::quality::Quality>,
     mut pixel: ResMut<super::pixel_units::PixelUnits>,
-    cfg: Res<GameConfig>,
     screen: Res<Screen>,
-    mut fig: ResMut<BigFigures>,
     mut paint: ResMut<Paint>,
     mut ui: ResMut<super::interface::UiState>,
     bank: Option<Res<super::sound::SfxBank>>,
@@ -1043,7 +1004,6 @@ pub fn draw_settings(
         return;
     }
     let p = &mut *paint;
-    let big = fig.0.unwrap_or(cfg.aids.fig_big);
     let muted = bank.is_some_and(|b| b.muted) != ui.want_mute;
     let (w, bw, bh) = (SETTINGS_W, SETTINGS_W, 28.0);
     let x = p.w / 2.0 - w / 2.0;
@@ -1061,15 +1021,6 @@ pub fn draw_settings(
     let sound = if muted { "Audio: spento ›" } else { "Audio: acceso ›" };
     if line(p, y, sound.to_string(), !muted) {
         ui.want_mute = !ui.want_mute;
-    }
-    y += bh + 8.0;
-    let lab = if big { "Fanteria: unità grandi ›" } else { "Fanteria: nessuno zoom ›" };
-    if line(p, y, lab.to_string(), big) {
-        fig.0 = Some(!big);
-        let said = if big { "Fanteria: nessuno zoom." } else { "Fanteria: unità grandi." };
-        if let Some(b) = battle.as_deref_mut() {
-            b.say("Grafica", said);
-        }
     }
     y += bh + 8.0;
     if quality.rules.is_some() && line(p, y, format!("Grafica: {} ›", quality.label()), false) {
@@ -1162,21 +1113,6 @@ pub fn draw_plans(radio: Res<RadioHold>, inf: Option<Res<Infantry>>, map: Option
 
 #[cfg(test)]
 mod tests {
-    #[test]
-    fn the_men_are_their_base_size_or_the_large_one_and_nothing_between() {
-        // Arrange: the shipped values
-        let all: toml::Table = toml::from_str(include_str!("../../config/game.toml")).unwrap();
-        let aids = all["aids"].as_table().unwrap();
-        let big_scale = aids["fig_big_scale"].as_float().unwrap() as f32;
-        let base = 1.3;
-        // Act, Assert: two sizes, whatever the zoom (the function takes none)
-        assert_eq!(super::figure_scale(base, false, big_scale), base);
-        assert!((super::figure_scale(base, true, big_scale) - base * big_scale).abs() < 1e-6);
-        assert!(big_scale > 1.0, "the large men are larger");
-        assert!(aids["fig_big"].as_bool().unwrap(), "the game starts with the large men (the director, 2026-12-20)");
-        assert!(!aids.contains_key("fig_far") && !aids.contains_key("fig_far_max") && !aids.contains_key("fig_far_steps"), "the growth with the zoom is gone");
-    }
-
     use super::*;
     use crate::systems::infantry::OrderKind;
 
@@ -1571,7 +1507,7 @@ pub fn draw_cover_shields(
     mut seen: Local<std::collections::HashMap<(usize, usize), CoverSeen>>,
     mut paint: ResMut<Paint>,
     lay: Res<super::ui_layout::UiLayout>,
-    (fig_size, vols, heal): (Option<Res<BigFigures>>, Option<Res<super::unit_marks::Volumes>>, Option<Res<super::unit_marks::Healing>>),
+    (vols, heal): (Option<Res<super::unit_marks::Volumes>>, Option<Res<super::unit_marks::Healing>>),
 ) {
     let Some(inf) = inf else { return };
     if !cfg.aids.cover_shields || screen.is_some_and(|s| *s != Screen::Play) {
@@ -1592,7 +1528,7 @@ pub fn draw_cover_shields(
     }
     let p = &mut *paint;
     let sc = p.scale;
-    let mk = super::unit_marks::Marker::new(cam, gt, sc, &cfg, vols.as_deref(), fig_size.as_deref(), lay.l.marks.gap);
+    let mk = super::unit_marks::Marker::new(cam, gt, sc, &cfg, vols.as_deref(), lay.l.marks.gap);
     let shown = |m: &crate::systems::infantry::Soldier| m.alive() && m.afoot() && m.held.is_none();
     let cmd = orders_on(&vt);
     for (s, q) in inf.squads.iter().enumerate().filter(|(_, q)| q.side == Side::Player && !q.ward) {

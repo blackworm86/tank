@@ -82,8 +82,7 @@ A zoom lontano resta solo la sagoma.
 - il Fuciliere v2, alto 1,79 m con l'elmetto, si vede alto 2,56 m accanto ai mezzi.
 
 Sul modello del soldato perciò **B vale 12,5 cm**. Sui mezzi B vale 18 cm: si disegnano in metri veri,
-`model_veh_scale` 1. Con l'opzione «Unità grandi» (`fig_big_scale` 1,4) i soldati crescono ancora: le regole valgono
-senza.
+`model_veh_scale` 1.
 
 **Da confermare nella prova pilota:** si monta nel gioco un righello, barre e fessure da 6, 9, 12, 18, 24 e 36 cm.
 Si fotografa a qualità bassa, 1080p, con lo zoom normale e lontano. Se il righello smentisce la tabella, si correggono

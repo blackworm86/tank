@@ -97,8 +97,6 @@ const STILL_M_S: f32 = 0.3;
 const RAIL_STEP_M: f32 = 0.5;
 /// js `fireRail`: a tunnel is bored at most every this many metres of solid.
 const RAIL_BORE_GAP_M: f32 = 0.9;
-/// js `fireRail`: the shot aims this far above the aim point (a man's chest, a vehicle's side).
-const AIM_UP_M: f32 = 1.0;
 /// The speed the burst on a vehicle is given (its direction is what counts: the face it meets).
 const RAIL_SPEED: f32 = 600.0;
 /// js `unitAtPoint`: a man's body is round his chest, `MAN_CHEST_M` over his feet, within `MAN_R2` (squared metres,
@@ -1137,7 +1135,7 @@ pub fn laser_reach(m: Vec3, d: Vec3, range: f32, solid: impl Fn(Vec3) -> Option<
         if let Some(mk) = marks.iter().find(|mk| mk.pos.distance_squared(p.xz()) < mk.rad * mk.rad && p.y > mk.y - VEH_FOOT_M && p.y < mk.y + VEH_TOP_M.min(mk.top + VEH_FOOT_M)) {
             return (dd, Some(Tgt::Body(mk.id)), false);
         }
-        if let Some(u) = men.iter().find(|u| (u.at.x - p.x).powi(2) + ((u.at.y - p.y) * MAN_Y_K).powi(2) + (u.at.z - p.z).powi(2) < MAN_R2) {
+        if let Some(u) = men.iter().find(|u| u.touched(p)) {
             return (dd, Some(Tgt::Man(u.squad, u.man)), false);
         }
         dd += LASER_STEP_M;
@@ -1164,6 +1162,17 @@ pub struct ManAt {
     pub man: usize,
     /// His chest ([`MAN_CHEST_M`] over his feet).
     pub at: Vec3,
+    /// His figure as drawn: what the cross covers is what the line strikes (the director, 2026-12-28).
+    pub fig: super::gunnery::DrawnMan,
+}
+
+impl ManAt {
+    /// Whether the line's point `p` is in his figure, or on his body round his chest (js `unitAtPoint`).
+    fn touched(&self, p: Vec3) -> bool {
+        let f = &self.fig;
+        (p.xz().distance_squared(f.feet.xz()) <= f.r * f.r && p.y >= f.feet.y && p.y <= f.feet.y + f.h)
+            || (self.at.x - p.x).powi(2) + ((self.at.y - p.y) * MAN_Y_K).powi(2) + (self.at.z - p.z).powi(2) < MAN_R2
+    }
 }
 
 /// The electric arc's chain (production/piano-armi.md H): the first target the one nearest the mouse within `pick` of
@@ -1249,8 +1258,7 @@ pub fn rail_trace(m: Vec3, d: Vec3, range: f32, mut power: f32, veh_cost: f32, s
             }
         }
         for u in men {
-            let k = (u.at.x - p.x).powi(2) + ((u.at.y - p.y) * MAN_Y_K).powi(2) + (u.at.z - p.z).powi(2);
-            if k < MAN_R2 && !out.men.iter().any(|&(s, n, _)| (s, n) == (u.squad, u.man)) {
+            if u.touched(p) && !out.men.iter().any(|&(s, n, _)| (s, n) == (u.squad, u.man)) {
                 out.men.push((u.squad, u.man, crossed));
             }
         }
@@ -1853,13 +1861,13 @@ pub fn fire_heavy(
         let Some(aim) = sight.aim.filter(|_| st.fire) else { return };
         let off = cfg.gun.muzzle_ahead_m + barrel;
         let m0 = Vec3::new(tank.pos.x + tank.turret_yaw.sin() * off, tank.vy + tank.lift_m + cfg.gun.muzzle_y_m, tank.pos.y + tank.turret_yaw.cos() * off);
-        let d = (aim.p + Vec3::Y * AIM_UP_M - m0).normalize_or(Vec3::Z);
+        let d = (aim.p - m0).normalize_or(Vec3::Z);
         // the beam drawn out of the model's muzzle (FX.muzzle), traced from the fixed one
         let look0 = h.fx_points.nth(&lo.weapon, "FX.muzzle", 0, m0);
         let side = Vec3::new(tank.turret_yaw.cos(), 0.0, -tank.turret_yaw.sin());
         let offs: &[f32] = if lvl >= 3 { &[-0.5, 0.5] } else { &[0.0] };
         let share = if offs.len() > 1 { LASER_TWIN_SHARE } else { 1.0 };
-        let men = raiders(inf.as_deref());
+        let men = raiders(&cfg.infantry, inf.as_deref());
         let marks: Vec<Mark> = hulls.as_deref().map(|hl| hl.marks.clone()).unwrap_or_default();
         let fire_spots: Vec<Vec3> = fires.list.iter().filter(|f| f.voxel.is_none() && f.until > fires.t).map(|f| f.at).collect();
         let mut cut_any = false;
@@ -1931,7 +1939,7 @@ pub fn fire_heavy(
         let w = cat.weapon(&lo.weapon);
         let n = w.map_or(3.0, |w| w.at_or("arc_n", lvl, 3.0)) as usize;
         let jump = w.map_or(8.0, |w| w.at_or("arc_jump_m", lvl, 8.0));
-        let men = raiders(inf.as_deref());
+        let men = raiders(&cfg.infantry, inf.as_deref());
         let marks: Vec<Mark> = hulls.as_deref().map(|hl| hl.marks.iter().filter(|m| m.id < super::hittable::PROP_BASE).cloned().collect()).unwrap_or_default();
         let mut pts: Vec<Vec3> = men.iter().map(|u| u.at).collect();
         pts.extend(marks.iter().map(|m| Vec3::new(m.pos.x, m.y + m.aim, m.pos.y)));
@@ -2011,7 +2019,7 @@ pub fn fire_heavy(
             let m = Vec3::new(tank.pos.x + tank.turret_yaw.sin() * off, tank.vy + tank.lift_m + cfg.gun.muzzle_y_m, tank.pos.y + tank.turret_yaw.cos() * off);
             let r = gun.spread * aim.dist * 0.5;
             let (ang, rr) = (h.roll() * std::f32::consts::TAU, h.roll().sqrt() * r);
-            let to = Vec3::new(aim.p.x + ang.cos() * rr, aim.p.y + AIM_UP_M, aim.p.z + ang.sin() * rr);
+            let to = Vec3::new(aim.p.x + ang.cos() * rr, aim.p.y, aim.p.z + ang.sin() * rr);
             let d = (to - m).normalize_or(Vec3::Z);
             let range = cfg.gun.range_m * (0.5 + 0.5 * c);
             // the sheet (production/piano-armi.md H): 150 → 900 and 80 → 300 mm over the charge; the long rails gone
@@ -2019,7 +2027,7 @@ pub fn fire_heavy(
             let base = cat.weapon(&lo.weapon).map_or(cfg.gun.damage, |w| w.damage).max(1.0);
             let dmg = cfg.gun.damage * rail_at(c, hc.rail_dmg_from / base, 1.0);
             let pen = rail_at(c, hc.rail_pen_from, cfg.gun.pen_mm);
-            let men = raiders(inf.as_deref());
+            let men = raiders(&cfg.infantry, inf.as_deref());
             let marks: Vec<Mark> = hulls.as_deref().map(|hl| hl.marks.clone()).unwrap_or_default();
             let tr = {
                 let w = &map.world;
@@ -2099,7 +2107,8 @@ pub fn fly_heavy(
         if r.g == 0.0 {
             let goal = if r.wire {
                 wires[usize::from(arm)].0 = true;
-                controls.mouse.map(|p| p + Vec3::Y)
+                // a metre over the ground under the cross; on a man or a vehicle, the point itself
+                controls.mouse.map(|p| p + Vec3::Y * (1.0 - (p.y - map.height_at(p.x, p.z)).clamp(0.0, 1.0)))
             } else {
                 r.home.and_then(|id| hulls.as_deref().and_then(|hl| hl.marks.iter().find(|m| m.id == id)).map(|m| Vec3::new(m.pos.x, m.y + m.aim, m.pos.y)))
             }
@@ -2284,13 +2293,13 @@ fn solid_at(w: &crate::world::brickmap::VoxelWorld, water: u8, vm: f32, p: Vec3)
 }
 
 /// The raiders alive, by their chests.
-fn raiders(inf: Option<&Infantry>) -> Vec<ManAt> {
+fn raiders(ic: &super::infantry::InfantryCfg, inf: Option<&Infantry>) -> Vec<ManAt> {
     let Some(i) = inf else { return Vec::new() };
     i.squads
         .iter()
         .enumerate()
         .filter(|(_, s)| s.side == Side::Raider)
-        .flat_map(|(si, s)| s.soldiers.iter().enumerate().filter(|(_, m)| m.alive()).map(move |(mi, m)| ManAt { squad: si, man: mi, at: Vec3::new(m.pos.x, m.y + MAN_CHEST_M, m.pos.y) }))
+        .flat_map(|(si, s)| s.soldiers.iter().enumerate().filter(|(_, m)| m.alive()).map(move |(mi, m)| ManAt { squad: si, man: mi, at: Vec3::new(m.pos.x, m.y + MAN_CHEST_M, m.pos.y), fig: super::gunnery::DrawnMan::of(ic, m) }))
         .collect()
 }
 
@@ -2648,7 +2657,7 @@ mod tests {
         // a wall 2 m thick at x 10..12, a vehicle at x 20, a man at x 25, all on the line y = 1
         let wall = |p: Vec3| if p.x > 40.0 { None } else { Some((10.0..12.0).contains(&p.x)) };
         let veh = Mark { id: 9, pos: Vec2::new(20.0, 0.0), y: 0.0, rad: 1.8, top: 2.6, aim: 1.0, moving: false, mm: [0.0; 3], yaw: 0.0 };
-        let man = ManAt { squad: 1, man: 2, at: Vec3::new(25.0, 0.9, 0.0) };
+        let man = ManAt { squad: 1, man: 2, at: Vec3::new(25.0, 0.9, 0.0), fig: crate::systems::gunnery::DrawnMan { feet: Vec3::new(25.0, 0.0, 0.0), h: 1.8, r: 0.4 } };
         let t = rail_trace(Vec3::new(0.0, 1.0, 0.0), Vec3::X, 60.0, 7.0, 2.0, wall, &[veh], &[man]);
         assert_eq!(t.bodies.len(), 1, "the vehicle once");
         assert_eq!(t.bodies[0].2, 1, "behind the wall");
@@ -2716,7 +2725,7 @@ mod tests {
     #[test]
     fn the_beam_stops_on_the_first_unit_or_wall_and_a_fire_on_its_line_dims_it() {
         let wall = |p: Vec3| if p.x > 40.0 { None } else { Some(p.x >= 20.0) };
-        let man = ManAt { squad: 2, man: 1, at: Vec3::new(12.0, 0.9, 0.0) };
+        let man = ManAt { squad: 2, man: 1, at: Vec3::new(12.0, 0.9, 0.0), fig: crate::systems::gunnery::DrawnMan { feet: Vec3::new(12.0, 0.0, 0.0), h: 1.8, r: 0.4 } };
         let (e, t, s) = laser_reach(Vec3::new(0.0, 1.0, 0.0), Vec3::X, 45.0, wall, &[], &[man]);
         assert_eq!((t, s), (Some(Tgt::Man(2, 1)), false));
         assert!((11.0..12.5).contains(&e), "{e}");

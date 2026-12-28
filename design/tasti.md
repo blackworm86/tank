@@ -28,7 +28,7 @@ Valgono sia guidando sia comandando; Shift aggiunge sempre (squadre alla scelta,
 | T | coni visivi: tutti i predoni visti / solo chi ci nota (di base) |
 | G | formazione delle squadre che seguono il carro |
 | Spazio | pausa tattica sì/no |
-| Esc | pausa, con le impostazioni (audio; fanteria: «nessuno zoom» o «unità grandi») |
+| Esc | pausa, con le impostazioni (audio, qualità grafica, filtro pixel) |
 | F (tenuto) | radio: ordini senza pausa |
 | Ctrl (tenuto, poi lasciato) | piano: gli ordini aspettano e partono insieme |
 | F1-F4 | sceglie la squadra 1-4; con Shift la aggiunge |

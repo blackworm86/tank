@@ -340,6 +340,10 @@ impl Error for ConfigError {
     }
 }
 
+/// Keys the game no longer has (section, key), left alone in a config from before, which would not load otherwise: the
+/// large men and the coax's lift over its point (the director, 2026-12-28).
+const RETIRED: [(&str, &str); 3] = [("aids", "fig_big"), ("aids", "fig_big_scale"), ("gun", "bullet_lift_m")];
+
 impl GameConfig {
     /// Reads, parses and checks the file at `path`, with the rules of the `data/` beside it (`[data] dir`, from the
     /// game's folder).
@@ -376,9 +380,15 @@ impl GameConfig {
     pub fn from_toml_str(text: &str, origin: &str, content: &crate::content::data::Content) -> Result<Self, ConfigError> {
         let parse = |message: String| ConfigError::Parse { origin: origin.to_owned(), message };
         let mut table: toml::Table = toml::from_str(text).map_err(|e| parse(e.to_string()))?;
+        for (section, key) in RETIRED {
+            table.get_mut(section).and_then(toml::Value::as_table_mut).and_then(|t| t.remove(key));
+        }
         crate::content::rules_map::fill(&mut table, content).map_err(|e| ConfigError::Data { message: e.join("
 ") })?;
-        let cfg: Self = toml::Value::Table(table).try_into().map_err(|e: toml::de::Error| parse(e.to_string()))?;
+        let mut cfg: Self = toml::Value::Table(table).try_into().map_err(|e: toml::de::Error| parse(e.to_string()))?;
+        // the men as drawn, for the cursor and the player's rounds
+        let sm = &cfg.soldier_model;
+        cfg.infantry.drawn = crate::systems::infantry::Drawn { k: sm.fig_scale, h_m: cfg.role.iter().map(|r| sm.real_h_m.get(&r.id).copied().unwrap_or(0.0)).collect() };
         cfg.validate()?;
         Ok(cfg)
     }

@@ -195,12 +195,12 @@ pub fn draw_ai(
     cams: Query<(&Camera, &GlobalTransform), With<Camera3d>>,
     mut gizmos: Gizmos,
     (mut paint, real): (ResMut<crate::presentation::paint::Paint>, Res<Time<Real>>),
-    (fig_size, lay, vols): (Option<Res<crate::presentation::aids::BigFigures>>, Res<crate::presentation::ui_layout::UiLayout>, Option<Res<crate::presentation::unit_marks::Volumes>>),
+    (lay, vols): (Res<crate::presentation::ui_layout::UiLayout>, Option<Res<crate::presentation::unit_marks::Volumes>>),
     (vt, screen, mission): (Res<Time<Virtual>>, Option<Res<crate::presentation::interface::Screen>>, Option<Res<crate::systems::mission::Mission>>),
 ) {
     let (Some(b), Some(inf)) = (battle, inf) else { return };
     let Ok((camera, cam)) = cams.single() else { return };
-    let mk = crate::presentation::unit_marks::Marker::new(camera, cam, paint.scale, &cfg, vols.as_deref(), fig_size.as_deref(), lay.l.marks.gap);
+    let mk = crate::presentation::unit_marks::Marker::new(camera, cam, paint.scale, &cfg, vols.as_deref(), lay.l.marks.gap);
     let (right, up) = (cam.right().as_vec3(), cam.up().as_vec3());
     // With F3 (the JS drew them only in its debug view): over every man under fire, ours and theirs (§9), his meter,
     // yellow suppressed, red pinned.
@@ -255,7 +255,7 @@ pub fn draw_ai(
                 let band = signed.contains(&(si, mi)).then_some(crate::presentation::unit_marks::Status::Band);
                 (mk.man(si, mi, m), crate::presentation::unit_marks::raider_row(typed(m), band, true, mc.row_max))
             }
-            None => (mk.volume(crate::presentation::unit_marks::Volume::upright(feet, mk.man_h(), mk.ic.body_r_m * mk.k), feet), vec![crate::presentation::unit_marks::Status::Radio]),
+            None => (mk.volume(crate::presentation::unit_marks::Volume::upright(feet, mk.man_h(), mk.man_r()), feet), vec![crate::presentation::unit_marks::Status::Radio]),
         };
         let Some(r) = fig.and_then(|f| slot(f, &row, crate::presentation::unit_marks::Status::Radio)) else { continue };
         let frame = if progress.is_some() { (real.elapsed_secs() * 10.0) as u32 % 4 } else { 0 };

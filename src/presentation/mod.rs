@@ -2,6 +2,7 @@
 //! the gunner's sight, the measurement overlay and the screenshot run.
 
 pub mod aids;
+pub mod aim_run;
 pub mod banners_view;
 pub mod horde_structures_view;
 pub mod bushes_view;
@@ -193,6 +194,8 @@ impl Plugin for PresentationPlugin {
             .add_systems(Update, (hud::update_hud, hud::draw_battle, hud::end_of_mission))
             .add_systems(Last, hud::drive_mission_run)
             .add_plugins(recover::RecoverPlugin)
+            // the proof of the aim (RUSTLINE_MIRA=<folder> with --sandbox)
+            .add_plugins(aim_run::AimRunPlugin)
             .add_plugins(interface::InterfacePlugin)
             .add_plugins(trees_view::TreesViewPlugin)
             .add_plugins(bushes_view::BushesViewPlugin)

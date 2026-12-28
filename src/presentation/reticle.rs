@@ -434,7 +434,8 @@ pub fn draw_reticle(
     let r = hr.unwrap_or_else(|| (gun.spread * dd).max(tm.ring_min_m));
     let kl = if hr.is_some() || matches!(kind, Some("rail" | "laser")) { 1.0 } else { cfg.gun.spread_long.sqrt() };
     let (ra, rb) = (r * kl * sc, r / kl * sc);
-    let ring = projs(&mut surf.ellipse(ra, rb, 0.2, 56, 0.0, TAU));
+    // (on the point itself, not lifted off it: drawn over the picture, a lift only moved it up from the cross)
+    let ring = projs(&mut surf.ellipse(ra, rb, 0.0, 56, 0.0, TAU));
     let on = tk.aligned && ready && !a.out_of_range && !hit && !grey;
     if on {
         // the glow when ready (the canvas' shadowBlur): a soft wide stroke under the line
@@ -449,7 +450,7 @@ pub fn draw_reticle(
     if !ready {
         let f = (1.0 - gun.reload / cfg.gun.reload_s.max(0.01)).clamp(0.0, 1.0);
         let pad = tm.reload_pad_m;
-        let outer = projs(&mut surf.ellipse(ra + pad, rb + pad, 0.2, 64, 0.0, TAU));
+        let outer = projs(&mut surf.ellipse(ra + pad, rb + pad, 0.0, 64, 0.0, TAU));
         stroke(p, &ret_from(&outer, f), fade(ret::amber()), 3.2, None, false);
     }
     let cp = proj(surf.c);
@@ -481,12 +482,12 @@ pub fn draw_reticle(
         draw_faces(p, &proj, &map, &cfg, tk, gun, f, seen_vehs.as_deref(), surf.c, !line.curved);
     }
     // the coax held: its own dashed ring where its rounds go now, on the turret's line (it swings with the turret, not
-    // with the cursor: the coax fires at once, gunnery::coax_sight), its heat round it, and the line to where they land
+    // with the cursor: the coax fires at once, gunnery::coax_sight), its heat round it, and the line to it
     if coax && let Some(s) = &sight.coax {
         let (heat, jam) = battle.as_deref().map_or((0.0, false), |b| (b.coax_heat, b.coax_jam));
         let blink = (t * 6.0).floor() as i64 % 2 == 1;
         let s_hit = s.blocked;
-        let c2 = s.under.c;
+        let c2 = s.surface.c;
         let d2 = (s.p.xz() - tk.pos).length();
         // past its useful range the rounds still fly but hit weaker (B3): the ring goes grey and says so
         let far = d2 > cfg.combat.coax_range_m;
@@ -502,7 +503,7 @@ pub fn draw_reticle(
         // the ring is the coax's own cone at that distance (B3): wider hot and on the move
         let moving = if tk.speed.abs() > 0.5 { cfg.combat.coax_move_k } else { 1.0 };
         let r2 = cfg.combat.coax_spread_mrad * 0.001 * (1.0 + heat * cfg.combat.mg_heat_spread) * moving * d2 + 0.25;
-        stroke(p, &projs(&mut s.under.ellipse(r2, r2, 0.25, 40, 0.0, TAU)), cc, 1.8, Some([4.0, 4.0]), true);
+        stroke(p, &projs(&mut s.surface.ellipse(r2, r2, 0.0, 40, 0.0, TAU)), cc, 1.8, Some([4.0, 4.0]), true);
         // the rounds' line from the muzzle, and a cross where they come down (on what stands in the way, if anything)
         if let (Some(&a0), Some(&a1)) = (s.line.pts.first(), s.line.pts.last()) {
             stroke(p, &projs(&mut [a0, a1].into_iter()), cc.with_alpha(0.55), 1.0, Some([2.0, 5.0]), false);
@@ -521,7 +522,7 @@ pub fn draw_reticle(
         } else {
             ret::part()
         };
-        let band = projs(&mut s.surface.ellipse(r2 + 0.45, r2 + 0.45, 0.25, 48, 0.0, TAU));
+        let band = projs(&mut s.surface.ellipse(r2 + 0.45, r2 + 0.45, 0.0, 48, 0.0, TAU));
         stroke(p, &ret_from(&band, if jam { 1.0 } else { heat }), hcol, 3.0, None, false);
         if let Some(q) = proj(c2 + Vec3::Y * 0.6) {
             if jam {

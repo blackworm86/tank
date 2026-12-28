@@ -12,7 +12,7 @@ use rustline::{
     content::data::load,
     systems::{
         combat::{Battle, COAX_BY, Rules},
-        gunnery::{DrawnMan, coax_line_h, coax_muzzle, coax_point},
+        gunnery::{DrawnMan, coax_muzzle, cursor_aim},
         infantry::{Infantry, Side, Soldier, Squad},
         loadout::{Base, Catalog, Loadout, std_index},
         pathing::NavGrid,
@@ -80,17 +80,13 @@ fn cam_back(cfg: &GameConfig) -> Vec3 {
     Vec3::new(y.sin() * p.cos(), p.sin(), y.cos() * p.cos())
 }
 
-/// The coax point of the cursor on the ground at `on`, or on the figure of `man` (60% of it), as read_controls finds
-/// it.
-fn point(cfg: &GameConfig, on: Vec3, man: Option<DrawnMan>, k: f32) -> Vec3 {
+/// The aim of a cross that covers `on`, the raiders `figs` on the field, as read_controls finds it.
+fn point(cfg: &GameConfig, on: Vec3, figs: &[DrawnMan]) -> Vec3 {
     let back = cam_back(cfg);
-    let on = man.map_or(on, |m| m.feet + Vec3::Y * m.h * 0.6);
-    let ground = on - back * (on.y / back.y);
-    let men: Vec<DrawnMan> = man.into_iter().collect();
-    coax_point(on + back * 80.0, -back, Some(ground), true, &men, k, coax_line_h(&cfg.combat, &cfg.infantry)).expect("a point")
+    cursor_aim(on + back * 80.0, -back, Some(on - back * (on.y / back.y)), figs).expect("a point")
 }
 
-/// A pass over four raiders across the line `d` m north (at -3, -1, +1, +3 m), the cursor swept on the ground from
+/// A pass over four raiders across the line `d` m north (at -3, -1, +1, +3 m), the cross swept over their bodies from
 /// 4 m left of their middle to 4 m right in two seconds, the turret starting `start_deg` left of the sweep's start:
 /// the rounds on each man and the men down.
 fn pass(l: &Level, d: f32, start_deg: f32, seed: u64) -> ([u32; 4], u32) {
@@ -105,11 +101,11 @@ fn pass(l: &Level, d: f32, start_deg: f32, seed: u64) -> ([u32; 4], u32) {
     let mut t = 0.0;
     while t < 2.0 {
         let x = -4.0 + 8.0 * t / 2.0;
-        let mouse = Vec3::new(TANK.x + x, 0.0, TANK.y + d);
+        let mouse = point(cfg, Vec3::new(TANK.x + x, 0.9, TANK.y + d), &inf.squads[0].soldiers.iter().filter(|m| m.alive()).map(|m| DrawnMan::of(&cfg.infantry, m)).collect::<Vec<_>>());
         tank.aim_turret(&cfg.tank, Some(mouse), DT);
         b.coax_from = Some(coax_muzzle(&cfg.gun, &tank));
         let hp: Vec<f32> = inf.squads[0].soldiers.iter().map(|m| m.hp).collect();
-        b.step(&r, &mut inf, &tank, Some(point(cfg, mouse, None, 1.0)), DT);
+        b.step(&r, &mut inf, &tank, Some(mouse), DT);
         for (i, m) in inf.squads[0].soldiers.iter().enumerate() {
             on[i] += u32::from(m.hp < hp[i]);
         }
@@ -127,8 +123,8 @@ fn time_to_down(l: &Level, d: f32, seed: u64) -> Option<f32> {
     let mut tank = Tank::new(&cfg.tank, &Flat, TANK, 0.0);
     let pv = tank.pivot();
     tank.turret_yaw = (pos.x - pv.x).atan2(pos.y - pv.y);
-    let k = cfg.soldier_model.fig_scale;
-    let at = point(cfg, Vec3::ZERO, Some(DrawnMan::of(&cfg.infantry, &inf.squads[0].soldiers[0], k)), k);
+    let man = DrawnMan::of(&cfg.infantry, &inf.squads[0].soldiers[0]);
+    let at = point(cfg, man.feet + Vec3::Y * man.h * 0.6, &[man]);
     let mut b = battle(l, seed);
     b.coax_from = Some(coax_muzzle(&cfg.gun, &tank));
     let mut t = 0.0;
@@ -148,7 +144,7 @@ fn heat(l: &Level) -> (f32, u32) {
     let r = rules(cfg);
     let mut inf = raiders(cfg, &[]);
     let tank = Tank::new(&cfg.tank, &Flat, TANK, 0.0);
-    let at = Vec3::new(TANK.x, coax_line_h(&cfg.combat, &cfg.infantry), TANK.y + 20.0);
+    let at = Vec3::new(TANK.x, 0.0, TANK.y + 20.0);
     let mut b = battle(l, 1);
     b.coax_from = Some(coax_muzzle(&cfg.gun, &tank));
     let (mut t, mut jam, mut rounds) = (0.0, None, 0);

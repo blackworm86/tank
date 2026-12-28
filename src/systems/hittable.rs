@@ -451,6 +451,8 @@ pub fn relay(hulls: Option<ResMut<Hulls>>, battle: Option<ResMut<Battle>>, mut b
     smalls.write_batch(b.hull_hits.drain(..).map(|h| SmallHit { id: h.id, from: h.from, damage: h.damage, pen: 0.0, cal: 0.0 }));
     smalls.write_batch(b.hull_bolts.drain(..).map(|(h, pen, cal)| SmallHit { id: h.id, from: h.from, damage: h.damage, pen, cal }));
     b.hulls = targets(&hulls.marks);
+    b.bodies.clear();
+    b.bodies.extend(hulls.marks.iter().filter(|m| m.id < PROP_BASE).map(|m| (m.id, crate::systems::gunnery::DrawnMan::of_mark(m))));
 }
 
 /// The bodies our side picks to fire at by itself (`Battle::hulls`: the men, the coax, the transports' guns, the

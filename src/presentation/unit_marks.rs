@@ -6,10 +6,9 @@
 //! A unit's [`Figure`] is the box its drawn volume fills on the screen. A Horde vehicle's and the tank's: the rows and
 //! columns the boxes of the meshes of its model reach as drawn ([`Volumes`], measured each frame after the transforms
 //! and the bounds). A man's: the
-//! upright cylinder of his body times the size the men are drawn at, more with «unità grandi» ([`DrawnMan`], the
-//! cursor's own), as tall as his model reaches when that is more (his skinned body's bounds by its bones as posed, so a
+//! upright cylinder his figure fills as drawn ([`DrawnMan`], the cursor's own), as tall as his model reaches when that is more (his skinned body's bounds by its bones as posed, so a
 //! raised rifle counts). Every icon stands on its top or higher ([`Figure::over`]), its health bar under its foot
-//! ([`Figure::bar`]), so none ever covers the figure, at any zoom and at either size of the men.
+//! ([`Figure::bar`]), so none ever covers the figure, at any zoom.
 
 use std::collections::HashMap;
 
@@ -407,25 +406,14 @@ pub fn track_healing(inf: Option<Res<crate::systems::infantry::Infantry>>, real:
     heal.look(inf.squads.iter().enumerate().flat_map(|(s, q)| q.soldiers.iter().enumerate().filter(|(_, m)| m.alive()).map(move |(i, m)| ((s, i), m.hp))), now);
 }
 
-/// How many times their body the men are drawn: `world.fig_scale`, times `aids.fig_big_scale` with «unità grandi»
-/// (`big`), as the cursor reckons them ([`crate::presentation::tank_view::drawn_raiders`]).
-pub fn man_k(cfg: &GameConfig, big: bool) -> f32 {
-    cfg.soldier_model.fig_scale * if big { cfg.aids.fig_big_scale } else { 1.0 }
-}
-
-/// Man `m`'s figure, drawn `k` times his body ([`man_k`]).
-pub fn man_figure(ic: &InfantryCfg, k: f32, m: &Soldier, project: impl Fn(Vec3) -> Option<Vec2>) -> Option<Figure> {
-    let d = DrawnMan::of(ic, m, k);
+/// Man `m`'s figure as drawn.
+pub fn man_figure(ic: &InfantryCfg, m: &Soldier, project: impl Fn(Vec3) -> Option<Vec2>) -> Option<Figure> {
+    let d = DrawnMan::of(ic, m);
     Volume::man(&d).figure(d.feet, project)
 }
 
-/// The men's size now: the settings' pick ([`super::aids::BigFigures`]), else the config's start (`aids.fig_big`).
-pub fn big_now(cfg: &GameConfig, fig: Option<&super::aids::BigFigures>) -> bool {
-    fig.and_then(|f| f.0).unwrap_or(cfg.aids.fig_big)
-}
-
 /// What a drawer needs to find the figures on the screen this frame: the camera, the drawing's scale, the models'
-/// volumes, the men's size and the marks' gap.
+/// volumes and the marks' gap.
 pub struct Marker<'a> {
     /// The models as drawn ([`measure_volumes`]).
     pub vols: Option<&'a Volumes>,
@@ -437,18 +425,15 @@ pub struct Marker<'a> {
     pub scale: f32,
     /// The men's bodies.
     pub ic: &'a InfantryCfg,
-    /// How many times their body they are drawn ([`man_k`]).
-    pub k: f32,
     /// [`MarksCfg::gap`].
     pub gap: f32,
 }
 
 impl<'a> Marker<'a> {
-    /// For the camera `cam` at `gt`, the drawing at `scale`, the models `vols`, the men's size picked in `fig`, the
-    /// gap `gap`.
+    /// For the camera `cam` at `gt`, the drawing at `scale`, the models `vols`, the gap `gap`.
     #[allow(clippy::too_many_arguments)]
-    pub fn new(cam: &'a Camera, gt: &'a GlobalTransform, scale: f32, cfg: &'a GameConfig, vols: Option<&'a Volumes>, fig: Option<&super::aids::BigFigures>, gap: f32) -> Self {
-        Self { vols, cam, gt, scale, ic: &cfg.infantry, k: man_k(cfg, big_now(cfg, fig)), gap }
+    pub fn new(cam: &'a Camera, gt: &'a GlobalTransform, scale: f32, cfg: &'a GameConfig, vols: Option<&'a Volumes>, gap: f32) -> Self {
+        Self { vols, cam, gt, scale, ic: &cfg.infantry, gap }
     }
 
     /// A world point on the drawing.
@@ -461,7 +446,7 @@ impl<'a> Marker<'a> {
     /// the cylinder's, as a skinned body's bounds by its bones reach far wider than his feet and the bar would float
     /// off him.
     pub fn man(&self, si: usize, mi: usize, m: &Soldier) -> Option<Figure> {
-        let d = DrawnMan::of(self.ic, m, self.k);
+        let d = DrawnMan::of(self.ic, m);
         match self.vols.and_then(|v| v.men.get(&(si, mi))) {
             Some(md) => {
                 let body = self.volume(Volume::upright(md.feet, d.h, d.r), md.feet)?;
@@ -503,7 +488,12 @@ impl<'a> Marker<'a> {
 
     /// The height a man is drawn standing, metres.
     pub fn man_h(&self) -> f32 {
-        self.ic.body_h_m * self.k
+        self.ic.body_h_m * self.ic.drawn.k
+    }
+
+    /// Half his width as drawn, metres.
+    pub fn man_r(&self) -> f32 {
+        self.ic.body_r_m * self.ic.drawn.k
     }
 }
 

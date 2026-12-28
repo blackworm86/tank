@@ -328,11 +328,11 @@ pub fn draw_notice(
     (mut gizmos, mut paint): (Gizmos, ResMut<crate::presentation::paint::Paint>),
     (vt, screen, mission): (Res<Time<Virtual>>, Res<crate::presentation::interface::Screen>, Option<Res<crate::systems::mission::Mission>>),
     mut watch: ResMut<NoticeWatch>,
-    (fig_size, vols): (Option<Res<crate::presentation::aids::BigFigures>>, Option<Res<crate::presentation::unit_marks::Volumes>>),
+    vols: Option<Res<crate::presentation::unit_marks::Volumes>>,
 ) {
     let (Some(b), Some(inf)) = (battle, inf) else { return };
     let Ok((camera, cam)) = cams.single() else { return };
-    let fm = crate::presentation::unit_marks::Marker::new(camera, cam, paint.scale, &cfg, vols.as_deref(), fig_size.as_deref(), lay.l.marks.gap);
+    let fm = crate::presentation::unit_marks::Marker::new(camera, cam, paint.scale, &cfg, vols.as_deref(), lay.l.marks.gap);
     let (right, up) = (cam.right().as_vec3(), cam.up().as_vec3());
     let (v, ai, pal) = (&cfg.ai_view, &cfg.ai, &lay.pal);
     let flat = Quat::from_rotation_x(std::f32::consts::FRAC_PI_2);

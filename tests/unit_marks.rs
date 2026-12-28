@@ -1,6 +1,6 @@
 //! The marks on each unit (the director, 2026-12-20: «le icone del tipo e di status … devono stare tutte SOPRA la testa
 //! del soldato, in modo da mostrare completamente il modello; sposta invece la barra della vita SOTTO al modello»):
-//! through the game's own camera at its nearest and farthest zoom, with and without «unità grandi», every icon stands
+//! through the game's own camera at its nearest and farthest zoom, every icon stands
 //! clear over the figure as drawn and every health bar under it, for a man, a Horde vehicle and the tank.
 
 use std::path::PathBuf;
@@ -12,7 +12,7 @@ use rustline::{
     presentation::{
         hud::sign_box,
         ui_layout::UiLayout,
-        unit_marks::{Figure, Volume, figure_of, man_figure, man_k},
+        unit_marks::{Figure, Volume, figure_of, man_figure},
     },
     systems::infantry::Soldier,
 };
@@ -112,7 +112,7 @@ fn assert_clear(what: &str, icons: &[Rect], bar: Rect, pts: &[Vec3], project: &i
 const SPOTS: [Vec2; 5] = [Vec2::new(0.0, 0.0), Vec2::new(-14.0, 0.0), Vec2::new(14.0, 0.0), Vec2::new(0.0, -10.0), Vec2::new(0.0, 8.0)];
 
 #[test]
-fn a_mans_icons_stand_over_his_figure_and_his_bar_under_it_at_both_zooms_and_sizes() {
+fn a_mans_icons_stand_over_his_figure_and_his_bar_under_it_at_both_zooms() {
     // Arrange
     let c = cfg();
     let lay = UiLayout::default();
@@ -120,48 +120,48 @@ fn a_mans_icons_stand_over_his_figure_and_his_bar_under_it_at_both_zooms_and_siz
     let target = Vec3::new(50.0, 3.0, 50.0);
     for (dist, pitch, zoom) in zooms(&c) {
         let project = camera(target, dist, pitch, c.camera.fov_deg);
-        for big in [false, true] {
-            let k = man_k(&c, big);
-            for crouch in [false, true] {
-                for spot in SPOTS {
-                    let mut man = Soldier::new(0, target.xz() + spot, target.y, 0.0, 100.0);
-                    man.crouch = crouch;
-                    let h = c.infantry.body_h_m * k * if crouch { c.infantry.crouch_k } else { 1.0 };
-                    let pts = cylinder(Vec3::new(man.pos.x, man.y, man.pos.y), h, c.infantry.body_r_m * k);
-                    // Act: his full row of 16 px icons, a band's row of 32 px signs (its state and the radio), his
-                    // squad's sign over the row and alone; his health bar and the taking's under it
-                    let f: Figure = man_figure(&c.infantry, k, &man, &project).expect("on screen");
-                    let mut icons = f.row(gap, m.icon_gap, &vec![m.icon; m.row_max]);
-                    icons.extend(f.row(gap, m.icon_gap, &[32.0, 32.0]));
-                    icons.extend([sign_box(f.head(gap), &lay.l.sign, true), sign_box(f.head(gap), &lay.l.sign, false)]);
-                    let bar = f.bar(gap, m.man_bar.w, m.man_bar.h);
-                    let take = m.take_under(bar);
-                    // Assert
-                    let what = format!("uomo {zoom}, grandi {big}, accucciato {crouch}, a {spot}");
-                    assert_clear(&what, &icons, bar, &pts, &project);
-                    assert_clear(&what, &[], take, &pts, &project);
-                    assert!(take.min.y > bar.max.y, "{what}: the taking's bar under the health bar");
-                }
+        let k = c.soldier_model.fig_scale;
+        for crouch in [false, true] {
+            for spot in SPOTS {
+                let mut man = Soldier::new(0, target.xz() + spot, target.y, 0.0, 100.0);
+                man.crouch = crouch;
+                let h = c.infantry.body_h_m * k * if crouch { c.infantry.crouch_k } else { 1.0 };
+                let pts = cylinder(Vec3::new(man.pos.x, man.y, man.pos.y), h, c.infantry.body_r_m * k);
+                // Act: his full row of 16 px icons, a band's row of 32 px signs (its state and the radio), his
+                // squad's sign over the row and alone; his health bar and the taking's under it
+                let f: Figure = man_figure(&c.infantry, &man, &project).expect("on screen");
+                let mut icons = f.row(gap, m.icon_gap, &vec![m.icon; m.row_max]);
+                icons.extend(f.row(gap, m.icon_gap, &[32.0, 32.0]));
+                icons.extend([sign_box(f.head(gap), &lay.l.sign, true), sign_box(f.head(gap), &lay.l.sign, false)]);
+                let bar = f.bar(gap, m.man_bar.w, m.man_bar.h);
+                let take = m.take_under(bar);
+                // Assert
+                let what = format!("uomo {zoom}, accucciato {crouch}, a {spot}");
+                assert_clear(&what, &icons, bar, &pts, &project);
+                assert_clear(&what, &[], take, &pts, &project);
+                assert!(take.min.y > bar.max.y, "{what}: the taking's bar under the health bar");
             }
         }
     }
 }
 
 #[test]
-fn the_old_icon_at_two_and_a_half_metres_covered_a_large_man() {
-    // Arrange: the rule before 2026-12-20, the icon's foot 2.5 m over the feet, with «unità grandi»
+fn an_icon_at_two_and_a_half_metres_would_cover_the_tallest_model() {
+    // Arrange: the rule before 2026-12-20, the icon's foot 2.5 m over the feet, on the
+    // Rats' power armour (its model 2.7 m tall before fig_scale)
     let c = cfg();
     let target = Vec3::new(50.0, 3.0, 50.0);
     let (dist, pitch, _) = zooms(&c)[0];
     let project = camera(target, dist, pitch, c.camera.fov_deg);
-    let k = man_k(&c, true);
-    let pts = cylinder(target, c.infantry.body_h_m * k, c.infantry.body_r_m * k);
+    let exo = c.role.iter().position(|r| r.id == "exo").expect("the power armour's role");
+    let (h, r) = c.infantry.figure(&Soldier::new(exo, target.xz(), target.y, 0.0, 100.0));
+    let pts = cylinder(target, h, r);
     // Act
     let foot = project(target + Vec3::Y * 2.5).expect("on screen");
     let old = Rect::new(foot.x - 8.0, foot.y - 16.0, foot.x + 8.0, foot.y);
     let (_, _, on) = reach(&pts, &project);
     // Assert: this fixture tells the two rules apart
-    assert!(on.iter().any(|q| old.contains(*q)), "the old icon covered the large man's head");
+    assert!(on.iter().any(|q| old.contains(*q)), "that icon covers his head");
 }
 
 #[test]

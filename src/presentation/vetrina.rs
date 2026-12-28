@@ -199,7 +199,7 @@ pub fn drive_vetrina(
     mut commands: Commands,
     mut exit: MessageWriter<AppExit>,
     mut st: Local<VetrinaRun>,
-    (mut menu, mut screen, mut fig): (ResMut<crate::presentation::ordermenu::OrderMenu>, ResMut<crate::presentation::interface::Screen>, ResMut<crate::presentation::aids::BigFigures>),
+    (mut menu, mut screen): (ResMut<crate::presentation::ordermenu::OrderMenu>, ResMut<crate::presentation::interface::Screen>),
 ) {
     if !on() || st.step == 9 {
         return;
@@ -626,20 +626,18 @@ pub fn drive_vetrina(
             }
         }
         // the marks on each unit (the director, 2026-12-20: icons over the head, the health bar under the feet, ours
-        // and the tank's too), the tactical pause: near with «unità grandi», far, near without, near on the tank
+        // and the tank's too), the tactical pause: near, far, near on the tank
         7 if now - st.t > 1.0 => {
             *screen = crate::presentation::interface::Screen::Play;
             (st.t, st.step) = (now, 10);
         }
-        10..=13 => {
-            let (name, dist, big) = match st.step {
-                10 => ("segni-vicino-grandi.png", cfg.camera.dist_min_m, true),
-                11 => ("segni-lontano-grandi.png", cfg.camera.dist_max_m, true),
-                12 => ("segni-vicino-normali.png", cfg.camera.dist_min_m, false),
-                _ => ("segni-carro-vicino.png", cfg.camera.dist_min_m, true),
+        10..=12 => {
+            let (name, dist) = match st.step {
+                10 => ("segni-vicino.png", cfg.camera.dist_min_m),
+                11 => ("segni-lontano.png", cfg.camera.dist_max_m),
+                _ => ("segni-carro-vicino.png", cfg.camera.dist_min_m),
             };
-            let f = if st.step == 13 { tank.pos + side * 4.0 } else { at + fwd * 3.0 - side * 5.0 };
-            fig.0 = Some(big);
+            let f = if st.step == 12 { tank.pos + side * 4.0 } else { at + fwd * 3.0 - side * 5.0 };
             view.arrow = None;
             view.marker = None;
             for mut rig in &mut rigs {
@@ -653,7 +651,7 @@ pub fn drive_vetrina(
                 (st.t, st.step) = (now, st.step + 1);
             }
         }
-        14 if now - st.t > 1.0 => {
+        13 if now - st.t > 1.0 => {
             println!(
                 "rustline vetrina: fatta, l'uscita a {:.0} m dalla scena",
                 mission.exit.distance(at)

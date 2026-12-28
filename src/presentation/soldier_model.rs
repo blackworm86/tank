@@ -91,6 +91,10 @@ pub struct SoldierModelCfg {
     /// design/ratti-nuove-unita.md §2): `fig_scale` alone, not `man_scale`, which brings our 1.64 m figures to 1.8 m.
     #[serde(default)]
     pub real_size: Vec<String>,
+    /// ... and how tall each of those models stands, metres: the figure the cursor and the player's rounds meet
+    /// ([`crate::systems::infantry::Drawn`]).
+    #[serde(default)]
+    pub real_h_m: HashMap<String, f32>,
     /// Seconds a clip takes to fade into the next (js/soldiers.js soldierLayers' 0.22).
     pub fade_s: f32,
     /// Seconds he keeps aiming after a shot (the target held 1.5 s, iteration 170).
@@ -463,8 +467,8 @@ pub struct SoldierModels {
     pub flat: HashSet<String>,
 }
 
-/// The root of a soldier's model scene, scaled `man_scale * fig_scale` (and larger when the settings pick the large
-/// figures, aids.rs `size_figures`).
+/// The root of a soldier's model scene, scaled `man_scale * fig_scale` (`fig_scale` alone for the models in real
+/// metres, `real_size`).
 #[derive(Component)]
 pub struct FigRoot;
 

@@ -20,8 +20,8 @@
 //!   1.5 s: the soldiers' portraits in a real fight (their faces, wounds and beards; production/qa/evidence/ritratti);
 //! - `puntamento`: the coax with the cursor on the screen (its pixel read by the controls as the mouse's), the pixel
 //!   filter on, the camera 70 degrees off the line of fire: a still, crouched or running raider, or four swept from
-//!   one end to the other, 15, 30 and 60 m off, the tank still or driving, on flat ground, uphill and downhill, with
-//!   and without «unità grandi»; the turret 45 degrees off when the button is pressed. Rounds fired, rounds on the
+//!   one end to the other, 15, 30 and 60 m off, the tank still or driving, on flat ground, uphill and downhill;
+//!   the turret 45 degrees off when the button is pressed. Rounds fired, rounds on the
 //!   men, the time to the first round and to the first on a man, into `puntamento.csv` (the director, 2026-12-20
 //!   and 2026-12-23).
 //!   `RUSTLINE_QA_FILTER` keeps the cases whose name holds it, `RUSTLINE_QA_FRAMES` takes frames of every case;
@@ -224,8 +224,6 @@ enum Step {
     /// A band of the Horde of these trades set down `ahead` metres in front of the tank and `right` to its right,
     /// already fighting it (as `RUSTLINE_AUTO_TRADES` sets its band down).
     Band(&'static [&'static str], f32, f32),
-    /// The settings' men's size: «unità grandi» (`true`) or «nessuno zoom».
-    Big(bool),
     /// One case of the coax's measure ([`AimCase`]): the spot found ([`aim_spot`]), its men set down, the turret
     /// settled 45 degrees off them, then the coax held 2 s with the cursor on them, then the coax left to cool.
     AimCase(AimCase),
@@ -250,14 +248,13 @@ enum Slope {
 }
 
 /// One case of the coax's measure (`puntamento`): whom, how far, on what ground, the tank driving across the line or
-/// not, the men drawn large or not, frames taken or not.
+/// not, frames taken or not.
 #[derive(Clone, Copy, Debug)]
 struct AimCase {
     who: Who,
     d: f32,
     slope: Slope,
     drive: bool,
-    big: bool,
     frames: bool,
 }
 
@@ -275,7 +272,7 @@ impl AimCase {
             Slope::Up => "salita",
             Slope::Down => "discesa",
         };
-        format!("{}-{slope}-{}-{who}-{:.0}m", if self.big { "grandi" } else { "normali" }, if self.drive { "carro-in-moto" } else { "carro-fermo" }, self.d)
+        format!("{slope}-{}-{who}-{:.0}m", if self.drive { "carro-in-moto" } else { "carro-fermo" }, self.d)
     }
 }
 
@@ -422,8 +419,7 @@ pub(super) struct Qa {
     prev_weapon: Option<String>,
     /// See `prev_weapon`.
     flame_shot: bool,
-    /// [`Step::Big`]'s choice; [`Step::AimCase`]'s rounds, those on its men, its frames and the next frame's time.
-    big: bool,
+    /// [`Step::AimCase`]'s rounds, those on its men, its frames and the next frame's time.
     cur_shots: u32,
     cur_hits: u32,
     cur_n: u32,
@@ -601,24 +597,20 @@ fn aiming() -> Vec<Step> {
     use Step::*;
     let keep = std::env::var("RUSTLINE_QA_FILTER").unwrap_or_default();
     let mut s = vec![Wait(7.0), Key(KeyCode::F4), Key(KeyCode::F12), Note("puntamento: coassiale col cursore sullo schermo, filtro pixel".into())];
-    for big in [false, true] {
-        s.push(Big(big));
-        let mut cases = Vec::new();
-        for drive in [false, true] {
-            for who in [Who::Still, Who::Crouch, Who::Run, Who::Group] {
-                for d in [15.0, 30.0, 60.0] {
-                    cases.push(self::AimCase { who, d, slope: Slope::Flat, drive, big, frames: who == Who::Group && d == 30.0 && !drive });
-                }
+    let mut cases = Vec::new();
+    for drive in [false, true] {
+        for who in [Who::Still, Who::Crouch, Who::Run, Who::Group] {
+            for d in [15.0, 30.0, 60.0] {
+                cases.push(self::AimCase { who, d, slope: Slope::Flat, drive, frames: who == Who::Group && d == 30.0 && !drive });
             }
         }
-        for slope in [Slope::Up, Slope::Down] {
-            for who in [Who::Still, Who::Run] {
-                cases.push(self::AimCase { who, d: 30.0, slope, drive: false, big, frames: false });
-            }
-        }
-        s.extend(cases.into_iter().filter(|c| c.name().contains(&keep)).map(AimCase));
     }
-    s.push(Big(false));
+    for slope in [Slope::Up, Slope::Down] {
+        for who in [Who::Still, Who::Run] {
+            cases.push(self::AimCase { who, d: 30.0, slope, drive: false, frames: false });
+        }
+    }
+    s.extend(cases.into_iter().filter(|c| c.name().contains(&keep)).map(AimCase));
     s.push(Wait(0.5));
     s
 }
@@ -3033,16 +3025,6 @@ pub(super) fn run(
             });
             advance = true;
         }
-        Step::Big(on) => {
-            qa.big = on;
-            commands.queue(move |w: &mut World| {
-                if let Some(mut f) = w.get_resource_mut::<crate::presentation::aids::BigFigures>() {
-                    f.0 = Some(on);
-                }
-            });
-            println!("rustline qa: fanteria {}", if on { "unità grandi" } else { "nessuno zoom" });
-            advance = true;
-        }
         Step::AimCase(case) => {
             use crate::presentation::reticle::ScriptCursor;
             use std::f32::consts::PI;
@@ -3051,7 +3033,7 @@ pub(super) fn run(
             const COOL_S: f32 = 8.0;
             let name = case.name();
             let ic = cfg.infantry.clone();
-            let k = cfg.soldier_model.fig_scale * if case.big { cfg.aids.fig_big_scale } else { 1.0 };
+            let k = cfg.infantry.drawn.k;
             if first {
                 let old = std::mem::take(&mut qa.case_men);
                 match aim_spot(&cfg, &map, &inf, start.0, &case) {
@@ -3193,14 +3175,14 @@ pub(super) fn run(
                             Vec3::new(p.x, map.height_at(p.x, p.y) + ic.body_h_m * k * 0.6, p.y)
                         } else {
                             men.first().map_or(Vec3::new(centre.x, map.height_at(centre.x, centre.y), centre.y), |m| {
-                                let d = crate::systems::gunnery::DrawnMan::of(&ic, m, k);
+                                let d = crate::systems::gunnery::DrawnMan::of(&ic, m);
                                 d.feet + Vec3::Y * d.h * 0.6
                             })
                         };
                         commands.insert_resource(ScriptCursor(Some(on)));
                         let body = |m: &super::infantry::Soldier, p: Vec3| {
-                            let h = ic.body_h_m * if m.crouch { ic.crouch_k } else { 1.0 };
-                            p.xz().distance(m.pos) <= ic.body_r_m + 0.05 && p.y >= m.y - 0.05 && p.y <= m.y + h + 0.05
+                            let (h, r) = ic.figure(m);
+                            p.xz().distance(m.pos) <= r + 0.05 && p.y >= m.y - 0.05 && p.y <= m.y + h + 0.05
                         };
                         // a tracer lives tracer_s (longer than a frame), and a slow frame may run two fixed steps that
                         // age it: one not there the frame before is new, whatever its age

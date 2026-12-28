@@ -14,7 +14,7 @@ use crate::{
     systems::{
         PlayerControls, TankPrev,
         fog::Fog,
-        gunnery::{DrawnMan, Gun, Shell, coax_line_h, coax_point, cursor_aim},
+        gunnery::{DrawnMan, Gun, Shell, cursor_aim, slide_aim},
         infantry::{Infantry, Side},
         tank::Tank,
     },
@@ -180,6 +180,11 @@ pub struct TankModelCfg {
     pub coax_dim: f32,
     /// Farthest the mouse's ray looks for the ground, metres.
     pub pick_max_m: f32,
+    /// The aim passing a man's edge, the turret laid: it slides along the cross's ray at this share of the turret's
+    /// speed (`gunnery::slide_aim`), for a turn of at most `aim_slide_deg` degrees; past it, or at 0, it jumps.
+    pub aim_slide_k: f32,
+    /// See `aim_slide_k`.
+    pub aim_slide_deg: f32,
 }
 
 /// sRGB 0xRRGGBB as a colour.
@@ -191,11 +196,9 @@ pub fn rgb(hex: u32) -> Color {
 /// Keys and mouse into the controls: W/S, A/D, Caps Lock the pace, the left button the trigger, Tab the round, the
 /// right button the coax (neither while Shift is held, the multi-target aim) and Enter to leave by the exit (outside the tactical pause, where the right button gives
 /// orders), and the point under the mouse, found by marching the camera's ray through the voxels (js/view.js
-/// pickWorld). A raider the player sees whose figure, at the size it is drawn, the ray meets first is the point: his
-/// feet ([`cursor_aim`]; the director, 2026-12-20: the coax «non colpisce nulla» with «unità grandi»), so the cannon
-/// lays on the man under the cursor. The coax gets a point of its own ([`coax_point`], `PlayerControls::coax_at`):
-/// the man's body at the height the cursor shows on his figure, else the cursor's ground lifted to a chest, never a
-/// snap to a man the cursor is not on (the director, 2026-12-23: «si aggancia ai piedi del soldato»).
+/// pickWorld) and through the figures of the men and the vehicles the player sees ([`aim_figures`]): the point of the
+/// ray on the first thing it meets, for every weapon alike ([`cursor_aim`]; the director, 2026-12-28), so it is always
+/// under the cross.
 #[allow(clippy::too_many_arguments)]
 pub fn read_controls(
     cfg: Res<GameConfig>,
@@ -209,7 +212,9 @@ pub fn read_controls(
     vt: Res<Time<Virtual>>,
     mut c: ResMut<PlayerControls>,
     (form, mut block, ask, paint): (Option<Res<crate::systems::formation::TankFormation>>, Local<bool>, Option<ResMut<super::interface::LeaveAsk>>, Res<super::paint::Paint>),
-    (inf, fog, big, script): (Option<Res<Infantry>>, Option<Res<Fog>>, Option<Res<super::aids::BigFigures>>, Option<Res<super::reticle::ScriptCursor>>),
+    (inf, fog, script): (Option<Res<Infantry>>, Option<Res<Fog>>, Option<Res<super::reticle::ScriptCursor>>),
+    (hulls, seen): (Option<Res<crate::systems::hittable::Hulls>>, Option<Res<super::interface::SeenVehs>>),
+    tanks: Query<&Tank>,
 ) {
     if !matches!(*mode, RunMode::Play) {
         return;
@@ -269,32 +274,35 @@ pub fn read_controls(
     let Ok(ray) = camera.viewport_to_world(at, cursor) else { return };
     let vm = map.voxel_m;
     let hit = ray_hit(&map.world, ray.origin / vm, *ray.direction, cfg.tank_model.pick_max_m / vm, |_| true).map(|(_, p)| p * vm);
-    // the men as drawn, in the field and not in the tactical pause (its orders read the ground)
-    let men = match inf.as_deref().filter(|_| !vt.is_paused()) {
-        Some(inf) => drawn_raiders(&cfg, inf, fog.as_deref(), big.as_ref().and_then(|b| b.0).unwrap_or(cfg.aids.fig_big)),
-        None => Vec::new(),
-    };
-    if let Some(p) = cursor_aim(ray.origin, *ray.direction, hit, &men) {
-        c.mouse = Some(p);
-        // the ray ends on a top (ground, a roof): the coax holds its line a chest high there; on a face, the face
-        let on_top = hit.is_some_and(|h| h.y >= map.height_at(h.x, h.z) - vm * 0.5);
-        let k = cfg.soldier_model.fig_scale * if big.as_ref().and_then(|b| b.0).unwrap_or(cfg.aids.fig_big) { cfg.aids.fig_big_scale } else { 1.0 };
-        let line_h = coax_line_h(&cfg.combat, &cfg.infantry);
-        c.coax_at = coax_point(ray.origin, *ray.direction, hit, on_top, &men, k, line_h).map(|q| (p, q));
+    // the men and the vehicles as drawn, in the field and not in the tactical pause (its orders read the ground)
+    let figs = if vt.is_paused() { Vec::new() } else { aim_figures(&cfg, inf.as_deref(), fog.as_deref(), hulls.as_deref(), seen.as_deref()) };
+    if let Some(p) = cursor_aim(ray.origin, *ray.direction, hit, &figs) {
+        let tm = &cfg.tank_model;
+        let step = cfg.tank.turret_deg_s.to_radians() * tm.aim_slide_k * vt.delta_secs();
+        c.mouse = Some(match (c.mouse, tanks.single()) {
+            (Some(last), Ok(t)) if t.aligned && step > 0.0 => slide_aim(last, ray.origin, *ray.direction, p, t.pivot(), step, tm.aim_slide_deg.to_radians()),
+            _ => p,
+        });
     }
 }
 
-/// The raiders the player can aim at as they are drawn ([`DrawnMan`]): alive, afoot and out of the buildings, where
-/// the fog shows them; drawn `world.fig_scale` times their body, more with «unità grandi» (`big`).
-pub fn drawn_raiders(cfg: &GameConfig, inf: &Infantry, fog: Option<&Fog>, big: bool) -> Vec<DrawnMan> {
-    let k = cfg.soldier_model.fig_scale * if big { cfg.aids.fig_big_scale } else { 1.0 };
-    inf.squads
-        .iter()
+/// What the player can aim at besides the ground and the walls, where the fog shows it: the raiders as they are drawn
+/// ([`DrawnMan`]), alive, afoot and out of the buildings; the Horde's vehicles and the obstacles by the bodies the
+/// rounds burst on ([`crate::systems::hittable::Mark`]).
+pub fn aim_figures(cfg: &GameConfig, inf: Option<&Infantry>, fog: Option<&Fog>, hulls: Option<&crate::systems::hittable::Hulls>, seen: Option<&super::interface::SeenVehs>) -> Vec<DrawnMan> {
+    let men = inf
+        .into_iter()
+        .flat_map(|i| i.squads.iter())
         .filter(|q| q.side == Side::Raider)
         .flat_map(|q| q.soldiers.iter())
         .filter(|m| m.alive() && m.afoot() && !m.inside() && fog.is_none_or(|f| f.seen_at(m.pos)))
-        .map(|m| DrawnMan::of(&cfg.infantry, m, k))
-        .collect()
+        .map(|m| DrawnMan::of(&cfg.infantry, m));
+    let bodies = hulls
+        .into_iter()
+        .flat_map(|h| h.marks.iter())
+        .filter(|m| m.id >= crate::systems::hittable::PROP_BASE || seen.is_none_or(|s| s.shows(m.id)))
+        .map(DrawnMan::of_mark);
+    men.chain(bodies).collect()
 }
 
 /// The automatic runs: the mouse `script_aim_m` ahead of the tank, `script_aim_deg` off its heading, on the ground;

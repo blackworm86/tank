@@ -303,7 +303,6 @@ line_clear_m = 3.0           # tank.js: nothing within 3 m of the hull blocks th
 line_tail_drop_m = 0.25      # tank.js: the last stretch checked 0.25 m low
 curved_g_m_s2 = 21.0         # tank.js lineOfFire curved: shell_gravity 14 x 1.5, a lobbed round's arc is drawn
 coax_muzzle_m = 2.2          # tank.js tankMuzzle(tk, 2.2): the coax's muzzle
-bullet_lift_m = 0.6          # tank.js lineOfFire: a bullet's line ends 0.6 m over the point
 
 # The drawn tank and the gunner's sight: the light hull of assets/specs/light_cmd.json @2d9cd4d as boxes and a hexagonal
 # turret until the Blender model (P6+); the sight's colours from js/view.js @2d9cd4d. src/presentation/tank_view.rs.
@@ -358,6 +357,8 @@ traverse_deg = 30.0              # config.js ret_traverse_deg: past it an arc ro
 traverse_r_m = 7.5               # config.js ret_traverse_r
 coax_dim = 0.3                   # config.js ret_coax_dim: the gun's ring while the coax is held
 pick_max_m = 1200.0              # view.js pickWorld: the mouse's ray looks 1200 m
+aim_slide_k = 0.8                # the cross leaving a man's edge, the turret laid: the aim slides along the cross's ray to what is behind at this share of the turret's speed, so the ring stays under the cross (gunnery.rs slide_aim); 0: it jumps
+aim_slide_deg = 12.0             # ... for a turn of the turret of at most this; a wider one is another target, the ring turns with the turret as ever
 
 # The rounds (js/loadout.js SHELLS @2d9cd4d), in the order Tab cycles them; a full rack is 60 % HE and 40 % AP.
 
@@ -370,6 +371,7 @@ pick_max_m = 1200.0              # view.js pickWorld: the mouse's ray looks 1200
 # shape in the palette's colours (design/pipeline-modelli.md, tools/asset-pipeline/modelli/soldato.py)
 models = { exo = "models/ratti_armatura.glb", cloak = "models/ratti_mimetico.glb", rifle = "models/soldato_fuciliere.glb", mg = "models/soldato_mitragliere.glb", sniper = "models/soldato_cecchino.glb", at = "models/soldato_anticarro.glb", medic = "models/soldato_medico.glb", eng = "models/soldato_geniere.glb", scout = "models/soldato_esploratore.glb", recruit = "models/soldato_recluta.glb", r_rifle = "models/orda_fuciliere.glb", r_bomber = "models/orda_kamikaze.glb", r_flame = "models/orda_lanciafiamme.glb", r_mg = "models/orda_mitragliere.glb", r_rpg = "models/orda_lanciarazzi.glb", r_sniper = "models/orda_cecchino.glb", r_mortar = "models/orda_mortaista.glb", r_rabble = "models/orda_straccione.glb", r_eng = "models/orda_geniere.glb", dog = "models/orda_cane.glb" }
 real_size = ["exo", "cloak"]  # their models are in real metres (2.7 m, 1.79 m): drawn at fig_scale alone, not man_scale too
+real_h_m = { exo = 2.7, cloak = 1.79 }  # ... how tall each stands: the figure the cursor and the player's own rounds meet, times fig_scale
 cloak_alpha = 0.35  # the covert operative in his optical camouflage, as the player sees him: his model this opaque (design/ratti-nuove-unita.md 2)
 cloak_tint = "#a8e4ff"  # ... his colours this share (cloak_tint_k) of the way to a pale blue, and a glow of it (cloak_glow): his state read at a glance
 cloak_tint_k = 0.5
@@ -1441,8 +1443,6 @@ radio_ring_alpha = 0.6       # view.js R3.radio: the radio rings on the ground, 
 radio_ring_alpha_cmd = 1.0   # ... and while orders are given
 radio_dash_m = 1.2           # view.js LineDashedMaterial dashSize 1.4 / gapSize 0.9: a dash and a gap, metres along the ring
 radio_lift_m = 0.35          # view.js ringPoints lift over the ground
-fig_big = true               # on at the start since the director, 2026-12-20; the director, 2026-12-17: the settings' (Esc) two states for the men's size, "Nessuno zoom" (false) or "Unità grandi" (true); this is the start's
-fig_big_scale = 1.4          # "Unità grandi": the men drawn this much larger than their base size (data/ world.fig_scale), the same at every zoom; only the drawing
 site_markers = true          # config.js site_markers: the places' floating labels (CAMPO PREDONI, USCITA) over the map once explored
 site_marker_h_m = 12.0       # biomes.js updatePropsView: 8 + 4 m over the ground at the default zoom
 

@@ -333,11 +333,11 @@ da mostrare completamente il modello; sposta invece la barra della vita SOTTO al
 vedere anche sotto ai soldati amici, e al carro del giocatore».
 
 - **La figura sullo schermo** di ogni unità è il riquadro che il suo modello disegnato occupa, misurato a ogni
-  fotogramma. Per un uomo: il cilindro del suo corpo per la scala a cui è disegnato (1,8 m × 1,3, × 1,4 con «unità
-  grandi»; accucciato i due terzi), lo stesso del puntatore, alto quanto arriva il suo modello in posa se è di più (il
+  fotogramma. Per un uomo: il cilindro del suo corpo per la scala a cui è disegnato (1,8 m × 1,3; accucciato i
+  due terzi), lo stesso del puntatore, alto quanto arriva il suo modello in posa se è di più (il
   fucile alzato). Per i mezzi dell'Orda e il carro: le righe e le colonne che raggiungono i riquadri dei pezzi del
   modello (cingoli, scafo, torretta, cannone, antenne), ognuno girato col suo pezzo. Prima i segni stavano a un'altezza
-  fissa (2,5-2,6 m sui piedi) e con «unità grandi» coprivano la testa.
+  fissa (2,5-2,6 m sui piedi) e coprivano la testa delle figure più alte.
 - **Sopra la figura, una riga** (il direttore: «Le icone devono essere disegnate a destra dell'icona del tipo di
   unità, in una riga»), `gap` (2 px) sopra il suo punto più alto. La prima icona è centrata sulla testa e non si sposta
   quando uno stato compare o sparisce; le altre seguono a destra, a passo fisso di 18 px (icona 16 + `icon_gap` 2).
@@ -370,7 +370,7 @@ vedere anche sotto ai soldati amici, e al carro del giocatore».
   resta il «!» arancio disegnato a pixel finché non c'è la sua icona. I tipi dei predoni solo in pausa tattica, come i
   nostri; quelli dei mezzi e dei trasporti sempre.
 - **Il riquadro dei segnati** (ricognizione) gira intorno alla figura, 3 px fuori.
-- La prova è `tests/unit_marks.rs` (la camera del gioco ai due capi dello zoom, con e senza «unità grandi», l'uomo in
+- La prova è `tests/unit_marks.rs` (la camera del gioco ai due capi dello zoom, l'uomo in
   piedi e accucciato, un mezzo, il capo e il carro con il cannone girato, in cinque punti dello schermo; ogni icona caricata è un PNG 16 × 16 sul disco); le foto in
   `production/qa/evidence/segni-unita/`.
 

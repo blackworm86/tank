@@ -993,11 +993,11 @@ pub fn draw_band_cards(
     cams: Query<(&Camera, &GlobalTransform), With<Camera3d>>,
     mut paint: ResMut<Paint>,
     mut minimarks: Option<ResMut<super::minimap::MiniMarks>>,
-    (fig_size, vols): (Option<Res<super::aids::BigFigures>>, Option<Res<super::unit_marks::Volumes>>),
+    vols: Option<Res<super::unit_marks::Volumes>>,
 ) {
     let (Some(recon), Some(b), Some(inf)) = (recon, battle, inf) else { return };
     let Ok((cam, gt)) = cams.single() else { return };
-    let mk = super::unit_marks::Marker::new(cam, gt, paint.scale, &cfg, vols.as_deref(), fig_size.as_deref(), 0.0);
+    let mk = super::unit_marks::Marker::new(cam, gt, paint.scale, &cfg, vols.as_deref(), 0.0);
     let all = super::interface::SeenMen::default();
     let seen = seen.as_deref().unwrap_or(&all);
     let scale = paint.scale;

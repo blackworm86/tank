@@ -616,11 +616,11 @@ pub(crate) fn mech_step(
     let (Some(g), Some(mut gun)) = (arms.cfg.clone(), arms.gun.take()) else { return };
     let from = arm_tank(&tank, &r, 1.0);
     gun.tick(&g.gun, &g.tank, &tank, dt);
-    let dist = controls.mouse.map_or(0.0, |m| (m.xz() - tank.pos).length().clamp(g.gun.min_range_m, g.gun.range_m));
+    let dist = controls.mouse.map_or(0.0, |m| (m.xz() - tank.pivot()).length().clamp(g.gun.min_range_m, g.gun.range_m));
     let mut sight = std::mem::take(&mut arms.sight);
     // its own weapon's way of flying: a howitzer lobs from this arm as from the left one
     let path = super::weapon_path(Some(&arms.heavy).filter(|_| arms.kind.is_some()), hcfg.as_deref(), dist);
-    gun.sight_path(&g.gun, &map, &from, controls.mouse, dt, path, None, &mut sight);
+    gun.sight_from(&g.gun, &map, &tank, &from, controls.mouse, dt, path, None, &mut sight);
     // rats5: right heavy aim
     // a heavy weapon: laid as the gun is, fired by the heavy weapons' step from this arm (arm_heavy.rs fire_arms)
     if arms.kind.is_some() {

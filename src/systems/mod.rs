@@ -85,7 +85,8 @@ use tank::{DriveInput, Tank};
 pub struct PlayerControls {
     /// W/S, A/D and the pace (Caps Lock).
     pub drive: DriveInput,
-    /// The point under the mouse on the ground or water, metres; `None` before the mouse is over the map.
+    /// The point the player's cross covers ([`gunnery::cursor_aim`]), metres: on the ground, a wall, a roof or the
+    /// water, or, off the ground, on a man's or a vehicle's figure; `None` before the mouse is over the map.
     pub mouse: Option<Vec3>,
     /// The left mouse button is held.
     pub trigger: bool,
@@ -93,9 +94,6 @@ pub struct PlayerControls {
     pub cycles: u32,
     /// The right button is held while driving: the coax fires at the mouse (P5).
     pub coax: bool,
-    /// Where the coax is laid for the cursor ([`gunnery::coax_point`]), with the `mouse` it was found for: a run that
-    /// writes `mouse` itself leaves it stale, and the coax then lays on `mouse`.
-    pub coax_at: Option<(Vec3, Vec3)>,
     /// Enter presses not yet handled: leave by the exit (P5).
     pub leaves: u32,
     /// A round's box clicked, not yet loaded: its kind (design/interfaccia-v01.md).
@@ -390,8 +388,8 @@ fn fight(
     }
     *gun_heard = gun.shots;
     // the coax fires only while the right button is held (the director, 2026-12-11: no fire of its own at any level),
-    // at once and on along the turret's line, turning or not, laid at the cursor's point (gunnery::coax_point; the
-    // director, 2026-12-23: «non posso annaffiare i nemici»)
+    // at once and on along the turret's line, turning or not, laid at the point under the cross (the director,
+    // 2026-12-23: «non posso annaffiare i nemici»)
     battle.coax_auto = None;
     let coax = coax_target(&controls);
     battle.coax_from = Some(crate::systems::gunnery::coax_muzzle(&cfg.gun, tank));
@@ -399,12 +397,11 @@ fn fight(
     mission.update(&battle, tank.pos, leave, dt);
 }
 
-/// Where the coax fires this step: nowhere unless the right button is held (`coax`); else the cursor's coax point
-/// (`coax_at`) when it was found for the mouse as it is, else the mouse. Nothing waits for the turret: the rounds go
-/// along its line wherever it points (the director, 2026-12-23: «spara solo quando è allineata»).
+/// Where the coax fires this step: nowhere unless the right button is held (`coax`); else the point under the cross,
+/// the cannon's own. Nothing waits for the turret: the rounds go along its line wherever it points (the director,
+/// 2026-12-23: «spara solo quando è allineata»).
 pub fn coax_target(c: &PlayerControls) -> Option<Vec3> {
-    let m = c.mouse.filter(|_| c.coax)?;
-    Some(c.coax_at.filter(|(at, _)| *at == m).map_or(m, |(_, p)| p))
+    c.mouse.filter(|_| c.coax)
 }
 
 /// Every frame, paused or not: the orders the player gave are turned into spots and paths (in the tactical pause the
@@ -576,17 +573,17 @@ fn drive_tank(
     let quick = (turret_k != 1.0).then(|| tank::TankCfg { turret_deg_s: tc.turret_deg_s * turret_k, ..tc.clone() });
     tank.aim_turret(quick.as_ref().unwrap_or(tc), controls.mouse, dt);
     gun.tick(&cfg.gun, &cfg.tank, &tank, dt);
-    let dist = controls.mouse.map_or(0.0, |m| (m.xz() - tank.pos).length().clamp(cfg.gun.min_range_m, cfg.gun.range_m));
+    let dist = controls.mouse.map_or(0.0, |m| (m.xz() - tank.pivot()).length().clamp(cfg.gun.min_range_m, cfg.gun.range_m));
     let path = weapon_path(heavy.as_deref(), hcfg.as_deref(), dist);
-    gun.sight_path(&cfg.gun, &map, &tank, controls.mouse, dt, path, coax_target(&controls).map(|p| (p, cfg.combat.coax_max_m)), &mut sight);
-    // the left button is the heavy weapon's while one is mounted (heavy.rs take_trigger)
-    let trigger = controls.trigger && heavy.as_deref().is_none_or(|h| h.kind.is_none());
-    let jammed = trigger && own.as_deref_mut().is_some_and(|o| o.gun_jam_say(battle.as_deref_mut()));
-    let mut fired = false;
     // rats3: left arm muzzle
     // the mech's gun is its left arm's: the round leaves from that side (mech.rs)
     let left = arms.as_deref().and_then(|a| a.rules.as_ref()).map(|r| mech::arm_tank(&tank, r, -1.0));
     // rats3: left arm muzzle end
+    gun.sight_from(&cfg.gun, &map, &tank, left.as_ref().unwrap_or(&*tank), controls.mouse, dt, path, coax_target(&controls).map(|p| (p, cfg.combat.coax_max_m)), &mut sight);
+    // the left button is the heavy weapon's while one is mounted (heavy.rs take_trigger)
+    let trigger = controls.trigger && heavy.as_deref().is_none_or(|h| h.kind.is_none());
+    let jammed = trigger && own.as_deref_mut().is_some_and(|o| o.gun_jam_say(battle.as_deref_mut()));
+    let mut fired = false;
     // a spinning gun spins and heats while held (the Gatling, production/piano-armi.md E)
     if gun.hold(&cfg.gun, trigger && !jammed, dt)
         && let Some(b) = battle.as_deref_mut()
@@ -670,12 +667,13 @@ fn fly_shells(
         let rocket = if arm { arms.as_deref().and_then(|a| a.weapon.as_deref()).is_some_and(gunnery::fires_rockets) } else { main_rocket };
         // rats3: arm shells loop end
         let from = shell.pos;
-        // a trunk or a man's body stops it as a wall does (B1: what flies through the field stops on the first thing)
+        // a trunk or a man stops it as a wall does (B1: what flies through the field stops on the first thing); a
+        // raider by his figure as drawn
         let men = inf.as_deref();
         let flight = shell.fly_past(
             &cfg.gun,
             &map,
-            |p| trees.as_deref().is_some_and(|t| t.stands(p)) || men.is_some_and(|m| m.struck_at(p, &cfg.infantry).is_some()),
+            |p| trees.as_deref().is_some_and(|t| t.stands(p)) || men.is_some_and(|m| m.struck_by_ours(p, &cfg.infantry).is_some()),
             dt,
         );
         // a pulse shield's dome (a Rats hull's, crate::horde::rats::modules): fired from outside it stops on the
@@ -706,9 +704,11 @@ fn fly_shells(
                 };
                 // a man struck square takes the round itself, then its burst (B1)
                 let mut man = false;
+                let mut man_r = cfg.infantry.body_r_m;
                 if let (Some(b), Some(i), Ok(t)) = (battle.as_deref_mut(), inf.as_deref_mut(), tanks.single()) {
                     let probe = at + shell.vel.normalize_or_zero() * cfg.infantry.body_r_m;
-                    if let Some((s, m)) = i.struck_at(probe, &cfg.infantry).or_else(|| i.struck_at(at, &cfg.infantry)) {
+                    if let Some((s, m)) = i.struck_by_ours(probe, &cfg.infantry).or_else(|| i.struck_by_ours(at, &cfg.infantry)) {
+                        man_r = i.squads[s].soldiers.get(m).map_or(man_r, |m| cfg.infantry.figure(m).1);
                         b.strike_man(&cfg.ai, i, s, m, cfg.gun.damage * def.damage_k * shell.dmg_k, t.pos);
                         man = true;
                     }
@@ -731,7 +731,7 @@ fn fly_shells(
                         .then(|| hulls.as_deref().and_then(|h| h.bursts.last().and_then(|b| b.on).and_then(|id| h.marks.iter().find(|m| m.id == id)).copied()))
                         .flatten()
                         .filter(|mk| crate::systems::hittable::goes_through(mk, def.pen(cfg.gun.pen_mm, range, cfg.gun.ap_falloff_min), shell.vel));
-                    let past = if man { Some(cfg.infantry.body_r_m * 2.0 + 0.3) } else { body.map(|mk| mk.rad * 2.0 + 0.3) };
+                    let past = if man { Some(man_r * 2.0 + 0.3) } else { body.map(|mk| mk.rad * 2.0 + 0.3) };
                     if let Some(past) = past {
                         shell.pos = at + d * past;
                         shell.dmg_k = cfg.gun.overpen_k;

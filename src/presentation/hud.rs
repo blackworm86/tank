@@ -728,8 +728,7 @@ pub fn draw_world_marks(
     tanks: Query<&Tank>,
     cams: Query<(&Camera, &GlobalTransform), With<Camera3d>>,
     mut seen: Local<Vec<Vec<bool>>>,
-    (fig_size, vols, heal, enc, trs): (
-        Option<Res<super::aids::BigFigures>>,
+    (vols, heal, enc, trs): (
         Option<Res<super::unit_marks::Volumes>>,
         Option<Res<super::unit_marks::Healing>>,
         Option<Res<crate::campaign::encounters::Encounters>>,
@@ -744,7 +743,7 @@ pub fn draw_world_marks(
     let (w, h) = (paint.w, paint.h);
     let cmd = command_mode(&vt, *screen, mission.as_deref());
     let tank = tanks.single().ok();
-    let mk = super::unit_marks::Marker::new(cam, gt, s, &cfg, vols.as_deref(), fig_size.as_deref(), lay.l.marks.gap);
+    let mk = super::unit_marks::Marker::new(cam, gt, s, &cfg, vols.as_deref(), lay.l.marks.gap);
     let gap = mk.gap;
     let mb = lay.l.marks;
     let now = real.elapsed_secs();

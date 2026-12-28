@@ -30,6 +30,7 @@ use bevy::prelude::*;
 use serde::Deserialize;
 
 use super::{
+    gunnery::{DrawnMan, figure_under_ray},
     armour,
     command::{self as cmdr, BandRole, BandView, Command, Order, OrderVia},
     ai::{AiCfg, BandState, Contact, Errand, Report, TargetKind, Via, Why, FlankPoint, Noise, NoiseKind, Part, Phase, Post, SupLevel, band_morale, cores, flank_bearings, flank_score, gaze, in_view, lead_wait, leashed, look_of, notice_rate, notice_step, timed, to_world, wedge_slot},
@@ -896,6 +897,9 @@ pub struct Battle {
     pub radio_said: u64,
     /// This battle's number in the run, from 1: a new battle is told from the old one by it.
     pub serial: u64,
+    /// The bodies of the Horde's vehicles by their ids, as the cannon's rounds meet them, for the player's coax
+    /// ([`player_flight`]); set each frame with `hulls`.
+    pub bodies: Vec<(u32, DrawnMan)>,
     /// The Horde's vehicles the player's men and the coax may fire at, set each frame by `crate::horde` (P15).
     pub hulls: Vec<HullMark>,
     /// The rounds that hit one of them, for `crate::horde` to take off its plates and empty (P15).
@@ -1250,6 +1254,7 @@ impl Battle {
             coax_from: None,
             rng: seed | 1,
             hulls: Vec::new(),
+            bodies: Vec::new(),
             hull_hits: Vec::new(),
             foreign: Vec::new(),
             carriers: Vec::new(),
@@ -3934,7 +3939,7 @@ impl Battle {
                 let tank_body = (side == Side::Raider && tank_alive).then_some((tank.pos, tank.y));
                 // ours strike the Horde's hulls, theirs our transports
                 let hulls: &[HullMark] = if side == Side::Player { &self.hulls } else { &self.carriers };
-                let fly = Flight { spare: Some(side), through: Some(at), tank: tank_body, max_m: eye.distance(at) + c.bullet_past_m, pass };
+                let fly = Flight { spare: Some(side), through: Some(at), tank: tank_body, max_m: eye.distance(at) + c.bullet_past_m, pass, laid: None };
                 let (target, to, hit) = match bullet_flight(c, r.inf, inf, hulls, &fly, eye, dir) {
                     CoaxHit::Man(fs, fi, q) => (Target::Man(fs, fi), q, true),
                     CoaxHit::Hull(id, q) => (Target::Hull(id), q, true),
@@ -4043,7 +4048,7 @@ impl Battle {
             let d = (p - from).length();
             if d <= c.coax_range_m { 1.0 } else { 1.0 - 0.5 * ((d - c.coax_range_m) / (c.coax_max_m - c.coax_range_m).max(1.0)).min(1.0) }
         };
-        match coax_flight(c, r.inf, inf, &self.hulls, from, dir) {
+        match player_flight(c, r.inf, inf, &self.hulls, &self.bodies, Some(at), from, dir) {
             CoaxHit::Man(s, i, p) => {
                 rounds.push(Round { side: Side::Player, by: COAX_BY, from, target: Target::Man(s, i), to: p, hit: true, damage: c.coax_damage * range(p), sup: r.ai.sup.mg, exact: true });
             }
@@ -4336,6 +4341,9 @@ pub struct Flight {
     pub max_m: f32,
     /// See the type.
     pub pass: Option<(Vec2, f32)>,
+    /// The point the player's coax is laid at: a step of the ground on the way up to it does not stop the round
+    /// ([`crate::systems::gunnery::grazes`]).
+    pub laid: Option<Vec3>,
 }
 
 /// A bullet's flight from `from` along `dir` (pure over the soldiers' grid): the first wall or ground (a cell's top
@@ -4354,7 +4362,8 @@ pub fn bullet_flight(c: &CombatCfg, ic: &InfantryCfg, inf: &Infantry, hulls: &[H
         let top = nav.top[cell.x as usize + nav.n[0] * cell.y as usize];
         let low = fly.pass.is_some_and(|(at, below)| top < below && at.distance_squared(p.xz()) <= c.cover_pass_m * c.cover_pass_m);
         // clear of the shooter first
-        if k as f32 * step > 1.0 && !passes && !low && top > p.y {
+        let step_up = fly.laid.is_some_and(|at| crate::systems::gunnery::grazes(top, from, at, p));
+        if k as f32 * step > 1.0 && !passes && !low && !step_up && top > p.y {
             return CoaxHit::Wall(p);
         }
         if k as f32 * step > 0.6
@@ -4413,7 +4422,32 @@ pub const COAX_RANGE_SCATTER: f32 = 0.6;
 /// A coax round's flight from `from` along `dir` (pure over the world as the soldiers' grid holds it): the first wall
 /// or ground (a cell's top over the round), man's body or hull it meets, out to `coax_max_m`.
 pub fn coax_flight(c: &CombatCfg, ic: &InfantryCfg, inf: &Infantry, hulls: &[HullMark], from: Vec3, dir: Vec3) -> CoaxHit {
-    bullet_flight(c, ic, inf, hulls, &Flight { spare: None, through: None, tank: None, max_m: c.coax_max_m, pass: None }, from, dir)
+    player_flight(c, ic, inf, hulls, &[], None, from, dir)
+}
+
+/// [`coax_flight`] of a round of the player's own, laid at `laid`: it meets the raiders by their figures as drawn
+/// ([`InfantryCfg::figure`]) and the vehicles by their whole bodies `bodies` (id, body), the cylinders the cannon's
+/// rounds burst on, so what the cross covers is what the round strikes (the director, 2026-12-28).
+#[allow(clippy::too_many_arguments)]
+pub fn player_flight(c: &CombatCfg, ic: &InfantryCfg, inf: &Infantry, hulls: &[HullMark], bodies: &[(u32, DrawnMan)], laid: Option<Vec3>, from: Vec3, dir: Vec3) -> CoaxHit {
+    let end = bullet_flight(c, ic, inf, hulls, &Flight { spare: None, through: None, tank: None, max_m: c.coax_max_m, pass: None, laid }, from, dir);
+    let (CoaxHit::Man(_, _, p) | CoaxHit::Hull(_, p) | CoaxHit::Wall(p) | CoaxHit::Nothing(p) | CoaxHit::Tank(p)) = end;
+    let mut until = (p - from).length();
+    let mut met = end;
+    // the first figure on the way there, if any (clear of the muzzle)
+    for (s, q) in inf.squads.iter().enumerate().filter(|(_, q)| q.side == Side::Raider) {
+        for (i, m) in q.soldiers.iter().enumerate().filter(|(_, m)| m.afoot()) {
+            if let Some((_, t, _)) = figure_under_ray(from, dir, until, &[DrawnMan::of(ic, m)]).filter(|f| f.1 > 0.6) {
+                (until, met) = (t, CoaxHit::Man(s, i, from + dir * t));
+            }
+        }
+    }
+    for (id, b) in bodies {
+        if let Some((_, t, _)) = figure_under_ray(from, dir, until, std::slice::from_ref(b)).filter(|f| f.1 > 0.6) {
+            (until, met) = (t, CoaxHit::Hull(*id, from + dir * t));
+        }
+    }
+    met
 }
 
 /// A round one of the Horde's vehicles fired (P15 (c), its turret machine gun): from its muzzle at one of the player's
@@ -4761,7 +4795,7 @@ mod tests {
         let (c, ic) = (cc(), crate::systems::infantry::tests::shipped_cfg());
         let mut inf = coax_field(Some(Vec2::new(40.0, 30.0)));
         let (from, at) = (Vec3::new(10.0, 1.5, 30.0), Vec3::new(40.0, 1.2, 30.0));
-        let fly = Flight { spare: Some(Side::Player), through: Some(at), tank: None, max_m: 60.0, pass: Some((at.xz(), 1.5)) };
+        let fly = Flight { spare: Some(Side::Player), through: Some(at), tank: None, max_m: 60.0, pass: Some((at.xz(), 1.5)), laid: None };
         let dir = (at - from).normalize();
         assert!(matches!(bullet_flight(&c, &ic, &inf, &[], &fly, from, dir), CoaxHit::Man(0, 0, _)), "in the open he is hit");
         for z in 0..240 {
@@ -4782,7 +4816,7 @@ mod tests {
         inf.squads[0].soldiers[0].crouch = true;
         let from = Vec3::new(10.0, 1.5, 30.0);
         let at = Vec3::new(40.0, ic.body_h_m * ic.crouch_k * c.aim_body_k, 30.0);
-        let fly = Flight { spare: Some(Side::Player), through: Some(at), tank: None, max_m: 60.0, pass: Some((at.xz(), c.eye_m)) };
+        let fly = Flight { spare: Some(Side::Player), through: Some(at), tank: None, max_m: 60.0, pass: Some((at.xz(), c.eye_m)), laid: None };
         let dir = (at - from).normalize();
         for z in 0..240 {
             inf.nav.top[78 + 240 * z] = 1.0; // sandbags, a metre high, a metre in front of him
