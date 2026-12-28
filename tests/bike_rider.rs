@@ -11,7 +11,8 @@ use std::{
 };
 
 use bevy::{
-    animation::AnimationPlugin, asset::AssetPlugin, gltf::GltfPlugin, mesh::MeshPlugin, prelude::*,
+    animation::AnimationPlugin, asset::AssetPlugin, gltf::GltfPlugin,
+    mesh::{MeshPlugin, skinning::{SkinnedMesh, SkinnedMeshInverseBindposes}}, prelude::*,
     time::TimeUpdateStrategy, world_serialization::WorldSerializationPlugin,
 };
 use rustline::{
@@ -165,6 +166,26 @@ fn the_bike_carries_its_biker_on_the_saddle_hands_on_the_grips_feet_on_the_pegs(
             assert!(ankle.distance(peg) < TOL_M, "step {k}: the {side} ankle {ankle} off its peg {peg}");
         }
     }
+}
+
+/// The biker is drawn in the metres of his file under the bike (the director, 2026-12-28: no factor on any man): his
+/// bones, taken from their rest to where they are, neither grow nor shrink him.
+#[test]
+fn the_biker_is_drawn_at_his_own_size() {
+    let (mut app, _) = app();
+    till_rigged(&mut app);
+    let mut skins = app.world_mut().query::<&SkinnedMesh>();
+    let w = app.world();
+    let mut n = 0;
+    for skin in skins.iter(w) {
+        let bind = w.resource::<Assets<SkinnedMeshInverseBindposes>>().get(&skin.inverse_bindposes).expect("his bones' rest");
+        for (&j, b) in skin.joints.iter().zip(bind.iter()) {
+            let k = (w.get::<GlobalTransform>(j).expect("a bone").to_matrix() * *b).determinant().abs().cbrt();
+            assert!((k - 1.0).abs() < 0.01, "a bone draws him {k} times his size");
+            n += 1;
+        }
+    }
+    assert!(n > 0, "the biker has no bones");
 }
 
 #[test]

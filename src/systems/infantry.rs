@@ -1227,7 +1227,8 @@ impl Infantry {
 
 impl InfantryCfg {
     /// How tall and how wide (half) man `m` stands, metres: his model's own size, which the cursor and the player's
-    /// rounds meet. An ordinary man's is his body; a taller one's (`role_h_m`) is as much wider.
+    /// rounds meet. An ordinary man's is his body; a taller one's (`role_h_m`) is as much wider, a lower one's (the dog)
+    /// as wide.
     ///
     /// ```
     /// use bevy::math::Vec2;
@@ -1238,7 +1239,7 @@ impl InfantryCfg {
     /// ```
     pub fn figure(&self, m: &Soldier) -> (f32, f32) {
         let h = self.role_h_m.get(m.role).copied().filter(|h| *h > 0.0).unwrap_or(self.body_h_m);
-        (h * if m.crouch { self.crouch_k } else { 1.0 }, self.body_r_m * h / self.body_h_m.max(1e-3))
+        (h * if m.crouch { self.crouch_k } else { 1.0 }, self.body_r_m * (h / self.body_h_m.max(1e-3)).max(1.0))
     }
 }
 

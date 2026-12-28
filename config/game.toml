@@ -379,7 +379,7 @@ aim_slide_deg = 12.0             # ... for a turn of the turret of at most this;
 # js/soldiers.js SOLDIER_ROLE (iteration 190): every role with a Blender model. The rifleman (2026-12-18) from Meshy's
 # shape in the palette's colours (design/pipeline-modelli.md, tools/asset-pipeline/modelli/soldato.py)
 models = { exo = "models/ratti_armatura.glb", cloak = "models/ratti_mimetico.glb", rifle = "models/soldato_fuciliere.glb", mg = "models/soldato_mitragliere.glb", sniper = "models/soldato_cecchino.glb", at = "models/soldato_anticarro.glb", medic = "models/soldato_medico.glb", eng = "models/soldato_geniere.glb", scout = "models/soldato_esploratore.glb", recruit = "models/soldato_recluta.glb", r_rifle = "models/orda_fuciliere.glb", r_bomber = "models/orda_kamikaze.glb", r_flame = "models/orda_lanciafiamme.glb", r_mg = "models/orda_mitragliere.glb", r_rpg = "models/orda_lanciarazzi.glb", r_sniper = "models/orda_cecchino.glb", r_mortar = "models/orda_mortaista.glb", r_rabble = "models/orda_straccione.glb", r_eng = "models/orda_geniere.glb", dog = "models/orda_cane.glb" }
-real_h_m = { exo = 2.7, cloak = 1.79 }  # how tall the men not of an ordinary man's height stand, metres, as their models do: the body the cursor and the player's own rounds meet; every model is drawn in the metres of its file, never larger (the director 2026-12-28)
+real_h_m = { exo = 2.7, cloak = 1.79, dog = 1.0 }  # how tall the men not of an ordinary man's height stand, metres, as their models do: the body the cursor and the player's own rounds meet; every model is drawn in the metres of its file, never larger (the director 2026-12-28)
 cloak_alpha = 0.35  # the covert operative in his optical camouflage, as the player sees him: his model this opaque (design/ratti-nuove-unita.md 2)
 cloak_tint = "#a8e4ff"  # ... his colours this share (cloak_tint_k) of the way to a pale blue, and a glow of it (cloak_glow): his state read at a glance
 cloak_tint_k = 0.5
@@ -1408,9 +1408,8 @@ pause_pan = 40.0             # config.js pause_pan @2d9cd4d
 select_m = 1.5               # P4: a left click picks a man within 1.5 m of the point under the mouse
 marker_s = 0.9               # combat.js:232: an order's marker pulses for 0.9 s
 status_s = 3.0               # P4: a status line stays 3 s
-body_m = [0.5, 1.4, 0.3]     # P4: a soldier's box until the Blender model (design/soldier-procedure.md)
+body_m = [0.5, 1.55, 0.3]    # P4: a soldier's box until his model is read; with his head as tall as his body (infantry.body_h_m), stretched to it where he is not (the director 2026-12-28)
 head_m = 0.25
-crouch_k = 0.77              # entities.js:84: eye height 1.15 instead of 1.5 when crouching
 menu_hold_s = 0.3            # config.js menu_hold @35266ce: the right button held on the tank opens the order menu
 menu_on_tank_m = 0.9         # ordermenu.js onTank: within the hull's reach plus 0.9 m
 drag_m = 1.5                 # play.js drag_px (12 px) on the ground: past 1.5 m the held right button drags a bearing

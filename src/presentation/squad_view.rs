@@ -60,13 +60,11 @@ pub struct CommandCfg {
     pub marker_s: f32,
     /// See `marker_s`.
     pub status_s: f32,
-    /// The men's size on screen: body width, height, depth and the head's side (metres), and the height kept when they
-    /// crouch.
+    /// The boxes a man is drawn with until his model is read: body width, height, depth and the head's side (metres),
+    /// stretched to the height of the body that is struck ([`crate::systems::infantry::InfantryCfg::figure`]).
     pub body_m: [f32; 3],
     /// See `body_m`.
     pub head_m: f32,
-    /// See `body_m`.
-    pub crouch_k: f32,
     /// The order menu: seconds the right button is held on the tank to open it, and how far off the hull (metres)
     /// the click still counts as on the tank (js `menu_hold`, `onTank`).
     pub menu_hold_s: f32,
@@ -1180,7 +1178,8 @@ pub fn draw_soldiers(
             t.translation = Vec3::new(p.x, m.y - drop(p) - sink.unwrap_or(0.0), p.y);
             t.rotation = Quat::from_rotation_y(m.heading);
             let flat = if dead && m.fell == Fell::Crushed { cfg.soldier_model.crush_flat_k } else { 1.0 };
-            t.scale = Vec3::new(1.0, if m.crouch && fitted.is_none() { c.crouch_k } else { flat }, 1.0);
+            // the boxes stand as tall as the body that is struck; a model in the metres of its file (the director, 2026-12-28)
+            t.scale = Vec3::new(1.0, if fitted.is_none() { cfg.infantry.figure(m).0 / (c.body_m[1] + c.head_m).max(0.1) } else { flat }, 1.0);
         }
     }
     // a place no man holds any more (one left his squad for his own, crate::systems::solo): its model is not seen
@@ -2026,7 +2025,6 @@ mod tests {
             status_s: 2.0,
             body_m: [0.5, 1.6, 0.3],
             head_m: 0.3,
-            crouch_k: 0.6,
             menu_hold_s: 0.35,
             menu_on_tank_m: 0.9,
             drag_m: 1.5,

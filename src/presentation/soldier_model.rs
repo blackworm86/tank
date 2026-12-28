@@ -88,7 +88,7 @@ pub struct SoldierModelCfg {
     #[serde(default)]
     pub players_marks: Vec<WearMark>,
     /// How tall the men not of an ordinary man's height stand, metres, by role (the Desert Rats' super specialists,
-    /// design/ratti-nuove-unita.md §2), as their models do: the body the cursor and the player's rounds meet
+    /// design/ratti-nuove-unita.md §2, and the dog), as their models do: the body the cursor and the player's rounds meet
     /// ([`crate::systems::infantry::InfantryCfg::figure`]). Every model is drawn in the metres of its file.
     #[serde(default)]
     pub real_h_m: HashMap<String, f32>,

@@ -4430,7 +4430,8 @@ pub fn coax_flight(c: &CombatCfg, ic: &InfantryCfg, inf: &Infantry, hulls: &[Hul
 /// rounds burst on, so what the cross covers is what the round strikes (the director, 2026-12-28).
 #[allow(clippy::too_many_arguments)]
 pub fn player_flight(c: &CombatCfg, ic: &InfantryCfg, inf: &Infantry, hulls: &[HullMark], bodies: &[(u32, DrawnMan)], laid: Option<Vec3>, from: Vec3, dir: Vec3) -> CoaxHit {
-    let end = bullet_flight(c, ic, inf, hulls, &Flight { spare: None, through: None, tank: None, max_m: c.coax_max_m, pass: None, laid }, from, dir);
+    // the raiders by their figures alone (below): a dog's is lower than a man's body
+    let end = bullet_flight(c, ic, inf, hulls, &Flight { spare: Some(Side::Raider), through: None, tank: None, max_m: c.coax_max_m, pass: None, laid }, from, dir);
     let (CoaxHit::Man(_, _, p) | CoaxHit::Hull(_, p) | CoaxHit::Wall(p) | CoaxHit::Nothing(p) | CoaxHit::Tank(p)) = end;
     let mut until = (p - from).length();
     let mut met = end;

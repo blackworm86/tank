@@ -343,8 +343,8 @@ impl Error for ConfigError {
 }
 
 /// Keys the game no longer has (section, key), left alone in a config from before, which would not load otherwise: the
-/// large men and the coax's lift over its point (the director, 2026-12-28).
-const RETIRED: [(&str, &str); 4] = [("aids", "fig_big"), ("aids", "fig_big_scale"), ("gun", "bullet_lift_m"), ("soldier_model", "real_size")];
+/// large men, the coax's lift over its point and the crouched boxes' own height (the director, 2026-12-28).
+const RETIRED: [(&str, &str); 5] = [("aids", "fig_big"), ("aids", "fig_big_scale"), ("gun", "bullet_lift_m"), ("soldier_model", "real_size"), ("command", "crouch_k")];
 
 impl GameConfig {
     /// Reads, parses and checks the file at `path`, with the rules of the `data/` beside it (`[data] dir`, from the

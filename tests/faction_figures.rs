@@ -17,7 +17,7 @@ use bevy::{
         extensions::{ErasedGltfExtensionHandler, GltfExtensionHandler, GltfExtensionHandlers},
         gltf,
     },
-    mesh::MeshPlugin,
+    mesh::{MeshPlugin, VertexAttributeValues, skinning::{SkinnedMesh, SkinnedMeshInverseBindposes}},
     pbr::gltf::standard_material_from_gltf_material,
     prelude::*,
     time::TimeUpdateStrategy,
@@ -29,7 +29,7 @@ use rustline::{
     content::data::load,
     presentation::{
         soldier_model::{Figure, SoldierFitted, SoldierModelPlugin, SoldierRig},
-        squad_view::SoldierModel,
+        squad_view::{SoldierModel, draw_soldiers},
         tank_view::StandIn,
         tracer_view::Streaks,
     },
@@ -408,25 +408,168 @@ fn in_the_field_each_side_wears_its_own_and_the_factions_models_are_not_dyed_aga
     }
 }
 
-/// No man is drawn larger than he is (the director, 2026-12-28): every man's model, in the metres of its file, stands as
-/// tall as the body the rounds meet ([`rustline::systems::infantry::InfantryCfg::figure`]), a hat or a pack apart.
+/// A window-less app that reads the models and draws `inf`'s men with the game's own systems
+/// ([`draw_soldiers`], and with `models` [`SoldierModelPlugin`]).
+fn drawing(cfg: &GameConfig, cat: &Catalog, inf: Infantry, models: bool) -> App {
+    let mut app = App::new();
+    app.add_plugins((
+        MinimalPlugins,
+        AssetPlugin { file_path: root().join("assets").to_string_lossy().into_owned(), ..default() },
+        TransformPlugin,
+        WorldSerializationPlugin,
+        MeshPlugin,
+        GltfPlugin::default(),
+        AnimationPlugin,
+    ));
+    app.init_asset::<StandardMaterial>().init_asset::<Image>().register_type::<MeshMaterial3d<StandardMaterial>>();
+    app.world_mut().resource_mut::<GltfExtensionHandlers>().0.write_blocking().push(Box::new(Paint));
+    app.insert_resource(TimeUpdateStrategy::ManualDuration(Duration::from_secs_f32(FRAME_S)));
+    app.insert_resource(cfg.clone()).insert_resource(campaign(cfg, cat)).insert_resource(inf);
+    app.init_resource::<Streaks>().init_resource::<Fx>().init_resource::<Encounters>();
+    app.add_systems(Update, draw_soldiers);
+    if models {
+        app.add_plugins(SoldierModelPlugin);
+    }
+    app.finish();
+    app.cleanup();
+    app
+}
+
+/// The highest point of a mesh, in its own metres.
+fn top_of(app: &App, mesh: &Mesh3d) -> f32 {
+    let Some(VertexAttributeValues::Float32x3(p)) = app.world().resource::<Assets<Mesh>>().get(&mesh.0).and_then(|m| m.attribute(Mesh::ATTRIBUTE_POSITION)) else { panic!("a mesh without points") };
+    p.iter().map(|p| p[1]).fold(0.0, f32::max)
+}
+
+/// Everything under `of`, itself too.
+fn under(app: &App, of: Entity) -> Vec<Entity> {
+    let mut out = vec![of];
+    let mut i = 0;
+    while i < out.len() {
+        out.extend(app.world().get::<Children>(out[i]).iter().flat_map(|c| c.iter()));
+        i += 1;
+    }
+    out
+}
+
+/// How tall the man under `man` is drawn, metres, his pose apart: his body's own height times the scale his bones
+/// give it on screen, whatever node or bone a factor were put on.
+fn drawn_height(app: &App, man: Entity) -> f32 {
+    let w = app.world();
+    let body = |e: Entity| w.get::<ChildOf>(e).and_then(|p| w.get::<Name>(p.parent())).is_some_and(|n| n.as_str() == "BODY");
+    let mut h = 0.0_f32;
+    for e in under(app, man).into_iter().filter(|&e| body(e)) {
+        let (Some(mesh), Some(skin)) = (w.get::<Mesh3d>(e), w.get::<SkinnedMesh>(e)) else { continue };
+        let bind = w.resource::<Assets<SkinnedMeshInverseBindposes>>().get(&skin.inverse_bindposes).expect("his bones' rest");
+        let k = skin.joints.iter().zip(bind.iter()).map(|(&j, b)| (w.get::<GlobalTransform>(j).expect("a bone").to_matrix() * *b).determinant().abs().cbrt()).fold(0.0, f32::max);
+        h = h.max(top_of(app, mesh) * k);
+    }
+    h
+}
+
+/// No man is drawn larger or smaller than the body the player's rounds meet (the director, 2026-12-28: «ogni modello nei
+/// metri del suo file, senza nessun fattore»): every role's model and every faction's man, the dog too, put on screen by
+/// the game's own systems and measured there, stand as tall as
+/// [`rustline::systems::infantry::InfantryCfg::figure`], a hat or a pack apart.
 #[test]
-fn every_mans_model_is_as_tall_as_his_body() {
-    let cfg = GameConfig::load(&root().join("config/game.toml")).expect("config/game.toml loads");
+fn every_man_is_drawn_as_tall_as_the_body_that_is_struck() {
+    // Arrange: one man of each role with a model, one of each faction's trades
+    let (cfg, cat) = shipped();
     let c = &cfg.soldier_model;
-    let own = c.faction_men.values().flat_map(|f| f.iter()).map(|(_, p)| (p.as_str(), if p.contains("armatura") { "exo" } else { "rifle" }));
-    let roles = c.models.iter().filter(|(r, _)| *r != "dog").map(|(r, p)| (p.as_str(), r.as_str()));
-    for (path, role) in roles.chain(own) {
-        let j = gltf_json(path);
-        let body = j["nodes"].as_array().unwrap().iter().find(|n| n["name"] == "BODY").expect("its body");
-        let top = j["meshes"][body["mesh"].as_u64().unwrap() as usize]["primitives"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .map(|p| j["accessors"][p["attributes"]["POSITION"].as_u64().unwrap() as usize]["max"][1].as_f64().unwrap() as f32)
+    let mut men: Vec<(String, Option<String>)> = c.models.keys().map(|r| (r.clone(), None)).collect();
+    men.extend(c.faction_trades.iter().flat_map(|(f, t)| t.keys().map(move |r| (r.clone(), Some(f.clone())))));
+    men.sort();
+    // ... and those who do not fight
+    let first = men.len();
+    men.extend(PEOPLE.iter().map(|(f, r, _)| (r.to_string(), Some(f.to_string()))));
+    let squads = men
+        .iter()
+        .enumerate()
+        .map(|(k, (role, f))| {
+            let r = cfg.role.iter().position(|r| &r.id == role).unwrap_or_else(|| panic!("role {role}"));
+            let side = if role.starts_with("r_") || role == "dog" { Side::Raider } else { Side::Player };
+            let mut q = Squad::new(side, vec![Soldier::new(r, Vec2::new(5.0 + (k % 10) as f32 * 6.0, 5.0 + (k / 10) as f32 * 6.0), 0.0, 0.0, 100.0)]);
+            q.faction = f.clone();
+            q
+        })
+        .collect();
+    let mut app = drawing(&cfg, &cat, Infantry { squads, nav: NavGrid::flat(200, 1.0), selected: None, links: Default::default() }, true);
+    app.world_mut().resource_mut::<Encounters>().people.extend(PEOPLE.iter().enumerate().map(|(k, p)| (first + k, p.0.to_owned())));
+
+    // Act: till every one is rigged, and a few frames more
+    let start = Instant::now();
+    while app.world_mut().query::<&SoldierRig>().iter(app.world()).count() < men.len() {
+        assert!(start.elapsed() < LOAD_LIMIT, "the men were not rigged in {LOAD_LIMIT:?}");
+        app.update();
+        std::thread::sleep(Duration::from_millis(1));
+    }
+    for _ in 0..10 {
+        app.update();
+    }
+
+    // Assert
+    let drawn: HashMap<usize, Entity> = app.world_mut().query::<(Entity, &SoldierModel)>().iter(app.world()).map(|(e, k)| (k.0, e)).collect();
+    let mut off = Vec::new();
+    for (k, (role, f)) in men.iter().enumerate() {
+        let (h, body) = (drawn_height(&app, drawn[&k]), cfg.infantry.figure(&app.world().resource::<Infantry>().squads[k].soldiers[0]).0);
+        println!("{role} {}: drawn {h:.2} m, struck {body:.2} m", f.as_deref().unwrap_or("-"));
+        if (h - body).abs() > 0.15 {
+            off.push(format!("{role} {f:?}: drawn {h:.2} m, struck {body:.2} m"));
+        }
+    }
+    assert!(off.is_empty(), "{off:#?}");
+}
+
+/// A man whose model is not there is drawn with boxes: they too stand as tall as the body that is struck, a crouched
+/// man's as his crouched body.
+#[test]
+fn a_man_drawn_with_boxes_is_as_tall_as_the_body_that_is_struck() {
+    // Arrange: a rifleman, the same crouched, an exoskeleton, a dog, no model read
+    let (cfg, cat) = shipped();
+    let men = [("rifle", false), ("rifle", true), ("exo", false), ("dog", false)];
+    let squads = men
+        .iter()
+        .enumerate()
+        .map(|(k, (role, crouch))| {
+            let r = cfg.role.iter().position(|r| r.id == *role).unwrap_or_else(|| panic!("role {role}"));
+            let mut m = Soldier::new(r, Vec2::new(5.0 + k as f32 * 5.0, 5.0), 0.0, 0.0, 100.0);
+            m.crouch = *crouch;
+            Squad::new(Side::Player, vec![m])
+        })
+        .collect();
+    let mut app = drawing(&cfg, &cat, Infantry { squads, nav: NavGrid::flat(200, 1.0), selected: None, links: Default::default() }, false);
+
+    // Act
+    for _ in 0..3 {
+        app.update();
+    }
+
+    // Assert
+    let drawn: HashMap<usize, Entity> = app.world_mut().query::<(Entity, &SoldierModel)>().iter(app.world()).map(|(e, k)| (k.0, e)).collect();
+    for (k, man) in men.iter().enumerate() {
+        let w = app.world();
+        let h = under(&app, drawn[&k])
+            .into_iter()
+            .filter_map(|e| Some(w.get::<GlobalTransform>(e)?.transform_point(Vec3::Y * top_of(&app, w.get::<Mesh3d>(e)?)).y))
             .fold(0.0, f32::max);
-        let k = cfg.role.iter().position(|r| r.id == role).expect("a role");
-        let (h, _) = cfg.infantry.figure(&rustline::systems::infantry::Soldier::new(k, Vec2::ZERO, 0.0, 0.0, 100.0));
-        assert!((top - h).abs() < 0.15, "{path}: {top} m tall, the body {h} m");
+        let body = cfg.infantry.figure(&w.resource::<Infantry>().squads[k].soldiers[0]).0;
+        assert!((h - body).abs() < 0.01, "{man:?}: boxes {h:.2} m tall, struck {body:.2} m");
+    }
+}
+
+/// The dog is struck where it is seen, not in the air over its back (the director, 2026-12-28: what is seen is what is
+/// hit): by the cannon's rounds and by the coax's.
+#[test]
+fn over_a_dogs_back_the_rounds_pass() {
+    use rustline::systems::combat::{CoaxHit, player_flight};
+    let (cfg, _) = shipped();
+    let dog = cfg.role.iter().position(|r| r.id == "dog").expect("the dog");
+    let mut nav = NavGrid::flat(200, 1.0);
+    nav.top.iter_mut().for_each(|t| *t = 0.0);
+    let inf = Infantry { squads: vec![Squad::new(Side::Raider, vec![Soldier::new(dog, Vec2::new(20.0, 40.0), 0.0, 0.0, 100.0)])], nav, selected: None, links: Default::default() };
+    let coax = |y: f32| player_flight(&cfg.combat, &cfg.infantry, &inf, &[], &[], None, Vec3::new(20.0, y, 20.0), Vec3::Z);
+    for (y, hit) in [(0.6, true), (1.4, false)] {
+        assert_eq!(inf.struck_by_ours(Vec3::new(20.0, y, 40.0), &cfg.infantry).is_some(), hit, "a shell {y} m up");
+        assert_eq!(matches!(coax(y), CoaxHit::Man(..)), hit, "a coax round {y} m up: {:?}", coax(y));
     }
 }
